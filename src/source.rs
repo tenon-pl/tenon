@@ -54,7 +54,7 @@ impl Program {
         Program { passes, defs: prelude(), state: Lets::default() }
     }
 
-    /// A program read from the file `path`, in the module its name without `.pipe` names.
+    /// A program read from the file `path`, in the module its name without `.tn` names.
     pub fn of_file(path: &std::path::Path) -> Result<Program, Error> {
         Ok(Program::named(&module_of(path).map_err(Error::new)?))
     }
@@ -536,10 +536,10 @@ static PRELUDE: std::sync::LazyLock<(Compiled, Defs)> = std::sync::LazyLock::new
     (p, defs)
 });
 
-/// The module a file `path` is read as: its name without `.pipe`.
+/// The module a file `path` is read as: its name without `.tn`.
 fn module_of(path: &std::path::Path) -> Result<String, String> {
     let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let module = name.strip_suffix(".pipe").unwrap_or(&name);
+    let module = name.strip_suffix(".tn").unwrap_or(&name);
     match super::names::is_part(module) {
         true => Ok(module.to_string()),
         false => Err(format!("the module name of \"{name}\" is {module}, not a name: rename the file")),

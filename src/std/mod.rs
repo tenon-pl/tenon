@@ -1,4 +1,4 @@
-//! The language's own modules (`std/*.pipe`) as a library (`library`): their sources, the
+//! The language's own modules (`std/*.tn`) as a library (`library`): their sources, the
 //! Rust code of the built-in functions they declare and of the implementations of their traits
 //! for `num` and `text`, by full name, and the Rust types of their foreign types; the operators
 //! a call of an `Impl::Operator` evaluates in place on words; what a condition is; the types
@@ -19,12 +19,12 @@ use std::sync::{Arc, LazyLock};
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
 /// come next.
 pub(crate) const SOURCES: [(&str, &str); 6] = [
-    ("opt", include_str!("opt.pipe")),
-    ("num", include_str!("num.pipe")),
-    ("io", include_str!("io.pipe")),
-    ("list", include_str!("list.pipe")),
-    ("pipe", include_str!("pipe.pipe")),
-    ("time", include_str!("time.pipe")),
+    ("opt", include_str!("opt.tn")),
+    ("num", include_str!("num.tn")),
+    ("io", include_str!("io.tn")),
+    ("list", include_str!("list.tn")),
+    ("pipe", include_str!("pipe.tn")),
+    ("time", include_str!("time.tn")),
 ];
 
 /// The language's modules every program opens.

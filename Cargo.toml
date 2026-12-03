@@ -1,5 +1,5 @@
 [package]
-name = "pipe_lang"
+name = "tenon-lang"
 version = "0.1.0"
 edition = "2024"
 
@@ -10,7 +10,7 @@ stacker = "0.1.25"
 testing = []
 
 [dev-dependencies]
-pipe_lang = { path = ".", features = ["testing"] }
+tenon-lang = { path = ".", features = ["testing"] }
 
 [[test]]
 name = "lang_files"

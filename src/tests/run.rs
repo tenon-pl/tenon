@@ -11,18 +11,18 @@ fn passes(source: &str) -> Compiled {
 #[test]
 fn imports() {
     super::install();
-    let dir = std::env::temp_dir().join(format!("pipe-imports-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tenon-imports-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("sub")).unwrap();
-    std::fs::write(dir.join("a.pipe"), "(import \"sub/b.pipe\")\nimported_a = imported_b + 1\n").unwrap();
-    std::fs::write(dir.join("sub/b.pipe"), "imported_b = 1\n").unwrap();
-    std::fs::write(dir.join("sub/c.pipe"), "(import \"d.pipe\")\n").unwrap();
-    std::fs::write(dir.join("sub/d.pipe"), "(import \"c.pipe\")\n").unwrap();
-    let a = dir.join("a.pipe").display().to_string().replace('\\', "/");
+    std::fs::write(dir.join("a.tn"), "(import \"sub/b.tn\")\nimported_a = imported_b + 1\n").unwrap();
+    std::fs::write(dir.join("sub/b.tn"), "imported_b = 1\n").unwrap();
+    std::fs::write(dir.join("sub/c.tn"), "(import \"d.tn\")\n").unwrap();
+    std::fs::write(dir.join("sub/d.tn"), "(import \"c.tn\")\n").unwrap();
+    let a = dir.join("a.tn").display().to_string().replace('\\', "/");
     let p = passes(&format!("(import \"{a}\")\n(import \"{a}\")"));
     assert_eq!(p.program.len(), 2, "a file imported once per program, its imports relative to it");
-    let c = dir.join("sub/c.pipe").display().to_string().replace('\\', "/");
+    let c = dir.join("sub/c.tn").display().to_string().replace('\\', "/");
     let e = value(&format!("(import \"{c}\")")).err().unwrap().to_string();
-    assert!(e.contains("import cycle: ") && e.contains("c.pipe -> ") && e.contains("d.pipe -> "), "{e}");
+    assert!(e.contains("import cycle: ") && e.contains("c.tn -> ") && e.contains("d.tn -> "), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

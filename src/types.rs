@@ -1,4 +1,4 @@
-//! The types of the pipeline language and the signatures of functions: `Ty`, `Param`, `Sig`.
+//! The types of Tenon and the signatures of functions: `Ty`, `Param`, `Sig`.
 
 use super::rep::Carrier;
 use std::fmt;

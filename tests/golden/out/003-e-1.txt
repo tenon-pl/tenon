@@ -1,5 +1,5 @@
 ==== command
-pipe -e "1 +"
+tenon -e "1 +"
 ==== exit
 1
 ==== stdout

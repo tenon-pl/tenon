@@ -1,4 +1,4 @@
-//! Test runners shared by the language and its hosts: `.pipe` files of programs with their
+//! Test runners shared by the language and its hosts: `.tn` files of programs with their
 //! expectations (`lang_files`), and snapshots of command lines (`golden`).
 //!
 //! A language file holds programs separated by `# ---` lines, each read, checked and run in a
@@ -22,7 +22,7 @@ const EXPECT: &str = "# expect ";
 const SEPARATOR: &str = "# ---";
 const SIGNATURE: &str = "signature ";
 
-/// The language files of a test: every `*.pipe` in `dir`, run with the libraries `libs` gives
+/// The language files of a test: every `*.tn` in `dir`, run with the libraries `libs` gives
 /// installed, a foreign value written by `show_obj`.
 pub struct LangFiles {
     pub dir: PathBuf,
@@ -195,7 +195,7 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
         .unwrap_or_else(|e| panic!("{}: {e}", files.dir.display()))
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "pipe"))
+        .filter(|p| p.extension().is_some_and(|x| x == "tn"))
         .filter(|p| filters.is_empty() || filters.iter().any(|f| p.file_name().unwrap().to_string_lossy().contains(f.as_str())))
         .collect();
     paths.sort();

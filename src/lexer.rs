@@ -1,4 +1,4 @@
-//! The tokens of the pipeline language and the helpers that read source text by them: string
+//! The tokens of Tenon and the helpers that read source text by them: string
 //! literals, comments and parentheses.
 
 use super::vars::INF;

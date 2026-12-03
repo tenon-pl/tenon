@@ -1,11 +1,11 @@
-//! The command line `pipe`, for any set of libraries: `pipe FILE`, `pipe -e SOURCE` or `pipe -`
+//! The command line `tenon`, for any set of libraries: `tenon FILE`, `tenon -e SOURCE` or `tenon -`
 //! (the program from stdin).
 
 use crate::{Library, Options, Program, Ran, execute, install};
 use std::process::ExitCode;
 
 /// Installs `libs` and runs the program `args` name (the command line without the program's
-/// name): a file is the module its name without `.pipe` names and its imports are relative to
+/// name): a file is the module its name without `.tn` names and its imports are relative to
 /// its directory; the others are module `program`, their imports relative to the current
 /// directory. Warnings and errors go to stderr, the program's value to stdout.
 pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
@@ -49,7 +49,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             t
         }
         _ => {
-            eprintln!("usage: pipe FILE.pipe | pipe -e SOURCE | pipe -");
+            eprintln!("usage: tenon FILE.tn | tenon -e SOURCE | tenon -");
             return ExitCode::from(2);
         }
     };

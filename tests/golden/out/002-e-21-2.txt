@@ -1,5 +1,5 @@
 ==== command
-pipe -e "21 * 2"
+tenon -e "21 * 2"
 ==== exit
 0
 ==== stdout

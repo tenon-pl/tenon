@@ -62,7 +62,7 @@ fn keys(t: &Table) -> Vec<Value> {
 /// The module `table`, which `(import "table")` reads, and its Rust code.
 pub(crate) fn library() -> Library {
     let mut l = Library::new("table");
-    l.source("table", include_str!("table.pipe"), "a table for tests");
+    l.source("table", include_str!("table.tn"), "a table for tests");
     l.foreign::<Table>(crate::rust_path!(Table));
     l.func("table.new_table", native!(new_table));
     l.imp("table.put", Impl::native(|c, t| {
@@ -118,7 +118,7 @@ pub(crate) fn library() -> Library {
 }
 
 fn value(source: &str) -> Result<String, String> {
-    let flow = "(import \"tests/lang/imports/flow.pipe\")";
+    let flow = "(import \"tests/lang/imports/flow.tn\")";
     let ran = run(&format!("(import \"table\")\n{flow}\n{source}"), &Options::default());
     let v = ran.map_err(|e| e.to_string())?.value;
     Ok(v.map_or_else(|| "nothing".into(), |v| shown(&v)))
@@ -193,7 +193,7 @@ fn inference_through_polymorphic_defs() {
     assert_eq!(value(&format!("{src}new_table | (twice 1 \"x\") | size_of")).unwrap(), "1");
     assert_eq!(value(&format!("{src}new_table | (twice \"k\" (1, 2)) | (get \"k\") | (else (0, 0))")).unwrap(), "(1, 2)");
     let mut prog = crate::Program::new();
-    prog.read(&format!("(import \"table\")\n(import \"tests/lang/imports/flow.pipe\")\n{src}")).unwrap();
+    prog.read(&format!("(import \"table\")\n(import \"tests/lang/imports/flow.tn\")\n{src}")).unwrap();
     let (c, _) = prog.finish().unwrap();
     assert_eq!(c.signature("twice").unwrap(), "(twice k:a v:b t:(table a b)) (table a b) where a: eq");
     assert_eq!(c.signature("size_of").unwrap(), "(size_of t:(table a b)) num");

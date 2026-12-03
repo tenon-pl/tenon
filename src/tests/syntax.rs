@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub(super) fn compiled(source: &str) -> Result<Compiled, String> {
     super::install();
     let mut p = Program::new();
-    let flow = "(import \"tests/lang/imports/flow.pipe\")";
+    let flow = "(import \"tests/lang/imports/flow.tn\")";
     p.read(&format!("(import \"table\")\n{flow}\n{source}")).map_err(|e| e.to_string())?;
     p.finish().map(|(c, _)| c).map_err(|e| e.to_string())
 }

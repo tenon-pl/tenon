@@ -314,7 +314,7 @@ pub fn installed() -> &'static Registry {
 
 #[cold]
 fn not_installed() -> ! {
-    panic!("no libraries are installed: call pipe_lang::install first")
+    panic!("no libraries are installed: call tenon_lang::install first")
 }
 
 /// Installs the language's own library and then `libs` for the rest of the process, after

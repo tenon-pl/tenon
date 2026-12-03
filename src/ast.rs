@@ -1,4 +1,4 @@
-//! The tree of the pipeline language and how it is printed back as source.
+//! The tree of Tenon and how it is printed back as source.
 
 use super::defs::Call;
 use super::eval::Value;
@@ -7,7 +7,7 @@ use super::types::{Param, Ty};
 use super::vars::var;
 use std::fmt;
 
-/// A term of the pipeline language (`crate`): a step, which maps the value it is given
+/// A term of Tenon (`crate`): a step, which maps the value it is given
 /// to another (`lowbits | rewrite | (repeat 3 egglog)`, `size + 1`). Every function, built-in
 /// (the operators too) or defined, is applied by an `App`.
 #[derive(Clone, Debug, PartialEq)]
@@ -973,7 +973,7 @@ fn show_call_arg(a: &Pipe, p: &Param) -> String {
     }
 }
 
-/// `p` in the pipeline language, on one line.
+/// `p` in Tenon, on one line.
 pub fn show(p: &Pipe) -> String {
     let stages = |ps: &[Pipe]| ps.iter().map(stage).collect::<Vec<_>>();
     match p {
@@ -1065,7 +1065,7 @@ fn bound(q: &Pipe, s: String) -> String {
 
 pub(crate) const WIDTH: usize = 100;
 
-/// `p` in the pipeline language over several lines, each at most about `WIDTH` wide, nested
+/// `p` in Tenon over several lines, each at most about `WIDTH` wide, nested
 /// pipelines indented.
 pub fn pretty(p: &Pipe) -> String {
     pretty_at(p, 0)

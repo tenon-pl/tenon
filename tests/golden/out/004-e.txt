@@ -1,7 +1,7 @@
 ==== command
-pipe -e
+tenon -e
 ==== exit
 2
 ==== stdout
 ==== stderr
-usage: pipe FILE.pipe | pipe -e SOURCE | pipe -
+usage: tenon FILE.tn | tenon -e SOURCE | tenon -

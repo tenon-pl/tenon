@@ -1,4 +1,4 @@
-//! The syntax tree of the pipeline language, as `reader` reads it from the tokens: calls,
+//! The syntax tree of Tenon, as `reader` reads it from the tokens: calls,
 //! pipelines, tuples, literals, names, operators and assignments, each with the tokens it
 //! spans. What a node means (a number, a list, a tuple, a function value) is decided by
 //! `elab` from the names it holds.

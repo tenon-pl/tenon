@@ -83,7 +83,7 @@
 # ---
 # The junctions of the core tests do not overlap, and none has a name a program calls, in its
 # module either.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 (def (inc n:num) n + 1)
 (def (twice n:num) (list.concat (list.one n) (list.one n)))
 (def (at n:num) (list.index n (list.one 7)))

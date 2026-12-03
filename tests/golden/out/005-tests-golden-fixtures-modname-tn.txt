@@ -1,5 +1,5 @@
 ==== command
-pipe tests/golden/fixtures/modname.pipe
+tenon tests/golden/fixtures/modname.tn
 ==== exit
 0
 ==== stdout

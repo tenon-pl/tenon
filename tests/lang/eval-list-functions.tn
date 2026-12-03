@@ -1,5 +1,5 @@
 # one makes the list of a value; concat gives the elements of one list, then those of another.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 a = (1 | one)
 b = (concat a (2 | one))
 (print a b (concat b b) (b | (concat a)) (b | one))
@@ -9,7 +9,7 @@ b = (concat a (2 | one))
 
 # ---
 # map calls its function on each element; a list it gives stays one element.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 b = (concat (1 | one) (2 | one))
 (print (b | (map (id * 10))) (map (id + 1) b) (b | (map (union id id))) (b | (map show)))
 (def (twice l) (map (id * 2) l))
@@ -21,7 +21,7 @@ b = (concat (1 | one) (2 | one))
 
 # ---
 # flat_map joins the lists its function gives, in order.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 b = (concat (1 | one) (2 | one))
 (print (b | (flat_map (union id id))) (b | (flat_map (filter (id > 1)))) (flat_map one b))
 
@@ -29,7 +29,7 @@ b = (concat (1 | one) (2 | one))
 
 # ---
 # filter_map keeps the values its function gives and drops its nones.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 b = (concat (1 | one) (2 | one))
 c = (b | (map (union id id)) | (concat (3 | one | one)))
 (print c (c | (filter_map (index 1))) (c | (filter_map (index 2))) (c | (map (index 1))))
@@ -38,7 +38,7 @@ c = (b | (map (union id id)) | (concat (3 | one | one)))
 
 # ---
 # The function of map runs once per element, in order.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 b = (concat (1 | one) (2 | one))
 b | (map (print "element" id)) | (print "done")
 
@@ -49,7 +49,7 @@ b | (map (print "element" id)) | (print "done")
 
 # ---
 # Empty lists give empty lists.
-(import "imports/flow.pipe")
+(import "imports/flow.tn")
 e = ((1 | one) | (filter 0))
 (print (e | (map (id + 1))) (e | (flat_map (union id id))) (concat e e))
 (print (e | (filter_map (index 0 (one id)))))

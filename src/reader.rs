@@ -938,7 +938,7 @@ mod tests {
         let mut read = 0;
         for f in std::fs::read_dir(dir).unwrap() {
             let path = f.unwrap().path();
-            if path.extension().is_none_or(|e| e != "pipe") {
+            if path.extension().is_none_or(|e| e != "tn") {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
