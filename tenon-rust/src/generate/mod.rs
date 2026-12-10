@@ -310,7 +310,7 @@ impl<'p> Gen<'p> {
         let t = &g.local(q.local).ty;
         match q.kind {
             ParamKind::Fn => Pass::Fn,
-            ParamKind::Value if word(t) || q.own == Own::Take || g.loops => Pass::Value,
+            ParamKind::Value if word(t) || q.own == Own::Take => Pass::Value,
             ParamKind::Value => Pass::Ref,
         }
     }
@@ -324,7 +324,8 @@ impl<'p> Gen<'p> {
         let mut generics = Vec::new();
         for q in &f.params {
             let t = &f.local(q.local).ty;
-            let ty = match self.pass_of(f, q) {
+            let pass = self.pass_of(f, q);
+            let ty = match pass {
                 Pass::Fn => {
                     let (a, b) = self.fn_parts(t)?;
                     generics.push(format!("F{}: rt::Func<{a}, {b}> + ?Sized", q.local));
@@ -333,7 +334,7 @@ impl<'p> Gen<'p> {
                 Pass::Value => self.rty(t)?,
                 Pass::Ref => format!("&{}", self.rty(t)?),
             };
-            let m = if f.loops { "mut " } else { "" };
+            let m = if f.loops && pass == Pass::Value { "mut " } else { "" };
             write!(sig, "{m}l{}: {ty}, ", q.local).unwrap();
         }
         if let Some(l) = f.input {

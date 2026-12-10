@@ -1419,6 +1419,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Self tail calls**
 
 - The function body is `'top: loop`; a self tail call puts the new arguments in place and does `continue 'top`, which does not count a level.
+- A value parameter that every self tail call passes on as it is stays borrowed (`&T`) and is not put again; one that a self tail call gives another value is taken, since the loop binds it anew.
 - The scope of this round hands the saved old values of global variables to the outer scope, keeping only the oldest for each variable (as in process, [Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**

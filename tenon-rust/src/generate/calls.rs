@@ -26,6 +26,12 @@ impl<'f> Fc<'f> {
                     tmps.push((q.local, t));
                     continue;
                 }
+                if g.pass_of(h, q) == Pass::Ref {
+                    if *a != Atom::Local(q.local) {
+                        return Err(format!("a self tail call gives the borrowed parameter {} another value", self.name(q.local)));
+                    }
+                    continue;
+                }
                 let v = self.read(g, a)?;
                 let t = self.fresh("a");
                 writeln!(sets, "let {t} = {v};").unwrap();

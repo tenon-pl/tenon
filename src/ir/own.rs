@@ -45,10 +45,12 @@ pub fn ownership(p: &Program) -> Program {
     p
 }
 
-/// The locals `f` keeps or passes on where a parameter of a callee is taken (`takes`).
+/// The locals `f` keeps or passes on where a parameter of a callee is taken (`takes`), and each
+/// parameter a self tail call gives another value, which the loop it runs as binds anew.
 fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let mut out = BTreeSet::new();
-    taken_in(&f.body, takes, &mut out, true);
+    let params: Vec<LocalId> = f.params.iter().map(|q| q.local).collect();
+    taken_in(&f.body, takes, &params, &mut out, true);
     let mut alias = Vec::new();
     aliases(&f.body, &mut alias);
     loop {
@@ -60,14 +62,25 @@ fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     }
 }
 
-/// Each temporary bound to a local as it is, and that local: taking the copy takes the local.
+/// Each local bound to another as it is, or to what a scope or an arm of a case gives, and that
+/// other: taking the copy takes it.
 fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| aliases(b, out));
     }
     for s in &b.stmts {
-        if let StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) = &s.kind {
-            out.push((*x, *y));
+        match &s.kind {
+            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => out.push((*x, *y)),
+            StmtKind::Let(x, Rhs::Scope(b)) => {
+                if let Atom::Local(y) = b.ret {
+                    out.push((*x, y));
+                }
+            }
+            StmtKind::Let(x, Rhs::Case(c)) => c.arms.iter().filter_map(|a| match a.body.ret {
+                Atom::Local(y) => Some(y),
+                _ => None,
+            }).for_each(|y| out.push((*x, y))),
+            _ => {}
         }
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             for inner in walk::blocks(r) {
@@ -77,9 +90,10 @@ fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
     }
 }
 
-fn taken_in(b: &Block, takes: &[Vec<bool>], out: &mut BTreeSet<LocalId>, top: bool) {
+/// `taken` in `b`, its result taken where `ret` (else it is that of the local bound to it, `aliases`).
+fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], out: &mut BTreeSet<LocalId>, ret: bool) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| taken_in(b, takes, out, top));
+        return crate::interp::eval::on_new_stack(|| taken_in(b, takes, params, out, ret));
     }
     let take = |a: &Atom, out: &mut BTreeSet<LocalId>| {
         if let Atom::Local(l) = a {
@@ -95,16 +109,26 @@ fn taken_in(b: &Block, takes: &[Vec<bool>], out: &mut BTreeSet<LocalId>, top: bo
                     c.captures.iter().for_each(|(o, _)| {
                         out.insert(*o);
                     });
-                    taken_in(&c.body, takes, out, false);
+                    taken_in(&c.body, takes, params, out, true);
                 }
-                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, takes, out, false)),
-                Rhs::Scope(b) | Rhs::Define(_, b) => taken_in(b, takes, out, top),
+                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, takes, params, out, false)),
+                Rhs::Scope(b) => taken_in(b, takes, params, out, false),
+                Rhs::Define(_, b) => taken_in(b, takes, params, out, true),
+                Rhs::Call(c) if matches!(c.tail, Tail::Loop { .. }) => {
+                    for (q, a) in params.iter().zip(&c.args) {
+                        if *a != Atom::Local(*q) {
+                            out.insert(*q);
+                        }
+                    }
+                    consumed(r, takes, &mut |a| take(a, out));
+                }
                 r => consumed(r, takes, &mut |a| take(a, out)),
             },
         }
     }
-    let _ = top;
-    take(&b.ret, out);
+    if ret {
+        take(&b.ret, out);
+    }
 }
 
 /// `f` on each atom `r` keeps or passes on: given to a parameter the callee takes (a host
