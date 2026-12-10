@@ -1,4 +1,4 @@
-//! Every program of `tenon-lang/tests/lang` and `tenon-lang/tests/bench` that passes the check,
+//! Every program of `tests/lang` and `tests/bench` that passes the check,
 //! compiled to Rust as one crate (a module per program, built once under
 //! `target/tenon-rust-diff`, the toy host's code linked as `crate::toy`) and run there: what each
 //! prints, its value as its `show` writes it, its error and the toy's memo hits are those the
@@ -146,7 +146,7 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
     cases(&lang, &mut found);
     cases(&root.join("tests/bench"), &mut found);
     let generated = started.elapsed();
-    let dir = root.join("../target/tenon-rust-diff");
+    let dir = root.join("target/tenon-rust-diff");
     std::fs::create_dir_all(dir.join("src")).unwrap();
     let manifest = format!(
         "[package]\nname = \"tenon-rust-diff\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntenon-lang = {{ path = {:?}, default-features = false }}\n\n[workspace]\n",

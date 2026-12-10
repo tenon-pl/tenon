@@ -125,9 +125,9 @@ mod editor {
 
     #[test]
     fn tab_completes_the_word_before_the_cursor() {
-        let names = Names::new(["inc", "index", "mba.max_leaves", "union"].map(String::from).to_vec());
+        let names = Names::new(["inc", "index", "toy.max_depth", "union"].map(String::from).to_vec());
         assert_eq!(complete(&names, "(union (in"), (8, vec!["inc".to_string(), "index".to_string()]));
-        assert_eq!(complete(&names, "x |> mba.m"), (5, vec!["mba.max_leaves".to_string()]));
+        assert_eq!(complete(&names, "x |> toy.m"), (5, vec!["toy.max_depth".to_string()]));
         assert_eq!(complete(&names, ":sh"), (0, vec![":show".to_string()]));
         assert_eq!(complete(&names, ":re").1, [":reload", ":replay"]);
         assert_eq!(complete(&names, "(zz").1, Vec::<String>::new());

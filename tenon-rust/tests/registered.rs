@@ -1,4 +1,4 @@
-//! The toy host's registration (`tenon-lang/tests/toy/registered.rs`) is the code
+//! The toy host's registration (`tests/toy/registered.rs`) is the code
 //! `host_registration` generates from its sources: `UPDATE_GOLDEN=1` writes it again.
 
 #[test]

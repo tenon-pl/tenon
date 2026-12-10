@@ -2,7 +2,7 @@
 
 只写 Tenon 源码就能调用一个不认识 Tenon 的 Rust 库：一个**库的源**（`.tn` 文件）声明库的包、类型和函数，程序 `import` 它；`tenonc build` 把程序编译成 Rust，生成一个 crate（`Cargo.toml`、`main.rs`）并构建它，生成的代码按声明的路径直接调用库的函数；`tenonc tenon` 构建一个装了这些库的 `tenon`，在进程里运行同样的程序。库的代码一行不改，衔接的 Rust（依赖、参数和结果的转换、错误、登记）全由 `tenonc` 生成。
 
-本文是使用者一侧：怎样声明一个库、Tenon 的类型接得上哪些 Rust 类型、两个命令。声明的写法见《[语言的模块](std.md#declarations)》 第 1 节，生成的代码和宿主的 `build.rs` 见《[宿主怎样登记](host.md#rust)》 第 10 节。完整的例子是测试 `tenon-lang/tenon-rust/tests/`：`plain-lib/`（不依赖 Tenon 的包）、`plain/plain.tn`（它的声明）、`plain/prog.tn`（调用它的程序）、`build.rs`（两个命令的测试）；`plain/unfit.tn` 是接不上的声明（第 3.3 节）。
+本文是使用者一侧：怎样声明一个库、Tenon 的类型接得上哪些 Rust 类型、两个命令。声明的写法见《[语言的模块](std.md#declarations)》 第 1 节，生成的代码和宿主的 `build.rs` 见《[宿主怎样登记](host.md#rust)》 第 10 节。完整的例子是测试 `tenon-rust/tests/`：`plain-lib/`（不依赖 Tenon 的包）、`plain/plain.tn`（它的声明）、`plain/prog.tn`（调用它的程序）、`build.rs`（两个命令的测试）；`plain/unfit.tn` 是接不上的声明（第 3.3 节）。
 
 <a id="example"></a>
 ## 1. 例子
@@ -166,7 +166,7 @@ trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。有了 `
   - `src/lib.rs` 是登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![std::library(), library_M(), ...])`。
   - `build.rs` 加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - 用 `cargo build --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。把 `DIR` 放进 `sys.path` 就能 `import NAME`；要 wheel 时在 `DIR` 里跑 `maturin build --release`（`pyproject.toml` 已经写好）。
-- 测试：`tenon-lang/tenon-py/tests/test_tenonc.py`（`python -I scripts/py-tests.py --tenon`）。
+- 测试：`tenon-py/tests/test_tenonc.py`（`python -I scripts/py-tests.py`）。
 
 <a id="unsupported"></a>
 ## 7. 不支持的

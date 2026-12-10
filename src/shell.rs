@@ -1,5 +1,5 @@
 //! The command line `tenon`, for any set of libraries: `tenon FILE`, `tenon -e SOURCE`, `tenon -`
-//! (the program from stdin) or `tenon repl` (`tenon-lang/docs/repl.md`).
+//! (the program from stdin) or `tenon repl` (`docs/repl.md`).
 
 use crate::{Library, Options, Program, Ran, Session, execute, install};
 use std::io::Write;

@@ -929,7 +929,7 @@ impl<A: Data, B: Data, C: Data> DictArgs for (&A, &B, &C) {
 
 /// The implementation of the Rust traits `TRAIT<A>` of a library for `RunDict`, each method
 /// the method at its place of the Tenon trait, its parameters references and its result a
-/// `Result` (`tenon-lang/docs/host.md` 3):
+/// `Result` (`docs/host.md` 3):
 /// `run_dict! { impl<A> Eq<A> { fn eq(x: &A, y: &A) -> u64; } }`.
 #[macro_export]
 macro_rules! run_dict {

@@ -1,7 +1,15 @@
 [package]
 name = "tenon-rust"
-version = "0.1.0"
-edition = "2024"
+description = "Compiles checked Tenon programs to Rust source, for build scripts and the tenonc command"
+readme = "../README.md"
+keywords = ["language", "compiler", "codegen", "build-script"]
+categories = ["compilers", "development-tools::build-utils"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
 
 [lib]
 name = "tenon_rust"
@@ -14,6 +22,6 @@ path = "src/bin/tenonc.rs"
 test = false
 
 [dependencies]
-tenon-lang = { path = "..", default-features = false }
+tenon-lang = { path = "..", version = "0.1.0", default-features = false }
 rustc-hash = "2.1.1"
 serde_json = "1"

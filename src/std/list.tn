@@ -1,5 +1,5 @@
 # The module list: the language's lists, ordered sequences of values of one type, and their
-# functions (tenon-lang/docs/std.md). Every program opens it.
+# functions (docs/std.md). Every program opens it.
 
 (rust tenon_lang::std::list)
 

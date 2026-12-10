@@ -1,4 +1,4 @@
-//! A session of `tenon repl` (`tenon-lang/docs/repl.md`): one program that grows an item at a
+//! A session of `tenon repl` (`docs/repl.md`): one program that grows an item at a
 //! time, each item checked and run where it is read, after the items before.
 
 use crate::sema::ast::{Holds, Pipe, Slot};

@@ -6,6 +6,11 @@ build-backend = "maturin"
 name = "tenon"
 version = "0.1.0"
 requires-python = ">=3.8"
+description = "Python bindings of the Tenon language"
+license = { text = "MIT OR Apache-2.0" }
+
+[project.urls]
+Repository = "https://github.com/tenon-pl/tenon"
 
 [tool.maturin]
 module-name = "tenon"

@@ -46,7 +46,7 @@ pub enum Pipe {
     /// it is given passing on. The right side holds where the whole assignment is written.
     Unpack(std::sync::Arc<[Slot]>, Placed<Pipe>),
     /// A function applied to fewer arguments than it takes, or a function value applied to
-    /// arguments (`tenon-lang/docs/evaluation.md` section 8).
+    /// arguments (`docs/evaluation.md` section 8).
     Apply(std::sync::Arc<Apply>),
     /// The readings of one item where how it is read depends on a type the check gives: an
     /// argument of a function of the group read together, or the steps after a call of one

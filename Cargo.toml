@@ -1,7 +1,30 @@
-[package]
-name = "tenon-lang"
+[workspace]
+members = [".", "tenon-py", "tenon-rust", "tenon-rust/toy-build"]
+
+[profile.release]
+lto = "thin"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tenon-pl/tenon"
+homepage = "https://github.com/tenon-pl/tenon"
+authors = ["The Tenon Authors"]
+
+[package]
+name = "tenon-lang"
+description = "Tenon: a small pipeline language for embedding in Rust programs, with an interpreter and a host registration API"
+readme = "README.md"
+keywords = ["language", "interpreter", "pipeline", "scripting", "embedded"]
+categories = ["compilers", "development-tools"]
+include = ["/src", "/docs", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
 
 [dependencies]
 rustc-hash = "2.1.1"

@@ -1617,7 +1617,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The closure argument `i` of the call `args` of a function named by an operator, for a
     /// function parameter: it reads the step's value `on` itself, whatever it is given
-    /// (`tenon-lang/docs/evaluation.md` 5).
+    /// (`docs/evaluation.md` 5).
     fn reading(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, on: Atom) -> R<Atom> {
         let q = &args[i];
         let id = self.id_rule(q, args.cell.serial(), i);

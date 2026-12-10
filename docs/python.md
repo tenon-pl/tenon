@@ -1,14 +1,14 @@
 # Python 绑定
 
-crate `tenon-py`（目录 `tenon-lang/tenon-py/`，`tenon-lang` 的工作区成员；`tenon-lang` 本身不依赖 pyo3）用 pyo3 把语言做成 Python 模块：从 Python 读、查、跑程序，逐项喂入交互式会话（《[交互式会话](repl.md)》）。它编出只装 std 的模块 `tenon`，并给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（eggy1 的 `eggy1`，第 5 节）。Rust 一侧的接口见《[宿主怎样登记](host.md)》。
+crate `tenon-py`（目录 `tenon-py/`，工作区成员；`tenon-lang` 本身不依赖 pyo3）用 pyo3 把语言做成 Python 模块：从 Python 读、查、跑程序，逐项喂入交互式会话（《[交互式会话](repl.md)》）。它编出只装 std 的模块 `tenon`，并给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（eggy1 的 `eggy1`，第 5 节）。Rust 一侧的接口见《[宿主怎样登记](host.md)》。
 
 <a id="build"></a>
 ## 1. 编译和安装
 
 - pyo3 用 `abi3-py38`：一个编好的模块用于 Python 3.8 及以后的各版本。pyo3 的 feature `extension-module` 只在编扩展模块时打开（crate 的 feature `extension-module`，`pyproject.toml` 的 `[tool.maturin] features` 写它），所以 `cargo build --workspace`、`cargo test --workspace` 照常编、照常链接。
-- 每个模块一个 `pyproject.toml`（`tenon-lang/tenon-py/pyproject.toml` 的模块 `tenon`），用 maturin 编：`maturin develop --release -m tenon-lang/tenon-py/Cargo.toml` 装进当前的 virtualenv，`maturin build --release` 做 wheel。
+- 每个模块一个 `pyproject.toml`（`tenon-py/pyproject.toml` 的模块 `tenon`），用 maturin 编：`maturin develop --release -m tenon-py/Cargo.toml` 装进当前的 virtualenv，`maturin build --release` 做 wheel。
 - 两个扩展模块各自静态链接语言，各有自己的进程级登记表（《[宿主怎样登记](host.md)》 第 5 节）：`tenon` 只有 std，`eggy1` 有 std 和 mba；同一个 Python 进程可以同时导入两者，但一个模块的值不能交给另一个模块的程序（第 3 节），运行时也不能把两个合成一个。
-- Python 的测试：`python -I scripts/py-tests.py`（eggy1 仓库的根目录）在 `target/py-venv` 建一个 virtualenv（`--system-site-packages`，没有 pytest、maturin 时装进它里面），用 maturin 把两个模块装进去，然后用 pytest 跑 `tenon-lang/tenon-py/tests/` 和 `py/tests/`；多写的参数交给 pytest。`cargo test` 不跑它们。
+- Python 的测试：`python -I scripts/py-tests.py`（仓库的根目录）在 `target/py-venv` 建一个 virtualenv（`--system-site-packages`，没有 pytest、maturin 时装进它里面），用 maturin 把模块 `tenon` 装进去，然后用 pytest 跑 `tenon-py/tests/`；多写的参数交给 pytest。`cargo test` 不跑它们。
 
 <a id="api"></a>
 ## 2. 模块 `tenon`

@@ -1,4 +1,4 @@
-//! Python bindings of Tenon (`tenon-lang/docs/python.md`): the module `tenon` with std alone, and
+//! Python bindings of Tenon (`docs/python.md`): the module `tenon` with std alone, and
 //! `module`, which fills a host's own Python module with its libraries installed.
 
 #![forbid(unsafe_code)]

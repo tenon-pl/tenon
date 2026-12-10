@@ -1,4 +1,4 @@
-//! Traits (`tenon-lang/docs/traits.md`): the items `(trait ...)` and `(impl ...)`, the methods as
+//! Traits (`docs/traits.md`): the items `(trait ...)` and `(impl ...)`, the methods as
 //! functions of their module, the constraints of signatures, how they are settled once a source
 //! is read (`solve`), and the dictionaries a run passes to the functions with constraints.
 
@@ -29,7 +29,7 @@ pub struct Trait {
     /// The role its attribute gives it (`Core::of`).
     pub core: Option<Core>,
     /// The Rust trait its `@rust PATH` declares, which the host functions it constrains take
-    /// dictionaries of (`tenon-lang/docs/host.md` 3), and the Rust name of each method.
+    /// dictionaries of (`docs/host.md` 3), and the Rust name of each method.
     pub rust: Option<RustTrait>,
 }
 

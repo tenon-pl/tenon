@@ -25,8 +25,8 @@ fn root() -> PathBuf {
 /// executable it gives, named `NAME`.
 fn tenonc(command: &str, file: &str, args: &[&str], dir: &str, name: &str) -> (PathBuf, PathBuf) {
     let root = root();
-    let dir = root.join("../../target/tenon-rust-build").join(dir);
-    let target = root.join("../../target/tenon-rust-build/target");
+    let dir = root.join("../target/tenon-rust-build").join(dir);
+    let target = root.join("../target/tenon-rust-build/target");
     let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
         .args([command, file])
         .args(args)
@@ -88,12 +88,12 @@ fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
     let root = root();
     let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
         .args([command, file, "--debug", "-o"])
-        .arg(root.join("../../target/tenon-rust-build").join(dir))
+        .arg(root.join("../target/tenon-rust-build").join(dir))
         // A crate of a name of its own: two crates of one name in one target directory can take
         // each other's build as fresh.
         .args(if command == "build" { vec![] } else { vec!["--name", dir] })
         .current_dir(&root)
-        .env("CARGO_TARGET_DIR", root.join("../../target/tenon-rust-build/target"))
+        .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target"))
         .output()
         .unwrap();
     assert!(!out.status.success(), "tenonc {command} {file} fails");
