@@ -1,0 +1,31 @@
+[package]
+name = "tenon-std"
+description = "The standard library of the Tenon language, and the tenon command that runs programs with it"
+readme = "../README.md"
+keywords = ["language", "interpreter", "pipeline", "scripting", "embedded"]
+categories = ["compilers", "development-tools"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lib]
+name = "tenon_std"
+doctest = false
+
+[[bin]]
+name = "tenon"
+path = "src/bin/tenon.rs"
+test = false
+
+[dependencies]
+tenon-lang = { path = "..", version = "0.1.0", default-features = false }
+
+[features]
+default = ["repl"]
+repl = ["tenon-lang/repl"]
+
+[dev-dependencies]
+tenon-lang = { path = "..", features = ["testing"] }

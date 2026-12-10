@@ -32,12 +32,12 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 | Module | Members | Registered by |
 |---|---|---|
-| `opt` | the alias `(type @postfix @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type aliases](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`src/std/opt.tn`, read first among the language's sources) |
-| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | the language (`src/std/list.tn`) |
-| `pipe` | `id`, `union`, `first`, `if`, `same` | the language (`src/std/pipe.tn`) |
-| `num` | the foreign types `num` and `f64`; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`; the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`src/std/num.tn`) |
-| `io` | `print`, `assert`, the trait `show` and its method `show` | the language (`src/std/io.tn`) |
-| `time` | `clock` | the language (`src/std/time.tn`) |
+| `opt` | the alias `(type @postfix @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type aliases](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
+| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | the language (`tenon-std/src/list.tn`) |
+| `pipe` | `id`, `union`, `first`, `if`, `same` | the language (`tenon-std/src/pipe.tn`) |
+| `num` | the foreign types `num` and `f64`; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`; the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
+| `io` | `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
+| `time` | `clock` | the language (`tenon-std/src/time.tn`) |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>

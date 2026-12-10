@@ -1,8 +1,8 @@
 //! The Rust of std's `f64`: the operators of `num.tn`'s implementations, `show` of `io.tn`'s, and
 //! the module `f64`; `f32`'s in the module `f32`.
 
-use crate::std::num::{Number, Wide, wide};
-use crate::{Cx, Error};
+use super::num::{Number, Wide, wide};
+use tenon_lang::{Cx, Error};
 use std::sync::Arc;
 
 /// As IEEE 754 compares: `NaN` equal to nothing, `0.0` to `-0.0`.
@@ -100,7 +100,7 @@ pub fn value(x: f64) -> f64 {
 
 #[inline]
 pub fn kind(_: f64) -> u64 {
-    crate::std::num::FLOAT
+    super::num::FLOAT
 }
 
 /// Rust's `as` from the `u64`, `i64` or `f64` that `x` is.
@@ -115,8 +115,8 @@ pub fn to<A, N: Number<A>>(cx: &Cx, n: &N, x: A) -> Result<f64, Error> {
 
 /// std's `f32`, rounded to `f32` by each operation.
 pub mod f32 {
-    use crate::std::num::{Number, Wide, wide};
-    use crate::{Cx, Error};
+    use super::super::num::{Number, Wide, wide};
+    use tenon_lang::{Cx, Error};
     use std::sync::Arc;
 
     #[inline]
@@ -185,7 +185,7 @@ pub mod f32 {
 
     #[inline]
     pub fn kind(_: f32) -> u64 {
-        crate::std::num::FLOAT
+        super::super::num::FLOAT
     }
 
     /// Rust's `as` from the `u64`, `i64` or `f64` that `x` is.

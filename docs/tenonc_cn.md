@@ -31,7 +31,7 @@ r = (compile "a+b")
 (print (groups (compile "a(")))
 ```
 
-`tenonc build prog.tn` 写出 crate `prog`（依赖 `regex = "1"` 和 `tenon-lang`），构建它，把可执行文件的路径写到 stdout；运行它写出 `1 0 1`，然后以 `error: regex.compile: regex parse error: ...`（`regex::Error` 的 `Display`，几行）结束，退出码 1。`tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西。
+`tenonc build prog.tn` 写出 crate `prog`（依赖 `regex = "1"`、`tenon-lang` 和 `tenon-std`），构建它，把可执行文件的路径写到 stdout；运行它写出 `1 0 1`，然后以 `error: regex.compile: regex parse error: ...`（`regex::Error` 的 `Display`，几行）结束，退出码 1。`tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西。
 
 <a id="sources"></a>
 ## 2. 库的源
@@ -139,7 +139,7 @@ trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。有了 `
 `tenonc build FILE.tn [-o DIR] [--debug]` 把程序编成一个 crate 并构建它：
 
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序；程序文件自己不能是库的源。
-- 写 `DIR/Cargo.toml`：包名是程序的模块名，`edition = "2024"`；依赖 `tenon-lang`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`（`@path` 写成绝对路径；同一个包名几个库写得不同时报 `crate "NAME" is declared differently by A and B`）；自带 `[workspace]`；`[profile.release] lto = "thin"`。写 `DIR/src/main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- 写 `DIR/Cargo.toml`：包名是程序的模块名，`edition = "2024"`；依赖 `tenon-lang` 和 `tenon-std`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`（`@path` 写成绝对路径；同一个包名几个库写得不同时报 `crate "NAME" is declared differently by A and B`）；自带 `[workspace]`；`[profile.release] lto = "thin"`。写 `DIR/src/main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
 - 在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`；cargo 取环境变量 `CARGO`，没有时 `cargo`；它的输出写到 stderr），成功时把可执行文件的路径写到 stdout（`CARGO_TARGET_DIR` 或 `DIR/target` 下的 `release`、`debug`，名字是包名）。`-o` 省略时 `DIR` 是当前目录下的包名。cargo 失败时报 `cargo build of DIR failed`（rustc 报了错误时加 `: N errors`，第 [3.3](#unfit) 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#rust)》 第 10.1 节）。
 
@@ -163,7 +163,7 @@ trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。有了 `
 - 模块和 crate 叫 `NAME`，省略时 `tenon`。`NAME` 只能有 ASCII 字母、数字、`_`，不以数字开头。同一个 virtualenv 里已经装了模块 `tenon` 时，要写 `--name`。
 - `DIR` 里写 `Cargo.toml`、`src/lib.rs`、`build.rs`、`pyproject.toml`：
   - `Cargo.toml` 和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（path 依赖，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
-  - `src/lib.rs` 是登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![std::library(), library_M(), ...])`。
+  - `src/lib.rs` 是登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`。
   - `build.rs` 加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - 用 `cargo build --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。把 `DIR` 放进 `sys.path` 就能 `import NAME`；要 wheel 时在 `DIR` 里跑 `maturin build --release`（`pyproject.toml` 已经写好）。
 - 测试：`tenon-py/tests/test_tenonc.py`（`python -I scripts/py-tests.py`）。

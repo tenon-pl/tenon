@@ -1874,7 +1874,7 @@ mod tests {
     #[test]
     fn elaboration_keeps_the_division_the_reader_gives() {
         crate::tests::install();
-        for (m, text) in crate::std::SOURCES {
+        for (m, text) in crate::tenon_std::SOURCES {
             assert!(compare(&format!("std {m}"), text), "{m}");
         }
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lang");

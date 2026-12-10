@@ -1,7 +1,7 @@
 //! Tenon (`docs/`): its tree, types, syntax tree and reader,
-//! elaboration, definitions, checks, warnings, global variables and compiled code, and the
-//! language's own library `std`. It knows no host: hosts register their libraries (`install`)
-//! and use only the names below.
+//! elaboration, definitions, checks, warnings, global variables and compiled code. It knows no
+//! library, not even std (the crate `tenon-std`): hosts register their libraries (`install`) and
+//! use only the names below.
 
 #![forbid(unsafe_code)]
 
@@ -14,10 +14,17 @@ pub(crate) mod parse;
 pub mod rt;
 pub(crate) mod sema;
 pub mod shell;
-pub mod std;
 pub(crate) mod sym;
 #[cfg(test)]
 mod tests;
+// The unit tests read internals and need std, whose crate depends on this one: they build its
+// sources here, where `tenon_lang` names this crate.
+#[cfg(test)]
+extern crate self as tenon_lang;
+#[cfg(test)]
+#[path = "../tenon-std/src/lib.rs"]
+#[allow(dead_code)]
+mod tenon_std;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub(crate) mod types;

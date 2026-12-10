@@ -59,13 +59,14 @@ def compiled(tenonc, name, path):
     lang = ROOT.replace("\\", "/")
     manifest = (
         f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n\n'
-        f'[dependencies]\ntenon-lang = {{ path = "{lang}", default-features = false }}\n\n'
+        f'[dependencies]\ntenon-lang = {{ path = "{lang}", default-features = false }}\n'
+        f'tenon-std = {{ path = "{lang}/tenon-std", default-features = false }}\n\n'
         '[profile.release]\nlto = "thin"\n\n[workspace]\n'
     )
     open(os.path.join(crate, "Cargo.toml"), "w", encoding="utf-8").write(manifest)
     gen, _ = run([tenonc, "--main", "-o", os.path.join(crate, "src", "main.rs"), path])
     env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(CRATES, "target"))
-    run(["cargo", "build", "--release", "--quiet", "-p", "tenon-lang"], cwd=crate, env=env)
+    run(["cargo", "build", "--release", "--quiet", "-p", "tenon-std"], cwd=crate, env=env)
     build, _ = run(["cargo", "build", "--release", "--quiet"], cwd=crate, env=env)
     exe = os.path.join(CRATES, "target", "release", name + (".exe" if os.name == "nt" else ""))
     return exe, gen, build

@@ -109,7 +109,7 @@ fn main() -> ExitCode {
 /// imports installed, and its module.
 fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
     let path = Path::new(file);
-    let mut libs = vec![tenon_lang::std::library()];
+    let mut libs = vec![tenon_std::library()];
     libs.extend(tenon_rust::file_libraries(path).map_err(|e| e.to_string())?);
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {}", e.kind()))?;
@@ -193,7 +193,7 @@ fn registered(files: &[String]) -> Result<(String, String), String> {
         return Err(format!("{} declare and import no library source (a file with (crate ...) or (rust ...))", files.join(" ")));
     }
     let texts: Vec<String> = found.iter().map(|f| f.text.replace("\r\n", "\n")).collect();
-    let mut libs = vec![tenon_lang::std::library()];
+    let mut libs = vec![tenon_std::library()];
     for (f, text) in found.iter().zip(&texts) {
         let module: &'static str = f.module.clone().leak();
         let mut lib = tenon_lang::Library::declared(module);
@@ -203,7 +203,7 @@ fn registered(files: &[String]) -> Result<(String, String), String> {
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let sources: Vec<tenon_rust::Source> = found.iter().zip(&texts).map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
     let items = tenon_rust::registration(&sources).map_err(|e| e.to_string())?;
-    let calls: Vec<String> = std::iter::once("tenon_lang::std::library()".to_string()).chain(found.iter().map(|f| format!("library_{}()", f.module))).collect();
+    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain(found.iter().map(|f| format!("library_{}()", f.module))).collect();
     Ok((items, calls.join(", ")))
 }
 
@@ -291,7 +291,11 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<String, String> {
     let lang = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let lang = std::fs::canonicalize(&lang).map(|p| plain(&p)).unwrap_or(lang);
-    let mut deps = format!("tenon-lang = {{ path = {}, default-features = false }}\n", toml_str(&lang.to_string_lossy()));
+    let mut deps = format!(
+        "tenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n",
+        toml_str(&lang.to_string_lossy()),
+        toml_str(&lang.join("tenon-std").to_string_lossy())
+    );
     let mut written: Vec<&tenon_lang::Crate> = Vec::new();
     for c in crates {
         if let Some(w) = written.iter().find(|w| w.name == c.name) {

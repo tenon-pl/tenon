@@ -5,8 +5,8 @@
 macro_rules! int_module {
     ($t:ident, $signed:expr) => {
         pub mod $t {
-            use crate::std::num::{Number, Wide, wide};
-            use crate::{Cx, Error};
+            use super::super::num::{Number, Wide, wide};
+            use tenon_lang::{Cx, Error};
             use std::sync::Arc;
 
             #[inline]
@@ -85,8 +85,8 @@ macro_rules! int_module {
             #[inline]
             pub fn kind(_: $t) -> u64 {
                 match $signed {
-                    true => crate::std::num::SIGNED,
-                    false => crate::std::num::UNSIGNED,
+                    true => super::super::num::SIGNED,
+                    false => super::super::num::UNSIGNED,
                 }
             }
 

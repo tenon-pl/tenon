@@ -20,7 +20,7 @@ keep = 2
   - `!` 是 `num` 上的普通 `extern`，写在操作数前：`(extern @prefix @rust ... @pure (! a:num) num)`（条件是数）；
   - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`，`a` 是数，`b` 是函数参数（下面）；短路来自 `if` 只运行选中的分支，核心没有短路的规则。`a && b && c` 是 `(a && b) && c` 两次调用，`||` 同。
 
-  这些方法和 `extern` 的代码都是 std 登记的有类型宿主函数（`tenon_lang::std::num::add`、`not` 这样，《[语言的模块](std_cn.md#rt)》 第 1.2 节），调用同别的内置函数一样，按项声明的 Rust 路径。核心不知道任何运算：进程里参数和结果都是字的宿主函数经通用的字快路径直接在字上算（《[宿主怎样登记](host_cn.md)》 第 3 节），编译成 Rust 的代码直接调用那个函数。
+  这些方法和 `extern` 的代码都是 std 登记的有类型宿主函数（`tenon_std::num::add`、`not` 这样，《[语言的模块](std_cn.md#rt)》 第 1.2 节），调用同别的内置函数一样，按项声明的 Rust 路径。核心不知道任何运算：进程里参数和结果都是字的宿主函数经通用的字快路径直接在字上算（《[宿主怎样登记](host_cn.md)》 第 3 节），编译成 Rust 的代码直接调用那个函数。
 
   操作数的读法照参数的类型（《[函数定义](functions_cn.md#params)》 第 2 节）：值参数的实参在调用处求一次值；`&&`、`||` 后面的操作数是函数参数，读所在这一步的值，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。所以表达式里单独写的没写类型的参数是值参数，类型由检查给，只用比较、算术的参数的签名带约束（`(def (lt m n) m < n)` 是 `(lt m:a n:a) num where a: ord`，`(def (add m n) m + n)` 是 `(add m:a n:a) a where a: arith`），字面量定下类型（`(def (f n) n + 1)` 是 `(f n:num) num`），读的时候不定类型。运算符表达式给出它的函数的结果。操作数里没写最后一个参数的调用读什么（上一步的输出、每个元素、函数参数被给的值），见《[求值](evaluation_cn.md#operator-reading)》 第 5 节。
 - 运算符表达式写在哪里都是一个值：一步（给出它的值）、值参数的实参、函数类型的位置（读那个函数被给的值的一步，《[求值](evaluation_cn.md#operator-reading)》 第 5 节）、赋值的右边。读法只看位置的类型是不是函数类型，不看要的是不是数（《[函数定义](functions_cn.md#params)》 第 2 节）。
@@ -40,7 +40,7 @@ keep = 2
 | `!a` | `a` 为 0 时得 1，否则得 0 |
 | `a && b`、`a \|\| b` | 得 1 或 0；从左到右，结果确定后不再求后面的操作数 |
 
-上面 `+ - * /` 和前缀 `-` 的规则是 `num` 的 `arith` 的实现；std 的别的整数类型 `u8 u16 u32 i8 i16 i32 i64` 同样回绕，只是模 2^n，`/` 向 0 截断，除以 0 得全 1（有符号的是 -1），最小值除以 -1 得最小值，有符号的按有符号比较；`f64`、`f32` 的照 IEEE 754（除以 0 得 `inf`、`-inf` 或 `nan`，不是错误；前缀的 `-` 只翻转符号，`-0.0` 是负零；和 `nan` 比较时 `== < <= > >=` 得 0，`!=` 得 1；`f32` 每次运算按单精度舍入，《[语言的模块](std_cn.md#num)》 第 5 节）；`! && ||` 只收 `num`。这些函数声明、定义在模块 `num`（`src/std/num.tn`）。操作数是值参数，不经接点：`[num]` 没有 `ord`、`arith`，给它报错（`l < l` 报 `l holds [num], not a num`，《[求值](evaluation_cn.md#convert)》 第 3.3 节）；两个操作数的类型不同报 `1 + "x" has operands of two types: num and text`。
+上面 `+ - * /` 和前缀 `-` 的规则是 `num` 的 `arith` 的实现；std 的别的整数类型 `u8 u16 u32 i8 i16 i32 i64` 同样回绕，只是模 2^n，`/` 向 0 截断，除以 0 得全 1（有符号的是 -1），最小值除以 -1 得最小值，有符号的按有符号比较；`f64`、`f32` 的照 IEEE 754（除以 0 得 `inf`、`-inf` 或 `nan`，不是错误；前缀的 `-` 只翻转符号，`-0.0` 是负零；和 `nan` 比较时 `== < <= > >=` 得 0，`!=` 得 1；`f32` 每次运算按单精度舍入，《[语言的模块](std_cn.md#num)》 第 5 节）；`! && ||` 只收 `num`。这些函数声明、定义在模块 `num`（`tenon-std/src/num.tn`）。操作数是值参数，不经接点：`[num]` 没有 `ord`、`arith`，给它报错（`l < l` 报 `l holds [num], not a num`，《[求值](evaluation_cn.md#convert)》 第 3.3 节）；两个操作数的类型不同报 `1 + "x" has operands of two types: num and text`。
 
 <a id="numeric-functions"></a>
 ## 3. 数值函数、else、same、any 和 all

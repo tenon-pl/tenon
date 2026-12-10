@@ -39,6 +39,6 @@
 ## 3. 输入和输出
 
 - 一项没写完时接着读下一行，提示符是 `  .. `（平时是 `> `）：括号没合上（跳过字符串和 `#` 注释），或最后一行以 `|>` 结尾。以 `|>` 开头的续行事先不知道，写在 `:{ :}` 里。
-- 终端上有行编辑（`rustyline`，`tenon-lang` 的 feature `repl`，bin `tenon` 默认打开）：历史存在 `~/.tenon_history`，Tab 补全程序看得见的名字（照程序的写法）和命令。stdin 不是终端（或没有 feature `repl`）时按行读 stdin，每行先写出提示符和这一行，输出读起来就是这次会话（`tenon repl < session.txt`，测试这样喂入）。
+- 终端上有行编辑（`rustyline`，`tenon-lang` 的 feature `repl`，`tenon-std` 为 bin `tenon` 默认打开）：历史存在 `~/.tenon_history`，Tab 补全程序看得见的名字（照程序的写法）和命令。stdin 不是终端（或没有 feature `repl`）时按行读 stdin，每行先写出提示符和这一行，输出读起来就是这次会话（`tenon repl < session.txt`，测试这样喂入）。
 - 值和命令的输出写到 stdout；警告（`warning: `）、错误（`error: `）写到 stderr，程序的输出口（`print` 写出的）也是 stderr。
 - **Ctrl-C**：有行编辑时，在提示符下丢掉正在输入的项（`:{` 块也丢掉），会话接着读；在执行一项时结束进程，会话也就结束。没有行编辑（按行读 stdin）时，在提示符下也结束进程。核心没有中断执行的办法；要限时就由库读一个全局变量（mba 的 `mba.time_limit`），执行之前设好。

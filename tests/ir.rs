@@ -14,7 +14,7 @@ use tenon_lang::{Program, ir};
 const SEPARATOR: &str = "# ---";
 
 fn install() {
-    tenon_lang::install(vec![tenon_lang::std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
+    tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// The programs of a language file, without their `# expect` lines.

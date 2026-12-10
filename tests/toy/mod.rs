@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunStep, Start, Step, Tail, TailParam, Value, typed};
-use tenon_lang::std::time::clock_ns;
+use tenon_std::time::clock_ns;
 
 /// The value of the toy's `unlimited`: no limit.
 const UNLIMITED: u64 = u64::MAX;

@@ -14,7 +14,7 @@ fn main() -> ExitCode {
     let results: Vec<ExitCode> = dirs.iter().map(|d| {
         tenon_lang::testing::lang_files(&tenon_lang::testing::LangFiles {
             dir: dir.join(d),
-            libs: || vec![tenon_lang::std::library(), toy::library()],
+            libs: || vec![tenon_std::library(), toy::library()],
         })
     }).collect();
     match results.iter().all(|r| *r == ExitCode::SUCCESS) {

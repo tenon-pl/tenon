@@ -1,6 +1,6 @@
 //! The Rust of the module `num`.
 
-use crate::{Cx, Error};
+use tenon_lang::{Cx, Error};
 
 /// The Rust trait of `eq` (`num.tn`): `eq` is `==`.
 pub trait Eq<A> {

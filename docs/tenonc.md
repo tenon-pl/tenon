@@ -31,7 +31,7 @@ r = (compile "a+b")
 (print (groups (compile "a(")))
 ```
 
-`tenonc build prog.tn` writes the crate `prog` (depending on `regex = "1"` and `tenon-lang`), builds it, and writes the path of the executable to stdout; running it writes `1 0 1`, then ends with `error: regex.compile: regex parse error: ...` (the `Display` of `regex::Error`, several lines), exit code 1. `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process.
+`tenonc build prog.tn` writes the crate `prog` (depending on `regex = "1"`, `tenon-lang` and `tenon-std`), builds it, and writes the path of the executable to stdout; running it writes `1 0 1`, then ends with `error: regex.compile: regex parse error: ...` (the `Display` of `regex::Error`, several lines), exit code 1. `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process.
 
 <a id="sources"></a>
 ## 2. Library sources
@@ -139,7 +139,7 @@ Trait methods are `@pure`, so the `extern` of the implementation must be `@pure`
 `tenonc build FILE.tn [-o DIR] [--debug]` compiles the program into a crate and builds it:
 
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only, together with std, then reads and checks the program; the program file itself may not be a library source.
-- It writes `DIR/Cargo.toml`: the package name is the program's module name, `edition = "2024"`; the dependencies are `tenon-lang` (a path dependency on the source tree this `tenonc` was built from) and each library's `(crate ...)` (`@path` written as an absolute path; when several libraries write the same package name differently it reports `crate "NAME" is declared differently by A and B`); it has its own `[workspace]`; `[profile.release] lto = "thin"`. It writes `DIR/src/main.rs`: it runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
+- It writes `DIR/Cargo.toml`: the package name is the program's module name, `edition = "2024"`; the dependencies are `tenon-lang` and `tenon-std` (path dependencies on the source tree this `tenonc` was built from) and each library's `(crate ...)` (`@path` written as an absolute path; when several libraries write the same package name differently it reports `crate "NAME" is declared differently by A and B`); it has its own `[workspace]`; `[profile.release] lto = "thin"`. It writes `DIR/src/main.rs`: it runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
 - It runs `cargo build --release` in `DIR` (`--debug` drops `--release`; cargo is taken from the environment variable `CARGO`, else `cargo`; its output goes to stderr), and on success writes the path of the executable to stdout (under `release` or `debug` in `CARGO_TARGET_DIR` or `DIR/target`, named after the package). Without `-o`, `DIR` is the package name in the current directory. When cargo fails it reports `cargo build of DIR failed` (with `: N errors` added when rustc reported errors, section [3.3](#unfit)).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#rust) section 10.1).
 
@@ -163,7 +163,7 @@ Trait methods are `@pure`, so the `extern` of the implementation must be `@pure`
 - The module and the crate are named `NAME`, `tenon` when left out. `NAME` has only ASCII letters, digits and `_`, and does not start with a digit. When the module `tenon` is already installed in the same virtualenv, write `--name`.
 - In `DIR` it writes `Cargo.toml`, `src/lib.rs`, `build.rs`, `pyproject.toml`:
   - `Cargo.toml` is the same as for `tenonc build`, except that it is a `cdylib` and also depends on `tenon-py` (a path dependency, `default-features = false`, with `extension-module` on) and `pyo3` (`abi3-py38`).
-  - `src/lib.rs` is the registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![std::library(), library_M(), ...])`.
+  - `src/lib.rs` is the registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`.
   - `build.rs` adds the arguments macOS needs to link an extension module (`pyo3_build_config::add_extension_module_link_args`).
 - It builds with `cargo build --release` (without `--release` under `--debug`), and needs no maturin. The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout. Put `DIR` in `sys.path` to `import NAME`; for a wheel, run `maturin build --release` in `DIR` (`pyproject.toml` is already written).
 - Tests: `tenon-py/tests/test_tenonc.py` (`python -I scripts/py-tests.py`).

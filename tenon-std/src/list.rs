@@ -1,6 +1,6 @@
 //! The Rust of the module `list`.
 
-use crate::{Cond, Cx, Error, Step};
+use tenon_lang::{Cond, Cx, Error, Step};
 use super::num::Eq;
 
 #[inline]

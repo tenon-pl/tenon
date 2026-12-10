@@ -71,13 +71,13 @@ The Python interface of `tenon_lang::Session` ([Interactive sessions](repl.md) s
 <a id="host-module"></a>
 ## 5. A host's module
 
-A host builds its own extension module: a crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang` and the host's libraries. In its `#[pymodule]` it first calls `tenon_py::module(m, libs)`, then adds the host's own functions; `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5). When programs use std, `tenon_lang::std::library()` goes first; module `tenon` gives a list with only that one:
+A host builds its own extension module: a crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang`, `tenon-std` and the host's libraries. In its `#[pymodule]` it first calls `tenon_py::module(m, libs)`, then adds the host's own functions; `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5). When programs use std, `tenon_std::library()` goes first; module `tenon` gives a list with only that one:
 
 ```rust
 #[pymodule]
 #[pyo3(name = "eggy1")]
 fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    tenon_py::module(m, || vec![tenon_lang::std::library(), eggy1::builtin_passes::library()])?;
+    tenon_py::module(m, || vec![tenon_std::library(), eggy1::builtin_passes::library()])?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
     Ok(())
 }

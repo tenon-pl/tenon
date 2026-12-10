@@ -5,19 +5,21 @@ once from top to bottom; each step takes a value and gives one, and `|>` hands i
 step. Types are inferred and fixed before the program runs, and a program either runs in the
 process or is compiled to Rust.
 
-The core knows no concrete type: the standard library (`std`) and every host register their
-types, built-in functions and modules through one `Library` API.
+The core knows no concrete type: the standard library (`std`, the crate `tenon-std`) and every
+host register their types, built-in functions and modules through one `Library` API.
 
 ## Crates
 
 | Crate | What it is |
 |---|---|
-| [`tenon-lang`](.) | The language and the `tenon` command |
+| [`tenon-lang`](.) | The language core |
+| [`tenon-std`](tenon-std) | The standard library and the `tenon` command |
 | [`tenon-rust`](tenon-rust) | Compiling to Rust and the `tenonc` command |
 | [`tenon-py`](tenon-py) | Python bindings |
 
-`tenon-lang` holds the reader, checker, interpreter, the `Library` registration API and `std`;
-the `tenon` command runs programs and has a `repl`. `tenon-rust` compiles checked programs to
+`tenon-lang` holds the reader, checker, interpreter and the `Library` registration API; it knows
+no library. `tenon-std` registers `std` through that API like any host, and its `tenon` command
+runs programs with `std` and has a `repl`. `tenon-rust` compiles checked programs to
 Rust for a host's `build.rs`, and its `tenonc` command calls plain Rust crates from `.tn`
 sources. `tenon-py` uses pyo3 to give the Python module `tenon`, and `tenon_py::module` for a
 host's own module.

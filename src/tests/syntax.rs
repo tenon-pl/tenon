@@ -281,7 +281,7 @@ fn line_codes_are_those_of_each_line() {
         let want: Vec<(&str, i32)> = t.lines().map(crate::parse::lexer::code_depth).collect();
         assert_eq!(crate::parse::lexer::line_codes(t), want, "{t:?}");
     }
-    for (_, t) in crate::std::SOURCES {
+    for (_, t) in crate::tenon_std::SOURCES {
         let want: Vec<(&str, i32)> = t.lines().map(crate::parse::lexer::code_depth).collect();
         assert_eq!(crate::parse::lexer::line_codes(t), want);
     }
@@ -291,7 +291,7 @@ fn line_codes_are_those_of_each_line() {
 fn items_lexed_are_the_items_and_their_tokens() {
     use crate::parse::source::{items_lexed, items_of};
     let odd = ["", "a\n", "(f\n  x)  # c\n\n(g) (h)\nx = 1\n  |> 2\ny |>\n  3\n", "a)\nb\r\n(c \"(\" d)\r\n", "(a"];
-    for t in odd.into_iter().chain(crate::std::SOURCES.iter().map(|(_, t)| *t)) {
+    for t in odd.into_iter().chain(crate::tenon_std::SOURCES.iter().map(|(_, t)| *t)) {
         let Some(l) = items_lexed(t) else {
             assert!(items_of(t).is_err() || crate::parse::lexer::lex(t).is_err(), "{t:?}");
             continue;

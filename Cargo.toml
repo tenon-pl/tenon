@@ -1,5 +1,6 @@
 [workspace]
-members = [".", "tenon-py", "tenon-rust", "tenon-rust/toy-build"]
+members = [".", "tenon-std", "tenon-py", "tenon-rust", "tenon-rust/toy-build"]
+default-members = [".", "tenon-std"]
 
 [profile.release]
 lto = "thin"
@@ -14,7 +15,7 @@ authors = ["The Tenon Authors"]
 
 [package]
 name = "tenon-lang"
-description = "Tenon: a small pipeline language for embedding in Rust programs, with an interpreter and a host registration API"
+description = "Tenon: a small pipeline language for embedding in Rust programs, with an interpreter and a host registration API; its standard library is tenon-std"
 readme = "README.md"
 keywords = ["language", "interpreter", "pipeline", "scripting", "embedded"]
 categories = ["compilers", "development-tools"]
@@ -38,6 +39,7 @@ testing = []
 
 [dev-dependencies]
 tenon-lang = { path = ".", features = ["testing"] }
+tenon-std = { path = "tenon-std", default-features = false }
 
 [[test]]
 name = "lang_files"

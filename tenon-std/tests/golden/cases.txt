@@ -1,6 +1,6 @@
 # Command lines of `tenon` (the arguments only), one per line, run from the crate root.
 # Snapshots are in tests/golden/out/ (NNN-slug.txt, NNN the case's place in this file);
-# UPDATE_GOLDEN=1 cargo test -p tenon-lang --test golden rewrites them.
+# UPDATE_GOLDEN=1 cargo test -p tenon-std --test golden rewrites them.
 
 [full]
 # Running a program file, a source or no program.

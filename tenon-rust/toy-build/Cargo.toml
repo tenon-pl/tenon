@@ -9,7 +9,9 @@ doctest = false
 
 [dependencies]
 tenon-lang = { path = "../..", default-features = false }
+tenon-std = { path = "../../tenon-std", default-features = false }
 
 [build-dependencies]
 tenon-lang = { path = "../..", default-features = false }
+tenon-std = { path = "../../tenon-std", default-features = false }
 tenon-rust = { path = ".." }

@@ -71,13 +71,13 @@ crate `tenon-py`（目录 `tenon-py/`，工作区成员；`tenon-lang` 本身不
 <a id="host-module"></a>
 ## 5. 宿主的模块
 
-宿主编自己的扩展模块：一个 `crate-type = ["cdylib"]` 的 crate，依赖 `tenon-py`（`default-features = false`）、`tenon-lang` 和宿主的库，`#[pymodule]` 里先调 `tenon_py::module(m, libs)`，再加宿主自己的函数；`libs` 给出要装的全部库，按次序（`install`，《[宿主怎样登记](host_cn.md#install)》 第 5 节），程序用 std 时 `tenon_lang::std::library()` 放在第一个，模块 `tenon` 给的就是只有它的一个：
+宿主编自己的扩展模块：一个 `crate-type = ["cdylib"]` 的 crate，依赖 `tenon-py`（`default-features = false`）、`tenon-lang`、`tenon-std` 和宿主的库，`#[pymodule]` 里先调 `tenon_py::module(m, libs)`，再加宿主自己的函数；`libs` 给出要装的全部库，按次序（`install`，《[宿主怎样登记](host_cn.md#install)》 第 5 节），程序用 std 时 `tenon_std::library()` 放在第一个，模块 `tenon` 给的就是只有它的一个：
 
 ```rust
 #[pymodule]
 #[pyo3(name = "eggy1")]
 fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    tenon_py::module(m, || vec![tenon_lang::std::library(), eggy1::builtin_passes::library()])?;
+    tenon_py::module(m, || vec![tenon_std::library(), eggy1::builtin_passes::library()])?;
     m.add_function(wrap_pyfunction!(simplify, m)?)?;
     Ok(())
 }

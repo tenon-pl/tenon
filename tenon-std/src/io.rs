@@ -1,6 +1,6 @@
 //! The Rust of the module `io`.
 
-use crate::{Apply, Cx, Error};
+use tenon_lang::{Apply, Cx, Error};
 use std::sync::Arc;
 
 /// The Rust trait of `show` (`io.tn`).

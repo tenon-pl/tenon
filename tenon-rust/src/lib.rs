@@ -44,7 +44,7 @@ pub fn main_source(module: &str) -> String {
 /// What a host's `build.rs` compiles to Rust (`build`): the libraries the programs are checked
 /// with, and the programs.
 pub struct Build<'a> {
-    /// The libraries installed, in order: `tenon_lang::std::library()` where the programs use
+    /// The libraries installed, in order: `tenon_std::library()` where the programs use
     /// std, a host's own declared by its sources alone (`declared`: no host code runs in
     /// `build.rs`).
     pub libraries: Vec<Library>,

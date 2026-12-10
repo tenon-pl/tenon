@@ -2,7 +2,7 @@
 //! Rust code of the built-in functions they declare and of the implementations of their traits,
 //! by full name, typed host functions generic in their dictionaries (`RunDict` in process, which
 //! the Rust traits of `eq`, `ord`, `show`, `arith` and `number` are implemented for), and the Rust types of
-//! their foreign types.
+//! their foreign types. The `tenon` command (`src/bin/tenon.rs`) runs programs with it alone.
 
 pub mod float;
 pub mod int;
@@ -12,11 +12,11 @@ pub mod num;
 pub mod pipe;
 pub mod time;
 
-use crate::Value;
-use crate::Library;
-use crate::Carrier;
-use crate::RunDict;
-use crate::{RunCond, RunStep};
+use tenon_lang::Value;
+use tenon_lang::Library;
+use tenon_lang::Carrier;
+use tenon_lang::RunDict;
+use tenon_lang::{RunCond, RunStep};
 use std::sync::Arc;
 
 /// The sources of the language's modules, which every program opens, in the order they are
@@ -36,14 +36,14 @@ pub(crate) const SOURCES: [(&str, &str); 7] = [
 /// The function `$f` of std's Rust with its path, for `Library::typed`.
 macro_rules! named {
     ($($f:tt)*) => {
-        crate::Named { f: $($f)*, path: concat!("tenon_lang::std::", stringify!($($f)*)) }
+        tenon_lang::Named { f: $($f)*, path: concat!("tenon_std::", stringify!($($f)*)) }
     };
 }
 
 /// The language's modules every program opens.
 const OPENED: [&str; 6] = ["opt", "list", "pipe", "num", "io", "time"];
 
-crate::run_dict! {
+tenon_lang::run_dict! {
     impl<A> num::Eq<A> {
         fn eq(x: &A, y: &A) -> u64;
     }

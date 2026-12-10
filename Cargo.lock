@@ -319,6 +319,7 @@ dependencies = [
  "rustyline",
  "stacker",
  "tenon-lang",
+ "tenon-std",
 ]
 
 [[package]]
@@ -327,6 +328,7 @@ version = "0.1.0"
 dependencies = [
  "pyo3",
  "tenon-lang",
+ "tenon-std",
 ]
 
 [[package]]
@@ -336,6 +338,7 @@ dependencies = [
  "rustc-hash",
  "serde_json",
  "tenon-lang",
+ "tenon-std",
 ]
 
 [[package]]
@@ -344,6 +347,14 @@ version = "0.1.0"
 dependencies = [
  "tenon-lang",
  "tenon-rust",
+ "tenon-std",
+]
+
+[[package]]
+name = "tenon-std"
+version = "0.1.0"
+dependencies = [
+ "tenon-lang",
 ]
 
 [[package]]

@@ -44,7 +44,7 @@ pub fn module(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<(
 #[pymodule]
 #[pyo3(name = "tenon")]
 fn tenon_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    module(m, || vec![tenon_lang::std::library()])
+    module(m, || vec![tenon_std::library()])
 }
 
 /// `v`, a value of the type `t` where it is known, as a Python value.

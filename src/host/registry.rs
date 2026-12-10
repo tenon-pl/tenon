@@ -567,7 +567,7 @@ fn not_installed() -> ! {
 }
 
 /// Installs `libs`, in their order, for the rest of the process, after `check`ing them; the
-/// language's own library (`std::library`) is one of them where programs use it. Installing the
+/// language's own library (`tenon_std::library`) is one of them where programs use it. Installing the
 /// same libraries again does nothing; others are an error.
 pub fn install(libs: Vec<Library>) -> Result<(), Error> {
     static LOCK: Mutex<()> = Mutex::new(());

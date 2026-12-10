@@ -1,6 +1,6 @@
 //! The Rust of the module `pipe`.
 
-use crate::{Cond, Cx, Error, Step, Tail, TailParam};
+use tenon_lang::{Cond, Cx, Error, Step, Tail, TailParam};
 use super::num::{Eq, eq_list};
 
 pub fn id<T>(x: T) -> T {
