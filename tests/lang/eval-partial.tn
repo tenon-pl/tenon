@@ -268,3 +268,22 @@ f:(num, num)->num = add
 (print (g (1, 2)) ((3, 4) |> (f (fst + 5))))
 
 # expect stderr: 1712 3934
+
+# ---
+# A step at a parameter of type a->b that gives a function value, with no junction: b is the
+# function's type, and the closure passed takes that function's parameter too.
+(def (ap p g) g |> p)
+(def (add2 m n) m + n)
+f:num->num->num = (ap (add2 1) 2)
+(print (f 1 2) (f 5 7))
+
+# expect stderr: 3 8
+
+# ---
+# The same with an @inline function.
+(def @inline (ap p g) g |> p)
+(def (add2 m n) m + n)
+f:num->num->num = (ap (add2 1) 2)
+(print (f 1 2) (f 5 7))
+
+# expect stderr: 3 8

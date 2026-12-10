@@ -1551,7 +1551,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 continue;
             }
             let p = sig.param(i).expect("a parameter");
-            let t = self.peek(&p.ty, &s);
+            let t = self.peek(&p.ty, &s).with_arity_of(&p.ty);
             let in_tail = tail && p.tail && args.cell.wrap(i).is_none();
             let v = self.fn_arg(args, i, &t, in_tail)?;
             match_ty(&p.ty, &self.ty(&v), &mut s);
@@ -1628,17 +1628,43 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// A closure of the step `q` run in the run it is written in, of type `t`; given `on`, `q` is
     /// an expression on it, which the closure's parameter does not give.
     fn by_ref(&mut self, q: &Pipe, t: &Ty, id: IdRule, out: Option<&RoleCall>, tail: bool, on: Option<Atom>) -> R<Atom> {
-        let (ins, _) = t.params_of();
-        let ins: Vec<Ty> = ins.into_iter().cloned().collect();
+        let (ins, r) = t.params_of();
+        let mut ins: Vec<Ty> = ins.into_iter().cloned().collect();
+        let r = r.clone();
+        let read = ins.len();
+        // Where `t` gives a function value after the parameters its declaration writes
+        // (`with_arity_of`), the closure takes that function's parameters too, as the instance's
+        // flat type does, and calls it on them.
+        let mut tail_ty = t;
+        while let Ty::Fn(_, b) = tail_ty {
+            tail_ty = b;
+        }
+        let rest: Vec<Ty> = match (tail_ty, &r) {
+            (Ty::Returned(_), Ty::Fn(..)) => r.params_of().0.into_iter().cloned().collect(),
+            _ => Vec::new(),
+        };
+        ins.extend(rest.iter().cloned());
+        let flat = match rest.is_empty() {
+            true => t.clone(),
+            false => Ty::function(&ins, r.params_of().1.clone()),
+        };
         let params: Vec<LocalId> = ins.iter().map(|t| self.local(Sym::X_LOCAL, t.clone(), LocalKind::ClosureParam)).collect();
-        let x = params.last().map_or(Atom::Nothing, |p| Atom::Local(*p));
+        let x = read.checked_sub(1).map_or(Atom::Nothing, |k| Atom::Local(params[k]));
+        let then_rest = |fb: &mut Self, v: Atom| -> R<Atom> {
+            if rest.is_empty() {
+                return Ok(v);
+            }
+            let mut given: Vec<Atom> = params[read..].iter().map(|p| Atom::Local(*p)).collect();
+            let last = given.pop().unwrap_or(Atom::Nothing);
+            fb.call_value(v, last, Some(given), None)
+        };
         self.byref_depth += 1;
         let body = self.block(|fb| {
             if let Some(on) = &on {
-                return fb.expr(q, on.clone(), false);
+                let v = fb.expr(q, on.clone(), false)?;
+                return then_rest(fb, v);
             }
-            if ins.len() == 1 && !crate::interp::eval::flows_not(q) && !matches!(q, Pipe::Apply(a) if !a.takes_previous && matches!(a.gives(), Ty::Fn(..))) {
-                let r = t.params_of().1.clone();
+            if read == 1 && (!rest.is_empty() || !crate::interp::eval::flows_not(q) && !matches!(q, Pipe::Apply(a) if !a.takes_previous && matches!(a.gives(), Ty::Fn(..)))) {
                 let cell = match q {
                     Pipe::App(_, args) => Some(&args.cell),
                     Pipe::Apply(a) => match &a.head {
@@ -1650,11 +1676,12 @@ impl<'a, 'c> Fb<'a, 'c> {
                 if let Some(c) = cell
                     && !free(&r)
                 {
-                    fb.want = Some((c.clone(), r));
+                    fb.want = Some((c.clone(), r.clone()));
                 }
-                return fb.step(q, x, tail);
+                let v = fb.step(q, x, tail && rest.is_empty())?;
+                return then_rest(fb, v);
             }
-            let f = fb.closure(q, Some(t))?;
+            let f = fb.closure(q, Some(&flat))?;
             let mut given: Vec<Atom> = params.iter().map(|p| Atom::Local(*p)).collect();
             let last = given.pop().unwrap_or(Atom::Nothing);
             fb.call_value(f, last, Some(given), None)
@@ -1960,7 +1987,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             let v = match v {
                 Some(v) => v,
                 None => {
-                    let t = self.peek(&p.ty, &s);
+                    let t = self.peek(&p.ty, &s).with_arity_of(&p.ty);
                     let v = self.fn_arg(args, i, &t, false)?;
                     match_ty(&p.ty, &self.ty(&v), &mut s);
                     v
@@ -2216,7 +2243,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 Ty::Fn(..) if i < n && i < args.len() => {
                     let active = self.active;
                     self.active = caller;
-                    let t = &c.params()[i].ty;
+                    let t = &c.params()[i].ty.clone().with_arity_of(&p.ty);
                     let r = match crate::interp::eval::infix(&d) {
                         true => self.reading(args, i, t, x.clone()),
                         false => self.fn_arg(args, i, t, false),

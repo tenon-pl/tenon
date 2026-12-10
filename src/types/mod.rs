@@ -554,6 +554,20 @@ impl Ty {
         params.iter().rev().fold(result, |r, p| Ty::func(p.clone(), r))
     }
 
+    /// This type, an instance of `declared`, taking as many parameters as `declared` writes and
+    /// giving the rest as a function value: `a->b` at `b = B->C` is `A->(B->C)`, not `A->B->C`.
+    pub(crate) fn with_arity_of(self, declared: &Ty) -> Ty {
+        let n = declared.params_of().0.len();
+        let (ps, r) = self.params_of();
+        match ps.len() > n && n > 0 {
+            true => {
+                let rest = Ty::function(&ps[n..].iter().map(|t| (*t).clone()).collect::<Vec<_>>(), r.clone());
+                Ty::function(&ps[..n].iter().map(|t| (*t).clone()).collect::<Vec<_>>(), rest)
+            }
+            false => self,
+        }
+    }
+
     /// Whether a value of this type can be given where `want` is wanted, converted as a junction
     /// converts (`flow::fits`).
     pub(crate) fn fits(&self, want: &Ty) -> bool {

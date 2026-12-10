@@ -316,3 +316,12 @@ fn the_history_replayed_gives_the_same_session() {
     assert_eq!(later.iter().map(|i| shown(&mut again, i)).collect::<Vec<_>>(), want);
     assert_eq!(again.history(), format!("{history}{}", later.map(|l| format!("{l}\n")).concat()));
 }
+
+#[test]
+fn a_step_given_where_a_function_value_is_wanted_takes_its_parameters_too() {
+    let mut s = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
+    s.feed("(def (ap p g) g |> p)\n(def (add2 m n) m + n)").unwrap();
+    assert_eq!(shown(&mut s, "(ap (add2 1) 2)"), "num->num->num");
+    s.feed("f:num->num->num = (ap (add2 1) 2)").unwrap();
+    assert_eq!(shown(&mut s, "(f 5 7)"), "8");
+}
