@@ -722,9 +722,27 @@ fn drop_value(v: Value) {
 
 fn bind_tuple(ps: &[Option<At>], own: &mut [Value], cells: &[Slot], v: Value) {
     if let Value::Tuple(vs) = v {
-        for (p, x) in ps.iter().zip(vs.iter()) {
-            if let Some(at) = p {
-                put(own, cells, *at, x.clone());
+        take_apart(ps, vs, |at, x| put(own, cells, at, x));
+    }
+}
+
+/// Puts the positions of the tuple `vs` at `ps`: moved out where nothing else holds it.
+#[inline]
+fn take_apart(ps: &[Option<At>], vs: Rc<super::eval::Inner<Vec<Value>>>, mut put: impl FnMut(At, Value)) {
+    match Rc::try_unwrap(vs) {
+        Ok(vs) => {
+            for (p, x) in ps.iter().zip(vs.take()) {
+                match p {
+                    Some(at) => put(*at, x),
+                    None => drop_value(x),
+                }
+            }
+        }
+        Err(vs) => {
+            for (p, x) in ps.iter().zip(vs.iter()) {
+                if let Some(at) = p {
+                    put(*at, x.clone());
+                }
             }
         }
     }
@@ -1557,11 +1575,7 @@ impl<'f> Cc<'f> {
                     let at: Vec<Option<At>> = ls.iter().map(|l| l.map_or(Ok(None), |l| self.target_if_read(l))).collect::<R<_>>()?;
                     Some(Box::new(move |cx| {
                         let Value::Tuple(vs) = e(cx)? else { return Err(Error::new("internal error: a tuple taken apart is no tuple")) };
-                        for (s, v) in at.iter().zip(vs.iter()) {
-                            if let Some(at) = s {
-                                set(cx, *at, v.clone());
-                            }
-                        }
+                        take_apart(&at, vs, |at, v| set(cx, at, v));
                         Ok(())
                     }))
                 }

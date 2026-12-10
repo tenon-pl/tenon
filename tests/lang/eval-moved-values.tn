@@ -190,3 +190,16 @@ xs = (list.concat (list.one 1) (list.one 2))
 # expect stderr: 2
 # expect warning: count: variable v is bound and never read
 # expect value: [1, 2, 2, 3]
+
+# ---
+# A tuple nothing else holds, taken apart round after round: a position kept, one read, one unread.
+(def @junction (apply step x) (step x))
+(def (grow p:([num], num, [num])) ((l, n, m) = p |> ((list.concat (list.one n) l), n + 1, (list.one n))))
+(def (loop p:([num], num, [num]) k:num) (if (k < 1) id (loop (grow p) (k - 1)) p))
+(a, b, c) = (loop ((list.one 0), 0, (list.one 9)) 3)
+(print b c)
+a
+
+# expect stderr: 3 [2]
+# expect warning: grow: variable m is bound and never read
+# expect value: [2, 1, 0, 0]
