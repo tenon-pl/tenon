@@ -254,6 +254,23 @@ impl<A: Clone, B: Word, F: Fn(&Cx, A) -> Result<B, Error>> Cond<A> for StepFn<F>
     }
 }
 
+/// A function of the run's context taking its argument by reference as a `Cond`, and its
+/// number (`Cond::id`).
+pub struct CondFn<F>(pub F, pub Option<u64>);
+
+impl<A, B: Word, F: Fn(&Cx, &A) -> Result<B, Error>> Cond<A> for CondFn<F> {
+    #[inline]
+    fn holds(&self, cx: &Cx, x: &A) -> Result<bool, Error> {
+        Ok((self.0)(cx, x)?.word() != 0)
+    }
+    fn id(&self, _: &Cx) -> Option<u64> {
+        self.1
+    }
+    fn name(&self, _: &Cx) -> String {
+        "condition".into()
+    }
+}
+
 /// The call of a host function `f` on `args` (a tuple), its context given first where it
 /// takes one (`WithCx`), else left out (`NoCx`).
 #[inline(always)]

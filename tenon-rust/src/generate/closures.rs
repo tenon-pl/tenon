@@ -114,9 +114,13 @@ impl<'f> Fc<'f> {
         let ty = self.f.local(l).ty.clone();
         let (pa, pr) = g.fn_parts(&ty)?;
         let params = self.closure_params(c);
+        let (amp, pt) = match self.lends_param(l) {
+            true => ("&", format!("&{pa}")),
+            false => ("", pa.clone()),
+        };
         if self.repr[l as usize] != Repr::Frozen {
             let body = self.closure_body(g, c, &ty, "")?;
-            return Ok(format!("|cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body}"));
+            return Ok(format!("|cx: &Cx, {params}: {pt}| -> Result<{pr}, Error> {body}"));
         }
         let env = self.env_of(g, c)?;
         let outer: Vec<Repr> = env.iter().map(|e| self.repr[e.l as usize]).collect();
@@ -134,9 +138,9 @@ impl<'f> Fc<'f> {
             false => format!("<{}>", generics.join(", ")),
         };
         let decl: String = env.iter().map(|e| format!(", {}: {}", self.name(e.l), e.param)).collect();
-        writeln!(out, "fn b{l}{generics}(cx: &Cx, {params}: {pa}{decl}) -> Result<{pr}, Error> {body}").unwrap();
+        writeln!(out, "fn b{l}{generics}(cx: &Cx, {params}: {pt}{decl}) -> Result<{pr}, Error> {body}").unwrap();
         let args: String = env.iter().map(|e| format!(", {}", e.by_ref(&self.name(e.l)))).collect();
-        let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, x{args}) }}");
+        let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, {amp}x{args}) }}");
         let name = g.text(&c.name);
         let made = self.frozen_value(g, l, c, &env, &name, false)?;
         self.envs.insert(l, env);
@@ -220,7 +224,8 @@ impl<'f> Fc<'f> {
                 _ => write!(args, ", &{n}").unwrap(),
             }
         }
-        Ok(format!("{{\n{pre}rt::FnVal::new({name}, {id}, move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, x{args})\n}})\n}}"))
+        let amp = if self.lends_param(l) { "&" } else { "" };
+        Ok(format!("{{\n{pre}rt::FnVal::new({name}, {id}, move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, {amp}x{args})\n}})\n}}"))
     }
 
     pub(super) fn closure_params(&self, c: &Closure) -> String {
@@ -332,16 +337,23 @@ impl<'f> Fc<'f> {
             return self.applied(g, a, c, ft);
         }
         if given >= n {
+            let lent = self.repr[fl as usize] == Repr::ByRef && self.lends_param(fl);
             let mut xs = Vec::new();
             for x in a.args.iter().chain(&a.last) {
-                xs.push(self.read(g, x)?);
+                xs.push(match lent {
+                    true => self.refer(g, x)?,
+                    false => self.read(g, x)?,
+                });
             }
             let arg = match xs.len() {
                 1 => xs.pop().unwrap(),
                 _ => format!("({},)", xs.join(", ")),
             };
-            let call = self.call_fn(&a.f, &arg)?;
             let cx = self.cx();
+            let call = match lent {
+                true => format!("{}({cx}, {arg})", self.name(fl)),
+                false => self.call_fn(&a.f, &arg)?,
+            };
             let name = match self.repr[fl as usize] {
                 Repr::ByRef => self.closure_name(g, fl),
                 _ => format!("{}.name()", self.name(fl)),
@@ -389,9 +401,13 @@ impl<'f> Fc<'f> {
     fn applied(&mut self, g: &mut Gen, a: &Apply, c: &'f Closure, ft: &Ty) -> R<String> {
         let mut pre = String::new();
         let given: Vec<&Atom> = a.args.iter().chain(&a.last).collect();
+        let lent = c.own == Own::Borrow;
         let mut vals = Vec::new();
         for x in &given {
-            vals.push(self.read(g, x)?);
+            vals.push(match lent {
+                true => self.refer(g, x)?,
+                false => self.read(g, x)?,
+            });
         }
         let handed = match (c.handed, &a.handed) {
             (Some(_), Some(h)) => Some(self.read(g, h)?),
@@ -414,6 +430,11 @@ impl<'f> Fc<'f> {
             }
         }
         for (p, v) in c.params.iter().zip(&vals) {
+            if lent {
+                writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
+                self.repr[*p as usize] = Repr::Borrowed;
+                continue;
+            }
             writeln!(pre, "let mut {} = {v};", self.name(*p)).unwrap();
             if !matches!(self.f.local(*p).ty, Ty::Fn(..)) {
                 self.repr[*p as usize] = Repr::Plain;

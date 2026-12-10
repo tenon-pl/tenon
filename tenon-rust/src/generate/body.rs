@@ -179,7 +179,17 @@ impl<'f> Fc<'f> {
         fc.all = lets.into_iter().collect();
         fc.closures(&f.body);
         fc.aliases(&f.body);
+        let lent: Vec<LocalId> = fc.all.keys().copied().filter(|l| fc.lends_param(*l)).collect();
+        for l in lent {
+            fc.repr[fc.all[&l].params[0] as usize] = Repr::Borrowed;
+        }
         Ok(fc)
+    }
+
+    /// Whether the closure bound to `l` takes its parameter by reference (`Closure::own`); one
+    /// written in place where a `@tail` parameter takes it binds the value itself.
+    pub(super) fn lends_param(&self, l: LocalId) -> bool {
+        !self.inline_tail.contains_key(&l) && self.all.get(&l).is_some_and(|c| c.kind == ClosureKind::ByRef && c.own == Own::Borrow)
     }
 
     /// Decides how each closure of `b` is held: called by the code (`ByRef`), inlined where a
@@ -385,6 +395,7 @@ impl<'f> Fc<'f> {
         let n = self.name(*l);
         let cx = self.cx();
         Ok(match self.repr[*l as usize] {
+            Repr::ByRef if self.lends_param(*l) => format!("{n}({cx}, &{x})"),
             Repr::ByRef => format!("{n}({cx}, {x})"),
             Repr::FnRef | Repr::Frozen | Repr::FnVal | Repr::FnArg => format!("{n}.call({cx}, {x})"),
             r => return Err(format!("a call of {n} held as {r:?}")),

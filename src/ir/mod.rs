@@ -383,6 +383,9 @@ pub struct Closure {
     pub body: Block,
     /// The conversion its result takes after the call.
     pub out: Option<Conv>,
+    /// After `ownership`, for a `ByRef` closure of one parameter: `Borrow` where its body only
+    /// reads the parameter, so a call may give it by reference.
+    pub own: Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -46,12 +46,17 @@ pub fn ownership(p: &Program) -> Program {
             break;
         }
     }
-    let borrowed: Vec<BTreeSet<LocalId>> = p.fns.iter().map(|f| lent(f).collect()).collect();
     let takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
-    for (i, f) in p.fns.iter_mut().enumerate() {
-        moves(f, &borrowed[i], &takes);
+    for f in p.fns.iter_mut().chain([&mut p.main]) {
+        closure_params(f, &takes);
     }
-    moves(&mut p.main, &BTreeSet::new(), &takes);
+    for f in p.fns.iter_mut().chain([&mut p.main]) {
+        let mut borrowed: BTreeSet<LocalId> = lent(f).collect();
+        let mut closures = Default::default();
+        collect_closures(&f.body, &mut closures);
+        borrowed.extend(closures.values().filter(|c| c.own == Own::Borrow).flat_map(|c| c.params.iter().copied()));
+        moves(f, &borrowed, &takes);
+    }
     let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
     let (binds, any) = binds(&p);
     let mut fns = std::mem::take(&mut p.fns);
@@ -61,6 +66,67 @@ pub fn ownership(p: &Program) -> Program {
     p.fns = fns;
     p.stage = Stage::Owned;
     p
+}
+
+/// Marks each closure of `f` `Borrow` where it is in `lent_closures`, else `Take`.
+fn closure_params(f: &mut FnDef, takes: &[Vec<bool>]) {
+    let lent = lent_closures(f, takes);
+    mark_closures(&mut f.body, &lent);
+}
+
+fn mark_closures(b: &mut Block, lent: &BTreeSet<LocalId>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| mark_closures(b, lent));
+    }
+    for s in &mut b.stmts {
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &mut s.kind {
+            c.own = if lent.contains(l) { Own::Borrow } else { Own::Take };
+        }
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+            walk::blocks_mut(r).for_each(|b| mark_closures(b, lent));
+        }
+    }
+}
+
+/// The locals bound to closures of `f` of one parameter, of a type not copied as a word, that
+/// their bodies only read (`taken`): a call or an application may give it by reference.
+fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
+    let mut bound = vec![0u32; f.locals.len()];
+    count_binds(&f.body, &mut bound);
+    let mut all = Vec::new();
+    post_order(&f.body, &mut all);
+    let mut lent = BTreeSet::new();
+    let none = BTreeSet::new();
+    for (l, c) in all {
+        let [x] = c.params[..] else { continue };
+        let t = &f.locals[x as usize];
+        if t.shared || bound[x as usize] != 1 || is_word(&t.ty) || matches!(t.ty, Ty::Fn(..) | Ty::Nothing) {
+            continue;
+        }
+        let mut out = BTreeSet::new();
+        taken_in(&c.body, &Taking { takes, params: &[], handed: &none, lent: &lent }, &mut out, true);
+        let mut alias = Vec::new();
+        aliases(&c.body, &mut alias);
+        while let Some(y) = alias.iter().find(|(a, b)| out.contains(a) && !out.contains(b)).map(|(_, b)| *b) {
+            out.insert(y);
+        }
+        if !out.contains(&x) {
+            lent.insert(l);
+        }
+    }
+    lent
+}
+
+/// The closures bound in `b`, each after those inside it.
+fn post_order<'a>(b: &'a Block, out: &mut Vec<(LocalId, &'a Closure)>) {
+    for s in &b.stmts {
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| post_order(b, out));
+            if let (StmtKind::Let(l, _), Rhs::Closure(c)) = (&s.kind, r) {
+                out.push((*l, c));
+            }
+        }
+    }
 }
 
 /// Whether `f` takes each of its parameters and then its input, in that order: what a call
@@ -83,7 +149,8 @@ fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let mut captured = vec![false; f.locals.len()];
     count_reads(&f.body, &mut reads, &mut captured);
     let handed = handed_on(f, &reads, &captured);
-    taken_in(&f.body, takes, &params, &handed, &mut out, true);
+    let lent = lent_closures(f, takes);
+    taken_in(&f.body, &Taking { takes, params: &params, handed: &handed, lent: &lent }, &mut out, true);
     let mut alias = Vec::new();
     aliases(&f.body, &mut alias);
     loop {
@@ -123,11 +190,22 @@ fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
     }
 }
 
+/// What `taken_in` reads: which parameters each function takes, the parameters of the function
+/// walked and the copies of them handed on as they are (`handed_on`), and the closures that
+/// borrow their parameter (`lent_closures`).
+struct Taking<'a> {
+    takes: &'a [Vec<bool>],
+    params: &'a [LocalId],
+    handed: &'a BTreeSet<LocalId>,
+    lent: &'a BTreeSet<LocalId>,
+}
+
 /// `taken` in `b`, its result taken where `ret` (else it is that of the local bound to it, `aliases`).
-fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], handed: &BTreeSet<LocalId>, out: &mut BTreeSet<LocalId>, ret: bool) {
+fn taken_in(b: &Block, cx: &Taking, out: &mut BTreeSet<LocalId>, ret: bool) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| taken_in(b, takes, params, handed, out, ret));
+        return crate::interp::eval::on_new_stack(|| taken_in(b, cx, out, ret));
     }
+    let Taking { takes, params, handed, lent } = *cx;
     let take = |a: &Atom, out: &mut BTreeSet<LocalId>| {
         if let Atom::Local(l) = a {
             out.insert(*l);
@@ -142,11 +220,12 @@ fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], handed: &BTreeSe
                     c.captures.iter().for_each(|(o, _)| {
                         out.insert(*o);
                     });
-                    taken_in(&c.body, takes, params, handed, out, true);
+                    taken_in(&c.body, cx, out, true);
                 }
-                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, takes, params, handed, out, false)),
-                Rhs::Scope(b) => taken_in(b, takes, params, handed, out, false),
-                Rhs::Define(_, b) => taken_in(b, takes, params, handed, out, true),
+                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, cx, out, false)),
+                Rhs::Scope(b) => taken_in(b, cx, out, false),
+                Rhs::Define(_, b) => taken_in(b, cx, out, true),
+                Rhs::Apply(a) if matches!(a.f, Atom::Local(l) if lent.contains(&l)) => {}
                 Rhs::Call(c) if matches!(c.tail, Tail::Loop { .. }) => {
                     for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
                         if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains(x)) {
@@ -199,9 +278,17 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
 /// Marks in `f` the moves `last_reads` finds of the locals a statement reads once.
 fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
     let (mut found, mut rets) = (Vec::new(), Vec::new());
+    let mut closures = Default::default();
+    collect_closures(&f.body, &mut closures);
+    let reads_handed: BTreeSet<LocalId> = closures.iter().filter(|(_, c)| c.handed.is_some_and(|h| reads_in(&c.body, h))).map(|(l, _)| *l).collect();
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
         match &s.kind {
+            // Only a closure applied where it is made and reading what it is handed reads `handed`.
+            StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if !matches!(a.f, Atom::Local(l) if reads_handed.contains(&l)) => {
+                here.push(a.f.clone());
+                here.extend(a.args.iter().chain(&a.last).cloned());
+            }
             StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| here.push(a.clone())),
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => here.push(a.clone()),
         }
@@ -838,6 +925,20 @@ fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool], any: bool) {
     }, &mut marks);
     let mut marks = marks.into_iter();
     put_in_place(&mut f.body, &mut marks);
+}
+
+/// Whether `b` or a block inside it reads `l`.
+fn reads_in(b: &Block, l: LocalId) -> bool {
+    let me = Atom::Local(l);
+    b.ret == me
+        || b.stmts.iter().any(|s| match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => {
+                let mut hit = false;
+                walk::atoms(r, &mut |a| hit |= *a == me);
+                hit || walk::blocks(r).any(|b| reads_in(b, l))
+            }
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => *a == me,
+        })
 }
 
 /// Whether `s` moves `y`, inside its blocks too.

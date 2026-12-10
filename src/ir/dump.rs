@@ -216,7 +216,12 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
                 ClosureKind::ByRef => "by_ref",
                 ClosureKind::Copy => "copy",
             };
-            let params: Vec<String> = c.params.iter().map(|l| local(f, *l)).collect();
+            let mut params: Vec<String> = c.params.iter().map(|l| local(f, *l)).collect();
+            if c.own == Own::Borrow
+                && let Some(p) = params.last_mut()
+            {
+                p.push_str(" borrow");
+            }
             let handed = c.handed.map_or_else(String::new, |h| format!(" handed {}", local(f, h)));
             let caps = match c.captures.is_empty() {
                 true => String::new(),

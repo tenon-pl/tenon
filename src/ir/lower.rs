@@ -1410,7 +1410,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let body = body?;
         let out = self.ty(&body.ret);
         match_ty(&step_ty, &Ty::func(yt.clone(), out.clone()), &mut s);
-        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None };
+        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None, own: Own::Unknown };
         let step = self.let_(Ty::func(yt, out), Rhs::Closure(Box::new(c)), span.clone());
         let types = self.types(&mut s);
         let result = self.subst(&sig.result, &mut s);
@@ -1691,7 +1691,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let (out, ty) = self.closure_out(out, &body.ret)?;
         let name = self.written(q);
         let span = Span { module: self.module, text: name.clone() };
-        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out };
+        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out, own: Own::Unknown };
         let fty = Ty::function(&ins, ty);
         Ok(self.let_(fty, Rhs::Closure(Box::new(c)), Some(span)))
     }
@@ -2467,7 +2467,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let id = IdRule::None;
         let ty = Ty::function(&tys, self.ty(&body.ret));
         let name = self.written(&Pipe::Apply(a.clone()));
-        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None };
+        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None, own: Own::Unknown };
         Ok(self.let_(ty, Rhs::Closure(Box::new(c)), span))
     }
 
@@ -2534,7 +2534,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Some(n) if self.lw.closed(p) => IdRule::Fixed(self.lw.key(n)),
             Some(n) => IdRule::IfBare(self.lw.key(n)),
         };
-        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out };
+        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out, own: Own::Unknown };
         let fty = Ty::function(&ins, rt);
         Ok(self.let_(fty, Rhs::Closure(Box::new(c)), span))
     }

@@ -133,7 +133,7 @@ fn f1 program.mix(k%0: num take) -> num
       let %7: (num, num) = call f2 program.next(%6) on nothing depth 1  ; moves %6  # (next #0)
       ret %7  ; moves it
     end  # next
-    let %9: (num, num) = apply %8() on x%3 handed x%3  # next
+    let %9: (num, num) = apply %8() on x%3 handed x%3  ; moves x%3  # next
     ret %9  ; moves it
   end  # next
   let x%11: (num, num) = %2  ; moves %2  # x = 

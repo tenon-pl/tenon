@@ -89,3 +89,16 @@ xs = (list.concat (list.one 1) (list.one 2))
 (small 3) + (big 1) + ((list.one 9) |> xs = id |> (big 5))
 
 # expect value: 3
+
+# ---
+# A condition over lists that only reads each list, named or written in place, and one that
+# keeps the list it is given.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (small xs:[num]) (head1 xs) < 3)
+(def (keeps xs:[num]) (head1 (list.concat (list.one 0) xs)) < 1)
+(def (t n:num) ls = (list.map (list.concat (list.one id) (list.one 9)) (list.concat (list.one 1) (list.one n))) |> (print (list.filter small ls) (list.any ((head1 id) < 2) ls) (list.all keeps ls)) |> ls)
+(t 5)
+
+# expect stderr: [[1, 9]] 1 1
+# expect value: [[1, 9], [5, 9]]
