@@ -102,3 +102,19 @@ xs = (list.concat (list.one 1) (list.one 2))
 
 # expect stderr: [[1, 9]] 1 1
 # expect value: [[1, 9], [5, 9]]
+
+# ---
+# A case on a sum that carries a list: an arm that only reads the list borrows it, one that keeps
+# it takes it, and the caller's value stays as it was.
+(def @junction (apply step x) (step x))
+(type bag <empty | full: [num]>)
+(def (third b:bag) b |> (case empty 0 (full xs) (case none 0 (some v) v (list.index 2 xs))))
+(def (small b:bag) b |> (case empty 0 (full xs) (list.all (id < 1000) xs)))
+(def (grow b:bag) b |> (case empty (full (list.one 1)) (full xs) (full (list.concat xs (list.one 7)))))
+(def (bump b:bag) b |> (case empty b (full xs) (full (list.map (id + 1) xs))))
+(def (whole b:bag) b |> (case empty 0 _ (small id)))
+(def (t n:num) b = (full (list.concat (list.one n) (list.one 2))) |> (print (small b) (third (grow b)) (third (bump (grow b))) (whole b) (third b)) |> (third (bump (grow b))))
+(t 1)
+
+# expect stderr: 1 7 8 1 0
+# expect value: 8

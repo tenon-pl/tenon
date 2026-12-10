@@ -193,7 +193,7 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
             let _ = writeln!(out, "case {}", atom(f, &c.on));
             for a in &c.arms {
                 let tag = a.tag.map_or_else(|| "_".to_string(), |n| n.to_string());
-                let bind = a.bind.map_or_else(String::new, |l| format!(" {}", local(f, l)));
+                let bind = a.bind.map_or_else(String::new, |l| format!(" {}{}", local(f, l), if a.own == Own::Borrow { " borrow" } else { "" }));
                 let form = match a.form {
                     Form::Carried => "",
                     Form::Bare => " bare",

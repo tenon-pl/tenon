@@ -1367,7 +1367,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - Each `def` without `@inline` is compiled into one Rust function per set of types it is used at (type variables and `where` dictionaries are replaced in monomorphization), giving `Result<_, Error>`.
 - Value parameters, and the value a call feeds the body (its input, the last parameter it starts from), are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
-- The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case on an `X?` moving it, and the copies and global reads borrowed in place (below).
+- The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case moving its value where an arm takes what it binds, each arm that only reads what it binds (bound to a reference into the case's value), and the copies and global reads borrowed in place (below). A copy `let x = y` that nothing takes, outside closures, of a local nothing else moves, is read as `y` wherever it is read.
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
 
 **Closures and function values**

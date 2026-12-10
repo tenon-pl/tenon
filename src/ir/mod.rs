@@ -352,6 +352,9 @@ pub struct Arm {
     pub bind: Option<LocalId>,
     pub form: Form,
     pub body: Block,
+    /// After `ownership`: `Borrow` where the arm only reads `bind`, which may then refer into
+    /// the case's value.
+    pub own: Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

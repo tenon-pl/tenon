@@ -434,7 +434,7 @@ fn f4 (program.measure program.shape).measure() on s%0: program.shape borrow -> 
       let %11: num = h%9
       let %12: num = method num.arith.*#2[num] by i0(%10) on %11  # w * h
       ret %12
-  end  # (case (square n) n * n (rect (w, h)) w * h)
+  end  ; moves %1  # (case (square n) n * n (rect (w, h)) w * h)
   ret %13
 
 fn f5 (program.measure num).measure(x%0: num take) -> num
@@ -583,20 +583,20 @@ fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num t
       none bare =>
         let %6: num = acc%0
         ret %6
-      some some%7 =>
+      some some%7 borrow =>
         let %16: num = scope
-          let v%8: program.shape = some%7  ; moves some%7  # v = 
+          let v%8: program.shape = some%7  ; in place  # v = 
           let %9: num = i%2
           let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
           let %11: num = acc%0
-          let %12: program.shape = v%8  ; moves v%8
+          let %12: program.shape = v%8  ; moves v%8  ; in place
           let %13: num = call f4 (program.measure program.shape).measure() on %12 depth 1  # (measure v)
           let %14: num = method num.arith.+#0[num] by i0(%11) on %13  # (acc + (measure v))
           let %15: num = call f10 program.measured(%14, l%1, %10) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
           ret %15
         end
         ret %16
-    end  ; moves %5  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
+    end  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
     ret %17
   end
   ret %18

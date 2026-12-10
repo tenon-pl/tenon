@@ -75,6 +75,23 @@ impl<'f> Fc<'f> {
             self.declared.push([]);
             let mut pre = String::new();
             let pattern = match (a.form, a.bind) {
+                (Form::Carried | Form::Whole, Some(l)) if a.own == Own::Borrow => {
+                    let v = match (a.form, moved, opt) {
+                        (Form::Whole, true, _) => "&w",
+                        (Form::Whole, false, _) => "w",
+                        (_, true, true) => "&p",
+                        (_, true, false) => "&*p",
+                        (_, false, true) => "p",
+                        (_, false, false) => "&**p",
+                    };
+                    writeln!(pre, "let {} = {v};", self.name(l)).unwrap();
+                    self.declared.insert(l);
+                    self.repr[l as usize] = Repr::Borrowed;
+                    match a.form {
+                        Form::Whole => format!("w @ {}", pat("_")),
+                        _ => pat("p"),
+                    }
+                }
                 (Form::Carried, Some(l)) => {
                     let v = match (moved, opt) {
                         (true, true) => "p".to_string(),

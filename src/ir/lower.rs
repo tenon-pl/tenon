@@ -1789,7 +1789,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 crate::types::sums::Form::Bare => Form::Bare,
                 crate::types::sums::Form::Whole => Form::Whole,
             };
-            arms.push(Arm { tag, bind, form, body });
+            arms.push(Arm { tag, bind, form, body, own: Own::Unknown });
         }
         let _ = b;
         match c.nothing {

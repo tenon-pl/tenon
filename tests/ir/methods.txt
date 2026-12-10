@@ -105,11 +105,11 @@ fn f0 (program.pretty (program.chain a)).pretty() on l%0: (program.chain text) b
       ret lit1
     link link%2 =>
       unpack (h%3, t%4) = link%2  ; moves link%2  # (h, t) = 
-      let %5: (program.chain text) = t%4  ; moves t%4
+      let %5: (program.chain text) = t%4  ; moves t%4  ; in place
       let %6: text = h%3  ; moves h%3
       let %7: text = call f6 program.joined(%6) on %5 depth 1  ; moves %6  # (joined h t)
       ret %7  ; moves it
-  end  # (case stop "." (link (h, t)) (joined h t))
+  end  ; moves %1  # (case stop "." (link (h, t)) (joined h t))
   ret %8  ; moves it
 
 fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) borrow -> text [of [num]]
@@ -119,11 +119,11 @@ fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) bo
       ret lit1
     link link%2 =>
       unpack (h%3, t%4) = link%2  ; moves link%2  # (h, t) = 
-      let %5: (program.chain num) = t%4  ; moves t%4
+      let %5: (program.chain num) = t%4  ; moves t%4  ; in place
       let %6: num = h%3
       let %7: text = call f7 program.joined(%6) on %5 depth 1  # (joined h t)
       ret %7  ; moves it
-  end  # (case stop "." (link (h, t)) (joined h t))
+  end  ; moves %1  # (case stop "." (link (h, t)) (joined h t))
   ret %8  ; moves it
 
 fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num [scope]
@@ -141,7 +141,7 @@ fn f3 (io.show program.box).show(x%0: program.box borrow) -> text
       let %4: num = n%3
       let %5: text = call f5 (program.pretty num).pretty(%4) on nothing depth 1  # (pretty n)
       ret %5  ; moves it
-  end  # (case (b n) (pretty n) x)
+  end  ; moves %1  # (case (b n) (pretty n) x)
   ret %6  ; moves it
 
 fn f4 (program.pretty text).pretty() on x%0: text take -> text
@@ -158,7 +158,7 @@ fn f6 program.joined(h%0: text take) on t%1: (program.chain text) borrow -> text
       let %3: text = h%0  ; moves h%0
       let %4: text = call f4 (program.pretty text).pretty() on %3 depth 1  ; moves %3  # (pretty h)
       ret %4  ; moves it
-    link link%5 =>
+    link link%5 borrow =>
       let %6: (program.chain text) = t%1  ; in place
       let %7: text = call f0 (program.pretty (program.chain a)).pretty() on %6 depth 1  # (pretty t)
       ret %7  ; moves it
@@ -172,7 +172,7 @@ fn f7 program.joined(h%0: num take) on t%1: (program.chain num) borrow -> text [
       let %3: num = h%0
       let %4: text = call f5 (program.pretty num).pretty(%3) on nothing depth 1  # (pretty h)
       ret %4  ; moves it
-    link link%5 =>
+    link link%5 borrow =>
       let %6: (program.chain num) = t%1  ; in place
       let %7: text = call f1 (program.pretty (program.chain a)).pretty() on %6 depth 1  # (pretty t)
       ret %7  ; moves it
