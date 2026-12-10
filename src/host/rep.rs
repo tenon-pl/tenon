@@ -384,11 +384,11 @@ pub trait Arg {
             Last::Own(v) => Self::arg(keep.insert(v)),
         }
     }
-    /// The argument of `v`, a value the call gives up: taken where the function takes it whole,
-    /// else kept in `keep` and read there.
-    #[inline]
-    fn arg_owned(v: Value, keep: &std::cell::OnceCell<Value>) -> Self::Of<'_> {
-        Self::arg(keep.get_or_init(|| v))
+    /// The function takes the value whole (`arg_owned`), so a call that gives it up hands it over.
+    const TAKES: bool = false;
+    /// The argument of `v`, a value the call gives up, for a type that `TAKES`.
+    fn arg_owned<'a>(_: Value) -> Self::Of<'a> {
+        unreachable!("a parameter that does not take its value")
     }
     fn shape() -> Shape;
 }
@@ -424,10 +424,6 @@ macro_rules! owned_args {
             fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> $t {
                 <$t as Rep>::from_value(l.get())
             }
-            #[inline]
-            fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> $t {
-                <$t as Rep>::from_value(&v)
-            }
         })*
     };
 }
@@ -449,8 +445,9 @@ impl<T: Rep> Arg for Vec<T> {
             Last::Ref(v) => Vec::from_value(v),
         }
     }
+    const TAKES: bool = true;
     #[inline]
-    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Vec<T> {
+    fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
         Vec::from_owned(v)
     }
 }
@@ -469,8 +466,9 @@ impl Arg for Value {
     fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Value {
         l.value()
     }
+    const TAKES: bool = true;
     #[inline]
-    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Value {
+    fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
         v
     }
 }
@@ -488,8 +486,9 @@ impl Arg for Vec<Value> {
     fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Vec<Value> {
         l.value().into_elems()
     }
+    const TAKES: bool = true;
     #[inline]
-    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Vec<Value> {
+    fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
         v.into_elems()
     }
 }
@@ -505,9 +504,10 @@ impl<A: Arg> Arg for Option<A> {
     fn arg(v: &Value) -> Option<A::Of<'_>> {
         v.as_some().map(A::arg)
     }
+    const TAKES: bool = A::TAKES;
     #[inline]
-    fn arg_owned(v: Value, keep: &std::cell::OnceCell<Value>) -> Option<A::Of<'_>> {
-        v.into_some().map(|x| A::arg_owned(x, keep))
+    fn arg_owned<'a>(v: Value) -> Option<A::Of<'a>> {
+        v.into_some().map(A::arg_owned)
     }
 }
 
@@ -750,37 +750,37 @@ pub trait HostArg {
     }
 }
 
-/// What a call gives for a value parameter before its last (`Call::value`), read once, and where
-/// an argument it gave up that the function borrows is kept.
-pub struct HeldArg<'c> {
-    arg: std::cell::Cell<Option<Last<'c>>>,
-    keep: std::cell::OnceCell<Value>,
-}
-
-/// A `HeldArg` viewed.
-pub struct ArgView<'h> {
-    arg: std::cell::Cell<Option<Last<'h>>>,
-    keep: &'h std::cell::OnceCell<Value>,
+/// What a call gives for a value parameter before its last (`Call::value`): a value lent, one
+/// given up and kept for the call, or one given up to a parameter that takes it, read once.
+pub enum HeldArg<'c> {
+    Lent(&'c Value),
+    Kept(Value),
+    Taken(std::cell::Cell<Value>),
 }
 
 impl<A: Arg> HostArg for A {
     type Hold<'c> = HeldArg<'c>;
-    type View<'h> = ArgView<'h>;
+    type View<'h> = &'h HeldArg<'h>;
     type Of<'v> = A::Of<'v>;
     const BORROWED: bool = A::BORROWED;
-    #[inline]
+    #[inline(always)]
     fn hold<'c>(c: &'c Call<'c>, i: usize, _: usize) -> HeldArg<'c> {
-        HeldArg { arg: std::cell::Cell::new(Some(c.value(i))), keep: std::cell::OnceCell::new() }
+        match c.value(i) {
+            Last::Ref(x) => HeldArg::Lent(x),
+            Last::Own(x) if A::TAKES => HeldArg::Taken(std::cell::Cell::new(x)),
+            Last::Own(x) => HeldArg::Kept(x),
+        }
     }
     #[inline]
-    fn view<'h>(h: &'h HeldArg<'_>) -> ArgView<'h> {
-        ArgView { arg: std::cell::Cell::new(h.arg.take()), keep: &h.keep }
+    fn view<'h>(h: &'h HeldArg<'_>) -> &'h HeldArg<'h> {
+        h
     }
-    #[inline]
-    fn of<'v>(v: &'v ArgView<'_>) -> A::Of<'v> {
-        match v.arg.take().expect("an argument read once") {
-            Last::Ref(x) => A::arg(x),
-            Last::Own(x) => A::arg_owned(x, v.keep),
+    #[inline(always)]
+    fn of<'v>(v: &'v &HeldArg<'_>) -> A::Of<'v> {
+        match v {
+            HeldArg::Lent(x) => A::arg(x),
+            HeldArg::Kept(x) => A::arg(x),
+            HeldArg::Taken(x) => A::arg_owned(x.take()),
         }
     }
     fn shape() -> Shape {
