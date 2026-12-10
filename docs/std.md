@@ -504,6 +504,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 - `C` is a condition (`a->num`, non-0 is true).
 - `f` is a function parameter; the step written there reads each element ([Evaluation](evaluation.md#operator-reading) section 5).
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
+- `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
 
 ```
 l |> (filter (id > 1))                         # [2]

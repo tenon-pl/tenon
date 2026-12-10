@@ -504,6 +504,7 @@ l |> (index 1) |> (else 0)       # 2
 - `C` 是条件（`a->num`，非 0 为真）。
 - `f` 是函数参数；写在那里的一步读每个元素（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
+- `concat` 拿走 `x`，把 `y` 接在它后面，只在别处还持有 `x` 时才复制它；所以在前一个列表的最后一次使用处用 `concat` 加长列表（比如在循环里）时，花费是接上的那部分的长度，而不是整个列表的长度。
 
 ```
 l |> (filter (id > 1))                         # [2]

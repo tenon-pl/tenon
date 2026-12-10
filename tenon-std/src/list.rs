@@ -89,8 +89,7 @@ pub fn one<T>(x: T) -> Vec<T> {
     vec![x]
 }
 
-pub fn concat<T: Clone>(x: &[T], y: Vec<T>) -> Vec<T> {
-    let mut out = x.to_vec();
-    out.extend(y);
-    out
+pub fn concat<T>(mut x: Vec<T>, y: Vec<T>) -> Vec<T> {
+    x.extend(y);
+    x
 }
