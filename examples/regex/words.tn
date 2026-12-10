@@ -1,0 +1,5 @@
+# Build with: tenonc build examples/regex/words.tn
+(import "regex.tn")
+
+r = (compile "^[a-z]+$")
+(print (matches r "tenon") (matches r "Tenon") (matches r "a1"))   # 1 0 0

@@ -1,0 +1,9 @@
+==== command
+tenon ../examples/shapes.tn
+==== exit
+0
+==== stdout
+==== stderr
+[(circle 2), (rect (3, 4)), dot]
+24
+11

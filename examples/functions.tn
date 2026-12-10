@@ -1,0 +1,24 @@
+(def @junction (apply step x) (step x))
+
+# A call that leaves out its last parameters is a function value: (add 10) is num->num.
+(def (add k n:num) n + k)
+(def (twice f:num->num x:num) (f (f x)))
+(print (twice (add 10) 1))                      # 21
+(print (5 |> (add 1) |> (twice (add 2))))      # 10
+
+# Functions are generic where nothing fixes a type: (pick c:num x:a y:a) a.
+(def (pick c:num x y) (if (c == 0) (id y) id x))
+(print (pick 1 "yes" "no") (pick 0 1 2))       # yes 2
+
+# Tuples are made with commas and taken apart by (a, b) = ...
+(def (divmod a:num b:num) (a / b, a - a / b * b))
+(q, r) = (divmod 17 5)
+(print q r)                                     # 3 2
+(def (fib n:num p:(num, num)) ((a, b) = p |> (if (n == 0) id (fib (n - 1) (b, a + b)) a)))
+(print (fib 50 (0, 1)))                         # 12586269025
+
+# X? is a value or none; else gives a default, case takes it apart.
+xs = (list.concat (list.one 4) (list.one 7))
+(print (list.index 1 xs) (list.index 5 xs))    # 7 none
+(print (else 0 (list.index 5 xs)))              # 0
+(print ((list.index 0 xs) |> (case (some v) v * 10 none 0)))    # 40

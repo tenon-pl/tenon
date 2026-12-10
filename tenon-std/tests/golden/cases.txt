@@ -11,6 +11,10 @@ tests/golden/fixtures/no-such.tn
 tests/golden/fixtures/modname.tn
 # A program importing a library's source, which only tenonc build compiles.
 tests/golden/fixtures/rustlib/uses.tn
+# The examples of the README (examples/).
+../examples/junctions.tn
+../examples/shapes.tn
+../examples/functions.tn
 
 [repl]
 # Sessions of `tenon repl`: the lines of each file read from stdin.

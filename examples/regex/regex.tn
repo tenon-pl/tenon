@@ -1,0 +1,10 @@
+# A library source: the Rust crate regex, which knows nothing of Tenon, declared for tenonc.
+(crate "regex" "1")
+(rust regex)
+
+# A compiled regular expression.
+(foreign @rust regex::Regex regex obj)
+# Compile p; a mistake in it is a runtime error.
+(extern @rust regex::Regex::new (compile p:text) regex)
+# 1 where r matches somewhere in s, else 0.
+(extern @rust regex::Regex::is_match (matches r:regex s:text) num)

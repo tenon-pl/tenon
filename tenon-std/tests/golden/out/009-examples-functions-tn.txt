@@ -1,0 +1,14 @@
+==== command
+tenon ../examples/functions.tn
+==== exit
+0
+==== stdout
+==== stderr
+21
+10
+yes 2
+3 2
+12586269025
+7 none
+0
+40

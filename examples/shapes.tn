@@ -1,0 +1,15 @@
+# A sum type, taken apart with case, and a trait with an impl for it and one for num.
+(type @derive show shape <circle: num | rect: (num, num) | dot>)
+
+(trait (area a) (area x:a) num)
+(impl (area shape) (def (area s) (case (circle r) 3 * r * r (rect (w, h)) w * h dot 0 s)))
+(impl (area num) (def (area x) x))
+
+# total works for any type with an area; its inferred signature is
+# (total acc:num l:[a] i:num) num where a: area
+(def (total acc l i) (case none acc (some v) (total (acc + (area v)) l (i + 1)) (list.index i l)))
+
+shapes = (list.concat (list.one (circle 2)) (list.concat (list.one (rect (3, 4))) (list.one dot)))
+(print shapes)                                         # [(circle 2), (rect (3, 4)), dot]
+(print (total 0 shapes 0))                             # 24
+(print (total 0 (list.concat (list.one 5) (list.one 6)) 0))   # 11

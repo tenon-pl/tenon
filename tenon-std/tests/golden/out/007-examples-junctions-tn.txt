@@ -1,0 +1,10 @@
+==== command
+tenon ../examples/junctions.tn
+==== exit
+0
+==== stdout
+==== stderr
+9
+[0, 1, 4, 9]
+[0, 0, 1, 1, 2, 2]
+[5, 10, 17]

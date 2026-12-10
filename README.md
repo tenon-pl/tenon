@@ -36,6 +36,75 @@ cargo run -- repl
 cargo run -p tenon-rust --bin tenonc -- build prog.tn
 ```
 
+## Examples
+
+The programs in [`examples/`](examples) run with `cargo run -- examples/NAME.tn`.
+
+**The program decides how values flow.** `|>` hands a value to the next step through the
+`@junction` definitions the program (or a library) writes: below, a number goes to a step as it
+is, and a list goes element by element, its results collected or joined
+([`junctions.tn`](examples/junctions.tn)).
+
+```
+(def @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+(def @junction (each step l) (list.flat_map step l))
+
+(def (upto n:num) (if (n < 1) (list.one 0) (list.concat (upto (n - 1)) (list.one n)) 0))
+(def (square n:num) n * n)
+(def (twice n:num) (list.concat (list.one n) (list.one n)))
+
+(print (3 |> square))                 # 9
+(print ((upto 3) |> square))          # [0, 1, 4, 9]
+(print ((upto 2) |> twice))           # [0, 0, 1, 1, 2, 2]
+```
+
+**Sum types, `case` and traits.** Types are inferred: `total` below works for any type with an
+`area`, and its signature `(total acc:num l:[a] i:num) num where a: area` is worked out from its
+body ([`shapes.tn`](examples/shapes.tn)).
+
+```
+(type @derive show shape <circle: num | rect: (num, num) | dot>)
+
+(trait (area a) (area x:a) num)
+(impl (area shape) (def (area s) (case (circle r) 3 * r * r (rect (w, h)) w * h dot 0 s)))
+(impl (area num) (def (area x) x))
+
+(def (total acc l i) (case none acc (some v) (total (acc + (area v)) l (i + 1)) (list.index i l)))
+```
+
+**Functions are values.** A call that leaves out its last parameters is a function value;
+tuples are taken apart by `(a, b) = ...`; `X?` is a value or none
+([`functions.tn`](examples/functions.tn)).
+
+```
+(def @junction (apply step x) (step x))
+
+(def (add k n:num) n + k)
+(def (twice f:num->num x:num) (f (f x)))
+(print (twice (add 10) 1))                      # 21
+
+(def (divmod a:num b:num) (a / b, a - a / b * b))
+(q, r) = (divmod 17 5)
+(print q r)                                     # 3 2
+
+xs = (list.concat (list.one 4) (list.one 7))
+(print (list.index 1 xs) (list.index 5 xs))    # 7 none
+(print (else 0 (list.index 5 xs)))              # 0
+```
+
+**Rust libraries without glue code.** A `.tn` source declares a Rust crate and the functions it
+uses; `tenonc build` writes and builds a Rust program that calls them directly
+([`regex/`](examples/regex)).
+
+```
+(crate "regex" "1")
+(rust regex)
+(foreign @rust regex::Regex regex obj)
+(extern @rust regex::Regex::new (compile p:text) regex)
+(extern @rust regex::Regex::is_match (matches r:regex s:text) num)
+```
+
 ## Documentation
 
 The reference is in [`docs/`](docs/README.md): the language, the standard library, how a host
