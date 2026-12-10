@@ -1,9 +1,11 @@
 # Tenon
 
-Tenon is a small pipeline language for embedding in Rust programs. A program is source text run
-once from top to bottom; each step takes a value and gives one, and `|>` hands it to the next
-step. Types are inferred and fixed before the program runs, and a program either runs in the
-process or is compiled to Rust.
+Tenon is a general-purpose functional language. A program is source text run once from top to
+bottom; each step takes a value and gives one, and `|>` hands it to the next step. Functions are
+values, data are lists, tuples and sum types taken apart with `case`, and traits give operations
+on many types. Types are inferred and fixed before the program runs. A program runs in the
+`tenon` interpreter or is compiled to Rust, and Rust and Python programs can run Tenon programs
+with libraries of their own registered.
 
 The core knows no concrete type: the standard library (`std`, the crate `tenon-std`) and every
 host register their types, built-in functions and modules through one `Library` API.

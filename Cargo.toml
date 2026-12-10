@@ -15,9 +15,9 @@ authors = ["The Tenon Authors"]
 
 [package]
 name = "tenon-lang"
-description = "Tenon: a small pipeline language for embedding in Rust programs, with an interpreter and a host registration API; its standard library is tenon-std"
+description = "Tenon, a general-purpose functional language: its reader, type checker, interpreter and the API through which libraries register; its standard library is tenon-std"
 readme = "README.md"
-keywords = ["language", "interpreter", "pipeline", "scripting", "embedded"]
+keywords = ["language", "functional", "interpreter", "type-inference", "compiler"]
 categories = ["compilers", "development-tools"]
 include = ["/src", "/docs", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 version.workspace = true

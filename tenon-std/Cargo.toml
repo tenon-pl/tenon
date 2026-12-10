@@ -2,7 +2,7 @@
 name = "tenon-std"
 description = "The standard library of the Tenon language, and the tenon command that runs programs with it"
 readme = "../README.md"
-keywords = ["language", "interpreter", "pipeline", "scripting", "embedded"]
+keywords = ["language", "functional", "standard-library", "interpreter"]
 categories = ["compilers", "development-tools"]
 version.workspace = true
 edition.workspace = true
