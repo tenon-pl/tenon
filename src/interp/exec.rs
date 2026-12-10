@@ -315,11 +315,6 @@ impl Slot {
         Slot { word: Cell::new(0), val: RefCell::new(Value::Nothing) }
     }
 
-    /// A copy of it.
-    fn copy(&self) -> Slot {
-        Slot { word: Cell::new(self.word.get()), val: RefCell::new(self.val.borrow().clone()) }
-    }
-
     #[inline]
     fn get(&self) -> Value {
         self.val.borrow().clone()
@@ -611,12 +606,21 @@ pub(crate) struct Frozen {
 }
 
 impl Frozen {
-    /// The cells a call runs on: these where `shared`, else copies.
-    fn with_cells<T>(&self, shared: bool, f: impl FnOnce(&[Slot]) -> T) -> T {
-        match shared {
-            true => f(&self.cells),
-            false => f(&self.cells.iter().map(Slot::copy).collect::<Vec<_>>()),
+    /// The cells a call runs on: these where `shared`, else new ones holding copies of those
+    /// of `free`, the others bound before they are read.
+    fn with_cells<T>(&self, shared: bool, free: &[At], f: impl FnOnce(&[Slot]) -> T) -> T {
+        if shared {
+            return f(&self.cells);
         }
+        let cells: Vec<Slot> = (0..self.cells.len()).map(|_| Slot::new()).collect();
+        for at in free {
+            match *at {
+                At::Word(s) => cells[s as usize].word.set(self.cells[s as usize].word.get()),
+                At::Cell(s) => *cells[s as usize].val.borrow_mut() = self.cells[s as usize].get(),
+                At::Own(_) => {}
+            }
+        }
+        f(&cells)
     }
 }
 
@@ -668,7 +672,7 @@ impl FnValue {
             }),
             FnValue::Frozen { code, frame, fns, shared, table, .. } => {
                 let fns: Vec<FnRef> = fns.iter().map(|c| c.clone().map_or(FnRef::Gone, FnRef::Val)).collect();
-                frame.with_cells(*shared, |cells| {
+                frame.with_cells(*shared, &code.free, |cells| {
                     let view = View { env, table, plain: &frame.plain, cells, fns: &fns, next: None };
                     code.call(&view, v)
                 })

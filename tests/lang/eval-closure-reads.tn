@@ -4,3 +4,13 @@
 (sym "(x | y) - (x & y)") |> c |> r = id |> (print r)
 
 # expect error: small holds sym->num; (same (main t)) is a?->num
+
+# ---
+# A step held by a function value, called for each element: each call reads what its frame held
+# when it was made and starts from its own values.
+(def @junction (apply step x) (step x))
+(def (app f:num->num l:[num]) g:num->num = f |> (list.map g l))
+(def (t k:num) ys = (list.concat (list.one 10) (list.one 20)) |> (app (a = id + k |> b = a * 2 |> (list.index 0 ys) |> (else 0 id) + b) (list.concat (list.one 1) (list.one 2))))
+(t 3)
+
+# expect value: [18, 20]
