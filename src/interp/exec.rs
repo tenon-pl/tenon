@@ -2569,20 +2569,20 @@ fn pack(cx: &mut Ctx, args: &[E]) -> Result<Value, Error> {
 /// A call of a built-in that takes no function, chooses no branch and has no constraints.
 #[inline]
 fn plain_call(f: &NativeFn, vals: &[Ex], last: &Option<Ex>, cx: &mut Ctx) -> Result<Value, Error> {
-    let go = |cx: &mut Ctx, vs: &[Value]| {
+    let go = |cx: &mut Ctx, vs: &[Cell<Value>]| {
         let last = match last {
             Some(e) => e.eval(cx)?,
             None => Value::Nothing,
         };
-        after(f.call(&Call::of_ir(&NoFns, vs, cx.env), Last::Own(last)))
+        after(f.call(&Call::given(&NoFns, vs, cx.env), Last::Own(last)))
     };
-    fn with<const N: usize>(vals: &[Ex], cx: &mut Ctx, go: impl FnOnce(&mut Ctx, &[Value]) -> Result<Value, Error>) -> Result<Value, Error> {
-        let mut vs: [Value; N] = std::array::from_fn(|_| Value::Nothing);
+    fn with<const N: usize>(vals: &[Ex], cx: &mut Ctx, go: impl FnOnce(&mut Ctx, &[Cell<Value>]) -> Result<Value, Error>) -> Result<Value, Error> {
+        let mut vs: [Cell<Value>; N] = std::array::from_fn(|_| Cell::new(Value::Nothing));
         for (v, e) in vs.iter_mut().zip(vals) {
-            *v = e.eval(cx)?;
+            *v.get_mut() = e.eval(cx)?;
         }
         let r = go(cx, &vs);
-        vs.into_iter().for_each(drop_value);
+        vs.into_iter().for_each(|v| drop_value(v.into_inner()));
         r
     }
     match vals.len() {
@@ -2593,7 +2593,7 @@ fn plain_call(f: &NativeFn, vals: &[Ex], last: &Option<Ex>, cx: &mut Ctx) -> Res
         _ => {
             let mut vs = Vec::with_capacity(vals.len());
             for e in vals {
-                vs.push(e.eval(cx)?);
+                vs.push(Cell::new(e.eval(cx)?));
             }
             go(cx, &vs)
         }
@@ -2618,12 +2618,12 @@ impl BuiltinCode {
         match (self.evaluates, self.args.len()) {
             (false, _) => self.go(cx, &[]),
             (true, n @ 1..=4) => {
-                let mut vals: [Value; 4] = std::array::from_fn(|_| Value::Nothing);
+                let mut vals: [Cell<Value>; 4] = std::array::from_fn(|_| Cell::new(Value::Nothing));
                 self.fill(cx, &mut vals[..n])?;
                 self.go(cx, &vals[..n])
             }
             (true, n) => {
-                let mut vals = vec![Value::Nothing; n];
+                let mut vals: Vec<Cell<Value>> = (0..n).map(|_| Cell::new(Value::Nothing)).collect();
                 self.fill(cx, &mut vals)?;
                 self.go(cx, &vals)
             }
@@ -2631,11 +2631,11 @@ impl BuiltinCode {
     }
 
     #[inline]
-    fn fill(&self, cx: &mut Ctx, vals: &mut [Value]) -> Result<(), Error> {
+    fn fill(&self, cx: &mut Ctx, vals: &mut [Cell<Value>]) -> Result<(), Error> {
         for (k, a) in self.args.iter().enumerate() {
             match a {
-                Arg::Val(e) => vals[k] = e.eval(cx)?,
-                Arg::Fn(FnSrc::Val(e)) => vals[k] = e(cx)?,
+                Arg::Val(e) => *vals[k].get_mut() = e.eval(cx)?,
+                Arg::Fn(FnSrc::Val(e)) => *vals[k].get_mut() = e(cx)?,
                 Arg::Fn(_) | Arg::Branch(_) => {}
             }
         }
@@ -2643,7 +2643,7 @@ impl BuiltinCode {
     }
 
     #[inline]
-    fn go(&self, cx: &mut Ctx, vals: &[Value]) -> Result<Value, Error> {
+    fn go(&self, cx: &mut Ctx, vals: &[Cell<Value>]) -> Result<Value, Error> {
         let last = match &self.last {
             Some(e) => e.eval(cx)?,
             None => Value::Nothing,
@@ -2654,7 +2654,7 @@ impl BuiltinCode {
             let (i, v) = {
                 let view = cx.view();
                 let args = ArgFns { args: &self.args, cx: &view, vals };
-                let call = Call::of_ir(&args, vals, env);
+                let call = Call::given(&args, vals, env);
                 let Some(choose) = &self.choose else { return self.f.call(&call, Last::Own(last)) };
                 let (i, v) = choose(&call, Last::Own(last))?;
                 failed().map_or(Ok(()), Err)?;
@@ -2689,7 +2689,17 @@ fn on_words(imp: &ImplDef, m: usize) -> Option<NativeFn> {
 struct ArgFns<'a> {
     args: &'a [Arg],
     cx: &'a View<'a>,
-    vals: &'a [Value],
+    vals: &'a [Cell<Value>],
+}
+
+impl ArgFns<'_> {
+    /// `f` on the function value argument `i` holds, put back after.
+    fn with_fn<R>(&self, i: usize, f: impl FnOnce(&Value) -> R) -> R {
+        let v = self.vals[i].take();
+        let r = f(&v);
+        self.vals[i].set(v);
+        r
+    }
 }
 
 impl IrArgs for ArgFns<'_> {
@@ -2702,10 +2712,10 @@ impl IrArgs for ArgFns<'_> {
         match &self.args[i] {
             Arg::Fn(FnSrc::Static(c)) => c.call(self.cx, v),
             Arg::Fn(FnSrc::Param(k)) => self.cx.fns[*k as usize].call(self.cx.env, v, None),
-            Arg::Fn(FnSrc::Val(_)) => match &self.vals[i] {
+            Arg::Fn(FnSrc::Val(_)) => self.with_fn(i, |f| match f {
                 Value::Fn(c) => call_closure(self.cx.env, c, v, None),
                 _ => Err(Error::new(format!("internal error: argument {i} is no function"))),
-            },
+            }),
             Arg::Val(_) | Arg::Branch(_) => Err(Error::new(format!("internal error: argument {i} is no function to run here"))),
         }
     }
@@ -2722,10 +2732,10 @@ impl IrArgs for ArgFns<'_> {
         let f = match &self.args[i] {
             Arg::Fn(FnSrc::Static(c)) => FnRef::ByRef(c, self.cx),
             Arg::Fn(FnSrc::Param(k)) => self.cx.fns[*k as usize].clone(),
-            Arg::Fn(FnSrc::Val(_)) => match &self.vals[i] {
+            Arg::Fn(FnSrc::Val(_)) => self.with_fn(i, |f| match f {
                 Value::Fn(c) => FnRef::Val(c.clone()),
                 _ => FnRef::Gone,
-            },
+            }),
             Arg::Val(_) | Arg::Branch(_) => FnRef::Gone,
         };
         crate::host::fun::Fun::ir(f, self.cx.env)

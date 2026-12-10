@@ -344,7 +344,7 @@ pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym
 <details>
 <summary>Details</summary>
 
-- The last parameter takes its value the same way as value parameters. `Value` and `Vec<Value>` take the last parameter's value without copying (`typed!(skip::<Value>)`, std's `id`).
+- The last parameter takes its value the same way as value parameters. A parameter that takes its value (`T`, `Vec<T>`, `Value`, `Vec<Value>`, `Option` of those) gets the value the caller gave up without copying it: the last parameter's always where the call moves it in (`typed!(skip::<Value>)`, std's `id`), one before it in a run in process, which moves an argument in at its last use; a list is copied only where something else still holds it (`into_elems`).
 - A function has at most twenty parameters (not counting `cx`).
 
 **Function parameters**
