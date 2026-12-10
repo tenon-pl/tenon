@@ -93,3 +93,88 @@
 
 # expect warning: last_pos: k does not read the previous step's output, which is dropped
 # expect value: 3
+
+# ---
+# A def that only reads the value it starts from borrows it: the caller reads it again after, a
+# self tail call hands it on as it is, and a global stays bound.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) xs |> (case none 0 (some v) v (list.index 0 xs)))
+(def (count n:num acc:num xs:[num]) (if (n < 1) id (count (n - 1) (acc + (head1 xs)) xs) acc))
+ys = (list.concat (list.one 4) (list.one 5))
+(def (twice xs:[num]) (head1 xs) + (head1 xs) + (count 3 0 xs))
+(twice ys) + (head1 ys)
+
+# expect value: 24
+
+# ---
+# A copy of a list borrowed where it is read, statements after the copy, reads the list as it
+# was copied, also where the variable is bound again in between.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (loop n:num xs:[num]) (if (n < 1) id (head1 xs) + (loop (n - 1) xs) 0))
+(def (g n:num) ys = (list.one n) |> zs = ys |> ys = (list.one 7) |> (head1 zs) + (head1 ys))
+(loop 3 (list.one 5)) + (g 2)
+
+# expect value: 24
+
+# ---
+# A global borrowed where the call runs a closure, and read as a sequence binds it.
+(def @junction (apply step x) (step x))
+xs = (list.concat (list.one 1) (list.one 2))
+(def (small n:num) (list.all (id < n) xs))
+(def (big n:num) xs |> (list.any (n < id)))
+(small 3) + (big 1) + ((list.one 9) |> xs = id |> (big 5))
+
+# expect value: 3
+
+# ---
+# A condition over lists that only reads each list, named or written in place, and one that
+# keeps the list it is given.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (small xs:[num]) (head1 xs) < 3)
+(def (keeps xs:[num]) (head1 (list.concat (list.one 0) xs)) < 1)
+(def (t n:num) ls = (list.map (list.concat (list.one id) (list.one 9)) (list.concat (list.one 1) (list.one n))) |> (print (list.filter small ls) (list.any ((head1 id) < 2) ls) (list.all keeps ls)) |> ls)
+(t 5)
+
+# expect stderr: [[1, 9]] 1 1
+# expect value: [[1, 9], [5, 9]]
+
+# ---
+# A case on a sum that carries a list: an arm that only reads the list borrows it, one that keeps
+# it takes it, and the caller's value stays as it was.
+(def @junction (apply step x) (step x))
+(type bag <empty | full: [num]>)
+(def (third b:bag) b |> (case empty 0 (full xs) (case none 0 (some v) v (list.index 2 xs))))
+(def (small b:bag) b |> (case empty 0 (full xs) (list.all (id < 1000) xs)))
+(def (grow b:bag) b |> (case empty (full (list.one 1)) (full xs) (full (list.concat xs (list.one 7)))))
+(def (bump b:bag) b |> (case empty b (full xs) (full (list.map (id + 1) xs))))
+(def (whole b:bag) b |> (case empty 0 _ (small id)))
+(def (t n:num) b = (full (list.concat (list.one n) (list.one 2))) |> (print (small b) (third (grow b)) (third (bump (grow b))) (whole b) (third b)) |> (third (bump (grow b))))
+(t 1)
+
+# expect stderr: 1 7 8 1 0
+# expect value: 8
+
+# ---
+# A tuple taken apart where a position is only read, one is kept, and the tuple is read again.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (cnt p:([num], num)) ((a, b) = p |> b + (head1 a)))
+(def (keep p:([num], num)) ((a, b) = p |> (list.concat (list.one b) a)))
+(def (loop n:num p:([num], num)) (if (n < 1) id (cnt p) + (loop (n - 1) p) 0))
+(def (t n:num) p = ((list.one n), 2) |> (a, b) = p |> (print (keep p) (loop 2 p)) |> b + (head1 a) + (cnt p))
+(t 4)
+
+# expect stderr: [2, 4] 12
+# expect value: 12
+
+# ---
+# A function value copying a list nothing reads after it, and one copying a list read again.
+(def @junction (apply step x) (step x))
+(def (look ys:[num] i:num) (case none 0 (some v) v (list.index i ys)))
+(def (mk n:num) ys = (list.concat (list.one n) (list.one 5)) |> h:num->num = (look ys id) |> (list.map h (list.concat (list.one 0) (list.one 1))))
+(def (again n:num) ys = (list.concat (list.one n) (list.one 5)) |> h:num->num = (look ys) |> (list.concat (list.map h (list.one 1)) ys))
+(print (mk 3) (again 4))
+
+# expect stderr: [3, 5] [5, 4, 5]

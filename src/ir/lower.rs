@@ -969,7 +969,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 ls.iter().for_each(|l| self.locals[*l as usize].shared = true);
             }
         }
-        FnDef { name: self.name, span: self.span, vars: self.vars, inst: Vec::new(), dicts: Vec::new(), params, input, result, scope, loops: false, locals: self.locals, body }
+        FnDef { name: self.name, span: self.span, vars: self.vars, inst: Vec::new(), dicts: Vec::new(), params, input, input_own: Own::Unknown, result, scope, loops: false, locals: self.locals, body }
     }
 
     fn finish_block(&mut self, ret: Atom) -> Block {
@@ -995,7 +995,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     fn emit(&mut self, kind: StmtKind, span: Option<Span>) {
-        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false });
+        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new() });
     }
 
     /// `rhs` in a new temporary of type `ty`.
@@ -1425,7 +1425,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let body = body?;
         let out = self.ty(&body.ret);
         match_ty(&step_ty, &Ty::func(yt.clone(), out.clone()), &mut s);
-        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None, branch: false };
+        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None, branch: false, own: Own::Unknown };
         let step = self.let_(Ty::func(yt, out), Rhs::Closure(Box::new(c)), span.clone());
         self.made_byref(&step, assigned);
         let types = self.types(&mut s);
@@ -1707,7 +1707,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let (out, ty) = self.closure_out(out, &body.ret)?;
         let name = self.written(q);
         let span = Span { module: self.module, text: name.clone() };
-        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out, branch: false };
+        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out, branch: false, own: Own::Unknown };
         let fty = Ty::function(&ins, ty);
         let a = self.let_(fty, Rhs::Closure(Box::new(c)), Some(span));
         self.made_byref(&a, assigned);
@@ -1825,7 +1825,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 crate::types::sums::Form::Bare => Form::Bare,
                 crate::types::sums::Form::Whole => Form::Whole,
             };
-            arms.push(Arm { tag, bind, form, body });
+            arms.push(Arm { tag, bind, form, body, own: Own::Unknown });
         }
         let _ = b;
         match c.nothing {
@@ -2503,7 +2503,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let id = IdRule::None;
         let ty = Ty::function(&tys, self.ty(&body.ret));
         let name = self.written(&Pipe::Apply(a.clone()));
-        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None, branch: false };
+        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None, branch: false, own: Own::Unknown };
         Ok(self.let_(ty, Rhs::Closure(Box::new(c)), span))
     }
 
@@ -2570,7 +2570,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Some(n) if self.lw.closed(p) => IdRule::Fixed(self.lw.key(n)),
             Some(n) => IdRule::IfBare(self.lw.key(n)),
         };
-        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out, branch: false };
+        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out, branch: false, own: Own::Unknown };
         let fty = Ty::function(&ins, rt);
         Ok(self.let_(fty, Rhs::Closure(Box::new(c)), span))
     }

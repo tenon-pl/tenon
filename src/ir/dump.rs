@@ -59,6 +59,14 @@ fn written(p: &Program, own: Option<&str>) -> String {
     out
 }
 
+fn own_text(o: Own) -> &'static str {
+    match o {
+        Own::Unknown => "",
+        Own::Borrow => " borrow",
+        Own::Take => " take",
+    }
+}
+
 fn function(out: &mut String, id: &str, f: &FnDef, p: &Program, own: Option<&str>) {
     let params: Vec<String> = f
         .params
@@ -68,15 +76,10 @@ fn function(out: &mut String, id: &str, f: &FnDef, p: &Program, own: Option<&str
                 ParamKind::Value => "",
                 ParamKind::Fn => " fn",
             };
-            let own = match q.own {
-                Own::Unknown => "",
-                Own::Borrow => " borrow",
-                Own::Take => " take",
-            };
-            format!("{}: {}{kind}{own}", local(f, q.local), ty_text(&f.local(q.local).ty))
+            format!("{}: {}{kind}{}", local(f, q.local), ty_text(&f.local(q.local).ty), own_text(q.own))
         })
         .collect();
-    let input = f.input.map_or_else(String::new, |l| format!(" on {}: {}", local(f, l), ty_text(&f.local(l).ty)));
+    let input = f.input.map_or_else(String::new, |l| format!(" on {}: {}{}", local(f, l), ty_text(&f.local(l).ty), own_text(f.input_own)));
     let mut marks = Vec::new();
     if f.vars > 0 {
         marks.push(format!("vars {}", f.vars));
@@ -150,6 +153,9 @@ fn stmt(out: &mut String, s: &Stmt, f: &FnDef, p: &Program, depth: usize) {
     if s.in_place {
         let _ = write!(out, "  ; in place");
     }
+    if !s.lends.is_empty() {
+        let _ = write!(out, "  ; lends {}", s.lends.iter().map(|l| local(f, *l)).collect::<Vec<_>>().join(" "));
+    }
     if let Some(sp) = &s.span {
         let _ = write!(out, "  # {}", sp.text);
     }
@@ -190,7 +196,7 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
             let _ = writeln!(out, "case {}", atom(f, &c.on));
             for a in &c.arms {
                 let tag = a.tag.map_or_else(|| "_".to_string(), |n| n.to_string());
-                let bind = a.bind.map_or_else(String::new, |l| format!(" {}", local(f, l)));
+                let bind = a.bind.map_or_else(String::new, |l| format!(" {}{}", local(f, l), if a.own == Own::Borrow { " borrow" } else { "" }));
                 let form = match a.form {
                     Form::Carried => "",
                     Form::Bare => " bare",
@@ -213,7 +219,12 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
                 ClosureKind::ByRef => "by_ref",
                 ClosureKind::Copy => "copy",
             };
-            let params: Vec<String> = c.params.iter().map(|l| local(f, *l)).collect();
+            let mut params: Vec<String> = c.params.iter().map(|l| local(f, *l)).collect();
+            if c.own == Own::Borrow
+                && let Some(p) = params.last_mut()
+            {
+                p.push_str(" borrow");
+            }
             let handed = c.handed.map_or_else(String::new, |h| format!(" handed {}", local(f, h)));
             let caps = match c.captures.is_empty() {
                 true => String::new(),

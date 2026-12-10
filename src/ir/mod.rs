@@ -129,6 +129,8 @@ pub struct FnDef {
     /// The value a call feeds the body (the last parameter it starts from); `None` where the body
     /// reads none.
     pub input: Option<LocalId>,
+    /// How it takes `input`, as `Param::own`.
+    pub input_own: Own,
     /// `Ty::Nothing` for a function without a result.
     pub result: Ty,
     /// A call is a scope of the global variables: the body may bind one outside a sequence, or
@@ -229,6 +231,9 @@ pub struct Stmt {
     /// After `ownership`, on `let x = y` or `let x = global`: `x` is not a copy but its right
     /// side itself, which the one statement reading `x` borrows in place.
     pub in_place: bool,
+    /// After `ownership`, on an unpack: the locals it binds that nothing takes, bound to
+    /// references into the tuple.
+    pub lends: Vec<LocalId>,
 }
 
 #[derive(Clone, Debug)]
@@ -351,6 +356,9 @@ pub struct Arm {
     pub bind: Option<LocalId>,
     pub form: Form,
     pub body: Block,
+    /// After `ownership`: `Borrow` where the arm only reads `bind`, which may then refer into
+    /// the case's value.
+    pub own: Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,6 +393,9 @@ pub struct Closure {
     /// A by-reference closure read only as the `@tail` argument of one built-in call in its own
     /// block: it runs at most once, in place, where that call returns, as an arm of a case does.
     pub branch: bool,
+    /// After `ownership`, for a `ByRef` closure of one parameter: `Borrow` where its body only
+    /// reads the parameter, so a call may give it by reference.
+    pub own: Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

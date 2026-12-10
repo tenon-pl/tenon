@@ -111,7 +111,7 @@ fn f0 program.build(d%0: num take) -> (program.tree num)
   let %19: (program.tree num) = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
   ret %19  ; moves it
 
-fn f1 program.rounds(n%0: num take, t%1: (program.tree num) take) -> num
+fn f1 program.rounds(n%0: num take, t%1: (program.tree num) borrow) -> num
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(n < 1)"
     let %3: num = n%0
     let %4: num = method num.ord.<#0[num] by i0(%3) on 1  # (n < 1)
@@ -122,31 +122,31 @@ fn f1 program.rounds(n%0: num take, t%1: (program.tree num) take) -> num
     ret %7
   end  # id
   let %17: fn(num) -> num = closure by_ref branch id none(x%9) "((total t) + (rounds (n - 1) t))"
-    let %10: (program.tree num) = t%1
-    let %11: num = call f2 program.total() on %10 depth 1  ; moves %10  # (total t)
-    let %12: (program.tree num) = t%1  ; moves t%1
+    let %10: (program.tree num) = t%1  ; in place
+    let %11: num = call f2 program.total() on %10 depth 1  # (total t)
+    let %12: (program.tree num) = t%1  ; in place
     let %13: num = n%0
     let %14: num = method num.arith.-#1[num] by i1(%13) on 1  # (n - 1)
-    let %15: num = call f1 program.rounds(%14, %12) on nothing depth 1  ; moves %12  # (rounds (n - 1) t)
+    let %15: num = call f1 program.rounds(%14, %12) on nothing depth 1  # (rounds (n - 1) t)
     let %16: num = method num.arith.+#0[num] by i1(%11) on %15  # ((total t) + (rounds (n - 1) t))
     ret %16
   end  # ((total t) + (rounds (n - 1) t))
   let %18: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (n < 1) id ((total t) + (rounds (n - 1) t)) 0)
   ret %18
 
-fn f2 program.total() on t%0: (program.tree num) -> num
-  let %1: (program.tree num) = t%0  ; moves t%0
+fn f2 program.total() on t%0: (program.tree num) borrow -> num
+  let %1: (program.tree num) = t%0  ; in place
   let %13: num = case %1
     leaf bare =>
       ret 0
-    node node%2 =>
-      unpack (l%3, v%4, r%5) = node%2  ; moves node%2  # (l, v, r) = 
-      let %6: (program.tree num) = l%3  ; moves l%3
-      let %7: num = call f2 program.total() on %6 depth 1  ; moves %6  # (total l)
+    node node%2 borrow =>
+      unpack (l%3, v%4, r%5) = node%2  ; lends l%3 r%5  # (l, v, r) = 
+      let %6: (program.tree num) = l%3  ; in place
+      let %7: num = call f2 program.total() on %6 depth 1  # (total l)
       let %8: num = v%4
       let %9: num = method num.arith.+#0[num] by i1(%7) on %8  # (total l) + v
-      let %10: (program.tree num) = r%5  ; moves r%5
-      let %11: num = call f2 program.total() on %10 depth 1  ; moves %10  # (total r)
+      let %10: (program.tree num) = r%5  ; in place
+      let %11: num = call f2 program.total() on %10 depth 1  # (total r)
       let %12: num = method num.arith.+#0[num] by i1(%9) on %11  # (total l) + v + (total r)
       ret %12
   end  # (case leaf 0 (node (l, v, r)) (total l) + v + (total r))
@@ -158,6 +158,6 @@ fn main main() -> num [scope]
   end  # scale = 8
   let %0: num = global g0 program.scale
   let %1: (program.tree num) = call f0 program.build(%0) on nothing depth 1  # (build scale)
-  let %2: num = call f1 program.rounds(10, %1) on nothing depth 1  ; moves %1  # (rounds 10 (build scale))
+  let %2: num = call f1 program.rounds(10, %1) on nothing depth 1  # (rounds 10 (build scale))
   ret %2
 value shown by i2

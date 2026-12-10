@@ -1366,15 +1366,16 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Functions**
 
 - Each `def` without `@inline` is compiled into one Rust function per set of types it is used at (type variables and `where` dictionaries are replaced in monomorphization), giving `Result<_, Error>`.
-- Value parameters are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
-- The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case on an `X?` moving it, and the copies and global reads borrowed in place (below).
+- Value parameters, and the value a call feeds the body (its input, the last parameter it starts from), are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
+- The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case moving its value where an arm takes what it binds, each arm that only reads what it binds (bound to a reference into the case's value), and the copies and global reads borrowed in place (below). A copy `let x = y` that nothing takes, outside closures, of a local nothing else moves, is read as `y` wherever it is read. Taking apart a tuple takes it only where a position not copied as a word is taken; the positions nothing takes are bound to references into the tuple, and where the tuple is not moved the others are cloned one by one.
 - A branch is a step given to a `@tail` parameter and read nowhere else (the IR marks its closure `branch`): it runs at most once, where the builtin call returns, in the frame it is written in. The ownership pass treats its body as an arm of a case at that call, so `(if (n < 1) xs (loop (n - 1) (list.map (id + n) xs)) 0)` moves `xs` into `list.map`; the generated code writes it in place as an arm of a `match`.
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
 
 **Closures and function values**
 
 - A step written in a function parameter position, other than a branch, is a Rust closure that borrows this run's local variables; local variables it assigns are kept in `Cell` and `RefCell` (the IR marks them `shared`). A local variable assigned only in branches is a plain one.
-- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8).
+- The ownership pass marks a closure of one parameter borrowing it (`&A`) where its body only reads the parameter, counting a closure it applies in place that borrows its own; a step of one given as a host function's `Cond` is passed as `rt::CondFn`, which hands it the element by reference, and an application of a closure borrowing its parameter gives a reference. An application counts the value it hands as read only where the closure applied in place reads it.
+- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it. A copy of a function value read once, by an application later in the same block, is marked in place, and the application calls the function value itself.
 - Function parameters that a host function receives are generated closures `&rt::StepFn(..)`, and the host function is monomorphized on their type; `@tail` parameters are `rt::tail_param::<A>(k)`.
 
 <details>
@@ -1421,7 +1422,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Self tail calls**
 
 - The function body is `'top: loop`; a self tail call puts the new arguments in place and does `continue 'top`, which does not count a level.
-- A value parameter that every self tail call passes on as it is stays borrowed (`&T`) and is not put again; one that a self tail call gives another value is taken, since the loop binds it anew.
+- A value parameter (or the input) that every self tail call passes on as it is, itself or a copy of it read only there while the body never binds the parameter, stays borrowed (`&T`) and is not put again; one that a self tail call gives another value is taken, since the loop binds it anew.
 - The scope of this round hands the saved old values of global variables to the outer scope, keeping only the oldest for each variable (as in process, [Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**
@@ -1431,7 +1432,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `RefCell<Option<T>>`, where `None` means no value yet; reading it is an internal error.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
-- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the next call only borrows it, being a builtin with no function arguments or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed where it is (`with_gN`). A copy `let x = y` read once by the next call is marked the same way, and that call reads `y`.
+- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the statement of the same block that reads it once only borrows it, and nothing from the read up to there can bind a global variable. That statement is a builtin, a `def` that borrows that parameter and cannot bind one (through the functions it calls), or a case. Where any code of the program binds a global variable, no function value, function argument or trait method may be run on the way, a builtin's function arguments must be closures of the function that cannot bind one, and a case is not borrowed in place. There it is borrowed where it is (`with_gN`). A copy `let x = y` read once by such a statement of the same block, or by an unpack,, which does not read `y` itself, is marked the same way where nothing in between binds or moves `y`, and that statement reads `y`.
 
 **Errors**
 
