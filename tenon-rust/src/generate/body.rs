@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::Carrier;
 use tenon_lang::ir::*;
@@ -22,6 +22,9 @@ pub(super) struct Fc<'f> {
     pub(super) inline_tail: FxHashMap<LocalId, &'f Closure>,
     /// The function values applied where they are made, written in place.
     pub(super) inline_apply: FxHashMap<LocalId, &'f Closure>,
+    /// Copies of a local read once, by the next statement alone, which reads that local in
+    /// their place instead of cloning it first.
+    alias: FxHashMap<LocalId, LocalId>,
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
@@ -158,6 +161,7 @@ impl<'f> Fc<'f> {
             declared: Declared::new(f.locals.len()),
             inline_tail: FxHashMap::default(),
             inline_apply: FxHashMap::default(),
+            alias: FxHashMap::default(),
             guards: Vec::new(),
             fresh: 0,
             moves: Vec::new(),
@@ -172,6 +176,7 @@ impl<'f> Fc<'f> {
         walk_closures(&f.body, &mut lets);
         fc.all = lets.into_iter().collect();
         fc.closures(&f.body);
+        fc.aliases(&f.body);
         Ok(fc)
     }
 
@@ -242,6 +247,43 @@ impl<'f> Fc<'f> {
         }
     }
 
+    /// Finds the copies `let x = y` that `alias` reads in place: `x` is read once, by a call of a
+    /// builtin that does not read `y`, after only copies of other locals, and no closure
+    /// captures it.
+    fn aliases(&mut self, b: &'f Block) {
+        let mut blocks = Vec::new();
+        all_blocks(b, &mut blocks);
+        let mut total: FxHashMap<LocalId, u32> = FxHashMap::default();
+        for blk in &blocks {
+            for st in &blk.stmts {
+                count_atoms(st, &mut total);
+            }
+            if let Atom::Local(l) = blk.ret {
+                *total.entry(l).or_default() += 1;
+            }
+        }
+        let captured: FxHashSet<LocalId> = self.all.values().flat_map(|c| c.captures.iter().map(|(o, _)| *o)).collect();
+        let held = |r: Repr| matches!(r, Repr::Plain | Repr::Borrowed);
+        for blk in blocks {
+            for (i, st) in blk.stmts.iter().enumerate() {
+                let StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) = &st.kind else { continue };
+                let between = blk.stmts[i + 1..].iter().take_while(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Atom(a)) if *a != Atom::Local(*x) && *a != Atom::Local(*y)));
+                let Some(next) = blk.stmts.get(i + 1 + between.count()) else { continue };
+                if st.moves.contains(y) || word(&self.f.local(*x).ty) || !held(self.repr[*x as usize]) || !held(self.repr[*y as usize]) || captured.contains(x) {
+                    continue;
+                }
+                if !matches!(&next.kind, StmtKind::Let(_, Rhs::Builtin(_)) | StmtKind::Do(Rhs::Builtin(_))) {
+                    continue;
+                }
+                let mut here = FxHashMap::default();
+                count_atoms(next, &mut here);
+                if total.get(x) == Some(&1) && here.get(x) == Some(&1) && !here.contains_key(y) {
+                    self.alias.insert(*x, *y);
+                }
+            }
+        }
+    }
+
     pub(super) fn name(&self, l: LocalId) -> String {
         format!("l{l}")
     }
@@ -266,6 +308,11 @@ impl<'f> Fc<'f> {
 
     /// The value of `a`, moved where this statement reads it for the last time and once.
     pub(super) fn read(&mut self, _g: &mut Gen, a: &Atom) -> R<String> {
+        if let Atom::Local(l) = a
+            && let Some(y) = self.alias.get(l).copied()
+        {
+            return self.read(_g, &Atom::Local(y));
+        }
         Ok(match a {
             Atom::Word(n, t) => match _g.rty(t)?.as_str() {
                 "u64" => format!("{n}u64"),
@@ -296,6 +343,11 @@ impl<'f> Fc<'f> {
 
     /// A reference to the value of `a`.
     pub(super) fn refer(&mut self, g: &mut Gen, a: &Atom) -> R<String> {
+        if let Atom::Local(l) = a
+            && let Some(y) = self.alias.get(l).copied()
+        {
+            return self.refer(g, &Atom::Local(y));
+        }
         Ok(match a {
             Atom::Local(l) => {
                 let n = self.name(*l);
@@ -427,7 +479,7 @@ impl<'f> Fc<'f> {
         count_atoms(s, &mut self.uses);
         match &s.kind {
             StmtKind::Let(l, r) => {
-                if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) {
+                if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) {
                     return Ok(());
                 }
                 if let Rhs::Scope(b) = r {
@@ -440,6 +492,12 @@ impl<'f> Fc<'f> {
                     }
                     self.moves.clear();
                     self.uses.clear();
+                    if let Atom::Local(r) = b.ret
+                        && self.repr[r as usize] == Repr::Plain
+                        && b.stmts.iter().any(|st| matches!(st.kind, StmtKind::Let(x, _) if x == r))
+                    {
+                        self.moves.push(r);
+                    }
                     let v = self.read(g, &b.ret)?;
                     let tmp = self.fresh("v");
                     writeln!(out, "{tmp} = {v};\ndrop({guard});").unwrap();
