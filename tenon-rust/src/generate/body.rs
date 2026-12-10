@@ -3,7 +3,7 @@ use std::fmt::Write;
 use tenon_lang::Carrier;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
-use super::types::{params_of, sum_of, word};
+use super::types::{copy, params_of, sum_of, word};
 use super::calls::{HostLast, short_name};
 use super::closures::Env;
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
@@ -136,7 +136,7 @@ impl<'f> Fc<'f> {
         for (i, l) in f.locals.iter().enumerate() {
             repr[i] = match (&l.ty, l.shared) {
                 (Ty::Fn(..), _) => Repr::FnVal,
-                (t, true) if word(t) => Repr::Cell,
+                (t, true) if copy(t) => Repr::Cell,
                 (_, true) => Repr::RefCell,
                 _ => Repr::Plain,
             };

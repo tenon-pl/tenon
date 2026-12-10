@@ -436,6 +436,16 @@ pub(super) fn word(t: &Ty) -> bool {
     t.carrier() == Some(Carrier::Word)
 }
 
+/// Whether the Rust type of `t` is `Copy`, so a `Cell` holds it.
+pub(super) fn copy(t: &Ty) -> bool {
+    match t {
+        Ty::Nothing => true,
+        Ty::Tuple(ts) => ts.iter().all(copy),
+        _ if t.carrier().is_some_and(|c| matches!(c, Carrier::Word | Carrier::Float)) => true,
+        _ => t.opt_of().is_some_and(copy),
+    }
+}
+
 pub(super) fn sum_of(t: &Ty) -> Option<&Sum> {
     match t {
         Ty::Sum(s) | Ty::Rec(s) => Some(s),

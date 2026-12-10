@@ -22,7 +22,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::{Carrier, Full};
 use tenon_lang::ir::*;
-use types::{Types, word};
+use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
 use calls::back_expr;
@@ -168,22 +168,25 @@ impl<'p> Gen<'p> {
             }
             let t = self.rty(&g.ty)?;
             let word = word(&g.ty);
-            let (cell, init, read) = match word {
-                true => ("rt::WordCell".to_string(), "rt::WordCell::new()".to_string(), "rt::Word::from_word(g.get())".to_string()),
-                false => (format!("RefCell<Option<{t}>>"), "RefCell::new(None)".to_string(), format!("g.borrow().clone().expect(\"{} is read before it is bound\")", g.name)),
-            };
-            writeln!(globals, "thread_local! {{ static G{i}: {cell} = const {{ {init} }}; }}").unwrap();
-            writeln!(globals, "fn g{i}() -> {t} {{ G{i}.with(|g| {read}) }}").unwrap();
-            if !word {
-                writeln!(globals, "fn with_g{i}<T>(f: impl FnOnce(&{t}) -> T) -> T {{ G{i}.with(|g| f(g.borrow().as_ref().expect(\"{} is read before it is bound\"))) }}", g.name).unwrap();
+            let cell = Held::of(&g.ty);
+            let unbound = format!("expect(\"{} is read before it is bound\")", g.name);
+            match word {
+                true => writeln!(globals, "thread_local! {{ static G{i}: rt::WordCell = const {{ rt::WordCell::new() }}; }}\nfn g{i}() -> {t} {{ G{i}.with(|g| rt::Word::from_word(g.get())) }}").unwrap(),
+                false => {
+                    let c = cell.name();
+                    writeln!(globals, "thread_local! {{ static G{i}: {c}<Option<{t}>> = const {{ {c}::new(None) }}; }}").unwrap();
+                    writeln!(globals, "fn g{i}() -> {t} {{ G{i}.with(|g| {}.{unbound}) }}", cell.read("g")).unwrap();
+                    writeln!(globals, "fn with_g{i}<T>(f: impl FnOnce(&{t}) -> T) -> T {{ G{i}.with(|g| f({}.{unbound})) }}", cell.at("g")).unwrap();
+                }
             }
             let set = match word {
                 true => format!("fn set_g{i}(v: {t}) {{ rt::scope::set_word({i}, &G{i}, rt::Word::word(v)) }}"),
                 false => {
                     writeln!(globals, "thread_local! {{ static K{i}: RefCell<Vec<Option<{t}>>> = const {{ RefCell::new(Vec::new()) }}; }}").unwrap();
-                    writeln!(globals, "fn back_g{i}(put: bool) {{ let old = K{i}.with(|k| k.borrow_mut().pop()).flatten(); if put {{ G{i}.with(|g| *g.borrow_mut() = old); }} }}").unwrap();
+                    writeln!(globals, "fn back_g{i}(put: bool) {{ let old = K{i}.with(|k| k.borrow_mut().pop()).flatten(); if put {{ G{i}.with(|g| {}); }} }}", cell.put("g", "old")).unwrap();
                     format!(
-                        "fn set_g{i}(v: {t}) {{ if rt::scope::keeps({i}) {{ let old = G{i}.with(|g| g.borrow_mut().take()); K{i}.with(|k| k.borrow_mut().push(old)); rt::scope::keep({i}, back_g{i}); }} G{i}.with(|g| *g.borrow_mut() = Some(v)); }}"
+                        "fn set_g{i}(v: {t}) {{ if rt::scope::keeps({i}) {{ let old = G{i}.with(|g| g.take()); K{i}.with(|k| k.borrow_mut().push(old)); rt::scope::keep({i}, back_g{i}); }} G{i}.with(|g| {}); }}",
+                        cell.put("g", "Some(v)")
                     )
                 }
             };
@@ -209,21 +212,22 @@ impl<'p> Gen<'p> {
             match (g.ty == Ty::Nothing, word(&g.ty)) {
                 (true, _) => {}
                 (false, true) => writeln!(reset, "    G{i}.with(|g| g.put(None));").unwrap(),
-                (false, false) => writeln!(reset, "    G{i}.with(|g| *g.borrow_mut() = None);\n    K{i}.with(|k| k.borrow_mut().clear());").unwrap(),
+                (false, false) => writeln!(reset, "    G{i}.with(|g| {});\n    K{i}.with(|k| k.borrow_mut().clear());", Held::of(&g.ty).put("g", "None")).unwrap(),
             }
         }
         for (i, l) in self.p.literals.iter().enumerate() {
             let t = self.rty(&l.ty)?;
-            writeln!(globals, "thread_local! {{ static L{i}: RefCell<Option<{t}>> = const {{ RefCell::new(None) }}; }}").unwrap();
-            writeln!(globals, "fn lit{i}() -> {t} {{ L{i}.with(|l| l.borrow().clone().expect(\"the literals are converted when the program starts\")) }}").unwrap();
+            let cell = Held::of(&l.ty);
+            let c = cell.name();
+            writeln!(globals, "thread_local! {{ static L{i}: {c}<Option<{t}>> = const {{ {c}::new(None) }}; }}").unwrap();
+            writeln!(globals, "fn lit{i}() -> {t} {{ L{i}.with(|l| {}.expect(\"the literals are converted when the program starts\")) }}", cell.read("l")).unwrap();
             let host = l.callee.host.as_ref().ok_or_else(|| format!("the built-in {} without a Rust function", l.callee.name))?;
             let text = format!("{:?}", l.text.to_string());
             let call = match &host.sig {
                 Some(s) if !s.takes_cx => format!("rt::wrap({}({text})).ok({:?})?", host.path, l.callee.name.to_string()),
                 _ => format!("rt::wrap(rt::host(cx, {}, ({text},))).ok({:?})?", host.path, l.callee.name.to_string()),
             };
-            writeln!(reset, "    let v: {t} = {};
-    L{i}.with(|l| *l.borrow_mut() = Some(v));", back_expr(&l.ty, &call)).unwrap();
+            writeln!(reset, "    let v: {t} = {};\n    L{i}.with(|l| {});", back_expr(&l.ty, &call), cell.put("l", "Some(v)")).unwrap();
         }
         let mut read = Vec::new();
         for (i, g) in self.p.globals.iter().enumerate() {
@@ -392,5 +396,52 @@ impl<'p> Gen<'p> {
         };
         let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{body}}}\n\n");
         Ok((text, fc.used_cx))
+    }
+}
+
+/// The cell of a thread-local value of compiled code that is not a word: a `Cell` where its
+/// type is `Copy`.
+#[derive(Clone, Copy)]
+enum Held {
+    Cell,
+    RefCell,
+}
+
+impl Held {
+    fn of(t: &Ty) -> Held {
+        match copy(t) {
+            true => Held::Cell,
+            false => Held::RefCell,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Held::Cell => "Cell",
+            Held::RefCell => "RefCell",
+        }
+    }
+
+    /// A copy of the `Option` the cell `c` holds.
+    fn read(self, c: &str) -> String {
+        match self {
+            Held::Cell => format!("{c}.get()"),
+            Held::RefCell => format!("{c}.borrow().clone()"),
+        }
+    }
+
+    /// The `Option` of a reference to what `c` holds.
+    fn at(self, c: &str) -> String {
+        match self {
+            Held::Cell => format!("{c}.get().as_ref()"),
+            Held::RefCell => format!("{c}.borrow().as_ref()"),
+        }
+    }
+
+    fn put(self, c: &str, v: &str) -> String {
+        match self {
+            Held::Cell => format!("{c}.set({v})"),
+            Held::RefCell => format!("*{c}.borrow_mut() = {v}"),
+        }
     }
 }

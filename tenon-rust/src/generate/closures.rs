@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 use std::fmt::Write;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr};
-use super::types::{params_of, sum_of, word};
+use super::types::{copy, params_of, sum_of, word};
 use super::body::{Fc, local};
 
 impl<'f> Fc<'f> {
@@ -291,7 +291,7 @@ impl<'f> Fc<'f> {
             let local = self.f.local(*i);
             self.repr[*i as usize] = match &local.ty {
                 Ty::Fn(..) => Repr::FnVal,
-                t if local.shared && word(t) => {
+                t if local.shared && copy(t) => {
                     writeln!(prelude, "let {n} = Cell::new({n});").unwrap();
                     Repr::Cell
                 }
@@ -444,7 +444,7 @@ impl<'f> Fc<'f> {
             let local = self.f.local(*i);
             self.repr[*i as usize] = match &local.ty {
                 Ty::Fn(..) => Repr::FnVal,
-                t if local.shared && word(t) => Repr::Cell,
+                t if local.shared && copy(t) => Repr::Cell,
                 _ if local.shared => Repr::RefCell,
                 _ => Repr::Plain,
             };
