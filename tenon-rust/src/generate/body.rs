@@ -25,8 +25,9 @@ pub(super) struct Fc<'f> {
     /// Copies of a local read once, by the next statement alone, which reads that local in
     /// their place instead of cloning it first.
     alias: FxHashMap<LocalId, LocalId>,
-    /// Reads of a global variable that one later call of a builtin with no function arguments
-    /// borrows in place (`with_gN`) instead of cloning.
+    /// Reads of a global variable that one later call borrows in place (`with_gN`) instead of
+    /// cloning: of a builtin with no function arguments, or of a function that borrows it and
+    /// cannot bind a global variable.
     global_alias: FxHashMap<LocalId, GlobalId>,
     /// How many times each local is read in the whole function, closures' captures apart.
     pub(super) reads: FxHashMap<LocalId, u32>,
@@ -186,7 +187,7 @@ impl<'f> Fc<'f> {
         walk_closures(&f.body, &mut lets);
         fc.all = lets.into_iter().collect();
         fc.closures(&f.body);
-        fc.aliases(&f.body);
+        fc.aliases(g, &f.body);
         Ok(fc)
     }
 
@@ -260,7 +261,7 @@ impl<'f> Fc<'f> {
     /// Finds the copies `let x = y` that `alias` reads in place: `x` is read once, by a call of a
     /// builtin that does not read `y`, after only copies of other locals, and no closure
     /// captures it.
-    fn aliases(&mut self, b: &'f Block) {
+    fn aliases(&mut self, g: &Gen, b: &'f Block) {
         let mut blocks = Vec::new();
         all_blocks(b, &mut blocks);
         let mut total: FxHashMap<LocalId, u32> = FxHashMap::default();
@@ -285,10 +286,24 @@ impl<'f> Fc<'f> {
                     && total.get(x) == Some(&1)
                 {
                     let between = blk.stmts[i + 1..].iter().take_while(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Atom(a)) if *a != Atom::Local(*x)));
+                    let me = Atom::Local(*x);
+                    let borrows = |next: &Stmt| match &next.kind {
+                        StmtKind::Let(_, Rhs::Builtin(b)) | StmtKind::Do(Rhs::Builtin(b)) => {
+                            b.args.iter().chain(&b.last).all(|a| !matches!(self.atom_ty(a), Ty::Fn(..)))
+                                && b.args.iter().chain(&b.last).filter(|a| **a == me).count() == 1
+                        }
+                        StmtKind::Let(_, Rhs::Call(c)) | StmtKind::Do(Rhs::Call(c)) => {
+                            let h = g.p.function(c.f);
+                            c.tail == Tail::No
+                                && !g.binds[c.f as usize]
+                                && c.input != me
+                                && c.args.iter().filter(|a| **a == me).count() == 1
+                                && h.params.iter().zip(&c.args).any(|(q, a)| *a == me && g.pass_of(h, q) == Pass::Ref)
+                        }
+                        _ => false,
+                    };
                     if let Some(next) = blk.stmts.get(i + 1 + between.count())
-                        && let StmtKind::Let(_, Rhs::Builtin(b)) | StmtKind::Do(Rhs::Builtin(b)) = &next.kind
-                        && b.args.iter().chain(&b.last).all(|a| !matches!(self.atom_ty(a), Ty::Fn(..)))
-                        && b.args.iter().chain(&b.last).filter(|a| **a == Atom::Local(*x)).count() == 1
+                        && borrows(next)
                     {
                         self.global_alias.insert(*x, *gi);
                     }

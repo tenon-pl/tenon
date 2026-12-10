@@ -1429,6 +1429,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `RefCell<Option<T>>`, where `None` means no value yet; reading it is an internal error.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
+- Reading a variable of the second kind clones it, except where the next call only borrows it: a builtin with no function arguments, or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed in place (`with_gN`).
 
 **Errors**
 

@@ -198,6 +198,76 @@ pub(super) fn cycles(p: &Program) -> Vec<FxHashSet<FnId>> {
     (0..calls.len()).map(|i| calls[i].iter().copied().filter(|&h| reach[h as usize].contains(&(i as FnId))).collect()).collect()
 }
 
+/// `Gen::binds` of the program `p`.
+pub(super) fn binds(p: &Program) -> Vec<bool> {
+    let facts: Vec<Binds> = p.fns.iter().map(|f| binds_of(f)).collect();
+    let main = binds_of(&p.main);
+    if !main.sets && !facts.iter().any(|b| b.sets) {
+        return vec![false; p.fns.len()];
+    }
+    let mut out: Vec<bool> = facts.iter().map(|b| b.sets || b.unknown).collect();
+    loop {
+        let more: Vec<usize> = (0..out.len()).filter(|&i| !out[i] && facts[i].calls.iter().any(|&h| out[h as usize])).collect();
+        if more.is_empty() {
+            return out;
+        }
+        more.into_iter().for_each(|i| out[i] = true);
+    }
+}
+
+/// What a function's body, its closures' included, does that may bind a global variable: binds
+/// one itself, calls these functions, or runs code it cannot name (a function value, a function
+/// argument, a dictionary's method).
+#[derive(Default)]
+struct Binds {
+    sets: bool,
+    unknown: bool,
+    calls: FxHashSet<FnId>,
+}
+
+fn binds_of(f: &FnDef) -> Binds {
+    let mut out = Binds::default();
+    binds_in(f, &f.body, &mut out);
+    out
+}
+
+fn binds_in(f: &FnDef, b: &Block, out: &mut Binds) {
+    if tenon_lang::rt::stack_low() {
+        return tenon_lang::rt::on_new_stack(|| binds_in(f, b, out));
+    }
+    let is_fn = |a: &Atom| matches!(a, Atom::Local(l) if matches!(f.local(*l).ty, Ty::Fn(..)));
+    let conv = |c: &Conv, out: &mut Binds| match c {
+        Conv::Fn { f: h, dicts, .. } => {
+            out.calls.insert(*h);
+            out.unknown |= !dicts.is_empty();
+        }
+        Conv::Builtin { dicts, .. } => out.unknown |= !dicts.is_empty(),
+    };
+    for s in &b.stmts {
+        let r = match &s.kind {
+            StmtKind::SetGlobal(..) => {
+                out.sets = true;
+                continue;
+            }
+            StmtKind::Unpack(..) => continue,
+            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
+        };
+        match r {
+            Rhs::Call(c) => {
+                out.calls.insert(c.f);
+                out.unknown |= !c.dicts.is_empty() || c.args.iter().any(is_fn);
+            }
+            Rhs::Builtin(c) => out.unknown |= !c.dicts.is_empty() || c.args.iter().chain(&c.last).any(is_fn),
+            Rhs::Method(_) | Rhs::Apply(_) => out.unknown = true,
+            Rhs::Then(_, c) | Rhs::Convert(c, _) => conv(c, out),
+            _ => {}
+        }
+        for blk in walk::blocks(r) {
+            binds_in(f, blk, out);
+        }
+    }
+}
+
 /// The functions `b` calls, inside its blocks too, self tail calls left out.
 fn calls_in(b: &Block, out: &mut FxHashSet<FnId>) {
     if tenon_lang::rt::stack_low() {

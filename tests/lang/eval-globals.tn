@@ -114,3 +114,13 @@ k = 5
 k = 5
 
 # expect error: this item uses the item at line 2, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# A def that binds a global variable reads its own binding while its caller's value is passed to it.
+xs = (list.concat (list.one 1) (list.one 2))
+(def (head0 l:[num]) (else 0 (list.index 0 l)))
+(def (reset l:[num]) (xs = (list.one 5)) |> (head0 xs) + (head0 l))
+(def (pure l:[num]) (head0 l))
+(reset xs) + (pure xs) + (reset xs)
+
+# expect value: 13
