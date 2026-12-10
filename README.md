@@ -2,14 +2,20 @@
 
 Tenon is a general-purpose functional language.
 
-- Programs are pipelines: each step takes a value and gives one, and `|>` hands it to the next.
-- The program decides how values flow between steps, by the `@junction` definitions it writes.
+- Programs are pipelines: each step takes a value and gives one, and `|>` hands it to the next
+  ([pipelines](docs/pipeline.md#pipeline), [evaluation](docs/evaluation.md#model)).
+- The program decides how values flow between steps, by the `@junction` definitions it writes
+  ([junctions](docs/evaluation.md#junctions)).
 - Static types, inferred and fixed before the program runs; generic functions with trait
-  constraints.
-- Functions are values; data are lists, tuples, `X?` and sum types taken apart with `case`.
-- Runs in the `tenon` interpreter or compiles to Rust, and calls Rust crates from `.tn` sources.
+  constraints ([inference](docs/functions.md#params), [traits](docs/traits.md)).
+- Functions are values; data are lists, tuples, `X?` and sum types taken apart with `case`
+  ([function values](docs/functions.md#function-values), [tuples](docs/tuples.md),
+  [sum types](docs/sums.md), [lists and `X?`](docs/pipeline.md#lists)).
+- Runs in the `tenon` interpreter or compiles to Rust, and calls Rust crates from `.tn` sources
+  ([compiling to Rust](docs/host.md#rust), [tenonc](docs/tenonc.md)).
 - Rust and Python programs host it with libraries of their own. The core knows no concrete
-  type: `std` too registers through the same `Library` API.
+  type: `std` too registers through the same `Library` API ([hosts](docs/host.md),
+  [Python](docs/python.md), [std](docs/std.md)).
 
 ## Crates
 
