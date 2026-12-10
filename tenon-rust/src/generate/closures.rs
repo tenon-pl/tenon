@@ -323,6 +323,14 @@ impl<'f> Fc<'f> {
     }
 
     pub(super) fn apply(&mut self, g: &mut Gen, a: &Apply, ty: &Ty) -> R<String> {
+        let resolved;
+        let a = match self.resolve(&a.f) {
+            f if f != a.f => {
+                resolved = Apply { f, ..a.clone() };
+                &resolved
+            }
+            _ => a,
+        };
         let fl = local(&a.f)?;
         let ft = self.f.local(fl).ty.clone();
         let (ps, _) = params_of(&ft);

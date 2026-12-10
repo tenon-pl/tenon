@@ -909,7 +909,8 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
 /// read once, by a later statement of the same block that borrows it there: a call of a builtin
 /// or a function, a case on `x` or an unpack of it; or, for a copy of a parameter, a self tail call handing it on
-/// as it is (`handed_on`). The statements in between neither bind nor move `y`, or for a global
+/// as it is (`handed_on`); or, for a copy of a function value, an application of it. The
+/// statements in between neither bind nor move `y`, or for a global
 /// cannot bind a global variable. A copy is not made where the copy is the last read of `y`, and
 /// the statement reading `x` does not read `y`. A global is borrowed where nothing in that
 /// statement can bind a global variable: a builtin given no function or only closures that
@@ -949,6 +950,11 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
     };
     let mut closures: crate::hash::FastMap<LocalId, &Closure> = Default::default();
     collect_closures(&f.body, &mut closures);
+    let params: Vec<LocalId> = f.params.iter().map(|q| q.local).collect();
+    // A function value: applying a copy of it applies it, which a closure run by reference is not.
+    let value_fn = |y: LocalId| {
+        matches!(f.locals[y as usize].ty, Ty::Fn(..)) && bound[y as usize] == 1 && !params.contains(&y) && closures.get(&y).is_none_or(|c| c.kind == ClosureKind::Copy)
+    };
     let quiet = |a: &Atom| match a {
         Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closures.get(l).is_some_and(|c| !may_bind(f, &c.body.stmts, binds, any)),
         _ => true,
@@ -956,6 +962,15 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
     let mut marks = Vec::new();
     mark_in_place(&f.body, &mut |b: &Block, i: usize| {
         let s = &b.stmts[i];
+        if let StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) = &s.kind
+            && value_fn(*y)
+            && bound[*x as usize] == 1
+            && reads[*x as usize] == 1
+            && !captured[*x as usize]
+            && b.stmts[i + 1..].iter().any(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if a.f == Atom::Local(*x)))
+        {
+            return true;
+        }
         // A copy nothing takes reads its source where it is read, unless something else moves it.
         if let StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) = &s.kind
             && held(*x)

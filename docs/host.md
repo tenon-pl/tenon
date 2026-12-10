@@ -1374,7 +1374,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - A step written in a function parameter position is a Rust closure that borrows this run's local variables; local variables it assigns are kept in `Cell` and `RefCell`.
 - The ownership pass marks a closure of one parameter borrowing it (`&A`) where its body only reads the parameter, counting a closure it applies in place that borrows its own; a step of one given as a host function's `Cond` is passed as `rt::CondFn`, which hands it the element by reference, and an application of a closure borrowing its parameter gives a reference. An application counts the value it hands as read only where the closure applied in place reads it.
-- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it.
+- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it. A copy of a function value read once, by an application later in the same block, is marked in place, and the application calls the function value itself.
 - Function parameters that a host function receives are generated closures `&rt::StepFn(..)`, and the host function is monomorphized on their type; `@tail` parameters are `rt::tail_param::<A>(k)`.
 
 <details>
