@@ -659,8 +659,9 @@ impl FnValue {
                         put(own, cells, *at, v.clone());
                     }
                 }
+                let mut v = v;
                 if let Some(at) = code.handed {
-                    put(own, cells, at, handed.unwrap_or_else(|| last_of(code.params.len(), &v)));
+                    put(own, cells, at, handed.unwrap_or_else(|| last_of(&code.params, &mut v)));
                 }
                 bind(&code.params, own, cells, v);
                 run_out(&code.body, &code.out, &mut Ctx { own, v: &View { env, table, plain: &[], cells, fns: &[], next: None } })
@@ -677,7 +678,7 @@ impl FnValue {
                 let mut more = match left {
                     1 => vec![v],
                     _ => match v {
-                        Value::Tuple(vs) => vs.to_vec(),
+                        Value::Tuple(vs) => Rc::try_unwrap(vs).map_or_else(|vs| vs.to_vec(), super::eval::Inner::take),
                         v => vec![v],
                     },
                 }
@@ -693,10 +694,16 @@ impl FnValue {
     }
 }
 
-/// The value of the last of `n` parameters `v` gives.
-fn last_of(n: usize, v: &Value) -> Value {
-    match (n, v) {
-        (k, Value::Tuple(vs)) if k > 1 => vs.last().cloned().unwrap_or(Value::Nothing),
+/// The value of the last of the parameters `ps` that `v` gives, taken out of `v` where that
+/// parameter is unread and nothing else holds `v`.
+fn last_of(ps: &[Option<At>], v: &mut Value) -> Value {
+    let unread = matches!(ps.last(), None | Some(None));
+    match (ps.len(), v) {
+        (k, Value::Tuple(vs)) if k > 1 => match Rc::get_mut(vs).and_then(|vs| vs.last_mut()) {
+            Some(x) if unread => std::mem::take(x),
+            _ => vs.last().cloned().unwrap_or(Value::Nothing),
+        },
+        (_, v) if unread => std::mem::take(v),
         (_, v) => v.clone(),
     }
 }
@@ -2246,11 +2253,15 @@ impl<'f> Cc<'f> {
                     (Some(at), false) => e.put_cx(cx, *at)?,
                     (s, _) => {
                         let v = e.eval(cx)?;
-                        if last == Some(k) {
-                            kept = Some(v.clone());
-                        }
-                        if let Some(at) = s {
-                            set(cx, *at, v);
+                        match s {
+                            Some(at) => {
+                                if last == Some(k) {
+                                    kept = Some(v.clone());
+                                }
+                                set(cx, *at, v);
+                            }
+                            None if last == Some(k) => kept = Some(v),
+                            None => drop_value(v),
                         }
                     }
                 }
