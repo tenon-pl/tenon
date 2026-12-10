@@ -69,6 +69,7 @@ pub fn ownership(p: &Program) -> Program {
             borrowed.extend(s.lends.iter().copied());
         });
         moves(f, &borrowed, &takes);
+        shared_moves(f);
     }
     let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
     let mut fns = std::mem::take(&mut p.fns);
@@ -1090,6 +1091,10 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         let x = &f.locals[l as usize];
         !x.shared && !is_word(&x.ty) && !matches!(x.ty, Ty::Fn(..))
     };
+    let shared = |l: LocalId| {
+        let x = &f.locals[l as usize];
+        x.shared && !is_word(&x.ty) && !matches!(x.ty, Ty::Fn(..))
+    };
     let mut closures: crate::hash::FastMap<LocalId, &Closure> = Default::default();
     collect_closures(&f.body, &mut closures);
     let params: Vec<LocalId> = f.params.iter().map(|q| q.local).collect();
@@ -1128,7 +1133,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         }
         let (x, global, from) = match &s.kind {
             StmtKind::Let(x, Rhs::Global(_)) => (*x, true, None),
-            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && held(*y) => (*x, false, Some(*y)),
+            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && (held(*y) || shared(*y)) => (*x, false, Some(*y)),
             _ => return false,
         };
         if handed.contains(&x) {
@@ -1162,6 +1167,10 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         match from {
             Some(y) => {
                 if here.contains(&Atom::Local(y)) || between.iter().any(|s| walk::any_bound(s, &mut |l| l == y) || moves_in(s, y)) {
+                    return false;
+                }
+                // A shared local is borrowed in its cell while `next` runs, which then must not assign it.
+                if shared(y) && (!matches!(&next.kind, StmtKind::Let(_, Rhs::Builtin(_) | Rhs::Call(_)) | StmtKind::Do(Rhs::Builtin(_) | Rhs::Call(_))) || may_assign(between, y, &closures, &mut Vec::new()) || may_assign(std::slice::from_ref(next), y, &closures, &mut Vec::new())) {
                     return false;
                 }
             }
@@ -1217,6 +1226,93 @@ fn reads_into(b: &Block, out: &mut [bool]) {
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => mark(a, out),
         }
     }
+}
+
+/// Whether running `stmts` of a function may bind its local `y`: a statement binds it, inside
+/// its blocks too, or runs a closure of the function (`closures`) whose body may.
+fn may_assign(stmts: &[Stmt], y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closure>, seen: &mut Vec<LocalId>) -> bool {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| may_assign(stmts, y, closures, seen));
+    }
+    stmts.iter().any(|s| {
+        if walk::any_bound(s, &mut |l| l == y) {
+            return true;
+        }
+        let r = match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
+            StmtKind::Unpack(..) | StmtKind::SetGlobal(..) => return false,
+        };
+        let mut run = Vec::new();
+        walk::atoms(r, &mut |a| {
+            if let Atom::Local(l) = a
+                && closures.contains_key(l)
+                && !seen.contains(l)
+            {
+                run.push(*l);
+            }
+        });
+        seen.extend(&run);
+        run.iter().any(|l| may_assign(&closures[l].body.stmts, y, closures, seen)) || walk::blocks(r).any(|b| may_assign(&b.stmts, y, closures, seen))
+    })
+}
+
+/// Marks a move of each shared local, not a word or a function, at its last read in `f`: a
+/// copy `let x = y` of the body's own statements after which nothing reads or binds `y`, or
+/// runs a closure that may. Not in a function that loops.
+fn shared_moves(f: &mut FnDef) {
+    if f.loops {
+        return;
+    }
+    let mut closures = Default::default();
+    collect_closures(&f.body, &mut closures);
+    let mut last: Vec<Option<usize>> = vec![None; f.locals.len()];
+    for (i, s) in f.body.stmts.iter().enumerate() {
+        for (y, l) in f.locals.iter().enumerate() {
+            if l.shared && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..)) && touches(s, y as LocalId, &closures, &mut Vec::new()) {
+                last[y] = Some(i);
+            }
+        }
+    }
+    let mut at = Vec::new();
+    for (y, i) in last.iter().enumerate() {
+        let y = y as LocalId;
+        if let Some(i) = *i
+            && f.body.ret != Atom::Local(y)
+            && matches!(&f.body.stmts[i].kind, StmtKind::Let(_, Rhs::Atom(Atom::Local(z))) if *z == y)
+        {
+            at.push((i, y));
+        }
+    }
+    for (i, y) in at {
+        f.body.stmts[i].moves.push(y);
+    }
+}
+
+/// Whether `s` reads or binds `y`, inside its blocks and the closures it runs too.
+fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closure>, seen: &mut Vec<LocalId>) -> bool {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| touches(s, y, closures, seen));
+    }
+    if walk::any_bound(s, &mut |l| l == y) {
+        return true;
+    }
+    let r = match &s.kind {
+        StmtKind::Let(_, r) | StmtKind::Do(r) => r,
+        StmtKind::Unpack(_, a) | StmtKind::SetGlobal(_, a) => return *a == Atom::Local(y),
+    };
+    let mut hit = false;
+    let mut run = Vec::new();
+    walk::atoms(r, &mut |a| {
+        if let Atom::Local(l) = a {
+            hit |= *l == y;
+            if closures.contains_key(l) && !seen.contains(l) {
+                run.push(*l);
+            }
+        }
+    });
+    seen.extend(&run);
+    let block = |b: &Block, seen: &mut Vec<LocalId>| b.ret == Atom::Local(y) || b.stmts.iter().any(|s| touches(s, y, closures, seen));
+    hit || run.iter().any(|l| block(&closures[l].body, seen)) || walk::blocks(r).any(|b| block(b, seen))
 }
 
 /// Whether `s` moves `y`, inside its blocks too.

@@ -358,6 +358,7 @@ impl<'f> Fc<'f> {
                     Repr::Plain if self.moves.contains(l) => n,
                     Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
                     Repr::Cell => format!("{n}.get()"),
+                    Repr::RefCell if self.moves.contains(l) => format!("{n}.into_inner()"),
                     Repr::RefCell => format!("{n}.borrow().clone()"),
                     Repr::FnVal => format!("{n}.clone()"),
                     Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
@@ -372,6 +373,9 @@ impl<'f> Fc<'f> {
         if let Atom::Local(l) = a
             && let Some(y) = self.alias.get(l).copied()
         {
+            if self.repr[y as usize] == Repr::RefCell {
+                return Ok(format!("&*{}.borrow()", self.name(y)));
+            }
             return self.refer(g, &Atom::Local(y));
         }
         Ok(match a {
