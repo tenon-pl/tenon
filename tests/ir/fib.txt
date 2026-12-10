@@ -43,7 +43,7 @@ impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
 impl i1 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).-'
 impl i2 (io.show num) in io: io.(show num).show
 
-fn f0 program.fib(n%0: num borrow) -> num
+fn f0 program.fib(n%0: num take) -> num
   let %1: num = n%0
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(n < 2)"
     let %3: num = n%0

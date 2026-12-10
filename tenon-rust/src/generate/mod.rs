@@ -26,7 +26,7 @@ use types::{Types, word};
 use dicts::Dm;
 use body::Fc;
 use calls::back_expr;
-use uses::{binds, cycles, gives_new};
+use uses::{cycles, gives_new};
 
 pub use register::{Source, host_registration, registration};
 
@@ -70,9 +70,6 @@ struct Gen<'p> {
     /// from the caller's type parameters is passed to them as `&dyn rt::Func`, so the instances
     /// rustc makes stay finitely many.
     cycles: Vec<FxHashSet<FnId>>,
-    /// For each function, whether a call of it may bind a global variable, so that a global read
-    /// cannot be borrowed in place across it.
-    binds: Vec<bool>,
     pieces: Vec<String>,
     types: Types,
     /// The source texts the names of closures are parts of, each emitted once as `S{k}`: where
@@ -110,6 +107,15 @@ enum Pass {
     Fn,
 }
 
+/// How a function takes `q`: as the ownership pass decides.
+fn pass_of(q: &Param) -> Pass {
+    match (q.kind, q.own) {
+        (ParamKind::Fn, _) => Pass::Fn,
+        (ParamKind::Value, Own::Take) => Pass::Value,
+        (ParamKind::Value, _) => Pass::Ref,
+    }
+}
+
 impl<'p> Gen<'p> {
     fn new(p: &'p Program) -> Gen<'p> {
         Gen {
@@ -125,7 +131,6 @@ impl<'p> Gen<'p> {
             apply_types: FxHashMap::default(),
             takes_cx: vec![false; p.fns.len()],
             cycles: cycles(p),
-            binds: binds(p),
             pieces: Vec::new(),
             types: Types::default(),
             sources: Vec::new(),
@@ -310,14 +315,6 @@ impl<'p> Gen<'p> {
 
     // Functions.
 
-    fn pass_of(&self, g: &FnDef, q: &Param) -> Pass {
-        let t = &g.local(q.local).ty;
-        match q.kind {
-            ParamKind::Fn => Pass::Fn,
-            ParamKind::Value if word(t) || q.own == Own::Take => Pass::Value,
-            ParamKind::Value => Pass::Ref,
-        }
-    }
 
     /// The Rust function of `f`, `me` its number (none for the top level), and whether it reads
     /// the run's context.
@@ -328,7 +325,7 @@ impl<'p> Gen<'p> {
         let mut generics = Vec::new();
         for q in &f.params {
             let t = &f.local(q.local).ty;
-            let pass = self.pass_of(f, q);
+            let pass = pass_of(q);
             let ty = match pass {
                 Pass::Fn => {
                     let (a, b) = self.fn_parts(t)?;

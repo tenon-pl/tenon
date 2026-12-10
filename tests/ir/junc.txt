@@ -136,7 +136,7 @@ impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
 impl i1 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).-'
 impl i2 (io.show num) in io: io.(show num).show
 
-fn f0 program.range(lo%0: num borrow, hi%1: num borrow) -> [num]
+fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
   let %7: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
     let %3: num = hi%1
     let %4: num = lo%0
@@ -147,7 +147,7 @@ fn f0 program.range(lo%0: num borrow, hi%1: num borrow) -> [num]
   let %11: fn(num) -> [num] = closure by_ref id none(x%8) "(list.one lo)"
     let %9: num = lo%0
     let %10: [num] = builtin list.one <one(any) -> [any]>[num]() on %9  # (list.one lo)
-    ret %10
+    ret %10  ; moves it
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
     let %13: num = hi%1
@@ -163,12 +163,12 @@ fn f0 program.range(lo%0: num borrow, hi%1: num borrow) -> [num]
     let %23: num = lo%0
     let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
     let %25: [num] = builtin list.concat <concat(&[any], [any]) -> [any]>[num](%24) on %18  ; moves %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
-    ret %25
+    ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
-  ret %27
+  ret %27  ; moves it
 
-fn f1 program.rounds(n%0: num borrow) -> num
+fn f1 program.rounds(n%0: num take) -> num
   let %4: fn(num) -> num = closure by_ref id none(x%1) "(n < 1)"
     let %2: num = n%0
     let %3: num = method num.ord.<#0[num] by i0(%2) on 1  # (n < 1)
@@ -190,7 +190,7 @@ fn f1 program.rounds(n%0: num borrow) -> num
   let %16: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%4, %7, %15) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
   ret %16
 
-fn f2 program.round(k%0: num borrow) -> num
+fn f2 program.round(k%0: num take) -> num
   let %1: [num] = global g1 program.xs
   let %9: fn(num) -> num = closure by_ref id none(y%2) "step"
     let %7: fn(num) -> num = closure copy id none(x%3) handed handed%4 "inc"
@@ -237,12 +237,12 @@ fn f2 program.round(k%0: num borrow) -> num
   let %39: num = builtin list.any <any(cx; &any->bool, &[any]) -> word>[num](%38) on %34  # (list.any (id == 0))
   ret %39
 
-fn f3 program.inc(x%0: num borrow) -> num
+fn f3 program.inc(x%0: num take) -> num
   let %1: num = x%0
   let %2: num = method num.arith.+#0[num] by i1(%1) on 1  # x + 1
   ret %2
 
-fn f4 program.dbl(x%0: num borrow) -> num
+fn f4 program.dbl(x%0: num take) -> num
   let %1: num = x%0
   let %2: num = method num.arith.*#2[num] by i1(%1) on 2  # x * 2
   ret %2
@@ -253,7 +253,7 @@ fn main main() -> num [scope]
   end  # scale = 3
   do define g1 program.xs
     let %0: [num] = call f0 program.range(0, 4000) on nothing depth 1  # (range 0 4000)
-    ret %0
+    ret %0  ; moves it
   end  # xs = (range 0 4000)
   let %1: num = global g0 program.scale
   let %2: num = call f1 program.rounds(%1) on nothing depth 1  # (rounds scale)

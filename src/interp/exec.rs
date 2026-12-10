@@ -1352,7 +1352,7 @@ impl<'f> Cc<'f> {
             if !m.is_empty() {
                 moves.insert(std::ptr::from_ref(s) as usize, m);
             }
-        });
+        }, &mut |_, _| {});
         let mut branch = vec![false; n];
         let mut named = vec![false; n];
         same_ids(&f.body, &mut named);

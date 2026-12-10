@@ -86,7 +86,7 @@ impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
 impl i1 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).-'
 impl i2 (io.show num) in io: io.(show num).show
 
-fn f0 program.build(d%0: num borrow) -> (program.tree num)
+fn f0 program.build(d%0: num take) -> (program.tree num)
   let %4: fn(num) -> num = closure by_ref id none(x%1) "(d < 1)"
     let %2: num = d%0
     let %3: num = method num.ord.<#0[num] by i0(%2) on 1  # (d < 1)
@@ -94,7 +94,7 @@ fn f0 program.build(d%0: num borrow) -> (program.tree num)
   end  # (d < 1)
   let %7: fn(num) -> (program.tree num) = closure by_ref id #1(x%5) "leaf"
     let %6: (program.tree num) = tag leaf  # leaf
-    ret %6
+    ret %6  ; moves it
   end  # leaf
   let %18: fn(num) -> (program.tree num) = closure by_ref id none(x%8) "(node ((build (d - 1)), d, (build (d - 1))))"
     let %9: num = d%0
@@ -106,12 +106,12 @@ fn f0 program.build(d%0: num borrow) -> (program.tree num)
     let %15: (program.tree num) = call f0 program.build(%14) on nothing depth 1  # (build (d - 1))
     let %16: ((program.tree num), num, (program.tree num)) = tuple(%11, %12, %15)  ; moves %11 %15  # ((build (d - 1)), d, (build (d - 1)))
     let %17: (program.tree num) = tag node(%16)  ; moves %16  # (node ((build (d - 1)), d, (build (d - 1))))
-    ret %17
+    ret %17  ; moves it
   end  # (node ((build (d - 1)), d, (build (d - 1))))
   let %19: (program.tree num) = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
-  ret %19
+  ret %19  ; moves it
 
-fn f1 program.rounds(n%0: num borrow, t%1: (program.tree num) take) -> num
+fn f1 program.rounds(n%0: num take, t%1: (program.tree num) take) -> num
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(n < 1)"
     let %3: num = n%0
     let %4: num = method num.ord.<#0[num] by i0(%3) on 1  # (n < 1)

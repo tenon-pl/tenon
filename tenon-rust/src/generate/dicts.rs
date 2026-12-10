@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 use std::fmt::Write;
 use tenon_lang::Full;
 use tenon_lang::ir::*;
-use super::{R, Gen, Pass, CX_ARG};
+use super::{R, Gen, Pass, pass_of, CX_ARG};
 use super::types::{head_matches, matches_ty, sum_of, unfold, word};
 use super::calls::{host_path, short_name};
 
@@ -227,7 +227,7 @@ impl<'p> Gen<'p> {
                 let mut given = Vec::new();
                 let mut k = 0;
                 for q in &g.params {
-                    let pass = self.pass_of(g, q);
+                    let pass = pass_of(q);
                     given.push(match pass {
                         Pass::Ref if !word(&g.local(q.local).ty) => args[k].to_string(),
                         _ => format!("{}.clone()", args[k]),

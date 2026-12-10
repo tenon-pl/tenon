@@ -1,7 +1,7 @@
 use std::fmt::Write;
 use tenon_lang::{Full, Sym};
 use tenon_lang::ir::*;
-use super::{R, Gen, Repr, Pass, CX_ARG};
+use super::{R, Gen, Repr, Pass, pass_of, CX_ARG};
 use super::types::{has_vars, params_of};
 use super::dicts::Dm;
 use super::body::{Fc, local};
@@ -26,7 +26,7 @@ impl<'f> Fc<'f> {
                     tmps.push((q.local, t));
                     continue;
                 }
-                if g.pass_of(h, q) == Pass::Ref {
+                if pass_of(q) == Pass::Ref {
                     if *a != Atom::Local(q.local) {
                         return Err(format!("a self tail call gives the borrowed parameter {} another value", self.name(q.local)));
                     }
@@ -54,7 +54,7 @@ impl<'f> Fc<'f> {
         let mut args = Vec::new();
         let erase = self.me.is_some_and(|me| g.cycles[me as usize].contains(&c.f));
         for (q, a) in h.params.iter().zip(&c.args) {
-            args.push(match g.pass_of(h, q) {
+            args.push(match pass_of(q) {
                 Pass::Fn => self.fn_arg(g, a, erase)?,
                 Pass::Value => self.read(g, a)?,
                 Pass::Ref => self.refer(g, a)?,
@@ -235,7 +235,7 @@ impl<'f> Fc<'f> {
         if holds_rc(&p.ty) {
             return Ok(given(&self.read(g, a)?, b.callee.name));
         }
-        let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain && self.uses.get(l).copied().unwrap_or(0) <= 1);
+        let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
         let owned = b.host_param(k).is_some_and(|h| !h.borrowed && matches!(h.shape, Shape::Seq(_) | Shape::Any));
         if moved && owned {
             return self.read(g, a);

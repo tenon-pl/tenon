@@ -959,7 +959,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     fn finish_block(&mut self, ret: Atom) -> Block {
         let stmts = std::mem::take(self.blocks.last_mut().expect("a block"));
-        Block { stmts, ret }
+        Block { stmts, ret, moves_ret: false }
     }
 
     fn local(&mut self, name: Sym, ty: Ty, kind: LocalKind) -> LocalId {
@@ -980,7 +980,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     fn emit(&mut self, kind: StmtKind, span: Option<Span>) {
-        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new() });
+        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false });
     }
 
     /// `rhs` in a new temporary of type `ty`.
@@ -1012,7 +1012,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         self.blocks.push(Vec::new());
         let r = f(self);
         let stmts = self.blocks.pop().expect("a block");
-        Ok(Block { stmts, ret: r? })
+        Ok(Block { stmts, ret: r?, moves_ret: false })
     }
 
     // Names.

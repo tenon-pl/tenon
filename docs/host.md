@@ -1135,7 +1135,7 @@ The two paths split after the IR that lowering produces:
 | When lowering happens | a function is lowered the first time it is called (so startup is cheap) | the top level and all functions reachable from it are lowered at once |
 | Type variables and `where` dictionaries | dictionaries are passed at run time; method calls with a known dictionary call the method's code directly | one instance per (function, types), with dictionaries replaced by concrete ones in the instance |
 | Values | `Value` (by carrier `word`, `float`, `str`, `seq`, `obj`), numbers stored as words in frames (`float` values stored as ordinary `Value`s) | their own Rust types (section 10.3) |
-| Borrowing and moving | no ownership pass | passes `&T` or `T` by what the ownership pass infers, moving at the last use |
+| Borrowing and moving | passes every value as is; moves at the last uses the ownership pass's own walk finds (`own::last_reads`) | does what the ownership pass marks: passes `&T` or `T`, moves at the last use, borrows in place |
 | Output | closures, kept in the program's code table | Rust source, given to rustc |
 
 So a language rule changed in lowering changes on both paths together; monomorphization and ownership affect only how the generated Rust is written, not the meaning.
@@ -1366,7 +1366,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Functions**
 
 - Each `def` without `@inline` is compiled into one Rust function per set of types it is used at (type variables and `where` dictionaries are replaced in monomorphization), giving `Result<_, Error>`.
-- Value parameters are borrowed (`&T`) or taken (`T`) according to the ownership pass; types with carrier `word` are passed by value.
+- Value parameters are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
+- The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case on an `X?` moving it, and the copies and global reads borrowed in place (below).
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
 
 **Closures and function values**
@@ -1429,7 +1430,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `RefCell<Option<T>>`, where `None` means no value yet; reading it is an internal error.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
-- Reading a variable of the second kind clones it, except where the next call only borrows it: a builtin with no function arguments, or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed in place (`with_gN`).
+- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the next call only borrows it, being a builtin with no function arguments or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed where it is (`with_gN`). A copy `let x = y` read once by the next call is marked the same way, and that call reads `y`.
 
 **Errors**
 

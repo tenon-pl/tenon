@@ -44,10 +44,7 @@ impl<'f> Fc<'f> {
 
     pub(super) fn case(&mut self, g: &mut Gen, c: &'f Case) -> R<String> {
         let t = self.atom_ty(&c.on);
-        // An `X?` in a temporary only this case reads is taken apart by value, its value moved
-        // out; a sum's value is held in an `Rc` that the temporary shares, so it is copied anyway.
-        let only_here = |fc: &Self, l: LocalId| t.opt_of().is_some() && fc.f.local(l).kind == LocalKind::Temp && fc.reads.get(&l) == Some(&1) && !fc.captured.contains(&l);
-        let moved = matches!(&c.on, Atom::Local(l) if (self.moves.contains(l) || only_here(self, *l)) && self.repr[*l as usize] == Repr::Plain);
+        let moved = matches!(&c.on, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
         let on = match (moved, &c.on) {
             (true, Atom::Local(l)) => self.name(*l),
             (true, _) => self.read(g, &c.on)?,

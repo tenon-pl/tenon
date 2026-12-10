@@ -109,7 +109,7 @@ fn function(out: &mut String, id: &str, f: &FnDef, p: &Program, own: Option<&str
                 }
             }
             stmts.reverse();
-            block(out, &Block { stmts, ret: f.body.ret.clone() }, f, p, 1);
+            block(out, &Block { stmts, ret: f.body.ret.clone(), moves_ret: f.body.moves_ret }, f, p, 1);
         }
     }
 }
@@ -121,7 +121,8 @@ fn block(out: &mut String, b: &Block, f: &FnDef, p: &Program, depth: usize) {
     for s in &b.stmts {
         stmt(out, s, f, p, depth);
     }
-    let _ = writeln!(out, "{}ret {}", pad(depth), atom(f, &b.ret));
+    let moved = if b.moves_ret { "  ; moves it" } else { "" };
+    let _ = writeln!(out, "{}ret {}{moved}", pad(depth), atom(f, &b.ret));
 }
 
 fn pad(depth: usize) -> String {
@@ -145,6 +146,9 @@ fn stmt(out: &mut String, s: &Stmt, f: &FnDef, p: &Program, depth: usize) {
     }
     if !s.moves.is_empty() {
         let _ = write!(out, "  ; moves {}", s.moves.iter().map(|l| local(f, *l)).collect::<Vec<_>>().join(" "));
+    }
+    if s.in_place {
+        let _ = write!(out, "  ; in place");
     }
     if let Some(sp) = &s.span {
         let _ = write!(out, "  # {}", sp.text);

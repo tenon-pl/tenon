@@ -166,7 +166,7 @@ pub enum Own {
     Unknown,
     /// Read only: the caller keeps it.
     Borrow,
-    /// Kept or passed on: the caller gives it up.
+    /// Kept or passed on, or a word copied: the callee has a value of its own.
     Take,
 }
 
@@ -198,6 +198,8 @@ pub enum LocalKind {
 pub struct Block {
     pub stmts: Vec<Stmt>,
     pub ret: Atom,
+    /// After `ownership`, whether `ret` is read here for the last time, so the block may move it out.
+    pub moves_ret: bool,
 }
 
 impl Clone for Block {
@@ -205,7 +207,7 @@ impl Clone for Block {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.clone());
         }
-        Block { stmts: self.stmts.clone(), ret: self.ret.clone() }
+        Block { stmts: self.stmts.clone(), ret: self.ret.clone(), moves_ret: self.moves_ret }
     }
 }
 
@@ -223,6 +225,9 @@ pub struct Stmt {
     pub span: Option<Span>,
     /// After `ownership`, the locals read here for the last time, which this statement may move.
     pub moves: Vec<LocalId>,
+    /// After `ownership`, on `let x = y` or `let x = global`: `x` is not a copy but its right
+    /// side itself, which the one statement reading `x` borrows in place.
+    pub in_place: bool,
 }
 
 #[derive(Clone, Debug)]
