@@ -1314,6 +1314,9 @@ pub mod scope {
             let d = self.0;
             std::mem::forget(self);
             DEPTH.with(|x| x.set(d - 1));
+            if TOP.with(Cell::get) < d {
+                return;
+            }
             SAVED.with(|s| {
                 let mut s = s.borrow_mut();
                 let start = s.iter().rposition(|e| e.0 < d).map_or(0, |k| k + 1);

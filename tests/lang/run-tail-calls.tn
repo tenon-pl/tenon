@@ -117,6 +117,15 @@ k = 0
 # expect stderr: 6 0
 
 # ---
+# A loop that binds nothing reads the binding of the sequence it is called in, which ends after.
+k = 1
+(def (sum n:num acc:num) (if (n == 0) acc (sum (n - 1) (acc + k)) n))
+(def (with_k n:num) k = 10 |> (sum n 0))
+(print (with_k 3) (sum 3 0) k)
+
+# expect stderr: 30 3 1
+
+# ---
 # A self tail call giving its function parameter a new argument: the argument reads the round
 # that made it, and runs there while the call lasts, so what it binds stays bound from one of
 # its calls to the next.

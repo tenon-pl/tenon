@@ -126,7 +126,7 @@ fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) bo
   end  # (case stop "." (link (h, t)) (joined h t))
   ret %8  ; moves it
 
-fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num [scope]
+fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num
   let %3: num = x%2
   let %4: num = apply f%0(%3) written "f"  # (f x)
   let %5: num = k%1
@@ -179,7 +179,7 @@ fn f7 program.joined(h%0: num take) on t%1: (program.chain num) borrow -> text [
   end  # (case stop (pretty h) link (pretty t))
   ret %8  ; moves it
 
-fn main main() -> nothing [scope]
+fn main main() -> nothing
   let %0: (program.chain text) = tag stop  # stop
   let %1: (text, (program.chain text)) = tuple(lit2, %0)  ; moves %0  # ("s", stop)
   let %2: (program.chain text) = tag link(%1)  ; moves %1  # (link ("s", stop))

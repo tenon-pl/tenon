@@ -1,8 +1,9 @@
 //! Ownership: which value parameters a function only reads (borrowed: the caller keeps them)
 //! and which it keeps or passes on (taken), found together for all functions as Lean's borrow
 //! inference does; in each statement the locals read there for the last time, which it may
-//! move instead of copying, and in each block whether it moves its result out; and the copies
-//! and global reads that the one statement reading them may borrow in place.
+//! move instead of copying, and in each block whether it moves its result out; the copies
+//! and global reads that the one statement reading them may borrow in place; and the scopes of
+//! global variables nothing inside can bind in, which it drops.
 
 use super::walk::{Scoped, closure_binds};
 use super::*;
@@ -11,6 +12,10 @@ use std::collections::BTreeSet;
 /// `p`, monomorphic, with the ownership of each parameter and the last use of each local marked.
 pub fn ownership(p: &Program) -> Program {
     let mut p = p.clone();
+    let binds = binds(&p);
+    for f in p.fns.iter_mut().chain([&mut p.main]) {
+        unscope(f, &binds);
+    }
     for f in &mut p.fns {
         for q in &mut f.params {
             q.own = match q.kind {
@@ -66,10 +71,9 @@ pub fn ownership(p: &Program) -> Program {
         moves(f, &borrowed, &takes);
     }
     let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
-    let (binds, any) = binds(&p);
     let mut fns = std::mem::take(&mut p.fns);
     for f in fns.iter_mut().chain([&mut p.main]) {
-        in_place(f, &takes, &lends, &binds, any);
+        in_place(f, &takes, &lends, &binds);
     }
     p.fns = fns;
     p.stage = Stage::Owned;
@@ -858,59 +862,137 @@ fn declared_param(c: &BuiltinCall, k: usize) -> Option<&'static Ty> {
     Some(&p.ty)
 }
 
-/// For each function, whether a call of it may bind a global variable: it binds one itself (its
-/// closures included), calls a function that may, or, where any function or closure of the
-/// program binds one, runs code it cannot name (a function value, a function argument, a
-/// dictionary's method).
-/// Also whether any code of the program binds one.
-fn binds(p: &Program) -> (Vec<bool>, bool) {
-    let facts: Vec<Binds> = p.fns.iter().map(binds_of).collect();
-    if !binds_of(&p.main).sets && !facts.iter().any(|b| b.sets) {
-        return (vec![false; p.fns.len()], false);
+/// Which code may bind a global variable.
+struct Bound {
+    /// For each function, whether a call of it may.
+    fns: Vec<bool>,
+    /// Some function or closure of the program binds one.
+    any: bool,
+    /// By implementation and method, whether it is an `extern`, which runs no code of the program.
+    externs: Vec<Vec<bool>>,
+}
+
+impl Bound {
+    /// Whether code of `facts` may bind a global variable: it binds or defines one itself (its
+    /// closures included), calls a function that may, or, where `any`, runs code it cannot name
+    /// (a function value, a function argument, a dictionary's method other than an `extern` of an
+    /// implementation without constraints).
+    fn may(&self, facts: &Binds) -> bool {
+        facts.sets || facts.defines || (self.any && facts.unknown) || facts.calls.iter().any(|&h| self.fns[h as usize])
     }
-    let mut out: Vec<bool> = facts.iter().map(|b| b.sets || b.unknown).collect();
+
+    /// `Binds` of the body of `f`, of each closure of it by the local bound to it, and of each
+    /// sequence scope in it, in order, those inside one after it.
+    fn of(&self, f: &FnDef) -> (Binds, Vec<Option<Binds>>, Vec<Binds>) {
+        let (mut closures, mut scopes) = (vec![None; f.locals.len()], Vec::new());
+        let body = binds_in(f, &f.body.stmts, &self.externs, &mut closures, &mut scopes);
+        (body, closures, scopes)
+    }
+
+    /// Whether running `stmts` of `f` may bind a global variable, `closures` as `of` gives them.
+    fn stmts(&self, f: &FnDef, stmts: &[Stmt], closures: &[Option<Binds>]) -> bool {
+        self.may(&binds_in(f, stmts, &self.externs, &mut closures.to_vec(), &mut Vec::new()))
+    }
+}
+
+/// `Bound` of `p`.
+fn binds(p: &Program) -> Bound {
+    let externs: Vec<Vec<bool>> = p.impls.iter().map(|i| i.methods.iter().map(|m| matches!(m, MethodImpl::Extern(_))).collect()).collect();
+    let mut bound = Bound { fns: vec![false; p.fns.len()], any: false, externs };
+    let facts: Vec<Binds> = p.fns.iter().map(|f| bound.of(f).0).collect();
+    if !bound.of(&p.main).0.sets && !facts.iter().any(|b| b.sets) {
+        return bound;
+    }
+    bound.any = true;
+    bound.fns = facts.iter().map(|b| b.sets || b.unknown).collect();
     loop {
-        let more: Vec<usize> = (0..out.len()).filter(|&i| !out[i] && facts[i].calls.iter().any(|&h| out[h as usize])).collect();
+        let more: Vec<usize> = (0..bound.fns.len()).filter(|&i| !bound.fns[i] && facts[i].calls.iter().any(|&h| bound.fns[h as usize])).collect();
         if more.is_empty() {
-            return (out, true);
+            return bound;
         }
-        more.into_iter().for_each(|i| out[i] = true);
+        more.into_iter().for_each(|i| bound.fns[i] = true);
     }
 }
 
-/// Whether running `stmts` of `f` may bind a global variable, `any` whether any code of the
-/// program binds one (`binds`).
-fn may_bind(f: &FnDef, stmts: &[Stmt], binds: &[bool], any: bool) -> bool {
-    let mut b = Binds::default();
-    binds_in(f, stmts, &mut b);
-    b.sets || defines(stmts) || (any && (b.unknown || b.calls.iter().any(|&h| binds[h as usize])))
+/// Drops the scopes of `f` nothing inside can bind a global variable in (`Bound::may`): the
+/// call's own, and each sequence's, whose statements then run in the block around it.
+fn unscope(f: &mut FnDef, bound: &Bound) {
+    let (body, _, scopes) = bound.of(f);
+    f.scope = f.scope && bound.may(&body);
+    let keep: Vec<bool> = scopes.iter().map(|b| bound.may(b)).collect();
+    if keep.iter().all(|k| *k) {
+        return;
+    }
+    splice_scopes(&mut f.body, &mut keep.into_iter());
 }
 
-fn defines(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|s| match &s.kind {
-        StmtKind::Let(_, r) | StmtKind::Do(r) => matches!(r, Rhs::Define(..)) || walk::blocks(r).any(|b| defines(&b.stmts)),
-        _ => false,
-    })
+/// Puts the statements of each `let x = scope` of `b` that does not stay (`keep`, in the order
+/// `binds_in` meets them) in its place, followed by `let x = ` its result.
+fn splice_scopes(b: &mut Block, keep: &mut impl Iterator<Item = bool>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| splice_scopes(b, keep));
+    }
+    let stmts = std::mem::take(&mut b.stmts);
+    let mut out = Vec::with_capacity(stmts.len());
+    for mut s in stmts {
+        let stays = match &s.kind {
+            StmtKind::Let(_, Rhs::Scope(_)) | StmtKind::Do(Rhs::Scope(_)) => keep.next().unwrap_or(true),
+            _ => true,
+        };
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+            walk::blocks_mut(r).for_each(|b| splice_scopes(b, keep));
+        }
+        match s.kind {
+            StmtKind::Let(x, Rhs::Scope(mut inner)) if !stays => {
+                out.append(&mut inner.stmts);
+                let ret = std::mem::take(&mut inner.ret);
+                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(ret)), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
+            }
+            StmtKind::Do(Rhs::Scope(mut inner)) if !stays => out.append(&mut inner.stmts),
+            kind => out.push(Stmt { kind, ..s }),
+        }
+    }
+    b.stmts = out;
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Binds {
     sets: bool,
+    /// A top-level definition, which binds a global variable too.
+    defines: bool,
     unknown: bool,
     calls: BTreeSet<FnId>,
 }
 
-fn binds_of(f: &FnDef) -> Binds {
-    let mut out = Binds::default();
-    binds_in(f, &f.body.stmts, &mut out);
-    out
+impl Binds {
+    fn add(&mut self, o: &Binds) {
+        self.sets |= o.sets;
+        self.defines |= o.defines;
+        self.unknown |= o.unknown;
+        self.calls.extend(&o.calls);
+    }
 }
 
-fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
+/// `Binds` of `stmts` of `f`. A function argument that is a closure of `f` is code it names:
+/// `closures` holds the `Binds` of the body of each met so far, which a call passing it takes
+/// in. `scopes` gets those of each sequence scope met.
+fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Option<Binds>], scopes: &mut Vec<Binds>) -> Binds {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| binds_in(f, stmts, out));
+        return crate::interp::eval::on_new_stack(|| binds_in(f, stmts, externs, closures, scopes));
     }
-    let is_fn = |a: &Atom| matches!(a, Atom::Local(l) if matches!(f.local(*l).ty, Ty::Fn(..)));
+    let mut out = Binds::default();
+    let unnamed = |args: &mut dyn Iterator<Item = &Atom>, out: &mut Binds, closures: &[Option<Binds>]| {
+        args.fold(false, |u, a| match a {
+            Atom::Local(l) if matches!(f.local(*l).ty, Ty::Fn(..)) => match &closures[*l as usize] {
+                Some(c) => {
+                    out.add(c);
+                    u
+                }
+                None => true,
+            },
+            _ => u,
+        })
+    };
     for s in stmts {
         let r = match &s.kind {
             StmtKind::SetGlobal(..) => {
@@ -923,10 +1005,20 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
         match r {
             Rhs::Call(c) => {
                 out.calls.insert(c.f);
-                out.unknown |= !c.dicts.is_empty() || c.args.iter().any(is_fn);
+                let u = unnamed(&mut c.args.iter(), &mut out, closures);
+                out.unknown |= u || !c.dicts.is_empty();
             }
-            Rhs::Builtin(c) => out.unknown |= !c.dicts.is_empty() || c.args.iter().chain(&c.last).any(is_fn),
-            Rhs::Method(_) | Rhs::Apply(_) => out.unknown = true,
+            Rhs::Builtin(c) => {
+                let u = unnamed(&mut c.args.iter().chain(&c.last), &mut out, closures);
+                out.unknown |= u || !c.dicts.is_empty();
+            }
+            Rhs::Method(m) => {
+                let named = matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && externs[*imp as usize][m.index]);
+                let u = unnamed(&mut m.args.iter().chain(&m.last), &mut out, closures);
+                out.unknown |= u || !named;
+            }
+            Rhs::Apply(_) => out.unknown = true,
+            Rhs::Define(..) => out.defines = true,
             Rhs::Then(_, c) | Rhs::Convert(c, _) => match c {
                 Conv::Fn { f: h, dicts, .. } => {
                     out.calls.insert(*h);
@@ -936,10 +1028,23 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
             },
             _ => {}
         }
+        let at = matches!(r, Rhs::Scope(_)).then(|| {
+            scopes.push(Binds::default());
+            scopes.len() - 1
+        });
+        let mut inner = Binds::default();
         for blk in walk::blocks(r) {
-            binds_in(f, &blk.stmts, out);
+            inner.add(&binds_in(f, &blk.stmts, externs, closures, scopes));
         }
+        if let Some(k) = at {
+            scopes[k] = inner.clone();
+        }
+        if let StmtKind::Let(l, Rhs::Closure(_)) = &s.kind {
+            closures[*l as usize] = Some(inner.clone());
+        }
+        out.add(&inner);
     }
+    out
 }
 
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
@@ -952,7 +1057,8 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
 /// statement can bind a global variable: a builtin given no function or only closures that
 /// cannot, a function that borrows `x` (`lends`) and cannot bind one (`binds`), or a case where
 /// no code binds one.
-fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bool], any: bool) {
+fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bound) {
+    let (_, closure_facts, _) = binds.of(f);
     let mut reads = vec![0u32; f.locals.len()];
     let mut captured = vec![false; f.locals.len()];
     count_reads(&f.body, &mut reads, &mut captured);
@@ -992,7 +1098,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
         matches!(f.locals[y as usize].ty, Ty::Fn(..)) && bound[y as usize] == 1 && !params.contains(&y) && closures.get(&y).is_none_or(|c| c.kind == ClosureKind::Copy)
     };
     let quiet = |a: &Atom| match a {
-        Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closures.get(l).is_some_and(|c| !may_bind(f, &c.body.stmts, binds, any)),
+        Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closure_facts[*l as usize].as_ref().is_some_and(|b| !binds.may(b)),
         _ => true,
     };
     let mut marks = Vec::new();
@@ -1059,7 +1165,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
                     return false;
                 }
             }
-            None if may_bind(f, between, binds, any) => return false,
+            None if binds.stmts(f, between, &closure_facts) => return false,
             None => {}
         }
         let r = match &next.kind {
@@ -1068,10 +1174,10 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
             StmtKind::SetGlobal(..) => return false,
         };
         match r {
-            Rhs::Builtin(c) => !global || !any || c.args.iter().chain(&c.last).all(quiet),
-            Rhs::Case(_) => !global || !any,
+            Rhs::Builtin(c) => !global || !binds.any || c.args.iter().chain(&c.last).all(quiet),
+            Rhs::Case(_) => !global || !binds.any,
             Rhs::Call(c) if c.tail == Tail::No => {
-                !global || (!binds[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
+                !global || (!binds.fns[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
             }
             _ => false,
         }
