@@ -12,9 +12,15 @@ types, built-in functions and modules through one `Library` API.
 
 | Crate | What it is |
 |---|---|
-| [`tenon-lang`](.) | The language: reader, checker, interpreter, the `Library` registration API, `std`, and the `tenon` command (`repl`) |
-| [`tenon-rust`](tenon-rust) | Compiles checked programs to Rust, for a host's `build.rs`; the `tenonc` command calls plain Rust crates from `.tn` sources |
-| [`tenon-py`](tenon-py) | Python bindings (pyo3): the module `tenon`, and `tenon_py::module` for a host's own module |
+| [`tenon-lang`](.) | The language and the `tenon` command |
+| [`tenon-rust`](tenon-rust) | Compiling to Rust and the `tenonc` command |
+| [`tenon-py`](tenon-py) | Python bindings |
+
+`tenon-lang` holds the reader, checker, interpreter, the `Library` registration API and `std`;
+the `tenon` command runs programs and has a `repl`. `tenon-rust` compiles checked programs to
+Rust for a host's `build.rs`, and its `tenonc` command calls plain Rust crates from `.tn`
+sources. `tenon-py` uses pyo3 to give the Python module `tenon`, and `tenon_py::module` for a
+host's own module.
 
 ## Try it
 
