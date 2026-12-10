@@ -1,14 +1,15 @@
 # Tenon
 
-Tenon is a general-purpose functional language. A program is source text run once from top to
-bottom; each step takes a value and gives one, and `|>` hands it to the next step. Functions are
-values, data are lists, tuples and sum types taken apart with `case`, and traits give operations
-on many types. Types are inferred and fixed before the program runs. A program runs in the
-`tenon` interpreter or is compiled to Rust, and Rust and Python programs can run Tenon programs
-with libraries of their own registered.
+Tenon is a general-purpose functional language.
 
-The core knows no concrete type: the standard library (`std`, the crate `tenon-std`) and every
-host register their types, built-in functions and modules through one `Library` API.
+- Programs are pipelines: each step takes a value and gives one, and `|>` hands it to the next.
+- The program decides how values flow between steps, by the `@junction` definitions it writes.
+- Static types, inferred and fixed before the program runs; generic functions with trait
+  constraints.
+- Functions are values; data are lists, tuples, `X?` and sum types taken apart with `case`.
+- Runs in the `tenon` interpreter or compiles to Rust, and calls Rust crates from `.tn` sources.
+- Rust and Python programs host it with libraries of their own. The core knows no concrete
+  type: `std` too registers through the same `Library` API.
 
 ## Crates
 
