@@ -384,6 +384,12 @@ pub trait Arg {
             Last::Own(v) => Self::arg(keep.insert(v)),
         }
     }
+    /// The argument of `v`, a value the call gives up: taken where the function takes it whole,
+    /// else kept in `keep` and read there.
+    #[inline]
+    fn arg_owned(v: Value, keep: &std::cell::OnceCell<Value>) -> Self::Of<'_> {
+        Self::arg(keep.get_or_init(|| v))
+    }
     fn shape() -> Shape;
 }
 
@@ -418,6 +424,10 @@ macro_rules! owned_args {
             fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> $t {
                 <$t as Rep>::from_value(l.get())
             }
+            #[inline]
+            fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> $t {
+                <$t as Rep>::from_value(&v)
+            }
         })*
     };
 }
@@ -439,6 +449,10 @@ impl<T: Rep> Arg for Vec<T> {
             Last::Ref(v) => Vec::from_value(v),
         }
     }
+    #[inline]
+    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Vec<T> {
+        Vec::from_owned(v)
+    }
 }
 
 /// Any value, which a generic host function takes at `Value` (`typed!(id::<Value>)`).
@@ -455,6 +469,10 @@ impl Arg for Value {
     fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Value {
         l.value()
     }
+    #[inline]
+    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Value {
+        v
+    }
 }
 
 /// A list of any values.
@@ -470,6 +488,10 @@ impl Arg for Vec<Value> {
     fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Vec<Value> {
         l.value().into_elems()
     }
+    #[inline]
+    fn arg_owned(v: Value, _: &std::cell::OnceCell<Value>) -> Vec<Value> {
+        v.into_elems()
+    }
 }
 
 /// `X?`: none or the value its `some` carries.
@@ -482,6 +504,10 @@ impl<A: Arg> Arg for Option<A> {
     #[inline]
     fn arg(v: &Value) -> Option<A::Of<'_>> {
         v.as_some().map(A::arg)
+    }
+    #[inline]
+    fn arg_owned(v: Value, keep: &std::cell::OnceCell<Value>) -> Option<A::Of<'_>> {
+        v.into_some().map(|x| A::arg_owned(x, keep))
     }
 }
 
@@ -724,22 +750,38 @@ pub trait HostArg {
     }
 }
 
+/// What a call gives for a value parameter before its last (`Call::value`), read once, and where
+/// an argument it gave up that the function borrows is kept.
+pub struct HeldArg<'c> {
+    arg: std::cell::Cell<Option<Last<'c>>>,
+    keep: std::cell::OnceCell<Value>,
+}
+
+/// A `HeldArg` viewed.
+pub struct ArgView<'h> {
+    arg: std::cell::Cell<Option<Last<'h>>>,
+    keep: &'h std::cell::OnceCell<Value>,
+}
+
 impl<A: Arg> HostArg for A {
-    type Hold<'c> = &'c Value;
-    type View<'h> = &'h Value;
+    type Hold<'c> = HeldArg<'c>;
+    type View<'h> = ArgView<'h>;
     type Of<'v> = A::Of<'v>;
     const BORROWED: bool = A::BORROWED;
     #[inline]
-    fn hold<'c>(c: &'c Call<'c>, i: usize, _: usize) -> &'c Value {
-        c.value(i)
+    fn hold<'c>(c: &'c Call<'c>, i: usize, _: usize) -> HeldArg<'c> {
+        HeldArg { arg: std::cell::Cell::new(Some(c.value(i))), keep: std::cell::OnceCell::new() }
     }
     #[inline]
-    fn view<'h>(h: &'h &Value) -> &'h Value {
-        h
+    fn view<'h>(h: &'h HeldArg<'_>) -> ArgView<'h> {
+        ArgView { arg: std::cell::Cell::new(h.arg.take()), keep: &h.keep }
     }
     #[inline]
-    fn of<'v>(v: &'v &Value) -> A::Of<'v> {
-        A::arg(v)
+    fn of<'v>(v: &'v ArgView<'_>) -> A::Of<'v> {
+        match v.arg.take().expect("an argument read once") {
+            Last::Ref(x) => A::arg(x),
+            Last::Own(x) => A::arg_owned(x, v.keep),
+        }
     }
     fn shape() -> Shape {
         A::shape()
@@ -987,7 +1029,7 @@ impl<'s, R: Data + 'static> EachArg for &'s [&'s (dyn Apply<R> + 's)] {
     type View<'h> = Vec<&'h (dyn Apply<R> + 'h)>;
     type Of<'v> = &'v [&'v (dyn Apply<R> + 'v)];
     fn hold<'c>(c: &'c Call<'c>, i: usize, d: usize, last: &Value) -> Vec<RunApply> {
-        let mut vals: Vec<Value> = c.values().get(i..).unwrap_or(&[]).to_vec();
+        let mut vals: Vec<Value> = (i..c.value_count()).map(|j| c.value(j).value()).collect();
         if vals.is_empty() && !matches!(last, Value::Nothing) {
             vals.push(last.clone());
         }

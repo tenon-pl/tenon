@@ -178,3 +178,15 @@ xs = (list.concat (list.one 1) (list.one 2))
 (print (mk 3) (again 4))
 
 # expect stderr: [3, 5] [5, 4, 5]
+
+# ---
+# A list a built-in borrows, read in a loop that passes it on, and one given to a function between a copy of it and the call that borrows the copy.
+(def @junction (apply step x) (step x))
+(def (count l:[num] i:num) (list.index i l) |> (case none i (some v) (count l (i + 1))))
+(def (f xs:[num]) (list.concat xs (list.map (id + 1) xs)))
+(print (count (list.concat (list.one 1) (list.one 2)) 0))
+(f (list.concat (list.one 1) (list.one 2)))
+
+# expect stderr: 2
+# expect warning: count: variable v is bound and never read
+# expect value: [1, 2, 2, 3]

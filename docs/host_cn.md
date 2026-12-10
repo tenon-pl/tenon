@@ -344,7 +344,7 @@ pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym
 <details>
 <summary>细节</summary>
 
-- 最后一个参数取值的方式同值参数。`Value`、`Vec<Value>` 把最后一个参数的值拿走而不复制（`typed!(skip::<Value>)`、std 的 `id`）。
+- 最后一个参数取值的方式同值参数。拿走值的参数（`T`、`Vec<T>`、`Value`、`Vec<Value>` 及它们的 `Option`）得到调用方让出的值，不复制：最后一个参数在调用把值移进来时都是如此（`typed!(skip::<Value>)`、std 的 `id`），它之前的参数在进程内运行时如此，进程内运行在最后一次使用处把实参移进来；列表只在别处还持有它时才复制（`into_elems`）。
 - 一个函数至多二十个参数（不算 `cx`）。
 
 **函数参数**

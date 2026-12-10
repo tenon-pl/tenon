@@ -10,9 +10,11 @@ pub fn id<T>(x: T) -> T {
 #[inline]
 pub fn union<A: Clone, B, S: Step<Vec<A>, Vec<B>>>(cx: &Cx, ps: &[S], l: Vec<A>) -> Result<Vec<B>, Error> {
     let mut out = Vec::new();
-    for p in ps {
+    let Some((last, rest)) = ps.split_last() else { return Ok(out) };
+    for p in rest {
         out.extend(p.call(cx, l.clone())?);
     }
+    out.extend(last.call(cx, l)?);
     Ok(out)
 }
 

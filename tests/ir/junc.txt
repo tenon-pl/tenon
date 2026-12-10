@@ -31,7 +31,7 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     let %22: num = method num.arith./#3[num] by i1(%21) on 2  # ((lo + hi) / 2)
     let %23: num = lo%0
     let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat(&[any], [any]) -> [any]>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %25: [num] = builtin list.concat <concat([any], [any]) -> [any]>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -162,7 +162,7 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     let %22: num = method num.arith./#3[num] by i1(%21) on 2  # ((lo + hi) / 2)
     let %23: num = lo%0
     let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat(&[any], [any]) -> [any]>[num](%24) on %18  ; moves %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %25: [num] = builtin list.concat <concat([any], [any]) -> [any]>[num](%24) on %18  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
