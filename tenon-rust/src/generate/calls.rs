@@ -27,7 +27,7 @@ impl<'f> Fc<'f> {
                     continue;
                 }
                 if pass_of(q) == Pass::Ref {
-                    if *a != Atom::Local(q.local) {
+                    if self.resolve(a) != Atom::Local(q.local) {
                         return Err(format!("a self tail call gives the borrowed parameter {} another value", self.name(q.local)));
                     }
                     continue;
@@ -39,7 +39,7 @@ impl<'f> Fc<'f> {
             }
             match h.input {
                 Some(l) if input_pass(h) == Pass::Ref => {
-                    if c.input != Atom::Local(l) {
+                    if self.resolve(&c.input) != Atom::Local(l) {
                         return Err(format!("a self tail call gives the borrowed input {} another value", self.name(l)));
                     }
                 }

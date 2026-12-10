@@ -641,7 +641,7 @@ fn main main() -> num [scope]
     ret %1  ; moves it
   end  # ys = (range32 0 4000)
   do define g3 program.shapes
-    let %2: [num] = global g1 program.xs
+    let %2: [num] = global g1 program.xs  ; in place
     let %21: fn(num) -> program.shape = closure by_ref id #0(x%3) "(if (id / 2 * 2 == id) square (rect (id, 3)) id)"
       let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
       let %11: fn(num) -> num = closure by_ref id #1(x%5) "(id / 2 * 2 == id)"

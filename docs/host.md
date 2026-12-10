@@ -1420,7 +1420,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Self tail calls**
 
 - The function body is `'top: loop`; a self tail call puts the new arguments in place and does `continue 'top`, which does not count a level.
-- A value parameter that every self tail call passes on as it is stays borrowed (`&T`) and is not put again; one that a self tail call gives another value is taken, since the loop binds it anew.
+- A value parameter (or the input) that every self tail call passes on as it is, itself or a copy of it read only there while the body never binds the parameter, stays borrowed (`&T`) and is not put again; one that a self tail call gives another value is taken, since the loop binds it anew.
 - The scope of this round hands the saved old values of global variables to the outer scope, keeping only the oldest for each variable (as in process, [Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**
@@ -1430,7 +1430,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `RefCell<Option<T>>`, where `None` means no value yet; reading it is an internal error.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
-- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the next call only borrows it, being a builtin with no function arguments or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed where it is (`with_gN`). A copy `let x = y` read once by the next call, or by the next case as its value, is marked the same way, and that call or case reads `y`.
+- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the statement of the same block that reads it once only borrows it, and nothing from the read up to there can bind a global variable. That statement is a builtin, a `def` that borrows that parameter and cannot bind one (through the functions it calls), or a case. Where any code of the program binds a global variable, no function value, function argument or trait method may be run on the way, a builtin's function arguments must be closures of the function that cannot bind one, and a case is not borrowed in place. There it is borrowed where it is (`with_gN`). A copy `let x = y` read once by such a statement of the same block, which does not read `y` itself, is marked the same way where nothing in between binds or moves `y`, and that statement reads `y`.
 
 **Errors**
 

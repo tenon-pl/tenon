@@ -191,7 +191,7 @@ fn f1 program.rounds(n%0: num take) -> num
   ret %16
 
 fn f2 program.round(k%0: num take) -> num
-  let %1: [num] = global g1 program.xs
+  let %1: [num] = global g1 program.xs  ; in place
   let %9: fn(num) -> num = closure by_ref id none(y%2) "step"
     let %7: fn(num) -> num = closure copy id none(x%3) handed handed%4 "inc"
       let %5: num = x%3

@@ -68,3 +68,24 @@ ys = (list.concat (list.one 4) (list.one 5))
 (twice ys) + (head1 ys)
 
 # expect value: 24
+
+# ---
+# A copy of a list borrowed where it is read, statements after the copy, reads the list as it
+# was copied, also where the variable is bound again in between.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (loop n:num xs:[num]) (if (n < 1) id (head1 xs) + (loop (n - 1) xs) 0))
+(def (g n:num) ys = (list.one n) |> zs = ys |> ys = (list.one 7) |> (head1 zs) + (head1 ys))
+(loop 3 (list.one 5)) + (g 2)
+
+# expect value: 24
+
+# ---
+# A global borrowed where the call runs a closure, and read as a sequence binds it.
+(def @junction (apply step x) (step x))
+xs = (list.concat (list.one 1) (list.one 2))
+(def (small n:num) (list.all (id < n) xs))
+(def (big n:num) xs |> (list.any (n < id)))
+(small 3) + (big 1) + ((list.one 9) |> xs = id |> (big 5))
+
+# expect value: 3

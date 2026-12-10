@@ -53,10 +53,10 @@ pub fn ownership(p: &Program) -> Program {
     }
     moves(&mut p.main, &BTreeSet::new(), &takes);
     let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
-    let binds = binds(&p);
+    let (binds, any) = binds(&p);
     let mut fns = std::mem::take(&mut p.fns);
     for f in fns.iter_mut().chain([&mut p.main]) {
-        in_place(f, &lends, &binds);
+        in_place(f, &lends, &binds, any);
     }
     p.fns = fns;
     p.stage = Stage::Owned;
@@ -79,7 +79,11 @@ fn lent(f: &FnDef) -> impl Iterator<Item = LocalId> + '_ {
 fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let mut out = BTreeSet::new();
     let params: Vec<LocalId> = f.params.iter().map(|q| q.local).chain(f.input).collect();
-    taken_in(&f.body, takes, &params, &mut out, true);
+    let mut reads = vec![0u32; f.locals.len()];
+    let mut captured = vec![false; f.locals.len()];
+    count_reads(&f.body, &mut reads, &mut captured);
+    let handed = handed_on(f, &reads, &captured);
+    taken_in(&f.body, takes, &params, &handed, &mut out, true);
     let mut alias = Vec::new();
     aliases(&f.body, &mut alias);
     loop {
@@ -120,9 +124,9 @@ fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
 }
 
 /// `taken` in `b`, its result taken where `ret` (else it is that of the local bound to it, `aliases`).
-fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], out: &mut BTreeSet<LocalId>, ret: bool) {
+fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], handed: &BTreeSet<LocalId>, out: &mut BTreeSet<LocalId>, ret: bool) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| taken_in(b, takes, params, out, ret));
+        return crate::interp::eval::on_new_stack(|| taken_in(b, takes, params, handed, out, ret));
     }
     let take = |a: &Atom, out: &mut BTreeSet<LocalId>| {
         if let Atom::Local(l) = a {
@@ -138,14 +142,14 @@ fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], out: &mut BTreeS
                     c.captures.iter().for_each(|(o, _)| {
                         out.insert(*o);
                     });
-                    taken_in(&c.body, takes, params, out, true);
+                    taken_in(&c.body, takes, params, handed, out, true);
                 }
-                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, takes, params, out, false)),
-                Rhs::Scope(b) => taken_in(b, takes, params, out, false),
-                Rhs::Define(_, b) => taken_in(b, takes, params, out, true),
+                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, takes, params, handed, out, false)),
+                Rhs::Scope(b) => taken_in(b, takes, params, handed, out, false),
+                Rhs::Define(_, b) => taken_in(b, takes, params, handed, out, true),
                 Rhs::Call(c) if matches!(c.tail, Tail::Loop { .. }) => {
                     for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
-                        if *a != Atom::Local(*q) {
+                        if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains(x)) {
                             out.insert(*q);
                         }
                     }
@@ -677,19 +681,35 @@ fn declared_param(c: &BuiltinCall, k: usize) -> Option<&'static Ty> {
 /// closures included), calls a function that may, or, where any function or closure of the
 /// program binds one, runs code it cannot name (a function value, a function argument, a
 /// dictionary's method).
-fn binds(p: &Program) -> Vec<bool> {
+/// Also whether any code of the program binds one.
+fn binds(p: &Program) -> (Vec<bool>, bool) {
     let facts: Vec<Binds> = p.fns.iter().map(binds_of).collect();
     if !binds_of(&p.main).sets && !facts.iter().any(|b| b.sets) {
-        return vec![false; p.fns.len()];
+        return (vec![false; p.fns.len()], false);
     }
     let mut out: Vec<bool> = facts.iter().map(|b| b.sets || b.unknown).collect();
     loop {
         let more: Vec<usize> = (0..out.len()).filter(|&i| !out[i] && facts[i].calls.iter().any(|&h| out[h as usize])).collect();
         if more.is_empty() {
-            return out;
+            return (out, true);
         }
         more.into_iter().for_each(|i| out[i] = true);
     }
+}
+
+/// Whether running `stmts` of `f` may bind a global variable, `any` whether any code of the
+/// program binds one (`binds`).
+fn may_bind(f: &FnDef, stmts: &[Stmt], binds: &[bool], any: bool) -> bool {
+    let mut b = Binds::default();
+    binds_in(f, stmts, &mut b);
+    b.sets || defines(stmts) || (any && (b.unknown || b.calls.iter().any(|&h| binds[h as usize])))
+}
+
+fn defines(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|s| match &s.kind {
+        StmtKind::Let(_, r) | StmtKind::Do(r) => matches!(r, Rhs::Define(..)) || walk::blocks(r).any(|b| defines(&b.stmts)),
+        _ => false,
+    })
 }
 
 #[derive(Default)]
@@ -701,16 +721,16 @@ struct Binds {
 
 fn binds_of(f: &FnDef) -> Binds {
     let mut out = Binds::default();
-    binds_in(f, &f.body, &mut out);
+    binds_in(f, &f.body.stmts, &mut out);
     out
 }
 
-fn binds_in(f: &FnDef, b: &Block, out: &mut Binds) {
+fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| binds_in(f, b, out));
+        return crate::interp::eval::on_new_stack(|| binds_in(f, stmts, out));
     }
     let is_fn = |a: &Atom| matches!(a, Atom::Local(l) if matches!(f.local(*l).ty, Ty::Fn(..)));
-    for s in &b.stmts {
+    for s in stmts {
         let r = match &s.kind {
             StmtKind::SetGlobal(..) => {
                 out.sets = true;
@@ -736,26 +756,35 @@ fn binds_in(f: &FnDef, b: &Block, out: &mut Binds) {
             _ => {}
         }
         for blk in walk::blocks(r) {
-            binds_in(f, blk, out);
+            binds_in(f, &blk.stmts, out);
         }
     }
 }
 
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
-/// read once, by the next statement but for copies of other locals in between, which borrows it
-/// there: a call of a builtin or a function (not a self tail call), or a case on `x`. A copy is
-/// not made where the copy is the last read of `y`, and the next statement does not read `y`. A
-/// global is borrowed where nothing in the call can bind a global variable: a builtin given no
-/// function, or a function that borrows `x` (`lends`) and cannot bind one (`binds`).
-fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool]) {
+/// read once, by a later statement of the same block that borrows it there: a call of a builtin
+/// or a function, or a case on `x`; or, for a copy of a parameter, a self tail call handing it on
+/// as it is (`handed_on`). The statements in between neither bind nor move `y`, or for a global
+/// cannot bind a global variable. A copy is not made where the copy is the last read of `y`, and
+/// the statement reading `x` does not read `y`. A global is borrowed where nothing in that
+/// statement can bind a global variable: a builtin given no function or only closures that
+/// cannot, a function that borrows `x` (`lends`) and cannot bind one (`binds`), or a case where
+/// no code binds one.
+fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool], any: bool) {
     let mut reads = vec![0u32; f.locals.len()];
     let mut captured = vec![false; f.locals.len()];
     count_reads(&f.body, &mut reads, &mut captured);
+    let handed = handed_on(f, &reads, &captured);
     let held = |l: LocalId| {
         let x = &f.locals[l as usize];
         !x.shared && !is_word(&x.ty) && !matches!(x.ty, Ty::Fn(..))
     };
-    let is_fn = |a: &Atom| matches!(a, Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)));
+    let mut closures: crate::hash::FastMap<LocalId, &Closure> = Default::default();
+    collect_closures(&f.body, &mut closures);
+    let quiet = |a: &Atom| match a {
+        Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closures.get(l).is_some_and(|c| !may_bind(f, &c.body.stmts, binds, any)),
+        _ => true,
+    };
     let mut marks = Vec::new();
     mark_in_place(&f.body, &mut |b: &Block, i: usize| {
         let s = &b.stmts[i];
@@ -764,25 +793,43 @@ fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool]) {
             StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && held(*y) => (*x, false, Some(*y)),
             _ => return false,
         };
+        if handed.contains(&x) {
+            return true;
+        }
         if !held(x) || captured[x as usize] || reads[x as usize] != 1 {
             return false;
         }
         let me = Atom::Local(x);
-        let skip = |a: &Atom| *a != me && from.is_none_or(|y| *a != Atom::Local(y));
-        let between = b.stmts[i + 1..].iter().take_while(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Atom(a)) if skip(a))).count();
-        let Some(next) = b.stmts.get(i + 1 + between) else { return false };
+        let reads_me = |s: &Stmt| {
+            let mut n = 0;
+            if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+                walk::operands(r, &mut |a| n += u32::from(*a == me));
+            }
+            n
+        };
+        let Some(at) = b.stmts[i + 1..].iter().position(|s| reads_me(s) > 0) else { return false };
+        let (between, next) = (&b.stmts[i + 1..i + 1 + at], &b.stmts[i + 1 + at]);
         let r = match &next.kind {
             StmtKind::Let(_, r) | StmtKind::Do(r) => r,
             _ => return false,
         };
-        let mut here = Vec::new();
-        walk::operands(r, &mut |a| here.push(a.clone()));
-        if here.iter().filter(|a| **a == me).count() != 1 || from.is_some_and(|y| here.contains(&Atom::Local(y))) {
+        if reads_me(next) != 1 {
             return false;
         }
+        match from {
+            Some(y) => {
+                let mut here = Vec::new();
+                walk::operands(r, &mut |a| here.push(a.clone()));
+                if here.contains(&Atom::Local(y)) || between.iter().any(|s| walk::any_bound(s, &mut |l| l == y) || moves_in(s, y)) {
+                    return false;
+                }
+            }
+            None if may_bind(f, between, binds, any) => return false,
+            None => {}
+        }
         match r {
-            Rhs::Builtin(c) => !global || !c.args.iter().chain(&c.last).any(is_fn),
-            Rhs::Case(_) => !global,
+            Rhs::Builtin(c) => !global || !any || c.args.iter().chain(&c.last).all(quiet),
+            Rhs::Case(_) => !global || !any,
             Rhs::Call(c) if c.tail == Tail::No => {
                 !global || (!binds[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
             }
@@ -791,6 +838,67 @@ fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool]) {
     }, &mut marks);
     let mut marks = marks.into_iter();
     put_in_place(&mut f.body, &mut marks);
+}
+
+/// Whether `s` moves `y`, inside its blocks too.
+fn moves_in(s: &Stmt, y: LocalId) -> bool {
+    s.moves.contains(&y)
+        || match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::blocks(r).any(|b| (b.moves_ret && b.ret == Atom::Local(y)) || b.stmts.iter().any(|s| moves_in(s, y))),
+            _ => false,
+        }
+}
+
+/// The closures bound in `b` and the blocks inside it, by the local each is bound to.
+fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Closure>) {
+    for s in &b.stmts {
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            if let (StmtKind::Let(l, _), Rhs::Closure(c)) = (&s.kind, r) {
+                out.insert(*l, c);
+            }
+            walk::blocks(r).for_each(|b| collect_closures(b, out));
+        }
+    }
+}
+
+/// The copies `let x = q` of a value parameter or the input `q` of `f`, which its body never
+/// binds, whose one read hands `x` to a self tail call in the place of `q`: the call hands `q`
+/// on as it is.
+fn handed_on(f: &FnDef, reads: &[u32], captured: &[bool]) -> BTreeSet<LocalId> {
+    let params: Vec<LocalId> = f.params.iter().map(|q| q.local).chain(f.input).collect();
+    let mut bound = vec![0u32; f.locals.len()];
+    count_binds(&f.body, &mut bound);
+    let mut copies: crate::hash::FastMap<LocalId, LocalId> = Default::default();
+    let mut out = BTreeSet::new();
+    walk_stmts(&f.body, &mut |s| match &s.kind {
+        StmtKind::Let(x, Rhs::Atom(Atom::Local(q))) if params.contains(q) && bound[*q as usize] == 0 && bound[*x as usize] == 1 && reads[*x as usize] == 1 && !captured[*x as usize] => {
+            copies.insert(*x, *q);
+        }
+        StmtKind::Let(_, Rhs::Call(c)) | StmtKind::Do(Rhs::Call(c)) if matches!(c.tail, Tail::Loop { .. }) => {
+            for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
+                if let Atom::Local(x) = a
+                    && copies.get(x) == Some(q)
+                {
+                    out.insert(*x);
+                }
+            }
+        }
+        _ => {}
+    });
+    out
+}
+
+/// `f` on each statement of `b` and the blocks inside it, in order.
+fn walk_stmts(b: &Block, f: &mut dyn FnMut(&Stmt)) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| walk_stmts(b, f));
+    }
+    for s in &b.stmts {
+        f(s);
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| walk_stmts(b, f));
+        }
+    }
 }
 
 /// The reads of each local in `b`, inside its blocks and closures too, a block's result

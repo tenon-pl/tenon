@@ -271,6 +271,14 @@ impl<'f> Fc<'f> {
         self.alias.contains_key(&l)
     }
 
+    /// `a`, or the local it copies where it is read as that (`Stmt::in_place`).
+    pub(super) fn resolve(&self, a: &Atom) -> Atom {
+        match a {
+            Atom::Local(l) if let Some(y) = self.alias.get(l) => Atom::Local(*y),
+            a => a.clone(),
+        }
+    }
+
     pub(super) fn name(&self, l: LocalId) -> String {
         format!("l{l}")
     }
