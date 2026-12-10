@@ -42,20 +42,23 @@ A trait is a top-level item, which any source can write, naming one type paramet
 METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
+- `(NAME a)` writes the trait's name and its **parameter**: one lowercase letter. It has nothing to do with letters written elsewhere in the program.
+- At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
+- Method names are names (`pretty`, `size_of`) and do not repeat.
+- The only method attribute is `@pure`, written before the signature (section 5).
+- `@ROLE` and `@rust` are written only in registered sources (section 7 and below).
+
+<details>
+<summary>Details</summary>
+
 **Head**
 
-- `(NAME a)` writes the trait's name and its **parameter**: one lowercase letter.
-- The parameter has nothing to do with letters written elsewhere in the program: outside this item there are no type variables ([Lexical structure and syntax](syntax.md#types) section 4).
-- The `@ROLE` before the head is written only in registered sources (section 7).
+- Outside this item there are no type variables ([Lexical structure and syntax](syntax.md#types) section 4).
 
 **Methods**
 
-- At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it.
-- Every method gives a value, so the result must be written.
 - The types can use the trait's parameter and any type a program can write; other letters are unknown types. `TYPE...` cannot be written.
 - Parameters and results can be function types, with the same rules as `extern`.
-- Method names are names (`pretty`, `size_of`) and do not repeat.
-- The only method attribute is `@pure`, written before the signature (section 5).
 
 **`@rust`** (registered sources only)
 
@@ -76,29 +79,32 @@ METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
+</details>
+
 <a id="trait-names"></a>
 ### 1.1 Trait names and method names
 
 A trait name is a type name, and each method is a function of the trait's module.
 
+- A trait name is a type name, like a type alias ([Sum types, case and type aliases](sums.md#aliases) section 2): it belongs to the module that defines it, apart from functions, variables and module names, and is looked up like a type alias.
+- A method is a function of its module: `(trait (pretty a) (pretty x:a) text)` written in module `m` defines the function `m.pretty` with signature `(pretty x:a) text where a: pretty`.
+- A trait is written before the items that use it (method calls, `impl`): every item after `(trait ...)` is read after it, as with type aliases.
+
+<details>
+<summary>Details</summary>
+
 **Trait names**
 
-- A trait name is a type name, like a type alias ([Sum types, case and type aliases](sums.md#aliases) section 2): it belongs to the module that defines it, apart from functions, variables and module names.
-- Lookup is as for type aliases: `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
+- `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
 - In one module a trait and a type alias do not share a name, and a trait is not defined twice.
 - A trait cannot have the name of a foreign type, `num` or `text`.
 
 **Method names**
 
-- A method is a function of its module: `(trait (pretty a) (pretty x:a) text)` written in module `m` defines the function `m.pretty` with signature `(pretty x:a) text where a: pretty`.
 - Lookup, full names, opening, ambiguity and printing are as for other functions ([Names and modules](modules.md#lookup) section 4).
 - In one module, methods, functions, variables, `def`s and tags do not share names; a `def` cannot take a method's name.
 - Methods cannot be redefined.
 - A trait name and a method name can be the same, since type names and function names are apart.
-
-**Order**
-
-- A trait is written before the items that use it (method calls, `impl`): every item after `(trait ...)` is read after it, as with type aliases.
 
 **Errors**
 
@@ -108,6 +114,8 @@ A trait name is a type name, and each method is a function of the trait's module
 - `m is defined in module m as a method of other and as a method of eg`; `m is defined in module m as a tag of maybe and as a method of eg`
 - `def (m x): m is a method of eg; impls give it, not a definition` (a `def` with a method's name)
 - `pretty is a method of pretty; impls give it, not a definition` (redefining a method)
+
+</details>
 
 <a id="impl"></a>
 ## 2. Impls (impl)
@@ -120,18 +128,22 @@ An impl is a top-level item, which any source can write, giving each method of o
   ...)
 ```
 
+- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct letters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a letter alone, a function type or a tuple.
+- Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
+- The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`. The body must give the method's result type.
+- An impl can need impls of other traits for its letters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
+- An `impl` is written in the module of the trait or the module of the type, and a trait has only one impl for a type.
+
+<details>
+<summary>Details</summary>
+
 **Head**
 
-- `(TRAIT TYPE)` writes the trait and the type that implements it.
-- `TYPE` is a type constructor with distinct letters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`.
-- It cannot be `(opt num)`, `(table a a)`, a letter alone, a function type or a tuple.
 - The letters have meaning only in this item.
 
 **Methods**
 
-- Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
-- The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`.
-- The body is checked against this signature, as with a redefined `def` ([Function definitions](functions.md#redefinition-recursion) section 6), and must give the method's result type.
+- The body is checked against this signature, as with a redefined `def` ([Function definitions](functions.md#redefinition-recursion) section 6).
 - The body cannot fix the letters of `TYPE` to concrete types.
 - These `def`s are not names of the module; only method calls reach them.
 - Names in the body are looked up in the enclosing source. The body can call other `def`s and methods, including this trait's methods on other types or the same type (impls of recursive types call themselves this way).
@@ -153,13 +165,12 @@ An impl is a top-level item, which any source can write, giving each method of o
 
 **The context of an impl**
 
-- An impl can need impls of other traits for its letters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`.
-- The context is inferred from the methods' bodies (for `extern` methods, given by their `where`), not written by the program.
+- The context is inferred from the methods' bodies (for `extern` methods, given by their `where`).
 - Where the impl is used, the types put in for the letters must have those impls too.
 
 **Coherence**
 
-- An `impl` is written in the module of the trait or the module of the type:
+- The module of a type:
 
   | Type | Its module |
   |---|---|
@@ -170,7 +181,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   | `X?` (a type alias of `opt`) | `opt` |
 
 - The language's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
-- A trait has only one impl for a type. Sum types compare by structure, so aliases with the same structure in two modules are one type; the rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own.
+- Sum types compare by structure, so aliases with the same structure in two modules are one type; the one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own.
 - An alias with the same structure as `X?` is `X?`. The language has impls for `a?`, so they cannot be written or derived again.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
 
@@ -195,19 +206,14 @@ An impl is a top-level item, which any source can write, giving each method of o
 - `pretty (maybe a) is implemented in program and in opt2: one impl for a type`
 - `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
 
+</details>
+
 <a id="constraints"></a>
 ## 3. Constraints (where) and signatures
 
 A method call needs an impl for its type; a `def` that calls methods on its own type variables passes that need on to its callers as a constraint in its signature.
 
-**Method calls**
-
 - Calling a method needs its trait's impl for that type: `(pretty 3)` needs `pretty num`. The type is fixed at check time, so the impl is too; a missing impl is a check error (section 6).
-- A method parameter whose type is the trait's parameter is a type variable ([Evaluation](evaluation.md#choosing) section 3.2): `[num] |> pretty` is like `[num] |> id`. With `apply` and `map` both are equally specific, so the type must be written out (`(pretty l)`).
-- Other parameters and the forms of call (writing the last parameter, filling it with the previous step's output, a name written alone, partial application, a function-type position) are as for other functions.
-
-**Constraints**
-
 - When a `def` calls a method on a type variable of its own signature (directly, or through another function with constraints), the inferred signature carries the constraint, written after the result:
 
   ```
@@ -216,8 +222,35 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
   ```
 
 - When one variable needs several traits they are joined with `+`: `where a: pretty + size_of`.
+- The place that calls `show_it` picks the impl from its own types, so the constraint is part of the signature.
+- Programs do not write constraints.
+
+<details>
+<summary>Examples</summary>
+
+With the trait `pretty`, its two impls and `show_it` from the top of this file:
+
+```
+(show_it 3)                              # "a number"
+(show_it (some (some 3)))                # "a number": the impl for a? calls pretty on what it holds, twice
+(show_it (list.index 5 (list.one 3)))    # "none"
+(show_it "a")                            # error: show_it: text has no pretty: write (impl (pretty text) ...)
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Method calls**
+
+- A method parameter whose type is the trait's parameter is a type variable ([Evaluation](evaluation.md#choosing) section 3.2): `[num] |> pretty` is like `[num] |> id`. With `apply` and `map` both are equally specific, so the type must be written out (`(pretty l)`).
+- Other parameters and the forms of call (writing the last parameter, filling it with the previous step's output, a name written alone, partial application, a function-type position) are as for other functions.
+
+**Constraints**
+
 - Variables are in order of first appearance in the signature, traits by name.
-- The place that calls `show_it` picks the impl from its own types, so the constraint is part of the signature: listed declarations, the comment on a `def` in a printed program, and signatures attached to errors all write it.
+- Listed declarations, the comment on a `def` in a printed program, and signatures attached to errors all write the constraint.
 - Constraints are fixed after the source is read. When an item has an error, the later items that do not use it are still read to the end (their errors are not reported), constraints are fixed from what was read, and then the error is written. So the attached signature carries constraints too, including those given by later `impl`s.
 - Function values cannot be printed ([Function definitions](functions.md#function-values) section 8); to see a signature, use the tools. Tests write `# expect signature show_it: (show_it x:a) text where a: pretty`.
 - The head of a `def` does not write types containing type variables, so it does not write constraints either; reading it back infers the same signature again.
@@ -230,7 +263,6 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
 - `extern` declarations (methods of an `impl` and other builtin functions) can write constraints after the result: `(extern @pure (weight t:(table k v)) num where k: weighted)`, `(extern @pure (distinct l:[a]) [a] where a: eq)`.
 - The traits of registered sources are read before their `extern` declarations, so `where` can name any trait of a registered source (of this module, of a module every program opens, or by full name).
 - The host function receives the dictionaries of these impls as generic type parameters, one `&E` per constraint in the order the signature writes them, where `E` is the Rust trait the trait's `@rust` gives ([How a host registers](host.md#dictionaries) section 3). It calls their methods as Rust does (`eq.eq(cx, a, b)`).
-- Programs do not write constraints.
 
 **Redefinition**
 
@@ -241,6 +273,8 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
 - `a program writes no constraints: the check gives them`
 - `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + size_of`
 
+</details>
+
 <a id="when"></a>
 ## 4. When they are fixed, ambiguity
 
@@ -248,7 +282,6 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 
 - Types are inferred as usual when each item (or each group of `def`s that call each other) is read.
 - Constraints are fixed together **after a source is read**: the constraints of every `def` in this source and the context of every `impl`. So in one source an `impl`'s body can call a `def` defined later, and that `def` can in turn use this `impl` on another type.
-- A program's top-level statements are not generalized: constraints are fixed when the whole program is checked, and every type must be fixed then.
 - **Ambiguity**: a needed impl on a type that nothing fixes is a check error, with no default and no exceptions. In a `def` it is a type variable not in the signature; at the top level it is a type not fixed.
 
   ```
@@ -256,9 +289,16 @@ Types are inferred item by item, but constraints are fixed once a whole source i
   (def (f g) g |> (if ((pretty empty) == "") id id))   # same as above, in f: the element type of empty cannot be fixed
   ```
 
+<details>
+<summary>Details</summary>
+
+- A program's top-level statements are not generalized: constraints are fixed when the whole program is checked, and every type must be fixed then.
+
 **Errors**
 
 - `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`
+
+</details>
 
 <a id="pure"></a>
 ## 5. `@pure` methods
@@ -269,9 +309,14 @@ Every impl of a `@pure` method must be pure, so a method call is judged pure or 
 - A `def` body must be pure: only reading global variables, tuples, operators, and calls of `@pure` functions and pure `def`s.
 - An `extern` must have `@pure`.
 
+<details>
+<summary>Details</summary>
+
 **Errors**
 
 - `(impl (pretty num)): pretty is @pure in pretty, and its body is not pure`
+
+</details>
 
 <a id="errors"></a>
 ## 6. Errors at check time
@@ -314,6 +359,33 @@ The language's sources declare four traits, for equality, order, arithmetic and 
 (trait @display (show a) @pure (show x:a) text)   # module io: the text x is written as
 ```
 
+- `==`, `<`, `<=`, `+ - * /` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
+- Both sides of `eq` must be the same type, with no exception: `X?` on one side and `X` on the other are different types.
+- Numbers and text have `eq`, `ord` and `show`, and the number types also `arith`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type alias has them by `@derive` or a written `impl` (section 8); function types have none (table below).
+- The method `show` is an ordinary function: `(show x)`, `x |> show`. For the text of a whole list write `(show l)`; `[num] |> show` is an error.
+- `print` writes each argument by its type's `show`, separated by spaces, and **the program's value** is written the same way, so their types must have `show`: function values cannot be written out.
+- When the type cannot be fixed, it is the ambiguity of section 4, also for `print`'s arguments, the program's value and comparison: `(print none)`, `empty == empty`.
+
+<details>
+<summary>Examples</summary>
+
+```
+l = (list.concat (list.one 1) (list.one 2))
+(def (txt n:num) (show n))
+(show l)                   # [1, 2]: one text
+l |> txt                   # [1, 2]: a list of two texts
+l |> show                  # error: show gets [num] by @junction apply and @junction map alike: write the type it takes
+(print 1 "a" (1, "x"))     # writes 1 a (1, x)
+(1, 2) < (1, 3)            # 1: tuples are compared position by position
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Rust traits**
+
 The sources also write `@rust` for each (section 1):
 
 | Trait | Rust trait | Rust method names |
@@ -339,20 +411,17 @@ The sources also write `@rust` for each (section 1):
 
 **Operators are methods**
 
-- `==`, `<`, `<=`, `+ - * /` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name.
 - A program's traits can also use operator names as method names; using them needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). Methods written before their operand are marked `@prefix`.
-- `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
 - `ord` has no superclass: having `ord` does not need `eq`.
 
 **`eq`**
 
-- Both sides must be the same type, as with other traits' methods, with no exception: `X?` on one side and `X` on the other are different types, and so are `(some (some 1))` and `(some 1)`.
+- This is as with other traits' methods: `(some (some 1))` and `(some 1)` are different types too.
 
 **`show`**
 
-- The method `show` is an ordinary function: `(show x)`, `x |> show`.
-- Its parameter is a type variable, so when a list is handed to it, `apply` and `map` are equally specific ([Evaluation](evaluation.md#choosing) section 3.2): `[num] |> show` is an error.
-- For the text of a whole list write `(show l)` (`[1, 2]`); for the text of each element write a function with a parameter of the element type (`(def (txt n:num) (show n))`, `l |> txt`).
+- Its parameter is a type variable, so when a list is handed to it, `apply` and `map` are equally specific ([Evaluation](evaluation.md#choosing) section 3.2).
+- `(show l)` gives `[1, 2]`; for the text of each element write a function with a parameter of the element type (`(def (txt n:num) (show n))`, `l |> txt`).
 - `(list.index 0) |> show` gives `text` (none is written as `none`).
 
 **Impls**
@@ -406,8 +475,7 @@ The sources also write `@rust` for each (section 1):
 
 - Each argument of `print` has its own type: in the declaration, only the type variable used by the last `TYPE...` parameter (`print`'s `a`) is, at each argument, that argument's type ([The language's modules (std)](std.md#declarations) section 1). So `(print 1 "a" (1, "x"))` needs a `show` for each of `num`, `text`, `(num, text)`.
 - With no argument written, `print` takes the previous step's output and needs `show` for that value's type.
-- Each value is written by its type's `show`, separated by spaces.
-- **The program's value** is likewise written by its type's `show` (to stdout when the program runs), so when the whole program is checked its type must have `show`.
+- The program's value is written to stdout when the program runs, so when the whole program is checked its type must have `show`.
 
 **Function values cannot be written out**
 
@@ -417,7 +485,7 @@ The sources also write `@rust` for each (section 1):
 
 **Ambiguity**
 
-- When the type cannot be fixed, it is the ambiguity of section 4, with no exception for `print`'s arguments, the program's value or comparison: `empty |> distinct`, `empty == empty`, `(print none)` (`none` is a tag of `a?`).
+- Other cases: `empty |> distinct`; in `(print none)`, `none` is a tag of `a?`.
 - To fix the type, write a `def` that writes the parameter's type (`(def (unset x:(opt num)) x)`, `(print (unset none))`), or let another step fix it (`l |> (filter 0)` is `[num]` when `l` is `[num]`).
 
 **Structural impls**
@@ -445,6 +513,8 @@ The sources also write `@rust` for each (section 1):
 - `f: num->num has no show: function values have no impls` (`(f inc)` above)
 - `distinct needs eq for a type nothing tells: ...` (`empty |> distinct`); `empty == empty needs eq for a type nothing tells: ...`; `print writes none needs show for a type nothing tells: ...` (`(print none)`)
 
+</details>
+
 <a id="derive"></a>
 ## 8. `@derive`
 
@@ -455,16 +525,9 @@ The sources also write `@rust` for each (section 1):
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
 
-**Writing it**
-
 - Written on the type alias item, after `(type` and before the head; each `@derive` is followed by one trait name, and each trait is written once.
-- Only traits with a role (`@equality`, `@order`, `@display`) can be derived: in std, `eq`, `ord` and `show`. The error lists these visible traits.
-- Other attributes of a type alias are errors (for `@postfix` see [Sum types, case and type aliases](sums.md#aliases) section 2).
-
-**What it generates**
-
-- An ordinary `impl`, in the module of the type alias; the method's result is the type the trait declares.
-- When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7).
+- Only traits with a role (`@equality`, `@order`, `@display`) can be derived: in std, `eq`, `ord` and `show`.
+- It generates an ordinary `impl`, in the module of the type alias:
 
   | Trait | The derived impl |
   |---|---|
@@ -478,22 +541,32 @@ The sources also write `@rust` for each (section 1):
   (circle (1, 2)) < (circle (1, 3))   # 1
   ```
 
+- The context is inferred from the types of the values held, as with a written `impl` (section 2): `eq` of `(maybe a)` needs `a: eq`.
+- A type alias without `@derive` has no `eq`, `ord` or `show`: comparing or printing its values is an error.
+
+<details>
+<summary>Details</summary>
+
+**Writing it**
+
+- The error lists the visible traits that can be derived.
+- Other attributes of a type alias are errors (for `@postfix` see [Sum types, case and type aliases](sums.md#aliases) section 2).
+
+**What it generates**
+
+- The method's result is the type the trait declares.
+- When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7).
 - `show` writes `(just 3)`, `(cons (1, nil))`.
 - A recursive type alias (`list`) uses this impl for itself in the values it holds.
 
 **Context**
 
-- The context is inferred from the types of the values held, as with a written `impl` (section 2): `eq` of `(maybe a)` needs `a: eq`.
 - A held type without the impl is an error.
 
 **Aliases with the same structure**
 
 - Aliases with the same structure in two modules are one type ([Sum types, case and type aliases](sums.md#tags) section 3). When both `@derive` the same trait, they are the same impl, and the one read first is kept; when one derives and the other writes an `impl`, it is an error.
 - An alias with the same structure as `X?` cannot derive `eq` or `show`, since the language has already written them for `a?` (section 2).
-
-**Without `@derive`**
-
-- A type alias without `@derive` has no `eq`, `ord` or `show`: comparing or printing its values is an error.
 
 **Printing**
 
@@ -507,3 +580,5 @@ The sources also write `@rust` for each (section 1):
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)` (after `(type plain <p>)`, `(type @derive eq budget <b: plain>)`)
 - `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`; `print writes (a 1): t has no show: write (impl (show t) ...)`
+
+</details>

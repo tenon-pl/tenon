@@ -9,25 +9,9 @@ See also: [Names and modules](modules.md) for how names are looked up; [Values, 
 
 Source text is made of names, symbol strings, numbers, floats, strings and a few other tokens.
 
-**Whitespace and comments**
-
-- Whitespace only separates.
-- From `#` to the end of the line is a comment.
-- Newlines separate top-level items (section 2).
-
-**Names**
-
-- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`.
-- Names have no symbol characters, so `a-b` is the three words `a`, `-`, `b` (`a - b`), and `x/2` is `x / 2`.
-- A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2): both parts are names, with one `.` between them and no whitespace on either side.
-- There is only one level of modules: `a.b.c` is an error.
-- A name followed directly by `::NAME ...` is a **Rust path** (`tenon_std::num::add`), one token. It is written only in `@rust PATH` and `(rust MODULE)` of registered sources ([The language's modules (std)](std.md#rust-paths)).
-
-**Symbol strings and operator names**
-
-- The **symbol characters** are `! $ % & * + , - . / : < = > ? @ ^ | ~`. `(`, `)`, `[`, `]`, `"`, `#` are not symbol characters.
-- A run of symbol characters is read as one whole token; it is never split.
-- A run that is exactly one of these is a syntax token:
+- Whitespace only separates. From `#` to the end of the line is a comment. Newlines separate top-level items (section 2).
+- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`. A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
+- The **symbol characters** are `! $ % & * + , - . / : < = > ? @ ^ | ~`. A run of symbol characters is read as one whole token; it is never split. A run that is exactly one of these is a syntax token:
 
   | Token | Use |
   |---|---|
@@ -48,6 +32,38 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   x=-1      # x, =-, 1; write x = -1
   (a,-b)    # ,- is one operator name; write (a, -b)
   ```
+- **Numbers** (integer literals): decimal digits, or hex digits after `0x` (`0x1f`). A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`; one that starts with `a`–`f` must be separated by `_`. A number without a suffix is a `num` (a `u64`).
+- **Floats** (float literals): decimal digits, `.`, decimal digits, with digits needed on both sides of the point, and an optional exponent: `1.5`, `2.0e-3`, `1.5_f32`. A float without a suffix is an `f64`. There are no negative literals: `-1.5` and `-1` are the prefix `-` applied (section 5).
+- A **string** is written in double quotes: `"n is at most 6"`. Only two escapes are known: `\"` is a quote and `\\` is a backslash. Strings do not span lines; std gives them the type `text`.
+- `inf` and `nan` are `extern`s of module `num`, and the empty list is `empty`; there are no list literals.
+
+<details>
+<summary>Examples</summary>
+
+Each line run on its own:
+
+```
+(print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # 31 3 1500.0 0.002 1.5
+(print "a # b; (c)" "say \"hi\"")       # a # b; (c) say "hi"
+x=-1                                    # error: =- is no infix operator here: no visible (infix ...) declares it
+x = 1_000                               # error: 1_000: a suffix is a name after the digits, and _ does not group digits
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Names**
+
+- Names have no symbol characters, so `a-b` is the three words `a`, `-`, `b` (`a - b`), and `x/2` is `x / 2`.
+- In a full name both parts are names, with one `.` between them and no whitespace on either side.
+- There is only one level of modules: `a.b.c` is an error.
+- A name followed directly by `::NAME ...` is a **Rust path** (`tenon_std::num::add`), one token. It is written only in `@rust PATH` and `(rust MODULE)` of registered sources ([The language's modules (std)](std.md#rust-paths)).
+
+**Symbol strings and operator names**
+
+- `(`, `)`, `[`, `]`, `"`, `#` are not symbol characters.
 - An operator name may carry a module: `num.+` is one token (a name, `.`, and the symbol string right after), used like the short name (section 7).
 - A name written together with symbols is not one name: `(def (add+ x) ...)` is an error.
 
@@ -57,12 +73,12 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 - A type cuts `:`, `<`, `>`, `|`, `?`, `->`, `,`, `...` out of a symbol string as needed, so the `:<` of `g:<none | some: a>`, the `??` of `X??`, `a?)`, and the `>=` of `<a | b>= 3` are all read as types.
 - Expressions do not cut.
 
-**Numbers** (integer literals)
+**Numbers**
 
-- Decimal digits, or hex digits after `0x` (`0x1f`, `0x1F`), read as far as possible in that base.
-- A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`, `0xff_b8` (`0xff` with suffix `b8`).
-  - `_` may separate the suffix; without the `_`, the suffix is a name without a module.
-  - A suffix that starts with `a`–`f` (either case) must be separated by `_`: write `12_f32`. So a suffix is written the same way after decimal and hex digits.
+- Digits are read as far as possible in their base; hex digits may be either case (`0x1F`).
+- `0xff_b8` is `0xff` with suffix `b8`.
+- `_` may separate the suffix; without the `_`, the suffix is a name without a module.
+- A suffix that starts with `a`–`f` (either case) must be separated by `_`: write `12_f32`. So a suffix is written the same way after decimal and hex digits.
 - `_` cannot group digits: `1_000` is an error.
 - A number without a suffix is a value in `u64`: everything from `0` to `18446744073709551615` (`0xffffffffffffffff`) can be written, and larger is a read error.
 - Its type comes from a visible `(literal ...)` item (section 8):
@@ -70,10 +86,9 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   - with a suffix, the type given by the item that binds that suffix.
 - Printing writes it back as written (`0x1f`, `3u8`).
 
-**Floats** (float literals)
+**Floats**
 
-- Decimal digits, `.`, decimal digits, with digits needed on both sides of the point: `1.5`, `0.5`, `3.0`, `007.25`.
-- An exponent may follow: `e` or `E`, optionally `+` or `-`, then decimal digits (`1.5e3`, `2.0e-3`, `1.0E+5`).
+- More forms: `0.5`, `3.0`, `007.25`. The exponent is `e` or `E`, optionally `+` or `-`, then decimal digits (`1.5e3`, `2.0e-3`, `1.0E+5`).
 - These are not floats:
   ```
   1.       # the number 1 followed by . (an error)
@@ -89,13 +104,11 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   - one larger than the largest finite value is a read error.
 - Its type is the type of `(literal float TYPE)` (std's `f64`, section 8); with a suffix, the type given by `(literal float SUFFIX MODULE.FN)`.
 - Printing writes it back as written (`1.50`, `2.0e-3`).
-- There are no negative literals: `-1.5` is the prefix `-` (a method of `arith`, [Expressions](expressions.md#arithmetic) section 2) applied to `1.5`, and `-1` likewise (section 5).
+- The prefix `-` is a method of `arith` ([Expressions](expressions.md#arithmetic) section 2).
 
 **Strings**
 
-- A **string** is written in double quotes: `"n is at most 6"`.
-- Only two escapes are known: `\"` is a quote and `\\` is a backslash.
-- Strings do not span lines. `#`, parentheses, whitespace, `;` and symbols inside a string are part of it.
+- `#`, parentheses, whitespace, `;` and symbols inside a string are part of it.
 - Printing writes it back as it was read.
 - The type of a string literal comes from a visible `(literal string TYPE MODULE.FN)` (section 8); std's is `text` of module `io`.
 - Like a number, a string is an item: it can be written wherever a value is taken, whatever the parameter's type is written as:
@@ -119,7 +132,6 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 
 - `( ) [ ]`.
 - `[`, `]` and `?` are written only in types: the list `[X]`, and `X?` (the form of an alias with `@postfix`, [Values, types and pipelines](pipeline.md#opt) section 3).
-- There are no list literals; the empty list is `empty`.
 - In a type position, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`<none | some: num>`, [Sum types, case and type aliases](sums.md#sum-types) section 1). Elsewhere they are operator names.
 - Any other character (such as `;`) is an error.
 
@@ -141,6 +153,8 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 - `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" l)`)
 - `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
 - `unexpected character ';' in pipeline`
+
+</details>
 
 <a id="lines"></a>
 ## 2. One item per line
@@ -201,6 +215,9 @@ SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types ([Sum ty
 ATYPE   := TYPE                            # type parameters of a foreign type ([Values, types and pipelines](pipeline.md#foreign) section 4): not a type A->B; function types are written in parentheses
 ```
 
+<details>
+<summary>Details</summary>
+
 **Attributes**
 
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
@@ -213,6 +230,8 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 - Program text has no limit on nesting depth: however many levels of parentheses, operators, calls, pipelines, tuples and types are nested, reading, checking, compiling and running it never overflows the stack because of that.
 - Only the depth of nested calls at runtime has a limit ([Function definitions](functions.md#redefinition-recursion) section 6).
 - Values built at runtime are the same: however deep the values built level by level by recursive sum types (lists, tuples, trees) are nested, writing, comparing, taking apart, dropping and converting them to Python values never overflows the stack because of that, and neither do programs compiled to Rust.
+
+</details>
 
 <a id="types"></a>
 ## 4. How types are written
@@ -229,26 +248,27 @@ Each kind of type has one written form; type variables are written only in a few
 | `X?` | `X` or none: the alias `(opt X)` of module `opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
 | `A->B->C` | a function of two parameters; a function result needs parentheses: `A->(B->C)` |
 
+- A parameter annotation can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
+- A program writes no type variables except in the head of an alias, the head and method signatures of a trait, and the head of an `impl`: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
+
+<details>
+<summary>Details</summary>
+
 **Type variables**
 
 - Type variables (one lowercase letter, `a`, `b`), `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1).
-- In a program, letters are written only in the head of an alias, the head and method signatures of a trait, and the head of an `impl`; they mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
-- Elsewhere no type variables are written: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
-
-**Annotations**
-
-- A parameter annotation can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
+- The letters written in the head of an alias, a trait or an `impl` mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
 
 **Errors**
 
 - `unknown type bogus of parameter x; known: num text, [X], X?, (A, B) and A->B`: foreign types are listed as registered; after `num text` come those registered by the host, with parameters written as `(table k v)`
 
+</details>
+
 <a id="precedence"></a>
 ## 5. Three levels, steps and expressions
 
 How source splits into steps, calls and operator expressions depends only on what is written, by three fixed levels.
-
-**Three levels**
 
 - From loosest to tightest there are three levels, depending only on what is written, and fixed in the language:
   1. `|>`: separates the steps in the parentheses it is in;
@@ -262,19 +282,39 @@ How source splits into steps, calls and operator expressions depends only on wha
   (index n - 1 l)     # (index (n - 1) l)
   keep = n |> p       # (keep = n) |> p: the right side of = is one item
   ```
+- Infix or prefix depends only on position and whitespace, not on declarations: between two operands, with whitespace on both sides or on neither, it is infix (`a + b`, `a+b`); right next to the operand after it, it is prefix (`-b`, `a * -b`); whitespace on one side only (`a- b`, `(- 1)`) is an error.
+- A negative number after another item of a call is written in parentheses: `(f 2 (-1))`, `(print (-1.5))`.
+- A pipeline used as an argument needs parentheses when it contains `|>`: `(union (a |> b) c)`, `(filter (a |> b))`.
+
+<details>
+<summary>Examples</summary>
+
+Each line run on its own:
+
+```
+(print 1 + 2 * 3)    # 7
+(print 7 - 2 - 1)    # 4
+(print !1 < 2)       # 0: !(1 < 2)
+(print (!1) < 2)     # 1
+(print 1 !0)         # 1 1
+(print 1 -1)         # error: 1 -1: write 1 - 1 or 1 (-1)
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 - Unlike Haskell: in Haskell function application binds tighter than operators (`any f > 1` is `(any f) > 1`).
 
 **Infix or prefix**
 
-Infix or prefix depends only on position and whitespace, not on declarations:
-
-- between two operands, with whitespace on both sides or on neither: infix (`a + b`, `a+b`);
-- right next to the operand after it, and preceded by whitespace, `(`, `,`, `=`, `|>`, the start, or another operator: prefix (`-b`, `(-b)`, `a * -b`, `!(x == y)`);
-- whitespace on one side only (`a- b`), or whitespace after a prefix operator (`(- 1)`): an error;
-- preceded by an operand, with whitespace before and right next to what follows (`a -b`, `(f a -b)`): read as two items side by side, `a` and `(-b)`.
+- An operator is prefix when it is right next to the operand after it, and preceded by whitespace, `(`, `,`, `=`, `|>`, the start, or another operator (`(-b)`, `!(x == y)`).
+- Whitespace after a prefix operator (`(- 1)`) is an error.
+- Preceded by an operand, with whitespace before and right next to what follows (`a -b`, `(f a -b)`): read as two items side by side, `a` and `(-b)`.
   - When this operator name also has a visible infix declaration, the whitespace is ambiguous and it is an error.
   - So only `!`, which has only a prefix declaration, can be written this way: `(filter !(same (main t)))`, `(print 1 !0)`.
-  - A negative number after another item of a call is written in parentheses: `(f 2 (-1))`, `(print (-1.5))`. (`(print -1)` also reads `print` as an operand.)
+  - `(print -1)` also reads `print` as an operand.
 
 **Structure of an operator expression**
 
@@ -299,7 +339,6 @@ An operator expression is first read as a flat run of operands and operators; re
 - An operator expression is a call written infix or prefix, and conditions and numbers are the same thing ([Expressions](expressions.md)).
 - What an item is read as depends only on whether the type of the position it goes to is a function type ([Function definitions](functions.md#params) section 2), not on whether a number or text is needed.
 - How calls, arguments and steps split depends only on what is written, not on signatures: `|>` always separates the steps in the parentheses it is in, and the items written side by side before `|>` are one call.
-- A pipeline used as an argument needs parentheses when it contains `|>`: `(union (a |> b) c)`, `(filter (a |> b))`.
 - The number of arguments is the number written, and no argument may be left out (`(if c p)` lacks `q` and is a function value).
 
 **Errors**
@@ -309,19 +348,23 @@ An operator expression is first read as a flat run of operands and operators; re
 - `a -b: write a - b or a (-b)`; `1 -1: write 1 - 1 or 1 (-1)` (`(print 1 -1)`)
 - `1 < 2 < 3: < does not chain; write parentheses`
 
+</details>
+
 <a id="call-or-group"></a>
 ## 6. Call or group, reserved words and argument counts
 
 `(` followed directly by a function name is a call; otherwise the parentheses are a group.
 
-**Call or group**
-
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
+- Builtin function names, `extern`, `def`, `case`, `type`, `trait`, `impl`, `where`, `infix`, `prefix` and `literal` are reserved: they cannot be `def` names, variable names or parameter names.
+- Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
+
+<details>
+<summary>Details</summary>
 
 **Reserved words**
 
-- Builtin function names, `extern`, `def`, `case`, `type`, `trait`, `impl`, `where`, `infix`, `prefix` and `literal` are reserved: they cannot be `def` names, variable names or parameter names.
 - `literal` is kept for binding literals (section 8).
 - `left`, `right`, `none` are recognized only by position in declaration items and are not reserved (`none` is still the tag of `opt`).
 
@@ -336,13 +379,11 @@ An operator expression is first read as a flat run of operands and operators; re
 - The count is written `N arguments` or `N or more arguments`; when the last parameter is a number, text or tuple, the message has no second half.
 - Calls of builtin functions and of `def` report alike; when an argument itself is wrong, only that argument's error is reported.
 
-**Operator functions**
-
-- Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
-
 **Errors**
 
 - `inc takes 1 argument; |> gives the last: (inc n:num) num`
+
+</details>
 
 <a id="fixity"></a>
 ## 7. Operator declarations
@@ -354,18 +395,40 @@ Declaration items set the associativity and level of operator names.
 (prefix N SYM ...)
 ```
 
+- It sets the associativity and level of operator names (section 5); both registered sources and programs can write it.
+- An operator written infix needs a visible infix declaration and a visible infix function of the same name; likewise for prefix.
+- A declaration applies to the module it is written in and to sources that open that module.
+- It **is in effect only after it is written**: in its own module, by the item's position in the source text; the declarations of an opened module are visible from the `import` item on (for modules every program opens, from the start).
+
+<details>
+<summary>Examples</summary>
+
+```
+(infix left 5 ~~)
+(def (~~ a b) a - b)
+(print 10 ~~ 3 ~~ 2)     # 5: (10 ~~ 3) ~~ 2
+(infix right 5 ^^)
+(def (^^ a b) a - b)
+(print 10 ^^ 3 ^^ 2)     # 9: 10 ^^ (3 ^^ 2)
+(def @prefix (~~ a) a + 100)
+(prefix 7 ~~)
+(print (~~1 ~~ 1))       # 100: (~~1) ~~ 1
+```
+
+Without the declaration, `(def (~~ a b) a - b)` then `(print 1 ~~ 2)` is the error `~~ is no infix operator here: no visible (infix ...) declares it`.
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 **What a declaration does**
 
-- It sets the associativity and level of operator names (section 5); both registered sources and programs can write it.
 - A function whose name is an operator name (`def`, `extern`, a trait method) takes exactly two operands, and one with `@prefix` exactly one ([Function definitions](functions.md#def) section 1).
-- An operator written infix needs a visible infix declaration and a visible infix function of the same name; likewise for prefix.
 
 **Where it applies**
 
-- A declaration applies to the module it is written in and to sources that open that module.
-- It **is in effect only after it is written**:
-  - in its own module, by the item's position in the source text, not by reading order: a `def` written before the declaration does not see it in its body, even when dependency analysis reads it later;
-  - the declarations of an opened module are visible from the `import` item on (for modules every program opens, from the start).
+- In its own module the position counts, not reading order: a `def` written before the declaration does not see it in its body, even when dependency analysis reads it later.
 - An imported module is read in full before it is opened, so all its own declarations are visible.
 - The body of an `@inline` is read in the module that defines it and not read again when expanded, so it follows the declarations at the definition.
 - An operator written `M.SYM` (`a toy.+. b`) follows the declarations of module `M`; `M` only needs to be read in, not opened.
@@ -389,6 +452,8 @@ Declaration items set the associativity and level of operator names.
 - `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
 - `~~ is written twice in one declaration`: the same symbol twice in one item
 
+</details>
+
 <a id="literals"></a>
 ## 8. Binding literals
 
@@ -402,21 +467,41 @@ Declaration items set the associativity and level of operator names.
 (literal string TYPE MODULE.FN)      # strings: FN converts, and FN's result type is TYPE
 ```
 
-**The items**
-
 - The core knows only three kinds of literals: numbers and floats (section 1), and strings. Their types and values are given by `(literal ...)` items of a library or program.
 - std writes (module `num`, [The language's modules (std)](std.md#num) section 5, and module `io`):
   - `(literal integer num)` and `(literal float f64)`;
   - the suffixes of seven integer types, such as `(literal integer u8 num.u8_literal)`, and `(literal float f32 num.f32_literal)`;
   - `(literal string text io.of_literal)`.
+- The value of a number or float without a suffix is the `u64` or `f64` the core reads, used directly without conversion (a compile-time constant).
+- **Integers and floats with a suffix, and strings,** are converted by `FN`, a `@pure` `extern` in a registered source with exactly one parameter, marked `@literal` and with no type written: `(extern @pure (of_literal @literal s) text)`.
+- `FN` checks the range itself; an error it gives is a read error, written at the literal (`256u8: number too large; u8 literals are at most 255`).
+- The scope of a binding is that of operator declarations (section 7): the module it is written in and the sources that open that module, after it is written.
+
+<details>
+<summary>Examples</summary>
+
+With std, each line run on its own:
+
+```
+(print 255u8 (-1i8))    # 255 -1
+(print 256u8)           # error: 256u8: number too large; u8 literals are at most 255
+(print 3u7)             # error: unknown literal suffix u7 in 3u7
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**The items**
+
 - `integer`, `float`, `string` are recognized only by position in the item and are not reserved words; `literal` is a reserved word.
 
 **Without a suffix**
 
-- The value of an **integer without a suffix** is the `u64` the core reads, used directly without conversion (a compile-time constant).
-  - When the Rust type of `TYPE` is narrower than `u64` (as the host registers it, [How a host registers](host.md) section 2.1), the value is cut to that bit width, sign-extended when signed, as by Rust's `as`: with `u32`, `0x100000005` is 5. The same in process and compiled.
-  - Its type is the `TYPE` of `(literal integer TYPE)`, whose carrier must be `word`.
-- A **float without a suffix** is the same: its value is the `f64` the core reads, used directly. Its type is the `TYPE` of `(literal float TYPE)`, whose carrier must be `float`.
+- When the Rust type of `TYPE` is narrower than `u64` (as the host registers it, [How a host registers](host.md) section 2.1), the value of an integer is cut to that bit width, sign-extended when signed, as by Rust's `as`: with `u32`, `0x100000005` is 5. The same in process and compiled.
+- An integer's type is the `TYPE` of `(literal integer TYPE)`, whose carrier must be `word`.
+- A float's type is the `TYPE` of `(literal float TYPE)`, whose carrier must be `float`.
 
 **Suffixes**
 
@@ -424,9 +509,7 @@ Declaration items set the associativity and level of operator names.
 
 **The converting function**
 
-- **Integers and floats with a suffix, and strings,** are converted by `FN`.
 - `FN` is written as a full name `MODULE.FN`.
-- `FN` is a `@pure` `extern` in a registered source with exactly one parameter, marked `@literal` and with no type written: `(extern @pure (of_literal @literal s) text)`.
 - The host's function takes `&str`:
   - for a number, the digits without the suffix and `_`, as written (`"123"`, `"0xff"`, `"2.0e-3"`); there is no range limit as for numbers without a suffix, so `99999999999999999999s` can be read too;
   - for a string, its content with escapes removed.
@@ -435,9 +518,8 @@ Declaration items set the associativity and level of operator names.
 
 **Range checks**
 
-- `FN` checks the range itself.
 - The check calls `FN` once when it reads a number with a suffix, when the library's code is installed (a library declared without code is not called).
-- An error `FN` gives then is a read error, written at the literal: the core writes the literal, `: `, then `FN`'s message (`256u8: number too large; u8 literals are at most 255`). So `FN`'s message gives only the reason and does not repeat the number.
+- The core writes the literal, `: `, then `FN`'s message. So `FN`'s message gives only the reason and does not repeat the number.
 - A string's `FN` is not called at read time.
 
 **When conversion happens**
@@ -450,8 +532,7 @@ Declaration items set the associativity and level of operator names.
 
 **Scope**
 
-- The scope of a binding is that of operator declarations (section 7): the module it is written in and the sources that open that module.
-- It is in effect only after it is written: in its own module by the item's position in the source text; for an opened module from the `import` item on.
+- In its own module a binding is in effect by the item's position in the source text; for an opened module from the `import` item on.
 - The body of an `@inline` follows the bindings at the definition.
 - `--show-builtins` lists each module's `(literal ...)` items among its declaration items, in source order.
 
@@ -474,3 +555,5 @@ These are written at the literal, like the "reported only when used" of name loo
 - `1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)`; `string literals are bound twice here`
 - `unknown literal suffix u7 in 3u7`: a suffix with no visible binding; also `unknown literal suffix t in 1.5_t` when only the integer form binds `t`
 - `no (literal integer ...) is visible: 3 has no type`; likewise `no (literal float ...) is visible: 1.5 has no type`, `no (literal string ...) is visible: "abc" has no type`
+
+</details>

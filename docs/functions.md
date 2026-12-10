@@ -40,6 +40,20 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 - A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
 
 <details>
+<summary>Examples</summary>
+
+```
+(def (twice g) g |> grow |> grow)
+xs |> twice                  # [3, 5, 3, 5, 3, 5, 3, 5]: g is the previous step's output
+(twice xs)                   # [3, 5, 3, 5, 3, 5, 3, 5]: g is written
+xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
+(def (say x:num) (print "v" x))
+1 |> (say 5)                 # writes v 5, gives 1
+```
+
+</details>
+
+<details>
 <summary>Details</summary>
 
 **Functions with an operator name**
@@ -181,6 +195,18 @@ A function parameter gets a function value, which runs each time it is called.
 - Calls are `(f x)` or `x |> f`, the same in expressions and steps. The written arguments go to `f`'s parameter types as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`. It is a closure: see section 3.
 
 <details>
+<summary>Examples</summary>
+
+```
+xs |> (filter (sq <= 20))    # [3]: sq reads each element filter tests
+(def (ap f:num->num t:num) (f t) + 0)
+(ap (add 1) 4)               # 5: (add 1) is a function value
+(ap 4 1)                     # 4: a constant function
+```
+
+</details>
+
+<details>
 <summary>Details</summary>
 
 **Passing on**
@@ -229,6 +255,21 @@ A parameter with no written type gets its kind from its uses and its type from t
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance. The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
 - Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
+
+<details>
+<summary>Examples</summary>
+
+```
+(def (f n) n + 1)            # (f n:num) num
+(def (ap p g) g |> p)        # (ap p:a->b g:a) b: p is in step position, so it is a function
+(def (both x y) (x, y))      # (both x:a y:b) (a, b): nothing fixes the types
+(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: arith
+(ap sq 4)                    # 16
+(both 1 "a")                 # (1, a)
+(add2 "a" "b")               # error: add2: text has no arith: write (impl (arith text) ...)
+```
+
+</details>
 
 <details>
 <summary>Details</summary>
@@ -323,6 +364,18 @@ Values are of these kinds: numbers, text, lists, foreign values, none, tuples, f
 - Global variables are looked up dynamically along the call chain, reading their binding at run time ([Variables and scope](variables.md#global-scope) section 1).
 
 <details>
+<summary>Examples</summary>
+
+```
+(def (k p:[num]->[num] g:[num]) g |> p)
+(def (f n g) g |> (k (if (head <= n) grow id)))
+xs |> (f 3)                  # [3, 5, 3, 5]: the condition runs inside k and reads f's n
+xs |> (f 2)                  # [3, 5]
+```
+
+</details>
+
+<details>
 <summary>Details</summary>
 
 **Names and pipelines**
@@ -379,6 +432,19 @@ A call without `@inline` opens a run of its own; an `@inline` `def` is a macro, 
 - A macro is not a function value: its name written alone cannot be passed to a parameter of function type, cannot be stored in a function variable, and cannot be printed. It cannot call itself, directly or through another `@inline`.
 
 **Which to use**: to have assignments to global variables affect later steps at the call site, use `@inline`; to keep them apart, use `def` without attributes. Neither kind shares local variables with the call site.
+
+<details>
+<summary>Examples</summary>
+
+```
+cap = 0
+(def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
+(def @inline (lim n p:[num]->[num]) cap = n |> p)
+xs |> (lim2 2 grow) |> (print cap)   # writes 0: the run of lim2 undoes its assignment on return
+xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to the end of the sequence
+```
+
+</details>
 
 <details>
 <summary>Details</summary>
@@ -601,6 +667,16 @@ A function value has a function type `A->B`; this section covers how such types 
 - The value of a function variable is a closure: when bound, it captures the values at that time of the local variables it reads and the call's parameters. It is the same wherever it is used, and assigning those variables later does not affect it.
 - There is no conversion between function types: a function value goes only to a position of the same function type (type variables unify as usual). To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`.
 - Function types have no `show`, so `print` and the program's value do not take function values or values that contain them ([Traits and impls](traits.md#builtin-traits) section 7).
+
+<details>
+<summary>Examples</summary>
+
+```
+(def (f g:[num]) g |> k = 10 |> h:num->num = (add k) |> k = 20 |> h)
+xs |> f                      # [13, 15]: h keeps the k it captured when it was bound
+```
+
+</details>
 
 <details>
 <summary>Details</summary>

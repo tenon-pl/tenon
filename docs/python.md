@@ -12,20 +12,23 @@ See also: [Interactive sessions](repl.md); [How a host registers](host.md) for t
 
 Each Python module is built with maturin into one extension module that works with Python 3.8 and every later version.
 
-**The crate**
-
-- `tenon-py` is the directory `tenon-py/`, a workspace member; `tenon-lang` itself does not depend on pyo3.
-- pyo3 uses `abi3-py38`: one built module works with Python 3.8 and every later version.
-- pyo3's feature `extension-module` is turned on only when building the extension module: the crate's feature `extension-module`, written in `[tool.maturin] features` of `pyproject.toml`. So `cargo build --workspace` and `cargo test --workspace` build and link as usual.
-
-**Building**
-
 - Each module has one `pyproject.toml`; module `tenon` has `tenon-py/pyproject.toml`.
 
 | Command | Does |
 |---|---|
 | `maturin develop --release -m tenon-py/Cargo.toml` | installs the module into the current virtualenv |
 | `maturin build --release` | makes a wheel |
+
+- Tests: `python -I scripts/py-tests.py`, at the repository root, runs `tenon-py/tests/` with pytest; `cargo test` does not run them.
+
+<details>
+<summary>Details</summary>
+
+**The crate**
+
+- `tenon-py` is the directory `tenon-py/`, a workspace member; `tenon-lang` itself does not depend on pyo3.
+- pyo3 uses `abi3-py38`: one built module works with Python 3.8 and every later version.
+- pyo3's feature `extension-module` is turned on only when building the extension module: the crate's feature `extension-module`, written in `[tool.maturin] features` of `pyproject.toml`. So `cargo build --workspace` and `cargo test --workspace` build and link as usual.
 
 **Two modules in one process**
 
@@ -36,11 +39,12 @@ Each Python module is built with maturin into one extension module that works wi
 
 **Tests**
 
-- `python -I scripts/py-tests.py`, at the repository root:
+- `python -I scripts/py-tests.py`:
   - creates a virtualenv in `target/py-venv` (`--system-site-packages`; pytest and maturin are installed into it when missing);
   - installs module `tenon` into it with maturin;
-  - runs `tenon-py/tests/` with pytest. Extra arguments go to pytest.
-- `cargo test` does not run them.
+  - runs the tests. Extra arguments go to pytest.
+
+</details>
 
 <a id="api"></a>
 ## 2. Module `tenon`
@@ -56,30 +60,47 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `Error` | An error from reading, checking or running (`tenon_lang::Error`); the message is the same as what the command `tenon` writes after `error: ` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
-**Global variables and depth**
-
 - No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`mba.time_limit = 0`).
-  - By [Variables and scope](variables.md#top-level-definitions) section 7 it replaces the original definition in its place, and the type must be the same ([Programs](program.md#run-api) section 3).
-  - To run with different values, read a different source.
 - `max_depth` is the largest number of nested calls, 2000 by default ([Programs](program.md#run-api) section 3).
+- Warnings are not written to stderr: `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
+- When `output=` is a callable, it is the output of this run (`Options::output`): it is called once for each write to the output, with the text written. When it is not given, output goes to `sys.stderr`.
 
-**Warnings**
+<details>
+<summary>Examples</summary>
 
-- Warnings are not written to stderr.
-- `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
+```python
+import tenon
+tenon.run("1 + 2")                     # 3
+p = tenon.Program('(print "a" 1)\n5')
+p.value_type                           # 'num'
+out = []
+p.run(output=out.append)               # 5
+out                                    # ['a 1\n']
+tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is 'no'
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Global variables**
+
+- By [Variables and scope](variables.md#top-level-definitions) section 7 an assignment `NAME = VALUE` replaces the original definition in its place, and the type must be the same ([Programs](program.md#run-api) section 3).
+- To run with different values, read a different source.
 
 **Output**
 
-- When `output=` is a callable, it is the output of this run (`Options::output`).
-  - It is called once for each write to the output, with the text written.
-  - std's `print` gives each line it writes together with the newline: `"a 1\n"`.
-- When it is not given, output goes to `sys.stderr` as it is at the moment of writing (`sys.stderr.write`), so `contextlib.redirect_stderr` and pytest's `capsys` capture it.
+- std's `print` gives each line it writes together with the newline: `"a 1\n"`.
+- When `output=` is not given, `sys.stderr` is taken as it is at the moment of writing (`sys.stderr.write`), so `contextlib.redirect_stderr` and pytest's `capsys` capture it.
 - The first exception raised by the callable or by `sys.stderr.write` is raised after this run ends; the run does not stop for it.
 - Writing takes the GIL again, so a run that released the GIL can also write (the programs of eggy1's `simplify` do not `print`).
 
 **Errors**
 
 - Runtime failures (`assert`, recursion depth, failures of library functions) are also `Error`.
+
+</details>
 
 <a id="values"></a>
 ## 3. Values to Python
@@ -99,20 +120,20 @@ The program's value and a session's values are converted to Python values by the
 | foreign values (the host's foreign types, carrier `obj`) | `Foreign`: opaque |
 | function value | `Function`: opaque, cannot be called |
 
+- `Tagged`: `tag` is the tag name; `value` is the converted value it carries, and `None` for a tag with no value. `==` compares the tag and the value; one can also be made in Python for comparison: `Tagged("red")`.
+- `Foreign`: `str(x)` is its `show`; `repr(x)` is `<TYPE SHOW>`; `x == y` is its `eq` (`Foreign::same`); `type_name` is the type name.
+- `Program`, `Session` and `Foreign` can only be used in the Python thread that made them.
+
+<details>
+<summary>Details</summary>
+
 **Numbers**
 
 - For the signed integer types, the core stores a sign-extended word. The bindings read it as a signed number by the foreign type's Rust type (the `TypeId` of `Registry::rust_type` is one of `i8 i16 i32 i64 isize`), not by name.
 - Floats: `inf` is `math.inf`, and `math.isnan(tenon.run("nan"))` holds.
 
-**`Tagged`**
-
-- `tag` is the tag name; `value` is the converted value it carries, and `None` for a tag with no value.
-- `==` compares the tag and the value.
-- One can also be made in Python for comparison: `Tagged("red")`.
-
 **`Foreign`**
 
-- `str(x)` is its `show`; `repr(x)` is `<TYPE SHOW>`; `x == y` is its `eq` (`Foreign::same`); `type_name` is the type name.
 - It is not hashable.
 - Types of libraries registered by `tenonc python` (`rt::Held`) follow the source's `impl (show T)` and `impl (eq T)` ([How a host registers](host.md#tenonc-tenon) section 10.1):
   - without `show`, `str(x)` is the type name;
@@ -127,8 +148,10 @@ The program's value and a session's values are converted to Python values by the
 **Threads**
 
 - Values contain `Rc` and do not cross threads.
-- `Program`, `Session` and `Foreign` are pyo3 `unsendable` classes: they can only be used in the Python thread that made them (pyo3 reports an error when another thread uses them).
+- `Program`, `Session` and `Foreign` are pyo3 `unsendable` classes: pyo3 reports an error when another thread uses them.
 - Each thread's programs have their own global variable values ([How a host registers](host.md) section 7).
+
+</details>
 
 <a id="session"></a>
 ## 4. `Session`
@@ -156,8 +179,9 @@ A host builds its own extension module, which installs the host's libraries and 
 
 - A crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang`, `tenon-std` and the host's libraries.
 - In its `#[pymodule]` it first calls `tenon_py::module(m, libs)`, then adds the host's own functions.
-- `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5).
-  - When programs use std, `tenon_std::library()` goes first; module `tenon` gives a list with only that one.
+- `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5). When programs use std, `tenon_std::library()` goes first.
+- The host's own functions report errors with `tenon_py::Error::new_err(msg)`, which is the module's `Error` in Python.
+- When only Rust libraries are used and the host writes no Rust, `tenonc python` generates the whole crate ([Using Rust libraries: tenonc](tenonc.md#tenonc-python) section 6.3).
 
 ```rust
 #[pymodule]
@@ -169,12 +193,15 @@ fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 ```
 
+<details>
+<summary>Details</summary>
+
 **`tenon_py::module`**
 
+- Module `tenon` gives a `libs` list with only `tenon_std::library()`.
 - `module(m, libs)` installs the libraries `libs()` gives (`tenon_lang::install`; `ImportError` on failure) and adds the names of section 2 to `m`.
 - `Session()` starts a session with the libraries `libs()` gives again.
 - The `__module__` of the classes and of `Error` is `tenon`.
-- The host's own functions report errors with `tenon_py::Error::new_err(msg)`, which is the module's `Error` in Python.
 
 **`default-features = false`**
 
@@ -182,7 +209,8 @@ fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 - The default feature `module` is module `tenon`'s own `#[pymodule]`. When it is on, its `PyInit_tenon` is also exported from the host's extension module (visible in the export table on Windows).
 - When the host's module is also named `tenon`, the two symbols clash.
 
-**Other ways and limits**
+**Limits**
 
-- When only Rust libraries are used and the host writes no Rust, `tenonc python` generates the whole crate ([Using Rust libraries: tenonc](tenonc.md#tenonc-python) section 6.3).
 - The first version cannot implement an `extern` with a Python function.
+
+</details>

@@ -40,6 +40,20 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 头后面什么也不写（`(def (f x))`），或者函数体的各步都不给出值时，函数没有结果：`(def (say x:num) (print "v" x))`。调用照没有值的步骤（《[求值](evaluation_cn.md#passing)》 第 2 节）：`1 |> (say 5)` 写 `v 5`，传下 `1`。
 
 <details>
+<summary>例子</summary>
+
+```
+(def (twice g) g |> grow |> grow)
+xs |> twice                  # [3, 5, 3, 5, 3, 5, 3, 5]：g 是上一步的输出
+(twice xs)                   # [3, 5, 3, 5, 3, 5, 3, 5]：写出了 g
+xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
+(def (say x:num) (print "v" x))
+1 |> (say 5)                 # 写出 v 5，给出 1
+```
+
+</details>
+
+<details>
 <summary>细节</summary>
 
 **运算符名的函数**
@@ -181,6 +195,18 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 调用写 `(f x)` 或 `x |> f`，写在表达式里、步骤里都一样。写出的参数原样或经一个 `@convert` 交给 `f` 的参数类型：`(def (ap f:num->num t:num) (f t) + 0)`。是闭包：见第 3 节。
 
 <details>
+<summary>例子</summary>
+
+```
+xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
+(def (ap f:num->num t:num) (f t) + 0)
+(ap (add 1) 4)               # 5：(add 1) 是函数值
+(ap 4 1)                     # 4：常函数
+```
+
+</details>
+
+<details>
 <summary>细节</summary>
 
 **往下传**
@@ -229,6 +255,21 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
 - 可以写类型：`n:num`、`s:text`、`r:[num]`、`p:[num]->[num]`（全部写法见下；类型的写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）。写了的类型就是参数的类型，用法照样要和它接得上。
 - 参数只在函数体里看得见（词法绑定），不参与全局变量的查找，不能赋值。
+
+<details>
+<summary>例子</summary>
+
+```
+(def (f n) n + 1)            # (f n:num) num
+(def (ap p g) g |> p)        # (ap p:a->b g:a) b：p 在步骤的位置上，所以是函数
+(def (both x y) (x, y))      # (both x:a y:b) (a, b)：没有什么定下类型
+(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: arith
+(ap sq 4)                    # 16
+(both 1 "a")                 # (1, a)
+(add2 "a" "b")               # 报错：add2: text has no arith: write (impl (arith text) ...)
+```
+
+</details>
 
 <details>
 <summary>细节</summary>
@@ -323,6 +364,18 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 全局变量沿调用链动态查找，读的是它运行时的绑定（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）。
 
 <details>
+<summary>例子</summary>
+
+```
+(def (k p:[num]->[num] g:[num]) g |> p)
+(def (f n g) g |> (k (if (head <= n) grow id)))
+xs |> (f 3)                  # [3, 5, 3, 5]：条件在 k 里运行，读的是 f 的 n
+xs |> (f 2)                  # [3, 5]
+```
+
+</details>
+
+<details>
 <summary>细节</summary>
 
 **名字和管线**
@@ -379,6 +432,19 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 宏不是函数值：单独写的它的名字不能传给函数类型的参数，不能存进函数变量，也不能打印。它不能调用自己，直接或经过别的 `@inline` 都不能。
 
 **用哪种**：要让全局变量的赋值影响调用处后面的步骤，用 `@inline`；要隔离，用不带属性的 `def`。局部变量两种都不和调用处共用。
+
+<details>
+<summary>例子</summary>
+
+```
+cap = 0
+(def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
+(def @inline (lim n p:[num]->[num]) cap = n |> p)
+xs |> (lim2 2 grow) |> (print cap)   # 写出 0：lim2 的运行在返回时撤销它的赋值
+xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结束
+```
+
+</details>
 
 <details>
 <summary>细节</summary>
@@ -601,6 +667,16 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 函数变量的值是闭包：绑定时抓下它读到的局部变量当时的值和调用的参数。在哪里用都一样，之后再给那些变量赋值也不影响它。
 - 函数类型之间没有转换：函数值只交给同一个函数类型的位置（类型变量照常合一）。要逐个元素用一个函数时写成一步，由接点逐个调用：`xs |> (union id (add 1))` 给出 `[3, 5, 4, 6]`。
 - 函数类型没有 `show`，所以 `print` 和程序的值不收函数值和含函数值的值（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
+
+<details>
+<summary>例子</summary>
+
+```
+(def (f g:[num]) g |> k = 10 |> h:num->num = (add k) |> k = 20 |> h)
+xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
+```
+
+</details>
 
 <details>
 <summary>细节</summary>

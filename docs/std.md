@@ -26,21 +26,27 @@ A builtin function's signature is declared with `extern` in a registered source,
 
 - The sources are the language's seven and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
-- The full signatures are those in these sources; `--show-builtins` lists them by module, with full names.
-- The comment line just before a declaration is its description.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
-- Assignment is not a function and has no declaration.
 
 ```
 (extern [@ATTR ...] (NAME [@tail] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
+
+<details>
+<summary>Details</summary>
+
+- The full signatures are those in these sources; `--show-builtins` lists them by module, with full names.
+- The comment line just before a declaration is its description.
+- Assignment is not a function and has no declaration.
+
+</details>
 
 <a id="rust-paths"></a>
 #### Rust paths
 
 Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points to the Rust function that implements it or the Rust type that stores its values.
 
-- The path is written in the source, so reading the `.tn` alone tells you. The backend that compiles to Rust calls it directly by this path, writing it as is; for how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
+- The path is written in the source, so reading the `.tn` alone tells you. The backend that compiles to Rust calls it directly by this path, writing it as is.
 - A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way). A foreign type without `@rust` likewise takes `MODULE::NAME`.
 - The attribute `@rust PATH`, written among the other attributes of an `extern` or `foreign`, gives that item its own path:
 
@@ -50,15 +56,26 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 (foreign @rust eggy1::cand::Cand term obj)
 ```
 
-- `PATH` is `NAME::NAME...`, starting with a crate name:
-  - a path starting with `crate::` names the crate that registers it (the toy host is compiled into several test crates and writes `(rust crate::toy)`);
+- `PATH` is `NAME::NAME...`, starting with a crate name; a path starting with `crate::` names the crate that registers it.
+- Each std source writes `(rust tenon_std::MODULE)`, and the functions are in the crate `tenon_std` (section 1.2).
+
+<details>
+<summary>Details</summary>
+
+**The path**
+
+- For how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
+- The form of `PATH`:
+  - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
   - it may carry type parameters: `std::vec::Vec<a>`, where the letter stands for the parameter's Rust type;
   - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no whitespace or parentheses inside `::<...>`);
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
+
+**Who reads paths**
+
 - Paths are read only by the registry (`Registry::rust_path`, the IR's `HostFn::path`), and `install` checks them ([How a host registers](host.md) section 5).
   - When a program reads the registered sources it skips the `extern`, `foreign` and `(rust ...)` items; only the registry reads these.
   - The `@rust` of an `impl`'s `extern` methods is not used, and `--show-builtins` does not write it.
-- Each std source writes `(rust tenon_std::MODULE)`, and the functions are in the crate `tenon_std` (section 1.2).
 
 **Errors**
 
@@ -66,6 +83,8 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - `a source has one (rust MODULE)`: a source with two such items
 - `@rust is written once`: an item with two `@rust`
 - `Rust paths are only declared by the sources the language and the host register`: `(rust ...)` in a program
+
+</details>
 
 <a id="crates"></a>
 #### Rust packages
@@ -82,15 +101,21 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 | in a directory | `@path "DIR"`, relative to the directory of the file the source is in (`Library::source_file`); written as is for other registered sources |
 | in a git repository | `@git "URL"`, at the commit one of `@branch "NAME"`, `@tag "NAME"` and `@rev "COMMIT"` chooses, else at the head of its default branch: `(crate "regex" @git "https://github.com/rust-lang/regex" @tag "1.10.0")` |
 
-- `@path` and `@git` may also carry a version, which Cargo checks against the package's.
 - Features: each `@feature "F"` turns one on, and `@no_default_features` turns the default features off: `(crate "serde" "1" @feature "derive" @no_default_features)`.
+- A library function may give `Result<T, E>` (`E: Display`, the library's own error type). The `extern` declares its result as `T`; `Result<(), E>` declares no result. `Err(e)` is a runtime error.
+
+<details>
+<summary>Details</summary>
+
+**The item**
+
+- `@path` and `@git` may also carry a version, which Cargo checks against the package's.
 - The registry reads these items (`Registry::crates`), and a program skips them when it reads the registered sources.
 - A file with `(crate ...)` or `(rust ...)` is a **library source** ([Names and modules](modules.md#import) section 3).
 
 **Library errors at run time**
 
-- A library function may give `Result<T, E>` (`E: Display`, the library's own error type). The `extern` declares its result as `T`; `Result<(), E>` declares no result.
-- `Err(e)` is a runtime error whose message is the `extern`'s full name plus `e`'s `Display`: `plain.parse: invalid digit found in string`.
+- The message of `Err(e)` is the `extern`'s full name plus `e`'s `Display`: `plain.parse: invalid digit found in string`.
 - The error of a host function giving `Result<T, tenon_lang::Error>` is kept as is ([How a host registers](host.md#host-calls) section 10.6).
 
 **Errors**
@@ -104,16 +129,13 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 - `(crate "regex" ...) has one version`: two versions
 - `Rust packages are only declared by the sources the language and the host register`: `(crate ...)` in a program
 
+</details>
+
 #### Signatures
 
-**Constraints (`where`)** name the trait impls the type variables need ([Traits and impls](traits.md#impl) sections 2, 3 and 7).
+A signature writes the parameters with their types, the return type last, and the constraints in `where`.
 
-- Examples: `(extern @pure (distinct l:[a]) [a] where a: eq)`, and the `impl` `extern` method `(extern @pure (== x:[a] y:[a]) num where a: eq)`.
-- Traits are declared by registered sources (the language's `eq`, `ord`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
-- Write a trait name of this module or of a module every program opens, or a full name.
-- A call passes impls according to the constraints. The Rust implementation takes the dictionaries of these impls as generic type parameters: one `&E` for each, in the order the signature writes the constraints; a trait's `@rust` gives the Rust trait `E` must implement ([How a host registers](host.md#dictionaries) section 3).
-
-**Types** (how they are written: [Lexical structure and syntax](syntax.md#types) section 4)
+- **Types** (how they are written: [Lexical structure and syntax](syntax.md#types) section 4):
 
 | Type | Note |
 |---|---|
@@ -124,22 +146,48 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 | function types | `A->B` |
 
 - **Type variables** (one lowercase letter, each declaration with its own set) write polymorphic signatures: `(extern (filter c:a->num l:[a]) [a])`, `(extern (union p:[a]->[b]... l:[a]) [b])`. Each call site gives them new inference variables, settled by the parameters.
+- **Constraints (`where`)** name the trait impls the type variables need ([Traits and impls](traits.md#impl) sections 2, 3 and 7): `(extern @pure (distinct l:[a]) [a] where a: eq)`.
+- **Parameters** are of two kinds ([Function definitions](functions.md#params) section 2):
+
+| Kind | Types | Evaluated |
+|---|---|---|
+| **value parameters** | any type that is not a function type: `num`, `text`, foreign types, lists, `X?`, tuples, type variables | once at the call, before the function runs (the index of `index`, the `msg` of `assert`); the argument is any one item that gives a value of this type |
+| **function parameters** | `p:[a]->[b]`, `c:a->num`, `f:a->b` | not evaluated: passed in as written and run inside the function |
+
+- `TYPE...` is written only on function parameters (any function type, whatever the result) and on the last parameter of a function with no result; it takes any number of arguments.
+- When a call leaves out its last parameter, the previous step's output fills it in; it may also be written ([Function definitions](functions.md#calls-closures) section 3).
+- A declaration without a return type (`(extern (print x:a...) where a: show)`, `(extern (assert c:num msg:text))`) has no return value; as a step it passes on the value it got unchanged. A declaration with no parameters (`(extern (empty) [a])`, `(extern (clock) num)`) is a value; each evaluation calls its code.
+
+<details>
+<summary>Examples</summary>
+
+```
+l |> print                                     # writes [1, 2], gives [1, 2]: l fills x:a...
+l |> (first)                                   # []: no branches
+l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a different list
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Constraints**
+
+- An `impl` `extern` method may carry them too: `(extern @pure (== x:[a] y:[a]) num where a: eq)`.
+- Traits are declared by registered sources (the language's `eq`, `ord`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
+- Write a trait name of this module or of a module every program opens, or a full name.
+- A call passes impls according to the constraints. The Rust implementation takes the dictionaries of these impls as generic type parameters: one `&E` for each, in the order the signature writes the constraints; a trait's `@rust` gives the Rust trait `E` must implement ([How a host registers](host.md#dictionaries) section 3).
 
 **`TYPE...`**
 
-- It is written only on function parameters (any function type, whatever the result) and on the last parameter of a function with no result.
 - A type variable used only by a last `TYPE...` parameter, and by no other parameter or the result (the `a` in `(print x:a...) where a: show`), is at each argument that argument's type. Its constraint is required once for each argument: `(print 1 "a")` requires `show num` and `show text`.
   - Only a function with no result can be written this way. Its implementation reads its arguments by how they are written (`print`), and they are all evaluated in written order before any of them is used.
 - When the last parameter is `TYPE...`, writing no argument at all counts as not writing the last parameter, and the previous step's output fills in one value ([Evaluation](evaluation.md#partial) section 8).
 - Another `TYPE...` may have no arguments at all and gives the natural empty case: `(union)` and `(first)` have no branches and give an empty list.
 - No other parameter may be left out.
 
-**Parameters** are of two kinds ([Function definitions](functions.md#params) section 2):
-
-| Kind | Types | Evaluated |
-|---|---|---|
-| **value parameters** | any type that is not a function type: `num`, `text`, foreign types, lists, `X?`, tuples, type variables | once at the call, before the function runs (the index of `index`, the `msg` of `assert`); the argument is any one item that gives a value of this type |
-| **function parameters** | `p:[a]->[b]`, `c:a->num`, `f:a->b` | not evaluated: passed in as written and run inside the function |
+**Parameters**
 
 - For a function type with one parameter and a non-function result, the step written there is a function value; a call in it that does not write its last parameter reads the value this function is given ([Evaluation](evaluation.md#model) sections 0 and 5).
 - Ones that give a number (the `c:a->num` of `filter`, `any`, `all` and `if`) are read as a step just like ones that give a list; an operator expression is also a step.
@@ -151,16 +199,13 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 
 **The last parameter and the result**
 
-- When a call leaves out its last parameter, the previous step's output fills it in; it may also be written ([Function definitions](functions.md#calls-closures) section 3).
-- How a value is handed to it is chosen by the junction definitions of the program or a library, by the declared type ([Evaluation](evaluation.md#choosing) section 3.2). So an implementation only sees values of the type it declares. Under that set of junctions:
+- How a value is handed to the last parameter is chosen by the junction definitions of the program or a library, by the declared type ([Evaluation](evaluation.md#choosing) section 3.2). So an implementation only sees values of the type it declares. Under that set of junctions:
   - `(extern @pure (index i:num l:[a]) a?)` takes the whole list in `l |> (index 0)` and gives 1;
   - `(extern @pure (one x:a) [a])` takes 3 in `3 |> one` and gives `[3]`.
-- The return type is written last.
-- A declaration without a return type (`(extern (print x:a...) where a: show)`, `(extern (assert c:num msg:text))`) has no return value.
+- A declaration without a return type:
   - It is like a `def` with no body ([Function definitions](functions.md#def) section 1): nothing follows the head, where an `extern` writes the result type and a `def` writes the body.
-  - As a step it passes on the value it got unchanged.
   - Its last parameter is like other functions': when not written, the previous step's output fills it in. `1 |> print` writes `1`; `1 |> assert` fills `1` into `msg:text`, and the check reports a type error.
-- A declaration with no parameters (`(extern (empty) [a])`, `(extern (clock) num)`) is a value; each evaluation calls its code. The host's code is not run at check time.
+- The host's code of a declaration with no parameters is not run at check time.
 
 **Errors**
 
@@ -168,11 +213,19 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 - `NAME: unknown type a in where`: a letter that is not a declared type variable
 - `only function parameters take ...`: `TYPE...` elsewhere
 
+</details>
+
 #### Attributes
 
 The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail`.
 
-**`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state).
+- **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
+- **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
+
+<details>
+<summary>Details</summary>
+
+**`@pure`**
 
 - In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty index distinct map flat_map filter_map one concat`; `pipe`'s `id union same`; all of `f64`.
 - `first`, `if`, `clock`, `print` and `assert` do not.
@@ -180,12 +233,10 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
   - assignments and applications of function values do not count;
   - except the names bound by the branches of `case` and by each expansion of an `@inline` function body: each has its own names, read only within this expression (`(else 0 (index 0 l))` is pure).
-- A host's library writes `@pure` on its own functions with the same meaning.
 
-**`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`.
+**`@tail`**
 
 - The implementation only says which parameter to call and what value to give it (a typed host function giving `Tail`, [How a host registers](host.md) section 3); the code that calls the builtin function calls it.
-- So when the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - It may only be written on a function parameter whose result type is the builtin function's result type.
 - The parameters of trait methods take no attributes.
 - In std, only the `p` and `q` of `if` have it.
@@ -196,6 +247,8 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
 - `f: unknown attribute @tails of a parameter; known: @tail`
 
+</details>
+
 #### Operators
 
 A function whose name is an operator name is written only infix or prefix, as in [Expressions](expressions.md#operators) section 1.
@@ -205,10 +258,19 @@ A function whose name is an operator name is written only infix or prefix, as in
 - The ones in std are all in module `num` (section 5), and their precedence and associativity are given by `num`'s declaration items.
 - It has no last parameter, since a call writes all operands: exactly two for infix, exactly one for prefix.
 - Each operand of an `extern` operator is a value parameter written once, and the `extern` writes `@rust PATH`.
+
+<details>
+<summary>Details</summary>
+
+**`@inline` operators**
+
 - An operator defined `@inline` may have function parameters, which read the value of the step it is in ([Evaluation](evaluation.md#operator-reading) section 5).
   - `&&` and `||` are definitions on top of `if`; the later operand is a function parameter, evaluated only in the branch `if` chooses.
   - So from left to right, once the result is settled (`&&` meets 0, `||` meets non-0) the rest is not evaluated. This short-circuit comes from `if`; the core has no short-circuit rule.
-- At run time, an operator call is an ordinary builtin function call:
+
+**At run time**
+
+- An operator call is an ordinary builtin function call:
   - `!` calls its `extern`;
   - `&&` and `||` expand into calls of `if`;
   - `== < <= + - * /` and prefix `-` call the impl the check settled for the method; when the dictionary is known and the impl is an `extern` that takes no dictionary, it is called directly, not through the dictionary.
@@ -218,26 +280,35 @@ A function whose name is an operator name is written only infix or prefix, as in
 
 - `+: an operator declared extern takes values, each written once`
 
+</details>
+
 #### Matching implementations to declarations
 
-- Implementations are matched to declarations by full name, through the same registry.
-  - std's are registered by the library `std` of the crate `tenon-std` (`list.index`, `pipe.if`, `num.(ord num).<`, ...), which also gives whether a condition is 0, and the names of `num` and `text`.
-  - A host's are registered by the host's library ([How a host registers](host.md)).
+- Implementations are matched to declarations by full name, through the same registry; `install` checks that every declaration has an implementation and every implementation has a declaration.
+- Impls of `eq` and `show` are not structural by default; the source marks the structural ones with `@structural` on the `impl` item ([Traits and impls](traits.md) sections 2 and 7).
+
+<details>
+<summary>Details</summary>
+
+- std's are registered by the library `std` of the crate `tenon-std` (`list.index`, `pipe.if`, `num.(ord num).<`, ...), which also gives whether a condition is 0, and the names of `num` and `text`. A host's are registered by the host's library ([How a host registers](host.md)).
 - The core reads code only through the registry and does not use the names `num` and `text`.
-- Impls of `eq` and `show` are not structural by default; the source marks the structural ones with `@structural` on the `impl` item ([Traits and impls](traits.md) sections 2 and 7). std marks `(eq num)`, `(eq f64)`, the other `eq`s of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`.
+- std marks `(eq num)`, `(eq f64)`, the other `eq`s of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)` `@structural`.
 - A literal is written out by the `show` impl of its type; the core finds this impl through the trait, not by name.
 - The positions of a tuple are read by destructuring binding, not through builtin functions ([Tuples](tuples.md#reading) section 2).
-- `install` checks that every declaration has an implementation and every implementation has a declaration.
+
+</details>
 
 #### Parsing and running a call
 
 **Parsing** reads parameters by the signature.
 
-- A value parameter is one item, read like the right side of an assignment: a number, string, name, tuple, or a call or pipeline in parentheses.
-  - An operator expression is also one item: `l |> (filter inc > 2)` is `l |> (filter (inc > 2))`, giving `[2]`.
+- A value parameter is one item, read like the right side of an assignment: a number, string, name, tuple, or a call or pipeline in parentheses. An operator expression is also one item: `l |> (filter inc > 2)` is `l |> (filter (inc > 2))`, giving `[2]`.
 - A function parameter `p:A->B...` is zero or more steps.
 - Each other function parameter is one item; a pipeline containing `|>` is written in parentheses ([Lexical structure and syntax](syntax.md#precedence) section 5).
 - Checks of position, parameter count and types all follow the signature ([Checks and warnings](errors.md)), and an error comes with the signature.
+
+<details>
+<summary>Details</summary>
 
 **After parsing**, each builtin function call (including functions with function parameters such as `if`, numeric functions and operators) is one application of "function + arguments"; a `def` call is the same kind of application, applying that `def`.
 
@@ -261,6 +332,8 @@ A function whose name is an operator name is written only infix or prefix, as in
 - one kind of binding `x = e`: global variables and local value variables and function variables all use it; the type of a value variable is settled by the check ([Variables and scope](variables.md#locals) sections 5 and 6);
 - functions written alone as values (`Pipe::FnValue`, [Function definitions](functions.md#function-values) section 8).
 
+</details>
+
 <a id="foreign-declarations"></a>
 ### 1.1 Declaring foreign types
 
@@ -271,13 +344,8 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @brackets @rust std::vec::Vec<a> (array a) seq)
 ```
 
-**Name and parameters**
-
 - The parameters are distinct single lowercase letters; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
-- The name may not repeat another foreign type's name.
-- Declarations may use the parameters to write the types of other declarations: `(extern @pure (get k:a t:(table a b)) b? where a: eq)`.
-
-**Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
+- **Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
 
 | Carrier | Holds | In the process |
 |---|---|---|
@@ -288,19 +356,29 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 | `obj` | an opaque host object | `Value::Obj` |
 
 - `seq` is only for a type with exactly one parameter.
+- `@brackets` marks the type written `[X]` ([Values, types and pipelines](pipeline.md#foreign) section 4): `[X]` is the type declared `@brackets` given the parameter `X`.
+- `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: mba's `term`, the toy's `sym`).
+- Foreign values are compared and written out only through traits ([Traits and impls](traits.md#builtin-traits) section 7): the source that registers the type writes `extern` impls of `eq` and `show` for it.
+
+<details>
+<summary>Details</summary>
+
+**Name and parameters**
+
+- The name may not repeat another foreign type's name.
+- Declarations may use the parameters to write the types of other declarations: `(extern @pure (get k:a t:(table a b)) b? where a: eq)`.
 
 **Attributes**
 
-- `@brackets` marks the type written `[X]` ([Values, types and pipelines](pipeline.md#foreign) section 4): `[X]` is the type declared `@brackets` given the parameter `X`.
+- `@brackets`:
   - At most one type has it, and its carrier must be `seq`.
   - The types of literals are not marked by attributes of foreign types but given by `(literal ...)` items ([Lexical structure and syntax](syntax.md#literals) section 8).
-- `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: mba's `term`, the toy's `sym`).
+- `@clone`:
   - Without it, compiled code stores the value in an `Rc`, and the Rust type need not implement `Clone` or `Foreign` (library types, `regex::Regex`). A function taking `&T` borrows, and one taking `T` can only get it at the program's last use of the value ([Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
   - In the process, an `obj` value is always `Value::Obj`.
 
 **Equality and printing**
 
-- Foreign values are compared and written out only through traits ([Traits and impls](traits.md#builtin-traits) section 7): the source that registers the type writes `extern` impls of `eq` and `show` for it.
 - Values of a foreign type without impls cannot be compared or written out.
 - When the Rust type implements `PartialEq`, `Display` or `Debug`, the impls may point at the rt generic functions `tenon_lang::rt::eq`, `display` and `debug`, and the library writes no code ([Using Rust libraries: tenonc](tenonc.md#traits) section 5).
 - For how a host's Rust types are registered, see [How a host registers](host.md) sections 2.1 and 7.
@@ -325,6 +403,8 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 - `unknown attribute @floats; known: @brackets @clone`
 - `int: @clone is for a type carried as obj; found word`
 
+</details>
+
 <a id="rt"></a>
 ### 1.2 std's Rust functions
 
@@ -333,10 +413,14 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 - The modules are `tenon_std::num`, `io`, `list`, `pipe` and `time`; `f64`'s is `tenon_std::float`, where `f64`'s operators and `show` impls are too.
 - The crate root also holds std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
+- They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
 
-**Typed host functions**: they are all typed host functions ([How a host registers](host.md) section 3).
+<details>
+<summary>Details</summary>
 
-- When a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too:
+**Typed host functions**
+
+- Generic parameters:
   - function parameters: `&S` (`S: Step<A, B>`), `&C` (`C: Cond<A>`), `&[S]`; for example `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: Vec<A>)`;
   - dictionaries: `tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>)`, and for `(impl (eq [a]) ...)`, `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &[A], y: &[A])`.
 - `print` takes `&[&dyn Apply<Arc<str>>]`; `assert` is `assert(c: bool, msg: &str)` (`msg` is text; when not written, the previous step's output fills it in).
@@ -354,6 +438,8 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 - `!` is `tenon_std::num::not`.
 - `&&` and `||` are `@inline` definitions on `if` (`tenon_std::pipe::if_then`) and have no Rust function of their own.
 
+</details>
+
 <a id="opt"></a>
 ## 2. Module opt
 
@@ -364,17 +450,23 @@ Values that may be absent: `X?` is how `(opt X)` is written, and it is printed t
 @inline (opt.else d x)
 ```
 
-- `(opt a)`: a value of `a` (`some v`) or none.
-  - The tags `none` and `some` are this alias's constructors ([Sum types, case and type aliases](sums.md#tags) section 3), and `case` takes it apart.
-  - `@postfix` lets `X?` write it.
-  - `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type aliases](sums.md#default) section 7).
-- `(else d x)`: when `x` has a value it gives it, and when none it gives `d`.
-  - It is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))`, used as `(else d:a x:a?) a`; see [Expressions](expressions.md#numeric-functions) section 3.
+- `(opt a)`: a value of `a` (`some v`) or none; `case` takes it apart.
+- `(else d x)`: when `x` has a value it gives it, and when none it gives `d`; see [Expressions](expressions.md#numeric-functions) section 3.
 
 ```
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
 ```
+
+<details>
+<summary>Details</summary>
+
+- The tags `none` and `some` are the constructors of `(opt a)` ([Sum types, case and type aliases](sums.md#tags) section 3).
+- `@postfix` lets `X?` write it.
+- `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type aliases](sums.md#default) section 7).
+- `else` is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))`, used as `(else d:a x:a?) a`.
+
+</details>
 
 <a id="list"></a>
 ## 3. Module list
@@ -532,13 +624,67 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 | `f64` | IEEE 754 double-precision floats | `float` | floats without a suffix: `1.5`, `2.0e-3` |
 | `f32` | IEEE 754 single-precision floats | `float` | suffix: `1.5_f32` |
 
-- All ten are in `num`, because literal bindings are visible only in opened modules ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `u64` is `num`; there is no other type.
 - Different number types do not mix in arithmetic or comparison; they convert to each other only explicitly, through the conversion functions (below).
+- `num` wraps around modulo 2^64; `u8 u16 u32 i8 i16 i32 i64` wrap around modulo 2^n, and `/` truncates toward 0.
+- `f64` and `f32` follow IEEE 754: dividing by 0 gives `inf`, `-inf` or `nan`, not an error; `f32` rounds to single precision at each operation.
+
+**The trait `number`** describes numbers; the conversion functions read it.
+
+| Method | Gives |
+|---|---|
+| `bits` | an integer's 64-bit two's complement (sign-extended for signed); for floats, the bits of the `f64` it equals |
+| `float_value` | the nearest `f64` (`f32` widens losslessly) |
+| `kind` | 0 unsigned, 1 signed, 2 float |
+
+**Conversion**: each number type `T` has a function of the same name, `(T x:a) T where a: number`, which takes any number type and gives, bit for bit, Rust's `x as T`.
+
+- Between integers it keeps the bits, truncates to the width, and sign-extends from signed types.
+- Float to integer rounds toward 0 and saturates; NaN gives 0.
+- To float gives the nearest one.
+
+```
+(u8 300)          # 44
+(u8 (-1i32))      # 255
+(num (-1i8))      # 18446744073709551615
+(u8 (-1.5))       # 0
+(i32 inf)         # 2147483647
+(f32 16777217)    # 16777216.0
+(f32 1.0e300)     # inf
+```
+
+**Operators**
+
+- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* /` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
+- `inf` and `nan` are `extern`s with no parameters: `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞; `nan` is NaN, equal to nothing, not even itself.
+- `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
+- For what each operation gives (wrapping, dividing by 0) see [Expressions](expressions.md#arithmetic) section 2; for how operator expressions are read, see section 1 of the same file.
+
+```
+(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+l |> (id != 1)                                   # [0, 1]
+```
+
+<details>
+<summary>Examples</summary>
+
+```
+(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # -1 -128 -1 255 -3
+(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # inf 1 0.1 0.10000000149011612
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**The number types**
+
+- All ten are in `num`, because literal bindings are visible only in opened modules ([Lexical structure and syntax](syntax.md#literals) section 8).
 
 **`num`**
 
-- Arithmetic wraps around modulo 2^64; there is no infinity (a library defines what "no limit" means, [Variables and scope](variables.md#global-values) section 2).
+- There is no infinity (a library defines what "no limit" means, [Variables and scope](variables.md#global-values) section 2).
 - `(literal integer num)` makes it the type of integer literals without a suffix ([Lexical structure and syntax](syntax.md#literals) section 8); the value is the `u64` the core reads, used directly.
 
 **`f64`**
@@ -560,7 +706,7 @@ Number types, comparison and arithmetic, conditions, and conversions between num
   - One not less than 2^n is a read error, reported on the literal.
 - All operations wrap around (modulo 2^n):
   - `+ - *` are like Rust's `wrapping_*`;
-  - `/` truncates toward 0; dividing by 0 gives all ones (the maximum for unsigned, -1 for signed, like `num`, the RISC-V convention), and the minimum divided by -1 wraps to the minimum;
+  - dividing by 0 gives all ones (the maximum for unsigned, -1 for signed, like `num`, the RISC-V convention), and the minimum divided by -1 wraps to the minimum;
   - prefix `-` is wrapping negation: `-(-128i8)` is -128;
   - signed types compare as signed.
 - `show` writes decimal, without a suffix, with `-` for negatives.
@@ -582,55 +728,25 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 - The check calls one once when it reads a literal (when its code is installed); a number it does not accept is a read error at that time.
 - It converts again when the program starts.
 
-**The trait `number`** describes numbers; the conversion functions read it.
-
-| Method | Gives |
-|---|---|
-| `bits` | an integer's 64-bit two's complement (sign-extended for signed); for floats, the bits of the `f64` it equals |
-| `float_value` | the nearest `f64` (`f32` widens losslessly) |
-| `kind` | 0 unsigned, 1 signed, 2 float |
+**The trait `number`**
 
 - All ten number types implement it (in Rust, `tenon_std::num::Number`).
 
-**Conversion**: each number type `T` has a function of the same name, `(T x:a) T where a: number`, which takes any number type and gives, bit for bit, Rust's `x as T`.
+**Conversion**
 
-- Between integers it keeps the bits, truncates to the width, and sign-extends from signed types.
-- Float to integer rounds toward 0 and saturates; NaN gives 0.
-- To float gives the nearest one.
 - The code takes one `as` from `u64`, `i64` or `f64` by `kind`. Integers do not go through `f64`, so there is no double rounding: `(f32 x)` for an `i64` `x` is Rust's `x as f32`.
 - Types and functions are separate namespaces, so the function `num` and the type `num`, and the function `f64`, the type `f64` and the module `f64`, exist side by side: `(f64 3)` is the function, `f64.round` is the `round` of module `f64`.
 - The signature of `(def (twice x) (f64 x) * 2.0)` is `(twice x:a) f64 where a: number`.
 
-```
-(u8 300)          # 44
-(u8 (-1i32))      # 255
-(num (-1i8))      # 18446744073709551615
-(u8 (-1.5))       # 0
-(i32 inf)         # 2147483647
-(f32 16777217)    # 16777216.0
-(f32 1.0e300)     # inf
-```
-
 **Operators**
 
-- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* /` 6, all left-associative, `-` 7 (prefix).
-  - `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
-  - A source that opens `num` (every program) sees them from its start; another visible declaration for the same symbol (both infix or both prefix) is an error.
-- `inf` and `nan` are `extern`s with no parameters (`tenon_std::float::inf`, `nan`):
-  - `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞;
-  - `nan` is NaN, equal to nothing, not even itself; `0.0 / 0.0` is also `nan`.
-- `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
+- A source that opens `num` (every program) sees the precedence declarations from its start; another visible declaration for the same symbol (both infix or both prefix) is an error.
+- `inf` and `nan` are `tenon_std::float::inf` and `nan`; `0.0 / 0.0` is also `nan`.
 - The code of `!` and of the `num` and `text` impls of `eq`, `ord` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
 - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`. `b` reads the value of the step it is in, not the `a` that `if` gives it ([Evaluation](evaluation.md#operator-reading) section 5).
 - `!= > >=` are `@inline` definitions: `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)`, `(def @inline (>= x y) y <= x)`.
 - The traits `eq`, `ord` and `arith` and their impls, and the `eq` and `ord` of tuples, are given by the language's rules: [Traits and impls](traits.md#builtin-traits) section 7.
 - `@equality` and `@order` mark the two traits the core uses: `==`, `distinct`, `same` and `first` use `eq`; `<` and `<=` use `ord`.
-- For what each operation gives (wrapping, dividing by 0) see [Expressions](expressions.md#arithmetic) section 2; for how operator expressions are read, see section 1 of the same file.
-
-```
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
-l |> (id != 1)                                   # [0, 1]
-```
 
 **Errors**
 
@@ -640,6 +756,8 @@ l |> (id != 1)                                   # [0, 1]
 - `256u8: number too large; u8 literals are at most 255`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
+
+</details>
 
 <a id="io"></a>
 ## 6. Module io
@@ -674,10 +792,15 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 (print "x") |> (assert 0 "stop")                          # writes x, the run ends with the error stop
 ```
 
+- `print` first evaluates the values in written order, then writes each by the `show` of its type ([Traits and impls](traits.md#builtin-traits) section 7): text as is, a list as `[a, b, ...]`, none as `none`.
+- It writes to the run's output sink (`Cx::output`, [How a host registers](host.md) sections 4 and 6); stderr when the host gives none.
+- `show` of `num` and of `u8` ... `i64` writes decimal; `f64` and `f32` write the shortest text that reads back as the same value, always with a decimal point.
+
+<details>
+<summary>Details</summary>
+
 **`print`**
 
-- It first evaluates the values in written order, then writes each by the `show` of its type ([Traits and impls](traits.md#builtin-traits) section 7).
-- It writes to the run's output sink (`Cx::output`, [How a host registers](host.md) sections 4 and 6); stderr when the host gives none.
 - Each value:
   - an expression is evaluated like a `num` parameter and written as a decimal number;
   - text is written as is;
@@ -690,9 +813,9 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 **`show`**
 
 - The `num` impl writes decimal (the largest number writes `18446744073709551615`).
-- Those of `u8` ... `i64` also write decimal, without a suffix, with `-` for negatives.
+- Those of `u8` ... `i64` write decimal without a suffix, with `-` for negatives.
 - A tuple's is given by the language's rules and written `(a, b, ...)`.
-- `f64` writes the shortest text that reads back as the same value, always with a decimal point, so it reads back as a float literal:
+- `f64` reads back as a float literal:
   - it takes Rust's `{:?}`: the shortest decimal digits that read back, with an exponent when the absolute value is less than `1.0e-4` or not less than `1.0e16`;
   - when that has no decimal point before the exponent (`1e20`, `1e-7`), it adds `.0`;
   - `-0.0` writes `-0.0`;
@@ -716,6 +839,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 - `print writes inc: num->num has no show: function values have no impls`
 - `unknown name zzz`
 
+</details>
+
 <a id="time"></a>
 ## 7. Module time
 
@@ -728,8 +853,14 @@ The clock.
 - `clock` is the number of milliseconds since the process first read the clock.
 - It has no parameters and does not carry `@pure`: each call reads the clock.
 - A program writes time limits with it and its own variables ([Variables and scope](variables.md#time) section 3).
+
+<details>
+<summary>Details</summary>
+
 - The clock is std's Rust: `tenon_std::time::clock` gives milliseconds and `tenon_std::time::clock_ns` gives nanoseconds of the same clock. A host's library uses it to compare against its own time limits ([How a host registers](host.md) section 8).
 - The core has no clock and no deadline.
+
+</details>
 
 <a id="f64"></a>
 ## 8. Module f64
@@ -737,10 +868,7 @@ The clock.
 Rounding floats to integer values.
 
 - The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
-- This module is opened by no library: its short names such as `round` would clash with a program's own definitions ([Names and modules](modules.md#lookup) section 4).
-- A program writes `(import "f64")` and then uses the short names, or `(import @qualified "f64")` and then writes the full name `f64.round`.
-- The module `f64` and `num`'s function `f64` exist side by side.
-- The Rust code is in `tenon_std::float`; the source writes `(rust tenon_std::float)`, since a Rust module named `f64` would shadow the primitive type `f64`.
+- This module is opened by no library. A program writes `(import "f64")` and then uses the short names, or `(import @qualified "f64")` and then writes the full name `f64.round`.
 
 ```
 (extern @pure (f64.round x:f64) f64)
@@ -761,6 +889,15 @@ Rounding floats to integer values.
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
 ```
 
+<details>
+<summary>Details</summary>
+
+- The module is not opened because its short names such as `round` would clash with a program's own definitions ([Names and modules](modules.md#lookup) section 4).
+- The module `f64` and `num`'s function `f64` exist side by side.
+- The Rust code is in `tenon_std::float`; the source writes `(rust tenon_std::float)`, since a Rust module named `f64` would shadow the primitive type `f64`.
+
 **Errors**
 
 - `unknown name round; round is f64.round, which this program does not import: (import "f64")`: `round` written with neither import
+
+</details>

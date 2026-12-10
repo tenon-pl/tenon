@@ -12,24 +12,30 @@
 - **变量**有绑定，能赋值。
   - 全局变量按作用域查找（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）。
   - 局部变量按词法查找（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
-- **函数**没有绑定，只有参数；少写的最后一个参数由上一步的输出填入。
-  - 函数给出它的签名写的结果类型的值：
-    - 数（**数值函数**：`(any C)`、`(same r x)`，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）；
-    - 列表（`(filter C)`、`distinct`；参数里有管线的**高阶函数**：`(union a b)`、`(list.map f)`；没有参数的 `empty`）；
-    - `X?`（`(index i)`）、文本（`show`）、元组（给出元组的 `def`，《[元组](tuples_cn.md#functions)》 第 4 节）。
-  - **没有返回值的函数**：`print`、`assert`，以及没有函数体或函数体不给出值的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）。作一步时原样传下收到的值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
-  - 内置函数带什么参数、给出什么，由它的 `extern` 声明的签名决定，声明在各模块登记的源里（第 2 节；《[语言的模块](std_cn.md#declarations)》 第 1 节）。一个值怎样交给它，由接点的规则决定（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
-  - `def` 定义的函数的签名由函数体推出（《[函数定义](functions_cn.md)》）。
-
-**位置**
-
-名字按位置解释；放错位置是类型错误，解析时报出。
+- **函数**没有绑定，只有参数；少写的最后一个参数由上一步的输出填入。函数给出它的签名写的结果类型的值。
+- **没有返回值的函数**：`print`、`assert`，以及没有函数体或函数体不给出值的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）。作一步时原样传下收到的值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
+- 一个模块里名字不能重复：变量、函数、`def` 名和标签（和类型的构造子，《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）互不同名（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。不同的模块可以有同一个名字（第 2 节）。
+- 名字按位置解释；放错位置是类型错误，解析时报出。
 
 | 位置 | 要的是 |
 |---|---|
 | 步骤 | 任何函数（包括 `def` 定义的）、变量和参数的值，或表达式（《[求值](evaluation_cn.md#passing)》 第 2 节） |
 | `=` 左边 | 变量（全局变量，或局部变量） |
 | 运算符的操作数 | 运算符的函数的参数类型要的东西（见下） |
+
+<details>
+<summary>细节</summary>
+
+**函数**
+
+- 结果类型可以是：
+  - 数（**数值函数**：`(any C)`、`(same r x)`，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）；
+  - 列表（`(filter C)`、`distinct`；参数里有管线的**高阶函数**：`(union a b)`、`(list.map f)`；没有参数的 `empty`）；
+  - `X?`（`(index i)`）、文本（`show`）、元组（给出元组的 `def`，《[元组](tuples_cn.md#functions)》 第 4 节）。
+- 内置函数带什么参数、给出什么，由它的 `extern` 声明的签名决定，声明在各模块登记的源里（第 2 节；《[语言的模块](std_cn.md#declarations)》 第 1 节）。一个值怎样交给它，由接点的规则决定（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- `def` 定义的函数的签名由函数体推出（《[函数定义](functions_cn.md)》）。
+
+**操作数**
 
 - 操作数照运算符的函数的参数的类型读（《[函数定义](functions_cn.md#params)》 第 2 节）：
   - 值参数的实参是全局变量、值变量和值参数、调用（包括 `def` 的）、括号里的管线、字面量、函数变量和函数参数（由上一步的输出填入最后一个参数）；
@@ -39,9 +45,9 @@
 **作用域和重名**
 
 - 函数不建作用域。只有调用是一次运行的函数例外（不带 `@inline` 的 `def`，《[函数定义](functions_cn.md#inline)》 第 4 节）。
-- 一个模块里名字不能重复：变量、函数、`def` 名和标签（和类型的构造子，《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）互不同名（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
-- 没有例外：一个函数的开关是另一个名字的变量（《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
-- 不同的模块可以有同一个名字（第 2 节）。
+- 重名的规则没有例外：一个函数的开关是另一个名字的变量（《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
+
+</details>
 
 <a id="modules"></a>
 ## 2. 模块和全名
@@ -68,13 +74,49 @@
 
 `import` 把另一个源作为模块读入；打开决定不带模块时看得见谁的名字。
 
+- `(import "PATH")` 只能写在顶层，解析时处理，不是运行时的函数。先按导入它的文件所在的目录找（调用方给的文本按当前目录），再找宿主登记的源（按登记名）。
+- 被导入文件的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次（第 3.1 节）。同一个程序里一个文件只导入一次；再写只是在这里也打开它。
+- `(import "PATH")` 读入并打开它；`(import @qualified "PATH")` 只读入，之后它的名字写全名。
+- 一个源就是一个模块。`import` 的文件的模块名是文件名去掉 `.tn`（`(import "lib/foo.tn")` 是模块 `foo`）。
+- 每个程序打开 `opt`、`list`、`pipe`、`num`、`io`、`time` 和宿主声明每个程序都打开的模块，它们不经 `import`。
+- 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。
+- 一个模块的接点从它自己的、每个程序都打开的模块的、它读入的模块的定义里选，不用读入它的程序的。
+
+<details>
+<summary>例子</summary>
+
+同一个目录里有 `m.tn`：
+
+```
+# m.tn
+keep = 2
+(def (step n:num) n * keep)
+(def (twice n:num) (step n))
+(print "m runs")
+```
+
+```
+(import "m.tn")
+(import "m.tn")
+(print (twice 3))       # m runs，然后 6：第二个 import 只是再打开 m
+```
+
+```
+(import @qualified "m.tn")
+(print (m.twice 3))     # m runs，然后 6
+```
+
+这里写 `(print (twice 3))` 是错误 `unknown name twice; twice is not opened: write m.twice`。
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 **`import`**
 
-- `(import "PATH")` 只能写在顶层，解析时处理，不是运行时的函数。
-- 先按导入它的文件所在的目录找（调用方给的文本按当前目录），再找宿主登记的源（按登记名）。都没有时报错。
-- 被导入文件的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次，自成一条序列（第 3.1 节）。
-- 同一个程序里一个文件只导入一次；再写只是在这里也打开它。
-- `(import "PATH")` 读入并打开它；`(import @qualified "PATH")` 只读入。
+- 目录和登记的源里都没有这个文件时报错。
+- 被导入文件的顶层语句自成一条序列（第 3.1 节）。
 - 语言的模块和宿主登记成每个程序都打开的模块不经 `import`：每个程序都打开。
 
 **库的源**
@@ -87,17 +129,16 @@
 
 **源和模块**
 
-- 一个源就是一个模块；文件里不写模块声明。
-- `import` 的文件的模块名是文件名去掉 `.tn`（`(import "lib/foo.tn")` 是模块 `foo`），必须是一个名字。
+- 文件里不写模块声明。
+- `import` 的文件的模块名必须是一个名字。
 - 登记的源的模块名是登记名。
 - 运行的程序也是一个模块：从文件读的程序是文件名去掉 `.tn` 的模块（`prog.tn` 是 `prog`，不是名字时同样报错）；调用方直接给的源文本是模块 `program`。
 
 **打开**
 
-- 每个程序打开 `opt`、`list`、`pipe`、`num`、`io`、`time` 和宿主声明每个程序都打开的模块。
 - std 的 `f64` 不打开，要 `import`（《[语言的模块](std_cn.md#f64)》 第 8 节）。
 - 所以 `none`、`some` 在每个程序里看得见：程序自己定义的 `none`（`(def (none) 3)`）是第二个，之后不带模块写 `none` 有歧义。
-- 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。要用就自己导入，同一个文件只读一次。
+- 要用导入的文件打开的模块，就自己导入，同一个文件只读一次。
 
 **接点和转换看读入，不看打开**
 
@@ -118,33 +159,39 @@
 - `module foo is read from a/foo.tn and from b/foo.tn`：两个不同的文件给出同一个模块名
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
+</details>
+
 <a id="module-statements"></a>
 ### 3.1 导入的模块里的语句
 
 被导入的模块的顶层语句是**它自己的一条序列**，不接进导入它的程序的序列。
 
-**什么时候执行**
-
-- 在导入的位置、按写下的顺序执行一次。
-- 同一个程序里再导入不再执行；`@qualified` 的导入也执行。
+- 在导入的位置、按写下的顺序执行一次；同一个程序里再导入不再执行。
 - `print` 照常写出，`assert` 照常检查，全局变量照常定义和赋值，和别的语句一样在这时发生。
-- 嵌套的导入也一样：被导入的模块再导入的模块，在那个 `import` 的位置执行自己的序列。
-
-**模块自己的序列**
-
-- 开头没有上一步的输出，同程序的开头（《[求值](evaluation_cn.md#top-level)》 第 6 节）。
-- 它在读入这个模块时检查；报错时写出导入的文件和这个模块。
-- 它的语句给出的值只在这条序列里往下传：不交给导入它的程序的下一步，也不作程序的值。
-- 它的顶层局部变量（`x = 2 |> (print "a")` 绑定的 `x`）也只在这条序列里，导入它的程序读不到。
-
-**在导入它的程序里**
-
+- 序列开头没有上一步的输出，同程序的开头（《[求值](evaluation_cn.md#top-level)》 第 6 节）；它的语句给出的值不交给导入它的程序。
 - `(import ...)` 像赋值一样是没有值的一步：收到的值原样传下（《[求值](evaluation_cn.md#passing)》 第 2 节）。
   ```
   7
   (import "m.tn")
   inc              # 得到 7，不管 m.tn 的语句给出什么
   ```
+
+<details>
+<summary>细节</summary>
+
+**什么时候执行**
+
+- `@qualified` 的导入也执行。
+- 嵌套的导入也一样：被导入的模块再导入的模块，在那个 `import` 的位置执行自己的序列。
+
+**模块自己的序列**
+
+- 它在读入这个模块时检查；报错时写出导入的文件和这个模块。
+- 它的语句给出的值只在这条序列里往下传：也不作程序的值。
+- 它的顶层局部变量（`x = 2 |> (print "a")` 绑定的 `x`）也只在这条序列里，导入它的程序读不到。
+
+**在导入它的程序里**
+
 - 只有 `(import "m.tn")` 的程序没有值。
 
 **警告**
@@ -159,23 +206,37 @@
 
 - `m.tn: add gives num->num->num here, where double takes n:num (module m starts with no previous output)`
 
+</details>
+
 <a id="lookup"></a>
 ## 4. 名字解析：不带模块的名字和全名
 
 不带模块的名字在所有看得见的模块里找；全名只在它自己的模块里找。
 
-**不带模块的名字**
-
-- 在本模块和打开的模块里找；本模块不优先。
-- 只有一个模块有它就是它。有几个就报错，要写全名。
-- 冲突在用到时才报；打开两个有同名成员的模块没有错。
+- 不带模块的名字在本模块和打开的模块里找；本模块不优先。
+- 只有一个模块有它就是它。有几个就报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
+- 全名 `M.n` 只在 `M` 里找。`M` 要已读入，不用打开。
 - 参数、局部变量这些局部名字不能和看得见的全局名字同名，所以也不会和它们冲突。
+
+<details>
+<summary>例子</summary>
+
+用第 3 节的 `m.tn`：
+
+```
+(import "m.tn")
+(def (twice n:num) n + n)
+(print (twice 3))       # error: twice is ambiguous: prog.twice and m.twice are both visible; write one of them
+```
+
+（程序是 `prog.tn`；改写成 `(print (prog.twice 3) (m.twice 3))` 时写出 `m runs`，然后 `6 6`。）
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 - 局部名字不能带 `.`。
-
-**全名**
-
-- `M.n` 只在 `M` 里找。
-- `M` 要已读入，不用打开。
 
 **报错**
 
@@ -185,34 +246,51 @@
 - `unknown name step; step is not opened: write m.step`：读入了、没打开的模块（`@qualified` 导入的，或别的模块导入的）里有这个名字
 - `unknown name NAME; NAME is M.NAME, which this program does not import: (import "M")`：宿主登记、程序没有导入的模块里有这个名字
 
+</details>
+
 <a id="define-in-module"></a>
 ## 5. 定义和重新定义别的模块的名字
 
 不带模块的定义总是本模块的；写全名可以重新定义别的模块的名字。
 
-**定义**
-
 - 不带模块的 `(def (n) ...)`、`n = VALUE` 总是定义**本模块**的 `n`，即使打开的模块里也有 `n`。那样两个都在，之后不带模块写 `n` 有歧义。
 - 本模块已有 `n` 时是重新定义它（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节、《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
-
-**重新定义别的模块的名字**
-
-- 写全名。导入 `m.tn`（定义了 `keep` 和 `(def (step n:num) ...)`）的程序写：
+- 重新定义别的模块的名字要写全名。导入 `m.tn`（定义了 `keep` 和 `(def (step n:num) ...)`）的程序写：
   ```
   (def (m.step n:num) n * m.keep)
   m.keep = 5
   ```
-- 规则和本模块里的重新定义相同：
+- 规则和本模块里的重新定义相同。别的模块里没有的名字不能这样新建。
+
+<details>
+<summary>例子</summary>
+
+用第 3 节的 `m.tn`：
+
+```
+(import "m.tn")
+(def (m.step n:num) n * m.keep + 1)
+m.keep = 5
+(print (twice 3))       # m runs，然后 16：m 里的 twice 调用新的 m.step
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+- 重新定义的规则：
   - 签名或值的种类不变；
   - 原位替换；
   - 晚绑定：那个模块里的调用也取新的定义。
-- 别的模块里没有的名字不能这样新建。
 - 内置函数和形式不能重新定义。
 
 **报错**
 
 - `list has no foo: a program defines new names only in its own module`
 - `the name of a function or form`：重新定义内置函数或形式
+
+</details>
 
 <a id="printing-names"></a>
 ## 6. 打印名字
@@ -229,29 +307,34 @@
 
 只有登记的源能写 `extern`；运算符名和它们的声明每个源都能写。
 
+- `extern` 只能写在语言和宿主登记的源里（库的源登记之后也是，第 3 节）。
+- 接点和转换是普通的 `def`（`@junction`、`@convert`），任何源都能写（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
+- 运算符名（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）是普通的名字：登记的源和程序都能用它作 `extern` 的名字、trait 的方法名、`def` 名（`(def @inline (> x y) y < x)`、`(def (+. a b) ...)`）。照一般的规则查找、定义和重新定义（第 4、5 节）。
+- 这些函数只写成中缀或前缀（《[词法和语法](syntax_cn.md#precedence)》 第 5 节）。它们没有最后一个参数：调用写出全部操作数。
+- `(infix ...)`、`(prefix ...)` 登记的源和程序都能写。作用于写它的模块和打开那个模块的源，写到之后才生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
+
+<details>
+<summary>细节</summary>
+
 **`extern`**
 
-- `extern` 只能写在语言和宿主登记的源里（库的源登记之后也是，第 3 节）。
 - 名字是运算符名的 `extern` 必须写 `@rust PATH`：符号不是 Rust 名字，`(rust MODULE)` 给不出默认的路径。
-- 接点和转换是普通的 `def`（`@junction`、`@convert`），任何源都能写（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
 
 **运算符名**
 
-- 运算符名（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）是普通的名字：登记的源和程序都能用它作 `extern` 的名字、trait 的方法名、`def` 名（`(def @inline (> x y) y < x)`、`(def (+. a b) ...)`）。
-- 照一般的规则查找、定义和重新定义（第 4、5 节）：
+- 照一般的规则：
   - 带模块写 `num.+`；
   - 重新定义别的模块的运算符写 `(def (m.+. a b) ...)`；
   - 程序在自己的模块里定义 `>` 之后，不带模块写 `>` 有歧义（`> is ambiguous: ...`）。
 - 同一个模块可以有同名的一个中缀函数和一个前缀函数（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）。它们是两个函数；宿主登记前缀的那个的代码时写 `@prefix M.SYM`。
-- 这些函数只写成中缀或前缀（《[词法和语法](syntax_cn.md#precedence)》 第 5 节）。它们没有最后一个参数：调用写出全部操作数。
 
 **声明项**
 
-- `(infix ...)`、`(prefix ...)` 登记的源和程序都能写。
-- 作用于写它的模块和打开那个模块的源，写到之后才生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - `--show-builtins` 按源的次序列出每个模块的声明项。
 
 **报错**
 
 - `extern declarations are only read from the sources the language and the host register`
 - `extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name`
+
+</details>

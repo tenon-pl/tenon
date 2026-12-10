@@ -18,10 +18,29 @@
 
 - `(a, b, c)`。靠逗号和调用 `(f x)`、加括号区分：`(a)` 仍是加括号。
 - 类型写成 `(num, [text])`，凡是能写类型的地方都能写：参数 `lims:(num, num, num)`、`u:(num, text)`、函数类型里、`extern` 的参数和结果。位置可以是任何类型。
+- 每个位置的读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）。位置的类型是检查给那个值的类型，不看写在那里的函数返回什么。
+- **单独写在位置上的函数**由上一步的值填入，各位置用同一个值（《[求值](evaluation_cn.md#tuples)》 第 7 节）：`3 |> (inc, dbl)` 给出 `(4, 6)`。
+- **含 `|>` 的管线**要加括号：`(a |> b, 1)` 报错。
+- 写出的元组交给元组类型的参数时，各位置照参数的类型在那个位置上的类型读。
+
+<details>
+<summary>例子</summary>
+
+```
+3 |> (inc, dbl)                                          # (4, 6)
+(list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4])：各自对每个元素运行
+(def (twin n) (n, n + 1))
+(twin 4)                                                 # (4, 5)
+(def (score fs:(num->num, num) n) (h:num->num, k) = fs |> (h n) + k)
+(score ((inc * 2), 3) 5)                                 # 15：位置 0 是 inc * 2 这个函数
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
 
 **各位置的读法**
-
-每个位置的读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）。位置的类型是检查给那个值的类型，不看写在那里的函数返回什么。
 
 | 位置上写的 | 读作 |
 |---|---|
@@ -34,8 +53,7 @@
 | 单独写的函数（内置函数、`def`，最多只缺最后一个参数） | 照《[求值](evaluation_cn.md#bare-names)》 第 4 节（见下） |
 | 别的 | 一步，从上一步的输出开始运行，给出它的值：`((inc \|> dbl), 3)` |
 
-- **单独写的函数**：各位置由同一个值填入（《[求值](evaluation_cn.md#tuples)》 第 7 节），给出数、文本、列表、元组都一样。
-  - `3 |> (inc, dbl)` 给出 `(4, 6)`。
+- **单独写的函数**给出数、文本、列表、元组都一样这样填入。
   - 程序顶层开头的 `(inc, 1)` 是 `(num->num, num)`；`(print (inc, 1))` 是检查错误，因为函数类型没有 `show`。
   - 上一步给出列表时经接点（`map`）对每个元素运行，同单独一步：`[1, 2]` 上的 `(inc, dbl)` 给出 `([2, 3], [2, 4])`。
   - 没有要求的类型时（单独一步、赋值的右边），读法同 `print` 的参数。
@@ -47,11 +65,8 @@
   - `(def (sw2 u) (u, (swap u)))` 的 `u` 是 `swap` 要的 `(num, num)`；
   - `(swap (u, 3))` 让 `u` 取 `swap` 的参数在那个位置上的类型；
   - 别处都推不出时是类型变量：`(def (wrap u) (u, 1))` 是 `(wrap u:a) (a, num)`（《[函数定义](functions_cn.md#params)》 第 2 节）。
-- **含 `|>` 的管线**要加括号：`(a |> b, 1)` 报错。
 
 **交给参数的元组**
-
-写出的元组交给元组类型的参数时，各位置照参数的类型在那个位置上的类型读。
 
 - 函数类型的位置：那里写的（除了单独的函数变量、函数参数、文本和元组）照函数参数的实参读（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）：
   - 只有一个参数、结果不是函数时，是读那个函数被给的值的一步。`(score ((inc * 2), 3) 5)` 里 `fs:(num->num, num)` 的位置 0 是 `inc * 2` 这个函数；
@@ -68,6 +83,8 @@
 - `a position of the tuple takes num->num; show gives text, not a num`：函数类型的位置上那一步接不上。
 - `a position of the tuple takes num->[num]; id gives num`：`fs:(num->[num], num)` 的位置 0 写 `id`。
 
+</details>
+
 <a id="reading"></a>
 ## 2. 读取位置
 
@@ -77,6 +94,10 @@
 - 没有按下标取位置的写法，`tuple.index` 不是一个名字。
 - `t` 是任何给出值的写法：变量、参数、元组、调用、括号里的管线。
 - 每个名字的类型是元组那个位置的类型：`t` 的类型由写出的类型、调用的签名或别处的用法知道了就取，和先后无关。
+
+<details>
+<summary>细节</summary>
+
 - 同一组的函数（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）的结果也一样，整组一起检查。下面两个不管谁先写：
 
   ```
@@ -88,6 +109,8 @@
 - 函数体里拆参数时，名字的类型就是参数那个位置的类型：`(def (sw t:(num, text)) (a, b) = t |> b)` 是 `(sw t:(num, text)) text`。
 - 列表的元素则用内置函数 `(index i l)`（模块 `list`），下标是任何表达式，给出 `a?`。
 
+</details>
+
 <a id="binding"></a>
 ## 3. 绑定和拆开绑定
 
@@ -95,10 +118,15 @@
 
 - `t = (1, u)` 绑定一个值变量，同别的值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：它存元组，类型由检查定，和右边的写法无关。`t = (wrap 3)`、`t = ((wrap 3) |> id)` 都是元组 `(num, num)` 的变量。
 - 一个变量一种类型。
+- **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
+- 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。
+- 左边只写名字（和函数变量的类型），不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
 
-**拆开绑定** `(r, n) = t`
+<details>
+<summary>细节</summary>
 
-- 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
+**拆开绑定**
+
 - 它说 `t` 是位置个数同名字个数的元组。`t` 的类型还没定下时（没写类型的参数），检查把它定成这么多个位置的元组。
 - 各位置的类型同别的类型一样由写出的函数类型和名字的用法推出，推不出的是类型变量：
 
@@ -107,9 +135,6 @@
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
   ```
 
-- 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。
-- 左边只写名字（和函数变量的类型），不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
-
 **报错**
 
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`：`t = (1, 2) |> t = 3`。
@@ -117,14 +142,47 @@
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
 
+</details>
+
 <a id="functions"></a>
 ## 4. 元组作参数、结果和在管线里
 
 元组和别的值一样：参数、结果、步骤之间传的值都可以是元组。
 
+- **参数**：写类型 `t:(num, num)`，或由用法推出。
+- **结果**：函数体是元组（或以元组结束）时，函数返回元组：`(def (mk n) (n + 1, n))` 是 `(mk n:num) (num, num)`。
+- **在步骤之间传递**（元组怎样传、接它的步骤是哪些，见《[求值](evaluation_cn.md#passing)》 第 2、7 节）：接它的调用把它直接作为最后一个参数，同函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）：`p |> (pair 3) |> fst`（`(def (fst t:([num], num)) (g, n) = t |> g)`）、`(mk 2) |> swap |> sum`、`(def (f a) (mk a) |> (print a) |> swap)`。
+- 管线以给出元组的一步结束（或之后只有原样传下它的步骤）时，整条管线给出这个元组：顶层语句、函数体、`t = (... |> (mk 3))`。
+- 要列表的地方，元组经 `@convert one` 成为只含它的列表（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
+
+<details>
+<summary>例子</summary>
+
+```
+(def (mk n) (n + 1, n))
+(def (swap t:(num, num)) (a, b) = t |> (b, a))
+(def (sum t:(num, num)) (a, b) = t |> a + b)
+(mk 2) |> swap                          # (2, 3)
+(mk 2) |> swap |> sum                   # 5
+(mk 8) |> (print "x")                   # 写出 x，给出 (9, 8)
+
+(def (pair n:num g:[num]) (g, n))
+(def (fst t:([num], num)) (g, n) = t |> g)
+(list.one 7) |> (pair 3)                # ([7], 3)：列表填 pair 的最后一个参数
+(list.one 7) |> (pair 3) |> fst         # [7]
+
+(def (all_of l:[(num, num)]) l)
+(mk 1) |> all_of                        # [(2, 1)]：元组经 @convert one 成为列表
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 **参数**
 
-- 写类型 `t:(num, num)`，或由用法推出：
+- 由用法推出：
   - 传给要元组的参数时，类型就是那个参数的类型：`(def (swap2 u) (swap u))` 推出 `u:(num, num)`；
   - 拆开绑定它时，是那么多个位置的元组（第 3 节）。
 - 推断照常（《[函数定义](functions_cn.md#params)》 第 2 节）：元组类型按位置合一，没定下的位置是类型变量。
@@ -132,19 +190,17 @@
 
 **结果**
 
-- 函数体是元组（或以元组结束）时，函数返回元组：`(def (mk n) (n + 1, n))` 是 `(mk n:num) (num, num)`。
 - 不带 `@inline` 时调用是一次运行，带 `@inline` 时在调用处的运行里给出元组。
 - 最后一个参数照常由调用填入：`(def (pair n:num g:[num]) (g, n))` 是 `(pair n:num g:[num]) ([num], num)`（不写 `n:num` 时 `n` 是类型变量），`p |> (pair 3)` 即 `(pair 3 p)`。
 
-**在步骤之间传递**（元组怎样传、接它的步骤是哪些，见《[求值](evaluation_cn.md#passing)》 第 2、7 节）
+**在步骤之间传递**
 
-- 接它的调用把它直接作为最后一个参数，同函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）：`p |> (pair 3) |> fst`（`(def (fst t:([num], num)) (g, n) = t |> g)`）、`(mk 2) |> swap |> sum`、`(def (f a) (mk a) |> (print a) |> swap)`。
 - 少写了别的参数时给出函数值：`(def (mix a:num b:num t:(num, num)) a)` 之后的 `(1, 2) |> (mix 5)` 是 `num->(num, num)->num`。
 - 原样传下元组的步骤（`print`、`assert`、赋值）的参数和右边里，没写最后一个参数的调用拿到这个元组，照接点的规则接。接不上时是函数值，照常报错：`p |> (pair 3) |> (print inc)` 报 `print writes inc: num->num has no show: function values have no impls`。
-- 管线以给出元组的一步结束（或之后只有原样传下它的步骤）时，整条管线给出这个元组：顶层语句、函数体、`t = (... |> (mk 3))`。
-- 要列表的地方，元组经 `@convert one` 成为只含它的列表（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 括号不特殊：括号里给出元组的管线也是元组，写在哪里都一样：`(a, b) = ((mk 8) |> (print "x"))`、`t = ((mk 1) |> k = 7)`、`((1, 2) |> (print "a"))`。
 - 打印程序时这样的管线照写下的样子：`(mk a) |> (print a) |> swap`。
+
+</details>
 
 <a id="printing"></a>
 ## 5. 打印

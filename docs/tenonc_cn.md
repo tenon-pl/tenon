@@ -23,9 +23,9 @@
 (foreign @rust regex::Regex regex obj)
 # 编译 p；写错时是运行时错误。
 (extern @rust regex::Regex::new (compile p:text) regex)
-# 1 where r matches somewhere in s, else 0.
+# r 在 s 里某处匹配时 1，否则 0。
 (extern @rust regex::Regex::is_match (matches r:regex s:text) num)
-# The number of groups of r, the whole match counted.
+# r 的组数，整个匹配也算一组。
 (extern @rust regex::Regex::captures_len (groups r:regex) num)
 ```
 
@@ -42,6 +42,9 @@ r = (compile "a+b")
 - 运行它写出 `1 0 1`，然后以 `error: regex.compile: regex parse error: ...`（`regex::Error` 的 `Display`，几行）结束，退出码 1。
 - `tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西。
 
+<details>
+<summary>细节</summary>
+
 **完整的例子**是测试 `tenon-rust/tests/`：
 
 | 路径 | 是什么 |
@@ -52,37 +55,60 @@ r = (compile "a+b")
 | `plain/unfit.tn` | 接不上的声明（第 3.3 节） |
 | `build.rs` | 两个命令的测试 |
 
+</details>
+
 <a id="sources"></a>
 ## 2. 库的源
 
 库的源声明一个 Rust 包，以及 Tenon 要调用的它的类型和函数。
 
+- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源，模块名是文件名去掉 `.tn`。程序和别的源照常 `(import "regex.tn")` 它（按导入它的文件所在的目录找）。
+- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
+- `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。
+- 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
+- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、`u8`……`i64`、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
+
+<details>
+<summary>例子</summary>
+
+`tenon-rust/tests/plain/plain.tn` 里的几行；注释是这一项调用的 `tenon-rust/tests/plain-lib` 的 Rust 函数。
+
+```
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib)
+
+(extern (add a:num b:num) num)                                            # plain_lib::add(a: u64, b: u64) -> u64
+(extern @rust plain_lib::nums::mid (mid a:u8 b:u8) u8)                    # plain_lib::nums::mid(a: u8, b: u8) -> u8
+(foreign @rust plain_lib::Point point obj)                                # 结构体 plain_lib::Point
+(extern @rust plain_lib::Point::norm (norm p:point) i64)                  # Point::norm(&self) -> i64
+(extern @rust plain_lib::Point::moved (moved p:point dx:i64) point)       # Point::moved(self, dx: i64) -> Point
+(extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> usize
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 **文件**
 
-- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源，模块名是文件名去掉 `.tn`。
-- 只有它能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 程序和别的源照常 `(import "regex.tn")`（按导入它的文件所在的目录找）；导入链上的库的源都算进来。
+- 只有库的源能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 导入链上的库的源都算进来。
 - 库的源里可以写 `def`，同普通的模块。
 
-**`(crate "NAME" ["VERSION"] ATTRIBUTE ...)`**
+**`(crate ...)`**
 
-- 库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。
-- 来自哪里：crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
 - 它的 features：`@feature`、`@no_default_features`。
 
 **Rust 路径**
 
-- `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。
-- 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数：
+- 方法和关联函数的写法：
   - `@rust regex::Regex::is_match`（`&self`）；
   - `plain_lib::Point::moved`（`self`，拿走）；
   - `plain_lib::Point::new`。
 - 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有空白和括号。
 
-**类型**
-
-- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。
-- 库也可以直接用 std 的类型：`num`、`u8`……`i64`、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
+</details>
 
 <a id="types"></a>
 ## 3. 类型和 Rust 的形状
@@ -108,7 +134,12 @@ r = (compile "a+b")
 | 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>` |
 | 元组 | 元组，每个位置照上表 |
 
+<details>
+<summary>细节</summary>
+
 - `num` 交给 `usize`、`isize`、`u32`、`bool` 时按 `as` 截取：`bool` 不是 0 为真，`isize` 的负数是它的位模式。
+
+</details>
 
 <a id="results"></a>
 ### 3.2 结果
@@ -128,11 +159,35 @@ r = (compile "a+b")
 
 - 库函数给出 `Result<T, E>`（`E: Display`，库自己的错误类型）时，`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。
 - `Err(e)` 是运行时错误。消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[语言的模块](std_cn.md#crates)》 第 1 节）。
-- 声明不说 Rust 的类型，同一个 Tenon 类型可以接几种。`(extern (vowels s:text) num)` 的库函数可以是这两个里的任一个：
+- 声明不说 Rust 的类型，同一个 Tenon 类型可以接几种。
+
+<details>
+<summary>例子</summary>
+
+`tenon-rust/tests/plain/plain.tn` 里的几行；注释是 `tenon-rust/tests/plain-lib` 里的 Rust 签名。
+
+```
+(extern (vowels s:text) num)                                     # fn vowels(s: &str) -> usize
+(extern (shout s:text) text)                                     # fn shout(s: String) -> String
+(extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
+(extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: u64, xs: &[u64]) -> Option<u64>
+(extern (ys ps:[point]) [i64])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
+(extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<u64, ParseIntError>
+(extern (check_even n:num))                                      # fn check_even(n: u64) -> Result<(), Odd>
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+- `(extern (vowels s:text) num)` 的库函数可以是这两个里的任一个：
   ```
   fn vowels(s: &str) -> usize
   fn vowels(s: String) -> u64
   ```
+
+</details>
 
 <a id="unfit"></a>
 ### 3.3 接不上的签名
@@ -144,6 +199,14 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 ```
 
 - 同一项同一原因只写一次，rustc 自己的消息不再写出。
+- 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
+
+<details>
+<summary>细节</summary>
+
+- `tenonc tenon`、`tenonc python` 的登记代码也一样报。
+
+**报错**
 
 | 原因 | 库函数 |
 |---|---|
@@ -159,26 +222,18 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` it gives `Vec<(String, usize)>`, which is not taken as [(text, num)] `` | 第 3.2 节的表以外的结果 |
 | rustc 的消息 | 别的 |
 
-- 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 - 最后一行是 `cargo build of DIR failed: N errors`，`N` 是写出的错误数。
-- `tenonc tenon`、`tenonc python` 的登记代码也一样报。
+
+</details>
 
 <a id="library-types"></a>
 ## 4. 库的类型
 
 `(foreign @rust PATH NAME obj)` 声明库的一个 Rust 类型，它不必实现 `Clone`，也不必认识 Tenon。
 
-**存放**
-
-- 编译后的代码把它的值存在 `Rc` 里，进程里存同一个 `Rc`（`rt::Held`）。
-- 存在全局变量里的这种值，宿主读不到（`Global::value`，《[宿主怎样登记](host_cn.md)》 第 8 节）。
-
-**借和取出**
-
 - 库函数收 `&T` 时借。
 - 收 `T` 时取出值。只在程序**最后一次**用到这个值时取得到；程序之后还读它（全局变量、之后还用的变量、列表里还被持有的元素）时是运行时错误。
-- `[T]` 交给 `Vec<T>`、`&[T]` 也要取出每个元素（`&[T]` 要连续的 `T`）；`Vec<&T>` 只借。
-- 元组里的这种值只能借。
+- 比较、写出只经 `eq`、`show` 的实现（第 5 节）；不写就不能比较、打印（检查错误）。
 
 ```
 (def (bumped n) (t = (tally n) |> (count (bump (bump t)))))
@@ -189,9 +244,18 @@ t = (tally 1)
 
 （`plain.tn` 的 `tally`、`count(&Tally)`、`bump(Tally) -> Tally`。）
 
-**比较和打印**
+<details>
+<summary>细节</summary>
 
-- 比较、写出只经 `eq`、`show` 的实现（第 5 节）；不写就不能比较、打印（检查错误）。
+**存放**
+
+- 编译后的代码把它的值存在 `Rc` 里，进程里存同一个 `Rc`（`rt::Held`）。
+- 存在全局变量里的这种值，宿主读不到（`Global::value`，《[宿主怎样登记](host_cn.md)》 第 8 节）。
+
+**列表和元组**
+
+- `[T]` 交给 `Vec<T>`、`&[T]` 也要取出每个元素（`&[T]` 要连续的 `T`）；`Vec<&T>` 只借。
+- 元组里的这种值只能借。
 
 **`@clone`**
 
@@ -201,6 +265,8 @@ t = (tally 1)
 **报错**
 
 - `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use`（运行时）
+
+</details>
 
 <a id="traits"></a>
 ## 5. 比较和打印
@@ -237,9 +303,17 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 把程序编成一个 crate 并构建它。
 
+- 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序。
+- 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
+- `-o` 省略时 `DIR` 是当前目录下的包名（程序的模块名）。
+- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#rust)》 第 10.1 节）。
+
+<details>
+<summary>细节</summary>
+
 **读程序**
 
-- 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序。
 - 程序文件自己不能是库的源。
 
 **`DIR/Cargo.toml`**
@@ -256,25 +330,17 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 - 自带 `[workspace]`；`[profile.release] lto = "thin"`。
 
-**`DIR/src/main.rs`**
-
-- 运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
-
 **构建**
 
-- 在 `DIR` 里跑 `cargo build --release`；`--debug` 不加 `--release`。
 - cargo 取环境变量 `CARGO`，没有时 `cargo`；它的输出写到 stderr。
-- 成功时把可执行文件的路径写到 stdout：`CARGO_TARGET_DIR` 或 `DIR/target` 下的 `release`、`debug`，名字是包名。
-- `-o` 省略时 `DIR` 是当前目录下的包名。
-
-**不建 crate**
-
-- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#rust)》 第 10.1 节）。
+- 可执行文件在 `CARGO_TARGET_DIR` 或 `DIR/target` 下的 `release`、`debug` 里，名字是包名。
 
 **报错**
 
 - `crate "NAME" is declared differently by A and B`：同一个包名几个库写得不同
 - `cargo build of DIR failed`：cargo 失败；rustc 报了错误时加 `: N errors`（第 [3.3](#unfit) 节）
+
+</details>
 
 <a id="tenonc-tenon"></a>
 ### 6.2 `tenonc tenon`
@@ -285,18 +351,20 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 构建一个装了 std 和这些库的 `tenon`，在进程里运行调用它们的程序。
 
-**库和输出**
-
 - 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。
-- crate 和可执行文件叫 `NAME`，省略时 `tenon`；`NAME` 只能有 ASCII 字母、数字、`-`、`_`。
-- `-o` 省略时 `DIR` 是当前目录下的 `NAME`。
-- `Cargo.toml`、构建、输出同 `tenonc build`。
-
-**用法**
-
+- crate 和可执行文件叫 `NAME`，省略时 `tenon`。
 - 它的用法同 `tenon`：`NAME FILE`、`-e SOURCE`、`-`、`repl`（`shell::main`，《[宿主怎样登记](host_cn.md)》 第 6 节）。
 - 程序按文件（`(import "regex.tn")`，按规范路径认出）或按模块名（`(import "regex")`）导入这些库。
 - 读到的是装上的那份源；改了库的源要重新构建。
+
+<details>
+<summary>细节</summary>
+
+**库和输出**
+
+- `NAME` 只能有 ASCII 字母、数字、`-`、`_`。
+- `-o` 省略时 `DIR` 是当前目录下的 `NAME`。
+- `Cargo.toml`、构建、输出同 `tenonc build`。
 
 **进程里的调用**
 
@@ -310,6 +378,8 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - `... does not run in process`
 - `import "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
 
+</details>
+
 <a id="tenonc-python"></a>
 ### 6.3 `tenonc python`
 
@@ -319,11 +389,17 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 构建一个装了 std 和这些库的 Python 模块，用法同模块 `tenon`（《[Python 绑定](python_cn.md#api)》 第 2 节）。
 
-**库和名字**
-
 - 库、登记的代码、进程里的调用同 `tenonc tenon`（第 6.2 节）。
-- 模块和 crate 叫 `NAME`，省略时 `tenon`。`NAME` 只能有 ASCII 字母、数字、`_`，不以数字开头。
-- 同一个 virtualenv 里已经装了模块 `tenon` 时，要写 `--name`。
+- 模块和 crate 叫 `NAME`，省略时 `tenon`。同一个 virtualenv 里已经装了模块 `tenon` 时，要写 `--name`。
+- 用 `cargo build --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。
+- 构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。把 `DIR` 放进 `sys.path` 就能 `import NAME`。
+
+<details>
+<summary>细节</summary>
+
+**名字**
+
+- `NAME` 只能有 ASCII 字母、数字、`_`，不以数字开头。
 
 **`DIR` 里的文件**
 
@@ -334,11 +410,10 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 **构建**
 
-- 用 `cargo build --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。
-- 构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。
-- 把 `DIR` 放进 `sys.path` 就能 `import NAME`。
 - 要 wheel 时在 `DIR` 里跑 `maturin build --release`（`pyproject.toml` 已经写好）。
 - 测试：`tenon-py/tests/test_tenonc.py`（`python -I scripts/py-tests.py`）。
+
+</details>
 
 <a id="unsupported"></a>
 ## 7. 不支持的
@@ -346,9 +421,13 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 这些 Rust 签名和声明用不了。
 
 - 回调（`impl Fn` 参数）、`&mut` 参数、返回迭代器、返回借自参数的值、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
-- 返回借自 `&str` 参数的 `&str`（`fn f(s: &str) -> &str`）可以：结果在调用后马上复制。
 - 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
 - 更深的嵌套：第 3 节的表以外的形状（`Vec<(String, usize)>`、`Option<Vec<String>>`）。
+
+<details>
+<summary>细节</summary>
+
+- 返回借自 `&str` 参数的 `&str`（`fn f(s: &str) -> &str`）可以：结果在调用后马上复制。
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 或带类型参数的库的类型；
@@ -356,3 +435,5 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
   - 函数参数；
   - `@tail`、`...` 参数；
   - `X?` 以外的和类型。
+
+</details>

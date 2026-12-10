@@ -42,6 +42,9 @@ r = (compile "a+b")
 - Running it writes `1 0 1`, then ends with `error: regex.compile: regex parse error: ...` (the `Display` of `regex::Error`, several lines), exit code 1.
 - `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process.
 
+<details>
+<summary>Details</summary>
+
 **The full example** is the test `tenon-rust/tests/`:
 
 | Path | What it is |
@@ -52,37 +55,60 @@ r = (compile "a+b")
 | `plain/unfit.tn` | declarations that do not fit (section 3.3) |
 | `build.rs` | the tests of the two commands |
 
+</details>
+
 <a id="sources"></a>
 ## 2. Library sources
 
 A library source declares a Rust package and the types and functions Tenon calls in it.
 
+- A file with a `(crate ...)` or `(rust ...)` item is a library source, and its module name is the file name without `.tn`. Programs and other sources `(import "regex.tn")` it as usual (looked up in the directory of the file that imports it).
+- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The language's modules (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
+- `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The language's modules (std)](std.md#rust-paths) section 1).
+- Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
+- `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, `u8`...`i64`, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
+
+<details>
+<summary>Examples</summary>
+
+Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function of `tenon-rust/tests/plain-lib` that the item calls.
+
+```
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib)
+
+(extern (add a:num b:num) num)                                            # plain_lib::add(a: u64, b: u64) -> u64
+(extern @rust plain_lib::nums::mid (mid a:u8 b:u8) u8)                    # plain_lib::nums::mid(a: u8, b: u8) -> u8
+(foreign @rust plain_lib::Point point obj)                                # the struct plain_lib::Point
+(extern @rust plain_lib::Point::norm (norm p:point) i64)                  # Point::norm(&self) -> i64
+(extern @rust plain_lib::Point::moved (moved p:point dx:i64) point)       # Point::moved(self, dx: i64) -> Point
+(extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> usize
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 **The file**
 
-- A file with a `(crate ...)` or `(rust ...)` item is a library source, and its module name is the file name without `.tn`.
-- Only it may write `extern`, `foreign`, `(rust ...)`, `(crate ...)` ([Names and modules](modules.md#import) section 3).
-- Programs and other sources `(import "regex.tn")` it as usual (looked up in the directory of the file that imports it); every library source on the import chain counts.
+- Only a library source may write `extern`, `foreign`, `(rust ...)`, `(crate ...)` ([Names and modules](modules.md#import) section 3).
+- Every library source on the import chain counts.
 - A library source may contain `def`, as an ordinary module does.
 
-**`(crate "NAME" ["VERSION"] ATTRIBUTE ...)`**
+**`(crate ...)`**
 
-- The library's Rust package, written into the `Cargo.toml` of the generated crate ([The language's modules (std)](std.md#crates) section 1).
-- Where it comes from: crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
 - Its features: `@feature`, `@no_default_features`.
 
 **Rust paths**
 
-- `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The language's modules (std)](std.md#rust-paths) section 1).
-- Methods and associated functions are written with their full Rust path, with `self` as the first parameter:
+- The forms of methods and associated functions:
   - `@rust regex::Regex::is_match` (`&self`);
   - `plain_lib::Point::moved` (`self`, taken);
   - `plain_lib::Point::new`.
 - A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No whitespace or parentheses inside `::<...>`.
 
-**Types**
-
-- `(foreign @rust PATH NAME obj)` declares a library type (section 4).
-- A library may also use std's types directly: `num`, `u8`...`i64`, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
+</details>
 
 <a id="types"></a>
 ## 3. Types and Rust shapes
@@ -108,7 +134,12 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>` |
 | tuple | a tuple, each position as in this table |
 
+<details>
+<summary>Details</summary>
+
 - A `num` given as `usize`, `isize`, `u32` or `bool` is cut by `as`: `bool` is true when not 0, and a negative `isize` is its bit pattern.
+
+</details>
 
 <a id="results"></a>
 ### 3.2 Results
@@ -128,11 +159,35 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 - When the library function gives `Result<T, E>` (`E: Display`, the library's own error type), the `extern` declares its result as `T`; `Result<(), E>` declares no result.
 - `Err(e)` is a runtime error. Its message is the full name of the `extern` plus the `Display` of `e`: `plain.parse: invalid digit found in string` ([The language's modules (std)](std.md#crates) section 1).
-- The declaration does not name the Rust types, so one Tenon type can fit several. The library function of `(extern (vowels s:text) num)` may be either of:
+- The declaration does not name the Rust types, so one Tenon type can fit several.
+
+<details>
+<summary>Examples</summary>
+
+Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signature in `tenon-rust/tests/plain-lib`.
+
+```
+(extern (vowels s:text) num)                                     # fn vowels(s: &str) -> usize
+(extern (shout s:text) text)                                     # fn shout(s: String) -> String
+(extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
+(extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: u64, xs: &[u64]) -> Option<u64>
+(extern (ys ps:[point]) [i64])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
+(extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<u64, ParseIntError>
+(extern (check_even n:num))                                      # fn check_even(n: u64) -> Result<(), Odd>
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+- The library function of `(extern (vowels s:text) num)` may be either of:
   ```
   fn vowels(s: &str) -> usize
   fn vowels(s: String) -> u64
   ```
+
+</details>
 
 <a id="unfit"></a>
 ### 3.3 Signatures that do not fit
@@ -144,6 +199,14 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 ```
 
 - It is written once per item per reason, and rustc's own message is not written again.
+- Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
+
+<details>
+<summary>Details</summary>
+
+- The registration code of `tenonc tenon` and `tenonc python` is reported the same way.
+
+**Errors**
 
 | Reason | Library function |
 |---|---|
@@ -159,26 +222,18 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` it gives `Vec<(String, usize)>`, which is not taken as [(text, num)] `` | a result outside the table of section 3.2 |
 | rustc's message | anything else |
 
-- Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
 - The last line is `cargo build of DIR failed: N errors`, where `N` is the number of errors written.
-- The registration code of `tenonc tenon` and `tenonc python` is reported the same way.
+
+</details>
 
 <a id="library-types"></a>
 ## 4. Library types
 
 `(foreign @rust PATH NAME obj)` declares a Rust type of the library; it need not implement `Clone` and need not know Tenon.
 
-**Storage**
-
-- Compiled code stores its values in an `Rc`, and in process the same `Rc` is stored (`rt::Held`).
-- Such a value stored in a global variable cannot be read by the host (`Global::value`, [How a host registers](host.md) section 8).
-
-**Borrowing and taking**
-
 - A library function that takes `&T` borrows.
 - One that takes `T` takes the value out. This works only at the program's **last** use of that value; when the program still reads it afterward (a global variable, a variable used later, an element still held in a list), it is a runtime error.
-- Passing `[T]` as `Vec<T>` or `&[T]` also takes out each element (`&[T]` needs contiguous `T`s); `Vec<&T>` only borrows.
-- Such values inside a tuple can only be borrowed.
+- Comparing and writing go only through implementations of `eq` and `show` (section 5); without them the value cannot be compared or printed (a check error).
 
 ```
 (def (bumped n) (t = (tally n) |> (count (bump (bump t)))))
@@ -189,9 +244,18 @@ t = (tally 1)
 
 (`tally`, `count(&Tally)`, `bump(Tally) -> Tally` of `plain.tn`.)
 
-**Comparing and printing**
+<details>
+<summary>Details</summary>
 
-- Comparing and writing go only through implementations of `eq` and `show` (section 5); without them the value cannot be compared or printed (a check error).
+**Storage**
+
+- Compiled code stores its values in an `Rc`, and in process the same `Rc` is stored (`rt::Held`).
+- Such a value stored in a global variable cannot be read by the host (`Global::value`, [How a host registers](host.md) section 8).
+
+**Lists and tuples**
+
+- Passing `[T]` as `Vec<T>` or `&[T]` also takes out each element (`&[T]` needs contiguous `T`s); `Vec<&T>` only borrows.
+- Such values inside a tuple can only be borrowed.
 
 **`@clone`**
 
@@ -201,6 +265,8 @@ t = (tally 1)
 **Errors**
 
 - `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use` (at runtime)
+
+</details>
 
 <a id="traits"></a>
 ## 5. Comparing and printing
@@ -237,9 +303,17 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 It compiles the program into a crate and builds it.
 
+- It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only, together with std, then reads and checks the program.
+- It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
+- Without `-o`, `DIR` is the package name (the program's module name) in the current directory.
+- The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
+- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#rust) section 10.1).
+
+<details>
+<summary>Details</summary>
+
 **Reading the program**
 
-- It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only, together with std, then reads and checks the program.
 - The program file itself may not be a library source.
 
 **`DIR/Cargo.toml`**
@@ -256,25 +330,17 @@ It compiles the program into a crate and builds it.
 
 - It has its own `[workspace]`, and `[profile.release] lto = "thin"`.
 
-**`DIR/src/main.rs`**
-
-- It runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
-
 **Building**
 
-- It runs `cargo build --release` in `DIR`; `--debug` drops `--release`.
 - cargo is taken from the environment variable `CARGO`, else `cargo`; its output goes to stderr.
-- On success it writes the path of the executable to stdout: under `release` or `debug` in `CARGO_TARGET_DIR` or `DIR/target`, named after the package.
-- Without `-o`, `DIR` is the package name in the current directory.
-
-**Without a crate**
-
-- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#rust) section 10.1).
+- The executable is under `release` or `debug` in `CARGO_TARGET_DIR` or `DIR/target`, named after the package.
 
 **Errors**
 
 - `crate "NAME" is declared differently by A and B`: several libraries write the same package name differently
 - `cargo build of DIR failed`: cargo fails; `: N errors` is added when rustc reported errors (section [3.3](#unfit))
+
+</details>
 
 <a id="tenonc-tenon"></a>
 ### 6.2 `tenonc tenon`
@@ -285,18 +351,20 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 It builds a `tenon` with std and these libraries installed, which runs programs that call them in process.
 
-**Libraries and output**
-
 - The libraries are each `FILE` itself (when it is a library source) and the library sources it imports, each file once.
-- The crate and the executable are named `NAME`, `tenon` when left out; `NAME` has only ASCII letters, digits, `-` and `_`.
-- Without `-o`, `DIR` is `NAME` in the current directory.
-- `Cargo.toml`, the build and the output are as for `tenonc build`.
-
-**Using it**
-
+- The crate and the executable are named `NAME`, `tenon` when left out.
 - It is used like `tenon`: `NAME FILE`, `-e SOURCE`, `-`, `repl` (`shell::main`, [How a host registers](host.md) section 6).
 - A program imports these libraries by file (`(import "regex.tn")`, recognized by canonical path) or by module name (`(import "regex")`).
 - It reads the installed copy of the source; a changed library source needs a rebuild.
+
+<details>
+<summary>Details</summary>
+
+**Libraries and output**
+
+- `NAME` has only ASCII letters, digits, `-` and `_`.
+- Without `-o`, `DIR` is `NAME` in the current directory.
+- `Cargo.toml`, the build and the output are as for `tenonc build`.
 
 **Calls in process**
 
@@ -310,6 +378,8 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 - `... does not run in process`
 - `import "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a `tenon` without the library, or the Python module, imports a library source
 
+</details>
+
 <a id="tenonc-python"></a>
 ### 6.3 `tenonc python`
 
@@ -319,11 +389,17 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 It builds a Python module with std and these libraries installed, used like the module `tenon` ([Python bindings](python.md#api) section 2).
 
-**Libraries and name**
-
 - The libraries, the registration code and the in-process calls are as for `tenonc tenon` (section 6.2).
-- The module and the crate are named `NAME`, `tenon` when left out. `NAME` has only ASCII letters, digits and `_`, and does not start with a digit.
-- When the module `tenon` is already installed in the same virtualenv, write `--name`.
+- The module and the crate are named `NAME`, `tenon` when left out. When the module `tenon` is already installed in the same virtualenv, write `--name`.
+- It builds with `cargo build --release` (without `--release` under `--debug`), and needs no maturin.
+- The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout. Put `DIR` in `sys.path` to `import NAME`.
+
+<details>
+<summary>Details</summary>
+
+**Name**
+
+- `NAME` has only ASCII letters, digits and `_`, and does not start with a digit.
 
 **Files in `DIR`**
 
@@ -334,11 +410,10 @@ It builds a Python module with std and these libraries installed, used like the 
 
 **Building**
 
-- It builds with `cargo build --release` (without `--release` under `--debug`), and needs no maturin.
-- The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout.
-- Put `DIR` in `sys.path` to `import NAME`.
 - For a wheel, run `maturin build --release` in `DIR` (`pyproject.toml` is already written).
 - Tests: `tenon-py/tests/test_tenonc.py` (`python -I scripts/py-tests.py`).
+
+</details>
 
 <a id="unsupported"></a>
 ## 7. Not supported
@@ -346,9 +421,13 @@ It builds a Python module with std and these libraries installed, used like the 
 These Rust signatures and declarations cannot be used.
 
 - Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning values borrowed from parameters, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
-- Returning a `&str` borrowed from a `&str` parameter (`fn f(s: &str) -> &str`) does work: the result is copied right after the call.
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
 - Deeper nesting: shapes outside the tables of section 3 (`Vec<(String, usize)>`, `Option<Vec<String>>`).
+
+<details>
+<summary>Details</summary>
+
+- Returning a `&str` borrowed from a `&str` parameter (`fn f(s: &str) -> &str`) does work: the result is copied right after the call.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj` or that have type parameters;
@@ -356,3 +435,5 @@ These Rust signatures and declarations cannot be used.
   - function parameters;
   - `@tail`, `...` parameters;
   - sum types other than `X?`.
+
+</details>

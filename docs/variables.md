@@ -23,49 +23,78 @@ Global variables follow one scope rule:
 
 > `NAME = VALUE` binds the variable `NAME` in the **current scope**; another assignment in the same scope overwrites this binding. Reading `NAME` first looks in the current scope; if it is not there, it looks up along the **call chain**, up to the top level of the program. When a scope ends, its bindings go away with it.
 
+- The rule is about **global variables**: variables defined by a `NAME = VALUE` at the top level of a source file (section 7). Assigning to any other name makes a **local variable** (section 5), which takes no part in this lookup.
+- There are two kinds of **scope**: a sequence (`a |> b |> ...`, including a group `( ... )`), and one run of each pipeline (a call to a `def` without `@inline`, [Function definitions](functions.md#inline) section 4).
+- "Up" follows the call chain (dynamic scope): after `(def (get) keep)`, `get` in `(keep = 5 |> get)` reads 5, unless it assigns again in an inner scope itself.
+- An assignment is a step with no value and passes on the value it receives unchanged ([Evaluation](evaluation.md#passing) section 2), so it can be written anywhere in a sequence.
+- **The innermost binding wins**, and an inner binding does not change the outer value.
+
+<details>
+<summary>Examples</summary>
+
+```
+(def (get) keep)
+(print (keep = 5 |> get) get)                    # 5 2: the binding ends with the grouped sequence
+(def (set_and_get) keep = 9 |> get)
+(print set_and_get get)                          # 9 2: get reads its caller's binding, which ends when the call returns
+(print (keep = 5 |> (keep = 6 |> get) |> get))   # 5: the inner binding does not change the outer one
+(print (3 |> (if 1 (keep = 1) id) |> get))       # 1: if is not a scope
+(print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # 2: the grouped sequence is
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 **Which variables**
 
-- The rule is about **global variables**: variables defined by a `NAME = VALUE` at the top level of a source file (section 7), including those a library defines. The host's Rust code can also read some of them.
+- Global variables include those a library defines. The host's Rust code can also read some of them.
 - A global variable holds a value of any type except function values; its type is the type of the right side that defines it.
-- Assigning to any other name makes a **local variable** (section 5): it can hold a value of any type or a function value, is looked up lexically, has one set per run, and takes no part in this lookup.
+- A local variable can hold a value of any type or a function value, is looked up lexically, and has one set per run.
 - A top-level `NAME = VALUE` is the **definition** of a variable: a binding in the outermost scope of the program. Defining the same name again replaces the earlier one (section 7). It is undone when the program ends.
 
 **Scopes**
 
-- There are two kinds of **scope**: a sequence (`a |> b |> ...`, including a group `( ... )`), and one run of each pipeline (a call to a `def` without `@inline`, [Function definitions](functions.md#inline) section 4). A library's builtin functions can also open a scope.
+- A library's builtin functions can also open a scope.
 - Other forms (`if`, `union`, ...) are not scopes: the binding in `(if C (keep = 1) id)` lands in the sequence that holds the `if`, and the binding in `(if C (keep = 1 |> p) id)` is only in that grouped sequence.
 - The body of an `@inline` function joins the sequence at the call site and is not a scope; the local variables it binds are renamed at each call site ([Function definitions](functions.md#inline) section 4).
-- "Up" follows the call chain (dynamic scope): after `(def (get) keep)`, `get` in `(keep = 5 |> get)` reads 5, unless it assigns again in an inner scope itself.
 
 **Assignments**
 
-- An assignment is a step with no value and passes on the value it receives unchanged ([Evaluation](evaluation.md#passing) section 2), so it can be written anywhere in a sequence.
 - The right side is evaluated when this step runs; calls in it that do not write the last parameter take the previous step's output at that time.
-- **The innermost binding wins**, and an inner binding does not change the outer value.
 - A budget that inner and outer code draw down together is not such a variable; a library builds it with a value of its own foreign type.
+
+</details>
 
 <a id="global-values"></a>
 ## 2. Values of global variables: numbers, truth values and limits
 
 A global variable holds a value of the type of the right side that defines it; numbers also serve as truth values and limits.
 
-**Values**
-
 - The value is of the type of the defining right side: a number (an integer from 0 to 2^64 - 1), text, a list, `X?`, a tuple, a sum type, or a library's foreign type.
 - A variable must be defined before it is read: reading a name not yet defined is an unknown name. Assigning to it in a pipeline makes a new local variable (section 5).
-- No variable can be read without a definition: a library's switches and time limits are also ordinary variables it defines.
 - Global variables have no default value: before the definition and outside a run they hold no value (a host reads none, [How a host registers](host.md#globals) section 8).
-
-**Numbers and limits**
-
-- Numbers have no infinity; arithmetic wraps modulo 2^64 ([Expressions](expressions.md#arithmetic) section 2; `inf` belongs to `f64`).
-- For a limit, a count or a time limit to mean no limit, the library defines its own name for the largest number `0xffffffffffffffff` (`unlimited` in the simplification library and the toy host), and the code that reads it treats this value as no limit.
 - Truth values are numbers: a switch is written 1 (on) or 0 (off), and any non-zero value counts as on.
+- Numbers have no infinity; arithmetic wraps modulo 2^64 ([Expressions](expressions.md#arithmetic) section 2; `inf` belongs to `f64`).
+
+<details>
+<summary>Details</summary>
+
+**Values**
+
+- No variable can be read without a definition: a library's switches and time limits are also ordinary variables it defines.
+
+**Limits**
+
+- For a limit, a count or a time limit to mean no limit, the library defines its own name for the largest number `0xffffffffffffffff` (`unlimited` in the simplification library and the toy host), and the code that reads it treats this value as no limit.
 - The language sets no limit on variables, and an assignment itself checks nothing. A library that wants a limit writes its own check (a series of `(assert (NAME <= CAP) "NAME is at most CAP")`) that runs when it starts; when the program gives a larger value, this run ends with the `assert` message.
 
 **Errors**
 
 - `unknown name keep` (`(print keep)` in a program that does not define `keep`)
+
+</details>
 
 <a id="time"></a>
 ## 3. Time
@@ -98,8 +127,6 @@ l |> gate                                    # [1, 4]: turned off by the value r
 
 Assigning to a name that is not a global variable makes a new **local variable** in this run, of one of two kinds, decided by whether the left side writes a type (section 6), not by the name or the right side.
 
-**Two kinds**
-
 - A **value variable** holds the value the right side gives; its type is the type of the right side at check time, by the same rule for every type. After the list `l`:
 
   | Assignment | Type |
@@ -111,22 +138,10 @@ Assigning to a name that is not a global variable makes a new **local variable**
   | `u = (f 3)` (`f` gives a tuple) | a tuple |
 
 - A **function variable** holds a function value and must write its type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)` ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type aliases](sums.md#case) section 4).
-- A function value on the right side with no type on the left is an error; so is a right side whose type the check finds to be a function.
-
-**One type per variable**
-
-- **A variable has only one type**, fixed before the run: binding it again needs a value of the same type (`t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type).
-- When the type of the earlier binding is not yet known at the rebinding, it is fixed by the earlier binding and the other uses (order does not matter); the rebinding must still give this type.
-- Value variables and function variables cannot be swapped.
-- A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable.
-
-**Reading a value variable**
-
-- Written alone as a name, it is its value, wherever it is written; it does not read the previous step's output.
-- In a step position it gives its value: the pipeline starts from it, and `... |> ns` drops the previous step's value ([Evaluation](evaluation.md#passing) section 2).
-- In an expression and in the position of any value parameter (`(index I R)`, `(inc N)`) it is also this value; a type that does not fit there is a type error.
-- A value variable cannot be called with arguments (a name with no type bound by a `case` branch is also a value variable); the same goes for global variables.
-- The right side is evaluated once when its step runs: `n = (else 0 (index 0)) |> inc |> (filter (id > n))` compares with the first element before `inc`.
+- **A variable has only one type**, fixed before the run: binding it again needs a value of the same type.
+- A value variable written alone as a name is its value, wherever it is written; it does not read the previous step's output. The right side is evaluated once when its step runs.
+- Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set. A called `def` cannot see the local variables at the call site.
+- A local variable **must** be bound before it is read, checked before the run. A binding written in an argument of a call (such as a branch of `if`) counts only in the later steps of that argument.
 
 ```
 l |> n = (else 0 (index 0)) |> inc |> (filter (id > n))   # [2, 3]: kept only when the result of inc is larger than the original first element
@@ -134,12 +149,42 @@ l |> t = (union id) |> inc |> t = (union t id) |> t       # [1, 2, 2, 3]: t is t
 l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # writes [2, 3], gives 2; ns is [num]
 ```
 
+<details>
+<summary>Examples</summary>
+
+```
+l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n               # error: the program reads variable n where it may be unbound: ...
+l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n is bound before the if
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Two kinds**
+
+- A function value on the right side with no type on the left is an error; so is a right side whose type the check finds to be a function.
+
+**One type per variable**
+
+- `t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type.
+- When the type of the earlier binding is not yet known at the rebinding, it is fixed by the earlier binding and the other uses (order does not matter); the rebinding must still give this type.
+- Value variables and function variables cannot be swapped.
+- A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable.
+
+**Reading a value variable**
+
+- In a step position it gives its value: the pipeline starts from it, and `... |> ns` drops the previous step's value ([Evaluation](evaluation.md#passing) section 2).
+- In an expression and in the position of any value parameter (`(index I R)`, `(inc N)`) it is also this value; a type that does not fit there is a type error.
+- A value variable cannot be called with arguments (a name with no type bound by a `case` branch is also a value variable); the same goes for global variables.
+- `n = (else 0 (index 0)) |> inc |> (filter (id > n))` compares with the first element before `inc`.
+
 **Runs and lookup**
 
 - The steps on the right side are steps of this run and read and write this run's local variables.
 - The right side is always a scope, even when it is one step: the assignment in `t = (keep = 0)` lasts only to the end of the right side and does not affect later steps (so it does nothing and gives a warning).
-- Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set, not limited by the scopes of sequences.
-  - A called `def` cannot see the local variables at the call site.
+- The set of local variables of a run is not limited by the scopes of sequences.
   - A function parameter reads and writes those of the run that wrote it.
   - An `@inline` call is in the run at the call site, and the local variables its body binds belong to each expansion; they cannot be read after the call ([Function definitions](functions.md#calls-closures) sections 3 and 4).
 - Global variables are looked up dynamically along the call chain (section 1); local variables take no part in this lookup.
@@ -147,9 +192,9 @@ l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # writes [2, 3], giv
 
 **Bound before read**
 
-- A local variable **must** be bound before it is read. This is checked by structure before the run, like Java's definite assignment.
+- The check is done by structure, like Java's definite assignment.
 - A binding in one step of a sequence counts for the steps after it, including when that step is a grouped sequence or the right side of an assignment.
-- A binding written in an argument of a call counts only in the later steps of that argument itself. This is the same for every argument of every call, looking only at the signature, not at which function it is: a function parameter may not run, or may run several times; the argument of a value parameter is evaluated once at the call, but the call itself may not happen (when the previous step gives `none`).
+- The rule for arguments is the same for every argument of every call, looking only at the signature, not at which function it is: a function parameter may not run, or may run several times; the argument of a value parameter is evaluated once at the call, but the call itself may not happen (when the previous step gives `none`).
 - An `@inline` call is counted as it looks after expansion.
 - A value that exists only in some branch must first get a value: `n = empty |> ... (if c (... |> n = id) ...) ... |> n` (the type of `n` is the type both bindings share).
 - So `l |> (if (any 1) (t = (union id)) id) |> t`, `l |> (union (d = (union id)) d)`, and reading a binding from the previous round in a loop body are all errors.
@@ -170,25 +215,31 @@ l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # writes [2, 3], giv
 - `R where it may be unbound: bind it (R = ...) before the read, not in an argument of a call` ([Checks and warnings](errors.md)); for example `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`, with `the program` in front at the top level
 - `unknown name foo`
 
+</details>
+
 <a id="assignment-rhs"></a>
 ## 6. The right side of an assignment
 
 The right side of an assignment is read once, in a way decided by whether the left side is a global or a local variable, not by the type the variable holds.
 
+- **The left side is a global variable**: the right side is one item, the argument of a value parameter of that variable's type ([Function definitions](functions.md#value-params) section 2.1), read up to `|>`, `)` or the end of the item: `keep = (else 0 (index 0)) * 2 |> inc` is `(keep = ...) |> inc`. The value given must be of the variable's type.
+- **The left side is a local variable**: the right side is **one step**, the same as a step written after `... |>`, read up to `|>` or `)`: `t = inc |> (union id)` is `(t = inc) |> (union id)`.
+- A pipeline with `|>` needs parentheses: `ns = (l |> inc)`.
+- A local variable's type is the type of the value this step gives. A function written alone takes a list element by element through a junction ([Evaluation](evaluation.md#junctions) section 3): `ns = inc` on a list is `[num]`.
+
+<details>
+<summary>Details</summary>
+
 **The left side is a global variable**
 
-- The right side is the argument of a value parameter of that variable's type ([Function definitions](functions.md#value-params) section 2.1), the same for all global variables (they hold no function values, section 1).
-- It is one item, read up to `|>`, `)` or the end of the item: `keep = (else 0 (index 0)) * 2 |> inc` is `(keep = ...) |> inc`.
+- This is the same for all global variables (they hold no function values, section 1).
 - It can be an operator expression, a pipeline in parentheses (`keep = (inc |> (else 0 (index 0)))`), a call, a variable or a literal.
 - A parameter with no type written alone there is a value parameter whose type is this variable's type: `(def (put u) s = u)` is `(put u:text)` when `s` holds `text`.
-- The value given must be of the variable's type (when it does not fit, through at most one `@convert`, [Evaluation](evaluation.md#convert) section 3.3); otherwise it is an error that names both sides.
+- When the value does not fit, it passes through at most one `@convert` ([Evaluation](evaluation.md#convert) section 3.3); otherwise it is an error that names both sides.
 
 **The left side is a local variable**
 
-- The right side is **one step**, the same as a step written after `... |>`, read up to `|>` or `)`: `t = inc |> (union id)` is `(t = inc) |> (union id)`.
-- A pipeline with `|>` needs parentheses: `ns = (l |> inc)`.
 - Operator expressions, literals, tuples and a single name are all such a step: `n = (index 0)`, `m = inc + 1`, `s2 = ((index 0) |> show)`, `t = u` (binds the value of `u` to `t`).
-- The variable's type is the type of the value this step gives. A function written alone takes a list element by element through a junction ([Evaluation](evaluation.md#junctions) section 3): `ns = inc` on a list is `[num]`.
 - A single name on the right side that is not a variable, function or definition is a local variable (the read/write check decides whether it has been bound).
 
 **When both readings fit**
@@ -208,22 +259,37 @@ The right side of an assignment is read once, in a way decided by whether the le
 - `unknown name u` (`t = u + 1`)
 - warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a pipeline); `kep is defined and never read; did you mean keep?` (at the top level)
 
+</details>
+
 <a id="top-level-definitions"></a>
 ## 7. Top-level definitions of global variables
 
 A top-level `NAME = VALUE` always **defines** the global variable `NAME`, of the type of the right side; a later definition of the same name replaces it in its place.
 
+- The type is the type the check gives the right side, and the definition must fix it: `n = 3` is `num`, `s = "y"` is `text`; `e = empty` is an error.
+- A function value on the right side is an error. To hold a function value, write the type: `f:num->num = inc` is a top-level function variable.
+- When the same name is defined again at the top level, the later definition replaces the earlier one **in the earlier one's place** (as a later `def` replaces an earlier one), so every place that reads the name, before or after, reads the last definition. It must give a value of the same type.
+- The right side is evaluated where it runs, so a definition cannot read the name it defines, nor a variable whose definition runs after it.
+- The variable is a global variable (section 1): a `def` can read it, and a pipeline can assign to it.
+
+```
+n = 2
+(print n)      # 3
+n = 3
+```
+
+<details>
+<summary>Details</summary>
+
 **Defining and replacing**
 
 - Without a module, `NAME` is the name in this module, even when an open module has a variable of the same name. To replace a variable of another module, write the full name (`m.keep = 3`, [Names and modules](modules.md#define-in-module) section 5).
-- When the same name is defined again at the top level, the later definition replaces the earlier one **in the earlier one's place** (as a later `def` replaces an earlier one): it runs where the earlier definition was, so every place that reads the name, before or after, reads the last definition.
-- A replacing definition must give a value of the same type.
+- A replacing definition runs where the earlier definition was.
 - A top-level function variable (`f:num->num = inc`) must be replaced by a function value of the same type.
-- The variable is a global variable (section 1): a `def` can read it, and a pipeline can assign to it.
 
 **Type**
 
-- The type is the type the check gives the right side:
+- More types the check gives:
 
   | Definition | Type |
   |---|---|
@@ -234,19 +300,11 @@ A top-level `NAME = VALUE` always **defines** the global variable `NAME`, of the
   | `s = "y"` | `text` |
 
 - The right side is read like the argument of a value parameter, with its type decided by the right side.
-- The definition must fix the type: `e = empty` is an error (write `(l |> (filter 0))`).
-- A function value on the right side is an error. To hold a function value, write the type: `f:num->num = inc` is a top-level function variable.
+- For `e = empty`, write `(l |> (filter 0))`.
 - When the name is not yet defined, `NAME = A |> B` is a statement: `(NAME = A) |> B`, where `NAME` is a top-level local variable. When a definition already exists, it is an error.
 
 **Order**
 
-```
-n = 2
-(print n)      # 3
-n = 3
-```
-
-- The right side is evaluated where it runs, so a definition cannot read the name it defines.
 - A top-level step (a definition or a statement) cannot read a variable whose definition runs after it: after `a = 1` and `b = 2`, `a = b * 2` runs in the place of `a = 1`, before `b` is defined.
 - This is checked at check time, over the variables the step reads directly and those read by the bodies of the functions it calls (by their last definitions), minus those the step binds itself.
 - A definition of a new name is placed at the end and can read all earlier definitions.
@@ -263,3 +321,5 @@ n = 3
 - `n = n * 2 reads n, the name it defines` (after `n = 2`)
 - `a = b * 2 reads b before it is defined`
 - warning: `kep is defined and never read; did you mean keep?`
+
+</details>

@@ -37,11 +37,34 @@
 `X?` 要么存一个 `X` 的值，要么什么也没有。
 
 - 它的值是 `some v`（有值）和 `none`（没有）；`some`、`none` 每个程序都看得见。
-- 它是模块 `opt` 的别名 `(opt X)` 的写法，`(type @postfix @default else (opt a) <none | some: a>)`。两种写法是同一个类型，打印成 `X?`：`text?`、`a?`、`(num->num)?`（《[和类型](sums_cn.md#aliases)》 第 2 节）。
+- 它是模块 `opt` 的别名 `(opt X)` 的写法。两种写法是同一个类型，打印成 `X?`（《[和类型](sums_cn.md#aliases)》 第 2 节）。
 - 从列表里取的元素（`(list.index i l)`）是 `X?`。
+- 要取出值，用 `case`（《[和类型](sums_cn.md#case)》 第 4 节）或 `else`。
+
+<details>
+<summary>例子</summary>
+
+先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的接点定义：
+
+```
+l = (list.concat (list.one 3) (list.one 5))
+(print (list.index 0 l))                                    # 3
+(print (list.index 9 l))                                    # none
+(print (else 0 (list.index 9 l)))                           # 0
+(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # 50
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+- 这个别名声明为 `(type @postfix @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
 - `X??` 是 `(opt (opt X))`，是另一个类型：它的值 `some none` 不是 `none`。
 - 和类型按结构比较，所以结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是 `num?`，只是照它自己的名字打印。
-- 核心自己不把 `X?` 交给下一步。要取出值，用 `case`（《[和类型](sums_cn.md#case)》 第 4 节）或 `else`；有值才调用、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 核心自己不把 `X?` 交给下一步：有值才调用、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+
+</details>
 
 <a id="foreign"></a>
 ## 4. 外部类型
@@ -51,12 +74,17 @@
 - std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 它们的相等和打印由声明它的源给的实现定（第 5 节）。
 - 类型名不属于模块：每个程序都看得见每个登记的外部类型。
+- 外部类型可以带参数：`(foreign (table k v) obj)` 写成 `(table num text)`、`[(table num text)]`、`(table num text)?`。不带参数的照旧写名字：`num`。
+
+<details>
+<summary>细节</summary>
+
 - 只有登记的源能写 `(foreign ...)`。
 
 **类型参数**
 
-- 外部类型可以带参数：`(foreign (table k v) obj)` 写成 `(table num text)`、`[(table num text)]`、`(table num text)?`。参数是函数类型时加括号：`(table (num->num) num)`。
-- 不带参数的照旧写名字：`num`；`(num)` 只是分组。
+- 参数是函数类型时加括号：`(table (num->num) num)`。
+- `(num)` 只是分组。
 - 名字相同、各个参数都相同，才是同一个类型；参数不变（没有协变、逆变）。
 - 推断经参数进行，同元组一样：有 `(extern (put k:a v:b t:(table a b)) (table a b))` 时，`(def (twice k v t) t |> (put k v) |> (put k v))` 得到 `(twice k:a v:b t:(table a b)) (table a b)`。
 - 类型照写法打印，打印出来的读回去是同一个类型。
@@ -76,6 +104,8 @@
 - 参数不同时：`... gives (table num num); f takes t:(table num text)`
 - `@brackets is declared on array and on vec: one type has it`；`w: @brackets needs the carrier seq; found obj`；`unknown attribute @integers; known: @brackets`
 - `foreign types are only declared by the sources the language and the host register`
+
+</details>
 
 <a id="equality-printing"></a>
 ## 5. 相等和打印
@@ -116,6 +146,22 @@ x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 - 管线是 `a |> b |> c`，每一段可以是任何表达式。最后一个参数怎样填入、值怎样传：《[求值](evaluation_cn.md)》 第 1 至 3 节。
 - `x = e` 求 `e`（`e` 里没写最后一个参数的调用由上一步的输出填入），在管线后面的部分绑定 `x`，同 `let x = e in rest`，也同 Haskell `do` 块里的 `let`。
 - 赋值自己没有值：把收到的值原样传下去（《[求值](evaluation_cn.md#passing)》 第 2 节）。
+
+<details>
+<summary>例子</summary>
+
+先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的接点定义和 `(def (add k:num n:num) n + k)`：
+
+```
+(print (3 |> x = (add 1) |> x * 10))   # 40：(add 1) 取上一步的输出 3
+(print (3 |> x = 7 |> (add x)))        # 10：赋值把 3 传下去
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 - 全局变量的 `e` 要给出这个变量的类型，类型由它的定义定；局部变量存 `e` 给出的值（《[变量与作用域](variables_cn.md#locals)》 第 5、6 节）。开关也这样赋值（`use_cache = 0`，《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
 - 所以序列是作用域（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）；赋值作最后一步时，绑定的名字没人读（警告"绑定了却从不读"，《[检查与警告](errors_cn.md)》）。
 
@@ -125,3 +171,5 @@ x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 - 带类型变量的签名（`(id x:a) a`）在每个调用处各自实例化，所以一个元素流过 `id` 类型不变。
 - `def` 没写类型的参数和结果，由函数体推出（《[函数定义](functions_cn.md#params)》 第 2 节）。
 - 运行前，每个值的类型和每个接点用的定义都已定下。
+
+</details>

@@ -37,11 +37,34 @@ A list is an ordered sequence of values of one type.
 `X?` holds either a value of `X` or nothing.
 
 - Its values are `some v` (a value) and `none` (nothing); `some` and `none` are visible in every program.
-- It is how the alias `(opt X)` of module `opt` is written, `(type @postfix @default else (opt a) <none | some: a>)`. Both forms are the same type, and it prints as `X?`: `text?`, `a?`, `(num->num)?` ([Sum types](sums.md#aliases) section 2).
+- It is how the alias `(opt X)` of module `opt` is written. Both forms are the same type, and it prints as `X?` ([Sum types](sums.md#aliases) section 2).
 - An element taken from a list (`(list.index i l)`) is an `X?`.
+- Take the value out with `case` ([Sum types](sums.md#case) section 4) or `else`.
+
+<details>
+<summary>Examples</summary>
+
+With the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2:
+
+```
+l = (list.concat (list.one 3) (list.one 5))
+(print (list.index 0 l))                                    # 3
+(print (list.index 9 l))                                    # none
+(print (else 0 (list.index 9 l)))                           # 0
+(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # 50
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+- The alias is declared `(type @postfix @default else (opt a) <none | some: a>)`. Types print as `text?`, `a?`, `(num->num)?`.
 - `X??` is `(opt (opt X))`, a different type: its value `some none` is not `none`.
 - Sum types compare by structure, so another alias of the same shape (`(type (maybe a) <none | some: a>)`) is also `num?`; it only prints under its own name.
-- The core hands no `X?` to a step by itself. Take the value out with `case` ([Sum types](sums.md#case) section 4) or `else`; junctions that call a step only on `some`, or turn `X` into `X?`, are written by a library or the program ([Evaluation](evaluation.md#junctions) section 3).
+- The core hands no `X?` to a step by itself: junctions that call a step only on `some`, or turn `X` into `X?`, are written by a library or the program ([Evaluation](evaluation.md#junctions) section 3).
+
+</details>
 
 <a id="foreign"></a>
 ## 4. Foreign types
@@ -51,12 +74,17 @@ Foreign types are declared by the sources the language and the hosts register; t
 - std declares `num` and `f64` (module `num`), `text` (module `io`) and `array` (module `list`, written `[X]`). A host declares its own ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
 - Their equality and printing come from the impls the declaring source gives (section 5).
 - Type names belong to no module: every program sees every registered foreign type.
+- A foreign type may take parameters: `(foreign (table k v) obj)` is written `(table num text)`, `[(table num text)]`, `(table num text)?`. One without parameters is written by its name: `num`.
+
+<details>
+<summary>Details</summary>
+
 - Only registered sources can write `(foreign ...)`.
 
 **Type parameters**
 
-- A foreign type may take parameters: `(foreign (table k v) obj)` is written `(table num text)`, `[(table num text)]`, `(table num text)?`. A function type as a parameter needs parentheses: `(table (num->num) num)`.
-- One without parameters is written by its name: `num`; `(num)` is only grouping.
+- A function type as a parameter needs parentheses: `(table (num->num) num)`.
+- `(num)` is only grouping.
 - Two types are the same when their names and every parameter are the same; parameters are invariant.
 - Inference works through parameters like through tuples: after `(extern (put k:a v:b t:(table a b)) (table a b))`, `(def (twice k v t) t |> (put k v) |> (put k v))` gets `(twice k:a v:b t:(table a b)) (table a b)`.
 - Types print as written, and the printed form reads back as the same type.
@@ -76,6 +104,8 @@ Foreign types are declared by the sources the language and the hosts register; t
 - `... gives (table num num); f takes t:(table num text)` when parameters differ
 - `@brackets is declared on array and on vec: one type has it`; `w: @brackets needs the carrier seq; found obj`; `unknown attribute @integers; known: @brackets`
 - `foreign types are only declared by the sources the language and the host register`
+
+</details>
 
 <a id="equality-printing"></a>
 ## 5. Equality and printing
@@ -116,6 +146,22 @@ x = e |> rest   ≡  run rest under x = e                (binding)
 - A pipeline is `a |> b |> c`; each part may be any expression. How the last parameter is filled in and how values pass: [Evaluation](evaluation.md) sections 1 to 3.
 - `x = e` evaluates `e` (a call in it without its last parameter takes the previous step's output) and binds `x` for the rest of the pipeline, like `let x = e in rest` or `let` in a Haskell `do` block.
 - The assignment itself has no value: it passes on the value it received ([Evaluation](evaluation.md#passing) section 2).
+
+<details>
+<summary>Examples</summary>
+
+With the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2 and `(def (add k:num n:num) n + k)`:
+
+```
+(print (3 |> x = (add 1) |> x * 10))   # 40: (add 1) takes the previous output 3
+(print (3 |> x = 7 |> (add x)))        # 10: the assignment passes 3 on
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 - For a global variable, `e` must give the variable's type, which its definition fixed; a local variable holds whatever `e` gives ([Variables and scope](variables.md#locals) sections 5 and 6). Switches are assigned the same way (`use_cache = 0`, [Variables and scope](variables.md#switches) section 4).
 - So a sequence is a scope ([Variables and scope](variables.md#global-scope) section 1), and an assignment as the last step binds a name nobody reads (the warning "bound and never read", [Checks and warnings](errors.md)).
 
@@ -125,3 +171,5 @@ x = e |> rest   ≡  run rest under x = e                (binding)
 - Signatures with type variables (`(id x:a) a`) are instantiated at each call, so an element that flows through `id` keeps its type.
 - A `def`'s parameter and result types not written are inferred from its body ([Function definitions](functions.md#params) section 2).
 - Before the run, every value's type and every junction's definition are fixed.
+
+</details>

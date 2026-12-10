@@ -26,21 +26,27 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - 这些源是语言的七个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
-- 完整的签名以这些源为准；`--show-builtins` 按模块列出，写全名。
-- 声明前紧挨着的一行注释是它的说明。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
-- 赋值不是函数，没有声明。
 
 ```
 (extern [@ATTR ...] (NAME [@tail] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
+
+<details>
+<summary>细节</summary>
+
+- 完整的签名以这些源为准；`--show-builtins` 按模块列出，写全名。
+- 声明前紧挨着的一行注释是它的说明。
+- 赋值不是函数，没有声明。
+
+</details>
 
 <a id="rust-paths"></a>
 #### Rust 路径
 
 每个 `extern`（`impl` 的 `extern` 方法也是）和 `foreign` 项指向实现它的 Rust 函数或存它的值的 Rust 类型。
 
-- 路径写在源里，只读 `.tn` 就知道。编译成 Rust 的后端按它直接调用，原样写这个路径；它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
+- 路径写在源里，只读 `.tn` 就知道。编译成 Rust 的后端按它直接调用，原样写这个路径。
 - 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。
 - 属性 `@rust PATH` 写在 `extern`、`foreign` 的其他属性中间，给这一项另写路径：
 
@@ -50,15 +56,26 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 (foreign @rust eggy1::cand::Cand term obj)
 ```
 
-- `PATH` 是 `NAME::NAME...`，以 crate 名开头：
-  - `crate::` 开头的是登记它的那个 crate（玩具宿主编进几个测试 crate，写 `(rust crate::toy)`）；
+- `PATH` 是 `NAME::NAME...`，以 crate 名开头；`crate::` 开头的是登记它的那个 crate。
+- std 的源各写 `(rust tenon_std::MODULE)`，函数在 crate `tenon_std` 里（第 1.2 节）。
+
+<details>
+<summary>细节</summary>
+
+**路径**
+
+- 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
+- `PATH` 的写法：
+  - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
   - 可以带类型参数：`std::vec::Vec<a>`，字母代表参数的 Rust 类型；
   - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有空白和括号）；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
+
+**谁读路径**
+
 - 路径只由登记表读（`Registry::rust_path`，IR 的 `HostFn::path`），`install` 核对它们（《[宿主怎样登记](host_cn.md)》 第 5 节）。
   - 程序读登记的源时跳过 `extern`、`foreign` 和 `(rust ...)` 项；这些只由登记表读。
   - `impl` 的 `extern` 方法的 `@rust` 不用，`--show-builtins` 也不写。
-- std 的源各写 `(rust tenon_std::MODULE)`，函数在 crate `tenon_std` 里（第 1.2 节）。
 
 **报错**
 
@@ -66,6 +83,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `a source has one (rust MODULE)`：一个源写两项
 - `@rust is written once`：一项写两个 `@rust`
 - `Rust paths are only declared by the sources the language and the host register`：程序里写 `(rust ...)`
+
+</details>
 
 <a id="crates"></a>
 #### Rust 包
@@ -82,15 +101,21 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | 一个目录 | `@path "DIR"`，相对源所在的文件的目录（`Library::source_file`）；别的登记的源照写的 |
 | 一个 git 仓库 | `@git "URL"`，取 `@branch "NAME"`、`@tag "NAME"`、`@rev "COMMIT"` 中的一个选定的提交，都不写时取默认分支的最新提交：`(crate "regex" @git "https://github.com/rust-lang/regex" @tag "1.10.0")` |
 
-- `@path`、`@git` 都可以再带版本，Cargo 拿它核对包的版本。
 - 包的 features：每个 `@feature "F"` 打开一个，`@no_default_features` 关掉默认的 features：`(crate "serde" "1" @feature "derive" @no_default_features)`。
+- 库的函数可以给出 `Result<T, E>`（`E: Display`，库自己的错误类型）。`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。`Err(e)` 是运行时错误。
+
+<details>
+<summary>细节</summary>
+
+**这一项**
+
+- `@path`、`@git` 都可以再带版本，Cargo 拿它核对包的版本。
 - 登记表读这些项（`Registry::crates`），程序读登记的源时跳过它们。
-- 带 `(crate ...)` 或 `(rust ...)` 的文件是**库的源**（《[模块和名字](modules_cn.md#import)》 第 3 节）。
+- 带 `(crate ...)` 或 `(rust ...)` 的文件是**库的源**（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 
 **库在运行时的错误**
 
-- 库的函数可以给出 `Result<T, E>`（`E: Display`，库自己的错误类型）。`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。
-- `Err(e)` 是运行时错误，消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`。
+- `Err(e)` 的消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`。
 - 给出 `Result<T, tenon_lang::Error>` 的宿主函数的错误原样（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节）。
 
 **报错**
@@ -104,16 +129,13 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `(crate "regex" ...) has one version`：写两个版本
 - `Rust packages are only declared by the sources the language and the host register`：程序里写 `(crate ...)`
 
+</details>
+
 #### 签名
 
-**约束（`where`）**写类型变量要的 trait 的实现（《[trait 和实现](traits_cn.md#impl)》 第 2、3、7 节）。
+签名写出参数和它们的类型，返回类型写在最后，约束写在 `where` 里。
 
-- 例子：`(extern @pure (distinct l:[a]) [a] where a: eq)`、`impl` 的 `extern` 方法 `(extern @pure (== x:[a] y:[a]) num where a: eq)`。
-- trait 是登记的源声明的（语言的 `eq`、`ord`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
-- 写本模块的、每个程序打开的模块的 trait 名，或全名。
-- 调用照约束传实现。Rust 的实现把这些实现的字典作为泛型的类型参数收下：按签名写约束的次序，每个一个 `&E`；trait 的 `@rust` 给出 `E` 要实现的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
-
-**类型**（写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）
+- **类型**（写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）：
 
 | 类型 | 说明 |
 |---|---|
@@ -124,22 +146,48 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | 函数类型 | `A->B` |
 
 - **类型变量**（一个小写字母，每个声明各自的一套）写多态的签名：`(extern (filter c:a->num l:[a]) [a])`、`(extern (union p:[a]->[b]... l:[a]) [b])`。每个调用处给它们新的推断变量，按参数定下。
+- **约束（`where`）**写类型变量要的 trait 的实现（《[trait 和实现](traits_cn.md#impl)》 第 2、3、7 节）：`(extern @pure (distinct l:[a]) [a] where a: eq)`。
+- **参数**只分两种（《[函数定义](functions_cn.md#params)》 第 2 节）：
+
+| 种类 | 类型 | 求值 |
+|---|---|---|
+| **值参数** | 不是函数类型的任何类型：`num`、`text`、外部类型、列表、`X?`、元组、类型变量 | 在调用时、函数运行之前求一次值（`index` 的下标、`assert` 的 `msg`）；实参是任何给出这个类型的值的一项 |
+| **函数参数** | `p:[a]->[b]`、`c:a->num`、`f:a->b` | 不求值：原样传进去，在函数里运行 |
+
+- `TYPE...` 只写在函数参数上（任何函数类型，不看结果是什么）和没有结果的函数的最后一个参数上；它收任意个实参。
+- 调用少写最后一个参数时由上一步的输出填入；也可以写出（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）。
+- 不写返回类型的声明（`(extern (print x:a...) where a: show)`、`(extern (assert c:num msg:text))`）没有返回值，作一步时原样传下收到的值。没有参数的声明（`(extern (empty) [a])`、`(extern (clock) num)`）是一个值；每次求值时调用它的代码。
+
+<details>
+<summary>例子</summary>
+
+```
+l |> print                                     # 写 [1, 2]，给出 [1, 2]：l 填进 x:a...
+l |> (first)                                   # []：没有分支
+l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不同的列表
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**约束**
+
+- `impl` 的 `extern` 方法也可以带：`(extern @pure (== x:[a] y:[a]) num where a: eq)`。
+- trait 是登记的源声明的（语言的 `eq`、`ord`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
+- 写本模块的、每个程序打开的模块的 trait 名，或全名。
+- 调用照约束传实现。Rust 的实现把这些实现的字典作为泛型的类型参数收下：按签名写约束的次序，每个一个 `&E`；trait 的 `@rust` 给出 `E` 要实现的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
 
 **`TYPE...`**
 
-- 只写在函数参数上（任何函数类型，不看结果是什么）和没有结果的函数的最后一个参数上。
 - 只有最后一个 `TYPE...` 参数用到、别的参数和结果都不用的类型变量（`(print x:a...) where a: show` 的 `a`），在每个实参处各是那个实参的类型。它的约束对每个实参各要一次：`(print 1 "a")` 要 `show num` 和 `show text`。
   - 只有没有结果的函数能这样写。它的实参由实现按写法读出（`print`），同样在用到任何一个之前按写出的顺序全部求值。
 - 最后一个参数是 `TYPE...` 时，一个实参都没写算作最后一个参数没写，由上一步的输出填入一个值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
 - 别的 `TYPE...` 可以一个实参都不写，得到自然的空的情形：`(union)`、`(first)` 没有分支，给出空列表。
 - 没有别的可以省略的参数。
 
-**参数**只分两种（《[函数定义](functions_cn.md#params)》 第 2 节）：
-
-| 种类 | 类型 | 求值 |
-|---|---|---|
-| **值参数** | 不是函数类型的任何类型：`num`、`text`、外部类型、列表、`X?`、元组、类型变量 | 在调用时、函数运行之前求一次值（`index` 的下标、`assert` 的 `msg`）；实参是任何给出这个类型的值的一项 |
-| **函数参数** | `p:[a]->[b]`、`c:a->num`、`f:a->b` | 不求值：原样传进去，在函数里运行 |
+**参数**
 
 - 只有一个参数、结果不是函数的函数类型，写在那里的一步是函数值；里面没写最后一个参数的调用读这个函数被给的值（《[求值](evaluation_cn.md#model)》 第 0、5 节）。
 - 给出数的（`filter`、`any`、`all`、`if` 的 `c:a->num`）和给出列表的一样按一步读；运算符表达式也是一步。
@@ -151,16 +199,13 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 **最后一个参数和结果**
 
-- 调用少写最后一个参数时由上一步的输出填入；也可以写出（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）。
-- 一个值怎样交给它由程序或库的接点定义按声明的类型选（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。所以实现只看到它声明的类型的值。那组接点下：
+- 一个值怎样交给最后一个参数由程序或库的接点定义按声明的类型选（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。所以实现只看到它声明的类型的值。那组接点下：
   - `(extern @pure (index i:num l:[a]) a?)` 在 `l |> (index 0)` 里收整个列表，给出 1；
   - `(extern @pure (one x:a) [a])` 在 `3 |> one` 里收 3，给出 `[3]`。
-- 返回类型写在最后。
-- 不写返回类型的声明（`(extern (print x:a...) where a: show)`、`(extern (assert c:num msg:text))`）没有返回值。
+- 不写返回类型的声明：
   - 同没有函数体的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）：头后面什么也没有，`extern` 在那里写结果类型，`def` 写函数体。
-  - 作一步时原样传下收到的值。
   - 它们的最后一个参数同别的函数，没写时由上一步的输出填入。`1 |> print` 写 `1`；`1 |> assert` 把 `1` 填进 `msg:text`，检查报类型错误。
-- 没有参数的声明（`(extern (empty) [a])`、`(extern (clock) num)`）是一个值；每次求值时调用它的代码。检查时不跑宿主的代码。
+- 检查时不跑没有参数的声明的宿主代码。
 
 **报错**
 
@@ -168,11 +213,19 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `NAME: unknown type a in where`：字母不是声明的类型变量
 - `only function parameters take ...`：`TYPE...` 写在别处
 
+</details>
+
 #### 属性
 
 `extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail`。
 
-**`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。
+- **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
+- **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
+
+<details>
+<summary>细节</summary>
+
+**`@pure`**
 
 - std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty index distinct map flat_map filter_map one concat`；`pipe` 的 `id union same`；`f64` 的全部。
 - `first`、`if`、`clock`、`print`、`assert` 不带。
@@ -180,12 +233,10 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
   - 赋值、函数值的应用不算；
   - `case` 的分支和每次展开的 `@inline` 函数体绑定的名字除外：它们各有自己的名字，只在这个表达式里读（`(else 0 (index 0 l))` 是纯的）。
-- 宿主的库给自己的函数照同样的意思写 `@pure`。
 
-**参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。
+**`@tail`**
 
 - 实现只给出调用哪一个参数、交给它什么值（给出 `Tail` 的有类型的宿主函数，《[宿主怎样登记](host_cn.md)》 第 3 节），由调用内置函数的代码去调用它。
-- 所以调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - 只能写在结果类型就是内置函数的结果类型的函数参数上。
 - trait 的方法的参数不带属性。
 - std 里带它的只有 `if` 的 `p`、`q`。
@@ -196,6 +247,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
 - `f: unknown attribute @tails of a parameter; known: @tail`
 
+</details>
+
 #### 运算符
 
 名字是运算符名的函数只照《[表达式](expressions_cn.md#operators)》 第 1 节写成中缀或前缀。
@@ -205,10 +258,19 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - std 的都是模块 `num` 的（第 5 节），级别和结合由 `num` 的声明项给出。
 - 它没有最后一个参数，调用写出全部操作数：中缀的恰好两个，前缀的恰好一个。
 - `extern` 的运算符的每个操作数是值参数、写一次，并且这个 `extern` 写 `@rust PATH`。
+
+<details>
+<summary>细节</summary>
+
+**`@inline` 的运算符**
+
 - `@inline` 定义的运算符可以有函数参数，它读所在这一步的值（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
   - `&&`、`||` 是 `if` 上的定义，后面的操作数是函数参数，只在 `if` 选中的分支里求值。
   - 所以从左到右，结果一旦确定（`&&` 遇到 0、`||` 遇到非 0）就不再求后面的。这个短路来自 `if`，核心没有短路的规则。
-- 运行时，运算符的调用是普通的内置函数调用：
+
+**运行时**
+
+- 运算符的调用是普通的内置函数调用：
   - `!` 调用它的 `extern`；
   - `&&`、`||` 展开成 `if` 的调用；
   - `== < <= + - * /` 和前缀的 `-` 调用检查给方法定下的实现；字典已知、实现是不收字典的 `extern` 时直接调用它，不经字典。
@@ -218,26 +280,35 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - `+: an operator declared extern takes values, each written once`
 
+</details>
+
 #### 实现对上声明
 
-- 实现按全名对上声明，经同一个登记表。
-  - std 的由 crate `tenon-std` 的库 `std` 登记（`list.index`、`pipe.if`、`num.(ord num).<`……），也给出条件是不是 0、`num`、`text` 的名字。
-  - 宿主的由宿主的库登记（《[宿主怎样登记](host_cn.md)》）。
+- 实现按全名对上声明，经同一个登记表；`install` 检查每个声明都有实现，每个实现都有声明。
+- `eq`、`show` 的实现默认不是结构化的，是的由源在 `impl` 项上标 `@structural`（《[trait 和实现](traits_cn.md)》 第 2、7 节）。
+
+<details>
+<summary>细节</summary>
+
+- std 的由 crate `tenon-std` 的库 `std` 登记（`list.index`、`pipe.if`、`num.(ord num).<`……），也给出条件是不是 0、`num`、`text` 的名字。宿主的由宿主的库登记（《[宿主怎样登记](host_cn.md)》）。
 - 核心只经登记表读代码，不叫 `num`、`text` 的名字。
-- `eq`、`show` 的实现默认不是结构化的，是的由源在 `impl` 项上标 `@structural`（《[trait 和实现](traits_cn.md)》 第 2、7 节）。std 标了 `(eq num)`、`(eq f64)`、十个数类型其余的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。
+- std 给 `(eq num)`、`(eq f64)`、十个数类型其余的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)` 标了 `@structural`。
 - 字面量照它的类型的 `show` 的实现写出；核心经 trait 找这个实现，不按名字。
 - 元组的位置用拆开绑定读出，不经内置函数（《[元组](tuples_cn.md#reading)》 第 2 节）。
-- `install` 检查每个声明都有实现，每个实现都有声明。
+
+</details>
 
 #### 调用怎样解析、运行
 
 **解析**照签名读参数。
 
-- 值参数是一项，读法同赋值的右边：数、字符串、名字、元组、括号里的调用或管线。
-  - 运算符表达式也是一项：`l |> (filter inc > 2)` 是 `l |> (filter (inc > 2))`，给出 `[2]`。
+- 值参数是一项，读法同赋值的右边：数、字符串、名字、元组、括号里的调用或管线。运算符表达式也是一项：`l |> (filter inc > 2)` 是 `l |> (filter (inc > 2))`，给出 `[2]`。
 - 函数参数 `p:A->B...` 是零个或多个步骤。
 - 其他函数参数各是一项；含 `|>` 的管线写在括号里（《[词法和语法](syntax_cn.md#precedence)》 第 5 节）。
 - 位置、参数个数和类型的检查都照签名做（《[检查与警告](errors_cn.md)》），报错时附上签名。
+
+<details>
+<summary>细节</summary>
 
 **解析后**，每个内置函数的调用（包括 `if` 这些带函数参数的函数、数值函数和运算符）都是“函数 + 参数”的一次应用；`def` 的调用也是同一种应用，应用的是那个 `def`。
 
@@ -261,6 +332,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 一种绑定 `x = e`：全局变量和局部的值变量、函数变量都是它；值变量的类型由检查定（《[变量与作用域](variables_cn.md#locals)》 第 5、6 节）；
 - 单独写成值的函数（`Pipe::FnValue`，《[函数定义](functions_cn.md#function-values)》 第 8 节）。
 
+</details>
+
 <a id="foreign-declarations"></a>
 ### 1.1 外部类型的声明
 
@@ -271,13 +344,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @brackets @rust std::vec::Vec<a> (array a) seq)
 ```
 
-**名字和参数**
-
 - 参数是各不相同的一个小写字母，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
-- 名字不能和别的外部类型重名。
-- 声明里可以用参数写别的声明的类型：`(extern @pure (get k:a t:(table a b)) b? where a: eq)`。
-
-**载体**：`CARRIER` 说核心怎样存、传这个类型的值，核心不知道值的意思。
+- **载体**：`CARRIER` 说核心怎样存、传这个类型的值，核心不知道值的意思。
 
 | 载体 | 存的是 | 进程里 |
 |---|---|---|
@@ -288,19 +356,29 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | `obj` | 宿主的不透明对象 | `Value::Obj` |
 
 - `seq` 只给恰好一个参数的类型。
+- `@brackets` 标出类型的写法 `[X]`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：`[X]` 是声明 `@brackets` 的类型给参数 `X`。
+- `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：mba 的 `term`、玩具的 `sym`）。
+- 外部值只经 trait 比较、写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：登记它的源给它写 `eq`、`show` 的 `extern` 实现。
+
+<details>
+<summary>细节</summary>
+
+**名字和参数**
+
+- 名字不能和别的外部类型重名。
+- 声明里可以用参数写别的声明的类型：`(extern @pure (get k:a t:(table a b)) b? where a: eq)`。
 
 **属性**
 
-- `@brackets` 标出类型的写法 `[X]`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：`[X]` 是声明 `@brackets` 的类型给参数 `X`。
+- `@brackets`：
   - 至多一个类型有它，载体要是 `seq`。
   - 字面量的类型不由外部类型的属性标出，由 `(literal ...)` 项给（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
-- `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：mba 的 `term`、玩具的 `sym`）。
+- `@clone`：
   - 不写时编译后的代码把值存在 `Rc` 里，Rust 类型不必实现 `Clone`、`Foreign`（库的类型，`regex::Regex`）。函数收 `&T` 时借，收 `T` 时只在程序最后一次用到这个值时取得到（《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
   - 进程里 `obj` 的值总是 `Value::Obj`。
 
 **比较和写出**
 
-- 外部值只经 trait 比较、写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：登记它的源给它写 `eq`、`show` 的 `extern` 实现。
 - 没有实现的外部类型的值不能比较、不能写出。
 - Rust 类型实现了 `PartialEq`、`Display`、`Debug` 的，实现可以指向 rt 的泛型函数 `tenon_lang::rt::eq`、`display`、`debug`，库不写代码（《[用 Rust 库：tenonc](tenonc_cn.md#traits)》 第 5 节）。
 - 宿主的 Rust 类型怎样登记见《[宿主怎样登记](host_cn.md)》 第 2.1、7 节。
@@ -325,6 +403,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `unknown attribute @floats; known: @brackets @clone`
 - `int: @clone is for a type carried as obj; found word`
 
+</details>
+
 <a id="rt"></a>
 ### 1.2 std 的 Rust 函数
 
@@ -333,10 +413,14 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 - 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`time`；`f64` 的是 `tenon_std::float`，`f64` 的运算符和 `show` 的实现也在那里。
 - crate 的根里还有 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
+- 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
 
-**有类型的宿主函数**：它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）。
+<details>
+<summary>细节</summary>
 
-- 声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数：
+**有类型的宿主函数**
+
+- 泛型参数：
   - 函数参数：`&S`（`S: Step<A, B>`）、`&C`（`C: Cond<A>`）、`&[S]`；比如 `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: Vec<A>)`；
   - 字典：`tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>)`，`(impl (eq [a]) ...)` 的 `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &[A], y: &[A])`。
 - `print` 收 `&[&dyn Apply<Arc<str>>]`；`assert` 是 `assert(c: bool, msg: &str)`（`msg` 是文本，没写时由上一步的输出填入）。
@@ -354,6 +438,8 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 - `!` 是 `tenon_std::num::not`。
 - `&&`、`||` 是 `if`（`tenon_std::pipe::if_then`）上的 `@inline` 定义，没有自己的 Rust 函数。
 
+</details>
+
 <a id="opt"></a>
 ## 2. 模块 opt
 
@@ -364,17 +450,23 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 @inline (opt.else d x)
 ```
 
-- `(opt a)`：`a` 的一个值（`some v`）或 none。
-  - 标签 `none`、`some` 是这个别名的构造子（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节），`case` 拆开它。
-  - `@postfix` 让 `X?` 写它。
-  - `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）。
-- `(else d x)`：`x` 有值时给出它，none 时给出 `d`。
-  - 它是 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，照 `(else d:a x:a?) a` 用；见《[表达式](expressions_cn.md#numeric-functions)》 第 3 节。
+- `(opt a)`：`a` 的一个值（`some v`）或 none；`case` 拆开它。
+- `(else d x)`：`x` 有值时给出它，none 时给出 `d`；见《[表达式](expressions_cn.md#numeric-functions)》 第 3 节。
 
 ```
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
 ```
+
+<details>
+<summary>细节</summary>
+
+- 标签 `none`、`some` 是 `(opt a)` 的构造子（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。
+- `@postfix` 让 `X?` 写它。
+- `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）。
+- `else` 是 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，照 `(else d:a x:a?) a` 用。
+
+</details>
 
 <a id="list"></a>
 ## 3. 模块 list
@@ -532,13 +624,67 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 | `f64` | IEEE 754 的双精度浮点数 | `float` | 不带后缀的浮点数：`1.5`、`2.0e-3` |
 | `f32` | IEEE 754 的单精度浮点数 | `float` | 后缀：`1.5_f32` |
 
-- 十个都放在 `num` 里，因为字面量的绑定只在打开的模块里看得见（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `u64` 就是 `num`，没有另一个类型。
 - 不同的数类型不混算、不混比；数的类型之间只经转换函数显式转换（下面）。
+- `num` 模 2^64 回绕；`u8 u16 u32 i8 i16 i32 i64` 模 2^n 回绕，`/` 向 0 截断。
+- `f64`、`f32` 照 IEEE 754：除以 0 得 `inf`、`-inf` 或 `nan`，不是错误；`f32` 每次运算按单精度舍入。
+
+**trait `number`** 描述数，转换函数读它。
+
+| 方法 | 给出 |
+|---|---|
+| `bits` | 整数的 64 位补码（有符号的符号扩展）；浮点数给出它等于的 `f64` 的位 |
+| `float_value` | 离它最近的 `f64`（`f32` 无损扩展） |
+| `kind` | 0 无符号、1 有符号、2 浮点 |
+
+**转换**：每个数类型 `T` 有同名的函数 `(T x:a) T where a: number`，收任何数类型，结果逐位同 Rust 的 `x as T`。
+
+- 整数之间保留位，截到宽度，从有符号的类型符号扩展。
+- 浮点到整数向 0 取整并饱和；NaN 是 0。
+- 到浮点是最近的那个。
+
+```
+(u8 300)          # 44
+(u8 (-1i32))      # 255
+(num (-1i8))      # 18446744073709551615
+(u8 (-1.5))       # 0
+(i32 inf)         # 2147483647
+(f32 16777217)    # 16777216.0
+(f32 1.0e300)     # inf
+```
+
+**运算符**
+
+- 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* /` 6，都左结合，`-` 7（前缀）。`!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
+- `inf`、`nan` 是没有参数的 `extern`：`inf` 是 `f64` 的 +∞，比别的 `f64` 都大；`-inf` 是 −∞；`nan` 是 NaN，和谁都不相等，连它自己。
+- `! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
+- 各运算给出什么（回绕、除以 0）见《[表达式](expressions_cn.md#arithmetic)》 第 2 节；运算符表达式怎样读见同一文件第 1 节。
+
+```
+(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+l |> (id != 1)                                   # [0, 1]
+```
+
+<details>
+<summary>例子</summary>
+
+```
+(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # -1 -128 -1 255 -3
+(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # inf 1 0.1 0.10000000149011612
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**数的类型**
+
+- 十个都放在 `num` 里，因为字面量的绑定只在打开的模块里看得见（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 
 **`num`**
 
-- 算术模 2^64 回绕；没有无穷（不限由库定义，《[变量与作用域](variables_cn.md#global-values)》 第 2 节）。
+- 没有无穷（不限由库定义，《[变量与作用域](variables_cn.md#global-values)》 第 2 节）。
 - `(literal integer num)` 让它是不带后缀的整数字面量的类型（《[词法和语法](syntax_cn.md#literals)》 第 8 节）；值是核心读出的 `u64`，直接用。
 
 **`f64`**
@@ -560,7 +706,7 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
   - 不小于 2^n 是读入错误，报在字面量上。
 - 运算都回绕（模 2^n）：
   - `+ - *` 同 Rust 的 `wrapping_*`；
-  - `/` 向 0 截断；除以 0 得全 1（无符号是最大值，有符号是 -1，同 `num`，RISC-V 的约定），最小值除以 -1 回绕成最小值；
+  - 除以 0 得全 1（无符号是最大值，有符号是 -1，同 `num`，RISC-V 的约定），最小值除以 -1 回绕成最小值；
   - 前缀 `-` 是回绕的取负：`-(-128i8)` 是 -128；
   - 有符号的按有符号比较。
 - `show` 写十进制，不带后缀，负数带 `-`。
@@ -582,55 +728,25 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 - 检查读到字面量时就调用它一次（装了它的代码时）；它不收的数字是那时的读入错误。
 - 程序开始时再转换一次。
 
-**trait `number`** 描述数，转换函数读它。
-
-| 方法 | 给出 |
-|---|---|
-| `bits` | 整数的 64 位补码（有符号的符号扩展）；浮点数给出它等于的 `f64` 的位 |
-| `float_value` | 离它最近的 `f64`（`f32` 无损扩展） |
-| `kind` | 0 无符号、1 有符号、2 浮点 |
+**trait `number`**
 
 - 十个数类型都实现它（Rust 是 `tenon_std::num::Number`）。
 
-**转换**：每个数类型 `T` 有同名的函数 `(T x:a) T where a: number`，收任何数类型，结果逐位同 Rust 的 `x as T`。
+**转换**
 
-- 整数之间保留位，截到宽度，从有符号的类型符号扩展。
-- 浮点到整数向 0 取整并饱和；NaN 是 0。
-- 到浮点是最近的那个。
 - 代码按 `kind` 从 `u64`、`i64` 或 `f64` 走一条 `as`。整数不经 `f64` 中转，没有两次舍入：`(f32 x)` 对 `i64` 的 `x` 就是 Rust 的 `x as f32`。
 - 类型和函数是不同的名字空间，函数 `num` 和类型 `num`、函数 `f64` 和类型 `f64`、模块 `f64` 并存：`(f64 3)` 是函数，`f64.round` 是模块 `f64` 的 `round`。
 - `(def (twice x) (f64 x) * 2.0)` 的签名是 `(twice x:a) f64 where a: number`。
 
-```
-(u8 300)          # 44
-(u8 (-1i32))      # 255
-(num (-1i8))      # 18446744073709551615
-(u8 (-1.5))       # 0
-(i32 inf)         # 2147483647
-(f32 16777217)    # 16777216.0
-(f32 1.0e300)     # inf
-```
-
 **运算符**
 
-- 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* /` 6，都左结合，`-` 7（前缀）。
-  - `!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
-  - 打开 `num` 的源（每个程序）从开头起看得见它们；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
-- `inf`、`nan` 是没有参数的 `extern`（`tenon_std::float::inf`、`nan`）：
-  - `inf` 是 `f64` 的 +∞，比别的 `f64` 都大；`-inf` 是 −∞；
-  - `nan` 是 NaN，和谁都不相等，连它自己；`0.0 / 0.0` 也是 `nan`。
-- `! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
+- 打开 `num` 的源（每个程序）从开头起看得见这些级别的声明；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
+- `inf`、`nan` 是 `tenon_std::float::inf`、`nan`；`0.0 / 0.0` 也是 `nan`。
 - `!` 和 `eq`、`ord`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
 - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`。`b` 读所在这一步的值，不读 `if` 交给它的 `a`（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `!= > >=` 是 `@inline` 定义：`(def @inline (!= x y) !(x == y))`、`(def @inline (> x y) y < x)`、`(def @inline (>= x y) y <= x)`。
 - trait `eq`、`ord`、`arith` 和它们的实现，元组的 `eq`、`ord` 由语言的规则给出：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
 - `@equality`、`@order` 标出核心用的那两个 trait：`==`、`distinct`、`same`、`first` 用 `eq`，`<`、`<=` 用 `ord`。
-- 各运算给出什么（回绕、除以 0）见《[表达式](expressions_cn.md#arithmetic)》 第 2 节；运算符表达式怎样读见同一文件第 1 节。
-
-```
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
-l |> (id != 1)                                   # [0, 1]
-```
 
 **报错**
 
@@ -640,6 +756,8 @@ l |> (id != 1)                                   # [0, 1]
 - `256u8: number too large; u8 literals are at most 255`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
+
+</details>
 
 <a id="io"></a>
 ## 6. 模块 io
@@ -674,10 +792,15 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 (print "x") |> (assert 0 "stop")                          # 写 x，运行以错误 stop 结束
 ```
 
+- `print` 先按写出的顺序求出各个值，再逐个照它的类型的 `show` 写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：文本原样，列表写成 `[a, b, ...]`，none 写 `none`。
+- 写到运行的输出口（`Cx::output`，《[宿主怎样登记](host_cn.md)》 第 4、6 节）；宿主没给时是 stderr。
+- `num` 和 `u8`……`i64` 的 `show` 写十进制；`f64`、`f32` 写出读回来是同一个值的最短的文本，总带小数点。
+
+<details>
+<summary>细节</summary>
+
 **`print`**
 
-- 先按写出的顺序求出各个值，再逐个照它的类型的 `show` 写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
-- 写到运行的输出口（`Cx::output`，《[宿主怎样登记](host_cn.md)》 第 4、6 节）；宿主没给时是 stderr。
 - 每个值：
   - 表达式照 `num` 参数求值，写成十进制的数；
   - 文本原样；
@@ -690,9 +813,9 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 **`show`**
 
 - `num` 的实现写十进制（最大的数写 `18446744073709551615`）。
-- `u8`……`i64` 的也写十进制，不带后缀，负数带 `-`。
+- `u8`……`i64` 的写十进制，不带后缀，负数带 `-`。
 - 元组的由语言的规则给出，写成 `(a, b, ...)`。
-- `f64` 写出读回来是同一个值的最短的文本，总带小数点，所以读回来还是浮点字面量：
+- `f64` 读回来还是浮点字面量：
   - 取 Rust 的 `{:?}`：最短的能读回的十进制数字，绝对值小于 `1.0e-4` 或不小于 `1.0e16` 时写指数；
   - 它在指数前没有小数点时（`1e20`、`1e-7`）补上 `.0`；
   - `-0.0` 写 `-0.0`；
@@ -716,6 +839,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - `print writes inc: num->num has no show: function values have no impls`
 - `unknown name zzz`
 
+</details>
+
 <a id="time"></a>
 ## 7. 模块 time
 
@@ -728,8 +853,14 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - `clock` 是进程第一次读时钟以来的毫秒数。
 - 没有参数，不带 `@pure`：每次调用读时钟。
 - 程序用它和自己的变量写时限（《[变量与作用域](variables_cn.md#time)》 第 3 节）。
+
+<details>
+<summary>细节</summary>
+
 - 时钟是 std 的 Rust：`tenon_std::time::clock` 给毫秒，`tenon_std::time::clock_ns` 给同一个时钟的纳秒。宿主的库用它和自己的时限比（《[宿主怎样登记](host_cn.md)》 第 8 节）。
 - 核心没有时钟，也没有截止时间。
+
+</details>
 
 <a id="f64"></a>
 ## 8. 模块 f64
@@ -737,10 +868,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 浮点数取整到整数值。
 
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
-- 这个模块没有库打开：它的 `round` 等短名会和程序自己的定义冲突（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
-- 程序写 `(import "f64")` 后用短名，或 `(import @qualified "f64")` 后写全名 `f64.round`。
-- 模块 `f64` 和 `num` 的函数 `f64` 并存。
-- Rust 代码在 `tenon_std::float`；源写 `(rust tenon_std::float)`，因为 Rust 的模块名 `f64` 会遮住原生类型 `f64`。
+- 这个模块没有库打开。程序写 `(import "f64")` 后用短名，或 `(import @qualified "f64")` 后写全名 `f64.round`。
 
 ```
 (extern @pure (f64.round x:f64) f64)
@@ -761,6 +889,15 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
 ```
 
+<details>
+<summary>细节</summary>
+
+- 这个模块不打开，因为它的 `round` 等短名会和程序自己的定义冲突（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- 模块 `f64` 和 `num` 的函数 `f64` 并存。
+- Rust 代码在 `tenon_std::float`；源写 `(rust tenon_std::float)`，因为 Rust 的模块名 `f64` 会遮住原生类型 `f64`。
+
 **报错**
 
 - `unknown name round; round is f64.round, which this program does not import: (import "f64")`：两种导入都不写时写 `round`
+
+</details>

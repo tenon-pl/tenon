@@ -12,20 +12,23 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 
 每个 Python 模块用 maturin 编成一个扩展模块，用于 Python 3.8 及以后的各版本。
 
-**crate**
-
-- `tenon-py` 在目录 `tenon-py/`，工作区成员；`tenon-lang` 本身不依赖 pyo3。
-- pyo3 用 `abi3-py38`：一个编好的模块用于 Python 3.8 及以后的各版本。
-- pyo3 的 feature `extension-module` 只在编扩展模块时打开：crate 的 feature `extension-module`，`pyproject.toml` 的 `[tool.maturin] features` 写它。所以 `cargo build --workspace`、`cargo test --workspace` 照常编、照常链接。
-
-**编**
-
 - 每个模块一个 `pyproject.toml`；模块 `tenon` 的是 `tenon-py/pyproject.toml`。
 
 | 命令 | 做什么 |
 |---|---|
 | `maturin develop --release -m tenon-py/Cargo.toml` | 把模块装进当前的 virtualenv |
 | `maturin build --release` | 做 wheel |
+
+- 测试：在仓库的根目录 `python -I scripts/py-tests.py`，用 pytest 跑 `tenon-py/tests/`；`cargo test` 不跑它们。
+
+<details>
+<summary>细节</summary>
+
+**crate**
+
+- `tenon-py` 在目录 `tenon-py/`，工作区成员；`tenon-lang` 本身不依赖 pyo3。
+- pyo3 用 `abi3-py38`：一个编好的模块用于 Python 3.8 及以后的各版本。
+- pyo3 的 feature `extension-module` 只在编扩展模块时打开：crate 的 feature `extension-module`，`pyproject.toml` 的 `[tool.maturin] features` 写它。所以 `cargo build --workspace`、`cargo test --workspace` 照常编、照常链接。
 
 **一个进程里的两个模块**
 
@@ -36,11 +39,12 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 
 **测试**
 
-- `python -I scripts/py-tests.py`，在仓库的根目录：
+- `python -I scripts/py-tests.py`：
   - 在 `target/py-venv` 建一个 virtualenv（`--system-site-packages`，没有 pytest、maturin 时装进它里面）；
   - 用 maturin 把模块 `tenon` 装进去；
-  - 用 pytest 跑 `tenon-py/tests/`。多写的参数交给 pytest。
-- `cargo test` 不跑它们。
+  - 跑测试。多写的参数交给 pytest。
+
+</details>
 
 <a id="api"></a>
 ## 2. 模块 `tenon`
@@ -56,30 +60,47 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 | `Error` | 读、查、跑的错误（`tenon_lang::Error`），消息同命令行 `tenon` 写在 `error: ` 后面的 |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
-**全局变量和层数**
-
 - 没有给全局变量设值的参数。要设一个变量，在源里写 `NAME = VALUE`；别的模块的写全名（`mba.time_limit = 0`）。
-  - 它照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在原来的定义的位置替换它，类型要相同（《[程序](program_cn.md#run-api)》 第 3 节）。
-  - 要用不同的值跑，就读不同的源。
 - `max_depth` 是嵌套调用的最多层数，默认 2000（《[程序](program_cn.md#run-api)》 第 3 节）。
+- 警告不写到 stderr：`check` 给出，`Program.warnings`、`Session.warnings` 留着；`run` 丢掉它们。
+- `output=` 是一个可调用对象时，它是这次运行的输出口（`Options::output`）：每次写到输出口调用它一次，给出写的文本。不给时写到 `sys.stderr`。
 
-**警告**
+<details>
+<summary>例子</summary>
 
-- 警告不写到 stderr。
-- `check` 给出，`Program.warnings`、`Session.warnings` 留着；`run` 丢掉它们。
+```python
+import tenon
+tenon.run("1 + 2")                     # 3
+p = tenon.Program('(print "a" 1)\n5')
+p.value_type                           # 'num'
+out = []
+p.run(output=out.append)               # 5
+out                                    # ['a 1\n']
+tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**全局变量**
+
+- 赋值 `NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在原来的定义的位置替换它，类型要相同（《[程序](program_cn.md#run-api)》 第 3 节）。
+- 要用不同的值跑，就读不同的源。
 
 **输出口**
 
-- `output=` 是一个可调用对象时，它是这次运行的输出口（`Options::output`）。
-  - 每次写到输出口调用它一次，给出写的文本。
-  - std 的 `print` 每次给出写的一行连同换行：`"a 1\n"`。
-- 不给时写到写的那一刻的 `sys.stderr`（`sys.stderr.write`），所以 `contextlib.redirect_stderr`、pytest 的 `capsys` 截得住。
+- std 的 `print` 每次给出写的一行连同换行：`"a 1\n"`。
+- 不给 `output=` 时取写的那一刻的 `sys.stderr`（`sys.stderr.write`），所以 `contextlib.redirect_stderr`、pytest 的 `capsys` 截得住。
 - 可调用对象或 `sys.stderr.write` 抛出的第一个异常在这次运行结束后抛出；运行不因它停下。
 - 写的时候重新取得 GIL，所以释放了 GIL 的运行也能写（eggy1 的 `simplify` 的程序不 `print`）。
 
 **报错**
 
 - 运行时失败（`assert`、递归层数、库函数的失败）也是 `Error`。
+
+</details>
 
 <a id="values"></a>
 ## 3. 值到 Python
@@ -99,20 +120,20 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 | 外部值（宿主的外部类型，载体 `obj`） | `Foreign`：不透明 |
 | 函数值 | `Function`：不透明，不能调用 |
 
+- `Tagged`：`tag` 是标签名；`value` 是带的值转成的值，没有值的标签是 `None`。`==` 比较标签和值；Python 里也能做出来比较：`Tagged("red")`。
+- `Foreign`：`str(x)` 是它的 `show`；`repr(x)` 是 `<TYPE SHOW>`；`x == y` 是它的 `eq`（`Foreign::same`）；`type_name` 是类型名。
+- `Program`、`Session`、`Foreign` 只能在做出它们的 Python 线程里用。
+
+<details>
+<summary>细节</summary>
+
 **数**
 
 - 有符号的整数类型，核心存的是符号扩展的字。绑定按外部类型的 Rust 类型（`Registry::rust_type` 的 `TypeId` 是 `i8 i16 i32 i64 isize` 之一）把它读成有符号的数，不按名字。
 - 浮点数：`inf` 是 `math.inf`，`math.isnan(tenon.run("nan"))` 成立。
 
-**`Tagged`**
-
-- `tag` 是标签名；`value` 是带的值转成的值，没有值的标签是 `None`。
-- `==` 比较标签和值。
-- Python 里也能做出来比较：`Tagged("red")`。
-
 **`Foreign`**
 
-- `str(x)` 是它的 `show`；`repr(x)` 是 `<TYPE SHOW>`；`x == y` 是它的 `eq`（`Foreign::same`）；`type_name` 是类型名。
 - 不能哈希。
 - `tenonc python` 登记的库的类型（`rt::Held`）照源里的 `impl (show T)`、`impl (eq T)`（《[宿主怎样登记](host_cn.md#tenonc-tenon)》 第 10.1 节）：
   - 没写 `show` 时 `str(x)` 是类型名；
@@ -127,8 +148,10 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 **线程**
 
 - 值里有 `Rc`，不跨线程。
-- `Program`、`Session`、`Foreign` 是 pyo3 的 `unsendable` 类：只能在做出它们的 Python 线程里用（别的线程用时 pyo3 报错）。
+- `Program`、`Session`、`Foreign` 是 pyo3 的 `unsendable` 类：别的线程用时 pyo3 报错。
 - 每个线程的程序有自己的全局变量的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。
+
+</details>
 
 <a id="session"></a>
 ## 4. `Session`
@@ -156,8 +179,9 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 
 - 一个 `crate-type = ["cdylib"]` 的 crate，依赖 `tenon-py`（`default-features = false`）、`tenon-lang`、`tenon-std` 和宿主的库。
 - `#[pymodule]` 里先调 `tenon_py::module(m, libs)`，再加宿主自己的函数。
-- `libs` 给出要装的全部库，按次序（`install`，《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-  - 程序用 std 时 `tenon_std::library()` 放在第一个；模块 `tenon` 给的就是只有它的一个。
+- `libs` 给出要装的全部库，按次序（`install`，《[宿主怎样登记](host_cn.md#install)》 第 5 节）。程序用 std 时 `tenon_std::library()` 放在第一个。
+- 宿主自己的函数报错用 `tenon_py::Error::new_err(msg)`，Python 里是模块的 `Error`。
+- 只用 Rust 库、宿主不写 Rust 时，`tenonc python` 生成整个 crate（《[用 Rust 库：tenonc](tenonc_cn.md#tenonc-python)》 第 6.3 节）。
 
 ```rust
 #[pymodule]
@@ -169,12 +193,15 @@ fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 ```
 
+<details>
+<summary>细节</summary>
+
 **`tenon_py::module`**
 
+- 模块 `tenon` 给的 `libs` 只有 `tenon_std::library()` 一个。
 - `module(m, libs)` 装上 `libs()` 给出的库（`tenon_lang::install`，失败时 `ImportError`），把第 2 节的名字加进 `m`。
 - `Session()` 用 `libs()` 再给的库开始会话。
 - 类和 `Error` 的 `__module__` 都是 `tenon`。
-- 宿主自己的函数报错用 `tenon_py::Error::new_err(msg)`，Python 里是模块的 `Error`。
 
 **`default-features = false`**
 
@@ -182,7 +209,8 @@ fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 - 默认的 feature `module` 是模块 `tenon` 自己的 `#[pymodule]`。开着时它的 `PyInit_tenon` 也从宿主的扩展模块导出（Windows 的导出表里看得见）。
 - 宿主的模块也叫 `tenon` 时两个符号冲突。
 
-**别的做法和限制**
+**限制**
 
-- 只用 Rust 库、宿主不写 Rust 时，`tenonc python` 生成整个 crate（《[用 Rust 库：tenonc](tenonc_cn.md#tenonc-python)》 第 6.3 节）。
 - 第一版不能用 Python 函数实现 `extern`。
+
+</details>

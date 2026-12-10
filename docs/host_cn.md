@@ -16,15 +16,7 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 
 宿主只用 `src/lib.rs` 用 `pub use` 公开的名字，写成 `tenon_lang::NAME`（`tenon_lang::Library`、`tenon_lang::Value`）。
 
-- `tenon-lang` 的子模块除了 `shell`、`rt`（编译成 Rust 的代码用的运行时，第 10 节）、`ir`（检查后的程序的中间形式）和 `testing`（feature `testing`）都是 `pub(crate)`。
 - crate 的边界由编译器保证。要用内部的测试放在 `src/tests/`。
-
-**std**
-
-- std 是 crate `tenon-std`（目录 `tenon-std/`）：它的登记 `tenon_std::library()` 和它的源声明的 Rust 函数（《[语言的模块](std_cn.md#rt)》 第 1.2 节）。
-- 它同宿主一样只用公开的名字，由 crate 的边界保证。
-- 它依赖 `tenon-lang`，所以 `src/tests/` 里要用 std 的单元测试把它的源作为 `tenon-lang` 的一个模块编译（`#[path]`，加 `extern crate self as tenon_lang`）。
-- 命令 `tenon`（`tenon-std/src/bin/tenon.rs`，只装 std 的 `shell::main`，第 6 节）和它的测试（`tenon-std/tests/`：快照 `golden.rs` 和 `interrupt.rs`）也在这个 crate 里。
 
 **公开的名字按用途分**
 
@@ -40,6 +32,20 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 | 名字 | `Sym`、`Full` |
 | 文本 | `quoted`；时钟是 std 的 `tenon_std::time::clock_ns` |
 | 命令行和测试 | `shell::main`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
+
+**宏**：`rust_path!`、`typed!`、`run_dict!` 由 `#[macro_export]` 放在 crate 的根上（宿主写 `tenon_lang::typed!`）。
+
+<details>
+<summary>细节</summary>
+
+- `tenon-lang` 的子模块除了 `shell`、`rt`（编译成 Rust 的代码用的运行时，第 10 节）、`ir`（检查后的程序的中间形式）和 `testing`（feature `testing`）都是 `pub(crate)`。
+
+**std**
+
+- std 是 crate `tenon-std`（目录 `tenon-std/`）：它的登记 `tenon_std::library()` 和它的源声明的 Rust 函数（《[语言的模块](std_cn.md#rt)》 第 1.2 节）。
+- 它同宿主一样只用公开的名字，由 crate 的边界保证。
+- 它依赖 `tenon-lang`，所以 `src/tests/` 里要用 std 的单元测试把它的源作为 `tenon-lang` 的一个模块编译（`#[path]`，加 `extern crate self as tenon_lang`）。
+- 命令 `tenon`（`tenon-std/src/bin/tenon.rs`，只装 std 的 `shell::main`，第 6 节）和它的测试（`tenon-std/tests/`：快照 `golden.rs` 和 `interrupt.rs`）也在这个 crate 里。
 
 **名字**（`Sym`、`Full`）
 
@@ -60,7 +66,7 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 - `Sig::doc`（声明前的注释行）是 `Arc<str>`，复制签名时共享。
 - `Ty` 可以哈希，同 `==` 一样不看提示（和类型只按标签）。
 
-**宏**：`rust_path!`、`typed!`、`run_dict!` 由 `#[macro_export]` 放在 crate 的根上（宿主写 `tenon_lang::typed!`）。
+</details>
 
 ## 2. `Library`
 
@@ -77,13 +83,10 @@ pub fn library() -> Library {
     l.source("sym", include_str!("sym.tn"), "the toy host's element type");
     l.source("toy", include_str!("toy.tn"), "the toy host's library");
     l.opens("sym");
-    l.foreign::<Sym>(tenon_lang::rust_path!(Sym)).foreign::<Tally>(tenon_lang::rust_path!(Tally));
-    l.typed("sym.size", typed!(size));
-    l.typed("sym.(show sym).show", typed!(show_sym));
-    l.typed("toy.tally", typed!(tally));
-    l.typed("toy.scopes", typed!(scopes));
-    l.typed("toy.scope", typed!(scope));
-    l.typed("toy.memo", typed!(memo));
+    register(&mut l);   // 由 tenon_rust::host_registration 生成（第 10.2 节）
+    l.typed("toy.best", typed!(best::<Syms>));
+    l.typed("toy.scope", typed!(scope::<Syms>));
+    l.typed("toy.memo", typed!(memo::<Syms>));
     l.typed("toy.skip", typed!(skip::<Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.on_start(start);
@@ -96,14 +99,27 @@ pub fn library() -> Library {
 **源**
 
 - `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读。
+- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。
+- 别的源由程序 `(import "NAME")` 读入（`(import "toy")`）。每个程序都打开的不能导入。
+
+**外部类型**
+
+- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。
+- `path` 是 `T` 的 Rust 路径，明确写出：`rust_path!(Sym)`，在测试 `lang_files` 的模块 `toy` 里得 `lang_files::toy::Sym`。不用 `std::any::type_name`，它的写法不保证稳定。
+- 登记的源里同时要有 `(foreign NAME obj)` 项。它的 Rust 路径（`@rust PATH` 或 `(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）要和 `path` 相同；玩具宿主写 `(foreign @clone @rust crate::toy::Sym sym obj)`。
+
+<details>
+<summary>细节</summary>
+
+**源**
+
+- `source`：
   - `about` 是几个字的说明，列出模块时（`Module::about`，第 9 节）写在模块名旁边。
   - 源里只读 `foreign`、`trait`、`type`、`extern`、`impl`、`(infix ...)`、`(prefix ...)`、`(literal ...)` 项和定义（也包括 `@junction`、`@convert` 的 `def`）（《[语言的模块](std_cn.md#declarations)》 第 1、1.1 节）。
 - `source_file(module, path, text)`：同 `source`，`text` 读自文件 `path`。记下它的规范路径，`about` 是空的。
-  - `(import "...")` 导入这个文件时读这个登记的源（《[模块和名字](modules_cn.md#import)》 第 3 节）。
+  - `(import "...")` 导入这个文件时读这个登记的源（《[名字和模块](modules_cn.md#import)》 第 3 节）。
   - 源里 `(crate ...)` 的 `@path` 相对这个文件的目录。
   - `tenon_rust::file_libraries` 这样登记程序导入的库的源。
-- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。
-- 别的源由程序 `(import "NAME")` 读入（`(import "toy")`）。每个程序都打开的不能导入。
 
 **字面量的转换函数**
 
@@ -121,9 +137,6 @@ pub fn library() -> Library {
 - `word::<T>(name, path)`：载体 `word` 的外部类型 `name` 的值由整数类型 `T`（`T: rt::Word`）存。
   - 不带后缀的整数字面量（`(literal integer name)`）的值是它截到 `T` 的位宽的位模式（`as`，有符号的符号扩展：`T` 是 `u32` 时 `0x100000005` 是 5）。
   - 进程里和编译后一样。
-- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。
-- `path` 是 `T` 的 Rust 路径，明确写出：`rust_path!(Sym)`，在测试 `lang_files` 的模块 `toy` 里得 `lang_files::toy::Sym`。不用 `std::any::type_name`，它的写法不保证稳定。
-- 登记的源里同时要有 `(foreign NAME obj)` 项。它的 Rust 路径（`@rust PATH` 或 `(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）要和 `path` 相同；玩具宿主写 `(foreign @rust crate::toy::Sym sym obj)`。
 - `TypeId` 只对 `obj` 的类型核对（第 5 节）。`seq` 的类型登记的是任何一个元素类型的 `Vec`（std 的是 `Vec<Value>`）。
 
 std 也经同一条路（`word`、`carried`）登记：
@@ -145,6 +158,8 @@ std 也经同一条路（`word`、`carried`）登记：
   - 每项是 `Crate { module, name, version, path }`。
   - `path` 是 `@path` 的目录，源读自文件时已接在文件的目录后面。
 
+</details>
+
 ### 2.2 代码
 
 每个 `extern` 项（`impl` 的 `extern` 方法也是）的代码按**全名**登记。
@@ -152,17 +167,26 @@ std 也经同一条路（`word`、`carried`）登记：
 - 函数：`"sym.size"`、`"toy.memo"`。
 - 方法：`"sym.(show sym).show"`、`"toy.(show tally).show"`（模块、`.`、`(TRAIT 类型)`、`.`、方法名）。
 - 短名不认。
+
+**方法**
+
+- `typed(full, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
+  - `f` 的路径要是它的项声明的 Rust 路径（第 5 节）。
+- `on_start(f)`：每次程序开始运行、第一步之前调用 `f(&Start)`。
+
+<details>
+<summary>细节</summary>
+
 - 写在操作数前的运算符（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）登记为 `"@prefix num.!"`。同一个模块可以另有同名的中缀运算符 `"num.!"`。
 - 运算符的 `extern` 必须写 `@rust PATH`。
 
 **方法**
 
 - `has_code(full)`、`has_type(name)`：这个库是否已登记了全名 `full` 的项的代码、外部类型 `name` 的 Rust 类型。生成的登记代码只登记宿主还没登记的（第 10.2 节）。
-- `typed(full, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
+- `typed`：
   - `full` 是 `&'static str`（字面量或 `concat!`），驻留时不复制。
-  - `f` 的路径要是它的项声明的 Rust 路径（第 5 节）。
   - 这是登记代码的唯一方法。std 也用它，运算符的代码也是（`num` 的 `eq`、`ord`、`arith` 的实现和 `!`）。
-- `on_start(f)`：每次程序开始运行、第一步之前调用 `f(&Start)`。
+- `on_start`：
   - 进程里运行的（`execute`、`Session` 的每一项，第 6 节），和装了这个库的进程里编译成 Rust 的程序（生成的 `run_with`，第 10 节）都调用。
   - 一个库至多一个。
   - 玩具宿主在这里找到 `toy.time_limit`、清空它的缓存和计数（第 8 节）。
@@ -176,6 +200,8 @@ std 也经同一条路（`word`、`carried`）登记：
 
 - `the code of f is registered, and its sources declare no extern f`：登记 `"f"` 而源声明的是 `t1.f`。
 
+</details>
+
 ### 2.3 只有声明的库
 
 `Library::declared(name)` 是一个只登记源和 `opens` 的库，没有代码、没有外部类型的 Rust 类型。
@@ -184,6 +210,17 @@ std 也经同一条路（`word`、`carried`）登记：
 - 用处是构建时的工具（`build.rs`）在没有宿主代码的进程里读宿主的源。
 - 它的每个 `extern`（`impl` 的方法也是）的代码是"只有声明"，运行到时报错。
 - 给它登记代码或 Rust 类型是错误。
+
+**宏**
+
+- `rust_path!(p)`：写在哪个模块里，就给出那个模块的路径接上 `p`（`concat!(module_path!(), "::", stringify!(p))`）。
+  - 从别处引入的名字要写成 `crate::` 开头的完整路径。否则得到的是登记处的路径，和项声明的对不上。
+- `typed!(f)`：`Named { f, path: rust_path!(f) }`，函数和它的路径，交给 `typed` 或 `NativeFn::of`。
+  - 泛型的函数写出登记时的类型参数（`typed!(skip::<Value>)`）；比较路径时不看它们。
+
+<details>
+<summary>细节</summary>
+
 - 第 5 节的表里依赖代码的检查对它不做：
   - 每个 `extern` 都有代码；
   - 每个 `foreign` 项都有 Rust 类型；
@@ -194,21 +231,25 @@ std 也经同一条路（`word`、`carried`）登记：
 
 **宏**
 
-- `rust_path!(p)`：写在哪个模块里，就给出那个模块的路径接上 `p`（`concat!(module_path!(), "::", stringify!(p))`）。
+- `rust_path!`：
   - `p` 以 `crate::` 开头时是这个 crate 的名字接上其余部分：mba 的 `rust_path!(crate::counter::Counter::new)` 得 `eggy1::counter::Counter::new`。
   - 在测试 `lang_files` 的模块 `toy` 里写 `rust_path!(Sym)` 得 `lang_files::toy::Sym`。
-  - 从别处引入的名字要写成 `crate::` 开头的完整路径。否则得到的是登记处的路径，和项声明的对不上。
-- `typed!(f)`：`Named { f, path: rust_path!(f) }`，函数和它的路径，交给 `typed` 或 `NativeFn::of`。
-  - 泛型的函数写出登记时的类型参数（`typed!(skip::<Value>)`）；比较路径时不看它们。
 
 **报错**
 
 - `NAME is declared without code, which a program read to be lowered does not run`：运行到这样的 `extern`。
 - `library mba is declared without code, and the code of mba.f is registered`；`... and a Rust type is registered for term`。
 
+</details>
+
 ## 3. `NativeFn`
 
 一个内置函数的代码是 `NativeFn`，由一个有类型的 Rust 函数做出，进程里运行和编译成 Rust 的代码共用它。
+
+- 宿主把每个 `extern` 的代码写成有类型的宿主函数（下面），用 `Library::typed(full, typed!(f))` 登记；`NativeFn::of` 由它做出 `NativeFn`。
+
+<details>
+<summary>细节</summary>
 
 **crate 里面**
 
@@ -227,6 +268,8 @@ std 也经同一条路（`word`、`carried`）登记：
 | `NativeFn::new(f)`（crate 里面） | `f: Fn(&Call, Last) -> Result<Value, Error>`：读程序时做的标签的构造函数 | 没有 |
 | `NativeFn::with_typed(f, typed)`（crate 里面） | `new`，再带上它运行的 Rust 函数的 `Typed`（`NativeFn::of` 由不给出 `Tail` 的函数做的就是它） | 有 |
 | `NativeFn::with_tail(choose, typed)`（crate 里面） | 声明带 `@tail` 参数的：`choose` 给出调哪个参数、交什么值（`NativeFn::of` 给出 `Tail` 的函数做的就是它） | 有 |
+
+</details>
 
 #### 有类型的宿主函数
 
@@ -251,22 +294,11 @@ std 也经同一条路（`word`、`carried`）登记：
 | 约束 `where a: TRAIT` | `&E`，`E: TRAIT<A>`（泛型的类型参数），紧接在 `cx` 之后，每个约束一个 | 进程里是 `&RunDict`：调用传的这个约束的字典 |
 | 每个实参各有类型的 `x:a...`（`print`） | `&[&dyn Apply<R>]`，作最后一个参数 | 每个实参连同它的类型的字典一个 `RunApply`；没写实参时是收到的值 |
 
-- 最后一个参数取值的方式同值参数。`Value`、`Vec<Value>` 把最后一个参数的值拿走而不复制（`typed!(skip::<Value>)`、std 的 `id`）。
-- 一个函数至多二十个参数（不算 `cx`）。
-
 **函数参数**
 
 - 函数参数同字典（下面），是泛型的类型参数。两个函数参数各用一个类型参数（`retry<C, P, Q>`），因为编译成 Rust 的代码给每个实参一个自己的闭包类型。
-- `p...` 的实参是一个类型 `S` 的切片。
 - 登记时把它们实例化在核心的 `RunStep<A, B>`、`RunCond<A>` 上：`typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>)`（`type Syms = RunStep<Vec<Sym>, Vec<Sym>>`）。
 - `RunStep`、`RunCond` 只记参数的位置，不带调用的生命期。它们经宿主函数收到的 `cx` 找到这次调用（第 4 节），所以调用函数参数的宿主函数取 `cx`。
-- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型、`Value`、`Vec<Value>`。
-
-**编译后的代码**
-
-- 编译成 Rust 的代码不经 `NativeFn`。它按项声明的 Rust 路径直接调用同一个函数，只读声明，不读 `Typed`（第 10.6 节）。
-- 它交的函数参数是生成的闭包。rustc 把宿主函数在闭包的类型上单态化，逐个元素的调用是直接调用。
-- `Step::id` 给的号和进程里的不同，哪些有号、哪些相等相同。
 
 玩具宿主的几个：
 
@@ -283,15 +315,65 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
                                        // fn alt<A>(k: u64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A>
 ```
 
+<details>
+<summary>例子</summary>
+
+玩具宿主的 `best`（`tests/toy/mod.rs`）：先查自己的时限（`past`，第 8 节），再用收到的 `cx` 调用每个函数参数。
+
+```rust
+pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut out: Vec<Sym> = Vec::new();
+    for p in ps {
+        for v in p.call(cx, g.clone())? {
+            if !out.iter().any(|o| o.same(&v)) {
+                out.push(v);
+            }
+        }
+    }
+    out.sort_by_key(size);
+    out.truncate(k.max(1));
+    Ok(out)
+}
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+- 最后一个参数取值的方式同值参数。`Value`、`Vec<Value>` 把最后一个参数的值拿走而不复制（`typed!(skip::<Value>)`、std 的 `id`）。
+- 一个函数至多二十个参数（不算 `cx`）。
+
+**函数参数**
+
+- `p...` 的实参是一个类型 `S` 的切片。
+- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型、`Value`、`Vec<Value>`。
+
+**编译后的代码**
+
+- 编译成 Rust 的代码不经 `NativeFn`。它按项声明的 Rust 路径直接调用同一个函数，只读声明，不读 `Typed`（第 10.6 节）。
+- 它交的函数参数是生成的闭包。rustc 把宿主函数在闭包的类型上单态化，逐个元素的调用是直接调用。
+- `Step::id` 给的号和进程里的不同，哪些有号、哪些相等相同。
+
+</details>
+
 #### 字快路径
 
 只在进程里：`NativeFn::of` 给一些有类型的宿主函数另外做出它在字上的代码。
+
+<details>
+<summary>细节</summary>
 
 - 用于参数和结果的形状都是字（载体 `word` 的 `u64`、`usize`、`u32`、`bool`）、不取 `cx` 的函数（std 的 `num` 的运算符的实现）。
 - 调用的每个实参都是值时，执行器把实参的字代码和宿主函数合成一个闭包，宿主函数内联在里面。不做 `Value`、`Call` 和 `Cx`。
 - 方法的调用要字典已知、实现是不收字典的 `extern`。
 - 字典运行这样的方法时也在字上调用它。
 - 执行器不认被调的是哪个函数。编译成 Rust 的代码按声明的路径调用同一个函数，由 rustc 内联（第 10.6 节）。
+
+</details>
 
 <a id="dictionaries"></a>
 #### 字典
@@ -305,8 +387,6 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
 - 方法照核心的约定写：`fn NAME(&self, cx: &Cx, x0: &A0, ...) -> Result<R, Error>`。
   - 参数是方法的全部参数（最后一个参数在最后），一律借用。
   - `Ai`、`R` 是方法声明的参数、结果的类型的 Rust 类型（trait 的参数是 `A`）。
-- 只有约束了某个 `extern` 的 trait 才非要写 `@rust`：`install` 对每个 `extern`（`impl` 的方法也是）的每个约束查它的 trait 有没有。
-- 程序的 trait 不写，程序也写不了 `extern`。
 
 std 的：
 
@@ -316,8 +396,6 @@ pub trait Eq<A> { fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<u64, Error>; }
 // (trait @display @rust tenon_std::io::Show (show a) @pure (show x:a) text)
 pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 ```
-
-- 还有 `tenon_std::num::Ord<A>`（`lt le`）、`tenon_std::num::Arith<A>`（`add sub mul div`，和只取一个值的 `neg`，结果是 `A`）。
 
 **宿主函数的形状**
 
@@ -331,11 +409,9 @@ fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &
 ```
 
 - 方法照 Rust 调用：`eq.eq(cx, a, b)?`。
-- `E` 满不满足那个 trait 由 rustc 查；`install` 只核对字典参数的个数和位置（第 5 节）。
 
 **进程里**
 
-- 核心的 `RunDict` 是调用传的一个字典。
 - 登记时把泛型的函数实例化在 `Value` 和 `RunDict` 上：`typed!(distinct::<Value, RunDict>)`。派生的代码给第 `i` 个字典参数的是这次调用的第 `i` 个字典。
 - 库用宏 `run_dict!` 为自己的每个 Rust trait 实现 `RunDict`（库的 trait、核心的类型，孤儿规则允许）：
 
@@ -346,6 +422,22 @@ tenon_lang::run_dict! {
 }
 ```
 
+<details>
+<summary>细节</summary>
+
+**一个 Tenon trait 一个 Rust trait，由声明 trait 的库给出**
+
+- 只有约束了某个 `extern` 的 trait 才非要写 `@rust`：`install` 对每个 `extern`（`impl` 的方法也是）的每个约束查它的 trait 有没有。
+- 程序的 trait 不写，程序也写不了 `extern`。
+- 还有 `tenon_std::num::Ord<A>`（`lt le`）、`tenon_std::num::Arith<A>`（`add sub mul div`，和只取一个值的 `neg`，结果是 `A`）。
+
+**宿主函数的形状**
+
+- `E` 满不满足那个 trait 由 rustc 查；`install` 只核对字典参数的个数和位置（第 5 节）。
+
+**进程里**
+
+- 核心的 `RunDict` 是调用传的一个字典。
 - 每个方法照它在 trait 里的位置调用 `RunDict::call(cx, k, (x, y))`：
   - 参数经 `Data` 换成值（`Value` 原样借用）；
   - 在 `cx` 的运行里跑字典的第 `k` 个方法；
@@ -359,19 +451,32 @@ tenon_lang::run_dict! {
 - 它作宿主函数的最后一个参数（`EachArg`，函数没有声明的最后一个参数），这个约束不另给字典：`print` 是 `fn print(cx: &Cx, xs: &[&dyn Apply<Arc<str>>]) -> Result<(), Error>`。
 - 进程里每个实参是一个 `RunApply`（值和它的 `RunDict`），没写实参时是收到的值；每个实参一次动态调用。
 
+</details>
+
 #### `@tail` 参数
 
 声明带 `@tail` 参数的内置函数的结果就是调用其中一个参数得到的值（《[语言的模块](std_cn.md#declarations)》 第 1 节）。
 
 - 它的宿主函数不调用那个参数。它给出 `Tail<A>`（或 `Result<Tail<A>, Error>`）：调用哪一个（`p.on(x)`）、交给它的值。
+- std 的 `if` 是 `tenon_std::pipe::if_then`：`fn if_then<A, C: Cond<A>>(cx: &Cx, c: &C, p: TailParam<A>, q: TailParam<A>, x: A) -> Result<Tail<A>, Error>`，登记为 `if_then::<Value, RunCond<Value>>`。
+
+<details>
+<summary>细节</summary>
+
 - 由调用内置函数的代码去调用，所以调用在尾位置时，那一个参数的实参也在尾位置。
 - 别的代码用 `NativeFn::call` 运行它时，它自己经 `Call::run` 调用。
-- std 的 `if` 是 `tenon_std::pipe::if_then`：`fn if_then<A, C: Cond<A>>(cx: &Cx, c: &C, p: TailParam<A>, q: TailParam<A>, x: A) -> Result<Tail<A>, Error>`，登记为 `if_then::<Value, RunCond<Value>>`。
 - 结果的种类由 `HostRet` 分：`Ret` 的类型转成值，`Tail` 交出调用。
+
+</details>
 
 #### `Typed`
 
-`NativeFn::of` 做的代码还留着它的 Rust 函数的描述，`NativeFn::typed()`、`Builtin::typed()` 给出：
+`NativeFn::of` 做的代码还留着它的 Rust 函数的描述，`NativeFn::typed()`、`Builtin::typed()` 给出。
+
+- 它给 `install` 核对路径、字典、载体和 Rust 类型（第 5 节）。
+
+<details>
+<summary>细节</summary>
 
 | 字段 | 意思 |
 |---|---|
@@ -383,7 +488,6 @@ tenon_lang::run_dict! {
 | `fallible` | 给出 `Result` |
 | `takes_cx` | 第一个参数是 `&Cx` |
 
-- 它给 `install` 核对路径、字典、载体和 Rust 类型（第 5 节）。
 - IR 的内置函数调用用它：
   - `ir::HostFn`：它的项声明的路径；
   - `ir::HostSig`：每个参数的形状（字典在前，`HostSig::args()` 是其余的）、借用还是拿走，结果、`fallible`、`takes_cx`。
@@ -400,9 +504,61 @@ tenon_lang::run_dict! {
 
 - `(extern @pure (t1.f l:[a]) [a] where a: weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`：约束了 `extern` 的 trait 没有声明 Rust trait。
 
+</details>
+
 ## 4. `Cx`、`Step`、`Fun`
 
 宿主函数经 `Cx` 接触它所在的运行，经 `Step`、`Cond`、`Fun` 调用它的函数参数。
+
+**`Cx`**
+
+- 宿主函数看得见的运行的上下文，显式地作为第一个参数传入，不放在线程的状态里。
+- 函数参数在调用时也拿它（`Step::call(cx, x)`）。
+
+它的方法：
+
+- `state::<T>()`、`with_state(v, f)`：状态栈。
+  - `state` 给出最里层的 `T`。
+  - `f` 期间，`with_state` 把 `Rc<T>` 放在最里层，这次运行和它启动的运行都看得见（玩具宿主的 `scope` 放深一层的 `Depth`，`scopes` 读它）。
+- `scoped(f)`：`f` 作为一个作用域：里面的赋值到它结束为止。编译成 Rust 的程序里同时开生成的代码的全局变量的作用域 `rt::scope`。
+- `output(text)`：把 `text` 写到这次运行的输出口（第 6 节 `Options::output`）；std 的 `print` 就是这样写出一行的。
+
+**`Step`、`Cond`**
+
+- 有类型的宿主函数收到的函数参数和条件，都拿宿主函数收到的 `cx`。
+- `Step<A, B>`：`call(cx, x) -> Result<B, Error>`、`id(cx)`（同 `Fun::id`）、`name(cx)`。
+- `Cond<A>`：`holds(cx, &x) -> Result<bool, Error>`、`id(cx)`、`name(cx)`。
+
+**`Fun`**：一个函数参数，作成可以反复调用的句柄。宿主从 `Compiled::function` 拿到它；crate 里面由调用的 `Call::fun(i)` 做。
+
+- `call(x)`：在 `x` 上运行它，作为一次单独的运行，深一层。`call_with(x, state)` 运行时把 `state` 放在状态栈的最里层。
+- `Compiled::function(full)`：程序里全名 `full`、除了最后一个参数没有参数的定义，作成 `Fun`（没有这个定义时 `None`），给程序外面的代码调用。
+
+<details>
+<summary>例子</summary>
+
+玩具宿主的 `scope` 和 `scopes`（`tests/toy/mod.rs`）：`scope` 在状态栈上多放一层 `Depth` 再运行它的函数参数，`scopes` 读最里层的那个。
+
+```rust
+struct Depth(u64);
+
+pub fn scope<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let d = cx.state::<Depth>().map_or(0, |d| d.0);
+    cx.with_state(Rc::new(Depth(d + 1)), || p.call(cx, g))
+}
+
+pub fn scopes(cx: &Cx) -> u64 {
+    cx.state::<Depth>().map_or(0, |d| d.0)
+}
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
 
 **`Call`**（crate 里面）
 
@@ -415,35 +571,21 @@ tenon_lang::run_dict! {
 
 **`Cx`**
 
-- 宿主函数看得见的运行的上下文，显式地作为第一个参数传入，不放在线程的状态里。
-- 函数参数在调用时也拿它（`Step::call(cx, x)`）。
 - 进程里派生的代码每次调用宿主函数给它一个。它借着所在运行的状态栈和层数，再记下这次调用；`RunStep`、`RunCond` 经它运行这次调用的函数参数。
 - 编译成 Rust 的程序的运行用 `Cx::new(max_depth)` 做一个（`rt::run` 做，第 10.2 节），宿主函数都收到它。
-
-它的方法：
-
-- `state::<T>()`、`with_state(v, f)`：状态栈。
-  - `state` 给出最里层的 `T`。
-  - `f` 期间，`with_state` 把 `Rc<T>` 放在最里层，这次运行和它启动的运行都看得见（玩具宿主的 `scope` 放深一层的 `Depth`，`scopes` 读它）。
-  - `Fun::call` 是自己的运行，从空的状态栈开始（`call_with` 放进一个）。
-- `scoped(f)`：`f` 作为一个作用域：里面的赋值到它结束为止。编译成 Rust 的程序里同时开生成的代码的全局变量的作用域 `rt::scope`。
+- `Fun::call` 是自己的运行，从空的状态栈开始（`call_with` 放进一个）。
 - `failed()`：当前运行里嵌套的运行记下、又没能返回的错误（第 6 节 `Error::fail`）。
-- `output(text)`：把 `text` 写到这次运行的输出口（第 6 节 `Options::output`）；std 的 `print` 就是这样写出一行的。
 
 运行号不在语言里：要按运行分开记录的宿主自己记号（mba 的 `regions` 记下它在等哪一个 `best`）。
 
 **`Step`、`Cond`**
 
-- 有类型的宿主函数收到的函数参数和条件，都拿宿主函数收到的 `cx`。
-- `Step<A, B>`：`call(cx, x) -> Result<B, Error>`、`id(cx)`（同 `Fun::id`）、`name(cx)`。
-- `Cond<A>`：`holds(cx, &x) -> Result<bool, Error>`、`id(cx)`、`name(cx)`。
 - `&S` 也是 `Step`（`&C` 也是 `Cond`），所以 `&dyn Step<A, B>` 可以作一个类型参数。宿主在自己的代码里按需要擦掉类型：mba 的 `Sub` 收 `&S` 后存成 `&dyn Step`，算法的模块不必是泛型的。
 - 进程里派生的代码给的是 `RunStep<A, B>`、`RunCond<A>`：调用的第 `i` 个参数，经 `cx` 记下的调用（`Call::run`）在调用所在的运行里运行。
 - `id`、`name` 每次用时由这次调用做一个 `Fun`。要反复用的宿主自己留着结果（mba 的 `Sub` 第一次用时留下号）。
 
-**`Fun`**：一个函数参数，作成可以反复调用的句柄。宿主从 `Compiled::function` 拿到它；crate 里面由调用的 `Call::fun(i)` 做。
+**`Fun`**
 
-- `call(x)`：在 `x` 上运行它，作为一次单独的运行，深一层。`call_with(x, state)` 运行时把 `state` 放在状态栈的最里层。
 - `id()`：在缓存键里区分函数。
   - 一个进程里可能给出不同结果的两个函数从不同号，没变的同一项一直同号。
   - 原样交过去的定义在哪里写都是它的号，别的是写出的那一项的号，运行时做的项各有新号。
@@ -455,10 +597,12 @@ tenon_lang::run_dict! {
   - 不算的：它自己先绑定再读的变量（序列里前面的赋值、`case` 的分支绑定的名字），和展开的 `@inline` 函数体里的，包括调用留给上一步的输出的参数（`(index 0) |> (else 0) |> list.one` 有 `id`）。
 - `name()`：函数名，或它在源文本里写的那一段（原样，第 6 节的层数的错误同），用于报错。
 - `failed()`：同 `Cx::failed`。
-- `Compiled::function(full)`：程序里全名 `full`、除了最后一个参数没有参数的定义，作成 `Fun`（没有这个定义时 `None`），给程序外面的代码调用。
+- `Compiled::function`：
   - 它的调用是自己的运行（层数默认 2000）。
   - 在运行里调用（`execute_then`）时借着 `Compiled`。
   - 宿主的测试由它拿库的源里的定义，像内置函数收到的函数参数那样调用。
+
+</details>
 
 <a id="install"></a>
 ## 5. `install`、`check` 和一致性检查
@@ -469,15 +613,25 @@ tenon_lang::run_dict! {
 
 - 每个进程一次，装的恰好是 `libs`，按给的次序。
 - 核心不另加库：语言自己的库 `std` 也由宿主写出（`install(vec![tenon_std::library(), toy::library()])`），一般放在第一个，它的源先读。
+- 宿主的入口先调它，失败时 panic。
+- 同一组库（按库名的顺序比较）再 `install` 一次什么也不做，给出第一次的结果；另一组是错误。
+- 源里的项读错（`extern` 的声明、`foreign` 项、`trait` 项……）或打开的模块的源检查出错，`install` 返回错误。
+
+**`check(libs)`**
+
+- 做同样的检查但不安装：名字的检查，再用**已装的**库的类型和 trait 读 `libs` 的 `extern` 声明、核对代码。
+
+<details>
+<summary>细节</summary>
+
+**`install(libs)`**
+
 - 它依次做：
   1. 检查名字和外部类型的路径（下面**报错**里那张表的前十二条和外部类型的路径）；
   2. 建好登记表（泄漏成 `&'static`）；
   3. 按依赖的顺序读各个源：外部类型、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。
-- 宿主的入口先调它，失败时 panic。
 - 谁装什么：`tenon-lang` 的语言文件的测试和 `tests/host.rs` 装 `[std, toy]`；单元测试装 `[std, table]`；`tests/bare.rs` 只装一个不含 std 的库（第 5.1 节）。
-- 同一组库（按库名的顺序比较）再 `install` 一次什么也不做，给出第一次的结果；另一组是错误。
 - `installed()` 给出登记表 `Registry`；没装时 panic。
-- 源里的项读错（`extern` 的声明、`foreign` 项、`trait` 项……）或打开的模块的源检查出错，`install` 返回错误。
 - 登记表在核对代码之前就设好了，核对失败时表留着，`install` 返回错误。
 
 **`impl` 的方法在第一次用到时才读**
@@ -490,7 +644,6 @@ tenon_lang::run_dict! {
 
 **`check(libs)`**
 
-- 做同样的检查但不安装：名字的检查，再用**已装的**库的类型和 trait 读 `libs` 的 `extern` 声明、核对代码。
 - 单元测试 `src/tests/builtins.rs` 的 `install_reports_*` 用它查每种报错。不是元素的外部类型 `tally` 的一条在 `tests/host.rs`。
 
 **形状和类型的对法**
@@ -550,6 +703,8 @@ tenon_lang::run_dict! {
 | 每个登记了 Rust 类型的 `foreign` 项声明 Rust 路径，和登记的相同 | `library t: the foreign type thing declares no Rust path: write (foreign @rust host::Thing ...)`、`library t: the foreign type thing is declared @rust crate::Other, and its Rust type is host::Thing` |
 | 源至多一项 `(rust MODULE)`，一项至多一个 `@rust`，路径用 `::` | `library t: the source of t1: line 2: a source has one (rust MODULE)`、`... @rust is written once`、`... a Rust path is written with ::, not .: host.f` |
 
+</details>
+
 ### 5.1 缺的钩子
 
 核心认的写法和角色都由装好的库的源给出（《[语言的模块](std_cn.md)》）：
@@ -562,6 +717,9 @@ tenon_lang::run_dict! {
 - `@equality`、`@order` 的 trait 只经它们的方法用到：`==`、`<`、`<=` 是库用 `(infix ...)` 项声明的运算符。
 
 没有库给出其中一个时照样装得上，用到它才报错（下面）。
+
+<details>
+<summary>细节</summary>
 
 - 测试 `tests/bare.rs` 装一个不含 std 的库：一个字载体的类型 `w`、`+`、几个 `extern`，和不打开的模块 `lits`，它写 `(literal integer w)`。
 - 它跑一个程序，并查下表的每一条。`install` 每个进程一次，所以它是一个单独的测试程序。
@@ -580,6 +738,8 @@ tenon_lang::run_dict! {
 - `== is no infix operator here: ...`：没有库声明 `==`、`<`、`<=` 时写它们。
 - `unknown trait`：`where` 写的 trait 没有。
 
+</details>
+
 ## 6. 运行
 
 宿主经 `Program`、`run`、`execute`、`Session` 读、查、跑程序；错误都是 `Error`。
@@ -588,14 +748,7 @@ tenon_lang::run_dict! {
 
 - `Program::new()` 在模块 `program` 里，`Program::named(m)` 在模块 `m` 里，`Program::of_file(path)` 在文件名去掉 `.tn` 的模块里（不读文件）。
 - `read(text)` 读一段源文本。
-  - 可以分几次读。
-  - 导入的文件按当前目录找。
-  - 读入错误的行号从这一段数起。
-- `text` 是 `impl Into<Text>`：`String` 移进来，`&'static str` 借用。都不复制，程序的字面量和项都借用这一份文本。
-  - `Text` 是一份共享的源文本：`From<String>`、`From<&'static str>`、`From<Cow<'static, str>>`，`Deref<Target = str>`。
-  - 只有借来的 `&str` 的调用方自己写 `.to_string()`，复制在调用处看得见。
 - `finish()` 检查并给出 `(Compiled, 警告)`。
-- 字段 `passes` 是读到这里的 `Compiled`。
 
 **运行程序**
 
@@ -608,8 +761,68 @@ tenon_lang::run_dict! {
 **`Options { max_depth, output }`**
 
 - `max_depth` 是嵌套调用的最多层数，默认（`Options::default()`）2000（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
-- 层数按这次运行数：原生代码里再 `execute` 的运行从 0 数起，`Fun::call` 和它所在的运行合起来数。
 - `output`（`Option<Rc<dyn Fn(&str)>>`）是这次运行的输出口。宿主函数每次 `Cx::output(text)` 调用它一次，给出 `text`（std 的 `print` 每次给出写的一行连同换行，`"a 1\n"`）。
+
+**`Error`**
+
+- 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
+- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 写出它。
+
+**`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。
+
+- `Session::new(libs)` 装好 `libs`（同 `install`）并开始模块 `program` 里的一个程序。
+- `feed(text)`（`text` 同 `Program::read` 的，`impl Into<Text>`）把 `text` 的项作为程序的下一项读入、只检查新的、执行它们，给出 `Reply { value, shown, warnings }`：
+  - `value`：它的语句给出的值，定义、导入、赋值没有；
+  - `shown`：照类型的 `show` 写出的文本，文本加引号，函数值和含函数值的值是它的类型；
+  - `warnings`：不含交互时没有意义的两种。
+
+**`shell::main(libs, args)`**：命令行 `tenon` 的主体。
+
+- 它装好 `libs`，按 `args`（不含程序名）运行 `FILE`、`-e SOURCE` 或 `-`（从 stdin 读），或 `repl` 开始交互式会话。
+- bin `tenon` 只装 std。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
+
+<details>
+<summary>例子</summary>
+
+先装上库，再用一个收集 `print` 所写内容的输出口读入、检查、运行程序，取自 `tenon-rust/toy-build/tests/compiled.rs`（有删节：`text` 是程序的源文本，`outcome` 把打印的各行和结果合成一段文本）：
+
+```rust
+fn run(f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> String {
+    let printed = Rc::new(RefCell::new(Vec::new()));
+    let sink = printed.clone();
+    let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
+    let r = f(&options);
+    outcome(&printed.borrow(), r)
+}
+
+tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
+let closure = run(|o| {
+    let mut p = Program::new();
+    p.read(text.clone())?;
+    let (c, _) = p.finish()?;
+    execute(&c, o).map(|r| r.written)
+});
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**`Program`**
+
+- `read(text)`：
+  - 可以分几次读。
+  - 导入的文件按当前目录找。
+  - 读入错误的行号从这一段数起。
+- `text` 是 `impl Into<Text>`：`String` 移进来，`&'static str` 借用。都不复制，程序的字面量和项都借用这一份文本。
+  - `Text` 是一份共享的源文本：`From<String>`、`From<&'static str>`、`From<Cow<'static, str>>`，`Deref<Target = str>`。
+  - 只有借来的 `&str` 的调用方自己写 `.to_string()`，复制在调用处看得见。
+- 字段 `passes` 是读到这里的 `Compiled`。
+
+**`Options { max_depth, output }`**
+
+- 层数按这次运行数：原生代码里再 `execute` 的运行从 0 数起，`Fun::call` 和它所在的运行合起来数。
 - `None`（默认）是启动这次运行的运行的输出口。原生代码在运行里再 `execute` 的运行写到外面的运行的输出口，最外层是进程的 stderr。
 - 输出口是线程的状态，运行结束时恢复。
 - 核心自己不往输出口写：`assert` 的失败是错误，警告是返回的。
@@ -626,8 +839,6 @@ tenon_lang::run_dict! {
 
 **`Error`**
 
-- 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
-- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 写出它。
 - `fail()` 把它记成当前运行的错误，给嵌套的运行用。
   - 在 `Fun::call` 里失败、又不能返回 `Result` 的代码（只给出 `Option` 的回调）调 `e.fail()`。
   - 之后这个运行的每一步都给出这个错误。
@@ -642,14 +853,9 @@ tenon_lang::run_dict! {
 - 每个进程留下的只有登记表、序言和至多 8 个程序开头导入的库（按最近用过的留）。
 - 全局变量和标签的名字按名字留，新名字才增加。
 
-**`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。
+**`Session`**
 
 - 它自己不读不写，读行、写出由调用方做。
-- `Session::new(libs)` 装好 `libs`（同 `install`）并开始模块 `program` 里的一个程序。
-- `feed(text)`（`text` 同 `Program::read` 的，`impl Into<Text>`）把 `text` 的项作为程序的下一项读入、只检查新的、执行它们，给出 `Reply { value, shown, warnings }`：
-  - `value`：它的语句给出的值，定义、导入、赋值没有；
-  - `shown`：照类型的 `show` 写出的文本，文本加引号，函数值和含函数值的值是它的类型；
-  - `warnings`：不含交互时没有意义的两种。
 - 出错时 `feed` 给出 `Error`，会话回到这一项之前。
 - `load(path)` 是 `feed` 一个 `(import "PATH")`，读过的文件再读一遍。
 - `set_output(out)` 设之后读入的项的输出口，同 `Options::output`。
@@ -666,13 +872,11 @@ tenon_lang::run_dict! {
 | `history()` | 读入成功的项，照 `tenon repl` 读的写法，`:save` 写出的 |
 | `complete(prefix)` | 以 `prefix` 开头、程序看得见的名字，排好序 |
 
-**`shell::main(libs, args)`**：命令行 `tenon` 的主体。
+**`shell::main`**
 
-- 它装好 `libs`，按 `args`（不含程序名）运行 `FILE`、`-e SOURCE` 或 `-`（从 stdin 读），或 `repl` 开始交互式会话。
-  - `repl` 在 `Session` 上读行、写出（《[交互式会话](repl_cn.md)》）；feature `repl` 打开时终端上有行编辑。
+- `repl` 在 `Session` 上读行、写出（《[交互式会话](repl_cn.md)》）；feature `repl` 打开时终端上有行编辑。
 - `FILE` 是文件名去掉 `.tn` 的模块，`import` 按它所在的目录找。别的在模块 `program`，按当前目录找。
 - 警告和错误写到 stderr（出错时退出码 1，用法不对时 2），程序的值照它的 `show` 写到 stdout。
-- bin `tenon` 只装 std。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
 
 **Python**：crate `tenon-py` 的 `tenon_py::module(m, libs)` 把这些入口做成宿主的 Python 模块（《[Python 绑定](python_cn.md)》）。
 
@@ -681,13 +885,98 @@ tenon_lang::run_dict! {
 - `lang_files(&LangFiles { dir, libs })` 是不用 libtest 的测试的 `main`。`dir` 下每个 `.tn` 的每段程序在一个子进程里读、查、跑，结果和 `# expect` 行比较（`UPDATE_GOLDEN=1` 重写）。
 - `golden(&Golden { dir, root, name, command, cut })` 在 `root` 里跑 `dir/cases.txt` 的每个命令行，和 `dir/out/` 的快照比较。`[repl]` 一组的每行是一个文件，它的行从 stdin 喂给 `repl`。
 
+</details>
+
 ## 7. 值和 Rust 类型
 
 进程里的值是 `Value`；宿主的外部类型、参数和结果的 Rust 类型都和它互转。
 
+- `Value` 是进程里运行的值。编译成 Rust 的代码不用它：值是各自的 Rust 类型（第 10.3 节），宿主读它的全局变量时才换成 `Value`（第 8 节）。
+
+**一个宿主的外部类型 `T`** 要：
+
+1. 实现 **`Foreign`**：`const NAME`（登记的名字，`"sym"`）、`same(&self, o)`（相等，`distinct`、`first`、`same` 用）、`show(&self)`（写法）。
+2. 实现 `Clone`。值是共享的，克隆应当便宜：`Sym`、`Tally` 里是 `Rc`。
+   - 于是 `T` 有 **`Rep`**（载体 `obj`：`from_value`、`into_value`），能按值作参数和结果。
+   - **`RepRef`**（`&T` 借用读出）对每个 `Foreign` 都有。
+3. 在源里写 `(foreign @clone NAME obj)`，在 `Library` 里 `foreign::<T>(path)`。
+   - `@clone`：编译成 Rust 的代码也直接存 `T`、按 `Clone` 复制，宿主函数可以收 `Vec<T>`、`&[T]`。不写时存 `Rc<T>`（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
+4. 要比较、写出时在源里写 `(impl @structural (eq NAME) (extern @pure (== x:NAME y:NAME) num))`、`(impl @structural (show NAME) (extern @pure (show t:NAME) text))`，代码调用 `Foreign::same`、`Foreign::show`。
+
+<details>
+<summary>例子</summary>
+
+玩具宿主的 `sym`（`tests/toy/mod.rs`，以及 `tests/toy/sym.tn` 里它的项）：
+
+```rust
+/// A symbol: text that is a value of its own type.
+#[derive(Clone)]
+pub struct Sym(Rc<str>);
+
+impl Foreign for Sym {
+    const NAME: &'static str = "sym";
+
+    fn same(&self, o: &Sym) -> bool {
+        self.0 == o.0
+    }
+
+    fn show(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+pub fn eq(x: &Sym, y: &Sym) -> bool {
+    x.same(y)
+}
+
+pub fn show_sym(s: &Sym) -> String {
+    s.show()
+}
+```
+
+```
+(foreign @clone @rust crate::toy::Sym sym obj)
+(impl @structural (eq sym) (extern @rust crate::toy::eq @pure (== x:sym y:sym) num))
+(impl @structural (show sym) (extern @rust crate::toy::show_sym @pure (show s:sym) text))
+```
+
+</details>
+
+**参数和结果的 Rust 类型**（`NativeFn::of`）
+
+`Arg`（值参数）：
+
+| Rust 类型 | 取 |
+|---|---|
+| `u64`、`usize`、`isize`、`u32`、`u8`、`u16`、`i8`、`i16`、`i32`、`i64` | `word`，按 `as` 截取 |
+| `bool` | `word`，不是 0 就是真 |
+| `f64`、`f32` | `float` |
+| `Arc<str>`、`String` | `str` |
+| `Vec<T: Rep>`、`Vec<Value>` | `seq` |
+| `Value` | 任何值，泛型的函数在它上面实例化 |
+| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、`&[Value]`、`&Value` |
+| `Option<A>` | `X?` |
+| `(A, B)`…… | 元组，至多 12 个位置 |
+
+`Ret`（结果）：
+
+- 任何 `Rep` 的类型、`Value`、`Vec<Value>`。
+- `Option<T>`：`None` 是 none，`Some(x)` 是 `x` 的 `some`。
+- `(A, B)`……（至多 12 个位置）。
+- `()`：没有结果的声明（`print`、`assert`）。
+- `Result<T, Error>`：代码自己的失败。
+
+**值不跨线程**
+
+- `Value` 里有 `Rc`（`Obj`、元组、和类型），不是 `Send`。
+- 登记表是整个进程的，所以 `NativeFn`、有类型的宿主函数、`on_start` 要 `Send + Sync`。
+- 每个线程各自跑自己的程序；要并行时用多个进程。
+
+<details>
+<summary>细节</summary>
+
 **`Value`**
 
-- `Value` 是进程里运行的值。编译成 Rust 的代码不用它：值是各自的 Rust 类型（第 10.3 节），宿主读它的全局变量时才换成 `Value`（第 8 节）。
 - 它的变体，按载体分：
 
 | 变体 | 载体 | 装的 |
@@ -707,49 +996,21 @@ tenon_lang::run_dict! {
 - `elems()`、`into_elems()` 读列表；`into_elems()` 在列表不共享时取走，不复制。
 - `same(o)` 是元素的相等：外部值按 `Foreign::same`，`Float` 按 IEEE 754 的 `==`（`NaN` 不等于任何值，`0.0` 等于 `-0.0`）。
 
-**一个宿主的外部类型 `T`** 要：
+**宿主的外部类型**
 
-1. 实现 **`Foreign`**：`const NAME`（登记的名字，`"sym"`）、`same(&self, o)`（相等，`distinct`、`first`、`same` 用）、`show(&self)`（写法）。
-   - `type_name(&self)` 默认是 `NAME`。只有一个 Rust 类型装几种类型的值时另给（`rt::Held`，第 10.1 节）。
-2. 实现 `Clone`。值是共享的，克隆应当便宜：`Sym`、`Tally` 里是 `Rc`。
-   - 于是 `T` 有 **`Rep`**（载体 `obj`：`from_value`、`into_value`），能按值作参数和结果。
-   - **`RepRef`**（`&T` 借用读出）对每个 `Foreign` 都有。
-3. 在源里写 `(foreign @clone NAME obj)`，在 `Library` 里 `foreign::<T>(path)`。
-   - `@clone`：编译成 Rust 的代码也直接存 `T`、按 `Clone` 复制，宿主函数可以收 `Vec<T>`、`&[T]`。不写时存 `Rc<T>`（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
-4. 要比较、写出时在源里写 `(impl @structural (eq NAME) (extern @pure (== x:NAME y:NAME) num))`、`(impl @structural (show NAME) (extern @pure (show t:NAME) text))`，代码调用 `Foreign::same`、`Foreign::show`。
-   - `@structural` 说代码就是它们，运行时于是直接调 `Value::same`、`Foreign::show`，不经代码（`distinct` 的快路，《[trait 和实现](traits_cn.md)》 第 2、7 节）。
-   - 比较、写出有别的规则的不标。
+- `type_name(&self)` 默认是 `NAME`。只有一个 Rust 类型装几种类型的值时另给（`rt::Held`，第 10.1 节）。
+- `@structural` 说代码就是它们，运行时于是直接调 `Value::same`、`Foreign::show`，不经代码（`distinct` 的快路，《[trait 和实现](traits_cn.md)》 第 2、7 节）。
+- 比较、写出有别的规则的不标。
 
 `Obj` 是共享的外部值：`Obj::new(v)`、`get::<T>()`、`same(o)`、`show()`、`type_name()`。
 
 **参数和结果的 Rust 类型**（`NativeFn::of`）
-
-`Arg`（值参数）：
-
-| Rust 类型 | 取 |
-|---|---|
-| `u64`、`usize`、`isize`、`u32`、`u8`、`u16`、`i8`、`i16`、`i32`、`i64` | `word`，按 `as` 截取 |
-| `bool` | `word`，不是 0 就是真 |
-| `f64`、`f32` | `float` |
-| `Arc<str>`、`String` | `str` |
-| `Vec<T: Rep>`、`Vec<Value>` | `seq` |
-| `Value` | 任何值，泛型的函数在它上面实例化 |
-| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、`&[Value]`、`&Value` |
-| `Option<A>` | `X?` |
-| `(A, B)`…… | 元组，至多 12 个位置 |
 
 - std 的同名整数类型的值存的就是它们，所以给出的是值本身，有符号的带符号。声明成 `num` 时截取低位：`0x100000005` 给 `u32` 的参数是 5。
 - `HostArg` 是有类型的宿主函数的参数：每个 `Arg`，加上 `&RunStep`、`&RunCond`、`&[RunStep]`、`TailParam`、`&Cx` 和字典 `&RunDict`（第 3 节）。
 - `EachArg` 是最后一个参数 `&[&dyn Apply<R>]`。
 - `word`、`float`、`str`、`obj` 的参数不分配。
 
-`Ret`（结果）：
-
-- 任何 `Rep` 的类型、`Value`、`Vec<Value>`。
-- `Option<T>`：`None` 是 none，`Some(x)` 是 `x` 的 `some`。
-- `(A, B)`……（至多 12 个位置）。
-- `()`：没有结果的声明（`print`、`assert`）。
-- `Result<T, Error>`：代码自己的失败。
 - `HostRet` 是有类型的宿主函数的结果：每个 `Ret`，加上 `Tail<A>`、`Result<Tail<A>, Error>`（第 3 节）。
 
 `Rep` 有实现的类型：
@@ -760,11 +1021,10 @@ tenon_lang::run_dict! {
 
 **值不跨线程**
 
-- `Value` 里有 `Rc`（`Obj`、元组、和类型），不是 `Send`。
 - 全局变量的值、状态栈和缓存都是每个线程各自的。
-- 登记表是整个进程的，所以 `NativeFn`、有类型的宿主函数、`on_start` 要 `Send + Sync`。
 - 代码要用线程的状态时放在 `thread_local!` 里（玩具宿主的 `TIME_LIMIT`、`MEMO`、`FAST_CALLS`）。
-- 每个线程各自跑自己的程序；要并行时用多个进程。
+
+</details>
 
 <a id="globals"></a>
 ## 8. 全局变量：`Global`
@@ -774,13 +1034,36 @@ tenon_lang::run_dict! {
 - `on_start` 里用 `Start::global(full)` 找一次，之后读得到的 `Global`。
 - `full` 是 `Full`，宿主在进程里驻留一次，如放进 `LazyLock`。
 - 程序没定义这个变量时 `Start::global` 给出 `None`。
-- `Compiled::global(full)` 也给出 `Global`（命令行、测试；`full` 是文本 `M.n`）。
 
 读 `Global`：
 
 - `word()`：当前作用域里绑定的数，`Option<u64>`。变量还没有值时（不在运行里、定义之前）是 `None`。全局变量没有默认值。
 - `value()`：当前绑定的值；还没有值时是 `Value::Nothing`。
 - `with(v, f)`：`f` 期间变量是 `v`，同一个只有赋值的序列，之后恢复（测试用）。
+
+玩具宿主读时限和别的变量：
+
+```rust
+fn start(s: &Start) {
+    static NAMES: LazyLock<[Full; 3]> = LazyLock::new(|| ["toy.time_limit", "toy.mode", "toy.budget"].map(Full::of_text));   // 每个进程驻留一次
+    let [time_limit, mode, budget] = *NAMES;
+    TIME_LIMIT.with(|t| t.set(s.global(time_limit)));
+    MODE.with(|m| m.set(s.global(mode)));   // 一个文本变量，读 value()
+    BUDGET.with(|b| b.set(s.global(budget)));
+    MEMO.with(|m| m.borrow_mut().clear());        // 每个程序从空的缓存开始
+    // ...
+}
+fn past() -> bool {
+    let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
+    let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };   // toy.tn 的 unlimited，u64::MAX
+    clock_ns() >= at.saturating_mul(1_000_000)
+}
+```
+
+<details>
+<summary>细节</summary>
+
+- `Compiled::global(full)` 也给出 `Global`（命令行、测试；`full` 是文本 `M.n`）。
 
 **编译成 Rust 的程序里**
 
@@ -797,36 +1080,18 @@ tenon_lang::run_dict! {
   - eggy1 的 `compiled::run` 这样找到 `mba.time_limit`。
 - 两条路上 `Global` 的读法相同。
 
-玩具宿主读时限和别的变量：
-
-```rust
-fn start(s: &Start) {
-    static NAMES: LazyLock<[Full; 2]> = LazyLock::new(|| ["toy.time_limit", "toy.mode"].map(Full::of_text));   // 每个进程驻留一次
-    let [time_limit, mode] = *NAMES;
-    TIME_LIMIT.with(|t| t.set(s.global(time_limit)));
-    MODE.with(|m| m.set(s.global(mode)));   // 一个文本变量，读 value()
-    MEMO.with(|m| m.borrow_mut().clear());        // 每个程序从空的缓存开始
-    // ...
-}
-fn past() -> bool {
-    let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
-    let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };   // toy.tn 的 unlimited，u64::MAX
-    clock_ns() >= at.saturating_mul(1_000_000)
-}
-```
-
 **时钟和时限**
 
 - `clock_ns()`（std 的 Rust，`tenon_std::time::clock_ns`）是进程第一次读时钟以来的纳秒数，语言的 `clock` 给出的是它的毫秒。
 - 时间限制是库自己的事：核心没有截止时间。库从它的全局变量读限制、用 std 的时钟比。
 - “不限”也是库自己定的值（玩具宿主的 `unlimited`，最大的数）。
 
+</details>
+
 ## 9. 视图
 
 宿主看函数体、列出模块时只读视图，不碰语法树。
 
-- 名字照程序看得见的写法写出（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
-- 会话的 `show()`（第 6 节）一项一行写出到此为止的程序。
 - **`Expr`**：`Compiled::def_body(full)` 给出的函数体：`text()`（一行）。
 - `Compiled` 的查询：
   - `full_names(n)`：不带模块的名字在程序里指哪些全名；
@@ -837,7 +1102,15 @@ fn past() -> bool {
 - **`Registry::modules()`**：登记的模块，`Module { name, about, opened }`，每个程序都打开的在前。
 - **`Registry::module_listing(m, &compiled)`**：模块 `m` 的声明，各带说明：外部类型在前，然后是 `compiled` 在这个模块里的 `def` 的签名。
 - 宿主列出它的库时由这两个写出。
+
+<details>
+<summary>细节</summary>
+
+- 名字照程序看得见的写法写出（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
+- 会话的 `show()`（第 6 节）一项一行写出到此为止的程序。
 - `Registry::builtins()` 是全部内置函数，按 `Builtin::id` 排（`Builtin` 的 `name`、`module`（`Sym`）、`sig`、`id`、`typed()`）。
+
+</details>
 
 <a id="rust"></a>
 ## 10. 编译成 Rust
@@ -845,10 +1118,14 @@ fn past() -> bool {
 读完、检查完的固定程序可以编译成 Rust 源码，和宿主的 Rust 一起编译。
 
 - 做这件事的是 crate `tenon-rust`（目录 `tenon-rust/`，库 `tenon_rust` 和命令 `tenonc`）。它依赖 `tenon-lang`，`tenon-lang` 不依赖它。
-- 它读的 IR（`tenon_lang::ir`）和进程里运行的是同一份：降低（`ir::lower`）把检查完的程序变成带类型的多态 A-normal form。
-- 接点、转换、`@inline` 的展开、捕获、算层的调用、自尾调用、`Fun::id` 的规则都只在降低里定下，两条路一样。
 - 生成的代码里没有 `Value`：值是各自的 Rust 类型，内置函数按项声明的 Rust 路径直接调用。
 - 运行时才给出的程序（重定义、`tenon -e`、`repl`、`Session`、Python 的 `run`）只在进程里运行（第 10.7 节）。
+
+<details>
+<summary>细节</summary>
+
+- 它读的 IR（`tenon_lang::ir`）和进程里运行的是同一份：降低（`ir::lower`）把检查完的程序变成带类型的多态 A-normal form。
+- 接点、转换、`@inline` 的展开、捕获、算层的调用、自尾调用、`Fun::id` 的规则都只在降低里定下，两条路一样。
 
 两条路从降低出来的 IR 起分开：
 
@@ -863,39 +1140,58 @@ fn past() -> bool {
 
 所以一条语言规则改在降低里，两条路一起变；单态化和所有权只影响生成的 Rust 怎样写，不改语义。
 
+</details>
+
 ### 10.1 `tenonc` 和 `tenon_rust` 的函数
 
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - 装 std 和 `FILE` 导入的库的源（同下面的 `tenonc build`）。
 - 读、查 `FILE`（模块是文件名去掉 `.tn`，`import` 按它所在的目录找），把它的 Rust 模块写到 stdout 或 `OUT.rs`。
-- `--ir` 写出它的 IR（`ir::dump`）。
-- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
-- `tenonc` 自己出错时写 `error: ...`，退出码 1；用法不对时 2。
 
 <a id="tenonc-build"></a>
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
 - 把程序编成一个 crate 并构建它。用法、生成的 `Cargo.toml` 和 `main.rs`、输出见《[用 Rust 库：tenonc](tenonc_cn.md#tenonc-build)》 第 6.1 节。
-- 库的源由 `tenon_lang::library_files` 找出。每个作 `Library::declared`（库名、模块名都是它的模块名，`Library::source_file`）和 std 一起装上。
-- `Cargo.toml` 的依赖是 `Registry::crates`，`main.rs` 是 `main_source`。
-- 库的函数按项声明的路径直接调用。参数和结果的转换见第 10.6 节，接得上的 Rust 类型见《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节。
-- 例子：`tenon-rust/tests/plain/`，测试 `tenon-rust/tests/build.rs`。
 
 <a id="tenonc-tenon"></a>
 **`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - 构建一个装了 std 和这些库的 `tenon`，用法见《[用 Rust 库：tenonc](tenonc_cn.md#tenonc-tenon)》 第 6.2 节。
-- 库同样先作 `Library::declared` 装上。
-- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), library_M(), ...], &args)`。
 
 <a id="tenonc-python"></a>
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - 同样的库放进 Python 模块 `NAME`，用法见《[用 Rust 库：tenonc](tenonc_cn.md#tenonc-python)》 第 6.3 节。
-- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
 
 **`tenon_rust::registration(&[Source { module, file, text }])`**：已经装上的这些库的登记代码。
+
+<details>
+<summary>细节</summary>
+
+**`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
+
+- `--ir` 写出它的 IR（`ir::dump`）。
+- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- `tenonc` 自己出错时写 `error: ...`，退出码 1；用法不对时 2。
+
+**`tenonc build FILE.tn [-o DIR] [--debug]`**
+
+- 库的源由 `tenon_lang::library_files` 找出。每个作 `Library::declared`（库名、模块名都是它的模块名，`Library::source_file`）和 std 一起装上。
+- `Cargo.toml` 的依赖是 `Registry::crates`，`main.rs` 是 `main_source`。
+- 库的函数按项声明的路径直接调用。参数和结果的转换见第 10.6 节，接得上的 Rust 类型见《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节。
+- 例子：`tenon-rust/tests/plain/`，测试 `tenon-rust/tests/build.rs`。
+
+**`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
+
+- 库同样先作 `Library::declared` 装上。
+- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), library_M(), ...], &args)`。
+
+**`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
+
+- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
+
+**`tenon_rust::registration`**
 
 - 它先读一段 `(import @qualified "M")` 的程序，让 `impl` 的 `extern` 方法的声明读进来。
 - 每个库写一个 `pub fn library_M() -> tenon_lang::Library`（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
@@ -926,6 +1222,8 @@ fn past() -> bool {
 
 - `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）。
 
+</details>
+
 <a id="build-rs"></a>
 ### 10.2 `build.rs` 的写法和生成的模块
 
@@ -954,6 +1252,38 @@ toy.and_then(|toy| {
 - 把每个程序写成 `#[allow(ALLOW)] pub mod NAME { ... }`，一起写到 `OUT_DIR/out`；
 - 读过的每个文件（`declared` 的源和程序）发出 `cargo:rerun-if-changed`。
 
+**宿主的 crate**
+
+- 它依赖 `tenon-lang` 和 `tenon-std`，build-dependency 是 `tenon-rust`、`tenon-lang` 和 `tenon-std`（`tenon_std::library()`）。
+- 在要放模块的地方写 `include!(concat!(env!("OUT_DIR"), "/OUT"))`。
+- `tenon-rust/toy-build`（包 `tenon-rust-toy`）是玩具宿主的例子：`build.rs` 编 `programs/*.tn`，`src/lib.rs` 是玩具宿主的代码（`#[path] pub mod toy`）和 `include!`。
+
+**生成的模块**公开的只有这些（各个 `def` 的函数不公开）：
+
+- `run(cx: &Cx) -> Result<Option<String>, Error>`：`run_with(cx, &Settings::default())`。
+- `Settings`：每个类型的载体是 `word`、`float` 或 `str` 的全局变量一个可以不给的值。
+
+**运行它**：`tenon_lang::rt::run(&options, |cx| m::run_with(cx, &settings))`。
+
+<details>
+<summary>例子</summary>
+
+给编译后的程序的全局变量设值，取自 `tenon-rust/toy-build/tests/compiled.rs`；`words` 是 `build.rs` 从 `programs/words.tn` 生成的模块，这个程序定义 `half = 7u32`、`byte = 7u8`、`small = 7i16` 并打印它们：
+
+```rust
+let mut s = words::Settings::default();
+assert!(s.set_word("program.half", 0x1_0000_0005));
+assert!(s.set_word("program.byte", 0x105));
+assert!(s.set_word("program.small", 0xffff));
+let got = run(|o| tenon_lang::rt::run(o, |cx| words::run_with(cx, &s)));
+assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
 **登记代码**（`registration: Some((modules, file))`）
 
 - `build` 再把宿主的库（模块 `modules`，已装上）的登记代码写到 `OUT_DIR/file`（`tenon_rust::host_registration(modules)`）。
@@ -970,14 +1300,10 @@ toy.and_then(|toy| {
 
 **宿主的 crate**
 
-- 它依赖 `tenon-lang` 和 `tenon-std`，build-dependency 是 `tenon-rust`、`tenon-lang` 和 `tenon-std`（`tenon_std::library()`）。
-- 在要放模块的地方写 `include!(concat!(env!("OUT_DIR"), "/OUT"))`。
-- `tenon-rust/toy-build`（包 `tenon-rust-toy`）是玩具宿主的例子：`build.rs` 编 `programs/*.tn`，`src/lib.rs` 是玩具宿主的代码（`#[path] pub mod toy`）和 `include!`。
 - eggy1 的 `build.rs` 把 `src/command.tn` 编成 `compiled::command`。
 
-**生成的模块**公开的只有这些（各个 `def` 的函数不公开）：
+**生成的模块**
 
-- `run(cx: &Cx) -> Result<Option<String>, Error>`：`run_with(cx, &Settings::default())`。
 - `run_with(cx, &settings)`：
   1. 把每个全局变量放回没有绑定的状态；
   2. 转换程序的带后缀的整数和字符串字面量：每个调它的 `(literal ...)` 项的函数一次，存进线程局部的格子，读时克隆；一个失败就以它的错误结束；
@@ -985,7 +1311,7 @@ toy.and_then(|toy| {
   4. 调用已装的库的 `on_start`（`rt::start(&GLOBALS)`，`Start::global` 给出 `GLOBALS` 的；进程没有 `install` 时不调用）；
   5. 从上到下执行程序；
   6. 给出程序的值照它的类型的 `show` 写出的文本（没有值时 `None`）。
-- `Settings`：每个类型的载体是 `word`、`float` 或 `str` 的全局变量一个可以不给的值。
+- `Settings`：
   - `Settings::default()` 什么都不给。
   - `set_word(full, v)`（`v: u64`）：变量的 Rust 类型不是 `u64` 时经 `rt::Word::from_word`，按 `as` 截取到变量的位宽，有符号的符号扩展（`u32` 的变量给 `0x100000005` 是 5）。
   - `set_float(full, v)`（`v: f64`）：`f32` 的变量经 `rt::Float::from_float` 舍入。
@@ -994,11 +1320,13 @@ toy.and_then(|toy| {
   - 给了值的变量的定义执行时绑定这个值，右边不求值（《[程序](program_cn.md#run-api)》 第 3 节）。
 - `GLOBALS`、`global(full)`：宿主读得到的全局变量（类型里没有函数值的），按全名（`Full`），作 `Global`（第 8 节）。进程没有装这个库时 `on_start` 不运行，宿主在运行前从这里取它要的变量。
 
-**运行它**：`tenon_lang::rt::run(&options, |cx| m::run_with(cx, &settings))`。
+**运行它**
 
 - 输出口是 `options.output`（同 `Options`，第 6 节）。
 - 它清掉上次记下的失败，用 `Cx::new(options.max_depth)` 做这次运行的上下文。
 - eggy1 的 `compiled::run` 就这样跑（`mba` 没有装，它自己先找到 `mba.time_limit`）。
+
+</details>
 
 ### 10.3 类型
 
@@ -1016,6 +1344,9 @@ toy.and_then(|toy| {
 
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `std::vec::Vec<X>`。
 
+<details>
+<summary>细节</summary>
+
 **方法**
 
 - 方法调用的字典已知、实现是不收字典的 `extern` 时，生成的代码按那个 `extern` 的路径调用它，同别的内置函数（第 10.6 节；`num` 的 `+` 是 `tenon_std::num::add(..)`）。
@@ -1028,6 +1359,8 @@ toy.and_then(|toy| {
   - 外部类型调它的 `extern` 方法。
 - 实现是结构化的 `==`（IR 的 `Same`）是 `rt::Same`（`f64`、`f32` 的按 IEEE 754 的 `==`）。
 
+</details>
+
 ### 10.4 函数、函数值和号
 
 **函数**
@@ -1035,10 +1368,6 @@ toy.and_then(|toy| {
 - 每个不带 `@inline` 的 `def` 按用到的类型各编一个 Rust 函数（类型变量和 `where` 的字典在单态化里换掉），给出 `Result<_, Error>`。
 - 值参数按所有权那一遍借用（`&T`）或拿走（`T`），类型的载体是 `word` 的按值。
 - 函数参数是泛型参数 `&F`（`F: rt::Func<A, B> + ?Sized`）。rustc 按传入的闭包类型各做一份、内联它，同有类型的宿主函数的函数参数。
-- 把参数原样传下去的调用用同一个类型。
-- 会经调用回到自己的函数（调用图里同一个环上、都收函数参数）之间，类型由调用者的类型参数做成的实参（新写的闭包、自尾调用给了新实参的参数）传成 `&dyn rt::Func<A, B>`。所以 rustc 做的实例有限。
-- 自尾调用给函数参数新实参时，参数在循环里是 `rt::FnArg<'_, F, A, B>`（调用者的 `&F`，或新造的 `rt::FnVal`）。
-- 函数体要用上下文时才有第一个参数 `cx: &Cx`。
 
 **闭包和函数值**
 
@@ -1046,11 +1375,23 @@ toy.and_then(|toy| {
 - 函数值（`rt::FnVal`）在造出时复制它读的变量，每次调用都从这些副本开始（《[函数定义](functions_cn.md#function-values)》 第 8 节）。
 - 宿主函数收到的函数参数是生成的闭包 `&rt::StepFn(..)`，宿主函数在它的类型上单态化；`@tail` 的参数是 `rt::tail_param::<A>(k)`。
 
+<details>
+<summary>细节</summary>
+
+**函数**
+
+- 把参数原样传下去的调用用同一个类型。
+- 会经调用回到自己的函数（调用图里同一个环上、都收函数参数）之间，类型由调用者的类型参数做成的实参（新写的闭包、自尾调用给了新实参的参数）传成 `&dyn rt::Func<A, B>`。所以 rustc 做的实例有限。
+- 自尾调用给函数参数新实参时，参数在循环里是 `rt::FnArg<'_, F, A, B>`（调用者的 `&F`，或新造的 `rt::FnVal`）。
+- 函数体要用上下文时才有第一个参数 `cx: &Cx`。
+
 **号**（`Step::id`）
 
 - 照第 4 节 `Fun::id` 的规则（IR 的 `IdRule`，`IfBare` 按同样的"造出时这次运行在代码里还没绑定过局部变量"判断）。
 - 哪些有号、哪些相等，两条路相同，号本身不同：编译后的号是 IR 的键，进程里的是进程里的编号。所以按号缓存的东西不在两条路之间共用。
 - 部分应用没有号，经转换的函数值是那个函数的号。
+
+</details>
 
 ### 10.5 层数、自尾调用、全局变量、错误
 
@@ -1060,10 +1401,20 @@ toy.and_then(|toy| {
   - `def` 的调用，按它自己的名字；
   - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）；
   - 经函数的转换一层。
+- 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
+
+**全局变量**
+
+- 每个变量一个线程局部的格子。
+
+<details>
+<summary>细节</summary>
+
+**层数**
+
 - `NAME` 和 `rt::FnVal::new`、`rt::Frozen` 的名字是闭包写在源文本里的那一段。
   - 每个用到的源文本（程序、导入的文件、登记的源）在模块里写一次，`static S{k}: &str`，名字是它的切片 `&S{k}[a..b]`。所以输出的长度随嵌套的深度线性增长。
   - 两条路给出同样的名字。
-- 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 
 **自尾调用**
 
@@ -1072,7 +1423,6 @@ toy.and_then(|toy| {
 
 **全局变量**
 
-- 每个变量一个线程局部的格子。
 - 类型的载体是 `word` 的是 `rt::WordCell`：
   - 程序读写的数；变量的 Rust 类型不是 `u64` 时经 `rt::Word` 存取，存的是 `x as u64`，同进程里的 `Value::Word`；
   - 只有 `Global::word` 读的“有没有值”标记，没有值时 `Global::word` 给出 `None`。
@@ -1083,6 +1433,8 @@ toy.and_then(|toy| {
 
 - `assert`、层数和宿主函数自己的失败（`Error`，或库自己的错误类型，第 10.6 节）是 `Error`，`?` 一路传出，由 `run_with` 给出。
 - `print` 经 `Cx::output` 写到 `rt::run` 给的输出口。
+
+</details>
 
 <a id="host-calls"></a>
 ### 10.6 宿主函数的调用和 Rust 路径
@@ -1099,6 +1451,17 @@ toy.and_then(|toy| {
   - `Result<T, tenon_lang::Error>` 原样；
   - 别的 `Result<T, E>`（`E: Display`，库自己的错误，如 `ParseIntError`）：错误成为运行时错误（下面）；
   - 别的结果是值。
+
+**Rust 路径和生成的代码所在的 crate**
+
+项声明的路径（`@rust PATH`、`(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）原样写进生成的代码，所以它要在**编进生成的代码的那个 crate** 里指得到那个函数或类型。
+
+- `crate::` 开头的路径指登记它的 crate：用这个库的程序只能编进那个 crate（由它自己的 `build.rs` 编）。
+- 以 crate 名开头的路径（`eggy1::builtin_passes`）在看得见那个名字的地方都指得到：依赖它的 crate 里（项要是 `pub` 的），和登记它的 crate 自己里，那时它的根要写 `extern crate self as NAME;`。
+- `install` 核对路径时（第 5 节），`typed!`、`rust_path!` 给的路径里 `crate::` 已换成 crate 的名字（`CARGO_CRATE_NAME`）。声明的 `crate::` 配任何 crate 名，别的要完全相同。
+
+<details>
+<summary>细节</summary>
 
 **值参数**
 
@@ -1171,23 +1534,24 @@ let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).
 
 **Rust 路径和生成的代码所在的 crate**
 
-项声明的路径（`@rust PATH`、`(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）原样写进生成的代码，所以它要在**编进生成的代码的那个 crate** 里指得到那个函数或类型。
-
-- `crate::` 开头的路径指登记它的 crate：用这个库的程序只能编进那个 crate（由它自己的 `build.rs` 编）。
-  - 玩具宿主写 `(rust crate::toy)`，编进每个把它的代码放在模块 `toy` 里的 crate（测试 `lang_files`、`host`、对比测试的 crate、`toy-build`）。
-- 以 crate 名开头的路径（`eggy1::builtin_passes`）在看得见那个名字的地方都指得到：依赖它的 crate 里（项要是 `pub` 的），和登记它的 crate 自己里，那时它的根要写 `extern crate self as NAME;`。
-  - mba 写 `eggy1::…`，eggy1 的 `lib.rs` 有 `extern crate self as eggy1;`。
-  - std 写 `tenon_std::…`，任何依赖 `tenon-std` 的 crate 里都指得到。
-- `install` 核对路径时（第 5 节），`typed!`、`rust_path!` 给的路径里 `crate::` 已换成 crate 的名字（`CARGO_CRATE_NAME`）。声明的 `crate::` 配任何 crate 名，别的要完全相同。
+- 玩具宿主写 `(rust crate::toy)`，编进每个把它的代码放在模块 `toy` 里的 crate（测试 `lang_files`、`host`、对比测试的 crate、`toy-build`）。
+- mba 写 `eggy1::…`，eggy1 的 `lib.rs` 有 `extern crate self as eggy1;`。
+- std 写 `tenon_std::…`，任何依赖 `tenon-std` 的 crate 里都指得到。
 
 **报错**
 
 - `M.NAME: E`：运行时错误，函数给出 `tenon_lang::Error` 以外的 `Result<T, E>` 的 `Err(E)` 时。`M.NAME` 是内置函数的全名，`E` 按 `Display` 写。
 
+</details>
+
 ### 10.7 只在进程里的
 
 - 运行时才给出的程序和定义：`run`、`execute`、`Session`、`Compiled::function`、命令 `tenon`，Python 的模块（《[Python 绑定](python_cn.md)》）。
 - 宿主自己决定什么时候跑编译好的程序（eggy1 的命令行没有 `--program` 时跑编译好的，有时在进程里运行）。
+
+<details>
+<summary>细节</summary>
+
 - `tenonc tenon` 登记的库（第 10.1 节）：存在 `Rc` 里的值（`rt::Held<T>`：`Obj` 里放编译后同一个 `Rc<T>`）由 `Conv::of_taken` 交出。
   - 调用给的值除了调用没有别人持有时，移出 `Rc`。这时 `Obj`、包着它的列表、`X?`、元组的 `Rc` 都只有一个持有者，最后一个参数是调用拥有的。
   - 否则复制 `Rc`。
@@ -1198,3 +1562,5 @@ let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).
 - `tenon-rust/tests/differential.rs` 把 `tests/lang` 和 `tests/bench` 里检查通过的每段程序（std 和玩具宿主）编进一个 crate（`target/tenon-rust-diff`）运行。
 - 它和进程里运行的比较写出的行、值、错误和玩具宿主的缓存命中数。
 - `toy-build` 的测试 `tests/compiled.rs` 用同样的比较检查 `build.rs` 的写法。
+
+</details>

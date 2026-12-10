@@ -12,24 +12,30 @@ Every name is either a variable or a function.
 - **Variables** have bindings and can be assigned.
   - Global variables are looked up by scope ([Variables and scope](variables.md#global-scope) section 1).
   - Local variables are looked up lexically ([Variables and scope](variables.md#locals) section 5).
-- **Functions** have no bindings, only parameters; a missing last parameter is filled in with the previous step's output.
-  - A function gives a value of the result type its signature writes:
-    - a number (**numeric functions**: `(any C)`, `(same r x)`, [Expressions](expressions.md#numeric-functions) section 3);
-    - a list (`(filter C)`, `distinct`; **higher-order functions** with pipelines in their parameters: `(union a b)`, `(list.map f)`; `empty`, with no parameters);
-    - `X?` (`(index i)`), text (`show`), or a tuple (a `def` that gives one, [Tuples](tuples.md#functions) section 4).
-  - **Functions with no return value**: `print`, `assert`, and a `def` with no body or whose body gives no value ([Function definitions](functions.md#def) section 1). As a step they pass on the value they receive ([Evaluation](evaluation.md#passing) section 2).
-  - A builtin function's parameters and result come from the signature of its `extern` declaration, in the source its module registers (section 2; [The language's modules (std)](std.md#declarations) section 1). How a value is given to it comes from the junction rules ([Evaluation](evaluation.md#junctions) section 3).
-  - The signature of a function defined by `def` is inferred from its body ([Function definitions](functions.md)).
-
-**Positions**
-
-A name is read by its position; a name in the wrong position is a type error, reported during parsing.
+- **Functions** have no bindings, only parameters; a missing last parameter is filled in with the previous step's output. A function gives a value of the result type its signature writes.
+- **Functions with no return value**: `print`, `assert`, and a `def` with no body or whose body gives no value ([Function definitions](functions.md#def) section 1). As a step they pass on the value they receive ([Evaluation](evaluation.md#passing) section 2).
+- Names cannot repeat within one module: variables, functions, `def` names and tags (constructors of sum types, [Sum types, case and type aliases](sums.md#tags) section 3) all have different names ([Function definitions](functions.md#redefinition-recursion) section 6). Different modules can have the same name (section 2).
+- A name is read by its position; a name in the wrong position is a type error, reported during parsing.
 
 | Position | What it needs |
 |---|---|
 | step | any function (including those defined by `def`), the value of a variable or parameter, or an expression ([Evaluation](evaluation.md#passing) section 2) |
 | left of `=` | a variable (a global variable or a local variable) |
 | operand of an operator | what the parameter types of the operator's function ask for (below) |
+
+<details>
+<summary>Details</summary>
+
+**Functions**
+
+- The result type may be:
+  - a number (**numeric functions**: `(any C)`, `(same r x)`, [Expressions](expressions.md#numeric-functions) section 3);
+  - a list (`(filter C)`, `distinct`; **higher-order functions** with pipelines in their parameters: `(union a b)`, `(list.map f)`; `empty`, with no parameters);
+  - `X?` (`(index i)`), text (`show`), or a tuple (a `def` that gives one, [Tuples](tuples.md#functions) section 4).
+- A builtin function's parameters and result come from the signature of its `extern` declaration, in the source its module registers (section 2; [The language's modules (std)](std.md#declarations) section 1). How a value is given to it comes from the junction rules ([Evaluation](evaluation.md#junctions) section 3).
+- The signature of a function defined by `def` is inferred from its body ([Function definitions](functions.md)).
+
+**Operands**
 
 - Operands are read by the parameter types of the operator's function ([Function definitions](functions.md#params) section 2):
   - the argument of a value parameter is a global variable, a value variable or value parameter, a call (including a `def`'s), a pipeline in parentheses, a literal, or a function variable or function parameter (its last parameter filled in with the previous step's output);
@@ -39,9 +45,9 @@ A name is read by its position; a name in the wrong position is a type error, re
 **Scopes and repeated names**
 
 - Functions do not create scopes. The only exception is a call that is one run of a function (a `def` without `@inline`, [Function definitions](functions.md#inline) section 4).
-- Names cannot repeat within one module: variables, functions, `def` names and tags (constructors of sum types, [Sum types, case and type aliases](sums.md#tags) section 3) all have different names ([Function definitions](functions.md#redefinition-recursion) section 6).
-- There are no exceptions: the switch of a function is a variable with another name ([Variables and scope](variables.md#switches) section 4).
-- Different modules can have the same name (section 2).
+- There are no exceptions to the rule on repeated names: the switch of a function is a variable with another name ([Variables and scope](variables.md#switches) section 4).
+
+</details>
 
 <a id="modules"></a>
 ## 2. Modules and full names
@@ -68,13 +74,49 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 `import` reads another source in as a module; opening decides whose names are visible without a module.
 
+- `(import "PATH")` is written only at the top level and is handled during parsing; it is not a runtime function. It looks first in the directory of the importing file (text given by the caller: the current directory), then among the sources the host registers (by registered name).
+- The items of the imported file are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a file is imported only once; writing it again only opens it here as well.
+- `(import "PATH")` reads the file in and opens it; `(import @qualified "PATH")` only reads it in, and its names are then written in full.
+- One source is one module. The module name of an imported file is the file name without `.tn` (`(import "lib/foo.tn")` is module `foo`).
+- Every program opens `opt`, `list`, `pipe`, `num`, `io`, `time` and the modules the host declares open in every program; they need no `import`.
+- Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
+- A module's junctions are chosen from its own definitions, those of the modules every program opens and those it reads in, never from the program that reads it in.
+
+<details>
+<summary>Examples</summary>
+
+With `m.tn` in the same directory:
+
+```
+# m.tn
+keep = 2
+(def (step n:num) n * keep)
+(def (twice n:num) (step n))
+(print "m runs")
+```
+
+```
+(import "m.tn")
+(import "m.tn")
+(print (twice 3))       # m runs, then 6: the second import only opens m again
+```
+
+```
+(import @qualified "m.tn")
+(print (m.twice 3))     # m runs, then 6
+```
+
+There `(print (twice 3))` is the error `unknown name twice; twice is not opened: write m.twice`.
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 **`import`**
 
-- `(import "PATH")` is written only at the top level and is handled during parsing; it is not a runtime function.
-- It looks first in the directory of the importing file (text given by the caller: the current directory), then among the sources the host registers (by registered name). If neither has it, it is an error.
-- The items of the imported file are read in at the place of the import: definitions are registered as usual, and top-level statements run there once, as a sequence of their own (section 3.1).
-- Within one program a file is imported only once; writing it again only opens it here as well.
-- `(import "PATH")` reads the file in and opens it; `(import @qualified "PATH")` only reads it in.
+- If neither the directory nor the registered sources have the file, it is an error.
+- The top-level statements of the imported file run as a sequence of their own (section 3.1).
 - The language's modules, and the modules the host registers as open in every program, need no `import`: every program opens them.
 
 **Library sources**
@@ -87,17 +129,16 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 **Sources and modules**
 
-- One source is one module; files do not write module declarations.
-- The module name of an imported file is the file name without `.tn` (`(import "lib/foo.tn")` is module `foo`), and must be a name.
+- Files do not write module declarations.
+- The module name of an imported file must be a name.
 - The module name of a registered source is its registered name.
 - The program being run is also a module: a program read from a file is named by the file name without `.tn` (`prog.tn` is `prog`; the same error when that is not a name); source text given directly by the caller is module `program`.
 
 **Opening**
 
-- Every program opens `opt`, `list`, `pipe`, `num`, `io`, `time` and the modules the host declares open in every program.
 - std's `f64` is not opened and needs an `import` ([The language's modules (std)](std.md#f64) section 8).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, and `none` without a module is then ambiguous.
-- Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it. To use them, import them yourself; the same file is read only once.
+- To use the modules an imported file opens, import them yourself; the same file is read only once.
 
 **Junctions follow what is read in, not what is open**
 
@@ -118,33 +159,39 @@ Each function and each global variable belongs to a **module**, and its full nam
 - `module foo is read from a/foo.tn and from b/foo.tn`: two different files give the same module name
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
+</details>
+
 <a id="module-statements"></a>
 ### 3.1 Statements in an imported module
 
 The top-level statements of an imported module are **a sequence of their own** and do not join the sequence of the program that imports it.
 
-**When they run**
-
-- Once, at the place of the import, in the order written.
-- Importing again in the same program does not run them again; a `@qualified` import runs them too.
+- They run once, at the place of the import, in the order written; importing again in the same program does not run them again.
 - `print` writes, `assert` checks, and global variables are defined and assigned as usual, at that time, like any other statement.
-- Nested imports are the same: a module imported by an imported module runs its own sequence at the place of that `import`.
-
-**The module's own sequence**
-
-- It starts with no previous step's output, like the start of a program ([Evaluation](evaluation.md#top-level) section 6).
-- It is checked when the module is read in; an error names the imported file and the module.
-- The values its statements give pass on only within this sequence: they are not given to the next step of the program that imports it, and are not the program's value.
-- Its top-level local variables (the `x` bound by `x = 2 |> (print "a")`) are also only in this sequence; the program that imports it cannot read them.
-
-**In the program that imports it**
-
+- The sequence starts with no previous step's output, like the start of a program ([Evaluation](evaluation.md#top-level) section 6), and the values its statements give are not given to the program that imports it.
 - `(import ...)` is, like an assignment, a step with no value: the value it receives is passed on unchanged ([Evaluation](evaluation.md#passing) section 2).
   ```
   7
   (import "m.tn")
   inc              # gets 7, whatever the statements of m.tn give
   ```
+
+<details>
+<summary>Details</summary>
+
+**When they run**
+
+- A `@qualified` import runs them too.
+- Nested imports are the same: a module imported by an imported module runs its own sequence at the place of that `import`.
+
+**The module's own sequence**
+
+- It is checked when the module is read in; an error names the imported file and the module.
+- The values its statements give pass on only within this sequence: they are not the program's value either.
+- Its top-level local variables (the `x` bound by `x = 2 |> (print "a")`) are also only in this sequence; the program that imports it cannot read them.
+
+**In the program that imports it**
+
 - A program with only `(import "m.tn")` has no value.
 
 **Warnings**
@@ -159,23 +206,37 @@ Warnings about this sequence belong to the module, whatever the program that imp
 
 - `m.tn: add gives num->num->num here, where double takes n:num (module m starts with no previous output)`
 
+</details>
+
 <a id="lookup"></a>
 ## 4. Name lookup: names without a module and full names
 
 A name without a module is looked up in every visible module; a full name only in its own module.
 
-**Names without a module**
-
-- Looked up in this module and the open modules; this module has no priority.
-- When only one module has the name, it is that one. When several do, it is an error, and the full name must be written.
-- The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
+- A name without a module is looked up in this module and the open modules; this module has no priority.
+- When only one module has the name, it is that one. When several do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
+- A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
 - Local names, such as parameters and local variables, cannot have the same name as a visible global name, so they never conflict with one.
+
+<details>
+<summary>Examples</summary>
+
+With the `m.tn` of section 3:
+
+```
+(import "m.tn")
+(def (twice n:num) n + n)
+(print (twice 3))       # error: twice is ambiguous: prog.twice and m.twice are both visible; write one of them
+```
+
+(The program is `prog.tn`; `(print (prog.twice 3) (m.twice 3))` instead writes `m runs`, then `6 6`.)
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 - A local name cannot contain `.`.
-
-**Full names**
-
-- `M.n` is looked up only in `M`.
-- `M` must have been read in, but need not be open.
 
 **Errors**
 
@@ -185,34 +246,51 @@ A name without a module is looked up in every visible module; a full name only i
 - `unknown name step; step is not opened: write m.step`: a module that is read in but not open has the name (imported with `@qualified`, or imported by another module)
 - `unknown name NAME; NAME is M.NAME, which this program does not import: (import "M")`: a module the host registers, which the program does not import, has the name
 
+</details>
+
 <a id="define-in-module"></a>
 ## 5. Defining and redefining names of other modules
 
 A definition without a module always belongs to this module; a full name redefines a name of another module.
 
-**Definition**
-
 - `(def (n) ...)` and `n = VALUE` without a module always define `n` of **this module**, even when an open module also has `n`. Then both exist, and writing `n` without a module afterwards is ambiguous.
 - When this module already has `n`, it is a redefinition ([Function definitions](functions.md#redefinition-recursion) section 6, [Variables and scope](variables.md#top-level-definitions) section 7).
-
-**Redefining a name of another module**
-
-- Write the full name. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
+- To redefine a name of another module, write the full name. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
   ```
   (def (m.step n:num) n * m.keep)
   m.keep = 5
   ```
-- The rules are the same as for a redefinition in this module:
+- The rules are the same as for a redefinition in this module. A name the other module does not have cannot be created this way.
+
+<details>
+<summary>Examples</summary>
+
+With the `m.tn` of section 3:
+
+```
+(import "m.tn")
+(def (m.step n:num) n * m.keep + 1)
+m.keep = 5
+(print (twice 3))       # m runs, then 16: twice, in m, calls the new m.step
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+- The rules of a redefinition:
   - the signature or the kind of value does not change;
   - it is replaced in place;
   - binding is late: calls inside that module also take the new definition.
-- A name the other module does not have cannot be created this way.
 - Builtin functions and forms cannot be redefined.
 
 **Errors**
 
 - `list has no foo: a program defines new names only in its own module`
 - `the name of a function or form`: redefining a builtin function or form
+
+</details>
 
 <a id="printing-names"></a>
 ## 6. Printing names
@@ -229,29 +307,34 @@ A definition without a module always belongs to this module; a full name redefin
 
 Only registered sources write `extern`; operator names and their declarations are open to every source.
 
+- `extern` can only be written in the sources the language and the host register (also library sources, once registered, section 3).
+- Junctions and conversions are ordinary `def`s (`@junction`, `@convert`), and any source can write them ([Function definitions](functions.md#junction-defs) section 10).
+- Operator names ([Lexical structure and syntax](syntax.md#lexical) section 1) are ordinary names: registered sources and programs can both use them as the names of `extern`s, trait methods and `def`s (`(def @inline (> x y) y < x)`, `(def (+. a b) ...)`). They are looked up, defined and redefined by the general rules (sections 4 and 5).
+- These functions are only written infix or prefix ([Lexical structure and syntax](syntax.md#precedence) section 5). They have no last parameter: a call writes all operands.
+- `(infix ...)` and `(prefix ...)` can be written by both registered sources and programs. They apply to the module that writes them and to the sources that open that module, and take effect only after they are written ([Lexical structure and syntax](syntax.md#fixity) section 7).
+
+<details>
+<summary>Details</summary>
+
 **`extern`**
 
-- `extern` can only be written in the sources the language and the host register (also library sources, once registered, section 3).
 - An `extern` whose name is an operator name must write `@rust PATH`: the symbol is not a Rust name, so `(rust MODULE)` cannot give a default path.
-- Junctions and conversions are ordinary `def`s (`@junction`, `@convert`), and any source can write them ([Function definitions](functions.md#junction-defs) section 10).
 
 **Operator names**
 
-- Operator names ([Lexical structure and syntax](syntax.md#lexical) section 1) are ordinary names: registered sources and programs can both use them as the names of `extern`s, trait methods and `def`s (`(def @inline (> x y) y < x)`, `(def (+. a b) ...)`).
-- They are looked up, defined and redefined by the general rules (sections 4 and 5):
+- By the general rules:
   - with the module, write `num.+`;
   - to redefine an operator of another module, write `(def (m.+. a b) ...)`;
   - after the program defines `>` in its own module, `>` without a module is ambiguous (`> is ambiguous: ...`).
 - One module can have an infix function and a prefix function of the same name (`@prefix`, [Function definitions](functions.md#def) section 1). They are two functions; when the host registers the code of the prefix one, it writes `@prefix M.SYM`.
-- These functions are only written infix or prefix ([Lexical structure and syntax](syntax.md#precedence) section 5). They have no last parameter: a call writes all operands.
 
 **Declaration items**
 
-- `(infix ...)` and `(prefix ...)` can be written by both registered sources and programs.
-- They apply to the module that writes them and to the sources that open that module, and take effect only after they are written ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - `--show-builtins` lists each module's declaration items in source order.
 
 **Errors**
 
 - `extern declarations are only read from the sources the language and the host register`
 - `extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name`
+
+</details>

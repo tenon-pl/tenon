@@ -33,20 +33,23 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 
 A sum type is written `<TAG | TAG: TYPE | ...>` and compared by structure, so the order of its tags does not matter.
 
-**Writing**
-
 - A sum can be written anywhere a type can: parameter annotations, the types of function variables, the parameters and results of `extern`, the right side of an alias.
 - `TAG` is a name (without `.`, not `_`). `: TYPE` is the type of the value this option carries; an option that carries no value writes only the tag.
 - To carry several values, write a tuple: `cons: (a, (list a))`.
+- A sum has at least one tag, and no tag repeats within it.
+- Two sums are the same type if and only if they have the same tags, each tag carries a value or not alike, and the carried values have the same type. **The order of tags does not matter**: `<some: a | none>` and `<none | some: a>` are the same type.
+
+<details>
+<summary>Details</summary>
+
+**Writing**
+
 - The type after `:` is read up to the next `|` or `>`. `->` binds tighter than `|`, so the `f` of `<f: num->num | off>` carries a function.
 - Sums may nest (`<x: <y | z>>`), and may be followed by `?` (`<a | b>?`, a kind of `X?`).
-- A sum has at least one tag, and no tag repeats within it.
 - When `=` follows `>` directly, the two characters are read as one token `>=`. In expressions `<` and `>` are still comparisons; only type positions read `<` as a sum.
 
 **Comparing**
 
-- Two sums are the same type if and only if they have the same tags, each tag carries a value or not alike, and the carried values have the same type.
-- **The order of tags does not matter**: `<some: a | none>` and `<none | some: a>` are the same type.
 - So aliases with the same structure, defined apart in two modules, are the same type, and values pass between them.
 
 **Printing**
@@ -61,6 +64,8 @@ A sum type is written `<TAG | TAG: TYPE | ...>` and compared by structure, so th
 - `tag a appears twice in <a | a>`
 - `write a space between > and =` (`y:<a | b>= 3`)
 
+</details>
+
 <a id="aliases"></a>
 ## 2. Type aliases: @derive, @postfix, recursive types
 
@@ -74,11 +79,20 @@ A type alias names a sum type; attributes on it derive impls, mark how `X?` is w
 (type @default F (NAME a) STRUCT)                   # where the carried value is needed and it is given, suggest writing (F D X), section 7
 ```
 
+- `STRUCT` is a sum type: an alias names only sums. The parameters are the type variables of the right side; this is the only place a program can write type variables.
+- An alias is used like a foreign type: one with parameters in parentheses, `(opt num)` (that is, `num?`), `[(list text)]`, `(list (num, text))`; one without parameters as just the name, `result`.
+- `@derive TRAIT` generates an impl of `eq`, `ord` or `show` for the alias ([Traits and impls](traits.md#derive) section 8); without it, values of the alias cannot be compared or written out.
+- An alias belongs to the module it is in. Its name is a **type name**, apart from function, variable and module names.
+- The right side of an alias, and any later item, can only use aliases defined by earlier items.
+- The right side of an alias may refer to the alias itself; it is then a **recursive type**. The reference is written with its own parameters (`(list a)`), inside a sum, and at least one tag must have a value without going through the type itself.
+
+<details>
+<summary>Details</summary>
+
 **Writing an alias**
 
 - Written like the foreign type `(foreign (table k v) obj)`.
-- `STRUCT` is a sum type: an alias names only sums.
-- The parameters are the type variables of the right side; this is the only place a program can write type variables. Other single letters on the right side are unknown types.
+- Other single letters on the right side are unknown types.
 - An alias is a top-level item, and any source may write one (including the sources the language and the host register).
 
 **Attributes**
@@ -96,28 +110,23 @@ A type alias names a sum type; attributes on it derive impls, mark how `X?` is w
 - The alias has one parameter and names a sum of two tags: one carrying this parameter, one carrying no value.
 - It only concerns how the type is written. How an `X?` value is handed to the next step is given by the `@junction` and `@convert` definitions of the program and libraries ([Evaluation](evaluation.md#junctions) section 3); the core does not know it by name.
 
-**Using an alias**
-
-- Written like a foreign type: one with parameters in parentheses, `(opt num)` (that is, `num?`), `[(list text)]`, `(list (num, text))`; one without parameters as just the name, `result`.
-
 **Names**
 
-- An alias belongs to the module it is in. Its name is a **type name**, apart from function, variable and module names: `(type cons ...)` does not clash with the tag `cons`.
+- `(type cons ...)` does not clash with the tag `cons`.
 - It is looked up like a function name: `list` without a module is looked up in this module and in opened modules; when several modules have it, it is ambiguous: write `m.list`.
 - A program may define its own `opt`; after that, `opt` without a module is ambiguous.
 - An alias may not have the name of a foreign type (`num`, `text`, ...), may not be defined twice in one module, and cannot be redefined.
 
 **Use after definition**
 
-- The right side of an alias can only use aliases defined by earlier items, so aliases cannot be mutually recursive.
+- Aliases cannot be mutually recursive.
 - Other items (`def`s, statements, variable definitions) also need the aliases and tags they use defined before them: every item after a `(type ...)` is read after it ([Programs](program.md#program) section 1).
 
 **Recursion**
 
-- The right side of an alias may refer to the alias itself; it is then a **recursive type** (iso-recursive).
+- A recursive type is iso-recursive.
 - The reference must write its own parameters as written: `(list a)`, not `(tree (a, a))`.
-- The reference must be inside a sum.
-- At least one tag must have a value without going through the type itself. Functions, `num`, `text`, foreign types, lists and `X?` all count as having values; a tuple needs every position to have a value, and a sum needs one tag to have a value.
+- Functions, `num`, `text`, foreign types, lists and `X?` all count as having values; a tuple needs every position to have a value, and a sum needs one tag to have a value.
 - A recursive type and its one-level unfolding are not the same type, but a program cannot write the unfolding and does not see folding and unfolding: a constructor's parameter is the unfolded type and its result the recursive type, and `case` also gives a branch the unfolded type.
 - Another alias may carry it: `(type (rose a) <rose: (a, (list (rose a)))>)`.
 
@@ -139,20 +148,14 @@ A type alias names a sum type; attributes on it derive impls, mark how `X?` is w
 - `t refers to itself outside a sum: (type t t)`
 - `s has no finite value: some tag must carry no s` (`(type s <a: s>)`)
 
+</details>
+
 <a id="tags"></a>
 ## 3. Tags and constructors
 
 Each tag of an alias is a constructor: a function of the alias's module that makes values of the sum.
 
-**Names**
-
-- A constructor's full name is `module.tag`: `(type (maybe a) <nothing | just: a>)` written in module `m` defines `m.nothing` and `m.just`. The language's `(type @postfix (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
-- Lookup, full names, opening and ambiguity are as for other functions ([Names and modules](modules.md#lookup) section 4). When two visible modules both have `just`, write `opt2.just`. When the program's own alias has a tag `some`, writing `some` without a module is likewise ambiguous (`program.some and opt.some`).
-- Names do not repeat within a module: two aliases cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
-- Local variables and parameters cannot use a tag's name.
-
-**Signatures**
-
+- A constructor's full name is `module.tag`: `(type (maybe a) <nothing | just: a>)` written in module `m` defines `m.nothing` and `m.just`. Lookup, full names, opening and ambiguity are as for other functions ([Names and modules](modules.md#lookup) section 4).
 - A tag that carries a value takes one parameter `v`; a tag that carries no value has no parameters, like `empty`:
 
   ```
@@ -168,6 +171,17 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
   - `some` alone, with no previous step's output, is the function value `a->a?`, which can be stored in a function variable (`f:num->(opt num) = some`, the type written as `num->num?`) or passed to a parameter of function type;
   - `none` is a value, the same wherever it is written;
   - one carrying a tuple is written `(cons (1, nil))` or `(1, nil) |> cons`.
+- Tags must be declared by an alias: a sum written directly (`r:<ok: num | err: text>`) has no constructors of its own, and its values are made by the constructors of an alias with the same structure.
+
+<details>
+<summary>Details</summary>
+
+**Names**
+
+- The language's `(type @postfix (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
+- When two visible modules both have `just`, write `opt2.just`. When the program's own alias has a tag `some`, writing `some` without a module is likewise ambiguous (`program.some and opt.some`).
+- Names do not repeat within a module: two aliases cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
+- Local variables and parameters cannot use a tag's name.
 
 **Junctions**
 
@@ -178,7 +192,6 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 
 **Limits**
 
-- Tags must be declared by an alias: a sum written directly (`r:<ok: num | err: text>`) has no constructors of its own, and its values are made by the constructors of an alias with the same structure.
 - Tags cannot carry functions.
 
 **Errors**
@@ -189,6 +202,8 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 - `ok takes v:num; here it gets a text: (ok v:num) result`
 - `tag f carries a function, which a tag does not carry yet: ...` (`<f: num->num | off>`)
 
+</details>
+
 <a id="case"></a>
 ## 4. case
 
@@ -198,45 +213,70 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 (case PAT BODY PAT BODY ... [_ BODY] [X])
 ```
 
+- The value taken apart is the last parameter. The items after `case` form branches two by two: when the number of items is odd, the last item is `X` (the written value); when even, the previous step's output fills in `X`.
+- **PAT** is one of three:
+  - `TAG`: the branch of this tag, not binding the value it carries;
+  - `(TAG NAME)`: binds the carried value to the local variable `NAME`;
+  - `(TAG (a, b, ...))`: when the carried value is a tuple, takes it apart and binds one name to each position (rules as for `(a, b) = t`, [Tuples](tuples.md#binding) section 3).
+- `_` is the **default branch**, covering the tags not written, and may only be written last. **Complete**: each tag has exactly one branch, or there is `_`.
+- **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
+- **Only the chosen branch runs**. Names bound in a branch count only in that branch.
+- The branches give the same type `R`, and `case` gives `R`.
+
+<details>
+<summary>Examples</summary>
+
+```
+(ok 3) |> (case (ok v) v (err e) 0)        # 3: an even number of items, the previous step's output is X
+(case (ok v) v (err e) 0 (err "x"))        # 0: an odd number of items, the last one is X
+(some 3) |> (case some inc none 0)         # 4: the branch of some reads the carried 3
+(ok 3) |> (case ok inc _ 0)                # 4: _ covers err
+f:num?->num = (case (some v) v none 7)     # no X and no previous step's output: a function value
+(f none)                                   # 7
+l = (list.concat (list.one 1) (list.one 2))
+l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, made into some through @convert some
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**The form**
+
 - `case` is a form of the language (like `def` and `import`; `case` and `type` are reserved words) and belongs to no module.
 
 **The value taken apart**
 
-- It is the last parameter. The items after `case` form branches two by two: when the number of items is odd, the last item is `X` (the written value); when even, the previous step's output fills in `X`. Only the number of items counts, not names.
+- Only the number of items counts, not names.
 - `X` is one item like any other parameter ([Function definitions](functions.md#value-params) section 2.1).
 - When `X` is not written and there is no previous step's output (at the start of the program, at the start of a `def` body), `case` is a function value `S->R` (`S` the type it takes apart, `R` what it gives), like a call that leaves out its last parameter: `f:num?->num = (case (some v) v none 7)`.
 
 **Patterns**
 
-- **PAT** is one of three:
-  - `TAG`: the branch of this tag, not binding the value it carries;
-  - `(TAG NAME)`: binds the carried value to the local variable `NAME`;
-  - `(TAG (a, b, ...))`: when the carried value is a tuple, takes it apart and binds one name to each position (rules as for `(a, b) = t`, [Tuples](tuples.md#binding) section 3).
 - Like other local variables, the names are of two kinds, decided by whether a type is written ([Variables and scope](variables.md#locals) section 5):
   - a name alone is a value variable;
   - a name followed by a function type (`(some f:num->num)`, `(some (f:num->num, k))`) is a function variable: it stores the carried function value and is read as a function variable in the branch (`(f 3)`, `3 |> f`).
 - Patterns have only this one level.
 - `TAG` is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
 - Tuples are taken apart with `(a, b) = X` ([Tuples](tuples.md#binding) section 3), not by a branch.
-- `_` is the **default branch**, covering the tags not written, and may only be written last.
 
 **Which sum, and completeness**
 
 - The alias of the first `PAT` with a tag settles the type `case` takes apart. The tags of the other `PAT`s must be tags of this sum (tags of an alias with the same structure also work).
 - The same tag cannot have two branches. With only `_` there is no type to settle.
-- **Complete**: each tag has exactly one branch, or there is `_`.
 - When `_` covers no tag, it is a warning (in a `def`, the function name is written first).
 
 **BODY**
 
-- One item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses. A pipeline containing `|>` needs parentheses: `(some v) (v |> inc)`.
-  - The branch of a tag that carries a value is in a function-type position and reads `x` like the branches of `if`: it reads the value this tag carries, and a call that does not write its last parameter is filled in by the carried value (`x |> (case some show none "none")`); `(TAG NAME)` also binds it as `NAME`.
-  - The branch of a tag that carries no value is like a value parameter, with no previous step's output at its start: the `d` of `none d` is the value of the parameter `d`, and `inc` alone is a function value.
-  - The branch of `_` reads the whole value taken apart.
+- A pipeline containing `|>` needs parentheses.
+- The branch of a tag that carries a value is in a function-type position and reads `x` like the branches of `if`; `(TAG NAME)` also binds the carried value as `NAME`.
+- The branch of a tag that carries no value is like a value parameter, with no previous step's output at its start: the `d` of `none d` is the value of the parameter `d`, and `inc` alone is a function value.
+- The branch of `_` reads the whole value taken apart.
 
 **Running and names**
 
-- **Only the chosen branch runs**; other branches are not evaluated.
+- Other branches are not evaluated.
 - A branch is neither a scope nor a run. Assignments and bindings in a branch count only in that branch (like bindings written in a call's arguments, [Checks and warnings](errors.md)), so they cannot be read after the `case`.
 - The names each branch binds are its own; several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
 - A `case` in an `@inline` function body is expanded once at each call site, each binding apart, so `else` may be used several times in one function body on different types.
@@ -245,7 +285,6 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 
 **The value `case` gives**
 
-- The branches give the same type `R`, and `case` gives `R`.
 - When no branch gives a value (`print`, `assert`, functions with no result), `case` is a step with no value and passes on the value it got unchanged.
 - Some branches giving a value and others not is an error.
 
@@ -282,25 +321,31 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 - `the branch none of case gives no value, where the others give one`
 - `case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a`
 
+</details>
+
 <a id="checking"></a>
 ## 5. Type checking, equality and writing out
 
 Sum types are checked like other types, by structure, and are compared and written out through their `eq` and `show` impls.
 
+- A `def`'s signature is inferred and generalized as usual: `(def (head l) l |> (case nil none (cons (h, t)) (some h)))` is `(head l:(list a)) a?`.
+- A parameter written with a sum type (written directly or an alias) accepts values of a type with the same structure: `(def (f r:<err: text | ok: num>) ...)` can be given `(ok 3)`.
+- An alias is compared and written out by its impls of `eq` and `show`, usually generated by `@derive` (`(type @derive eq @derive show (maybe a) <nothing | just: a>)`, [Traits and impls](traits.md#derive) section 8).
+- `==`, `!=`, `distinct`, `same` and `first` need `eq`; `print` and the program's value need `show`.
+
+<details>
+<summary>Details</summary>
+
 **Type checking**
 
 - A constructor's signature has type variables, instantiated at each call as usual.
 - Each branch of `case` reads the type of the value its tag carries.
-- A `def`'s signature is inferred and generalized as usual: `(def (head l) l |> (case nil none (cons (h, t)) (some h)))` is `(head l:(list a)) a?`.
 - Types come from aliases, and inference needs no open sums.
-- A parameter written with a sum type (written directly or an alias) accepts values of a type with the same structure: `(def (f r:<err: text | ok: num>) ...)` can be given `(ok 3)`.
 - Recursive types are compared by structure: two recursive aliases with the same structure are the same type.
 - An inference variable never stands for part of a recursive type, so `(list twice)` cannot be given where a `(list num)` is needed (the error names the types of both sides).
 
 **Equality and writing out**
 
-- An alias is compared and written out by its impls of `eq` and `show`, usually generated by `@derive` (`(type @derive eq @derive show (maybe a) <nothing | just: a>)`, [Traits and impls](traits.md#derive) section 8).
-- `==`, `!=`, `distinct`, `same` and `first` need `eq`; `print` and the program's value need `show`.
 - When the carried value has no impl, the sum has none either.
 - When the two sides' types differ, it is the usual error.
 - The `eq` and `show` of `X?` are impls the language writes (`(impl (eq a?) ...)` and `(impl (show a?) ...)` in the modules `num` and `io`, [Traits and impls](traits.md#builtin-traits) section 7). They also hold for aliases with the same structure, so such an alias cannot `@derive eq` again.
@@ -311,6 +356,8 @@ Sum types are checked like other types, by structure, and are compared and writt
 - `num->num has no eq: function values have no impls` (`(some inc) == (some inc)`)
 - `compares num?? and num?`
 - `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
+
+</details>
 
 <a id="values"></a>
 ## 6. Values
@@ -331,15 +378,21 @@ A value of a sum type is a tag and the value it carries.
 (type @postfix @default else (opt a) <none | some: a>)     # module opt
 ```
 
+- `@default F` is written after `(type` and is only for hints; an alias without `@default` gives no hint.
+- When a value of this alias is used where the type it carries is needed, the error says `write (F D X)`: `o gives num?, where a num is needed: write (else D o)`.
+- `F` must be a function with two parameters, first a default value and then a value of this alias, giving the value it carries: `(F d:a x:(T a)) a` is a special case of its signature (`T` is this alias).
+
+<details>
+<summary>Details</summary>
+
 **The hint**
 
-- `@default F` is written after `(type` and is only for hints.
-- When a value of this alias is used where the type it carries is needed (a parameter, including a written last parameter; an operand of an operator; the right side of a global variable, [Evaluation](evaluation.md#convert) section 3.3), the error says `write (F D X)`: `o gives num?, where a num is needed: write (else D o)`.
-- The core does not know the name `else`; an alias without `@default` gives no hint.
+- The places are: a parameter, including a written last parameter; an operand of an operator; the right side of a global variable ([Evaluation](evaluation.md#convert) section 3.3).
+- The core does not know the name `else`.
 
 **The function `F`**
 
-- `F` must be a function once the whole program is read, with two parameters, first a default value and then a value of this alias, giving the value it carries: `(F d:a x:(T a)) a` is a special case of its signature (`T` is this alias).
+- `F` must be a function once the whole program is read.
 - An `@inline` `def` has no signature; only its two parameters are checked.
 - `@default` is written only on an alias with one parameter, and once.
 
@@ -360,3 +413,5 @@ A value of a sum type is a tag and the value it carries.
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)` (`(type @default else (two a b) ...)`)
 - `a type has @default once`
 - `the branches of case give num->num and num` (`1 |> (else inc o)`)
+
+</details>

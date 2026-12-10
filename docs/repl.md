@@ -13,27 +13,9 @@ A session is one program in module `program`; each item you enter is its next it
 
 - Earlier items are not checked or run again. The functions, global variables and top-level local variables they defined all stay.
 - A statement continues from the value the previous statement gave or passed on, like one top-level sequence in a file ([Evaluation](evaluation.md#top-level) section 6): enter `20`, then `inc`, and you get 21 (when a junction hands the value to `inc`).
-- Only new items are checked: the new `def`s (with the group read together in the same block), the new statements and what they use. Types are inferred further from the types earlier statements were checked to have.
-- Each item is one run: each library's `on_start` is called before it, and nested calls use the default depth of 2000 ([Programs](program.md#run-api) section 3).
-
-**Redefinition**
-
 - Redefining a `def` replaces it in place, as in [Function definitions](functions.md#redefinition-recursion) section 6 (the signature must be the same); functions defined earlier call the new definition from then on.
-- `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction).
 - `NAME = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
-- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `mba.max_leaves = 5`) is an assignment run at this point; its type must be the definition's. (In a file it would run at the earlier position, but in a session that item has already run and stays as it was.)
-
-**Errors leave nothing behind**
-
-- After an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.
-- What the item already wrote to the output (by `print`) is not taken back.
-
-**Warnings** follow [Checks and warnings](errors.md#warnings) section 3, except two kinds that mean nothing here:
-
-- defined but never used (`(def (f) ...) is never used`, `x is defined and never read`);
-- dropping the previous step's value in the program's own sequence (`does not read the previous step's output, which is dropped`).
-
-Those in `def` bodies and in statements of imported modules are reported as usual.
+- **Errors leave nothing behind**: after an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.
 
 **How values are written**
 
@@ -44,7 +26,62 @@ Those in `def` bodies and in statements of imported modules are reported as usua
 | function values, and values that hold one | as their type: `num->num` (not an error, unlike a file's program value) |
 | items with no value (definitions, imports, assignments, statements whose steps give no value) | nothing |
 
+<details>
+<summary>Examples</summary>
+
+```
+> (def @junction (apply step x) (step x))
+> (def (inc n:num) n + 1)
+> 20
+20
+> inc
+21
+> x = 5
+> (assert 0 "no") |> x = 9
+error: no
+> x
+5
+> (def (twice n:num) (inc (inc n)))
+> (twice 1)
+3
+> (def (inc n:num) n + 10)
+> (twice 1)
+21
+> "a"
+"a"
+```
+
+- `inc` continues from 20; the failed item leaves `x` at 5; `twice`, defined earlier, calls the new `inc`.
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+- Only new items are checked: the new `def`s (with the group read together in the same block), the new statements and what they use. Types are inferred further from the types earlier statements were checked to have.
+- Each item is one run: each library's `on_start` is called before it, and nested calls use the default depth of 2000 ([Programs](program.md#run-api) section 3).
+
+**Redefinition**
+
+- `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction).
+- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `mba.max_leaves = 5`) is an assignment run at this point; its type must be the definition's. (In a file it would run at the earlier position, but in a session that item has already run and stays as it was.)
+
+**Errors**
+
+- What the item already wrote to the output (by `print`) is not taken back.
+
+**Warnings** follow [Checks and warnings](errors.md#warnings) section 3, except two kinds that mean nothing here:
+
+- defined but never used (`(def (f) ...) is never used`, `x is defined and never read`);
+- dropping the previous step's value in the program's own sequence (`does not read the previous step's output, which is dropped`).
+
+Those in `def` bodies and in statements of imported modules are reported as usual.
+
+**Recorded text**
+
 - The session records the text of each item read successfully (what `:save` writes out); this grows with the number of such items and is only text.
+
+</details>
 
 <a id="commands"></a>
 ## 2. Commands
@@ -64,6 +101,9 @@ A line starting with `:` is a command; its output is plain text.
 | `:set time on`, `:set time off` | Whether to write the time used after each item (`time: 0.0012s`) |
 | `:{` … `:}` | The lines in between are one block of source text: it may hold several items, comments and continuation lines starting with `|>` |
 | `:q`, `:help` | Ends the session (end of input and Ctrl-D also end it); lists the commands |
+
+<details>
+<summary>Details</summary>
 
 **`:t EXPR`**
 
@@ -112,15 +152,15 @@ A line starting with `:` is a command; its output is plain text.
 - Items read in are recorded as usual: `:save` writes them, not the `:replay` line.
 - A `:replay` inside the file is followed; `:replay` of a file that is being read back is an error.
 
+</details>
+
 <a id="input"></a>
 ## 3. Input and output
 
 The prompt is `> `; the session reads more lines while an item is unfinished, and writes values and messages to two streams.
 
 - **Continuation lines**: the next line is read too, with the prompt `  .. `, when a parenthesis is not closed (strings and `#` comments are skipped) or the last line ends with `|>`. A continuation line starting with `|>` cannot be known in advance; write it inside `:{ :}`.
-- **On a terminal** there is line editing (the feature `repl` of `tenon-lang`, which `tenon-std` turns on by default for the bin `tenon`):
-  - history is kept in `~/.tenon_history`;
-  - Tab completes commands and the names the program sees, as the program writes them.
+- **On a terminal** there is line editing (the feature `repl` of `tenon-lang`, which `tenon-std` turns on by default for the bin `tenon`).
 - **When stdin is not a terminal** (or without the feature `repl`), stdin is read line by line, and each line is first written out after its prompt, so the output reads as the session (`tenon repl < session.txt`; tests feed input this way).
 
 | Output | Stream |
@@ -128,6 +168,14 @@ The prompt is `> `; the session reads more lines while an item is unfinished, an
 | values and command output | stdout |
 | warnings (`warning: `) and errors (`error: `) | stderr |
 | the program's output (what `print` writes) | stderr |
+
+<details>
+<summary>Details</summary>
+
+**Line editing**
+
+- History is kept in `~/.tenon_history`.
+- Tab completes commands and the names the program sees, as the program writes them.
 
 **Ctrl-C**
 
@@ -137,3 +185,5 @@ The prompt is `> `; the session reads more lines while an item is unfinished, an
 | while an item runs | ends the process, and so the session | ends the process |
 
 - The core has no way to interrupt a run. For a time limit, a library reads a global variable set before running (mba's `mba.time_limit`).
+
+</details>

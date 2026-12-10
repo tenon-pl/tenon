@@ -18,10 +18,29 @@ A tuple is written as values separated by commas inside parentheses, and each po
 
 - `(a, b, c)`. The commas tell it apart from a call `(f x)` and from added parentheses: `(a)` is still added parentheses.
 - The type is written `(num, [text])`, anywhere a type can be written: parameters `lims:(num, num, num)`, `u:(num, text)`, inside function types, the parameters and results of `extern`. A position may be of any type.
+- Each position is read by the same rules as the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6). Its type is the type the check gives that value, regardless of what the function written there returns.
+- **A function written alone** at a position is filled in by the previous step's value, the same value for every position ([Evaluation](evaluation.md#tuples) section 7): `3 |> (inc, dbl)` gives `(4, 6)`.
+- **A pipeline** containing `|>` needs parentheses: `(a |> b, 1)` is an error.
+- When a written tuple is given to a parameter of tuple type, each position is read by the parameter's type at that position.
+
+<details>
+<summary>Examples</summary>
+
+```
+3 |> (inc, dbl)                                          # (4, 6)
+(list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4]): each runs on each element
+(def (twin n) (n, n + 1))
+(twin 4)                                                 # (4, 5)
+(def (score fs:(num->num, num) n) (h:num->num, k) = fs |> (h n) + k)
+(score ((inc * 2), 3) 5)                                 # 15: position 0 is the function inc * 2
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
 
 **Reading each position**
-
-Each position is read by the same rules as the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6). Its type is the type the check gives that value, regardless of what the function written there returns.
 
 | Written at a position | Read as |
 |---|---|
@@ -34,8 +53,7 @@ Each position is read by the same rules as the right side of an assignment ([Var
 | a function alone (builtin or `def`, missing at most its last parameter) | as in [Evaluation](evaluation.md#bare-names) section 4 (below) |
 | anything else | a step run from the previous step's output, giving its value: `((inc \|> dbl), 3)` |
 
-- **A function written alone**: every position is filled in by the same value ([Evaluation](evaluation.md#tuples) section 7), the same whether it gives a number, text, list or tuple.
-  - `3 |> (inc, dbl)` gives `(4, 6)`.
+- **A function written alone** is filled in the same way whether it gives a number, text, list or tuple.
   - At the start of the program's top level, `(inc, 1)` is `(num->num, num)`; `(print (inc, 1))` is a check error, since function types have no `show`.
   - When the previous step gives a list, it runs on each element through a junction (`map`), as a single step does: `(inc, dbl)` on `[1, 2]` gives `([2, 3], [2, 4])`.
   - Where no type is required (a single step, the right side of an assignment), it is read like the arguments of `print`.
@@ -47,11 +65,8 @@ Each position is read by the same rules as the right side of an assignment ([Var
   - the `u` of `(def (sw2 u) (u, (swap u)))` is the `(num, num)` that `swap` needs;
   - `(swap (u, 3))` gives `u` the type of `swap`'s parameter at that position;
   - when nothing infers it, it is a type variable: `(def (wrap u) (u, 1))` is `(wrap u:a) (a, num)` ([Function definitions](functions.md#params) section 2).
-- **A pipeline** containing `|>` needs parentheses: `(a |> b, 1)` is an error.
 
 **Tuples given to parameters**
-
-When a written tuple is given to a parameter of tuple type, each position is read by the parameter's type at that position.
 
 - A position of function type: what is written there (except a function variable, function parameter, text or tuple alone) is read the way a function parameter's argument is read ([Function definitions](functions.md#function-params) section 2.2):
   - one parameter and a result that is not a function: a step that reads the value that function is given. In `(score ((inc * 2), 3) 5)`, position 0 of `fs:(num->num, num)` is the function `inc * 2`;
@@ -68,6 +83,8 @@ When a written tuple is given to a parameter of tuple type, each position is rea
 - `a position of the tuple takes num->num; show gives text, not a num`: the step at a function-type position does not fit.
 - `a position of the tuple takes num->[num]; id gives num`: `id` at position 0 of `fs:(num->[num], num)`.
 
+</details>
+
 <a id="reading"></a>
 ## 2. Reading positions
 
@@ -77,6 +94,10 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 - There is no way to take a position by index; `tuple.index` is not a name.
 - `t` is anything that gives a value: a variable, parameter, tuple, call, or pipeline in parentheses.
 - Each name has the type of that position of the tuple, once the type of `t` is known from a written type, a call's signature or a use elsewhere, in any order.
+
+<details>
+<summary>Details</summary>
+
 - The results of functions in the same group ([Function definitions](functions.md#redefinition-recursion) section 6) work the same way; the whole group is checked together. Whichever of these is written first:
 
   ```
@@ -88,6 +109,8 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 - Taking a parameter apart in a body gives each name the type of that position of the parameter: `(def (sw t:(num, text)) (a, b) = t |> b)` is `(sw t:(num, text)) text`.
 - List elements, by contrast, are read with the builtin function `(index i l)` (module `list`); the index is any expression, and it gives `a?`.
 
+</details>
+
 <a id="binding"></a>
 ## 3. Binding and destructuring binding
 
@@ -95,10 +118,15 @@ A tuple can be bound to one name, or taken apart into one name per position.
 
 - `t = (1, u)` binds a value variable like any other ([Variables and scope](variables.md#locals) section 5): it stores the tuple, and the check settles its type, however the right side is written. `t = (wrap 3)` and `t = ((wrap 3) |> id)` are both variables of the tuple `(num, num)`.
 - A variable has one type.
+- **Destructuring binding** `(r, n) = t` gives a name to each position at once; each name is a value variable of that position's type.
+- A position that is a function needs a written type and is bound as a function variable: `(h:num->num, k) = fs`.
+- The left side writes only names (and the types of function variables), without nesting. To take apart an inner tuple, write `(a, b) = d` again.
 
-**Destructuring binding** `(r, n) = t`
+<details>
+<summary>Details</summary>
 
-- Gives a name to each position at once; each name is a value variable of that position's type.
+**Destructuring binding**
+
 - It says that `t` is a tuple with as many positions as names. When the type of `t` is not yet settled (a parameter with no written type), the check makes it a tuple of that many positions.
 - Each position's type is inferred, like other types, from written function types and how the names are used; one that cannot be inferred is a type variable:
 
@@ -107,9 +135,6 @@ A tuple can be bound to one name, or taken apart into one name per position.
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
   ```
 
-- A position that is a function needs a written type and is bound as a function variable: `(h:num->num, k) = fs`.
-- The left side writes only names (and the types of function variables), without nesting. To take apart an inner tuple, write `(a, b) = d` again.
-
 **Errors**
 
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`: `t = (1, 2) |> t = 3`.
@@ -117,14 +142,47 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`: the number of names and positions differ.
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`: a name already holds another type.
 
+</details>
+
 <a id="functions"></a>
 ## 4. Tuples as parameters, results and in pipelines
 
 Tuples are values like any other: parameters, results and the values passed between steps may be tuples.
 
+- **Parameters**: write the type, `t:(num, num)`, or let it be inferred from use.
+- **Results**: when a body is a tuple (or ends with one), the function returns a tuple: `(def (mk n) (n + 1, n))` is `(mk n:num) (num, num)`.
+- **Passing between steps** ([Evaluation](evaluation.md#passing) sections 2 and 7 say how tuples pass and which steps take them): a call that takes the tuple takes it directly as its last parameter, like a function value ([Evaluation](evaluation.md#partial) section 8): `p |> (pair 3) |> fst` with `(def (fst t:([num], num)) (g, n) = t |> g)`, `(mk 2) |> swap |> sum`, `(def (f a) (mk a) |> (print a) |> swap)`.
+- A pipeline gives a tuple when it ends with a step that gives one (or only steps that pass it on unchanged follow): top-level statements, function bodies, `t = (... |> (mk 3))`.
+- Where a list is needed, the tuple becomes the list holding only it, through `@convert one` ([Evaluation](evaluation.md#convert) section 3.3).
+
+<details>
+<summary>Examples</summary>
+
+```
+(def (mk n) (n + 1, n))
+(def (swap t:(num, num)) (a, b) = t |> (b, a))
+(def (sum t:(num, num)) (a, b) = t |> a + b)
+(mk 2) |> swap                          # (2, 3)
+(mk 2) |> swap |> sum                   # 5
+(mk 8) |> (print "x")                   # writes x, gives (9, 8)
+
+(def (pair n:num g:[num]) (g, n))
+(def (fst t:([num], num)) (g, n) = t |> g)
+(list.one 7) |> (pair 3)                # ([7], 3): the list fills pair's last parameter
+(list.one 7) |> (pair 3) |> fst         # [7]
+
+(def (all_of l:[(num, num)]) l)
+(mk 1) |> all_of                        # [(2, 1)]: the tuple becomes a list through @convert one
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
 **Parameters**
 
-- Write the type, `t:(num, num)`, or let it be inferred from use:
+- Inferred from use:
   - passed to a parameter that needs a tuple, it has that parameter's type: `(def (swap2 u) (swap u))` infers `u:(num, num)`;
   - taken apart, it is a tuple of that many positions (section 3).
 - Inference works as usual ([Function definitions](functions.md#params) section 2): tuple types unify position by position, and unsettled positions are type variables.
@@ -132,19 +190,17 @@ Tuples are values like any other: parameters, results and the values passed betw
 
 **Results**
 
-- When a body is a tuple (or ends with one), the function returns a tuple: `(def (mk n) (n + 1, n))` is `(mk n:num) (num, num)`.
 - Without `@inline` the call is one run; with `@inline` it gives the tuple in the run at the call site.
 - The last parameter is filled in by the call as usual: `(def (pair n:num g:[num]) (g, n))` is `(pair n:num g:[num]) ([num], num)` (without `n:num`, `n` is a type variable), and `p |> (pair 3)` is `(pair 3 p)`.
 
-**Passing between steps** ([Evaluation](evaluation.md#passing) sections 2 and 7 say how tuples pass and which steps take them)
+**Passing between steps**
 
-- A call that takes the tuple takes it directly as its last parameter, like a function value ([Evaluation](evaluation.md#partial) section 8): `p |> (pair 3) |> fst` with `(def (fst t:([num], num)) (g, n) = t |> g)`, `(mk 2) |> swap |> sum`, `(def (f a) (mk a) |> (print a) |> swap)`.
 - When other parameters are left out, it gives a function value: after `(def (mix a:num b:num t:(num, num)) a)`, `(1, 2) |> (mix 5)` is `num->(num, num)->num`.
 - In the arguments and right sides of steps that pass a tuple on unchanged (`print`, `assert`, assignment), a call that does not write its last parameter gets the tuple and takes it by the junction rules. When it does not fit, it is a function value, and errors are reported as usual: `p |> (pair 3) |> (print inc)` reports `print writes inc: num->num has no show: function values have no impls`.
-- A pipeline gives a tuple when it ends with a step that gives one (or only steps that pass it on unchanged follow): top-level statements, function bodies, `t = (... |> (mk 3))`.
-- Where a list is needed, the tuple becomes the list holding only it, through `@convert one` ([Evaluation](evaluation.md#convert) section 3.3).
 - Parentheses are not special: a pipeline in parentheses that gives a tuple is a tuple too, wherever it is written: `(a, b) = ((mk 8) |> (print "x"))`, `t = ((mk 1) |> k = 7)`, `((1, 2) |> (print "a"))`.
 - A printed program writes such pipelines as written: `(mk a) |> (print a) |> swap`.
+
+</details>
 
 <a id="printing"></a>
 ## 5. Printing

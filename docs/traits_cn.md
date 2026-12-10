@@ -42,20 +42,23 @@ trait 是顶层的一项，任何源都可以写，写出一个类型参数和�
 METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
+- `(NAME a)` 写 trait 的名字和它的**参数**：一个小写字母。它和程序别处写的字母无关。
+- 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
+- 方法名是名字（`pretty`、`size_of`），不能重复。
+- 方法的属性只有 `@pure`，写在签名前（第 5 节）。
+- `@ROLE` 和 `@rust` 只写在登记的源里（第 7 节和下面）。
+
+<details>
+<summary>细节</summary>
+
 **头**
 
-- `(NAME a)` 写 trait 的名字和它的**参数**：一个小写字母。
-- trait 的参数和程序别处写的字母无关：这一项之外没有类型变量（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
-- 头前的 `@ROLE` 只写在登记的源里（第 7 节）。
+- 这一项之外没有类型变量（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
 
 **方法**
 
-- 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。
-- 方法都给出一个值，所以要写结果。
 - 类型里可以写 trait 的参数和任何程序能写的类型；别的字母是未知的类型。`TYPE...` 不能写。
 - 参数和结果可以是函数类型，规则同 `extern`。
-- 方法名是名字（`pretty`、`size_of`），不能重复。
-- 方法的属性只有 `@pure`，写在签名前（第 5 节）。
 
 **`@rust`**（只在登记的源里）
 
@@ -76,29 +79,32 @@ METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
+</details>
+
 <a id="trait-names"></a>
 ### 1.1 trait 名和方法名
 
 trait 名是类型名，每个方法是 trait 所在模块的函数。
 
+- **trait 名是类型名**，同别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同别名。
+- **方法是所在模块的函数**：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
+- trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同别名。
+
+<details>
+<summary>细节</summary>
+
 **trait 名**
 
-- **trait 名是类型名**，同别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开。
-- 查找同别名：不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
+- 不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
 - 一个模块里 trait 和别名不同名，一个 trait 不定义两次。
 - trait 不能和外部类型、`num`、`text` 同名。
 
 **方法名**
 
-- **方法是所在模块的函数**：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
 - 查找、全名、打开、歧义、打印同别的函数（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 一个模块里方法和函数、变量、`def`、标签互不同名；`def` 不能用方法的名字。
 - 方法不能重新定义。
 - trait 名和方法名可以相同，因为类型名和函数名分开。
-
-**先后**
-
-- trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同别名。
 
 **报错**
 
@@ -108,6 +114,8 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `m is defined in module m as a method of other and as a method of eg`；`m is defined in module m as a tag of maybe and as a method of eg`
 - `def (m x): m is a method of eg; impls give it, not a definition`（`def` 用方法的名字）
 - `pretty is a method of pretty; impls give it, not a definition`（重新定义方法）
+
+</details>
 
 <a id="impl"></a>
 ## 2. 实现（impl）
@@ -120,18 +128,22 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   ...)
 ```
 
+- `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的字母：`num`、`text`、外部类型 `(table k v)`（测试登记的），别名 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的字母、函数类型或元组。
+- trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
+- 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。函数体要给出方法的结果类型。
+- 实现可以要它的字母有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
+- `impl` 只能写在 trait 所在的模块，或类型所在的模块；一个 trait 对一个类型只有一个实现。
+
+<details>
+<summary>细节</summary>
+
 **头**
 
-- `(TRAIT TYPE)` 写 trait 和实现它的类型。
-- `TYPE` 是一个类型构造子带各不相同的字母：`num`、`text`、外部类型 `(table k v)`（测试登记的），别名 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。
-- 不能是 `(opt num)`、`(table a a)`、单独的字母、函数类型或元组。
 - 字母只在这一项里有意义。
 
 **方法**
 
-- trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
-- 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。
-- 函数体照这个签名检查，同重新定义的 `def`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节），要给出方法的结果类型。
+- 函数体照这个签名检查，同重新定义的 `def`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - 函数体不能把 `TYPE` 的字母定成具体的类型。
 - 这些 `def` 不是模块的名字，只能经过方法调用。
 - 函数体里的名字照所在的源查找。函数体可以调用别的 `def`、方法，也包括这个 trait 的方法，在别的类型或同一个类型上（递归的类型的实现这样调用自己）。
@@ -153,13 +165,12 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **实现的上下文**
 
-- 实现可以要它的字母有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。
-- 上下文由方法的函数体推出（`extern` 的方法由它的 `where` 给出），程序不写。
+- 上下文由方法的函数体推出（`extern` 的方法由它的 `where` 给出）。
 - 用这个实现时，字母代入的类型也要有那些实现。
 
 **一致性**
 
-- `impl` 只能写在 trait 所在的模块，或类型所在的模块：
+- 类型所在的模块：
 
   | 类型 | 它的模块 |
   |---|---|
@@ -170,7 +181,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   | `X?`（`opt` 的别名） | `opt` |
 
 - 语言的 `(impl (eq [a]) ...)`、`(impl (show [a]) ...)`、`(impl (eq a?) ...)`、`(impl (show a?) ...)` 写在 trait 所在的 `num`、`io`。
-- 一个 trait 对一个类型只有一个实现。和类型按结构比较，两个模块的结构相同的别名是同一个类型，所以这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错。
+- 和类型按结构比较，两个模块的结构相同的别名是同一个类型，所以一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错。
 - 结构同 `X?` 的别名就是 `X?`。语言有给 `a?` 的实现，所以不能再写或 derive。
 - 实现在读入它的程序里处处起作用，不管它的模块打开没有：实现不是名字，找到的只有一个。
 
@@ -195,19 +206,14 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `pretty (maybe a) is implemented in program and in opt2: one impl for a type`
 - `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
 
+</details>
+
 <a id="constraints"></a>
 ## 3. 约束（where）和签名
 
 调用方法要它的类型有实现；在自己的类型变量上调用方法的 `def` 把这个要求作为签名里的约束交给调用它的地方。
 
-**方法的调用**
-
 - 调用一个方法要它的 trait 对那个类型的实现：`(pretty 3)` 要 `pretty num`。类型在检查时定下，所以实现也在检查时定下；没有实现是检查错误（第 6 节）。
-- 方法的参数是 trait 的参数时，它是类型变量（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`[num] |> pretty` 同 `[num] |> id`。有 `apply` 和 `map` 时两个一样具体，要写出类型（`(pretty l)`）。
-- 别的参数、调用的各种写法（写出最后一个参数、由上一步的输出填入、单独写的名字、部分应用、函数类型的位置）都同别的函数。
-
-**约束**
-
 - 一个 `def` 在自己签名的类型变量上调用方法（直接，或经过别的带约束的函数），推出的签名带上这个约束，写在结果后面：
 
   ```
@@ -216,8 +222,35 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   ```
 
 - 一个变量要几个 trait 时用 `+` 连起：`where a: pretty + size_of`。
+- 调用 `show_it` 的地方照那里的类型定下实现，所以约束是签名的一部分。
+- 程序不写约束。
+
+<details>
+<summary>例子</summary>
+
+用本文开头的 trait `pretty`、它的两个实现和 `show_it`：
+
+```
+(show_it 3)                              # "a number"
+(show_it (some (some 3)))                # "a number"：a? 的实现对它带的值调用 pretty，两层
+(show_it (list.index 5 (list.one 3)))    # "none"
+(show_it "a")                            # 报错：show_it: text has no pretty: write (impl (pretty text) ...)
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**方法的调用**
+
+- 方法的参数是 trait 的参数时，它是类型变量（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`[num] |> pretty` 同 `[num] |> id`。有 `apply` 和 `map` 时两个一样具体，要写出类型（`(pretty l)`）。
+- 别的参数、调用的各种写法（写出最后一个参数、由上一步的输出填入、单独写的名字、部分应用、函数类型的位置）都同别的函数。
+
+**约束**
+
 - 变量按签名里第一次出现的先后，trait 按名字。
-- 调用 `show_it` 的地方照那里的类型定下实现，所以约束是签名的一部分：列出声明、打印程序时 `def` 的注释、报错里附的签名都写出它。
+- 列出声明、打印程序时 `def` 的注释、报错里附的签名都写出约束。
 - 约束在源读完后定下。某一项出了错时，它后面不用到它的那些项照样读完（它们的错误不报），约束照读到的定下，再写出这个错误。所以附的签名也带约束，后面的 `impl` 给的也在内。
 - 函数值不能打印（《[函数定义](functions_cn.md#function-values)》 第 8 节），看签名用工具。测试里写 `# expect signature show_it: (show_it x:a) text where a: pretty`。
 - `def` 的头不写含类型变量的类型，所以也不写约束；读回来再推一遍得同一个签名。
@@ -230,7 +263,6 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `extern` 声明（`impl` 的方法和别的内置函数）可以在结果后写约束：`(extern @pure (weight t:(table k v)) num where k: weighted)`、`(extern @pure (distinct l:[a]) [a] where a: eq)`。
 - 登记的源的 trait 在读它们的 `extern` 声明之前就读好，所以 `where` 可以写任何登记的源的 trait（本模块的、每个程序打开的模块的，或写全名）。
 - 宿主函数把这些实现的字典作为泛型的类型参数收下，每个约束一个 `&E`，按签名写约束的次序，`E` 是 trait 的 `@rust` 给出的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。它照 Rust 调用它们的方法（`eq.eq(cx, a, b)`）。
-- 程序不写约束。
 
 **重新定义**
 
@@ -241,6 +273,8 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `a program writes no constraints: the check gives them`
 - `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + size_of`
 
+</details>
+
 <a id="when"></a>
 ## 4. 什么时候定下、歧义
 
@@ -248,7 +282,6 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 - 类型照常在每一项（或互相调用的一组 `def`）读的时候推出。
 - 约束在**一个源读完之后**一起定下：这个源的每个 `def` 的约束、每个 `impl` 的上下文。所以同一个源里，一个 `impl` 的函数体可以调用后面才定义的 `def`，那个 `def` 又可以在别的类型上用这个 `impl`。
-- 程序的顶层语句不推广：约束在检查整个程序时定下，这时每个类型都要定下。
 - **歧义**：要的实现落在一个什么都定不下的类型上，是检查错误，没有默认，没有例外。在 `def` 里是签名里没有的类型变量，在顶层是没有定下的类型。
 
   ```
@@ -256,9 +289,16 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   (def (f g) g |> (if ((pretty empty) == "") id id))   # 同上，在 f 里：empty 的元素的类型定不下
   ```
 
+<details>
+<summary>细节</summary>
+
+- 程序的顶层语句不推广：约束在检查整个程序时定下，这时每个类型都要定下。
+
 **报错**
 
 - `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`
+
+</details>
 
 <a id="pure"></a>
 ## 5. `@pure` 的方法
@@ -269,9 +309,14 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `def` 的函数体要纯：只读全局变量、元组、运算符、`@pure` 的函数和纯的 `def` 的调用。
 - `extern` 要带 `@pure`。
 
+<details>
+<summary>细节</summary>
+
 **报错**
 
 - `(impl (pretty num)): pretty is @pure in pretty, and its body is not pure`
+
+</details>
 
 <a id="errors"></a>
 ## 6. 检查时的错误
@@ -314,6 +359,33 @@ trait 和实现的错误都在检查时报，求值不出错。
 (trait @display (show a) @pure (show x:a) text)   # 模块 io：x 写成的文本
 ```
 
+- `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
+- `eq` 的两边要是同一类型，没有例外：一边是 `X?`、另一边是 `X` 也是类型不同。
+- 数和文本有 `eq`、`ord`、`show`，数类型还有 `arith`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；别名经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
+- 方法 `show` 是普通的函数：`(show x)`、`x |> show`。整个列表的文本写 `(show l)`；`[num] |> show` 报错。
+- `print` 照每个实参的类型的 `show` 写出，用空格隔开；**程序的值**也一样写出，所以它们的类型要有 `show`：函数值不能写出。
+- 类型定不下时同第 4 节的歧义，`print` 的参数、程序的值、比较也一样：`(print none)`、`empty == empty`。
+
+<details>
+<summary>例子</summary>
+
+```
+l = (list.concat (list.one 1) (list.one 2))
+(def (txt n:num) (show n))
+(show l)                   # [1, 2]：一段文本
+l |> txt                   # [1, 2]：两段文本的列表
+l |> show                  # 报错：show gets [num] by @junction apply and @junction map alike: write the type it takes
+(print 1 "a" (1, "x"))     # 写出 1 a (1, x)
+(1, 2) < (1, 3)            # 1：元组逐个位置比
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**Rust 的 trait**
+
 源里还给每个写了 `@rust`（第 1 节）：
 
 | trait | Rust trait | Rust 的方法名 |
@@ -339,20 +411,17 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 **运算符是方法**
 
-- `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。
 - 程序的 trait 也能用运算符名作方法名，写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。写在操作数前的方法标 `@prefix`。
-- `!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
 - `ord` 没有超类：有 `ord` 不要求有 `eq`。
 
 **`eq`**
 
-- 两边要是同一类型，同其他 trait 的方法，没有例外：一边是 `X?`、另一边是 `X` 也是类型不同，`(some (some 1))` 和 `(some 1)` 也是。
+- 这同其他 trait 的方法：`(some (some 1))` 和 `(some 1)` 也是类型不同。
 
 **`show`**
 
-- 方法 `show` 是普通的函数：`(show x)`、`x |> show`。
-- 它的参数是类型变量，所以列表交给它时 `apply` 和 `map` 一样具体（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`[num] |> show` 报错。
-- 整个列表的文本写 `(show l)`（`[1, 2]`）；每个元素的文本给元素类型的参数写函数（`(def (txt n:num) (show n))`，`l |> txt`）。
+- 它的参数是类型变量，所以列表交给它时 `apply` 和 `map` 一样具体（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
+- `(show l)` 给出 `[1, 2]`；每个元素的文本给元素类型的参数写函数（`(def (txt n:num) (show n))`，`l |> txt`）。
 - `(list.index 0) |> show` 给出 `text`（none 写成 `none`）。
 
 **实现**
@@ -406,8 +475,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 - `print` 的每个实参各有自己的类型：声明里只有最后一个 `TYPE...` 参数用到的类型变量（`print` 的 `a`）在每个实参处各是那个实参的类型（《[语言的模块](std_cn.md#declarations)》 第 1 节）。所以 `(print 1 "a" (1, "x"))` 对 `num`、`text`、`(num, text)` 各要一个 `show`。
 - 没写实参时 `print` 取上一步的输出，要那个值的类型的 `show`。
-- 每个值照它的类型的 `show` 写出，用空格隔开。
-- **程序的值**同样照它的类型的 `show` 写出（运行程序时写到 stdout），所以检查整个程序时要它的类型有 `show`。
+- 程序的值在运行程序时写到 stdout，所以检查整个程序时要它的类型有 `show`。
 
 **函数值不能写出**
 
@@ -417,7 +485,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 **歧义**
 
-- 类型定不下时同第 4 节的歧义，`print` 的参数、程序的值、比较都没有例外：`empty |> distinct`、`empty == empty`、`(print none)`（`none` 是 `a?` 的标签）。
+- 别的情形：`empty |> distinct`；`(print none)` 里 `none` 是 `a?` 的标签。
 - 写出类型的写法：给参数写类型的 `def`（`(def (unset x:(opt num)) x)`，`(print (unset none))`），或让别的步骤定下它（`l |> (filter 0)` 在 `l` 是 `[num]` 时是 `[num]`）。
 
 **结构化的实现**
@@ -445,6 +513,8 @@ trait 和实现的错误都在检查时报，求值不出错。
 - `f: num->num has no show: function values have no impls`（上面的 `(f inc)`）
 - `distinct needs eq for a type nothing tells: ...`（`empty |> distinct`）；`empty == empty needs eq for a type nothing tells: ...`；`print writes none needs show for a type nothing tells: ...`（`(print none)`）
 
+</details>
+
 <a id="derive"></a>
 ## 8. `@derive`
 
@@ -455,16 +525,9 @@ trait 和实现的错误都在检查时报，求值不出错。
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
 
-**写法**
-
 - 写在别名的项上，`(type` 之后、头之前；每个 `@derive` 后面一个 trait 名，一个 trait 写一次。
-- 能 derive 的只有带角色（`@equality`、`@order`、`@display`）的 trait：std 里是 `eq`、`ord` 和 `show`。报错列出看得见的这些 trait。
-- 别名的别的属性报错（`@postfix` 见《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
-
-**生成什么**
-
-- 一个普通的 `impl`，写在别名所在的模块；方法的结果是 trait 声明的类型。
-- 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）。
+- 能 derive 的只有带角色（`@equality`、`@order`、`@display`）的 trait：std 里是 `eq`、`ord` 和 `show`。
+- 它生成一个普通的 `impl`，写在别名所在的模块：
 
   | trait | derive 的实现 |
   |---|---|
@@ -478,22 +541,32 @@ trait 和实现的错误都在检查时报，求值不出错。
   (circle (1, 2)) < (circle (1, 3))   # 1
   ```
 
+- 上下文由带的值的类型推出，同写出的 `impl`（第 2 节）：`(maybe a)` 的 `eq` 要 `a: eq`。
+- 不写 `@derive` 的别名没有 `eq`、`ord`、`show`：比较、打印它的值都报错。
+
+<details>
+<summary>细节</summary>
+
+**写法**
+
+- 报错列出看得见的能 derive 的 trait。
+- 别名的别的属性报错（`@postfix` 见《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
+
+**生成什么**
+
+- 方法的结果是 trait 声明的类型。
+- 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）。
 - `show` 写出 `(just 3)`、`(cons (1, nil))`。
 - 递归的别名（`list`）带的值里的它自己用这个实现。
 
 **上下文**
 
-- 上下文由带的值的类型推出，同写出的 `impl`（第 2 节）：`(maybe a)` 的 `eq` 要 `a: eq`。
 - 带的类型没有实现时报错。
 
 **结构相同的别名**
 
 - 两个模块里结构相同的别名是同一个类型（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。都 `@derive` 同一个 trait 时它们是同一个实现，留先读的那个；一个 derive、一个写出 `impl` 报错。
 - 和 `X?` 结构相同的别名不能 derive `eq`、`show`，语言已给 `a?` 写了（第 2 节）。
-
-**不写 `@derive`**
-
-- 不写 `@derive` 的别名没有 `eq`、`ord`、`show`：比较、打印它的值都报错。
 
 **打印**
 
@@ -507,3 +580,5 @@ trait 和实现的错误都在检查时报，求值不出错。
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`（`(type plain <p>)` 之后的 `(type @derive eq budget <b: plain>)`）
 - `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`；`print writes (a 1): t has no show: write (impl (show t) ...)`
+
+</details>
