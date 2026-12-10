@@ -32,28 +32,31 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 (def @prefix (OP a) BODY)                      # 写在操作数前：OP a
 ```
 
-- `def` 是源文本的顶层项（《[程序](program_cn.md#program)》 第 1 节），不是管线里的步骤；之后的项里能用它定义的名字。
-- 属性写在 `(NAME ...)` 前，顺序随意；别的属性报 `unknown attribute`。
+- `def` 是源文本的顶层项（《[程序](program_cn.md#program)》 第 1 节），不是管线里的步骤；之后的项里能用它定义的名字。属性写在 `(NAME ...)` 前，顺序随意。
+- 名字是运算符名的 `def` 写成中缀 `a OP b`，恰好两个参数；写 `@prefix` 的写在操作数前 `OP a`，恰好一个参数（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
+- `BODY` 只有一种：一条管线。它最后一步给出的类型就是函数的返回类型（第 5 节），由检查推出，不看写法：列表、一个元素、`X?`、数、文本……
+- 参数就是头里写的。函数体开头没有上一步的输出，除非函数体从一个参数开始。从上一步的输出开始的函数把它写成最后一个参数：`(def (twice g) g |> grow |> grow)`。
+- 最后一个参数单独写在函数体开头时（没写类型，或写了类型），调用少写它时绑定上一步的输出：`(f x)` 在 `a |> (f x)` 里即 `(f x a)`；写全时就是写出的值（《[求值](evaluation_cn.md#missing-args)》 第 1 节）。
+- 头后面什么也不写（`(def (f x))`），或者函数体的各步都不给出值时，函数没有结果：`(def (say x:num) (print "v" x))`。调用照没有值的步骤（《[求值](evaluation_cn.md#passing)》 第 2 节）：`1 |> (say 5)` 写 `v 5`，传下 `1`。
 
-**运算符名的函数**（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）
+<details>
+<summary>细节</summary>
 
-- 名字是运算符名的 `def` 写成中缀 `a OP b`，恰好两个参数。
-- 写 `@prefix` 的写在操作数前 `OP a`，恰好一个参数。
+**运算符名的函数**
+
 - 同一个模块可以有同名的一个中缀函数和一个 `@prefix` 函数，它们是两个函数：`(def (~~ a b) a - b)` 和 `(def @prefix (~~ a) a + 100)`。
 - `@prefix` 只写在运算符名的 `def` 上。可以和 `@inline` 同写，不和 `@junction`、`@convert` 同写。`extern` 和 trait 的方法同样写 `@prefix`。
 - 写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。签名照写的样子带 `@prefix`：`@prefix (~~ a:num) num`。
 
 **没有结果的函数**
 
-- 头后面什么也不写（`(def (f x))`），或者函数体的各步都不给出值：`(def (say x:num) (print "v" x))`、`(def (check n:num) (assert (n > 0) "n is 0"))`。
+- `(def (check n:num) (assert (n > 0) "n is 0"))` 也没有结果。顶层的 `(say 5)` 写 `v 5`，没有值。
 - 同 `(extern (print x:a...) where a: show)`：头后面什么也没有。`extern` 在那里写结果类型，`def` 在那里写函数体。
 - 它不因此多一个参数：签名只写头 `(say x:num)`，不加最后一个参数，也没有结果类型。
-- 调用照没有值的步骤（《[求值](evaluation_cn.md#passing)》 第 2 节）：`1 |> (say 5)` 写 `v 5`，传下 `1`；顶层的 `(say 5)` 写 `v 5`，没有值。
 - 函数体前面的一步给出了值、最后是 `print` 时，函数体给出那个值：`(def (f g) g |> grow |> (print "a"))` 给出 `[num]`。
 
 **函数体**
 
-- `BODY` 只有一种：一条管线。它最后一步给出的类型就是函数的返回类型（第 5 节），由检查推出，不看写法：列表、一个元素、`X?`、数、文本……
 - `g |> grow |> head` 给出数。`g |> sq` 在 `g` 是列表时经 `map` 对每个元素运行，给出 `[num]`，同顶层（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - 只有一步的管线也一样，运算符表达式、字面量、调用都是：
 
@@ -71,14 +74,12 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 **参数就是头里写的**
 
 - 函数体不向调用者和管线露出，不由函数体缺什么推出参数。
-- 函数体开头没有上一步的输出，除非函数体从一个参数开始。从上一步的输出开始的函数把它写成最后一个参数：`(def (twice g) g |> grow |> grow)`。
 - 函数体开头少写最后一个参数的调用是函数值（《[求值](evaluation_cn.md#bare-names)》 第 4 节），接不上所在的位置就是类型错误。`(def (under k) sq <= k)` 就是；写 `(def (under k t) (sq t) <= k)` 或 `(def (under k t) t |> sq <= k)`。
 - 这条说的是函数（不带 `@inline` 的 `def`）。`@inline` 的 `def` 是宏，在写它的地方展开，是函数体露出来的唯一地方（第 4 节）。
 
-**最后一个参数**（少写时由上一步的输出填入，《[求值](evaluation_cn.md#missing-args)》 第 1 节）
+**最后一个参数**
 
-- **最后一个参数单独写在函数体开头时**（没写类型，或写了类型），函数体从它开始：
-  - 调用少写它时绑定上一步的输出：`(f x)` 在 `a |> (f x)` 里即 `(f x a)`；写全时就是写出的值；
+- 最后一个参数单独写在函数体开头时：
   - 没写类型时，它的类型由接收它的那一步按接点的规则推出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；接收它的函数的最后一个参数是类型变量时，它也是类型变量：
 
     ```
@@ -107,11 +108,13 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **报错**
 
-- `unknown attribute`
+- `unknown attribute`：上面这些以外的属性。
 - `def (^^ a): an infix operator takes two operands; one written before its operand is @prefix`；`a prefix operator takes one operand`
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `say gives no value, where id takes x:a`：没有结果的函数写在要值的地方。
 - `def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)`
+
+</details>
 
 <a id="params"></a>
 ## 2. 参数：值参数和函数参数
@@ -132,9 +135,16 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 值参数拿到一个值，在调用处求一次。
 
+- 实参是一项，读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）：数、字符串、名字（变量、值参数、全局变量、没有参数的函数如 `inf`、`empty`）、元组 `(a, b)`、括号里的调用、管线或表达式。
+- 在调用处、函数体运行之前求一次，按写出的顺序从左到右。里面没写最后一个参数的调用由这一步的上一步的输出填入（《[求值](evaluation_cn.md#missing-args)》 第 1 节）。
+- 写出的实参不经接点，值原样交给参数。类型合不上时至多经一个 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节；`one` 把一个值作成只含它的列表）。不逐个元素调用：给列表要元素的地方报错。
+- 函数体里值参数是一个只读的值，读法同值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：`(sq t)`、`n + 1`、单独写 `r` 给出它的值；交给函数时同写出的实参。它不能被赋值。
+
+<details>
+<summary>细节</summary>
+
 **写法**
 
-- 实参是一项，读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）：数、字符串、名字（变量、值参数、全局变量、没有参数的函数如 `inf`、`empty`）、元组 `(a, b)`、括号里的调用、管线或表达式。
 - 运算符表达式是一项：`(f sq / 2)` 即 `(f (sq / 2))`。
 - 单独写的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节：只差最后一个参数时由上一步的输出填入、求值。`(hold grow)` 的 `r` 是上一步的输出经过 `grow` 的结果。
 - 不是变量、函数或定义的名字照第 3 节：这一项里有赋值绑定它时是局部变量，否则是未知的名字。
@@ -142,21 +152,12 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **求值**
 
-- 在调用处、函数体运行之前求一次，按写出的顺序从左到右。
-- 里面没写最后一个参数的调用由这一步的上一步的输出填入（《[求值](evaluation_cn.md#missing-args)》 第 1 节）。
 - 调用经 `map` 之类的接点对每个元素调用时，每个元素是一次调用，参数各求一次，读的是那个元素。
 - 实参是一个作用域，同赋值的右边：全局变量在里面的绑定到实参结束为止。局部变量照常属于所在的运行（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
 
-**转换**
-
-- 写出的实参不经接点，值原样交给参数。
-- 类型合不上时至多经一个 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节；`one` 把一个值作成只含它的列表）。
-- 不逐个元素调用：给列表要元素的地方报错。
-
 **函数体里**
 
-- 值参数是一个只读的值，读法同值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：`(sq t)`、`n + 1`、单独写 `r` 给出它的值；交给函数时同写出的实参。
-- 被调用的函数看不到它，它不能被赋值。
+- 被调用的函数看不到它。
 - 文本不能拼成变量名：要哪个变量就把它的值作参数传。
 - 函数体里后面的步骤改了什么，值参数也不变：`(def (f n g:[num]) g |> sq |> (any (id == n)))` 调用成 `xs |> (f head)` 时 `n` 是调用时上一步输出的第一个元素 3，给出 0（`sq` 之后的第一个元素是 9）。
 
@@ -165,25 +166,26 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - `an assignment is a step; compare with ==`：`(index n = 3 xs)`。
 - `f takes r:[text]; here it gets a num: (f r:[text]) [text]`：`(def (f r:[text]) r)` 之后的 `(f 3)`；报错写出两边。
 
+</details>
+
 <a id="function-params"></a>
 ### 2.2 函数参数
 
 函数参数拿到一个函数值，每次被调用时运行。
 
-**写法**：实参是一项：
-
-- 单独的函数名（内置函数、`def`）、函数变量、函数参数：那个函数值。
-  - 往下传的函数参数就是它的实参本身，号相同；传下去不另算层（递归里一层层原样往下传也一样）。
-- 少写了参数的调用：剩下参数的函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）；
+- 实参是一项。单独的函数名（内置函数、`def`）、函数变量、函数参数给出那个函数值。
+- 少写了参数的调用给出剩下参数的函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
 - 别的写法（调用、括号里的管线、表达式、元组、常量）：
   - 类型只有一个参数 `A->R`（`R` 不是函数）时是一个函数值，里面没写最后一个参数的调用读这个函数被给的 `A` 的值，不管 `A` 是什么类型：`(filter (sq <= 20))`、`(ap (add 1))`；`(ap 4)` 是常量函数；
   - 类型有几个参数时，这一步要给出这个类型的函数值。
+- 调用写 `(f x)` 或 `x |> f`，写在表达式里、步骤里都一样。写出的参数原样或经一个 `@convert` 交给 `f` 的参数类型：`(def (ap f:num->num t:num) (f t) + 0)`。是闭包：见第 3 节。
 
-**调用**
+<details>
+<summary>细节</summary>
 
-- `(f x)`、`x |> f`，写在表达式里、步骤里都一样。
-- 写出的参数原样或经一个 `@convert` 交给 `f` 的参数类型：`(def (ap f:num->num t:num) (f t) + 0)`。
-- 是闭包：见第 3 节。
+**往下传**
+
+- 往下传的函数参数就是它的实参本身，号相同；传下去不另算层（递归里一层层原样往下传也一样）。
 
 **值还是函数：一个位置怎样读**
 
@@ -215,22 +217,32 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 - `use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])`：`(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))` 之后的 `(use4 h xs)`。
 
+</details>
+
 <a id="untyped-params"></a>
 ### 2.3 没写类型的参数：种类和类型的推断
 
 没写类型的参数，种类由用法定，类型由检查定。
 
-**种类由用法定**
+- **种类由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数。别的用法都使它是值参数。两种用法都有时报错，写出先查到的用法。
+- **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
+- 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
+- 可以写类型：`n:num`、`s:text`、`r:[num]`、`p:[num]->[num]`（全部写法见下；类型的写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）。写了的类型就是参数的类型，用法照样要和它接得上。
+- 参数只在函数体里看得见（词法绑定），不参与全局变量的查找，不能赋值。
 
-- **函数参数**：写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数。那个函数和它在同一组、那个参数没写类型时，随那个参数推出的类型（第 2.2 节末）。
-- **值参数**：别的用法：运算符的操作数、交给值参数、单独作一个值、单独写在赋值的右边、全局变量赋值的右边、作元组的位置。`(def (f g) x = g |> x)` 是 `(f g:a) a`。类型由检查给，读的时候不定类型。
-- 两种用法都有时报错，写出先查到的用法。
+<details>
+<summary>细节</summary>
 
-**类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：
+**种类**
+
+- 交给别的函数的函数参数、那个函数和它在同一组、那个参数没写类型时，随那个参数推出的类型（第 2.2 节末）。
+- 值参数的用法：运算符的操作数、交给值参数、单独作一个值、单独写在赋值的右边、全局变量赋值的右边、作元组的位置。`(def (f g) x = g |> x)` 是 `(f g:a) a`。类型由检查给，读的时候不定类型。
+
+**类型**
 
 - 值参数同值变量，类型由接点定：
-  - 交给 `assert` 的 `msg` 是 `text`，交给 `sq` 是 `num`；
-  - 交给运算符 `+`、`<` 这些方法时同另一个操作数的类型：`(def (f n) n + 1)` 是 `(f n:num) num`；
+  - 交给 `assert` 的 `msg` 是 `text`；
+  - 交给运算符 `+`、`<` 这些方法时同另一个操作数的类型；
   - 没有什么定下时签名带约束：`(def (add m n) m + n)` 是 `(add m:a n:a) a where a: arith`。
 - 作为参数传给另一个函数的函数参数时，就是那个参数的类型：`(list.map f l)` 的 `f` 是 `a->b`，`(filter c)` 的 `c` 是 `a->num`，`(use4 h xs)` 的 `h` 是 `num->[num]->([num]->[num])->[num]`。
 - 写在步骤位置时是一个函数：它的最后一个参数是前一步给出的值的类型，它的结果是下一步要的类型。
@@ -239,7 +251,6 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **推广**
 
-- 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`。函数是多态的，每个调用处各自实例化。
 - 带参数调用的参数的结果、它的参数也一样推广（第 8 节）：
 
   ```
@@ -266,21 +277,22 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
   ```
 
 - 函数体里调用自己用推广前的类型。
-- 程序里不写类型变量：注解里写 `a` 报 `unknown type`。
+- 注解里写 `a` 这样的类型变量报 `unknown type`。
 
 **写出的类型**
 
-- 可以写类型：`p:[num]->[num]`、`r:[num]`、`ns:[text]`、`n:num`、`s:text`、`x:text?`、`k:num?`、`u:(num, text)`、和类型 `x:(list num)`、`x:(opt num)`（即 `x:num?`）、`r:<ok: num | err: text>`（《[和类型、case 和类型别名](sums_cn.md)》），以及别的函数类型：`pred:text->num`、`c:[num]->num`、`f:num->num?`、`f:num->num`、结果是函数的 `f:num->(([num]->[num])->[num])`（第 8 节）。
-- 类型的写法见《[词法和语法](syntax_cn.md#types)》 第 4 节。
-- 写了的类型就是参数的类型，用法照样要和它接得上。
+- 全部写法：`p:[num]->[num]`、`r:[num]`、`ns:[text]`、`n:num`、`s:text`、`x:text?`、`k:num?`、`u:(num, text)`、和类型 `x:(list num)`、`x:(opt num)`（即 `x:num?`）、`r:<ok: num | err: text>`（《[和类型、case 和类型别名](sums_cn.md)》），以及别的函数类型：`pred:text->num`、`c:[num]->num`、`f:num->num?`、`f:num->num`、结果是函数的 `f:num->(([num]->[num])->[num])`（第 8 节）。
 
 **每个参数都守的规则**
 
-- 参数只在函数体里看得见（词法绑定），不参与全局变量的查找，不能赋值。
 - 参数不能和变量、函数（包括 `inf`）、`def` 名、`def`、`extern` 或函数自己同名，也不能重复。
 - 参数个数的检查和内置函数一样：多写了参数时按个数报错，附上签名。
 - 参数本身出错时只报那个参数的错误，内置函数和 `def` 的调用一样。
 - 少写了参数的调用、单独写出的有参数的函数是剩下参数的函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
+
+**警告**
+
+- `parameter q is never used in the body`：每个函数都一样，没有函数体的也是。
 
 **报错**
 
@@ -294,9 +306,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - `grow gives [num], not a num`：`(def (f n:num g:[num]) g)` 之后 `xs |> (f grow)` 的 `n:num` 处。
 - `clock takes 0 arguments: (clock) num`：没有参数的函数写了参数。
 
-**警告**
-
-- `parameter q is never used in the body`：每个函数都一样，没有函数体的也是。
+</details>
 
 <a id="calls-closures"></a>
 ## 3. 值、调用和闭包
@@ -305,17 +315,22 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 值有这几种：数、文本、列表、外部值、none、元组、函数值（《[值、类型和管线](pipeline_cn.md#values)》 第 1 节）。
 
+- 值变量（在文字里前面已经绑定过，`t = ...`）、值参数、函数的最后一个参数，单独写成一个名字时是一个值：给出它存的值，不读上一步的输出。名字不满足这些条件时读成函数名，所以写错的名字报 `unknown name foo`。
+- 以值开头的管线 `g |> a |> b` 是这个值依次经过各步的结果，即 `(b (a g))`。不以值开头的管线 `a |> b` 是一个函数值。值怎样在步骤之间传见《[求值](evaluation_cn.md#passing)》 第 2 节。
+- 函数的名字带不带括号都是调用（`f` 即 `(f)`）。参数没填完时调用的值就是剩下参数的函数值；一个也没填时是这个函数本身（《[求值](evaluation_cn.md#model)》 第 0 节）。少写最后一个参数和写全的调用见《[求值](evaluation_cn.md#missing-args)》 第 1 节。
+- 函数参数是函数值（如 `[num]->[num]`）：`(p g)` 或 `g |> p` 调用它，`(p (p g))` 调用两次。
+- 函数参数是闭包：传进去的函数带着它写下时所在的运行，即调用处的局部变量和参数。它在被调用的函数里每用一次就运行一次，读写的是调用处的局部变量，里面的参数指写下它的那个函数的参数。
+- 全局变量沿调用链动态查找，读的是它运行时的绑定（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）。
+
+<details>
+<summary>细节</summary>
+
 **名字和管线**
 
-- 值变量（在文字里前面已经绑定过，`t = ...`）、值参数、函数的最后一个参数，单独写成一个名字时是一个值：给出它存的值，不读上一步的输出。`empty` 是空列表。
-- 名字不满足这些条件时读成函数名，所以写错的名字报 `unknown name foo`。
-- 以值开头的管线 `g |> a |> b` 是这个值依次经过各步的结果，即 `(b (a g))`。不以值开头的管线 `a |> b` 是一个函数值。值怎样在步骤之间传见《[求值](evaluation_cn.md#passing)》 第 2 节。
-- 函数参数是函数值（如 `[num]->[num]`）：`(p g)` 或 `g |> p` 调用它，`(p (p g))` 调用两次。
-- 函数的名字带不带括号都是调用（`f` 即 `(f)`）。参数没填完时调用的值就是剩下参数的函数值；一个也没填时是这个函数本身（《[求值](evaluation_cn.md#model)》 第 0 节）。
+- `empty` 是空列表。
 
 **调用**
 
-- 少写最后一个参数和写全的调用见《[求值](evaluation_cn.md#missing-args)》 第 1 节。
 - 写出的最后一个参数和别的值参数一样是一项（2.1）：变量名、参数、常量、数、字符串、元组，或括号里的一步。例：`a |> (twice grow t) |> sq`、`u = (twice grow t)`。
 - 括号里的一步 `(f x (sq |> grow))`，以值开头时是那个值经过各步，否则是上一步的输出经过各步。
   - `x` 读的仍是上一步的输出，所以它和 `sq |> grow |> (f x)` 只在 `x` 不读它时相同：`(def (f x:num g:[num]) g |> (add x))` 之后 `xs |> (f head (sq |> grow))` 给出 `[12, 28, 12, 28]`。
@@ -335,14 +350,11 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **函数参数是闭包**
 
-传进去的函数带着它写下时所在的运行，即调用处的局部变量和参数。它在被调用的函数里每用一次就运行一次，但：
-
-- 读写的是调用处的局部变量（条件里的 `input` 是调用处的那个变量）；
-- 里面的参数指写下它的那个函数的参数，再往下传时层层回到写下它的地方。`(def (k p:[num]->[num] g:[num]) g |> p)`、`(def (f n g) g |> (k (if (head <= n) grow id)))` 里的条件在 `k` 里面运行，读的仍是 `f` 的 `n`：`xs |> (f 3)` 给出 `[3, 5, 3, 5]`。
+- 条件里的 `input` 是调用处的那个变量。
+- 再往下传时，里面的参数层层回到写下它的地方。`(def (k p:[num]->[num] g:[num]) g |> p)`、`(def (f n g) g |> (k (if (head <= n) grow id)))` 里的条件在 `k` 里面运行，读的仍是 `f` 的 `n`：`xs |> (f 3)` 给出 `[3, 5, 3, 5]`。
 
 **全局变量和读写检查**
 
-- 全局变量沿调用链动态查找，读的是它运行时的绑定（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）。
 - 局部变量的读写检查对函数参数在调用处做：它可能在调用里的任何时候运行，也可能运行多次或不运行（同递归的 `def` 反复调用的函数参数）。
 - 所以要让被调函数每做完一件事就更新调用处的变量，把更新它的一步作为函数参数传进去。
 
@@ -353,22 +365,27 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - `unknown name nope`（和已知的名字相近时带 `; did you mean ...?`）。
 - `clock takes 0 arguments: (clock) num`：`(clock x)`。
 
+</details>
+
 <a id="inline"></a>
 ## 4. 一次运行和 `@inline`（宏）
 
 不带 `@inline` 的调用开自己的一次运行；`@inline` 的 `def` 是宏，在调用处展开，在调用者的运行里执行。
 
-**不带 `@inline` 的调用是一次运行**，不管函数体给出什么类型：
+- **不带 `@inline` 的调用是一次运行**，不管函数体给出什么类型。它是作用域：函数体里的赋值在返回时撤销；函数体读得到调用处的绑定（动态作用域）。它有自己的局部变量：调用处的局部变量看不到（值参数除外），函数体里绑定的在返回后也看不到。
+- **`@inline` 的 `def` 是宏，不是函数**：在写它的地方展开，不开新的运行，共享调用处的作用域，局部变量各是各的。
+- 函数体的各步接在调用处的序列里。里面给全局变量的赋值作用到那条序列的末尾：有全局变量 `cap = 0` 时，`(def @inline (lim n p:[num]->[num]) cap = n |> p)` 之后 `xs |> (lim 2 grow) |> (print cap)` 写 2。
+- 参数照第 2 节传。值参数（也包括最后一个参数）在调用时求一次值，按值传；每次调用各存各的，所以嵌套的调用互不覆盖。函数参数是闭包。
+- 宏不是函数值：单独写的它的名字不能传给函数类型的参数，不能存进函数变量，也不能打印。它不能调用自己，直接或经过别的 `@inline` 都不能。
 
-- 它是作用域：函数体里的赋值在返回时撤销；函数体读得到调用处的绑定（动态作用域）。
-- 它有自己的局部变量：调用处的局部变量看不到（值参数除外），函数体里绑定的在返回后也看不到。
+**用哪种**：要让全局变量的赋值影响调用处后面的步骤，用 `@inline`；要隔离，用不带属性的 `def`。局部变量两种都不和调用处共用。
 
-**`@inline` 的 `def` 是宏，不是函数**：在写它的地方展开，不开新的运行，共享调用处的作用域，局部变量各是各的。
+<details>
+<summary>细节</summary>
 
 **展开**
 
-- 函数体的各步接在调用处的序列里，调用写成 `NAME` 或 `(NAME ARG ...)` 都是，函数体写成 `a |> b` 还是 `(a |> b)` 都一样。
-- 里面给全局变量的赋值作用到那条序列的末尾：有全局变量 `cap = 0` 时，`(def @inline (lim n p:[num]->[num]) cap = n |> p)` 之后 `xs |> (lim 2 grow) |> (print cap)` 写 2。
+- 调用写成 `NAME` 或 `(NAME ARG ...)`、函数体写成 `a |> b` 还是 `(a |> b)` 都一样。
 - 函数体绑定的局部变量（值变量、函数变量、拆开绑定 `(a, b) = t` 的名字，《[元组](tuples_cn.md#binding)》 第 3 节）同 `case` 分支绑定的名字（《[和类型、case 和类型别名](sums_cn.md#case)》 第 4 节）：
   - 每个调用处各自改名；
   - 只在这次展开的函数体里读得到，调用之后读不到；
@@ -391,15 +408,13 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **不是函数值**
 
-- 单独写的名字（要参数或要上一步输出的宏；不写参数的 `(h)` 同 `h`，《[求值](evaluation_cn.md#model)》 第 0 节）不能传给函数类型的参数，不能存进函数变量，也不能打印。
+- 这里单独写的名字指要参数或要上一步输出的宏；不写参数的 `(h)` 同 `h`（《[求值](evaluation_cn.md#model)》 第 0 节）。
 - 写在函数类型位置里的调用 `(h ...)`、含它的管线 `(h |> id)` 是在那里展开，可以写：`xs |> (union id (lim 2 grow))`。
 - 不带参数、只给出一个值的宏（`(def @inline (two) 2)`）就是那个值。
 - 读到时就展开：之后重新定义它，已经读好的地方不变（没有晚绑定，第 6 节）。
-- 它不能调用自己，直接或经过别的 `@inline` 都不能。
 
 **参数**
 
-- 参数照第 2 节传。值参数（也包括最后一个参数）在调用时求一次值，按值传；每次调用各存各的，所以嵌套的调用互不覆盖。函数参数是闭包。
 - 任何类型的参数都可以。
 - 参数的种类按函数体里的用法定（2.3），调用处按种类读实参：函数参数照 2.2；没写类型的值参数的实参照写出的样子读（2.1），它的类型在展开处检查。
 - 函数体以最后一个参数单独开头时（没写类型或写的不是函数类型，同第 2 节），调用少写它时它是调用处上一步的输出，写出时是写出的值。
@@ -411,55 +426,72 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
   - 照写下的样子打印（`(first_of r)`、`first_of`）；展开后的那一步给出函数体给出的类型。
 - 给出数、文本、元组或函数值的函数也可以带 `@inline`：函数体在调用处的运行里求值，给出那个值：`(def @inline (cube n:num) n * n * n)`、`(def @inline (mk n) (n + 1, n))`。
 
-**用哪种**：要让全局变量的赋值影响调用处后面的步骤，用 `@inline`；要隔离，用不带属性的 `def`。局部变量两种都不和调用处共用。
-
 **报错**
 
 - `unknown name x`：`(f 1) |> x`，调用之后读函数体绑定的变量。
 - `in @inline (inc "a"): ...`：展开处的错误。
 - `h is @inline, a macro put in place where it is written, which is no function value: ...`：`(list.map h xs)`。
 
+</details>
+
 <a id="result-type"></a>
 ## 5. 返回类型
 
 返回类型就是函数体的类型，推出的签名的最后写着它：`(try_without p:[num]->[num] g:[num]) [num]`、`(def (big k g:[num]) (head g) > k)` 的 `(big k:num g:[num]) num`。
 
+- 函数的调用写在哪里都一样读：没有参数时写名字，有参数时写 `(NAME ARG ...)`；写在步骤位置、表达式里、要文本的地方、赋值右边、`print` 的参数里都是同一个调用。
+- 它给出的类型接不接得上所在的位置由检查看，不看它返回什么来读。
+- 返回数的函数写在要 `num` 的地方：`(if (big 3) p id)`、`(filter (big 3))`、`n = (big 3)`、运算符的操作数。也可以作管线的一步（《[求值](evaluation_cn.md#passing)》 第 2 节）。最后一个参数没写时由上一步的输出填入，写了时是那个值：`(big 3 t)`、`(big 3 (grow |> grow))`。
+- `X?` 给要数的地方是检查错误（《[求值](evaluation_cn.md#convert)》 第 3.3 节），所以返回数的函数要写出空列表时用的数：`(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`。
+
+<details>
+<summary>细节</summary>
+
 **函数的调用写在哪里都一样读**
 
-- 没有参数时写名字，有参数时写 `(NAME ARG ...)`；写在步骤位置、表达式里、要文本的地方、赋值右边、`print` 的参数里都是同一个调用。
-- 它给出的类型接不接得上所在的位置由检查看，不看它返回什么来读。内置函数、之前定义的 `def` 和同一组的 `def` 都一样：
+- 内置函数、之前定义的 `def` 和同一组的 `def` 都一样：
   - `(def (z1 x:num) x + 1)` 之后 `(if 1 (z1 2) id 0)` 给出 3：`if` 的 `p:a->b` 那一步给出数；
   - `(def (l1 t:num) (list.one t))` 之后 `((l1 3) + 1)` 报错。
 
 **返回数的函数**
 
-- 写在要 `num` 的地方：`(if (big 3) p id)`、`(filter (big 3))`、`n = (big 3)`、运算符的操作数。也可以作管线的一步（《[求值](evaluation_cn.md#passing)》 第 2 节）。
-- 最后一个参数没写时由上一步的输出填入，写了时是那个值：`(big 3 t)`、`(big 3 (grow |> grow))`。
 - 没有参数的函数写在括号里时，`(f)`、`(f t)`、`(f (a |> b))` 是调用，`(f < 3)` 是括号里的管线（一步运算符表达式）。
 - 这种函数的调用和别的一样是一次运行，带 `@inline` 时在调用处的运行里求值。
-- `X?` 给要数的地方是检查错误（《[求值](evaluation_cn.md#convert)》 第 3.3 节），所以返回数的函数要写出空列表时用的数：`(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`。
 - 相邻步骤的类型按《[求值](evaluation_cn.md#passing)》 第 2、3 节相接。
 
 **报错**
 
 - `(l1 3) gives [num], not a num`：返回列表的函数写在表达式里。
 
+</details>
+
 <a id="redefinition-recursion"></a>
 ## 6. 名字、重新定义、先调用后定义和递归
 
 函数名属于模块；同一个名字后面的 `def` 处处替换前面的，`def` 可以在定义之前调用，也可以调用自己。
 
+- 函数名和同一个模块里的变量、函数（内置的和已定义的 `def`）不能重复。不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
+- 程序先整个读完、检查，再执行。不带 `@inline` 的 `def` 的调用在运行时取这个全名**最后的**定义：后面的 `def` 重新定义同一个名字时替换它的所有调用，也包括在它之前读好的调用。新的定义要守住原来的签名。
+- 定义的先后不影响类型，不用为此写类型：同一个源文本里，前面的项和函数体可以调用后面才定义的 `def`，`def` 可以互相调用。
+- 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。嵌套的调用多于这次运行设定的层数（默认 2000）时，运行以错误结束。
+- 不带 `@inline` 的 `def` 在函数体的尾位置调用它自己时，这次调用不另算一层，栈也不随次数增长，所以递归写的循环没有次数的限制：
+
+  ```
+  (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
+  (count 1000000 0)  # 1000000
+  ```
+
+<details>
+<summary>细节</summary>
+
 **名字**
 
-- 函数名和同一个模块里的变量、函数（内置的和已定义的 `def`）不能重复。
-- 不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - `def @inline` 可以重新定义已有的 `@inline` 函数：之后的项用新的定义，已经读好的调用不变。
 - 带不带 `@inline` 的定义不能互相替换。
 
 **不带 `@inline` 的 `def` 按全名是全局的，调用时才取定义**
 
-- 程序先整个读完、检查，再执行。`def` 的调用在运行时取这个全名**最后的**定义。
-- 后面的 `def` 重新定义同一个名字时（同一个或之后的源文本、`import` 的文件），替换它的所有调用，也包括在它之前读好的调用：别的函数的函数体里的、导入的模块里的、传给内置函数的函数参数里的。
+- 后面的同名 `def` 可以在同一个或之后的源文本里，或在 `import` 的文件里。它替换的调用包括别的函数的函数体里的、导入的模块里的、传给内置函数的函数参数里的。
 - 新的定义按原来的签名检查：参数和结果先定成原来的类型，再推函数体。
   - 新的函数体可以更一般：`(def (f g) g)` 替换 `(f g:[num]) [num]` 时签名仍是原来的。
   - 参数的个数和种类对不上时报错写出两个签名（参数名可以不同）。
@@ -467,8 +499,6 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 宿主的库给程序留的管线就这样被程序替换。
 
 **先调用后定义**
-
-定义的先后不影响类型，不用为此写类型：同一个源文本里，前面的项和函数体可以调用后面才定义的 `def`。
 
 - **分组**：检查前先把源文本的所有项读成语法树，不带 `@inline` 的 `def` 按函数体里调用的 `def` 分组。互相调用（直接或经过别的 `def`）的在同一组。
 - 被调用的组先推出签名并泛化。同一组的 `def` 一起推断，组内的调用用同一个还没泛化的类型，整组推完再泛化（同 Haskell 顶层定义的依赖分析）。
@@ -490,12 +520,11 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **递归**
 
-- 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。
 - 解析时不检查会不会停。
-- 运行时嵌套的调用（`def` 的调用、函数值的调用、内置函数运行它的函数参数）多于这次运行设定的层数时，运行以错误 `recursion deeper than 2000 calls in f, the run's limit` 结束。
+- 嵌套的调用是 `def` 的调用、函数值的调用、内置函数运行它的函数参数。
   - 层数是运行入口的设定 `max_depth`，核心的默认值 2000（《[宿主怎样登记](host_cn.md)》 第 6 节）。
   - 到默认的 2000 层也不会栈溢出。
-- 报错里的 `f` 是超出的那一层调用的函数：
+- 报错 `recursion deeper than 2000 calls in f, the run's limit` 里的 `f` 是超出的那一层调用的函数：
 
   | 调用的是 | `f` 写成 |
   |---|---|
@@ -512,13 +541,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **自尾调用**
 
-- 不带 `@inline` 的 `def` 在函数体的尾位置调用它自己（运行时这个全名的最后的定义就是正在运行的这一个）时，这次调用不另算一层，栈也不随次数增长：它在原地接着运行函数体。所以递归写的循环没有次数的限制：
-
-  ```
-  (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
-  (count 1000000 0)  # 1000000
-  ```
-
+- 只在运行时这个全名的最后的定义就是正在运行的这一个时才是自尾调用；它在原地接着运行函数体。
 - 尾位置是：
   - 函数体的序列的最后一步；
   - 尾位置上的 `case` 的分支；
@@ -537,6 +560,8 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - `the body gives text, where its definition before gives [num]`：原来给出列表，新的 `(def (f g) (show g))` 给出文本。
 - `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`：经过全局变量的环。
 - `recursion deeper than 2000 calls in f, the run's limit`：运行时。
+
+</details>
 
 <a id="errors"></a>
 ## 7. 错误和警告
@@ -567,24 +592,34 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 函数值的类型是函数类型 `A->B`；本节讲这种类型怎样写、函数值从哪里来、怎样调用。
 
+- `A->B` 的参数可以有多个：`A->B->C` 取 `A` 和 `B`，给出 `C`。参数的个数是类型的一部分。结果是函数时写在括号里：`A->(B->C)` 只取 `A`，给出 `B->C` 的函数值，和 `A->B->C` 是不同的类型。
+- 函数值从这些地方来：
+  - **少写了最后一个参数的调用**写在函数类型的位置：`sq`、`(add 1)` 是 `num->num`，`grow`、`(union id grow)` 是 `[num]->[num]`；
+  - **写在函数类型位置的表达式或管线**：`(keep_if (sq <= 20))`；
+  - **部分应用**、**函数参数**（第 2 节）和**函数变量**，函数变量要写类型：`f:num->num = sq`。
+- 函数值照函数调用：`(pred t)` 或 `t |> pred`，和 `(p g)` 一样；作运算符的操作数时写在括号里：`((pred t) > 5)`、`(t |> pred)`。
+- 函数变量的值是闭包：绑定时抓下它读到的局部变量当时的值和调用的参数。在哪里用都一样，之后再给那些变量赋值也不影响它。
+- 函数类型之间没有转换：函数值只交给同一个函数类型的位置（类型变量照常合一）。要逐个元素用一个函数时写成一步，由接点逐个调用：`xs |> (union id (add 1))` 给出 `[3, 5, 4, 6]`。
+- 函数类型没有 `show`，所以 `print` 和程序的值不收函数值和含函数值的值（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
+
+<details>
+<summary>细节</summary>
+
 **函数类型**
 
-- `A->B` 的参数可以有多个：`A->B->C` 取 `A` 和 `B`，给出 `C`。参数的个数是类型的一部分。
 - 参数和结果可以是任何类型：`num->([num]->[num])->[num]`、`text->num`、`(num, num)->num`、`num->num?`、`(text->[num])->[num]`。
-- 结果是函数时写在括号里：`A->(B->C)` 只取 `A`，给出 `B->C` 的函数值，和 `A->B->C` 是不同的类型。
 - 参数本身是函数类型时也写在括号里：`([num]->[num])->[num]` 取一个管线。
 - 只有一个参数、结果不是函数的函数类型（`text->num`、`[num]->[num]`、`a->b`、`num->num`、`(num, num)->num`）的参数照第 2.2 节读：写在那里的一步是函数值，没写最后一个参数的调用读的是那个函数被给的值，不管参数是什么类型。
 - 别的函数类型（`num->([num]->[num])->[num]`、`[num]->(([num]->[num])->[num])`）写的就是函数值本身，它从部分应用或给出函数值的 `def` 来（《[求值](evaluation_cn.md#partial)》 第 8 节）。
 
 **函数值从哪里来**
 
-- **少写了最后一个参数的调用**写在函数类型的位置时是函数值，类型是"最后一个参数 -> 返回"：`sq`、`(add 1)` 是 `num->num`，`grow`、`(union id grow)` 是 `[num]->[num]`，`(big 20)` 是 `[num]->num`。顶层开头没有上一步的输出时，只差最后一个参数的调用写在哪里都是这样的函数值（《[求值](evaluation_cn.md#bare-names)》 第 4 节）。
+- **少写了最后一个参数的调用**是类型为"最后一个参数 -> 返回"的函数值：`(big 20)` 是 `[num]->num`。顶层开头没有上一步的输出时，只差最后一个参数的调用写在哪里都是这样的函数值（《[求值](evaluation_cn.md#bare-names)》 第 4 节）。
 - **部分应用**：缺的参数没有由上一步的输出填入的调用给出缺的参数的函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
   - `xs |> (if (head > 1))` 是剩下 `p`、`q`、`x` 的函数值 `([num]->a)->([num]->a)->[num]->a`：缺的参数要一起填，列表接不上。
   - 《[求值](evaluation_cn.md#partial)》 第 8 节的 `f1` 写在取它整个类型的参数位置时是它整个的函数值。
-- **写在函数类型位置的表达式或管线**是函数值，里面没写最后一个参数的调用读这个函数被给的值（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）：`(keep_if (sq <= 20))`。
-- **函数参数**（第 2 节）。
-- **函数变量**：函数变量是存函数值的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节），要写类型：`f:num->num = sq`、`small:num->num = (sq <= 20)`、`f:num->num = (under 20)`、`g:[num]->[num] = (union id grow)`。
+- **写在函数类型位置的表达式或管线**：里面没写最后一个参数的调用读这个函数被给的值（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
+- **函数变量**：函数变量是存函数值的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：`small:num->num = (sq <= 20)`、`f:num->num = (under 20)`、`g:[num]->[num] = (union id grow)`。
   - 类型只有一个参数、结果不是函数时，右边是读那个函数被给的值的一步（运算符表达式也是一步），它给出的值要接得上结果的类型。
   - 别的函数类型时右边是那个类型的函数值。
   - 不写类型时是值变量，类型是右边给出的值的类型：上一步给出 `[num]` 时，`f = (index 0)` 是 `num?`，`t = grow` 是 `[num]`；右边给出函数值时报错。
@@ -598,7 +633,6 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **调用**
 
-- `(pred t)` 或 `t |> pred`，和 `(p g)` 一样；作运算符的操作数时写在括号里：`((pred t) > 5)`、`(t |> pred)`。
 - 写出的参数原样或经一个 `@convert` 交给 `pred` 的参数：`(def (ap f:num->num t:num) (f t) + 0)`。
 - 单独写在要数的地方时由上一步的输出（或函数类型位置上那个函数被给的值）填入：`(filter (f < 5))`。
 - 没写注解的参数被这样调用时，参数类型由检查定：`(def (ap f t:text) (f t) > 1)` 是 `(ap f:text->num t:text) num`。
@@ -608,8 +642,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **函数值是闭包**
 
-- 函数变量的值是闭包：绑定时抓下它读到的局部变量当时的值和调用的参数。在哪里用都一样，之后再给那些变量赋值也不影响它。
-  - `(def (f n g) g |> small:num->num = (sq <= n) |> (keep_if small))` 里的 `small` 在 `keep_if` 里面求值时读的仍是 `f` 的 `n`。
+- `(def (f n g) g |> small:num->num = (sq <= n) |> (keep_if small))` 里的 `small` 在 `keep_if` 里面求值时读的仍是 `f` 的 `n`。
 - 所以函数变量的值里不能给它绑定所在的运行的局部变量赋值，赋值只会落在副本上（报错见下）。
   - 要更新调用处的变量就把管线作为函数参数传（第 3 节）。
   - 只在函数值里面绑定的局部变量照常。
@@ -628,14 +661,13 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 **函数类型之间没有转换**
 
-- 函数值只交给同一个函数类型的位置（类型变量照常合一）：`num->num` 不当 `[num]->[num]` 用，`[num]->num` 不当 `num->num` 用。
+- `num->num` 不当 `[num]->[num]` 用，`[num]->num` 不当 `num->num` 用。
 - 单独写的函数名、函数变量、函数参数在这里都一样（《[求值](evaluation_cn.md#bare-names)》 第 4 节）。
-- 要逐个元素用一个函数时写成一步，由接点逐个调用：`xs |> (union id (add 1))` 给出 `[3, 5, 4, 6]`。`(filter (big 4))` 里 `big` 的最后一个参数是 `g:[num]`，元素经 `@convert one` 成为只含它的列表。
+- `(filter (big 4))` 里 `big` 的最后一个参数是 `g:[num]`，元素经 `@convert one` 成为只含它的列表。
 - 要数的位置给 `a->num` 的函数时由上一步的输出填入（第 5 节）。
 
 **函数值不能写出**
 
-- 函数类型没有 `show`，所以 `print` 和程序的值不收函数值和含函数值的值（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
 - 要看函数的签名和类型用宿主的工具：打印程序时写出各 `def` 的签名，内置函数的声明可以列出。语言的测试用 `# expect signature NAME: SIGNATURE` 查推出的签名。
 
 **多态和循环**
@@ -643,7 +675,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 - 核心函数和推出的 `def` 是多态的（第 2 节），用户不写类型变量。
 - 语言里没有遍历列表元素的循环：对每个元素做的事由库或程序的接点（《[求值](evaluation_cn.md#choosing)》 第 3.2 节那组的 `map`、`each`）或 `list.map` 这类函数做（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 
-例子（各段都能读进来，`#` 后是签名或程序的值）：
+**例子**（各段都能读进来，`#` 后是签名或程序的值）
 
 ```
 (def (keep_if pred g:[num]) g |> (filter pred))    # (keep_if pred:num->num g:[num]) [num]
@@ -676,6 +708,8 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`：`f:num->num = sq` 之后的 `xs |> (union f)`；报错写出两边的类型。
 - `f holds num->num; (union grow) is [a]->[b]`：`xs |> f:num->num = (union grow)`。
 - `... has no show: function values have no impls`：打印函数值。
+
+</details>
 
 <a id="examples"></a>
 ## 9. 例子
@@ -726,23 +760,10 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 `@junction` 定义一个**接点**，即管线里一步的值怎样交给下一步；`@convert` 定义一个**转换**，即把一个值转成另一种类型。
 
 - 一步的值怎样交给下一步只由这两种定义给出；核心和语言的模块不带任何接点（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
-- 两者都是 `@inline` 的 `def`（第 4 节），多带一个角色。
-
-**名字是自己取的**
-
-- 接点和转换的名字（下面的 `apply`、`each`、`when`、`machine`、`wrap`）和参数名（`step`、`x`、`l`、`o`、`t`）都是写定义的人取的，不是语言的标识。换成别的名字行为不变：`(def @junction (apply next v) (next v))` 和下面的 `apply` 一样。
-- 核心只认三样：
-  1. 属性 `@junction` 或 `@convert`；
-  2. 参数的位置：`@junction` 恰好两个参数，**第一个是下一步**（函数），**第二个是流过来的值**；`@convert` 恰好一个参数，是要转换的值；
-  3. 由函数体推出的签名：流过来的值和下一步的类型套得上这个签名，这个接点才用得上（几个都套得上取最具体的，《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
-
-**接点怎样被调用**
-
-- 接点不按名字调用，两个参数由核心在每个接点处给：
-  - 第一个是那一处的下一步做成的闭包，即缺参数的调用：`5 |> (add 2)` 里是还缺最后一个参数的 `(add 2)`；
-  - 第二个是上一步的值，原样交进来。
-- 所以 `5 |> inc` 选中 `apply` 时就是 `(apply inc 5)`：`step` 是 `inc`，`x` 是 5，函数体 `(step x)` 即 `(inc 5)`。
-- 下一步要的类型和交给它的值合不上、接点是带一个 `@convert` 选中的时，转换发生在值填进 `step` 的参数时。下一步 `twice` 要 `[num]` 时，`3 |> twice` 里 `step` 收到 3，经 `@convert one` 成 `[3]` 再调用 `twice`。接点的函数体照样原样交出它的值。
+- 两者都是 `@inline` 的 `def`（第 4 节），多带一个角色；不再写 `@inline`。`@junction` 恰好两个参数，**第一个是下一步**（函数），**第二个是流过来的值**；`@convert` 恰好一个参数，是要转换的值。都要有函数体。
+- 接点不按名字调用；核心在每个接点处用下一步做成的闭包和上一步的值调用它。`5 |> inc` 选中 `apply` 时就是 `(apply inc 5)`：`step` 是 `inc`，`x` 是 5，函数体 `(step x)` 即 `(inc 5)`。
+- 由函数体推出的签名定它用在哪里：流过来的值和下一步的类型套得上它时才用；几个都套得上取最具体的（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
+- 函数体里不选接点：`|>` 只分开各步，前一步给出的值不交给后一步。函数体用写出参数的调用，如 `(step x)`。它不能递归；要循环就调用普通的递归 `def`（下面的 `fold_from`）。
 
 ```
 (def @junction (apply step x) (step x))                  # @junction (apply step:a->b x:a) b
@@ -752,6 +773,11 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 (def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # @junction (machine step:(a, b)->a t:(a, [b])) a
 (def @convert (wrap x) (opt.some x))                     # @convert (wrap x:a) a?
 ```
+
+<details>
+<summary>细节</summary>
+
+**例子做什么**
 
 | 定义 | 函数体做什么 | 什么时候用上它 |
 |---|---|---|
@@ -764,11 +790,22 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - 在接点处怎样选（流过来的值和下一步的类型套进签名，取最具体的，填进去的值合不上时至多一个 `@convert`）：《[求值](evaluation_cn.md#choosing)》 第 3.2、3.3 节。
 - Result、状态机、解析器的例子在 `tests/lang/eval-junction-bodies.tn`。
 
+**名字是自己取的**
+
+- 接点和转换的名字（上面的 `apply`、`each`、`when`、`machine`、`wrap`）和参数名（`step`、`x`、`l`、`o`、`t`）都是写定义的人取的，不是语言的标识。换成别的名字行为不变：`(def @junction (apply next v) (next v))` 和上面的 `apply` 一样。
+- 核心只认三样：
+  1. 属性 `@junction` 或 `@convert`；
+  2. 参数的位置；
+  3. 由函数体推出的签名。
+
+**接点怎样被调用**
+
+- 第一个参数是那一处的下一步做成的闭包，即缺参数的调用：`5 |> (add 2)` 里是还缺最后一个参数的 `(add 2)`。第二个是上一步的值，原样交进来。
+- 下一步要的类型和交给它的值合不上、接点是带一个 `@convert` 选中的时，转换发生在值填进 `step` 的参数时。下一步 `twice` 要 `[num]` 时，`3 |> twice` 里 `step` 收到 3，经 `@convert one` 成 `[3]` 再调用 `twice`。接点的函数体照样原样交出它的值。
+
 **写法**
 
-- `@junction` 和 `@convert` 本身就是 `@inline`，不再写 `@inline`；两个也不同时写。
-- `@junction` 恰好两个参数，先是下一步、后是流过来的值；`@convert` 恰好一个参数。
-- 都要有函数体。
+- `@junction` 和 `@convert` 不同时写。
 - 之后再定义同一个名字要带同样的属性（第 6 节），后面的替换前面的。
 
 **名字不在普通的名字空间里**
@@ -791,13 +828,12 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 **函数体里没有数据流动**
 
-- 函数体里不选接点：`|>` 只分开各步，前一步给出的值不交给后一步。
-- 函数体用写出参数的调用（`(step x)`、`(list.map step l)`）、`(a, b) = t`、右边写出的赋值、写出被拆值的 `case`。
+- 除了写出参数的调用（`(step x)`、`(list.map step l)`），函数体用 `(a, b) = t`、右边写出的赋值、写出被拆值的 `case`。
 - `(step x)` 是写出参数的调用，不是接点。
 - 没写参数的调用照第 8 节是函数值：`x |> step` 的值是 `step`。
 - 函数类型的位置上的 `(add 1)` 是部分应用的函数值。
 
-**不能递归**（同 `@inline`，它的名字也不能调用）：要循环就调用普通的递归 `def`（上面的 `fold_from`）。
+**不能递归**：同 `@inline`，它的名字也不能调用。
 
 **运行**：每个接点处调用函数体，`step` 是那一处的闭包（《[求值](evaluation_cn.md#junction-run)》 第 3.6 节）。
 
@@ -824,3 +860,5 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `id gives a->a here, where * needs a num (the body starts with no previous output)`：`(step x) |> id * 2`。
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that`（`@convert` 写 `both convert num to (num, num)`）：交没被盖住。
 - `@junction apply and call both take a step a->b on a; keep one`，导入的和程序自己的 `apply` 时是 `@junction apply and apply both ...`：类型一样。
+
+</details>

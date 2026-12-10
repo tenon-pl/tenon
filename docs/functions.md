@@ -32,28 +32,31 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 (def @prefix (OP a) BODY)                      # written before its operand: OP a
 ```
 
-- `def` is a top-level item of the source text ([Programs](program.md#program) section 1), not a step in a pipeline; later items can use the name it defines.
-- Attributes are written before `(NAME ...)`, in any order; other attributes report `unknown attribute`.
+- `def` is a top-level item of the source text ([Programs](program.md#program) section 1), not a step in a pipeline; later items can use the name it defines. Attributes are written before `(NAME ...)`, in any order.
+- A `def` whose name is an operator name is written infix, `a OP b`, and takes exactly two parameters; one marked `@prefix` is written before its operand, `OP a`, and takes exactly one parameter ([Lexical structure and syntax](syntax.md#lexical) section 1).
+- There is only one kind of `BODY`: a pipeline. The type its last step gives is the function's return type (section 5), inferred by the check, not from how it is written: a list, an element, `X?`, a number, text...
+- The parameters are what the head writes. The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
+- When the body starts with the last parameter alone (with or without a type), a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value ([Evaluation](evaluation.md#missing-args) section 1).
+- A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
 
-**Functions with an operator name** ([Lexical structure and syntax](syntax.md#lexical) section 1)
+<details>
+<summary>Details</summary>
 
-- A `def` whose name is an operator name is written infix, `a OP b`, and takes exactly two parameters.
-- One marked `@prefix` is written before its operand, `OP a`, and takes exactly one parameter.
+**Functions with an operator name**
+
 - One module can have an infix function and a `@prefix` function with the same name; they are two functions: `(def (~~ a b) a - b)` and `(def @prefix (~~ a) a + 100)`.
 - `@prefix` is written only on a `def` with an operator name. It can go with `@inline`, not with `@junction` or `@convert`. `extern` and trait methods also write `@prefix`.
 - Using it needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). The signature carries `@prefix` as written: `@prefix (~~ a:num) num`.
 
 **Functions with no result**
 
-- Nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`, `(def (check n:num) (assert (n > 0) "n is 0"))`.
+- `(def (check n:num) (assert (n > 0) "n is 0"))` has no result too. A top-level `(say 5)` writes `v 5` and has no value.
 - This matches `(extern (print x:a...) where a: show)`: nothing follows the head. `extern` writes the result type there; `def` writes the body there.
 - It does not gain a parameter: the signature writes only the head, `(say x:num)`, with no added last parameter and no result type.
-- A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on; a top-level `(say 5)` writes `v 5` and has no value.
 - When an earlier step of the body gives a value and the last one is `print`, the body gives that value: `(def (f g) g |> grow |> (print "a"))` gives `[num]`.
 
 **The body**
 
-- There is only one kind of `BODY`: a pipeline. The type its last step gives is the function's return type (section 5), inferred by the check, not from how it is written: a list, an element, `X?`, a number, text...
 - `g |> grow |> head` gives a number. `g |> sq`, when `g` is a list, runs on each element through `map` and gives `[num]`, as at the top level ([Evaluation](evaluation.md#junctions) section 3).
 - A pipeline of one step is the same, whether an operator expression, a literal or a call:
 
@@ -71,14 +74,12 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 **The parameters are what the head writes**
 
 - The body is not exposed to the caller or the pipeline, and parameters are not inferred from what the body lacks.
-- The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
 - A call at the start of the body that leaves out its last parameter is a function value ([Evaluation](evaluation.md#bare-names) section 4); if it does not fit where it stands, that is a type error. `(def (under k) sq <= k)` is one; write `(def (under k t) (sq t) <= k)` or `(def (under k t) t |> sq <= k)`.
 - This rule is about functions (`def` without `@inline`). An `@inline` `def` is a macro, expanded where it is written, and is the only place where the body is exposed (section 4).
 
-**The last parameter** (filled by the previous step's output when left out, [Evaluation](evaluation.md#missing-args) section 1)
+**The last parameter**
 
-- **When the body starts with the last parameter alone** (with or without a type), the body starts from it:
-  - a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value;
+- When the body starts with the last parameter alone:
   - with no written type, its type is inferred from the step that receives it, by the junction rules ([Evaluation](evaluation.md#junctions) section 3); when the last parameter of the receiving function is a type variable, it is a type variable too:
 
     ```
@@ -107,11 +108,13 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 
 **Errors**
 
-- `unknown attribute`
+- `unknown attribute`: an attribute other than those above.
 - `def (^^ a): an infix operator takes two operands; one written before its operand is @prefix`; `a prefix operator takes one operand`
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `say gives no value, where id takes x:a`: a function with no result written where a value is wanted.
 - `def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)`
+
+</details>
 
 <a id="params"></a>
 ## 2. Parameters: value parameters and function parameters
@@ -132,9 +135,16 @@ Parameters come in two kinds by type, the same for builtin functions and `def`:
 
 A value parameter gets one value, evaluated once at the call site.
 
+- The argument is one term, read like the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6): a number, a string, a name (a variable, a value parameter, a global variable, a function with no parameters such as `inf`, `empty`), a tuple `(a, b)`, a call in parentheses, a pipeline or an expression.
+- It is evaluated once at the call site, before the body runs, left to right in the written order. Calls inside it that leave out the last parameter are filled by the output of the step before this step ([Evaluation](evaluation.md#missing-args) section 1).
+- A written argument does not pass through a junction; the value goes to the parameter as is. When the types do not match, it passes through at most one `@convert` ([Evaluation](evaluation.md#convert) section 3.3; `one` makes a value into a list holding only it). It is not called element by element: a list given where an element is wanted is an error.
+- In the body a value parameter is a read-only value, read like a value variable ([Variables and scope](variables.md#locals) section 5): `(sq t)`, `n + 1`; `r` written alone gives its value; passed to a function it is the same as the written argument. It cannot be assigned.
+
+<details>
+<summary>Details</summary>
+
 **How to write**
 
-- The argument is one term, read like the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6): a number, a string, a name (a variable, a value parameter, a global variable, a function with no parameters such as `inf`, `empty`), a tuple `(a, b)`, a call in parentheses, a pipeline or an expression.
 - An operator expression is one term: `(f sq / 2)` is `(f (sq / 2))`.
 - A function name written alone follows [Evaluation](evaluation.md#bare-names) section 4: when only the last parameter is missing, it is filled by the previous step's output and evaluated. The `r` of `(hold grow)` is the previous step's output through `grow`.
 - A name that is not a variable, function or definition follows section 3: it is a local variable when an assignment in this item binds it, otherwise an unknown name.
@@ -142,21 +152,12 @@ A value parameter gets one value, evaluated once at the call site.
 
 **Evaluation**
 
-- Evaluated once at the call site, before the body runs, left to right in the written order.
-- Calls inside it that leave out the last parameter are filled by the output of the step before this step ([Evaluation](evaluation.md#missing-args) section 1).
 - When a call is made for each element through a junction such as `map`, each element is one call; the arguments are evaluated once each and read that element.
 - An argument is a scope, like the right side of an assignment: a global variable bound inside it stays bound until the end of the argument. Local variables belong to the enclosing run as usual ([Variables and scope](variables.md#locals) section 5).
 
-**Conversion**
-
-- A written argument does not pass through a junction; the value goes to the parameter as is.
-- When the types do not match, it passes through at most one `@convert` ([Evaluation](evaluation.md#convert) section 3.3; `one` makes a value into a list holding only it).
-- It is not called element by element: a list given where an element is wanted is an error.
-
 **In the body**
 
-- A value parameter is a read-only value, read like a value variable ([Variables and scope](variables.md#locals) section 5): `(sq t)`, `n + 1`; `r` written alone gives its value; passed to a function it is the same as the written argument.
-- Called functions do not see it, and it cannot be assigned.
+- Called functions do not see it.
 - Text cannot be joined into a variable name: pass the value of the variable you want as an argument.
 - Whatever later steps in the body change, a value parameter does not change: `(def (f n g:[num]) g |> sq |> (any (id == n)))` called as `xs |> (f head)` has `n` equal to 3, the first element of the previous step's output at the call, and gives 0 (the first element after `sq` is 9).
 
@@ -165,25 +166,26 @@ A value parameter gets one value, evaluated once at the call site.
 - `an assignment is a step; compare with ==`: `(index n = 3 xs)`.
 - `f takes r:[text]; here it gets a num: (f r:[text]) [text]`: `(f 3)` after `(def (f r:[text]) r)`; the error writes both sides.
 
+</details>
+
 <a id="function-params"></a>
 ### 2.2 Function parameters
 
 A function parameter gets a function value, which runs each time it is called.
 
-**How to write**: the argument is one term:
-
-- a function name alone (a builtin function, a `def`), a function variable, or a function parameter: that function value.
-  - A function parameter passed on is its argument itself, with the same number; passing it on does not add a depth level (also when passed down unchanged level by level in recursion).
-- a call with parameters left out: the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8);
-- other forms (calls, pipelines in parentheses, expressions, tuples, constants):
+- The argument is one term. A function name alone (a builtin function, a `def`), a function variable, or a function parameter gives that function value.
+- A call with parameters left out gives the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8).
+- Other forms (calls, pipelines in parentheses, expressions, tuples, constants):
   - when the type has only one parameter, `A->R` with `R` not a function, it is a function value, and calls inside it that leave out the last parameter read the `A` value this function is given, whatever type `A` is: `(filter (sq <= 20))`, `(ap (add 1))`; `(ap 4)` is a constant function;
   - when the type has several parameters, this step must give a function value of this type.
+- Calls are `(f x)` or `x |> f`, the same in expressions and steps. The written arguments go to `f`'s parameter types as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`. It is a closure: see section 3.
 
-**Calls**
+<details>
+<summary>Details</summary>
 
-- `(f x)`, `x |> f`, the same in expressions and steps.
-- The written arguments go to `f`'s parameter types as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`.
-- It is a closure: see section 3.
+**Passing on**
+
+- A function parameter passed on is its argument itself, with the same number; passing it on does not add a depth level (also when passed down unchanged level by level in recursion).
 
 **Value or function: how a position is read**
 
@@ -215,22 +217,32 @@ Whether a position is a value or a function is decided by the called function's 
 
 - `use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])`: `(use4 h xs)` after `(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))`.
 
+</details>
+
 <a id="untyped-params"></a>
 ### 2.3 Parameters with no written type: inferring the kind and the type
 
 A parameter with no written type gets its kind from its uses and its type from the check.
 
-**The kind is decided by use**
+- **The kind is decided by use.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. Any other use makes it a value parameter. When both kinds of use appear, it is an error naming the use found first.
+- **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
+- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance. The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
+- Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
+- Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 
-- **Function parameter**: written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. When that function is in the same group and that parameter has no written type, it follows that parameter's inferred type (end of section 2.2).
-- **Value parameter**: any other use: an operator's operand, passed to a value parameter, alone as a value, alone on the right side of an assignment, on the right side of a global variable assignment, as a tuple position. `(def (f g) x = g |> x)` is `(f g:a) a`. Its type is given by the check, not fixed at read time.
-- When both kinds of use appear, it is an error naming the use found first.
+<details>
+<summary>Details</summary>
 
-**The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together:
+**The kind**
+
+- A parameter passed to another function's function parameter, when that function is in the same group and that parameter has no written type, follows that parameter's inferred type (end of section 2.2).
+- Value parameter uses: an operator's operand, passed to a value parameter, alone as a value, alone on the right side of an assignment, on the right side of a global variable assignment, as a tuple position. `(def (f g) x = g |> x)` is `(f g:a) a`. Its type is given by the check, not fixed at read time.
+
+**The type**
 
 - A value parameter is like a value variable, its type decided by junctions:
-  - passed to `assert`'s `msg` it is `text`; passed to `sq` it is `num`;
-  - passed to methods such as the operators `+` and `<`, it has the other operand's type: `(def (f n) n + 1)` is `(f n:num) num`;
+  - passed to `assert`'s `msg` it is `text`;
+  - passed to methods such as the operators `+` and `<`, it has the other operand's type;
   - when nothing fixes it, the signature carries a constraint: `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`.
 - Passed as an argument to another function's function parameter, it has that parameter's type: `f` in `(list.map f l)` is `a->b`, `c` in `(filter c)` is `a->num`, `h` in `(use4 h xs)` is `num->[num]->([num]->[num])->[num]`.
 - Written in step position it is a function: its last parameter is the type of the value the step before gives, and its result is the type the next step wants.
@@ -239,7 +251,6 @@ A parameter with no written type gets its kind from its uses and its type from t
 
 **Generalizing**
 
-- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance. The function is polymorphic, and each call site instantiates it on its own.
 - The results and parameters of parameters called with arguments are generalized the same way (section 8):
 
   ```
@@ -266,21 +277,22 @@ A parameter with no written type gets its kind from its uses and its type from t
   ```
 
 - A call to itself in the body uses the type before generalization.
-- Programs do not write type variables: writing `a` in an annotation reports `unknown type`.
+- Writing a type variable such as `a` in an annotation reports `unknown type`.
 
 **Written types**
 
-- Types can be written: `p:[num]->[num]`, `r:[num]`, `ns:[text]`, `n:num`, `s:text`, `x:text?`, `k:num?`, `u:(num, text)`, sum types `x:(list num)`, `x:(opt num)` (that is `x:num?`), `r:<ok: num | err: text>` ([Sum types, case and type aliases](sums.md)), and other function types: `pred:text->num`, `c:[num]->num`, `f:num->num?`, `f:num->num`, and `f:num->(([num]->[num])->[num])`, whose result is a function (section 8).
-- How types are written: [Lexical structure and syntax](syntax.md#types) section 4.
-- A written type is the parameter's type, and uses must still fit it.
+- All the forms: `p:[num]->[num]`, `r:[num]`, `ns:[text]`, `n:num`, `s:text`, `x:text?`, `k:num?`, `u:(num, text)`, sum types `x:(list num)`, `x:(opt num)` (that is `x:num?`), `r:<ok: num | err: text>` ([Sum types, case and type aliases](sums.md)), and other function types: `pred:text->num`, `c:[num]->num`, `f:num->num?`, `f:num->num`, and `f:num->(([num]->[num])->[num])`, whose result is a function (section 8).
 
 **Rules for every parameter**
 
-- Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 - A parameter cannot have the name of a variable, a function (including `inf`), a `def` name, `def`, `extern` or the function itself, and names cannot repeat.
 - The argument count is checked as for builtin functions: extra arguments report an error by count, with the signature attached.
 - When an argument itself is wrong, only that argument's error is reported; the same for calls to builtin functions and `def`.
 - A call with parameters left out, or a function with parameters written alone, is the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8).
+
+**Warnings**
+
+- `parameter q is never used in the body`: the same for every function, including those with no body.
 
 **Errors**
 
@@ -294,9 +306,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 - `grow gives [num], not a num`: at `n:num` of `xs |> (f grow)` after `(def (f n:num g:[num]) g)`.
 - `clock takes 0 arguments: (clock) num`: arguments written for a function with no parameters.
 
-**Warnings**
-
-- `parameter q is never used in the body`: the same for every function, including those with no body.
+</details>
 
 <a id="calls-closures"></a>
 ## 3. Values, calls and closures
@@ -305,17 +315,22 @@ A name written alone gives a value or a function, a call fills in parameters, an
 
 Values are of these kinds: numbers, text, lists, foreign values, none, tuples, function values ([Values, types and pipelines](pipeline.md#values) section 1).
 
+- A value variable (bound earlier in the text, `t = ...`), a value parameter, or a function's last parameter, written alone as a name, is a value: it gives the value stored and does not read the previous step's output. A name that meets none of these is read as a function name, so a misspelled name reports `unknown name foo`.
+- A pipeline that starts with a value, `g |> a |> b`, is the value passed through each step in turn, that is `(b (a g))`. A pipeline that does not start with a value, `a |> b`, is a function value. How values pass between steps: [Evaluation](evaluation.md#passing) section 2.
+- A function's name is a call with or without parentheses (`f` is `(f)`). When the parameters are not all filled, the call's value is the function value of the remaining parameters; when none is filled, it is the function itself ([Evaluation](evaluation.md#model) section 0). For calls that leave out the last parameter and full calls, see [Evaluation](evaluation.md#missing-args) section 1.
+- A function parameter is a function value (such as `[num]->[num]`): `(p g)` or `g |> p` calls it, `(p (p g))` calls it twice.
+- A function parameter is a closure: the function passed in carries the run where it was written, that is the local variables and parameters at the call site. It runs once each time it is used in the called function, reads and writes the local variables of the call site, and its parameters refer to the function where it was written.
+- Global variables are looked up dynamically along the call chain, reading their binding at run time ([Variables and scope](variables.md#global-scope) section 1).
+
+<details>
+<summary>Details</summary>
+
 **Names and pipelines**
 
-- A value variable (bound earlier in the text, `t = ...`), a value parameter, or a function's last parameter, written alone as a name, is a value: it gives the value stored and does not read the previous step's output. `empty` is the empty list.
-- A name that meets none of these is read as a function name, so a misspelled name reports `unknown name foo`.
-- A pipeline that starts with a value, `g |> a |> b`, is the value passed through each step in turn, that is `(b (a g))`. A pipeline that does not start with a value, `a |> b`, is a function value. How values pass between steps: [Evaluation](evaluation.md#passing) section 2.
-- A function parameter is a function value (such as `[num]->[num]`): `(p g)` or `g |> p` calls it, `(p (p g))` calls it twice.
-- A function's name is a call with or without parentheses (`f` is `(f)`). When the parameters are not all filled, the call's value is the function value of the remaining parameters; when none is filled, it is the function itself ([Evaluation](evaluation.md#model) section 0).
+- `empty` is the empty list.
 
 **Calls**
 
-- For calls that leave out the last parameter and full calls, see [Evaluation](evaluation.md#missing-args) section 1.
 - A written last parameter is one term like other value parameters (2.1): a variable name, a parameter, a constant, a number, a string, a tuple, or a step in parentheses. Examples: `a |> (twice grow t) |> sq`, `u = (twice grow t)`.
 - A step in parentheses, `(f x (sq |> grow))`, is that value through each step when it starts with a value, otherwise the previous step's output through each step.
   - `x` still reads the previous step's output, so this equals `sq |> grow |> (f x)` only when `x` does not read it: after `(def (f x:num g:[num]) g |> (add x))`, `xs |> (f head (sq |> grow))` gives `[12, 28, 12, 28]`.
@@ -335,14 +350,11 @@ Values are of these kinds: numbers, text, lists, foreign values, none, tuples, f
 
 **Function parameters are closures**
 
-The function passed in carries the run where it was written, that is the local variables and parameters at the call site. It runs once each time it is used in the called function, but:
-
-- it reads and writes the local variables of the call site (the `input` in a condition is the variable at the call site);
-- parameters inside it refer to the parameters of the function where it was written; passed further down, they go back level by level to where they were written. In `(def (k p:[num]->[num] g:[num]) g |> p)`, `(def (f n g) g |> (k (if (head <= n) grow id)))`, the condition runs inside `k` but still reads `f`'s `n`: `xs |> (f 3)` gives `[3, 5, 3, 5]`.
+- The `input` in a condition is the variable at the call site.
+- Passed further down, parameters inside it go back level by level to where they were written. In `(def (k p:[num]->[num] g:[num]) g |> p)`, `(def (f n g) g |> (k (if (head <= n) grow id)))`, the condition runs inside `k` but still reads `f`'s `n`: `xs |> (f 3)` gives `[3, 5, 3, 5]`.
 
 **Global variables and the read/write check**
 
-- Global variables are looked up dynamically along the call chain, reading their binding at run time ([Variables and scope](variables.md#global-scope) section 1).
 - The read/write check of local variables for function parameters is done at the call site: a function parameter may run at any time during the call, several times or not at all (as with one called again and again by a recursive `def`).
 - So to have the called function update a variable at the call site each time it finishes something, pass the step that updates it as a function parameter.
 
@@ -353,22 +365,27 @@ The function passed in carries the run where it was written, that is the local v
 - `unknown name nope` (with `; did you mean ...?` when close to a known name).
 - `clock takes 0 arguments: (clock) num`: `(clock x)`.
 
+</details>
+
 <a id="inline"></a>
 ## 4. A run and `@inline` (macros)
 
 A call without `@inline` opens a run of its own; an `@inline` `def` is a macro, expanded at the call site in the caller's run.
 
-**A call without `@inline` is a run**, whatever type the body gives:
+- **A call without `@inline` is a run**, whatever type the body gives. It is a scope: assignments in the body are undone on return; the body can read the bindings at the call site (dynamic scope). It has its own local variables: the call site's local variables are not visible (except through value parameters), and those bound in the body are not visible after return.
+- **An `@inline` `def` is a macro, not a function**: it is expanded where it is written, opens no new run, shares the call site's scope, and keeps its local variables separate.
+- The body's steps join the sequence at the call site. Assignments to global variables inside it last to the end of that sequence: with a global variable `cap = 0`, after `(def @inline (lim n p:[num]->[num]) cap = n |> p)`, `xs |> (lim 2 grow) |> (print cap)` writes 2.
+- Parameters are passed as in section 2. Value parameters (including the last parameter) are evaluated once at the call and passed by value; each call keeps its own, so nested calls do not overwrite each other. Function parameters are closures.
+- A macro is not a function value: its name written alone cannot be passed to a parameter of function type, cannot be stored in a function variable, and cannot be printed. It cannot call itself, directly or through another `@inline`.
 
-- It is a scope: assignments in the body are undone on return; the body can read the bindings at the call site (dynamic scope).
-- It has its own local variables: the call site's local variables are not visible (except through value parameters), and those bound in the body are not visible after return.
+**Which to use**: to have assignments to global variables affect later steps at the call site, use `@inline`; to keep them apart, use `def` without attributes. Neither kind shares local variables with the call site.
 
-**An `@inline` `def` is a macro, not a function**: it is expanded where it is written, opens no new run, shares the call site's scope, and keeps its local variables separate.
+<details>
+<summary>Details</summary>
 
 **Expansion**
 
-- The body's steps join the sequence at the call site, whether the call is written `NAME` or `(NAME ARG ...)`, and whether the body is written `a |> b` or `(a |> b)`.
-- Assignments to global variables inside it last to the end of that sequence: with a global variable `cap = 0`, after `(def @inline (lim n p:[num]->[num]) cap = n |> p)`, `xs |> (lim 2 grow) |> (print cap)` writes 2.
+- The call may be written `NAME` or `(NAME ARG ...)`, and the body `a |> b` or `(a |> b)`; it is the same.
 - Local variables the body binds (value variables, function variables, names bound by destructuring `(a, b) = t`, [Tuples](tuples.md#binding) section 3) are like names bound in `case` branches ([Sum types, case and type aliases](sums.md#case) section 4):
   - renamed at each call site;
   - readable only in this expansion of the body, not after the call;
@@ -391,15 +408,13 @@ A call without `@inline` opens a run of its own; an `@inline` `def` is a macro, 
 
 **Not a function value**
 
-- A name written alone (a macro that wants parameters or the previous step's output; `(h)` with no parameters is the same as `h`, [Evaluation](evaluation.md#model) section 0) cannot be passed to a parameter of function type, cannot be stored in a function variable, and cannot be printed.
+- A name written alone here means a macro that wants parameters or the previous step's output; `(h)` with no parameters is the same as `h` ([Evaluation](evaluation.md#model) section 0).
 - A call `(h ...)`, or a pipeline containing it `(h |> id)`, written in a function-type position is expanded there and can be written: `xs |> (union id (lim 2 grow))`.
 - A macro with no parameters that only gives a value (`(def @inline (two) 2)`) is that value.
 - It is expanded when read: redefining it later does not change places already read (no late binding, section 6).
-- It cannot call itself, directly or through another `@inline`.
 
 **Parameters**
 
-- Parameters are passed as in section 2. Value parameters (including the last parameter) are evaluated once at the call and passed by value; each call keeps its own, so nested calls do not overwrite each other. Function parameters are closures.
 - Parameters of any type are allowed.
 - The kind of a parameter is decided by its use in the body (2.3), and the call site reads arguments by kind: function parameters as in 2.2; arguments of value parameters with no written type are read as written (2.1), and their types are checked at the expansion.
 - When the body starts with the last parameter alone (with no written type, or a written type that is not a function type, as in section 2), a call that leaves it out makes it the previous step's output at the call site, and a call that writes it makes it the written value.
@@ -411,55 +426,72 @@ A call without `@inline` opens a run of its own; an `@inline` `def` is a macro, 
   - it prints as written (`(first_of r)`, `first_of`); the expanded step gives the type the body gives.
 - Functions that give numbers, text, tuples or function values can also be `@inline`: the body is evaluated in the run at the call site and gives that value: `(def @inline (cube n:num) n * n * n)`, `(def @inline (mk n) (n + 1, n))`.
 
-**Which to use**: to have assignments to global variables affect later steps at the call site, use `@inline`; to keep them apart, use `def` without attributes. Neither kind shares local variables with the call site.
-
 **Errors**
 
 - `unknown name x`: `(f 1) |> x`, reading a variable the body bound after the call.
 - `in @inline (inc "a"): ...`: an error at the expansion.
 - `h is @inline, a macro put in place where it is written, which is no function value: ...`: `(list.map h xs)`.
 
+</details>
+
 <a id="result-type"></a>
 ## 5. Return type
 
 The return type is the type of the body, written at the end of the inferred signature: `(try_without p:[num]->[num] g:[num]) [num]`; `(def (big k g:[num]) (head g) > k)` has `(big k:num g:[num]) num`.
 
+- A call is read the same wherever it is written: a name when there are no parameters, `(NAME ARG ...)` when there are; in step position, in an expression, where text is wanted, on the right side of an assignment, or in `print`'s arguments, it is the same call.
+- Whether the type it gives fits its position is up to the check; it is not read by what it returns.
+- A function that returns a number is written where `num` is wanted: `(if (big 3) p id)`, `(filter (big 3))`, `n = (big 3)`, an operator's operand. It can also be a step of a pipeline ([Evaluation](evaluation.md#passing) section 2). When the last parameter is not written it is filled by the previous step's output; when written it is that value: `(big 3 t)`, `(big 3 (grow |> grow))`.
+- Giving `X?` where a number is wanted is a check error ([Evaluation](evaluation.md#convert) section 3.3), so a function that returns a number writes the number to use for an empty list: `(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`.
+
+<details>
+<summary>Details</summary>
+
 **A call is read the same wherever it is written**
 
-- A name when there are no parameters, `(NAME ARG ...)` when there are; in step position, in an expression, where text is wanted, on the right side of an assignment, or in `print`'s arguments, it is the same call.
-- Whether the type it gives fits its position is up to the check; it is not read by what it returns. Builtin functions, `def`s defined earlier and `def`s of the same group are all the same:
+- Builtin functions, `def`s defined earlier and `def`s of the same group are all the same:
   - after `(def (z1 x:num) x + 1)`, `(if 1 (z1 2) id 0)` gives 3: the step for `if`'s `p:a->b` gives a number;
   - after `(def (l1 t:num) (list.one t))`, `((l1 3) + 1)` is an error.
 
 **Functions that return a number**
 
-- Written where `num` is wanted: `(if (big 3) p id)`, `(filter (big 3))`, `n = (big 3)`, an operator's operand. It can also be a step of a pipeline ([Evaluation](evaluation.md#passing) section 2).
-- When the last parameter is not written it is filled by the previous step's output; when written it is that value: `(big 3 t)`, `(big 3 (grow |> grow))`.
 - For a function with no parameters written in parentheses, `(f)`, `(f t)`, `(f (a |> b))` are calls, and `(f < 3)` is a pipeline in parentheses (a one-step operator expression).
 - A call of such a function is a run like any other; with `@inline` it is evaluated in the run at the call site.
-- Giving `X?` where a number is wanted is a check error ([Evaluation](evaluation.md#convert) section 3.3), so a function that returns a number writes the number to use for an empty list: `(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`.
 - The types of adjacent steps join as in [Evaluation](evaluation.md#passing) sections 2 and 3.
 
 **Errors**
 
 - `(l1 3) gives [num], not a num`: a function returning a list written in an expression.
 
+</details>
+
 <a id="redefinition-recursion"></a>
 ## 6. Names, redefinition, calling before definition, and recursion
 
 Function names belong to modules; a later `def` of a name replaces the earlier one everywhere, `def`s may be called before they are defined, and they may call themselves.
 
+- A function name cannot repeat the name of a variable or function (builtin, or a defined `def`) in the same module. Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
+- The program is first read and checked in full, then executed. A call of a `def` without `@inline` takes the **last** definition of this full name at run time: a later `def` of the same name replaces all its calls, including calls read before it. The new definition must keep the original signature.
+- The order of definitions does not affect types, and no types need to be written for it: in one source text, earlier items and bodies can call `def`s defined later, and `def`s can call each other.
+- Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. When nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error.
+- When a `def` without `@inline` calls itself in tail position of its body, the call does not count as a new level and the stack does not grow, so loops written as recursion have no limit on the number of rounds:
+
+  ```
+  (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
+  (count 1000000 0)  # 1000000
+  ```
+
+<details>
+<summary>Details</summary>
+
 **Names**
 
-- A function name cannot repeat the name of a variable or function (builtin, or a defined `def`) in the same module.
-- Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
 - `def @inline` can redefine an existing `@inline` function: later items use the new definition, and calls already read do not change.
 - Definitions with and without `@inline` cannot replace each other.
 
 **A `def` without `@inline` is global by full name and takes its definition at call time**
 
-- The program is first read and checked in full, then executed. A `def` call takes the **last** definition of this full name at run time.
-- A later `def` of the same name (in the same or a later source text, or a file brought in by `import`) replaces all its calls, including calls read before it: in other functions' bodies, in imported modules, in function parameters passed to builtin functions.
+- A later `def` of the same name may be in the same or a later source text, or a file brought in by `import`. The calls it replaces include those in other functions' bodies, in imported modules, and in function parameters passed to builtin functions.
 - The new definition is checked against the original signature: parameters and result are first fixed to the original types, then the body is inferred.
   - The new body can be more general: when `(def (f g) g)` replaces `(f g:[num]) [num]`, the signature stays the original one.
   - When the parameter count or kinds do not match, the error writes both signatures (parameter names may differ).
@@ -467,8 +499,6 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 - This is how a program replaces pipelines a host library leaves for it.
 
 **Calling before definition**
-
-The order of definitions does not affect types, and no types need to be written for it: in one source text, earlier items and bodies can call `def`s defined later.
 
 - **Groups**: before the check, all items of the source text are read into syntax trees, and `def`s without `@inline` are grouped by the `def`s their bodies call. Those that call each other (directly or through other `def`s) are in the same group.
 - A called group first has its signatures inferred and generalized. The `def`s of one group are inferred together; calls within the group use the same not-yet-generalized type, and the group is generalized after it is fully inferred (like the dependency analysis of top-level definitions in Haskell).
@@ -490,12 +520,11 @@ The order of definitions does not affect types, and no types need to be written 
 
 **Recursion**
 
-- Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively.
 - Parsing does not check whether it stops.
-- At run time, when nested calls (`def` calls, calls of function values, builtin functions running their function parameters) go deeper than the depth set for this run, the run ends with the error `recursion deeper than 2000 calls in f, the run's limit`.
+- Nested calls are `def` calls, calls of function values, and builtin functions running their function parameters.
   - The depth is the run entry's setting `max_depth`, with the core default 2000 ([How a host registers](host.md) section 6).
   - The default 2000 levels do not overflow the stack.
-- `f` in the message is the function of the call at the level that went over:
+- `f` in the message `recursion deeper than 2000 calls in f, the run's limit` is the function of the call at the level that went over:
 
   | the call is of | `f` is written as |
   |---|---|
@@ -512,13 +541,7 @@ The order of definitions does not affect types, and no types need to be written 
 
 **Self tail calls**
 
-- When a `def` without `@inline` calls itself in tail position of its body (the last definition of this full name at run time is the one running), the call does not count as a new level and the stack does not grow: it continues running the body in place. So loops written as recursion have no limit on the number of rounds:
-
-  ```
-  (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
-  (count 1000000 0)  # 1000000
-  ```
-
+- A call is a self tail call only when the last definition of this full name at run time is the one running; it continues running the body in place.
 - Tail positions are:
   - the last step of the body's sequence;
   - the branches of a `case` in tail position;
@@ -537,6 +560,8 @@ The order of definitions does not affect types, and no types need to be written 
 - `the body gives text, where its definition before gives [num]`: the original gives a list, the new one `(def (f g) (show g))` gives text.
 - `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`: a cycle through a global variable.
 - `recursion deeper than 2000 calls in f, the run's limit`: at run time.
+
+</details>
 
 <a id="errors"></a>
 ## 7. Errors and warnings
@@ -567,24 +592,34 @@ Errors are reported before the program runs; warnings do not stop it. [Checks an
 
 A function value has a function type `A->B`; this section covers how such types are written, where function values come from, and how they are called.
 
+- `A->B` can have several parameters: `A->B->C` takes `A` and `B` and gives `C`. The parameter count is part of the type. A result that is a function is written in parentheses: `A->(B->C)` takes only `A` and gives a function value of `B->C`, a different type from `A->B->C`.
+- Function values come from:
+  - **a call that leaves out the last parameter**, written in a function-type position: `sq`, `(add 1)` are `num->num`; `grow`, `(union id grow)` are `[num]->[num]`;
+  - **an expression or pipeline written in a function-type position**: `(keep_if (sq <= 20))`;
+  - **partial application**, **function parameters** (section 2), and **function variables**, which need a written type: `f:num->num = sq`.
+- A function value is called like a function: `(pred t)` or `t |> pred`, like `(p g)`; as an operator's operand, written in parentheses: `((pred t) > 5)`, `(t |> pred)`.
+- The value of a function variable is a closure: when bound, it captures the values at that time of the local variables it reads and the call's parameters. It is the same wherever it is used, and assigning those variables later does not affect it.
+- There is no conversion between function types: a function value goes only to a position of the same function type (type variables unify as usual). To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`.
+- Function types have no `show`, so `print` and the program's value do not take function values or values that contain them ([Traits and impls](traits.md#builtin-traits) section 7).
+
+<details>
+<summary>Details</summary>
+
 **Function types**
 
-- `A->B` can have several parameters: `A->B->C` takes `A` and `B` and gives `C`. The parameter count is part of the type.
 - Parameters and results can be of any type: `num->([num]->[num])->[num]`, `text->num`, `(num, num)->num`, `num->num?`, `(text->[num])->[num]`.
-- A result that is a function is written in parentheses: `A->(B->C)` takes only `A` and gives a function value of `B->C`, a different type from `A->B->C`.
 - A parameter that is itself a function type is also written in parentheses: `([num]->[num])->[num]` takes a pipeline.
 - Parameters of a function type with only one parameter and a result that is not a function (`text->num`, `[num]->[num]`, `a->b`, `num->num`, `(num, num)->num`) are read as in section 2.2: a step written there is a function value, and calls that leave out the last parameter read the value that function is given, whatever the parameter type.
 - For other function types (`num->([num]->[num])->[num]`, `[num]->(([num]->[num])->[num])`), what is written is the function value itself, which comes from partial application or a `def` that gives a function value ([Evaluation](evaluation.md#partial) section 8).
 
 **Where function values come from**
 
-- **A call that leaves out the last parameter**, written in a function-type position, is a function value of type "last parameter -> return": `sq`, `(add 1)` are `num->num`; `grow`, `(union id grow)` are `[num]->[num]`; `(big 20)` is `[num]->num`. When the top level starts with no previous step's output, a call missing only its last parameter is such a function value wherever it is written ([Evaluation](evaluation.md#bare-names) section 4).
+- **A call that leaves out the last parameter** is a function value of type "last parameter -> return": `(big 20)` is `[num]->num`. When the top level starts with no previous step's output, a call missing only its last parameter is such a function value wherever it is written ([Evaluation](evaluation.md#bare-names) section 4).
 - **Partial application**: a call whose missing parameters are not filled by the previous step's output gives the function value of the missing parameters ([Evaluation](evaluation.md#partial) section 8).
   - `xs |> (if (head > 1))` is the function value `([num]->a)->([num]->a)->[num]->a` of the remaining `p`, `q`, `x`: missing parameters must be filled together, and the list does not fit.
   - `f1` of [Evaluation](evaluation.md#partial) section 8, written in a parameter position that takes its whole type, is its whole function value.
-- **An expression or pipeline written in a function-type position** is a function value; calls inside it that leave out the last parameter read the value this function is given ([Evaluation](evaluation.md#operator-reading) section 5): `(keep_if (sq <= 20))`.
-- **Function parameters** (section 2).
-- **Function variables**: a function variable is a local variable that stores a function value ([Variables and scope](variables.md#locals) section 5) and needs a written type: `f:num->num = sq`, `small:num->num = (sq <= 20)`, `f:num->num = (under 20)`, `g:[num]->[num] = (union id grow)`.
+- **An expression or pipeline written in a function-type position**: calls inside it that leave out the last parameter read the value this function is given ([Evaluation](evaluation.md#operator-reading) section 5).
+- **Function variables**: a function variable is a local variable that stores a function value ([Variables and scope](variables.md#locals) section 5): `small:num->num = (sq <= 20)`, `f:num->num = (under 20)`, `g:[num]->[num] = (union id grow)`.
   - When the type has only one parameter and a result that is not a function, the right side is a step that reads the value that function is given (an operator expression is a step too), and the value it gives must fit the result type.
   - For other function types, the right side is a function value of that type.
   - Without a written type it is a value variable, of the type of the value the right side gives: when the step before gives `[num]`, `f = (index 0)` is `num?` and `t = grow` is `[num]`; a right side that gives a function value is an error.
@@ -598,7 +633,6 @@ A function value has a function type `A->B`; this section covers how such types 
 
 **Calls**
 
-- `(pred t)` or `t |> pred`, like `(p g)`; as an operator's operand, written in parentheses: `((pred t) > 5)`, `(t |> pred)`.
 - The written argument goes to `pred`'s parameter as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`.
 - Written alone where a number is wanted, it is filled by the previous step's output (or, in a function-type position, the value that function is given): `(filter (f < 5))`.
 - When a parameter with no annotation is called this way, the check decides its type: `(def (ap f t:text) (f t) > 1)` is `(ap f:text->num t:text) num`.
@@ -608,8 +642,7 @@ A function value has a function type `A->B`; this section covers how such types 
 
 **Function values are closures**
 
-- The value of a function variable is a closure: when bound, it captures the values at that time of the local variables it reads and the call's parameters. It is the same wherever it is used, and assigning those variables later does not affect it.
-  - In `(def (f n g) g |> small:num->num = (sq <= n) |> (keep_if small))`, `small` evaluated inside `keep_if` still reads `f`'s `n`.
+- In `(def (f n g) g |> small:num->num = (sq <= n) |> (keep_if small))`, `small` evaluated inside `keep_if` still reads `f`'s `n`.
 - So the value of a function variable cannot assign local variables of the run where it is bound, since the assignment would only land on a copy (error below).
   - To update a variable at the call site, pass the pipeline as a function parameter (section 3).
   - Local variables bound only inside the function value work as usual.
@@ -628,14 +661,13 @@ A function value has a function type `A->B`; this section covers how such types 
 
 **There is no conversion between function types**
 
-- A function value goes only to a position of the same function type (type variables unify as usual): `num->num` is not used as `[num]->[num]`, and `[num]->num` is not used as `num->num`.
+- `num->num` is not used as `[num]->[num]`, and `[num]->num` is not used as `num->num`.
 - Function names written alone, function variables and function parameters are all the same here ([Evaluation](evaluation.md#bare-names) section 4).
-- To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`. In `(filter (big 4))`, the last parameter of `big` is `g:[num]`, and the element becomes a list holding only it through `@convert one`.
+- In `(filter (big 4))`, the last parameter of `big` is `g:[num]`, and the element becomes a list holding only it through `@convert one`.
 - A function `a->num` given where a number is wanted is filled by the previous step's output (section 5).
 
 **Function values cannot be written out**
 
-- Function types have no `show`, so `print` and the program's value do not take function values or values that contain them ([Traits and impls](traits.md#builtin-traits) section 7).
 - To see a function's signature and type, use the host's tools: printing a program writes the signature of each `def`, and builtin functions' declarations can be listed. The language's tests check inferred signatures with `# expect signature NAME: SIGNATURE`.
 
 **Polymorphism and loops**
@@ -643,7 +675,7 @@ A function value has a function type `A->B`; this section covers how such types 
 - Core functions and inferred `def`s are polymorphic (section 2), and users do not write type variables.
 - The language has no loop over list elements: work on each element is done by junctions of the library or program (`map`, `each` of the set in [Evaluation](evaluation.md#choosing) section 3.2) or by functions such as `list.map` ([Evaluation](evaluation.md#junctions) section 3).
 
-Examples (each part can be read in; after `#` is the signature or the program's value):
+**Examples** (each part can be read in; after `#` is the signature or the program's value)
 
 ```
 (def (keep_if pred g:[num]) g |> (filter pred))    # (keep_if pred:num->num g:[num]) [num]
@@ -676,6 +708,8 @@ xs |> (small_only 20)                                  # small reads small_only'
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`: `xs |> (union f)` after `f:num->num = sq`; the error writes both types.
 - `f holds num->num; (union grow) is [a]->[b]`: `xs |> f:num->num = (union grow)`.
 - `... has no show: function values have no impls`: printing a function value.
+
+</details>
 
 <a id="examples"></a>
 ## 9. Examples
@@ -726,23 +760,10 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 `@junction` defines a **junction**, how the value of one step in a pipeline is handed to the next step; `@convert` defines a **conversion**, turning a value into another type.
 
 - How a step's value is handed to the next step is given only by these two kinds of definitions; the core and the language's modules carry no junctions ([Evaluation](evaluation.md#junctions) section 3).
-- Both are `@inline` `def`s (section 4) with one extra role.
-
-**The names are chosen freely**
-
-- The names of junctions and conversions (`apply`, `each`, `when`, `machine`, `wrap` below) and of parameters (`step`, `x`, `l`, `o`, `t`) are chosen by whoever writes the definition; they are not identifiers of the language. Other names behave the same: `(def @junction (apply next v) (next v))` is the same as `apply` below.
-- The core recognizes only three things:
-  1. the attribute `@junction` or `@convert`;
-  2. the parameter positions: `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert;
-  3. the signature inferred from the body: the junction can be used only when the types of the value that flows in and of the next step fit this signature (when several fit, the most specific is taken, [Evaluation](evaluation.md#choosing) section 3.2).
-
-**How a junction is called**
-
-- A junction is not called by name; the core gives its two parameters at each junction site:
-  - the first is a closure made from the next step at that site, a call with a parameter missing: in `5 |> (add 2)` it is `(add 2)`, still missing its last parameter;
-  - the second is the value of the step before, handed in as is.
-- So when `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
-- When the type the next step wants does not match the value handed to it and the junction was picked together with a `@convert`, the conversion happens when the value is filled into `step`'s parameter. When the next step `twice` wants `[num]`, in `3 |> twice` `step` receives 3, which becomes `[3]` through `@convert one` before `twice` is called. The junction's body still hands its value on as is.
+- Both are `@inline` `def`s (section 4) with one extra role; `@inline` is not written again. `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert. Both need a body.
+- A junction is not called by name; the core calls it at each junction site with a closure made from the next step and the value of the step before. When `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
+- The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
+- No junction is chosen in the body: `|>` only separates steps, and the value a step gives is not handed to the next. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
 
 ```
 (def @junction (apply step x) (step x))                  # @junction (apply step:a->b x:a) b
@@ -752,6 +773,11 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 (def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # @junction (machine step:(a, b)->a t:(a, [b])) a
 (def @convert (wrap x) (opt.some x))                     # @convert (wrap x:a) a?
 ```
+
+<details>
+<summary>Details</summary>
+
+**What the examples do**
 
 | definition | what the body does | when it is used |
 |---|---|---|
@@ -764,11 +790,22 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - How the choice is made at a junction site (the types of the value that flows in and of the next step fit into the signature, the most specific is taken, and at most one `@convert` when the filled value does not match): [Evaluation](evaluation.md#choosing) sections 3.2 and 3.3.
 - Examples of Result, state machines and parsers are in `tests/lang/eval-junction-bodies.tn`.
 
+**The names are chosen freely**
+
+- The names of junctions and conversions (`apply`, `each`, `when`, `machine`, `wrap` above) and of parameters (`step`, `x`, `l`, `o`, `t`) are chosen by whoever writes the definition; they are not identifiers of the language. Other names behave the same: `(def @junction (apply next v) (next v))` is the same as `apply` above.
+- The core recognizes only three things:
+  1. the attribute `@junction` or `@convert`;
+  2. the parameter positions;
+  3. the signature inferred from the body.
+
+**How a junction is called**
+
+- The first parameter is a closure made from the next step at that site, a call with a parameter missing: in `5 |> (add 2)` it is `(add 2)`, still missing its last parameter. The second is the value of the step before, handed in as is.
+- When the type the next step wants does not match the value handed to it and the junction was picked together with a `@convert`, the conversion happens when the value is filled into `step`'s parameter. When the next step `twice` wants `[num]`, in `3 |> twice` `step` receives 3, which becomes `[3]` through `@convert one` before `twice` is called. The junction's body still hands its value on as is.
+
 **How to write**
 
-- `@junction` and `@convert` are themselves `@inline`, so `@inline` is not written again, and the two are not written together.
-- `@junction` takes exactly two parameters, first the next step, then the value that flows in; `@convert` takes exactly one parameter.
-- Both need a body.
+- `@junction` and `@convert` are not written together.
 - A later definition of the same name must have the same attributes (section 6), and the later replaces the earlier.
 
 **The names are not in the ordinary name space**
@@ -791,13 +828,12 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 **No data flows in the body**
 
-- No junction is chosen in the body: `|>` only separates steps, and the value a step gives is not handed to the next.
-- The body uses calls with written arguments (`(step x)`, `(list.map step l)`), `(a, b) = t`, assignments with a written right side, and `case` with the value it takes apart written out.
+- Besides calls with written arguments (`(step x)`, `(list.map step l)`), the body uses `(a, b) = t`, assignments with a written right side, and `case` with the value it takes apart written out.
 - `(step x)` is a call with a written argument, not a junction.
 - A call without written arguments is a function value as in section 8: the value of `x |> step` is `step`.
 - An `(add 1)` in a function-type position is a function value from partial application.
 
-**No recursion** (as with `@inline`; its name cannot be called either): for a loop, call an ordinary recursive `def` (`fold_from` above).
+**No recursion**: as with `@inline`, its name cannot be called either.
 
 **Running**: the body is called at each junction site, with `step` the closure at that site ([Evaluation](evaluation.md#junction-run) section 3.6).
 
@@ -824,3 +860,5 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `id gives a->a here, where * needs a num (the body starts with no previous output)`: `(step x) |> id * 2`.
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that` (`@convert` writes `both convert num to (num, num)`): an intersection not covered.
 - `@junction apply and call both take a step a->b on a; keep one`, or `@junction apply and apply both ...` for an imported and a program's own `apply`: the same type.
+
+</details>
