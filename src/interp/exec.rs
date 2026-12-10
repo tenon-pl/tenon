@@ -5,7 +5,7 @@
 //! written in, reading it and binding only its cells; function values copy what they read.
 
 use crate::host::builtins::{BUILTINS, Builtin, Impl, NativeFn};
-use crate::host::call::{Call, IrArgs};
+use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
 use super::eval::{Closure, Last, Run, Value, failed, no_word_of, scoped};
 use crate::hash::FastMap;
@@ -1158,6 +1158,8 @@ enum Arg {
     Fn(FnSrc),
     /// A branch of a built-in that chooses one (`branches`).
     Branch(Arc<BranchCode>),
+    /// A value a built-in borrows, lent where it is in the frame (`View::plain`).
+    Lend(u32),
 }
 
 /// The closure of a step that only a built-in choosing among its branches runs, after it
@@ -1333,6 +1335,11 @@ struct Cc<'f> {
     moving: (Vec<LocalId>, u32),
     /// The locals a function value applied in place copies when it runs (`inline`).
     pinned: Vec<bool>,
+    /// The copies not made, by the temporary each binds, and the local a call of a built-in
+    /// reads where it is instead (`find_lent`).
+    lent_copy: Vec<Option<LocalId>>,
+    /// The locals a call of a built-in may borrow where they are (`lend`).
+    lendable: Vec<bool>,
 }
 
 /// The block whose statements are being made, as `Cc::blk` numbers it; 0 for none.
@@ -1353,7 +1360,8 @@ impl<'f> Cc<'f> {
         }, &mut |_, _| {});
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], moving: (Vec::new(), 0), pinned: vec![false; n] }
+        let lendable: Vec<bool> = f.locals.iter().map(|l| matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1454,6 +1462,7 @@ impl<'f> Cc<'f> {
     /// The code of `stmts`, then the value of `ret`.
     fn seq(&mut self, stmts: &[&'f ir::Stmt], ret: &Atom) -> R<BlockCode> {
         self.find_inline(stmts);
+        self.find_lent(stmts);
         let all_ops: Vec<Vec<Option<LocalId>>> = stmts.iter().map(|st| self.operands(st)).collect();
         let mut direct: Vec<LocalId> = all_ops.iter().flatten().flatten().copied().collect();
         if let Atom::Local(l) = ret {
@@ -1484,6 +1493,7 @@ impl<'f> Cc<'f> {
                     continue;
                 }
                 StmtKind::Let(l, Rhs::Closure(_)) if self.inline[*l as usize].is_some() => continue,
+                StmtKind::Let(l, Rhs::Atom(_)) if self.lent_copy[*l as usize].is_some() => continue,
                 _ => {}
             }
             let k = self.consumable(&pending, &all_ops[i - 1]);
@@ -1723,7 +1733,7 @@ impl<'f> Cc<'f> {
             return Err("a function value applied in place read as a value".into());
         }
         let at = self.slot(l);
-        let take = (self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.1 == here.0 && self.moving.0.contains(&l));
+        let take = self.takes(l, here);
         let word = |v: &Value| match v {
             Value::Word(n) => Ok(*n),
             _ => Err(Error::new("internal error: a number read is no word")),
@@ -1838,6 +1848,68 @@ impl<'f> Cc<'f> {
 
     // Calls.
 
+    /// Whether the statement being made, in the block `here`, takes `l` out of its place.
+    fn takes(&self, l: LocalId, here: Here) -> bool {
+        (self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.1 == here.0 && self.moving.0.contains(&l))
+    }
+
+    /// The place in the frame of what `a` reads, for a call of a built-in that only borrows
+    /// it, where reading it would copy it: a local of the frame's own values that `lendable`
+    /// allows, as it is or through a copy of it the block does not make (`find_lent`).
+    fn lend(&mut self, a: &Atom, here: Here) -> Option<u32> {
+        let Atom::Local(x) = *a else { return None };
+        let l = match self.lent_copy[x as usize] {
+            Some(y) => y,
+            None if self.lends(x) && !self.takes(x, here) => x,
+            None => return None,
+        };
+        match self.slot(l) {
+            At::Own(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Whether a call of a built-in may borrow `l` where it is: bound once, not copied as a
+    /// word, held in the frame's own values.
+    fn lends(&self, l: LocalId) -> bool {
+        self.lendable[l as usize] && !self.cells[l as usize] && !self.is_fn(l) && self.inline[l as usize].is_none()
+    }
+
+    /// Marks the copies of `stmts` that the call of a built-in after them in the block reads
+    /// once, for a parameter it borrows, as not made where nothing up to the call moves the local
+    /// copied: the call borrows that local (`lend`).
+    fn find_lent(&mut self, stmts: &[&'f ir::Stmt]) {
+        let mut copies: Vec<(LocalId, LocalId, usize)> = Vec::new();
+        for (i, st) in stmts.iter().enumerate() {
+            match &st.kind {
+                StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if self.local(*x).kind == LocalKind::Temp && self.uses[*x as usize] == 1 && self.lends(*y) => copies.push((*x, *y, i)),
+                StmtKind::Let(_, Rhs::Builtin(bc)) | StmtKind::Do(Rhs::Builtin(bc)) => {
+                    for (k, a) in bc.args.iter().chain(&bc.last).enumerate() {
+                        if let Atom::Local(x) = a
+                            && let Some(&(_, y, at)) = copies.iter().find(|c| c.0 == *x)
+                            && bc.host_param(k).is_some_and(|p| p.borrowed && !matches!(p.shape, crate::host::rep::Shape::Step(..) | crate::host::rep::Shape::Cond(..)))
+                            && !stmts[at + 1..=i].iter().any(|s| self.moves_in(s, y))
+                        {
+                            self.lent_copy[*x as usize] = Some(y);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether `s`, or a statement inside it, moves `l`.
+    fn moves_in(&self, s: &ir::Stmt, l: LocalId) -> bool {
+        if self.moves.get(&(std::ptr::from_ref(s) as usize)).is_some_and(|m| m.contains(&l)) {
+            return true;
+        }
+        match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::blocks(r).any(|b| b.stmts.iter().any(|s| self.moves_in(s, l))),
+            _ => false,
+        }
+    }
+
     fn arg(&mut self, a: &Atom, function: bool, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Arg> {
         Ok(match function {
             true => Arg::Fn(self.fn_src(a, fused, here)?),
@@ -1942,10 +2014,18 @@ impl<'f> Cc<'f> {
                 continue;
             }
             let function = b.sig.param(k).is_some_and(|p| matches!(p.ty, Ty::Fn(..)));
+            if !function
+                && bc.host_param(k).is_some_and(|p| p.borrowed)
+                && let Some(s) = self.lend(a, here)
+            {
+                args.push(Arg::Lend(s));
+                continue;
+            }
             args.push(self.arg(a, function, fused, here)?);
         }
         let last = match &bc.last {
-            Some(a) => Some(self.operand(a, fused, here)?),
+            Some(a) if bc.host_param(bc.args.len()).is_some_and(|p| p.borrowed) && let Some(s) = self.lend(a, here) => Some(Arg::Lend(s)),
+            Some(a) => Some(Arg::Val(self.operand(a, fused, here)?)),
             None => None,
         };
         let dicts = dicts_of(self.st, &bc.dicts)?;
@@ -1957,15 +2037,15 @@ impl<'f> Cc<'f> {
             }
             _ => return Err(format!("the built-in {} has no code", bc.callee.name)),
         };
-        if !b.constrained && f.choose().is_none() && f.words().is_some() && args.iter().all(|a| matches!(a, Arg::Val(_))) {
-            let ws = args.into_iter().filter_map(|a| if let Arg::Val(e) = a { Some(e.w()) } else { None }).chain(last.map(Ex::w)).collect();
+        if !b.constrained && f.choose().is_none() && f.words().is_some() && args.iter().chain(&last).all(|a| matches!(a, Arg::Val(_))) {
+            let ws = args.into_iter().chain(last).filter_map(|a| if let Arg::Val(e) = a { Some(e.w()) } else { None }).collect();
             return Ok(Ex::W((f.words().expect("its code on words").code)(ws)));
         }
-        if !b.constrained && f.choose().is_none() && args.iter().all(|a| matches!(a, Arg::Val(_))) {
-            let vals: Box<[Ex]> = args.into_iter().filter_map(|a| if let Arg::Val(e) = a { Some(e) } else { None }).collect();
+        if !b.constrained && f.choose().is_none() && args.iter().all(|a| matches!(a, Arg::Val(_) | Arg::Lend(_))) {
+            let vals: Box<[Arg]> = args.into();
             return Ok(Ex::V(Box::new(move |cx| plain_call(&f, &vals, &last, cx))));
         }
-        let evaluates = args.iter().any(|a| matches!(a, Arg::Val(_) | Arg::Fn(FnSrc::Val(_))));
+        let evaluates = args.iter().any(|a| matches!(a, Arg::Val(_) | Arg::Fn(FnSrc::Val(_)) | Arg::Lend(_)));
         let code = BuiltinCode { choose: f.choose().cloned(), f, constrained: b.constrained, args: args.into(), evaluates, last, dicts };
         Ok(Ex::V(Box::new(move |cx| code.run(cx))))
     }
@@ -2348,7 +2428,7 @@ impl CallCode {
                         put(own, cells, *at, v);
                     }
                 }
-                (Arg::Branch(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
+                (Arg::Branch(_) | Arg::Lend(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
             }
         }
         match (&self.input, code.input) {
@@ -2368,7 +2448,7 @@ impl CallCode {
                     let pre = pres.next().flatten();
                     fns.push(match a {
                         Arg::Fn(f) => f.get(&view, pre),
-                        Arg::Val(_) | Arg::Branch(_) => pre.map_or(FnRef::Gone, FnRef::Val),
+                        Arg::Val(_) | Arg::Branch(_) | Arg::Lend(_) => pre.map_or(FnRef::Gone, FnRef::Val),
                     });
                 }
             }
@@ -2418,7 +2498,7 @@ impl CallCode {
                     vals.push(None);
                     fns.push((k, fn_of(e.eval(cx)?)?));
                 }
-                (Arg::Branch(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
+                (Arg::Branch(_) | Arg::Lend(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
             }
         }
         let input = match &self.input {
@@ -2477,7 +2557,7 @@ impl CallCode {
                     made = Taken::Left;
                 }
                 (_, Put::LaterWord(_)) => return Err(Error::new("internal error: a number kept that is no word")),
-                (Arg::Branch(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
+                (Arg::Branch(_) | Arg::Lend(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
             }
         }
         match (&self.input, input) {
@@ -2568,35 +2648,77 @@ fn pack(cx: &mut Ctx, args: &[E]) -> Result<Value, Error> {
 
 /// A call of a built-in that takes no function, chooses no branch and has no constraints.
 #[inline]
-fn plain_call(f: &NativeFn, vals: &[Ex], last: &Option<Ex>, cx: &mut Ctx) -> Result<Value, Error> {
-    let go = |cx: &mut Ctx, vs: &[Cell<Value>]| {
-        let last = match last {
-            Some(e) => e.eval(cx)?,
-            None => Value::Nothing,
-        };
-        after(f.call(&Call::given(&NoFns, vs, cx.env), Last::Own(last)))
-    };
-    fn with<const N: usize>(vals: &[Ex], cx: &mut Ctx, go: impl FnOnce(&mut Ctx, &[Cell<Value>]) -> Result<Value, Error>) -> Result<Value, Error> {
-        let mut vs: [Cell<Value>; N] = std::array::from_fn(|_| Cell::new(Value::Nothing));
-        for (v, e) in vs.iter_mut().zip(vals) {
-            *v.get_mut() = e.eval(cx)?;
-        }
-        let r = go(cx, &vs);
-        vs.into_iter().for_each(|v| drop_value(v.into_inner()));
+fn plain_call(f: &NativeFn, args: &[Arg], last: &Option<Arg>, cx: &mut Ctx) -> Result<Value, Error> {
+    fn with<const N: usize>(f: &NativeFn, args: &[Arg], last: &Option<Arg>, cx: &mut Ctx) -> Result<Value, Error> {
+        let mut vs: [Value; N] = std::array::from_fn(|_| Value::Nothing);
+        fill_vals(args, &mut vs, cx)?;
+        let l = last_val(last, cx)?;
+        let view = cx.view();
+        let given: [ArgVal; N] = std::array::from_fn(|k| arg_val(&args[k], &mut vs[k], view.plain));
+        let r = after(f.call(&Call::given(&NoFns, &given, view.env), last_of_call(last, l, view.plain)));
+        given.into_iter().for_each(drop_arg);
         r
     }
-    match vals.len() {
-        0 => go(cx, &[]),
-        1 => with::<1>(vals, cx, go),
-        2 => with::<2>(vals, cx, go),
-        3 => with::<3>(vals, cx, go),
-        _ => {
-            let mut vs = Vec::with_capacity(vals.len());
-            for e in vals {
-                vs.push(Cell::new(e.eval(cx)?));
-            }
-            go(cx, &vs)
+    match args.len() {
+        0 => with::<0>(f, args, last, cx),
+        1 => with::<1>(f, args, last, cx),
+        2 => with::<2>(f, args, last, cx),
+        3 => with::<3>(f, args, last, cx),
+        n => {
+            let mut vs = vec![Value::Nothing; n];
+            fill_vals(args, &mut vs, cx)?;
+            let l = last_val(last, cx)?;
+            let view = cx.view();
+            let given: Vec<ArgVal> = args.iter().zip(vs.iter_mut()).map(|(a, v)| arg_val(a, v, view.plain)).collect();
+            after(f.call(&Call::given(&NoFns, &given, view.env), last_of_call(last, l, view.plain)))
         }
+    }
+}
+
+/// The values of the arguments `args` evaluates, put in `vals`.
+#[inline]
+fn fill_vals(args: &[Arg], vals: &mut [Value], cx: &mut Ctx) -> Result<(), Error> {
+    for (a, v) in args.iter().zip(vals) {
+        match a {
+            Arg::Val(e) => *v = e.eval(cx)?,
+            Arg::Fn(FnSrc::Val(e)) => *v = e(cx)?,
+            Arg::Fn(_) | Arg::Branch(_) | Arg::Lend(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// The value of the last argument `last` where it is evaluated.
+#[inline]
+fn last_val(last: &Option<Arg>, cx: &mut Ctx) -> Result<Option<Value>, Error> {
+    match last {
+        Some(Arg::Val(e)) => e.eval(cx).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// The last argument of a call: lent from the frame `plain`, else the value `v` evaluated.
+#[inline]
+fn last_of_call<'v>(last: &Option<Arg>, v: Option<Value>, plain: &'v [Value]) -> Last<'v> {
+    match last {
+        Some(Arg::Lend(s)) => Last::Ref(&plain[*s as usize]),
+        _ => Last::Own(v.unwrap_or(Value::Nothing)),
+    }
+}
+
+/// The value the call gives for `a`: lent from the frame `plain`, else `v` given up.
+#[inline]
+fn arg_val<'v>(a: &Arg, v: &mut Value, plain: &'v [Value]) -> ArgVal<'v> {
+    match a {
+        Arg::Lend(s) => ArgVal::Lent(&plain[*s as usize]),
+        _ => ArgVal::Own(Cell::new(std::mem::replace(v, Value::Nothing))),
+    }
+}
+
+#[inline]
+fn drop_arg(a: ArgVal) {
+    if let ArgVal::Own(v) = a {
+        drop_value(v.into_inner());
     }
 }
 
@@ -2608,7 +2730,7 @@ struct BuiltinCode {
     args: Box<[Arg]>,
     /// Some argument is evaluated: a value, or a function value.
     evaluates: bool,
-    last: Option<Ex>,
+    last: Option<Arg>,
     dicts: Arc<[Dict]>,
 }
 
@@ -2616,47 +2738,47 @@ impl BuiltinCode {
     #[inline]
     fn run(&self, cx: &mut Ctx) -> Result<Value, Error> {
         match (self.evaluates, self.args.len()) {
-            (false, _) => self.go(cx, &[]),
+            (false, _) => self.go(cx, &mut []),
             (true, n @ 1..=4) => {
-                let mut vals: [Cell<Value>; 4] = std::array::from_fn(|_| Cell::new(Value::Nothing));
-                self.fill(cx, &mut vals[..n])?;
-                self.go(cx, &vals[..n])
+                let mut vals: [Value; 4] = std::array::from_fn(|_| Value::Nothing);
+                fill_vals(&self.args, &mut vals[..n], cx)?;
+                self.go(cx, &mut vals[..n])
             }
             (true, n) => {
-                let mut vals: Vec<Cell<Value>> = (0..n).map(|_| Cell::new(Value::Nothing)).collect();
-                self.fill(cx, &mut vals)?;
-                self.go(cx, &vals)
+                let mut vals = vec![Value::Nothing; n];
+                fill_vals(&self.args, &mut vals, cx)?;
+                self.go(cx, &mut vals)
             }
         }
     }
 
     #[inline]
-    fn fill(&self, cx: &mut Ctx, vals: &mut [Cell<Value>]) -> Result<(), Error> {
-        for (k, a) in self.args.iter().enumerate() {
-            match a {
-                Arg::Val(e) => *vals[k].get_mut() = e.eval(cx)?,
-                Arg::Fn(FnSrc::Val(e)) => *vals[k].get_mut() = e(cx)?,
-                Arg::Fn(_) | Arg::Branch(_) => {}
-            }
-        }
-        Ok(())
-    }
-
-    #[inline]
-    fn go(&self, cx: &mut Ctx, vals: &[Cell<Value>]) -> Result<Value, Error> {
-        let last = match &self.last {
-            Some(e) => e.eval(cx)?,
-            None => Value::Nothing,
-        };
+    fn go(&self, cx: &mut Ctx, vals: &mut [Value]) -> Result<Value, Error> {
+        let l = last_val(&self.last, cx)?;
         let env = cx.env;
         let state = self.constrained.then(|| Rc::new(WhereDicts(self.dicts.clone())));
         let run = || -> Result<Value, Error> {
             let (i, v) = {
                 let view = cx.view();
-                let args = ArgFns { args: &self.args, cx: &view, vals };
-                let call = Call::given(&args, vals, env);
-                let Some(choose) = &self.choose else { return self.f.call(&call, Last::Own(last)) };
-                let (i, v) = choose(&call, Last::Own(last))?;
+                let last = last_of_call(&self.last, l, view.plain);
+                let mut small: [ArgVal; 4] = std::array::from_fn(|_| ArgVal::Lent(&Value::Nothing));
+                let many: Vec<ArgVal>;
+                let given: &[ArgVal] = match vals.len() {
+                    n @ 0..=4 => {
+                        for (k, v) in vals.iter_mut().enumerate() {
+                            small[k] = arg_val(&self.args[k], v, view.plain);
+                        }
+                        &small[..n]
+                    }
+                    _ => {
+                        many = self.args.iter().zip(vals.iter_mut()).map(|(a, v)| arg_val(a, v, view.plain)).collect();
+                        &many
+                    }
+                };
+                let args = ArgFns { args: &self.args, cx: &view, vals: given };
+                let call = Call::given(&args, given, env);
+                let Some(choose) = &self.choose else { return self.f.call(&call, last) };
+                let (i, v) = choose(&call, last)?;
                 failed().map_or(Ok(()), Err)?;
                 if !matches!(self.args[i], Arg::Branch(_)) {
                     return args.run(i, v);
@@ -2689,16 +2811,21 @@ fn on_words(imp: &ImplDef, m: usize) -> Option<NativeFn> {
 struct ArgFns<'a> {
     args: &'a [Arg],
     cx: &'a View<'a>,
-    vals: &'a [Cell<Value>],
+    vals: &'a [ArgVal<'a>],
 }
 
 impl ArgFns<'_> {
     /// `f` on the function value argument `i` holds, put back after.
     fn with_fn<R>(&self, i: usize, f: impl FnOnce(&Value) -> R) -> R {
-        let v = self.vals[i].take();
-        let r = f(&v);
-        self.vals[i].set(v);
-        r
+        match &self.vals[i] {
+            ArgVal::Own(c) => {
+                let v = c.take();
+                let r = f(&v);
+                c.set(v);
+                r
+            }
+            ArgVal::Lent(v) => f(v),
+        }
     }
 }
 
@@ -2716,7 +2843,7 @@ impl IrArgs for ArgFns<'_> {
                 Value::Fn(c) => call_closure(self.cx.env, c, v, None),
                 _ => Err(Error::new(format!("internal error: argument {i} is no function"))),
             }),
-            Arg::Val(_) | Arg::Branch(_) => Err(Error::new(format!("internal error: argument {i} is no function to run here"))),
+            Arg::Val(_) | Arg::Branch(_) | Arg::Lend(_) => Err(Error::new(format!("internal error: argument {i} is no function to run here"))),
         }
     }
 
@@ -2736,7 +2863,7 @@ impl IrArgs for ArgFns<'_> {
                 Value::Fn(c) => FnRef::Val(c.clone()),
                 _ => FnRef::Gone,
             }),
-            Arg::Val(_) | Arg::Branch(_) => FnRef::Gone,
+            Arg::Val(_) | Arg::Branch(_) | Arg::Lend(_) => FnRef::Gone,
         };
         crate::host::fun::Fun::ir(f, self.cx.env)
     }

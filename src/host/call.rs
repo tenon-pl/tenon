@@ -13,12 +13,17 @@ pub struct Call<'c> {
     env: &'c Run<'c>,
 }
 
-/// The values of the value arguments of a call: lent, or given up to the function called, which
-/// takes each once.
+/// The values of the value arguments of a call: lent, or given one by one (`ArgVal`).
 #[derive(Clone, Copy)]
 enum Values<'c> {
     Lent(&'c [Value]),
-    Given(&'c [std::cell::Cell<Value>]),
+    Given(&'c [ArgVal<'c>]),
+}
+
+/// A value argument of a call: given up to the function called, which takes it once, or lent.
+pub(crate) enum ArgVal<'c> {
+    Own(std::cell::Cell<Value>),
+    Lent(&'c Value),
 }
 
 /// The function arguments of a call, by their place among the arguments.
@@ -54,9 +59,10 @@ impl<'c> Call<'c> {
         Call { args, values: Values::Lent(values), env }
     }
 
-    /// `of_ir` of values the caller gives up: a parameter that takes one gets it without a copy.
+    /// `of_ir` of values given one by one: a parameter that takes one given up gets it without a
+    /// copy.
     #[inline]
-    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [std::cell::Cell<Value>], env: &'c Run<'c>) -> Call<'c> {
+    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [ArgVal<'c>], env: &'c Run<'c>) -> Call<'c> {
         Call { args, values: Values::Given(values), env }
     }
 
@@ -80,7 +86,10 @@ impl<'c> Call<'c> {
     pub(crate) fn value(&self, i: usize) -> Last<'c> {
         match self.values {
             Values::Lent(vs) => Last::Ref(&vs[i]),
-            Values::Given(vs) => Last::Own(vs[i].take()),
+            Values::Given(vs) => match &vs[i] {
+                ArgVal::Own(v) => Last::Own(v.take()),
+                ArgVal::Lent(v) => Last::Ref(v),
+            },
         }
     }
 
