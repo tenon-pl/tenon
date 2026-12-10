@@ -10,7 +10,7 @@ import pytest
 import tenon
 
 RUST = Path(__file__).resolve().parents[2] / "tenon-rust"
-ROOT = RUST.parents[1]
+ROOT = RUST.parent
 BUILD = ROOT / "target" / "tenon-rust-build"
 PLAIN = RUST / "tests" / "plain"
 
