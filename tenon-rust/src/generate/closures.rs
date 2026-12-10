@@ -501,10 +501,12 @@ impl<'f> Fc<'f> {
         }
     }
 
-    /// A copy of the local `o` for a function value.
+    /// The local `o` for a function value: moved where this statement reads it for the last time,
+    /// else a copy.
     fn copy_of(&self, o: LocalId) -> R<String> {
         let n = self.name(o);
         Ok(match self.repr[o as usize] {
+            Repr::Plain if self.moves.contains(&o) && !self.is_alias(o) => n,
             Repr::FnVal | Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
             Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
             Repr::Cell => format!("{n}.get()"),

@@ -700,7 +700,7 @@ impl Moves<'_> {
         let mut direct = std::mem::take(&mut self.direct);
         direct.clear();
         match &s.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::operands(r, &mut |a| {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| {
                 if let Atom::Local(l) = a {
                     direct.push(*l);
                 }
@@ -724,7 +724,6 @@ impl Moves<'_> {
                 self.refs.get(*k).iter().for_each(|x| hold(*x));
                 hold(*k);
             }
-            c.captures.iter().for_each(|(o, _)| hold(*o));
         }
         let mut moved = Vec::new();
         let mut keep = |a: &Atom| {
@@ -739,6 +738,9 @@ impl Moves<'_> {
         match &s.kind {
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
                 consumed(r, self.takes, &mut keep);
+                if let Rhs::Closure(c) = r {
+                    c.captures.iter().for_each(|(o, _)| keep(&Atom::Local(*o)));
+                }
                 // Moving the value lets an arm take what it carries without a copy.
                 if let Rhs::Case(c) = r
                     && c.arms.iter().any(|a| a.bind.is_some() && a.own != Own::Borrow)

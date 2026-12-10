@@ -131,3 +131,13 @@ xs = (list.concat (list.one 1) (list.one 2))
 
 # expect stderr: [2, 4] 12
 # expect value: 12
+
+# ---
+# A function value copying a list nothing reads after it, and one copying a list read again.
+(def @junction (apply step x) (step x))
+(def (look ys:[num] i:num) (case none 0 (some v) v (list.index i ys)))
+(def (mk n:num) ys = (list.concat (list.one n) (list.one 5)) |> h:num->num = (look ys id) |> (list.map h (list.concat (list.one 0) (list.one 1))))
+(def (again n:num) ys = (list.concat (list.one n) (list.one 5)) |> h:num->num = (look ys) |> (list.concat (list.map h (list.one 1)) ys))
+(print (mk 3) (again 4))
+
+# expect stderr: [3, 5] [5, 4, 5]
