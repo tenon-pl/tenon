@@ -28,12 +28,24 @@ Tenon is a general-purpose functional language.
 
 ## Try it
 
+Install [Rust](https://rustup.rs) (1.85 or later), then build the two commands from a clone:
+
 ```bash
-cargo run -- -e '(def (fib n:num) (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n))
-(fib 20)'                      # 6765
-cargo run -- prog.tn
-cargo run -- repl
-cargo run -p tenon-rust --bin tenonc -- build prog.tn
+git clone https://github.com/tenon-pl/tenon
+cd tenon
+cargo install --path tenon-std     # tenon: runs programs, and a repl
+cargo install --path tenon-rust    # tenonc: compiles programs to Rust
+```
+
+`tenonc` builds against this clone, so keep it where it is. Then:
+
+```bash
+tenon -e '(def (fib n:num) (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n))
+(fib 20)'                          # 6765
+tenon examples/shapes.tn           # run a program
+tenon repl                         # an interactive session
+tenonc build examples/regex/words.tn   # a Rust program calling the regex crate
+./words/target/release/words       # 1 0 0
 ```
 
 ## Examples
