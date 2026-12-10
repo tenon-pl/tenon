@@ -28,7 +28,7 @@ Tenon is a general-purpose functional language.
 
 ## Try it
 
-Install [Rust](https://rustup.rs) (1.85 or later), then build the two commands from a clone:
+Install a current stable [Rust](https://rustup.rs), then build the two commands from a clone:
 
 ```bash
 git clone https://github.com/tenon-pl/tenon
