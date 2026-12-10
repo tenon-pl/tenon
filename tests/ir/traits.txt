@@ -419,8 +419,8 @@ fn f3 program.round(k%0: num take) -> num
   let %24: num = method num.arith.+#0[num] by i0(%20) on %23  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0) + (measured k xs 0)
   ret %24
 
-fn f4 (program.measure program.shape).measure() on s%0: program.shape -> num
-  let %1: program.shape = s%0  ; moves s%0
+fn f4 (program.measure program.shape).measure() on s%0: program.shape borrow -> num
+  let %1: program.shape = s%0  ; in place
   let %13: num = case %1
     square square%2 =>
       let n%3: num = square%2  # n = 
@@ -590,7 +590,7 @@ fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num t
           let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
           let %11: num = acc%0
           let %12: program.shape = v%8  ; moves v%8
-          let %13: num = call f4 (program.measure program.shape).measure() on %12 depth 1  ; moves %12  # (measure v)
+          let %13: num = call f4 (program.measure program.shape).measure() on %12 depth 1  # (measure v)
           let %14: num = method num.arith.+#0[num] by i0(%11) on %13  # (acc + (measure v))
           let %15: num = call f10 program.measured(%14, l%1, %10) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
           ret %15

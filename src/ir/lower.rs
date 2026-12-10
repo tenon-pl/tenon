@@ -954,7 +954,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     fn finish(self, params: Vec<Param>, input: Option<LocalId>, result: Ty, scope: bool, body: Block) -> FnDef {
-        FnDef { name: self.name, span: self.span, vars: self.vars, inst: Vec::new(), dicts: Vec::new(), params, input, result, scope, loops: false, locals: self.locals, body }
+        FnDef { name: self.name, span: self.span, vars: self.vars, inst: Vec::new(), dicts: Vec::new(), params, input, input_own: Own::Unknown, result, scope, loops: false, locals: self.locals, body }
     }
 
     fn finish_block(&mut self, ret: Atom) -> Block {

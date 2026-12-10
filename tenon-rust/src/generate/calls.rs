@@ -1,7 +1,7 @@
 use std::fmt::Write;
 use tenon_lang::{Full, Sym};
 use tenon_lang::ir::*;
-use super::{R, Gen, Repr, Pass, pass_of, CX_ARG};
+use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{has_vars, params_of};
 use super::dicts::Dm;
 use super::body::{Fc, local};
@@ -37,11 +37,19 @@ impl<'f> Fc<'f> {
                 writeln!(sets, "let {t} = {v};").unwrap();
                 tmps.push((q.local, t));
             }
-            if let Some(l) = h.input {
-                let v = self.read(g, &c.input)?;
-                let t = self.fresh("a");
-                writeln!(sets, "let {t} = {v};").unwrap();
-                tmps.push((l, t));
+            match h.input {
+                Some(l) if input_pass(h) == Pass::Ref => {
+                    if c.input != Atom::Local(l) {
+                        return Err(format!("a self tail call gives the borrowed input {} another value", self.name(l)));
+                    }
+                }
+                Some(l) => {
+                    let v = self.read(g, &c.input)?;
+                    let t = self.fresh("a");
+                    writeln!(sets, "let {t} = {v};").unwrap();
+                    tmps.push((l, t));
+                }
+                None => {}
             }
             for (l, t) in tmps {
                 writeln!(sets, "{} = {t};", self.name(l)).unwrap();
@@ -61,7 +69,10 @@ impl<'f> Fc<'f> {
             });
         }
         if h.input.is_some() {
-            args.push(self.read(g, &c.input)?);
+            args.push(match input_pass(h) {
+                Pass::Ref => self.refer(g, &c.input)?,
+                _ => self.read(g, &c.input)?,
+            });
         }
         let mut e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
         let short = short_name(&h.name);

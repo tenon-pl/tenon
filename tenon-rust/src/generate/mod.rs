@@ -116,6 +116,14 @@ fn pass_of(q: &Param) -> Pass {
     }
 }
 
+/// How a call gives the input of `f`.
+fn input_pass(f: &FnDef) -> Pass {
+    match f.input_own {
+        Own::Take => Pass::Value,
+        _ => Pass::Ref,
+    }
+}
+
 impl<'p> Gen<'p> {
     fn new(p: &'p Program) -> Gen<'p> {
         Gen {
@@ -339,8 +347,11 @@ impl<'p> Gen<'p> {
             write!(sig, "{m}l{}: {ty}, ", q.local).unwrap();
         }
         if let Some(l) = f.input {
-            let m = if f.loops { "mut " } else { "" };
-            write!(sig, "{m}l{l}: {}, ", self.rty(&f.local(l).ty)?).unwrap();
+            let t = self.rty(&f.local(l).ty)?;
+            match input_pass(f) {
+                Pass::Ref => write!(sig, "l{l}: &{t}, ").unwrap(),
+                _ => write!(sig, "{}l{l}: {t}, ", if f.loops { "mut " } else { "" }).unwrap(),
+            }
         }
         let result = self.rty(&f.result)?;
         let mut body = String::new();

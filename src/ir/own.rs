@@ -18,9 +18,12 @@ pub fn ownership(p: &Program) -> Program {
                 _ => Own::Borrow,
             };
         }
+        if let Some(l) = f.input {
+            f.input_own = if is_word(&f.locals[l as usize].ty) { Own::Take } else { Own::Borrow };
+        }
     }
     loop {
-        let takes: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.own == Own::Take).collect()).collect();
+        let takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
         let mut changed = false;
         for i in 0..p.fns.len() {
             let taken = taken(&p.fns[i], &takes);
@@ -31,18 +34,25 @@ pub fn ownership(p: &Program) -> Program {
                     changed = true;
                 }
             }
+            if let Some(l) = f.input
+                && f.input_own == Own::Borrow
+                && taken.contains(&l)
+            {
+                f.input_own = Own::Take;
+                changed = true;
+            }
         }
         if !changed {
             break;
         }
     }
-    let borrowed: Vec<BTreeSet<LocalId>> = p.fns.iter().map(|f| f.params.iter().filter(|q| q.own == Own::Borrow).map(|q| q.local).collect()).collect();
-    let takes: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.own == Own::Take).collect()).collect();
+    let borrowed: Vec<BTreeSet<LocalId>> = p.fns.iter().map(|f| lent(f).collect()).collect();
+    let takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
     for (i, f) in p.fns.iter_mut().enumerate() {
         moves(f, &borrowed[i], &takes);
     }
     moves(&mut p.main, &BTreeSet::new(), &takes);
-    let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).collect()).collect();
+    let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
     let binds = binds(&p);
     let mut fns = std::mem::take(&mut p.fns);
     for f in fns.iter_mut().chain([&mut p.main]) {
@@ -53,11 +63,22 @@ pub fn ownership(p: &Program) -> Program {
     p
 }
 
+/// Whether `f` takes each of its parameters and then its input, in that order: what a call
+/// gives at the same place in its arguments followed by its input.
+fn takes_of(f: &FnDef) -> Vec<bool> {
+    f.params.iter().map(|q| q.own == Own::Take).chain(f.input.map(|_| f.input_own == Own::Take)).collect()
+}
+
+/// The value parameters and input `f` borrows.
+fn lent(f: &FnDef) -> impl Iterator<Item = LocalId> + '_ {
+    f.params.iter().filter(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).map(|q| q.local).chain(f.input.filter(|_| f.input_own == Own::Borrow))
+}
+
 /// The locals `f` keeps or passes on where a parameter of a callee is taken (`takes`), and each
 /// parameter a self tail call gives another value, which the loop it runs as binds anew.
 fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let mut out = BTreeSet::new();
-    let params: Vec<LocalId> = f.params.iter().map(|q| q.local).collect();
+    let params: Vec<LocalId> = f.params.iter().map(|q| q.local).chain(f.input).collect();
     taken_in(&f.body, takes, &params, &mut out, true);
     let mut alias = Vec::new();
     aliases(&f.body, &mut alias);
@@ -123,7 +144,7 @@ fn taken_in(b: &Block, takes: &[Vec<bool>], params: &[LocalId], out: &mut BTreeS
                 Rhs::Scope(b) => taken_in(b, takes, params, out, false),
                 Rhs::Define(_, b) => taken_in(b, takes, params, out, true),
                 Rhs::Call(c) if matches!(c.tail, Tail::Loop { .. }) => {
-                    for (q, a) in params.iter().zip(&c.args) {
+                    for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
                         if *a != Atom::Local(*q) {
                             out.insert(*q);
                         }
@@ -156,12 +177,11 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
             _ => f(a),
         },
         Rhs::Call(c) => {
-            for (k, a) in c.args.iter().enumerate() {
+            for (k, a) in c.args.iter().chain([&c.input]).enumerate() {
                 if takes.get(c.f as usize).and_then(|t| t.get(k)).copied().unwrap_or(true) {
                     f(a);
                 }
             }
-            f(&c.input);
         }
         Rhs::Builtin(c) => c.args.iter().chain(&c.last).enumerate().filter(|(k, _)| host_arg(c, *k)).for_each(|(_, a)| f(a)),
         Rhs::Method(m) => m.args.iter().chain(&m.last).for_each(f),
@@ -723,7 +743,7 @@ fn binds_in(f: &FnDef, b: &Block, out: &mut Binds) {
 
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
 /// read once, by the next statement but for copies of other locals in between, which borrows it
-/// there: a call of a builtin or a function (not a self tail call) reading `x` once. A copy is
+/// there: a call of a builtin or a function (not a self tail call), or a case on `x`. A copy is
 /// not made where the copy is the last read of `y`, and the next statement does not read `y`. A
 /// global is borrowed where nothing in the call can bind a global variable: a builtin given no
 /// function, or a function that borrows `x` (`lends`) and cannot bind one (`binds`).
@@ -762,8 +782,9 @@ fn in_place(f: &mut FnDef, lends: &[Vec<bool>], binds: &[bool]) {
         }
         match r {
             Rhs::Builtin(c) => !global || !c.args.iter().chain(&c.last).any(is_fn),
-            Rhs::Call(c) if c.tail == Tail::No && c.input != me => {
-                !global || (!binds[c.f as usize] && c.args.iter().zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
+            Rhs::Case(_) => !global,
+            Rhs::Call(c) if c.tail == Tail::No => {
+                !global || (!binds[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
             }
             _ => false,
         }

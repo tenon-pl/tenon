@@ -44,7 +44,7 @@ impl<'f> Fc<'f> {
 
     pub(super) fn case(&mut self, g: &mut Gen, c: &'f Case) -> R<String> {
         let t = self.atom_ty(&c.on);
-        let moved = matches!(&c.on, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
+        let moved = matches!(&c.on, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
         let on = match (moved, &c.on) {
             (true, Atom::Local(l)) => self.name(*l),
             (true, _) => self.read(g, &c.on)?,

@@ -59,6 +59,14 @@ fn written(p: &Program, own: Option<&str>) -> String {
     out
 }
 
+fn own_text(o: Own) -> &'static str {
+    match o {
+        Own::Unknown => "",
+        Own::Borrow => " borrow",
+        Own::Take => " take",
+    }
+}
+
 fn function(out: &mut String, id: &str, f: &FnDef, p: &Program, own: Option<&str>) {
     let params: Vec<String> = f
         .params
@@ -68,15 +76,10 @@ fn function(out: &mut String, id: &str, f: &FnDef, p: &Program, own: Option<&str
                 ParamKind::Value => "",
                 ParamKind::Fn => " fn",
             };
-            let own = match q.own {
-                Own::Unknown => "",
-                Own::Borrow => " borrow",
-                Own::Take => " take",
-            };
-            format!("{}: {}{kind}{own}", local(f, q.local), ty_text(&f.local(q.local).ty))
+            format!("{}: {}{kind}{}", local(f, q.local), ty_text(&f.local(q.local).ty), own_text(q.own))
         })
         .collect();
-    let input = f.input.map_or_else(String::new, |l| format!(" on {}: {}", local(f, l), ty_text(&f.local(l).ty)));
+    let input = f.input.map_or_else(String::new, |l| format!(" on {}: {}{}", local(f, l), ty_text(&f.local(l).ty), own_text(f.input_own)));
     let mut marks = Vec::new();
     if f.vars > 0 {
         marks.push(format!("vars {}", f.vars));

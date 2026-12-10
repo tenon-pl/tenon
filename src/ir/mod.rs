@@ -129,6 +129,8 @@ pub struct FnDef {
     /// The value a call feeds the body (the last parameter it starts from); `None` where the body
     /// reads none.
     pub input: Option<LocalId>,
+    /// How it takes `input`, as `Param::own`.
+    pub input_own: Own,
     /// `Ty::Nothing` for a function without a result.
     pub result: Ty,
     /// A call is a scope of the global variables: the body may bind one outside a sequence, or

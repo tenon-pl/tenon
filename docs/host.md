@@ -1366,7 +1366,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Functions**
 
 - Each `def` without `@inline` is compiled into one Rust function per set of types it is used at (type variables and `where` dictionaries are replaced in monomorphization), giving `Result<_, Error>`.
-- Value parameters are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
+- Value parameters, and the value a call feeds the body (its input, the last parameter it starts from), are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
 - The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case on an `X?` moving it, and the copies and global reads borrowed in place (below).
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
 
@@ -1430,7 +1430,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `RefCell<Option<T>>`, where `None` means no value yet; reading it is an internal error.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
-- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the next call only borrows it, being a builtin with no function arguments or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed where it is (`with_gN`). A copy `let x = y` read once by the next call is marked the same way, and that call reads `y`.
+- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the next call only borrows it, being a builtin with no function arguments or a `def` that borrows that parameter and cannot bind a global variable (through the functions it calls, and where any function binds one, no function value, function argument or trait method may be run); there it is borrowed where it is (`with_gN`). A copy `let x = y` read once by the next call, or by the next case as its value, is marked the same way, and that call or case reads `y`.
 
 **Errors**
 

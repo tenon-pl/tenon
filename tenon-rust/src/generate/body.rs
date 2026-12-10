@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 use std::fmt::Write;
 use tenon_lang::Carrier;
 use tenon_lang::ir::*;
-use super::{R, Gen, Repr, Pass, pass_of, CX_ARG};
+use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{params_of, sum_of, word};
 use super::calls::{HostLast, short_name};
 use super::closures::Env;
@@ -148,6 +148,11 @@ impl<'f> Fc<'f> {
                 Pass::Value => Repr::Plain,
             };
         }
+        if let Some(l) = f.input
+            && input_pass(f) == Pass::Ref
+        {
+            repr[l as usize] = Repr::Borrowed;
+        }
         let mut fc = Fc {
             f,
             me: None,
@@ -259,6 +264,11 @@ impl<'f> Fc<'f> {
                 _ => {}
             }
         }
+    }
+
+    /// Whether `l` is read as the local it copies (`Stmt::in_place`).
+    pub(super) fn is_alias(&self, l: LocalId) -> bool {
+        self.alias.contains_key(&l)
     }
 
     pub(super) fn name(&self, l: LocalId) -> String {
@@ -640,7 +650,10 @@ impl<'f> Fc<'f> {
                     });
                 }
                 if h.input.is_some() {
-                    args.push(v.to_string());
+                    args.push(match input_pass(h) {
+                        Pass::Ref => format!("&{v}"),
+                        _ => v.to_string(),
+                    });
                 }
                 let cx = self.cx();
                 Ok(format!("rt::deeper({cx}, {short:?}, || f{f}({CX_ARG}{f}{CX_ARG}{}))?", args.join(", ")))

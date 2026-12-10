@@ -56,3 +56,15 @@
 
 # expect stderr: [7, 7]
 # expect value: [8, 8]
+
+# ---
+# A def that only reads the value it starts from borrows it: the caller reads it again after, a
+# self tail call hands it on as it is, and a global stays bound.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) xs |> (case none 0 (some v) v (list.index 0 xs)))
+(def (count n:num acc:num xs:[num]) (if (n < 1) id (count (n - 1) (acc + (head1 xs)) xs) acc))
+ys = (list.concat (list.one 4) (list.one 5))
+(def (twice xs:[num]) (head1 xs) + (head1 xs) + (count 3 0 xs))
+(twice ys) + (head1 ys)
+
+# expect value: 24

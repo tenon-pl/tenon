@@ -234,8 +234,11 @@ impl<'p> Gen<'p> {
                     });
                     k += 1;
                 }
-                if g.input.is_some() {
-                    given.push(format!("{}.clone()", args[k]));
+                if let Some(l) = g.input {
+                    given.push(match super::input_pass(g) {
+                        Pass::Ref if !word(&g.local(l).ty) => args[k].to_string(),
+                        _ => format!("{}.clone()", args[k]),
+                    });
                 }
                 let call = format!("rt::deeper(cx, {short:?}, || f{f}({CX_ARG}{f}{CX_ARG}{}))?", given.join(", "));
                 Ok(match m {

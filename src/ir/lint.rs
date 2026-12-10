@@ -251,6 +251,9 @@ impl Lint<'_> {
         if let Some(l) = f.input {
             self.exists(l)?;
             defined.insert(l);
+            if self.p.stage() == Stage::Owned && f.input_own == Own::Unknown {
+                return Err(format!("input {l} neither borrowed nor taken"));
+            }
         }
         if self.mono() {
             if f.vars != 0 || !f.dicts.is_empty() {
