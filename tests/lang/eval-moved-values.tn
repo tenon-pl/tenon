@@ -203,3 +203,15 @@ a
 # expect stderr: 3 [2]
 # expect warning: grow: variable m is bound and never read
 # expect value: [2, 1, 0, 0]
+
+# ---
+# A def @convert that keeps the list it converts, given a list nothing else holds and one read again.
+(def @junction (apply step x) (step x))
+(type bag <full: [num]>)
+(def @convert (full xs:[num]) (full (list.concat (list.one 0) xs)))
+(def (front b:bag) (case (full xs) (else 9 (list.index 1 xs)) b))
+(def (t n:num) ys = (list.one n) |> (print (front (list.one 5)) (front ys)) |> ys)
+(t 3)
+
+# expect stderr: 5 3
+# expect value: [3]

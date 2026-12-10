@@ -1020,13 +1020,19 @@ impl ConvCode {
             ConvCode::Fn(t) => {
                 let (code, table) = t.code(cx.env.passes, cx.table)?;
                 with_frame(&code.size, |own, cells| {
-                    for p in code.params.iter() {
-                        if let ParamAt::Value(Some(at)) = p {
-                            put(own, cells, *at, v.clone());
+                    let ats = code.params.iter().filter_map(|p| match p {
+                        ParamAt::Value(at) => *at,
+                        ParamAt::Fn(_) => None,
+                    });
+                    let mut last = None;
+                    for at in ats.chain(code.input) {
+                        if let Some(at) = last.replace(at) {
+                            put(own, cells, at, v.clone());
                         }
                     }
-                    if let Some(at) = code.input {
-                        put(own, cells, at, v);
+                    match last {
+                        Some(at) => put(own, cells, at, v),
+                        None => drop_value(v),
                     }
                     cx.env.deeper(|| short_name(&code.name), || code.run(cx.env, table, own, cells, &mut []))
                 })
