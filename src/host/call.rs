@@ -10,20 +10,22 @@ pub struct Call<'c> {
     args: &'c dyn IrArgs,
     values: Values<'c>,
     env: &'c Run<'c>,
-    dicts: &'c [Dict],
 }
 
-/// The values of the value arguments of a call: lent, or given one by one (`ArgVal`).
+/// The values of the value arguments of a call: lent, given up to the function called, which
+/// takes each once, or given one by one (`ArgVal`), those lent being in `IrArgs::plain`.
 #[derive(Clone, Copy)]
 enum Values<'c> {
     Lent(&'c [Value]),
-    Given(&'c [ArgVal<'c>]),
+    Given(&'c [std::cell::Cell<Value>]),
+    Each(&'c [ArgVal]),
 }
 
-/// A value argument of a call: given up to the function called, which takes it once, or lent.
-pub(crate) enum ArgVal<'c> {
+/// A value argument of a call: given up to the function called, which takes it once, or lent
+/// from its place in the frame.
+pub(crate) enum ArgVal {
     Own(std::cell::Cell<Value>),
-    Lent(&'c Value),
+    Lent(u32),
 }
 
 /// The function arguments of a call, by their place among the arguments.
@@ -38,6 +40,14 @@ pub(crate) trait IrArgs {
     }
     /// The function argument `i` as a handle.
     fn fun(&self, i: usize) -> super::fun::Fun<'_>;
+    /// The dictionaries of the constraints of the function called, in the order of its `where`.
+    fn dicts(&self) -> &[Dict] {
+        &[]
+    }
+    /// The frame the values lent to the call are in (`ArgVal::Lent`).
+    fn plain(&self) -> &[Value] {
+        &[]
+    }
 }
 
 /// Whether the value a condition gave is a number other than 0.
@@ -55,15 +65,20 @@ pub(crate) fn nonzero(v: Value) -> Result<bool, Error> {
 impl<'c> Call<'c> {
     /// The call whose function arguments `args` gives, the values of the others `values`.
     #[inline]
-    pub(crate) fn of_ir(args: &'c dyn IrArgs, values: &'c [Value], env: &'c Run<'c>, dicts: &'c [Dict]) -> Call<'c> {
-        Call { args, values: Values::Lent(values), env, dicts }
+    pub(crate) fn of_ir(args: &'c dyn IrArgs, values: &'c [Value], env: &'c Run<'c>) -> Call<'c> {
+        Call { args, values: Values::Lent(values), env }
     }
 
-    /// `of_ir` of values given one by one: a parameter that takes one given up gets it without a
-    /// copy.
+    /// `of_ir` of values the caller gives up: a parameter that takes one gets it without a copy.
     #[inline]
-    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [ArgVal<'c>], env: &'c Run<'c>, dicts: &'c [Dict]) -> Call<'c> {
-        Call { args, values: Values::Given(values), env, dicts }
+    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [std::cell::Cell<Value>], env: &'c Run<'c>) -> Call<'c> {
+        Call { args, values: Values::Given(values), env }
+    }
+
+    /// `given` of values given one by one, those lent being in `args.plain()`.
+    #[inline]
+    pub(crate) fn each(args: &'c dyn IrArgs, values: &'c [ArgVal], env: &'c Run<'c>) -> Call<'c> {
+        Call { args, values: Values::Each(values), env }
     }
 
     /// The function argument `i` as a handle.
@@ -78,6 +93,7 @@ impl<'c> Call<'c> {
         match self.values {
             Values::Lent(vs) => vs.len(),
             Values::Given(vs) => vs.len(),
+            Values::Each(vs) => vs.len(),
         }
     }
 
@@ -86,9 +102,10 @@ impl<'c> Call<'c> {
     pub(crate) fn value(&self, i: usize) -> Last<'c> {
         match self.values {
             Values::Lent(vs) => Last::Ref(&vs[i]),
-            Values::Given(vs) => match &vs[i] {
+            Values::Given(vs) => Last::Own(vs[i].take()),
+            Values::Each(vs) => match &vs[i] {
                 ArgVal::Own(v) => Last::Own(v.take()),
-                ArgVal::Lent(v) => Last::Ref(v),
+                ArgVal::Lent(s) => Last::Ref(&self.args.plain()[*s as usize]),
             },
         }
     }
@@ -123,6 +140,6 @@ impl<'c> Call<'c> {
     /// The dictionaries of the constraints of the function called, in the order of its
     /// declaration's `where`.
     pub(crate) fn dicts(&self) -> &'c [Dict] {
-        self.dicts
+        self.args.dicts()
     }
 }
