@@ -1314,9 +1314,7 @@ struct Cc<'f> {
     /// The place among the function arguments of each function parameter.
     fnp: Vec<Option<u32>>,
     statics: Vec<Option<Arc<ByRef>>>,
-    /// The closures of steps that are only branches a built-in chooses among (`branches`), and
-    /// their code.
-    branch: Vec<bool>,
+    /// The code of each branch (`Closure::branch`).
     branches: Vec<Option<Arc<BranchCode>>>,
     /// The function values applied where they are made, their bodies run in place.
     inline: Vec<Option<&'f ir::Closure>>,
@@ -1353,13 +1351,9 @@ impl<'f> Cc<'f> {
                 moves.insert(std::ptr::from_ref(s) as usize, m);
             }
         }, &mut |_, _| {});
-        let mut branch = vec![false; n];
-        let mut named = vec![false; n];
-        same_ids(&f.body, &mut named);
-        branches(&f.body, &uses, &named, &mut branch);
         let mut cells = vec![false; n];
-        mark_cells(&f.body, false, &branch, &mut cells);
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branch, branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], moving: (Vec::new(), 0), pinned: vec![false; n] }
+        mark_cells(&f.body, false, &mut cells);
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], moving: (Vec::new(), 0), pinned: vec![false; n] }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1477,7 +1471,7 @@ impl<'f> Cc<'f> {
             self.moving = (self.moved(st, &all_ops[i]), here.0);
             i += 1;
             match &st.kind {
-                StmtKind::Let(l, Rhs::Closure(c)) if c.kind == ClosureKind::ByRef && self.branch[*l as usize] => {
+                StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
                     let params = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
                     let body = self.block(&c.body)?;
                     let out = self.conv_opt(&c.out)?;
@@ -2766,9 +2760,9 @@ fn count(b: &Block, uses: &mut [u32]) {
 
 /// Marks the locals code run while the frame is borrowed binds: inside the closure of a step,
 /// where `inside`, every local bound, the closures' parameters and copies too.
-fn mark_cells(b: &Block, inside: bool, branch: &[bool], cells: &mut [bool]) {
+fn mark_cells(b: &Block, inside: bool, cells: &mut [bool]) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| mark_cells(b, inside, branch, cells));
+        return crate::interp::eval::on_new_stack(|| mark_cells(b, inside, cells));
     }
     for s in &b.stmts {
         match &s.kind {
@@ -2776,10 +2770,10 @@ fn mark_cells(b: &Block, inside: bool, branch: &[bool], cells: &mut [bool]) {
                 if inside {
                     cells[*l as usize] = true;
                 }
-                let inside = inside || matches!(r, Rhs::Closure(c) if c.kind == ClosureKind::ByRef && !branch[*l as usize]);
-                mark_rhs_cells(r, inside, branch, cells);
+                let inside = inside || matches!(r, Rhs::Closure(c) if c.kind == ClosureKind::ByRef && !c.branch);
+                mark_rhs_cells(r, inside, cells);
             }
-            StmtKind::Do(r) => mark_rhs_cells(r, inside || matches!(r, Rhs::Closure(c) if c.kind == ClosureKind::ByRef), branch, cells),
+            StmtKind::Do(r) => mark_rhs_cells(r, inside || matches!(r, Rhs::Closure(c) if c.kind == ClosureKind::ByRef), cells),
             StmtKind::Unpack(ls, _) => {
                 if inside {
                     ls.iter().flatten().for_each(|l| cells[*l as usize] = true);
@@ -2791,74 +2785,23 @@ fn mark_cells(b: &Block, inside: bool, branch: &[bool], cells: &mut [bool]) {
 }
 
 /// `mark_cells` of `r`, `inside` for a closure where its body runs while the frame is borrowed.
-fn mark_rhs_cells(r: &Rhs, inside: bool, branch: &[bool], cells: &mut [bool]) {
+fn mark_rhs_cells(r: &Rhs, inside: bool, cells: &mut [bool]) {
     match r {
         Rhs::Closure(c) => {
             if inside {
                 walk::closure_binds(c).for_each(|l| cells[l as usize] = true);
             }
-            mark_cells(&c.body, inside, branch, cells);
+            mark_cells(&c.body, inside, cells);
         }
         Rhs::Case(c) => {
             for a in &c.arms {
                 if inside && let Some(l) = a.bind {
                     cells[l as usize] = true;
                 }
-                mark_cells(&a.body, inside, branch, cells);
+                mark_cells(&a.body, inside, cells);
             }
         }
-        r => walk::blocks(r).for_each(|b| mark_cells(b, inside, branch, cells)),
+        r => walk::blocks(r).for_each(|b| mark_cells(b, inside, cells)),
     }
 }
 
-/// Marks the locals that functions pass on by their name (`IdRule::Same`).
-fn same_ids(b: &Block, named: &mut [bool]) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| same_ids(b, named));
-    }
-    for s in &b.stmts {
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-            if let Rhs::Closure(c) = r
-                && let IdRule::Same(l) = c.id
-            {
-                named[l as usize] = true;
-            }
-            walk::blocks(r).for_each(|b| same_ids(b, named));
-        }
-    }
-}
-
-/// Marks the closures of steps that only built-ins choosing among their branches run, as
-/// branches written in the same block: every read of them is such an argument there.
-fn branches(b: &Block, uses: &[u32], named: &[bool], out: &mut [bool]) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| branches(b, uses, named, out));
-    }
-    let mut tail_uses: FastMap<LocalId, u32> = Default::default();
-    for s in &b.stmts {
-        if let StmtKind::Let(_, Rhs::Builtin(bc)) | StmtKind::Do(Rhs::Builtin(bc)) = &s.kind
-            && let Some(b) = bc.callee.id.map(|id| &BUILTINS[id])
-            && matches!(&b.imp, Impl::Native(f) if f.choose().is_some())
-        {
-            for (k, a) in bc.args.iter().enumerate() {
-                if let Atom::Local(l) = a
-                    && b.sig.param(k).is_some_and(|p| p.tail)
-                {
-                    *tail_uses.entry(*l).or_insert(0) += 1;
-                }
-            }
-        }
-    }
-    for s in &b.stmts {
-        if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind
-            && c.kind == ClosureKind::ByRef
-            && !named[*l as usize]
-            && tail_uses.get(l).is_some_and(|n| *n == uses[*l as usize])
-        {
-            out[*l as usize] = true;
-        }
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-            walk::blocks(r).for_each(|b| branches(b, uses, named, out));
-        }
-    }
-}

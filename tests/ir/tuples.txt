@@ -13,12 +13,12 @@ fn f0 program.sum(lo%0: num, hi%1: num) -> num
     let %6: num = method num.ord.<#0[num] by i0(%5) on 2  # (hi - lo < 2)
     ret %6
   end  # (hi - lo < 2)
-  let %11: fn(num) -> num = closure by_ref id none(x%8) "(mix lo)"
+  let %11: fn(num) -> num = closure by_ref branch id none(x%8) "(mix lo)"
     let %9: num = lo%0
     let %10: num = call f1 program.mix(%9) on nothing depth 1  # (mix lo)
     ret %10
   end  # (mix lo)
-  let %26: fn(num) -> num = closure by_ref id none(x%12) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
+  let %26: fn(num) -> num = closure by_ref branch id none(x%12) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
     let %13: num = lo%0
     let %14: num = hi%1
     let %15: num = method num.arith.+#0[num] by i1(%13) on %14  # (lo + hi)
@@ -100,12 +100,12 @@ fn f0 program.sum(lo%0: num take, hi%1: num take) -> num
     let %6: num = method num.ord.<#0[num] by i0(%5) on 2  # (hi - lo < 2)
     ret %6
   end  # (hi - lo < 2)
-  let %11: fn(num) -> num = closure by_ref id none(x%8) "(mix lo)"
+  let %11: fn(num) -> num = closure by_ref branch id none(x%8) "(mix lo)"
     let %9: num = lo%0
     let %10: num = call f1 program.mix(%9) on nothing depth 1  # (mix lo)
     ret %10
   end  # (mix lo)
-  let %26: fn(num) -> num = closure by_ref id none(x%12) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
+  let %26: fn(num) -> num = closure by_ref branch id none(x%12) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
     let %13: num = lo%0
     let %14: num = hi%1
     let %15: num = method num.arith.+#0[num] by i1(%13) on %14  # (lo + hi)

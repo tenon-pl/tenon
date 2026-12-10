@@ -174,7 +174,7 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
 
 /// Marks in `f` the moves `last_reads` finds of the locals a statement reads once.
 fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
-    let (mut found, mut rets) = (Vec::new(), Vec::new());
+    let (mut found, mut rets) = (crate::hash::FastMap::default(), crate::hash::FastMap::default());
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
         match &s.kind {
@@ -184,14 +184,18 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
         m.retain(|l| here.iter().filter(|a| **a == Atom::Local(*l)).count() == 1);
         m
     };
-    last_reads(f, borrowed, takes, &mut |s, m| found.push(once(s, m)), &mut |_, m| rets.push(m));
-    put_moves(&mut f.body, &mut found.into_iter(), &mut rets.into_iter());
+    last_reads(f, borrowed, takes, &mut |s, m| {
+        found.insert(std::ptr::from_ref(s) as usize, once(s, m));
+    }, &mut |b, m| {
+        rets.insert(std::ptr::from_ref(b) as usize, m);
+    });
+    put_moves(&mut f.body, &mut found, &rets);
 }
 
 /// `put` on each statement of `f` and the locals read there for the last time that it may move: not one borrowed, shared with a function argument, read inside a closure, of a type
-/// copied as a word, or a variable bound more than once; the statements of a block last first,
-/// each after the blocks inside it. `put_ret` on each block, before its statements, and whether
-/// its result is such a local.
+/// copied as a word, or a variable bound more than once; a branch's body is walked as an arm of
+/// the call given it (`Closure::branch`). `put_ret` on each block and whether its result is such
+/// a local.
 pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], put: &mut dyn FnMut(&Stmt, Vec<LocalId>), put_ret: &mut dyn FnMut(&Block, bool)) {
     let n = f.locals.len();
     let mut bound = vec![0u32; n];
@@ -212,7 +216,9 @@ pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<b
     let free = Free::of(&f.body, n);
     let refs = Refs::of(&free, &movable);
     let live = Live { on: vec![0; n], epoch: 1, log: Vec::new() };
-    let mut w = Moves { f, movable, refs, free, takes, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
+    let mut branches = crate::hash::FastMap::default();
+    branches_of(&f.body, &mut branches);
+    let mut w = Moves { f, movable, refs, free, branches, takes, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
     w.block(&f.body);
 }
 
@@ -234,17 +240,34 @@ fn count_binds(b: &Block, bound: &mut [u32]) {
     }
 }
 
-/// The moves `last_reads` found, put on the statements and blocks of `b` in the order it gives them.
-fn put_moves(b: &mut Block, found: &mut impl Iterator<Item = Vec<LocalId>>, rets: &mut impl Iterator<Item = bool>) {
+/// The moves `last_reads` found, by the place of each statement and block, put on those of `b`.
+fn put_moves(b: &mut Block, found: &mut crate::hash::FastMap<usize, Vec<LocalId>>, rets: &crate::hash::FastMap<usize, bool>) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| put_moves(b, found, rets));
     }
-    b.moves_ret = rets.next().unwrap_or(false);
-    for s in b.stmts.iter_mut().rev() {
+    b.moves_ret = rets.get(&(std::ptr::from_ref(&*b) as usize)).copied().unwrap_or(false);
+    for s in &mut b.stmts {
+        s.moves = found.remove(&(std::ptr::from_ref(&*s) as usize)).unwrap_or_default();
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
             walk::blocks_mut(r).for_each(|b| put_moves(b, found, rets));
         }
-        s.moves = found.next().unwrap_or_default();
+    }
+}
+
+/// The branches of `b` (`Closure::branch`), inside its blocks too, by the local each is bound to.
+fn branches_of<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Closure>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| branches_of(b, out));
+    }
+    for s in &b.stmts {
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind
+            && c.branch
+        {
+            out.insert(*l, c);
+        }
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| branches_of(b, out));
+        }
     }
 }
 
@@ -464,6 +487,7 @@ struct Moves<'a> {
     movable: Vec<bool>,
     refs: Refs,
     free: Free,
+    branches: crate::hash::FastMap<LocalId, &'a Closure>,
     takes: &'a [Vec<bool>],
     live: Live,
     epochs: u32,
@@ -509,14 +533,24 @@ impl Moves<'_> {
             match r {
                 Rhs::Case(c) => {
                     for a in &c.arms {
-                        def_kills += self.arm(&a.body, def);
+                        def_kills += self.arm(&a.body, def, &[]);
                         arms += 1;
                     }
                 }
                 Rhs::Scope(b) | Rhs::Define(_, b) => {
-                    def_kills += self.arm(b, def);
+                    def_kills += self.arm(b, def, &[]);
                     arms = 1;
                 }
+                Rhs::Builtin(bc) => {
+                    let branches: Vec<&Closure> = bc.args.iter().filter_map(|a| match a {
+                        Atom::Local(l) => self.branches.get(l).copied(),
+                        _ => None,
+                    }).collect();
+                    for c in branches {
+                        self.arm(&c.body, None, &c.params);
+                    }
+                }
+                Rhs::Closure(c) if c.branch => {}
                 Rhs::Closure(c) => {
                     self.body(c);
                     closure = Some(c);
@@ -600,11 +634,13 @@ impl Moves<'_> {
         self.direct = direct;
     }
 
-    /// Walks `b`, an arm of a case or a scope, adds to `held` what it reads that is not read
-    /// after it and puts back `live`; gives 1 where it binds `def` read after it, else 0.
-    fn arm(&mut self, b: &Block, def: Option<LocalId>) -> u32 {
+    /// Walks `b`, an arm of a case, a scope or the body of a branch binding `params`, adds to
+    /// `held` what it reads that is not read after it and puts back `live`; gives 1 where it
+    /// binds `def` read after it, else 0.
+    fn arm(&mut self, b: &Block, def: Option<LocalId>, params: &[LocalId]) -> u32 {
         let to = self.live.log.len();
         self.block(b);
+        params.iter().for_each(|p| self.live.remove(*p));
         self.stamp += 1;
         let seen = self.stamp;
         let mut kills = 0;

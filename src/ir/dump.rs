@@ -132,11 +132,11 @@ fn pad(depth: usize) -> String {
 fn stmt(out: &mut String, s: &Stmt, f: &FnDef, p: &Program, depth: usize) {
     let at = pad(depth);
     let (head, rhs) = match &s.kind {
-        StmtKind::Let(l, r) => (format!("let {}: {} = ", local(f, *l), ty_text(&f.local(*l).ty)), Some(r)),
+        StmtKind::Let(l, r) => (format!("let {}: {}{} = ", local(f, *l), ty_text(&f.local(*l).ty), shared(f, *l)), Some(r)),
         StmtKind::Do(r) => ("do ".to_string(), Some(r)),
         StmtKind::SetGlobal(g, a) => (format!("set g{g} {} = {}", p.globals[*g as usize].name, atom(f, a)), None),
         StmtKind::Unpack(ls, a) => {
-            let names: Vec<String> = ls.iter().map(|l| l.map_or_else(|| "_".into(), |l| local(f, l))).collect();
+            let names: Vec<String> = ls.iter().map(|l| l.map_or_else(|| "_".into(), |l| format!("{}{}", local(f, l), shared(f, l)))).collect();
             (format!("unpack ({}) = {}", names.join(", "), atom(f, a)), None)
         }
     };
@@ -220,6 +220,7 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
                 false => format!(" captures [{}]", c.captures.iter().map(|(o, i)| format!("{} as {}", local(f, *o), local(f, *i))).collect::<Vec<_>>().join(", ")),
             };
             let out_conv = c.out.as_ref().map_or_else(String::new, |o| format!(" out {}", conv(o, p)));
+            let kind = if c.branch { format!("{kind} branch") } else { kind.to_string() };
             let _ = writeln!(out, "closure {kind} id {}({}){handed}{caps}{out_conv} \"{}\"", id_text(c.id, f), params.join(", "), c.name);
             block(out, &c.body, f, p, depth + 1);
             let _ = write!(out, "{}end", pad(depth));
@@ -328,6 +329,13 @@ fn dict(d: &DictExpr) -> String {
         DictExpr::Impl { imp, subs, .. } => format!("i{imp}({})", subs.iter().map(dict).collect::<Vec<_>>().join(", ")),
         DictExpr::Tuple { tr, subs } => format!("tuple {tr}({})", subs.iter().map(dict).collect::<Vec<_>>().join(", ")),
         DictExpr::Param(k) => format!("d{k}"),
+    }
+}
+
+fn shared(f: &FnDef, l: LocalId) -> &'static str {
+    match f.locals.get(l as usize).is_some_and(|x| x.shared) {
+        true => " shared",
+        false => "",
     }
 }
 

@@ -842,6 +842,10 @@ struct Fb<'a, 'c> {
     level: Vec<usize>,
     byref: Vec<u32>,
     byref_depth: u32,
+    /// For each by-reference closure being lowered, outermost first, the variables of a level out
+    /// it assigns; then, for each one made, its local and those variables (`Local::shared`).
+    byref_assigns: Vec<Vec<LocalId>>,
+    assigns: Vec<(LocalId, Vec<LocalId>)>,
     blocks: Vec<Vec<Stmt>>,
     frames: Vec<Level>,
     /// The sequence of top-level statements being lowered, whose names `frames[top_seq]` holds.
@@ -875,6 +879,8 @@ impl<'a, 'c> Fb<'a, 'c> {
             level: Vec::new(),
             byref: Vec::new(),
             byref_depth: 0,
+            byref_assigns: Vec::new(),
+            assigns: Vec::new(),
             blocks: vec![Vec::new()],
             frames: vec![Level::default()],
             top_seq: 0,
@@ -953,7 +959,16 @@ impl<'a, 'c> Fb<'a, 'c> {
         Ok(f)
     }
 
-    fn finish(self, params: Vec<Param>, input: Option<LocalId>, result: Ty, scope: bool, body: Block) -> FnDef {
+    fn finish(mut self, params: Vec<Param>, input: Option<LocalId>, result: Ty, scope: bool, mut body: Block) -> FnDef {
+        let n = self.locals.len();
+        let mut branch = vec![false; n];
+        find_branches(&body, n, &mut branch);
+        put_branches(&mut body, &branch);
+        for (c, ls) in &self.assigns {
+            if !branch[*c as usize] {
+                ls.iter().for_each(|l| self.locals[*l as usize].shared = true);
+            }
+        }
         FnDef { name: self.name, span: self.span, vars: self.vars, inst: Vec::new(), dicts: Vec::new(), params, input, result, scope, loops: false, locals: self.locals, body }
     }
 
@@ -1077,8 +1092,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                 l
             }
         };
-        if self.byref[l as usize] < self.byref_depth {
-            self.locals[l as usize].shared = true;
+        for k in self.byref[l as usize]..self.byref_depth {
+            self.byref_assigns[k as usize].push(l);
         }
         if matches!(self.locals[l as usize].ty, Ty::Nothing) {
             self.locals[l as usize].ty = ty;
@@ -1404,14 +1419,15 @@ impl<'a, 'c> Fb<'a, 'c> {
         };
         let span = Some(Span { module: self.module, text: self.text(text::Src::Role("@junction", r.def.clone())) });
         let y = self.local(Sym::Y_LOCAL, yt.clone(), LocalKind::ClosureParam);
-        self.byref_depth += 1;
+        self.enter_byref();
         let body = self.block(|fb| fill(fb, Atom::Local(y)));
-        self.byref_depth -= 1;
+        let assigned = self.leave_byref();
         let body = body?;
         let out = self.ty(&body.ret);
         match_ty(&step_ty, &Ty::func(yt.clone(), out.clone()), &mut s);
-        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None };
+        let c = Closure { kind: ClosureKind::ByRef, params: vec![y], handed: None, captures: Vec::new(), id: IdRule::None, name: Text::plain("step"), body, out: None, branch: false };
         let step = self.let_(Ty::func(yt, out), Rhs::Closure(Box::new(c)), span.clone());
+        self.made_byref(&step, assigned);
         let types = self.types(&mut s);
         let result = self.subst(&sig.result, &mut s);
         let dicts = self.lw.dicts(&r.args.cell);
@@ -1658,7 +1674,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             let last = given.pop().unwrap_or(Atom::Nothing);
             fb.call_value(v, last, Some(given), None)
         };
-        self.byref_depth += 1;
+        self.enter_byref();
         let body = self.block(|fb| {
             if let Some(on) = &on {
                 let v = fb.expr(q, on.clone(), false)?;
@@ -1686,14 +1702,34 @@ impl<'a, 'c> Fb<'a, 'c> {
             let last = given.pop().unwrap_or(Atom::Nothing);
             fb.call_value(f, last, Some(given), None)
         });
-        self.byref_depth -= 1;
+        let assigned = self.leave_byref();
         let body = body?;
         let (out, ty) = self.closure_out(out, &body.ret)?;
         let name = self.written(q);
         let span = Span { module: self.module, text: name.clone() };
-        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out };
+        let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id, name, body, out, branch: false };
         let fty = Ty::function(&ins, ty);
-        Ok(self.let_(fty, Rhs::Closure(Box::new(c)), Some(span)))
+        let a = self.let_(fty, Rhs::Closure(Box::new(c)), Some(span));
+        self.made_byref(&a, assigned);
+        Ok(a)
+    }
+
+    fn enter_byref(&mut self) {
+        self.byref_depth += 1;
+        self.byref_assigns.push(Vec::new());
+    }
+
+    fn leave_byref(&mut self) -> Vec<LocalId> {
+        self.byref_depth -= 1;
+        self.byref_assigns.pop().expect("a by-reference closure being lowered")
+    }
+
+    fn made_byref(&mut self, c: &Atom, assigned: Vec<LocalId>) {
+        if let Atom::Local(c) = c
+            && !assigned.is_empty()
+        {
+            self.assigns.push((*c, assigned));
+        }
     }
 
     fn closure_out(&mut self, out: Option<&RoleCall>, ret: &Atom) -> R<(Option<Conv>, Ty)> {
@@ -2467,7 +2503,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let id = IdRule::None;
         let ty = Ty::function(&tys, self.ty(&body.ret));
         let name = self.written(&Pipe::Apply(a.clone()));
-        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None };
+        let c = Closure { kind: ClosureKind::Copy, params, handed, captures: level.captures, id, name, body, out: None, branch: false };
         Ok(self.let_(ty, Rhs::Closure(Box::new(c)), span))
     }
 
@@ -2534,7 +2570,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Some(n) if self.lw.closed(p) => IdRule::Fixed(self.lw.key(n)),
             Some(n) => IdRule::IfBare(self.lw.key(n)),
         };
-        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out };
+        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: level.captures, id, name: self.written(p), body, out, branch: false };
         let fty = Ty::function(&ins, rt);
         Ok(self.let_(fty, Rhs::Closure(Box::new(c)), span))
     }
@@ -2806,3 +2842,85 @@ pub(super) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
 /// What `feed` does with the value a site fills: given the value before it, which the site's
 /// arguments read.
 type Fill<'f, S> = dyn FnMut(&mut S, Option<Atom>, Atom) -> R<Atom> + 'f;
+
+/// Marks in `out` the closures of `b` that are branches (`Closure::branch`); `n` locals.
+fn find_branches(b: &Block, n: usize, out: &mut [bool]) {
+    let (mut reads, mut named) = (vec![0u32; n], vec![false; n]);
+    count_reads(b, &mut reads, &mut named);
+    branches_in(b, &reads, &named, out);
+}
+
+/// The reads of each local in `b`, inside its blocks too; and the locals a closure names for its
+/// number (`IdRule::Same`).
+fn count_reads(b: &Block, reads: &mut [u32], named: &mut [bool]) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| count_reads(b, reads, named));
+    }
+    let add = |a: &Atom, reads: &mut [u32]| {
+        if let Atom::Local(l) = a {
+            reads[*l as usize] += 1;
+        }
+    };
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => {
+                walk::atoms(r, &mut |a| add(a, reads));
+                if let Rhs::Closure(c) = r
+                    && let IdRule::Same(l) = c.id
+                {
+                    named[l as usize] = true;
+                }
+                walk::blocks(r).for_each(|b| count_reads(b, reads, named));
+            }
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => add(a, reads),
+        }
+    }
+    add(&b.ret, reads);
+}
+
+fn branches_in(b: &Block, reads: &[u32], named: &[bool], out: &mut [bool]) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| branches_in(b, reads, named, out));
+    }
+    let mut tail: Vec<LocalId> = Vec::new();
+    for s in &b.stmts {
+        if let StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) = &s.kind
+            && let Some(sig) = c.callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig)
+        {
+            for (k, a) in c.args.iter().enumerate() {
+                if let Atom::Local(l) = a
+                    && sig.param(k).is_some_and(|p| p.tail)
+                {
+                    tail.push(*l);
+                }
+            }
+        }
+    }
+    for s in &b.stmts {
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind
+            && c.kind == ClosureKind::ByRef
+            && !named[*l as usize]
+            && reads[*l as usize] == 1
+            && tail.contains(l)
+        {
+            out[*l as usize] = true;
+        }
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| branches_in(b, reads, named, out));
+        }
+    }
+}
+
+fn put_branches(b: &mut Block, branch: &[bool]) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| put_branches(b, branch));
+    }
+    for s in &mut b.stmts {
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &mut s.kind {
+            c.branch = branch[*l as usize];
+        }
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+            walk::blocks_mut(r).for_each(|b| put_branches(b, branch));
+        }
+    }
+}

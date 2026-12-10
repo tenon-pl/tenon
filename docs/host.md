@@ -1368,11 +1368,12 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Each `def` without `@inline` is compiled into one Rust function per set of types it is used at (type variables and `where` dictionaries are replaced in monomorphization), giving `Result<_, Error>`.
 - Value parameters are borrowed (`&T`) or taken (`T`) as the ownership pass marks them; it marks those of types with carrier `word` taken, since they are copied.
 - The ownership pass also marks, and the code only follows: the locals each statement moves (read there for the last time, and once), each block whose result is moved out, a case on an `X?` moving it, and the copies and global reads borrowed in place (below).
+- A branch is a step given to a `@tail` parameter and read nowhere else (the IR marks its closure `branch`): it runs at most once, where the builtin call returns, in the frame it is written in. The ownership pass treats its body as an arm of a case at that call, so `(if (n < 1) xs (loop (n - 1) (list.map (id + n) xs)) 0)` moves `xs` into `list.map`; the generated code writes it in place as an arm of a `match`.
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
 
 **Closures and function values**
 
-- A step written in a function parameter position is a Rust closure that borrows this run's local variables; local variables it assigns are kept in `Cell` and `RefCell`.
+- A step written in a function parameter position, other than a branch, is a Rust closure that borrows this run's local variables; local variables it assigns are kept in `Cell` and `RefCell` (the IR marks them `shared`). A local variable assigned only in branches is a plain one.
 - A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8).
 - Function parameters that a host function receives are generated closures `&rt::StepFn(..)`, and the host function is monomorphized on their type; `@tail` parameters are `rt::tail_param::<A>(k)`.
 

@@ -193,11 +193,11 @@ impl<'f> Fc<'f> {
             if c.kind != ClosureKind::ByRef {
                 continue;
             }
-            let us = uses.get(&l).cloned().unwrap_or_default();
-            if us.len() == 1 && us[0] == Use::Tail {
+            if c.branch {
                 self.inline_tail.insert(l, c);
                 continue;
             }
+            let us = uses.get(&l).cloned().unwrap_or_default();
             self.repr[l as usize] = match us.iter().all(|u| matches!(u, Use::Builtin | Use::Apply)) {
                 true => Repr::ByRef,
                 false => Repr::Frozen,

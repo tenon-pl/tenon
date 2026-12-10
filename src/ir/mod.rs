@@ -175,7 +175,8 @@ pub struct Local {
     pub name: Sym,
     pub ty: Ty,
     pub kind: LocalKind,
-    /// A function argument run in the caller's run assigns it: it is shared, not copied.
+    /// A function argument run in the caller's run assigns it, other than a branch
+    /// (`Closure::branch`): it is shared, not copied.
     pub shared: bool,
 }
 
@@ -381,6 +382,9 @@ pub struct Closure {
     pub body: Block,
     /// The conversion its result takes after the call.
     pub out: Option<Conv>,
+    /// A by-reference closure read only as the `@tail` argument of one built-in call in its own
+    /// block: it runs at most once, in place, where that call returns, as an arm of a case does.
+    pub branch: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

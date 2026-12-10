@@ -56,3 +56,40 @@
 
 # expect stderr: [7, 7]
 # expect value: [8, 8]
+
+# ---
+# A branch of if that gives its list to a function, the list read again after the if.
+(def @junction (apply step x) (step x))
+(def (keep n:num xs:[num]) (if (n < 1) xs (list.map (id + n) xs) 0) |> (list.concat xs))
+(print (keep 0 (list.one 1)))
+(keep 2 (list.concat (list.one 1) (list.one 2)))
+
+# expect stderr: [1, 1]
+# expect value: [1, 2, 3, 4]
+
+# ---
+# A local assigned in a branch of if and read after the if, in a loop.
+(def @junction (apply step x) (step x))
+(def (sum n:num acc:num) k = 0 |> (if (n < 1) id (k = n) 0) |> (if (n < 1) id (sum (n - 1) (acc + k)) acc))
+(sum 4 0)
+
+# expect warning: sum: (if (n < 1) id (sum (n - 1) (acc + k)) acc) does not read the previous step's output, which is dropped
+# expect value: 10
+
+# ---
+# A local assigned by a step given to a function, which runs it for each element, read after it.
+(def @junction (apply step x) (step x))
+(def (last_of xs:[num]) k = 0 |> (list.map (k = id) xs) |> k)
+(last_of (list.concat (list.one 3) (list.one 4)))
+
+# expect warning: last_of: k does not read the previous step's output, which is dropped
+# expect value: 4
+
+# ---
+# A local assigned in a branch of if inside a step given to a function, read after it.
+(def @junction (apply step x) (step x))
+(def (last_pos xs:[num]) k = 0 |> (list.map (if (id > 1) (k = id) id) xs) |> k)
+(last_pos (list.concat (list.concat (list.one 3) (list.one 1)) (list.one 0)))
+
+# expect warning: last_pos: k does not read the previous step's output, which is dropped
+# expect value: 3
