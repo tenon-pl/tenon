@@ -13,7 +13,7 @@ use crate::ir::walk;
 use crate::ir::{self, Atom, Block, ClosureKind, Conv, DictExpr, FnDef, FnId, Form, IdRule, LocalId, LocalKind, ParamKind, Rhs, StmtKind, Tail, Ty};
 use crate::sema::defs::Def;
 use crate::sema::program::Compiled;
-use crate::types::traits::{Dict, ImplDef, WhereDicts};
+use crate::types::traits::{Dict, ImplDef};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -176,7 +176,7 @@ pub(crate) fn literals(p: &Compiled) -> Result<Rc<[Value]>, Error> {
 /// installed.
 fn convert(env: &Run, callee: crate::sym::Full, text: Arc<str>) -> Option<Result<Value, Error>> {
     match crate::host::builtins::builtin(callee).map(|b| b.imp.clone()) {
-        Some(crate::host::builtins::Impl::Native(f)) => Some(f.call(&Call::of_ir(&NoFns, &[], env), Last::Own(Value::Str(Rc::new(text))))),
+        Some(crate::host::builtins::Impl::Native(f)) => Some(f.call(&Call::of_ir(&NoFns, &[], env, &[]), Last::Own(Value::Str(Rc::new(text))))),
         _ => None,
     }
 }
@@ -223,9 +223,9 @@ fn method_code<'p>(p: &'p Compiled, d: &Dict, m: usize) -> Result<&'p Target, Er
 
 /// The native code `f` of a method that is an `extern`, on the values `vals` (function values
 /// for its function parameters) and `last`.
-pub(crate) fn call_native(f: &NativeFn, env: &Run, vals: &[Value], last: Last) -> Result<Value, Error> {
+pub(crate) fn call_native(f: &NativeFn, env: &Run, vals: &[Value], last: Last, dicts: &[Dict]) -> Result<Value, Error> {
     let fns = ValFns { vals, env };
-    f.call(&Call::of_ir(&fns, vals, env), last)
+    f.call(&Call::of_ir(&fns, vals, env, dicts), last)
 }
 
 /// The function arguments of a call that are function values among its values.
@@ -988,7 +988,7 @@ pub(crate) struct CopyCode {
 pub(crate) enum ConvCode {
     Fn(Target),
     Tag(crate::sym::Sym),
-    Native(NativeFn, bool, Arc<[Dict]>),
+    Native(NativeFn, Arc<[Dict]>),
 }
 
 impl ConvCode {
@@ -1009,14 +1009,7 @@ impl ConvCode {
                 })
             }
             ConvCode::Tag(t) => Ok(Value::Sum(*t, Some(Rc::new(v.into())))),
-            ConvCode::Native(f, constrained, ds) => {
-                let call = Call::of_ir(&NoFns, &[], cx.env);
-                let r = match constrained {
-                    false => f.call(&call, Last::Own(v)),
-                    true => cx.env.with_state(Rc::new(WhereDicts(ds.clone())), || f.call(&call, Last::Own(v))),
-                };
-                after(r)
-            }
+            ConvCode::Native(f, ds) => after(f.call(&Call::of_ir(&NoFns, &[], cx.env, ds), Last::Own(v))),
         }
     }
 }
@@ -2046,7 +2039,7 @@ impl<'f> Cc<'f> {
             return Ok(Ex::V(Box::new(move |cx| plain_call(&f, &vals, &last, cx))));
         }
         let evaluates = args.iter().any(|a| matches!(a, Arg::Val(_) | Arg::Fn(FnSrc::Val(_)) | Arg::Lend(_)));
-        let code = BuiltinCode { choose: f.choose().cloned(), f, constrained: b.constrained, args: args.into(), evaluates, last, dicts };
+        let code = BuiltinCode { choose: f.choose().cloned(), f, args: args.into(), evaluates, last, dicts };
         Ok(Ex::V(Box::new(move |cx| code.run(cx))))
     }
 
@@ -2338,7 +2331,7 @@ impl<'f> Cc<'f> {
             Conv::Fn { f, .. } => ConvCode::Fn(Target::new(*f, self.st)),
             Conv::Builtin { callee, dicts, .. } => match callee.id.map(|id| &BUILTINS[id]) {
                 Some(b) => match &b.imp {
-                    Impl::Native(f) => ConvCode::Native(f.clone(), b.constrained, dicts_of(self.st, dicts)?),
+                    Impl::Native(f) => ConvCode::Native(f.clone(), dicts_of(self.st, dicts)?),
                     _ => return Err(format!("the conversion {} runs in place", callee.name)),
                 },
                 None => ConvCode::Tag(callee.name.name),
@@ -2390,8 +2383,7 @@ impl MethodAt {
 
     fn run(&self, cx: &Ctx, m: usize, vals: &[Value], last: Value) -> Result<Value, Error> {
         match self {
-            MethodAt::Native(f, mine) if mine.is_empty() => call_native(f, cx.env, vals, Last::Own(last)),
-            MethodAt::Native(f, mine) => cx.env.with_state(Rc::new(WhereDicts(mine.clone())), || call_native(f, cx.env, vals, Last::Own(last))),
+            MethodAt::Native(f, mine) => call_native(f, cx.env, vals, Last::Own(last), mine),
             MethodAt::Fixed(d) => d.run(m, vals, Last::Own(last), cx.env),
         }
     }
@@ -2655,7 +2647,7 @@ fn plain_call(f: &NativeFn, args: &[Arg], last: &Option<Arg>, cx: &mut Ctx) -> R
         let l = last_val(last, cx)?;
         let view = cx.view();
         let given: [ArgVal; N] = std::array::from_fn(|k| arg_val(&args[k], &mut vs[k], view.plain));
-        let r = after(f.call(&Call::given(&NoFns, &given, view.env), last_of_call(last, l, view.plain)));
+        let r = after(f.call(&Call::given(&NoFns, &given, view.env, &[]), last_of_call(last, l, view.plain)));
         given.into_iter().for_each(drop_arg);
         r
     }
@@ -2670,7 +2662,7 @@ fn plain_call(f: &NativeFn, args: &[Arg], last: &Option<Arg>, cx: &mut Ctx) -> R
             let l = last_val(last, cx)?;
             let view = cx.view();
             let given: Vec<ArgVal> = args.iter().zip(vs.iter_mut()).map(|(a, v)| arg_val(a, v, view.plain)).collect();
-            after(f.call(&Call::given(&NoFns, &given, view.env), last_of_call(last, l, view.plain)))
+            after(f.call(&Call::given(&NoFns, &given, view.env, &[]), last_of_call(last, l, view.plain)))
         }
     }
 }
@@ -2726,7 +2718,6 @@ fn drop_arg(a: ArgVal) {
 struct BuiltinCode {
     f: NativeFn,
     choose: Option<Arc<crate::host::builtins::Choose>>,
-    constrained: bool,
     args: Box<[Arg]>,
     /// Some argument is evaluated: a value, or a function value.
     evaluates: bool,
@@ -2756,7 +2747,6 @@ impl BuiltinCode {
     fn go(&self, cx: &mut Ctx, vals: &mut [Value]) -> Result<Value, Error> {
         let l = last_val(&self.last, cx)?;
         let env = cx.env;
-        let state = self.constrained.then(|| Rc::new(WhereDicts(self.dicts.clone())));
         let run = || -> Result<Value, Error> {
             let (i, v) = {
                 let view = cx.view();
@@ -2776,7 +2766,7 @@ impl BuiltinCode {
                     }
                 };
                 let args = ArgFns { args: &self.args, cx: &view, vals: given };
-                let call = Call::given(&args, given, env);
+                let call = Call::given(&args, given, env, &self.dicts);
                 let Some(choose) = &self.choose else { return self.f.call(&call, last) };
                 let (i, v) = choose(&call, last)?;
                 failed().map_or(Ok(()), Err)?;
@@ -2790,11 +2780,7 @@ impl BuiltinCode {
                 _ => unreachable!("a branch"),
             }
         };
-        let r = match state {
-            None => run(),
-            Some(s) => env.with_state(s, run),
-        };
-        after(r)
+        after(run())
     }
 }
 

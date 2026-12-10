@@ -456,12 +456,6 @@ impl<'a> Run<'a> {
         self.cx.with_state(v, f)
     }
 
-    /// The innermost state of type `T` (`with_state`).
-    #[inline]
-    pub fn state<T: Any>(&self) -> Option<Rc<T>> {
-        self.cx.state()
-    }
-
     /// The dictionaries the call `args` passes, made in this run; none for a call of a function
     /// without constraints.
     pub(crate) fn call_dicts(&self, args: &Args) -> Option<std::sync::Arc<[crate::types::traits::Dict]>> {

@@ -3,14 +3,14 @@
 
 use crate::error::Error;
 use crate::interp::eval::{Last, Run, Value};
-use crate::types::traits::{Dict, WhereDicts};
-use std::sync::Arc;
+use crate::types::traits::Dict;
 
 /// A call of a native function, made on the stack for each call.
 pub struct Call<'c> {
     args: &'c dyn IrArgs,
     values: Values<'c>,
     env: &'c Run<'c>,
+    dicts: &'c [Dict],
 }
 
 /// The values of the value arguments of a call: lent, or given one by one (`ArgVal`).
@@ -55,15 +55,15 @@ pub(crate) fn nonzero(v: Value) -> Result<bool, Error> {
 impl<'c> Call<'c> {
     /// The call whose function arguments `args` gives, the values of the others `values`.
     #[inline]
-    pub(crate) fn of_ir(args: &'c dyn IrArgs, values: &'c [Value], env: &'c Run<'c>) -> Call<'c> {
-        Call { args, values: Values::Lent(values), env }
+    pub(crate) fn of_ir(args: &'c dyn IrArgs, values: &'c [Value], env: &'c Run<'c>, dicts: &'c [Dict]) -> Call<'c> {
+        Call { args, values: Values::Lent(values), env, dicts }
     }
 
     /// `of_ir` of values given one by one: a parameter that takes one given up gets it without a
     /// copy.
     #[inline]
-    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [ArgVal<'c>], env: &'c Run<'c>) -> Call<'c> {
-        Call { args, values: Values::Given(values), env }
+    pub(crate) fn given(args: &'c dyn IrArgs, values: &'c [ArgVal<'c>], env: &'c Run<'c>, dicts: &'c [Dict]) -> Call<'c> {
+        Call { args, values: Values::Given(values), env, dicts }
     }
 
     /// The function argument `i` as a handle.
@@ -122,7 +122,7 @@ impl<'c> Call<'c> {
 
     /// The dictionaries of the constraints of the function called, in the order of its
     /// declaration's `where`.
-    pub(crate) fn dicts(&self) -> Arc<[Dict]> {
-        self.env.state::<WhereDicts>().map_or_else(|| Arc::from([]), |w| w.0.clone())
+    pub(crate) fn dicts(&self) -> &'c [Dict] {
+        self.dicts
     }
 }

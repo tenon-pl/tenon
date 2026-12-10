@@ -414,10 +414,8 @@ impl Dict {
         match &imp.methods()[m] {
             Method::Def { .. } => crate::interp::exec::run_method(env, self, m, vals, last.value()),
             Method::Extern { sig, imp: run } => {
-                let ctx = imp.context();
-                let mine: Arc<[Dict]> = sig.wheres.iter().map(|w| self.0.subs[ctx.iter().position(|c| c == w).expect("a constraint of the context")].clone()).collect();
                 match run {
-                    Impl::Native(f) if mine.is_empty() => match f.words() {
+                    Impl::Native(f) if sig.wheres.is_empty() => match f.words() {
                         Some(w) if vals.len() < WORDS => {
                             let mut ws = [0; WORDS];
                             for (k, v) in vals.iter().chain([last.get()]).enumerate() {
@@ -425,9 +423,13 @@ impl Dict {
                             }
                             (w.call)(&ws[..=vals.len()]).map(Value::Word)
                         }
-                        _ => crate::interp::exec::call_native(f, env, vals, last),
+                        _ => crate::interp::exec::call_native(f, env, vals, last, &[]),
                     },
-                    Impl::Native(f) => env.with_state(std::rc::Rc::new(WhereDicts(mine)), || crate::interp::exec::call_native(f, env, vals, last)),
+                    Impl::Native(f) => {
+                        let ctx = imp.context();
+                        let mine: Vec<Dict> = sig.wheres.iter().map(|w| self.0.subs[ctx.iter().position(|c| c == w).expect("a constraint of the context")].clone()).collect();
+                        crate::interp::exec::call_native(f, env, vals, last, &mine)
+                    }
                     Impl::Declared => Err(Error::new(format!("{} is declared without code, which a program read to be lowered does not run", sig.name))),
                     _ => unreachable!("an extern method is native"),
                 }
@@ -547,9 +549,6 @@ impl Dict {
         self.run(m, vals, Last::Ref(last), env)
     }
 }
-
-/// The dictionaries of the constraints of the native function that runs, by its `where`.
-pub(crate) struct WhereDicts(pub(crate) Arc<[Dict]>);
 
 /// How a call gets the dictionary of one constraint: made before the run, the run's own at a
 /// position, or an implementation of the trait (none for a tuple, by the language's rule) with
