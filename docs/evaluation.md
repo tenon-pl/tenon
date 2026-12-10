@@ -1,0 +1,564 @@
+# Evaluation
+
+This is the one description of how Tenon evaluates: the evaluation model, how missing parameters are filled, how values pass between steps, how a value is handed to the next step through a junction (the junction rules), what a bare function name is, what operator expressions read, the top level, tuples and partial application. Other docs cover their own topics and link here when they use these rules.
+
+The value of one step goes to the next step only through the `@junction` and `@convert` definitions that the program reads in (section 3). The examples in sections 0–8 all first write the set of junction definitions from section 3.2 (`tests/lang/imports/flow.tn` is the same set) and the lines below; they are left out here. Section 9 uses its own set of definitions. The examples run in `tests/lang/evaluation.tn`, `eval-partial.tn` and `eval-sequence-examples.tn`; lists are written as printed, `[1, 2]`.
+
+```
+(def (inc n:num) n + 1)
+(def (add k n:num) n + k)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (times n:num p:num->num x:num) (p x) * n)
+xs = (list.concat (list.one 1) (list.one 2))
+```
+
+<a id="model"></a>
+## 0. The evaluation model
+
+Functions have only parameters. A pipeline handles only two things: the output of a step, and how it fills the missing parameters of the next step through a junction.
+
+1. Running a step means evaluating it.
+2. Something that is already a value evaluates to itself and does nothing: constants (number and string literals; numbers and strings with a suffix take the value converted at program start; functions with no parameters such as `inf` and `empty`, which have no parameters to fill); bound variables (reading one gives the value it holds; the right side is not evaluated again); function values (closures and partial applications are values; evaluating one passes it on and does not call it).
+3. A parameter of function type gets a function value. It is not evaluated when the call is made, only each time it is called.
+4. A call is evaluated when all its parameters have values: the written arguments, and the missing parameters filled from the previous step's output through a junction (section 3). Side effects (`print`) happen only then.
+5. The name of a function (`def`, builtin function, function variable, function parameter) is a call, with or without parentheses. Parentheses only serve to write arguments: `f` and `(f)` are the same call, and `(f x)` is a call with `x` written. The value of a call: missing parameters are filled through a junction (section 3); those not filled remain, giving a function value of those parameters (section 8). When none is filled it is the function itself; when all parameters have values it is its result. So a function value is not another way of writing; it is the value of a call whose parameters are not all filled. The items of the top level are read by this rule, the same as the steps of a pipeline.
+
+A pure expression (one that reads only global variables and variables it binds itself, and uses only pure functions; [The language's modules (std)](std.md#declarations) section 1, `@pure`) gives the same value on the same variable values and does nothing else. The core always evaluates as written and does not skip evaluation because something is pure; the check uses purity to verify the implementations of methods marked `@pure` ([Traits and impls](traits.md)).
+
+Evaluation does not fail: when a value is handed to a place, there is a result as long as the types fit. Types and every junction are decided before the run. A needed type that does not fit the given type (including `X?` given where `X` is needed, section 3.3) and a junction that cannot be told apart (section 3.2) are both check errors. Position, way of writing and number of arguments have no special cases: a bare function name (section 4) and a `TYPE...` with no arguments written (section 8) are both read by the fill rules and the types. At runtime, only failures outside the language end a run: an `assert` that does not hold, recursion deeper than the run settings allow (2000 by default), and a library function failing on its own (such as a host function that cannot read the text given to it); see [Checks and warnings](errors.md).
+
+<a id="missing-args"></a>
+## 1. Missing parameters: filled from the previous step's output
+
+When a call leaves out its last few arguments, the previous step's output fills them through a junction (section 3). With `apply` (`(def @junction (apply step x) (step x))`), `a |> (f x)` is `(f x a)` and `a |> f` is `(f a)`. A call missing `k` parameters takes **one** value; when `k ≥ 2` it is a tuple of those parameters, whose positions fill them in order (section 3.1): `(3, 4) |> add` is `(add 3 4)`. When no junction fits, the previous step's output is not handed to the call, and the call is a function value of the missing parameters (section 8); this is not an error in itself. A call with its last argument written does not take the previous step's output.
+
+```
+(print (add 1 2))      # 3
+2 |> (add 1)            # 3
+(3, 4) |> add           # 7
+3 |> add                # function value num->num->num: add is missing k and n, needs (num, num), 3 does not fit
+```
+
+```
+t = 3
+(inc t) |> show    # 4, same as t |> inc |> show
+```
+
+A written last argument is one item like any other value argument, and any form that gives its type will do ([Function definitions](functions.md#value-params) section 2.1): a variable, parameter, number, string, tuple, expression, or a step in parentheses (`(list.one 3)`, `(double 3)`, `(id 1)`). It does not go through a junction: the value is handed to the parameter as it is, and when the types do not fit it goes through at most one `@convert` (section 3.3). So a list `xs` written for `n:num` is not called element by element; `(inc xs)` reports `inc takes n:num; here it gets a list: (inc n:num) num`.
+
+However many calls a step has and however deeply they are nested, every call without its last argument (except those in function-type positions, section 0) is a junction site, and each is filled from the previous step's output through a junction on its own. A written last argument is never a value read by another parameter. So in `a |> (f (g y) z)` the last argument of `f` is `z`, not filled by `a`; that of `g` is not written and is filled by `a`. `(f x g)` and `g |> (f x)` can differ: in the latter, `x` reads `g`. This is the same for all types, builtin functions and `def`:
+
+```
+r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
+5 |> (list.index (id - 4) r)    # 2: id reads 5
+```
+
+When the last argument is filled from the previous step's output and the junction calls element by element (`map`), the calls in other arguments that are filled from the previous step's output read each element: after `(def (g3 n:num m:num) m * 10 + n)`, `r |> (g3 inc)` gives `[12, 23, 34]`. Reading calls all read the value that the junction hands to this step (the value `step` receives): when the filled parameter goes through `@convert` they read the value before conversion, and when the types do not fit each goes through at most one `@convert` of its own (section 3.3). A call missing several parameters reads their tuple, and so does a call of a function value (`3 |> (k hd)` after `k:num->[num]->num`); for expressions see section 3.4. When no junction fits and this step is a function value, it is called later, and its reading calls read its last argument (`"a" |> (g3 inc)` is a function value of `num->num`; when called, `inc` reads the number given to it). A call without its last argument in a function-type position is a function value (section 0, item 3), and it reads the value given to that function: in `(filter (id > 1) r)`, `id` reads each element, giving `[2, 3]`. When a step has no call without its last argument, it gives its own value (`1 |> 2` gives 2, section 2).
+
+The missing parameters are filled from the previous step's output together, never in part: when they do not fit, the step is a function value of the missing parameters (partial application, section 8), with the parameters in their original order:
+
+```
+"a" |> (times 3)     # function value (num->num)->num->num: (times 3) is missing p and x, needs (num->num, num), text does not fit
+```
+
+<a id="passing"></a>
+## 2. Steps and passing values
+
+Each step of a pipeline `a |> b |> c` is evaluated in turn. What passes between steps is one **value**, of any type: a number, text, list, foreign value, none, tuple or function value (section 8). Whether a step gives a value and whether it reads the previous step's output are decided before the run, by the signature of the called function and the junctions; when the call is to a function of the same group (functions that call each other, whose signatures are inferred together with their bodies) they are decided by the check of the whole group ([Function definitions](functions.md#redefinition-recursion) section 6). A call is read the same way wherever it is, regardless of what the called function returns: whether it gives a number, text, list or tuple, the check sees whether that fits the next step or the place where it is ([Function definitions](functions.md#result-type) section 5). A pipeline gives the value its last step gives, in function bodies too: `(def (incs g:[num]) g |> inc)` runs `inc` on each element through `map` and gives `[num]`.
+
+- **A step that gives a value** passes its value to the next step, whether or not it read the previous step's output:
+
+  ```
+  "x" |> 1 |> (add 1) |> (add 1)       # 3
+  ```
+
+  ```
+  3 |> show |> (id == "3")            # 1: show gives the text 3
+  ```
+
+- **Steps with no value**: `print`, `assert`, assignment (including `(a, b) = ...`, [Values, types and pipelines](pipeline.md#pipeline) section 6), calls of functions with no result ([Function definitions](functions.md#def) section 1), and top-level `(import ...)` (the statements of the imported module form a sequence of their own, section 6). They run as usual, and the core passes the value they receive on to the next step as it is, not through a junction; their own missing parameters are filled from the received value through a junction as usual (after `(def (say n:num) (print n))`, `3 |> say` writes 3 and passes on 3). This is only a pipeline rule; the function does not get an extra parameter from it:
+
+  ```
+  2 |> (print "a") |> k = 5 |> (assert (k > 0) "positive") |> (add k)   # writes a, gives 7
+  ```
+
+- **Parentheses are not special**: a pipeline in parentheses is one step, giving the value its last step gives or passes on, wherever it is written. A parenthesized pipeline that starts with a value does not read the previous step's output from outside:
+
+  ```
+  1 |> (2 |> (print "a")) |> show          # writes a, gives 2
+  ```
+
+  ```
+  (def (sum t:(num, num)) (a, b) = t |> a + b)
+  "x" |> ((1, 2) |> (print "a")) |> sum    # writes a, gives 3
+  ```
+
+- **A pipeline can start from any value**: a variable, number, string, tuple, or a fully written call; a pipeline in parentheses too.
+
+  ```
+  "ab" |> (id < "b")    # 1
+  ```
+
+  ```
+  x = (1 |> (add 1))
+  (print x ((1) |> (add 1)) (1 |> (add 1)))   # 2 2 2
+  (1 |> (add 1)) |> (add 1)                   # 3
+  ```
+
+  ```
+  (def (sum t:(num, num)) (a, b) = t |> a + b)
+  (print ((1, 2) |> sum))           # 3
+  t = 7
+  t |> show                         # 7
+  ```
+
+- **Reading the previous step's output**: somewhere in the step there is a call without its last argument (at the outermost level, or nested in an argument or in a step in parentheses; except those in function-type positions, section 0), such as `inc` in `(print "n" inc)`. When a step that does not read it (a variable `t`, a fully written call, `(inc 4)`, a number, text, tuple, an expression that does not read it, a parenthesized pipeline that starts with a value) is written after `|>`, its value passes on and the value of the step before is no longer used. This is the same for all values: `1 |> 2` gives 2, `"a" |> (inc 4)` gives 5, `(1, 2) |> 3` gives 3. When the value given by the step before is dropped this way without anyone having read it, the warning is `... does not read the previous step's output, which is dropped`:
+
+  ```
+  (def (f g) g |> inc |> (inc 4))
+  3 |> f      # warning f: (inc 4) does not read the previous step's output, ..., gives 5
+  ```
+
+  There is no warning at the start of a pipeline, or after an assignment that read the value (`R = id`) or a `print` (`g |> (print inc) |> (inc 4)`). The top-level statements of a program are one sequence (section 6) and are checked the same way: `(inc 2)` on the line after `(inc 1)` warns `(inc 2) does not read the previous step's output, which is dropped`.
+
+- **When no junction fits**, the next step does not take the value: a call with missing parameters is its function value (section 3, principle 3), and later errors are reported as ordinary type errors, for example as the program's value: `"x" |> (add 1)` reports `the program writes its value (add 1) (no @junction here hands it the value it reads): num->num has no show: function values have no impls`. When a written argument does not fit, a type error is reported, naming both sides (section 1).
+
+  The value of the last step of a pipeline is the value of the whole pipeline.
+
+<a id="junctions"></a>
+## 3. Junction rules: how @junction and @convert are chosen
+
+The core has no built-in way of handing a step's value to the next step; only `@junction` and `@convert` definitions give one ([Function definitions](functions.md#junction-defs) section 10). Three principles:
+
+1. **No built-in or preset junctions**: neither the core nor the language's modules (`opt`, `list`, `pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
+2. **Every junction is decided uniquely at check time**: which definition is used and whether a conversion is used are both decided before the run. When they cannot be told apart (several are equally specific, or it depends on a type not yet decided) it is a check error; nothing is chosen at runtime.
+3. **With no junction definitions, a pipeline just evaluates step by step**: each step is evaluated on its own and the pipeline's value is the value of the last step; the value of one step is not handed to the next, a call with missing parameters is a function value, and nothing is reported as an error because of this. When the value is later used wrongly (as the program's value, or handed to a place that needs a number) it is reported as an ordinary type error: with no definitions, the value of `5 |> inc` is the function value `inc`.
+
+<a id="junction-site"></a>
+### 3.1 Junction sites
+
+A **junction site** is a place where the previous step's output is handed to a call:
+
+- each call in a step without its last argument (at the outermost level, or nested in an argument or in a step in parentheses; except those in function-type positions) is a junction site of its own;
+- when a step is a reading expression, the whole expression (section 3.4);
+- a call with no result (`print` with no arguments written, a `def` with no result) and a `case` with the value to take apart not written: the value is handed to it through a junction, and then the core passes the received value on (section 2).
+
+Assignment, `print`, `assert` and calls with no result pass the received value on; the core does this as part of the sequence, and it is not a junction. An `@inline` call is expanded first ([Function definitions](functions.md#inline) section 4): its last parameter receives the previous step's output as it is or through one `@convert`, and junctions are chosen in the expanded function body. A bare function name in a function-type position is a function value, not a junction site (section 4).
+
+At a junction site, let the type of the incoming value be `G`, let the call be missing its last `k` parameters `P1 … Pk`, and let its result be `R`. The missing parameters are combined into **one** parameter: `P1` when `k = 1`, the tuple `(P1, …, Pk)` when `k ≥ 2`; call it `P`. The step is then a function `step` of type `P->R` (the call with its written arguments). So a step always receives only one value, and "how many parameters to fill" is just "whether the types fit": when the flow is `(s, e)` and the next step is missing the two parameters `s` and `e`, `apply` fits. Missing one tuple parameter and missing two parameters need the same tuple type; the same tuple fits both and gives the same value.
+
+<a id="choosing"></a>
+### 3.2 Which junction: the most specific definition
+
+A junction site looks only at the definitions in effect in its own module: those of the module itself, of the modules every program opens, and of the modules it reads in; not those of the modules that read it in ([Names and modules](modules.md#import) section 3). A `@junction` definition `(j step x)` has the inferred signature `(j step:S->T x:F) U` ([Function definitions](functions.md#junction-defs) section 10). It **matches** at a junction site when `G` fits into `F` and `P->R` fits into `S->T`. Fitting is **one-way**: the types at the junction site are taken as fixed, and only the definition's type variables are given values. So a definition whose declared result is `b` can take `R = [num]`, while one whose result is `[b]` cannot take `R = c`. Type variables in `P` that do not appear in `G` (a polymorphic step, such as the `a` of `id`) are decided by the match; the others are fixed.
+
+1. **No conversion first**: first look only at the definitions where the type `step` receives fits `P` directly;
+2. When there are none, look at the definitions that fit only when the value `step` receives is converted to `P` through one `@convert` (section 3.3): `3` given to a step that needs `num?`: the `3` filled in by `apply` becomes `some 3` through `some`; `[1, 2]` given to a step that needs `num?`: each element filled in by `map` goes through `some`. The conversion comes after the junction and acts on each value filled in; it does not convert the incoming value;
+3. In each level take the **most specific** one: the one whose `(F, S->T)` is a special case of every other. When there is no unique most specific one, it is an error that lists them: `id gets [num] by @junction apply and @junction map alike: write the type it takes`;
+4. None in either level: no data flows here, and by principle 3 the step is a function value of the missing parameters.
+
+A junction site uses only one definition; two are never chained automatically. Function bodies such as that of `each` can call other functions explicitly.
+
+The examples in this doc use the set of definitions below (`tests/lang/imports/flow.tn` is the same set): a value is handed to the step as it is; a list is handed to the step element by element, with the results collected into a list, concatenated, or with nones removed; where `X?` is needed the value is made into `some`, and where `[X]` is needed it is made into a list holding only it.
+
+```
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+```
+
+From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` takes `[num]`, `takes_opt` takes `num?`):
+
+| value | next step | junction | result |
+|---|---|---|---|
+| `5` | `inc` | `apply` | `6` |
+| `[1, 2]` | `inc` | `map` (the `a` of `apply` is `[num]`, which does not fit `num`) | `[2, 3]` |
+| `[1, 2]` | `dup` | `each` (more specific than `map`) | `[1, 1, 2, 2]` |
+| `[1, 2]` | `takes_list` | `apply` | the whole list |
+| `[1, 2]` | `id`, `(if c p q)` | `apply` and `map` equally specific | check error: write the type |
+| `3` | `takes_list` | `apply`, through `one` | `takes_list [3]` |
+| `3`, `[1, 2]` | `takes_opt` | `apply`, `map`, through `some` | one value, one list |
+| `[1, 2]` | `big` (gives `num?`) | `keep_some` (more specific than `map`) | `[2]`: nones removed |
+| `o` (the `num?` given by `(list.index 0 xs)`) | `inc` | none (this set writes no junction for `X?`) | the function value of `inc` |
+
+(`big` is `(def (big n:num) (list.index 0 (filter (id > 1) (list.one n))))`: `some n` when greater than 1.)
+
+`X?` has no junction in this set: to get the value it holds, write a `case` (`o |> (case some inc none 0)`) or `(else D X)` (section 3.3). A program that writes junctions for `X?` can write `(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))` and `(def @junction (bind step o) (case (some v) (step v) none none o))` (`tests/lang/eval-junction-bodies.tn`).
+
+```
+1 |> (union id (list.one 1) (list.one 2)) |> inc              # [2, 2, 3]
+1 |> (union id (list.one 1) (list.one 2)) |> inc |> distinct   # [2, 3]
+0 |> (union id (list.one 2)) |> big                           # [2]: 0 has no result (none)
+1 |> (union id (list.one 2)) |> dup                           # [1, 1, 2, 2]: dup gives lists, concatenated
+3 |> inc                                                     # 4
+3 |> (union id (list.one 1)) |> inc                           # [4, 2]
+```
+
+There is no implicit "take the first element": to get the first element write `(list.index 0 r)`, which gives `X?`.
+
+<a id="convert"></a>
+### 3.3 `@convert`: at most one conversion, none for `X?`
+
+When a value is put into a place whose type is known and the types do not fit, it can go through **at most one** `@convert`: values filled in by a junction, written arguments (the last one too), operands of operators, assignments to global variables, values given by a step in a function-type position (tuple positions too; a bare function name is given as it is and does not count, section 4), and the result of a `def` function body. A conversion is looked for only when the types do not fit; this is the condition for converting, not an order. A conversion from `G` to `P` is found by the same one-way matching, taking the most specific one; several equally specific ones report `@convert A, B all make G P: keep one`. Conversions are not chained: `num` to `[num?]` does not go through two. The incoming value itself is not converted: when the start of a pipeline needs another type, write the conversion (`(start 0 empty) |> ...`).
+
+`X?` given where `X` is needed has no conversion and is a check error. When the type alias carries `@default F` ([Sum types, case and type aliases](sums.md#aliases) section 2), as an argument (the written last argument too), an operand, or the right side of a global variable, the error suggests writing `F`: `o gives num?, where a num is needed: write (else D o)` (the alias for `X?` is written `(type @postfix @default else (opt a) <none | some: a>)`). When a `num` is needed, `(else D X)` (module `opt`, used as `(else d:a x:a?) a`, [Expressions](expressions.md#numeric-functions) section 3) gives it: `((else 0 o) < 3)`.
+
+<a id="reading-expressions"></a>
+### 3.4 Reading expressions
+
+When a step in a pipeline is an expression (`id * 2`, `inc <= k`) rather than a call with missing parameters, the calls in the expression without their last argument and not in a function-type position (`id`, `inc`) read the step's parameter, and none of them is a junction site of its own; the whole expression is a one-parameter `step`, and operator expressions in parentheses belong to it too (the `hd` in `(hd + 1) * 2` reads the same value). The step's parameter `p` is the value the junction hands it: the outer junction does not go through `@convert` (section 3.2 looks only at level 1), and each reading call is filled on its own by section 3.3 (converting only when the types do not fit). `p` is taken in this order: the type that all reading calls need as it is, when a junction can hand it over; otherwise the type such that "every type a reading call needs is either `p` or obtained from `p` through one `@convert`" and that a junction can hand over; when there are several, `in E: ...; A, B all go to them: write the type` is reported. When no junction can hand any of them over, the step is a function value (principle 3). When no one type fits all reading calls, `in E: f takes X, g takes Y; no one type goes to all of them as it is or by one @convert` is reported. When the type of the incoming value is not yet decided, it waits for it (section 3.5). After `(def (hd l:[num]) (else 0 (list.index 0 l)))`, `3 |> (hd + 1)` gives 4: `apply` hands it 3, and `hd` reads `[3]` through `one`; `[5, 7] |> (hd + 1)` gives 6: `apply` hands it the whole list. A call missing several parameters needs the tuple of those parameters (section 3.1), so reading calls can be missing different numbers of parameters, each converting on its own. When there is no reading call (`n + 1`), the step does not read the previous step's output and is evaluated on its own.
+
+```
+(def (double n:num) n * 2)
+3 |> (double + 1)          # 7: the expression is a num->num step, apply fills 3
+[1, 2] |> (double + 1)     # [3, 5]: map
+```
+
+<a id="pending-types"></a>
+### 3.5 Waiting for undecided types
+
+When the choice of junction depends on a type not yet decided (the incoming value or the parameter the next step needs is a type variable not yet decided), the junction site waits for other uses to decide it. Each round first decides the junction sites whose next-step parameter type is known; those whose parameter type is an undecided variable are decided last. When only they remain, they are decided when the definitions give a unique choice; otherwise an error is reported by principle 2, asking for the type to be written (after `ll = (list.one (list.one 1))`, `ll |> (union id id)` reports `union gets [[num]] by @junction apply and @junction each and @junction map alike: write the type it takes`). Undecided variables in the type of the incoming value are always taken as fixed when choosing a junction, and are not bound by the choice when the check ends; to get another type, write the type. When a parameter with no written type is used as different types by two junctions and writing the type would resolve it, an error is reported: after `(def (twice g:[num]) g |> (list.concat g))`, `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))` reports `parameter g goes where inc takes n:num and where twice takes g:[num]; the types written do not tell which it is: write g:TYPE`. Every junction is decided before the run, regardless of the order of writing; the runtime does not look up types by value.
+
+<a id="junction-run"></a>
+### 3.6 Running junctions
+
+The function body of each junction and conversion definition is checked only once (the inferred and generalized signature, [Function definitions](functions.md#junction-defs) section 10). Each junction site is checked with the instantiated signature and the implementations of the constraints at that site. At runtime the function body is called, `step` being the closure at that site (the call with its written arguments), and each value filled in first goes through the chosen `@convert`. There is no data flow inside the function body, so this is the same as expanding the function body at each site. Two kinds of function body are not called: when the function body applies `step` to a value (`(step x)`), `step` is called directly; when the function body calls a builtin function on its own parameters in order (`(list.map step l)`), that builtin function is called directly. The core knows the name of no junction, conversion or std function.
+
+A junction is like monadic bind: a pipeline is a chain of such compositions, and the definition at each junction site can differ; it is decided by the types before the run, not written out by the program. So `a |> (b |> c)` and `(a |> b) |> c` are not guaranteed to be the same; how each step reads is given by section 2.
+
+<a id="bare-names"></a>
+## 4. Bare function names: function value or call
+
+A function name written with no arguments (the same with or without parentheses, `f` is `(f)`, section 0; builtin functions the same as `def`, including `print` and `assert`, which have no result) is read by the fill rules, decided before the run (when the type of its position is inferred by the check of the same group, the check decides it, [Function definitions](functions.md#params) section 2):
+
+1. When the position needs a function type with only one parameter (the `c:a->num` of `filter`, the `p:[a]->[b]` of `union`, `f:num->num = ...`), the bare name (including `(f)` with no arguments written) is its function value, given to that position as it is, not through a junction; there are also no conversions between function types. When the types fit it is this function (`(filter small)`, `(filter inc)`); otherwise a type error is reported, naming the missing parameters: `1 |> (union dup)` reports `dup takes n:num; here it gets a list: (dup n:num) [num]`; after `(def (under k:num n:num) n <= k)`, `(filter under xs)` reports `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` (missing two parameters needs one tuple, section 3.1); `1 |> (union times)` reports `times takes (n:num, p:num->num, x:num); here it gets a list: (times n:num p:num->num x:num) num`. Its result does not go through `@convert` either: after `(def (ap f:num->num?) (f 1))`, `(ap inc)` reports `ap takes f:num->num?; inc gives num`, and so do function-type positions in a tuple (`a position of the tuple takes num->num?; inc gives num`). A call with arguments written and other forms (`(filter (under 3))`, `(union (list.map inc))`, `(filter (id > 1))`, `(inc + 0)`) are a step that reads the value given to that function, through a junction (section 5), and the value it gives can go through one `@convert` by section 3.3 (`(ap (inc + 0))` goes through `some` and gives 2). A function with no parameters (a constant) written bare is not a function value but a step that gives its value, and it can be converted the same way: after `(def (two) 2)`, `two` in a position that needs `num->[num]` gives `[2]` through `one`. When the position needs another function type (several parameters, or a result that is a function), the bare name is its function value (also for a tuple passed to a parameter `fs:(num->num, num)`), at the program's top level too.
+2. Other positions: when there is a previous step's output and a junction fits, it fills the missing parameters (section 3) and the call is evaluated; otherwise (no previous step's output, or no junction fits) it is a function value of the missing parameters (section 8).
+
+The result or function value obtained is handed to its position as usual; when the types do not fit, the check reports a type error, the same as for other values.
+
+```
+(def (small n) n <= 1)
+xs |> (filter small)    # rule 1: [1]
+```
+
+```
+(def (h n) n * 2)
+3 |> (print inc h (inc + 1) dup)         # rule 2: writes 4 6 5 [3, 3]
+1 |> (print "a" id) |> (print (1 + id))   # rule 2: id is filled by 1, writes a 1, then writes 2
+```
+
+```
+(def (sq n:num) n * n)    # (sq n:num) num: only the last parameter n is missing
+xs |> (filter (sq < 3))    # rule 2: applied to each element in the condition, gives [1]
+```
+
+```
+(def (under k:num n:num) n <= k)
+(print inc)               # rule 2, no previous step's output: inc is a function value, print writes inc: num->num has no show: function values have no impls
+3 |> (print under)         # rule 2, under still lacks k: function value, print writes under: num->num->num has no show: ...
+```
+
+```
+inc              # at program start: inc is the function value num->num, and is the program's value: the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
+inc + 1          # inc gives num->num here, where + needs a num (the program starts with no previous output)
+```
+
+```
+1 |> print         # same as 1 |> (print): writes 1, passes on 1
+1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: function value; as the program's value it reports the program writes its value assert (no @junction here hands it the value it reads): num->text-> has no show: ...
+1 |> (id print)    # print is filled by 1 and evaluated, no result: print gives no value, where id takes x:a
+```
+
+At evaluation, junctions apply as usual by section 3: in `xs |> (print inc)`, `inc` gets a list, goes through `map`, and writes `[2, 3]`.
+
+A bare function in a step position that cannot be evaluated (at the start of the top level with no previous step's output, or still lacking other parameters) is its function value (section 8): `inc`, `show` and `dup` written bare at the start of the top level are function values, and `"a" |> times` is the function value of `times` (missing three parameters, needs `(num, num->num, num)`, text does not fit). The same holds for calls with all arguments written except the last: `(add 1)` and `(times 2 inc)` at the start of the top level are function values of `num->num`. A function value cannot be stored in a variable with no written type: `t = inc` at the start of the top level reports `inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...`. Functions with no result are the same: a program with a single `print` line ends with its function value, which is a check error (sections 6 and 8).
+
+**The arguments of `print`** (`x:a...`, each argument of its own type) take values that have `show`, not function values ([Function definitions](functions.md#function-values) section 8, [Traits and impls](traits.md#builtin-traits) section 7). A bare function is decided by rule 2: when there is a previous step's output it is evaluated and its result is written (`id` writes the previous step's output); when it cannot be evaluated it is a function value, function types have no `show`, and the check reports an error (`print writes inc: num->num has no show: function values have no impls`). Forms in parentheses are read by what they give: calls (including calls with the last argument written) and pipelines in parentheses give their values, and expressions give numbers; when they give a function value, or a value that holds a function value (a tuple position, a list element, `X?`, a sum type value), the same error is reported (`print writes (inc, 1): num->num has no show: function values have no impls`). A function variable is a function value and is reported too. Only after all arguments are evaluated in the written order is each value written with the `show` implementation the check decided for its type.
+
+```
+t = (list.concat (list.one 1) (list.one 2))
+(print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # writes inner, then writes [2, 3] 1 7
+```
+
+"There is a previous step's output" is static; see section 6. Inside a parameter of function type there always is one (the value given to that function); at the start of the function body of a `def` without `@inline` there is none, unless the function body starts from a parameter (`(def (f g) g |> ...)`, [Function definitions](functions.md#def) section 1); a `def` with `@inline` is expanded where it is written, and the start of its function body reads the previous step's output at the call site ([Function definitions](functions.md#inline) section 4). `(add 1)` and `(h)` written with parentheses are calls; like bare names, their missing parameters are filled from the previous step's output through a junction, and when there is none they are function values.
+
+<a id="operator-reading"></a>
+## 5. What operator expressions and parameters of function type read
+
+An operator expression is a call written infix ([Expressions](expressions.md#operators) section 1). Like any other step, it is evaluated at the moment it is reached; the operands are value parameters, and calls in them without their last argument read the value of this step (section 3.4). Value parameters (the `k` of `add`, the `n` of `times`, value parameters of any type) are evaluated once at the call site, before entering the call (recursion depth is counted from entering the call, [Function definitions](functions.md#redefinition-recursion) section 6) ([Function definitions](functions.md#value-params) section 2.1): the `k` of `5 |> (add (id * 2))` is twice the previous step's output, giving 15.
+
+A step written in a parameter of function type (an operator expression, a call, a pipeline in parentheses) is a function value (section 0), whatever type it gives, and the calls in it without their last argument read the value that the function receiving it gives it:
+
+- The condition `c:a->num` of `filter`, `any` and `all`: given each element, evaluated for each.
+- The condition `c:a->num` of `if`: given the value of the last parameter `x` of `if`; for a list, the whole list.
+- Function parameters of **functions whose names are operators** (with no last parameter, such as `&&` and `||`): they read **the value of the step they are in**, that is, the value this step received from the previous step's output, regardless of what the function body gives them. The argument is read as a step because its position is a function type, and the check checks it on the value of this step (with no previous step's output it reads no value, and reading one is an error, as elsewhere); at runtime the argument is a closure evaluated on the value of this step, and it does not read the value the function body gives when calling it. Only operators defined with `@inline` have function parameters (the operands of `extern` operators are all values, [The language's modules (std)](std.md#declarations) section 1): `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` hands `b` to the condition of `if` and calls it on `a`, and in `x |> (if (1 && id > 2) ...)`, `b` still reads the value received by the condition of the outer `if`. `&&` and `||` go left to right, and `b` is evaluated only in the branch `if` chooses, so once the result is decided the later operands are not evaluated (`(0 && ((print "b") |> 1))` does not write `b`).
+
+```
+(print (xs |> (filter (id <= 1))))                          # [1]
+(print (xs |> (if (any (id <= 1)) (filter (id > 1)) id)))   # [2]
+```
+
+```
+xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets a list: write (> X), X one element of it
+```
+
+The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.
+
+<a id="top-level"></a>
+## 6. The top level: one sequence and the program's value
+
+The top-level statements of a program are joined into **one sequence**, and they are its steps in order. The top-level statements of an imported module are not joined in; they are that module's own sequence, under the same rules below: run once at the position of the `import`, with no previous step's output at the start, and the values they give do not leave that sequence ([Names and modules](modules.md#module-statements) section 3.1). For the importing program, `(import ...)` counts as a step with no value in the sequence, and the value it receives is passed on as it is (section 2); it is itself not a function but an item handled when the program is read in ([Names and modules](modules.md#import) section 3):
+
+```
+7
+(import "m.tn")     # the statements of m.tn run here; the values they give are not passed on
+inc                   # gets 7, gives 8
+```
+
+- **At the start there is no previous step's output** (not an empty list). This is not an error in itself: calls without their last argument and bare function names are function values here (section 4), fine where something takes them (step positions, function-type positions), and `print` does not take them (section 4). Where another type is needed, the check reports a type error noting that the program starts with no previous output: `(print (inc (add 1)))` reports `add gives num->num here, where inc takes n:num (the program starts with no previous output)`; in the statements of an imported module the note names that module (`(module m starts with no previous output)`).
+
+  ```
+  (print "hello")                  # writes hello, the program has no value
+  ```
+
+  ```
+  (add 1)                          # all arguments written except the last: a function value of num->num, an error as the program's value
+  ```
+
+  Bare function names and function variables are function values here (section 8): when `inc` or `dup` alone is the last statement, the program's value is a function value and the check reports an error (see below); `(print inc)` reports `print writes inc: num->num has no show: function values have no impls`; after `(def (double n:num) n * 2)`, `inc |> double` reports `inc gives num->num here, where double takes n:num (the program starts with no previous output)`.
+
+  ```
+  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: add gives num->num here, where inc takes n:num (the program starts with no previous output)
+  ```
+
+- **Each statement continues from the value the one before gave**: once some earlier step has given a value, later statements have a previous step's output; statements that start with a value (`(inc 3)`, a variable) start from that value. Assignment passes the value it receives on as it is, so after statements that are only assignments there is still none: in `u = 3 |> (print inc)`, `inc` is a function value and the check reports an error. Items that define global variables (`keep = 3`, [Variables and scope](variables.md#top-level-definitions) section 7) are not statements and are not in this sequence.
+
+  ```
+  3
+  (print inc)         # 4
+  show                # the program's value: 3
+  ```
+
+- **The program's value** is the value the last step gives or passes on: when the last step is a step with no value (`print`, `assert`, assignment, a function with no result, `import`), it is the value that step passes on; when no step ever gave a value, the program has no value (a program with only `(import "m.tn")` has no value either, whatever the statements of `m.tn` give). The program's value is written with the `show` of its type (to stdout when the program runs), the same as `print`, so its type must have `show`; it cannot be a function value, nor hold one: the check reports `the program writes its value dup (the program starts with no previous output): num->[num] has no show: function values have no impls`, `the program writes its value (inc, 1): num->num has no show: function values have no impls`. Signatures and types of functions are shown by the host's tools that print programs and list declarations.
+
+  ```
+  7 |> (print "a")     # writes a, the program's value is 7
+  ```
+
+  ```
+  7 |> k = 5           # the program's value is 7
+  ```
+
+<a id="tuples"></a>
+## 7. Tuples between steps
+
+- The positions of a tuple are read by section 4, regardless of what the functions written there return; the check decides the type of each position. When a position needs a function type (a tuple handed to a parameter of tuple type), it is read by that type, the same as for parameters ([Function definitions](functions.md#function-params) section 2.2, [Tuples](tuples.md#syntax) section 1); elsewhere, when there is a previous step's output, it fills the position through a junction, and the positions all use the same value; when it is a list, each element is run through `map`; when there is none, the position is a function value.
+- Tuples pass between steps like numbers and text: a step with no value passes them on as they are; a step after `|>` that does not read the previous step's output drops the value of the step before, as in section 2.
+- After a step that gives a tuple, a function whose last parameter takes the same kind of tuple is filled by the tuple (positions are read out with the destructuring binding `(a, b) = t`, [Tuples](tuples.md#reading) section 2), and so is a call missing several parameters that together form the same kind of tuple (section 3.1: `(3, 4) |> add`); others take it by the junction rules, and when no junction fits they are function values.
+
+```
+(def (mk n) (n + 1, n))
+(def (swap t:(num, num)) (a, b) = t |> (b, a))
+(def (sum t:(num, num)) (a, b) = t |> a + b)
+(def (pair n:num g:[num]) (g, n))
+(def (fst t:([num], num)) (g, n) = t |> g)
+(print (3 |> (inc, dup)))                              # (4, [3, 3])
+(print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # writes a, then writes (2, 3) 7
+(list.one 5) |> (pair 4) |> fst                         # [5]
+```
+
+```
+(def (pair n:num g:[num]) (g, n))
+(list.one 5) |> (pair 3) |> inc               # no junction fits: the function value of inc
+(list.one 5) |> (pair 3) |> (list.index 0)    # ([5], 3): index takes l:[a], the tuple becomes a list holding only it through @convert one (section 3.3)
+```
+
+`(inc, 1)` at the start of the top level is a tuple `(num->num, num)` that holds a function value: it can be stored in a variable and handed to a parameter of tuple type, but not written (section 6).
+
+For how tuples are written, their types, `index`, destructuring binds and functions that take tuples, see [Tuples](tuples.md).
+
+<a id="partial"></a>
+## 8. Partial application
+
+**Rule**: every step is evaluated. Written arguments fill parameters from left to right; the missing parameters are filled together from the previous step's output through a junction (section 3.1). When there is no previous step's output, or no junction fits, the value of the step is a **function value** made of the missing parameters, with the parameters kept in their original order. This value passes on as usual, and an error is reported only when it is used wrongly.
+
+- `(def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))`: `(f1 3)` is missing `p` and `g` and needs `([num]->[num], [num])`; in `a |> (f1 3)` the list `a` does not fit, giving `([num]->[num])->[num]->[num]` (two parameters, `[num]->[num]` and `[num]`, giving `[num]`), the same as at the start of the top level with no previous step's output; `a |> f1` gives `num->([num]->[num])->[num]->[num]`.
+- Builtin functions are the same: `"x" |> (times 2)` leaves `p` and `x`; `(if (id > 1))` lacks `p`, `q` and the last parameter `x`, giving a function value of these three parameters.
+- When the last parameter is `TYPE...` and no argument is written, the last parameter counts as not written, and the previous step's output fills it with one value: `1 |> (print)` and `1 |> print` write `1` and pass on `1`; with no previous step's output it is a function value. As a function value, `TYPE...` is its last parameter, filled with one value when called. A function value of a function with no result has no position to go to: handing it to a parameter is a type error (`(id print)` at program start reports `print has no result, and a function without a result is no value, where id takes x:a`), `print` does not take it (`(print print)` reports `print writes print: a function without a result has no show: function values have no impls`), and as the program's value it is an error too (section 6); since a program cannot write the type of each argument on its own, it cannot be stored in a function variable either. A function with no result, with its parameters all filled and written where a value is needed, including as an argument of `print`, is an error: `1 |> (id print)` reports `print gives no value, where id takes x:a`, and `(print (say 1))` (the `say` from [Function definitions](functions.md#def) section 1) reports `say gives no value, ...`.
+- A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: `(union)` and `(first)` have no branches and so no results, giving an empty list.
+- A pipeline can end with a function value (top-level statements, pipelines in parentheses, `def` function bodies), but the program's value cannot (section 6); a function value can only be stored in a local variable with a written type (`k:([num]->[num])->[num]->[num] = (f1 2)`).
+
+For how **function types** are written and their number of parameters (`A->B->C` and `A->(B->C)` differ; there are no conversions between function types), see [Function definitions](functions.md#function-values) section 8.
+
+**A `def` that gives a function value**: when the function body gives a function value, that value is the function's result, and the result in the signature is written as that function type. `(def (h x) (f1 x))`: the start of the function body has no previous step's output, `(f1 x)` is a function value, the signature is `(h x:num) ([num]->[num])->[num]->[num]`, and the type is `num->(([num]->[num])->[num]->[num])`. When the function body starts from a parameter, the parameter is inferred from the missing parameters: the `g` of `(def (h x g) g |> (f1 x))` is `([num]->[num], [num])` (section 3.1), and `h` does not give a function value.
+
+- The function value obtained is used again by the same rules: `(h 5)` gives `([num]->[num])->[num]->[num]`, which is stored in a variable with a written type (`k:([num]->[num])->[num]->[num] = (h 5)`) or handed to a parameter of function type and then called.
+- When such a `def` carries `@inline`, it gives that function value in the run at the call site.
+- Add parentheses as usual when writing the type: `k:num->(([num]->[num])->[num]->[num]) = h`; the types written in signatures and error messages carry the parentheses too, and read back as the same type.
+
+**How to use a function value** follows the same rules as calling a function:
+
+- Call a parameter or variable that holds a function value with arguments: `(k twice)` (`(def (twice g:[num]) g |> (list.concat g))`); arguments fill from the left, and when some are left out the previous step's output fills the missing ones through a junction; what still remains is a new function value: after `k:([num]->[num])->[num]->[num] = (f1 2)`, `(list.one 5) |> (k twice)` fills `p`, the previous step's output fills `g`, and only then is `f1` called.
+- Pass it to a parameter of function type: `(call2 f1)`, `(call2 (f1))`, where `call2` takes `h:num->([num]->[num])->[num]->[num]`. What is written in such a parameter position (more than one parameter, or a result that is a function) is that function value; a function type with only one parameter and a result that is not a function (`[num]->[num]`, `num->text`, `a->b`, `num->num`), whatever the parameter type, is read by section 5: the step written there is a function value, and calls without their last argument read the value given to that function.
+- Written bare in a step position, the previous step's output fills the missing parameters through a junction: `x |> h`.
+
+**When it does not fit**: a function value is handed to the next step; when no junction fits the next step, that is a function value too, and wrong uses are reported as ordinary type errors; when a written argument does not fit, the error names the types:
+
+```
+(def (f2 g:[num]) g)
+(list.one 1) |> (f1 3) |> f2     # the function value of f2: the program writes its value f2 (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+w:num->([num]->[num])->[num]->[num] = h   # w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+```
+
+After `(def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))`, `inc |> (mix 1 (2, 3))` (the last parameter of `mix` is a tuple) reports `inc gives num->num here, where mix takes t:(num, num) (the program starts with no previous output)`; `(3, 4) |> (mix 1 inc)` writes `1 4 4`.
+
+**Inference**: when a parameter with no written type is called with arguments (`(def (k h) (h 3 twice))`), the written arguments are all its parameters, and their types follow from how they are written (a literal has the declared literal type, an operator expression the declared result type; the types of tuples, variables and other expressions are decided by the check; a step is a function with only one parameter, and the types of its parameter and result are also decided by the check). The result is decided by the position of the step; when the position does not decide it either, it is a type variable, with no default type: `h` is `num->([num]->[num])->a`, `(def (ap f) (f 1))` is `(ap f:num->a) a`, and `(def (f p n g) (p n g))` is `(f p:(a->b)->(c->d)->e n:a->b g:c->d) e`. When passed to a parameter of function type, it takes that parameter's type (`(def (k2 h) (call3 h))`).
+
+**At runtime**: an application with all parameters filled hands the values directly to that function, not through any variable; a tuple or function value that is the last argument of the next step's call is passed directly the same way. One not fully filled gives a function value: the original function value plus the parameters already filled (in the process it is `exec::FnValue::Partial`). When it is called, it fills the value given to it into the missing parameters (the positions of that tuple when several are missing), then calls the original function value.
+
+The examples in this section run in `tests/lang/eval-partial.tn`.
+
+<a id="examples"></a>
+## 9. Complete examples
+
+This section takes one set of definitions through each rule of sections 0–8. The examples run in `tests/lang/eval-sequence-examples.tn`: first comes this set of definitions, then a line (or a few lines) of the program to look at, with its value or error after `#`.
+
+```
+(type @derive show (res a) <err: text | ok: a>)
+(def @junction (apply step x) (step x))                                       # hand to the step as it is
+(def @junction (map step l) (list.map step l))                                # list: call once for each element
+(def @junction (each step l) (list.flat_map step l))                          # each element gives a list: concatenate
+(def @junction (then step r) (case (ok v) (step v) (err m) (err m) r))        # Result: a step that gives a Result
+(def @junction (lift step r) (case (ok v) (ok (step v)) (err m) (err m) r))   # Result: other steps
+(def @convert (one x) (list.one x))                                           # a -> [a]
+(def @convert (second t) (a, b) = t |> b)                                      # (a, b) -> b
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (pair a:num b:num) a * 10 + b)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (twice l:[num]) (list.concat l l))
+(def (head l:[num]) (else 0 (list.index 0 l)))
+(def (okp n:num) (ok n))
+(def (bad n:num) (err "not positive"))
+(def (pos n:num) (if (id > 0) okp bad n))
+(def (ap f:num->[num]) (f 2))
+(def (two) 2)
+(def (inc2 n) n + 1)
+l = (list.concat (list.one 1) (list.one 2))
+```
+
+**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, with no error; calls not filled are function values, and an error is reported only when one is the program's value.
+
+```
+5 |> (inc 1) |> (inc 2)    # 3, two warnings: (inc 1) and (inc 2) do not read the previous step's output
+(inc (inc 5))            # 7
+5 |> inc                  # the function value of inc: the program writes its value inc (no @junction here hands it the value it reads): num->num has no show: ...
+```
+
+**A name is a call** (section 0): `f` and `(f)` are the same call.
+
+```
+5 |> inc |> inc            # 7: apply twice
+5 |> (inc)                # 6
+5 |> (add 2)              # 7: missing 1 parameter
+```
+
+**Choosing a junction** (section 3.2): the most specific one; an error when they cannot be told apart.
+
+```
+l |> inc                  # [2, 3]: apply needs inc to receive [num], which does not fit; only map
+l |> dup                  # [1, 1, 2, 2]: both map and each fit, each is more specific
+l |> id                   # error: id gets [num] by @junction apply and @junction map alike: write the type it takes
+```
+
+**No conversion first, convert only when the types do not fit** (sections 3.2 and 3.3):
+
+```
+l |> twice                # [1, 2, 1, 2]: apply fits as it is, map plus one is not considered
+3 |> twice                # [3, 3]: does not fit as it is, the 3 handed over by apply becomes [3] through one
+```
+
+**Missing several parameters needs one tuple** (section 3.1):
+
+```
+(3, 4) |> add             # 7: missing 2 parameters, the tuple fills them in order
+(3, 4) |> pair            # 34
+3 |> pair                 # the function value of pair: needs (num, num), no junction fits, 3 is not handed to it
+```
+
+**Steps that do not read the value pass it on** (section 2): assignment and `print` run as usual, and the next step still gets the value they received.
+
+```
+5 |> x = inc |> (print x) |> inc     # prints 6, value 6: x = inc reads 5, and after print the value passed on is still 5
+```
+
+**Reading calls read the value the junction hands over, each converting on its own** (sections 1 and 3.4):
+
+```
+3 |> (add (inc))          # 7: add receives 3, and the inc in its argument reads the same 3
+3 |> (add (head))         # 6: head needs [num], and turns 3 into [3] through one on its own
+l |> (add (inc))          # [3, 5]: map hands over each element x, computing (add (inc x) x)
+```
+
+**An expression is one step** (section 3.4): the parameter `p` is the one type that every reading call can receive as it is or through one `@convert`.
+
+```
+3 |> inc * 2              # 8
+3 |> (inc) + (head)       # 7: inc receives 3, head receives [3] through one
+(3, 4) |> (pair) + (inc)  # 39: pair receives (3, 4), inc receives 4 through second; without second it reports no one type goes to all of them
+```
+
+**A call with all arguments written is not a junction site** (section 1): the calls with missing parameters in its arguments are each a junction site.
+
+```
+3 |> (add inc 10)         # 14: inc receives 3 through apply
+l |> (add inc 10)         # error: inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+```
+
+**Each position of a tuple is evaluated on its own** (section 7): each call with missing parameters is a junction site and chooses its junction on its own; value positions do not read the previous step's output.
+
+```
+5 |> (1, inc, (add 10), inc * 2)    # (1, 6, 15, 12)
+l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map on its own
+```
+
+**Junction function bodies are written by libraries** (section 3.6): a Result error is passed on, and later steps are not called.
+
+```
+5 |> pos |> inc            # (ok 6): pos gives a Result and goes through then (more specific), inc goes through lift
+5 |> pos |> pos            # (ok 5)
+0 |> pos |> inc            # (err not positive)
+5 |> pos |> (id * 3)       # (ok 15): the expression as a whole goes through lift
+```
+
+**Function-type positions** (section 4): a bare name is given as it is, a written step can have its result converted, and a constant is a step that gives its value.
+
+```
+(ap inc)                 # error: ap takes f:num->[num]; inc gives num
+(ap (inc |> id))          # [3]: the result goes through one
+(ap two)                 # [2]
+```
+
+**Parameters with no written type wait for other constraints** (section 3.5): the `n` of `inc2` is decided as `num` by `+`, and then the junction is chosen.
+
+```
+l |> inc2                 # [2, 3]
+```
+
+**`X?` given where `X` is needed** (section 3.3): the hint follows the `@default` on the alias.
+
+```
+(inc (list.index 0 l))   # error: (index 0 l) gives num?, where a num is needed: write (else D (index 0 l))
+```
+
+**The top level** (section 6): the items are the same as the steps of a pipeline.
+
+```
+5
+inc
+x = (add 10)
+x                        # 16: inc reads 5 and gets 6, (add 10) reads 6
+```

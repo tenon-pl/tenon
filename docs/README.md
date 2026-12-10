@@ -1,0 +1,136 @@
+# Tenon
+
+A Tenon program is a piece of source text, run once from top to bottom. A step gets a value and gives a value, and `|>` hands it to the next step; functions have only parameters, and a last parameter left unwritten is filled in with the previous step's output. Lists, `X?`, numbers, floats, text, comparison and arithmetic, and printing come from the language's modules `opt`, `list`, `pipe`, `num`, `io`, `time`, `f64` (std, a library the host installs together with its own libraries), and how one step's value is handed to the next comes from the junction definitions a program or library writes. A host that uses the language registers its own libraries (builtin functions, foreign types, modules). This is the reference for the language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the language's modules (std).
+
+These documents are split into files by topic, and each rule is written in one place only: the topic index (section 3) gives the file and section of each topic, and other places that use it write one line and link there. The host side (Rust registration and run interfaces) is documented in [How a host registers](host.md), calling Rust libraries from Tenon alone in [Using Rust libraries: tenonc](tenonc.md), and the Python side in [Python bindings](python.md).
+
+Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.md)).
+
+<a id="files"></a>
+## 1. Files
+
+| File | Contents |
+|---|---|
+| [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings |
+| [Lexical structure and syntax](syntax.md) | lexical structure (names, symbol strings, numbers, strings, comments, tokens); one item per line; grammar; how types are written; the three levels and operator expressions; call or group, reserved words, argument counts; operator declarations |
+| [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |
+| [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@brackets`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
+| [Evaluation](evaluation.md) | the evaluation model; missing parameters; passing values between steps; junction rules (how `@junction` and `@convert` are chosen); function names written alone; what operator expressions read; the top level; passing tuples; partial application; full examples |
+| [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level |
+| [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
+| [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
+| [Sum types, case and type aliases](sums.md) | sum types; type aliases (`@derive`, `@postfix`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
+| [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `arith`, `show`, `@derive` |
+| [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
+| [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
+| [The language's modules (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `opt`, `list`, `pipe`, `num`, `io`, `time`, `f64` |
+| [Interactive sessions](repl.md) | `tenon repl`: a program that grows item by item, checking only new items, redefinition, rollback on error, warnings, how values are written; commands; line continuation, line editing, Ctrl-C |
+| [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`; unsupported signatures |
+| [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |
+| [Python bindings](python.md) | the crate `tenon-py`: the module `tenon`, host modules; `run`, `check`, `Program`, `Session`; conversion between values and Python values; warnings, output sinks |
+
+<a id="overview"></a>
+## 2. Names, values and functions
+
+The language has only two kinds of names: **variables** ([Variables and scope](variables.md)) and **functions** (for builtin functions of the language's modules see [Names and modules](modules.md#modules) section 2 and [Expressions](expressions.md#numeric-functions) section 3; for user-defined ones see [Function definitions](functions.md)). A value is a number, text, a function value, a **list** (`[X]`: an ordered sequence of values of one type, no dedup, first element first; the empty list is the value `empty`; the way the foreign type `(array X)` of module `list` is written), a **foreign value** (a value of a foreign type registered by the language or a host), `X?` (a value of `X` or none, the alias `(opt X)` of module `opt`), a **tuple** (a fixed number of values whose positions may have different types, [Tuples](tuples.md)), or a value of a **sum type** (one of several tags, which may carry a value, made by a type alias's constructors and taken apart by `case`, [Sum types, case and type aliases](sums.md)); see [Values, types and pipelines](pipeline.md#values) section 1. Functions have only parameters; when a call leaves out the last parameter it is filled in with the previous step's output ([Evaluation](evaluation.md#model) sections 0 and 1); a function returns a value of the type its signature names, or may return no value (`print`, `assert`). Signatures of core functions have type variables (`(list.filter c:a->num l:[a]) [a]`), and the signature of a `def` is inferred from its body and may be polymorphic ([Function definitions](functions.md#params) section 2).
+
+<a id="topics"></a>
+## 3. Topic index
+
+| Topic | Where |
+|---|---|
+| programs, top-level items, statements | [program.md #program](program.md#program) |
+| the program's libraries, prelude, host | [program.md #library](program.md#library) |
+| running, run settings, recursion depth | [program.md #run-api](program.md#run-api) |
+| interactive session `tenon repl`, growing item by item, rollback on error | [repl.md #session](repl.md#session) |
+| session commands `:t :i :browse :load :reload :show :set :{ :} :q :help` | [repl.md #commands](repl.md#commands) |
+| session input, line continuation, line editing, Ctrl-C | [repl.md #input](repl.md#input) |
+| Python bindings: module `tenon`, `run`, `Program`, `Session` | [python.md #api](python.md#api) |
+| conversion between values and Python values | [python.md #values](python.md#values) |
+| the program's value, the top-level sequence, no previous output at the start | [evaluation.md #top-level](evaluation.md#top-level) |
+| lexical structure: names, how full names are written, symbol strings and operator names, numbers, strings, comments, tokens | [syntax.md #lexical](syntax.md#lexical) |
+| one item per line, spanning lines, `;` | [syntax.md #lines](syntax.md#lines) |
+| grammar | [syntax.md #grammar](syntax.md#grammar) |
+| how types are written, type variables, `unknown type` | [syntax.md #types](syntax.md#types) |
+| the three levels, infix and prefix, precedence, associativity | [syntax.md #precedence](syntax.md#precedence) |
+| call or group, reserved words, errors on argument counts | [syntax.md #call-or-group](syntax.md#call-or-group) |
+| kinds of names (variables, functions), names do not repeat | [modules.md #names](modules.md#names) |
+| modules, full names, members of each module | [modules.md #modules](modules.md#modules) |
+| `import`, `@qualified`, opening, module names | [modules.md #import](modules.md#import) |
+| statements in imported modules | [modules.md #module-statements](modules.md#module-statements) |
+| name lookup, ambiguity (`is ambiguous`) | [modules.md #lookup](modules.md#lookup) |
+| redefining names of other modules (`M.NAME`) | [modules.md #define-in-module](modules.md#define-in-module) |
+| printing names (shortest form) | [modules.md #printing-names](modules.md#printing-names) |
+| `extern`, `foreign` only in registered sources; operator names as names | [modules.md #registered-only](modules.md#registered-only) |
+| operator declarations `(infix ...)`, `(prefix ...)`, in effect only after they are written | [syntax.md #fixity](syntax.md#fixity) |
+| values and types | [pipeline.md #values](pipeline.md#values) |
+| lists `[X]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
+| `X?`, `none`, `some`, `X??` | [pipeline.md #opt](pipeline.md#opt) |
+| foreign types, carriers, `@brackets`, type parameters | [pipeline.md #foreign](pipeline.md#foreign) |
+| number and string literals, suffixes, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
+| equality, printing | [pipeline.md #equality-printing](pipeline.md#equality-printing) |
+| semantics of pipelines and assignment (`let`) | [pipeline.md #pipeline](pipeline.md#pipeline) |
+| the evaluation model, a function name is a call, pure expressions | [evaluation.md #model](evaluation.md#model) |
+| missing parameters, the previous step's output, the last parameter written out | [evaluation.md #missing-args](evaluation.md#missing-args) |
+| passing values between steps, steps without a value, dropping the previous step's value | [evaluation.md #passing](evaluation.md#passing) |
+| junctions, `@junction`, the three principles of junctions | [evaluation.md #junctions](evaluation.md#junctions) |
+| at a junction, several missing parameters take a tuple | [evaluation.md #junction-site](evaluation.md#junction-site) |
+| choosing a junction, most specific, the junctions used in examples | [evaluation.md #choosing](evaluation.md#choosing) |
+| `@convert`, `X?` given where `X` is needed | [evaluation.md #convert](evaluation.md#convert) |
+| expressions that read values | [evaluation.md #reading-expressions](evaluation.md#reading-expressions) |
+| waiting for types not yet decided | [evaluation.md #pending-types](evaluation.md#pending-types) |
+| function names written alone: function value or call, arguments of `print` | [evaluation.md #bare-names](evaluation.md#bare-names) |
+| a step in a parameter of function type, `&&` and `||` short-circuit | [evaluation.md #operator-reading](evaluation.md#operator-reading) |
+| tuples between steps | [evaluation.md #tuples](evaluation.md#tuples) |
+| partial application, `TYPE...` | [evaluation.md #partial](evaluation.md#partial) |
+| global variables, scope, dynamic scope | [variables.md #global-scope](variables.md#global-scope) |
+| numbers, truth values, limits | [variables.md #global-values](variables.md#global-values) |
+| time, `clock` | [variables.md #time](variables.md#time) |
+| switches | [variables.md #switches](variables.md#switches) |
+| local variables, value variables, function variables, definite assignment | [variables.md #locals](variables.md#locals) |
+| the right side of an assignment | [variables.md #assignment-rhs](variables.md#assignment-rhs) |
+| defining global variables at the top level, replacement, definition order | [variables.md #top-level-definitions](variables.md#top-level-definitions) |
+| `def`, function bodies, functions without a result, the last parameter | [functions.md #def](functions.md#def) |
+| value parameters | [functions.md #value-params](functions.md#value-params) |
+| function parameters | [functions.md #function-params](functions.md#function-params) |
+| parameters without a written type, inference, generalization, polymorphism | [functions.md #untyped-params](functions.md#untyped-params) |
+| calls, closures | [functions.md #calls-closures](functions.md#calls-closures) |
+| `@inline`, macros | [functions.md #inline](functions.md#inline) |
+| result types | [functions.md #result-type](functions.md#result-type) |
+| redefining `def`, calling before defining, recursion, recursion depth, self tail calls | [functions.md #redefinition-recursion](functions.md#redefinition-recursion) |
+| function types, function values, function variables | [functions.md #function-values](functions.md#function-values) |
+| defining `@junction` and `@convert`, and their overlap | [functions.md #junction-defs](functions.md#junction-defs) |
+| how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
+| destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
+| sum types `<a | b: T>` | [sums.md #sum-types](sums.md#sum-types) |
+| type aliases `type`, `@derive`, `@postfix`, recursive types | [sums.md #aliases](sums.md#aliases) |
+| tags, constructors | [sums.md #tags](sums.md#tags) |
+| `case` | [sums.md #case](sums.md#case) |
+| `@default`, `else` | [sums.md #default](sums.md#default) |
+| `trait` | [traits.md #trait](traits.md#trait) |
+| `impl`, coherence of impls | [traits.md #impl](traits.md#impl) |
+| constraints `where` | [traits.md #constraints](traits.md#constraints) |
+| ambiguity of impls | [traits.md #when](traits.md#when) |
+| `@pure` methods | [traits.md #pure](traits.md#pure) |
+| `eq`, `ord`, `arith`, `show`, function values cannot be written | [traits.md #builtin-traits](traits.md#builtin-traits) |
+| `@derive` | [traits.md #derive](traits.md#derive) |
+| operators, operator expressions | [expressions.md #operators](expressions.md#operators) |
+| arithmetic (wrapping), comparison, logic | [expressions.md #arithmetic](expressions.md#arithmetic) |
+| numeric functions, `else`, `same`, `any`, `all`, the empty list | [expressions.md #numeric-functions](expressions.md#numeric-functions) |
+| pipelines in parentheses | [expressions.md #parenthesized](expressions.md#parenthesized) |
+| check errors | [errors.md #check-errors](errors.md#check-errors) |
+| runtime failures | [errors.md #runtime](errors.md#runtime) |
+| warnings | [errors.md #warnings](errors.md#warnings) |
+| how `extern` is written, `@pure`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
+| how `foreign` is written, carriers, `@brackets` | [std.md #foreign-declarations](std.md#foreign-declarations) |
+| `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
+| `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
+| `pipe`: `id`, `union`, `first`, `if`, `same` | [std.md #pipe](std.md#pipe) |
+| `num`: `inf`, `nan`, `! && \|\|`, `eq`, `ord`, `arith` and impls | [std.md #num](std.md#num) |
+| `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |
+| `time`: `clock` | [std.md #time](std.md#time) |
+| calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |
+| Rust parameters and results that Tenon types fit | [tenonc.md #types](tenonc.md#types) |
+| library types, `Rc`, taken out at the last use | [tenonc.md #library-types](tenonc.md#library-types) |
+| `tenonc build`, `tenonc tenon`, `tenonc python` | [tenonc.md #commands](tenonc.md#commands) |
+| unsupported Rust signatures | [tenonc.md #unsupported](tenonc.md#unsupported) |

@@ -28,9 +28,10 @@ cargo run -p tenon-rust --bin tenonc -- build prog.tn
 
 ## Documentation
 
-The reference is in [`docs/`](docs/README.md) (currently in Chinese): the language, the standard
-library, how a host registers its library ([`docs/host.md`](docs/host.md)), compiling to Rust
+The reference is in [`docs/`](docs/README.md): the language, the standard library, how a host
+registers its library ([`docs/host.md`](docs/host.md)), compiling to Rust
 ([`docs/tenonc.md`](docs/tenonc.md)) and the Python bindings ([`docs/python.md`](docs/python.md)).
+Each document has a Chinese version next to it, `NAME_cn.md`.
 
 ## Status
 
