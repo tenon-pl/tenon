@@ -1,6 +1,8 @@
 # Expressions
 
-How operator expressions are read, what each operation gives, numeric functions, and pipelines in parentheses. For what value a call in an expression that does not write the last parameter reads, see [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5; for the traits `eq`, `ord` and `arith`, see [Traits and impls](traits.md#builtin-traits) section 7.
+How operator expressions are read, what each operation gives, numeric functions, and pipelines in parentheses.
+
+See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord` and `arith`; [The language's modules (std)](std.md) for std's functions.
 
 Every example in this file first writes the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then the lines below:
 
@@ -14,52 +16,215 @@ keep = 2
 <a id="operators"></a>
 ## 1. Operator expressions
 
-- **An operator expression is a call written infix or prefix**: `a OP b` is a call of the visible infix function named `OP`, and `OP a` is a call of the `@prefix` function named `OP`, looked up by the general name lookup ([Names and modules](modules.md#lookup) section 4); whether it is infix or prefix depends on position and whitespace, and associativity and precedence depend on the visible `(infix ...)` and `(prefix ...)` declarations ([Lexical structure and syntax](syntax.md#precedence) sections 5 and 7), not on types. Registered sources and programs can both define functions with operator names and write declarations. The core knows the meaning of no operator; all of std's are functions written by module `num`, and the declarations are `(infix left 1 ||)`, `(infix left 2 &&)`, `(prefix 3 !)`, `(infix none 4 == != < <= > >=)`, `(infix left 5 + -)`, `(infix left 6 * /)`, `(prefix 7 -)`:
-  - `==`, `<` and `<=`, `+ - * /` and prefix `-` are methods of the traits `eq`, `ord` and `arith` ([Traits and impls](traits.md#builtin-traits) section 7); the two operands are values of the same type, the type is given by the check, and the call needs an impl for that type; different types report `"x" < 3 has operands of two types: text and num`;
-  - `!= > >=` are `@inline` definitions: `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)`, `(def @inline (>= x y) y <= x)`, that is, `a != b` is `!(a == b)`, `a > b` is `b < a`, and `a >= b` is `b <= a`; the operands are still evaluated in the order written, printed as written, and errors name the call and operands as written, without the `in @inline` prefix;
-  - `!` is an ordinary `extern` on `num`, written before its operand: `(extern @prefix @rust ... @pure (! a:num) num)` (the condition is a number);
-  - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`, where `a` is a number and `b` is a function parameter (below); short-circuiting comes from `if` running only the chosen branch, and the core has no rule for short-circuiting. `a && b && c` is two calls, `(a && b) && c`; the same for `||`.
+An operator expression is a call written infix or prefix.
 
-  The code of these methods and `extern`s is all typed host functions registered by std (such as `tenon_std::num::add` and `not`, [The language's modules (std)](std.md#rt) section 1.2); they are called like any other builtin function, by the Rust path the item declares. The core knows no operation: in a process, host functions whose parameters and result are all words compute directly on words through the general word fast path ([How a host registers](host.md) section 3), and code compiled to Rust calls that function directly.
+**Reading**
 
-  Operands are read by the parameter types ([Function definitions](functions.md#params) section 2): the argument of a value parameter is evaluated once at the call site; the operand after `&&` or `||` is a function parameter and reads the value of the step it is in, whatever the function body gives it ([Evaluation](evaluation.md#operator-reading) section 5). So a parameter with no type written alone in an expression is a value parameter whose type is given by the check; the signature of a parameter used only in comparisons and arithmetic carries a constraint (`(def (lt m n) m < n)` is `(lt m:a n:a) num where a: ord`, `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`), a literal fixes the type (`(def (f n) n + 1)` is `(f n:num) num`), and reading does not fix the type. An operator expression gives the result of its function. For what a call in an operand that does not write the last parameter reads (the previous step's output, each element, the value a function parameter is given), see [Evaluation](evaluation.md#operator-reading) section 5.
-- An operator expression is a value wherever it is written: a step (giving its value), the argument of a value parameter, a position of function type (a step that reads the value that function is given, [Evaluation](evaluation.md#operator-reading) section 5), or the right side of an assignment. How it is read depends only on whether the type of the position is a function type, not on whether a number is wanted ([Function definitions](functions.md#params) section 2).
+- `a OP b` is a call of the visible infix function named `OP`; `OP a` is a call of the `@prefix` function named `OP`. Both are looked up by the general name lookup ([Names and modules](modules.md#lookup) section 4).
+- Whether it is infix or prefix depends on position and whitespace.
+- Associativity and precedence come from the visible `(infix ...)` and `(prefix ...)` declarations ([Lexical structure and syntax](syntax.md#precedence) sections 5 and 7), not from types.
+- Registered sources and programs can both define functions with operator names and write such declarations.
+- The core knows the meaning of no operator.
+
+**std's operators** are all functions written by module `num`, with these declarations:
+
+```
+(infix left 1 ||)
+(infix left 2 &&)
+(prefix 3 !)
+(infix none 4 == != < <= > >=)
+(infix left 5 + -)
+(infix left 6 * /)
+(prefix 7 -)
+```
+
+| Operator | What it is |
+|---|---|
+| `==`, `<` and `<=`, `+ - * /`, prefix `-` | methods of the traits `eq`, `ord` and `arith` ([Traits and impls](traits.md#builtin-traits) section 7) |
+| `!= > >=` | `@inline` definitions on `==`, `<` and `<=` |
+| `!` | an ordinary `extern` on `num`, written before its operand |
+| `&&`, `\|\|` | `@inline` definitions on `if` |
+
+- Trait methods: the two operands are values of the same type, the check gives the type, and the call needs an impl for that type.
+- `!= > >=` are `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)` and `(def @inline (>= x y) y <= x)`: `a != b` is `!(a == b)`, `a > b` is `b < a`, and `a >= b` is `b <= a`.
+  - The operands are still evaluated in the order written and printed as written.
+  - Errors name the call and operands as written, without the `in @inline` prefix.
+- `!` is `(extern @prefix @rust ... @pure (! a:num) num)`: the condition is a number.
+- `&&` and `||` are `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` and `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`, where `a` is a number and `b` is a function parameter (below).
+  - Short-circuiting comes from `if` running only the chosen branch; the core has no rule for short-circuiting.
+  - `a && b && c` is two calls, `(a && b) && c`; the same for `||`.
+- The code of these methods and `extern`s is typed host functions registered by std (such as `tenon_std::num::add` and `not`, [The language's modules (std)](std.md#rt) section 1.2). They are called like any other builtin function, by the Rust path the item declares; the core knows no operation.
+
+**Operands** are read by the parameter types ([Function definitions](functions.md#params) section 2).
+
+- The argument of a value parameter is evaluated once at the call site.
+- The operand after `&&` or `||` is a function parameter: it reads the value of the step it is in, whatever the function body gives it ([Evaluation](evaluation.md#operator-reading) section 5).
+- So a parameter with no type written, alone in an expression, is a value parameter whose type the check gives:
+  - used only in comparisons and arithmetic, its signature carries a constraint: `(def (lt m n) m < n)` is `(lt m:a n:a) num where a: ord`, and `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`;
+  - a literal fixes the type: `(def (f n) n + 1)` is `(f n:num) num`;
+  - reading does not fix the type.
+- An operator expression gives the result of its function.
+- What a call in an operand that does not write the last parameter reads (the previous step's output, each element, the value a function parameter is given): [Evaluation](evaluation.md#operator-reading) section 5.
+
+**Where it is written**
+
+- An operator expression is a value wherever it is written:
+  - a step (giving its value);
+  - the argument of a value parameter;
+  - a position of function type (a step that reads the value that function is given, [Evaluation](evaluation.md#operator-reading) section 5);
+  - the right side of an assignment.
+- How it is read depends only on whether the type of the position is a function type, not on whether a number is wanted ([Function definitions](functions.md#params) section 2).
 - Value parameters (the index of `list.index`, the default of `else`) are evaluated at the call, before the function runs ([Function definitions](functions.md#value-params) section 2.1).
-- **A condition** is a function that gives a value with a word carrier (`word`); non-zero is true: the parameters of `filter`, `any` and `all`, the condition of `if`, and the function operands of `&&` and `||`. The core looks only at the carrier and does not recognize `num` by name: a host can register a type whose carrier is `word`, and functions that give it can be conditions too; a host function takes such a parameter as `Cond` (only true or false) or `Step` (wants the value), decided by its Rust signature ([How a host registers](host.md) section 7).
+
+**Conditions**
+
+- A **condition** is a function that gives a value with the carrier `word`; non-zero is true.
+- Conditions are the parameters of `filter`, `any` and `all`, the condition of `if`, and the function operands of `&&` and `||`.
+- The core looks only at the carrier and does not recognize `num` by name: functions that give a host type with carrier `word` can be conditions too ([How a host registers](host.md) section 7).
+
+**Errors**
+
+- `"x" < 3 has operands of two types: text and num`: operands of different types
 
 <a id="arithmetic"></a>
 ## 2. Operations: arithmetic, comparison and logic
+
+What each operation gives on `num`; the rules for std's other number types follow the table.
 
 | Operation | Rule |
 |---|---|
 | `a + b`, `a - b`, `a * b` | wrap modulo 2^64: `0 - 1` is `18446744073709551615`, `18446744073709551615 + 1` is 0 |
 | `-a` | 0 minus `a`, wrapping: `-1` is `18446744073709551615`, `-0` is 0 |
 | `a / b` | rounds down; when `b` is 0, gives the largest number `18446744073709551615` (all bits 1, as in RISC-V) |
-| `a < b`, `a > b`, `a <= b`, `a >= b` | both sides are values of the same type, compared by the impl of `ord` for that type (`<` and `<=` are its methods; `a > b` reads as `b < a`, and `a >= b` reads as `b <= a`): numbers from small to large, text byte by byte with a prefix first, tuples in lexicographic order by position, aliases by `@derive ord` or a written impl; a type without `ord` is an error ([Traits and impls](traits.md#builtin-traits) section 7) |
-| `a == b`, `a != b` | both sides are values of the same type, compared by the impl of `eq` for that type (`==` is the method of trait `eq`; `a != b` reads as `!(a == b)`, [Traits and impls](traits.md#builtin-traits) section 7): numbers and text by value, lists and tuples element by element, aliases by `@derive eq` or a written impl, foreign values by the impl the library that registers them writes; when both sides are `X?`, two nones are equal, and none is not equal to any value (`!=` is the opposite); sides of different types are an error (`"x" == 3 compares text and num`), as with the methods of other traits; `X?` on one side and `X` on the other are also different types, with a hint to write out the `X`: `o == 3` reports `o == 3 compares num? and num: write (else D o)`; a type without `eq` is an error (`(a 1) == (a 1): t has no eq: ...`; function values have none) |
+| `a < b`, `a > b`, `a <= b`, `a >= b` | by the impl of `ord` for the type (below) |
+| `a == b`, `a != b` | by the impl of `eq` for the type (below) |
 | `!a` | 1 when `a` is 0, otherwise 0 |
 | `a && b`, `a \|\| b` | gives 1 or 0; left to right, and later operands are not evaluated once the result is known |
 
-The rules for `+ - * /` and prefix `-` above are the impl of `arith` for `num`; std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n; `/` truncates toward 0, dividing by 0 gives all bits 1 (-1 for signed types), the minimum value divided by -1 gives the minimum value, and signed types compare as signed; `f64` and `f32` follow IEEE 754 (dividing by 0 gives `inf`, `-inf` or `nan`, not an error; prefix `-` only flips the sign, and `-0.0` is negative zero; comparing with `nan` gives 0 for `== < <= > >=` and 1 for `!=`; `f32` rounds to single precision at each operation, [The language's modules (std)](std.md#num) section 5); `! && ||` take only `num`. These functions are declared and defined in module `num` (`tenon-std/src/num.tn`). Operands are value parameters and do not go through junctions: `[num]` has no `ord` or `arith`, and giving it is an error (`l < l` reports `l holds [num], not a num`, [Evaluation](evaluation.md#convert) section 3.3); two operands of different types report `1 + "x" has operands of two types: num and text`.
+**Comparison**
+
+- Both sides are values of the same type, compared by the impl of `ord` for that type ([Traits and impls](traits.md#builtin-traits) section 7).
+- `<` and `<=` are its methods; `a > b` reads as `b < a`, and `a >= b` reads as `b <= a`.
+- Numbers compare from small to large; text byte by byte, with a prefix first; tuples in lexicographic order by position; aliases by `@derive ord` or a written impl.
+- A type without `ord` is an error.
+
+**Equality**
+
+- Both sides are values of the same type, compared by the impl of `eq` for that type ([Traits and impls](traits.md#builtin-traits) section 7).
+- `==` is the method of the trait `eq`; `a != b` reads as `!(a == b)`.
+- Numbers and text compare by value; lists and tuples element by element; aliases by `@derive eq` or a written impl; foreign values by the impl the library that registers them writes.
+- When both sides are `X?`, two nones are equal, and none is not equal to any value (`!=` is the opposite).
+- Sides of different types are an error, as with the methods of other traits. `X?` on one side and `X` on the other are also different types, and the error hints to write out the `X`.
+- A type without `eq` is an error; function values have none.
+
+**Other number types**
+
+- The rules for `+ - * /` and prefix `-` in the table are the impl of `arith` for `num`.
+- std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n:
+  - `/` truncates toward 0;
+  - dividing by 0 gives all bits 1 (-1 for signed types);
+  - the minimum value divided by -1 gives the minimum value;
+  - signed types compare as signed.
+- `f64` and `f32` follow IEEE 754 ([The language's modules (std)](std.md#num) section 5):
+  - dividing by 0 gives `inf`, `-inf` or `nan`, not an error;
+  - prefix `-` only flips the sign, and `-0.0` is negative zero;
+  - comparing with `nan` gives 0 for `== < <= > >=` and 1 for `!=`;
+  - `f32` rounds to single precision at each operation.
+- `! && ||` take only `num`.
+- These functions are declared and defined in module `num` (`tenon-std/src/num.tn`).
+
+**Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one is an error ([Evaluation](evaluation.md#convert) section 3.3).
+
+**Errors**
+
+- `"x" == 3 compares text and num`
+- `o == 3 compares num? and num: write (else D o)`: `X?` on one side and `X` on the other
+- `(a 1) == (a 1): t has no eq: ...`
+- `l < l` reports `l holds [num], not a num`
+- `1 + "x" has operands of two types: num and text`
 
 <a id="numeric-functions"></a>
 ## 3. Numeric functions, else, same, any and all
 
-A numeric function (a function that gives a number) computes on each call and stores nothing. The value given to a numeric function goes through a junction ([Evaluation](evaluation.md#junctions) section 3): a numeric function whose last parameter is `num` goes through `map` on a list and gives `[num]` (`l |> inc` is `[2, 3]`, `l |> big` is `[0, 0]`), so giving it a list where `num` is wanted (a condition, an operand of an operator, a `num` parameter, the right side of a global variable that holds `num`) is an error; write out the element. Those junction definitions write no junction for `X?`, so a `num?` (as `list.index` gives) is not given to a function that wants `num`: for the value it carries, write `else` or `case` (`(list.index 1 l) |> (case some inc none 0)` gives 3). Giving `num?` where `num` is wanted (an operand of an operator, including `==` and `!=`, a condition, a `num` parameter, a global variable that holds `num`) is a check error ([Evaluation](evaluation.md#convert) section 3.3); for a number, use `(else D X)` to write out the number to use for none (see below). A numeric function whose last parameter is a list (`any`, `all`) evaluates as usual on an empty list and gives 0. Where an empty list needs handling, write it out: `((else 0xffffffffffffffff (index 0)) < (else 0xffffffffffffffff (index 0 old)))` (false when the list is empty), `(if (any 1) ...)`. The start of the program's top level has no previous step's output, which is not an empty list ([Evaluation](evaluation.md#top-level) section 6); to evaluate on an empty list, start from an empty list: after `e = (l |> (filter 0))`, `(print (any 1 e))` writes 0 (the type of a global variable must be fixed by its definition, and the `[a]` that `empty` gives cannot fix it).
+A numeric function (a function that gives a number) computes on each call and stores nothing.
 
-**Functions with parameters**:
-- `(list.index I R)` is element `I` (from 0) of `R` and gives `a?`; when `I` is out of range, it is none. When `R` is not written, it reads the previous step's output: `(index 0)` is the first element of the previous step's output.
-- `(else D X)` (the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))` of module `opt`, expanded at the call site and used as `(else d:a x:a?) a`): when `X` has a value it is that value, and when it is none it is `D`. `D` is a value parameter and, like all value parameters, is evaluated at each call ([Function definitions](functions.md#value-params) section 2.1). `X` is the last parameter: `(index 0) |> (else 7)` is the same as `(else 7 (index 0))`.
-- `(same r x)` (module `pipe`, `(same r:a? x:a?) num where a: eq`): 1 when `r` and `x` both have values and the two values are equal ([Values, types and pipelines](pipeline.md#equality-printing) section 5; `(same (index 0 R) (index 0))`, and in `filter`, `(same (index 0 R))`, where the element goes through `@convert some` as a `some`: `l |> (filter (same (index 0 l)))` is `[1]`); 0 when either is none, so `(same (index 0 R) (index 0))` on the first elements of two empty lists is 0.
-- `(any C)`: some element on its own satisfies `C`; `(all C)`: the list is not empty and every element on its own satisfies it (`C` is `a->num`); both give 0 on an empty list. `(any 1)` is just "the list is not empty": `(print (any (id > 1) l) (all (id > 1) l) (any 1 l))` writes `1 0 1`.
+**Junctions**
 
-A variable used as an operand reads its currently bound value: `l |> (filter (id <= keep))` is `[1]` when `keep = 1`. For the functions of the language's modules, see [The language's modules (std)](std.md); for the functions of libraries a host registers, see each library's documentation.
+- The value given to a numeric function goes through a junction ([Evaluation](evaluation.md#junctions) section 3).
+- A numeric function whose last parameter is `num` goes through `map` on a list and gives `[num]`.
+- So giving it a list where `num` is wanted is an error; write out the element. Such places are a condition, an operand of an operator, a `num` parameter, and the right side of a global variable that holds `num`.
+- Those junction definitions write no junction for `X?`, so a `num?` (as `list.index` gives) is not given to a function that wants `num`. For the value it carries, write `else` or `case`.
+- Giving `num?` where `num` is wanted is a check error ([Evaluation](evaluation.md#convert) section 3.3). Such places are an operand of an operator (`==` and `!=` too), a condition, a `num` parameter, and a global variable that holds `num`. For a number, use `(else D X)` to write out the number to use for none (below).
+
+```
+l |> inc                                      # [2, 3]
+l |> big                                      # [0, 0]
+(list.index 1 l) |> (case some inc none 0)    # 3
+```
+
+**Empty lists**
+
+- A numeric function whose last parameter is a list (`any`, `all`) evaluates as usual on an empty list and gives 0.
+- Where an empty list needs handling, write it out: `((else 0xffffffffffffffff (index 0)) < (else 0xffffffffffffffff (index 0 old)))` (false when the list is empty), `(if (any 1) ...)`.
+- The start of the program's top level has no previous step's output, which is not an empty list ([Evaluation](evaluation.md#top-level) section 6).
+- To evaluate on an empty list, start from an empty list: after `e = (l |> (filter 0))`, `(print (any 1 e))` writes 0. (The type of a global variable must be fixed by its definition, and the `[a]` that `empty` gives cannot fix it.)
+
+**Functions with parameters**
+
+- `(list.index I R)` is element `I` (from 0) of `R` and gives `a?`; when `I` is out of range, it is none.
+  - When `R` is not written, it reads the previous step's output: `(index 0)` is the first element of the previous step's output.
+- `(else D X)` is the value of `X` when it has one, and `D` when it is none.
+  - It is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))` of module `opt`, expanded at the call site and used as `(else d:a x:a?) a`.
+  - `D` is a value parameter and, like all value parameters, is evaluated at each call ([Function definitions](functions.md#value-params) section 2.1).
+  - `X` is the last parameter: `(index 0) |> (else 7)` is the same as `(else 7 (index 0))`.
+- `(same r x)` (module `pipe`, `(same r:a? x:a?) num where a: eq`) is 1 when `r` and `x` both have values and the two values are equal ([Values, types and pipelines](pipeline.md#equality-printing) section 5), and 0 when either is none.
+  - It is written `(same (index 0 R) (index 0))`, and in `filter` `(same (index 0 R))`, where the element goes through `@convert some` as a `some`: `l |> (filter (same (index 0 l)))` is `[1]`.
+  - So `(same (index 0 R) (index 0))` on the first elements of two empty lists is 0.
+- `(any C)`: some element on its own satisfies `C`. `(all C)`: the list is not empty and every element on its own satisfies it.
+  - `C` is `a->num`; both give 0 on an empty list.
+  - `(any 1)` is just "the list is not empty".
+
+```
+(print (any (id > 1) l) (all (id > 1) l) (any 1 l))   # writes 1 0 1
+```
+
+**Variables as operands**: a variable used as an operand reads its currently bound value: `l |> (filter (id <= keep))` is `[1]` when `keep = 1`.
+
+For the functions of the language's modules, see [The language's modules (std)](std.md); for the functions of libraries a host registers, see each library's documentation.
 
 <a id="parenthesized"></a>
 ## 4. Pipelines in parentheses
 
-**A pipeline in parentheses** is an ordinary sequence: it gives the value its last step gives, whatever the type ([Evaluation](evaluation.md#passing) section 2). The last step can give a number (a numeric function or a function that returns a number, possibly with operations: `l |> (else 0 (index 0)) > 3`), which is a number on one element and `[num]` through `map` on a list (`l |> (inc |> inc)` is `[3, 4]`); it can also give text (`(t |> show)`), a list or another value. Where it can be written is decided by the check, by whether the type it gives connects: the right side of an assignment `x = (inc |> inc)`, a value parameter `(list.index (inc |> inc) l)`, an operand of an operator `((inc |> inc) < inc)`, a value parameter of a `def`, and the condition of `filter`, `any` or `all` (`l |> (filter ((inc |> inc) > 3))` is `[2]`). Parentheses that hold a `|>` not inside deeper parentheses make such a pipeline.
+**A pipeline in parentheses** is an ordinary sequence: it gives the value its last step gives, whatever the type ([Evaluation](evaluation.md#passing) section 2).
 
-- It runs starting from the previous step's output (`(t |> inc |> inc)`, which starts with a value, starts from that value), and its steps are steps of the run they are in: they read and write the local variables and parameters of that run (after `((t = inc |> inc) > 0)`, `t` can be read), and the final number is computed on the value at that time. It is an ordinary sequence: assignments in earlier steps also take effect for the last step that gives the number; bindings of global variables inside it last until the whole pipeline ends, and bindings of local variables inside it stay in the run it is in ([Variables and scope](variables.md#global-scope) sections 1 and 5), so the `t` above can be read afterwards: `3 |> ((t = inc |> inc) > 0) |> (print t)` writes 4. So `(print (3 |> big) "B" (3 |> (keep = 5 |> big)))` writes `1 B 0`, and `3 |> n = (keep = 5 |> big) |> (print "B" n)` writes `B 0`.
+- Parentheses that hold a `|>` not inside deeper parentheses make such a pipeline.
+- The last step can give a number (a numeric function, or a function that returns a number, possibly with operations: `l |> (else 0 (index 0)) > 3`). It is a number on one element and `[num]` through `map` on a list: `l |> (inc |> inc)` is `[3, 4]`.
+- The last step can also give text (`(t |> show)`), a list or another value.
+
+**Where it can be written** is decided by the check, by whether the type it gives connects:
+
+- the right side of an assignment: `x = (inc |> inc)`;
+- a value parameter: `(list.index (inc |> inc) l)`;
+- an operand of an operator: `((inc |> inc) < inc)`;
+- a value parameter of a `def`;
+- the condition of `filter`, `any` or `all`: `l |> (filter ((inc |> inc) > 3))` is `[2]`.
+
+**How it runs**
+
+- It runs starting from the previous step's output; `(t |> inc |> inc)`, which starts with a value, starts from that value.
+- Its steps are steps of the run they are in: they read and write the local variables and parameters of that run (after `((t = inc |> inc) > 0)`, `t` can be read).
+- The final number is computed on the values at that time.
+- As in any sequence, assignments in earlier steps also take effect for the last step that gives the number.
+- Bindings of global variables inside it last until the whole pipeline ends; bindings of local variables inside it stay in the run it is in ([Variables and scope](variables.md#global-scope) sections 1 and 5). So the `t` above can be read afterwards.
 - In `filter`, `any` and `all`, it runs on each element separately.
-- When a program is printed, it is written as written: `(f ((g x) |> h))` and `((g x) |> h |> f)` each as written; calls of functions whose names are operator names are written infix or prefix and parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7), not by types.
+
+```
+3 |> ((t = inc |> inc) > 0) |> (print t)            # writes 4
+(print (3 |> big) "B" (3 |> (keep = 5 |> big)))     # writes 1 B 0
+3 |> n = (keep = 5 |> big) |> (print "B" n)         # writes B 0
+```
+
+**Printing**
+
+- When a program is printed, it is written as written: `(f ((g x) |> h))` and `((g x) |> h |> f)` each as written.
+- Calls of functions whose names are operator names are written infix or prefix and parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7), not by types.

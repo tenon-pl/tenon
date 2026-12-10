@@ -1,8 +1,10 @@
 # Checks and warnings
 
-A catalog of all check errors, runtime failures and warnings: each kind lists how it is reported and where the rule behind it is. The rules themselves are written in the documents of each topic.
+A catalog of all check errors, runtime failures and warnings: how each is reported, and a link to the document that holds the rule behind it.
 
-The examples in this file all first write the set of junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then the lines below:
+See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Function definitions](functions.md); [Traits and impls](traits.md); [Sum types, case and type aliases](sums.md).
+
+**Setup of the examples**: every example in this file first writes the set of junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then these lines:
 
 ```
 (def (inc n:num) n + 1)
@@ -24,89 +26,381 @@ o = (list.index 5 l)                            # num?, none
 <a id="check-errors"></a>
 ## 1. Check errors
 
-The check runs after the program is read; on an error it rejects the whole program and reports only the first error (within one source, in reading order; the items after it are still read to settle the constraints of signatures, but their errors are not reported, [Traits and impls](traits.md#constraints) section 3):
+The check runs after the program is read; on an error it rejects the whole program.
+
+- Only the first error is reported; within one source, errors come in reading order.
+- The items after the first error are still read, to settle the constraints of signatures, but their errors are not reported ([Traits and impls](traits.md#constraints) section 3).
 
 <a id="top-level"></a>
 ### 1.1 Top level and definition order
 
-- Top level: the top level reads a local variable that may not be bound (`the program reads variable t where it may be unbound: ...`); `import` written outside the top level, a file not found, a cycle; a later definition of the same variable holds another kind of value (a global variable and a top-level function variable swapped: `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`; a global variable changing type: `s = 3: s holds text, so it cannot be bound to num: 3 gives num`, [Variables and scope](variables.md#top-level-definitions) section 7); the definition of a global variable does not settle its type (`e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides`); several items on one line (`;` reports `unexpected character ';' in pipeline`, [Lexical structure and syntax](syntax.md#lines) section 2).
-- Top-level definition order ([Variables and scope](variables.md#top-level-definitions) section 7): a step that reads the name it defines itself (`n = n * 2 reads n, the name it defines`), or reads a variable whose definition runs after it (a replacing definition runs at the position of the one it replaces, `a = b * 2 reads b before it is defined`), whether directly or in the body of a function it calls, is an error at check time. A variable never defined is an unknown name (`(print keep2)` reports `unknown name keep2; did you mean keep?`).
+**Top level**
+
+- The top level reads a local variable that may not be bound: `the program reads variable t where it may be unbound: ...`
+- `import` written outside the top level; a file not found; an import cycle.
+- A later definition of the same variable holds another kind of value ([Variables and scope](variables.md#top-level-definitions) section 7):
+  - a global variable and a top-level function variable swapped: `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
+  - a global variable changing type: `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
+- The definition of a global variable does not settle its type: `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides`
+- Several items on one line: `;` reports `unexpected character ';' in pipeline` ([Lexical structure and syntax](syntax.md#lines) section 2).
+
+**Definition order** ([Variables and scope](variables.md#top-level-definitions) section 7)
+
+These are errors at check time, whether the step reads the name directly or in the body of a function it calls:
+
+- A step reads the name it defines itself: `n = n * 2 reads n, the name it defines`
+- A step reads a variable whose definition runs after it: `a = b * 2 reads b before it is defined`
+  - A replacing definition runs at the position of the one it replaces.
+- A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
 
 <a id="names"></a>
 ### 1.2 Names and modules
 
-- Names: unknown variables and functions, wherever they are written (steps, arguments of calls, the right side of an assignment), are reported as ordinary unknown names (`unknown name nope`; the same for the arguments of `print`), with `; did you mean any?` added when they differ from a known name by one or two letters. Names have no symbol characters, so `keep-whole` is the expression `keep - whole` and reports `unknown name whole`, and `keep/half` reports `unknown name half`; a name written together with symbols is not one name (`a name is letters, digits and _, an operator name only symbols: add+`).
-- Operators ([Lexical structure and syntax](syntax.md#precedence) sections 5 and 7): an operator name written infix has no visible infix declaration (`+. is no infix operator here: no visible (infix ...) declares it`), and the same for prefix; whitespace on one side only (`write a - b: an infix operator has space on both sides or neither`), whitespace after a prefix operator (`write -1: a prefix operator stands right before its operand`), `a -b` where `-` also has a visible infix declaration (`a -b: write a - b or a (-b)`); operators of level `none` chained (`1 < 2 < 3: < does not chain; write parentheses`); two visible declarations of the same kind for the same symbol, reported on the declaration item or `import` where the second becomes visible (`+ is declared infix twice here: num (infix left 5) and program (infix left 5)`); a declaration item written wrong (`expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found up`), the same symbol written twice in one item, a symbol with a module.
-- Names: ambiguous (several visible modules have it), the module of a full name not read in or without that name, creating a new name in another module, a local name with `.`, a file name that cannot be a module name, two files giving the same module name ([Names and modules](modules.md#import) sections 3, 4 and 5).
+Unknown or ambiguous names, names written with symbols, and operators without a fitting declaration.
+
+**Unknown names**
+
+- An unknown variable or function, wherever it is written (steps, arguments of calls, the right side of an assignment, arguments of `print`), is an ordinary unknown name: `unknown name nope`
+- When it differs from a known name by one or two letters, `; did you mean any?` is added.
+- Names have no symbol characters:
+  - `keep-whole` is the expression `keep - whole` and reports `unknown name whole`
+  - `keep/half` reports `unknown name half`
+- A name written together with symbols is not one name: `a name is letters, digits and _, an operator name only symbols: add+`
+
+**Operators** ([Lexical structure and syntax](syntax.md#precedence) sections 5 and 7)
+
+- An operator name written infix has no visible infix declaration (the same for prefix): `+. is no infix operator here: no visible (infix ...) declares it`
+- Whitespace on one side only: `write a - b: an infix operator has space on both sides or neither`
+- Whitespace after a prefix operator: `write -1: a prefix operator stands right before its operand`
+- `a -b` where `-` also has a visible infix declaration: `a -b: write a - b or a (-b)`
+- Operators of level `none` chained: `1 < 2 < 3: < does not chain; write parentheses`
+- Two visible declarations of the same kind for the same symbol: `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
+  - Reported on the declaration item or `import` where the second becomes visible.
+- A declaration item written wrong: `expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found up`
+- The same symbol written twice in one item; a symbol with a module.
+
+**Modules** ([Names and modules](modules.md#import) sections 3, 4 and 5)
+
+- An ambiguous name: several visible modules have it.
+- A full name whose module is not read in, or has no such name.
+- Creating a new name in another module.
+- A local name with `.`.
+- A file name that cannot be a module name; two files giving the same module name.
 
 <a id="wording"></a>
 ### 1.3 How errors speak of values
 
-- Errors speak of values by the names of their types: a foreign type is written `a NAME` (`a num`, `a text`, `inc takes n:num; here it gets a text`), a list `a list`, a function `a function`, anything else as its type (`num?`, `(list num)`); no type gets a noun of its own. When the value is an `X?` or a list and the type or impl the position needs holds for `X`, the hint says to write out `X`: `write (else D X)`, `write (F X), X one element of it` (without naming a function: which function takes out an element is up to the program, `(index 0)` and `(list.index i r)` both do). The function name in the first hint is the `@default else` written by the alias of the value's type ([Sum types, case and type aliases](sums.md#default) section 7); the core does not know the name `else`; an alias without `@default` gives no hint.
+Errors speak of values by the names of their types; no type gets a noun of its own.
+
+| Value | Written as |
+|---|---|
+| value of a foreign type | `a NAME`: `a num`, `a text` (`inc takes n:num; here it gets a text`) |
+| list | `a list` |
+| function | `a function` |
+| anything else | its type: `num?`, `(list num)` |
+
+**Hints**
+
+- When the value is an `X?` or a list, and the type or impl the position needs holds for `X`, the hint says to write out `X`:
+  - `write (else D X)`
+  - `write (F X), X one element of it`. It names no function: which function takes out an element is up to the program (`(index 0)` and `(list.index i r)` both do).
+- The function name in the first hint is the `@default else` written by the alias of the value's type ([Sum types, case and type aliases](sums.md#default) section 7); the core does not know the name `else`.
+- An alias without `@default` gives no hint.
 
 <a id="types"></a>
 ### 1.4 Types
 
-- Types, checked against signatures (the `extern` declarations of builtin functions; for signatures of `def` see [Function definitions](functions.md#result-type) section 5), with the signature attached to the error: a function call is not read according to what it returns, and an error is reported when the type it gives does not fit its position (a call that gives a list written in an expression: `(if (list.one 1) id id 3)` reports `if takes c:a->num; (one 1) gives [num], not a num`); too many arguments (`inc takes 1 argument; |> gives the last: (inc n:num) num`); an argument's type does not fit (`f takes r:[text]; 3 gives num`, the last argument `inc takes n:num; here it gets a text: (inc n:num) num`, tuples: `f takes t:(num, num); ("a", 1) gives (text, num)`; a step in a position of function type does not fit: `a position of the tuple takes num->num; show gives text, not a num`, also when what it gives would fit only after a conversion (`a position of the tuple takes num->[num]; id gives num`), [Tuples](tuples.md#syntax) section 1; a function value given to a parameter that takes a function value does not fit that function type: `ap takes f:(num->num)->num; inc is num->num`, [Function definitions](functions.md#function-values) section 8; missing arguments are not an error, that step gives a function value, [Evaluation](evaluation.md#partial) section 8; an error in an argument itself is the only error reported, for calls of builtin functions and of `def` alike); the value bound by taking apart is not a tuple, or the number of names differs from the number of positions ([Tuples](tuples.md#reading) sections 2 and 3); a function value that does not fit (`l |> (f2 (f1 3))` reports `f1 got 1 of its 3 arguments, so it gives ([num]->[num])->[num]->[num]; f2 takes g:[num]`); no unique definition can be chosen at a junction (`id gets [num] by @junction apply and @junction map alike: write the type it takes`, [Evaluation](evaluation.md#choosing) section 3.2), several `@convert` equally specific (`@convert A, B all make G P: keep one`), no one type can give all that the calls in an expression that reads values need (`in E: ...; no one type goes to all of them as it is or by one @convert`, [Evaluation](evaluation.md#reading-expressions) section 3.4); no fitting junction is not an error, that step is a function value ([Evaluation](evaluation.md#junctions) section 3, principle 3), and when it is misused it is reported by another entry here; when no junction there hands that step a value, its description is followed by `(no @junction here hands it the value it reads)` (with no junction definitions `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`), and when it is a call with no previous output, the reason is written (`(the program starts with no previous output)`, `(the body starts with no previous output)`); the same is written when it is the program's value or the result of the body of a recursive or redefined `def` (`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`); a list given where a number is needed (`(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it`); an `X?` given where `X` is needed (an operand of an operator, a condition, another argument, [Evaluation](evaluation.md#convert) section 3.3): `o gives num?, where a num is needed: write (else D o)`, and on the right side of a global variable `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`; a function name written alone still lacks parameters after filling, and the function value it gives does not fit its position (`3 |> (two add)` reports `add got 0 of its 2 arguments, so it gives num->num->num; two takes k:num`, [Evaluation](evaluation.md#bare-names) section 4); no previous output at the start of the program, a function value written where another type is needed (`inc + 1` reports `inc gives num->num here, where + needs a num (the program starts with no previous output)`; in the statements of an imported module it writes `(module m starts with no previous output)`, [Evaluation](evaluation.md#top-level) section 6); a full call of a function without a result written where a value is needed, arguments of `print` included (`print gives no value, where id takes x:a`, `(print (say 1))` reports `say gives no value, where print takes x:a...`, and on the right side of a variable `print gives no value, where y is bound`); a function value of a function without a result given to a parameter (`print has no result, and a function without a result is no value, where id takes x:a`); a step in a position of function type does not fit after filling (`l |> (filter under)`, where `under` takes two numbers, reports `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`); one value given to two places that need different types (when writing the type solves it, `parameter g goes where ... write g:TYPE`; when not, the place that does not fit is reported: `(def (f r) (lbl r (inc r)))`, where the first parameter of `lbl` is text, reports `lbl takes n:text; parameter r is num`); the two sides of `==` or `!=` have different types (`"x" == 3 compares text and num`; when one side is `X?` and the other `X`, the hint says to write out `X`: `o == 3 compares num? and num: write (else D o)`), and the two operands of another operator have different types (`1 + "x" has operands of two types: num and text`); the type a pipeline gives does not fit its position (the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`; a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`).
-- The number of type parameters of a foreign type differs from the registered one (`(def (f x:(array num num)) x)` reports `type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)`, `num has no type parameters; found (num num)`, [Values, types and pipelines](pipeline.md#foreign) section 4).
+Types are checked against signatures, and the signature is attached to the error.
+
+- The signatures are the `extern` declarations of builtin functions; for signatures of `def`, see [Function definitions](functions.md#result-type) section 5.
+- A function call is not read according to what it returns: an error is reported when the type it gives does not fit its position.
+- Missing arguments are not an error: that step gives a function value ([Evaluation](evaluation.md#partial) section 8).
+- An error in an argument itself is the only error reported, for calls of builtin functions and of `def` alike.
+- No fitting junction is not an error: that step is a function value ([Evaluation](evaluation.md#junctions) section 3, principle 3). When it is misused, another entry here reports it.
+
+**Arguments**
+
+- A call that gives a list written in an expression: `(if (list.one 1) id id 3)` reports `if takes c:a->num; (one 1) gives [num], not a num`
+- Too many arguments: `inc takes 1 argument; |> gives the last: (inc n:num) num`
+- An argument's type does not fit:
+  - `f takes r:[text]; 3 gives num`
+  - the last argument: `inc takes n:num; here it gets a text: (inc n:num) num`
+  - tuples: `f takes t:(num, num); ("a", 1) gives (text, num)`
+- A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `a position of the tuple takes num->num; show gives text, not a num`
+  - also when what it gives would fit only after a conversion: `a position of the tuple takes num->[num]; id gives num`
+- A step in a position of function type does not fit after filling: `l |> (filter under)`, where `under` takes two numbers, reports `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`
+- A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
+- A function value that does not fit: `l |> (f2 (f1 3))` reports `f1 got 1 of its 3 arguments, so it gives ([num]->[num])->[num]->[num]; f2 takes g:[num]`
+- A function name written alone still lacks parameters after filling, and the function value it gives does not fit its position ([Evaluation](evaluation.md#bare-names) section 4): `3 |> (two add)` reports `add got 0 of its 2 arguments, so it gives num->num->num; two takes k:num`
+- The type a pipeline gives does not fit its position:
+  - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`
+  - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
+- One value given to two places that need different types:
+  - when writing the type solves it: `parameter g goes where ... write g:TYPE`
+  - when not, the place that does not fit is reported: `(def (f r) (lbl r (inc r)))`, where the first parameter of `lbl` is text, reports `lbl takes n:text; parameter r is num`
+- The value bound by taking apart is not a tuple, or the number of names differs from the number of positions ([Tuples](tuples.md#reading) sections 2 and 3).
+
+**Junctions**
+
+- No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
+- Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
+- No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
+- When no junction there hands a step a value, its description is followed by `(no @junction here hands it the value it reads)`.
+  - With no junction definitions, `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`
+- When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
+  - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
+
+**Lists and `X?` where `X` is needed**
+
+- A list given where a number is needed: `(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it`
+- An `X?` given where `X` is needed (an operand of an operator, a condition, another argument; [Evaluation](evaluation.md#convert) section 3.3): `o gives num?, where a num is needed: write (else D o)`
+  - on the right side of a global variable: `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
+
+**Function values and functions without a result**
+
+- No previous output at the start of the program, and a function value written where another type is needed: `inc + 1` reports `inc gives num->num here, where + needs a num (the program starts with no previous output)`
+  - in the statements of an imported module it writes `(module m starts with no previous output)` ([Evaluation](evaluation.md#top-level) section 6).
+- A full call of a function without a result written where a value is needed, arguments of `print` included:
+  - `print gives no value, where id takes x:a`
+  - `(print (say 1))` reports `say gives no value, where print takes x:a...`
+  - on the right side of a variable: `print gives no value, where y is bound`
+- A function value of a function without a result given to a parameter: `print has no result, and a function without a result is no value, where id takes x:a`
+
+**Operands**
+
+- The two sides of `==` or `!=` have different types: `"x" == 3 compares text and num`
+  - When one side is `X?` and the other `X`, the hint says to write out `X`: `o == 3 compares num? and num: write (else D o)`
+- The two operands of another operator have different types: `1 + "x" has operands of two types: num and text`
+
+**Type parameters of foreign types** ([Values, types and pipelines](pipeline.md#foreign) section 4)
+
+- The number of type parameters differs from the registered one:
+  - `(def (f x:(array num num)) x)` reports `type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)`
+  - `num has no type parameters; found (num num)`
 
 <a id="assignment"></a>
 ### 1.5 Assignment
 
-- Assignment ([Variables and scope](variables.md#assignment-rhs) section 6): assigning to a function or a parameter; the right side of a global variable is not of its type (`keep = (l |> inc)` reports `keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]`, `s = 8` reports `s holds text, so it cannot be bound to num: 8 gives num`, `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`); when a local variable is bound again, the right side has a type different from before (`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`) (also this entry when the type of the earlier binding is not yet known there, [Variables and scope](variables.md#locals) section 5), or a value variable and a function variable are swapped (`f is a function variable, so it cannot hold the value 3 gives`); the value of a function variable assigns to a local variable of the run it is in (`g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`, [Function definitions](functions.md#function-values) section 8); a value variable holds a function value (`(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`). An `=` written in a condition (`(if (id = 3) ...)`) reports `an assignment is a step; compare with ==`.
+What may be assigned, and what type the right side of an assignment must give ([Variables and scope](variables.md#assignment-rhs) section 6).
+
+- Assigning to a function or a parameter.
+- The right side of a global variable is not of its type:
+  - `keep = (l |> inc)` reports `keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]`
+  - `s = 8` reports `s holds text, so it cannot be bound to num: 8 gives num`
+  - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`
+- When a local variable is bound again:
+  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
+  - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
+- The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
+- A value variable holds a function value: `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
+- An `=` written in a condition (`(if (id = 3) ...)`): `an assignment is a step; compare with ==`
 
 <a id="definitions"></a>
 ### 1.6 Definitions: def, @junction, @convert, extern, foreign
 
-- Definitions ([Function definitions](functions.md)): a `def` name the same as a variable or function, a redefined `def` with a different signature, definitions with and without `@inline` replacing each other ([Function definitions](functions.md#redefinition-recursion) section 6); unknown attributes or types; a `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`), `@prefix` written on a `def` whose name is not an operator name or together with `@junction` or `@convert` ([Function definitions](functions.md#def) section 1); a `def` parameter with the same name as an existing name or repeated, used in conflicting ways (one parameter used both as a value and as a function, or as two types). The definition of an `@inline` function is checked only for names and syntax; its types are checked at each call site as expanded, and the error is preceded by that call (`in @inline (inc "a"): ...`, [Function definitions](functions.md#inline) section 4).
-- `@junction` and `@convert` definitions ([Function definitions](functions.md#junction-defs) section 10): the wrong number of parameters, no body, written together with `@inline` or with each other, the next step is not inferred as a function, called by name (calling itself included: `unknown name j`); after the program is read, two definitions whose types overlap with neither more specific than the other and no third definition exactly at the overlap, or two with the same type.
-- `extern` or `foreign` written outside the sources registered by the language and hosts; an `extern` whose name is an operator name without `@rust PATH` (reported by `install`, [Names and modules](modules.md#registered-only) section 7); a type's `@default` written on an alias that does not have one parameter, or written twice ([Sum types, case and type aliases](sums.md#default) section 7).
+Errors in the items that define functions, junctions, conversions, builtin functions and foreign types.
+
+**`def`** ([Function definitions](functions.md))
+
+- A `def` name the same as a variable or function.
+- A redefined `def` with a different signature; definitions with and without `@inline` replacing each other ([Function definitions](functions.md#redefinition-recursion) section 6).
+- Unknown attributes or types.
+- A `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`) ([Function definitions](functions.md#def) section 1).
+- `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
+- A parameter with the same name as an existing name, or repeated.
+- A parameter used in conflicting ways: both as a value and as a function, or as two types.
+
+**`@inline`** ([Function definitions](functions.md#inline) section 4)
+
+- The definition of an `@inline` function is checked only for names and syntax.
+- Its types are checked at each call site as expanded; the error is preceded by that call: `in @inline (inc "a"): ...`
+
+**`@junction` and `@convert`** ([Function definitions](functions.md#junction-defs) section 10)
+
+- The wrong number of parameters; no body.
+- Written together with `@inline`, or with each other.
+- The next step is not inferred as a function.
+- Called by name, calling itself included: `unknown name j`
+- After the program is read: two definitions whose types overlap, with neither more specific than the other and no third definition exactly at the overlap; or two with the same type.
+
+**`extern`, `foreign` and `@default`**
+
+- `extern` or `foreign` written outside the sources registered by the language and hosts.
+- An `extern` whose name is an operator name without `@rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
+- A type's `@default` written on an alias that does not have one parameter, or written twice ([Sum types, case and type aliases](sums.md#default) section 7).
 
 <a id="traits"></a>
 ### 1.7 Traits and impls
 
-- Traits and impls ([Traits and impls](traits.md#errors) section 6): a trait head that is not one letter, other letters or unknown types in a method signature, a method attribute other than `@pure`, repeated method names; a trait name the same as an alias, defined twice; a method with the same name as a function, variable, `def` or tag of this module, a redefined method; an unknown trait; an `impl` type that is not a constructor with distinct letters, written in a module other than those of the trait and the type, two impls for one type, missing methods, extra methods, a method written twice, a method's `def` with attributes or the wrong number of parameters, a body that fixes the type's letter to a concrete type, the impl of a `@pure` method not pure; no impl at a call site (function types included), a needed impl on a type that cannot be settled (ambiguity, with no exceptions); a redefined `def` needing more constraints; `where` written in a program; a program's trait using an operator as a method name. The language's `eq`, `ord`, `arith`, `show` ([Traits and impls](traits.md#builtin-traits) section 7): the type of compared values (`==`, `!=`, `distinct`, `same`, `first`) has no `eq`, the operands of `< > <= >=` have no `ord` (`(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`, and `(a 1) > (a 1)` likewise reports `(a 1) > (a 1)`, without the `in @inline` prefix), those of `+ - * /` have no `arith`, the type of an argument of `print` or of the program's value has no `show`, and function values and values containing them are such types (`print writes inc: num->num has no show: function values have no impls`, `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`, `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`, `(list.one (a 1)) |> distinct` reports `distinct: t has no eq: write (impl (eq t) ...)`, and `(f inc)` through a type variable reports too, [Function definitions](functions.md#function-values) section 8), the type cannot be settled (`empty |> distinct`, `(print none)`); a `@derive` trait that is not `eq`, `ord` or `show`, written twice, or whose carried types have no impl ([Traits and impls](traits.md#derive) section 8).
+Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `arith`, `show` ([Traits and impls](traits.md#errors) section 6).
+
+**Traits**
+
+- A trait head that is not one letter.
+- Other letters or unknown types in a method signature; a method attribute other than `@pure`; repeated method names.
+- A trait name the same as an alias, or defined twice.
+- A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
+- An unknown trait.
+- `where` written in a program.
+- A program's trait using an operator as a method name.
+
+**Impls**
+
+- An `impl` type that is not a constructor with distinct letters.
+- An `impl` written in a module other than those of the trait and the type.
+- Two impls for one type.
+- Missing methods, extra methods, a method written twice.
+- A method's `def` with attributes or the wrong number of parameters.
+- A body that fixes the type's letter to a concrete type.
+- The impl of a `@pure` method that is not pure.
+
+**At call sites**
+
+- No impl at a call site (function types included).
+- A needed impl on a type that cannot be settled (ambiguity, with no exceptions).
+- A redefined `def` needing more constraints.
+
+**The language's `eq`, `ord`, `arith`, `show`** ([Traits and impls](traits.md#builtin-traits) section 7)
+
+| Where | The type needs |
+|---|---|
+| compared values: `==`, `!=`, `distinct`, `same`, `first` | `eq` |
+| operands of `< > <= >=` | `ord` |
+| operands of `+ - * /` | `arith` |
+| arguments of `print`, the program's value | `show` |
+
+- Function values, and values containing them, have none of these ([Function definitions](functions.md#function-values) section 8); `(f inc)` through a type variable reports too.
+- The type cannot be settled: `empty |> distinct`, `(print none)`.
+
+Messages:
+
+- `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`
+- `(list.one (a 1)) |> distinct` reports `distinct: t has no eq: write (impl (eq t) ...)`
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`; `(a 1) > (a 1)` likewise reports `(a 1) > (a 1)`, without the `in @inline` prefix
+- `print writes inc: num->num has no show: function values have no impls`
+- `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`
+
+**`@derive`** ([Traits and impls](traits.md#derive) section 8)
+
+- A `@derive` trait that is not `eq`, `ord` or `show`.
+- Written twice.
+- Carried types that have no impl.
 
 <a id="sums"></a>
 ### 1.8 Sum types, type aliases and case
 
-- Sum types, type aliases and `case` ([Sum types, case and type aliases](sums.md)): a sum with no tags, repeated tags, `>=` written together; an alias that is not a sum, parameters that are not distinct letters, unknown types or letters on the right side, the wrong number of parameters, the same name as a foreign type, defined twice in one module, recursion not inside a sum, recursive parameters that are not its own parameters, a recursive type with no finite values, a tag carrying a function; a tag with the same name as a function, variable, `def` or another tag of this module, a redefined tag; `case` branches written wrong, a tag not of this sum, two branches for the same tag, not complete and no `_`, `_` not last, only `_`, a binding written for a tag without a value, branches giving different types, some branches giving no value, the value taken apart does not fit.
+Errors in sum types, type aliases, tags and `case` ([Sum types, case and type aliases](sums.md)).
+
+**Sum types**
+
+- A sum with no tags; repeated tags; `>=` written together.
+
+**Type aliases**
+
+- An alias that is not a sum.
+- Parameters that are not distinct letters.
+- Unknown types or letters on the right side; the wrong number of parameters.
+- The same name as a foreign type; defined twice in one module.
+- Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
+- A tag carrying a function.
+
+**Tags**
+
+- A tag with the same name as a function, variable, `def` or another tag of this module.
+- A redefined tag.
+
+**`case`**
+
+- Branches written wrong.
+- A tag not of this sum; two branches for the same tag.
+- Not complete and no `_`; `_` not last; only `_`.
+- A binding written for a tag without a value.
+- Branches giving different types; some branches giving no value.
+- The value taken apart does not fit.
 
 <a id="definite-assignment"></a>
 ### 1.9 Definite assignment of local variables
 
-- A local variable (value variable or function variable, wherever written) is read with no assignment binding it that **surely** runs first (definite assignment; the rule depends only on structure, see [Variables and scope](variables.md#locals) section 5): `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`; this is reported only for names bound by an assignment in this item; a name bound nowhere in this item and naming nothing at all reports `unknown name foo` wherever it is written ([Function definitions](functions.md#calls-closures) section 3).
+A local variable must be bound by an assignment that **surely** runs before it is read (definite assignment; the rule depends only on structure, [Variables and scope](variables.md#locals) section 5).
+
+- It applies to value variables and function variables, wherever they are written.
+- Error: `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`
+- This is reported only for names bound by an assignment in this item.
+- A name bound nowhere in this item and naming nothing at all reports `unknown name foo` wherever it is written ([Function definitions](functions.md#calls-closures) section 3).
 
 <a id="runtime"></a>
 ## 2. Runtime failures
 
-Evaluation of a program that passed the check does not fail ([Evaluation](evaluation.md#model) section 0). The only things that end a run at runtime are failures outside the language: an `assert` that does not hold (the error is its `msg`); recursion deeper than the run's set depth (default 2000, `recursion deeper than 2000 calls in f, the run's limit`); a library function's own failure (such as text that cannot be read).
+Evaluation of a program that passed the check does not fail ([Evaluation](evaluation.md#model) section 0); only failures outside the language end a run.
 
-- Recursion is not checked: when nested calls at runtime exceed the depth set for this run (default 2000), it reports `recursion deeper than 2000 calls in f, the run's limit`; a `def` calling itself in tail position does not count as a level ([Function definitions](functions.md#redefinition-recursion) section 6).
+- An `assert` that does not hold: the error is its `msg`.
+- Recursion deeper than the run's set depth (default 2000): `recursion deeper than 2000 calls in f, the run's limit`
+  - Recursion is not checked before the run; the error comes when nested calls at runtime exceed the depth set for this run.
+  - A `def` calling itself in tail position does not count as a level ([Function definitions](functions.md#redefinition-recursion) section 6).
+- A library function's own failure, such as text that cannot be read.
 
 <a id="warnings"></a>
 ## 3. Warnings
 
-The following give only warnings, and the program runs as usual; how warnings are written out is up to the host that runs the program.
+Warnings do not stop the program: it runs as usual.
+
+- How warnings are written out is up to the host that runs the program.
 
 <a id="library-warnings"></a>
 ### 3.1 Definitions in the program's own module
 
-- A `def` defined in the program's own module but never used (`(def (f p n) ...) is never used: it runs only where a later item calls it`; the head is written as defined, with all parameters, the last one included).
-- A global variable defined by the program's own module that neither host code nor any pipeline or statement reads (`NAME is defined and never read`, with `; did you mean keep?` added when it differs from an existing variable by one or two letters): it finds misspelled names (`kep = 3`).
+Two warnings find definitions in the program's own module that nothing uses.
 
-Definitions in imported modules (the program's libraries, and files imported elsewhere) get neither of these two: they are for the programs that import them, and whether they are used does not depend on what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).
+- A `def` never used: `(def (f p n) ...) is never used: it runs only where a later item calls it`
+  - The head is written as defined, with all parameters, the last one included.
+- A global variable that neither host code nor any pipeline or statement reads: `NAME is defined and never read`
+  - `; did you mean keep?` is added when it differs from an existing variable by one or two letters.
+  - It finds misspelled names (`kep = 3`).
+- Definitions in imported modules (the program's libraries, and files imported elsewhere) get neither warning: they are for the programs that import them, and whether they are used does not depend on what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).
 
 <a id="pipeline-warnings"></a>
 ### 3.2 Each pipeline and each def body
 
-The following are checked separately for each pipeline and each `def` body:
+These warnings are checked separately for each pipeline and each `def` body.
 
-- A new local variable name differs from some global variable by one or two letters (names of 3 or 4 letters by 1, longer ones by 1 or 2; edit distance): `f: variable kep is a new local variable; did you mean keep?`, given together with the "bound and never read" warning, to find misspelled global variable names.
-- A parameter not used in the body (`parameter q is never used in the body`), the same for every function, including a `def` without a body.
-- A local variable bound but never read (`variable t is bound and never read`, including an assignment that is the last step of its sequence); a dead store, bound again at the same level with no read in between. Arguments of calls count only by signature: the argument of a value parameter counts as running once, and bindings inside it are compared with those outside; the argument of a function parameter may not run or may run several times, and bindings inside it are not compared with those outside, so storing a default and then overwriting it, as in `t = id |> (if c (t = id) id)`, does not count, nor does binding `t` in both branches of `if` and binding `t` again later.
+**Misspelled global variable**
+
+- A new local variable name differs from some global variable by one or two letters: `f: variable kep is a new local variable; did you mean keep?`
+  - Names of 3 or 4 letters by 1, longer ones by 1 or 2 (edit distance).
+  - It is given together with the "bound and never read" warning, to find misspelled global variable names.
+
+**Unused parameter**
+
+- A parameter not used in the body: `parameter q is never used in the body`
+  - The same for every function, including a `def` without a body.
+
+**Bound and never read**
+
+- A local variable bound but never read: `variable t is bound and never read`
+  - This includes an assignment that is the last step of its sequence.
+- A dead store: bound again at the same level with no read in between.
+  - Arguments of calls count only by signature. The argument of a value parameter counts as running once, and bindings inside it are compared with those outside.
+  - The argument of a function parameter may not run or may run several times, and bindings inside it are not compared with those outside. So storing a default and then overwriting it, as in `t = id |> (if c (t = id) id)`, does not count, nor does binding `t` in both branches of `if` and binding `t` again later.
 - The same variable assigned twice in a row in the same sequence, with only assignments in between and no read of it.
-- A `_` in `case` that covers no tag (`the branch _ of case covers no tag: ...`, reported at the top level too).
-- A step that does not read the previous step's output (`a |> t`, `a |> empty`, `a |> (inc n)`, `a |> (else 0 (index 0 t))`, `a |> (t |> ...)`) drops the value the previous step gave, which nobody read: `t does not read the previous step's output, which is dropped` ([Evaluation](evaluation.md#passing) section 2, which lists the cases with no warning); bindings generated by `@inline` calls (`g#N`) give no warning either. In the step a warning writes out, a nested step that has this warning of its own is written `(...)`: `1 |> (2 |> (3 |> 4))` reports `2 |> (...) does not read ...`, `3 |> (...) does not read ...` and `4 does not read ...`, so the total length of the warnings is linear, like the program.
 
-Top-level items of the program get none of these warning checks except the one on dropped values (top-level statements form one sequence, like sequences elsewhere). The statements of an imported module are a sequence of their own and also get only the dropped-value check; in addition, its value does not leave this sequence, so a value given last and read by no later step also warns (`5 gives a value nobody reads`; steps without a value are not reported); these warnings are prefixed with `module M: ` (`module m: 2 does not read the previous step's output, which is dropped`), regardless of what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).
+**`_` covering no tag**
+
+- A `_` in `case` that covers no tag: `the branch _ of case covers no tag: ...`
+  - Reported at the top level too.
+
+**Dropped value**
+
+- A step that does not read the previous step's output (`a |> t`, `a |> empty`, `a |> (inc n)`, `a |> (else 0 (index 0 t))`, `a |> (t |> ...)`) drops the value the previous step gave, which nobody read: `t does not read the previous step's output, which is dropped`
+  - [Evaluation](evaluation.md#passing) section 2 lists the cases with no warning.
+  - Bindings generated by `@inline` calls (`g#N`) give no warning either.
+- In the step a warning writes out, a nested step that has this warning of its own is written `(...)`, so the total length of the warnings is linear, like the program. `1 |> (2 |> (3 |> 4))` reports:
+  - `2 |> (...) does not read ...`
+  - `3 |> (...) does not read ...`
+  - `4 does not read ...`
+
+**Top level and imported modules**
+
+- Top-level items of the program get only the dropped-value check of this section (top-level statements form one sequence, like sequences elsewhere).
+- The statements of an imported module are a sequence of their own and also get only the dropped-value check.
+  - In addition, a module's value does not leave this sequence, so a value given last and read by no later step also warns: `5 gives a value nobody reads`. Steps without a value are not reported.
+  - These warnings are prefixed with `module M: ` (`module m: 2 does not read the previous step's output, which is dropped`), regardless of what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).

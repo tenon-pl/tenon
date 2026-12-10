@@ -1,13 +1,28 @@
 # Tenon
 
-A Tenon program is a piece of source text, run once from top to bottom. A step gets a value and gives a value, and `|>` hands it to the next step; functions have only parameters, and a last parameter left unwritten is filled in with the previous step's output. Lists, `X?`, numbers, floats, text, comparison and arithmetic, and printing come from the language's modules `opt`, `list`, `pipe`, `num`, `io`, `time`, `f64` (std, a library the host installs together with its own libraries), and how one step's value is handed to the next comes from the junction definitions a program or library writes. A host that uses the language registers its own libraries (builtin functions, foreign types, modules). This is the reference for the language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the language's modules (std).
+The reference for the Tenon language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the language's modules (std).
 
-These documents are split into files by topic, and each rule is written in one place only: the topic index (section 3) gives the file and section of each topic, and other places that use it write one line and link there. The host side (Rust registration and run interfaces) is documented in [How a host registers](host.md), calling Rust libraries from Tenon alone in [Using Rust libraries: tenonc](tenonc.md), and the Python side in [Python bindings](python.md).
+See also: [How a host registers](host.md) for the host side (Rust registration and run interfaces); [Using Rust libraries: tenonc](tenonc.md) for calling Rust libraries from Tenon alone; [Python bindings](python.md) for the Python side.
 
-Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.md)).
+**The language in brief**
+
+- A program is a piece of source text, run once from top to bottom.
+- A step gets a value and gives a value; `|>` hands it to the next step.
+- Functions have only parameters; a last parameter left unwritten is filled in with the previous step's output.
+- How one step's value is handed to the next comes from the junction definitions a program or library writes.
+- Lists, `X?`, numbers, floats, text, comparison and arithmetic, and printing come from the language's modules `opt`, `list`, `pipe`, `num`, `io`, `time`, `f64` (std). std is a library the host installs together with its own libraries.
+- A host that uses the language registers its own libraries (builtin functions, foreign types, modules).
+
+**How these documents are organized**
+
+- They are split into files by topic (section 1).
+- Each rule is written in one place only: the topic index (section 3) gives the file and section of each topic, and other places that use it write one line and link there.
+- Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.md)).
 
 <a id="files"></a>
 ## 1. Files
+
+Each file covers one topic.
 
 | File | Contents |
 |---|---|
@@ -32,10 +47,36 @@ Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.
 <a id="overview"></a>
 ## 2. Names, values and functions
 
-The language has only two kinds of names: **variables** ([Variables and scope](variables.md)) and **functions** (for builtin functions of the language's modules see [Names and modules](modules.md#modules) section 2 and [Expressions](expressions.md#numeric-functions) section 3; for user-defined ones see [Function definitions](functions.md)). A value is a number, text, a function value, a **list** (`[X]`: an ordered sequence of values of one type, no dedup, first element first; the empty list is the value `empty`; the way the foreign type `(array X)` of module `list` is written), a **foreign value** (a value of a foreign type registered by the language or a host), `X?` (a value of `X` or none, the alias `(opt X)` of module `opt`), a **tuple** (a fixed number of values whose positions may have different types, [Tuples](tuples.md)), or a value of a **sum type** (one of several tags, which may carry a value, made by a type alias's constructors and taken apart by `case`, [Sum types, case and type aliases](sums.md)); see [Values, types and pipelines](pipeline.md#values) section 1. Functions have only parameters; when a call leaves out the last parameter it is filled in with the previous step's output ([Evaluation](evaluation.md#model) sections 0 and 1); a function returns a value of the type its signature names, or may return no value (`print`, `assert`). Signatures of core functions have type variables (`(list.filter c:a->num l:[a]) [a]`), and the signature of a `def` is inferred from its body and may be polymorphic ([Function definitions](functions.md#params) section 2).
+The language has only two kinds of names, variables and functions, and a few kinds of values.
+
+**Names**
+
+- **Variables**: [Variables and scope](variables.md).
+- **Functions**: for builtin functions of the language's modules see [Names and modules](modules.md#modules) section 2 and [Expressions](expressions.md#numeric-functions) section 3; for user-defined ones see [Function definitions](functions.md).
+
+**Values** ([Values, types and pipelines](pipeline.md#values) section 1)
+
+A value is a number, text, a function value, or one of these:
+
+| Value | What it is |
+|---|---|
+| **list** `[X]` | an ordered sequence of values of one type, no dedup, first element first; the empty list is the value `empty`; the way the foreign type `(array X)` of module `list` is written |
+| **foreign value** | a value of a foreign type registered by the language or a host |
+| `X?` | a value of `X` or none; the alias `(opt X)` of module `opt` |
+| **tuple** | a fixed number of values whose positions may have different types ([Tuples](tuples.md)) |
+| value of a **sum type** | one of several tags, which may carry a value; made by a type alias's constructors and taken apart by `case` ([Sum types, case and type aliases](sums.md)) |
+
+**Functions**
+
+- Functions have only parameters; when a call leaves out the last parameter it is filled in with the previous step's output ([Evaluation](evaluation.md#model) sections 0 and 1).
+- A function returns a value of the type its signature names, or may return no value (`print`, `assert`).
+- Signatures of core functions have type variables: `(list.filter c:a->num l:[a]) [a]`.
+- The signature of a `def` is inferred from its body and may be polymorphic ([Function definitions](functions.md#params) section 2).
 
 <a id="topics"></a>
 ## 3. Topic index
+
+The file and section where each topic is written.
 
 | Topic | Where |
 |---|---|
