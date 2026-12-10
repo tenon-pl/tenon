@@ -157,6 +157,9 @@ impl<'p> Gen<'p> {
             };
             writeln!(globals, "thread_local! {{ static G{i}: {cell} = const {{ {init} }}; }}").unwrap();
             writeln!(globals, "fn g{i}() -> {t} {{ G{i}.with(|g| {read}) }}").unwrap();
+            if !word {
+                writeln!(globals, "fn with_g{i}<T>(f: impl FnOnce(&{t}) -> T) -> T {{ G{i}.with(|g| f(g.borrow().as_ref().expect(\"{} is read before it is bound\"))) }}", g.name).unwrap();
+            }
             let set = match word {
                 true => format!("fn set_g{i}(v: {t}) {{ rt::scope::set_word({i}, &G{i}, rt::Word::word(v)) }}"),
                 false => {

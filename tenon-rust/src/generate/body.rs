@@ -25,6 +25,13 @@ pub(super) struct Fc<'f> {
     /// Copies of a local read once, by the next statement alone, which reads that local in
     /// their place instead of cloning it first.
     alias: FxHashMap<LocalId, LocalId>,
+    /// Reads of a global variable that one later call of a builtin with no function arguments
+    /// borrows in place (`with_gN`) instead of cloning.
+    global_alias: FxHashMap<LocalId, GlobalId>,
+    /// How many times each local is read in the whole function, closures' captures apart.
+    pub(super) reads: FxHashMap<LocalId, u32>,
+    /// The locals a closure of the function captures.
+    pub(super) captured: FxHashSet<LocalId>,
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
@@ -162,6 +169,9 @@ impl<'f> Fc<'f> {
             inline_tail: FxHashMap::default(),
             inline_apply: FxHashMap::default(),
             alias: FxHashMap::default(),
+            global_alias: FxHashMap::default(),
+            reads: FxHashMap::default(),
+            captured: FxHashSet::default(),
             guards: Vec::new(),
             fresh: 0,
             moves: Vec::new(),
@@ -263,9 +273,27 @@ impl<'f> Fc<'f> {
             }
         }
         let captured: FxHashSet<LocalId> = self.all.values().flat_map(|c| c.captures.iter().map(|(o, _)| *o)).collect();
+        self.reads = total.clone();
+        self.captured = captured.clone();
         let held = |r: Repr| matches!(r, Repr::Plain | Repr::Borrowed);
         for blk in blocks {
             for (i, st) in blk.stmts.iter().enumerate() {
+                if let StmtKind::Let(x, Rhs::Global(gi)) = &st.kind
+                    && !word(&self.f.local(*x).ty)
+                    && self.repr[*x as usize] == Repr::Plain
+                    && !captured.contains(x)
+                    && total.get(x) == Some(&1)
+                {
+                    let between = blk.stmts[i + 1..].iter().take_while(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Atom(a)) if *a != Atom::Local(*x)));
+                    if let Some(next) = blk.stmts.get(i + 1 + between.count())
+                        && let StmtKind::Let(_, Rhs::Builtin(b)) | StmtKind::Do(Rhs::Builtin(b)) = &next.kind
+                        && b.args.iter().chain(&b.last).all(|a| !matches!(self.atom_ty(a), Ty::Fn(..)))
+                        && b.args.iter().chain(&b.last).filter(|a| **a == Atom::Local(*x)).count() == 1
+                    {
+                        self.global_alias.insert(*x, *gi);
+                    }
+                    continue;
+                }
                 let StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) = &st.kind else { continue };
                 let between = blk.stmts[i + 1..].iter().take_while(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Atom(a)) if *a != Atom::Local(*x) && *a != Atom::Local(*y)));
                 let Some(next) = blk.stmts.get(i + 1 + between.count()) else { continue };
@@ -286,6 +314,27 @@ impl<'f> Fc<'f> {
 
     pub(super) fn name(&self, l: LocalId) -> String {
         format!("l{l}")
+    }
+
+    /// The expression `e` makes for the statement `s`, inside a borrow of each global variable
+    /// `global_alias` reads in it, the local a reference to it there.
+    fn with_globals(&mut self, s: &Stmt, e: impl FnOnce(&mut Self) -> R<String>) -> R<String> {
+        let mut here = FxHashMap::default();
+        count_atoms(s, &mut here);
+        let mut ls: Vec<(LocalId, GlobalId)> = here.keys().filter_map(|l| self.global_alias.get(l).map(|g| (*l, *g))).collect();
+        ls.sort_unstable();
+        for (l, _) in &ls {
+            self.repr[*l as usize] = Repr::Borrowed;
+        }
+        let r = e(self);
+        for (l, _) in &ls {
+            self.repr[*l as usize] = Repr::Plain;
+        }
+        let mut e = r?;
+        for (l, gi) in ls.into_iter().rev() {
+            e = format!("with_g{gi}(|{}| -> Result<_, Error> {{ Ok({e}) }})?", self.name(l));
+        }
+        Ok(e)
     }
 
     pub(super) fn cx(&mut self) -> &'static str {
@@ -479,7 +528,7 @@ impl<'f> Fc<'f> {
         count_atoms(s, &mut self.uses);
         match &s.kind {
             StmtKind::Let(l, r) => {
-                if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) {
+                if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) || self.global_alias.contains_key(l) {
                     return Ok(());
                 }
                 if let Rhs::Scope(b) = r {
@@ -516,7 +565,7 @@ impl<'f> Fc<'f> {
                     return Ok(());
                 }
                 let ty = self.f.local(*l).ty.clone();
-                let e = self.rhs(g, r, &ty)?;
+                let e = self.with_globals(s, |fc| fc.rhs(g, r, &ty))?;
                 self.bind(g, *l, &e, out)
             }
             StmtKind::Do(Rhs::Define(gl, b)) => {
@@ -529,7 +578,7 @@ impl<'f> Fc<'f> {
                 Ok(())
             }
             StmtKind::Do(r) => {
-                let e = self.rhs(g, r, &Ty::Nothing)?;
+                let e = self.with_globals(s, |fc| fc.rhs(g, r, &Ty::Nothing))?;
                 writeln!(out, "let _ = {e};").unwrap();
                 Ok(())
             }

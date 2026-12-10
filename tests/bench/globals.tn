@@ -1,0 +1,11 @@
+# A loop reading a global list by index each round, and a case on the element it gives.
+# bench: scale = 200
+scale = 3
+(def @junction (apply step x) (step x))
+(def (range lo:num hi:num) (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0))
+xs = (range 0 4000)
+(def (sum acc i) (case none acc (some v) (sum (acc + v) (i + 1)) (list.index i xs)))
+(def (rounds n:num) (if (n < 1) id ((sum n 0) + (rounds (n - 1))) 0))
+(rounds scale)
+
+# expect value: 23994006
