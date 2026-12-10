@@ -560,14 +560,27 @@ impl<'f> Fc<'f> {
                 Ok(())
             }
             StmtKind::Unpack(ls, a) => {
-                let v = self.read(g, a)?;
+                let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
+                let v = match moved {
+                    true => self.read(g, a)?,
+                    false => self.refer(g, a)?,
+                };
                 let tmp = self.fresh("t");
                 writeln!(out, "{tmp} = {v};").unwrap();
                 self.declared.head(tmp.clone(), "_".into());
                 for (k, l) in ls.iter().enumerate() {
-                    if let Some(l) = l {
-                        self.bind(g, *l, &format!("{tmp}.{k}"), out)?;
+                    let Some(l) = *l else { continue };
+                    if s.lends.contains(&l) {
+                        writeln!(out, "let {} = &{tmp}.{k};", self.name(l)).unwrap();
+                        self.declared.insert(l);
+                        self.repr[l as usize] = Repr::Borrowed;
+                        continue;
                     }
+                    let v = match moved || word(&self.f.local(l).ty) {
+                        true => format!("{tmp}.{k}"),
+                        false => format!("{tmp}.{k}.clone()"),
+                    };
+                    self.bind(g, l, &v, out)?;
                 }
                 Ok(())
             }

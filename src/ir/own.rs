@@ -50,6 +50,7 @@ pub fn ownership(p: &Program) -> Program {
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         closure_params(f, &takes);
         arm_binds(f, &takes);
+        unpack_lends(f, &takes);
     }
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         let mut borrowed: BTreeSet<LocalId> = lent(f).collect();
@@ -60,6 +61,7 @@ pub fn ownership(p: &Program) -> Program {
             if let StmtKind::Let(_, Rhs::Case(c)) | StmtKind::Do(Rhs::Case(c)) = &s.kind {
                 borrowed.extend(c.arms.iter().filter(|a| a.own == Own::Borrow).filter_map(|a| a.bind));
             }
+            borrowed.extend(s.lends.iter().copied());
         });
         moves(f, &borrowed, &takes);
     }
@@ -72,6 +74,37 @@ pub fn ownership(p: &Program) -> Program {
     p.fns = fns;
     p.stage = Stage::Owned;
     p
+}
+
+/// Marks on each unpack of `f` the locals it binds, of types not copied as a word, that nothing
+/// takes (`taken`): `Stmt::lends`.
+fn unpack_lends(f: &mut FnDef, takes: &[Vec<bool>]) {
+    let taken = taken(f, takes);
+    let mut bound = vec![0u32; f.locals.len()];
+    count_binds(&f.body, &mut bound);
+    let locals = &f.locals;
+    let lent = |l: LocalId| {
+        let t = &locals[l as usize];
+        !taken.contains(&l) && bound[l as usize] == 1 && !t.shared && !is_word(&t.ty) && !matches!(t.ty, Ty::Fn(..) | Ty::Nothing)
+    };
+    each_stmt_mut(&mut f.body, &mut |s| {
+        if let StmtKind::Unpack(ls, _) = &s.kind {
+            s.lends = ls.iter().flatten().copied().filter(|l| lent(*l)).collect();
+        }
+    });
+}
+
+/// `f` on each statement of `b` and the blocks inside it.
+fn each_stmt_mut(b: &mut Block, f: &mut dyn FnMut(&mut Stmt)) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| each_stmt_mut(b, f));
+    }
+    for s in &mut b.stmts {
+        f(s);
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+            walk::blocks_mut(r).for_each(|b| each_stmt_mut(b, f));
+        }
+    }
 }
 
 /// Marks `Borrow` each arm of a case of `f` whose bound local, of a type not copied as a word,
@@ -130,7 +163,7 @@ fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
         let mut out = BTreeSet::new();
         taken_in(&c.body, &Taking { takes, params: &[], handed: &none, lent: &lent }, &mut out, true);
         let mut alias = Vec::new();
-        aliases(&c.body, &mut alias);
+        aliases(&c.body, &f.locals, &mut alias);
         while let Some(y) = alias.iter().find(|(a, b)| out.contains(a) && !out.contains(b)).map(|(_, b)| *b) {
             out.insert(y);
         }
@@ -176,7 +209,7 @@ fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let lent = lent_closures(f, takes);
     taken_in(&f.body, &Taking { takes, params: &params, handed: &handed, lent: &lent }, &mut out, true);
     let mut alias = Vec::new();
-    aliases(&f.body, &mut alias);
+    aliases(&f.body, &f.locals, &mut alias);
     loop {
         let more: Vec<LocalId> = alias.iter().filter(|(x, y)| out.contains(x) && !out.contains(y)).map(|(_, y)| *y).collect();
         if more.is_empty() {
@@ -186,15 +219,16 @@ fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     }
 }
 
-/// Each local bound to another as it is, or to what a scope or an arm of a case gives, and that
-/// other: taking the copy takes it.
-fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
+/// Each local bound to another as it is, to a position of it not copied as a word, or to what a
+/// scope or an arm of a case gives, and that other: taking the copy takes it.
+fn aliases(b: &Block, locals: &[Local], out: &mut Vec<(LocalId, LocalId)>) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| aliases(b, out));
+        return crate::interp::eval::on_new_stack(|| aliases(b, locals, out));
     }
     for s in &b.stmts {
         match &s.kind {
             StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => out.push((*x, *y)),
+            StmtKind::Unpack(ls, Atom::Local(y)) => ls.iter().flatten().filter(|x| !is_word(&locals[**x as usize].ty)).for_each(|x| out.push((*x, *y))),
             StmtKind::Let(x, Rhs::Scope(b)) => {
                 if let Atom::Local(y) = b.ret {
                     out.push((*x, y));
@@ -208,7 +242,7 @@ fn aliases(b: &Block, out: &mut Vec<(LocalId, LocalId)>) {
         }
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             for inner in walk::blocks(r) {
-                aliases(inner, out);
+                aliases(inner, locals, out);
             }
         }
     }
@@ -237,8 +271,8 @@ fn taken_in(b: &Block, cx: &Taking, out: &mut BTreeSet<LocalId>, ret: bool) {
     };
     for s in &b.stmts {
         match &s.kind {
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => take(a, out),
-            StmtKind::Let(_, Rhs::Atom(Atom::Local(_))) => {}
+            StmtKind::SetGlobal(_, a) => take(a, out),
+            StmtKind::Unpack(..) | StmtKind::Let(_, Rhs::Atom(Atom::Local(_))) => {}
             StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
                 Rhs::Closure(c) => {
                     c.captures.iter().for_each(|(o, _)| {
@@ -872,7 +906,7 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], out: &mut Binds) {
 
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
 /// read once, by a later statement of the same block that borrows it there: a call of a builtin
-/// or a function, or a case on `x`; or, for a copy of a parameter, a self tail call handing it on
+/// or a function, a case on `x` or an unpack of it; or, for a copy of a parameter, a self tail call handing it on
 /// as it is (`handed_on`). The statements in between neither bind nor move `y`, or for a global
 /// cannot bind a global variable. A copy is not made where the copy is the last read of `y`, and
 /// the statement reading `x` does not read `y`. A global is borrowed where nothing in that
@@ -948,24 +982,26 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
         let me = Atom::Local(x);
         let reads_me = |s: &Stmt| {
             let mut n = 0;
-            if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-                walk::operands(r, &mut |a| n += u32::from(*a == me));
+            match &s.kind {
+                StmtKind::Let(_, r) | StmtKind::Do(r) => walk::operands(r, &mut |a| n += u32::from(*a == me)),
+                StmtKind::Unpack(_, a) => n += u32::from(*a == me),
+                StmtKind::SetGlobal(..) => {}
             }
             n
         };
         let Some(at) = b.stmts[i + 1..].iter().position(|s| reads_me(s) > 0) else { return false };
         let (between, next) = (&b.stmts[i + 1..i + 1 + at], &b.stmts[i + 1 + at]);
-        let r = match &next.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
-            _ => return false,
-        };
         if reads_me(next) != 1 {
             return false;
         }
+        let mut here = Vec::new();
+        match &next.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::operands(r, &mut |a| here.push(a.clone())),
+            StmtKind::Unpack(_, a) => here.push(a.clone()),
+            StmtKind::SetGlobal(..) => {}
+        }
         match from {
             Some(y) => {
-                let mut here = Vec::new();
-                walk::operands(r, &mut |a| here.push(a.clone()));
                 if here.contains(&Atom::Local(y)) || between.iter().any(|s| walk::any_bound(s, &mut |l| l == y) || moves_in(s, y)) {
                     return false;
                 }
@@ -973,6 +1009,11 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &[bo
             None if may_bind(f, between, binds, any) => return false,
             None => {}
         }
+        let r = match &next.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
+            StmtKind::Unpack(..) => return !global,
+            StmtKind::SetGlobal(..) => return false,
+        };
         match r {
             Rhs::Builtin(c) => !global || !any || c.args.iter().chain(&c.last).all(quiet),
             Rhs::Case(_) => !global || !any,

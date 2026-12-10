@@ -118,3 +118,16 @@ xs = (list.concat (list.one 1) (list.one 2))
 
 # expect stderr: 1 7 8 1 0
 # expect value: 8
+
+# ---
+# A tuple taken apart where a position is only read, one is kept, and the tuple is read again.
+(def @junction (apply step x) (step x))
+(def (head1 xs:[num]) (case none 0 (some v) v (list.index 0 xs)))
+(def (cnt p:([num], num)) ((a, b) = p |> b + (head1 a)))
+(def (keep p:([num], num)) ((a, b) = p |> (list.concat (list.one b) a)))
+(def (loop n:num p:([num], num)) (if (n < 1) id (cnt p) + (loop (n - 1) p) 0))
+(def (t n:num) p = ((list.one n), 2) |> (a, b) = p |> (print (keep p) (loop 2 p)) |> b + (head1 a) + (cnt p))
+(t 4)
+
+# expect stderr: [2, 4] 12
+# expect value: 12

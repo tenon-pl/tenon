@@ -153,6 +153,9 @@ fn stmt(out: &mut String, s: &Stmt, f: &FnDef, p: &Program, depth: usize) {
     if s.in_place {
         let _ = write!(out, "  ; in place");
     }
+    if !s.lends.is_empty() {
+        let _ = write!(out, "  ; lends {}", s.lends.iter().map(|l| local(f, *l)).collect::<Vec<_>>().join(" "));
+    }
     if let Some(sp) = &s.span {
         let _ = write!(out, "  # {}", sp.text);
     }

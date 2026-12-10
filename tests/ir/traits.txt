@@ -428,8 +428,8 @@ fn f4 (program.measure program.shape).measure() on s%0: program.shape borrow -> 
       let %5: num = n%3
       let %6: num = method num.arith.*#2[num] by i0(%4) on %5  # n * n
       ret %6
-    rect rect%7 =>
-      unpack (w%8, h%9) = rect%7  ; moves rect%7  # (w, h) = 
+    rect rect%7 borrow =>
+      unpack (w%8, h%9) = rect%7  # (w, h) = 
       let %10: num = w%8
       let %11: num = h%9
       let %12: num = method num.arith.*#2[num] by i0(%10) on %11  # w * h

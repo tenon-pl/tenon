@@ -230,6 +230,9 @@ pub struct Stmt {
     /// After `ownership`, on `let x = y` or `let x = global`: `x` is not a copy but its right
     /// side itself, which the one statement reading `x` borrows in place.
     pub in_place: bool,
+    /// After `ownership`, on an unpack: the locals it binds that nothing takes, bound to
+    /// references into the tuple.
+    pub lends: Vec<LocalId>,
 }
 
 #[derive(Clone, Debug)]

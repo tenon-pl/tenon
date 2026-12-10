@@ -104,8 +104,8 @@ fn f0 (program.pretty (program.chain a)).pretty() on l%0: (program.chain text) b
     stop bare =>
       ret lit1
     link link%2 =>
-      unpack (h%3, t%4) = link%2  ; moves link%2  # (h, t) = 
-      let %5: (program.chain text) = t%4  ; moves t%4  ; in place
+      unpack (h%3, t%4) = link%2  ; moves link%2  ; lends t%4  # (h, t) = 
+      let %5: (program.chain text) = t%4  ; in place
       let %6: text = h%3  ; moves h%3
       let %7: text = call f6 program.joined(%6) on %5 depth 1  ; moves %6  # (joined h t)
       ret %7  ; moves it
@@ -117,13 +117,13 @@ fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) bo
   let %8: text = case %1
     stop bare =>
       ret lit1
-    link link%2 =>
-      unpack (h%3, t%4) = link%2  ; moves link%2  # (h, t) = 
-      let %5: (program.chain num) = t%4  ; moves t%4  ; in place
+    link link%2 borrow =>
+      unpack (h%3, t%4) = link%2  ; lends t%4  # (h, t) = 
+      let %5: (program.chain num) = t%4  ; in place
       let %6: num = h%3
       let %7: text = call f7 program.joined(%6) on %5 depth 1  # (joined h t)
       ret %7  ; moves it
-  end  ; moves %1  # (case stop "." (link (h, t)) (joined h t))
+  end  # (case stop "." (link (h, t)) (joined h t))
   ret %8  ; moves it
 
 fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num [scope]

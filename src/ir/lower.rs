@@ -980,7 +980,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     fn emit(&mut self, kind: StmtKind, span: Option<Span>) {
-        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false });
+        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new() });
     }
 
     /// `rhs` in a new temporary of type `ty`.
