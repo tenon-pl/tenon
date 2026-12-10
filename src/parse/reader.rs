@@ -5,6 +5,7 @@
 use crate::sema::defs::{DefKind, Role};
 use super::lexer::{self, NumForm, Spacing, Tok, Token, show_tok, sym_tok};
 use crate::sym::{Full, Sym};
+use crate::host::registry::{Git, GitRef};
 use super::syntax::{DefItem, Head, Lhs, Node, OpPart, Pipeline, Stage, Syn, TypeToks};
 use crate::types::{Elem, Ty};
 use std::sync::Arc;
@@ -507,10 +508,13 @@ fn rust_of(mut r: Reader<'_>) -> Result<Sym, String> {
     Ok(path)
 }
 
-/// The item `(crate "NAME" "VERSION")`, `(crate "NAME" @path "DIR" ["VERSION"])` `toks` hold.
+/// The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` `toks` hold: its attributes are `@path
+/// "DIR"`, `@git "URL"` with at most one of `@branch`, `@tag`, `@rev "REF"`, `@feature "F"` (any
+/// number) and `@no_default_features`.
 pub(crate) fn crate_item(toks: &[Token<'_>], src: &str) -> Result<CrateItem, String> {
     let mut r = Reader::new(toks, src);
-    let shape = "(crate \"NAME\" \"VERSION\") or (crate \"NAME\" @path \"DIR\" [\"VERSION\"])";
+    let shape = "(crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...)";
+    const KNOWN: &str = "@path @git @branch @tag @rev @feature @no_default_features";
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "crate") {
         return Err(format!("expected {shape}, found {}", r.found()));
     }
@@ -521,36 +525,81 @@ pub(crate) fn crate_item(toks: &[Token<'_>], src: &str) -> Result<CrateItem, Str
     let Some(name) = text(&mut r) else {
         return Err(format!("expected {shape}: the package's name is a string"));
     };
-    let path = match r.peek() {
-        Some(Tok::At) => {
-            r.bump();
-            match r.next().as_deref() {
-                Some(Tok::Name(a)) if *a == "path" => {}
-                Some(Tok::Name(a)) => return Err(format!("unknown attribute @{a} of crate; known: @path")),
-                _ => return Err(format!("expected {shape}")),
-            }
-            match text(&mut r) {
-                Some(dir) => Some(dir),
-                None => return Err(format!("expected {shape}: the directory after @path is a string")),
-            }
-        }
-        _ => None,
-    };
-    let version = match r.peek() {
-        Some(Tok::Str(_)) => text(&mut r),
-        _ => None,
-    };
-    if version.is_none() && path.is_none() {
-        return Err(format!("expected {shape}: (crate \"{name}\") needs a version or @path"));
-    }
-    if !matches!(r.next().as_deref(), Some(Tok::Close)) {
-        return Err(format!("expected {shape}, found {}", r.found()));
-    }
-    r.end()?;
     if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
         return Err(format!("(crate \"{name}\" ...): a package's name has letters, digits, - and _"));
     }
-    Ok(CrateItem { name, version, path })
+    let what = format!("(crate \"{name}\" ...)");
+    let mut c = CrateItem { name, version: None, path: None, git: None, features: Vec::new(), default_features: true };
+    let (mut git, mut reference): (Option<String>, Option<GitRef>) = (None, None);
+    loop {
+        match r.next().as_deref() {
+            Some(Tok::Close) => break,
+            Some(Tok::Str(s)) if c.version.is_none() => {
+                c.version = Some(super::lexer::string_text(s).into_owned());
+                continue;
+            }
+            Some(Tok::Str(_)) => return Err(format!("expected {shape}: {what} has one version")),
+            Some(Tok::At) => {}
+            _ => return Err(format!("expected {shape}, found {}", r.found())),
+        }
+        let attr = match r.next().as_deref() {
+            Some(Tok::Name(a)) => a.to_string(),
+            _ => return Err(format!("expected {shape}: an attribute name after @")),
+        };
+        let once = |written: bool| match written {
+            true => Err(format!("{what}: @{attr} is written twice")),
+            false => Ok(()),
+        };
+        if attr == "no_default_features" {
+            once(!c.default_features)?;
+            c.default_features = false;
+            continue;
+        }
+        if !KNOWN.split(' ').any(|k| k[1..] == attr) {
+            return Err(format!("unknown attribute @{attr} of crate; known: {KNOWN}"));
+        }
+        let Some(value) = text(&mut r) else {
+            return Err(format!("{what}: @{attr} takes a string"));
+        };
+        match attr.as_str() {
+            "path" => {
+                once(c.path.is_some())?;
+                c.path = Some(value);
+            }
+            "git" => {
+                once(git.is_some())?;
+                git = Some(value);
+            }
+            "feature" => {
+                if c.features.contains(&value) {
+                    return Err(format!("{what}: feature \"{value}\" is written twice"));
+                }
+                c.features.push(value);
+            }
+            _ => {
+                if reference.is_some() {
+                    return Err(format!("{what}: a git repository takes one of @branch, @tag and @rev"));
+                }
+                reference = Some(match attr.as_str() {
+                    "branch" => GitRef::Branch(value),
+                    "tag" => GitRef::Tag(value),
+                    _ => GitRef::Rev(value),
+                });
+            }
+        }
+    }
+    r.end()?;
+    if c.path.is_some() && git.is_some() {
+        return Err(format!("{what}: @path and @git are two places for the package; write one"));
+    }
+    if reference.is_some() && git.is_none() {
+        return Err(format!("{what}: @branch, @tag and @rev choose a commit of @git, which is not written"));
+    }
+    if c.version.is_none() && c.path.is_none() && git.is_none() {
+        return Err(format!("{what} needs a version, @path or @git"));
+    }
+    c.git = git.map(|url| Git { url, reference });
+    Ok(c)
 }
 
 /// A `(crate ...)` item: a Rust package the code of a library's source calls.
@@ -559,6 +608,9 @@ pub(crate) struct CrateItem {
     pub(crate) name: String,
     pub(crate) version: Option<String>,
     pub(crate) path: Option<String>,
+    pub(crate) git: Option<Git>,
+    pub(crate) features: Vec<String>,
+    pub(crate) default_features: bool,
 }
 
 /// The head of the definition item `item` lexed as `toks`, and the position of the token after it.

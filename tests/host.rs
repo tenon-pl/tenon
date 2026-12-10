@@ -459,21 +459,26 @@ fn a_program_declares_no_rust_paths() {
 fn install_reads_the_crates_a_source_declares() {
     let ok = "(crate \"plain-lib\" @path \"../plain-lib\")
 (crate \"regex\" \"1.10\")
-(crate \"local\" @path \"lib\" \"0.2\")";
+(crate \"local\" @path \"lib\" \"0.2\")
+(crate \"serde\" \"1\" @feature \"derive\" @feature \"rc\" @no_default_features)
+(crate \"remote\" @git \"https://github.com/o/remote\" @tag \"v1\")
+(crate \"pinned\" @git \"https://example.com/p.git\" @rev \"0a1b2c\" \"0.3\")";
     assert_eq!(checked(ok, |_| {}), "fits");
     let bad = |item: &'static str| checked(item, |_| {});
+    let line = |e: &str| format!("library t: the source of t1: line 1: {e}");
     assert_eq!(bad("(crate \"regex\" \"1\")\n(crate \"regex\" \"2\")"), "library t: the source of t1: line 2: crate \"regex\" is written twice");
-    assert_eq!(
-        bad("(crate regex \"1\")"),
-        "library t: the source of t1: line 1: expected (crate \"NAME\" \"VERSION\") or (crate \"NAME\" @path \"DIR\" [\"VERSION\"]): the package's name is a string"
-    );
-    assert_eq!(
-        bad("(crate \"regex\")"),
-        "library t: the source of t1: line 1: expected (crate \"NAME\" \"VERSION\") or (crate \"NAME\" @path \"DIR\" [\"VERSION\"]): (crate \"regex\") needs a version or @path"
-    );
-    assert_eq!(bad("(crate \"regex\" @git \"x\")"), "library t: the source of t1: line 1: unknown attribute @git of crate; known: @path");
-    assert_eq!(bad("(crate \"re gex\" \"1\")"), "library t: the source of t1: line 1: (crate \"re gex\" ...): a package's name has letters, digits, - and _");
-    assert!(bad("(crate \"regex\" \"1\" \"2\")").contains("expected (crate"), "a third string");
+    assert_eq!(bad("(crate regex \"1\")"), line("expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): the package's name is a string"));
+    assert_eq!(bad("(crate \"regex\")"), line("(crate \"regex\" ...) needs a version, @path or @git"));
+    assert_eq!(bad("(crate \"regex\" @gitt \"x\")"), line("unknown attribute @gitt of crate; known: @path @git @branch @tag @rev @feature @no_default_features"));
+    assert_eq!(bad("(crate \"re gex\" \"1\")"), line("(crate \"re gex\" ...): a package's name has letters, digits, - and _"));
+    assert_eq!(bad("(crate \"regex\" \"1\" \"2\")"), line("expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): (crate \"regex\" ...) has one version"));
+    assert_eq!(bad("(crate \"r\" @git \"u\" @git \"v\")"), line("(crate \"r\" ...): @git is written twice"));
+    assert_eq!(bad("(crate \"r\" \"1\" @no_default_features @no_default_features)"), line("(crate \"r\" ...): @no_default_features is written twice"));
+    assert_eq!(bad("(crate \"r\" \"1\" @feature \"a\" @feature \"a\")"), line("(crate \"r\" ...): feature \"a\" is written twice"));
+    assert_eq!(bad("(crate \"r\" \"1\" @feature x)"), line("(crate \"r\" ...): @feature takes a string"));
+    assert_eq!(bad("(crate \"r\" @path \"d\" @git \"u\")"), line("(crate \"r\" ...): @path and @git are two places for the package; write one"));
+    assert_eq!(bad("(crate \"r\" \"1\" @tag \"v1\")"), line("(crate \"r\" ...): @branch, @tag and @rev choose a commit of @git, which is not written"));
+    assert_eq!(bad("(crate \"r\" @git \"u\" @tag \"v1\" @branch \"b\")"), line("(crate \"r\" ...): a git repository takes one of @branch, @tag and @rev"));
 }
 
 fn tail_first(p: tenon_lang::TailParam<Value>, x: Value) -> tenon_lang::Tail<Value> {

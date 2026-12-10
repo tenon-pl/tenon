@@ -13,8 +13,14 @@ pub fn vowels(s: &str) -> usize {
     s.chars().filter(|c| "aeiou".contains(*c)).count()
 }
 
+#[cfg(not(feature = "formal"))]
 pub fn greet(name: &str) -> String {
     format!("hello, {name}")
+}
+
+#[cfg(feature = "formal")]
+pub fn greet(name: &str) -> String {
+    format!("good day, {name}")
 }
 
 pub fn shout(s: String) -> String {
@@ -37,6 +43,7 @@ pub fn diff(a: i64, b: i64) -> i64 {
     a - b
 }
 
+#[cfg(feature = "halves")]
 pub fn half(x: f64) -> f64 {
     x / 2.0
 }

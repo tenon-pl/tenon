@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use tenon_rust::cargo::{plain_path, toml_string};
 
 const USAGE: &str = "usage: tenonc FILE.tn [-o OUT.rs] [--ir] [--main]\n       tenonc build FILE.tn [-o DIR] [--debug]\n       tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]\n       tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]";
 
@@ -278,72 +279,41 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
             module
         }
     };
-    Ok(std::fs::canonicalize(&made).map(|p| plain(&p)).unwrap_or(made))
+    Ok(std::fs::canonicalize(&made).map(|p| plain_path(&p)).unwrap_or(made))
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e.kind()))
 }
 
-/// The `Cargo.toml` of the crate `name` of the kind `kind`: `tenon-lang` (and for a Python module
+/// The `Cargo.toml` of the crate `name` of the kind `kind`: `tenon-lang`, `tenon-std` (and for a Python module
 /// `tenon-py`) from the tree this `tenonc` was built from, and the packages the libraries'
 /// `(crate ...)` items name.
 fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<String, String> {
     let lang = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let lang = std::fs::canonicalize(&lang).map(|p| plain(&p)).unwrap_or(lang);
+    let lang = std::fs::canonicalize(&lang).map(|p| plain_path(&p)).unwrap_or(lang);
     let mut deps = format!(
         "tenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n",
-        toml_str(&lang.to_string_lossy()),
-        toml_str(&lang.join("tenon-std").to_string_lossy())
+        toml_string(&lang.to_string_lossy()),
+        toml_string(&lang.join("tenon-std").to_string_lossy())
     );
     let mut written: Vec<&tenon_lang::Crate> = Vec::new();
     for c in crates {
         if let Some(w) = written.iter().find(|w| w.name == c.name) {
-            if (&w.version, &w.path) != (&c.version, &c.path) {
+            if (tenon_lang::Crate { module: w.module, ..c.clone() }) != **w {
                 return Err(format!("crate \"{}\" is declared differently by {} and {}", c.name, w.module, c.module));
             }
             continue;
         }
         written.push(c);
-        let mut fields = Vec::new();
-        if let Some(p) = &c.path {
-            let p = std::fs::canonicalize(p).map(|p| plain(&p)).map_err(|e| format!("crate \"{}\" of {}: @path {}: {}", c.name, c.module, p.display(), e.kind()))?;
-            fields.push(format!("path = {}", toml_str(&p.to_string_lossy())));
-        }
-        if let Some(v) = &c.version {
-            fields.push(format!("version = {}", toml_str(v)));
-        }
-        deps += &format!("{} = {{ {} }}\n", toml_str(&c.name), fields.join(", "));
+        deps += &tenon_rust::cargo::dependency(c)?;
+        deps.push('\n');
     }
     let mut lib = String::new();
     if let Kind::Python(_) = kind {
-        let py = toml_str(&lang.join("tenon-py").to_string_lossy());
+        let py = toml_string(&lang.join("tenon-py").to_string_lossy());
         deps += &format!("tenon-py = {{ path = {py}, default-features = false, features = [\"extension-module\"] }}\npyo3 = {{ version = \"0.29\", features = [\"abi3-py38\"] }}\n");
         lib = format!("[lib]\nname = \"{name}\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.29\"\n\n");
     }
     Ok(format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{lib}[dependencies]\n{deps}\n[profile.release]\nlto = \"thin\"\n\n[workspace]\n"))
-}
-
-/// A TOML basic string of `s`.
-fn toml_str(s: &str) -> String {
-    let mut out = String::from('"');
-    for c in s.chars() {
-        match c {
-            '"' => out += "\\\"",
-            '\\' => out += "\\\\",
-            c if c.is_control() => out += &format!("\\u{:04x}", c as u32),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-/// `p` without Windows' `\\?\` prefix, which `canonicalize` gives and Cargo does not read.
-fn plain(p: &Path) -> PathBuf {
-    let s = p.to_string_lossy();
-    match s.strip_prefix(r"\\?\") {
-        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
-        _ => p.to_path_buf(),
-    }
 }

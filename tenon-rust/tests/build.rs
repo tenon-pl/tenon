@@ -63,7 +63,8 @@ fn a_program_calls_a_plain_rust_library_it_declares() {
     let lib = std::fs::canonicalize(root.join("tests/plain-lib")).unwrap();
     let lib = lib.to_string_lossy();
     let lib = lib.strip_prefix(r"\\?\").unwrap_or(&lib).replace('\\', "\\\\");
-    assert!(manifest.contains(&format!("\"plain-lib\" = {{ path = \"{lib}\" }}")), "{manifest}");
+    let line = format!("\"plain-lib\" = {{ path = \"{lib}\", features = [\"halves\"], default-features = false }}");
+    assert!(manifest.contains(&line), "{manifest}");
     assert_eq!(failing(&exe, &[]), PROG);
 }
 
@@ -127,4 +128,65 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit_generic.chars: {unfit}::chars does not fit the declaration (chars s:text) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters are not supported"),
         ]
     );
+}
+
+#[test]
+fn crate_items_give_their_dependency_lines() {
+    use tenon_lang::{Crate, Git, GitRef};
+    let c = |name: &str| Crate { module: "m", name: name.into(), version: None, path: None, git: None, features: Vec::new(), default_features: true };
+    let line = |c: Crate| tenon_rust::cargo::dependency(&c).unwrap();
+    assert_eq!(line(Crate { version: Some("1".into()), ..c("regex") }), r#""regex" = { version = "1" }"#);
+    let git = |reference| Some(Git { url: "https://example.com/r.git".into(), reference });
+    assert_eq!(line(Crate { git: git(None), ..c("r") }), r#""r" = { git = "https://example.com/r.git" }"#);
+    assert_eq!(
+        line(Crate { git: git(Some(GitRef::Branch("dev".into()))), version: Some("0.2".into()), ..c("r") }),
+        r#""r" = { git = "https://example.com/r.git", branch = "dev", version = "0.2" }"#
+    );
+    assert_eq!(line(Crate { git: git(Some(GitRef::Tag("v1".into()))), ..c("r") }), r#""r" = { git = "https://example.com/r.git", tag = "v1" }"#);
+    assert_eq!(line(Crate { git: git(Some(GitRef::Rev("0a1b".into()))), ..c("r") }), r#""r" = { git = "https://example.com/r.git", rev = "0a1b" }"#);
+    assert_eq!(
+        line(Crate { version: Some("1".into()), features: vec!["derive".into(), "rc".into()], default_features: false, ..c("serde") }),
+        r#""serde" = { version = "1", features = ["derive", "rc"], default-features = false }"#
+    );
+    let missing = Crate { path: Some(root().join("tests/no-such-lib")), ..c("gone") };
+    assert!(tenon_rust::cargo::dependency(&missing).unwrap_err().starts_with("crate \"gone\" of m: @path "));
+}
+
+/// `git ARGS` in `dir`, which succeeds.
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = Command::new("git")
+        .args(["-c", "user.name=tenon", "-c", "user.email=tenon@localhost", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
+    let base = root().join("../target/tenon-rust-build/git");
+    let _ = std::fs::remove_dir_all(&base);
+    let repo = base.join("repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"git-lib\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n").unwrap();
+    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> u64 {\n    42\n}\n").unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "v1"]);
+    git(&repo, &["tag", "v1"]);
+    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> u64 {\n    43\n}\n").unwrap();
+    git(&repo, &["commit", "-q", "-am", "after v1"]);
+    let repo = tenon_rust::cargo::plain_path(&std::fs::canonicalize(&repo).unwrap());
+    let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+    let lib = format!("(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
+    std::fs::write(base.join("gitlib.tn"), lib).unwrap();
+    std::fs::write(base.join("answer.tn"), "(import \"gitlib.tn\")\n\n(answer)\n").unwrap();
+    let file = base.join("answer.tn");
+    let (dir, exe) = tenonc("build", &file.to_string_lossy(), &[], "git/answer", "answer");
+    let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    assert!(manifest.contains(&format!("\"git-lib\" = {{ git = \"{url}\", tag = \"v1\" }}")), "{manifest}");
+    let ran = Command::new(&exe).output().unwrap();
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim_end(), "42");
 }

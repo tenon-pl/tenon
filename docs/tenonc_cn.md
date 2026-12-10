@@ -37,7 +37,7 @@ r = (compile "a+b")
 ## 2. 库的源
 
 - 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源，模块名是文件名去掉 `.tn`；只有它能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`（《[名字和模块](modules_cn.md#import)》 第 3 节）。程序和别的源照常 `(import "regex.tn")`（按导入它的文件所在的目录找），导入链上的库的源都算进来。
-- `(crate "NAME" "VERSION")`、`(crate "NAME" @path "DIR" ["VERSION"])`：库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。
+- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)`：库的 Rust 包，在 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）里，带它的 features（`@feature`、`@no_default_features`），写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。
 - `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数：`@rust regex::Regex::is_match`（`&self`）、`plain_lib::Point::moved`（`self`，拿走）、`plain_lib::Point::new`。泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`（`::<...>` 里不能有空白和括号）。
 - `(foreign @rust PATH NAME obj)`：库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、`u8`……`i64`、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
 - 库的源里可以写 `def`，同普通的模块。
@@ -139,7 +139,7 @@ trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。有了 `
 `tenonc build FILE.tn [-o DIR] [--debug]` 把程序编成一个 crate 并构建它：
 
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序；程序文件自己不能是库的源。
-- 写 `DIR/Cargo.toml`：包名是程序的模块名，`edition = "2024"`；依赖 `tenon-lang` 和 `tenon-std`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`（`@path` 写成绝对路径；同一个包名几个库写得不同时报 `crate "NAME" is declared differently by A and B`）；自带 `[workspace]`；`[profile.release] lto = "thin"`。写 `DIR/src/main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- 写 `DIR/Cargo.toml`：包名是程序的模块名，`edition = "2024"`；依赖 `tenon-lang` 和 `tenon-std`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`（`@path` 写成绝对路径；`@git`、`@branch`、`@tag`、`@rev` 写成 `git`、`branch`、`tag`、`rev`；各 `@feature` 写成 `features`，`@no_default_features` 写成 `default-features = false`；同一个包名几个库写得不同时报 `crate "NAME" is declared differently by A and B`）；自带 `[workspace]`；`[profile.release] lto = "thin"`。写 `DIR/src/main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
 - 在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`；cargo 取环境变量 `CARGO`，没有时 `cargo`；它的输出写到 stderr），成功时把可执行文件的路径写到 stdout（`CARGO_TARGET_DIR` 或 `DIR/target` 下的 `release`、`debug`，名字是包名）。`-o` 省略时 `DIR` 是当前目录下的包名。cargo 失败时报 `cargo build of DIR failed`（rustc 报了错误时加 `: N errors`，第 [3.3](#unfit) 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#rust)》 第 10.1 节）。
 

@@ -496,7 +496,15 @@ impl Registry {
                     Some(dir) => dir.join(p),
                     None => std::path::PathBuf::from(p),
                 });
-                out.push(Crate { module: s.module, name: c.name.clone(), version: c.version.clone(), path });
+                out.push(Crate {
+                    module: s.module,
+                    name: c.name.clone(),
+                    version: c.version.clone(),
+                    path,
+                    git: c.git.clone(),
+                    features: c.features.clone(),
+                    default_features: c.default_features,
+                });
             }
         }
         out
@@ -520,6 +528,28 @@ pub struct Crate {
     /// The package's directory (`@path`): relative to the directory of the source's file where it
     /// was read from one (`Library::source_file`), else as written.
     pub path: Option<std::path::PathBuf>,
+    /// The git repository the package is fetched from (`@git`).
+    pub git: Option<Git>,
+    /// The features turned on (`@feature`), in written order.
+    pub features: Vec<String>,
+    /// Whether the package's default features are on: false with `@no_default_features`.
+    pub default_features: bool,
+}
+
+/// A git repository of a `(crate ...)` item: its URL and the commit to take, the default branch's
+/// head when `reference` is `None`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Git {
+    pub url: String,
+    pub reference: Option<GitRef>,
+}
+
+/// The commit of a git repository a `(crate ...)` item takes: `@branch`, `@tag` or `@rev`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GitRef {
+    Branch(String),
+    Tag(String),
+    Rev(String),
 }
 
 static INSTALLED: OnceLock<&'static Registry> = OnceLock::new();

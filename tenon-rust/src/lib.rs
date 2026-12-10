@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cargo;
 pub mod diagnose;
 mod generate;
 

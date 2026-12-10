@@ -35,7 +35,7 @@ pub use interp::eval::{Cx, Inner, Value};
 pub use host::fun::Fun;
 pub use parse::lexer::quoted;
 pub use sema::program::Compiled;
-pub use host::registry::{Crate, Global, Library, Named, Registry, Start, check, install, installed};
+pub use host::registry::{Crate, Git, GitRef, Global, Library, Named, Registry, Start, check, install, installed};
 pub use host::rep::{Apply, Arg, Carrier, Data, DictArgs, EachArg, HostArg, HostRet, Native, Rep, RepRef, Ret, RunApply, RunDict, Shape};
 pub use host::step::{Cond, RunCond, RunStep, Step, Tail, TailParam};
 pub use interp::run::{Options, Outcome, Ran, execute, execute_then, run};
