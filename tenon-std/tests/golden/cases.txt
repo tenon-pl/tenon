@@ -9,8 +9,14 @@ tests/golden/fixtures/no-such.tn
 -e "1 +"
 -e
 tests/golden/fixtures/modname.tn
+# A module's statements start with no previous output (modules.md).
+tests/golden/fixtures/modules/starts.tn
+tests/golden/fixtures/modules/badname.tn
 # A program importing a library's source, which only tenonc build compiles.
 tests/golden/fixtures/rustlib/uses.tn
+tests/golden/fixtures/rustlib/uses_regex.tn
+# An unknown type lists std's types and notations.
+-e "(def (f x:bogus) x)"
 # The examples of the README (examples/).
 ../examples/junctions.tn
 ../examples/shapes.tn

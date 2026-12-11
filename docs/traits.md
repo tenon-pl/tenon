@@ -108,10 +108,10 @@ A trait name is a type name, and each method is a function of the trait's module
 
 **Errors**
 
-- `pretty is defined in module m as a type and as a trait`
-- `trait pretty is defined twice in module m`
+- `pretty is defined in module program as a type and as a trait`
+- `trait pretty is defined twice in module program`
 - `trait num has the name of a type`
-- `m is defined in module m as a method of other and as a method of eg`; `m is defined in module m as a tag of maybe and as a method of eg`
+- `m is defined in module program as a method of other and as a method of eg`; `m is defined in module program as a tag of maybe and as a method of eg`
 - `def (m x): m is a method of eg; impls give it, not a definition` (a `def` with a method's name)
 - `pretty is a method of pretty; impls give it, not a definition` (redefining a method)
 
@@ -221,7 +221,7 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
   (def (pair_it x y) ((pretty x), (pretty y))) # (pair_it x:a y:b) (text, text) where a: pretty, b: pretty
   ```
 
-- When one variable needs several traits they are joined with `+`: `where a: pretty + size_of`.
+- When one variable needs several traits they are joined with `+`: `where a: pretty + sized`.
 - The place that calls `show_it` picks the impl from its own types, so the constraint is part of the signature.
 - Programs do not write constraints.
 
@@ -271,7 +271,7 @@ With the trait `pretty`, its two impls and `show_it` from the top of this file:
 **Errors**
 
 - `a program writes no constraints: the check gives them`
-- `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + size_of`
+- `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + sized`
 
 </details>
 

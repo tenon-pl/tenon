@@ -285,7 +285,7 @@ A notation is how a type of a registered source is written besides its name: std
 
 **Errors**
 
-- `unknown type bogus of parameter x; known: num text, X?, [X], (A, B) and A->B`: foreign types are listed as registered; after `num text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`: foreign types are listed as registered; after std's `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
 - `unknown type {num} of parameter x; known: ...`: delimiters and symbols that no notation writes
 - `expected } after a type, found ]`: a closed notation ends with its own closing delimiter
 

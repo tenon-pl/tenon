@@ -1,0 +1,7 @@
+==== command
+tenon tests/golden/fixtures/modules/badname.tn
+==== exit
+1
+==== stdout
+==== stderr
+error: the module name of "my-lib.tn" is my-lib, not a name: rename the file

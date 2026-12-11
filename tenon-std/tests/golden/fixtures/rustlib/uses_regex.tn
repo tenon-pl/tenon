@@ -1,0 +1,3 @@
+# A program importing the library source of tenonc.md, which only tenonc build compiles.
+(import "regex.tn")
+(matches "a+b" "xaab")

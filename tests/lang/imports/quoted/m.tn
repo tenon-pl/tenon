@@ -1,0 +1,5 @@
+# The module m of modules.md.
+keep = 2
+(def (step n:num) n * keep)
+(def (twice n:num) (step n))
+(print "m runs")

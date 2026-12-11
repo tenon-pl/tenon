@@ -1,0 +1,7 @@
+==== command
+tenon tests/golden/fixtures/modules/starts.tn
+==== exit
+1
+==== stdout
+==== stderr
+error: m.tn: add gives num->num->num here, where double takes n:num (module m starts with no previous output)

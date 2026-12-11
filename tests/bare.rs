@@ -72,7 +72,7 @@ mod lib {
     }
 }
 
-fn install() {
+fn library() -> Library {
     let mut l = Library::new("bare");
     l.source("bare", BARE, "words").source("lits", LITS, "integer literals").source("halfs", HALFS, "32-bit words").opens("bare");
     l.word::<u64>("w", "u64");
@@ -81,7 +81,11 @@ fn install() {
     l.typed("bare.one", typed!(lib::one));
     l.typed("bare.note", typed!(lib::note));
     l.typed("halfs.note_h", typed!(lib::note_h));
-    tenon_lang::install(vec![l]).unwrap_or_else(|e| panic!("{e}"));
+    l
+}
+
+fn install() {
+    tenon_lang::install(vec![library()]).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// What the program `source` writes to the output and the value it gives, as its `show` writes it.
@@ -128,6 +132,8 @@ fn a_type_carried_by_word_is_registered_by_word() {
 fn a_literal_without_a_visible_binding_has_no_type() {
     assert_eq!(error("(note 3)"), "no (literal integer ...) is visible: 3 has no type");
     assert_eq!(error("(note (one))\n\"a\""), "no (literal string ...) is visible: \"a\" has no type");
+    assert_eq!(error("(note (one))\n\"abc\""), "no (literal string ...) is visible: \"abc\" has no type");
+    assert_eq!(error("(note (one))\n1.5"), "no (literal float ...) is visible: 1.5 has no type");
 }
 
 #[test]
@@ -141,12 +147,15 @@ fn notations_are_those_the_library_declares() {
 #[test]
 fn the_program_value_needs_a_trait_display() {
     assert_eq!(error("(one)"), "the program writes its value one: no installed source declares a trait @display");
+    let mut s = tenon_lang::Session::new(vec![library()]).unwrap_or_else(|e| panic!("{e}"));
+    let e = s.feed("(one)").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.starts_with("the session writes its value: "), "{e}");
 }
 
 #[test]
 fn operators_are_those_the_library_declares() {
     let e = error("(import \"lits\")\n(note (1 == 2))");
-    assert!(e.starts_with("== is no infix operator here"), "{e}");
+    assert!(e.starts_with("== is no infix operator here: "), "{e}");
 }
 
 /// A library of the module `m` whose source declares `decl` after `(rust crate::lib)`, the code
@@ -163,7 +172,7 @@ fn maybe(decl: &'static str) -> String {
 #[test]
 fn an_option_in_a_host_function_needs_a_type_rust_option() {
     let e = maybe("(extern @pure (maybe x:w) w)");
-    assert!(e.ends_with("takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
+    assert!(e.starts_with("(extern @pure (m.maybe x:w) w): ") && e.ends_with(") takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
     let e = maybe("(extern @pure (maybe x:w) w?)");
     assert!(e.ends_with("maybe: unknown type w?; known: w h, (A, B) and A->B"), "{e}");
 }
