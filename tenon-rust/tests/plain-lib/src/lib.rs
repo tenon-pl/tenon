@@ -379,6 +379,10 @@ pub mod callbacks {
     pub fn once(f: impl FnOnce(String) -> String, s: String) -> String {
         f(s)
     }
+
+    pub fn norm_with(f: impl Fn(i64) -> super::Point, x: i64) -> i64 {
+        f(x).norm()
+    }
 }
 
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
@@ -431,6 +435,14 @@ pub mod unfit {
     pub fn width<T>() -> usize {
         std::mem::size_of::<T>()
     }
+
+    pub fn pick<'a>(f: impl Fn(u64) -> u64, xs: &'a [&'a str]) -> &'a str {
+        xs[f(0) as usize]
+    }
+
+    pub unsafe fn risky(x: u64) -> u64 {
+        x
+    }
 }
 
 /// Functions of trait objects.
@@ -475,6 +487,10 @@ pub mod dyns {
     }
 
     pub fn area_of(f: &dyn Figure) -> u64 {
+        f.area()
+    }
+
+    pub fn into_area(f: Box<dyn Figure>) -> u64 {
         f.area()
     }
 }

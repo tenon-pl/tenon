@@ -77,3 +77,14 @@ fn an_alias_of_a_module_not_opened_is_written_in_full() {
     let e = signature("(def (at l) (beside l) + 1)", "at").unwrap_err();
     assert!(e.contains("signs.sign"), "{e}");
 }
+
+#[test]
+fn a_type_is_written_as_the_program_writes_it_or_as_the_prelude_sees_it() {
+    install();
+    let mut prog = Program::new();
+    prog.read("(type @derive show color <paint | bare>)\n(paint, (list.one bare))".to_string()).unwrap();
+    let (c, _) = prog.finish().unwrap();
+    let t = c.value_type().unwrap();
+    assert_eq!(c.shown_type(&t), "(color, [color])");
+    assert_eq!(t.to_string(), "(program.color, [program.color])");
+}

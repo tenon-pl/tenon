@@ -51,3 +51,13 @@
 (def (f x:{num ^ text]) x)
 
 # expect error: expected } after a type, found ]
+
+# ---
+# Notations hold for the whole install: {X ^ Y} writes the toy's duo where the program does not
+# import toy. A function in a closed notation's hole is written without parentheses.
+(def (f x:{num->num ^ text} y:{[num] ^ num?}) 1)
+
+# expect signature f: (f x:{num->num ^ text} y:{[num] ^ num?}) num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter x is never used in the body
+# expect warning: def (f x y): parameter y is never used in the body

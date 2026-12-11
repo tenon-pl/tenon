@@ -144,7 +144,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                         true => format!("match rt::Given::given(v, &mut Default::default(), {:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}", full.to_string()),
                         false => "rt::Pass::pass(&v, &mut Default::default())".to_string(),
                     };
-                    args.push(format!("|{}| {{ let x: {pa} = {x}; match tenon_lang::Step::call(x{k}, cx, rt::Conv::value(&x)) {{ Ok(v) => {{ let v: {pr} = rt::Conv::of(&v); {back} }} Err(e) => rt::fail(e) }} }}", ys.join(", ")));
+                    args.push(format!("|{}| {{ let x: {pa} = {x}; match tenon_lang::Step::call(x{k}, cx, rt::Conv::value(&x)) {{ Ok(v) => {{ let v: {pr} = rt::Conv::of_taken(&v, true); {back} }} Err(e) => rt::fail(e) }} }}", ys.join(", ")));
                 }
             }
             continue;
@@ -194,7 +194,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
 /// type variable, nor a sum holding a function or a value held in an `Rc`, whose `enum` has no
 /// `Conv`.
 fn rust_type(g: &mut Gen, t: &Ty) -> R<String> {
-    let out = || Err(format!("a value of type {} does not run in process", ty_text(t)));
+    let out = || Err(format!("a value of type {t} does not run in process"));
     if has_vars(t) || matches!(t, Ty::Fn(..)) {
         return out();
     }

@@ -41,5 +41,9 @@
 (extern @rust plain_lib::unfit::len (len_string @rust String s:text) num)
 # a + b, a and b each a &mut u64, declared giving them alone.
 (extern @rust plain_lib::unfit::both (both_unit @mut a:num @mut b:num) (num, num))
+# A figure of plain-lib, a Box<dyn Figure>, declared giving a text.
+(extern @rust plain_lib::dyns::figure (figure_text w:num h:num) text)
+# x, an unsafe function.
+(extern (risky x:num) num)
 # No such function.
 (extern (missing a:num) num)

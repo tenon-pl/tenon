@@ -18,3 +18,65 @@ pub fn either(k: u64, p: tenon_lang::TailParam<u64>, q: tenon_lang::TailParam<u6
         _ => p.on(x),
     }
 }
+
+/// A coin worth a number of cents, a library type the program copies by `Clone`.
+#[derive(Clone, Debug)]
+pub struct Coin(pub u64);
+
+impl tenon_lang::Foreign for Coin {
+    const NAME: &'static str = "coin";
+    fn same(&self, o: &Coin) -> bool {
+        self.0 == o.0
+    }
+    fn show(&self) -> String {
+        format!("{}c", self.0)
+    }
+}
+
+impl std::fmt::Display for Coin {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}c", self.0)
+    }
+}
+
+pub fn coin(n: u64) -> Coin {
+    Coin(n)
+}
+
+pub fn cents(c: &Coin) -> u64 {
+    c.0
+}
+
+pub fn worth(cs: Vec<Coin>) -> u64 {
+    cs.iter().map(|c| c.0).sum()
+}
+
+pub fn paid(ps: &[(Coin, u64)]) -> u64 {
+    ps.iter().map(|(c, n)| c.0 * n).sum()
+}
+
+pub fn bag(cs: Option<Vec<Coin>>) -> u64 {
+    cs.map_or(0, |cs| cs.len() as u64)
+}
+
+pub fn first_worth(cs: Vec<Option<Coin>>) -> u64 {
+    cs.into_iter().flatten().map(|c| c.0).next().unwrap_or(0)
+}
+
+pub fn richest(cs: &[Coin]) -> &Coin {
+    cs.iter().max_by_key(|c| c.0).unwrap_or(&Coin(0))
+}
+
+pub fn spend(c: &mut Coin) -> u64 {
+    let was = c.0;
+    c.0 = 0;
+    was
+}
+
+pub fn shown(x: &dyn std::fmt::Display) -> String {
+    format!("<{x}>")
+}
+
+pub fn debugged(x: &dyn std::fmt::Debug) -> String {
+    format!("{x:?}")
+}

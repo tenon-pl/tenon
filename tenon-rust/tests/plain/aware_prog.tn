@@ -2,4 +2,10 @@
 
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)
+(def @junction (apply step x) (step x))
 (print (twice inc 1) (twice dbl 3) (either 1 inc dbl 5) (either 0 inc dbl 5))
+c = (coin 5)
+cs = (list.concat (list.one c) (list.one (coin 7)))
+(def (spent x) ((k, e) = (spend x) |> (k, (cents e))))
+(print (3 |> (each inc dbl)) (worth cs) (paid (list.one (c, 3))) (bag (some cs)) (bag none) (first_worth (list.concat (list.one none) (list.one (some c)))))
+(print (cents (richest cs)) (spent c) (cents c) (shown c) (debugged cs))

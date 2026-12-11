@@ -23,6 +23,23 @@
 # expect warning: steps: use_upper is assigned again before anything reads it
 
 # ---
+# A call of a @pure built-in that takes no function runs no code of the program, so only its
+# arguments can read the variable; one that is not @pure may.
+(import "toy")
+(def (f k:num g) g |> limit = 4 |> limit = (low32 (low32 k)) |> rewrite)
+(sym "x") |> (union id) |> (f 3)
+
+# expect warning: f: limit is assigned again before anything reads it
+# expect value: [X]
+
+# ---
+(import "toy")
+(def (f k:num g) g |> limit = 4 |> limit = (low32 (skip k)) |> rewrite)
+(sym "x") |> (union id) |> (f 3)
+
+# expect value: [X]
+
+# ---
 (import "toy")
 (def (toy.steps g) g |> limit = 4 |> rewrite |> limit = 8 |> rewrite)
 

@@ -521,6 +521,52 @@ xs |> (if (inc > 1) empty id)
 # expect error: > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
 
 # ---
+# The same through a junction of a type of the program's: what the junction is given is named.
+(def @junction (apply step x) (step x))
+(type (box a) <box: a>)
+(def @junction (inbox step b) (case (box x) (box (step x)) b))
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(box 3) |> (add inc 10)
+
+# expect error: inc takes n:num and gives num; here it gets (box num): write (inc X), X one num of it
+
+# ---
+(import "toy")
+(def @junction (apply step x) (step x))
+(type (box a) <box: a>)
+(def @junction (inbox step b) (case (box x) (box (step x)) b))
+(def (add k:num n:num) n + k)
+(box (sym "x")) |> (add size 10)
+
+# expect error: size takes s:sym and gives num; here it gets (box sym): write (size X), X one sym of it
+
+# ---
+(def @junction (apply step x) (step x))
+(type (box a) <box: a>)
+(def @junction (inbox step b) (case (box x) (box (step x)) b))
+(def (inc n:num) n + 1)
+((box 3) |> inc) + 1
+
+# expect error: inc takes n:num and gives num; here it gets (box num): write (inc X), X one num of it
+
+# ---
+# An operand of a type of one parameter X where the other is an X, or where only X has the
+# operator's impl, is named as such.
+(type (box a) <box: a>)
+(def (two) (box 2))
+(two) + 1
+
+# expect error: two gives (box num), not a num
+
+# ---
+(type @derive eq (box a) <box: a>)
+(def (two) (box 2))
+(print ((two) < (two)))
+
+# expect error: two gives (box num), not a num
+
+# ---
 # 5. && does not evaluate the operands after its result is known.
 (print (0 && ((print "b") |> 1)))
 

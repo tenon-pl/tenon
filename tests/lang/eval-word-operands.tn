@@ -1,0 +1,75 @@
+# An operator on two numbers gives the same whether each operand is a literal, a parameter or
+# local of the function, or a value a call gives, in either order: + - * wrap, / by 0 gives all
+# ones, < <= == compare.
+(def (inc n:num) n + 1)
+(def (plus a:num b:num) c = b * 1 |> (print (a + 1) (1 + a) (a + b) (a + c) (a + (inc b)) ((inc a) + b) ((inc a) + 1) (1 + (inc b)) ((inc a) + (inc b)) (2 + 3)))
+(def (minus a:num b:num) c = b * 1 |> (print (a - 1) (1 - a) (a - b) (c - a) (a - (inc b)) ((inc a) - b) ((inc a) - 1) (1 - (inc b)) ((inc a) - (inc b)) (2 - 3)))
+(def (times a:num b:num) c = b * 1 |> (print (a * 2) (2 * a) (a * b) (c * a) (a * (inc b)) ((inc a) * b) ((inc a) * 2) (2 * (inc b)) ((inc a) * (inc b)) (2 * 3)))
+(def (over a:num b:num) c = b * 1 |> (print (a / 2) (7 / a) (a / b) (c / a) (a / (inc b)) ((inc a) / b) ((inc a) / 0) (0 / (inc b)) ((inc a) / (inc b)) (7 / 0)))
+(def (lt a:num b:num) c = b * 1 |> (print (a < 3) (3 < a) (a < b) (c < a) (a < (inc b)) ((inc a) < b) ((inc a) < 3) (3 < (inc b)) ((inc a) < (inc b)) (2 < 3)))
+(def (le a:num b:num) c = b * 1 |> (print (a <= 3) (3 <= a) (a <= b) (c <= a) (a <= (inc b)) ((inc a) <= b) ((inc a) <= 3) (3 <= (inc b)) ((inc a) <= (inc b)) (3 <= 3)))
+(def (eq a:num b:num) c = b * 1 |> (print (a == 3) (3 == a) (a == b) (c == b) (a == (inc b)) ((inc a) == b) ((inc a) == 4) (4 == (inc b)) ((inc a) == (inc b)) (3 == 3)))
+(def (rest a:num b:num) c = b * 1 |> (print (a != 3) (a > b) (b > a) (a >= 3) (3 >= a) (c >= b) ((inc a) > 3) (3 >= (inc b))))
+(plus 3 18446744073709551615)
+(plus 0 0)
+(minus 3 18446744073709551615)
+(minus 0 0)
+(times 3 18446744073709551615)
+(times 0 0)
+(over 3 18446744073709551615)
+(over 0 0)
+(lt 3 18446744073709551615)
+(lt 0 0)
+(le 3 18446744073709551615)
+(le 0 0)
+(eq 3 18446744073709551615)
+(eq 0 0)
+(rest 3 18446744073709551615)
+(rest 0 0)
+
+# expect stderr: 4 4 2 2 3 3 5 1 4 5
+# expect stderr: 1 1 0 0 1 1 2 2 2 5
+# expect stderr: 2 18446744073709551614 4 18446744073709551612 3 5 3 1 4 18446744073709551615
+# expect stderr: 18446744073709551615 1 0 0 18446744073709551615 1 0 0 0 18446744073709551615
+# expect stderr: 6 6 18446744073709551613 18446744073709551613 0 18446744073709551612 8 0 0 6
+# expect stderr: 0 0 0 0 0 0 2 2 1 6
+# expect stderr: 1 2 0 6148914691236517205 18446744073709551615 0 18446744073709551615 18446744073709551615 18446744073709551615 18446744073709551615
+# expect stderr: 0 18446744073709551615 18446744073709551615 18446744073709551615 0 18446744073709551615 18446744073709551615 0 1 18446744073709551615
+# expect stderr: 0 0 1 0 0 1 0 0 0 1
+# expect stderr: 1 0 0 0 1 0 1 0 0 1
+# expect stderr: 1 1 1 0 0 1 0 0 0 1
+# expect stderr: 1 0 1 1 1 0 1 0 1 1
+# expect stderr: 1 1 0 1 0 0 1 0 0 1
+# expect stderr: 0 0 1 1 0 0 0 0 1 1
+# expect stderr: 0 0 1 1 1 1 1 1
+# expect stderr: 1 0 0 0 1 1 0 1
+
+# ---
+# The same for the integer types of fixed width, which wrap at their width.
+(def (inc8 n:u8) n + 1u8)
+(def (ops8 a:u8 b:u8) (print (a + 1u8) (1u8 + a) (a + b) (a + (inc8 b)) ((inc8 a) + b) ((inc8 a) + 1u8) (1u8 + (inc8 b)) ((inc8 a) + (inc8 b))) |> (print (a - b) (b - a) (a * b) (a / b) ((inc8 a) / 0u8) (a < b) (b <= a) (a == b) ((inc8 a) == b)))
+(def (inc32 n:i32) n + 1i32)
+(def (ops32 a:i32 b:i32) (print (a + 1i32) (1i32 + a) (a + b) (a + (inc32 b)) ((inc32 a) + b) ((inc32 a) - 1i32) (1i32 - (inc32 b)) ((inc32 a) * (inc32 b))) |> (print (a - b) (b - a) (a * b) (a / b) ((inc32 a) / 0i32) (a < b) (b <= a) (a == b) ((inc32 a) == b)))
+(def (inc64 n:i64) n + 1i64)
+(def (ops64 a:i64 b:i64) (print (a + b) (a - b) (a * (inc64 b)) (a / b) ((inc64 a) / (-1i64)) (a < b) (a <= (inc64 b)) (a == b)))
+(ops8 255u8 2u8)
+(ops32 2147483647i32 (-2i32))
+(ops64 (-9223372036854775808i64) (-1i64))
+
+# expect stderr: 0 0 1 2 2 1 4 3
+# expect stderr: 253 3 254 127 255 0 1 0 0
+# expect stderr: -2147483648 -2147483648 2147483645 2147483646 2147483646 2147483647 2 -2147483648
+# expect stderr: -2147483647 2147483647 2 -1073741823 -1 0 1 0 0
+# expect stderr: 9223372036854775807 -9223372036854775807 0 -9223372036854775808 9223372036854775807 1 1 0
+
+# ---
+# A step's closure reads the numbers of the function it is written in, and the element it is
+# given, beside literals.
+(import "imports/flow.tn")
+(def (shift k:num xs:[num]) xs |> (id + k) |> (k * id) |> (id - 1) |> (id / k))
+(def (small k:num xs:[num]) xs |> (filter (id < k)) |> (filter (k <= id + 3)) |> (filter (id != k - 2)))
+(print (shift 2 (list.concat (list.one 1) (list.one 18446744073709551615))))
+(print (small 4 (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))))
+
+# expect stderr: [2, 0]
+# expect stderr: [1, 3]

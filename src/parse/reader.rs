@@ -1682,9 +1682,10 @@ impl<'t> Reader<'t> {
             self.bump();
             out.iter_mut().for_each(|o| o.push('['));
             self.rust_type_into(out.as_deref_mut())?;
-            if !matches!(self.next().as_deref(), Some(Tok::CloseDelim(b']'))) {
+            if !matches!(self.peek(), Some(Tok::CloseDelim(b']'))) {
                 return Err(format!("expected ] after the element type of a Rust slice, found {}", self.found()));
             }
+            self.bump();
             out.iter_mut().for_each(|o| o.push(']'));
             return Ok(());
         }
