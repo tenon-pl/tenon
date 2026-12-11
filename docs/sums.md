@@ -92,7 +92,7 @@ A type alias names a sum type; attributes on it derive impls, give its notation,
 **Writing an alias**
 
 - Written like the foreign type `(foreign (table k v) obj)`.
-- Other single letters on the right side are unknown types.
+- Other single letters on the right side are unknown types, unless they name a visible type, which they then are.
 - An alias is a top-level item, and any source may write one (including the sources the language and the host register).
 
 **Attributes**

@@ -282,6 +282,7 @@ A notation is how a type of a registered source is written besides its name: std
 
 - Type variables (one lowercase letter, `a`, `b`), `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1).
 - A type variable may also be a lowercase letter followed by a number from 1 (`a1`, `z12`). Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., so every printed signature reads back; a foreign type of such a name is read as that type, not a variable. The head of an alias, a trait or an `impl` names its parameters with single letters.
+- A name that names a visible type (a foreign type, or an alias or trait of this module or an opened one) is that type in every type position, one letter or not; only a name that names no visible type is a type variable, where type variables are written. The parameters an item's head writes are its own within that item. Printed signatures skip the letters that name a visible type, so they read back.
 - The letters written in the head of an alias, a trait or an `impl` mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
 
 **Errors**

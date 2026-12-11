@@ -1430,10 +1430,10 @@ impl<'t> Reader<'t> {
         Ok(Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), crate::types::Hint::default()))))
     }
 
-    /// What the name `w` names besides a foreign type: the alias whose body is read, or an
-    /// alias seen here; `None` for a word or a type variable.
+    /// What the name `w` names besides a foreign type: a type variable of the item read, the
+    /// alias whose body is read, or a type seen here; `None` for a name that names none of them.
     fn named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Named>, String> {
-        let var = crate::types::is_var_name(w) && cx.vars.as_ref().is_some_and(|v| v.iter().any(|v| *v == w) || cx.this.is_none());
+        let var = cx.vars.as_ref().is_some_and(|v| v.iter().any(|v| *v == w));
         if w.is_empty() || var {
             return Ok(None);
         }

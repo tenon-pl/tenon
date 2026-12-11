@@ -1,0 +1,95 @@
+# A name that names a visible type is that type in every type position, one letter or not;
+# only a name that names no visible type is a type variable, where they are written. The hint
+# for a missing impl is written as it reads.
+(import "imports/flow.tn")
+(type t <a: num>)
+(print ((a 1) == (a 1)))
+
+# expect error: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
+
+# ---
+(import "imports/flow.tn")
+(type t <a: num>)
+(impl (eq t) (def (== x y) x |> (case (a m) (y |> (case (a n) m == n)))))
+(print ((a 1) == (a 1)) ((a 1) == (a 2)))
+
+# expect stderr: 1 0
+
+# ---
+# In a trait's method signature.
+(import "imports/flow.tn")
+(type t <q: num>)
+(trait (eg a) (m x:a y:t) num)
+(impl (eg num) (def (m x y) y |> (case (q n) x + n)))
+(print (m 1 (q 2)))
+
+# expect stderr: 3
+
+# ---
+# In an impl head with a parameter, and as the argument of another type there.
+(type (t a) <q: a>)
+(trait (eg a) (m x:a) num)
+(impl (eg (t a)) (def (m x) 1))
+(print (m (q "x")))
+
+# expect stderr: 1
+
+# ---
+(type t <q: num>)
+(trait (eg a) (m x:a) num)
+(impl (eg (opt t)) (def (m x) 1))
+
+# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt t)
+
+# ---
+# In a def's signature, and by the full name of a module read without opening it.
+(import @qualified "imports/td_t.tn")
+(type t <q: num>)
+(def (f x:t y:td_t.t) y)
+(print ((f (q 1) (td_t.tq 2)) == (td_t.tq 2)))
+
+# expect error: (f (q 1) (td_t.tq 2)) == (td_t.tq 2): td_t.t has no eq: write (impl (eq td_t.t) ...)
+
+# ---
+# A module's t that the source does not open is no type there: t stays a type variable.
+(import @qualified "imports/td_t.tn")
+(trait (eg a) (m x:a) num)
+(type (two a b) <l: a | r: b>)
+(impl (eg (two t u)) (def (m x) 4))
+(print (m (l 1)))
+
+# expect stderr: 4
+
+# ---
+# Opened, the module's t is that type.
+(import "imports/td_t.tn")
+(trait (eg a) (m x:a) num)
+(type (two a b) <l: a | r: b>)
+(impl (eg (two t u)) (def (m x) 4))
+
+# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (two t u)
+
+# ---
+# The letter a trait's head defines is its parameter in the trait, whatever type has that name.
+(type a <aa: num>)
+(trait (eg a) (m x:a) num)
+(impl (eg num) (def (m x) x))
+(print (m 5))
+
+# expect stderr: 5
+
+# ---
+(import @qualified "imports/td_t.tn")
+(type t <q: num>)
+(def (f x:t y:td_t.t) y)
+(f (td_t.tq 1) (td_t.tq 2))
+
+# expect error: f takes x:t; (td_t.tq 1) gives td_t.t
+
+# ---
+# A type variable prints as a letter that names no visible type, so that it reads back.
+(type a <aa: num>)
+(def (f x) x)
+
+# expect signature f: (f x:b) b
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it

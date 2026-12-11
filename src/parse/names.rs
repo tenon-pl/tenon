@@ -586,6 +586,12 @@ pub fn with<R>(f: impl FnOnce(&Space) -> R) -> R {
     })
 }
 
+/// Whether `w` names a type alias or trait the parse under way sees; false outside one.
+pub(crate) fn names_type(w: &str) -> bool {
+    let Some(w) = Sym::find(w) else { return false };
+    PARSED.with(|p| p.try_borrow().ok().is_some_and(|p| p.as_ref().is_some_and(|p| !matches!(p.space.resolve_type(w), Ok(None)))))
+}
+
 /// `f` on the modules of the parse under way, which it may change.
 pub(crate) fn with_mut<R>(f: impl FnOnce(&mut Space) -> R) -> R {
     forget_all();

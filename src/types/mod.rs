@@ -703,12 +703,13 @@ impl Ty {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.shown(names));
         }
+        // The i-th letter that names no type seen here, so that the type reads back.
         let name = |k: u32, names: &mut Vec<u32>| {
             let i = names.iter().position(|n| *n == k).unwrap_or_else(|| {
                 names.push(k);
                 names.len() - 1
             });
-            letter(i)
+            (0..).map(letter).filter(|l| !crate::parse::names::names_type(l)).nth(i).expect("letters without end")
         };
         match self {
             t if t.no_result() => "a function without a result".to_string(),
@@ -768,7 +769,7 @@ pub(crate) fn with_article(what: &str) -> String {
 }
 
 /// The name of the `i`-th type variable of a signature: `a` to `z`, then `a1` to `z1`, `a2`, ...
-fn letter(i: usize) -> String {
+pub(crate) fn letter(i: usize) -> String {
     let c = char::from(b'a' + (i % 26) as u8);
     match i / 26 {
         0 => c.to_string(),

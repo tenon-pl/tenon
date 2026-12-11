@@ -57,7 +57,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 **Methods**
 
-- The types can use the trait's parameter and any type a program can write; other letters are unknown types. `TYPE...` cannot be written.
+- The types can use the trait's parameter and any type a program can write, also a visible type named by one letter (`(m x:a y:t)` after `(type t ...)`); other letters are unknown types. `TYPE...` cannot be written.
 - Parameters and results can be function types, with the same rules as `extern`.
 
 **`@rust`** (registered sources only)
@@ -128,7 +128,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   ...)
 ```
 
-- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct letters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a letter alone, a function type or a tuple.
+- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct letters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a letter alone, a function type or a tuple. A name that names a visible type is that type, one letter or not: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no letter in `(opt t)`.
 - Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
 - The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`. The body must give the method's result type.
 - An impl can need impls of other traits for its letters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
