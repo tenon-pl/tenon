@@ -1,0 +1,245 @@
+# functions.md section 6: a later def of a name replaces all its calls, also those read before
+# it and those in function parameters passed to built-ins.
+(import "imports/flow.tn")
+(def (f n:num) n + 1)
+(def (g n:num) (f n))
+(def (h l:[num]) l |> (filter (f > 2)))
+(print (g 1) ((list.one 2) |> h))
+(def (f n:num) n * 10)
+(print (g 1) ((list.one 2) |> h))
+
+# expect stderr: 10 [2]
+# expect stderr: 10 [2]
+
+# ---
+# The new body may be more general; the signature stays the original one.
+(import "imports/flow.tn")
+(def (f g:[num]) g)
+(def (f g) g)
+(print (f (list.one 1)))
+
+# expect stderr: [1]
+# expect signature f: (f g:[num]) [num]
+
+# ---
+(import "imports/flow.tn")
+(def (f g:[num]) g)
+(def (f n:num g:[num]) g)
+
+# expect error: f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]
+
+# ---
+(import "imports/flow.tn")
+(def (f g:[num]) g)
+(def (f g) (show g))
+
+# expect error: def (f g): the body gives text, where its definition before gives [num]
+
+# ---
+# Definitions with and without @inline do not replace each other.
+(import "imports/flow.tn")
+(def (f n:num) n)
+(def @inline (f n:num) n)
+
+# expect error: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+
+# ---
+(import "imports/flow.tn")
+(def @inline (f n:num) n)
+(def (f n:num) n)
+
+# expect error: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
+
+# ---
+# def @inline redefines an @inline function: later items use the new definition.
+(import "imports/flow.tn")
+(def @inline (f n:num) n + 1)
+a = (f 1)
+(def @inline (f n:num) n + 100)
+(print a (f 1))
+
+# expect stderr: 2 101
+
+# ---
+# A function name repeats no name of the module; another module may have the name.
+(import "imports/flow.tn")
+v = 1
+(def (v) 2)
+
+# expect error: v = 1: v is a function: a source file defines it as (def (v ...) ...)
+
+# ---
+(import "imports/flow.tn")
+(def (filter) 2)
+(print filter)
+
+# expect error: filter is ambiguous: program.filter and list.filter are both visible; write one of them
+
+# ---
+# The order of definitions does not affect types: defs call each other, a body calls a def
+# defined later.
+(import "imports/flow.tn")
+(def (is_even n:num) (n == 0) || (is_odd (n - 1)))
+(def (is_odd n:num) (n != 0) && (is_even (n - 1)))
+(print (is_even 10) (is_odd 7) (is_even 3))
+
+# expect stderr: 1 1 0
+# expect signature is_even: (is_even n:num) num
+
+# ---
+(import "imports/flow.tn")
+(def (f n:num) (g n))
+(def (g n:num) (n == 0) || (f (n - 1)))
+(print (f 3))
+
+# expect stderr: 1
+# expect signature f: (f n:num) num
+# expect signature g: (g n:num) num
+
+# ---
+(import "imports/flow.tn")
+(def (f n:num) (g n))
+(def (g n:num) (f n))
+
+# expect signature f: (f n:num) a
+# expect signature g: (g n:num) a
+
+# ---
+# In a group the steps after a first call to a function of the group are read by whether it
+# gives a value.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (f n:num) (g n) |> sq)
+(def (g n:num) n |> (if (n > 5) id (f (n + 10))))
+(print (f 1))
+
+# expect stderr: 14641
+# expect signature f: (f n:num) num
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (drop p))
+(def (f n:num) (g n) |> sq)
+(def (g n:num) (drop f))
+
+# expect signature f: (f n:num) num->num
+# expect warning: def (drop p): parameter p is never used in the body
+# expect warning: def (g n): parameter n is never used in the body
+
+# ---
+# A body reads a global variable assigned later; a cycle through a global variable is an
+# error.
+(import "imports/flow.tn")
+(def (f n:num) n + later)
+later = 5
+(print (f 1))
+
+# expect stderr: 6
+
+# ---
+(import "imports/flow.tn")
+(def @inline (f n:num) n + later)
+later = 5
+(print (f 1))
+
+# expect stderr: 6
+
+# ---
+(import "imports/flow.tn")
+(def (f n:num) n + cyc)
+cyc = (f 1)
+
+# expect error: this item uses the item at line 2, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# Recursion: deeper than the run's limit is an error naming the function of the call that went
+# over.
+(import "imports/flow.tn")
+(def (loop n:num) (loop n) + 1)
+(loop 1)
+
+# expect error: recursion deeper than 2000 calls in loop, the run's limit
+
+# ---
+(import "imports/flow.tn")
+(def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
+(count 1000000 0)
+
+# expect value: 1000000
+
+# ---
+# A call's value parameters are evaluated before entering the call and at the same level.
+(import "imports/flow.tn")
+(def (pred n:num) n - 1)
+(def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
+(deep 1999 0)
+
+# expect value: 2000
+
+# ---
+(import "imports/flow.tn")
+(def (pred n:num) n - 1)
+(def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
+(deep 2000 0)
+
+# expect error: recursion deeper than 2000 calls in pred, the run's limit
+
+# ---
+# A function value's level is named by its source text.
+(import "imports/flow.tn")
+(def (down p:num->num n:num) (n |> p) + (down p n))
+(down (id + 1) 1)
+
+# expect error: recursion deeper than 2000 calls in (id + 1), the run's limit
+
+# ---
+# Tail positions: case branches, the branches of if, an @inline call's body in tail position;
+# not a call followed by another step.
+(import "imports/flow.tn")
+(def (c n:num) (case (some v) (c (v - 1)) none 0 (index 0 (filter (id > 0) (list.one n)))))
+(def @inline (again n) (t (n - 1)))
+(def (t n:num) (if (n == 0) id (again n) n))
+(print (c 100000) (t 100000))
+
+# expect stderr: 0 0
+
+# ---
+(import "imports/flow.tn")
+(def (down n:num) (if (n == 0) id ((down (n - 1)) |> id) n))
+(down 100000)
+
+# expect error: recursion deeper than 2000 calls in down, the run's limit
+
+# ---
+(import "imports/flow.tn")
+(def (is_even n:num) (if (n == 0) 1 (is_odd (n - 1)) n))
+(def (is_odd n:num) (if (n == 0) 0 (is_even (n - 1)) n))
+(is_even 100000)
+
+# expect error: recursion deeper than 2000 calls in is_even, the run's limit
+
+# ---
+# A self tail call sees global variables as the recursion would: assignments of one round are
+# seen in the next, and all are undone when the first call returns.
+(import "imports/flow.tn")
+cap = 0
+(def (r n:num) cap = cap + 1 |> (if (n == 0) id (r (n - 1)) cap))
+(print (r 100000) cap)
+
+# expect stderr: 100001 0
+
+# ---
+# A self call whose value still passes through @convert is not in tail position.
+(import "imports/flow.tn")
+(def (s o:num?) o |> (case (some v) (if (v == 0) id ((v - 1) |> s) v) none 0))
+(print (s (some 5000)))
+
+# expect error: recursion deeper than 2000 calls in s, the run's limit
+
+# ---
+(import "imports/flow.tn")
+(def (s o:num?) o |> (case (some v) (if (v == 0) id (s (some (v - 1))) v) none 0))
+(print (s (some 5000)))
+
+# expect stderr: 0

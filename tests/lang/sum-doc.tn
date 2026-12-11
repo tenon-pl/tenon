@@ -1,0 +1,356 @@
+# sums.md: the first example block.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(type (list a) <nil | cons: (a, (list a))>)
+(type result <ok: num | err: text>)
+(def (unwrap d x) x |> (case (some v) v none d))
+(def (sum l) l |> (case nil 0 (cons (h, t)) h + (sum t)))
+(print (sum (cons (1, (cons (2, nil))))) ((some 3) |> (unwrap 0)) (3 |> some |> (case some inc none 0)))
+
+# expect stderr: 3 3 4
+# expect signature unwrap: (unwrap d:a x:a?) a
+# expect signature sum: (sum l:(list num)) num
+
+# ---
+# (opt num) and num? are one type; another alias of the same structure is that type too, its eq
+# and show held by structure and its name printed.
+(import "imports/flow.tn")
+(type (maybe a) <none | some: a>)
+(def (f x:(opt num)) x)
+(def (g x:(maybe num)) x)
+(def (h x:num?) x)
+(print (f (opt.some 3)) (g (opt.some 3)) (h (index 0 (list.one 4))) ((g opt.none) == opt.none) (f (g (program.some 5))))
+(def (k x:num) (g (opt.some x)))
+
+# expect stderr: 3 3 4 1 5
+# expect signature k: (k x:num) (maybe num)
+# expect warning: (def (k x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A sum is written in parameter annotations, function variable types and the right side of an
+# alias; sums nest and take ?.
+(import "imports/flow.tn")
+(type nest <x: <y | z> | w>)
+(def (f a:<a | b>? n:<x: <y | z> | w>) 1)
+(type result <ok: num | err: text>)
+c:<ok: num | err: text>->num = (case (ok v) v (err e) 0)
+(print (c (err "x")))
+
+# expect stderr: 0
+# expect signature f: (f a:<a | b>? n:<w | x: <y | z>>) num
+# expect warning: (def (f a n) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f a n): parameter a is never used in the body
+# expect warning: def (f a n): parameter n is never used in the body
+
+# ---
+# A sum written directly has no constructors of its own; its values are made by an alias of the
+# same structure.
+(import "imports/flow.tn")
+(type result <ok: num | err: text>)
+(def (f r:<err: text | ok: num>) r |> (case (ok n) n (err e) 0))
+(print (f (ok 3)) (f (err "x")))
+
+# expect stderr: 3 0
+# expect signature f: (f r:<err: text | ok: num>) num
+# expect warning: f: variable e is bound and never read
+
+# ---
+# Printing: by the alias, by its notation, a direct sum in the order of its tag names.
+(import "imports/flow.tn")
+(type (list a) <nil | cons: (a, (list a))>)
+(def (f a:(list num) b:(list text?) c:(num->num)? d:<ok: num | err: text>) 1)
+
+# expect signature f: (f a:(list num) b:(list text?) c:(num->num)? d:<err: text | ok: num>) num
+# expect warning: (def (f a b c d) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f a b c d): parameter a is never used in the body
+# expect warning: def (f a b c d): parameter b is never used in the body
+# expect warning: def (f a b c d): parameter c is never used in the body
+# expect warning: def (f a b c d): parameter d is never used in the body
+
+# ---
+# An alias is used like a foreign type: in a list, with a tuple parameter, as a name.
+(import "imports/flow.tn")
+(type (list a) <nil | cons: (a, (list a))>)
+(type result <ok: num | err: text>)
+(def (f a:[(list text)] b:(list (num, text)) c:result) 1)
+
+# expect signature f: (f a:[(list text)] b:(list (num, text)) c:result) num
+# expect warning: (def (f a b c) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f a b c): parameter a is never used in the body
+# expect warning: def (f a b c): parameter b is never used in the body
+# expect warning: def (f a b c): parameter c is never used in the body
+
+# ---
+# An alias named as a tag does not clash with the tag.
+(import "imports/flow.tn")
+(type @derive show (list a) <nil | cons: (a, (list a))>)
+(type @derive show cons <c: num>)
+(print (cons (1, nil)) (c 2))
+
+# expect stderr: (cons (1, nil)) (c 2)
+
+# ---
+# A program's own opt makes opt without a module ambiguous.
+(import "imports/flow.tn")
+(type (opt a) <nothing | just: a>)
+(def (f x:(opt num)) x)
+
+# expect error: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+
+# ---
+# A constructor: written in full, filled by the previous step's output, alone a function value;
+# none is a value; a tuple carried is written (cons (1, nil)) or (1, nil) |> cons.
+(import "imports/flow.tn")
+(type @derive show (list a) <nil | cons: (a, (list a))>)
+f:num->(opt num) = some
+(print (some 3) (3 |> some) (3 |> (some)) (f 4) (cons (1, nil)) ((1, (cons (2, nil))) |> cons))
+
+# expect stderr: 3 3 3 4 (cons (1, nil)) (cons (1, (cons (2, nil))))
+
+# ---
+# A tuple holding nil, whose type the site does not fix, does not fit cons at a junction.
+(import "imports/flow.tn")
+(type @derive show (list a) <nil | cons: (a, (list a))>)
+(1, nil) |> cons
+
+# expect error: the program writes its value cons (no @junction here hands it the value it reads): (a, (list a))->(list a) has no show: function values have no impls
+
+# ---
+# At a junction: ok takes num, so a list is mapped; some takes a type variable, so it is
+# ambiguous; where no junction fits, the constructor's function value.
+(import "imports/flow.tn")
+(type @derive show result <ok: num | err: text>)
+(print ((list.one 1) |> ok))
+
+# expect stderr: [(ok 1)]
+
+# ---
+(import "imports/flow.tn")
+(list.one 1) |> some
+
+# expect error: some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes
+
+# ---
+(import "imports/flow.tn")
+(type @derive show result <ok: num | err: text>)
+"a" |> ok
+
+# expect error: the program writes its value ok (no @junction here hands it the value it reads): num->result has no show: function values have no impls
+
+# ---
+(import "imports/flow.tn")
+(type @derive show result <ok: num | err: text>)
+(ok "a")
+
+# expect error: ok takes v:num; here it gets a text: (ok v:num) result
+
+# ---
+# sums.md section 4: the examples.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(type result <ok: num | err: text>)
+(print ((ok 3) |> (case (ok v) v (err e) 0)) (case (ok v) v (err e) 0 (err "x")) ((some 3) |> (case some inc none 0)) ((ok 3) |> (case ok inc _ 0)))
+f:num?->num = (case (some v) v none 7)
+(print (f none))
+l = (list.concat (list.one 1) (list.one 2))
+(print (l |> (case (some v) v + 1 none 0)))
+
+# expect stderr: 3 0 4 4
+# expect stderr: 7
+# expect stderr: [2, 3]
+
+# ---
+# A branch with a value reads it: a call missing its last parameter is filled by it.
+(import "imports/flow.tn")
+(print (3 |> some |> (case some show none "none")) ((some 3) |> (case (some v) (v |> (id + 1)) none 0)))
+
+# expect stderr: 3 4
+
+# ---
+# The branch of a tag that carries no value is like a value parameter: inc alone there is a
+# function value.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+f:num?->num = (case some inc none inc)
+
+# expect error: the branches of case give num and num->num
+
+# ---
+# A typed name in a pattern binds a function variable.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+o = (some inc)
+(print (o |> (case (some f:num->num) (f 3) none 0)) (o |> (case (some f:num->num) (3 |> f) none 0)))
+
+# expect stderr: 4 4
+
+# ---
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+o = (some inc)
+o |> (case (some f:text->num) 1 none 0)
+
+# expect error: f holds text->num; the value it is bound to is num->num
+
+# ---
+# A pattern names a tag by its full name too.
+(import "imports/flow.tn")
+(print ((some 3) |> (case (opt.some v) v opt.none 0)))
+
+# expect stderr: 3
+
+# ---
+# A case whose branches give no value passes on what it got; only a single value is taken apart.
+(import "imports/flow.tn")
+(print ((some 3) |> (case (some v) (print "got" v) none (print "none"))))
+
+# expect stderr: got 3
+# expect stderr: 3
+
+# ---
+# Branches bind their own names; the same name in two branches with different types.
+(import "imports/flow.tn")
+(type result <ok: num | err: text>)
+(print ((err "e") |> (case (ok v) v (err v) (v == "e"))))
+
+# expect stderr: 1
+
+# ---
+# A case in an @inline body is expanded at each call site: else on different types in one body.
+(import "imports/flow.tn")
+(def (f a:num? b:text?) ((else 0 a), (else "" b)))
+(print (f (some 1) none))
+
+# expect stderr: (1, )
+
+# ---
+# case is a call anywhere: in an expression, in a function-type position.
+(import "imports/flow.tn")
+l = (list.concat (list.one (some 1)) (list.one (some 3)))
+(print (((some 3) |> (case (some v) v none 0)) + 1) (l |> (filter (case (some v) (v > 2) none 0))))
+
+# expect stderr: 4 [3]
+
+# ---
+# A written X goes as it is or through one @convert; when it does not fit, the signature writes
+# the branches as parameters named by their tags.
+(import "imports/flow.tn")
+(type result <ok: num | err: text>)
+(print (case (some v) v none 0 3))
+
+# expect stderr: 3
+
+# ---
+(import "imports/flow.tn")
+(type result <ok: num | err: text>)
+(case ok 1 err 2 3)
+
+# expect error: case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a
+
+# ---
+# A value of a sum is taken apart through apply; an X given where X? is taken apart through
+# @convert some.
+(import "imports/flow.tn")
+l = (list.one 5)
+(print ((list.index 0 l) |> (case (some v) v none 0)) (3 |> (case (some v) v none 0)))
+
+# expect stderr: 5 3
+
+# ---
+# A def's signature through case; a parameter of a sum type takes a value of the same structure.
+(import "imports/flow.tn")
+(type (list a) <nil | cons: (a, (list a))>)
+(def (head l) l |> (case nil none (cons (h, t)) (some h)))
+
+# expect signature head: (head l:(list a)) a?
+# expect warning: (def (head l) ...) is never used: it runs only where a later item calls it
+# expect warning: head: variable t is bound and never read
+
+# ---
+# A recursive type's inside is no type variable: (list twice) does not go where (list num) is
+# needed.
+(import "imports/flow.tn")
+(type (list a) <nil | cons: (a, (list a))>)
+(type (twice a) <two: (a, a)>)
+(def (f l:(list num)) l)
+(f (cons ((two (1, 1)), nil)))
+
+# expect error: f takes l:(list num); here it gets (list (twice num)): (f l:(list num)) (list num)
+
+# ---
+# Sums compare through eq; a sum carrying no impl has none.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(some inc) == (some inc)
+
+# expect error: (some inc) == (some inc): num->num has no eq: function values have no impls
+
+# ---
+# Values compare by tag name across aliases of one structure; @derive show writes the form of
+# construction, tags without the module.
+(import "imports/flow.tn")
+(type @derive eq @derive show (maybe a) <nothing | just: a>)
+(type @derive show (list a) <nil | cons: (a, (list a))>)
+(type @derive show shape <rect: (num, num) | dot>)
+(def (m x:(maybe num)) x)
+(print (m nothing) (just 3) (cons (1, (cons (2, nil)))) (rect (2, 5)) ((just 3) == (just 4)) ((m nothing) == nothing) ((just 3) == (just 3)))
+
+# expect stderr: nothing (just 3) (cons (1, (cons (2, nil)))) (rect (2, 5)) 0 1 1
+
+# ---
+# sums.md section 7: the hint of @default at a parameter, an operand and a global variable's
+# right side; an alias without @default gives none.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+o = (index 0 (list.one 1))
+(inc o)
+
+# expect error: o gives num?, where a num is needed: write (else D o)
+
+# ---
+(import "imports/flow.tn")
+o = (index 0 (list.one 1))
+o + 1
+
+# expect error: o gives num?, where a num is needed: write (else D o)
+
+# ---
+(import "imports/flow.tn")
+n = 0
+(def (f) n = (index 0 (list.one 1)) |> n)
+
+# expect error: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?; write (else D (index 0 (one 1)))
+
+# ---
+(import "imports/flow.tn")
+(type (maybe a) <nothing | just: a>)
+(def (inc n:num) n + 1)
+(inc (just 1))
+
+# expect error: inc takes n:num; here it gets (maybe num): (inc n:num) num
+
+# ---
+(import "imports/flow.tn")
+(type @default pick (two a b) <one | two: a>)
+(def (pick d x) (case (two v) v one d x))
+
+# expect error: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
+
+# ---
+(import "imports/flow.tn")
+(type @default pick @default pick (two a) <one | two: a>)
+(def (pick d x) (case (two v) v one d x))
+
+# expect error: a type has @default once
+
+# ---
+# else on a function value: a function name alone as its default is its function value where
+# there is no previous output, filled by it where there is.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(def (ap x f:num->num) (f x))
+o = (some inc)
+(print ((else inc o) |> (ap 5)))
+1 |> (else inc o)
+
+# expect error: in @inline (else inc o): the branches of case give num->num and num

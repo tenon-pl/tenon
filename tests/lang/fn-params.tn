@@ -1,0 +1,414 @@
+# functions.md section 2.1: a value parameter's argument is one term, evaluated once at the
+# call site, left to right; an operator expression is one term.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (two a b) (a, b))
+(def (f x) x)
+(print (two (print "a" |> 1) (print "b" |> 2)) (3 |> (f sq / 2)))
+
+# expect stderr: a
+# expect stderr: b
+# expect stderr: (1, 2) 4
+
+# ---
+# A call inside a value argument that leaves out its last parameter reads the output of the step
+# before; a function name alone where only its last parameter is missing is filled the same way.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (hold r:[num] p g) g |> p |> (union id r))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (hold grow id)) (xs |> (hold (index 0 |> (else 0 |> list.one)) id)))
+
+# expect stderr: [3, 5, 3, 5, 3, 5] [3, 5, 3]
+
+# ---
+# A written argument does not pass through a junction; it passes through one @convert.
+(import "imports/flow.tn")
+(def (len l:[num]) (else 0 (index 0 l)))
+(def (o x:num?) (else 0 x))
+(print (len 3) (o 4))
+
+# expect stderr: 3 4
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+xs = (list.concat (list.one 3) (list.one 5))
+(sq xs)
+
+# expect error: sq takes n:num; here it gets [num]: (sq n:num) num
+
+# ---
+# A value parameter in the body is a value, the same as the argument; a later step leaves it as
+# it was.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (f n g:[num]) g |> sq |> (any (id == n)))
+(def (g n r:[num]) r |> sq |> (print n r) |> (any (id == 9)))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (f head)) (g 2 xs))
+
+# expect stderr: 2 [3, 5]
+# expect stderr: 0 1
+
+# ---
+# Through map each element is one call; its arguments are evaluated once each and read that
+# element.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (plus k:num n:num) (print "k" k) |> n + k)
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (plus sq)))
+
+# expect stderr: k 9
+# expect stderr: k 25
+# expect stderr: [12, 30]
+
+# ---
+# An argument is a scope: a global variable bound in it stays bound to the end of the argument.
+(import "imports/flow.tn")
+cap = 1
+(def (f n:num) n)
+(def (cap_now) cap)
+(print (f (cap = 7 |> cap_now)) cap)
+
+# expect stderr: 7 1
+
+# ---
+# Called functions do not see a value parameter.
+(import "imports/flow.tn")
+(def (inner) n)
+(def (outer n:num) (inner))
+
+# expect error: unknown name n
+
+# ---
+(import "imports/flow.tn")
+(def (f r:[text]) r)
+(f 3)
+
+# expect error: f takes r:[text]; here it gets a num: (f r:[text]) [text]
+
+# ---
+# A parameter cannot be assigned.
+(import "imports/flow.tn")
+(def (f n:num) n = 3 |> n)
+
+# expect error: parameter n cannot be assigned
+
+# ---
+# functions.md section 2.2: a step at a parameter of a function type with one parameter reads
+# the value the function is given; a call with parameters left out is a function value; a
+# constant is a constant function.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (add k:num n:num) n + k)
+(def (ap f:num->num t:num) (f t) + 0)
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (filter (sq <= 20))) (ap (add 1) 4) (ap 4 1) (ap sq 3))
+
+# expect stderr: [3] 5 4 9
+
+# ---
+# A function type with several parameters takes a function value of that type.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
+(def (h n:num g:[num] p:[num]->[num]) g |> p)
+(print (use4 h (list.one 2)))
+
+# expect stderr: [2, 2]
+# expect warning: def (h n g p): parameter n is never used in the body
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
+(def (h n:num g:[num]) grow)
+xs = (list.concat (list.one 3) (list.one 5))
+(use4 h xs)
+
+# expect error: use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->([num]->[num])
+
+# ---
+# A function parameter passed on is its argument, and adds no depth level, also level by level
+# in recursion.
+(import "imports/flow.tn")
+(def (down p:num->num n:num) (if (n == 0) id (down p (n - 1) |> p) n))
+(print (down (id + 1) 1999))
+
+# expect stderr: 1999
+
+# ---
+# A def of the same group with a parameter whose kind is fixed by the group's check; one whose
+# type stays a variable is a value parameter.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
+(def (b p n g) g |> p |> (a n))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (a 2)))
+
+# expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (b p n g) g |> p |> (a n))
+(def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (a 2)))
+
+# expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (c p n g:[num]) g |> (if (n > 0) (d p (n - 1)) id))
+(def (d p n g) g |> (c p n))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (c grow 2)))
+
+# expect stderr: [3, 5]
+# expect signature c: (c p:a n:num g:[num]) [num]
+# expect signature d: (d p:a n:num g:[num]) [num]
+
+# ---
+# functions.md section 2.3: the kind by use, the type by the check; types not fixed are type
+# variables of the signature.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (f n) n + 1)
+(def (ap p g) g |> p)
+(def (both x y) (x, y))
+(def (add2 m n) m + n)
+(print (ap sq 4) (both 1 "a") (f 1) (add2 1 2))
+
+# expect stderr: 16 (1, a) 2 3
+# expect signature f: (f n:num) num
+# expect signature ap: (ap p:a->b g:a) b
+# expect signature both: (both x:a y:b) (a, b)
+# expect signature add2: (add2 m:a n:a) a where a: arith
+
+# ---
+(import "imports/flow.tn")
+(def (add2 m n) m + n)
+(add2 "a" "b")
+
+# expect error: add2: text has no arith: write (impl (arith text) ...)
+
+# ---
+# Value parameter uses: alone on the right side of an assignment, an operator's operand, a tuple
+# position, the right side of a global variable assignment, passed to assert's msg.
+(import "imports/flow.tn")
+cap = 0
+(def (f g) x = g |> x)
+(def (msg m) (assert 1 m))
+(def (lt m n) m < n)
+(def (has x l) l |> (any (id == x)))
+(def (say x) (print "say" x))
+(def (put n) cap = n |> cap)
+(print (f 3) (lt 1 2) (has 2 (list.one 2)) (put 4))
+(say "s")
+
+# expect stderr: 3 1 1 4
+# expect stderr: say s
+# expect signature f: (f g:a) a
+# expect signature msg: (msg m:text)
+# expect signature lt: (lt m:a n:a) num where a: ord
+# expect signature has: (has x:a l:[a]) num where a: eq
+# expect signature say: (say x:a) where a: show
+# expect signature put: (put n:num) num
+# expect warning: (def (msg m) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Passed to another function's function parameter, a parameter has that parameter's type.
+(import "imports/flow.tn")
+(def (m f l) (list.map f l))
+(def (k c l) l |> (filter c))
+(def (u h g:[num]) (use4 h g))
+(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) g)
+
+# expect signature m: (m f:a->b l:[a]) [b]
+# expect signature k: (k c:a->num l:[a]) [a]
+# expect signature u: (u h:num->[num]->([num]->[num])->[num] g:[num]) [num]
+# expect warning: (def (m f l) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (k c l) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (u h g) ...) is never used: it runs only where a later item calls it
+# expect warning: def (use4 f g): parameter f is never used in the body
+
+# ---
+# Generalizing: the results and parameters of parameters called with arguments.
+(import "imports/flow.tn")
+cap = 0
+(def (f3 p r g) g |> p |> r)
+(def (kk g) g)
+(def (f2 n p g) g |> cap = n |> p)
+(def (ap f) (f 1))
+(def (k h) (h 3 id))
+
+# expect signature f3: (f3 p:a->b r:b->c g:a) c
+# expect signature kk: (kk g:a) a
+# expect signature f2: (f2 n:num p:a->b g:a) b
+# expect signature ap: (ap f:num->a) a
+# expect signature k: (k h:num->(a->a)->b) b
+# expect warning: (def (f3 p r g) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (f2 n p g) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (ap f) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (k h) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A type variable written in an annotation is an unknown type.
+(import "imports/flow.tn")
+(def (f x:a) x)
+
+# expect error: unknown type a of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# All written forms of parameter types.
+(import "imports/flow.tn")
+(type result <ok: num | err: text>)
+(def (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:(opt num) rr:<ok: num | err: text> pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) n)
+
+# expect signature f: (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:num? rr:<err: text | ok: num> pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) num
+# expect warning: (def (f p r ns n s x k u o rr pred c fo fn ff y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter p is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter r is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter ns is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter s is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter x is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter k is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter u is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter o is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter rr is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter pred is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter c is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter fo is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter fn is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter ff is never used in the body
+# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter y is never used in the body
+
+# ---
+# A parameter's name cannot be a variable's, a function's (inf too), a def's, def, extern or the
+# function's own, and cannot repeat.
+(import "imports/flow.tn")
+v = 1
+(def (f v) v)
+
+# expect error: def (f v): parameter v is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (f inf) inf)
+
+# expect error: def (f inf): parameter inf is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (g) 1)
+(def (f g) g)
+
+# expect error: def (f g): parameter g is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (f def) 1)
+
+# expect error: def (f def): parameter def is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (f extern) 1)
+
+# expect error: def (f extern): parameter extern is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (f f) 1)
+
+# expect error: def (f f): parameter f is the name of a variable, function or definition
+
+# ---
+(import "imports/flow.tn")
+(def (f a a) a)
+
+# expect error: def (f a a): parameter a is written twice
+
+# ---
+# Argument counts, by count with the signature attached.
+(import "imports/flow.tn")
+(def (add k:num n:num) n + k)
+(add 1 2 3)
+
+# expect error: add takes 2 arguments; |> gives the last: (add k:num n:num) num
+
+# ---
+(import "imports/flow.tn")
+(clock 1)
+
+# expect error: clock takes 0 arguments: (clock) num
+
+# ---
+# When an argument is wrong, only that argument's error is reported.
+(import "imports/flow.tn")
+(def (add k:num n:num) n + k)
+(add (nope 1) "x")
+
+# expect error: unknown name nope; did you mean none?
+
+# ---
+# A parameter never used, also of a function with no body.
+(import "imports/flow.tn")
+(def (f q) 1)
+(def (g q))
+(print (f 2))
+(g 1)
+
+# expect stderr: 1
+# expect warning: def (f q): parameter q is never used in the body
+# expect warning: def (g q): parameter q is never used in the body
+
+# ---
+# A parameter used as a value and as a function.
+(import "imports/flow.tn")
+(def (f p g) g |> p |> (print p))
+
+# expect error: def (f p g): parameter p is used as a function, a->b, and as a value
+
+# ---
+(import "imports/flow.tn")
+(def (f n:num g) (n g))
+
+# expect error: parameter n is used as num and as a function
+
+# ---
+(import "imports/flow.tn")
+(def (f c:num->text g:[num]) g |> (filter c))
+
+# expect error: parameter c:num->text is used where a->num is wanted
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (a3 g) (sq g) + (head (grow g)))
+
+# expect error: def (a3 g): parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE
+
+# ---
+(import "imports/flow.tn")
+(def (f a) a = id |> a)
+
+# expect error: parameter a cannot be assigned
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (f n:num g:[num]) g)
+xs = (list.concat (list.one 3) (list.one 5))
+xs |> (f grow)
+
+# expect error: grow gives [num], not a num

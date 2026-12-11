@@ -1,0 +1,94 @@
+# functions.md section 10: the example definitions, their signatures and what they do.
+(def @junction (apply step x) (step x))
+(def @junction (each step l) (list.flat_map step l))
+(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))
+(def (fold_from f st es i) (case (some e) (fold_from f (f (st, e)) es (i + 1)) none st (index i es)))
+(def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))
+(def @convert (wrap x) (opt.some x))
+(def (inc n:num) n + 1)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (opt_inc o:num?) (else 0 o) + 10)
+(def (count t) (n, e) = t |> n + e)
+xs = (list.concat (list.one 1) (list.one 2))
+(print (5 |> inc) (xs |> dup) ((index 0 xs) |> inc) ((index 5 xs) |> inc) (3 |> opt_inc) ((0, xs) |> count))
+
+# expect stderr: 6 [1, 1, 2, 2] 2 none 13 3
+# expect signature apply: @junction (apply step:a->b x:a) b
+# expect signature each: @junction (each step:a->[b] l:[a]) [b]
+# expect signature when: @junction (when step:a->b o:a?) b?
+# expect signature machine: @junction (machine step:(a, b)->a t:(a, [b])) a
+# expect signature wrap: @convert (wrap x:a) a?
+
+# ---
+# A junction's first parameter is the next step, a closure still missing its last parameter; a
+# @convert picked with it converts the value filled into step's parameter.
+(import "imports/flow.tn")
+(def (add k:num n:num) n + k)
+(def (twice g:[num]) (list.concat g g))
+(print (5 |> (add 2)) (3 |> twice))
+
+# expect stderr: 7 [3, 3]
+
+# ---
+# Other names behave the same; a def of the same name and a tag of the same name coexist with
+# them.
+(def @junction (apply next v) (next v))
+(def @convert (some x) (opt.some x))
+(def (apply n:num) n * 2)
+(def (inc n:num) n + 1)
+(def (takes o:num?) (else 0 o))
+(print (5 |> inc) (apply 4) (3 |> takes) (else 0 (some 7)))
+
+# expect stderr: 6 8 3 7
+
+# ---
+# A later definition of the same name must have the same attributes.
+(def @junction (j step x) (step x))
+(def @convert (j x) (opt.some x))
+
+# expect error: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
+
+# ---
+(def @junction (j step x) (step x))
+(def (j step x) (step x))
+1
+
+# expect warning: (def (j step x) ...) is never used: it runs only where a later item calls it
+# expect value: 1
+
+# ---
+# An imported @junction apply and the program's own of the same type.
+(import "imports/junction_apply.tn")
+(def @junction (apply step x) (step x))
+
+# expect error: @junction apply and apply both take a step a->b on a; keep one
+
+# ---
+# A step inferred with two parameters does not fit at junction sites; the body hands a tuple.
+(def @junction (two step x) (step x 1))
+(def (add k:num n:num) n + k)
+3 |> (add 1)
+
+# expect error: the program writes its value (add 1) (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+
+# ---
+# The value of x |> step in a body is step: no junction is chosen there.
+(def @junction (apply step x) x |> step)
+1
+
+# expect signature apply: @junction (apply step:a->b x:c) a->b
+# expect value: 1
+
+# ---
+# The body can call an ordinary def, not itself.
+(def @junction (apply step x) (apply step x))
+
+# expect error: unknown name apply
+
+# ---
+# With constraints, the signature carries them.
+(def @convert (self_eq x) x == x)
+1
+
+# expect signature self_eq: @convert (self_eq x:a) num where a: eq
+# expect value: 1

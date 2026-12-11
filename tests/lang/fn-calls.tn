@@ -1,0 +1,177 @@
+# functions.md section 3: a function parameter is a closure over the run where it was written;
+# passed further down it still reads the parameters of the function it was written in.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (k p:[num]->[num] g:[num]) g |> p)
+(def (f n g) g |> (k (if (head <= n) grow id)))
+(def (deeper p:[num]->[num] g:[num]) g |> (k p))
+(def (f2 n g) g |> (deeper (if (head <= n) grow id)))
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> (f 3)) (xs |> (f 2)) (xs |> (f2 3)))
+
+# expect stderr: [3, 5, 3, 5] [3, 5] [3, 5, 3, 5]
+
+# ---
+# A value variable, a value parameter or a last parameter written alone is its value; a
+# pipeline that starts with a value runs it through each step; one that does not is a function
+# value.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (add k:num n:num) n + k)
+(def (f n g) g |> t = n |> t |> (add n))
+t = 2
+(print (f 3 10) (t |> sq |> (add 1)))
+h:num->num = (sq |> (add 1))
+(print (h 3))
+
+# expect stderr: 6 5
+# expect stderr: 10
+# expect warning: f: t does not read the previous step's output, which is dropped
+
+# ---
+# A misspelled name is an unknown name, with a hint when it is close to a known one.
+(import "imports/flow.tn")
+(def (sqr n:num) n * n)
+3 |> sqrr
+
+# expect error: unknown name sqrr
+
+# ---
+(import "imports/flow.tn")
+(size nope)
+
+# expect error: unknown name nope
+
+# ---
+(import "imports/flow.tn")
+(def (f x:num g:num) g)
+(f 1 nope)
+
+# expect error: unknown name nope
+
+# ---
+(import "imports/flow.tn")
+1 |> id + nope
+
+# expect error: unknown name nope
+
+# ---
+# A function name is a call with or without parentheses; a function parameter is called by
+# (p g) and g |> p, twice by (p (p g)).
+(import "imports/flow.tn")
+(def (three) 3)
+(def (twice p g) (p (p g)))
+(def (twice2 p g) g |> p |> p)
+(def (sq n:num) n * n)
+(print three (three) (twice sq 2) (twice2 sq 2))
+
+# expect stderr: 3 3 16 16
+
+# ---
+# A function parameter reads and writes the local variables of the call site, each time it is
+# used.
+(import "imports/flow.tn")
+(def (thrice p:num->num n:num) n |> p |> p |> p)
+(def (count n:num) c = 0 |> (thrice (c = c + 1 |> id + c) n) |> (print "c" c) |> id)
+(print (count 10))
+
+# expect stderr: c 3
+# expect stderr: 16
+
+# ---
+# A written last parameter is one term: a variable, a parameter, a constant, a number, a string,
+# a tuple or a step in parentheses.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (grow g:[num]) g |> (union id id))
+(def (add k:num n:num) n + k)
+(def (twice p g) (p (p g)))
+(def (f x:num g:[num]) g |> (add x))
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (fst t) (a, b) = t |> a)
+xs = (list.concat (list.one 3) (list.one 5))
+t = xs
+u = (twice grow t)
+(print u (2 |> (twice sq 3) |> sq) (fst (1, "a")) (xs |> (f head (sq |> grow))))
+
+# expect stderr: [3, 5, 3, 5, 3, 5, 3, 5] 6561 1 [12, 28, 12, 28]
+# expect warning: (twice sq 3) does not read the previous step's output, which is dropped
+# expect warning: fst: variable b is bound and never read
+
+# ---
+# A built-in's last parameter may be written; a written last parameter takes no junction.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 3) (list.one 5))
+(assert 1 "a")
+(print (else 0 (index 0 xs)) (distinct xs) (filter (id > 3) xs) (id 1) (if 0 id (id + 1) 4))
+
+# expect stderr: 3 [3, 5] [5] 1 5
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+xs = (list.concat (list.one 3) (list.one 5))
+(sq xs)
+
+# expect error: sq takes n:num; here it gets [num]: (sq n:num) num
+
+# ---
+# (index 0 xs) gives X?, which no junction of the set takes apart.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+xs = (list.concat (list.one 3) (list.one 5))
+(print ((index 0 xs) |> sq))
+
+# expect error: print writes ((index 0 xs) |> sq): num->num has no show: function values have no impls
+
+# ---
+# A name that is not a variable, parameter, function or definition is a local variable when an
+# assignment in this item binds it, before, after or in a branch; the read/write check decides.
+(import "imports/flow.tn")
+(def (f x:num g:num) x + g)
+(f 1 u) |> u = 3
+
+# expect error: the program reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
+
+# ---
+(import "imports/flow.tn")
+(def (f n:num) (if (n > 0) (u = n |> u) (u = 0 |> u)) |> u)
+(print (f 3))
+
+# expect error: f reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
+
+# ---
+# An extra name after a function with no parameters is reported by count.
+(import "imports/flow.tn")
+(def (two) 2)
+(two x)
+
+# expect error: two takes 0 arguments: (two) num
+
+# ---
+(import "imports/flow.tn")
+x = 1
+(clock x)
+
+# expect error: clock takes 0 arguments: (clock) num
+
+# ---
+# A list written for a text parameter.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 3) (list.one 5))
+(assert 1 xs)
+
+# expect error: xs holds [num], not a text
+
+# ---
+# The read/write check of a function parameter is at the call site: passing the step that
+# updates a variable lets the called function update it each time.
+(import "imports/flow.tn")
+(def (each_one p:num->num l:[num]) l |> p)
+(def (total l:[num]) s = 0 |> l |> (each_one (s = s + id |> id)) |> s)
+xs = (list.concat (list.one 3) (list.one 5))
+(print (total xs))
+
+# expect stderr: 8
+# expect warning: total: s does not read the previous step's output, which is dropped

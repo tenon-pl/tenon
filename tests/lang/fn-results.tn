@@ -1,0 +1,50 @@
+# functions.md section 5: the return type is the type of the body; a function returning a
+# number is written where a num is wanted, its last parameter filled or written.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (big k g:[num]) (head g) > k)
+(def (try_without p:[num]->[num] g:[num]) g |> (union p id))
+xs = (list.concat (list.one 3) (list.one 5))
+t = (list.one 1)
+(print (xs |> (if (big 3) grow id)) (xs |> (filter (big 3))) (xs |> n = (big 3) |> n) (xs |> (big 2) + 1))
+(print (big 3 t) (big 0 (t |> grow |> grow)) (xs |> (big 2)))
+
+# expect stderr: [3, 5] [5] 0 2
+# expect stderr: 0 1 1
+# expect signature big: (big k:num g:[num]) num
+# expect signature try_without: (try_without p:[num]->[num] g:[num]) [num]
+# expect warning: (def (try_without p g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A function returning a number writes the number to use for an empty list.
+(import "imports/flow.tn")
+(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)
+(print (small 3 (list.one 1)) (small 3 empty))
+
+# expect stderr: 1 0
+
+# ---
+# A call is read the same wherever it is written.
+(import "imports/flow.tn")
+(def (z1 x:num) x + 1)
+(print (if 1 (z1 2) id 0))
+
+# expect stderr: 3
+
+# ---
+(import "imports/flow.tn")
+(def (l1 t:num) (list.one t))
+((l1 3) + 1)
+
+# expect error: (l1 3) gives [num], not a num
+
+# ---
+# A function with no parameters: (f) is a call, (f < 3) a pipeline in parentheses.
+(import "imports/flow.tn")
+(def (f) 2)
+(def (g t) t + 1)
+(print (f) (f < 3) (g (1 |> f)))
+
+# expect stderr: 2 1 3
+# expect warning: f does not read the previous step's output, which is dropped

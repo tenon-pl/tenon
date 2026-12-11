@@ -1,0 +1,104 @@
+# functions.md section 9: the examples, each part on its own.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (add k:num n:num) n + k)
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (twice g) g |> grow |> grow)
+(def @inline (lb) sq |> (add 1))
+xs |> lb |> twice
+
+# expect value: [10, 26, 10, 26, 10, 26, 10, 26]
+
+# ---
+(import "imports/flow.tn")
+xs = (list.concat (list.one 3) (list.one 5))
+cap = 1
+(def (scaled g:[num]) g |> (add cap))
+(def (add k:num n:num) n + k)
+(def (try_without p g) g |> (union p (cap = 0 |> p)))
+xs |> (try_without scaled)
+
+# expect signature try_without: (try_without p:[a]->[b] g:[a]) [b]
+# expect value: [4, 6, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (hold r:[num] p g) g |> p |> (union id r))
+xs |> t = (union id) |> (hold t grow)
+
+# expect signature hold: (hold r:[num] p:a->[num] g:a) [num]
+# expect value: [3, 5, 3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (f p:[num]->[num] g) g |> t = (union id) |> p |> t)
+xs |> t = (union id) |> (f (t |> grow))
+
+# expect warning: f: t does not read the previous step's output, which is dropped
+# expect value: [3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (if_small k p g) g |> (if (head <= k) p id))
+(def (f n g) g |> (if_small (n * 2) (grow |> (filter (id <= n)))))
+xs |> (f head)
+
+# expect value: [3, 3]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+xs = (list.concat (list.one 3) (list.one 5))
+cap = 0
+(def @inline (lim n p:[num]->[num]) cap = n |> p)
+xs |> (lim (head - 1) grow) |> (print cap)
+
+# expect stderr: 2
+# expect value: [3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (tagged n p:[num]->[num] g) g |> (assert 1 n) |> p)
+xs |> (tagged "first" grow)
+
+# expect signature tagged: (tagged n:text p:[num]->[num] g:[num]) [num]
+# expect value: [3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (f p:[num]->[num] g:[num]) g |> p)
+(def (twice p g) (p (p g)))
+(def (big k g:[num]) (head g) > k)
+xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)
+
+# expect signature twice: (twice p:a->a g:a) a
+# expect signature big: (big k:num g:[num]) num
+# expect value: [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5]
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (first_after g:[num]) g |> grow |> (else 0 (index 0)))
+(def (h g:[num]) g |> sq |> head > 3)
+(def (head l:[num]) (else 0 (index 0 l)))
+(def @inline (k p g:[num]) g |> p |> (union id g))
+xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))
+
+# expect signature first_after: (first_after g:[num]) num
+# expect value: [3, 5]
