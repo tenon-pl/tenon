@@ -118,7 +118,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 - When a program is printed, a `def` is written as written, and the comment line before it is its signature: `# (twice p:a->a g:a) a`.
 - Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. So reading it back changes nothing.
 - An `@inline` `def` is a macro and has no inferred signature of its own; its comment prints the head as written, with no types: `# @inline (lim n p:[num]->[num])`.
-- The only function argument of a `def` call, when it is also the last one, is printed the way builtin functions are, without parentheses (it reads up to `)`).
+- A function argument written as an operator expression or a pipeline is printed in parentheses, for builtin functions and `def`s alike: after `(def (on p:num->num n:num) n |> p)`, `(filter id > 2)` and `(on id + 1)` are printed `(filter (id > 2))` and `(on (id + 1))`; `(on (sq |> sq))` stays as written.
 
 **Errors**
 
@@ -477,7 +477,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 **Not a function value**
 
 - A name written alone here means a macro that wants parameters or the previous step's output; `(h)` with no parameters is the same as `h` ([Evaluation](evaluation.md#model) section 0).
-- A call `(h ...)`, or a pipeline containing it `(h |> id)`, written in a function-type position is expanded there and can be written: `xs |> (union id (lim 2 grow))`.
+- A call `(h ...)`, or a pipeline containing it `(h |> grow)`, written in a function-type position is expanded there and can be written: `xs |> (union id (lim 2 grow))`, `xs |> (union id ((lim 2 grow) |> grow))`.
 - A macro with no parameters that only gives a value (`(def @inline (two) 2)`) is that value.
 - It is expanded when read: redefining it later does not change places already read (no late binding, section 6).
 
@@ -505,7 +505,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 <a id="result-type"></a>
 ## 5. Return type
 
-The return type is the type of the body, written at the end of the inferred signature: `(try_without p:[num]->[num] g:[num]) [num]`; `(def (big k g:[num]) (head g) > k)` has `(big k:num g:[num]) num`.
+The return type is the type of the body, written at the end of the inferred signature: `(try_without p:[a]->[b] g:[a]) [b]` (section 9); `(def (big k g:[num]) (head g) > k)` has `(big k:num g:[num]) num`.
 
 - A call is read the same wherever it is written: a name when there are no parameters, `(NAME ARG ...)` when there are; in step position, in an expression, where text is wanted, on the right side of an assignment, or in `print`'s arguments, it is the same call.
 - Whether the type it gives fits its position is up to the check; it is not read by what it returns.
@@ -603,6 +603,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 - A call's value parameters are evaluated before entering the call and counting its level (whether or not the last parameter is written), so calls in the arguments are at the same level as the call:
 
   ```
+  (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
   (deep 1999 0)      # each pred is as deep as the deep its result goes to; the deepest call is exactly level 2000, not over
   ```
@@ -780,7 +781,7 @@ xs |> (small_only 20)                                  # small reads small_only'
 
 **Errors**
 
-- `(f 2) gives num->num; it is bound to num->num`: `h:num->num = (f 2)` after `(def (f n:num) sq)`; the step's value must fit the result type.
+- `(f 2) gives num->num; it is bound to num->num`: `h:num->num = (f 2)` after `(def (f n:num) sq)`. The right side is the step `h` runs on the `num` it takes, so it must give `num`, the result of `num->num`; `(f 2)` gives the function value `num->num` instead.
 - `f is a function variable, so it cannot hold the value 3 gives`; `t is a value variable, so it cannot hold a function value`: one name stores one kind.
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`: `(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`.
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`: `xs |> (union f)` after `f:num->num = sq`; the error writes both types.

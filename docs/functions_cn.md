@@ -118,7 +118,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 - 打印程序时 `def` 照写下的样子写出，前一行注释是它的签名：`# (twice p:a->a g:a) a`。
 - 参数的类型里没有类型变量时带类型（`n:num`、`s:text`、`p:[num]->[num]`、`r:[num]`），有类型变量的不写，因为程序里写不出类型变量，读回来再推一遍得同一个签名。所以读回来不变。
 - `@inline` 的 `def` 是宏，没有自己推出的签名；注释照头写下的样子打印，不加类型：`# @inline (lim n p:[num]->[num])`。
-- `def` 调用里唯一的、也是最后一个的函数参数照内置函数的写法打印，不加括号（它读到 `)` 为止）。
+- 写成运算符表达式或管线的函数实参打印时加括号，内置函数和 `def` 一样：`(def (on p:num->num n:num) n |> p)` 之后，`(filter id > 2)`、`(on id + 1)` 打印成 `(filter (id > 2))`、`(on (id + 1))`；`(on (sq |> sq))` 照写下的样子。
 
 **报错**
 
@@ -477,7 +477,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 **不是函数值**
 
 - 这里单独写的名字指要参数或要上一步输出的宏；不写参数的 `(h)` 同 `h`（《[求值](evaluation_cn.md#model)》 第 0 节）。
-- 写在函数类型位置里的调用 `(h ...)`、含它的管线 `(h |> id)` 是在那里展开，可以写：`xs |> (union id (lim 2 grow))`。
+- 写在函数类型位置里的调用 `(h ...)`、含它的管线 `(h |> grow)` 是在那里展开，可以写：`xs |> (union id (lim 2 grow))`、`xs |> (union id ((lim 2 grow) |> grow))`。
 - 不带参数、只给出一个值的宏（`(def @inline (two) 2)`）就是那个值。
 - 读到时就展开：之后重新定义它，已经读好的地方不变（没有晚绑定，第 6 节）。
 
@@ -505,7 +505,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 <a id="result-type"></a>
 ## 5. 返回类型
 
-返回类型就是函数体的类型，推出的签名的最后写着它：`(try_without p:[num]->[num] g:[num]) [num]`、`(def (big k g:[num]) (head g) > k)` 的 `(big k:num g:[num]) num`。
+返回类型就是函数体的类型，推出的签名的最后写着它：`(try_without p:[a]->[b] g:[a]) [b]`（第 9 节）、`(def (big k g:[num]) (head g) > k)` 的 `(big k:num g:[num]) num`。
 
 - 函数的调用写在哪里都一样读：没有参数时写名字，有参数时写 `(NAME ARG ...)`；写在步骤位置、表达式里、要文本的地方、赋值右边、`print` 的参数里都是同一个调用。
 - 它给出的类型接不接得上所在的位置由检查看，不看它返回什么来读。
@@ -603,6 +603,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 - 一个调用的值参数在进入这个调用、算它这一层之前求值（不管最后一个参数写没写出），所以实参里的调用和这个调用在同一层：
 
   ```
+  (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
   (deep 1999 0)      # 每个 pred 和它的结果交给的 deep 一样深；最深的调用正好是第 2000 层，不超
   ```
@@ -780,7 +781,7 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 
 **报错**
 
-- `(f 2) gives num->num; it is bound to num->num`：`(def (f n:num) sq)` 之后的 `h:num->num = (f 2)`；那一步的值要接得上结果的类型。
+- `(f 2) gives num->num; it is bound to num->num`：`(def (f n:num) sq)` 之后的 `h:num->num = (f 2)`。右边是 `h` 在它接的 `num` 上运行的那一步，所以要给出 `num`，即 `num->num` 的结果；`(f 2)` 给出的却是函数值 `num->num`。
 - `f is a function variable, so it cannot hold the value 3 gives`；`t is a value variable, so it cannot hold a function value`：同一个名字只存一种。
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`：`(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`。
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`：`f:num->num = sq` 之后的 `xs |> (union f)`；报错写出两边的类型。

@@ -300,7 +300,8 @@ A **junction site** is a place where the previous step's output is handed to a c
 <details>
 <summary>Details</summary>
 
-- A call with no result (`print` with no arguments written, a `def` with no result) and a `case` with the value to take apart not written are junction sites too: the value is handed to it through a junction, and then the core passes the received value on (section 2).
+- A `def` with no result and a `case` with the value to take apart not written are junction sites too: the value is handed to it through a junction, and then the core passes the received value on (section 2).
+- `print` with no argument written (its last parameter is `TYPE...`) takes the previous step's value as it is (section 8): `xs |> print` writes the whole list.
 
 **Not junctions**
 
@@ -416,7 +417,7 @@ When a value is put into a place whose type is known and the types do not fit, i
   - operands of operators;
   - assignments to global variables;
   - values given by a step in a function-type position, tuple positions too (a bare function name is given as it is and does not count, section 4);
-  - the result of a `def` function body.
+  - the result of a `def` function body, where the result type is known before the body is checked: a redefinition keeps the signature of the definition before it, and `def`s that call each other take the result type their calls give it ([Function definitions](functions.md#redefinition-recursion) section 6); otherwise the result type is the body's type and nothing is converted.
 - A conversion is looked for only when the types do not fit; this is the condition for converting, not an order.
 - Conversions are not chained: `num` to `[num?]` does not go through two.
 - `X?` given where `X` is needed has no conversion and is a check error. When a `num` is needed, `(else D X)` (module `opt`, used as `(else d:a x:a?) a`, [Expressions](expressions.md#numeric-functions) section 3) gives it: `((else 0 o) < 3)`.
@@ -447,6 +448,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 - `@convert A, B all make G P: keep one`: several equally specific conversions.
 - `o gives num?, where a num is needed: write (else D o)`: `X?` given where `X` is needed.
+- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`: a body's result that fits the result type known before neither as it is nor through one `@convert`.
 
 </details>
 
@@ -455,20 +457,23 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 When a step in a pipeline is an expression (`id * 2`, `inc <= k`) rather than a call with missing parameters, the whole expression is one `step` with one parameter.
 
+There are no list literals: `[5, 7]` is only how a list prints, so the examples below make their lists with `list.one` and `list.concat`.
+
 - The calls in the expression without their last argument and not in a function-type position (`id`, `inc`) read the step's parameter; none of them is a junction site of its own.
 - The step's parameter is the value the junction hands it; each reading call is filled on its own by section 3.3, converting only when the types do not fit.
 - When there is no reading call (`n + 1`), the step does not read the previous step's output and is evaluated on its own.
 
 ```
 (def (hd l:[num]) (else 0 (list.index 0 l)))
+l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
 3 |> (hd + 1)         # 4: apply hands it 3, and hd reads [3] through one
-[5, 7] |> (hd + 1)    # 6: apply hands it the whole list
+l |> (hd + 1)         # 6: apply hands it the whole list
 ```
 
 ```
 (def (double n:num) n * 2)
 3 |> (double + 1)          # 7: the expression is a num->num step, apply fills 3
-[1, 2] |> (double + 1)     # [3, 5]: map
+l |> (double + 1)          # [11, 15]: map
 ```
 
 <details>
@@ -861,7 +866,8 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 
 - When the last parameter is `TYPE...` and no argument is written, the last parameter counts as not written, and the previous step's output fills it with one value: `1 |> (print)` and `1 |> print` write `1` and pass on `1`. With no previous step's output it is a function value.
 - As a function value, `TYPE...` is its last parameter, filled with one value when called.
-- A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: `(union)` and `(first)` have no branches and so no results, giving an empty list.
+- A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and so no results, giving an empty list. With none, at the start of the program, the last parameter is left missing as above: `(union)` is a function value, and `(first)`, whose element type nothing tells, reports `first needs eq for a type nothing tells`.
+- No branch gives the element type of the list `xs |> (union)` gives, so another use must fix it: `(list.concat xs (xs |> (union)))`. As the program's value it reports `union needs show for a type nothing tells`.
 
 **Functions with no result**
 

@@ -27,6 +27,14 @@ xs = (list.concat (list.one 1) (list.one 2))
 # expect value: [1, 2]
 
 # ---
+# Nothing else fixes the element type of the empty list (union) gives here.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 1) (list.one 2))
+xs |> (union)
+
+# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+
+# ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
 (import "imports/flow.tn")
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
@@ -66,6 +74,15 @@ a |> f1
 # expect value: 1
 
 # ---
+# print with no argument written takes the previous step's value as is, a list whole.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 5) (list.one 7))
+xs |> print
+
+# expect stderr: [5, 7]
+# expect value: [5, 7]
+
+# ---
 # A function without a result is no value a position takes.
 (id print)
 
@@ -94,6 +111,19 @@ xs = (list.one 1)
 xs |> (first)
 
 # expect value: []
+
+# ---
+# With no previous output, nothing tells the element type (first) compares; (union) is a function value.
+(import "imports/flow.tn")
+(first)
+
+# expect error: first needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+
+# ---
+(import "imports/flow.tn")
+(union)
+
+# expect error: the program writes its value union (the program starts with no previous output): [a]->[b] has no show: function values have no impls
 
 # ---
 # A function value is held by a local variable with its type written.
