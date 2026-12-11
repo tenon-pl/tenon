@@ -370,6 +370,7 @@ In process only, `NativeFn::of` also makes code on words for some typed host fun
 
 - It applies to functions whose parameter and result shapes are all words (`u64`, `usize`, `u32`, `bool` with carrier `word`) and that do not take `cx` (the implementations of std's `num` operators).
 - When every argument of a call is a value, the executor combines the arguments' word code and the host function into one closure, with the host function inlined in it. It makes no `Value`, `Call` or `Cx`.
+- For a function of two words, an operand that is a number literal or a number in the frame is read by that closure itself, not by code of its own.
 - For method calls, the dictionary must be known and the implementation must be an `extern` that takes no dictionary.
 - Dictionaries running such a method also call it on words.
 - The executor does not know which function is called. Code compiled to Rust calls the same function by the declared path, and rustc inlines it (section 10.6).
