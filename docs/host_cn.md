@@ -132,14 +132,15 @@ pub fn library() -> Library {
 **外部类型**
 
 - `carried::<T>(name, path, carrier)`：外部类型 `name` 的值由 Rust 类型 `T` 存，载体是 `carrier`。
-  - `float`、`str`、`seq`、`obj` 都可以。
+  - `float`、`str`、`obj` 都可以。
   - `word` 的由下面的 `word` 登记；`carried` 给 `word` 是 `install` 的错误（第 5 节）。
 - `word::<T>(name, path)`：载体 `word` 的外部类型 `name` 的值由整数类型 `T`（`T: rt::Word`）存。
   - 不带后缀的整数字面量（`(literal integer name)`）的值是它截到 `T` 的位宽的位模式（`as`，有符号的符号扩展：`T` 是 `u32` 时 `0x100000005` 是 5）。
   - 进程里和编译后一样。
-- `TypeId` 只对 `obj` 的类型核对（第 5 节）。`seq` 的类型登记的是任何一个元素类型的 `Vec`（std 的是 `Vec<Value>`）。
+- `TypeId` 只对 `obj` 的类型核对（第 5 节）。
+- 核心自己没有值的序列：带参数的类型，列表也是，是 `obj` 的类型，它的库按自己的方式存元素。std 的 `List<T>`（`tenon_std::List`）存列表的元素；进程内运行把 `List<Value>` 存在对象里，宿主函数收自己元素类型的 `List`（`List<Sym>`、`List<u64>`），std 每个列表每次调用转换一次。
 
-std 也经同一条路（`word`、`carried`）登记：
+std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 | 外部类型 | Rust 类型 | 载体 |
 |---|---|---|
@@ -148,7 +149,7 @@ std 也经同一条路（`word`、`carried`）登记：
 | `u8 u16 u32 i8 i16 i32 i64` | 同名的 Rust 类型 | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `std::vec::Vec<a>`（参数的字母代表参数的 Rust 类型） | `seq` |
+| `array` | `tenon_std::List<a>`（参数的字母代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
 
 **登记表的查询**
 
@@ -285,9 +286,9 @@ std 也经同一条路（`word`、`carried`）登记：
 
 | 声明的参数 | Rust 参数 | 派生的代码怎样给 |
 |---|---|---|
-| 值 `x:num`、`text`、`[X]`、`X?`、元组、外部类型 | `Arg`：`u64`、`&str`、`&Sym`、`Vec<Sym>`、`Option<A>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
-| 函数 `p:[sym]->[sym]` | `&S`，`S: Step<Vec<Sym>, Vec<Sym>>`（泛型的类型参数，每个函数参数一个） | `&RunStep<Vec<Sym>, Vec<Sym>>`：`call(cx, x)` 把 `x` 转成值、经 `cx` 的调用运行这个参数、结果转回 `B` |
-| 条件 `c:[sym]->num` | `&C`，`C: Cond<Vec<Sym>>` | `&RunCond<Vec<Sym>>`：`holds(cx, &x)` 经条件的代码求，失败时给出 `Err`（不像 `Call::holds` 给 0 再记下） |
+| 值 `x:num`、`text`、`[X]`、`X?`、元组、外部类型 | `Arg`：`u64`、`&str`、`&Sym`、`List<Sym>`、`Option<A>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
+| 函数 `p:[sym]->[sym]` | `&S`，`S: Step<List<Sym>, List<Sym>>`（泛型的类型参数，每个函数参数一个） | `&RunStep<List<Sym>, List<Sym>>`：`call(cx, x)` 把 `x` 转成值、经 `cx` 的调用运行这个参数、结果转回 `B` |
+| 条件 `c:[sym]->num` | `&C`，`C: Cond<List<Sym>>` | `&RunCond<List<Sym>>`：`holds(cx, &x)` 经条件的代码求，失败时给出 `Err`（不像 `Call::holds` 给 0 再记下） |
 | `p:X->Y...` | `&[S]`，`S: Step<X, Y>` | 从它的位置到写出的最后一个实参，各一个 `RunStep` |
 | `@tail p:X->Y` | `TailParam<X>` | 参数的位置；`p.on(x)` 给出 `Tail<X>` |
 | 运行的上下文 | `cx: &Cx`，只写在第一个 | 调用所在的运行的 `Cx`（第 4 节） |
@@ -297,7 +298,7 @@ std 也经同一条路（`word`、`carried`）登记：
 **函数参数**
 
 - 函数参数同字典（下面），是泛型的类型参数。两个函数参数各用一个类型参数（`retry<C, P, Q>`），因为编译成 Rust 的代码给每个实参一个自己的闭包类型。
-- 登记时把它们实例化在核心的 `RunStep<A, B>`、`RunCond<A>` 上：`typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>)`（`type Syms = RunStep<Vec<Sym>, Vec<Sym>>`）。
+- 登记时把它们实例化在核心的 `RunStep<A, B>`、`RunCond<A>` 上：`typed!(retry::<RunCond<List<Sym>>, Syms, Syms>)`（`type Syms = RunStep<List<Sym>, List<Sym>>`）。
 - `RunStep`、`RunCond` 只记参数的位置，不带调用的生命期。它们经宿主函数收到的 `cx` 找到这次调用（第 4 节），所以调用函数参数的宿主函数取 `cx`。
 
 玩具宿主的几个：
@@ -307,10 +308,10 @@ l.typed("sym.size", typed!(size));     // (extern @pure (size s:sym) num)，fn s
 l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally)，fn tally(n: u64, from: &Tally) -> Tally
 l.typed("toy.scopes", typed!(scopes)); // (extern (scopes) num)，fn scopes(cx: &Cx) -> u64
 l.typed("toy.best", typed!(best::<Syms>)); // (extern (best k:num p:[sym]->[sym]... g:[sym]) [sym])
-                                       // fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error>
-l.typed("toy.retry", typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>));
-                                       // fn retry<C: Cond<Vec<Sym>>, P: Step<Vec<Sym>, Vec<Sym>>, Q: Step<Vec<Sym>, Vec<Sym>>>
-                                       //     (cx: &Cx, c: &C, a: &P, b: &Q, g: Vec<Sym>) -> Result<Vec<Sym>, Error>
+                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
+l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
+                                       // fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym>, List<Sym>>>
+                                       //     (cx: &Cx, c: &C, a: &P, b: &Q, g: List<Sym>) -> Result<List<Sym>, Error>
 l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @tail q:a->b x:a) b)
                                        // fn alt<A>(k: u64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A>
 ```
@@ -321,11 +322,11 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
 玩具宿主的 `best`（`tests/toy/mod.rs`）：先查自己的时限（`past`，第 8 节），再用收到的 `cx` 调用每个函数参数。
 
 ```rust
-pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
-    let mut out: Vec<Sym> = Vec::new();
+    let mut out: List<Sym> = List::default();
     for p in ps {
         for v in p.call(cx, g.clone())? {
             if !out.iter().any(|o| o.same(&v)) {
@@ -344,13 +345,13 @@ pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym
 <details>
 <summary>细节</summary>
 
-- 最后一个参数取值的方式同值参数。拿走值的参数（`T`、`Vec<T>`、`Value`、`Vec<Value>` 及它们的 `Option`）得到调用方让出的值，不复制：最后一个参数在调用把值移进来时都是如此（`typed!(skip::<Value>)`、std 的 `id`），它之前的参数在进程内运行时如此，进程内运行在最后一次使用处把实参移进来；列表只在别处还持有它时才复制（`into_elems`）。
+- 最后一个参数取值的方式同值参数。拿走值的参数（`Value`、std 的 `List<T>` 及它们的 `Option`：`TAKES` 成立的 `Arg` 类型）得到调用方让出的值，不复制：最后一个参数在调用把值移进来时都是如此（`typed!(skip::<Value>)`、std 的 `id`），它之前的参数在进程内运行时如此，进程内运行在最后一次使用处把实参移进来；列表只在别处还持有它时才复制（`Obj::take` 在别处不持有时把对象从它的 `Rc` 里取出）。
 - 一个函数至多二十个参数（不算 `cx`）。
 
 **函数参数**
 
 - `p...` 的实参是一个类型 `S` 的切片。
-- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型、`Value`、`Vec<Value>`。
+- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`。
 
 **编译后的代码**
 
@@ -403,8 +404,8 @@ pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 - 次序按签名写约束的次序：变量按签名里第一次出现的先后，同一变量的按 trait 的全名（《[trait 和实现](traits_cn.md#constraints)》 第 3 节）。
 
 ```rust
-pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>) -> Result<Vec<A>, Error> { ... }   // tenon_std::list
-pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &[A], y: &[A]) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
+pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>) -> Result<List<A>, Error> { ... }   // tenon_std::list
+pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
 fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<u64, Error> // where k: eq, v: eq
 ```
 
@@ -542,7 +543,7 @@ tenon_lang::run_dict! {
 ```rust
 struct Depth(u64);
 
-pub fn scope<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn scope<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -660,14 +661,14 @@ pub fn scopes(cx: &Cx) -> u64 {
 | `u64`、`i32`、`u8` 这样的 | 载体是 `word` 的类型 |
 | `f64`、`f32` | 载体是 `float` 的类型 |
 | `&str`、`String` | 载体是 `str` 的类型 |
-| `Vec<T>`、`&[Value]` | 载体是 `seq` 的类型（元素再对 `T`） |
 | `&T`、`T`（`T: Foreign`） | Rust 类型的 `TypeId` 是 `T` 的外部类型 |
+| `Shape::Obj` 写出类型实参的形状的类型（std 的 `List<T>`、`&List<Value>`） | 那个 `TypeId` 的外部类型，每个类型实参再对它的形状 |
 | `Option<A>` | `X?` |
 | `(A, B)` | 元组 |
 
 - `&RunCond<A>` 只看载体，不按名字认 `num`。给出 `word` 的函数两种都能取，看宿主要那个值还是只要真假。
 - `word`、`float`、`str` 只看载体，不看 `TypeId`。
-- 形状写在报错里：`a word`、`a float`、`a text`、`a sequence of ...`、`a tally`（外部类型的名字）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
+- 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`a array of ...`（外部类型和它的类型实参的形状）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
 
 **报错**
 
@@ -900,7 +901,7 @@ let closure = run(|o| {
    - 于是 `T` 有 **`Rep`**（载体 `obj`：`from_value`、`into_value`），能按值作参数和结果。
    - **`RepRef`**（`&T` 借用读出）对每个 `Foreign` 都有。
 3. 在源里写 `(foreign @clone NAME obj)`，在 `Library` 里 `foreign::<T>(path)`。
-   - `@clone`：编译成 Rust 的代码也直接存 `T`、按 `Clone` 复制，宿主函数可以收 `Vec<T>`、`&[T]`。不写时存 `Rc<T>`（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
+   - `@clone`：编译成 Rust 的代码也直接存 `T`、按 `Clone` 复制，宿主函数可以收 std 的 `List<T>`。不写时存 `Rc<T>`（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
 4. 要比较、写出时在源里写 `(impl @structural (eq NAME) (extern @pure (== x:NAME y:NAME) num))`、`(impl @structural (show NAME) (extern @pure (show t:NAME) text))`，代码调用 `Foreign::same`、`Foreign::show`。
 
 <details>
@@ -952,15 +953,15 @@ pub fn show_sym(s: &Sym) -> String {
 | `bool` | `word`，不是 0 就是真 |
 | `f64`、`f32` | `float` |
 | `Arc<str>`、`String` | `str` |
-| `Vec<T: Rep>`、`Vec<Value>` | `seq` |
+| std 的 `List<T: Data>` | std 的列表（`obj`），每个元素按 `T` 读 |
 | `Value` | 任何值，泛型的函数在它上面实例化 |
-| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、`&[Value]`、`&Value` |
+| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、std 的 `&List<Value>`、`&Value` |
 | `Option<A>` | `X?` |
 | `(A, B)`…… | 元组，至多 12 个位置 |
 
 `Ret`（结果）：
 
-- 任何 `Rep` 的类型、`Value`、`Vec<Value>`。
+- 任何 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`。
 - `Option<T>`：`None` 是 none，`Some(x)` 是 `x` 的 `some`。
 - `(A, B)`……（至多 12 个位置）。
 - `()`：没有结果的声明（`print`、`assert`）。
@@ -984,7 +985,6 @@ pub fn show_sym(s: &Sym) -> String {
 | `Word(u64)` | `word` | `num`、`bool`（条件）；std 的别的整数类型存 Rust 的 `x as u64`，无符号零扩展、有符号符号扩展 |
 | `Float(f64)` | `float` | `f64`；`f32` 无损扩展 |
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
-| `Seq(Rc<Vec<Value>>)` | `seq` | 列表 |
 | `Obj(Obj)` | `obj` | 宿主的外部值 |
 | `Fn(...)` | | 函数值 |
 | `Tuple(Rc<Vec<Value>>)` | | 元组 |
@@ -992,8 +992,7 @@ pub fn show_sym(s: &Sym) -> String {
 | `Nothing` | | 没有值的位置 |
 
 - 和类型的值：`Value::none()`、`Value::some(v)`、`Value::opt(o)`、`as_some()`、`into_some()`；`tag_name()` 给出标签的 `Sym`。
-- `Value` 是 16 字节（`Result<Value, Error>` 经寄存器返回），列表和元组由克隆共享。
-- `elems()`、`into_elems()` 读列表；`into_elems()` 在列表不共享时取走，不复制。
+- `Value` 是 16 字节（`Result<Value, Error>` 经寄存器返回），对象和元组由克隆共享。
 - `same(o)` 是元素的相等：外部值按 `Foreign::same`，`Float` 按 IEEE 754 的 `==`（`NaN` 不等于任何值，`0.0` 等于 `-0.0`）。
 
 **宿主的外部类型**
@@ -1016,7 +1015,7 @@ pub fn show_sym(s: &Sym) -> String {
 `Rep` 有实现的类型：
 
 - `u64`、`usize`、`isize`、`u32`、`bool`、`u8`、`u16`、`i8`、`i16`、`i32`、`i64`（`word`，整数给回 `x as u64`，`bool` 给回 1 和 0）；
-- `f64`、`f32`（`float`）；`Arc<str>`、`String`（`str`）；`Vec<T: Rep>`（`seq`）；`Foreign + Clone`（`obj`）。
+- `f64`、`f32`（`float`）；`Arc<str>`、`String`（`str`）；`Foreign + Clone`（`obj`）；库为自己的类型实现它（std 的 `List<T>`，`obj`）。
 - `from_value` 不会失败：检查已经保证实参是参数的类型。
 
 **值不跨线程**
@@ -1134,7 +1133,7 @@ fn past() -> bool {
 | 读的 IR | 多态的 IR，不单态化 | `ir::compile`：降低并单态化（与解释器同一个按需的实例引擎），再做所有权（`ir::ownership`），每遍后 `ir::lint` |
 | 什么时候降低 | 一个函数第一次被调用时降低它（所以启动不贵） | 一次降低顶层和从它够得着的全部函数 |
 | 类型变量和 `where` 的字典 | 运行时传字典；字典已知的方法调用直接调方法的代码 | 每个（函数，类型）一个实例，字典在实例里换成具体的 |
-| 值 | `Value`（按载体 `word`、`float`、`str`、`seq`、`obj`），数在帧里按字存（`float` 的值按一般的 `Value` 存） | 各自的 Rust 类型（第 10.3 节） |
+| 值 | `Value`（按载体 `word`、`float`、`str`、`obj`），数在帧里按字存（`float` 的值按一般的 `Value` 存） | 各自的 Rust 类型（第 10.3 节） |
 | 借用和转移 | 每个值原样传；在所有权那一遍的同一个遍历（`own::last_reads`）找出的最后一次使用处移走 | 照所有权那一遍的标记做：传 `&T` 或 `T`，最后一次使用时移走，原地借用 |
 | 产出 | 闭包，存在程序的代码表里 | Rust 源码，交给 rustc |
 
@@ -1342,7 +1341,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是元组） |
 
-- std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `std::vec::Vec<X>`。
+- std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
 
 <details>
 <summary>细节</summary>
@@ -1506,7 +1505,7 @@ impl tenon_std::num::Eq<u64> for D3 {
         Ok(rt::Back::back(eq_2(cx, x0, x1)?))
     }
 }
-let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - 嵌套的约束（`eq [a]` 要 `a: eq`）在字典函数里交内层的类型：`tenon_std::num::eq_list(cx, &D4, a, b)`。
@@ -1520,8 +1519,8 @@ let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).
 **存在 `Rc` 里的外部值**
 
 - 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）和它的列表、`X?` 的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
-  - 函数借的（`&T`、`Option<&T>`、`Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借。
-  - 取的（`T`、`Option<T>`、`Vec<T>`、`&[T]`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
+  - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借。
+  - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
 - 元组里的这种位置交它的复制（`Rc::clone`），只能借。
 

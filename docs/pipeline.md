@@ -92,7 +92,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 **Literals, `[X]` and `X?`**
 
 - The type of a literal without a suffix comes from a `(literal ...)` item ([Lexical structure and syntax](syntax.md#literals) section 8). std writes `(literal integer num)`, `(literal float f64)` and `(literal string text io.of_literal)`.
-- `@brackets` on a foreign type makes `[X]` mean it; std writes `(foreign @brackets (array a) seq)`. At most one type has it, with carrier `seq` and one parameter.
+- `@brackets` on a foreign type makes `[X]` mean it; std writes `(foreign @brackets (array a) obj)`. At most one type has it, with exactly one parameter.
 - `@postfix` on an alias makes `X?` mean it ([Sum types](sums.md#aliases) sections 2 and 7).
 
 **At a junction**, a foreign value is handed on like a `num`, by the program's junction definitions ([Evaluation](evaluation.md#junctions) section 3).
@@ -102,7 +102,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 - `no (literal integer ...) is visible: 3 has no type` (the same for floats and strings)
 - `table has 2 type parameters, as in (table k v); found (table num)` (also `found table`); `num has no type parameters; found (num text)`; in an annotation, `type (table num) of parameter t: table has 2 type parameters, ...`
 - `... gives (table num num); f takes t:(table num text)` when parameters differ
-- `@brackets is declared on array and on vec: one type has it`; `w: @brackets needs the carrier seq; found obj`; `unknown attribute @integers; known: @brackets`
+- `@brackets is declared on array and on vec: one type has it`; `w: @brackets is for a type of one parameter, as in (array a)`; `unknown attribute @integers; known: @brackets`
 - `foreign types are only declared by the sources the language and the host register`
 
 </details>
