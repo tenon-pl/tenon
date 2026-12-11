@@ -263,24 +263,24 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | 原因 | 库函数 |
 |---|---|
 | `` there is no such Rust function (...) `` | 路径上没有这个函数 |
-| `` its parameter for x:num is `&mut u64`: write @mut before it `` | 收 `&mut`，参数没写 `@mut` |
+| `` its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1) `` | 收 `&mut`，参数没写 `@mut` |
 | `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | 参数是 `@mut`，函数在那里不收 `&mut` |
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | 给出值，声明的结果是 `@mut` 参数的类型 |
 | `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | 给出值，声明的结果是 `@mut` 参数的类型的元组 |
-| `` its parameter for x:text is `&mut u64`, which the value is not passed as `` | 收值做不成的类型的 `&mut`（第 3.1 节的 `@mut` 一行） |
-| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as `` | 对没声明成 `Box<dyn Trait>` 的类型收库的 trait 的 `&dyn Trait` |
-| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type `` | 给出 trait 对象，结果没声明成这种库的类型 |
+| `` its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1) `` | 收值做不成的类型的 `&mut`（第 3.1 节的 `@mut` 一行） |
+| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1) `` | 对没声明成 `Box<dyn Trait>` 的类型收库的 trait 的 `&dyn Trait` |
+| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | 给出 trait 对象，结果没声明成这种库的类型 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | 收闭包，参数没写 `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | 参数是 `@closure`，函数在那里不收闭包 |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | 泛型或参数位置的 `impl Trait`，参数上没写 `@rust TYPE`，路径上也没写类型实参，rustc 从实参推不出这个参数的 Rust 类型 |
-| `` its parameter for s:text is written @rust u64, which text is not passed as `` | `@rust TYPE` 给出的类型不是这个值能交成的（第 3.1 节） |
-| `` its parameter for s:text is `&str`, and it is written @rust String `` | 收的类型不是参数的 `@rust TYPE` |
+| `` its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` 给出的类型不是这个值能交成的（第 3.1 节） |
+| `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | 收的类型不是参数的 `@rust TYPE` |
 | `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，这个类型不是哪个参数的类型（`fn width<T>() -> usize`） |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
-| `` its parameter for s:num is `&str`, which the value is not passed as `` | 第 3.1 节的表以外的参数 |
-| `` it gives `usize`, which is not taken as [(text, text)] `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
+| `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | 第 3.1 节的表以外的参数 |
+| `` it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
 | rustc 的消息 | 别的 |
 
 - 最后一行是 `cargo build of DIR failed: N errors`，`N` 是写出的错误数。
@@ -499,7 +499,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
-  - 载体不是 `obj` 或带类型参数的库的类型；
+  - 载体不是 `obj` 的库的类型，以及带类型参数又没有 `@clone` 的 `obj` 库的类型（带 `@clone` 的可以在进程里运行）；
   - 带约束的函数，带类型变量的类型；
   - 带函数或存在 `Rc` 里的库的类型的和类型：编译后的代码给它们写的 `enum` 换不成进程里运行的值。
 

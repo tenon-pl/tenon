@@ -297,10 +297,12 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 | 有类型自己写的符号 | `w: @written "[_ : _]": : is written by types; a notation's symbols are among ! $ % & * + - / ? ^ ~` |
 | 洞数和参数数不同 | `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each` |
 | 两个符号串相邻 | `w: @written "[_ * - _]": two runs of symbols stand side by side; write them as one` |
+| 开定界符不在开头、闭定界符不在结尾 | `w: @written "_[_]": [ opens a notation, written first`、`w: @written "[_]_": ] closes a notation, written last` |
+| 别的字符 | `w: @written "[(_)]": ( is no part of a notation; it writes holes _, symbols and the delimiters [ ] { }` |
 | 一项写两次 `@written` | `a type has @written once` |
 | 两个类型同一种写法 | `@written "[_]" is declared on array and on boxed: one type has it` |
 | 后缀写法的符号是另一个后缀写法的、或封闭写法里洞后的符号的开头 | `the notations "_?" of opt and "_??" of maybe start alike: ? is read where ?? is written` |
-| 打印出的样子读不回来 | `NAME: @written "PATTERN": SHOWN reads back as OTHER` |
+| 打印出的样子读不回来 | `NAME: @written "PATTERN": SHOWN reads back as OTHER`、`NAME: @written "PATTERN": SHOWN does not read back: ERROR` |
 | 别名的体里写了它自己的写法 | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
 | 程序写 `@written` | `maybe: @written is declared by a registered source` |
 

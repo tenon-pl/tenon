@@ -24,7 +24,7 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 |---|---|
 | 登记 | `Library`（`Library::declared` 见第 2.3 节）、`Named`（`typed!` 给出）、`install`、`check`、`installed`、`Registry`、`Start`、`Global` |
 | 有类型的宿主函数 | `Cx`、`Step`、`Cond`、`RunStep`、`RunCond`、`TailParam`、`Tail`、`HostArg`、`HostRet`、`Native`、`Data`、`Shape`；字典 `RunDict`、`DictArgs`、`Apply`、`RunApply`、`EachArg` |
-| 原生代码 | `NativeFn`、`Typed`、`Fun`、`Builtin`、`Value`、`Error` |
+| 原生代码 | `NativeFn`、`Last`、`Typed`、`Fun`、`Builtin`、`Value`、`Error` |
 | 值和 Rust 类型 | `Foreign`、`Obj`、`Carrier`、`Rep`、`RepRef`、`Arg`、`Ret` |
 | 运行 | `Program`、`Compiled`、`run`、`execute`、`execute_then`、`Options`、`Outcome`、`Ran`；交互式会话 `Session`、`Reply` |
 | 视图 | `Expr`、`Module` |
@@ -172,8 +172,8 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 **方法**
 
 - `typed(full, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
-- `glue(full, Named { f, path })`：同 `typed`，用于像编译后的代码那样调用不为语言写的 Rust 函数的胶水代码（`tenonc tenon`、`tenonc python`，第 10.1 节）；带 `@rust TYPE` 参数的项，代码只能是这种（第 5 节）。
   - `f` 的路径要是它的项声明的 Rust 路径（第 5 节）。
+- `glue(full, Named { f, path })`：同 `typed`，用于像编译后的代码那样调用不为语言写的 Rust 函数的胶水代码（`tenonc tenon`、`tenonc python`，第 10.1 节）；带 `@rust TYPE` 参数的项，代码只能是这种（第 5 节）。
 - `on_start(f)`：每次程序开始运行、第一步之前调用 `f(&Start)`。
 
 <details>
@@ -486,14 +486,15 @@ tenon_lang::run_dict! {
 | `path` | `typed!` 写的路径 |
 | `sig` | 它作为 `fn` 类型的 `std::any::type_name` |
 | `params` | 参数的形状，不含 `cx`：先是每个字典一个 `Shape::Dict`，然后是声明的参数的，最后一个参数在最后 |
-| `borrowed` | 按 `params` 的位：参数 `i` 借用（`&T`、`&[T]`、`&str`、函数参数、字典，及其 `Option`、元组）时第 `i` 位是 1，取得时是 0 |
+| `borrowed` | 按 `params` 的位：参数 `i` 借用（`&T`、`&str`、std 的 `&List<T>`、函数参数、字典，及其 `Option`、元组）时第 `i` 位是 1，取得时是 0 |
+| `takes` | 按 `params` 的位：参数 `i` 整个拿走它的值（`Arg::TAKES`：`Value`、std 的 `List<T>`、它们的 `Option`）时第 `i` 位是 1，于是让出实参的调用不复制、直接交给它 |
 | `result` | 结果的形状 |
 | `fallible` | 给出 `Result` |
 | `takes_cx` | 第一个参数是 `&Cx` |
 
 - IR 的内置函数调用用它：
   - `ir::HostFn`：它的项声明的路径；
-  - `ir::HostSig`：每个参数的形状（字典在前，`HostSig::args()` 是其余的）、借用还是拿走，结果、`fallible`、`takes_cx`。
+  - `ir::HostSig`：每个参数的形状（字典在前，`HostSig::args()` 是其余的）、借用还是拿走、是否整个拿走（`HostParam::takes`），结果、`fallible`、`takes_cx`。
 - 登记了代码的内置函数都有 `Typed`，所以 IR 的 `HostSig` 都由它来。只有声明的库的 `HostSig` 都是 `None`（第 2.3 节）。
 
 **结构化的实现**
@@ -697,8 +698,8 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
 | 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
-| 声明带 `@rust TYPE` 参数的代码由 `glue` 登记 | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
+| 声明带 `@rust TYPE` 参数的代码由 `glue` 登记 | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | 有 `Typed` 的代码紧接着 `cx` 收字典，每个约束一个（每个实参各有类型的 `x:a...` 的约束除外） | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | 有 `Typed` 的代码，参数个数（不算字典） | `(extern ...): PATH (SIG) takes 2 parameters` |
@@ -989,7 +990,7 @@ pub fn show_sym(s: &Sym) -> String {
 | `Word(u64)` | `word` | `num`、`bool`（条件）；std 的别的整数类型存 Rust 的 `x as u64`，无符号零扩展、有符号符号扩展 |
 | `Float(f64)` | `float` | `f64`；`f32` 无损扩展 |
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
-| `Obj(Obj)` | `obj` | 宿主的外部值 |
+| `Obj(Obj)` | `obj` | 库的外部值，std 的列表也是 |
 | `Fn(...)` | | 函数值 |
 | `Tuple(Rc<Vec<Value>>)` | | 元组 |
 | `Sum(Sym, Option<Rc<Value>>)` | | 和类型的值，`X?` 也是；标签是标签名的 `Sym`，按编号比较 |
@@ -1005,7 +1006,7 @@ pub fn show_sym(s: &Sym) -> String {
 - `@structural` 说代码就是它们，运行时于是直接调 `Value::same`、`Foreign::show`，不经代码（`distinct` 的快路，《[trait 和实现](traits_cn.md)》 第 2、7 节）。
 - 比较、写出有别的规则的不标。
 
-`Obj` 是共享的外部值：`Obj::new(v)`、`get::<T>()`、`same(o)`、`show()`、`type_name()`。
+`Obj` 是共享的外部值：`Obj::new(v)`、`get::<T>()`、`only()`（别处没有持有它）、`same(o)`（总是按 `Foreign::same`，同编译后的代码的比较）、`show()`、`type_name()`。
 
 **参数和结果的 Rust 类型**（`NativeFn::of`）
 
@@ -1211,7 +1212,7 @@ fn past() -> bool {
 - 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片），包装函数先收上下文：交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
 - `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
 - `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified "M")` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
-- 别的载体、带参数的、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。
+- 载体不是 `obj` 的外部类型、带类型参数又没有 `@clone` 的 `obj` 类型、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。
 
 **别的函数**
 
@@ -1227,7 +1228,8 @@ fn past() -> bool {
 
 **报错**
 
-- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）。
+- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a @closure parameter written ... does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
+- `the foreign type M.T runs in process only as an obj type without parameters`：别的载体的外部类型，或带类型参数又没有 `@clone` 的 `obj` 类型。
 
 </details>
 

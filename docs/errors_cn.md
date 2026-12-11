@@ -103,6 +103,7 @@ o = (list.index 5 l)                            # num?，none
 - 值是 `X?` 或别的带一个类型参数 `X` 的类型（列表 `[X]`），或一步经过不整个套用它的接点，而位置要的类型或实现在 `X` 上成立时（接点的情形：在这一步给出的值上，按接点的签名），提示写出 `X`：
   - `write (else D X)`
   - `write (F X), X one T of it`，`T` 是 `F` 取的值的类型，不知道时写 `one value`。不写函数的名字：哪个函数取出值由程序定，`(index 0)`、`(list.index i r)` 都是。
+  - 调用不写最后一个参数时由体读这一步的值的 `def`（`(def (under k) size <= k)`），报错和提示写成 `F takes one value and here it gets [num]: write (F ... X), X one num of it`。
 - 前一个提示里的函数名是值的类型的别名写的 `@default else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）；核心不认 `else` 这个名字。
 - 别名没写 `@default` 的不提示。
 

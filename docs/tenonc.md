@@ -263,24 +263,24 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | Reason | Library function |
 |---|---|
 | `` there is no such Rust function (...) `` | no such function at the path |
-| `` its parameter for x:num is `&mut u64`: write @mut before it `` | takes `&mut`, and the parameter is not `@mut` |
+| `` its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1) `` | takes `&mut`, and the parameter is not `@mut` |
 | `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | the parameter is `@mut`, and the function takes no `&mut` there |
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
 | `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the tuple of the `@mut` parameters' types |
-| `` its parameter for x:text is `&mut u64`, which the value is not passed as `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
-| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
-| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type `` | gives a trait object, and the result is not declared as such a library type |
+| `` its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1) `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
+| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1) `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
+| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | gives a trait object, and the result is not declared as such a library type |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | generic or `impl Trait` in parameter position, with no `@rust TYPE` on the parameter and no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument |
-| `` its parameter for s:text is written @rust u64, which text is not passed as `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
-| `` its parameter for s:text is `&str`, and it is written @rust String `` | takes another type than the `@rust TYPE` of the parameter |
+| `` its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
+| `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | takes another type than the `@rust TYPE` of the parameter |
 | `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (`fn width<T>() -> usize`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
-| `` its parameter for s:num is `&str`, which the value is not passed as `` | a parameter outside the table of section 3.1 |
-| `` it gives `usize`, which is not taken as [(text, text)] `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
+| `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
+| `` it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 
 - The last line is `cargo build of DIR failed: N errors`, where `N` is the number of errors written.
@@ -499,7 +499,7 @@ These Rust signatures and declarations cannot be used.
 
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
-  - library types whose carrier is not `obj` or that have type parameters;
+  - library types whose carrier is not `obj`, and `obj` ones with type parameters and without `@clone` (those with `@clone` run in process);
   - functions with constraints, and types with type variables;
   - sums holding a function or a library type held in an `Rc`: the `enum` compiled code writes for them does not convert to the values of a run in process.
 
