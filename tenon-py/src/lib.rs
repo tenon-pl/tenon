@@ -63,15 +63,12 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
         }
         Value::Sum(tag, carried) => {
             let tag = *tag;
-            match carried {
-                None if Some(tag) == Value::none().tag_name() => py.None(),
-                Some(x) if Some(tag) == Value::some(Value::Nothing).tag_name() => to_py(py, x, t.and_then(Ty::opt_of))?,
+            match (carried, t.and_then(Ty::opt_of)) {
+                (None, Some(_)) => py.None(),
+                (Some(x), Some(o)) => to_py(py, x, Some(o))?,
                 _ => {
-                    let ty = match t {
-                        Some(Ty::Sum(s)) => s.tag(tag).flatten(),
-                        _ => None,
-                    };
-                    let value = carried.as_deref().map(|x| to_py(py, x, ty)).transpose()?;
+                    let ty = t.and_then(|t| t.carried(tag));
+                    let value = carried.as_deref().map(|x| to_py(py, x, ty.as_ref())).transpose()?;
                     Py::new(py, Tagged { tag: tag.to_string(), value })?.into_any()
                 }
             }

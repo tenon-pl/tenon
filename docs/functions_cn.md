@@ -322,7 +322,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 **写出的类型**
 
-- 全部写法：`p:[num]->[num]`、`r:[num]`、`ns:[text]`、`n:num`、`s:text`、`x:text?`、`k:num?`、`u:(num, text)`、和类型 `x:(list num)`、`x:(opt num)`（即 `x:num?`）、`r:<ok: num | err: text>`（《[和类型、case 和类型别名](sums_cn.md)》），以及别的函数类型：`pred:text->num`、`c:[num]->num`、`f:num->num?`、`f:num->num`、结果是函数的 `f:num->(([num]->[num])->[num])`（第 8 节）。
+- 全部写法：`p:[num]->[num]`、`r:[num]`、`ns:[text]`、`n:num`、`s:text`、`x:text?`、`k:num?`、`u:(num, text)`、和类型 `x:(list num)`、`x:(opt num)`（即 `x:num?`）、`r:result`（《[和类型、case 和类型定义](sums_cn.md)》），以及别的函数类型：`pred:text->num`、`c:[num]->num`、`f:num->num?`、`f:num->num`、结果是函数的 `f:num->(([num]->[num])->[num])`（第 8 节）。
 
 **每个参数都守的规则**
 
@@ -452,7 +452,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 **展开**
 
 - 调用写成 `NAME` 或 `(NAME ARG ...)`、函数体写成 `a |> b` 还是 `(a |> b)` 都一样。
-- 函数体绑定的局部变量（值变量、函数变量、拆开绑定 `(a, b) = t` 的名字，《[元组](tuples_cn.md#binding)》 第 3 节）同 `case` 分支绑定的名字（《[和类型、case 和类型别名](sums_cn.md#case)》 第 4 节）：
+- 函数体绑定的局部变量（值变量、函数变量、拆开绑定 `(a, b) = t` 的名字，《[元组](tuples_cn.md#binding)》 第 3 节）同 `case` 分支绑定的名字（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）：
   - 每个调用处各自改名；
   - 只在这次展开的函数体里读得到，调用之后读不到；
   - 不和调用处同名的变量冲突；
@@ -465,7 +465,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 **检查**
 
 - 函数体按展开后的样子在调用处检查：类型、局部变量和赋值的检查、警告。
-- 函数体是按类型变量写的：它的值参数和它绑定的值变量存调用给它们的值，调用给的是函数值时也一样（`else` 在 `o:(num->num)?` 上给出函数值，《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节），同不带 `@inline` 的多态 `def`。"值变量不存函数值"只查调用处自己写的变量。
+- 函数体是按类型变量写的：它的值参数和它绑定的值变量存调用给它们的值，调用给的是函数值时也一样（`else` 在 `o:(num->num)?` 上给出函数值，《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节），同不带 `@inline` 的多态 `def`。"值变量不存函数值"只查调用处自己写的变量。
 - 定义时只读名字和语法；未知的名字在定义处报错。
 - 类型在每个调用处各查一次，各用那个调用的类型：`(def @inline (pair_of x) (x, x))` 在 `(pair_of 1)` 里给出 `(num, num)`，在 `(pair_of "a")` 里给出 `(text, text)`。每个调用的接点各自决定；没有调用的宏不查类型。
 - 打印定义和展开处的错误照函数体写的名字写，不写每次展开的改名。

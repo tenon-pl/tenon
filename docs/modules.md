@@ -14,7 +14,7 @@ Every name is either a variable or a function.
   - Local variables are looked up lexically ([Variables and scope](variables.md#locals) section 5).
 - **Functions** have no bindings, only parameters; a missing last parameter is filled in with the previous step's output. A function gives a value of the result type its signature writes.
 - **Functions with no return value**: `print`, `assert`, and a `def` with no body or whose body gives no value ([Function definitions](functions.md#def) section 1). As a step they pass on the value they receive ([Evaluation](evaluation.md#passing) section 2).
-- Names cannot repeat within one module: variables, functions, `def` names and tags (constructors of sum types, [Sum types, case and type aliases](sums.md#tags) section 3) all have different names ([Function definitions](functions.md#redefinition-recursion) section 6). Different modules can have the same name (section 2).
+- Names cannot repeat within one module: variables, functions, `def` names and tags (constructors of sum types, [Sum types, case and type definitions](sums.md#tags) section 3) all have different names ([Function definitions](functions.md#redefinition-recursion) section 6). Different modules can have the same name (section 2).
 - A name is read by its position; a name in the wrong position is a type error, reported during parsing.
 
 | Position | What it needs |
@@ -56,12 +56,12 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 - There is only one level, with no submodules.
 - Module names are separate from function, variable and type names: `num` is both a type and a module, and `list.filter` is a function of module `list`.
-- The name of a type alias also belongs to the module that defines it, and is looked up and printed by the same rules, but is separate from the names of functions and variables ([Sum types, case and type aliases](sums.md#aliases) section 2).
-- The tags of an alias are functions of its module.
+- The name of a type definition also belongs to the module that defines it, and is looked up and printed by the same rules, but is separate from the names of functions and variables ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
+- The tags of a type definition are functions of its module.
 
 | Module | Members | Registered by |
 |---|---|---|
-| `opt` | the alias `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type aliases](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
+| `opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
 | `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | the language (`tenon-std/src/list.tn`) |
 | `pipe` | `id`, `union`, `first`, `if`, `same` | the language (`tenon-std/src/pipe.tn`) |
 | `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`, and the trait `number`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
@@ -307,7 +307,7 @@ m.keep = 5
 **Printing** uses the shortest form of a name that reads back as the same thing.
 
 - The short name when the name's module is visible and no other visible module has this name; otherwise the full name. So `index`, but `list.index` and `program.index` when the program defines its own `index`.
-- Type alias names are the same: the short name only where the alias's module is visible (this module or an opened one) and no other visible module has an alias of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names are one set for all sources and always visible, so they are always short.
+- Type definition names are the same: the short name only where the type definition's module is visible (this module or an opened one) and no other visible module has a type definition of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names are one set for all sources and always visible, so they are always short.
 - Operator names are the same: `a + b`, and `a num.+ b` when ambiguous.
 - Calls of operators are parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - The head of a definition follows the definition rules: a name not of this module is written in full (`(def (m.step n) ...)`).

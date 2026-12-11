@@ -2762,6 +2762,11 @@ pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).filter_map(|s| Some((s.full_name(), s.params.first().or(s.last.as_ref())?.ty.clone()))).collect()
 }
 
+/// The `@rust Option` type definition; `None` where no installed source declares one.
+pub fn opt_def() -> Option<Full> {
+    crate::types::sums::rust_option().map(|p| p.alias)
+}
+
 /// The tags of the `@rust Option` alias, in order, each with whether it carries a value;
 /// `None` where no installed source declares one.
 pub fn opt_tags() -> Option<[(Sym, bool); 2]> {
@@ -2905,20 +2910,7 @@ pub(super) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
         (x, Ty::Returned(y)) => match_ty(x, y, s),
         (Ty::Tuple(ps), Ty::Tuple(xs)) if ps.len() == xs.len() => ps.iter().zip(xs.iter()).for_each(|(p, x)| match_ty(p, x, s)),
         (Ty::Foreign(e, ps), Ty::Foreign(f, xs)) if e == f => ps.iter().zip(xs.iter()).for_each(|(p, x)| match_ty(p, x, s)),
-        (Ty::Sum(ps) | Ty::Rec(ps), Ty::Sum(xs) | Ty::Rec(xs)) => {
-            for ((pn, pt), (xn, xt)) in ps.tags.iter().zip(xs.tags.iter()) {
-                if pn == xn
-                    && let (Some(p), Some(x)) = (pt, xt)
-                {
-                    match_ty(p, x, s);
-                }
-            }
-            if let (Some(ph), Some(xh)) = (&ps.hint.0, &xs.hint.0)
-                && ph.0 == xh.0
-            {
-                ph.1.iter().zip(xh.1.iter()).for_each(|(p, x)| match_ty(p, x, s));
-            }
-        }
+        (Ty::Sum(ps) | Ty::Rec(ps), Ty::Sum(xs) | Ty::Rec(xs)) if ps.same_def(xs) => ps.args.iter().zip(xs.args.iter()).for_each(|(p, x)| match_ty(p, x, s)),
         _ => {}
     }
 }

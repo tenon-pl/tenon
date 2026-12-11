@@ -142,7 +142,7 @@ r = (compile "a+b")
 | `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `String` 或 `PathBuf`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 4 节） |
-| `X?` 以外的和类型（`<red \| green: num>`） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
+| `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
 
 <details>
 <summary>细节</summary>

@@ -3,10 +3,10 @@
 //! are read before the prelude, which reads the sources as programs, so a name in one of them
 //! is looked up here, among the items, not in a parse.
 
-use super::{Hint, Sum, Ty};
+use super::Ty;
 use crate::sym::{Full, Sym};
 use std::rc::Rc;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{LazyLock, OnceLock};
 
 /// An alias a registered source declares: its full name, its parameters, its
 /// notation, its item, and its type, read where first named.
@@ -175,9 +175,9 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
 fn read_body(d: &Declared) -> Result<Ty, String> {
     let toks = crate::parse::lexer::lex(&d.item)?;
     let t = crate::parse::reader::type_item(&toks, &d.item)?;
-    let (ty, recursive) = Ty::read_alias(&t.body, &t.name, &d.params)?;
-    let Some(s) = ty.sum().filter(|_| matches!(ty, Ty::Sum(_))) else { return Err(format!("a type alias names a sum <...>; {ty} is no sum")) };
-    let vars: Arc<[Ty]> = (0..d.params.len() as u32).map(Ty::Var).collect();
-    let sum = Arc::new(Sum::new(s.tags.clone(), Hint(Some(Arc::new((d.full, vars))))));
-    Ok(if recursive { Ty::Rec(sum) } else { Ty::Sum(sum) })
+    let (ty, recursive) = Ty::read_alias(&t.body, d.full, &d.params)?;
+    match &ty {
+        Ty::Sum(s) if s.def == d.full => Ok(if recursive { Ty::Rec(s.clone()) } else { ty }),
+        _ => Err(format!("(type {} ...) defines a sum <...>; found {}", d.full.name, t.body.text())),
+    }
 }

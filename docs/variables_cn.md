@@ -137,7 +137,7 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
   | `s2 = ((index 0) \|> show)` | `text` |
   | `u = (f 3)`（`f` 给出元组） | 元组 |
 
-- **函数变量**存函数值，要写类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型别名](sums_cn.md#case)》 第 4 节）。
+- **函数变量**存函数值，要写类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
 - **一个变量只有一种类型**，运行前就定下：再绑定时右边要给出同一类型的值。
 - 值变量单独写成一个名字时就是它的值，写在哪里都一样；不读上一步的输出。右边在执行到它那一步时求一次值。
 - 局部变量**按词法**查找：每次运行（顶层的程序、`def` 的调用……）有自己的一套。被调用的 `def` 看不到调用处的局部变量。

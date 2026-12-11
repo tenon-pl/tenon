@@ -2,7 +2,7 @@
 
 What tuples are, how they and their types are written, and how they are taken apart, passed between steps and printed.
 
-See also: [Values, types and pipelines](pipeline.md#values); [Evaluation](evaluation.md#tuples) section 7 for tuples between steps; [Sum types, case and type aliases](sums.md).
+See also: [Values, types and pipelines](pipeline.md#values); [Evaluation](evaluation.md#tuples) section 7 for tuples between steps; [Sum types, case and type definitions](sums.md).
 
 A **tuple** is a fixed number (at least two) of values put together, each position with its own type, like Haskell's tuples.
 
@@ -90,7 +90,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 
 The positions of a tuple are read by a destructuring binding or a `case` branch; there is no indexing.
 
-- Write `(a, b) = t` (section 3) or a branch of `case` such as `(cons (h, t))` ([Sum types, case and type aliases](sums.md#case) section 4).
+- Write `(a, b) = t` (section 3) or a branch of `case` such as `(cons (h, t))` ([Sum types, case and type definitions](sums.md#case) section 4).
 - There is no way to take a position by index; `tuple.index` is not a name.
 - `t` is anything that gives a value: a variable, parameter, tuple, call, or pipeline in parentheses.
 - Each name has the type of that position of the tuple, once the type of `t` is known from a written type, a call's signature or a use elsewhere, in any order.

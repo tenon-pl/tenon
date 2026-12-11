@@ -2,7 +2,7 @@
 
 trait 怎样声明方法，实现怎样给类型写出方法，它们给签名带上的约束，以及语言自己的 trait `eq`、`ord`、`arith` 和 `show`。
 
-另见：调用怎样拿到它的值，见《[求值](evaluation_cn.md#choosing)》 第 3.2 节；《[和类型、case 和类型别名](sums_cn.md)》；Rust 一侧见《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节。
+另见：调用怎样拿到它的值，见《[求值](evaluation_cn.md#choosing)》 第 3.2 节；《[和类型、case 和类型定义](sums_cn.md)》；Rust 一侧见《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节。
 
 - **trait** 声明一组函数（**方法**），对一个类型参数写出它们的签名。
 - **实现**（`impl`）给一个类型写出这些方法。
@@ -86,9 +86,9 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 trait 名是类型名，每个方法是 trait 所在模块的函数。
 
-- trait 名是类型名，同别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同别名。
+- trait 名是类型名，同类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同类型定义。
 - 方法是所在模块的函数：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
-- trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同别名。
+- trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同类型定义。
 
 <details>
 <summary>细节</summary>
@@ -96,7 +96,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **trait 名**
 
 - 不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
-- 一个模块里 trait 和别名不同名，一个 trait 不定义两次。
+- 一个模块里 trait 和类型定义不同名，一个 trait 不定义两次。
 - trait 不能和外部类型、`num`、`text` 同名。
 
 **方法名**
@@ -128,7 +128,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   ...)
 ```
 
-- `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的参数：`num`、`text`、外部类型 `(table k v)`（测试登记的），别名 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的参数、函数类型或元组。里面是看得见的类型的名字就是那个类型：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是参数；别的不带模块的名字是参数，怎么拼都行（`(impl (eq [elem]) ...)`）。
+- `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的参数：`num`、`text`、外部类型 `(table k v)`（测试登记的），类型定义 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的参数、函数类型或元组。里面是看得见的类型的名字就是那个类型：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是参数；别的不带模块的名字是参数，怎么拼都行（`(impl (eq [elem]) ...)`）。
 - trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
 - 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。函数体要给出方法的结果类型。
 - 实现可以要它的参数有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
@@ -174,21 +174,21 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
   | 类型 | 它的模块 |
   |---|---|
-  | 别名 | 别名所在的模块 |
+  | 类型定义 | 类型定义所在的模块 |
   | 宿主的外部类型 | 登记它的源的模块 |
   | `num`、`text` | 声明它们的 `num`、`io` |
   | `[X]`（外部类型 `array`） | `list` |
-  | `X?`（`opt` 的别名） | `opt` |
+  | `X?`（`opt` 的类型定义） | `opt` |
 
 - 语言的 `(impl (eq [a]) ...)`、`(impl (show [a]) ...)`、`(impl (eq a?) ...)`、`(impl (show a?) ...)` 写在 trait 所在的 `num`、`io`。
-- 和类型按结构比较，两个模块的结构相同的别名是同一个类型，所以一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错。
-- 结构同 `X?` 的别名就是 `X?`。语言有给 `a?` 的实现，所以不能再写或 derive。
+- 一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错。
+- 每个类型定义是一个自己的类型：标签同 `X?` 的类型定义（`(type (back a) <some: a | none>)`）没有 `a?` 的实现，它自己的实现也不和它们冲突。
 - 实现在读入它的程序里处处起作用，不管它的模块打开没有：实现不是名字，找到的只有一个。
 
 **先后和打印**
 
 - 同一个源里 `impl` 和 `def` 的先后不影响什么：约束在整个源读完后一起定下（第 4 节）。`impl` 要写在它的 trait 之后。
-- 打印程序时，程序的 trait 和 `impl` 照写下的样子写在别名之后、`def` 之前。
+- 打印程序时，程序的 trait 和 `impl` 照写下的样子写在类型定义之后、`def` 之前。
 
 **报错**
 
@@ -203,8 +203,6 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `extern declarations are only read from the sources the language and the host register`（登记的源以外写 `extern` 的方法）
 - `(impl (ord num)): @structural marks an implementation of a trait @equality or @display, ...`；`@structural marks an implementation whose method is an extern`；`unknown attribute @fast; known: @structural`
 - `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)`
-- `pretty (maybe a) is implemented in program and in opt2: one impl for a type`
-- `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
 
 </details>
 
@@ -361,7 +359,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 - `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
 - `eq` 的两边要是同一类型，没有例外：一边是 `X?`、另一边是 `X` 也是类型不同。
-- 数和文本有 `eq`、`ord`、`show`，数类型还有 `arith`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；别名经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
+- 数和文本有 `eq`、`ord`、`show`，数类型还有 `arith`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；类型定义经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
 - 方法 `show` 是普通的函数：`(show x)`、`x |> show`。整个列表的文本写 `(show l)`；`[num] |> show` 报错。
 - `print` 照每个实参的类型的 `show` 写出，用空格隔开；**程序的值**也一样写出，所以它们的类型要有 `show`：函数值不能写出。
 - 类型定不下时同第 4 节的歧义，`print` 的参数、程序的值、比较也一样：`(print none)`、`empty == empty`。
@@ -434,14 +432,14 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 | `f32` | 同 `f64` | 同 `f64` | IEEE 754，单精度舍入 | 能读回同一个 `f32` 的最短的文本 | 同上 |
 | `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 没有 | 原样 | 同上 |
 | `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
-| `a?`（`opt` 的别名，结构相同的别名也是） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
+| `a?`（`opt` 的类型定义） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
 | 元组 | 语言的规则：每个位置的类型有 `eq` 时有，逐个位置比 | 语言的规则：每个位置的类型有 `ord` 时有，逐个位置看：`<` 成立的位置给出 1，`<=` 不成立的（在后，或比不出先后，如 `nan`）给出 0，否则看下一个；到头时 `<` 给出 0、`<=` 给出 1（`(nan, 1) < (nan, 2)` 是 0，同 Rust 的元组） | 没有 | 同样，写成 `(a, b, ...)` | 无 |
 | 宿主的外部类型 | 登记它的源写的实现（可以没有） | 同左 | 同左 | 同左 | 登记它的源 |
-| 别名 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 别名所在的模块 |
+| 类型定义 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 类型定义所在的模块 |
 | 函数类型 | 没有，也写不出 | 没有 | 没有 | 没有 | — |
 
 - 元组的位置个数不定，写不成有限个 `impl` 项，所以元组的实现是语言的一条规则。只对 `eq`、`ord`、`show`；程序的 trait 照旧没有元组的实现（`a tuple has no impls`）。`tenon-std/src/num.tn`、`tenon-std/src/io.tn` 各写注释说明它。
-- 语言不给列表、`X?` `ord`（结构同 `X?` 的别名能 derive 一个，第 8 节）。
+- 语言不给列表、`X?` `ord`。
 - `arith` 有十个数类型的实现。程序可以给自己的类型写（`(impl (arith money) (def (+ x y) ...) ...)`），要写出全部五个方法。
 - `ord` 的实现写出 `<` 和 `<=`。
 
@@ -518,16 +516,16 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 <a id="derive"></a>
 ## 8. `@derive`
 
-别名上的 `@derive TRAIT` 给它生成那个 trait 的一个普通的实现。
+类型定义上的 `@derive TRAIT` 给它生成那个 trait 的一个普通的实现。
 
 ```
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
 
-- 写在别名的项上，`(type` 之后、头之前；每个 `@derive` 后面一个 trait 名，一个 trait 写一次。
+- 写在类型定义的项上，`(type` 之后、头之前；每个 `@derive` 后面一个 trait 名，一个 trait 写一次。
 - 能 derive 的只有带角色（`@equality`、`@order`、`@display`）的 trait：std 里是 `eq`、`ord` 和 `show`。
-- 它生成一个普通的 `impl`，写在别名所在的模块：
+- 它生成一个普通的 `impl`，写在类型定义所在的模块：
 
   | trait | derive 的实现 |
   |---|---|
@@ -542,7 +540,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
   ```
 
 - 上下文由带的值的类型推出，同写出的 `impl`（第 2 节）：`(maybe a)` 的 `eq` 要 `a: eq`。
-- 不写 `@derive` 的别名没有 `eq`、`ord`、`show`：比较、打印它的值都报错。
+- 不写 `@derive` 的类型定义没有 `eq`、`ord`、`show`：比较、打印它的值都报错。
 
 <details>
 <summary>细节</summary>
@@ -550,27 +548,26 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 **写法**
 
 - 报错列出看得见的能 derive 的 trait。
-- 别名的别的属性报错（`@written`、`@rust Option` 见《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
+- 类型定义的别的属性报错（`@written`、`@rust Option` 见《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 
 **生成什么**
 
 - 方法的结果是 trait 声明的类型。
 - 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）。
 - `show` 写出 `(just 3)`、`(cons (1, nil))`。
-- 递归的别名（`list`）带的值里的它自己用这个实现。
+- 递归的类型定义（`list`）带的值里的它自己用这个实现。
 
 **上下文**
 
 - 带的类型没有实现时报错。
 
-**结构相同的别名**
+**标签相同的类型定义**
 
-- 两个模块里结构相同的别名是同一个类型（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。都 `@derive` 同一个 trait 时它们是同一个实现，留先读的那个；一个 derive、一个写出 `impl` 报错。
-- 和 `X?` 结构相同的别名不能 derive `eq`、`show`，语言已给 `a?` 写了（第 2 节）。它能 derive `ord`，读入这个别名的模块的地方 `X?` 就有这个 `ord`。
+- 标签相同的类型定义，不论在一个模块还是两个，各是自己的类型（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节），各有自己的实现：标签同 `X?` 的类型定义给自己 derive `eq`、`ord`、`show`，`X?` 一个也得不到。
 
 **打印**
 
-- 打印程序时照写下的样子写别名的项（带 `@derive`）；生成的实现不另写，列出声明时也不写。
+- 打印程序时照写下的样子写类型定义的项（带 `@derive`）；生成的实现不另写，列出声明时也不写。
 
 **报错**
 
@@ -578,7 +575,6 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `(maybe a) derives eq twice`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`（`(type plain <p>)` 之后的 `(type @derive eq budget <b: plain>)`）
-- `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`；`print writes (a 1): t has no show: write (impl (show t) ...)`
 
 </details>

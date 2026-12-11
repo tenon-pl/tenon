@@ -37,9 +37,9 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - 完整的签名以这些源为准；`tenon repl` 的 `:browse M` 列出模块 `M` 的签名，写全名。
 - 声明前紧挨着的一行注释是它的说明。
-- 声明的类型可以用登记的源声明的别名：本模块的和每个程序都打开的模块的写名字，任何一个都可以写全名（`lights.light`）。别名在读 `extern` 声明之前读好，所以声明可以用写在它后面的别名。
-  - 两个看得见的模块都有写出的名字的别名：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。
-  - 别名的体互相引用：`ring: its body names a type whose body names ring`。
+- 声明的类型可以用登记的源声明的类型定义：本模块的和每个程序都打开的模块的写名字，任何一个都可以写全名（`lights.light`）。类型定义在读 `extern` 声明之前读好，所以声明可以用写在它后面的类型定义。
+  - 两个看得见的模块都有写出的名字的类型定义：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。
+  - 类型定义的体互相引用：`ring: its body names a type whose body names ring`。
 - 赋值不是函数，没有声明。
 
 </details>
@@ -50,7 +50,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 每个 `extern`（`impl` 的 `extern` 方法也是）和 `foreign` 项指向实现它的 Rust 函数或存它的值的 Rust 类型。
 
 - 路径写在源里，只读 `.tn` 就知道。编译成 Rust 的后端按它直接调用，原样写这个路径。
-- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）；Rust 关键字写成 `r#NAME`（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。它别的项（别名和它的标签、trait 和它的方法、`def`）没有 Rust 路径。
+- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）；Rust 关键字写成 `r#NAME`（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。它别的项（类型定义和它的标签、trait 和它的方法、`def`）没有 Rust 路径。
 - 属性 `@rust PATH` 写在 `extern`、`foreign` 的其他属性中间，给这一项另写路径：
 
 ```
@@ -145,7 +145,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 |---|---|
 | 外部类型 | 语言的 `num`、`text`，宿主登记的（第 1.1 节）；带类型参数的写成 `(table a b)` |
 | 列表 `[X]` | 模块 `list` 的外部类型 `(array X)`，声明带 `@written "[_]"` |
-| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@written "_?"` 的别名 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
+| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@written "_?"` 的类型定义 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
 | 元组 | `(A, B, ...)` |
 | 函数类型 | `A->B` |
 
@@ -507,9 +507,9 @@ l |> (index 1) |> (else 0)       # 2
 <details>
 <summary>细节</summary>
 
-- 标签 `none`、`some` 是 `(opt a)` 的构造子（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。
-- `@written "_?"` 让 `X?` 写它；`@rust Option` 让它的值在编译后的代码和宿主函数里是 Rust 的 `Option`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
-- `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）。
+- 标签 `none`、`some` 是 `(opt a)` 的构造子（《[和类型、case 和类型定义](sums_cn.md#tags)》 第 3 节）。
+- `@written "_?"` 让 `X?` 写它；`@rust Option` 让它的值在编译后的代码和宿主函数里是 Rust 的 `Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）。
 - `else` 是 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，照 `(else d:a x:a?) a` 用。
 
 </details>
@@ -851,7 +851,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - 每个值：
   - 表达式求值后照它的类型的 `show` 写：`(print 1 + 2 1.5 * 2.0 3u8)` 写 `3 3.0 3`；
   - 文本原样；
-  - 变量和步骤（调用、括号里的管线）按它的值写（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）：列表写成 `[a, b, ...]`，一个元素只写那个元素，none 写 `none`，别名的值照它的 `show`；
+  - 变量和步骤（调用、括号里的管线）按它的值写（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）：列表写成 `[a, b, ...]`，一个元素只写那个元素，none 写 `none`，类型定义的值照它的 `show`；
   - 别的名字照表达式读；不是变量、函数的名字是未知的名字。
 - 单独写的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节的规则：
   - 只少最后一个参数、又有上一步的输出时求值，写出结果；在列表上 `l |> (print inc)` 照接点的规则 map，写 `[2, 3]`；

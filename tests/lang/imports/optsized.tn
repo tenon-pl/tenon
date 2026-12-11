@@ -1,4 +1,4 @@
-# An alias of the same structure as other modules' maybe, and its size.
+# A maybe of the tags of other modules' maybe, and its size.
 (import flow "flow.tn")
 (import sized "sized.tn")
 (type (maybe a) <nothing | just: a>)

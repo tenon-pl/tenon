@@ -939,7 +939,6 @@ fn find_for(t: &Arc<Trait>, ty: &Ty, who: &(impl std::fmt::Display + ?Sized)) ->
     Err(match ty {
         Ty::Fn(..) => format!("{who}: {shown} has no {tn}: function values have no impls"),
         Ty::Tuple(_) => format!("{who}: {shown} has no {tn}: a tuple has no impls"),
-        Ty::Sum(s) | Ty::Rec(s) if s.hint.0.is_none() => format!("{who}: {shown} has no {tn}: write (impl ({tn} ALIAS) ...) for an alias of it"),
         _ => format!("{who}: {shown} has no {tn}: write (impl ({tn} {}) ...)", pattern(ty)),
     })
 }
@@ -972,10 +971,7 @@ fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
         (Ty::Fn(a, b), Ty::Fn(c, d)) => matches(a, c, got) && matches(b, d, got),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_tags(b) && a.tags.iter().zip(b.tags.iter()).all(|(x, y)| match (&x.1, &y.1) {
-            (Some(x), Some(y)) => matches(x, y, got),
-            _ => true,
-        }),
+        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| matches(x, y, got)),
         (a, b) => a == b,
     }
 }
@@ -995,11 +991,8 @@ fn pattern(t: &Ty) -> String {
     match t {
         t if let Some((n, args)) = super::notation::of(t) => n.instance((0..args.len() as u32).map(Ty::Var).collect()).map_or_else(|_| t.to_string(), |t| t.to_string()),
         Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.name(), letters(ts.len())),
-        Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-            Some(h) if h.1.is_empty() => super::sums::shown_alias(h.0),
-            Some(h) => format!("({} {})", super::sums::shown_alias(h.0), letters(h.1.len())),
-            None => t.to_string(),
-        },
+        Ty::Sum(s) | Ty::Rec(s) if s.args.is_empty() => super::sums::shown_alias(s.def),
+        Ty::Sum(s) | Ty::Rec(s) => format!("({} {})", super::sums::shown_alias(s.def), letters(s.args.len())),
         t => t.to_string(),
     }
 }
@@ -1436,10 +1429,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     let distinct = |ts: &[Ty]| ts.len() == letters.len() && ts.iter().enumerate().all(|(i, t)| *t == Ty::Var(i as u32));
     let module = match &head {
         Ty::Foreign(e, ts) if distinct(ts) => e.ty().module,
-        Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-            Some(h) if distinct(&h.1) => h.0.module,
-            _ => return Err(bad()),
-        },
+        Ty::Sum(s) | Ty::Rec(s) if distinct(&s.args) => s.def.module,
         _ => return Err(bad()),
     };
     if own != tr.module && own != module {

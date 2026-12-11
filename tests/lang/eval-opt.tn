@@ -1,4 +1,4 @@
-# A value of X? is a value of the sum <none | some: a>: case takes apart what main gives.
+# A value of X? is a value of opt's sum: case takes apart what main gives.
 (import flow "imports/flow.tn")
 (def (first_or d l) (index 0 l) |> (case (some v) v none d))
 l = (5 |> (union id id))
@@ -102,7 +102,7 @@ o = (list.index 0 (list.one 3i64))
 # expect error: o gives i64?, where an i64 is needed: write (else D o)
 
 # ---
-# The hint names the @default of the alias the type is written as.
+# The hint names the @default of the type definition of the value's type.
 (type @default pick (maybe a) <none | some: a>)
 (def @inline (pick d x) (else d x))
 (def (f n:num) n + 1)
@@ -111,17 +111,7 @@ o = (list.index 0 (list.one 3i64))
 # expect error: def (g o): o gives (maybe num), where a num is needed: write (pick D o)
 
 # ---
-# A sum written without an alias takes the @default of the first declared alias of its
-# structure that has one: opt's, before the program's.
-(type @default pick (maybe a) <none | some: a>)
-(def @inline (pick d x) (else d x))
-(def (f n:num) n + 1)
-(def (g o:<none | some: num>) (f o))
-
-# expect error: def (g o): o gives <none | some: num>, where a num is needed: write (else D o)
-
-# ---
-# An alias without @default gives no hint, though one of its structure has it.
+# A type definition without @default gives no hint, though opt, of the same tags, has one.
 (type (maybe a) <none | some: a>)
 (def (f n:num) n + 1)
 (def (g o:(maybe num)) (f o))

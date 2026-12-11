@@ -441,8 +441,8 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 **`X?` given where `X` is needed**
 
-- When the type alias carries `@default F` ([Sum types, case and type aliases](sums.md#aliases) section 2), the error suggests writing `F`. This holds for an argument (the written last argument too), an operand, or the right side of a global variable.
-- The alias for `X?` is written `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`, so the hint is `else`.
+- When the type definition carries `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) section 2), the error suggests writing `F`. This holds for an argument (the written last argument too), an operand, or the right side of a global variable.
+- The type definition for `X?` is written `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`, so the hint is `else`.
 
 **Errors**
 
@@ -1078,7 +1078,7 @@ l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map 
 l |> inc2                 # [2, 3]
 ```
 
-**`X?` given where `X` is needed** (section 3.3): the hint follows the `@default` on the alias.
+**`X?` given where `X` is needed** (section 3.3): the hint follows the `@default` on the type definition.
 
 ```
 (inc (list.index 0 l))   # error: (index 0 l) gives num?, where a num is needed: write (else D (index 0 l))

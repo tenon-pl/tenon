@@ -141,7 +141,7 @@ The program's value and a session's values are converted to Python values by the
 
 **What the conversion sees**
 
-- The conversion looks only at the value, not the type. `X?` is recognized by its tags, so tags of the same names `none` and `some` are converted the same way (a sum type of the same structure is `X?`, [Sum types, case and type aliases](sums.md)).
+- The conversion follows the value's type. `X?` is recognized by its type: a program's own type definition with tags `none` and `some` is another type, and its values are `Tagged` ([Sum types, case and type definitions](sums.md)).
 - The `some none` of `X??` is also `None` and cannot be told apart from none.
 - The value of a program in a file cannot be a function value (a check error, [Checks and warnings](errors.md)). In a session it can: `feed` gives a `Function` whose type is in `Session.shown` (`"num->num"`).
 

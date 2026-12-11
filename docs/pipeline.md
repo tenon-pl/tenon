@@ -2,7 +2,7 @@
 
 The kinds of values, how types are written and compared, and what a pipeline and an assignment mean.
 
-See also: [Evaluation](evaluation.md) for how values pass between steps; [Tuples](tuples.md); [Sum types, case and type aliases](sums.md).
+See also: [Evaluation](evaluation.md) for how values pass between steps; [Tuples](tuples.md); [Sum types, case and type definitions](sums.md).
 
 <a id="values"></a>
 ## 1. Values and types
@@ -15,7 +15,7 @@ Every value has one type, fixed before the program runs.
 | lists | `[X]` (section 2) | `[1, 2]` |
 | a value or none | `X?` (section 3) | `3`, `none` |
 | tuples | `(A, B, ...)` ([Tuples](tuples.md)) | `(1, "a")` |
-| sum types | `<TAG: A \| ...>` or an alias such as `(list num)` ([Sum types](sums.md)) | `(circle 2)` |
+| sum types | the name of its type definition `(type NAME <TAG: A \| ...>)`, such as `(list num)` ([Sum types](sums.md)) | `(circle 2)` |
 | functions | `A->B` | `inc`, `(add 1)` |
 
 - Types nest: `[[num]]`, `[(num, text)]`, `([text], num)`.
@@ -37,7 +37,7 @@ A list is an ordered sequence of values of one type.
 `X?` holds either a value of `X` or nothing.
 
 - Its values are `some v` (a value) and `none` (nothing); `some` and `none` are visible in every program.
-- It is how the alias `(opt X)` of module `opt` is written. Both forms are the same type, and it prints as `X?` ([Sum types](sums.md#aliases) section 2).
+- It is how the type definition `(opt X)` of module `opt` is written. Both forms are the same type, and it prints as `X?` ([Sum types](sums.md#type-definitions) section 2).
 - An element taken from a list (`(list.index i l)`) is an `X?`.
 - Take the value out with `case` ([Sum types](sums.md#case) section 4) or `else`.
 
@@ -59,9 +59,9 @@ l = (list.concat (list.one 3) (list.one 5))
 <details>
 <summary>Details</summary>
 
-- The alias is declared `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. Types print as `text?`, `a?`, `(num->num)?`.
+- The type definition is declared `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. Types print as `text?`, `a?`, `(num->num)?`.
 - `X??` is `(opt (opt X))`, a different type: its value `some none` is not `none`.
-- Sum types compare by structure, so another alias of the same shape (`(type (maybe a) <none | some: a>)`) is also `num?`; it only prints under its own name.
+- Another type definition of the same tags (`(type (maybe a) <none | some: a>)`) is another type, not `num?`: its values do not go where a `num?` is needed, and it has none of the impls and junctions of `X?`.
 - The core hands no `X?` to a step by itself: junctions that call a step only on `some`, or turn `X` into `X?`, are written by a library or the program ([Evaluation](evaluation.md#junctions) section 3).
 
 </details>
@@ -114,7 +114,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 **Equality**
 
 - `num` and `text` compare by value; lists, tuples and `X?` position by position (`none` equals only `none`).
-- Alias values compare by `@derive eq` (tag and carried value) or by a written impl.
+- Values of a sum type compare by `@derive eq` (tag and carried value) or by a written impl.
 - Foreign values compare by the impl their library gives; a host's type may have none.
 - Function values have no equality.
 - `distinct`, `first` and `same` need it (`where a: eq`); using them on a type without `eq` is a check error.
@@ -126,8 +126,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 | list | `[1, 2]`, `[]` |
 | `X?` | the value, or `none` |
 | tuple | `(1, a)` |
-| alias with `@derive show` | constructor form: `nothing`, `(just 3)` |
-| alias shaped like `X?` | like `X?` |
+| type definition with `@derive show` | constructor form: `nothing`, `(just 3)` |
 | foreign value | as its library writes it |
 
 - Function values, and values that hold one, cannot be printed or be the program's value (a check error).

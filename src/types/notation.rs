@@ -175,12 +175,12 @@ pub fn of_alias(f: Full) -> Option<&'static Notation> {
     notations().iter().find(|n| n.target == Target::Alias(f))
 }
 
-/// The notation of a type: of its foreign type, or of the alias its hint names; with the
+/// The notation of a type: of its foreign type, or of its type definition; with the
 /// arguments it is written with.
 pub fn of(t: &Ty) -> Option<(&'static Notation, &[Ty])> {
     match t {
         Ty::Foreign(e, ts) => of_foreign(*e).map(|n| (n, &ts[..])),
-        Ty::Sum(s) | Ty::Rec(s) => s.hint.0.as_ref().and_then(|h| of_alias(h.0).map(|n| (n, &h.1[..]))),
+        Ty::Sum(s) | Ty::Rec(s) => of_alias(s.def).map(|n| (n, &s.args[..])),
         _ => None,
     }
 }
@@ -192,7 +192,7 @@ pub(crate) fn closed(open: u8, parts: &[Part]) -> Option<&'static Notation> {
 
 /// The postfix notation the symbol run `s` starts with, not where `->` is split.
 pub(crate) fn postfix_at(s: &str) -> Option<&'static Notation> {
-    notations().iter().find(|n| matches!(&n.shape, Shape::Postfix(p) if s.starts_with(p.as_str()) && !s[p.len()..].starts_with('>')))
+    notations().iter().find(|n| matches!(&n.shape, Shape::Postfix(p) if s.starts_with(p.as_str()) && !(p.ends_with('-') && s[p.len()..].starts_with('>'))))
 }
 
 /// The closing delimiter of `open`.

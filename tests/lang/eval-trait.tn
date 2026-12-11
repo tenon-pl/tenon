@@ -15,7 +15,7 @@ f:num->num = size_of
 # expect stderr: [5]
 
 # ---
-# Implementations for sums by their aliases, for recursive sums, and a context from the
+# Implementations for sums by their type definitions, for recursive sums, and a context from the
 # method's body.
 (import flow "imports/flow.tn")
 (type (list a) <nil | cons: (a, (list a))>)
@@ -91,23 +91,25 @@ f:num->num = size_of
 # expect error: (impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)
 
 # ---
-# One impl for a type among the modules read: two aliases of one structure are one type.
+# Two modules' type definitions of one structure are two types, each with its own impl.
 (import sized "imports/sized.tn")
 (import @qualified optsized "imports/optsized.tn")
 (type (maybe a) <nothing | just: a>)
 (impl (sized (maybe a)) (def (size_of x) 2))
+(print (size_of (just 1)) (size_of (optsized.just 4)))
 
-# expect error: sized (maybe a) is implemented in optsized and in program: one impl for a type
+# expect stderr: 2 41
 
 # ---
-# An impl from a module read: the alias of another module is the same type.
+# An impl from a module read holds for its own type: the program's type of the same tags has
+# none.
 (import sized "imports/sized.tn")
 (import @qualified optsized "imports/optsized.tn")
 (type (perhaps a) <nothing | just: a>)
 (def (m x:(perhaps num)) (size_of x))
 (print (m (optsized.just 4)) (sized.doubled 3) (sized.doubled (optsized.just 1)))
 
-# expect stderr: 41 60 22
+# expect error: def (m x): size_of: (perhaps num) has no sized: write (impl (sized (perhaps a)) ...)
 
 # ---
 # Functions that call each other, and an impl whose method calls a def that uses the impl.

@@ -270,9 +270,9 @@ cap = 0
 # All written forms of parameter types.
 (import flow "imports/flow.tn")
 (type result <ok: num | err: text>)
-(def (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:(opt num) rr:<ok: num | err: text> pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) n)
+(def (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:(opt num) rr:result pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) n)
 
-# expect signature f: (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:num? rr:<err: text | ok: num> pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) num
+# expect signature f: (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:num? rr:result pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) num
 # expect warning: (def (f p r ns n s x k u o rr pred c fo fn ff y) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter p is never used in the body
 # expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter r is never used in the body

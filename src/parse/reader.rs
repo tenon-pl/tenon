@@ -21,8 +21,8 @@ struct Reader<'t> {
     at: usize,
     /// Reading a pattern of a `case`, where `NAME:TYPE` binds a function variable.
     pattern: bool,
-    /// What is left of the symbol run at `at` where a type took the start of it (`:<` in
-    /// `g:<none | some: a>`), and where in `src` it starts.
+    /// What is left of the symbol run at `at` where a type took the start of it (`>` of `?>` in
+    /// `<a: num?>`), and where in `src` it starts.
     rest: Option<(Tok<'t>, usize)>,
     /// The token the item before starts at, where the item read follows one in its step.
     loose: Option<usize>,
@@ -50,8 +50,11 @@ impl<'t> Reader<'t> {
 /// (`recursive` set where it does).
 pub(crate) struct TypeCx<'v> {
     pub(crate) vars: Option<&'v mut Vec<Sym>>,
-    pub(crate) this: Option<(&'v str, usize)>,
+    /// The type definition whose body is read, and its number of parameters.
+    pub(crate) this: Option<(Full, usize)>,
     pub(crate) recursive: bool,
+    /// Where the body of `this` starts: the one place a sum `<...>` is written.
+    pub(crate) sum_at: Option<usize>,
 }
 
 /// What a name in a type names besides a foreign type.
@@ -72,6 +75,9 @@ pub(crate) fn read_type(t: &TypeToks<'_>, cx: &mut TypeCx<'_>) -> Result<(Ty, bo
         && t.start > *start as usize
     {
         r.rest = Some((sym_tok(&s[t.start - *start as usize..], Spacing { before: false, after: sp.after }), t.start));
+    }
+    if cx.this.is_some() {
+        cx.sum_at = Some(r.pos());
     }
     let read = r.ty(Some(cx), "a type")?;
     let done = match &r.rest {
@@ -996,7 +1002,7 @@ impl<'t> Reader<'t> {
     }
 
     /// Whether the token after a name at `at` writes its type: `:`, or a symbol run that starts
-    /// with it right after the name (`g:<none | some: a>`).
+    /// with it right after the name (`:<` of `g:<a | b>`, which then reads a sum).
     fn typed_at(&self, at: usize) -> bool {
         match self.tok(at) {
             Some(Tok::Colon) => true,
@@ -1334,7 +1340,14 @@ impl<'t> Reader<'t> {
             return Ok((self.closed_type(cx, open)?, false));
         }
         if self.type_sym("<") {
-            return Ok((self.sum(cx, start)?, false));
+            return match cx {
+                Some(cx) if cx.sum_at != Some(start) => {
+                    self.sum(None, start)?;
+                    let text = self.text_from(start);
+                    Err(format!("a sum type is defined by (type NAME {text}) and written by its name"))
+                }
+                cx => Ok((self.sum(cx, start)?, false)),
+            };
         }
         if matches!(self.peek(), Some(Tok::Open)) {
             self.bump();
@@ -1458,7 +1471,8 @@ impl<'t> Reader<'t> {
             return Ok(Ty::Nothing);
         }
         tags.sort_by_key(|t| t.0);
-        Ok(Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), crate::types::Hint::default()))))
+        let (def, n) = cx.and_then(|cx| cx.this).expect("a sum is read in the body of its definition");
+        Ok(Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), def, (0..n as u32).map(Ty::Var).collect()))))
     }
 
     /// What the name `w` names besides a foreign type or a type variable of the item read: the
@@ -1468,7 +1482,7 @@ impl<'t> Reader<'t> {
             return Ok(None);
         }
         if let Some((this, n)) = cx.this
-            && (w == this || super::names::split(w).1 == this && super::names::own() == super::names::split(w).0)
+            && (w == this.name.as_str() || super::names::split(w) == (this.module.as_str(), this.name.as_str()))
         {
             return Ok(Some(Named::This(n)));
         }
@@ -1488,7 +1502,7 @@ impl<'t> Reader<'t> {
         let texts = |cx: &TypeCx<'_>| {
             let found = self.text_from(start);
             let (name, params) = match &n {
-                Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(Sym::to_string).collect::<Vec<_>>()).unwrap_or_default()),
+                Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.name.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(Sym::to_string).collect::<Vec<_>>()).unwrap_or_default()),
                 Named::Alias(a) => (super::names::with(|s| s.shown_type(a.full())), a.params.iter().map(Sym::to_string).collect()),
                 Named::Declared(f, letters, _) => (crate::types::declared::shown(*f), letters.iter().map(Sym::to_string).collect()),
             };
@@ -1869,7 +1883,7 @@ impl<'t> Reader<'t> {
                 }
                 true => {
                     let (at, rest) = (self.at, self.rest);
-                    if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { vars: None, this: None, recursive: false }), "a type after :")
+                    if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { vars: None, this: None, recursive: false, sum_at: None }), "a type after :")
                         && matches!(self.peek(), Some(Tok::Name(_) | Tok::Close))
                     {
                         params.push(n);

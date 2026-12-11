@@ -1,2 +1,2 @@
-# An alias of the same structure as other modules' maybe, with its impls derived.
+# A maybe of the tags of other modules' maybe, with its impls derived.
 (type @derive eq @derive show (maybe a) <nothing | just: a>)

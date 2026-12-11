@@ -2,7 +2,7 @@
 
 值有哪些种，类型怎样写和比较，管线和赋值是什么意思。
 
-另见：值怎样在步骤之间传，见《[求值](evaluation_cn.md)》；《[元组](tuples_cn.md)》；《[和类型、case 和类型别名](sums_cn.md)》。
+另见：值怎样在步骤之间传，见《[求值](evaluation_cn.md)》；《[元组](tuples_cn.md)》；《[和类型、case 和类型定义](sums_cn.md)》。
 
 <a id="values"></a>
 ## 1. 值和类型
@@ -15,7 +15,7 @@
 | 列表 | `[X]`（第 2 节） | `[1, 2]` |
 | 一个值或 none | `X?`（第 3 节） | `3`、`none` |
 | 元组 | `(A, B, ...)`（《[元组](tuples_cn.md)》） | `(1, "a")` |
-| 和类型 | `<TAG: A \| ...>` 或别名，如 `(list num)`（《[和类型](sums_cn.md)》） | `(circle 2)` |
+| 和类型 | 它的类型定义 `(type NAME <TAG: A \| ...>)` 的名字，如 `(list num)`（《[和类型](sums_cn.md)》） | `(circle 2)` |
 | 函数 | `A->B` | `inc`、`(add 1)` |
 
 - 类型可以套：`[[num]]`、`[(num, text)]`、`([text], num)`。
@@ -37,7 +37,7 @@
 `X?` 要么存一个 `X` 的值，要么什么也没有。
 
 - 它的值是 `some v`（有值）和 `none`（没有）；`some`、`none` 每个程序都看得见。
-- 它是模块 `opt` 的别名 `(opt X)` 的写法。两种写法是同一个类型，打印成 `X?`（《[和类型](sums_cn.md#aliases)》 第 2 节）。
+- 它是模块 `opt` 的类型定义 `(opt X)` 的写法。两种写法是同一个类型，打印成 `X?`（《[和类型](sums_cn.md#type-definitions)》 第 2 节）。
 - 从列表里取的元素（`(list.index i l)`）是 `X?`。
 - 要取出值，用 `case`（《[和类型](sums_cn.md#case)》 第 4 节）或 `else`。
 
@@ -59,9 +59,9 @@ l = (list.concat (list.one 3) (list.one 5))
 <details>
 <summary>细节</summary>
 
-- 这个别名声明为 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
+- 这个类型定义声明为 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
 - `X??` 是 `(opt (opt X))`，是另一个类型：它的值 `some none` 不是 `none`。
-- 和类型按结构比较，所以结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是 `num?`，只是照它自己的名字打印。
+- 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型，不是 `num?`：它的值不能给要 `num?` 的地方，`X?` 的实现和接点它都没有。
 - 核心自己不把 `X?` 交给下一步：只在 `some` 上调用下一步、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 
 </details>
@@ -114,7 +114,7 @@ l = (list.concat (list.one 3) (list.one 5))
 **相等**
 
 - `num`、`text` 按值比较；列表、元组、`X?` 逐个位置比较（`none` 只等于 `none`）。
-- 别名的值照 `@derive eq`（标签和带的值）或写出的实现比较。
+- 和类型的值照 `@derive eq`（标签和带的值）或写出的实现比较。
 - 外部值照它的库给的实现比较；宿主的类型可以没有。
 - 函数值没有相等。
 - `distinct`、`first`、`same` 要用到它（`where a: eq`）；用在没有 `eq` 的类型上是检查错误。
@@ -126,8 +126,7 @@ l = (list.concat (list.one 3) (list.one 5))
 | 列表 | `[1, 2]`、`[]` |
 | `X?` | 那个值，或 `none` |
 | 元组 | `(1, a)` |
-| 带 `@derive show` 的别名 | 构造的写法：`nothing`、`(just 3)` |
-| 结构同 `X?` 的别名 | 同 `X?` |
+| 带 `@derive show` 的类型定义 | 构造的写法：`nothing`、`(just 3)` |
 | 外部值 | 照它的库的写法 |
 
 - 函数值和含函数值的值不能打印，也不能作程序的值（检查错误）。

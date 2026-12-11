@@ -70,7 +70,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 **类型位置**
 
 - 类型位置按类型文法读（第 4 节）。
-- 类型从符号串里按需要切出 `:`、`<`、`>`、`|`、`?`、`->`、`,`、`...`，所以 `g:<none | some: a>` 的 `:<`、`X??` 的 `??`、`a?)`、`<a | b>= 3` 的 `>=` 都照类型读。
+- 类型从符号串里按需要切出 `:`、`<`、`>`、`|`、`?`、`->`、`,`、`...`，所以 `X??` 的 `??`、`a?)`、`(type t <a: num?>)` 的 `?>`、`x:num?->num` 的 `->` 都照类型读。
 - 表达式里不切。
 
 **数**
@@ -132,7 +132,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - `( )`，和定界符 `[ ] { }`：它们自身没有意义，只有类型的写法用到它们（第 4 节）。
 - 类型的写法只写在类型里：std 的 `[X]` 和 `X?`（第 4 节）；表达式里同样的符号是运算符名。
-- 类型的位置上 `<` `>` 括起和类型，`|` 隔开它的选项，`:` 写选项带的值的类型（`<none | some: num>`，《[和类型、case 和类型别名](sums_cn.md#sum-types)》 第 1 节）；别处 `<`、`>` 和 `|` 是运算符名，单独的 `:` 写类型（上表）。
+- `(type NAME ...)` 的右边 `<` `>` 括起和类型，`|` 隔开它的选项，`:` 写选项带的值的类型（`(type (opt a) <none | some: a>)`，《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）；别处 `<`、`>` 和 `|` 是运算符名，单独的 `:` 写类型（上表）。
 - 别的字符（如 `;`）是错误。
 
 **报错**
@@ -182,13 +182,13 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 ```
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
-item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | alias | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
+item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # 运算符的声明（第 7 节）
-alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
+typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）；PARAM 是不带模块的名字，一个头的参数各不相同
 method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # 方法的签名，类型里可以写 trait 的参数
 impl    := '(' 'impl' '(' NAME HEAD ')' def+ ')'               # 实现（《[trait 和实现](traits_cn.md#impl)》 第 2 节）；登记的源里也可以写 extern
-HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) NAME+ ')' | NOTATION   # 不是类型的名字是它的参数，各不相同；这里的 NOTATION 洞里写参数：[a]、a?
+HEAD    := FOREIGN | DEFINED | '(' (FOREIGN | DEFINED) NAME+ ')' | NOTATION   # 不是类型的名字是它的参数，各不相同；这里的 NOTATION 洞里写参数：[a]、a?
 statement := program
 program := step ('|>' step)*               # 一条序列，给出最后一步给出的值，不管是什么类型
 step    := NAME                            # 不带参数的函数（包括 def 定义的），或变量、参数的值（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
@@ -197,7 +197,7 @@ step    := NAME                            # 不带参数的函数（包括 def 
          | NAME ':' TYPE '=' item          # 绑定函数变量（《[函数定义](functions_cn.md#function-values)》 第 8 节）
          | '(' FUNC arg* last? ')'         # 函数调用（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | '(' program ')'                 # 分组：一条嵌套的序列
-         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型别名](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_'，BIND := NAME | NAME ':' TYPE（函数变量），BODY 和 X 各是一项
+         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_'，BIND := NAME | NAME ':' TYPE（函数变量），BODY 和 X 各是一项
 last    := NAME | '(' program ')'          # 写出的最后一个参数（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
 expr    := operand (OP operand)*          # 运算符表达式：写成中缀和前缀的调用（《[表达式](expressions_cn.md#operators)》 第 1 节）；先只按字面读成一串，结构由看得见的声明给（第 5、7 节）
 operand := OP* atom                        # 紧挨着操作数的运算符是前缀的
@@ -211,9 +211,9 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函�
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）
 param   := NAME | NAME ':' TYPE            # TYPE 见下面的类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）
 body    := program                         # 函数体只有一种，结果类型由检查给
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | ALIAS | '(' ALIAS ATYPE+ ')' | SUM | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # 源声明的类型的写法（第 4 节）：封闭的 [X]，或后缀的 X?
-SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # 和类型（《[和类型、case 和类型别名](sums_cn.md#sum-types)》 第 1 节）
+SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # 和类型，只写在 typedef 的右边（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）
 ATYPE   := TYPE                            # 外部类型的类型参数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：不是 A->B 的类型，函数类型写在括号里
 ```
 
@@ -225,7 +225,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - `def`：`@inline`、`@junction`、`@convert` 只写一个（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。`@prefix` 只写在名字是运算符名的 `def` 上，可以和 `@inline` 同写（《[函数定义](functions_cn.md#def)》 第 1 节）。
 - `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字是运算符名时必须写 `@rust PATH`。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节，《[语言的模块（std）](std_cn.md#rust-paths)》）。
 - `foreign` 也可以写 `@rust PATH`，登记的源还可以写一项 `(rust MODULE)`。
-- `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
+- `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - `foreign`：`@written "PATTERN"`（第 4 节）和 `@clone`。
 
 **嵌套没有限制**
@@ -245,20 +245,19 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 |---|---|
 | `num`、`text`…… | `FOREIGN`：登记的外部类型（语言的 `num`、`text`，和宿主登记的） |
 | `(table num text)` | 带类型参数的外部类型，`(FOREIGN A ...)`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
-| `maybe`、`(maybe num)` | `ALIAS`：类型别名（`(type (maybe a) <nothing \| just: a>)` 定义的 `maybe`）；带参数的同外部类型那样写 |
-| `<nothing \| just: a>` | `SUM`：和类型 |
+| `maybe`、`(maybe num)` | `DEFINED`：类型定义（`(type (maybe a) <nothing \| just: a>)` 定义的 `maybe`）；带参数的同外部类型那样写 |
 | `[X]` | 列表：std 给模块 `list` 的外部类型 `array` 的写法，`(array X)` 也能写（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
-| `X?` | `X` 或 none：std 给模块 `opt` 的别名 `(opt X)` 的写法（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节） |
+| `X?` | `X` 或 none：std 给模块 `opt` 的类型定义 `(opt X)` 的写法（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节） |
 | `A->B->C` | 取两个参数的函数；结果是函数时加括号：`A->(B->C)` |
 
 - 参数的注解可以是任何程序能写的类型：`x:text?`、`k:num?`、`f:num->num?`。
-- 程序里除了别名的头、trait 的头和方法的签名、`impl` 的头，不写类型变量：多态的签名和它的约束由推断给出（《[函数定义](functions_cn.md#params)》 第 2 节）。
+- 程序里除了类型定义的头、trait 的头和方法的签名、`impl` 的头，不写类型变量：多态的签名和它的约束由推断给出（《[函数定义](functions_cn.md#params)》 第 2 节）。
 
 **类型的写法（notation）**
 
 类型的写法是登记的源里的类型在名字之外的写法：std 的 `[X]` 是 `(array X)`，`X?` 是 `(opt X)`。核心自己不带任何写法；它自己读的只有 `->`、元组 `(A, B)` 和和类型 `<...>`。
 
-- 登记的源把它声明在类型自己的项上，外部类型或别名都可以：`(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`、`(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。一个类型至多一种写法。
+- 登记的源把它声明在类型自己的项上，外部类型或类型定义都可以：`(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`、`(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。一个类型至多一种写法。
 - 模式是一个字符串。每个洞 `_` 代表一个类型参数，洞从左到右依次对应项里写的参数；洞和参数一样多。
 - 其余部分是由符号 `! $ % & * + - / ? ^ ~` 组成的符号串和定界符 `[ ] { }`。不含字母和数字（所以和名字、字面量的后缀不冲突），也不含类型自己写的 `-> , | < > : = @ .`。
 - 只有两种形状（没有前缀和中缀的写法）：
@@ -280,12 +279,12 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **类型变量**
 
-- 名字的意思只由定义它的项决定，从不看它怎么拼。在写类型的位置，是看得见的类型（外部类型，或本模块、打开的模块的别名、trait）的名字就是那个类型。
+- 名字的意思只由定义它的项决定，从不看它怎么拼。在写类型的位置，是看得见的类型（外部类型，或本模块、打开的模块的类型定义、trait）的名字就是那个类型。
 - 类型变量、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。在那里和 `impl` 的头里，别的不带模块的名字是这一项的类型变量，不管怎么拼：`a`、`elem`、`key2`。不能写类型变量的地方（程序写的类型）这样的名字是 `unknown type`。
-- 别名、trait、外部类型的头声明自己的参数：各不相同、不带模块的名字，怎么拼都行（`(type (pair first second) ...)`）。在这一项里参数就是参数，它的名字在别处是看得见的类型时也一样；函数体和方法签名不写别的类型变量。
+- 类型定义、trait、外部类型的头声明自己的参数：各不相同、不带模块的名字，怎么拼都行（`(type (pair first second) ...)`）。在这一项里参数就是参数，它的名字在别处是看得见的类型时也一样；函数体和方法签名不写别的类型变量。
 - 外部类型在每个源里都看得见：宿主登记了 `(foreign a obj)` 之后，每个声明里的 `a` 都是那个类型，std 的也是。
 - 签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，跳过打印处看得见的类型的名字，所以打印出的签名都读得回来。这只是打印时怎么挑新名字；读的时候照上面的规则。
-- 别名、trait、`impl` 的头里写的参数只在那一项里有意义（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
+- 类型定义、trait、`impl` 的头里写的参数只在那一项里有意义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
 
 **报错**
 
@@ -308,7 +307,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 | 两个类型同一种写法 | `@written "[_]" is declared on array and on boxed: one type has it` |
 | 后缀写法的符号是另一个后缀写法的、或封闭写法里洞后的符号的开头 | `the notations "_?" of opt and "_??" of maybe start alike: ? is read where ?? is written` |
 | 打印出的样子读不回来 | `NAME: @written "PATTERN": SHOWN reads back as OTHER`、`NAME: @written "PATTERN": SHOWN does not read back: ERROR` |
-| 别名的体里写了它自己的写法 | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
+| 类型定义的体里写了它自己的写法 | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
 | 程序写 `@written` | `maybe: @written is declared by a registered source` |
 
 

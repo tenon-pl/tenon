@@ -322,7 +322,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 
 **Written types**
 
-- All the forms: `p:[num]->[num]`, `r:[num]`, `ns:[text]`, `n:num`, `s:text`, `x:text?`, `k:num?`, `u:(num, text)`, sum types `x:(list num)`, `x:(opt num)` (that is `x:num?`), `r:<ok: num | err: text>` ([Sum types, case and type aliases](sums.md)), and other function types: `pred:text->num`, `c:[num]->num`, `f:num->num?`, `f:num->num`, and `f:num->(([num]->[num])->[num])`, whose result is a function (section 8).
+- All the forms: `p:[num]->[num]`, `r:[num]`, `ns:[text]`, `n:num`, `s:text`, `x:text?`, `k:num?`, `u:(num, text)`, sum types `x:(list num)`, `x:(opt num)` (that is `x:num?`), `r:result` ([Sum types, case and type definitions](sums.md)), and other function types: `pred:text->num`, `c:[num]->num`, `f:num->num?`, `f:num->num`, and `f:num->(([num]->[num])->[num])`, whose result is a function (section 8).
 
 **Rules for every parameter**
 
@@ -452,7 +452,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 **Expansion**
 
 - The call may be written `NAME` or `(NAME ARG ...)`, and the body `a |> b` or `(a |> b)`; it is the same.
-- Local variables the body binds (value variables, function variables, names bound by destructuring `(a, b) = t`, [Tuples](tuples.md#binding) section 3) are like names bound in `case` branches ([Sum types, case and type aliases](sums.md#case) section 4):
+- Local variables the body binds (value variables, function variables, names bound by destructuring `(a, b) = t`, [Tuples](tuples.md#binding) section 3) are like names bound in `case` branches ([Sum types, case and type definitions](sums.md#case) section 4):
   - renamed at each call site;
   - readable only in this expansion of the body, not after the call;
   - not clashing with variables of the same name at the call site;
@@ -465,7 +465,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 **Checking**
 
 - The body is checked at the call site in its expanded form: types, the checks of local variables and assignments, warnings.
-- The body is written over type variables: its value parameters and the value variables it binds store the values the call gives them, also function values (`else` on `o:(num->num)?` gives a function value, [Sum types, case and type aliases](sums.md#default) section 7), as with a polymorphic `def` without `@inline`. "Value variables do not store function values" is checked only for variables the call site writes itself.
+- The body is written over type variables: its value parameters and the value variables it binds store the values the call gives them, also function values (`else` on `o:(num->num)?` gives a function value, [Sum types, case and type definitions](sums.md#default) section 7), as with a polymorphic `def` without `@inline`. "Value variables do not store function values" is checked only for variables the call site writes itself.
 - At definition time only names and syntax are read; unknown names are reported at the definition.
 - Types are checked once at each call site, each with that call's types: `(def @inline (pair_of x) (x, x))` gives `(num, num)` in `(pair_of 1)` and `(text, text)` in `(pair_of "a")`. Each call decides its junctions on its own; a macro with no call has no type check.
 - Printed definitions and errors at the expansion use the names the body writes, not the renamed names of each expansion.

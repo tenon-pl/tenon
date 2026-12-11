@@ -54,7 +54,7 @@
 # expect error: trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)
 
 # ---
-# A trait's name is a type name: not that of an alias of its module, nor a foreign type's.
+# A trait's name is a type name: not that of a type definition of its module, nor a foreign type's.
 (type (maybe a) <nothing | just: a>)
 (trait (maybe a) (m x:a) num)
 

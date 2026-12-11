@@ -459,7 +459,7 @@ fn depth(t: &Ty) -> usize {
         Ty::Fn(a, b) => 1 + depth(a).max(depth(b)),
         Ty::Returned(t) => depth(t),
         Ty::Tuple(ts) | Ty::Foreign(_, ts) => 1 + ts.iter().map(depth).max().unwrap_or(0),
-        Ty::Sum(s) | Ty::Rec(s) => 1 + s.hint.0.as_ref().map_or(0, |h| h.1.iter().map(depth).max().unwrap_or(0)),
+        Ty::Sum(s) | Ty::Rec(s) => 1 + s.args.iter().map(depth).max().unwrap_or(0),
         _ => 0,
     }
 }

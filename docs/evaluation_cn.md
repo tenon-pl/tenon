@@ -441,8 +441,8 @@ t |> show                         # 7
 
 **`X?` 给要 `X` 的地方**
 
-- 类型别名带 `@default F`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）时，报错提示写出 `F`。作参数（写出的最后一个参数也是）、操作数、全局变量的右边时都这样。
-- `X?` 的别名写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`，所以提示 `else`。
+- 类型定义带 `@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）时，报错提示写出 `F`。作参数（写出的最后一个参数也是）、操作数、全局变量的右边时都这样。
+- `X?` 的类型定义写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`，所以提示 `else`。
 
 **报错**
 
@@ -1078,7 +1078,7 @@ l |> (1, inc)                       # (1, [2, 3])：inc 这个位置自己选 ma
 l |> inc2                 # [2, 3]
 ```
 
-**`X?` 给要 `X` 的地方**（第 3.3 节）：按别名上的 `@default` 提示。
+**`X?` 给要 `X` 的地方**（第 3.3 节）：按类型定义上的 `@default` 提示。
 
 ```
 (inc (list.index 0 l))   # 错误：(index 0 l) gives num?, where a num is needed: write (else D (index 0 l))

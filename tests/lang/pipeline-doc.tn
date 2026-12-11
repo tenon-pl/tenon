@@ -71,7 +71,7 @@ empty |> f |> (print "passed")
 # expect error: def (g y): f takes x:[num]; here it gets [text]: (f x:[num]) [num]
 
 # ---
-# Equality: tuples and X? position by position, an alias by @derive eq; printing.
+# Equality: tuples and X? position by position, a type definition by @derive eq; printing.
 (type @derive show @derive eq t <a: num | b>)
 (print ((1, "a") == (1, "a")) ((1, "a") == (1, "b")) ((some 1) == (some 1)) ((some 1) == (some 2)))
 (print (a 1) b ((a 1) == (a 1)) ((a 1) == b) (1, "a") (list.one "a") (list.index 0 (list.one 3)))

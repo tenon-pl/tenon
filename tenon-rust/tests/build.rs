@@ -236,7 +236,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
 fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
     let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root()));
     assert!(!out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [<one: tally | zero>] does not run in process");
+    assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [unfit_sum.counted] does not run in process");
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn what_tenonc_tenon_cannot_register_is_named() {
         ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
         ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
         ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.count: a value of type [a] does not run in process"),
-        ("fn_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<f: num->num | z>]) num)\n", "fn_sum.count: a value of type [<f: num->num | z>] does not run in process"),
+        ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "the source of inline_sum: line 3: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
     for (name, source, error) in cases {
         let file = base.join(format!("{name}.tn"));

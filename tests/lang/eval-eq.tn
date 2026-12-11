@@ -39,7 +39,7 @@ x = (sym "x + 0")
 # expect value: (3, b)
 
 # ---
-# @derive makes the impls of eq and show for an alias, also of a recursive one, from the
+# @derive makes the impls of eq and show for a type definition, also a recursive one, from the
 # impls for the types its tags carry.
 (import flow "imports/flow.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
@@ -116,7 +116,7 @@ empty == empty
 # expect error: empty == empty needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
 
 # ---
-# A type without an impl: an alias without @derive, a foreign type, a function.
+# A type without an impl: a type definition without @derive, a foreign type, a function.
 (type t <a: num>)
 (a 1) == (a 1)
 
@@ -171,23 +171,25 @@ empty == empty
 # expect error: unknown attribute @derived of a type; known: @derive @written @default @rust
 
 # ---
-# Two modules' aliases of one structure that both derive eq have one impl; a written impl
-# for that type is a second one.
+# Two modules' type definitions of one structure are two types: their values do not compare.
 (import @qualified optderived "imports/optderived.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (print ((optderived.just 1) == (just 1)) (just 2))
 
-# expect stderr: 1 (just 2)
+# expect error: (optderived.just 1) == (just 1) compares (optderived.maybe num) and (maybe num)
 
 # ---
+# A written impl for the program's maybe is its own; optderived derives eq for its own maybe.
 (import @qualified optderived "imports/optderived.tn")
 (type (maybe a) <nothing | just: a>)
 (impl (eq (maybe a)) (def (== x y) 1))
+(print ((just 1) == (just 2)) ((optderived.just 1) == (optderived.just 2)))
 
-# expect error: eq (maybe a) is implemented in optderived and in program: one impl for a type
+# expect stderr: 1 0
 
 # ---
-# An alias of the structure of X? is X?, which has eq in num: @derive eq makes a second impl.
-(type @derive eq (maybe a) <none | some: a>)
+# A definition with the tags of X? is a type of its own, which derives eq and show.
+(type @derive eq @derive show (maybe a) <none | some: a>)
+(print ((program.some 1) == (program.some 1)) (program.some 2))
 
-# expect error: eq (maybe a) is implemented in num and by @derive in program: one impl for a type
+# expect stderr: 1 (some 2)

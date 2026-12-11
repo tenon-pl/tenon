@@ -425,28 +425,12 @@ fn ty_into(t: &Ty, out: &mut String) {
             out.push(')');
         }
         Ty::Nothing => out.push_str("nothing"),
-        Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-            Some(h) if h.1.is_empty() => out.push_str(&h.0.to_string()),
-            Some(h) => {
-                write!(out, "({} ", h.0).unwrap();
-                list(&mut h.1.iter(), " ", out);
-                out.push(')');
-            }
-            None => {
-                out.push('<');
-                for (i, (n, c)) in s.tags.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(" | ");
-                    }
-                    out.push_str(n);
-                    if let Some(c) = c {
-                        out.push_str(": ");
-                        ty_into(c, out);
-                    }
-                }
-                out.push('>');
-            }
-        },
+        Ty::Sum(s) | Ty::Rec(s) if s.args.is_empty() => out.push_str(&s.def.to_string()),
+        Ty::Sum(s) | Ty::Rec(s) => {
+            write!(out, "({} ", s.def).unwrap();
+            list(&mut s.args.iter(), " ", out);
+            out.push(')');
+        }
         Ty::RecVar(k) => write!(out, "rec{k}").unwrap(),
     }
 }

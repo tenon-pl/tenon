@@ -34,7 +34,7 @@ Each file covers one topic.
 | [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level |
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
-| [Sum types, case and type aliases](sums.md) | sum types; type aliases (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
+| [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
 | [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
@@ -62,9 +62,9 @@ A value is a number, text, a function value, or one of these:
 |---|---|
 | **list** `[X]` | an ordered sequence of values of one type, no dedup, first element first; the empty list is the value `empty`; the way the foreign type `(array X)` of module `list` is written |
 | **foreign value** | a value of a foreign type registered by the language or a host |
-| `X?` | a value of `X` or none; the alias `(opt X)` of module `opt` |
+| `X?` | a value of `X` or none; the type definition `(opt X)` of module `opt` |
 | **tuple** | a fixed number of values whose positions may have different types ([Tuples](tuples.md)) |
-| value of a **sum type** | one of several tags, which may carry a value; made by a type alias's constructors and taken apart by `case` ([Sum types, case and type aliases](sums.md)) |
+| value of a **sum type** | one of several tags, which may carry a value; made by a type definition's constructors and taken apart by `case` ([Sum types, case and type definitions](sums.md)) |
 
 **Functions**
 
@@ -144,8 +144,8 @@ The file and section where each topic is written.
 | defining `@junction` and `@convert`, and their overlap | [functions.md #junction-defs](functions.md#junction-defs) |
 | how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
 | destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
-| sum types `<a | b: T>` | [sums.md #sum-types](sums.md#sum-types) |
-| type aliases `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #aliases](sums.md#aliases) |
+| sum types `(type NAME <a | b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
+| type definitions `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #type-definitions](sums.md#type-definitions) |
 | tags, constructors | [sums.md #tags](sums.md#tags) |
 | `case` | [sums.md #case](sums.md#case) |
 | `@default`, `else` | [sums.md #default](sums.md#default) |

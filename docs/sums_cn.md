@@ -1,12 +1,12 @@
-# 和类型、case 和类型别名
+# 和类型、case 和类型定义
 
-和类型怎样写、怎样比较，类型别名怎样给它们起名字，`case` 怎样拆开它们的值。
+和类型怎样定义、怎样比较，`case` 怎样拆开它们的值。
 
 另见：`X?` 见《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节；`@derive` 见《[trait 和实现](traits_cn.md#derive)》 第 8 节；接点见《[求值](evaluation_cn.md#junctions)》 第 3 节。
 
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。
 - `case` 按标签把值拆开。
-- **类型别名** `(type NAME STRUCT)` 给一个和类型起名字：标签的构造子由它给出，打印用它的名字，递归的类型也只能由它写出。
+- **类型定义** `(type NAME <...>)` 定义一个和类型：它的标签、标签的构造子，以及写这个类型、打印它用的名字。每个类型定义是一个自己的类型；递归的类型由它写出。
 - 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`。
 
 ```
@@ -23,21 +23,22 @@
 
 **`X?` 是和类型**
 
-- `X?` 是模块 `opt` 的别名 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
+- `X?` 是模块 `opt` 的类型定义 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
-- 结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是这个类型：`eq` 和 `show` 的实现（`3`、`none`）都按结构对它成立，只是打印照它的名字写 `(maybe num)`。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 有歧义：写 `opt.some`、`opt.none`（第 3 节）。
+- 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型：它的值不能给要 `X?` 的地方，反过来也不行；`X?` 的实现、接点和 `else` 它都没有。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 有歧义：写 `opt.some`、`opt.none`（第 3 节）。
 - 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`eval-opt.tn` 里运行。
 
 <a id="sum-types"></a>
-## 1. 和类型的写法和比较
+## 1. 和类型的定义和比较
 
-和类型写成 `<TAG | TAG: TYPE | ...>`，按结构比较，所以标签的顺序无关。
+和类型 `<TAG | TAG: TYPE | ...>` 只写在类型定义的右边；两个和类型来自同一个类型定义、参数也相同时，才是同一个类型。
 
-- 写在任何能写类型的地方：参数的注解、函数变量的类型、`extern` 的参数和结果、别名的右边。
+- `(type color <red | green>)` 定义类型 `color` 和它的标签 `red`、`green`；别的地方都用名字写这个类型：参数的注解、函数变量的类型、`extern` 的参数和结果、别的类型定义的标签。
 - `TAG` 是一个名字（不带 `.`，不是 `_`）。`: TYPE` 是这个选项带的值的类型；不带值的选项只写标签。
 - 带几个值时写元组：`cons: (a, (list a))`。
-- 一个和至少一个标签，标签不重复。
-- 两个和是同一个类型，当且仅当标签相同、每个标签带不带值相同、带的值的类型相同。**标签的顺序无关**：`<some: a | none>` 和 `<none | some: a>` 是同一个类型。
+- 一个和至少一个标签，标签不重复。标签的顺序无关。
+- 标签属于声明它的类型定义。两个类型定义是两个类型，标签写得一样也是，不论在一个模块还是两个模块：一个的值不能给要另一个的地方，`case` 拆一个时也不接受另一个的标签。
+- `(list num)` 和 `(list text)` 是两个类型；类型定义的参数像外来类型的参数一样比较，没有标签带的参数也一样。
 
 <details>
 <summary>细节</summary>
@@ -45,87 +46,85 @@
 **写法**
 
 - `:` 后面的类型读到下一个 `|` 或 `>`。`->` 比 `|` 紧，所以 `<f: num->num | off>` 的 `f` 带一个函数。
-- 和可以嵌套（`<x: <y | z>>`），后面可以接 `?`（`<a | b>?`，`X?` 的一种）。
-- 类型的位置上一串符号按类型的需要切开（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）：`y:<a | b>= 3` 读出结束和的 `>`，然后是 `=`。表达式里的 `<`、`>` 仍是比较，只有类型的位置把 `<` 读成和。
-
-**比较**
-
-- 所以两个模块各自定义的结构相同的别名是同一个类型，值可以互相传递。
+- 标签用名字带别的类型定义的和：`(type yz <y | z>)`、`(type nest <x: yz | w>)`；也可以带它的 `X?`：`<a: yz?>`。
+- 在别处写 `<...>` 是错误，在类型定义的和里面（`<x: <y | z>>`）、后面接写法（`(type t <a | b>?)`）也是。
+- 类型的位置上一串符号按类型的需要切开（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）：`<a: num?>` 读出 `num?` 的 `?`，然后是结束和的 `>`。
 
 **打印**
 
-- 从别名来的类型照别名写：`(list num)`、`(list text?)`、`result`。有写法的别名照写法写：`num?`、`(num->num)?`。
-- 别名名写最短的读得回的写法：它的模块看不见、或别的看得见的模块有同名的别名时写全名（`signal.signal`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
-- 直接写出的和照标签名的顺序写：`<err: text | ok: num>`。
+- 和类型照它的类型定义写：`(list num)`、`(list text?)`、`result`。有写法的类型定义照写法写：`num?`、`(num->num)?`。
+- 名字写最短的读得回的写法：它的模块看不见、或别的看得见的模块有同名的类型定义时写全名（`signal.signal`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。所以两个模块里同名的两个类型打印得不一样：`(maybe num)` 和 `(opt2.maybe num)`。
 
 **报错**
 
+- `type <ok: num | err: text> of parameter x: a sum type is defined by (type NAME <ok: num | err: text>) and written by its name`（`(def (f x:<ok: num | err: text>) ...)`）；在类型定义里面是 `a sum type is defined by (type NAME <y | z>) and written by its name`
 - `a sum has one or more tags: <>`
 - `tag a appears twice in <a | a>`
+- `f takes x:color; here it gets signal: (f x:color) num`；`get takes x:(maybe num); here it gets (opt2.maybe num): ...`
 
 </details>
 
-<a id="aliases"></a>
-## 2. 类型别名：@derive、@written、@rust Option、递归类型
+<a id="type-definitions"></a>
+## 2. 类型定义：@derive、@written、@rust Option、递归类型
 
-类型别名给一个和类型起名字；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或给出提示用的函数，它的右边可以引用它自己。
+类型定义定义一个和类型；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或给出提示用的函数，它的右边可以引用它自己。
 
 ```
-(type NAME STRUCT)                 # 不带参数
-(type (NAME a b ...) STRUCT)       # 带参数：各不相同、不带模块的名字，怎么拼都行
-(type @derive eq @derive show (NAME a ...) STRUCT)   # 带生成的 eq、show 的实现
-(type @written "_?" (NAME a) STRUCT)                # 它的写法，登记的源里（语言的 opt）
-(type @rust Option (NAME a) <TAG | TAG: a>)         # 它的值是 Rust 的 Option，登记的源里
-(type @default F (NAME a) STRUCT)                   # 要带的值的地方给它时提示写 (F D X)，第 7 节
+(type NAME <...>)                 # 不带参数
+(type (NAME a b ...) <...>)       # 带参数：各不相同、不带模块的名字，怎么拼都行
+(type @derive eq @derive show (NAME a ...) <...>)   # 带生成的 eq、show 的实现
+(type @written "_?" (NAME a) <...>)                # 它的写法，登记的源里（语言的 opt）
+(type @rust Option (NAME a) <TAG | TAG: a>)        # 它的值是 Rust 的 Option，登记的源里
+(type @default F (NAME a) <...>)                   # 要带的值的地方给它时提示写 (F D X)，第 7 节
 ```
 
-- `STRUCT` 是一个和类型：别名只给和起名字。参数是右边的类型变量，这是程序唯一能写类型变量的地方。
-- 用别名照外部类型的写法：带参数的写在括号里，`(opt num)`（就是 `num?`）、`[(list text)]`、`(list (num, text))`；不带参数的只写名字 `result`。
-- `@derive TRAIT` 给别名生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的别名的值不能比较、不能写出。
-- 别名属于所在的模块。名字是**类型名**，和函数、变量、模块名分开。
-- 别名的右边、后面的项，都只能用前面的项定义的别名。
-- 别名的右边可以引用它自己，这时它是一个**递归类型**。引用写成它自己的参数原样（`(list a)`），要在和里面，至少一个标签不经过自己就有值。
+- 右边是就地写出的和 `<...>`：不能是别的类型，也不能是别的类型定义的名字（`(type res2 result)` 是错误）。参数是右边的类型变量，这是程序唯一能写类型变量的地方。
+- 用类型定义照外部类型的写法：带参数的写在括号里，`(opt num)`（就是 `num?`）、`[(list text)]`、`(list (num, text))`；不带参数的只写名字 `result`。
+- `@derive TRAIT` 给这个类型生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的话这个类型的值不能比较、不能写出。
+- 类型定义属于所在的模块。名字是**类型名**，和函数、变量、模块名分开。
+- 类型定义的右边、后面的项，都只能用前面的项里的类型定义。
+- 类型定义的右边可以引用它自己，这时它是一个**递归类型**。引用写成它自己的参数原样（`(list a)`），要在和里面，至少一个标签不经过自己就有值。
 
 <details>
 <summary>细节</summary>
 
-**别名的写法**
+**类型定义的写法**
 
 - 写法照外部类型的 `(foreign (table k v) obj)`。
 - 右边的参数就是参数，它的名字在别处是看得见的类型时也一样；别的名字是它指的看得见的类型，不然是未知的类型（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
-- 别名是顶层的一项，任何源都可以写（也包括语言和宿主登记的源）。
+- 类型定义是顶层的一项，任何源都可以写（也包括语言和宿主登记的源）。
 
 **属性**
 
 | 属性 | 意思 |
 |---|---|
-| `@derive TRAIT` | 给别名生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的别名的值不能比较、不能写出 |
+| `@derive TRAIT` | 给这个类型生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的话这个类型的值不能比较、不能写出 |
 | `@written "PATTERN"` | 它的写法，如 `X?` 是 `opt` 的（《[词法和语法](syntax_cn.md#types)》 第 4 节）；只在登记的源里 |
-| `@rust Option` | 标出编译后的代码和宿主函数把值当 Rust 的 `Option` 持有的别名（见下）；只在登记的源里 |
+| `@rust Option` | 标出编译后的代码和宿主函数把值当 Rust 的 `Option` 持有的类型定义（见下）；只在登记的源里 |
 | `@default F` | 给出报错提示用的函数（第 7 节） |
 
 **`@written`**
 
-- `@written "_?"` 让 `X?` 读成这个别名给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。模式的规则和报错见《[词法和语法](syntax_cn.md#types)》 第 4 节。
+- `@written "_?"` 让 `X?` 读成这个类型给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。模式的规则和报错见《[词法和语法](syntax_cn.md#types)》 第 4 节。
 - 语言的模块 `opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
 - 它只管写法。`X?` 的值怎样交给下一步，由程序和库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；核心不按名字认。
 
 **`@rust Option`**
 
-- 和这个别名结构相同的和类型的值，在编译成 Rust 的代码和有类型的宿主函数里（《[宿主怎样登记](host_cn.md)》 第 3 节）是 Rust 的 `Option`：不带值的标签是 `None`，另一个是 `Some`。它和写法无关：std 的 `opt` 两样都有。
-- 读入的所有模块里至多一个别名带它。这个别名有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。
+- 这个类型的值，在编译成 Rust 的代码和有类型的宿主函数里（《[宿主怎样登记](host_cn.md)》 第 3 节）是 Rust 的 `Option`：不带值的标签是 `None`，另一个是 `Some`。它和写法无关：std 的 `opt` 两样都有。
+- 读入的所有模块里至多一个类型定义带它。这个类型定义有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。
 
 **名字**
 
 - `(type cons ...)` 和标签 `cons` 不冲突。
 - 查找同函数名：不带模块的 `list` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.list`。
 - 程序可以定义自己的 `opt`；之后不带模块写 `opt` 报歧义。
-- 别名不能和外部类型（`num`、`text` ……）同名，一个模块里不能定义两次，不能重新定义。
+- 类型定义不能和外部类型（`num`、`text` ……）同名，一个模块里不能定义两次，不能重新定义。
 
 **用在后面**
 
-- 别名之间不能互相递归。
-- 别的项（`def`、语句、变量的定义）用的别名和标签也要在它前面定义：`(type ...)` 之后的每一项都排在它后面读（《[程序](program_cn.md#program)》 第 1 节）。
+- 类型定义之间不能互相递归。
+- 别的项（`def`、语句、变量的定义）用的类型定义和标签也要在它前面定义：`(type ...)` 之后的每一项都排在它后面读（《[程序](program_cn.md#program)》 第 1 节）。
 
 **递归**
 
@@ -133,15 +132,15 @@
 - 引用要写成它自己的参数原样：`(list a)`，不能是 `(tree (a, a))`。
 - 函数、`num`、`text`、外部类型、列表、`X?` 都算有值；元组要每个位置有值，和要有一个标签有值。
 - 递归类型和它展开一层的样子不是同一个类型，但程序写不出展开的样子，也看不出折叠和展开：构造子的参数是展开一层的类型、结果是递归类型，`case` 给分支的也是展开一层的类型。
-- 另一个别名可以带着它：`(type (rose a) <rose: (a, (list (rose a)))>)`。
+- 另一个类型定义可以带着它：`(type (rose a) <rose: (a, (list (rose a)))>)`。
 
 **打印**
 
-- 打印程序时，程序定义的别名照写下的样子写在 `def` 之前。
+- 打印程序时，程序的类型定义照写下的样子写在 `def` 之前。
 
 **报错**
 
-- `a type alias names a sum <...>; (num, num) is no sum`（`(type pair (num, num))`）
+- `(type pair ...) defines a sum <...>; found (num, num)`（`(type pair (num, num))`）；`(type res2 ...) defines a sum <...>; found result`（`(type res2 result)`）；`(type t ...) defines a sum <...>; found <a | b>?`
 - `unknown type b in (type (t a) <x: b>)`
 - `maybe: @written is declared by a registered source`；`a type has @written once`
 - `Rust paths are only declared by the sources the language and the host register`（程序里写 `@rust Option`）
@@ -160,7 +159,7 @@
 <a id="tags"></a>
 ## 3. 标签和构造子
 
-别名的每个标签是一个构造子：别名所在模块的一个函数，造出这个和的值。
+类型定义的每个标签是一个构造子：类型定义所在模块的一个函数，造出这个类型的值。
 
 - 构造子的全名是 `模块.标签`：`(type (maybe a) <nothing | just: a>)` 写在模块 `m` 里就定义了 `m.nothing`、`m.just`。查找、全名、打开、歧义同别的函数（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 带值的标签取一个参数 `v`，不带值的标签没有参数，同 `empty`：
@@ -178,7 +177,6 @@
   - 单独的 `some` 没有上一步的输出时是函数值 `a->a?`，可以存进函数变量（`f:num->(opt num) = some`，类型写作 `num->num?`）、传给函数类型的参数；
   - `none` 是一个值，写在哪里都一样；
   - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是 `cons` 的函数值：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
-- 标签要由别名声明：直接写出的和（`r:<ok: num | err: text>`）没有自己的构造子，它的值由结构相同的别名的构造子造出。
 
 <details>
 <summary>细节</summary>
@@ -186,8 +184,8 @@
 **名字**
 
 - 语言的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
-- 两个看得见的模块都有 `just` 时写 `opt2.just`。程序自己的别名有标签 `some` 时，不带模块写 `some` 同样有歧义（`program.some and opt.some`）。
-- 一个模块里名字不重复：两个别名不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
+- 两个看得见的模块都有 `just` 时写 `opt2.just`。程序自己的类型定义有标签 `some` 时，不带模块写 `some` 同样有歧义（`program.some and opt.some`）。
+- 一个模块里名字不重复：两个类型定义不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
 - 局部变量和参数不能用标签的名字。
 
 **接点**
@@ -207,7 +205,7 @@
 - `just is defined in module program as a tag of other and as a tag of maybe`；`... as a tag of maybe and as a def`
 - `some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes`
 - `ok takes v:num; here it gets a text: (ok v:num) result`
-- `tag f carries a function, which a tag does not carry yet: ...`（`<f: num->num | off>`）
+- `tag f carries a function, which a tag does not carry yet: ...`（`(type sw <f: num->num | off>)`）
 
 </details>
 
@@ -271,7 +269,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **拆哪个和、写全**
 
-- 第一个带标签的 `PAT` 的别名定下 `case` 拆的类型。别的 `PAT` 的标签要是这个和的标签（结构相同的别名的标签也可以）。
+- 第一个带标签的 `PAT` 的类型定义定下 `case` 拆的类型。别的 `PAT` 的标签要是这个类型定义的标签：别的类型定义的标签是错误，同名的也是。
 - 同一个标签不能有两个分支。只有 `_` 时没有类型可定。
 - `_` 一个标签也不管时给警告（在 `def` 里前面写出函数名）。
 
@@ -320,7 +318,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `_ is a word of the language, which a pattern writes to bind nothing, and no value`（`(case (some _) _ none 0)`）
 - `(a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X`
 - `the branch _ of case comes last`
-- `case takes a?; ok is not one of its tags: none some`
+- `case takes a?; ok is a tag of result`；`case takes color; signal.halt is a tag of signal.signal`（别的类型定义的标签，同名的也是）
 - `case has two branches for some`
 - `case needs a branch for a tag, which tells the type it takes apart`（只有 `_`）
 - `case on a? has no branch for none: write none BODY, or _ BODY`
@@ -336,11 +334,11 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 <a id="checking"></a>
 ## 5. 类型检查、相等和写出
 
-和类型同别的类型一样按结构检查，照它们的 `eq`、`show` 的实现比较和写出。
+和类型同别的类型一样，按它的类型定义和参数检查，照它们的 `eq`、`show` 的实现比较和写出。
 
 - `def` 的签名照常推出、推广：`(def (head l) l |> (case nil none (cons (h, t)) (some h)))` 是 `(head l:(list a)) a?`。
-- 写了和类型（直接写出的或别名）的参数接受结构相同的类型的值：`(def (f r:<err: text | ok: num>) ...)` 可以给 `(ok 3)`。
-- 别名照它的 `eq`、`show` 的实现比较和写出，通常由 `@derive` 生成（`(type @derive eq @derive show (maybe a) <nothing | just: a>)`，《[trait 和实现](traits_cn.md#derive)》 第 8 节）。
+- 写了类型定义名字的参数接受它的标签造出的值：`(def (f r:result) ...)` 可以给 `(ok 3)`。
+- 和类型照它的 `eq`、`show` 的实现比较和写出，通常由 `@derive` 生成（`(type @derive eq @derive show (maybe a) <nothing | just: a>)`，《[trait 和实现](traits_cn.md#derive)》 第 8 节）。
 - `==`、`!=`、`distinct`、`same`、`first` 要 `eq`；`print` 和程序的值要 `show`。
 
 <details>
@@ -350,22 +348,20 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 - 构造子的签名带类型变量，每个调用照常实例化。
 - `case` 的分支各自读那个标签带的值的类型。
-- 类型由别名带来，推断不需要开放的和。
-- 递归类型按结构比较：两个结构相同的递归别名是同一个类型。
+- 类型由类型定义带来，推断不需要开放的和。
 - 推断的变量从不代表递归类型的一部分，所以 `(list twice)` 不能给要 `(list num)` 的地方（报两边的类型）。
 
 **相等和写出**
 
 - 带的值没有实现时，和也没有。
 - 两边的类型不同时照常报错。
-- `X?` 的 `eq`、`show` 是语言写出的实现（`num`、`io` 两个模块里的 `(impl (eq a?) ...)`、`(impl (show a?) ...)`，《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。它们对结构相同的别名也成立，所以这样的别名不能再 `@derive eq`。
+- `X?` 的 `eq`、`show` 是语言写出的实现（`num`、`io` 两个模块里的 `(impl (eq a?) ...)`、`(impl (show a?) ...)`，《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。它们只对 `X?` 成立：标签相同的别的类型定义有它自己的实现，或者没有。
 
 **报错**
 
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`
 - `num->num has no eq: function values have no impls`（`(some inc) == (some inc)`）
 - `compares num?? and num?`
-- `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
 
 </details>
 
@@ -374,23 +370,23 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 和类型的值是一个标签和它带的值。
 
-- 按标签名比较：结构相同的两个别名的值相同，当且仅当标签相同、带的值相同。
+- 同一个类型的值按标签比较：相同当且仅当标签相同、带的值相同。
 - `@derive show` 生成的实现照构造的写法写：`nothing`、`(just 3)`、`(cons (1, (cons (2, nil))))`、`(rect (2, 5))`。标签写名字，不写模块。
 - `@derive eq` 生成的实现在标签相同、带的值相等时为 1。
-- 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option` 的别名的值是 Rust 的 `Option`（第 2 节），例如 `list.index` 给出的 `num?`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option` 的类型定义的值是 Rust 的 `Option`（第 2 节），例如 `list.index` 给出的 `num?`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <a id="default"></a>
 ## 7. `@default`
 
-别名上的 `@default F` 给出一个函数：这个别名的值用在要它带的类型的地方时，报错提示用它。
+类型定义上的 `@default F` 给出一个函数：这个类型的值用在要它带的类型的地方时，报错提示用它。
 
 ```
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # 模块 opt
 ```
 
-- `@default F` 写在 `(type` 之后，只用于提示；没写 `@default` 的别名不提示。
-- 这个别名的值用在要它带的类型的地方时，报错写出 `write (F D X)`：`o gives num?, where a num is needed: write (else D o)`。
-- `F` 要是两个参数的函数，先是默认值、后是这个别名的值，给出它带的值：`(F d:a x:(T a)) a` 是它的签名的特例（`T` 是这个别名）。
+- `@default F` 写在 `(type` 之后，只用于提示；没写 `@default` 的类型定义不提示。
+- 这个类型的值用在要它带的类型的地方时，报错写出 `write (F D X)`：`o gives num?, where a num is needed: write (else D o)`。
+- `F` 要是两个参数的函数，先是默认值、后是这个类型的值，给出它带的值：`(F d:a x:(T a)) a` 是它的签名的特例（`T` 是这个类型定义）。
 
 <details>
 <summary>细节</summary>
@@ -398,14 +394,14 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 **提示**
 
 - 这些地方是：参数，写出的最后一个参数也是；运算符的操作数；全局变量的右边（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
-- 提示用值的类型写成的那个别名的 `@default`。不经别名写出的和类型（`o:<none | some: num>`）用同样结构、带 `@default` 的别名里最先声明的那个，语言的源先于程序读。
+- 提示用值的类型的类型定义的 `@default`：程序的 `(type (maybe a) <none | some: a>)` 没写 `@default` 就不提示，虽然 `X?` 有。
 - 核心不认 `else` 这个名字。
 
 **函数 `F`**
 
 - `F` 要是读完整个程序后的一个函数。
 - `@inline` 的 `def` 没有签名，只查两个参数。
-- `@default` 只写在一个参数的别名上，写一次。
+- `@default` 只写在一个参数的类型定义上，写一次。
 
 **`X` 是函数类型时**
 

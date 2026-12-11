@@ -130,12 +130,12 @@ What each operation gives on `num`; the rules for std's other number types follo
 **Comparison**
 
 - `<` and `<=` are the methods of `ord`; `a > b` reads as `b < a`, and `a >= b` reads as `b <= a`.
-- Tuples compare in lexicographic order by position; aliases by `@derive ord` or a written impl.
+- Tuples compare in lexicographic order by position; sum types by `@derive ord` or a written impl.
 
 **Equality**
 
 - `==` is the method of the trait `eq`; `a != b` reads as `!(a == b)`.
-- Aliases compare by `@derive eq` or a written impl; foreign values by the impl the library that registers them writes.
+- Sum types compare by `@derive eq` or a written impl; foreign values by the impl the library that registers them writes.
 - When both sides are `X?`, two nones are equal, and none is not equal to any value (`!=` is the opposite).
 - Sides of different types are an error, as with the methods of other traits; for `X?` and `X` the error hints to write out the `X`.
 - Function values have no `eq`.

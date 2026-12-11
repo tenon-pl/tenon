@@ -58,6 +58,11 @@ def test_sums():
     assert p.value_type == "(color, color)"
     assert p.run() == (tenon.Tagged("red"), tenon.Tagged("green", 3))
     assert repr(tenon.Tagged("green", 5)) == "Tagged(\"green\", 5)"
+    p = tenon.Program("(type @derive show (maybe a) <none | some: a>)\n((program.some 3), (opt.some 4), (index 1 (one 2)))")
+    assert p.value_type == "((maybe num), num?, num?)"
+    assert p.run() == (tenon.Tagged("some", 3), 4, None)
+    p = tenon.Program("(type @derive show (list a) <nil | cons: (a, (list a))>)\n(cons ((opt.some 1), (cons (opt.none, nil))))")
+    assert p.run() == tenon.Tagged("cons", (1, tenon.Tagged("cons", (None, tenon.Tagged("nil")))))
 
 
 def test_assignments_in_source():

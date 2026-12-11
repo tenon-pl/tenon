@@ -13,9 +13,10 @@
 # ---
 # Notations nest and repeat; a postfix one binds tighter than ->, a function in it in parentheses.
 (import toy)
-(def (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[<a | b: num>]!) 1)
+(type ab <a | b: num>)
+(def (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[ab]!) 1)
 
-# expect signature f: (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[<a | b: num>]!) num
+# expect signature f: (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[ab]!) num
 # expect warning: (def (f x y z w v) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f x y z w v): parameter x is never used in the body
 # expect warning: def (f x y z w v): parameter y is never used in the body
@@ -24,7 +25,7 @@
 # expect warning: def (f x y z w v): parameter v is never used in the body
 
 # ---
-# A value of a notation's type is made and taken apart by the alias's tags.
+# A value of a notation's type is made and taken apart by its type definition's tags.
 (import toy)
 (def (left_of p:{num ^ text}) p |> (case (duo (a, b)) a))
 (def (ok x:num) (done x))

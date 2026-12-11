@@ -714,7 +714,8 @@ fn agree(a: &Ty, b: &Ty, mono: bool) -> bool {
         (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| agree(x, y, mono)),
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| agree(x, y, mono)),
         (Ty::Sum(x) | Ty::Rec(x), Ty::Sum(y) | Ty::Rec(y)) => {
-            x.tags.len() == y.tags.len()
+            x.def == y.def
+                && x.tags.len() == y.tags.len()
                 && x.tags.iter().zip(y.tags.iter()).all(|((n, s), (m, t))| {
                     n == m
                         && match (s, t) {

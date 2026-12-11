@@ -618,13 +618,7 @@ fn bound(pat: &Ty, t: &Ty, binds: &mut Vec<Option<Ty>>) -> bool {
         (Ty::Tuple(ps), Ty::Tuple(qs)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(p, q)| bound(p, q, binds)),
         (Ty::Fn(a, b), Ty::Fn(c, d)) => bound(a, c, binds) && bound(b, d, binds),
         (Ty::Returned(a), Ty::Returned(b)) => bound(a, b, binds),
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => {
-            a.same_tags(b)
-                && a.tags.iter().zip(b.tags.iter()).all(|(p, q)| match (&p.1, &q.1) {
-                    (Some(p), Some(q)) => bound(p, q, binds),
-                    _ => true,
-                })
-        }
+        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(p, q)| bound(p, q, binds)),
         (p, t) => p == t,
     }
 }
@@ -840,7 +834,7 @@ fn element_has(cx: &Infer, b: &Builtin, name: &str, args: &[Pipe], t: &Ty) -> Op
 fn one_param(t: &Ty) -> Option<&Ty> {
     match t {
         Ty::Foreign(_, ts) if ts.len() == 1 => ts.first(),
-        Ty::Sum(s) | Ty::Rec(s) => s.hint.0.as_ref().filter(|h| h.1.len() == 1).map(|h| &h.1[0]),
+        Ty::Sum(s) | Ty::Rec(s) if s.args.len() == 1 => s.args.first(),
         _ => None,
     }
 }

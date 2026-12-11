@@ -1,2 +1,2 @@
-# An alias of the same structure as other modules' maybe.
+# A maybe of the tags of other modules' maybe.
 (type (maybe a) <nothing | just: a>)
