@@ -730,7 +730,7 @@ impl Ty {
             Ty::Returned(r) => format!("({})", r.shown(names)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| t.shown(names)).collect::<Vec<_>>().join(", ")),
             Ty::Nothing => String::new(),
-            Ty::Foreign(e, ts) if ts.is_empty() => e.name().to_string(),
+            Ty::Foreign(e, ts) if ts.is_empty() && notation::of_foreign(*e).is_none() => e.name().to_string(),
             t if let Some((n, args)) = notation::of(t) => {
                 let postfix = matches!(n.shape, notation::Shape::Postfix(_));
                 let args: Vec<String> = args.iter().map(|t| if postfix && matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();

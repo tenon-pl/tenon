@@ -1,0 +1,125 @@
+//! What `install` reports on registered sources whose types, notations or `@rust Option` alias
+//! do not fit. A process installs one set of libraries, so each case runs in a process of its
+//! own: this test binary again, the case named in `CASE`.
+
+#![forbid(unsafe_code)]
+
+use tenon_lang::Library;
+
+const CASE: &str = "TENON_INSTALL_CASE";
+
+/// A case: its name, the sources of the library `lib` (module and text), the modules it opens,
+/// whether it is installed before std, a program whose signature of `f` is written where install
+/// succeeds, and the error install gives or that signature.
+struct Case {
+    name: &'static str,
+    sources: &'static [(&'static str, &'static str)],
+    opens: &'static [&'static str],
+    first: bool,
+    program: &'static str,
+    error: &'static str,
+}
+
+const fn case(name: &'static str, sources: &'static [(&'static str, &'static str)], error: &'static str) -> Case {
+    Case { name, sources, opens: &[], first: false, program: "", error }
+}
+
+/// A case whose library is installed before std, so its `@rust Option` alias is read before
+/// std's.
+const fn first(name: &'static str, sources: &'static [(&'static str, &'static str)], error: &'static str) -> Case {
+    Case { name, sources, opens: &[], first: true, program: "", error }
+}
+
+/// A closed notation of 14 holes, whose type with a function in each prints 28 type variables.
+const WIDE: &str = "# A type of many parameters.
+(foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)
+";
+
+const CASES: &[Case] = &[
+    case("opens_first", &[("w", "# A type.\n(foreign @written \"_[\" (w a) obj)\n")], "the source of w: line 2: w: @written \"_[\": [ opens a notation, written first"),
+    case("closes_last", &[("w", "# A type.\n(foreign @written \"[_]?\" (w a) obj)\n")], "the source of w: line 2: w: @written \"[_]?\": ] closes a notation, written last"),
+    case("no_part", &[("w", "# A type.\n(foreign @written \"(_)\" (w a) obj)\n")], "the source of w: line 2: w: @written \"(_)\": ( is no part of a notation; it writes holes _, symbols and the delimiters [ ] { }"),
+    case("side_by_side", &[("w", "# A type.\n(foreign @written \"[_ * - _]\" (w a b) obj)\n")], "the source of w: line 2: w: @written \"[_ * - _]\": two runs of symbols stand side by side; write them as one"),
+    case("alias_holes", &[("w", "# A pair.\n(type @written \"[_ ^ _]\" (pair a) <pair: a>)\n")], "the source of w, line 2: pair: @written \"[_ ^ _]\": it has 2 holes _ for 1 type parameters, one hole each"),
+    case("alias_shape", &[("w", "# A box.\n(type @written \"!_\" (box a) <box: a>)\n")], "the source of w, line 2: box: @written \"!_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
+    case("alias_twice", &[("w", "# A box.\n(type @written \"_%\" (box a) <box: a>)\n# A crate.\n(type @written \"_%\" (crate a) <crate: a>)\n")], "the source of w, line 4: @written \"_%\" is declared on box and on crate: one type has it"),
+    case("postfix_alike", &[("w", "# Maybe a value.\n(type @written \"_??\" (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: the notations \"_?\" of opt and \"_??\" of maybe start alike: ? is read where ?? is written"),
+    case("closed_alike", &[("w", "# A type.\n(foreign @written \"{_ ?! _}\" (w a b) obj)\n")], "the source of w, line 2: the notations \"_?\" of opt and \"{_ ?! _}\" of w start alike: ? is read where ?! is written"),
+    case("does_not_read_back", &[("w", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} does not read back: unknown type t26; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], {X Y Z W X4 X5 X6 X7 X8 X9 X10 X11 X12 X13}, (A, B) and A->B"),
+    case("reads_back_as_another", &[("w", "# Not a type variable.\n(foreign t26 obj)\n# Nor this.\n(foreign t27 obj)\n# A type of many parameters.\n(foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)\n")], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27}"),
+    case("body_writes_its_notation", &[("w", "# A list of its own.\n(type @written \"_%\" (chain a) <end | link: (a, a%)>)\n")], "chain: the body of a type with a notation does not write it by \"_%\""),
+    case(
+        "alias_cycle",
+        &[("w", "# One.\n(type one <a | b: two>)\n# Two.\n(type two <c | d: one>)\n\n# The first.\n(extern (first t:one) num)\n")],
+        "the source of w: line 7: first: one: its body names a type whose body names one, in t:one",
+    ),
+    Case {
+        name: "alias_ambiguous",
+        sources: &[
+            ("w1", "# A light.\n(type light <red | green>)\n"),
+            ("w2", "# A light too.\n(type light <amber | blue>)\n"),
+            ("w3", "# The first.\n(extern (first t:light) num)\n"),
+        ],
+        opens: &["w1", "w2"],
+        first: false,
+        program: "",
+        error: "the source of w3: line 2: first: light is ambiguous: w1.light and w2.light are both visible; write one of them, in t:light",
+    },
+    case("option_path", &[("w", "# Maybe a value.\n(type @rust Vec (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec"),
+    case("option_twice", &[("w", "# Maybe a value.\n(type @rust Option (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: @rust Option is declared on opt and on maybe: one type has it"),
+    first("option_params", &[("w", "# Two values.\n(type @rust Option (maybe a b) <nothing | just: (a, b)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_tags", &[("w", "# Three tags.\n(type @rust Option (maybe a) <nothing | just: a | both: (a, a)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_carried", &[("w", "# A pair or nothing.\n(type @rust Option (maybe a) <nothing | just: (a, a)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_recursive", &[("w", "# A chain.\n(type @rust Option (chain a) <end | link: (chain a)>)\n")], "the source of w, line 2: chain: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (chain a) <none | some: a>"),
+    Case {
+        name: "closed_without_holes",
+        sources: &[("w", "# A star.\n(foreign @written \"{*}\" star obj)\n# A plain one.\n(type @written \"{%}\" plain <plain>)\n")],
+        opens: &[],
+        first: false,
+        program: "(def (f x:{*} y:{%}) 1)",
+        error: "(f x:{*} y:{%}) num",
+    },
+];
+
+/// Installs std and the library of `c`; writes the error, or the signature of `f` in its
+/// program, after `INSTALL: `.
+fn install(c: &Case) {
+    let mut l = Library::declared("lib");
+    for (m, text) in c.sources {
+        l.source(m, text, "a test");
+    }
+    for m in c.opens {
+        l.opens(m);
+    }
+    let libs = match c.first {
+        true => vec![l, tenon_std::library()],
+        false => vec![tenon_std::library(), l],
+    };
+    match tenon_lang::install(libs) {
+        Ok(()) => {
+            let mut p = tenon_lang::Program::new();
+            let sig = p.read(c.program.to_string()).and_then(|_| p.finish()).map(|(c, _)| c.signature("f").unwrap_or_default());
+            println!("INSTALL: {}", sig.unwrap_or_else(|e| e.to_string()));
+        }
+        Err(e) => println!("INSTALL: {e}"),
+    }
+}
+
+#[test]
+fn install_reports_sources_that_do_not_fit() {
+    if let Ok(name) = std::env::var(CASE) {
+        install(CASES.iter().find(|c| c.name == name).expect("a case"));
+        return;
+    }
+    let exe = std::env::current_exe().unwrap();
+    let mut wrong = Vec::new();
+    for c in CASES {
+        let out = std::process::Command::new(&exe).args(["install_reports_sources_that_do_not_fit", "--exact", "--nocapture", "--test-threads=1"]).env(CASE, c.name).output().unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let got = stdout.lines().find_map(|l| l.split_once("INSTALL: ").map(|(_, e)| e)).unwrap_or_default();
+        if got != c.error {
+            wrong.push(format!("{}:\n  want: {}\n  got:  {got}", c.name, c.error));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

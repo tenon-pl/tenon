@@ -235,16 +235,18 @@ impl Notation {
 pub(crate) fn check() -> Result<(), String> {
     let all = notations();
     let vars = |n: usize| (0..n as u32).map(Ty::Var).collect::<Vec<_>>();
+    // The errors of reading an alias's body name the alias where they are its own.
+    let named = |name: Sym| move |e: String| if e.starts_with(&format!("{name}: ")) { e } else { format!("{name}: {e}") };
     let mut fills: Vec<Vec<Ty>> = Vec::new();
     for n in all {
         fills.push(vars(n.params));
         fills.push((0..n.params as u32).map(|i| Ty::func(Ty::Var(2 * i), Ty::Var(2 * i + 1))).collect());
         for o in all {
-            let inner = o.instance(vars(o.params)).map_err(|e| format!("{}: {e}", o.name))?;
+            let inner = o.instance(vars(o.params)).map_err(named(o.name))?;
             fills.push(vec![inner; n.params]);
         }
         for args in fills.drain(..) {
-            let t = n.instance(args).map_err(|e| format!("{}: {e}", n.name))?;
+            let t = n.instance(args).map_err(named(n.name))?;
             let shown = t.to_string();
             let mut letters = Vec::new();
             let read = crate::parse::lexer::lex(&shown).and_then(|toks| Ty::read_in(&crate::parse::syntax::TypeToks::whole(&toks, &shown), Some(&mut letters)));
