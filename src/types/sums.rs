@@ -88,21 +88,20 @@ fn shift(t: &Ty, by: u32) -> Ty {
 }
 
 /// The type `t` holds where it is a value of an alias with a `@default`, `X` of `X?`, and the
-/// full name of that function: the alias its hint names, else one of the same structure.
+/// full name of that function. The alias is the one its hint names, none where that alias has
+/// no `@default`; a sum without a hint takes the first declared alias of its structure with one.
 pub fn defaulted(t: &Ty) -> Option<(Ty, Full)> {
     let Ty::Sum(s) = t else { return None };
-    let named = s.hint.0.as_ref().map(|h| h.0);
-    crate::parse::names::with(|sp| {
-        let with_default = |a: &&Arc<Alias>| a.default.is_some() && a.params.len() == 1;
-        let hinted = named.and_then(|n| sp.aliases.get(&n)).filter(with_default);
-        let mut all = hinted.into_iter().chain(sp.aliases.values().filter(with_default));
-        all.find_map(|a| {
-            let mut x = None;
-            match holds(&a.ty, t, &mut x) {
-                true => Some((x?, a.default?)),
-                false => None,
-            }
-        })
+    let of = |a: &Alias| {
+        let mut x = None;
+        match a.params.len() == 1 && holds(&a.ty, t, &mut x) {
+            true => Some((x?, a.default?)),
+            false => None,
+        }
+    };
+    crate::parse::names::with(|sp| match &s.hint.0 {
+        Some(h) => sp.aliases.get(&h.0).and_then(|a| of(a)),
+        None => sp.aliases.values().filter_map(|a| Some((a.seq, of(a)?))).min_by_key(|(seq, _)| *seq).map(|(_, d)| d),
     })
 }
 

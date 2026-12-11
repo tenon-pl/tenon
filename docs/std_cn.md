@@ -50,7 +50,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 每个 `extern`（`impl` 的 `extern` 方法也是）和 `foreign` 项指向实现它的 Rust 函数或存它的值的 Rust 类型。
 
 - 路径写在源里，只读 `.tn` 就知道。编译成 Rust 的后端按它直接调用，原样写这个路径。
-- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。
+- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。它别的项（别名和它的标签、trait 和它的方法、`def`）没有 Rust 路径。
 - 属性 `@rust PATH` 写在 `extern`、`foreign` 的其他属性中间，给这一项另写路径：
 
 ```
@@ -849,7 +849,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 **`print`**
 
 - 每个值：
-  - 表达式照 `num` 参数求值，写成十进制的数；
+  - 表达式求值后照它的类型的 `show` 写：`(print 1 + 2 1.5 * 2.0 3u8)` 写 `3 3.0 3`；
   - 文本原样；
   - 变量和步骤（调用、括号里的管线）按它的值写（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）：列表写成 `[a, b, ...]`，一个元素只写那个元素，none 写 `none`，别名的值照它的 `show`；
   - 别的名字照表达式读；不是变量、函数的名字是未知的名字。

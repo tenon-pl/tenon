@@ -697,7 +697,7 @@ impl<'f> Fc<'f> {
             Conv::Builtin { callee, .. } if callee.host.is_none() => {
                 let tag = callee.name.name();
                 match out.opt_of() {
-                    Some(_) if tag == "some" => Ok(format!("Some({v})")),
+                    Some(_) if opt_tags().is_some_and(|o| o.contains(&(tag, true))) => Ok(format!("Some({v})")),
                     _ => {
                         let name = g.rty(out)?;
                         let s = sum_of(out).ok_or_else(|| format!("the built-in {} without a Rust function", callee.name))?;

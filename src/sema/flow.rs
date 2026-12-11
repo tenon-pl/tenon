@@ -143,9 +143,8 @@ pub(crate) fn mismatch(given: &str, takes: &str) -> String {
 fn opt_needed(cx: &Infer, e: &str, g: &Ty) -> String {
     let g = cx.zonk(g);
     let x = crate::types::sums::defaulted(&g).map_or_else(|| g.clone(), |(x, _)| x);
-    let x = x.to_string();
-    let an = if matches!(x.as_str(), "a" | "e" | "i" | "o") { "an" } else { "a" };
-    format!("{e} gives {g}, where {an} {x} is needed: {}", write_default(cx, &g, e))
+    let x = crate::types::with_article(&x.to_string());
+    format!("{e} gives {g}, where {x} is needed: {}", write_default(cx, &g, e))
 }
 
 /// The hint that writes the `@default` of the type of `g` around `e`: `write (else D e)`.
