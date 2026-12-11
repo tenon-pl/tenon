@@ -335,6 +335,21 @@ A local variable must be bound by an assignment that **surely** runs before it i
 - This is reported only for names bound by an assignment in this item.
 - A name bound nowhere in this item and naming nothing at all reports `unknown name foo` wherever it is written ([Function definitions](functions.md#calls-closures) section 3).
 
+<a id="reading"></a>
+### 1.10 Reading
+
+An item that does not read as the grammar writes it ([Lexical structure and syntax](syntax.md#grammar) section 3) is reported where reading stops. The lexical errors and those of numbers and literals are listed in [Lexical structure and syntax](syntax.md#lexical) sections 1 and 8.
+
+- What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found {`, `line 1: unclosed form: (print (1`
+- Steps and tuples: `expected = after x:num, found 3`, `expected , or ) in a tuple, found 3`, `expected an expression, found )`
+- `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
+- `trait`: `expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`, `expected a trait name after (trait (, found 3`, `expected a letter or ) in (trait (t ...), found 3`, `expected ( of a signature after (trait, found m`, `expected a parameter NAME:TYPE or ) in (m ...), found 3`, `expected : after x, found )`, `m: @tail: the parameters of a method take no attributes`, `method @prefix (m ...): only an operator's name is written before its operand`
+- `impl`: `expected (impl (TRAIT TYPE) (def ...) ...), found num`, `expected a trait name after (impl (, found 3`, `expected a type after the trait, found )`, `expected a type, found 3`
+- `type`: `expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`, `unknown attribute @foo of a type; known: @derive @written @default @rust`, `(type (t) ...): a type without parameters is written (type t <...>)`, `expected a type parameter or ) in (type (t ...), found 3`, `expected ) after the type t names, found x`, `expected a trait after @derive, found 3`, `expected the function after @default, found 3`, `@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
+- Types: `expected | or > in <...>, found b`, `expected a tag in <...>, found 3`, `expected a type, found ,`, `expected a type argument, found ->` (`(array num->num)`)
+- Declaration items: `expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )`; `(literal ...)` items: `a.b: a suffix is a name without a module`, `(literal integer w zz.f): no module zz`, `(literal integer w io.zz): unknown function io.zz`, `(literal integer zz): unknown type zz; known: ...`
+- Words of the language as names ([Lexical structure and syntax](syntax.md#call-or-group) section 6): `def (case x): case is a word of the language`, `def (f type): parameter type is a word of the language`, `literal = 3: literal is a word of the language, not a variable`, `trait is a word of the language and cannot be assigned`
+
 <a id="runtime"></a>
 ## 2. Runtime failures
 

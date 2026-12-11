@@ -84,7 +84,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - Its type comes from a visible `(literal ...)` item (section 8):
   - without a suffix, the type of `(literal integer TYPE)` (std's `num`);
   - with a suffix, the type given by the item that binds that suffix.
-- Printing writes it back as written (`0x1f`, `3u8`).
+- Messages write it back as written (`0x1f`, `3u8`); `print` writes its value.
 
 **Floats**
 
@@ -103,17 +103,17 @@ x = 1_000                               # error: 1_000: a suffix is a name after
   - anything smaller than the smallest positive number reads as `0.0`;
   - one larger than the largest finite value is a read error.
 - Its type is the type of `(literal float TYPE)` (std's `f64`, section 8); with a suffix, the type given by `(literal float SUFFIX MODULE.FN)`.
-- Printing writes it back as written (`1.50`, `2.0e-3`).
+- Messages write it back as written (`1.50`, `2.0e-3`); `print` writes its value.
 - The prefix `-` is a method of `arith` ([Expressions](expressions.md#arithmetic) section 2).
 
 **Strings**
 
 - `#`, parentheses, whitespace, `;` and symbols inside a string are part of it.
-- Printing writes it back as it was read.
+- Messages write it back as written, with its quotes and escapes; `print` writes its content.
 - The type of a string literal comes from a visible `(literal string TYPE MODULE.FN)` (section 8); std's is `text` of module `io`.
 - Like a number, a string is an item: it can be written wherever a value is taken, whatever the parameter's type is written as:
   - a parameter that takes text (the message of `assert`, the value of `print`, `s:text` of a `def`);
-  - a parameter whose type is a type variable or not written (`(id "x")`, `(same "a" "b")`, `(f "y")` after `(def (f s) s)`);
+  - a parameter whose type is a type variable or not written (`(id "x")`, `(f "y")` after `(def (f s) s)`);
   - a list parameter, made into a list holding only it by the junction rules: `(distinct "a")` gives `[a]`;
   - a tuple position, an operand of an expression, a step, or a top-level statement alone (its value is this text).
 - A string that does not fit its position is a type error at check time.
@@ -125,14 +125,14 @@ x = 1_000                               # error: 1_000: a suffix is a name after
   - the full name `num.inf` can be written;
   - a parameter cannot be named `inf` (a visible global name);
   - after the program defines `inf` in its own module, `inf` without a module is ambiguous.
-- Printing writes `inf` as written.
+- `print` and messages write it `inf`, also where it is written `num.inf`.
 - The empty list is likewise the value given by `empty`, a function without parameters of module `list` ([Values, types and pipelines](pipeline.md#lists) section 2).
 
 **Other tokens**
 
 - `( )`, and the delimiters `[ ] { }`, which mean nothing of their own: only a type's notation writes them (section 4).
 - A type's notation is written only in types: std's `[X]` and `X?` (section 4); in an expression the same symbols are operator names.
-- In a type position, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`<none | some: num>`, [Sum types, case and type aliases](sums.md#sum-types) section 1). Elsewhere they are operator names.
+- In a type position, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`<none | some: num>`, [Sum types, case and type aliases](sums.md#sum-types) section 1). Elsewhere `<`, `>` and `|` are operator names; `:` alone writes a type (the table above).
 - Any other character (such as `;`) is an error.
 
 **Errors**
@@ -147,8 +147,9 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `number too large: 18446744073709551616; a number past 18446744073709551615 has the suffix of a wider type`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
-- `unknown escape`: any `\` other than `\"` and `\\`
+- `unknown escape \q in a string: only \" and \\ are read`: any `\` other than `\"` and `\\`
 - `unclosed string`: a string not closed at the end of the line
+- `line 1: unclosed form: (print (1`: a parenthesis not closed at the end of the source
 - `1 + "x" has operands of two types: num and text` (`(1 + "x")`)
 - `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" l)`)
 - `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
@@ -163,7 +164,7 @@ A program is read by lines: a top-level item runs to the end of the line, and ne
 
 - An item can span lines in only two ways:
   - a parenthesis not yet closed: `(def ...)` written over several lines is read up to the `)` that matches the opening `(`;
-  - continuing with `|>`: when a line ends with `|>`, or the next line (its code, not counting blank lines and comments) starts with `|>`, the next line is read on.
+  - continuing with `|>`: when a line ends with `|>`, or the next line starts with `|>`, the next line is read on; blank lines and comments between are skipped either way.
 - `;` does not separate items (it is an error).
 
 ```
@@ -403,7 +404,8 @@ An operator expression is first read as a flat run of operands and operators; re
 
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
-- Builtin function names, `extern`, `def`, `case`, `type`, `trait`, `impl`, `where`, `infix`, `prefix` and `literal` are reserved: they cannot be `def` names, variable names or parameter names.
+- `extern`, `def`, `case`, `type`, `trait`, `impl`, `where`, `infix`, `prefix` and `literal` are words of the language: they cannot be `def` names, variable names or parameter names.
+- The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 
 <details>
@@ -422,12 +424,14 @@ An operator expression is first read as a flat run of operands and operators; re
   (def (inc n:num) n + 1)
   (inc 2 x)     # too many arguments
   ```
-- The count is written `N arguments` or `N or more arguments`; when the last parameter is a number, text or tuple, the message has no second half.
+- The count is written `N arguments` or `N or more arguments`; when the last parameter is a tuple or a function, the message has no second half.
 - Calls of builtin functions and of `def` report alike; when an argument itself is wrong, only that argument's error is reported.
 
 **Errors**
 
 - `inc takes 1 argument; |> gives the last: (inc n:num) num`
+- `f takes 2 arguments: (f x:num t:(num, num)) num`
+- `def (case x): case is a word of the language`; `def (f type): parameter type is a word of the language`; `literal = 3: literal is a word of the language, not a variable`; `trait is a word of the language and cannot be assigned`
 
 </details>
 
@@ -488,7 +492,7 @@ Without the declaration, `(def (~~ a b) a - b)` then `(print 1 ~~ 2)` is the err
 **Printing**
 
 - Printing adds parentheses by the declarations visible where it prints (by those of the function's module when none are found).
-- `--show-builtins` lists each module's declaration items in source order.
+- `:browse` of `tenon repl` lists each module's declaration items in source order ([Interactive sessions](repl.md)).
 
 **Errors**
 
@@ -580,7 +584,7 @@ With std, each line run on its own:
 
 - In its own module a binding is in effect by the item's position in the source text; for an opened module from the `import` item on.
 - The body of an `@inline` follows the bindings at the definition.
-- `--show-builtins` lists each module's `(literal ...)` items among its declaration items, in source order.
+- `:browse` of `tenon repl` lists each module's `(literal ...)` items among its declaration items, in source order.
 
 **Errors in the items**
 

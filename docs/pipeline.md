@@ -125,7 +125,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 |---|---|
 | list | `[1, 2]`, `[]` |
 | `X?` | the value, or `none` |
-| tuple | `(1, "a")` |
+| tuple | `(1, a)` |
 | alias with `@derive show` | constructor form: `nothing`, `(just 3)` |
 | alias shaped like `X?` | like `X?` |
 | foreign value | as its library writes it |
@@ -161,7 +161,7 @@ With the junction definitions of [Evaluation](evaluation.md#choosing) section 3.
 <details>
 <summary>Details</summary>
 
-- For a global variable, `e` must give the variable's type, which its definition fixed; a local variable holds whatever `e` gives ([Variables and scope](variables.md#locals) sections 5 and 6). Switches are assigned the same way (`use_cache = 0`, [Variables and scope](variables.md#switches) section 4).
+- For a global variable, `e` must give the variable's type, which its definition fixed; a local variable has one type too, so binding it again needs a value of the same type ([Variables and scope](variables.md#locals) sections 5 and 6). Switches are assigned the same way (`use_cache = 0`, [Variables and scope](variables.md#switches) section 4).
 - So a sequence is a scope ([Variables and scope](variables.md#global-scope) section 1), and an assignment as the last step binds a name nobody reads (the warning "bound and never read", [Checks and warnings](errors.md)).
 
 **Types at check time**
