@@ -920,7 +920,10 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if crate::parse::lexer::is_operator_name(&name) {
         crate::host::builtins::operands(&name, params.len()).map_err(|e| format!("{what}: {e}"))?;
     }
-    if function.is_some() || RESERVED.contains(&name.as_str()) {
+    if RESERVED.contains(&name.as_str()) {
+        return Err(format!("{what}: {name} is a word of the language"));
+    }
+    if function.is_some() {
         return Err(format!("{what}: the name of a function or form"));
     }
     if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
@@ -952,7 +955,10 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             return Err(format!("{what}: a local name has no '.': {n}"));
         }
         let taken = var_index(*n).is_some() || get(*n).is_some() || resolve(*n).is_some() || defs.contains_key(*n) || *n == name;
-        if taken || RESERVED.contains(&n.as_str()) {
+        if RESERVED.contains(&n.as_str()) {
+            return Err(format!("{what}: parameter {n} is a word of the language"));
+        }
+        if taken {
             return Err(format!("{what}: parameter {n} is the name of a variable, function or definition"));
         }
         if *n == name || params[..i].contains(n) {

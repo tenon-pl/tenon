@@ -123,4 +123,4 @@ keep = 3
 # A form cannot be defined again.
 (def (case) id)
 
-# expect error: def (case): the name of a function or form
+# expect error: def (case): case is a word of the language

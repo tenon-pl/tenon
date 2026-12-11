@@ -438,7 +438,18 @@ impl Compiled {
                 }
             };
             // `NAME = A |> B` with a new name is a statement that binds a local variable.
-            if super::reader::statement(toks, item).is_ok_and(|p| p.stages.len() > 1) {
+            let piped = || {
+                let mut depth = 0i32;
+                toks.iter().any(|t| {
+                    match t.tok {
+                        Tok::Open => depth += 1,
+                        Tok::Close => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0 && t.tok == Tok::Pipe
+                })
+            };
+            if super::reader::statement(toks, item).map_or_else(|_| piped(), |p| p.stages.len() > 1) {
                 return self.statement(item, Some(toks), defs, lets);
             }
         }
@@ -640,7 +651,10 @@ impl Compiled {
             if defs.get_full(name).is_some_and(|d| d.run && d.params.is_empty()) {
                 return Err(format!("{short} is a function: a source file defines it as (def ({short} ...) ...)"));
             }
-            if crate::sema::defs::RESERVED.contains(&short.as_str()) || defs.get_full(name).is_some() || crate::host::builtins::get(name).is_some() {
+            if crate::sema::defs::RESERVED.contains(&short.as_str()) {
+                return Err(format!("{short} is a word of the language, not a variable"));
+            }
+            if defs.get_full(name).is_some() || crate::host::builtins::get(name).is_some() {
                 return Err(format!("{short} names a function or a definition, not a variable"));
             }
             global_slot(name);
@@ -732,7 +746,7 @@ fn module_of(path: &std::path::Path) -> Result<Sym, String> {
 /// The items of a program's text and the lines they start at: forms `(def ...)` and
 /// `(import "PATH")`, `NAME = VALUE` items and statements, each ending at the end of a line
 /// outside parentheses that does not end in `|>` and is not followed by a line that starts with
-/// `|>`; `#` starts a comment to the end of the line. Each is the part of `text` from its first
+/// `|>`, blank lines and comments between skipped; `#` starts a comment to the end of the line. Each is the part of `text` from its first
 /// code to its last, comments between kept (`shown` writes it without them).
 pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
     let (mut open, mut depth, mut start, mut from, mut to) = (false, 0i32, 0, 0, 0);
@@ -751,7 +765,7 @@ pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
         }
         depth += d;
         to = at(code) + code.len();
-        if depth > 0 || code.ends_with("|>") || next_code(n).is_some_and(|c| c.starts_with("|>")) {
+        if depth > 0 || code.ends_with("|>") || code.trim().is_empty() || next_code(n).is_some_and(|c| c.starts_with("|>")) {
             continue;
         }
         items.push((start, &text[from..to]));
