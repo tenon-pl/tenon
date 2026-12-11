@@ -4,7 +4,7 @@
 //! run in process gives such a function (`RunDict`, `RunApply`).
 
 use super::builtins::{NativeFn, Typed, Words};
-use crate::interp::exec::W;
+use crate::interp::exec::Opd;
 use super::call::Call;
 use crate::error::Error;
 use crate::interp::eval::{Cx, Last, Value};
@@ -1025,8 +1025,9 @@ pub trait Native<M> {
     fn native(self, path: &'static str) -> NativeFn;
 }
 
+// `$two`: the function takes two words, so its code on words may read operands in place (`exec::words2`).
 macro_rules! natives {
-    ($($a:ident)* ; $($last:ident)?) => {
+    ($two:literal; $($a:ident)* ; $($last:ident)?) => {
         impl<F, $($a: HostArg + 'static,)* $($last: Arg + 'static,)? R: HostRet + 'static>
             Native<fn($($a,)*) -> ($($last,)? R,)> for F
         where
@@ -1046,8 +1047,20 @@ macro_rules! natives {
                         $(let $last = <$last as Arg>::of_word(ws[k]);)?
                         self($($a,)* $($last)?).word_out()
                     }),
-                    code: Box::new(move |ws: Vec<W>| {
-                        let mut ws = ws.into_iter();
+                    code: Box::new(move |ws: Vec<Opd>| {
+                        let ws = match crate::interp::exec::two_leaves(ws) {
+                            Ok((a, b)) if $two => return crate::interp::exec::words2(a, b, move |x, y| {
+                                let ws = [x, y];
+                                let mut k = 0;
+                                $(let $a = <$a as HostArg>::of_word(ws[k]);
+                                k += 1;)*
+                                $(let $last = <$last as Arg>::of_word(ws[k]);)?
+                                self($($a,)* $($last)?).word_out()
+                            }),
+                            Ok((a, b)) => vec![a, b],
+                            Err(ws) => ws,
+                        };
+                        let mut ws = ws.into_iter().map(Opd::w);
                         $(let $a = ws.next().expect("an operand");)*
                         $(let $last = ws.next().expect("an operand");)?
                         Box::new(move |cx| {
@@ -1073,27 +1086,27 @@ macro_rules! natives {
     };
 }
 
-natives!(;);
-natives!(; L);
-natives!(A; L);
-natives!(A B; L);
-natives!(A B C; L);
-natives!(A B C D; L);
-natives!(A B C D E; L);
-natives!(A B C D E G; L);
-natives!(A B C D E G H; L);
-natives!(A B C D E G H I; L);
-natives!(A B C D E G H I J; L);
-natives!(A B C D E G H I J K; L);
-natives!(A B C D E G H I J K M; L);
-natives!(A B C D E G H I J K M N; L);
-natives!(A B C D E G H I J K M N O; L);
-natives!(A B C D E G H I J K M N O P; L);
-natives!(A B C D E G H I J K M N O P Q; L);
-natives!(A B C D E G H I J K M N O P Q S; L);
-natives!(A B C D E G H I J K M N O P Q S T; L);
-natives!(A B C D E G H I J K M N O P Q S T U; L);
-natives!(A B C D E G H I J K M N O P Q S T U V; L);
+natives!(false; ;);
+natives!(false; ; L);
+natives!(true; A; L);
+natives!(false; A B; L);
+natives!(false; A B C; L);
+natives!(false; A B C D; L);
+natives!(false; A B C D E; L);
+natives!(false; A B C D E G; L);
+natives!(false; A B C D E G H; L);
+natives!(false; A B C D E G H I; L);
+natives!(false; A B C D E G H I J; L);
+natives!(false; A B C D E G H I J K; L);
+natives!(false; A B C D E G H I J K M; L);
+natives!(false; A B C D E G H I J K M N; L);
+natives!(false; A B C D E G H I J K M N O; L);
+natives!(false; A B C D E G H I J K M N O P; L);
+natives!(false; A B C D E G H I J K M N O P Q; L);
+natives!(false; A B C D E G H I J K M N O P Q S; L);
+natives!(false; A B C D E G H I J K M N O P Q S T; L);
+natives!(false; A B C D E G H I J K M N O P Q S T U; L);
+natives!(false; A B C D E G H I J K M N O P Q S T U V; L);
 
 /// `Native` of a function whose last parameter is an `EachArg` (`print`).
 macro_rules! natives_each {

@@ -1207,7 +1207,7 @@ impl BranchCode {
 }
 
 /// What a statement makes of a value: one code read as a value or as a word.
-enum Ex {
+pub(crate) enum Ex {
     V(E),
     W(W),
 }
@@ -1499,7 +1499,7 @@ impl<'f> Cc<'f> {
         }
         direct.sort_unstable();
         let mut out: Vec<S> = Vec::new();
-        let mut pending: Vec<(LocalId, Ex)> = Vec::new();
+        let mut pending: Vec<(LocalId, Opd)> = Vec::new();
         self.blocks += 1;
         let here = Here(self.blocks);
         let outer = std::mem::take(&mut self.moving);
@@ -1545,7 +1545,7 @@ impl<'f> Cc<'f> {
                     None
                 }
                 StmtKind::Let(l, r) => {
-                    let ex = self.rhs(r, &mut fused, here)?;
+                    let ex = self.rhs(r, &mut fused, here)?.ex();
                     self.binds(*l);
                     Some(match self.target_if_read(*l)? {
                         Some(at) => store(at, ex),
@@ -1556,7 +1556,7 @@ impl<'f> Cc<'f> {
                     })
                 }
                 StmtKind::Do(r) => {
-                    let e = self.rhs(r, &mut fused, here)?.e();
+                    let e = self.rhs(r, &mut fused, here)?.ex().e();
                     Some(Box::new(move |cx| e(cx).map(drop)))
                 }
                 StmtKind::SetGlobal(g, a) => {
@@ -1633,16 +1633,16 @@ impl<'f> Cc<'f> {
     }
 
     /// The statements that store the values `pending` waits with, in order.
-    fn store(&mut self, pending: &mut Vec<(LocalId, Ex)>, out: &mut Vec<S>) -> R<()> {
+    fn store(&mut self, pending: &mut Vec<(LocalId, Opd)>, out: &mut Vec<S>) -> R<()> {
         for (l, ex) in pending.drain(..) {
-            out.push(store(self.target(l)?, ex));
+            out.push(store(self.target(l)?, ex.ex()));
         }
         Ok(())
     }
 
     /// How many of the last values `pending` waits with the statement reading `ops` in order may
     /// compute itself, in their order and before any variable it reads.
-    fn consumable(&self, pending: &[(LocalId, Ex)], ops: &[Option<LocalId>]) -> usize {
+    fn consumable(&self, pending: &[(LocalId, Opd)], ops: &[Option<LocalId>]) -> usize {
         let first_var = ops.iter().position(|o| o.is_some_and(|l| self.mutable(l)));
         let mut k = 0;
         let mut before = usize::MAX;
@@ -1734,21 +1734,23 @@ impl<'f> Cc<'f> {
 
     /// The code of `a` read by a statement: the value waiting for it in `fused`, else its place's,
     /// taken where `here` binds it and nothing else reads it.
-    fn operand(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn operand(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        self.opd(a, fused, here).map(Opd::ex)
+    }
+
+    /// `operand`, a number read in place left a `Leaf`.
+    fn opd(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Opd> {
         let l = match a {
-            Atom::Word(n, _) => {
-                let n = *n;
-                return Ok(Ex::W(Box::new(move |_| Ok(n))));
-            }
+            Atom::Word(n, _) => return Ok(Opd::L(Leaf::Const(*n))),
             Atom::Float(x, _) => {
                 let x = *x;
-                return Ok(Ex::V(Box::new(move |_| Ok(Value::Float(x)))));
+                return Ok(Opd::Ex(Ex::V(Box::new(move |_| Ok(Value::Float(x))))));
             }
             Atom::Lit(i) => {
                 let i = *i as usize;
-                return Ok(Ex::V(Box::new(move |cx| cx.env.cx.shared.literal(i))));
+                return Ok(Opd::Ex(Ex::V(Box::new(move |cx| cx.env.cx.shared.literal(i)))));
             }
-            Atom::Nothing => return Ok(Ex::V(Box::new(|_| Ok(Value::Nothing)))),
+            Atom::Nothing => return Ok(Opd::Ex(Ex::V(Box::new(|_| Ok(Value::Nothing))))),
             Atom::Local(l) => *l,
         };
         if let Some(i) = fused.iter().position(|(x, _)| *x == l) {
@@ -1756,31 +1758,27 @@ impl<'f> Cc<'f> {
         }
         if self.is_fn(l) && (self.statics[l as usize].is_some() || self.fnp[l as usize].is_some()) {
             let src = self.fn_src(a, fused, here)?;
-            return Ok(Ex::V(Box::new(move |cx| src.value(cx, false).map(Value::Fn))));
+            return Ok(Opd::Ex(Ex::V(Box::new(move |cx| src.value(cx, false).map(Value::Fn)))));
         }
         if self.inline[l as usize].is_some() {
             return Err("a function value applied in place read as a value".into());
         }
         let at = self.slot(l);
         let take = self.takes(l, here);
-        let word = |v: &Value| match v {
-            Value::Word(n) => Ok(*n),
-            _ => Err(Error::new("internal error: a number read is no word")),
-        };
-        Ok(match (at, self.byref, take, self.local(l).ty.carrier() == Some(crate::host::rep::Carrier::Word)) {
-            (At::Own(s), false, _, true) => Ex::W(Box::new(move |cx| word(&cx.own[s as usize]))),
+        Ok(Opd::Ex(match (at, self.byref, take, self.local(l).ty.carrier() == Some(crate::host::rep::Carrier::Word)) {
+            (At::Own(s), false, _, true) => return Ok(Opd::L(Leaf::Own(s))),
+            (At::Own(s), true, _, true) => return Ok(Opd::L(Leaf::Plain(s))),
             (At::Own(s), false, true, false) => Ex::V(Box::new(move |cx| Ok(std::mem::replace(&mut cx.own[s as usize], Value::Nothing)))),
             (At::Own(s), false, false, false) => Ex::V(Box::new(move |cx| Ok(cx.own[s as usize].clone()))),
-            (At::Own(s), true, _, true) => Ex::W(Box::new(move |cx| word(&cx.plain[s as usize]))),
             (At::Own(s), true, _, false) => Ex::V(Box::new(move |cx| Ok(cx.plain[s as usize].clone()))),
             (At::Word(s), _, _, _) => Ex::W(Box::new(move |cx| Ok(cx.cells[s as usize].word.get()))),
             (At::Cell(s), _, _, true) => Ex::W(Box::new(move |cx| word(&cx.cells[s as usize].val.borrow()))),
             (At::Cell(s), _, true, false) => Ex::V(Box::new(move |cx| Ok(cx.cells[s as usize].take()))),
             (At::Cell(s), _, false, false) => Ex::V(Box::new(move |cx| Ok(cx.cells[s as usize].get()))),
-        })
+        }))
     }
 
-    fn fn_src(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<FnSrc> {
+    fn fn_src(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<FnSrc> {
         if let Atom::Local(l) = a
             && !fused.iter().any(|(x, _)| x == l)
         {
@@ -1794,9 +1792,9 @@ impl<'f> Cc<'f> {
         Ok(FnSrc::Val(self.operand(a, fused, here)?.e()))
     }
 
-    fn rhs(&mut self, r: &'f Rhs, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
-        Ok(match r {
-            Rhs::Atom(a) => self.operand(a, fused, here)?,
+    fn rhs(&mut self, r: &'f Rhs, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Opd> {
+        Ok(Opd::Ex(match r {
+            Rhs::Atom(a) => return self.opd(a, fused, here),
             Rhs::Global(g) => {
                 let i = self.st.global_var(*g);
                 Ex::V(Box::new(move |_| Ok(super::vars::value(i))))
@@ -1808,8 +1806,8 @@ impl<'f> Cc<'f> {
                 Atom::Local(l) => self.local(*l).ty.carrier() == Some(crate::host::rep::Carrier::Word),
                 _ => false,
             }) => {
-                let (a, b) = (self.operand(a, fused, here)?.w(), self.operand(b, fused, here)?.w());
-                Ex::W(Box::new(move |cx| Ok(u64::from(a(cx)? == b(cx)?))))
+                let (a, b) = (self.opd(a, fused, here)?, self.opd(b, fused, here)?);
+                Ex::W(words2(a, b, |a, b| Ok(u64::from(a == b))))
             }
             Rhs::Same(a, b) => {
                 let (a, b) = (self.operand(a, fused, here)?.e(), self.operand(b, fused, here)?.e());
@@ -1872,7 +1870,7 @@ impl<'f> Cc<'f> {
                     Ok(Value::Nothing)
                 }))
             }
-        })
+        }))
     }
 
     // Calls.
@@ -1939,14 +1937,14 @@ impl<'f> Cc<'f> {
         }
     }
 
-    fn arg(&mut self, a: &Atom, function: bool, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Arg> {
+    fn arg(&mut self, a: &Atom, function: bool, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Arg> {
         Ok(match function {
             true => Arg::Fn(self.fn_src(a, fused, here)?),
             false => Arg::Val(self.operand(a, fused, here)?),
         })
     }
 
-    fn call(&mut self, c: &'f ir::Call, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn call(&mut self, c: &'f ir::Call, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let reads: Vec<Touch> = match c.tail {
             Tail::Loop { .. } => c.args.iter().chain([&c.input]).map(|a| self.touch(a, fused)).collect(),
             Tail::No => Vec::new(),
@@ -1991,7 +1989,7 @@ impl<'f> Cc<'f> {
     }
 
     /// What evaluating `a` as an operand of the statement being made may read of the frame.
-    fn touch(&self, a: &Atom, fused: &[(LocalId, Ex)]) -> Touch {
+    fn touch(&self, a: &Atom, fused: &[(LocalId, Opd)]) -> Touch {
         match a {
             Atom::Local(l) if self.is_fn(*l) || fused.iter().any(|(x, _)| x == l) => Touch::Any,
             Atom::Local(l) => Touch::Local(*l),
@@ -2031,7 +2029,7 @@ impl<'f> Cc<'f> {
         (later <= LATER).then(|| (puts.into(), input))
     }
 
-    fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let id = bc.callee.id.ok_or_else(|| format!("the built-in {} made while the program was read", bc.callee.name))?;
         let b: &'static Builtin = &BUILTINS[id];
         let mut args = Vec::new();
@@ -2067,7 +2065,7 @@ impl<'f> Cc<'f> {
             _ => return Err(format!("the built-in {} has no code", bc.callee.name)),
         };
         if !b.constrained && f.choose().is_none() && f.words().is_some() && last.lent.is_none() && args.iter().all(|a| matches!(a, Arg::Val(_))) {
-            let ws = args.into_iter().filter_map(|a| if let Arg::Val(e) = a { Some(e.w()) } else { None }).chain(last.val.map(Ex::w)).collect();
+            let ws = args.into_iter().filter_map(|a| if let Arg::Val(e) = a { Some(Opd::Ex(e)) } else { None }).chain(last.val.map(Opd::Ex)).collect();
             return Ok(Ex::W((f.words().expect("its code on words").code)(ws)));
         }
         if !b.constrained && f.choose().is_none() && args.iter().all(|a| matches!(a, Arg::Val(_) | Arg::Lend(_))) {
@@ -2083,14 +2081,14 @@ impl<'f> Cc<'f> {
         }))
     }
 
-    fn method(&mut self, m: &'f ir::MethodCall, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn method(&mut self, m: &'f ir::MethodCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         if let DictExpr::Impl { imp, subs, .. } = &m.dict
             && subs.is_empty()
             && let Some(f) = on_words(self.st.impl_def(*imp), m.index)
         {
             let mut ws = Vec::new();
             for a in m.args.iter().chain(&m.last) {
-                ws.push(self.operand(a, fused, here)?.w());
+                ws.push(self.opd(a, fused, here)?);
             }
             return Ok(Ex::W((f.words().expect("its code on words").code)(ws)));
         }
@@ -2120,7 +2118,7 @@ impl<'f> Cc<'f> {
         })))
     }
 
-    fn case(&mut self, c: &'f ir::Case, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn case(&mut self, c: &'f ir::Case, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let on = self.operand(&c.on, fused, here)?.e();
         let mut arms: Vec<(Option<crate::sym::Sym>, Form, Option<At>, BlockCode)> = Vec::new();
         let before = self.bound;
@@ -2153,7 +2151,7 @@ impl<'f> Cc<'f> {
         })))
     }
 
-    fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
         let n = self.local(fl).ty.params_of().0.len();
         let given = a.args.len() + usize::from(a.last.is_some());
@@ -2211,7 +2209,7 @@ impl<'f> Cc<'f> {
 
     /// The function value `c`, made where `a` applies it, run in place: one call deeper, its
     /// parameters and copies bound in this frame.
-    fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<E> {
+    fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<E> {
         let params: Vec<Option<At>> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let mut vals = Vec::new();
         for (k, x) in a.args.iter().chain(&a.last).enumerate() {
@@ -2273,7 +2271,7 @@ impl<'f> Cc<'f> {
     }
 
     /// The copy a function value takes of the local `o`: a function's value, frozen.
-    fn capture(&mut self, o: LocalId, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<E> {
+    fn capture(&mut self, o: LocalId, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<E> {
         let a = Atom::Local(o);
         match self.is_fn(o) {
             true => {
@@ -2284,7 +2282,7 @@ impl<'f> Cc<'f> {
         }
     }
 
-    fn copy_value(&mut self, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Ex)>, here: Here) -> R<Ex> {
+    fn copy_value(&mut self, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let mut caps = Vec::new();
         for (o, _) in &c.captures {
             caps.push(self.capture(*o, fused, here)?);
@@ -3103,3 +3101,110 @@ fn mark_rhs_cells(r: &Rhs, inside: bool, cells: &mut [bool]) {
     }
 }
 
+
+/// What a statement reads in place: a number where it is kept or a constant, or other code.
+pub(crate) enum Opd {
+    L(Leaf),
+    Ex(Ex),
+}
+
+/// A number read in place: a constant, or a value of the frame `Ctx::own` or `View::plain`.
+#[derive(Clone, Copy)]
+pub(crate) enum Leaf {
+    Const(u64),
+    Own(u32),
+    Plain(u32),
+}
+
+impl Opd {
+    fn ex(self) -> Ex {
+        match self {
+            Opd::Ex(e) => e,
+            Opd::L(Leaf::Const(n)) => Ex::W(Box::new(move |_| Ok(n))),
+            Opd::L(Leaf::Own(s)) => Ex::W(Box::new(move |cx| word(&cx.own[s as usize]))),
+            Opd::L(Leaf::Plain(s)) => Ex::W(Box::new(move |cx| word(&cx.plain[s as usize]))),
+        }
+    }
+
+    pub(crate) fn w(self) -> W {
+        self.ex().w()
+    }
+
+    fn slot(&self) -> Option<u32> {
+        match self {
+            Opd::L(Leaf::Own(s) | Leaf::Plain(s)) => Some(*s),
+            _ => None,
+        }
+    }
+}
+
+#[inline(always)]
+fn word(v: &Value) -> Result<u64, Error> {
+    match v {
+        Value::Word(n) => Ok(*n),
+        _ => Err(Error::new("internal error: a number read is no word")),
+    }
+}
+
+/// A number an operand of a statement on numbers reads, its kind known when the code is made.
+trait Get: Send + Sync + 'static {
+    fn get(&self, cx: &mut Ctx) -> Result<u64, Error>;
+}
+
+struct Const(u64);
+struct InFrame(u32);
+
+impl Get for Const {
+    #[inline(always)]
+    fn get(&self, _: &mut Ctx) -> Result<u64, Error> {
+        Ok(self.0)
+    }
+}
+
+impl Get for InFrame {
+    #[inline(always)]
+    fn get(&self, cx: &mut Ctx) -> Result<u64, Error> {
+        let frame: &[Value] = match cx.own.is_empty() {
+            true => cx.plain,
+            false => cx.own,
+        };
+        word(&frame[self.0 as usize])
+    }
+}
+
+impl Get for W {
+    #[inline(always)]
+    fn get(&self, cx: &mut Ctx) -> Result<u64, Error> {
+        self(cx)
+    }
+}
+
+/// `ws` where they are two operands and one is read in place, else `ws` again.
+pub(crate) fn two_leaves(ws: Vec<Opd>) -> Result<(Opd, Opd), Vec<Opd>> {
+    if ws.len() != 2 || !ws.iter().any(|o| matches!(o, Opd::L(_))) {
+        return Err(ws);
+    }
+    let mut ws = ws.into_iter();
+    Ok((ws.next().expect("two operands"), ws.next().expect("two operands")))
+}
+
+/// `op` on the numbers `a` and `b` give, read in that order.
+pub(crate) fn words2<F: Fn(u64, u64) -> Result<u64, Error> + Send + Sync + 'static>(a: Opd, b: Opd, op: F) -> W {
+    fn both<A: Get, B: Get, F: Fn(u64, u64) -> Result<u64, Error> + Send + Sync + 'static>(a: A, b: B, op: F) -> W {
+        Box::new(move |cx| {
+            let x = a.get(cx)?;
+            let y = b.get(cx)?;
+            op(x, y)
+        })
+    }
+    match (a, b) {
+        (Opd::L(Leaf::Const(x)), b) if let Some(y) = b.slot() => both(Const(x), InFrame(y), op),
+        (a, Opd::L(Leaf::Const(y))) if let Some(x) = a.slot() => both(InFrame(x), Const(y), op),
+        (a, b) if let (Some(x), Some(y)) = (a.slot(), b.slot()) => both(InFrame(x), InFrame(y), op),
+        (Opd::L(Leaf::Const(x)), b @ Opd::Ex(_)) => both(Const(x), b.w(), op),
+        (a, b @ Opd::Ex(_)) if let Some(x) = a.slot() => both(InFrame(x), b.w(), op),
+        (a @ Opd::Ex(_), Opd::L(Leaf::Const(y))) => both(a.w(), Const(y), op),
+        (a @ Opd::Ex(_), b) if let Some(y) = b.slot() => both(a.w(), InFrame(y), op),
+        (a, b) => both(a.w(), b.w(), op),
+    }
+}
