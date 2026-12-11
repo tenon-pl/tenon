@@ -368,11 +368,15 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 <a id="pipeline-warnings"></a>
 ### 3.2 每条管线和每个 def 的函数体
 
-这几条警告对每条管线和每个 `def` 的函数体单独检查。
+这几条警告对每个 `def` 的函数体单独检查，对程序自己的顶层语句合在一起检查。
+
+- 顶层语句共用局部变量（`1 |> t = 3 |> (print 1)` 绑定的 `t`、顶层 `(a, b) = ...` 的 `a` 和 `b`、顶层的函数变量），所以当作一个函数体检查：后面任何一条语句读了的变量就算读了。`def` 读不到它们（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
+- 顶层语句的警告不带前缀：`variable t is bound and never read`。
+- 会话里（《[REPL](repl_cn.md)》）后面的项可能读一个变量，所以顶层语句不给"绑定了却从不读"，前面的项绑定的变量也什么警告都不给。
 
 **写错的全局变量名**
 
-- 新的局部变量名和某个全局变量只差一两个字母：`f: variable kep is a new local variable; did you mean keep?`
+- 新的局部变量名和某个全局变量只差一两个字母：`f: variable kep is a new local variable; did you mean keep?`；顶层是 `variable kep is a new local variable; did you mean keep?`（`keep = 1` 和 `1 |> kep = 3 |> (print keep)`）
   - 3、4 个字母的名字差 1 个，更长的差 1 或 2 个（编辑距离）。
   - 和"绑定了却从不读"的警告一起给出，用来发现写错的全局变量名。
 
@@ -407,7 +411,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 **顶层和导入的模块**
 
-- 程序顶层的项在本节只做丢掉值的那条（顶层的语句连成一条序列，同别处的序列）。
-- 导入的模块的语句是它自己的一条序列，同样只做丢掉值的那条。
+- 程序的顶层语句做本节除没用到的参数以外的每一条（顶层的语句连成一条序列，同别处的序列）。
+- 导入的模块的语句是它自己的一条序列，只做丢掉值的那条。
   - 另外模块的值不出这条序列，所以最后给出、之后没有一步读的值也警告：`5 gives a value nobody reads`。没有值的步骤不报。
   - 这些警告前写 `module M: `（`module m: 2 does not read the previous step's output, which is dropped`），不看导入它的程序写了什么（《[名字和模块](modules_cn.md#module-statements)》 第 3.1 节）。

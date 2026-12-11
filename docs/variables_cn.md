@@ -249,7 +249,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 **写错**
 
 - 右边像表达式却读不下去时报右边的错（`t = u + 1`，`u` 不是任何名字）。
-- `def` 函数体的管线里全局变量写错了名字（`kep = 3`）会成为一个新的局部变量，由警告提示。顶层写错的是一个新定义的变量。
+- `def` 函数体或顶层语句的管线里全局变量写错了名字（`1 |> kep = 3`）会成为一个新的局部变量，由警告提示。顶层的 `kep = 3` 是一个新定义的变量。
 
 **报错**
 
@@ -257,7 +257,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`（`keep = o`，`o` 是 `num?`）
 - `s holds text, so it cannot be bound to num: 8 gives num`（`s = 8`）
 - `unknown name u`（`t = u + 1`）
-- 警告：`variable kep is bound and never read`、`variable kep is a new local variable; did you mean keep?`（`def` 函数体里）；`kep is defined and never read; did you mean keep?`（顶层）
+- 警告：`variable kep is bound and never read`、`variable kep is a new local variable; did you mean keep?`（`def` 函数体里，前面带它的名字；顶层的管线里）；`kep is defined and never read; did you mean keep?`（顶层的 `kep = 3`）
 
 </details>
 

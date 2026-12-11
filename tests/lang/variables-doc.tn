@@ -167,6 +167,7 @@ l |> u = (f 3) |> u = 1
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = empty |> inc |> t = (union id) |> t
 
+# expect warning: variable t is bound again before its value is read
 # expect value: [2, 3]
 
 # ---

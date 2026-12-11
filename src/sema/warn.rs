@@ -22,6 +22,7 @@ impl Compiled {
         parsing(&mut self.globals.clone(), || {
             let globals = var_names();
             self.seq_warnings(tops, &mut out);
+            out.extend(locals(&tops[0].1, &[], false, &std::cell::OnceCell::new(), &globals, &|w| w).concat());
             self.def_warnings(defs, &globals, &mut out);
         });
         out
@@ -45,39 +46,14 @@ impl Compiled {
         }
         let spelled = std::cell::OnceCell::new();
         for (name, uses) in defs {
-            let reads: rustc_hash::FxHashSet<&Name> = uses.reads.iter().collect();
-            let mut unread: Vec<&Name> = uses.bound.iter().filter(|r| !reads.contains(r) && (!r.is_fresh() || crate::types::sums::branch_local(**r))).collect();
-            unread.dedup();
-            out.extend(unread.into_iter().map(|r| format!("{name}: {} {} is bound and never read", uses.kind(*r), r.written())));
-            out.extend(uses.idle_cases.iter().map(|c| format!("{name}: the branch _ of case covers no tag: {c}")));
-            let own = |r: &&Name| !r.is_fresh() || crate::types::sums::branch_local(**r);
-            let mut dead: Vec<&Name> = Vec::new();
-            let mut seen: rustc_hash::FxHashSet<std::borrow::Cow<'static, str>> = Default::default();
-            for r in uses.dead.iter().filter(own) {
-                if seen.insert(r.written()) {
-                    dead.push(r);
-                }
-            }
-            out.extend(dead.iter().map(|r| {
-                let (kind, r) = (uses.kind(**r), r.written());
-                format!("{name}: {kind} {r} is bound again before its value is read")
-            }));
-            out.extend(uses.idle_assign.iter().map(|t| format!("{name}: {} {t} is bound and never read", uses.kind_text(t))));
-            out.extend(uses.reassigned.iter().map(|v| format!("{name}: {v} is assigned again before anything reads it")));
-            out.extend(uses.dropped_steps().iter().map(|v| format!("{name}: {v} does not read the previous step's output, which is dropped")));
+            let at = |w: String| format!("{name}: {w}");
             let params = Sym::find(name).and_then(|n| last[&n]).map_or_else(Vec::new, |d| d.bound());
-            let locals = uses.bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && own(r));
-            let mut locals: Vec<(std::borrow::Cow<str>, &Name)> = locals.map(|r| (r.written(), r)).collect();
-            locals.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
-            locals.dedup_by(|a, b| a.0 == b.0);
-            for (r, bound) in locals {
-                let (r, globals) = (Spelled::of(&r), spelled.get_or_init(|| spelled_all(globals)));
-                if let Some(g) = globals.iter().find(|g| typo_distance(r, **g).is_some()) {
-                    let kind = uses.kind(*bound);
-                    let new = format!("{kind} {} is a new local variable", r.text);
-                    out.push(format!("{name}: {new}; did you mean {}?", g.text));
-                }
-            }
+            let [unread, again, named] = locals(uses, &params, true, &spelled, globals, &at);
+            out.extend(unread);
+            out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
+            out.extend(again);
+            out.extend(uses.dropped_steps().iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
+            out.extend(named);
         }
     }
 
@@ -86,6 +62,7 @@ impl Compiled {
         let globals = var_names();
         let tops = self.seqs.len() + 1;
         self.seq_warnings(&all[..tops], &mut out);
+        out.extend(locals(&all[0].1, &[], true, &std::cell::OnceCell::new(), &globals, &|w| w).concat());
         self.def_warnings(&all[tops..], &globals, &mut out);
         let unread = self.unread_globals();
         let skip: rustc_hash::FxHashSet<&str> = unread.iter().map(String::as_str).collect();
@@ -111,6 +88,45 @@ impl Compiled {
         let words: rustc_hash::FxHashSet<&str> = text.iter().flat_map(|t| t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))).collect();
         defined.into_iter().map(|i| var(i).shown()).filter(|n| !words.contains(n.as_str())).collect()
     }
+}
+
+/// The warnings of the local variables of a def body or of the program's top-level statements,
+/// `uses`, each written by `at`: one bound and never read (where `unread`; a session's later
+/// statements may read it), one bound again or assigned again before a read, and a new one, not
+/// of `params`, named nearly as a global variable of `globals`. The names a session's earlier
+/// statements bound get none. Each kind apart, in that order.
+fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, spelled: &std::cell::OnceCell<Vec<Spelled<'a>>>, globals: &[&'a str], at: &dyn Fn(String) -> String) -> [Vec<String>; 3] {
+    let mut out: [Vec<String>; 3] = Default::default();
+    let own = |r: &&Name| !r.is_fresh() || crate::types::sums::branch_local(**r);
+    let bound = &uses.bound[uses.earlier..];
+    if unread {
+        let reads: rustc_hash::FxHashSet<&Name> = uses.reads.iter().collect();
+        let mut never: Vec<&Name> = bound.iter().filter(|r| !reads.contains(r) && own(r)).collect();
+        never.dedup();
+        out[0].extend(never.into_iter().map(|r| at(format!("{} {} is bound and never read", uses.kind(*r), r.written()))));
+    }
+    let mut dead: Vec<&Name> = Vec::new();
+    let mut seen: rustc_hash::FxHashSet<std::borrow::Cow<'static, str>> = Default::default();
+    for r in uses.dead.iter().filter(own) {
+        if seen.insert(r.written()) {
+            dead.push(r);
+        }
+    }
+    out[1].extend(dead.iter().map(|r| at(format!("{} {} is bound again before its value is read", uses.kind(**r), r.written()))));
+    out[1].extend(uses.idle_assign.iter().map(|t| at(format!("{} {t} is bound and never read", uses.kind_text(t)))));
+    out[1].extend(uses.reassigned.iter().map(|v| at(format!("{v} is assigned again before anything reads it"))));
+    let earlier = &uses.bound[..uses.earlier];
+    let named = bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && !earlier.contains(r) && own(r));
+    let mut named: Vec<(std::borrow::Cow<str>, &Name)> = named.map(|r| (r.written(), r)).collect();
+    named.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
+    named.dedup_by(|a, b| a.0 == b.0);
+    for (r, bound) in named {
+        let (r, globals) = (Spelled::of(&r), spelled.get_or_init(|| spelled_all(globals)));
+        if let Some(g) = globals.iter().find(|g| typo_distance(r, **g).is_some()) {
+            out[2].push(at(format!("{} {} is a new local variable; did you mean {}?", uses.kind(*bound), r.text, g.text)));
+        }
+    }
+    out
 }
 
 /// A name and the characters it has, by a hash of 128 bits.

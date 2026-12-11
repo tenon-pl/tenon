@@ -44,3 +44,95 @@ sub |> c7 |> r = id |> (print "a closure passed on reads the local of the def it
 (def (toy.steps g) g |> main |> size = 3)
 
 # expect error: size is a function and cannot be assigned: (size s:sym) num
+
+# ---
+# Top-level local variables are checked over the whole program, as those of a def body are:
+# one bound and never read.
+(import "imports/flow.tn")
+1 |> t = 3 |> (print 1)
+
+# expect stderr: 1
+# expect warning: variable t is bound and never read
+# expect value: 1
+
+# ---
+# One read by a later statement is read.
+(import "imports/flow.tn")
+1 |> t = 3 |> (print 1)
+(print t)
+
+# expect stderr: 1
+# expect stderr: 3
+# expect value: 1
+
+# ---
+# One bound again before a read, in its statement or in a later one.
+(import "imports/flow.tn")
+1 |> t = 3 |> t = 4 |> (print t)
+
+# expect stderr: 4
+# expect warning: variable t is bound again before its value is read
+# expect value: 1
+
+# ---
+(import "imports/flow.tn")
+1 |> t = 3 |> (print 1)
+t = 5 |> (print t)
+
+# expect stderr: 1
+# expect stderr: 5
+# expect warning: variable t is bound again before its value is read
+# expect value: 1
+
+# ---
+# A new local variable named nearly as a global variable.
+(import "imports/flow.tn")
+keep = 1
+1 |> kep = 3 |> (print keep)
+
+# expect stderr: 1
+# expect warning: variable kep is bound and never read
+# expect warning: variable kep is a new local variable; did you mean keep?
+# expect value: 1
+
+# ---
+(import "imports/flow.tn")
+keep = 1
+1 |> kep = 3 |> (print kep keep)
+
+# expect stderr: 3 1
+# expect warning: variable kep is a new local variable; did you mean keep?
+# expect value: 1
+
+# ---
+# A global variable assigned twice in a row in a sequence.
+(import "imports/flow.tn")
+cap = 0
+1 |> (cap = 1 |> cap = 2 |> (print cap))
+
+# expect stderr: 2
+# expect warning: cap is assigned again before anything reads it
+# expect value: 1
+
+# ---
+# No warning: read in a closure, a default kept where a branch may bind again, a tuple
+# position read.
+(import "imports/flow.tn")
+1 |> k = 2 |> f:num->num = (id + k) |> (print (f 1))
+1 |> u = 1 |> (if (id > 0) (u = 2) id) |> (print u)
+(a, b) = (1, 2)
+(print a b)
+
+# expect stderr: 3
+# expect stderr: 2
+# expect stderr: 1 2
+# expect value: 1
+
+# ---
+# A def does not read the top-level local variables: they are not looked up along the call chain.
+(import "imports/flow.tn")
+1 |> t = 3 |> (print t)
+(def (g n:num) t)
+(print (g 1))
+
+# expect error: unknown name t

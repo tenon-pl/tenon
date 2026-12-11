@@ -64,6 +64,7 @@ impl Compiled {
         let mut all: Vec<(Uses, bool)> = (0..=self.seqs.len()).map(|_| (Uses::default(), false)).collect();
         for (n, is_fn) in top.map(super::elab::TopNames::names).unwrap_or_default() {
             let uses = &mut all[0].0;
+            uses.earlier += 1;
             uses.saved.push(n.into());
             uses.bound.push(n.into());
             if is_fn {
@@ -411,6 +412,8 @@ pub(crate) struct Uses {
     pub(crate) saved: crate::hash::ListSet<Name>,
     /// Every local variable bound, in order, also in arguments.
     pub(crate) bound: Vec<Name>,
+    /// How many of `bound`, first, the statements a session read before bound.
+    pub(crate) earlier: usize,
     /// The first local variable read where it may be unbound.
     pub(crate) unsaved: Option<Name>,
     /// Every local variable read.

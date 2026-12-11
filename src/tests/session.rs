@@ -137,6 +137,17 @@ fn warnings_that_make_no_sense_in_a_session_are_off() {
 }
 
 #[test]
+fn a_session_warns_of_top_level_locals_but_not_unread_ones() {
+    let mut s = session();
+    assert!(s.feed("(t = 3) |> (print 1)").unwrap().warnings.is_empty(), "a later item may read it");
+    assert!(s.feed("(t = 4) |> (print t)").unwrap().warnings.is_empty(), "bound by an earlier item");
+    assert_eq!(s.feed("(u = 1) |> (u = 2) |> (print u)").unwrap().warnings, ["variable u is bound again before its value is read"]);
+    s.feed("keep = 1").unwrap();
+    assert_eq!(s.feed("(kep = 2) |> (print kep)").unwrap().warnings, ["variable kep is a new local variable; did you mean keep?"]);
+    assert!(s.feed("(kep = 3) |> (print kep)").unwrap().warnings.is_empty(), "named by an earlier item");
+}
+
+#[test]
 fn names_and_listings() {
     let mut s = session();
     s.feed("(import \"table\")").unwrap();

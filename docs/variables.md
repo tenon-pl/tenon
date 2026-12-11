@@ -249,7 +249,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 **Mistakes**
 
 - When the right side looks like an expression but cannot be read, the right side's error is reported (`t = u + 1`, where `u` is no name).
-- A misspelled global variable in a pipeline of a `def` body (`kep = 3`) becomes a new local variable, pointed out by warnings. At the top level, a misspelling is a newly defined variable.
+- A misspelled global variable in a pipeline of a `def` body or of a top-level statement (`1 |> kep = 3`) becomes a new local variable, pointed out by warnings. A top-level `kep = 3` is a newly defined variable.
 
 **Errors**
 
@@ -257,7 +257,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 - `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)` (`keep = o`, where `o` is `num?`)
 - `s holds text, so it cannot be bound to num: 8 gives num` (`s = 8`)
 - `unknown name u` (`t = u + 1`)
-- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a `def` body); `kep is defined and never read; did you mean keep?` (at the top level)
+- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a `def` body, there prefixed with its name, and in a top-level pipeline); `kep is defined and never read; did you mean keep?` (a top-level `kep = 3`)
 
 </details>
 

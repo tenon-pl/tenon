@@ -41,6 +41,7 @@ c:<ok: num | err: text>->num = (case (ok v) v (err e) 0)
 # expect warning: (def (f a n) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f a n): parameter a is never used in the body
 # expect warning: def (f a n): parameter n is never used in the body
+# expect warning: variable e is bound and never read
 
 # ---
 # A sum written directly has no constructors of its own; its values are made by an alias of the
@@ -158,6 +159,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect stderr: 3 0 4 4
 # expect stderr: 7
 # expect stderr: [2, 3]
+# expect warning: variable e is bound and never read
 
 # ---
 # A branch with a value reads it: a call missing its last parameter is filled by it.
