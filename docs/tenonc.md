@@ -504,6 +504,6 @@ These Rust signatures and declarations cannot be used.
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj`, and `obj` ones with type parameters and without `@clone` (those with `@clone` run in process);
   - functions with constraints, and types with type variables;
-  - sums holding a function or a library type held in an `Rc`: the `enum` compiled code writes for them does not convert to the values of a run in process.
+  - values that hold a function inside an option, a list, a tuple or a sum (`[(num->num)?]`), and sums holding a library type held in an `Rc`: their Rust types do not convert to the values of a run in process.
 
 </details>

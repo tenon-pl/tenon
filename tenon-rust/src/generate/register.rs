@@ -190,27 +190,33 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
 }
 
 /// The Rust type compiled code holds a value of type `t` as, which `rt::Conv` converts: not of a
-/// type variable, nor a sum holding a function or a value held in an `Rc`, whose `enum` has no
-/// `Conv`.
+/// type variable, nor holding a function or a sum whose `enum` has no `Conv` (one holding a
+/// function or a value held in an `Rc`).
 fn rust_type(g: &mut Gen, t: &Ty) -> R<String> {
-    let out = || Err(format!("a value of type {t} does not run in process"));
-    if has_vars(t) || matches!(t, Ty::Fn(..)) {
-        return out();
-    }
-    if sums(t).into_iter().map(|s| g.valueless(&s)).collect::<R<Vec<bool>>>()?.contains(&true) {
-        return out();
+    if has_vars(t) || !converts(g, t)? {
+        return Err(format!("a value of type {t} does not run in process"));
     }
     g.rty(t)
 }
 
-/// The outermost sums other than options `t` holds, `t` itself where it is one.
-fn sums(t: &Ty) -> Vec<Ty> {
+/// Whether `rt::Conv` converts the Rust type of `t`.
+fn converts(g: &mut Gen, t: &Ty) -> R<bool> {
+    if let Some(x) = t.opt_of() {
+        return converts(g, x);
+    }
     match t {
-        Ty::Sum(s) if t.opt_of().is_some() => s.tags.iter().filter_map(|(_, c)| c.as_ref()).flat_map(sums).collect(),
-        Ty::Sum(_) | Ty::Rec(_) => vec![t.clone()],
-        Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().flat_map(sums).collect(),
-        Ty::Returned(x) => sums(x),
-        _ => Vec::new(),
+        Ty::Fn(..) => Ok(false),
+        Ty::Sum(_) | Ty::Rec(_) => Ok(!g.valueless(t)?),
+        Ty::Foreign(_, ts) | Ty::Tuple(ts) => {
+            for t in ts.iter() {
+                if !converts(g, t)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        Ty::Returned(x) => converts(g, x),
+        _ => Ok(true),
     }
 }
 
