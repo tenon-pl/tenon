@@ -1,0 +1,4 @@
+(import "unfit_static.tn")
+
+(def (inc n) n)
+(print (keep inc 1))

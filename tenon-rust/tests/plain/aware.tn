@@ -1,0 +1,9 @@
+# The library aware-lib (tests/aware-lib), written for Tenon: its function parameters are Steps.
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib)
+
+# f of f of x.
+(extern (twice f:num->num x:num) num)
+# Each of fs on x.
+(extern (each fs:num->num... x:num) [num])

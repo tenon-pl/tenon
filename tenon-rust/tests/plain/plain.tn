@@ -171,3 +171,12 @@
 (extern @rust plain_lib::borrowed::longest (longest_pair ps:[(text, num)]) (text, num)?)
 # The directory of the path p, borrowed.
 (extern @rust plain_lib::borrowed::parent (parent_of p:text) text)
+
+# f of x, f a Rust closure.
+(extern @rust plain_lib::callbacks::apply (apply @closure f:num->num x:num) num)
+# How many of xs f holds for, f a Rust closure giving a bool.
+(extern @rust plain_lib::callbacks::count_if (count_if @closure f:text->num xs:[text]) num)
+# xs folded from init by f, a Rust closure of two arguments.
+(extern @rust plain_lib::callbacks::fold_with (fold_with @closure f:num->num->num init:num xs:[num]) num)
+# f of s, f a Rust closure called once.
+(extern @rust plain_lib::callbacks::once (once @closure f:text->text s:text) text)

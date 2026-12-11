@@ -134,11 +134,17 @@ r = (compile "a+b")
 | 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>` |
 | 元组 | 元组，每个位置照上表 |
 | 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
+| 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
+| 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
 
 <details>
 <summary>细节</summary>
 
 - `num` 交给 `usize`、`isize`、`u32`、`bool` 时按 `as` 截取：`bool` 不是 0 为真，`isize` 的负数是它的位模式。
+- `@closure` 写在参数前：`fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize` 声明成 `(extern (count_if @closure f:text->num xs:[text]) num)`。几个参数的函数 `f:num->num->num` 是同样多参数的闭包：`FnMut(u64, u64) -> u64`。
+- 闭包被调用的次数和顺序由 Rust 函数决定；调用之后不能留着它（`'static`）。
+- 函数值失败时（`assert`、层数上限、库的错误），闭包展开穿过 Rust 函数，调用以那个错误结束；Rust 函数自己的状态是展开留下的样子。
+- 写成 `...` 的参数和 `@tail` 的参数不能是 `@closure`。
 
 </details>
 
@@ -219,7 +225,9 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` there is no such Rust function (...) `` | 路径上没有这个函数 |
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | 收 `&mut` |
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | 收或给 trait 对象 |
-| `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | 收闭包 |
+| `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | 收闭包，参数没写 `@closure` |
+| `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | 参数是 `@closure`，函数在那里不收闭包 |
+| `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | 泛型，路径上没写类型实参；参数位置的 `impl Trait` |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
@@ -425,7 +433,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 这些 Rust 签名和声明用不了。
 
-- 回调（`impl Fn` 参数）、`&mut` 参数、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
+- 函数可能留着的闭包（`'static`）、`&mut` 参数、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 - 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
 
 <details>
@@ -435,8 +443,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 或带类型参数的库的类型；
   - 带约束的函数；
-  - 函数参数；
-  - `@tail`、`...` 参数；
+  - `@tail` 参数；
   - `X?` 以外的和类型。
 
 </details>

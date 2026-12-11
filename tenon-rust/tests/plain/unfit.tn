@@ -23,8 +23,10 @@
 (extern @rust plain_lib::unfit::one (as_opt a:num) num?)
 # a, declared with two parameters.
 (extern @rust plain_lib::unfit::one (single a:num b:num) num)
-# f of x, f a closure.
+# f of x, f a closure, declared without @closure.
 (extern (apply f:num->num x:num) num)
+# a + b, declared with a @closure parameter.
+(extern @rust plain_lib::unfit::plus (no_closure @closure f:num->num x:num) num)
 # The characters of s, an impl AsRef<str>.
 (extern (chars s:text) num)
 # No such function.

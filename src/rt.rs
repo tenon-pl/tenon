@@ -450,6 +450,32 @@ same_tuples!(
     (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7, A8 8, A9 9, A10 10, A11 11)
 );
 
+thread_local! {
+    static FAILED: std::cell::RefCell<Option<Error>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What a Rust closure the generated code passes a Rust library function (`@closure`) unwinds
+/// with when the function value it runs fails; the error waits in `FAILED` for `caught`.
+struct Failed;
+
+/// Ends the Rust closure running a function value that failed with `e`: unwinds through the
+/// library to the `caught` around its call.
+#[cold]
+pub fn fail(e: Error) -> ! {
+    FAILED.with(|f| *f.borrow_mut() = Some(e));
+    std::panic::resume_unwind(Box::new(Failed))
+}
+
+/// `f`, the call of a Rust library function given Rust closures: the error of a closure that
+/// failed (`fail`) where one did; any other panic goes on.
+pub fn caught<T>(f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => r,
+        Err(p) if p.is::<Failed>() => Err(FAILED.with(|f| f.borrow_mut().take()).expect("a closure that failed left its error")),
+        Err(p) => std::panic::resume_unwind(p),
+    }
+}
+
 /// A host function's result, `wrap(r).ok(NAME)`: a `Result` with the language's `Error` as it
 /// is, with another error `E: Display` the error `NAME: E` (`NAME` the function's full name),
 /// any other value `Ok`. The three are told apart by method lookup (`Fallible` by value,

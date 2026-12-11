@@ -222,7 +222,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 **Attributes**
 
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
-- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is an operator name. `@tail` may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
+- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is an operator name. `@tail` or `@closure` may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
 - `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type aliases](sums.md#aliases) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type aliases](sums.md#aliases) section 2).
 - `foreign`: `@written "PATTERN"` (section 4) and `@clone`.

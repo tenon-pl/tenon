@@ -134,11 +134,17 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>` |
 | tuple | a tuple, each position as in this table |
 | a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
+| function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
+| function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
 
 <details>
 <summary>Details</summary>
 
 - A `num` given as `usize`, `isize`, `u32` or `bool` is cut by `as`: `bool` is true when not 0, and a negative `isize` is its bit pattern.
+- `@closure` is written before the parameter: `(extern (count_if @closure f:text->num xs:[text]) num)` for `fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize`. A function of several parameters, `f:num->num->num`, is a closure of as many: `FnMut(u64, u64) -> u64`.
+- The closure is called as often and in the order the Rust function calls it; it may not be kept after the call (`'static`).
+- When the function value fails (an `assert`, the depth limit, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
+- A parameter written `...` and a `@tail` one are not `@closure`.
 
 </details>
 
@@ -219,7 +225,9 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` there is no such Rust function (...) `` | no such function at the path |
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | takes `&mut` |
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | takes or gives a trait object |
-| `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | takes a closure |
+| `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
+| `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
+| `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | generic, with no type arguments written on the path; `impl Trait` in parameter position |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
@@ -425,7 +433,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Callbacks (`impl Fn` parameters), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Closures the function may keep (`'static`), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
 
 <details>
@@ -435,8 +443,7 @@ These Rust signatures and declarations cannot be used.
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj` or that have type parameters;
   - functions with constraints;
-  - function parameters;
-  - `@tail`, `...` parameters;
+  - `@tail` parameters;
   - sum types other than `X?`.
 
 </details>

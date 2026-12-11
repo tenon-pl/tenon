@@ -180,7 +180,10 @@ fn written(sig: &tenon_lang::Sig) -> String {
         .params
         .iter()
         .chain(&sig.last)
-        .map(|p| format!("{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" }))
+        .map(|p| {
+            let at = if p.tail { "@tail " } else if p.closure { "@closure " } else { "" };
+            format!("{at}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
+        })
         .collect();
     let head = std::iter::once(sig.name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
     match sig.result {
@@ -203,10 +206,17 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let code = m["code"]["code"].as_str().unwrap_or_default();
     let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
     let shown = |p: &tenon_lang::Param| format!("its parameter for {}:{}", p.name, p.ty);
-    let param = match (arg, sig) {
-        (Some(k), Some(s)) => param_of(s, k).map(shown),
+    let at_param = match (arg, sig) {
+        (Some(k), Some(s)) => param_of(s, k),
         _ => None,
     };
+    let closures: Vec<&tenon_lang::Param> = sig.map(|s| s.params.iter().chain(&s.last).filter(|p| p.closure).collect()).unwrap_or_default();
+    let at_param = match (at_param, &closures[..]) {
+        (None, [p]) if matches!(code, "E0373" | "E0521" | "E0597" | "E0716") => Some(*p),
+        (p, _) => p,
+    };
+    let closure = at_param.is_some_and(|p| p.closure);
+    let param = at_param.map(shown);
     let fns = || sig.map(|s| s.params.iter().chain(&s.last).filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect::<Vec<_>>()).unwrap_or_default();
     let callback = match (&param, &fns()[..]) {
         (None, [p]) => shown(p),
@@ -221,7 +231,12 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
     let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
-    let why = if let (true, "E0308", Some(ty)) = (c.args.is_empty(), code, found) {
+    let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
+    let why = if let (true, Some(ty)) = (closure, expected) {
+        format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
+    } else if closure && matches!(code, "E0373" | "E0521" | "E0597" | "E0716") {
+        format!("{param} is a Rust closure the function may keep after the call ('static), which is not supported")
+    } else if let (true, "E0308", Some(ty)) = (c.args.is_empty(), code, found) {
         not_taken(ty)
     } else if let Some(ty) = not_iterated {
         not_taken(ty)
@@ -232,7 +247,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         let what = if code == "E0061" { msg } else { label };
         format!("the number of its parameters is not the declaration's {n} ({what})")
     } else if msg.contains("closure, found `StepFn") || msg.contains("closure, found `&StepFn") {
-        format!("{callback} is a Rust closure (`impl Fn`); callbacks are not supported")
+        format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
     } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
         if ty.starts_with("&mut ") {
             format!("{param} is `{ty}`; `&mut` parameters are not supported")
