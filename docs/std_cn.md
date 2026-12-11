@@ -29,7 +29,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
 ```
-(extern [@ATTR ...] (NAME [@tail | @closure] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
+(extern [@ATTR ...] (NAME [@tail | @closure | @mut] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
 <details>
@@ -68,7 +68,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
   - 可以带类型参数：`tenon_std::List<a>`，字母代表参数的 Rust 类型；
-  - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有空白和括号）；
+  - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白）；
+  - 类型实参可以是 trait 对象 `dyn PATH`：`Box<dyn plain_lib::dyns::Figure>`、`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
 
 **谁读路径**
@@ -217,11 +218,12 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 #### 属性
 
-`extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail` 或 `@closure`。
+`extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure` 或 `@mut`。
 
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - **函数参数前的 `@closure`**：Rust 函数收 Rust 闭包（`impl Fn`），编译后的代码和 `tenonc tenon` 交闭包而不交 `Step`（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- **值参数前的 `@mut`**：Rust 函数收由实参做成的 Rust 值的 `&mut`，调用给出调用之后的这个值：声明的结果是这个参数的类型时（Rust 函数给出 `()`）作整个结果，否则作结果 `(R, T)` 的第二个位置，和 Rust 函数自己的结果 `R` 并排。实参本身不变（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <details>
 <summary>细节</summary>
@@ -246,7 +248,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail @closure @literal`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @literal`
 
 **`@closure`**
 
@@ -258,6 +260,20 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `f: @closure n: only a function parameter is @closure, and n is a value`
 - `f: @closure p: a parameter is @tail or @closure, not both`
 - `f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type`
+
+**`@mut`**
+
+- 一个函数至多一个参数，是不写成 `...` 的值参数，函数没有 `@tail` 参数。
+- 声明的结果决定 Rust 函数给出什么，所以每个声明只有一种读法：参数的类型 `T` 表示 `()`；元组 `(R, T)` 表示 `R`。别的结果是错误。
+- trait 的方法的参数不带属性。
+
+**报错**
+
+- `f: @mut p: only a value parameter is @mut, and p is a function`
+- `f: @mut: one parameter of a function is @mut, and n and m are`
+- `f: @mut n: a parameter written ... is not @mut`
+- `f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one`
+- `f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)`
 
 </details>
 

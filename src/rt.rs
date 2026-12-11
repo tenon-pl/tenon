@@ -44,6 +44,19 @@ pub fn tail_parts<A>(t: Tail<A>) -> (usize, A) {
     (t.param, t.x)
 }
 
+/// The `@tail` parameter `p` as the library function a run in process calls takes it, of the
+/// compiled type `B` (code `tenonc` writes registering a library).
+#[inline]
+pub fn tail_as<A, B>(p: TailParam<A>) -> TailParam<B> {
+    TailParam::new(p.index())
+}
+
+/// The result `t` of such a library function, its value made the language's.
+#[inline]
+pub fn tail_value<A: Conv>(t: Tail<A>) -> Tail<crate::interp::eval::Value> {
+    Tail { param: t.param, x: t.x.value() }
+}
+
 /// A Rust type a number is passed as, and back: an integer by `as`, so a word past its width is
 /// cut to it and a signed one is sign-extended; a condition true where the word is not 0, and 1
 /// or 0.
@@ -531,8 +544,8 @@ impl<T> Plain for &mut Wrap<T> {
 /// A value parameter of a host function made of the compiled value `x` of type `T`: the
 /// value, a reference to it, a number as the Rust number type the function takes, a text as
 /// `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]` or
-/// `Vec<u8>`, an option of a reference, and the options of those; a library implements it for
-/// its own types. `s` is a temporary of the call's statement that a reference
+/// `Vec<u8>`, an option of a reference, and the options of those, `&dyn Display` and
+/// `&dyn Debug` of one that implements them; a library implements it for its own types. `s` is a temporary of the call's statement that a reference
 /// made of a copy borrows (`&String`); `()` for the others.
 pub trait Pass<'a, T>: Sized {
     type Store: Default;
@@ -608,6 +621,128 @@ impl<'a, T> Pass<'a, Option<T>> for Option<&'a T> {
         x.as_ref()
     }
 }
+
+macro_rules! pass_dyn {
+    ($($t:ty),*) => {$(
+        pass! {
+            $t => &'a dyn std::fmt::Display, |x| x;
+            $t => &'a dyn std::fmt::Debug, |x| x;
+        }
+    )*};
+}
+
+pass_dyn!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64, Arc<str>);
+
+impl<'a, T: crate::host::value::Foreign + std::fmt::Display> Pass<'a, T> for &'a dyn std::fmt::Display {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a T, _: &'a mut ()) -> &'a dyn std::fmt::Display {
+        x
+    }
+}
+
+impl<'a, T: crate::host::value::Foreign + std::fmt::Debug> Pass<'a, T> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a T, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        x
+    }
+}
+
+impl<'a, T: std::fmt::Debug> Pass<'a, Option<T>> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a Option<T>, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        x
+    }
+}
+
+/// A value of one fixed Rust type made of the compiled value `self`, passed to a parameter whose
+/// type rustc cannot infer (`impl Trait`; `tenonc` builds again with it): a number as itself, a
+/// text as `&str`, a foreign value as a reference to it, an option as an option of what its value
+/// is made into, a tuple by position; a library type implements it for its own types (std's
+/// lists: their slice).
+pub trait Canon {
+    type As<'a>
+    where
+        Self: 'a;
+    fn canon(&self) -> Self::As<'_>;
+}
+
+macro_rules! canon_same {
+    ($($t:ty),*) => {$(
+        impl Canon for $t {
+            type As<'a> = $t;
+            #[inline(always)]
+            fn canon(&self) -> $t {
+                *self
+            }
+        }
+    )*};
+}
+
+canon_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64);
+
+impl Canon for Arc<str> {
+    type As<'a> = &'a str;
+    #[inline(always)]
+    fn canon(&self) -> &str {
+        self
+    }
+}
+
+impl<T> Canon for Rc<T> {
+    type As<'a>
+        = &'a T
+    where
+        T: 'a;
+    #[inline(always)]
+    fn canon(&self) -> &T {
+        self
+    }
+}
+
+impl<T: crate::host::value::Foreign> Canon for T {
+    type As<'a> = &'a T;
+    #[inline(always)]
+    fn canon(&self) -> &T {
+        self
+    }
+}
+
+impl<T: Canon> Canon for Option<T> {
+    type As<'a>
+        = Option<T::As<'a>>
+    where
+        T: 'a;
+    #[inline(always)]
+    fn canon(&self) -> Option<T::As<'_>> {
+        self.as_ref().map(T::canon)
+    }
+}
+
+macro_rules! canon_tuples {
+    ($(($($a:ident $k:tt),*)),*) => {$(
+        impl<$($a: Canon),*> Canon for ($($a,)*) {
+            type As<'a>
+                = ($($a::As<'a>,)*)
+            where
+                Self: 'a;
+            #[inline(always)]
+            fn canon(&self) -> Self::As<'_> {
+                ($(self.$k.canon(),)*)
+            }
+        }
+    )*};
+}
+
+canon_tuples!(
+    (A0 0, A1 1),
+    (A0 0, A1 1, A2 2),
+    (A0 0, A1 1, A2 2, A3 3),
+    (A0 0, A1 1, A2 2, A3 3, A4 4),
+    (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5)
+);
 
 /// A value parameter of a Rust library function made of the compiled value `x` of an option, or
 /// of a library type with type parameters, that holds options, tuples or such library types:
@@ -710,7 +845,8 @@ part_tuples!(
 
 /// A value parameter of a host function made of the compiled value `x` of a type that holds a
 /// foreign type held in an `Rc` (`ir::holds_rc`): of `Rc<T>`, `&T` borrowed or `T` taken out
-/// where `x` holds the only `Rc`; of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
+/// where `x` holds the only `Rc`, of `Rc<Box<T>>` also `&T` (a `Box<dyn Trait>` as
+/// `&dyn Trait`); of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
 /// library's own type that holds one, as the library implements it. Taking a shared one is the error `NAME takes ...`. `s` is a temporary of the call's statement that a
 /// reference borrows.
 pub trait Given<'a, C>: Sized {
@@ -723,6 +859,14 @@ impl<'a, T> Given<'a, Rc<T>> for &'a T {
     #[inline(always)]
     fn given(x: Rc<T>, s: &'a mut Option<Rc<T>>, _: &str) -> Result<&'a T, Error> {
         Ok(s.insert(x))
+    }
+}
+
+impl<'a, T: ?Sized> Given<'a, Rc<Box<T>>> for &'a T {
+    type Store = Option<Rc<Box<T>>>;
+    #[inline(always)]
+    fn given(x: Rc<Box<T>>, s: &'a mut Option<Rc<Box<T>>>, _: &str) -> Result<&'a T, Error> {
+        Ok(&**s.insert(x))
     }
 }
 
@@ -750,6 +894,86 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
         x.map(|r| taken(r, name)).transpose()
     }
 }
+
+/// A Rust value made of the compiled value `x`, owned, which a Rust library function borrows as
+/// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as the Rust
+/// number types `Pass` makes, a text as `String` or `PathBuf`, a foreign value held in an `Rc`
+/// taken out (the error `NAME takes ...` where it is shared), one stored directly as it is, and
+/// the options and tuples of those; a library type implements it for its own types (std's
+/// lists).
+pub trait Owned<C>: Sized {
+    fn owned(x: C, name: &str) -> Result<Self, Error>;
+}
+
+macro_rules! owned {
+    ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
+        impl Owned<$from> for $to {
+            #[inline(always)]
+            fn owned($x: $from, _: &str) -> Result<$to, Error> {
+                Ok($e)
+            }
+        }
+    )*};
+}
+
+owned! {
+    u64 => u64, |x| x;
+    u64 => usize, |x| Word::from_word(x);
+    u64 => isize, |x| Word::from_word(x);
+    u64 => u32, |x| Word::from_word(x);
+    u64 => bool, |x| Word::from_word(x);
+    u8 => u8, |x| x;
+    u16 => u16, |x| x;
+    u32 => u32, |x| x;
+    i8 => i8, |x| x;
+    i16 => i16, |x| x;
+    i32 => i32, |x| x;
+    i64 => i64, |x| x;
+    f32 => f32, |x| x;
+    f64 => f64, |x| x;
+    Arc<str> => String, |x| x.to_string();
+    Arc<str> => std::path::PathBuf, |x| std::path::PathBuf::from(&*x);
+}
+
+impl<T> Owned<Rc<T>> for T {
+    #[inline(always)]
+    fn owned(x: Rc<T>, name: &str) -> Result<T, Error> {
+        taken(x, name)
+    }
+}
+
+impl<T: crate::host::value::Foreign + Clone> Owned<T> for T {
+    #[inline(always)]
+    fn owned(x: T, _: &str) -> Result<T, Error> {
+        Ok(x)
+    }
+}
+
+impl<C, X: Owned<C>> Owned<Option<C>> for Option<X> {
+    #[inline(always)]
+    fn owned(x: Option<C>, name: &str) -> Result<Option<X>, Error> {
+        x.map(|c| X::owned(c, name)).transpose()
+    }
+}
+
+macro_rules! owned_tuples {
+    ($(($($c:ident $x:ident $k:tt),*)),*) => {$(
+        impl<$($c, $x: Owned<$c>),*> Owned<($($c,)*)> for ($($x,)*) {
+            #[inline(always)]
+            fn owned(c: ($($c,)*), name: &str) -> Result<($($x,)*), Error> {
+                Ok(($($x::owned(c.$k, name)?,)*))
+            }
+        }
+    )*};
+}
+
+owned_tuples!(
+    (C0 X0 0, C1 X1 1),
+    (C0 X0 0, C1 X1 1, C2 X2 2),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5)
+);
 
 #[inline(always)]
 fn taken<T>(x: Rc<T>, name: &str) -> Result<T, Error> {

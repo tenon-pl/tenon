@@ -106,7 +106,7 @@ r = (compile "a+b")
   - `@rust regex::Regex::is_match`（`&self`）；
   - `plain_lib::Point::moved`（`self`，拿走）；
   - `plain_lib::Point::new`。
-- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有空白和括号。
+- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`；参数定得下的可以不写（第 [3.1](#impl-trait) 节）。`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白（`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`）。
 
 </details>
 
@@ -131,11 +131,16 @@ r = (compile "a+b")
 | `[num]` | `Vec<u64>`、`&[u64]`，`usize`、`isize`、`u32`、`bool` 的 `Vec` 和切片 |
 | `num?` | `Option<u64>`、`Option<&u64>`，`usize`、`isize`、`u32`、`bool` 的 `Option` |
 | 别的 `[X]`、`X?` | `Vec<X>`、`&[X]`、`&Vec<X>`；`Option<X>`、`Option<&X>`（`X` 是第 4 节以外的类型的 Rust 类型） |
-| 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>` |
+| 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>`；声明成 `Box<dyn Trait>` 的 `T` 也可以是 `&dyn Trait` |
+| `num`、`u8`……`i64`、`f64`、`f32`、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
+| 这些、`X?` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`[X]` 写成 `[..]` |
 | 元组 | 元组，每个位置照上表 |
 | 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
+| `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `String` 或 `PathBuf`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
+| 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 4 节） |
+| `X?` 以外的和类型（`<red \| green: num>`） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
 
 <details>
 <summary>细节</summary>
@@ -145,8 +150,52 @@ r = (compile "a+b")
 - 闭包被调用的次数和顺序由 Rust 函数决定；调用之后不能留着它（`'static`）。
 - 函数值失败时（`assert`、层数上限、库的错误），闭包展开穿过 Rust 函数，调用以那个错误结束；Rust 函数自己的状态是展开留下的样子。
 - 写成 `...` 的参数和 `@tail` 的参数不能是 `@closure`。
+- `@mut` 写在值参数前：Rust 函数改实参的一份复制，调用给出调用之后的复制。声明的结果说 Rust 函数给出什么，声明只有一种读法（《[语言的模块](std_cn.md#declarations)》 第 1 节）：
+
+  | 声明的结果 | Rust 函数给出 | 调用给出 |
+  |---|---|---|
+  | `T`，`@mut` 参数的类型 | `()`（或 `Result<(), E>`） | 调用之后的复制 |
+  | `(R, T)` | `R` 可以给出的类型（第 3.2 节） | 它的结果和复制 |
+
+  ```
+  (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: u64, xs: &mut Vec<u64>)
+  (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut u64) -> u64
+  (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> u64
+  ```
+  `xs = (upto 2)`，`(push 9 xs)` 给出 `[1, 2, 9]`，`xs` 仍是 `[1, 2]`。
+- 实参被拿走：变量最后一次用到时移进去，之前的复制一份。存在 `Rc` 里的库的类型只在最后一次用到时取得到，否则调用是第 4 节的运行时错误；带 `@clone` 的按 `Clone` 复制。
+- 一个函数至多一个参数是 `@mut`，不写成 `...`，不是函数；不收 `&mut [T]` 和 `&mut str`（收 `&mut Vec<T>` 和 `&mut String`）。
+- `&dyn Display`、`&dyn Debug` 借的是编译后的代码存的值：`num` 是 `u64`，文本是 `Arc<str>`，所以 `Debug` 照 Rust 对这些类型的写法写。
+- 存在 `Rc` 里的库的类型（第 4 节）不能交给 `&dyn Display`、`&dyn Debug`，也不能交给库的 trait 的 `&dyn Trait`，除非声明成 `Box<dyn Trait>`：rt 取出这种值（`T`）的实现已经覆盖了这些 Rust 类型，Rust 的一致性规则不允许第二个；生成的 crate 也不能为库的 trait 实现 rt 的 trait（孤儿规则）。
 
 </details>
+
+<a id="impl-trait"></a>
+**`impl Trait` 参数**
+
+rustc 推不出参数收的 Rust 类型时（`fn chars(s: impl AsRef<str>)`、路径上没写类型实参的泛型函数 `fn f<S: AsRef<str>>(s: S)`），`tenonc` 重写 crate，给那个参数每种 Tenon 类型一个固定的 Rust 类型的值，再构建一次。
+
+| 声明的类型 | 固定的 Rust 类型 |
+|---|---|
+| `num`、`u8`……`i64`、`f64`、`f32` | `u64`、同名的 Rust 类型 |
+| `text` | `&str` |
+| `[X]` | `&[X']`，列表自己的切片：`X'` 是编译后的代码存元素用的类型（`&[u64]`、`&[Arc<str>]`） |
+| `X?` | `X` 的固定类型的 `Option` |
+| 元组 | 元组，每个位置是它的固定类型 |
+| 库的类型 `T`、`X?` 以外的和类型 | `&T`，值的引用（借） |
+
+```
+(extern @rust plain_lib::impls::chars (chars s:text) num)            # fn chars(s: impl AsRef<str>) -> usize: &str
+(extern @rust plain_lib::impls::sum_all (sum_all xs:[num]) num)      # fn sum_all(xs: impl AsRef<[u64]>) -> u64: &[u64]
+(extern @rust plain_lib::impls::doubled (doubled n:num) num)         # fn doubled(n: impl Into<u64>) -> u64: u64
+(extern @rust plain_lib::impls::norm_of (norm_of p:point) i64)       # fn norm_of(p: impl Borrow<Point>) -> i64: &Point
+```
+
+- 这些参数是 rustc 在构建的错误里指出的（实参处的 `E0282`、`E0283`）；第一次以后的每次构建约花检查生成的 crate 的时间，`tenonc` 向 stderr 写 `note: building again, with fixed Rust types for M.NAME parameter K`。
+- rustc 一次构建里每个函数体只指出一个这种参数，所以调用几个这种函数的程序会一再构建，直到不再指出新的。Rust 函数经 `rt::host` 调用时（可能收上下文的库函数），rustc 不指出实参：只有一个值参数的函数直接固定它，否则下一次构建直接调用函数，由那次指出参数。
+- 固定的类型不满足 trait 时（`impl Into<u32>` 给 `u64`），最后一次构建照第 3.3 节报出。
+- 宿主 `build.rs` 里的 `tenon_rust::build` 自己不构建，也不再构建一次：宿主自己的构建在调用处以 rustc 的 `type annotations needed` 失败（《[宿主怎样登记](host_cn.md#rust)》 第 10 节）。在那里把 Rust 函数的类型实参写在路径上（`@rust PATH::<&str>`）。
+- 类型参数没有参数用到的泛型函数（`fn width<T>() -> usize`）仍要在路径上写类型实参：`it is generic: ...`。
 
 <a id="results"></a>
 ### 3.2 结果
@@ -156,9 +205,10 @@ r = (compile "a+b")
 | `num` | `u64`、`usize`、`isize`、`u32`、`bool` |
 | `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型 |
 | `text` | `String`、`&str`、`Box<str>`、`Cow<str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
-| 库的类型 `T` | `T` |
+| 库的类型 `T` | `T`；声明成 `Box<dyn Trait>` 的 `T`：`Box<dyn Trait>` |
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
+| `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<T: Clone>(xs: &[T]) -> Option<T>`） |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
 
@@ -223,12 +273,16 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | 原因 | 库函数 |
 |---|---|
 | `` there is no such Rust function (...) `` | 路径上没有这个函数 |
-| `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | 收 `&mut` |
-| `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | 收或给 trait 对象 |
+| `` its parameter for x:num is `&mut u64`: write @mut before it `` | 收 `&mut`，参数没写 `@mut` |
+| `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | 参数是 `@mut`，函数在那里不收 `&mut` |
+| `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | 给出值，声明的结果是 `@mut` 参数的类型 |
+| `` its parameter for x:text is `&mut u64`, which the value is not passed as `` | 收值做不成的类型的 `&mut`（第 3.1 节的 `@mut` 一行） |
+| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as `` | 对没声明成 `Box<dyn Trait>` 的类型收库的 trait 的 `&dyn Trait` |
+| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type `` | 给出 trait 对象，结果没声明成这种库的类型 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | 收闭包，参数没写 `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | 参数是 `@closure`，函数在那里不收闭包 |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
-| `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | 泛型，路径上没写类型实参；参数位置的 `impl Trait` |
+| `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，那个类型也不是参数的（第 3.1 节） |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | 第 3.1 节的表以外的参数 |
@@ -269,6 +323,17 @@ t = (tally 1)
 
 - `[T]` 交给 `Vec<T>`、`&[T]` 也要取出每个元素（`&[T]` 要连续的 `T`）；`Vec<&T>` 只借。
 - 元组里的这种值只能借。
+
+**trait 对象**
+
+- 给出 trait 对象 `Box<dyn Trait>` 的 Rust 函数，结果声明成路径是这个 box 的库的类型。收 `&dyn Trait` 的函数借这种值，收 `Box<dyn Trait>` 的取出它。
+  ```
+  (foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
+  (impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
+  (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: u64, h: u64) -> Box<dyn Figure>
+  (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)         # fn area_of(f: &dyn Figure) -> u64
+  ```
+- 对这种值的泛型 Rust 函数，类型实参写 `dyn Trait`（上面的 `rt::debug::<dyn ...>`）：rustc 分不出借的是 box 还是里面的值。同样的原因，按路径调用的 trait 方法（`plain_lib::dyns::Figure::area`）接不上；收 `&dyn Trait` 的函数接得上。
 
 **`@clone`**
 
@@ -433,8 +498,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 这些 Rust 签名和声明用不了。
 
-- 函数可能留着的闭包（`'static`）、`&mut` 参数、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
-- 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
+- 函数可能留着的闭包（`'static`）、第 3.1 节以外的 `&mut` 参数（`&mut [T]`、`&mut str`、一个函数几个）、返回不带 `@clone` 的库的类型的引用、第 3 节以外的 trait 对象（`&dyn Display`、`&dyn Debug`、作库的类型的 `Box<dyn Trait>` 和它的 `&dyn Trait`）：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 
 <details>
 <summary>细节</summary>
@@ -442,8 +506,8 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 或带类型参数的库的类型；
-  - 带约束的函数；
-  - `@tail` 参数；
-  - `X?` 以外的和类型。
+  - 带约束的函数，带类型变量的类型；
+  - 带函数或存在 `Rc` 里的库的类型的和类型：编译后的代码给它们写的 `enum` 换不成进程里运行的值。
+- 和类型在 `extern` 里写出来（`<red | amber | green: num>`），不用库的源声明的别名，那不支持：声明在任何别名之前读，在那里读别名不返回。程序里标签相同的别名是同一个类型（和类型按结构比较）。
 
 </details>

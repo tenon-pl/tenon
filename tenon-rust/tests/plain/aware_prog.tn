@@ -2,4 +2,4 @@
 
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)
-(print (twice inc 1) (twice dbl 3))
+(print (twice inc 1) (twice dbl 3) (either 1 inc dbl 5) (either 0 inc dbl 5))

@@ -1,0 +1,7 @@
+(import "plain.tn")
+
+# A value held in an Rc goes to a @mut parameter only at its last use.
+(def (grown n) ((k, t) = (grow (tally n)) |> (k, (count t))))
+held = (tally 1)
+(print (count held) (grown 1))
+((k, t) = (grow held) |> (print k))

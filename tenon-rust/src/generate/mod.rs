@@ -34,10 +34,24 @@ type R<T> = Result<T, String>;
 
 /// The Rust module of the owned program `p`.
 pub fn generate(p: &Program) -> R<String> {
+    generate_pinned(p, &[])
+}
+
+/// A parameter of an `extern` item given a value of one fixed Rust type (`rt::Canon`): the item's
+/// full name and the parameter's place among its declared parameters, the last one included;
+/// `DIRECT` in place of the parameter calls the item's Rust function directly, not through
+/// `rt::host`, so rustc names the parameter whose type it cannot infer.
+pub type Pin = (String, usize);
+
+/// The place of a `Pin` that calls the Rust function directly.
+pub const DIRECT: usize = usize::MAX;
+
+/// `generate`, the parameters `pins` given their fixed Rust types.
+pub fn generate_pinned(p: &Program, pins: &[Pin]) -> R<String> {
     if p.stage != Stage::Owned {
         return Err("the program is not compiled to its owned form".into());
     }
-    p.with_names(|| Gen::new(p).run())
+    p.with_names(|| Gen::new(p, pins).run())
 }
 
 /// Marks the place of a function's context parameter and of the context its calls pass, settled
@@ -52,6 +66,7 @@ const PIECE: char = '\u{3}';
 
 struct Gen<'p> {
     p: &'p Program,
+    pins: &'p [Pin],
     enums: Vec<String>,
     enum_keys: FxHashMap<String, usize>,
     /// The Rust type of each type, and the parameter and result types of each function type.
@@ -125,9 +140,10 @@ fn input_pass(f: &FnDef) -> Pass {
 }
 
 impl<'p> Gen<'p> {
-    fn new(p: &'p Program) -> Gen<'p> {
+    fn new(p: &'p Program, pins: &'p [Pin]) -> Gen<'p> {
         Gen {
             p,
+            pins,
             enums: Vec::new(),
             enum_keys: FxHashMap::default(),
             rtys: FxHashMap::default(),
@@ -143,6 +159,18 @@ impl<'p> Gen<'p> {
             types: Types::default(),
             sources: Vec::new(),
         }
+    }
+
+    /// Whether the parameter `p` of the `extern` item `full` declared `sig` is given its fixed Rust
+    /// type (`Pin`).
+    fn pinned(&self, full: Full, sig: &tenon_lang::Sig, p: &tenon_lang::Param) -> bool {
+        let Some(k) = sig.params.iter().chain(&sig.last).position(|q| std::ptr::eq(q, p)) else { return false };
+        !self.pins.is_empty() && self.pins.iter().any(|(n, j)| *j == k && *n == full.to_string())
+    }
+
+    /// Whether the `extern` item `full` is called directly (`DIRECT`).
+    fn direct(&self, full: Full) -> bool {
+        !self.pins.is_empty() && self.pins.iter().any(|(n, j)| *j == DIRECT && *n == full.to_string())
     }
 
     /// The Rust expression of the text `t`: a slice of the static of the source text it is part

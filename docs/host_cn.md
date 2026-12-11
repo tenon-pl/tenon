@@ -1206,7 +1206,9 @@ fn past() -> bool {
   - `Held` 的 `type_name`、`show`、`same` 用它们（Python 的 `Foreign` 的 `type_name`、`str`、`==` 也是，《[Python 绑定](python_cn.md#values)》 第 3 节）；没写 `show` 时写类型名，没写 `eq` 时只有同一个 `Rc` 相等；
   - `@clone` 的是 `Library::foreign::<PATH>`（库自己实现 `Foreign`）。
 - 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片），包装函数先收上下文：交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
-- 别的载体、带参数的、有约束、`@tail` 参数、`X?` 以外的和类型是错误（下面）。
+- `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
+- `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified "M")` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
+- 别的载体、带参数的、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。
 
 **别的函数**
 
@@ -1341,7 +1343,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 带后缀的字面量（`200u8`、`1.5_f32`） | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
 | 元组（至多 12 个位置） | Rust 的元组 |
-| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
+| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）和 `rt::Canon`（它的引用）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是元组） |
 
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
@@ -1474,11 +1476,12 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **值参数**
 
 - 经 `rt::Pass::pass(&x, &mut Default::default())` 换成函数要的 Rust 类型。
-- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
+- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置；类型实现了 `Display`、`Debug` 时编译后的值的 `&dyn Display`、`&dyn Debug`（std：列表的 `&dyn Debug` 是它的 `Vec`）。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
+- rustc 推不出类型的参数（`impl Trait`），`tenonc` 给它值 `rt::Canon::canon(&x)` 再构建一次（《[用 Rust 库：tenonc](tenonc_cn.md#impl-trait)》 第 3.1 节）：`Canon` 把编译后的值做成一种固定的 Rust 类型的值（rt：数是它自己，文本是 `&str`，外部值是引用，以及它们的 option 和元组；std：列表是它的切片；和类型的 `enum` 是引用）。rustc 指不出实参的调用不经 `rt::host`，直接调用。`tenon_rust::generate_pinned`、`compile_pinned`、`registration` 收这些参数（`Pin`），`tenon_rust::diagnose::pins` 从构建的错误里读出它们；`tenon_rust::build` 不给。
 
 **函数参数**
 
@@ -1524,10 +1527,16 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **存在 `Rc` 里的外部值**
 
 - 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 别名、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
-  - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借。
+  - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借；`Rc<Box<T>>` 也可以借成 `&T`，所以声明成 `Box<dyn Trait>` 的库的类型交成 `&dyn Trait`。
   - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
 - 元组里的这种位置交它的复制（`Rc::clone`），只能借。
+
+**`@mut` 参数**
+
+- 实参被拿走（所有权那一遍把只有声明的库的 `@mut` 参数当作拿走，不论类型），在实参本身里做成 Rust 值：`{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`，所以 rustc 从函数的参数读出 `mut_arg` 的类型，构建的错误也指得出是哪个参数。
+- `rt::Owned` 把数做成 `Pass` 做的某种 Rust 数类型，文本做成 `String` 或 `PathBuf`，存在 `Rc` 里的外部值经 `Rc::try_unwrap` 做成它的 `T`（共享着时是第 4 节的错误），直接存的照原样，以及它们的 option 和元组；std 把列表做成这种元素的 `Vec`。
+- 调用是一个声明 `mut_arg` 的块（`let mut mut_arg;`）；调用之后 `rt::Out` 把 `mut_arg` 做成编译后的值：声明的结果是参数的类型时块给出它（`let _: () = CALL;`），否则给出函数的结果和它的元组。
 
 **结果**
 

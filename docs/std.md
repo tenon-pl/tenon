@@ -29,7 +29,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
 ```
-(extern [@ATTR ...] (NAME [@tail | @closure] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
+(extern [@ATTR ...] (NAME [@tail | @closure | @mut] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
 <details>
@@ -68,7 +68,8 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
   - it may carry type parameters: `tenon_std::List<a>`, where the letter stands for the parameter's Rust type;
-  - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no whitespace or parentheses inside `::<...>`);
+  - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no parentheses inside `::<...>`, and no whitespace but one after `dyn`);
+  - a type argument may be a trait object `dyn PATH`: `Box<dyn plain_lib::dyns::Figure>`, `tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`;
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
 
 **Who reads paths**
@@ -217,11 +218,12 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 #### Attributes
 
-The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail` or `@closure`.
+The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail`, `@closure` or `@mut`.
 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - **`@closure`** on a function parameter: the Rust function takes a Rust closure (`impl Fn`), which compiled code and `tenonc tenon` pass it in place of a `Step` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- **`@mut`** on a value parameter: the Rust function takes `&mut` of a Rust value made of the argument, and the call gives that value after the call: as the whole result where the declared result is the parameter's type (the Rust function gives `()`), else as the second position of the result `(R, T)` beside the Rust function's own result `R`. The argument itself does not change ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 <details>
 <summary>Details</summary>
@@ -246,7 +248,7 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail @closure @literal`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @literal`
 
 **`@closure`**
 
@@ -258,6 +260,20 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 - `f: @closure n: only a function parameter is @closure, and n is a value`
 - `f: @closure p: a parameter is @tail or @closure, not both`
 - `f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type`
+
+**`@mut`**
+
+- One parameter of a function at most, a value parameter not written `...`, of a function without `@tail` parameters.
+- The declared result decides what the Rust function gives, so each declaration has one reading: the parameter's type `T` means `()`; a tuple `(R, T)` means `R`. Any other result is an error.
+- The parameters of trait methods take no attributes.
+
+**Errors**
+
+- `f: @mut p: only a value parameter is @mut, and p is a function`
+- `f: @mut: one parameter of a function is @mut, and n and m are`
+- `f: @mut n: a parameter written ... is not @mut`
+- `f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one`
+- `f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)`
 
 </details>
 

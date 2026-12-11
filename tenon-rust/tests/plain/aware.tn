@@ -7,3 +7,5 @@
 (extern (twice f:num->num x:num) num)
 # Each of fs on x.
 (extern (each fs:num->num... x:num) [num])
+# p of x where k is not 0, else q of x; the one called is in tail position.
+(extern (either k:num @tail p:num->num @tail q:num->num x:num) num)

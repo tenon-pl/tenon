@@ -13,7 +13,7 @@ pub mod cargo;
 pub mod diagnose;
 mod generate;
 
-pub use generate::{Source, generate, host_registration, registration};
+pub use generate::{DIRECT, Pin, Source, generate, generate_pinned, host_registration, registration};
 
 use tenon_lang::{Compiled, Error, Library, Program, Text};
 
@@ -30,8 +30,13 @@ pub fn read(source: impl Into<Text>) -> Result<Compiled, Error> {
 
 /// The Rust module of the checked program `c`.
 pub fn compile(c: &Compiled) -> Result<String, Error> {
+    compile_pinned(c, &[])
+}
+
+/// `compile`, the parameters `pins` given their fixed Rust types (`rt::Canon`).
+pub fn compile_pinned(c: &Compiled, pins: &[Pin]) -> Result<String, Error> {
     let p = tenon_lang::ir::compile(c)?;
-    generate(&p).map_err(Error::new)
+    generate_pinned(&p, pins).map_err(Error::new)
 }
 
 /// A crate's `main.rs` holding `module`: it runs the program and writes its value to stdout, its

@@ -307,14 +307,14 @@ fn taken_in(b: &Block, cx: &Taking, out: &mut BTreeSet<LocalId>, ret: bool) {
 }
 
 /// `f` on each atom `r` keeps or passes on: given to a parameter the callee takes (a host
-/// function's as its `Typed` says; where it has none, taken where the declared type holds one
-/// held in an `Rc` (`holds_rc`), so the last use can give it up to a function taking `T`, else
-/// borrowed), put in a value, returned.
+/// function's as its `Typed` says; where it has none, taken where the parameter is `@mut` or its
+/// declared type holds one held in an `Rc` (`holds_rc`), so the last use can give it up to a
+/// function taking `T` or `&mut T`, else borrowed), put in a value, returned.
 fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
     let host = |c: &Callee, k: usize| c.host.as_ref().and_then(|h| h.sig.as_ref()?.args().get(k)).is_some_and(|p| !p.borrowed);
     let host_arg = |c: &BuiltinCall, k: usize| match c.callee.host.as_ref().and_then(|h| h.sig.as_ref()) {
         Some(_) => c.host_param(k).is_some_and(|p| !p.borrowed),
-        None => declared_param(c, k).is_some_and(super::holds_rc),
+        None => declared_param(c, k).is_some_and(|p| p.mutable || super::holds_rc(&p.ty)),
     };
     match r {
         Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Then(a, _) => f(a),
@@ -852,15 +852,15 @@ impl Moves<'_> {
     }
 }
 
-/// The declared type of argument `k` of the built-in call `c`, the last one's where `k` is past
-/// the others.
-fn declared_param(c: &BuiltinCall, k: usize) -> Option<&'static Ty> {
+/// The declared parameter of argument `k` of the built-in call `c`, the last one where `k` is
+/// past the others.
+fn declared_param(c: &BuiltinCall, k: usize) -> Option<&'static crate::types::Param> {
     let sig = &crate::host::registry::installed().builtins().get(c.callee.id?)?.sig;
     let p = match (k >= c.args.len(), &sig.last) {
         (true, Some(l)) => l,
         _ => sig.param(k)?,
     };
-    Some(&p.ty)
+    Some(p)
 }
 
 /// Which code may bind a global variable.

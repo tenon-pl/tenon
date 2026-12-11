@@ -180,3 +180,49 @@
 (extern @rust plain_lib::callbacks::fold_with (fold_with @closure f:num->num->num init:num xs:[num]) num)
 # f of s, f a Rust closure called once.
 (extern @rust plain_lib::callbacks::once (once @closure f:text->text s:text) text)
+
+# x written by Display between < and >, x a &dyn Display.
+(extern @rust plain_lib::dyns::shown (shown n:num) text)
+# s written by Display between < and >.
+(extern @rust plain_lib::dyns::shown (shown_text s:text) text)
+# xs written by Debug, xs a &dyn Debug.
+(extern @rust plain_lib::dyns::debugged (debugged xs:[text]) text)
+# x written by Debug.
+(extern @rust plain_lib::dyns::debugged (debugged_opt x:f64?) text)
+# A figure, a Box<dyn Figure> written by Debug.
+(foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
+# show by Rust's Debug of the trait object.
+(impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
+# A square where w is h, else a rectangle.
+(extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)
+# The area of f, a &dyn Figure.
+(extern @rust plain_lib::dyns::area_of (area_of f:figure) num)
+
+# The number of xs, a generic Rust function given a sum.
+(extern @rust plain_lib::generic::count (count_of xs:[<red | amber | green: num>]) num)
+# x twice.
+(extern @rust plain_lib::generic::twice (twice_of x:<red | amber | green: num>?) [<red | amber | green: num>?])
+# The last of xs, none where xs is empty.
+(extern @rust plain_lib::generic::last (last_of xs:[<red | amber | green: num>]) <red | amber | green: num>?)
+
+# xs with x pushed, xs a &mut Vec<u64>.
+(extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])
+# 10 (n + 1), and n + 1, n a &mut u64.
+(extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))
+# s in capitals, s a &mut String.
+(extern @rust plain_lib::muts::upper (upper @mut s:text) text)
+# The count of t plus one, and t with that count.
+(extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))
+# A full text where s is none; an error where it is one.
+(extern @rust plain_lib::muts::fill (fill @mut s:text?) text?)
+
+# The characters of s, an impl AsRef<str>, passed as &str.
+(extern @rust plain_lib::impls::chars (chars s:text) num)
+# The sum of xs, an impl AsRef<[u64]>, passed as &[u64].
+(extern @rust plain_lib::impls::sum_all (sum_all xs:[num]) num)
+# 2 n, an impl Into<u64>, passed as u64.
+(extern @rust plain_lib::impls::doubled (doubled n:num) num)
+# |x| + |y| of p, an impl Borrow<Point>, passed as &Point.
+(extern @rust plain_lib::impls::norm_of (norm_of p:point) i64)
+# 2, x an impl Copy, passed as a reference to the sum.
+(extern @rust plain_lib::impls::copies (copies x:<red | amber | green: num>) num)

@@ -1206,7 +1206,9 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `type_name`, `show` and `same` of `Held` use them (so do `type_name`, `str` and `==` of Python's `Foreign`, [Python bindings](python.md#values) section 3); without `show` the type name is written, and without `eq` only the same `Rc` is equal;
   - `@clone` types use `Library::foreign::<PATH>` (the library implements `Foreign` itself).
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them) and the wrapper takes the context first: it passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
-- Other carriers, types with parameters, constraints, `@tail` parameters, and sum types other than `X?` are an error (below).
+- A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
+- A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified "M")` above compiled to the IR, so they write the same Rust types as compiled code.
+- Other carriers, types with parameters, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
 
 **Other functions**
 
@@ -1341,7 +1343,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | literal with a suffix (`200u8`, `1.5_f32`) | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
 | tuple (at most 12 positions) | a Rust tuple |
-| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`; the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
+| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it) and `rt::Canon` (a reference to it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
 
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
@@ -1474,11 +1476,12 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 **Value parameters**
 
 - They are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
-- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position. The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
+- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
+- `tenonc` gives a parameter whose type rustc cannot infer (`impl Trait`) the value `rt::Canon::canon(&x)` and builds again ([Using Rust libraries: tenonc](tenonc.md#impl-trait) section 3.1): `Canon` makes the compiled value a value of one fixed Rust type (rt: a number itself, a text `&str`, a foreign value a reference, options and tuples of those; std: a list its slice; the `enum` of a sum a reference). Such a call is made directly, not through `rt::host`, where rustc names no argument. `tenon_rust::generate_pinned`, `compile_pinned` and `registration` take those parameters (`Pin`), which `tenon_rust::diagnose::pins` reads from a build's errors; `tenon_rust::build` gives none.
 
 **Function parameters**
 
@@ -1524,10 +1527,16 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **Foreign values held in `Rc`**
 
 - Arguments of foreign types stored in `Rc` (`obj` without `@clone`), of the `@rust Option` alias of one, and of a foreign type with one among its type arguments (a list of one), are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
-  - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement.
+  - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement; of `Rc<Box<T>>` also `&T`, so a library type declared `Box<dyn Trait>` is passed as `&dyn Trait`.
   - What it takes (`T`, `Option<T>`, and of a list `Vec<T>`, `&[T]`, as std implements `rt::Given` for `List<Rc<T>>`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.
 - Such positions inside tuples are passed a copy (`Rc::clone`) and can only be borrowed.
+
+**`@mut` parameters**
+
+- The argument is taken (the ownership pass treats a `@mut` parameter of a declaration-only library as taken, whatever its type), and made a Rust value inside the argument itself: `{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`, so rustc reads the type of `mut_arg` from the function's parameter and the build's errors name the parameter.
+- `rt::Owned` makes a number one of the Rust number types `Pass` makes, a text a `String` or `PathBuf`, a foreign value held in an `Rc` its `T` by `Rc::try_unwrap` (the error of section 4 where shared), one stored directly as it is, and the options and tuples of those; std makes a list a `Vec` of such elements.
+- The call is a block declaring `mut_arg` (`let mut mut_arg;`); after the call `rt::Out` makes the compiled value of `mut_arg`: the block gives it where the declared result is the parameter's type (`let _: () = CALL;`), else the tuple of the function's result and it.
 
 **Results**
 

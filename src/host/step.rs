@@ -134,6 +134,12 @@ impl<A> TailParam<A> {
         TailParam { i, _a: std::marker::PhantomData }
     }
 
+    /// Its position among the call's arguments.
+    #[inline]
+    pub(crate) fn index(self) -> usize {
+        self.i
+    }
+
     /// The result that has this parameter called on `x`.
     #[inline]
     pub fn on(self, x: A) -> Tail<A> {

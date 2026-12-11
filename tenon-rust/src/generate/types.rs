@@ -309,6 +309,15 @@ impl<'p> Gen<'p> {
         }
         def += "}\n\n";
         write!(def, "impl rt::Same for {name} {{\n    fn same(&self, o: &{name}) -> bool {{\n        match (self, o) {{\n{same}            _ => false,\n        }}\n    }}\n}}\n\n").unwrap();
+        write!(
+            def,
+            "impl rt::Out<{name}> for {name} {{\n    fn out(a: {name}) -> {name} {{\n        a\n    }}\n}}\n\n\
+             impl<'a> rt::Out<&'a {name}> for {name} {{\n    fn out(a: &'a {name}) -> {name} {{\n        a.clone()\n    }}\n}}\n\n\
+             impl<'a> rt::Part<'a, {name}> for {name} {{\n    fn part(x: &'a {name}) -> {name} {{\n        x.clone()\n    }}\n}}\n\n\
+             impl<'a> rt::Part<'a, {name}> for &'a {name} {{\n    fn part(x: &'a {name}) -> &'a {name} {{\n        x\n    }}\n}}\n\n\
+             impl rt::Canon for {name} {{\n    type As<'a> = &'a {name};\n    fn canon(&self) -> &{name} {{\n        self\n    }}\n}}\n\n"
+        )
+        .unwrap();
         if !valueless {
             let (mut value, mut of) = (String::new(), String::new());
             for (k, (_, c)) in tags.iter().enumerate() {

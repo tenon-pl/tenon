@@ -499,7 +499,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 10] = [
+    let cases: [Case; 15] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -513,7 +513,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
 (extern (f @tail p:a->num x:a) a)", tail, "the source of t1: line 3: f: @tail p: a @tail parameter gives what the function gives, and p gives another type"),
         ("(rust host)
 # f.
-(extern (f @tails p:a->a x:a) a)", tail, "the source of t1: line 3: f: unknown attribute @tails of a parameter; known: @tail @closure @literal"),
+(extern (f @tails p:a->a x:a) a)", tail, "the source of t1: line 3: f: unknown attribute @tails of a parameter; known: @tail @closure @mut @literal"),
         ("(rust host)
 # f.
 (extern (f @closure n:num x:num) num)", tail, "the source of t1: line 3: f: @closure n: only a function parameter is @closure, and n is a value"),
@@ -523,6 +523,21 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         ("(rust host)
 # f.
 (extern (f @closure p:a->a... x:a) a)", tail, "the source of t1: line 3: f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type"),
+        ("(rust host)
+# f.
+(extern (f @mut p:a->a x:a) a)", tail, "the source of t1: line 3: f: @mut p: only a value parameter is @mut, and p is a function"),
+        ("(rust host)
+# f.
+(extern (f @mut n:num @mut m:num) num)", tail, "the source of t1: line 3: f: @mut: one parameter of a function is @mut, and n and m are"),
+        ("(rust host)
+# f.
+(extern (f @mut n:num... x:num) num)", tail, "the source of t1: line 3: f: @mut n: a parameter written ... is not @mut"),
+        ("(rust host)
+# f.
+(extern (f @mut n:num x:num) text)", tail, "the source of t1: line 3: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
+        ("(rust host)
+# f.
+(extern (f @mut n:num x:num) (num, text))", tail, "the source of t1: line 3: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
         ("(rust host)
 # f.
 (extern (plain @tail p:a->a x:a) a)", |l| {

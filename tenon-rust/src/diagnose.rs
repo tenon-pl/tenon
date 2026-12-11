@@ -44,6 +44,52 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     (out, errors)
 }
 
+/// The parameters whose Rust type rustc could not infer (`E0282`, `E0283`, or `!` where it fell
+/// back to it, inside the argument of a
+/// call of a library's Rust function: an `impl Trait` parameter, or a generic one without its type
+/// arguments) in the messages of `json` on the target whose source is the file `src` holding
+/// `text`: what a second build gives their fixed Rust types (`rt::Canon`).
+pub fn pins(json: &str, src: &Path, text: &str) -> Vec<crate::Pin> {
+    let calls = calls(text);
+    let src = canonical(src);
+    let mut out: Vec<crate::Pin> = Vec::new();
+    for line in json.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let m = &v["message"];
+        // A value taken through `?` whose type is not inferred falls back to `!`.
+        let never = m["code"]["code"] == "E0277" && m["message"].as_str().is_some_and(|t| t.starts_with("the trait bound `!: "));
+        if v["reason"] != "compiler-message" || m["level"] != "error" || !(never || matches!(m["code"]["code"].as_str(), Some("E0282" | "E0283"))) {
+            continue;
+        }
+        if !v["target"]["src_path"].as_str().is_some_and(|p| canonical(Path::new(p)) == src) {
+            continue;
+        }
+        let Some(at) = m["spans"].as_array().and_then(|s| s.iter().find(|s| s["is_primary"] == true)).and_then(|s| s["byte_start"].as_u64()) else { continue };
+        let at = at as usize;
+        let Some(c) = calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0) else { continue };
+        let Some(sig) = declared(&c.name).map(|b| &b.sig) else { continue };
+        let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
+        let through_host = m["spans"].as_array().into_iter().flatten().any(|s| s["label"].as_str().is_some_and(|l| l.ends_with("declared on the function `host`")));
+        let values: Vec<usize> = sig.params.iter().chain(&sig.last).enumerate().filter(|(_, p)| !matches!(p.ty, tenon_lang::Ty::Fn(..))).map(|(k, _)| k).collect();
+        let ks = match arg.and_then(|k| param_of(sig, k)) {
+            Some(p) => sig.params.iter().chain(&sig.last).position(|q| std::ptr::eq(q, p)).into_iter().collect(),
+            // Through `rt::host` rustc names no argument: the one value parameter, else a direct
+            // call, which the next build names it in.
+            None if through_host => match values[..] {
+                [k] => vec![crate::DIRECT, k],
+                _ => vec![crate::DIRECT],
+            },
+            None => Vec::new(),
+        };
+        for k in ks {
+            if !out.iter().any(|(n, j)| *j == k && *n == c.name) {
+                out.push((c.name.clone(), k));
+            }
+        }
+    }
+    out
+}
+
 fn canonical(p: &Path) -> std::path::PathBuf {
     let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let s = p.to_string_lossy();
@@ -181,7 +227,7 @@ fn written(sig: &tenon_lang::Sig) -> String {
         .iter()
         .chain(&sig.last)
         .map(|p| {
-            let at = if p.tail { "@tail " } else if p.closure { "@closure " } else { "" };
+            let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
             format!("{at}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
         })
         .collect();
@@ -216,6 +262,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         (p, _) => p,
     };
     let closure = at_param.is_some_and(|p| p.closure);
+    let mutable = at_param.is_some_and(|p| p.mutable);
+    let mutated = sig.and_then(|s| s.params.iter().chain(&s.last).find(|p| p.mutable));
     let param = at_param.map(shown);
     let fns = || sig.map(|s| s.params.iter().chain(&s.last).filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect::<Vec<_>>()).unwrap_or_default();
     let callback = match (&param, &fns()[..]) {
@@ -224,7 +272,10 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         _ => String::from("a parameter"),
     };
     let param = param.as_deref().unwrap_or("a parameter");
-    let bound = |t: &str| msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(&format!(": {t}<"))).map(|(ty, _)| ty);
+    let bound = |t: &str| {
+        let r = msg.strip_prefix("the trait bound `")?;
+        r.split_once(&format!(": {t}<")).or_else(|| r.split_once(&format!(": tenon_lang::rt::{t}<"))).map(|(ty, _)| ty)
+    };
     let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
@@ -232,7 +283,15 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
     let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
-    let why = if let (true, Some(ty)) = (closure, expected) {
+    let not_mut = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `&mut ")).map(|(t, _)| t);
+    let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
+    let why = if let (true, Some(ty)) = (mutable, not_mut) {
+        format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
+    } else if let (Some(p), Some(ty), None) = (mutated, not_unit, arg) {
+        format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, p.ty)
+    } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
+        format!("{param} is `&mut {ty}`, which the value is not passed as (tenonc.md 3.1)")
+    } else if let (true, Some(ty)) = (closure, expected) {
         format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
     } else if closure && matches!(code, "E0373" | "E0521" | "E0597" | "E0716") {
         format!("{param} is a Rust closure the function may keep after the call ('static), which is not supported")
@@ -250,20 +309,20 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
     } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
         if ty.starts_with("&mut ") {
-            format!("{param} is `{ty}`; `&mut` parameters are not supported")
-        } else if ty.contains("dyn ") {
-            format!("{param} is `{ty}`; trait objects are not supported")
+            format!("{param} is `{ty}`: write @mut before it (tenonc.md 3.1)")
+        } else if ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
+            format!("{param} is `{ty}`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)")
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
     } else if let Some(ty) = given_out.or_else(|| bound("Back")) {
         if ty.contains("dyn ") {
-            format!("it gives `{ty}`; trait objects are not supported")
+            format!("it gives `{ty}`, which is not taken as {declared}; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)")
         } else {
             not_taken(ty)
         }
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
-        String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters are not supported")
+        String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
     } else if matches!(code, "E0515" | "E0597" | "E0716" | "E0505" | "E0499" | "E0502") {
         format!("its result borrows a parameter, which is not supported ({msg})")
     } else {
