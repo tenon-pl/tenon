@@ -395,6 +395,7 @@ A value of a sum type is a tag and the value it carries.
 **The hint**
 
 - The places are: a parameter, including a written last parameter; an operand of an operator; the right side of a global variable ([Evaluation](evaluation.md#convert) section 3.3).
+- The hint names the `@default` of the alias the value's type is written as. A sum written without an alias (`o:<none | some: num>`) takes the `@default` of the first declared alias of its structure that has one, the language's sources read before the program's.
 - The core does not know the name `else`.
 
 **The function `F`**

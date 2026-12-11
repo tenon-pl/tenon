@@ -1,0 +1,70 @@
+//! A library without std putting `@rust Option` on `(maybe a) <nothing | just: a>`: a program
+//! on it, compiled to Rust (a crate under `target/tenon-rust-maybe`) and run, writes what the
+//! closure compilation writes. A process installs one set of libraries, so this is a binary of
+//! its own.
+
+#![forbid(unsafe_code)]
+
+#[path = "maybe/lib.rs"]
+mod lib;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use tenon_lang::{Options, Program, execute};
+
+const PROGRAM: &str = "\
+(def @junction (apply step x) (step x))
+(def @junction (when step o) (case (just v) (just (step v)) nothing nothing o))
+(def @convert (just x) (just x))
+(def (inc n:w) n + 1)
+(def (or0 o:(maybe w)) (case (just v) v nothing 0 o))
+(note (5 |> or0))
+(note_maybe (4 |> just |> inc))
+(note_maybe (3 |> inc |> just))
+(note_maybe nothing)
+";
+
+const WRITES: &str = "5\n5\n4\nnothing\n";
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+#[test]
+fn compiled_code_holds_the_declared_option_tags_as_rust_option() {
+    tenon_lang::install(vec![lib::library()]).unwrap_or_else(|e| panic!("{e}"));
+    let mut prog = Program::new();
+    prog.read(PROGRAM.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    let (c, _) = prog.finish().unwrap_or_else(|e| panic!("{e}"));
+    let out = Rc::new(RefCell::new(String::new()));
+    let o = out.clone();
+    let options = Options { output: Some(Rc::new(move |s: &str| o.borrow_mut().push_str(s))), ..Options::default() };
+    execute(&c, &options).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(*out.borrow(), WRITES);
+
+    let module = tenon_rust::compile(&c).unwrap_or_else(|e| panic!("{}", e.message()));
+    let root = root();
+    let dir = root.join("target/tenon-rust-maybe");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = format!(
+        "[package]\nname = \"tenon-rust-maybe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntenon-lang = {{ path = {:?}, default-features = false }}\n\n[workspace]\n",
+        root.display().to_string().replace('\\', "/")
+    );
+    std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+    let lib = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/maybe/lib.rs");
+    let main = format!(
+        "#[path = {:?}]\nmod lib;\n\n#[allow({})]\nmod prog {{\n{module}\n}}\n\nfn main() {{\n    tenon_lang::install(vec![lib::library()]).unwrap_or_else(|e| panic!(\"{{e}}\"));\n    let options = tenon_lang::Options {{ output: Some(std::rc::Rc::new(|s: &str| print!(\"{{s}}\"))), ..tenon_lang::Options::default() }};\n    tenon_lang::rt::run(&options, prog::run).unwrap_or_else(|e| panic!(\"{{e}}\"));\n}}\n",
+        lib.display().to_string().replace('\\', "/"),
+        tenon_rust::ALLOW
+    );
+    std::fs::write(dir.join("src/main.rs"), main).unwrap();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let target = dir.join("target");
+    let built = std::process::Command::new(&cargo).args(["build", "--quiet"]).current_dir(&dir).env("CARGO_TARGET_DIR", &target).output().unwrap();
+    assert!(built.status.success(), "the generated crate does not build:\n{}", String::from_utf8_lossy(&built.stderr));
+    let exe = target.join("debug").join(format!("tenon-rust-maybe{}", std::env::consts::EXE_SUFFIX));
+    let ran = std::process::Command::new(&exe).output().unwrap();
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"), WRITES);
+}

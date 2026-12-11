@@ -849,7 +849,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 **`print`**
 
 - Each value:
-  - an expression is evaluated like a `num` parameter and written as a decimal number;
+  - an expression is evaluated and written by the `show` of its type: `(print 1 + 2 1.5 * 2.0 3u8)` writes `3 3.0 3`;
   - text is written as is;
   - variables and steps (calls, pipelines in parentheses) are written by their value ([Values, types and pipelines](pipeline.md#equality-printing) section 5): a list as `[a, b, ...]`, a single element as just that element, none as `none`, and an alias's value by its `show`;
   - other names are read as expressions; a name that is not a variable or function is an unknown name.
