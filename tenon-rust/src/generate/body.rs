@@ -201,7 +201,7 @@ impl<'f> Fc<'f> {
         }
         let mut uses: FxHashMap<LocalId, Vec<Use>> = FxHashMap::default();
         let mut inner: FxHashMap<LocalId, Vec<LocalId>> = FxHashMap::default();
-        collect_uses(b, &mut uses, &mut inner);
+        collect_uses(self.f, b, &mut uses, &mut inner);
         let mut lets: Vec<(LocalId, &'f Closure)> = Vec::new();
         walk_closures(b, &mut lets);
         for (l, c) in lets {

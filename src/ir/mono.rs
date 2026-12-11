@@ -141,6 +141,7 @@ impl Insts {
         let vars = f.vars;
         let ty = |t: &Ty| t.map_vars(&mut |k| if k < vars { types.get(k as usize).cloned().unwrap_or(Ty::Nothing) } else { Ty::Nothing });
         let dict = |d: &DictExpr| put_dicts(d, dicts);
+        let lowered: Vec<usize> = f.locals.iter().map(|l| l.ty.params_of().0.len()).collect();
         for l in &mut f.locals {
             l.ty = ty(&l.ty);
         }
@@ -190,9 +191,7 @@ impl Insts {
                 _ => {}
             }
         });
-        let mut host = Vec::new();
-        host_args(&body, &mut host);
-        closure_arity(&mut body, &mut f.locals, &host);
+        flat_arity(&mut body, &mut f.locals, &lowered);
         f.body = body;
         err.map_or(Ok(()), Err)
     }
@@ -238,63 +237,115 @@ impl Insts {
     }
 }
 
-/// Each closure of `b` made with fewer parameters than its instance type takes (`a->b` at
-/// `b = B->C`, made for `A`): one a built-in takes keeps taking `A` alone, as the built-in calls
-/// it, and gives the function value of the rest; any other takes the rest too and calls that
-/// function value on them, as the flat type `A->B->C` is called.
-fn closure_arity(b: &mut Block, locals: &mut Vec<Local>, host: &[LocalId]) {
+/// The function values of `b` read at the parameters of their instance types, which an
+/// instance may make flat (`a->b` at `b = B->C` is `A->B->C`), the locals as lowered taking
+/// `lowered` parameters each: each closure takes all of them, each application gives its
+/// arguments the places it gave them, and each function value given to a built-in whose
+/// declared parameter takes fewer is given as a closure taking those and giving the function
+/// value of the rest.
+fn flat_arity(b: &mut Block, locals: &mut Vec<Local>, lowered: &[usize]) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| closure_arity(b, locals, host));
+        return crate::interp::eval::on_new_stack(|| flat_arity(b, locals, lowered));
     }
-    for s in &mut b.stmts {
-        if let StmtKind::Let(l, Rhs::Closure(c)) = &mut s.kind {
-            let (ps, r) = locals[*l as usize].ty.params_of();
-            let (ps, r): (Vec<Ty>, Ty) = (ps.into_iter().cloned().collect(), r.clone());
-            let n = c.params.len();
-            if n > 0 && ps.len() > n {
-                match host.contains(l) || c.out.is_some() {
-                    true => locals[*l as usize].ty = Ty::function(&ps[..n], Ty::function(&ps[n..], r)),
-                    false => {
-                        let local = |locals: &mut Vec<Local>, ty: Ty, kind: LocalKind| {
-                            locals.push(Local { name: Sym::X_LOCAL, ty, kind, shared: false });
-                            (locals.len() - 1) as LocalId
-                        };
-                        let rest: Vec<LocalId> = ps[n..].iter().map(|t| local(locals, t.clone(), LocalKind::ClosureParam)).collect();
-                        let v = local(locals, r, LocalKind::Temp);
-                        let f = std::mem::replace(&mut c.body.ret, Atom::Local(v));
-                        let apply = Apply { f, args: rest.iter().map(|l| Atom::Local(*l)).collect(), last: None, handed: None, written: None };
-                        c.body.stmts.push(Stmt { kind: StmtKind::Let(v, Rhs::Apply(apply)), span: None, moves: Vec::new(), in_place: false, lends: Vec::new() });
-                        c.params.extend(rest);
-                    }
-                }
-            }
-        }
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+    let mut i = 0;
+    while i < b.stmts.len() {
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut b.stmts[i].kind {
             for b in super::walk::blocks_mut(r) {
-                closure_arity(b, locals, host);
+                flat_arity(b, locals, lowered);
             }
         }
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &mut b.stmts[i].kind {
+            take_all(c, &locals[*l as usize].ty.clone(), locals);
+        }
+        if let StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) = &mut b.stmts[i].kind
+            && let Atom::Local(f) = a.f
+            && lowered.get(f as usize).is_some_and(|n| *n == a.args.len() + 1)
+            && locals[f as usize].ty.params_of().0.len() > a.args.len() + 1
+            && let Some(x) = a.last.take()
+        {
+            a.args.push(x);
+        }
+        let adapted = match &b.stmts[i].kind {
+            StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => host_args(c, locals),
+            _ => Vec::new(),
+        };
+        for (k, l, wanted) in adapted {
+            let at = b.stmts[..i].iter().position(|s| matches!(&s.kind, StmtKind::Let(m, Rhs::Closure(_)) if *m == l));
+            let (name, branch) = match at.map(|j| &mut b.stmts[j].kind) {
+                Some(StmtKind::Let(_, Rhs::Closure(c))) => (c.name.clone(), std::mem::take(&mut c.branch)),
+                _ => (Text::default(), false),
+            };
+            let w = given_first(l, wanted, name, branch, locals);
+            if let StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) = &mut b.stmts[i].kind {
+                c.args[k] = Atom::Local(w.0);
+            }
+            b.stmts.insert(i, w.1);
+            i += 1;
+        }
+        i += 1;
     }
 }
 
-/// The locals `b` gives a built-in for its parameters before the last.
-fn host_args(b: &Block, out: &mut Vec<LocalId>) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| host_args(b, out));
+fn new_local(locals: &mut Vec<Local>, ty: Ty, kind: LocalKind) -> LocalId {
+    locals.push(Local { name: Sym::X_LOCAL, ty, kind, shared: false });
+    (locals.len() - 1) as LocalId
+}
+
+fn let_stmt(l: LocalId, r: Rhs) -> Stmt {
+    Stmt { kind: StmtKind::Let(l, r), span: None, moves: Vec::new(), in_place: false, lends: Vec::new() }
+}
+
+/// `c`, of type `t`, made to take each parameter of `t`: the function value its body gives
+/// called on those it does not take.
+fn take_all(c: &mut Closure, t: &Ty, locals: &mut Vec<Local>) {
+    let (ps, r) = t.params_of();
+    let n = c.params.len();
+    if ps.len() <= n {
+        return;
     }
-    for s in &b.stmts {
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-            if let Rhs::Builtin(c) = r {
-                out.extend(c.args.iter().filter_map(|a| match a {
-                    Atom::Local(l) => Some(*l),
-                    _ => None,
-                }));
-            }
-            for b in super::walk::blocks(r) {
-                host_args(b, out);
-            }
-        }
-    }
+    // A check converts a step's result only to a type it knows, never to a bare type variable.
+    debug_assert!(c.out.is_none(), "a closure with a conversion made flat at mono");
+    let rest: Vec<LocalId> = ps[n..].iter().map(|t| new_local(locals, (*t).clone(), LocalKind::ClosureParam)).collect();
+    let r = r.clone();
+    let f = std::mem::take(&mut c.body.ret);
+    let v = new_local(locals, r, LocalKind::Temp);
+    let args = rest.iter().map(|l| Atom::Local(*l)).collect();
+    c.body.stmts.push(let_stmt(v, Rhs::Apply(Apply { f, args, last: None, handed: None, written: None })));
+    c.body.ret = Atom::Local(v);
+    c.params.extend(rest);
+}
+
+/// The arguments of `c` that are function values of more parameters than the built-in's
+/// declared parameter calls them on: each one's place, local and that number.
+fn host_args(c: &BuiltinCall, locals: &[Local]) -> Vec<(usize, LocalId, usize)> {
+    let Some(sig) = c.callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig) else { return Vec::new() };
+    c.args
+        .iter()
+        .enumerate()
+        .filter_map(|(k, a)| {
+            let Atom::Local(l) = a else { return None };
+            let wanted = sig.param(k)?.ty.params_of().0.len();
+            let has = locals[*l as usize].ty.params_of().0.len();
+            (wanted > 0 && has > wanted).then_some((k, *l, wanted))
+        })
+        .collect()
+}
+
+/// A closure taking the first `n` parameters of the function value `f` and giving the function
+/// value of the rest, and the statement that makes it.
+fn given_first(f: LocalId, n: usize, name: Text, branch: bool, locals: &mut Vec<Local>) -> (LocalId, Stmt) {
+    let t = locals[f as usize].ty.clone();
+    let (ps, r) = t.params_of();
+    let first: Vec<Ty> = ps[..n].iter().map(|t| (*t).clone()).collect();
+    let rest = Ty::function(&ps[n..].iter().map(|t| (*t).clone()).collect::<Vec<_>>(), r.clone());
+    let params: Vec<LocalId> = first.iter().map(|t| new_local(locals, t.clone(), LocalKind::ClosureParam)).collect();
+    let v = new_local(locals, rest.clone(), LocalKind::Temp);
+    let args = params.iter().map(|l| Atom::Local(*l)).collect();
+    let apply = Apply { f: Atom::Local(f), args, last: None, handed: None, written: None };
+    let body = Block { stmts: vec![let_stmt(v, Rhs::Apply(apply))], ret: Atom::Local(v), moves_ret: false };
+    let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id: IdRule::Same(f), name, body, out: None, branch, own: Own::Unknown };
+    let w = new_local(locals, Ty::function(&first, rest), LocalKind::Temp);
+    (w, let_stmt(w, Rhs::Closure(Box::new(c))))
 }
 
 fn conv(m: &mut Insts, src: &mut dyn Polys, c: &mut Conv, ty: &dyn Fn(&Ty) -> Ty, dict: &dyn Fn(&DictExpr) -> DictExpr, err: &mut Option<String>) {
