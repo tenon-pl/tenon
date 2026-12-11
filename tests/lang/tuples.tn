@@ -216,6 +216,7 @@ keep
 # expect stderr: again
 # expect stderr: 1 2 8
 # expect warning: keep does not read the previous step's output, which is dropped
+# expect warning: variable e is bound and never read
 # expect warning: fst: variable b is bound and never read
 # expect value: 5
 
@@ -284,6 +285,8 @@ v = ((wrap (sym "x")) |> id)
 
 # expect stderr: (3, 1) 4 x (4, 1)
 # expect signature sw: (sw t:(num, sym)) sym
+# expect warning: variable b is bound and never read
+# expect warning: variable d is bound and never read
 # expect warning: sw: variable a is bound and never read
 # expect value: y
 
@@ -337,6 +340,7 @@ s |> snd
 # expect signature a1: (a1 n:num) (num, num)
 # expect signature a2: (a2 n:num) (num, num)
 # expect signature b1: (b1 n:num) num
+# expect warning: variable x is bound and never read
 # expect warning: b1: variable y is bound and never read
 # expect value: 7
 
@@ -530,6 +534,7 @@ t = (3, dbl)
 
 # expect stderr: 1
 # expect stderr: x
+# expect warning: variable b is bound and never read
 
 # ---
 # They do not clash with the caller's variables of the same names.

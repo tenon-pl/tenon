@@ -1041,6 +1041,7 @@ dup
 # ---
 7 |> k = 5
 
+# expect warning: variable k is bound and never read
 # expect value: 7
 
 # ---

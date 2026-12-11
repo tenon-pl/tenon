@@ -201,6 +201,8 @@
 # ---
 f:num->num = (1 + 1)
 
+# expect warning: function variable f is bound and never read
+
 # ---
 (def (sq n:num) n * n)
 f:num->num = sq
@@ -238,6 +240,7 @@ f:num->num = inc
 f:num->num = (add 5)
 (f 1)
 
+# expect warning: function variable f is bound again before its value is read
 # expect value: 6
 
 # ---

@@ -73,7 +73,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 - An operator name written infix has no visible infix declaration (the same for prefix): `+. is no infix operator here: no visible (infix ...) declares it`
 - Whitespace on one side only: `write a - b: an infix operator has space on both sides or neither`
 - Whitespace after a prefix operator: `write -1: a prefix operator stands right before its operand`
-- `a -b` where `-` also has a visible infix declaration: `a -b: write a - b or a (-b)`
+- `a -b` where `-` also has a visible infix declaration: `a -b: write a - b or a (-b)`, wherever the two items stand (`(3 -1)` too)
 - Operators of level `none` chained: `1 < 2 < 3: < does not chain; write parentheses`
 - Two visible declarations of the same kind for the same symbol: `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
   - Reported on the declaration item or `import` where the second becomes visible.
@@ -368,11 +368,15 @@ Two warnings find definitions in the program's own module that nothing uses.
 <a id="pipeline-warnings"></a>
 ### 3.2 Each pipeline and each def body
 
-These warnings are checked separately for each pipeline and each `def` body.
+These warnings are checked separately for each `def` body, and for the program's own top-level statements together.
+
+- The top-level statements share their local variables (the `t` bound by `1 |> t = 3 |> (print 1)`, the `a` and `b` of a top-level `(a, b) = ...`, a top-level function variable), so they are checked as one body: a variable read by any later statement is read. A `def` does not read them ([Variables and scope](variables.md#locals) section 5).
+- The warnings of the top-level statements carry no prefix: `variable t is bound and never read`.
+- In a session ([REPL](repl.md)), a later item may read a variable, so "bound and never read" is not given for top-level statements, nor any warning for a variable an earlier item bound.
 
 **Misspelled global variable**
 
-- A new local variable name differs from some global variable by one or two letters: `f: variable kep is a new local variable; did you mean keep?`
+- A new local variable name differs from some global variable by one or two letters: `f: variable kep is a new local variable; did you mean keep?`; at the top level `variable kep is a new local variable; did you mean keep?` (`keep = 1` and `1 |> kep = 3 |> (print keep)`)
   - Names of 3 or 4 letters by 1, longer ones by 1 or 2 (edit distance).
   - It is given together with the "bound and never read" warning, to find misspelled global variable names.
 
@@ -407,7 +411,7 @@ These warnings are checked separately for each pipeline and each `def` body.
 
 **Top level and imported modules**
 
-- Top-level items of the program get only the dropped-value check of this section (top-level statements form one sequence, like sequences elsewhere).
-- The statements of an imported module are a sequence of their own and also get only the dropped-value check.
+- Top-level statements of the program get every check of this section but the unused parameter (top-level statements form one sequence, like sequences elsewhere).
+- The statements of an imported module are a sequence of their own and get only the dropped-value check.
   - In addition, a module's value does not leave this sequence, so a value given last and read by no later step also warns: `5 gives a value nobody reads`. Steps without a value are not reported.
   - These warnings are prefixed with `module M: ` (`module m: 2 does not read the previous step's output, which is dropped`), regardless of what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).

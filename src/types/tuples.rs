@@ -136,7 +136,7 @@ impl<'a> Elab<'a> {
             return Err(format!("a position of a tuple is one value or step: write a pipeline in parentheses, as in (({} |> ...), 1)", stage(&out.0)));
         }
         if let Some(y) = st.items.get(1) {
-            return Err(format!("expected , or ) in a tuple, found {}", self.tok(y.at)));
+            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or ) in a tuple, found {}", self.tok(y.at))));
         }
         Ok(out)
     }

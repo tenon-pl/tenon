@@ -32,6 +32,7 @@
 (ok 3) |> (case (done v) v (failed t) 0)
 
 # expect warning: (ok 3) does not read the previous step's output, which is dropped
+# expect warning: variable t is bound and never read
 # expect warning: left_of: variable b is bound and never read
 # expect value: 3
 

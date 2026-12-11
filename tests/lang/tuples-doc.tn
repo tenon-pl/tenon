@@ -126,6 +126,7 @@ t = ((mk 1) |> k = 7)
 # expect stderr: x
 # expect stderr: 9 8 (2, 1)
 # expect stderr: a
+# expect warning: variable k is bound and never read
 # expect value: (1, 2)
 
 # ---

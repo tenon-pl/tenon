@@ -115,9 +115,35 @@ pub(crate) fn statement<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<Pipel
 pub(crate) fn value<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<Syn<'t>, String> {
     let mut r = Reader::new(toks, src);
     let e = r.rhs()?;
+    if starts_item(r.peek()) && r.rest.is_none() {
+        let at = r.at;
+        r.loose = Some(last_operand(&e));
+        if let Ok(x) = r.item()
+            && let Node::Ops(parts) = &x.node
+            && let Some(err) = loose_prefix(parts, &|at| item_text(toks, src, at))
+        {
+            return Err(err);
+        }
+        (r.at, r.rest) = (at, None);
+    }
     r.end()?;
     Ok(e)
 }
+
+/// Where `parts` start with a prefix operator written after an operand of the same step with
+/// white space before it only, and the operator is also infix here: the error that asks for the
+/// infix call or parentheses, `a -b: write a - b or a (-b)`; `before` writes the item at a token.
+pub(crate) fn loose_prefix(parts: &[OpPart<'_>], before: &dyn Fn(usize) -> String) -> Option<String> {
+    let OpPart::Prefix { sym, loose: Some(b), .. } = parts.first()? else { return None };
+    crate::parse::names::with(|s| s.fixity_here(*sym, false)).ok().flatten()?;
+    let before = before(*b);
+    let operand = parts.get(1).map_or_else(String::new, |p| match p {
+        OpPart::Operand(x) => x.text(),
+        _ => "...".into(),
+    });
+    Some(format!("{before} {sym}{operand}: write {before} {sym} {operand} or {before} ({sym}{operand})"))
+}
+
 
 /// The item that starts at the token `at` of `toks` (lexed from `src`) as an error writes it
 /// (`Syn::text`).
@@ -688,6 +714,14 @@ pub(crate) struct TypeItem<'t> {
     pub rust: Option<Sym>,
 }
 
+/// Where the operand of the item `x` that stands last starts: the right side of an assignment.
+fn last_operand(x: &Syn) -> usize {
+    match &x.node {
+        Node::Assign(_, rhs) => last_operand(rhs),
+        _ => x.at,
+    }
+}
+
 fn starts_item(t: Option<&Tok<'_>>) -> bool {
     matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Sym(..) | Tok::Open))
 }
@@ -913,7 +947,7 @@ impl<'t> Reader<'t> {
                 _ => self.pattern,
             };
             let outer = std::mem::replace(&mut self.pattern, pattern);
-            self.loose = items.last().map(|x| x.at);
+            self.loose = items.last().map(last_operand);
             let x = self.item();
             self.loose = None;
             self.pattern = outer;

@@ -660,10 +660,11 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
             Ty::Var(_) => (x.clone(), y.clone(), true),
             _ => (y.clone(), x.clone(), false),
         };
+        let ops = [operand_of(cx, &args[0]), operand_of(cx, &args[1])];
         cx.site(Kind::Value, None, move || show_expr(written, 0));
         cx.junction(Rule::Arg, &g, &w, &w, At::Nowhere, Allow::AsIs, None, move |cx, _, g, w| Some(match first {
-            true => compares(cx, name, &show_expr(written, 0), args, g, w),
-            false => compares(cx, name, &show_expr(written, 0), args, w, g),
+            true => compares(cx, name, &show_expr(written, 0), args, &ops, g, w),
+            false => compares(cx, name, &show_expr(written, 0), args, &ops, w, g),
         }))?;
         cx.want(super::infer::Need::Compare, vec![x], args.cell.clone(), who);
         return Ok(b.sig.result.clone());
@@ -691,10 +692,11 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
         _ => (g1.clone(), g0.clone()),
     };
     let first = matches!(cx.resolve(&g0), Ty::Var(_));
+    let ops = [operand_of(cx, &args[0]), operand_of(cx, &args[1])];
     cx.site(Kind::Value, None, move || show_expr(written, 0));
     cx.junction(Rule::Arg, &g, &w, &w, At::Nowhere, Allow::AsIs, None, move |cx, _, g, w| Some(match first {
-        true => operands(cx, name, &show_expr(written, 0), args, g, w),
-        false => operands(cx, name, &show_expr(written, 0), args, w, g),
+        true => operands(cx, name, &show_expr(written, 0), args, &ops, g, w),
+        false => operands(cx, name, &show_expr(written, 0), args, &ops, w, g),
     }))?;
     if let Some(err) = element_has(cx, b, name, args, &g0) {
         return Err(err);
@@ -708,12 +710,15 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
 
 /// The error where the sides `args` of the comparison `shown` give `x` and `y`, two types: where
 /// one is the `X?` of the other, how to write them of one type.
-fn compares(cx: &Infer, name: &str, shown: &str, args: &[Pipe], x: &Ty, y: &Ty) -> String {
+fn compares(cx: &Infer, name: &str, shown: &str, args: &[Pipe], ops: &[Operand<'_>; 2], x: &Ty, y: &Ty) -> String {
     let (x, y) = (cx.zonk(x), cx.zonk(y));
     for (a, g, other) in [(written(&args[0]), &x, &y), (written(&args[1]), &y, &x)] {
         if !no_junction(&a).is_empty() {
             return format!("{} gives {g}, where {name} needs {}{}", show_expr(&a, 0), what(cx, other), no_junction(&a));
         }
+    }
+    if let Some(e) = one_operand(cx, ops, &x, &y) {
+        return e;
     }
     for (i, (g, other)) in [(&x, &y), (&y, &x)].into_iter().enumerate() {
         if let Some((v, _)) = crate::types::sums::defaulted(g)
@@ -729,7 +734,7 @@ fn compares(cx: &Infer, name: &str, shown: &str, args: &[Pipe], x: &Ty, y: &Ty) 
 /// type, give `g0` and `g1`: an `X?` or a type of the one parameter `X` where the other gives
 /// `X`, a function value where
 /// there is no previous output to fill it, or two types.
-fn operands(cx: &Infer, name: &str, shown: &str, args: &[Pipe], g0: &Ty, g1: &Ty) -> String {
+fn operands(cx: &Infer, name: &str, shown: &str, args: &[Pipe], ops: &[Operand<'_>; 2], g0: &Ty, g1: &Ty) -> String {
     let needs = |t: &Ty| match cx.resolve(t) {
         Ty::Var(_) => format!("{name} needs a value"),
         _ => format!("{name} needs {}", what(cx, t)),
@@ -743,17 +748,62 @@ fn operands(cx: &Infer, name: &str, shown: &str, args: &[Pipe], g0: &Ty, g1: &Ty
             _ => {}
         }
     }
+    if let Some(e) = one_operand(cx, ops, g0, g1) {
+        return e;
+    }
     // The types in the order the operands are written, which the body of an `@inline`
     // function named by an operator may swap.
-    let at = |a: &Pipe| match a {
-        Pipe::Var(Slot::Local(n, Holds::Value)) => super::ast::operand(*n).map(|(i, _)| (n.fresh, i)),
-        _ => None,
-    };
-    let (g0, g1) = match (at(&args[0]), at(&args[1])) {
-        (Some((k, i)), Some((l, j))) if k == l && i > j => (g1, g0),
+    let (g0, g1) = match ops {
+        [Some((_, i, _)), Some((_, j, _))] if i > j => (g1, g0),
         _ => (g0, g1),
     };
     format!("{shown} has operands of two types: {} and {}", cx.zonk(g0), cx.zonk(g1))
+}
+
+/// An operand of the call written with an operator whose `@inline` body is under check: the
+/// operator's name, the operand's position and the operand as written.
+type Operand<'a> = Option<(&'a str, usize, Pipe)>;
+
+/// The operand of the call written with an operator (`Infer::infix`) that `a` reads in its
+/// body, also through the bodies of the operators it calls; `None` for a value such a body writes.
+fn operand_of<'a>(cx: &Infer<'a>, a: &Pipe) -> Operand<'a> {
+    let (_, name) = cx.infix?;
+    let mut a = a.clone();
+    for &(key, base) in cx.operators.iter().rev() {
+        let n = match a {
+            Pipe::Var(Slot::Local(n, _)) => n,
+            Pipe::Var(Slot::Param(i, ..)) => *cx.names.get(base + i)?,
+            _ => return None,
+        };
+        if n.fresh != crate::sym::Fresh::Operand(key?) {
+            return None;
+        }
+        let (i, o) = super::ast::operand(n)?;
+        if base == cx.operators[0].1 {
+            return Some((name, i, o));
+        }
+        a = o;
+    }
+    None
+}
+
+/// Where one of the two sides, giving `g0` and `g1`, reads an operand (`ops`) and the other does
+/// not: the error of that operand meeting the type the body fixes.
+fn one_operand(cx: &Infer, ops: &[Operand<'_>; 2], g0: &Ty, g1: &Ty) -> Option<String> {
+    match ops {
+        [Some((name, _, o)), None] => Some(operand_error(cx, name, o, g0, g1)),
+        [None, Some((name, _, o))] => Some(operand_error(cx, name, o, g1, g0)),
+        _ => None,
+    }
+}
+
+/// The error where the operand `o` of the operator `name`, of type `g`, is read where the
+/// body takes `w`: as for an argument of a builtin.
+fn operand_error(cx: &Infer, name: &str, o: &Pipe, g: &Ty, w: &Ty) -> String {
+    match crate::types::sums::defaulted(&cx.zonk(g)) {
+        Some((x, _)) if unifiable(&x, &cx.zonk(w)) => opt_needed(cx, &show_expr(o, 0), g),
+        _ => value_error(cx, Fault::NoRule, g, w, o, &format!("{name} needs {}", what(cx, w))),
+    }
 }
 
 /// The operand `a` as written: in the body of an `@inline` function named by an operator, the
@@ -1114,10 +1164,12 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
             if matches!(cx.resolve(&gives), Ty::Nothing) {
                 return Err(format!("{} has no result, and a function without a result is no value, where {}", super::ast::stage(a), whose(cx)));
             }
+            let op = operand_of(cx, a);
             cx.site(if as_is { Kind::FnValue } else { Kind::Result }, None, || super::ast::stage(a));
             cx.junction(Rule::Arg, &gives, v, v, at, Allow::Any, None, move |cx, f, g, w| Some(match f {
                 Fault::Default => opt_needed(cx, &super::ast::stage(a), g),
                 _ if let Some(m) = mapped(cx, a, g, w) => m,
+                _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
                 _ => format!("{}; {}", whose(cx), step_gives(cx, a, g, w)),
             }))?;
         }
@@ -1168,6 +1220,8 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
     let mut types = Vec::with_capacity(args.len());
     for (a, p) in args.iter().zip(&c.def.params) {
         types.push(match &p.ty {
+            // A function parameter given on is the step it holds, not that step run on `previous`.
+            Ty::Fn(..) if let Pipe::Var(Slot::Param(i, ..)) = a => cx.params[cx.base + *i].clone(),
             Ty::Fn(..) => Ty::func(cx.fresh(), step(cx, a, previous)?),
             _ => value_step(cx, a, previous, |_| format!("{} takes a value", c.def.name))?,
         });
@@ -1292,6 +1346,7 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
     }
     let infix = crate::parse::lexer::is_operator_name(&d.name);
     let mut own: &'a Pipe = &c.own;
+    let mut key = None;
     if let (true, Pipe::App(_, args)) = (infix, at) {
         let renamed = match c.operands.get() {
             Some(r) => r,
@@ -1302,6 +1357,7 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
             }
         };
         own = &renamed.body;
+        key = Some(renamed.key());
         names[..renamed.names.len()].copy_from_slice(&renamed.names);
     }
     let base = cx.params.len();
@@ -1316,8 +1372,24 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
     let outer = (cx.base, cx.span);
     (cx.base, cx.span) = (base, span);
     let k = cx.expand((!infix).then_some(at));
-    let outer_infix = std::mem::replace(&mut cx.infix, infix.then(|| (at, crate::parse::lexer::written_name(&d.name))));
+    // An operator in the body of another keeps the call written outside them all.
+    let written = match cx.infix {
+        Some(o) if infix => Some(o),
+        _ => infix.then(|| (at, crate::parse::lexer::written_name(&d.name))),
+    };
+    let outer_infix = std::mem::replace(&mut cx.infix, written);
+    let outer_operators = match infix {
+        true => {
+            cx.operators.push((key, base));
+            None
+        }
+        false => Some(std::mem::take(&mut cx.operators)),
+    };
     let gives = step(cx, own, on);
+    match outer_operators {
+        Some(o) => cx.operators = o,
+        None => _ = cx.operators.pop(),
+    }
     cx.infix = outer_infix;
     cx.expanded();
     (cx.base, cx.span) = outer;
@@ -1658,10 +1730,12 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
             if matches!(cx.resolve(&gives), Ty::Fn(..)) && super::elab::gives_fn(a).is_some() {
                 return Err(mismatch(&super::elab::says_fn(a), &owner.show(cx)));
             }
+            let op = operand_of(cx, a);
             cx.site(if as_is { Kind::FnValue } else { Kind::Result }, None, || super::ast::stage(a));
             cx.junction(Rule::Arg, &gives, v, v, at, Allow::Any, None, move |cx, f, g, w| Some(match f {
                 Fault::Default => opt_needed(cx, &super::ast::stage(a), g),
                 _ if let Some(m) = mapped(cx, a, g, w) => m,
+                _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
                 _ => format!("{}; {}", owner.show(cx), step_gives(cx, a, g, w)),
             }))?;
             return Ok(());
@@ -1694,10 +1768,12 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
         _ => return Ok(()),
     };
     let base = cx.base;
+    let op = operand_of(cx, a);
     cx.site(Kind::Value, None, || super::ast::stage(a));
     cx.junction(Rule::Arg, &gives, t, t, at, Allow::Any, None, move |cx, f, g, w| {
         Some(match a {
             a if f == Fault::Default => opt_needed(cx, &super::ast::stage(a), g),
+            _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
             Pipe::Var(Slot::Local(n, Holds::Value)) if cx.names[base..base + cx.span].contains(n) => format!("{}; parameter {n} is {}", owner.show(cx), cx.zonk(g)),
             a if noun(cx, w) => value_error(cx, f, g, w, a, &owner.show(cx)),
             _ if let Some(m) = mapped(cx, a, g, w) => m,

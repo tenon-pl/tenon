@@ -471,6 +471,8 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 - Printed definitions and errors at the expansion use the names the body writes, not the renamed names of each expansion.
 - Errors at the expansion are written in the item containing the call, prefixed with the call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `in @inline (inc "a"): n + 1 has operands of two types: text and num`.
 - Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix. Their errors carry no prefix and name the call and operands as written: with `x` a text, `x > 3 has operands of two types: text and num`; `o gives num?, where a num is needed: write (else D o)`.
+  - An operand whose type does not fit a type the body itself fixes is reported alone, as an argument of a builtin is: `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does. Where the types of two operands do not fit each other, the error names the call.
+  - An operator called in the body of another is checked as part of the call written: its errors name that call and its operands, not the call in the body.
   - The check treats the operands as the parameters' arguments at the call site: for value parameters they are values; for function parameters they are a step that reads the value of the step they are in, whatever the body gives them ([Evaluation](evaluation.md#operator-reading) section 5).
   - Parameters in the body are named as the operands are written.
 
@@ -704,6 +706,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
   - When the type has only one parameter and a result that is not a function, the right side is a step that reads the value that function is given (an operator expression is a step too), and the value it gives must fit the result type.
   - For other function types, the right side is a function value of that type.
   - Without a written type it is a value variable, of the type of the value the right side gives: when the step before gives `[num]`, `f = (index 0)` is `num?` and `t = grow` is `[num]`; a right side that gives a function value is an error.
+    - The rule looks at the type the check gives the right side where the variable is written. In a polymorphic `def` that type may be a type variable, which is no function type, so the variable needs no written type, also where an instance of the `def` makes that variable a function type and the variable holds a function value: `(def (hold r) t = r |> t)` is `(hold r:a) a`, and `g:num->num->num = (hold add)` runs. With `r:num->num->num` written, `t` must be written `t:num->num->num`.
   - One name can store only one kind.
 - **A function name written alone** (builtin functions and `def` alike): when it is a function value and when it is evaluated, see [Evaluation](evaluation.md#bare-names) section 4.
 - **A `def` that gives a function value**: when the body gives a function value (`(def (h x) (f1 x))`), that function value is the result. The signature is `(h x:num) ([num]->[num])->[num]->[num]`, and the type of `h` is `num->(([num]->[num])->[num]->[num])` ([Evaluation](evaluation.md#partial) section 8).

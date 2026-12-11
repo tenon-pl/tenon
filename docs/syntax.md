@@ -358,6 +358,7 @@ Each line run on its own:
 - Whitespace after a prefix operator (`(- 1)`) is an error.
 - Preceded by an operand, with whitespace before and right next to what follows (`a -b`, `(f a -b)`): read as two items side by side, `a` and `(-b)`.
   - When this operator name also has a visible infix declaration, the whitespace is ambiguous and it is an error.
+  - The error is the same wherever the two items stand: among the arguments of a call, also past those the function takes (`(f 3 -1)` for `f` of one parameter), in parentheses that start with a value (`(3 -1)`), in a position of a tuple (`(3, 3 -1)`), after the right side of an assignment (`x = 3 -1`) and after a step (`3 -1 |> print`).
   - So only `!`, which has only a prefix declaration, can be written this way: `(filter !(same (main t)))`, `(print 1 !0)`.
   - `(print -1)` also reads `print` as an operand.
 

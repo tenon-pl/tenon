@@ -165,6 +165,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 **Two kinds**
 
 - A function value on the right side with no type on the left is an error; so is a right side whose type the check finds to be a function.
+  - The rule looks at the type the check gives the right side where the variable is written. In a polymorphic `def` that type may be a type variable, which is no function type, so the variable needs no written type, also where an instance of the `def` makes that variable a function type and the variable holds a function value: `(def (hold r) t = r |> t)` is `(hold r:a) a`, and `g:num->num->num = (hold add)` runs. With `r:num->num->num` written, `t` must be written `t:num->num->num`.
 
 **One type per variable**
 
@@ -249,7 +250,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 **Mistakes**
 
 - When the right side looks like an expression but cannot be read, the right side's error is reported (`t = u + 1`, where `u` is no name).
-- A misspelled global variable in a pipeline of a `def` body (`kep = 3`) becomes a new local variable, pointed out by warnings. At the top level, a misspelling is a newly defined variable.
+- A misspelled global variable in a pipeline of a `def` body or of a top-level statement (`1 |> kep = 3`) becomes a new local variable, pointed out by warnings. A top-level `kep = 3` is a newly defined variable.
 
 **Errors**
 
@@ -257,7 +258,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 - `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)` (`keep = o`, where `o` is `num?`)
 - `s holds text, so it cannot be bound to num: 8 gives num` (`s = 8`)
 - `unknown name u` (`t = u + 1`)
-- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a `def` body); `kep is defined and never read; did you mean keep?` (at the top level)
+- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a `def` body, there prefixed with its name, and in a top-level pipeline); `kep is defined and never read; did you mean keep?` (a top-level `kep = 3`)
 
 </details>
 

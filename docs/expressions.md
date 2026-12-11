@@ -163,6 +163,7 @@ What each operation gives on `num`; the rules for std's other number types follo
 - `(a 1) == (a 1): t has no eq: ...`
 - `l < l` reports `l holds [num], not a num`
 - `1 + "x" has operands of two types: num and text`
+- `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does: the other side of the `==` in the body of `&&` is not an operand ([Function definitions](functions.md#inline) section 4)
 
 </details>
 

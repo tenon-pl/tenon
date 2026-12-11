@@ -179,6 +179,7 @@ f:[sym]->[sym] = h
 (f 2)
 
 # expect stderr: 1 3
+# expect warning: variable b is bound and never read
 # expect value: 2
 
 # ---
