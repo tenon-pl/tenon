@@ -314,6 +314,35 @@ pub mod nested {
     }
 }
 
+/// Functions giving values borrowed from their parameters.
+pub mod borrowed {
+    use std::path::Path;
+
+    pub fn first_of(xs: &[String]) -> Option<&String> {
+        xs.first()
+    }
+
+    pub fn rest(xs: &[u64]) -> &[u64] {
+        xs.get(1..).unwrap_or(&[])
+    }
+
+    pub fn kept(xs: &[String], n: usize) -> &[String] {
+        &xs[..n.min(xs.len())]
+    }
+
+    pub fn word_at(s: &str, i: usize) -> Option<&str> {
+        s.split(' ').nth(i)
+    }
+
+    pub fn longest(ps: &[(String, usize)]) -> Option<&(String, usize)> {
+        ps.iter().max_by_key(|p| p.1)
+    }
+
+    pub fn parent(p: &Path) -> &Path {
+        p.parent().unwrap_or(p)
+    }
+}
+
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
     pub fn bump(x: &mut u64) -> u64 {
@@ -335,6 +364,10 @@ pub mod unfit {
 
     pub fn pairs() -> Vec<(String, usize)> {
         Vec::new()
+    }
+
+    pub fn first(ps: &[super::Point]) -> &super::Point {
+        &ps[0]
     }
 
     pub fn weigh(ps: &[(String, u64)]) -> u64 {

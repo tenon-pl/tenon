@@ -825,8 +825,9 @@ back! {
 
 /// The compiled value of type `X` a Rust library function's result `self` stands for: a number
 /// from the Rust number types `Pass` makes, a text from `String`, `&str`, `Box<str>`, `Cow<str>`,
-/// `PathBuf` (lossy) or `Arc<str>`, a foreign value into its `Rc` or as it is, and the options
-/// and tuples of those; a library type implements it for its own types (std's lists).
+/// `Path`, `PathBuf` (lossy) or `Arc<str>`, a foreign value into its `Rc` or as it is, a copy of
+/// what a reference to one of those (but a value held in an `Rc`) points to, and the options and
+/// tuples of those; a library type implements it for its own types (std's lists).
 pub trait Out<X> {
     fn out(self) -> X;
 }
@@ -853,7 +854,7 @@ macro_rules! out {
 
 macro_rules! out_same {
     ($($t:ty),*) => {$(
-        out! { $t => $t, |x| x; }
+        out! { $t => $t, |x| x; &'a $t => $t, |x| *x; }
     )*};
 }
 
@@ -864,7 +865,16 @@ out! {
     isize => u64, |x| Word::word(x);
     u32 => u64, |x| Word::word(x);
     bool => u64, |x| Word::word(x);
+    &'a usize => u64, |x| Word::word(*x);
+    &'a isize => u64, |x| Word::word(*x);
+    &'a u32 => u64, |x| Word::word(*x);
+    &'a bool => u64, |x| Word::word(*x);
     Arc<str> => Arc<str>, |x| x;
+    &'a Arc<str> => Arc<str>, |x| x.clone();
+    &'a String => Arc<str>, |x| x.as_str().into();
+    &'a Box<str> => Arc<str>, |x| x.as_ref().into();
+    &'a std::path::Path => Arc<str>, |x| x.to_string_lossy().as_ref().into();
+    &'a std::path::PathBuf => Arc<str>, |x| x.to_string_lossy().as_ref().into();
     String => Arc<str>, |x| x.into();
     &'a str => Arc<str>, |x| x.into();
     Box<str> => Arc<str>, |x| x.into();
@@ -893,6 +903,13 @@ impl<T: crate::host::value::Foreign + Clone> Out<T> for T {
     }
 }
 
+impl<T: crate::host::value::Foreign + Clone> Out<T> for &T {
+    #[inline(always)]
+    fn out(self) -> T {
+        self.clone()
+    }
+}
+
 impl<X, A: Out<X>> Out<Option<X>> for Option<A> {
     #[inline(always)]
     fn out(self) -> Option<X> {
@@ -906,6 +923,15 @@ macro_rules! out_tuples {
             #[inline(always)]
             fn out(self) -> ($($x,)*) {
                 ($(self.$k.out(),)*)
+            }
+        }
+        impl<'a, $($x, $a),*> Out<($($x,)*)> for &'a ($($a,)*)
+        where
+            $(&'a $a: Out<$x>),*
+        {
+            #[inline(always)]
+            fn out(self) -> ($($x,)*) {
+                ($((&self.$k).out(),)*)
             }
         }
     )*};

@@ -149,7 +149,7 @@ r = (compile "a+b")
 |---|---|
 | `num` | `u64`、`usize`、`isize`、`u32`、`bool` |
 | `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型 |
-| `text` | `String`、`&'static str`、`Box<str>`、`Cow<'static, str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
+| `text` | `String`、`&str`、`Box<str>`、`Cow<str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
 | 库的类型 `T` | `T` |
 | `[X]` | `X` 可以给出的类型的 `Vec` |
 | `X?` | `X` 可以给出的类型的 `Option` |
@@ -157,6 +157,7 @@ r = (compile "a+b")
 | 不声明结果 | `()` |
 
 - 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, usize)>`，`[text]?` 可以是 `Option<Vec<String>>`。
+- 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、实现 `Clone` 的类型（带 `@clone` 的库的类型，第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
 
 <a id="errors"></a>
 **库的错误和几种接法**
@@ -219,7 +220,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | 收或给 trait 对象 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | 收闭包 |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | 泛型，路径上没写类型实参；参数位置的 `impl Trait` |
-| `` its result borrows a parameter, which is not supported (...) `` | 给出借自参数的值 |
+| `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | 第 3.1 节的表以外的参数 |
 | `` it gives `usize`, which is not taken as [(text, text)] `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
@@ -423,13 +424,12 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 这些 Rust 签名和声明用不了。
 
-- 回调（`impl Fn` 参数）、`&mut` 参数、返回迭代器、返回借自参数的值、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
+- 回调（`impl Fn` 参数）、`&mut` 参数、返回迭代器、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 - 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
 
 <details>
 <summary>细节</summary>
 
-- 返回借自 `&str` 参数的 `&str`（`fn f(s: &str) -> &str`）可以：结果在调用后马上复制。
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 或带类型参数的库的类型；

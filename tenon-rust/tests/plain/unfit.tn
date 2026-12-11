@@ -15,6 +15,10 @@
 (extern (pairs) [(text, text)])
 # The sum of the length of each text times its number, declared with two numbers.
 (extern (weigh ps:[(num, num)]) num)
+# A point of plain-lib.
+(foreign @rust plain_lib::Point spot obj)
+# The first of ps, a point borrowed.
+(extern @rust plain_lib::unfit::first (first_spot ps:[spot]) spot)
 # a, declared with two parameters.
 (extern @rust plain_lib::unfit::one (single a:num b:num) num)
 # f of x, f a closure.

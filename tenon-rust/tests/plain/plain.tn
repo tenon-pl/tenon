@@ -149,3 +149,16 @@
 (extern @rust plain_lib::nested::firsts (firsts xs:[(i64, text)?]) [i64?])
 # Each point written after its tag.
 (extern @rust plain_lib::nested::tagged (tagged ps:[(point, text)]) [text])
+
+# The first of xs, borrowed.
+(extern @rust plain_lib::borrowed::first_of (first_of xs:[text]) text?)
+# xs without its first element, borrowed.
+(extern @rust plain_lib::borrowed::rest (rest xs:[num]) [num])
+# The first n of xs, borrowed.
+(extern @rust plain_lib::borrowed::kept (kept xs:[text] n:num) [text])
+# Word i of s, borrowed; none past the last.
+(extern @rust plain_lib::borrowed::word_at (word_at s:text i:num) text?)
+# The pair of ps with the largest number, borrowed.
+(extern @rust plain_lib::borrowed::longest (longest_pair ps:[(text, num)]) (text, num)?)
+# The directory of the path p, borrowed.
+(extern @rust plain_lib::borrowed::parent (parent_of p:text) text)

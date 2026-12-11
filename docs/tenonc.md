@@ -149,7 +149,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 |---|---|
 | `num` | `u64`, `usize`, `isize`, `u32`, `bool` |
 | `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
-| `text` | `String`, `&'static str`, `Box<str>`, `Cow<'static, str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
+| `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
 | library type `T` | `T` |
 | `[X]` | a `Vec` of what `X` is given as |
 | `X?` | an `Option` of what `X` is given as |
@@ -157,6 +157,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | no declared result | `()` |
 
 - The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
+- A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 
 <a id="errors"></a>
 **Library errors and several fits**
@@ -219,7 +220,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | takes or gives a trait object |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | takes a closure |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | generic, with no type arguments written on the path; `impl Trait` in parameter position |
-| `` its result borrows a parameter, which is not supported (...) `` | gives a value borrowed from a parameter |
+| `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | a parameter outside the table of section 3.1 |
 | `` it gives `usize`, which is not taken as [(text, text)] `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
@@ -423,13 +424,12 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning values borrowed from parameters, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
 
 <details>
 <summary>Details</summary>
 
-- Returning a `&str` borrowed from a `&str` parameter (`fn f(s: &str) -> &str`) does work: the result is copied right after the call.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj` or that have type parameters;

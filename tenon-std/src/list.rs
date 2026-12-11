@@ -343,6 +343,36 @@ impl<X, A: Out<X>> Out<List<X>> for List<A> {
     }
 }
 
+impl<'a, X, A> Out<List<X>> for &'a [A]
+where
+    &'a A: Out<X>,
+{
+    #[inline(always)]
+    fn out(self) -> List<X> {
+        self.iter().map(Out::out).collect()
+    }
+}
+
+impl<'a, X, A> Out<List<X>> for &'a Vec<A>
+where
+    &'a A: Out<X>,
+{
+    #[inline(always)]
+    fn out(self) -> List<X> {
+        self.iter().map(Out::out).collect()
+    }
+}
+
+impl<'a, X, A> Out<List<X>> for &'a List<A>
+where
+    &'a A: Out<X>,
+{
+    #[inline(always)]
+    fn out(self) -> List<X> {
+        self.iter().map(Out::out).collect()
+    }
+}
+
 #[inline]
 pub fn filter<A, C: Cond<A>>(cx: &Cx, c: &C, mut l: List<A>) -> Result<List<A>, Error> {
     let mut failed = None;
