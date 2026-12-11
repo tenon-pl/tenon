@@ -61,7 +61,7 @@ fv |> (sym q) |> (union id)
 (import "toy")
 (sym "x") |> (best 1 repeat)
 
-# expect error: repeat takes (n:num, p:[sym]->[sym], g:[sym]); here it gets a list: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
+# expect error: repeat takes (n:num, p:[sym]->[sym], g:[sym]); here it gets [sym]: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import "imports/flow.tn")

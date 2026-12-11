@@ -140,8 +140,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | 类型 | 说明 |
 |---|---|
 | 外部类型 | 语言的 `num`、`text`，宿主登记的（第 1.1 节）；带类型参数的写成 `(table a b)` |
-| 列表 `[X]` | 模块 `list` 的外部类型 `(array X)`，声明带 `@brackets` |
-| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@postfix` 的别名 `(opt X)`；登记的源的 `type` 项在读 `extern` 声明之前读好，所以声明里可以写 `X?` |
+| 列表 `[X]` | 模块 `list` 的外部类型 `(array X)`，声明带 `@written "[_]"` |
+| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@written "_?"` 的别名 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
 | 元组 | `(A, B, ...)` |
 | 函数类型 | `A->B` |
 
@@ -341,7 +341,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
 - 参数是各不相同的一个小写字母，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
@@ -355,7 +355,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 | `obj` | 库的不透明对象 | `Value::Obj` |
 
 - 核心不存值的序列：存它的参数的值的类型是 `obj` 的类型，它的库把值存在自己的 Rust 类型里（std 的列表在 `tenon_std::List` 里）。
-- `@brackets` 标出类型的写法 `[X]`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：`[X]` 是声明 `@brackets` 的类型给参数 `X`。
+- `@written "PATTERN"` 给类型一种写法（《[词法和语法](syntax_cn.md#types)》 第 4 节）：std 的 `@written "[_]"` 让 `[X]` 是这个类型给参数 `X`。
 - `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：mba 的 `term`、玩具的 `sym`）。
 - 外部值只经 trait 比较、写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：登记它的源给它写 `eq`、`show` 的 `extern` 实现。
 
@@ -369,8 +369,8 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **属性**
 
-- `@brackets`：
-  - 至多一个类型有它，它恰好有一个参数；载体不限（std 的是 `obj`）。
+- `@written "PATTERN"`：
+  - 它的洞是类型的参数，一个参数一个洞；载体不限（std 的是 `obj`）。别的类型不能有同一种写法。
   - 字面量的类型不由外部类型的属性标出，由 `(literal ...)` 项给（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `@clone`：
   - 不写时编译后的代码把值存在 `Rc` 里，Rust 类型不必实现 `Clone`、`Foreign`（库的类型，`regex::Regex`）。函数收 `&T` 时借，收 `T` 时只在程序最后一次用到这个值时取得到（《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
@@ -387,7 +387,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `num` 的 `(foreign @rust u64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
 - `io` 的 `(foreign @rust std::sync::Arc<str> text str)`。
-- `list` 的 `(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)`。
+- `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
 - std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - `--show-builtins` 在每个模块的开头写它的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
@@ -396,9 +396,9 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `type num is declared twice`
 - `unknown carrier words; carriers: word float str obj`
-- `@brackets is declared on array and on vec: one type has it`
-- `w: @brackets is for a type of one parameter, as in (array a)`
-- `unknown attribute @floats; known: @brackets @clone`
+- `@written "[_]" is declared on array and on vec: one type has it`
+- `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`（写法的其他报错见《[词法和语法](syntax_cn.md#types)》 第 4 节）
+- `unknown attribute @floats; known: @written @clone`
 - `int: @clone is for a type carried as obj; found word`
 
 </details>
@@ -444,7 +444,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 可能没有的值：`X?` 是 `(opt X)` 的写法，也照它打印（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节）。
 
 ```
-(type @postfix @default else (opt a) <none | some: a>)
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d x)
 ```
 
@@ -460,7 +460,7 @@ l |> (index 1) |> (else 0)       # 2
 <summary>细节</summary>
 
 - 标签 `none`、`some` 是 `(opt a)` 的构造子（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。
-- `@postfix` 让 `X?` 写它。
+- `@written "_?"` 让 `X?` 写它；`@rust Option` 让它的值在编译后的代码和宿主函数里是 Rust 的 `Option`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
 - `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）。
 - `else` 是 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，照 `(else d:a x:a?) a` 用。
 
@@ -472,7 +472,7 @@ l |> (index 1) |> (else 0)       # 2
 列表：一种类型的值的有序序列，第一个在前，不去重（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）。`[a]` 是 `(array a)` 的写法，也照它打印。
 
 ```
-(foreign @brackets (array a) obj)
+(foreign @written "[_]" (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)

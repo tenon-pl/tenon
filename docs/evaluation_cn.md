@@ -156,7 +156,7 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 **报错**
 
-- `inc takes n:num; here it gets a list: (inc n:num) num`：`(inc xs)`，列表写给 `n:num`。
+- `inc takes n:num; here it gets [num]: (inc n:num) num`：`(inc xs)`，列表写给 `n:num`。
 
 </details>
 
@@ -441,7 +441,7 @@ t |> show                         # 7
 **`X?` 给要 `X` 的地方**
 
 - 类型别名带 `@default F`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）时，报错提示写出 `F`。作参数（写出的最后一个参数也是）、操作数、全局变量的右边时都这样。
-- `X?` 的别名写 `(type @postfix @default else (opt a) <none | some: a>)`，所以提示 `else`。
+- `X?` 的别名写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`，所以提示 `else`。
 
 **报错**
 
@@ -646,9 +646,9 @@ t = (list.concat (list.one 1) (list.one 2))
 
 **报错**
 
-- `dup takes n:num; here it gets a list: (dup n:num) [num]`：`1 |> (union dup)`。
+- `dup takes n:num; here it gets [num]: (dup n:num) [num]`：`1 |> (union dup)`。
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
-- `times takes (n:num, p:num->num, x:num); here it gets a list: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
+- `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
 - `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `a position of the tuple takes num->num?; inc gives num`。
 - `inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...`：顶层开头的 `t = inc`。
 - `print writes inc: num->num has no show: function values have no impls`；`print writes (inc, 1): num->num has no show: function values have no impls`。
@@ -689,7 +689,7 @@ t = (list.concat (list.one 1) (list.one 2))
 **报错**
 
 ```
-xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets a list: write (> X), X one element of it
+xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
 ```
 
 - `def` 的函数体开头没有上一步的输出，`(def (under k) inc <= k)` 是类型错误，见《[函数定义](functions_cn.md#def)》 第 1 节。
@@ -1039,7 +1039,7 @@ l |> (add (inc))          # [3, 5]：map 交出每个元素 x，算 (add (inc x)
 
 ```
 3 |> (add inc 10)         # 14：inc 经 apply 收 3
-l |> (add inc 10)         # 错误：inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+l |> (add inc 10)         # 错误：inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
 ```
 
 **元组的各位置各自求值**（第 7 节）：每个缺参数的调用各是一个接点处，各自选接点；值的位置不读上一步的输出。

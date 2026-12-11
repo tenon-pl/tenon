@@ -1,0 +1,53 @@
+# The toy host's notations: {X ^ Y} writes (duo X Y), a closed one of two holes, and X! writes
+# (attempt X), a postfix one; types print by them and the printed form reads back.
+(import "toy")
+(def (f x:{num ^ text} y:(duo text num) z:num! w:(attempt [num])) 1)
+
+# expect signature f: (f x:{num ^ text} y:{text ^ num} z:num! w:[num]!) num
+# expect warning: (def (f x y z w) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y z w): parameter x is never used in the body
+# expect warning: def (f x y z w): parameter y is never used in the body
+# expect warning: def (f x y z w): parameter z is never used in the body
+# expect warning: def (f x y z w): parameter w is never used in the body
+
+# ---
+# Notations nest and repeat; a postfix one binds tighter than ->, a function in it in parentheses.
+(import "toy")
+(def (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[<a | b: num>]!) 1)
+
+# expect signature f: (f x:{num? ^ [text!]} y:num!? z:(num->num)! w:num!->num v:[<a | b: num>]!) num
+# expect warning: (def (f x y z w v) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y z w v): parameter x is never used in the body
+# expect warning: def (f x y z w v): parameter y is never used in the body
+# expect warning: def (f x y z w v): parameter z is never used in the body
+# expect warning: def (f x y z w v): parameter w is never used in the body
+# expect warning: def (f x y z w v): parameter v is never used in the body
+
+# ---
+# A value of a notation's type is made and taken apart by the alias's tags.
+(import "toy")
+(def (left_of p:{num ^ text}) p |> (case (duo (a, b)) a))
+(def (ok x:num) (done x))
+(left_of (duo (1, "a"))) + 1
+(ok 3) |> (case (done v) v (failed t) 0)
+
+# expect warning: (ok 3) does not read the previous step's output, which is dropped
+# expect warning: left_of: variable b is bound and never read
+# expect value: 3
+
+# ---
+# Holes and symbols that no notation writes are no type.
+(def (f x:{num}) x)
+
+# expect error: unknown type {num} of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+(def (f x:{num ^ text ^ num}) x)
+
+# expect error: unknown type {num ^ text ^ num} of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# A closed notation ends with its closing delimiter.
+(def (f x:{num ^ text]) x)
+
+# expect error: expected } after a type, found ]

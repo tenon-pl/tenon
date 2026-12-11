@@ -2632,11 +2632,9 @@ pub fn in_rc(t: &Ty) -> bool {
 }
 
 /// Whether a host function's argument of type `t` is given through `rt::Given`: a type held in
-/// an `Rc` (`in_rc`), or a list or option of one.
+/// an `Rc` (`in_rc`), an option of one, or a foreign type with such a type argument.
 pub fn holds_rc(t: &Ty) -> bool {
-    in_rc(t)
-        || t.opt_of().is_some_and(in_rc)
-        || matches!(t, Ty::Foreign(_, xs) if t.is_list() && in_rc(&xs[0]))
+    in_rc(t) || t.opt_of().is_some_and(in_rc) || matches!(t, Ty::Foreign(_, xs) if xs.iter().any(in_rc))
 }
 
 /// The Rust path the `extern` item of full name `full` declares, a method of an implementation
@@ -2692,10 +2690,10 @@ pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).filter_map(|s| Some((s.full_name(), s.params.first().or(s.last.as_ref())?.ty.clone()))).collect()
 }
 
-/// The tags of `X?`, the `@postfix` alias, in order, each with whether it carries a value;
+/// The tags of the `@rust Option` alias, in order, each with whether it carries a value;
 /// `None` where no installed source declares one.
 pub fn opt_tags() -> Option<[(Sym, bool); 2]> {
-    let p = crate::types::sums::postfix()?;
+    let p = crate::types::sums::rust_option()?;
     let (v, e) = ((p.value, true), (p.empty, false));
     Some(match p.value_at {
         0 => [v, e],

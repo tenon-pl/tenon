@@ -23,7 +23,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 
 **`X?` is a sum type**
 
-- `X?` is how the alias `(type @postfix @default else (opt a) <none | some: a>)` of module `opt` is written (the `@postfix` of section 2). Every program opens `opt`, so the `some` and `none` above are its tags.
+- `X?` is how the alias `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` of module `opt` is written (its notation `@written "_?"`, [Lexical structure and syntax](syntax.md#types) section 4). Every program opens `opt`, so the `some` and `none` above are its tags.
 - `(opt num)` and `num?` are the same type: `case` takes apart the value `(list.index 0 l)` gives, and `(some 3)` can be given where a `num?` is needed.
 - Another alias with the same structure (`(type (maybe a) <none | some: a>)`) is also this type: the impls of `eq` and `show` (`3`, `none`) hold for it by structure; only printing writes it by its name, `(maybe num)`.
 - The examples of this doc run in `tests/lang/eval-sum.tn`, `infer-sum.tn`, `parse-sum.tn` and `eval-opt.tn`.
@@ -54,7 +54,7 @@ A sum type is written `<TAG | TAG: TYPE | ...>` and compared by structure, so th
 
 **Printing**
 
-- A type that comes from an alias is written by the alias: `(list num)`, `(list text?)`, `result`. An alias with `@postfix` is written `X?`: `num?`, `(num->num)?`.
+- A type that comes from an alias is written by the alias: `(list num)`, `(list text?)`, `result`. An alias with a notation is written by it: `num?`, `(num->num)?`.
 - The alias name is written in the shortest form that reads back ([Names and modules](modules.md#printing-names) section 6).
 - A sum written directly is written in the order of the tag names: `<err: text | ok: num>`.
 
@@ -67,15 +67,16 @@ A sum type is written `<TAG | TAG: TYPE | ...>` and compared by structure, so th
 </details>
 
 <a id="aliases"></a>
-## 2. Type aliases: @derive, @postfix, recursive types
+## 2. Type aliases: @derive, @written, @rust Option, recursive types
 
-A type alias names a sum type; attributes on it derive impls, mark how `X?` is written or give a hint function, and its right side may refer to itself.
+A type alias names a sum type; attributes on it derive impls, give its notation, mark it as Rust's `Option` or give a hint function, and its right side may refer to itself.
 
 ```
 (type NAME STRUCT)                 # without parameters
 (type (NAME a b ...) STRUCT)       # with parameters: distinct single lowercase letters
 (type @derive eq @derive show (NAME a ...) STRUCT)   # with generated eq and show impls
-(type @postfix (NAME a) <TAG | TAG: a>)             # how X? is written (the language's opt)
+(type @written "_?" (NAME a) STRUCT)                # its notation, in a registered source (the language's opt)
+(type @rust Option (NAME a) <TAG | TAG: a>)         # its values are Rust's Option, in a registered source
 (type @default F (NAME a) STRUCT)                   # where the carried value is needed and it is given, suggest writing (F D X), section 7
 ```
 
@@ -100,15 +101,20 @@ A type alias names a sum type; attributes on it derive impls, mark how `X?` is w
 | Attribute | Meaning |
 |---|---|
 | `@derive TRAIT` | generates an impl of `eq`, `ord` or `show` for the alias ([Traits and impls](traits.md#derive) section 8); without it, values of the alias cannot be compared or written out |
-| `@postfix` | marks the alias that `X?` writes (below) |
+| `@written "PATTERN"` | its notation, as `X?` is `opt`'s ([Lexical structure and syntax](syntax.md#types) section 4); only in a registered source |
+| `@rust Option` | marks the alias whose values compiled code and host functions hold as Rust's `Option` (below); only in a registered source |
 | `@default F` | names a function for error hints (section 7) |
 
-**`@postfix`**
+**`@written`**
 
-- `X?` is read as this alias given the parameter `X`, and its type prints as `X?` (signatures and errors write `num?`, `a?`).
-- At most one alias among all modules read has it, like the `@brackets` of foreign types ([Values, types and pipelines](pipeline.md#foreign) section 4). The language's module `opt` writes `(type @postfix @default else (opt a) <none | some: a>)`, read before any signature.
-- The alias has one parameter and names a sum of two tags: one carrying this parameter, one carrying no value.
+- `@written "_?"` makes `X?` read as this alias given the parameter `X`, and its type print as `X?` (signatures and errors write `num?`, `a?`). The rules of patterns, and the errors, are in [Lexical structure and syntax](syntax.md#types) section 4.
+- The language's module `opt` writes `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`; the notations of registered sources are read before any signature.
 - It only concerns how the type is written. How an `X?` value is handed to the next step is given by the `@junction` and `@convert` definitions of the program and libraries ([Evaluation](evaluation.md#junctions) section 3); the core does not know it by name.
+
+**`@rust Option`**
+
+- Values of a sum of this alias's structure are Rust's `Option` in code compiled to Rust and in typed host functions ([How a host registers](host.md) section 3): the tag that carries nothing is `None`, the other `Some`. It is apart from the notation: std's `opt` has both.
+- At most one alias among all modules read has it. It has one parameter and names a sum of two tags: one carrying this parameter, one carrying no value.
 
 **Names**
 
@@ -138,8 +144,10 @@ A type alias names a sum type; attributes on it derive impls, mark how `X?` is w
 
 - `a type alias names a sum <...>; (num, num) is no sum` (`(type pair (num, num))`)
 - `unknown type b in (type (t a) <x: b>)`
-- `@postfix is declared on opt and on maybe: one type has it`; `a type has @postfix once`
-- `unknown attribute @derived of a type; known: @derive @postfix @default`
+- `maybe: @written is declared by a registered source`; `a type has @written once`
+- `Rust paths are only declared by the sources the language and the host register` (`@rust Option` in a program)
+- In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
+- `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)` (`found opt` when only `opt` is written); `result has no type parameters; found (result num)`
 - `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
 - `type num is a foreign type`; `type maybe is defined twice in module program`
@@ -178,7 +186,7 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
 
 **Names**
 
-- The language's `(type @postfix (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
+- The language's `(type @written "_?" (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
 - When two visible modules both have `just`, write `opt2.just`. When the program's own alias has a tag `some`, writing `some` without a module is likewise ambiguous (`program.some and opt.some`).
 - Names do not repeat within a module: two aliases cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
 - Local variables and parameters cannot use a tag's name.
@@ -375,7 +383,7 @@ A value of a sum type is a tag and the value it carries.
 `@default F` on an alias names a function that error hints suggest when a value of the alias is used where the type it carries is needed.
 
 ```
-(type @postfix @default else (opt a) <none | some: a>)     # module opt
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # module opt
 ```
 
 - `@default F` is written after `(type` and is only for hints; an alias without `@default` gives no hint.

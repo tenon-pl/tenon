@@ -325,6 +325,8 @@ pub(crate) fn extern_head_static(toks: &[Token<'static>], src: &'static str) -> 
 pub(crate) struct ForeignItem {
     pub(crate) attrs: Vec<Sym>,
     pub(crate) path: Option<Sym>,
+    /// The pattern of its `@written`.
+    pub(crate) written: Option<String>,
     pub(crate) name: Sym,
     pub(crate) params: Vec<Sym>,
     pub(crate) carrier: Sym,
@@ -346,7 +348,7 @@ fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "foreign") {
         return Err(bad(&r));
     }
-    let (attrs, path) = r.attrs()?;
+    let (attrs, path, written) = r.attrs_written()?;
     let (name, params) = match r.peek() {
         Some(Tok::Open) => {
             r.bump();
@@ -367,7 +369,7 @@ fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
     let carrier = r.name_sym(|| format!("a carrier after (foreign {name} ...)"))?;
     r.expect(Tok::Close, || format!(") after the carrier of {name}"))?;
     r.end()?;
-    Ok(ForeignItem { attrs, path, name, params, carrier })
+    Ok(ForeignItem { attrs, path, written, name, params, carrier })
 }
 
 /// The declaration item `toks` hold, `(infix left|right|none N SYM ...)` or
@@ -628,16 +630,18 @@ pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeI
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "type") {
         return Err(bad(&r));
     }
-    let (mut derives, mut postfix, mut default) = (Vec::new(), false, None);
+    let (mut derives, mut written, mut default, mut rust) = (Vec::new(), None, None, None);
     while matches!(r.peek(), Some(Tok::At)) {
         r.bump();
         match r.name_sym("an attribute after @")?.as_str() {
+            "rust" if rust.is_some() => return Err("@rust is written once".into()),
+            "rust" => rust = Some(r.rust_path()?),
             "derive" => derives.push(r.name_sym("a trait after @derive")?),
-            "postfix" if postfix => return Err("a type has @postfix once".into()),
-            "postfix" => postfix = true,
+            "written" if written.is_some() => return Err("a type has @written once".into()),
+            "written" => written = Some(r.written_pattern()?),
             "default" if default.is_some() => return Err("a type has @default once".into()),
             "default" => default = Some(r.name_sym("the function after @default")?),
-            a => return Err(format!("unknown attribute @{a} of a type; known: @derive @postfix @default")),
+            a => return Err(format!("unknown attribute @{a} of a type; known: @derive @written @default @rust")),
         }
     }
     let (name, params) = match r.peek() {
@@ -660,22 +664,30 @@ pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeI
     let body = r.type_toks("a type after :")?;
     r.expect(Tok::Close, || format!(") after the type {name} names"))?;
     r.end()?;
-    Ok(TypeItem { name, params, body, derives, postfix, default })
+    Ok(TypeItem { name, params, body, derives, written, default, rust })
 }
 
-/// An item `(type ...)` as read: its name, parameters, body, the traits of its `@derive`s,
-/// whether it has `@postfix`, and the function its `@default` names.
+/// An item `(type ...)` as read: its name, parameters, body, the traits of its `@derive`s, the
+/// pattern of its `@written`, the function its `@default` names and the Rust type its `@rust`
+/// names.
 pub(crate) struct TypeItem<'t> {
     pub name: Sym,
     pub params: Vec<Sym>,
     pub body: TypeToks<'t>,
     pub derives: Vec<Sym>,
-    pub postfix: bool,
+    pub written: Option<String>,
     pub default: Option<Sym>,
+    pub rust: Option<Sym>,
 }
 
 fn starts_item(t: Option<&Tok<'_>>) -> bool {
     matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Sym(..) | Tok::Open))
+}
+
+/// The length of the run of a notation's symbols `run` starts with, not taking the `-` of `->`.
+fn fixed_len(run: &str) -> usize {
+    let n = run.chars().take_while(|c| crate::types::notation::fixed_char(*c)).count();
+    if run[..n].ends_with('-') && run[n..].starts_with('>') { n - 1 } else { n }
 }
 
 /// The symbols of a reserved token.
@@ -809,7 +821,7 @@ impl<'t> Reader<'t> {
         let Some(Tok::Name(n)) = self.tok(self.at) else { return None };
         match self.tok(self.at + 1) {
             Some(Tok::Arrow) => return None,
-            Some(Tok::Sym(s, _)) if s.starts_with("->") || s.starts_with('?') => return None,
+            Some(Tok::Sym(..) | Tok::OpenDelim(_)) => return None,
             _ => {}
         }
         let s = self.sym_at(self.at, n);
@@ -1138,8 +1150,8 @@ impl<'t> Reader<'t> {
         unknown(self.whole)
     }
 
-    /// A type: a name, a list type `[X]`, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign
-    /// type or an alias with its arguments `(NAME A ...)`, `X?`, or `A->B`; and whether it is a
+    /// A type: a name, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign type or an alias with
+    /// its arguments `(NAME A ...)`, a notation (`[X]`, `X?`), or `A->B`; and whether it is a
     /// function in parentheses, which as a result is a function given whole. Without `cx` it is
     /// only read past, an error naming what was expected (`what` for its first part); with it,
     /// its names are read by `cx` and an error names the type, `src`.
@@ -1159,19 +1171,68 @@ impl<'t> Reader<'t> {
         Ok((Ty::func(first, result), false))
     }
 
-    /// An atom and the `?` after it.
+    /// An atom and the postfix notations after it; only read past, any run of a notation's
+    /// symbols.
     fn postfix(&mut self, mut cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), String> {
         let (mut t, mut closed) = crate::interp::eval::deep(|| self.type_atom(cx.as_deref_mut(), what))?;
-        while self.type_sym("?") {
-            if cx.is_some() {
-                t = Ty::opt(t)?;
+        loop {
+            let Some(Tok::Sym(run, _)) = self.peek() else { break };
+            let run = *run;
+            let n = match cx {
+                Some(_) => match crate::types::notation::postfix_at(run) {
+                    Some(n) => Some(n),
+                    None => break,
+                },
+                None => None,
+            };
+            let len = match n {
+                Some(n) => n.postfix_len(),
+                None => fixed_len(run),
+            };
+            if len == 0 {
+                break;
+            }
+            self.type_sym(&run[..len]);
+            if let Some(n) = n {
+                t = n.instance(vec![t])?;
             }
             closed = false;
         }
         Ok((t, closed))
     }
 
-    fn type_atom(&mut self, mut cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), String> {
+    /// After an opening delimiter `open`: a closed notation, up to its closing one.
+    fn closed_type(&mut self, mut cx: Option<&mut TypeCx<'_>>, open: u8) -> Result<Ty, String> {
+        use crate::types::notation::{Part, closed, closing};
+        let close = closing(open);
+        let (mut parts, mut args) = (Vec::new(), Vec::new());
+        loop {
+            match self.peek() {
+                Some(Tok::CloseDelim(c)) if *c == close => {
+                    self.bump();
+                    break;
+                }
+                None | Some(Tok::Close | Tok::CloseDelim(_)) => return Err(self.bad(cx.is_some(), &format!("{} after a type", char::from(close)))),
+                Some(Tok::Sym(run, _)) if run.starts_with(crate::types::notation::fixed_char) => {
+                    parts.push(Part::Fixed(run.to_string()));
+                    self.bump();
+                }
+                _ => {
+                    args.push(self.ty(cx.as_deref_mut(), "a type")?.0);
+                    parts.push(Part::Hole);
+                }
+            }
+        }
+        if cx.is_none() {
+            return Ok(Ty::Nothing);
+        }
+        match closed(open, &parts) {
+            Some(n) => n.instance(args),
+            None => Err(self.unknown_whole()),
+        }
+    }
+
+    fn type_atom(&mut self, cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), String> {
         let start = self.pos();
         if let Some(&Tok::Name(w)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
             self.bump();
@@ -1184,14 +1245,9 @@ impl<'t> Reader<'t> {
                 None => Ok((word(cx, w)?, false)),
             };
         }
-        if matches!(self.peek(), Some(Tok::OpenList)) {
+        if let Some(&Tok::OpenDelim(open)) = self.peek() {
             self.bump();
-            let (e, _) = self.ty(cx.as_deref_mut(), "a type after :")?;
-            if !matches!(self.peek(), Some(Tok::CloseList)) {
-                return Err(self.bad(cx.is_some(), "] after a list type"));
-            }
-            self.bump();
-            return Ok((if cx.is_some() { Ty::list(e)? } else { Ty::Nothing }, false));
+            return Ok((self.closed_type(cx, open)?, false));
         }
         if self.type_sym("<") {
             return Ok((self.sum(cx, start)?, false));
@@ -1236,7 +1292,7 @@ impl<'t> Reader<'t> {
     fn applied(&mut self, mut cx: Option<&mut TypeCx<'_>>, start: usize) -> Result<Option<Ty>, String> {
         let Some(&Tok::Name(w)) = self.tok(self.at).filter(|_| self.rest.is_none()) else { return Ok(None) };
         let follows = match self.tok(self.at + 1) {
-            Some(Tok::Close | Tok::Open | Tok::OpenList | Tok::Name(_)) => true,
+            Some(Tok::Close | Tok::Open | Tok::OpenDelim(_) | Tok::Name(_)) => true,
             Some(Tok::Sym(s, _)) => s.starts_with('<'),
             _ => false,
         };
@@ -1465,9 +1521,9 @@ impl<'t> Reader<'t> {
         loop {
             match self.peek() {
                 None => return Err(bad(self)),
-                Some(Tok::Open | Tok::OpenList) => depth += 1,
-                Some(Tok::Close | Tok::CloseList) if depth == 0 => break,
-                Some(Tok::Close | Tok::CloseList) => depth -= 1,
+                Some(Tok::Open | Tok::OpenDelim(_)) => depth += 1,
+                Some(Tok::Close | Tok::CloseDelim(_)) if depth == 0 => break,
+                Some(Tok::Close | Tok::CloseDelim(_)) => depth -= 1,
                 Some(Tok::Name("where")) if depth == 0 => break,
                 _ => {}
             }
@@ -1504,6 +1560,35 @@ impl<'t> Reader<'t> {
 
     /// The attributes `@ATTR ...` of an `extern`, `foreign` or `trait` item or a method, and the
     /// Rust path of its `@rust PATH`.
+    /// `attrs`, and the pattern of a `@written "PATTERN"` among them.
+    fn attrs_written(&mut self) -> Result<(Vec<Sym>, Option<Sym>, Option<String>), String> {
+        let (mut attrs, mut path, mut written) = (Vec::new(), None, None);
+        loop {
+            let (a, p) = self.attrs()?;
+            attrs.extend(a);
+            if p.is_some() && path.is_some() {
+                return Err("@rust is written once".into());
+            }
+            path = path.or(p);
+            if attrs.last().is_none_or(|a| *a != "written") {
+                return Ok((attrs, path, written));
+            }
+            attrs.pop();
+            if written.is_some() {
+                return Err("a type has @written once".into());
+            }
+            written = Some(self.written_pattern()?);
+        }
+    }
+
+    /// The string after `@written`.
+    fn written_pattern(&mut self) -> Result<String, String> {
+        match self.next().as_deref() {
+            Some(Tok::Str(w)) => Ok(lexer::string_text(w).into_owned()),
+            t => Err(format!("@written takes the pattern of a notation in quotes, as in @written \"[_]\"; found {}", show_tok(t))),
+        }
+    }
+
     fn attrs(&mut self) -> Result<(Vec<Sym>, Option<Sym>), String> {
         let (mut attrs, mut path) = (Vec::with_capacity(2), None);
         while matches!(self.peek(), Some(Tok::At)) {
@@ -1516,7 +1601,11 @@ impl<'t> Reader<'t> {
                 path = Some(self.rust_path()?);
                 continue;
             }
-            attrs.push(self.name_sym("an attribute after @")?);
+            let a = self.name_sym("an attribute after @")?;
+            attrs.push(a);
+            if a == "written" {
+                break;
+            }
         }
         Ok((attrs, path))
     }
@@ -1656,6 +1745,7 @@ impl<'t> Reader<'t> {
                     let (at, rest) = (self.at, self.rest);
                     if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { vars: None, this: None, recursive: false }), "a type after :")
                         && (!matches!(ty, Ty::Fn(..)) || ty.is_function())
+                        && matches!(self.peek(), Some(Tok::Name(_) | Tok::Close))
                     {
                         params.push(n);
                         types.push(Some(ty));

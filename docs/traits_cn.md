@@ -340,7 +340,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 | 没有实现 | `def (f x): pretty: text has no pretty: write (impl (pretty text) ...)`、`pretty: num? has no pretty: write (impl (pretty a?) ...)`、`pretty: [num] has no pretty: write (impl (pretty [a]) ...)` |
 | 函数类型、元组 | `pretty: num->num has no pretty: function values have no impls`、`pretty: (num, num) has no pretty: a tuple has no impls`（`eq`、`ord`、`show` 的元组见第 7 节） |
 | 写出的值、比较的值、运算符的操作数没有实现 | `print writes (a 1): t has no show: write (impl (show t) ...)`、`the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`、`(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`、`distinct: t has no eq: write (impl (eq t) ...)` |
-| `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`、`(maybe a) derives eq twice`、`cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`、`unknown attribute @derived of a type; known: @derive @postfix @default` |
+| `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`、`(maybe a) derives eq twice`、`cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`、`unknown attribute @derived of a type; known: @derive @written @default @rust` |
 | 歧义 | `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`（`(pretty none)`） |
 | 重新定义多出约束 | `def (f x): f is defined before as (f x:a) text; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty` |
 | 程序写约束 | `a program writes no constraints: the check gives them` |
@@ -507,7 +507,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `show gets [num] by @junction apply and @junction map alike: write the type it takes`（`[num] |> show`）
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
 - `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`（`>`、`<=`、`>=` 同样）；`"a" + "b": text has no arith: write (impl (arith text) ...)`
-- `o gives num?, where a num is needed: write (else D o)`（`(o < 3)`）；`inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it`（`((l |> inc) < 3)`）
+- `o gives num?, where a num is needed: write (else D o)`（`(o < 3)`）；`inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`（`((l |> inc) < 3)`）
 - `print writes inc: num->num has no show: function values have no impls`（`(print inc)`）；`print writes (inc, 1): num->num has no show: function values have no impls`（`(print (inc, 1))`）
 - `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`（最后一步给出 `inc` 的程序）
 - `f: num->num has no show: function values have no impls`（上面的 `(f inc)`）
@@ -550,7 +550,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 **写法**
 
 - 报错列出看得见的能 derive 的 trait。
-- 别名的别的属性报错（`@postfix` 见《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
+- 别名的别的属性报错（`@written`、`@rust Option` 见《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
 
 **生成什么**
 
@@ -576,7 +576,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 - `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`
 - `(maybe a) derives eq twice`
-- `unknown attribute @derived of a type; known: @derive @postfix @default`
+- `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`（`(type plain <p>)` 之后的 `(type @derive eq budget <b: plain>)`）
 - `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`；`print writes (a 1): t has no show: write (impl (show t) ...)`

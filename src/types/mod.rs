@@ -1,5 +1,6 @@
 //! The types of Tenon and the signatures of functions: `Ty`, `Param`, `Sig`.
 
+pub mod notation;
 pub(crate) mod sums;
 pub(crate) mod traits;
 pub(crate) mod tuples;
@@ -20,46 +21,9 @@ pub struct ForeignType {
     pub carrier: Carrier,
     pub module: Sym,
     pub doc: String,
-    /// The spelling it has: `[X]` (`@brackets`).
-    pub spelling: Option<Spelling>,
     /// `@clone`: compiled code holds a value of this `obj` type as its Rust type, cloned (a
     /// host's `Foreign + Clone`), not in an `Rc`.
     pub cloned: bool,
-}
-
-/// A spelling of the language a foreign type declares its own by an attribute: `[X]`
-/// (`@brackets`: a type of one parameter).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spelling {
-    Brackets,
-}
-
-impl Spelling {
-    const ALL: [(Spelling, &'static str, usize); 1] = [(Spelling::Brackets, "brackets", 1)];
-
-    fn row(self) -> &'static (Spelling, &'static str, usize) {
-        Spelling::ALL.iter().find(|r| r.0 == self).unwrap()
-    }
-
-    pub fn name(self) -> &'static str {
-        self.row().1
-    }
-
-    /// The number of parameters its type has.
-    pub fn params(self) -> usize {
-        self.row().2
-    }
-
-    fn named(n: &str) -> Option<Spelling> {
-        Spelling::ALL.iter().find(|r| r.1 == n).map(|r| r.0)
-    }
-
-    /// The foreign type a registered source declares with it.
-    #[inline]
-    pub fn elem(self) -> Option<Elem> {
-        static ELEMS: LazyLock<[Option<Elem>; 1]> = LazyLock::new(|| Spelling::ALL.map(|r| foreign_types().iter().position(|t| t.spelling == Some(r.0)).map(|i| Elem(i as u8))));
-        ELEMS[self as usize]
-    }
 }
 
 /// The arguments of a foreign type without parameters.
@@ -187,7 +151,7 @@ fn mix(h: u64, x: u64) -> u64 {
 impl ForeignType {
     /// The item that declares it, without its Rust details (`@rust`, `@clone`).
     pub fn decl(&self) -> String {
-        let attr = self.spelling.map_or_else(String::new, |l| format!("@{} ", l.name()));
+        let attr = Elem::named(&self.name).and_then(notation::of_foreign).map_or_else(String::new, |n| format!("@written {:?} ", n.pattern));
         format!("(foreign {attr}{} {})", self.written(), self.carrier.name())
     }
 
@@ -227,7 +191,7 @@ static FOREIGN: LazyLock<Result<Vec<ForeignType>, String>> = LazyLock::new(|| {
 /// The foreign type the item `item` of the source of `module` declares, after the types
 /// `before`.
 pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before: &[ForeignType]) -> Result<ForeignType, String> {
-    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item)?, item)?;
+    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item)?, item)?;
     let doc = doc.ok_or_else(|| format!("{name} has no description: write one comment line right before it"))?;
     if before.iter().any(|t| name == t.name) {
         return Err(format!("type {name} is declared twice"));
@@ -239,29 +203,20 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
         Some(c) => c,
         None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
     };
-    let mut spelling = None;
     let mut cloned = false;
     for a in &attrs {
-        if *a == "clone" {
-            if carrier != Carrier::Obj {
-                return Err(format!("{name}: @clone is for a type carried as obj; found {}", carrier.name()));
-            }
-            cloned = true;
-            continue;
+        if *a != "clone" {
+            return Err(format!("{name}: unknown attribute @{a}; known: @written @clone"));
         }
-        let Some(l) = Spelling::named(a) else { return Err(format!("{name}: unknown attribute @{a}; known: @brackets @clone")) };
-        if let Some(k) = spelling {
-            return Err(format!("{name}: a type has one spelling; found @{} and @{a}", Spelling::name(k)));
+        if carrier != Carrier::Obj {
+            return Err(format!("{name}: @clone is for a type carried as obj; found {}", carrier.name()));
         }
-        if let Some(o) = before.iter().find(|t| t.spelling == Some(l)) {
-            return Err(format!("@{a} is declared on {} and on {name}: one type has it", o.name));
-        }
-        if params.len() != l.params() {
-            return Err(format!("{name}: @{a} is for a type of one parameter, as in (array a)"));
-        }
-        spelling = Some(l);
+        cloned = true;
     }
-    Ok(ForeignType { name, params, carrier, module, doc, spelling, cloned })
+    if let Some(p) = written {
+        notation::shape_of(&p, &name, params.len())?;
+    }
+    Ok(ForeignType { name, params, carrier, module, doc, cloned })
 }
 
 /// A foreign type, by its place in `foreign_types`.
@@ -294,7 +249,7 @@ impl Elem {
 #[derive(Clone, Debug, Eq)]
 pub enum Ty {
     /// A value of a type a library registers (`term`), with its type arguments
-    /// (`(table term num)`), as many as its parameters; `[X]` is the `@brackets` one.
+    /// (`(table term num)`), as many as its parameters.
     Foreign(Elem, Tys),
     /// A type variable: in a declaration, the letters by first appearance (`a` is 0); while a
     /// pipeline is checked, a variable of the inference (`infer::Infer`).
@@ -405,10 +360,10 @@ impl Sum {
         self.tags.iter().find(|(t, _)| *t == n).map(|(_, t)| t.as_ref())
     }
 
-    /// The type of the value where the sum has the structure of the `@postfix` alias, as
-    /// `X?` has: `X`.
+    /// The type of the value where the sum has the structure of the `@rust Option` alias:
+    /// `X`, which compiled code holds as `Option<X>`.
     pub fn opt_of(&self) -> Option<&Ty> {
-        let p = crate::types::sums::postfix()?;
+        let p = crate::types::sums::rust_option()?;
         match &self.tags[..] {
             [a, b] => {
                 let (v, e) = if p.value_at == 0 { (a, b) } else { (b, a) };
@@ -439,33 +394,11 @@ impl Ty {
         }
     }
 
-    /// `[t]`: the `@brackets` type of `t`, where an installed source declares one.
-    pub(crate) fn list(t: Ty) -> Result<Ty, String> {
-        let e = Spelling::Brackets.elem().ok_or("no installed source declares a foreign type @brackets, which [X] writes")?;
-        Ok(Ty::Foreign(e, Tys::one(t)))
-    }
-
-    /// `t?`: the `@postfix` alias of `t`, where an installed source declares one.
-    pub(crate) fn opt(t: Ty) -> Result<Ty, String> {
-        let p = crate::types::sums::postfix().ok_or_else(crate::types::sums::no_postfix)?;
-        let tags: Arc<[(Sym, Option<Ty>)]> = match p.value_at {
-            0 => Arc::new([(p.value, Some(t.clone())), (p.empty, None)]),
-            _ => Arc::new([(p.empty, None), (p.value, Some(t.clone()))]),
-        };
-        Ok(Ty::Sum(Arc::new(Sum::new(tags, Hint(Some(Arc::new((p.alias, Arc::new([t])))))))))
-    }
-
     pub(crate) fn func(a: Ty, b: Ty) -> Ty {
         Ty::Fn(Arc::new(a), Arc::new(b))
     }
 
-    /// Whether it is `[X]`, the `@brackets` type.
-    #[inline]
-    pub fn is_list(&self) -> bool {
-        matches!(self, Ty::Foreign(e, _) if Some(*e) == Spelling::Brackets.elem())
-    }
-
-    /// `X` where it is `X?`, a sum of the structure of the `@postfix` alias.
+    /// `X` where it is a sum of the structure of the `@rust Option` alias.
     #[inline]
     pub fn opt_of(&self) -> Option<&Ty> {
         match self {
@@ -478,14 +411,6 @@ impl Ty {
     pub fn foreign_name(&self) -> Option<Sym> {
         match self {
             Ty::Foreign(e, _) => Some(e.name()),
-            _ => None,
-        }
-    }
-
-    /// The type of the elements of a list type.
-    pub fn elem(&self) -> Option<&Ty> {
-        match self {
-            Ty::Foreign(_, ts) if self.is_list() => ts.first(),
             _ => None,
         }
     }
@@ -805,14 +730,16 @@ impl Ty {
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| t.shown(names)).collect::<Vec<_>>().join(", ")),
             Ty::Nothing => String::new(),
             Ty::Foreign(e, ts) if ts.is_empty() => e.name().to_string(),
-            Ty::Foreign(_, ts) if self.is_list() => format!("[{}]", ts[0].shown(names)),
+            t if let Some((n, args)) = notation::of(t) => {
+                let postfix = matches!(n.shape, notation::Shape::Postfix(_));
+                let args: Vec<String> = args.iter().map(|t| if postfix && matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
+                n.written(&args)
+            }
             Ty::Foreign(e, ts) => {
                 let args: Vec<String> = ts.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
                 format!("({} {})", e.name(), args.join(" "))
             }
             Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-                Some(h) if crate::types::sums::is_postfix_alias(h.0) && matches!(h.1[0], Ty::Fn(..)) => format!("({})?", h.1[0].shown(names)),
-                Some(h) if crate::types::sums::is_postfix_alias(h.0) => format!("{}?", h.1[0].shown(names)),
                 Some(h) if h.1.is_empty() => crate::types::sums::shown_alias(h.0),
                 Some(h) => {
                     let args: Vec<String> = h.1.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
@@ -829,12 +756,13 @@ impl Ty {
     }
 }
 
-/// The types a program writes: the names, then how types are built of them, `[X]` the
-/// `@brackets` type.
+/// The types a program writes: the names but of the types with a notation, then how types are
+/// built of them, the notations first.
 pub(crate) fn known_types() -> String {
-    let mut foreign: Vec<String> = foreign_types().iter().filter(|t| t.spelling != Some(Spelling::Brackets)).map(ForeignType::written).collect();
+    let mut foreign: Vec<String> = foreign_types().iter().filter(|t| Elem::named(&t.name).and_then(notation::of_foreign).is_none()).map(ForeignType::written).collect();
     foreign.extend(crate::parse::names::with(|s| s.seen_aliases()));
-    format!("{}, [X], X?, (A, B) and A->B", foreign.join(" "))
+    let built: Vec<String> = notation::notations().iter().map(notation::Notation::shown).chain(["(A, B) and A->B".to_string()]).collect();
+    format!("{}, {}", foreign.join(" "), built.join(", "))
 }
 
 /// The letter of the `i`-th type variable of a signature: `a`, `b`, ...
@@ -1215,8 +1143,8 @@ mod tests {
             let e = Ty::parse(bad).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
         }
-        assert_eq!(Ty::parse("text??").unwrap(), Ty::opt(Ty::parse("text?").unwrap()).unwrap(), "X?? is a type of its own");
-        assert_eq!(Ty::parse("text?").unwrap(), Ty::parse("<none | some: text>").unwrap(), "X? is the sum of the @postfix alias");
+        assert_eq!(Ty::parse("text??").unwrap(), Ty::parse("(opt.opt (opt.opt text))").unwrap(), "X?? is a type of its own");
+        assert_eq!(Ty::parse("text?").unwrap(), Ty::parse("<none | some: text>").unwrap(), "X? is the sum of the alias it writes");
         assert_eq!(Ty::parse("<none | some: text>").unwrap().to_string(), "<none | some: text>");
         assert_ne!(Ty::parse("text??").unwrap(), Ty::parse("text?").unwrap());
         assert_eq!(Ty::parse("text??").unwrap().to_string(), "text??");

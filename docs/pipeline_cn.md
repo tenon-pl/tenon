@@ -59,7 +59,7 @@ l = (list.concat (list.one 3) (list.one 5))
 <details>
 <summary>细节</summary>
 
-- 这个别名声明为 `(type @postfix @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
+- 这个别名声明为 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
 - `X??` 是 `(opt (opt X))`，是另一个类型：它的值 `some none` 不是 `none`。
 - 和类型按结构比较，所以结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是 `num?`，只是照它自己的名字打印。
 - 核心自己不把 `X?` 交给下一步：有值才调用、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
@@ -92,8 +92,7 @@ l = (list.concat (list.one 3) (list.one 5))
 **字面量、`[X]` 和 `X?`**
 
 - 不带后缀的字面量的类型由 `(literal ...)` 项给（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。std 写 `(literal integer num)`、`(literal float f64)` 和 `(literal string text io.of_literal)`。
-- 外部类型上的 `@brackets` 让 `[X]` 指它；std 写 `(foreign @brackets (array a) obj)`。至多一个类型带它，恰好一个参数。
-- 别名上的 `@postfix` 让 `X?` 指它（《[和类型](sums_cn.md#aliases)》 第 2、7 节）。
+- `[X]` 和 `X?` 是 std 在类型的项上用 `@written` 声明的写法：`(foreign @written "[_]" (array a) obj)` 和 `(type @written "_?" (opt a) ...)`（《[词法和语法](syntax_cn.md#types)》 第 4 节）。别的库可以声明自己的写法，如 `{X ^ Y}`、`X!`，每种写法只属于一个类型。
 
 **在接点上**，外部类型的值同 `num` 一样，由程序的接点定义交给下一步（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 
@@ -102,7 +101,7 @@ l = (list.concat (list.one 3) (list.one 5))
 - `no (literal integer ...) is visible: 3 has no type`（浮点数、字符串同样）
 - `table has 2 type parameters, as in (table k v); found (table num)`（也有 `found table`）；`num has no type parameters; found (num text)`；在注解里是 `type (table num) of parameter t: table has 2 type parameters, ...`
 - 参数不同时：`... gives (table num num); f takes t:(table num text)`
-- `@brackets is declared on array and on vec: one type has it`；`w: @brackets is for a type of one parameter, as in (array a)`；`unknown attribute @integers; known: @brackets`
+- `@written "[_]" is declared on array and on vec: one type has it`；`w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`；`unknown attribute @integers; known: @written @clone`（写法的全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节）
 - `foreign types are only declared by the sources the language and the host register`
 
 </details>

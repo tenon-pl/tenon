@@ -255,26 +255,32 @@ fn install_reports_a_module_opened_by_another_library() {
 #[test]
 fn foreign_declarations_and_literals() {
     super::install();
-    use crate::types::{Spelling, foreign_type, foreign_types};
+    use crate::types::{foreign_type, foreign_types};
     let read = |item: &str, before: &[crate::types::ForeignType]| foreign_type(item, crate::sym::Sym::of_static("m"), Some("d".into()), before);
     assert_eq!(read("(foreign int word)", &[]).unwrap().decl(), "(foreign int word)");
-    assert_eq!(read("(foreign count word)", foreign_types()).unwrap().spelling, None);
-    assert_eq!(read("(foreign @brackets (vec a) obj)", foreign_types()).unwrap_err(), "@brackets is declared on array and on vec: one type has it");
     for (item, msg) in [
-        ("(foreign @brackets w obj)", "w: @brackets is for a type of one parameter, as in (array a)"),
-        ("(foreign @brackets (w a b) obj)", "w: @brackets is for a type of one parameter, as in (array a)"),
-        ("(foreign @integers int word)", "int: unknown attribute @integers; known: @brackets @clone"),
-        ("(foreign @floats f word)", "f: unknown attribute @floats; known: @brackets @clone"),
+        ("(foreign @written \"[_]\" w obj)", "w: @written \"[_]\": it has 1 holes _ for 0 type parameters, one hole each"),
+        ("(foreign @written \"[_] \" (w a b) obj)", "w: @written \"[_] \": it has 1 holes _ for 2 type parameters, one hole each"),
+        ("(foreign @written \"[_ x _]\" (w a b) obj)", "w: @written \"[_ x _]\": a notation writes holes _ and symbols, no names or digits"),
+        ("(foreign @written \"[a]\" (w a) obj)", "w: @written \"[a]\": a notation writes holes _ and symbols, no names or digits"),
+        ("(foreign @written \"<_>\" (w a) obj)", "w: @written \"<_>\": < is written by types; a notation's symbols are among ! $ % & * + - / ? ^ ~"),
+        ("(foreign @written \"[_ : _]\" (w a b) obj)", "w: @written \"[_ : _]\": : is written by types; a notation's symbols are among ! $ % & * + - / ? ^ ~"),
+        ("(foreign @written \"_ ->\" (w a) obj)", "w: @written \"_ ->\": > is written by types; a notation's symbols are among ! $ % & * + - / ? ^ ~"),
+        ("(foreign @written \"_\" (w a) obj)", "w: @written \"_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
+        ("(foreign @written \"!_\" (w a) obj)", "w: @written \"!_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
+        ("(foreign @written \"[_}\" (w a) obj)", "w: @written \"[_}\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
+        ("(foreign @written \"[_ * _ ]\" @written \"_?\" (w a b) obj)", "a type has @written once"),
+        ("(foreign @integers int word)", "int: unknown attribute @integers; known: @written @clone"),
+        ("(foreign @floats f word)", "f: unknown attribute @floats; known: @written @clone"),
         ("(foreign @clone int word)", "int: @clone is for a type carried as obj; found word"),
         ("(foreign w seq)", "w: unknown carrier seq; carriers: word float str obj"),
         ("(foreign w words)", "w: unknown carrier words; carriers: word float str obj"),
     ] {
-        assert_eq!(read(item, &[]).unwrap_err(), msg);
+        assert_eq!(read(item, &[]).unwrap_err(), msg, "{item}");
     }
-    assert_eq!(Spelling::Brackets.elem().map(|e| e.name().as_str()), Some("array"));
-    assert_eq!(read("(foreign @brackets @clone (vec a) obj)", &[]).unwrap().decl(), "(foreign @brackets (vec a) obj)");
+    assert_eq!(foreign_types().iter().find(|t| t.name == "array").map(|t| t.decl()).as_deref(), Some("(foreign @written \"[_]\" (array a) obj)"));
+    assert_eq!(read("(foreign @written \"{_ * _}\" @clone (vec a b) obj)", &[]).unwrap().decl(), "(foreign (vec a b) obj)");
     assert!(read("(foreign @clone t obj)", &[]).unwrap().cloned);
-    assert_eq!(read("(foreign (set a) obj)", foreign_types()).unwrap().spelling, None);
     assert_eq!((Ty::parse("[num]").unwrap(), Ty::parse("[num]").unwrap().to_string()), (Ty::parse("(array num)").unwrap(), "[num]".to_string()));
     assert_eq!(get("inf").unwrap().decl(), "(extern @pure (inf) f64)");
     assert_eq!(get("io.of_literal").unwrap().decl(), "(extern @pure (of_literal @literal s) text)");

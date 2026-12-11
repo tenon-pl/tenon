@@ -340,7 +340,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 | no impl | `def (f x): pretty: text has no pretty: write (impl (pretty text) ...)`, `pretty: num? has no pretty: write (impl (pretty a?) ...)`, `pretty: [num] has no pretty: write (impl (pretty [a]) ...)` |
 | function types, tuples | `pretty: num->num has no pretty: function values have no impls`, `pretty: (num, num) has no pretty: a tuple has no impls` (for tuples with `eq`, `ord`, `show` see section 7) |
 | no impl for written values, compared values, operator operands | `print writes (a 1): t has no show: write (impl (show t) ...)`, `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`, `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`, `distinct: t has no eq: write (impl (eq t) ...)` |
-| `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`, `(maybe a) derives eq twice`, `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`, `unknown attribute @derived of a type; known: @derive @postfix @default` |
+| `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`, `(maybe a) derives eq twice`, `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`, `unknown attribute @derived of a type; known: @derive @written @default @rust` |
 | ambiguity | `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE` (`(pretty none)`) |
 | redefinition with extra constraints | `def (f x): f is defined before as (f x:a) text; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty` |
 | program writes constraints | `a program writes no constraints: the check gives them` |
@@ -507,7 +507,7 @@ The sources also write `@rust` for each (section 1):
 - `show gets [num] by @junction apply and @junction map alike: write the type it takes` (`[num] |> show`)
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
 - `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)` (likewise `>`, `<=`, `>=`); `"a" + "b": text has no arith: write (impl (arith text) ...)`
-- `o gives num?, where a num is needed: write (else D o)` (`(o < 3)`); `inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it` (`((l |> inc) < 3)`)
+- `o gives num?, where a num is needed: write (else D o)` (`(o < 3)`); `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it` (`((l |> inc) < 3)`)
 - `print writes inc: num->num has no show: function values have no impls` (`(print inc)`); `print writes (inc, 1): num->num has no show: function values have no impls` (`(print (inc, 1))`)
 - `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls` (a program whose last step gives `inc`)
 - `f: num->num has no show: function values have no impls` (`(f inc)` above)
@@ -550,7 +550,7 @@ The sources also write `@rust` for each (section 1):
 **Writing it**
 
 - The error lists the visible traits that can be derived.
-- Other attributes of a type alias are errors (for `@postfix` see [Sum types, case and type aliases](sums.md#aliases) section 2).
+- Other attributes of a type alias are errors (for `@written` and `@rust Option` see [Sum types, case and type aliases](sums.md#aliases) section 2).
 
 **What it generates**
 
@@ -576,7 +576,7 @@ The sources also write `@rust` for each (section 1):
 
 - `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`
 - `(maybe a) derives eq twice`
-- `unknown attribute @derived of a type; known: @derive @postfix @default`
+- `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)` (after `(type plain <p>)`, `(type @derive eq budget <b: plain>)`)
 - `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`; `print writes (a 1): t has no show: write (impl (show t) ...)`

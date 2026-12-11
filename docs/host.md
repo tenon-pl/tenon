@@ -693,6 +693,8 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | Each `foreign` item has a Rust type | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
+| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
+| At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
@@ -710,8 +712,8 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 
 The forms and roles the core recognizes are all given by the sources of the installed libraries ([The language's modules (std)](std.md)):
 
-- `X?` is the type with `@postfix`.
-- `[X]` is the foreign type with `@brackets`.
+- `X?`, `[X]` and every other notation are the ones the sources declare with `@written` ([Lexical structure and syntax](syntax.md#types) section 4).
+- The values held as Rust's `Option` are those of the alias with `@rust Option` ([Sum types, case and type aliases](sums.md#aliases) section 2).
 - The types of literals are set by the visible `(literal ...)` items.
 - Values are written with the `@display` trait.
 - `==` is a method of the `@equality` trait.
@@ -729,12 +731,11 @@ When no library gives one of them, installing still works, and only using it is 
 
 | Use | Error report |
 |---|---|
-| A program writes `X?` (a check error; in a registered source an `install` or `check` error) | `... no installed source declares a type @postfix, which X? writes` |
-| Writing `[X]` (as above) | `... no installed source declares a foreign type @brackets, which [X] writes` |
-| A typed host function takes or gives an `Option` (an `install` or `check` error) | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @postfix, which X? writes` |
+| A program writes `X?` or `[X]` (a check error; in a registered source an `install` or `check` error) | `unknown type w? of parameter x; known: w h, (A, B) and A->B`, `... unknown type [w] ...` |
+| A typed host function takes or gives an `Option` (an `install` or `check` error) | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @rust Option` |
 | A literal has no visible binding (a check error) | `no (literal integer ...) is visible: 3 has no type`, `no (literal string ...) is visible: "a" has no type` |
 | Giving a value to be written (a check error; the same when a session writes the value of an item) | `the program writes its value one: no installed source declares a trait @display`, `the session writes its value: ...` |
-| A program's type writes `@postfix` | `NAME: @postfix is declared by a registered source` |
+| A program's type writes `@written` | `NAME: @written is declared by a registered source` |
 
 - `== is no infix operator here: ...`: writing `==`, `<` or `<=` when no library declares them.
 - `unknown trait`: a trait written in `where` that does not exist.
@@ -1518,7 +1519,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Foreign values held in `Rc`**
 
-- Arguments of foreign types stored in `Rc` (`obj` without `@clone`), and of their lists and `X?`, are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
+- Arguments of foreign types stored in `Rc` (`obj` without `@clone`), of the `@rust Option` alias of one, and of a foreign type with one among its type arguments (a list of one), are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
   - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement.
   - What it takes (`T`, `Option<T>`, and of a list `Vec<T>`, `&[T]`, as std implements `rt::Given` for `List<Rc<T>>`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.

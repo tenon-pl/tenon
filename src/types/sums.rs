@@ -198,65 +198,61 @@ fn tag_of(f: Full) -> Option<(Arc<Alias>, usize)> {
     crate::parse::names::with(|s| s.tags.get(&f).cloned())
 }
 
-/// The alias marked `@postfix`, which `X?` writes and prints: its full name and short name, its
-/// tag that carries the value and the one that carries none, and the place of the first among
-/// the sorted tags. A registered source declares it; it is read before any signature, which may
-/// write `X?`.
-pub struct Postfix {
+/// The alias marked `@rust Option`, whose values compiled code and host functions hold as Rust's
+/// `Option`: its full name, its tag that carries the value and the one that carries none, and
+/// the place of the first among the sorted tags. A registered source declares it.
+pub struct OptAlias {
     pub alias: Full,
     pub value: Sym,
     pub empty: Sym,
     pub value_at: usize,
 }
 
-/// The `@postfix` alias of the registered sources, where one declares it.
-pub fn postfix() -> Option<&'static Postfix> {
-    read_postfix().as_ref().ok().and_then(Option::as_ref)
+/// The alias marked `@rust Option`, where a registered source declares one.
+pub fn rust_option() -> Option<&'static OptAlias> {
+    read_rust_option().as_ref().ok().and_then(Option::as_ref)
 }
 
-/// The `@postfix` alias of the registered sources, or the error of their `@postfix` items.
-pub(crate) fn read_postfix() -> &'static Result<Option<Postfix>, String> {
-    static P: std::sync::LazyLock<Result<Option<Postfix>, String>> = std::sync::LazyLock::new(|| {
-        let mut found: Option<Postfix> = None;
-        for s in crate::host::registry::installed().sources() {
-            let module = s.module;
-            for (n, _, item) in &s.items.types {
-                let read = || -> Result<Option<Postfix>, String> {
-                    let toks = crate::parse::lexer::lex(item)?;
-                    let t = crate::parse::reader::type_item(&toks, item)?;
-                    if !t.postfix {
-                        return Ok(None);
-                    }
-                    if let Some(o) = &found {
-                        return Err(format!("@postfix is declared on {} and on {}: one type has it", o.alias.name, t.name));
-                    }
-                    postfix_of(&t, module).map(Some)
-                };
-                if let Some(p) = read().map_err(|e| format!("the source of {module}, line {n}: {e}"))? {
-                    found = Some(p);
-                }
-            }
-        }
-        Ok(found)
-    });
+/// The `@rust Option` alias of the registered sources, or the error of their `@rust` items.
+pub(crate) fn read_rust_option() -> &'static Result<Option<OptAlias>, String> {
+    static P: std::sync::LazyLock<Result<Option<OptAlias>, String>> = std::sync::LazyLock::new(read_rust_option_items);
     &P
 }
 
-/// Whether the alias of full name `f` is the `@postfix` one.
-pub(crate) fn is_postfix_alias(f: Full) -> bool {
-    postfix().is_some_and(|p| p.alias == f)
+fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
+    let marked = |t: &crate::parse::reader::TypeItem| match t.rust {
+        None => Ok(false),
+        Some(p) if p == "Option" => Ok(true),
+        Some(p) => Err(format!("{}: @rust on a type names Option, which holds the values of a sum of two tags; found {p}", t.name)),
+    };
+    let mut found: Option<OptAlias> = None;
+    for s in crate::host::registry::installed().sources() {
+        let module = s.module;
+        for (n, _, item) in &s.items.types {
+            let read = || -> Result<Option<OptAlias>, String> {
+                let toks = crate::parse::lexer::lex(item)?;
+                let t = crate::parse::reader::type_item(&toks, item)?;
+                if !marked(&t)? {
+                    return Ok(None);
+                }
+                if let Some(o) = &found {
+                    return Err(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name));
+                }
+                opt_alias(&t, module).map(Some)
+            };
+            if let Some(p) = read().map_err(|e| format!("the source of {module}, line {n}: {e}"))? {
+                found = Some(p);
+            }
+        }
+    }
+    Ok(found)
 }
 
-/// The error of writing `X?` where no registered source declares a type `@postfix`.
-pub(crate) fn no_postfix() -> String {
-    "no installed source declares a type @postfix, which X? writes".into()
-}
-
-/// The `Postfix` of the item `t` of the module `module`: an alias of one parameter naming a sum
-/// of two tags, one carrying that parameter and one carrying nothing.
-fn postfix_of(t: &crate::parse::reader::TypeItem, module: &str) -> Result<Postfix, String> {
+/// The `OptAlias` of the item `t` of the module `module`: an alias of one parameter naming a
+/// sum of two tags, one carrying that parameter and one carrying nothing.
+fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlias, String> {
     let name = t.name;
-    let bad = || format!("{name}: @postfix is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
+    let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     let [p] = &t.params[..] else { return Err(bad()) };
     let letter: Vec<char> = p.chars().collect();
     let (ty, recursive) = Ty::read_alias(&t.body, &name, &letter)?;
@@ -269,15 +265,15 @@ fn postfix_of(t: &crate::parse::reader::TypeItem, module: &str) -> Result<Postfi
         [(_, Some(Ty::Var(0))), (_, None)] => 0,
         _ => return Err(bad()),
     };
-    Ok(Postfix { alias: Full::new(Sym::of(module), name), value: tags[value_at].0, empty: tags[1 - value_at].0, value_at })
+    Ok(OptAlias { alias: Full::new(Sym::of(module), name), value: tags[value_at].0, empty: tags[1 - value_at].0, value_at })
 }
 
-/// The tags of the `@postfix` alias: the one that carries nothing, and the one that carries the
-/// value.
+/// The tags of the `@rust Option` alias: the one that carries nothing, and the one that
+/// carries the value.
 #[inline]
 pub fn opt_ids() -> (Sym, Sym) {
     static IDS: std::sync::LazyLock<(Sym, Sym)> = std::sync::LazyLock::new(|| {
-        let p = postfix().expect("a value of X? is of a type @postfix");
+        let p = rust_option().expect("a value held as an Option is of a type @rust Option");
         (p.empty, p.value)
     });
     *IDS
@@ -306,7 +302,10 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         Some(t) => std::borrow::Cow::Borrowed(t),
         None => std::borrow::Cow::Owned(crate::parse::lexer::lex(item)?),
     };
-    let crate::parse::reader::TypeItem { name, params, body, derives, postfix: marked, default } = crate::parse::reader::type_item(&toks, item)?;
+    let crate::parse::reader::TypeItem { name, params, body, derives, written: notation, default, rust } = crate::parse::reader::type_item(&toks, item)?;
+    if rust.is_some() && !registered {
+        return Err(crate::parse::lexer::NO_RUST.into());
+    }
     let own = crate::parse::names::own();
     if !crate::parse::names::is_part(&name) {
         return Err(format!("a type is defined in its own module: write (type {} ...)", crate::parse::names::split(&name).1));
@@ -343,11 +342,8 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item))),
         t => return Err(format!("a type alias names a sum <...>; {t} is no sum")),
     };
-    match postfix() {
-        _ if !marked => {}
-        Some(p) if registered && p.alias == full => {}
-        Some(p) => return Err(format!("@postfix is declared on {} and on {name}: one type has it", p.alias.name)),
-        None => return Err(format!("{name}: @postfix is declared by a registered source")),
+    if notation.is_some() && !registered {
+        return Err(format!("{name}: @written is declared by a registered source"));
     }
     let vars: Arc<[Ty]> = (0..letters.len() as u32).map(Ty::Var).collect();
     let sum = Sum::new(sum.tags.clone(), Hint(Some(Arc::new((full, vars)))));

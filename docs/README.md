@@ -29,12 +29,12 @@ Each file covers one topic.
 | [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings |
 | [Lexical structure and syntax](syntax.md) | lexical structure (names, symbol strings, numbers, strings, comments, tokens); one item per line; grammar; how types are written; the three levels and operator expressions; call or group, reserved words, argument counts; operator declarations |
 | [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |
-| [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@brackets`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
+| [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@written`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
 | [Evaluation](evaluation.md) | the evaluation model; missing parameters; passing values between steps; junction rules (how `@junction` and `@convert` are chosen); function names written alone; what operator expressions read; the top level; passing tuples; partial application; full examples |
 | [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level |
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
-| [Sum types, case and type aliases](sums.md) | sum types; type aliases (`@derive`, `@postfix`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
+| [Sum types, case and type aliases](sums.md) | sum types; type aliases (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
 | [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
@@ -93,6 +93,7 @@ The file and section where each topic is written.
 | one item per line, spanning lines, `;` | [syntax.md #lines](syntax.md#lines) |
 | grammar | [syntax.md #grammar](syntax.md#grammar) |
 | how types are written, type variables, `unknown type` | [syntax.md #types](syntax.md#types) |
+| notations `@written` (`[X]`, `X?`), their patterns, reading and printing, install errors | [syntax.md #types](syntax.md#types) |
 | the three levels, infix and prefix, precedence, associativity | [syntax.md #precedence](syntax.md#precedence) |
 | call or group, reserved words, errors on argument counts | [syntax.md #call-or-group](syntax.md#call-or-group) |
 | kinds of names (variables, functions), names do not repeat | [modules.md #names](modules.md#names) |
@@ -107,7 +108,7 @@ The file and section where each topic is written.
 | values and types | [pipeline.md #values](pipeline.md#values) |
 | lists `[X]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
 | `X?`, `none`, `some`, `X??` | [pipeline.md #opt](pipeline.md#opt) |
-| foreign types, carriers, `@brackets`, type parameters | [pipeline.md #foreign](pipeline.md#foreign) |
+| foreign types, carriers, `@written`, type parameters | [pipeline.md #foreign](pipeline.md#foreign) |
 | number and string literals, suffixes, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
 | equality, printing | [pipeline.md #equality-printing](pipeline.md#equality-printing) |
 | semantics of pipelines and assignment (`let`) | [pipeline.md #pipeline](pipeline.md#pipeline) |
@@ -144,7 +145,7 @@ The file and section where each topic is written.
 | how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
 | destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
 | sum types `<a | b: T>` | [sums.md #sum-types](sums.md#sum-types) |
-| type aliases `type`, `@derive`, `@postfix`, recursive types | [sums.md #aliases](sums.md#aliases) |
+| type aliases `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #aliases](sums.md#aliases) |
 | tags, constructors | [sums.md #tags](sums.md#tags) |
 | `case` | [sums.md #case](sums.md#case) |
 | `@default`, `else` | [sums.md #default](sums.md#default) |
@@ -163,7 +164,7 @@ The file and section where each topic is written.
 | runtime failures | [errors.md #runtime](errors.md#runtime) |
 | warnings | [errors.md #warnings](errors.md#warnings) |
 | how `extern` is written, `@pure`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
-| how `foreign` is written, carriers, `@brackets` | [std.md #foreign-declarations](std.md#foreign-declarations) |
+| how `foreign` is written, carriers, `@written` | [std.md #foreign-declarations](std.md#foreign-declarations) |
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
 | `pipe`: `id`, `union`, `first`, `if`, `same` | [std.md #pipe](std.md#pipe) |

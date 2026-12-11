@@ -5,9 +5,9 @@
 pub(crate) enum Tok<'s> {
     Open,
     Close,
-    /// `[` and `]`, only in a list type `[X]`.
-    OpenList,
-    CloseList,
+    /// `[` or `{`, and `]` or `}`: delimiters, which mean something only in a type's notation.
+    OpenDelim(u8),
+    CloseDelim(u8),
     /// `|>`, which separates the steps of a pipeline.
     Pipe,
     Num(Number<'s>),
@@ -304,8 +304,8 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
             }
             b'(' => (Tok::Open, 1),
             b')' => (Tok::Close, 1),
-            b'[' => (Tok::OpenList, 1),
-            b']' => (Tok::CloseList, 1),
+            b'[' | b'{' => (Tok::OpenDelim(c), 1),
+            b']' | b'}' => (Tok::CloseDelim(c), 1),
             c if symbol_char(c as char) => {
                 let len = symbol_len(&s[i..]);
                 let spacing = Spacing { before: space_before(i), after: space_at(i + len) };
@@ -593,8 +593,7 @@ pub(crate) fn show_tok(t: Option<&Tok>) -> String {
         Some(t) => match t {
             Tok::Open => "(".into(),
             Tok::Close => ")".into(),
-            Tok::OpenList => "[".into(),
-            Tok::CloseList => "]".into(),
+            Tok::OpenDelim(c) | Tok::CloseDelim(c) => char::from(*c).to_string(),
             Tok::Pipe => "|>".into(),
             Tok::Num(n) => n.written.to_string(),
             Tok::Name(n) | Tok::Path(n) | Tok::Sym(n, _) | Tok::Str(n) => n.to_string(),

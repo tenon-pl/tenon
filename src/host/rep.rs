@@ -38,7 +38,7 @@ impl Carrier {
 
 /// The values a Rust type stands for, which `install` checks against declared types: those of
 /// any type, of a type carried as a word, a float or a text, of the foreign type the Rust type
-/// of this id holds (with the shapes of its type arguments, where it says them), of `X?`, of a tuple; a function from
+/// of this id holds (with the shapes of its type arguments, where it says them), of the `@rust Option` alias, of a tuple; a function from
 /// the first to the second (`Step`), a condition on the first (`Cond`), the functions of a
 /// parameter written `...` (`Many`), the run's context (`Cx`), a `@tail` parameter called on
 /// the first (`TailParam`), a result that has one called on the first (`Tail`), the dictionary
@@ -422,7 +422,7 @@ impl Arg for Value {
     }
 }
 
-/// `X?`: none or the value its `some` carries.
+/// The `@rust Option` alias: none or the value its `some` carries.
 impl<A: Arg> Arg for Option<A> {
     type Of<'a> = Option<A::Of<'a>>;
     const BORROWED: bool = A::BORROWED;
@@ -532,7 +532,7 @@ impl Ret for () {
     }
 }
 
-/// `X?`: none or the `some` of a value.
+/// The `@rust Option` alias: none or the `some` of a value.
 impl<T: Ret> Ret for Option<T> {
     fn shape() -> Shape {
         Shape::Opt(Box::new(T::shape()))
@@ -606,7 +606,7 @@ impl Data for Value {
     }
 }
 
-/// `X?`: none or the `some` of a value.
+/// The `@rust Option` alias: none or the `some` of a value.
 impl<T: Data + Clone> Data for Option<T> {
     #[inline]
     fn make(self) -> Value {

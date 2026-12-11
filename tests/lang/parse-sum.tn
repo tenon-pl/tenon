@@ -53,7 +53,7 @@ y:<a | b>= 3
 # A type of no name.
 (type t <x: bogus>)
 
-# expect error: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, [X], X?, (A, B) and A->B
+# expect error: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Alias parameters by count.
@@ -280,15 +280,27 @@ type = 3
 # expect error: _ is no tag, it is the branch of case for the tags not written: <_ | a>
 
 # ---
-# One alias of all modules read has @postfix, which X? writes: opt of the module opt.
-(type @postfix (maybe a) <nothing | just: a>)
+# A notation is declared by a registered source: X? writes opt of the module opt.
+(type @written "_%" (maybe a) <nothing | just: a>)
 
-# expect error: @postfix is declared on opt and on maybe: one type has it
+# expect error: maybe: @written is declared by a registered source
 
 # ---
-(type @postfix @postfix (maybe a) <nothing | just: a>)
+(type @written "_%" @written "_%" (maybe a) <nothing | just: a>)
 
-# expect error: a type has @postfix once
+# expect error: a type has @written once
+
+# ---
+# Which alias Rust's Option holds is declared by a registered source.
+(type @rust Option (maybe a) <nothing | just: a>)
+
+# expect error: Rust paths are only declared by the sources the language and the host register
+
+# ---
+# @postfix is no attribute; a notation is declared by @written.
+(type @postfix (maybe a) <nothing | just: a>)
+
+# expect error: unknown attribute @postfix of a type; known: @derive @written @default @rust
 
 # ---
 # A pattern names a tag: a @convert some of the program does not hide the tag some.

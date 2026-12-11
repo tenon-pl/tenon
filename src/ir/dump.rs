@@ -396,12 +396,13 @@ fn ty_into(t: &Ty, out: &mut String) {
         }
     };
     match t {
-        Ty::Foreign(_, args) if t.is_list() => {
-            out.push('[');
-            if let Some(a) = args.first() {
-                ty_into(a, out);
-            }
-            out.push(']');
+        t if let Some((n, args)) = crate::types::notation::of(t) => {
+            let args: Vec<String> = args.iter().map(|a| {
+                let mut s = String::new();
+                ty_into(a, &mut s);
+                s
+            }).collect();
+            out.push_str(&n.written(&args));
         }
         Ty::Foreign(e, args) if args.is_empty() => out.push_str(&e.name()),
         Ty::Foreign(e, args) => {
@@ -424,18 +425,14 @@ fn ty_into(t: &Ty, out: &mut String) {
             out.push(')');
         }
         Ty::Nothing => out.push_str("nothing"),
-        Ty::Sum(s) | Ty::Rec(s) => match (t.opt_of(), &s.hint.0) {
-            (Some(x), _) => {
-                ty_into(x, out);
-                out.push('?');
-            }
-            (None, Some(h)) if h.1.is_empty() => out.push_str(&h.0.to_string()),
-            (None, Some(h)) => {
+        Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
+            Some(h) if h.1.is_empty() => out.push_str(&h.0.to_string()),
+            Some(h) => {
                 write!(out, "({} ", h.0).unwrap();
                 list(&mut h.1.iter(), " ", out);
                 out.push(')');
             }
-            (None, None) => {
+            None => {
                 out.push('<');
                 for (i, (n, c)) in s.tags.iter().enumerate() {
                     if i > 0 {

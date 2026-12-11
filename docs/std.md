@@ -140,8 +140,8 @@ A signature writes the parameters with their types, the return type last, and th
 | Type | Note |
 |---|---|
 | foreign types | the language's `num` and `text`, and those a host registers (section 1.1); one with type parameters is written `(table a b)` |
-| lists `[X]` | the foreign type `(array X)` of module `list`, declared with `@brackets` |
-| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the alias `(opt X)` of module `opt` with `@postfix`; the `type` items of registered sources are read before the `extern` declarations, so a declaration may write `X?` |
+| lists `[X]` | the foreign type `(array X)` of module `list`, declared with `@written "[_]"` |
+| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the alias `(opt X)` of module `opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
 | tuples | `(A, B, ...)` |
 | function types | `A->B` |
 
@@ -341,7 +341,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
 - The parameters are distinct single lowercase letters; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
@@ -355,7 +355,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 | `obj` | an opaque object of a library | `Value::Obj` |
 
 - The core keeps no sequences of values: a type that holds values of its parameters is an `obj` type, and its library holds them in its own Rust type (std's lists in `tenon_std::List`).
-- `@brackets` marks the type written `[X]` ([Values, types and pipelines](pipeline.md#foreign) section 4): `[X]` is the type declared `@brackets` given the parameter `X`.
+- `@written "PATTERN"` gives the type a notation ([Lexical structure and syntax](syntax.md#types) section 4): std's `@written "[_]"` makes `[X]` the type given the parameter `X`.
 - `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: mba's `term`, the toy's `sym`).
 - Foreign values are compared and written out only through traits ([Traits and impls](traits.md#builtin-traits) section 7): the source that registers the type writes `extern` impls of `eq` and `show` for it.
 
@@ -369,8 +369,8 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 **Attributes**
 
-- `@brackets`:
-  - At most one type has it, and it has exactly one parameter; the carrier is any (std's is `obj`).
+- `@written "PATTERN"`:
+  - Its holes are the type's parameters, one each; the carrier is any (std's is `obj`). No other type has the same notation.
   - The types of literals are not marked by attributes of foreign types but given by `(literal ...)` items ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `@clone`:
   - Without it, compiled code stores the value in an `Rc`, and the Rust type need not implement `Clone` or `Foreign` (library types, `regex::Regex`). A function taking `&T` borrows, and one taking `T` can only get it at the program's last use of the value ([Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
@@ -387,7 +387,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 - `num`'s `(foreign @rust u64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other seven integer types, and `(foreign @rust f32 f32 float)`.
 - `io`'s `(foreign @rust std::sync::Arc<str> text str)`.
-- `list`'s `(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)`.
+- `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`.
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
 - std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
 - `--show-builtins` writes each module's `(foreign ...)` items at the start of the module, without the Rust-side `@rust` and `@clone`.
@@ -396,9 +396,9 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 - `type num is declared twice`
 - `unknown carrier words; carriers: word float str obj`
-- `@brackets is declared on array and on vec: one type has it`
-- `w: @brackets is for a type of one parameter, as in (array a)`
-- `unknown attribute @floats; known: @brackets @clone`
+- `@written "[_]" is declared on array and on vec: one type has it`
+- `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each` (the other notation errors: [Lexical structure and syntax](syntax.md#types) section 4)
+- `unknown attribute @floats; known: @written @clone`
 - `int: @clone is for a type carried as obj; found word`
 
 </details>
@@ -444,7 +444,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 Values that may be absent: `X?` is how `(opt X)` is written, and it is printed that way too ([Values, types and pipelines](pipeline.md#opt) section 3).
 
 ```
-(type @postfix @default else (opt a) <none | some: a>)
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d x)
 ```
 
@@ -460,7 +460,7 @@ l |> (index 1) |> (else 0)       # 2
 <summary>Details</summary>
 
 - The tags `none` and `some` are the constructors of `(opt a)` ([Sum types, case and type aliases](sums.md#tags) section 3).
-- `@postfix` lets `X?` write it.
+- `@written "_?"` lets `X?` write it; `@rust Option` makes its values Rust's `Option` in compiled code and host functions ([Sum types, case and type aliases](sums.md#aliases) section 2).
 - `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type aliases](sums.md#default) section 7).
 - `else` is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))`, used as `(else d:a x:a?) a`.
 
@@ -472,7 +472,7 @@ l |> (index 1) |> (else 0)       # 2
 Lists: an ordered sequence of values of one type, first one first, no dedup ([Values, types and pipelines](pipeline.md#lists) section 2). `[a]` is how `(array a)` is written, and it is printed that way too.
 
 ```
-(foreign @brackets (array a) obj)
+(foreign @written "[_]" (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)

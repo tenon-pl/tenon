@@ -59,7 +59,7 @@ l = (list.concat (list.one 3) (list.one 5))
 <details>
 <summary>Details</summary>
 
-- The alias is declared `(type @postfix @default else (opt a) <none | some: a>)`. Types print as `text?`, `a?`, `(num->num)?`.
+- The alias is declared `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. Types print as `text?`, `a?`, `(num->num)?`.
 - `X??` is `(opt (opt X))`, a different type: its value `some none` is not `none`.
 - Sum types compare by structure, so another alias of the same shape (`(type (maybe a) <none | some: a>)`) is also `num?`; it only prints under its own name.
 - The core hands no `X?` to a step by itself: junctions that call a step only on `some`, or turn `X` into `X?`, are written by a library or the program ([Evaluation](evaluation.md#junctions) section 3).
@@ -92,8 +92,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 **Literals, `[X]` and `X?`**
 
 - The type of a literal without a suffix comes from a `(literal ...)` item ([Lexical structure and syntax](syntax.md#literals) section 8). std writes `(literal integer num)`, `(literal float f64)` and `(literal string text io.of_literal)`.
-- `@brackets` on a foreign type makes `[X]` mean it; std writes `(foreign @brackets (array a) obj)`. At most one type has it, with exactly one parameter.
-- `@postfix` on an alias makes `X?` mean it ([Sum types](sums.md#aliases) sections 2 and 7).
+- `[X]` and `X?` are notations std declares with `@written` on the types' items: `(foreign @written "[_]" (array a) obj)` and `(type @written "_?" (opt a) ...)` ([Lexical structure and syntax](syntax.md#types) section 4). Another library may declare notations of its own, `{X ^ Y}` or `X!`, each written by one type only.
 
 **At a junction**, a foreign value is handed on like a `num`, by the program's junction definitions ([Evaluation](evaluation.md#junctions) section 3).
 
@@ -102,7 +101,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 - `no (literal integer ...) is visible: 3 has no type` (the same for floats and strings)
 - `table has 2 type parameters, as in (table k v); found (table num)` (also `found table`); `num has no type parameters; found (num text)`; in an annotation, `type (table num) of parameter t: table has 2 type parameters, ...`
 - `... gives (table num num); f takes t:(table num text)` when parameters differ
-- `@brackets is declared on array and on vec: one type has it`; `w: @brackets is for a type of one parameter, as in (array a)`; `unknown attribute @integers; known: @brackets`
+- `@written "[_]" is declared on array and on vec: one type has it`; `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`; `unknown attribute @integers; known: @written @clone` (all notation errors: [Lexical structure and syntax](syntax.md#types) section 4)
 - `foreign types are only declared by the sources the language and the host register`
 
 </details>

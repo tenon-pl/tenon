@@ -194,4 +194,4 @@ toy.keep = 1
 (import "toy")
 (def (toy.pipeline g) g |> (retry vowels id))
 
-# expect error: def (toy.pipeline g): vowels takes s:sym; here it gets a list: (vowels s:sym) num
+# expect error: def (toy.pipeline g): vowels takes s:sym; here it gets [sym]: (vowels s:sym) num

@@ -34,7 +34,7 @@ t = 3
 xs = (list.concat (list.one 1) (list.one 2))
 (inc xs)
 
-# expect error: inc takes n:num; here it gets a list: (inc n:num) num
+# expect error: inc takes n:num; here it gets [num]: (inc n:num) num
 
 # ---
 # 1. Every call whose last parameter is not written takes the previous step's output; a
@@ -325,7 +325,7 @@ xs |> (filter small)
 (def (dup n:num) (list.concat (list.one n) (list.one n)))
 1 |> (union dup)
 
-# expect error: dup takes n:num; here it gets a list: (dup n:num) [num]
+# expect error: dup takes n:num; here it gets [num]: (dup n:num) [num]
 
 # ---
 (import "imports/flow.tn")
@@ -340,7 +340,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (def (times n:num p:num->num x:num) (p x) * n)
 1 |> (union times)
 
-# expect error: times takes (n:num, p:num->num, x:num); here it gets a list: (times n:num p:num->num x:num) num
+# expect error: times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num
 
 # ---
 # 4. Rule 1 converts no result; a step written there may.
@@ -518,7 +518,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> (if (inc > 1) empty id)
 
-# expect error: > takes y:a and gives num; here it gets a list: write (> X), X one element of it
+# expect error: > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
 
 # ---
 # 5. && does not evaluate the operands after its result is known.

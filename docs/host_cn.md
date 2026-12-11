@@ -693,6 +693,8 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 登记的 Rust 类型有本库的 `foreign` 项 | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | 载体一致 | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
+| 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
+| 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | 有 `Typed` 的代码紧接着 `cx` 收字典，每个约束一个（每个实参各有类型的 `x:a...` 的约束除外） | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
@@ -710,8 +712,8 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 核心认的写法和角色都由装好的库的源给出（《[语言的模块](std_cn.md)》）：
 
-- `X?` 是带 `@postfix` 的类型。
-- `[X]` 是带 `@brackets` 的外部类型。
+- `X?`、`[X]` 和其他写法都是源用 `@written` 声明的（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
+- 当作 Rust 的 `Option` 持有的值是带 `@rust Option` 的别名的值（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
 - 字面量的类型由看得见的 `(literal ...)` 项定。
 - 写出值用 `@display` 的 trait。
 - `==` 是 `@equality` 的 trait 的方法。
@@ -729,12 +731,11 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 | 用到 | 报错 |
 |---|---|
-| 程序写 `X?`（检查错误；登记的源写的是 `install`、`check` 的错误） | `... no installed source declares a type @postfix, which X? writes` |
-| 写 `[X]`（同上） | `... no installed source declares a foreign type @brackets, which [X] writes` |
-| 有类型的宿主函数收或给 `Option`（`install`、`check` 的错误） | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @postfix, which X? writes` |
+| 程序写 `X?` 或 `[X]`（检查错误；登记的源写的是 `install`、`check` 的错误） | `unknown type w? of parameter x; known: w h, (A, B) and A->B`、`... unknown type [w] ...` |
+| 有类型的宿主函数收或给 `Option`（`install`、`check` 的错误） | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @rust Option` |
 | 字面量没有看得见的绑定（检查错误） | `no (literal integer ...) is visible: 3 has no type`、`no (literal string ...) is visible: "a" has no type` |
 | 给出要写出的值（检查错误；会话写出一项的值时同样） | `the program writes its value one: no installed source declares a trait @display`、`the session writes its value: ...` |
-| 程序的类型写 `@postfix` | `NAME: @postfix is declared by a registered source` |
+| 程序的类型写 `@written` | `NAME: @written is declared by a registered source` |
 
 - `== is no infix operator here: ...`：没有库声明 `==`、`<`、`<=` 时写它们。
 - `unknown trait`：`where` 写的 trait 没有。
@@ -1518,7 +1519,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **存在 `Rc` 里的外部值**
 
-- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）和它的列表、`X?` 的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
+- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 别名、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
   - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借。
   - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
