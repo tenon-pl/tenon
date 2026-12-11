@@ -15,7 +15,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE 6\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6 9\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE 6\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6 9\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full [0, 0] [1, 2] abc\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
@@ -184,6 +184,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.one_text: {unfit}::one does not fit the declaration (one_text @rust u64 s:text) num: its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.len_string: {unfit}::len does not fit the declaration (len_string @rust String s:text) num: its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1)"),
             format!("error: unfit.both_unit: {unfit}::both does not fit the declaration (both_unit @mut a:num @mut b:num) (num, num): it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; declare (R, num, num) for its result and those values (tenonc.md 3.1)"),
+            "error: unfit.zero: the Rust function plain_lib::muts::zero does not fit the declaration (zero @mut xs:[num]) [num]: its parameter for xs:[num] is `&mut [u64]`, which the value is not passed as: write @rust Vec<u64> before it (tenonc.md 3.1)".to_string(),
+            "error: unfit.lower: the Rust function plain_lib::muts::lower does not fit the declaration (lower @mut s:text) text: its parameter for s:text is `&mut str`, which the value is not passed as: write @rust String before it (tenonc.md 3.1)".to_string(),
             "error: unfit.figure_text: the Rust function plain_lib::dyns::figure does not fit the declaration (figure_text w:num h:num) text: it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)".to_string(),
             format!("error: unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(u64) -> u64 {{risky}}: Host<_, _>` is not satisfied: the trait `Host<_, _>` is not implemented for fn item `unsafe fn(u64) -> u64 {{risky}}`"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),

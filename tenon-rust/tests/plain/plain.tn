@@ -218,6 +218,10 @@
 (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))
 # s in capitals, s a &mut String.
 (extern @rust plain_lib::muts::upper (upper @mut s:text) text)
+# xs with each number 0, xs a &mut [u64] borrowed from a Vec<u64>.
+(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])
+# s in small letters, s a &mut str borrowed from a String.
+(extern @rust plain_lib::muts::lower (lower @mut @rust String s:text) text)
 # The count of t plus one, and t with that count.
 (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))
 # A full text where s is none; an error where it is one.

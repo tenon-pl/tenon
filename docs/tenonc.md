@@ -181,7 +181,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   `xs = (upto 2)`, `(push 9 xs)` gives `[1, 2, 9]`, and `xs` is still `[1, 2]`.
 - The argument is taken: a variable moves in at its last use, and is copied before. A library type held in an `Rc` is taken only at its last use, else the call is the runtime error of section 4; one with `@clone` is copied by `Clone`.
 - The same variable may be given to several `@mut` parameters: each gets a copy of its own (`(halve xs xs)`).
-- A `@mut` parameter is not written `...` and is not a function; `&mut [T]` and `&mut str` are not taken (`&mut Vec<T>` and `&mut String` are).
+- A `@mut` parameter is not written `...` and is not a function. `&mut [T]` and `&mut str` are taken only where the parameter is also written `@rust Vec<T>` or `@rust String`: the copy is of that type, and Rust borrows it as the slice or `str` (`(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])` for `fn zero(xs: &mut [u64])`).
 - `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `u64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
@@ -250,7 +250,7 @@ For an error rustc reports in the generated code that calls a library function, 
 error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: REASON
 ```
 
-- It is written once per item per reason, and rustc's own message is not written again.
+- It is written once per item per reason, and rustc's own message is not written again. Errors that follow from another of the item (a `@mut` copy rustc takes for `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives) are not written.
 - Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
 
 <details>
@@ -268,6 +268,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
 | `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the tuple of the `@mut` parameters' types |
 | `` its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1) `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
+| `` its parameter for xs:[num] is `&mut [u64]`, which the value is not passed as: write @rust Vec<u64> before it (tenonc.md 3.1) `` | takes `&mut [T]` or `&mut str`, and the `@mut` parameter is not written `@rust Vec<T>` or `@rust String` |
 | `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1) `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | gives a trait object, and the result is not declared as such a library type |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
@@ -492,7 +493,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1 (`&mut [T]`, `&mut str`), returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1, returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 
 <details>
 <summary>Details</summary>
