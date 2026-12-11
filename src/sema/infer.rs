@@ -683,11 +683,8 @@ impl<'a> Infer<'a> {
             }
             Pick::Zero if open => Outcome::Wait,
             Pick::Zero => Outcome::Fail,
-            Pick::Many(_) if open => Outcome::Wait,
-            Pick::Many(ns) => {
-                let (g, p) = (self.zonk(&s.g), self.zonk(&s.p));
-                Outcome::Error(format!("@convert {} all make {g} {p}: keep one", ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")))
-            }
+            Pick::Many(_) | Pick::Converts(..) if open => Outcome::Wait,
+            Pick::Many(ns) | Pick::Converts(ns, ..) => Outcome::Error(converts_alike(&ns, &self.zonk(&s.g), &self.zonk(&s.p))),
         }
     }
 
@@ -721,7 +718,8 @@ impl<'a> Infer<'a> {
                     }
                 }
             }
-            Pick::Many(_) if open => Outcome::Wait,
+            Pick::Many(_) | Pick::Converts(..) if open => Outcome::Wait,
+            Pick::Converts(ns, g, p) => Outcome::Error(converts_alike(&ns, &g, &p)),
             Pick::Many(ns) => {
                 let names = ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(" and @junction ");
                 let what = (s.what)();
@@ -2439,4 +2437,9 @@ struct Site<'a> {
     generic: std::ops::Range<u32>,
     what: What<'a>,
     lacking: Option<Ty>,
+}
+
+/// The error that the `@convert`s `ns` are equally specific from `g` to `p`.
+fn converts_alike(ns: &[crate::sym::Sym], g: &Ty, p: &Ty) -> String {
+    format!("@convert {} all make {g} {p}: keep one", ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "))
 }
