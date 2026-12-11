@@ -1197,7 +1197,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - It writes one `pub fn library_M() -> tenon_lang::Library` per library (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
 - One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::typed(full, Named { f, path })`, so the path check works as before):
   - its parameters are the values the call gives (`rt::Taken`, counted as taken in the signature; methods take `&Value`, lent to them for dictionary comparison and printing), converted to the compiled types through `rt::Conv`;
-  - it then calls the way compiled code calls (`rt::Pass`, `rt::Given`, `rt::wrap(..).ok("M.NAME")?`, `rt::Back`);
+  - it then calls the way compiled code calls a declaration-only library (`rt::Pass`, `rt::Deep`, `rt::Given`, `rt::wrap(..).ok("M.NAME")?`, `rt::Out`);
   - the result is converted back to `Value` through `rt::Conv::value`.
 - Foreign types (`ir::module_types`):
   - `obj` types without `@clone` and without type parameters are registered as `rt::Held<PATH>` (`carried`, with the declared path);
@@ -1475,6 +1475,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position. The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
 - Values of type variables are passed as is (taken).
+- For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
 
 **Function parameters**
@@ -1495,7 +1496,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - For each constraint of the signature (except that of `x:a...` where each argument has its own type), a `&D3` is passed after `cx`.
 - `D3` is a generated zero-size type, one per (trait, Rust type) used, implementing that trait's Rust trait (the `@rust` of the `trait` item, section 3).
 - Each method calls this type's dictionary function, and the result is converted to the method's result type through `rt::Back::back`.
-  - For a trait without a role, such as `number`, it calls the `extern` method of this type's implementation directly; such methods must take no dictionary.
+  - For a trait without a role, such as `number`, it calls the `extern` method of this type's implementation directly and converts its result through `rt::Out::out`; such methods must take no dictionary.
 - rustc infers `E` from `&D3`, monomorphizes and inlines:
 
 ```rust
@@ -1527,7 +1528,8 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Results**
 
-- Converted back through `rt::Back::back` (full table in [Using Rust libraries: tenonc](tenonc.md#results) section 3.2; tuples by position).
+- A typed host function's result is converted back through `rt::Back::back`; tuples by position.
+- A declaration-only library's result is converted through `rt::Out::out`, wrapped in `rt::back_of("M.NAME", ..)` so the build's errors name the item (full table in [Using Rust libraries: tenonc](tenonc.md#results) section 3.2). rt implements `Out` for numbers, text, foreign values, options and tuples, nested to any depth; a library implements it for its own types (std: a list from a `Vec` or `List` of values `Out` converts). Unlike `Back`, `Out` has no impl for every type, so options and tuples of any depth fit.
 - Not converted when the result type has type variables or is not read.
 
 **Builtin functions with no result** (`print`, `assert`)

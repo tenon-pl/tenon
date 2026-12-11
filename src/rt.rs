@@ -583,6 +583,105 @@ impl<'a, T> Pass<'a, Option<T>> for Option<&'a T> {
     }
 }
 
+/// A value parameter of a Rust library function made of the compiled value `x` of an option, or
+/// of a library type with type parameters, that holds options, tuples or such library types:
+/// built as a whole (`Part`), or as the library type implements it (std's lists: a slice of such
+/// elements, which `s`, a temporary of the call's statement, holds).
+pub trait Deep<'a, X>: Sized {
+    type Store: Default;
+    fn deep(x: &'a X, s: &'a mut Self::Store) -> Self;
+}
+
+impl<'a, X, A: Part<'a, X>> Deep<'a, X> for A {
+    type Store = ();
+    #[inline(always)]
+    fn deep(x: &'a X, _: &'a mut ()) -> A {
+        A::part(x)
+    }
+}
+
+/// A part of a `Deep` value made of the compiled value `x`: a number as the Rust number type
+/// `Pass` makes, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf` or
+/// `Arc<str>`, a foreign value held in an `Rc` borrowed, one stored directly copied, and the
+/// options and tuples of those; a library type implements it for its own types.
+pub trait Part<'a, X>: Sized {
+    fn part(x: &'a X) -> Self;
+}
+
+macro_rules! part {
+    ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
+        impl<'a> Part<'a, $from> for $to {
+            #[inline(always)]
+            fn part($x: &'a $from) -> $to {
+                $e
+            }
+        }
+    )*};
+}
+
+macro_rules! part_same {
+    ($($t:ty),*) => {$(
+        part! { $t => $t, |x| *x; }
+    )*};
+}
+
+part_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64);
+
+part! {
+    u64 => usize, |x| Word::from_word(*x);
+    u64 => isize, |x| Word::from_word(*x);
+    u64 => u32, |x| Word::from_word(*x);
+    u64 => bool, |x| Word::from_word(*x);
+    Arc<str> => Arc<str>, |x| x.clone();
+    Arc<str> => &'a str, |x| x;
+    Arc<str> => String, |x| x.to_string();
+    Arc<str> => Box<str>, |x| x.as_ref().into();
+    Arc<str> => std::borrow::Cow<'a, str>, |x| std::borrow::Cow::Borrowed(x);
+    Arc<str> => &'a std::path::Path, |x| std::path::Path::new(&**x);
+    Arc<str> => std::path::PathBuf, |x| std::path::PathBuf::from(&**x);
+}
+
+impl<'a, T> Part<'a, Rc<T>> for &'a T {
+    #[inline(always)]
+    fn part(x: &'a Rc<T>) -> &'a T {
+        x
+    }
+}
+
+impl<'a, T: crate::host::value::Foreign + Clone> Part<'a, T> for T {
+    #[inline(always)]
+    fn part(x: &'a T) -> T {
+        x.clone()
+    }
+}
+
+impl<'a, X, A: Part<'a, X>> Part<'a, Option<X>> for Option<A> {
+    #[inline(always)]
+    fn part(x: &'a Option<X>) -> Option<A> {
+        x.as_ref().map(A::part)
+    }
+}
+
+macro_rules! part_tuples {
+    ($(($($x:ident $a:ident $k:tt),*)),*) => {$(
+        impl<'a, $($x, $a: Part<'a, $x>),*> Part<'a, ($($x,)*)> for ($($a,)*) {
+            #[inline(always)]
+            fn part(x: &'a ($($x,)*)) -> ($($a,)*) {
+                ($($a::part(&x.$k),)*)
+            }
+        }
+    )*};
+}
+
+part_tuples!(
+    (X0 A0 0),
+    (X0 A0 0, X1 A1 1),
+    (X0 A0 0, X1 A1 1, X2 A2 2),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5)
+);
+
 /// A value parameter of a host function made of the compiled value `x` of a type that holds a
 /// foreign type held in an `Rc` (`ir::holds_rc`): of `Rc<T>`, `&T` borrowed or `T` taken out
 /// where `x` holds the only `Rc`; of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
@@ -723,6 +822,109 @@ back! {
     Option<&'a str> => Option<Arc<str>>, |x| x.map(Into::into);
     Option<std::path::PathBuf> => Option<Arc<str>>, |x| x.map(Back::back);
 }
+
+/// The compiled value of type `X` a Rust library function's result `self` stands for: a number
+/// from the Rust number types `Pass` makes, a text from `String`, `&str`, `Box<str>`, `Cow<str>`,
+/// `PathBuf` (lossy) or `Arc<str>`, a foreign value into its `Rc` or as it is, and the options
+/// and tuples of those; a library type implements it for its own types (std's lists).
+pub trait Out<X> {
+    fn out(self) -> X;
+}
+
+/// `x`, the compiled value of the result of the Rust library function of the `extern` item
+/// `name`, which the errors of a build name.
+#[inline(always)]
+pub fn back_of<T>(name: &str, x: T) -> T {
+    let _ = name;
+    x
+}
+
+macro_rules! out {
+    ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
+        impl<'a> Out<$to> for $from {
+            #[inline(always)]
+            fn out(self) -> $to {
+                let $x = self;
+                $e
+            }
+        }
+    )*};
+}
+
+macro_rules! out_same {
+    ($($t:ty),*) => {$(
+        out! { $t => $t, |x| x; }
+    )*};
+}
+
+out_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64, ());
+
+out! {
+    usize => u64, |x| Word::word(x);
+    isize => u64, |x| Word::word(x);
+    u32 => u64, |x| Word::word(x);
+    bool => u64, |x| Word::word(x);
+    Arc<str> => Arc<str>, |x| x;
+    String => Arc<str>, |x| x.into();
+    &'a str => Arc<str>, |x| x.into();
+    Box<str> => Arc<str>, |x| x.into();
+    std::borrow::Cow<'a, str> => Arc<str>, |x| x.as_ref().into();
+    std::path::PathBuf => Arc<str>, |x| x.to_string_lossy().as_ref().into();
+}
+
+impl<T> Out<Rc<T>> for T {
+    #[inline(always)]
+    fn out(self) -> Rc<T> {
+        Rc::new(self)
+    }
+}
+
+impl<T> Out<Rc<T>> for Rc<T> {
+    #[inline(always)]
+    fn out(self) -> Rc<T> {
+        self
+    }
+}
+
+impl<T: crate::host::value::Foreign + Clone> Out<T> for T {
+    #[inline(always)]
+    fn out(self) -> T {
+        self
+    }
+}
+
+impl<X, A: Out<X>> Out<Option<X>> for Option<A> {
+    #[inline(always)]
+    fn out(self) -> Option<X> {
+        self.map(A::out)
+    }
+}
+
+macro_rules! out_tuples {
+    ($(($($x:ident $a:ident $k:tt),*)),*) => {$(
+        impl<$($x, $a: Out<$x>),*> Out<($($x,)*)> for ($($a,)*) {
+            #[inline(always)]
+            fn out(self) -> ($($x,)*) {
+                ($(self.$k.out(),)*)
+            }
+        }
+    )*};
+}
+
+out_tuples!(
+    (X0 A0 0),
+    (X0 A0 0, X1 A1 1),
+    (X0 A0 0, X1 A1 1, X2 A2 2),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9, X10 A10 10),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9, X10 A10 10, X11 A11 11)
+);
 
 /// The cell of a global variable of compiled code holding a number: the number, and whether
 /// the variable holds one, which only hosts read (`Global::word`).

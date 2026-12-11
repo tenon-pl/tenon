@@ -277,6 +277,43 @@ pub mod shapes {
     }
 }
 
+/// Functions of lists, options and tuples nested in each other.
+pub mod nested {
+    use super::Point;
+
+    pub fn lengths(s: &str) -> Vec<(String, usize)> {
+        s.split(',').map(|w| (w.to_string(), w.len())).collect()
+    }
+
+    pub fn total(ps: &[(&str, usize)]) -> usize {
+        ps.iter().map(|(w, n)| w.len() * n).sum()
+    }
+
+    pub fn words(s: &str) -> Option<Vec<String>> {
+        (!s.is_empty()).then(|| s.split(' ').map(String::from).collect())
+    }
+
+    pub fn count_words(ws: Option<Vec<String>>) -> usize {
+        ws.map_or(0, |ws| ws.len())
+    }
+
+    pub fn rows(n: u64) -> Vec<Vec<u64>> {
+        (1..=n).map(|k| (1..=k).collect()).collect()
+    }
+
+    pub fn row_sums(rs: Vec<Vec<usize>>) -> Vec<usize> {
+        rs.iter().map(|r| r.iter().sum()).collect()
+    }
+
+    pub fn firsts(xs: &[Option<(i64, String)>]) -> Vec<Option<i64>> {
+        xs.iter().map(|x| x.as_ref().map(|(n, _)| *n)).collect()
+    }
+
+    pub fn tagged(ps: Vec<(&Point, &str)>) -> Vec<String> {
+        ps.iter().map(|(p, t)| format!("{t}{p}")).collect()
+    }
+}
+
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
     pub fn bump(x: &mut u64) -> u64 {
@@ -298,6 +335,10 @@ pub mod unfit {
 
     pub fn pairs() -> Vec<(String, usize)> {
         Vec::new()
+    }
+
+    pub fn weigh(ps: &[(String, u64)]) -> u64 {
+        ps.iter().map(|(s, n)| s.len() as u64 * n).sum()
     }
 
     pub fn one(a: u64) -> u64 {

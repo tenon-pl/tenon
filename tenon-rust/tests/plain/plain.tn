@@ -132,3 +132,20 @@
 (extern @rust plain_lib::shapes::widest (widest xs:[num]) num)
 # The characters of s, a generic function named with its type argument.
 (extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)
+
+# The parts of s between commas and their lengths.
+(extern @rust plain_lib::nested::lengths (lengths s:text) [(text, num)])
+# The sum of the length of each text times its number.
+(extern @rust plain_lib::nested::total (total_of ps:[(text, num)]) num)
+# The words of s, none where it is empty.
+(extern @rust plain_lib::nested::words (words_of s:text) [text]?)
+# The number of words, 0 for none.
+(extern @rust plain_lib::nested::count_words (count_words ws:[text]?) num)
+# The rows [1], [1, 2], ... [1 .. n].
+(extern @rust plain_lib::nested::rows (rows n:num) [[num]])
+# The sum of each row.
+(extern @rust plain_lib::nested::row_sums (row_sums rs:[[num]]) [num])
+# The number of each element, none for none.
+(extern @rust plain_lib::nested::firsts (firsts xs:[(i64, text)?]) [i64?])
+# Each point written after its tag.
+(extern @rust plain_lib::nested::tagged (tagged ps:[(point, text)]) [text])

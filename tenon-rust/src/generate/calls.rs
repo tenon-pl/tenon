@@ -190,7 +190,10 @@ impl<'f> Fc<'f> {
         if *ty == Ty::Nothing || has_vars(&sig.result) {
             return Ok(call);
         }
-        Ok(back_expr(ty, &call))
+        Ok(match host.sig {
+            None => out_expr(&call, b.callee.name),
+            Some(_) => back_expr(ty, &call),
+        })
     }
 
     /// The call of the host function `name` at `path` on the Rust expressions `args`: given the
@@ -260,7 +263,8 @@ impl<'f> Fc<'f> {
         if moved && owned {
             return self.read(g, a);
         }
-        Ok(pass_expr(&self.atom_ty(a), &self.refer(g, a)?, b.callee.name))
+        let deep = b.callee.host.as_ref().is_some_and(|h| h.sig.is_none());
+        Ok(pass_expr(&self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
     }
 
     /// The function value of the function argument `a` a self tail call gives: what it reads of
@@ -311,18 +315,20 @@ impl<'f> Fc<'f> {
             && let Some(MethodImpl::Extern(full)) = g.p.impls.get(*imp as usize).and_then(|i| i.methods.get(m.index))
         {
             let path = tenon_lang::ir::extern_path(*full).ok_or_else(|| format!("the method {full} without a Rust path"))?;
+            let sig = tenon_lang::ir::extern_sig(*full);
             let mut args = Vec::new();
             for a in &given {
                 let t = self.atom_ty(a);
                 args.push(match holds_rc(&t) {
                     true => self::given(&self.read(g, a)?, *full),
-                    false => pass_expr(&t, &self.refer(g, a)?, *full),
+                    false => pass_expr(&t, &self.refer(g, a)?, *full, sig.is_none()),
                 });
             }
-            let call = self.host_expr(&path, *full, tenon_lang::ir::extern_sig(*full).as_ref(), &args);
-            return Ok(match *ty == Ty::Nothing {
-                true => call,
-                false => back_expr(ty, &call),
+            let call = self.host_expr(&path, *full, sig.as_ref(), &args);
+            return Ok(match (*ty == Ty::Nothing, &sig) {
+                (true, _) => call,
+                (false, None) => out_expr(&call, *full),
+                (false, Some(_)) => back_expr(ty, &call),
             });
         }
         let t = self.atom_ty(given[0]);
@@ -345,23 +351,35 @@ pub(super) enum HostLast {
 
 /// The value parameter of the host function `name` made of the compiled value of type `t` the
 /// reference `r` reads: a tuple's positions each made one, without a block, since what a
-/// position borrows lives in temporaries of the call's statement.
-pub(super) fn pass_expr(t: &Ty, r: &str, name: Full) -> String {
+/// position borrows lives in temporaries of the call's statement; for a Rust library function
+/// (`deep`), a value of nested shape (`nested`) made one as a whole (`rt::Deep`).
+pub(super) fn pass_expr(t: &Ty, r: &str, name: Full, deep: bool) -> String {
     if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| pass_expr(t, r, name));
+        return tenon_lang::rt::on_new_stack(|| pass_expr(t, r, name, deep));
     }
     match t {
         Ty::Tuple(ts) => {
             let parts: Vec<String> = (0..ts.len())
                 .map(|k| match holds_rc(&ts[k]) {
                     true => given(&format!("(*{r}).{k}.clone()"), name),
-                    false => pass_expr(&ts[k], &format!("&(*{r}).{k}"), name),
+                    false => pass_expr(&ts[k], &format!("&(*{r}).{k}"), name, deep),
                 })
                 .collect();
             format!("({},)", parts.join(", "))
         }
-        Ty::Returned(x) => pass_expr(x, r, name),
+        Ty::Returned(x) => pass_expr(x, r, name, deep),
+        _ if deep && nested(t) => format!("rt::Deep::deep({r}, &mut Default::default())"),
         _ => pass(r),
+    }
+}
+
+/// Whether `t` is an option, or a foreign type with type arguments, of which an argument is a
+/// tuple, an option or such a foreign type.
+fn nested(t: &Ty) -> bool {
+    let shaped = |x: &Ty| matches!(x, Ty::Tuple(_) | Ty::Returned(_)) || matches!(x, Ty::Foreign(_, xs) if !xs.is_empty()) || x.opt_of().is_some();
+    match t {
+        Ty::Foreign(_, xs) => xs.iter().any(shaped),
+        _ => t.opt_of().is_some_and(shaped),
     }
 }
 
@@ -391,6 +409,12 @@ pub(super) fn back_expr(t: &Ty, e: &str) -> String {
         Ty::Returned(x) => back_expr(x, e),
         _ => format!("rt::Back::back({e})"),
     }
+}
+
+/// The compiled value of the result `e` of the Rust library function of the `extern` item `name`
+/// (`rt::Out`), marked with the item for the errors of the build (`rt::back_of`).
+pub(super) fn out_expr(e: &str, name: Full) -> String {
+    format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string())
 }
 
 /// The Rust path of the `extern` item of full name `full`, as it declares it.

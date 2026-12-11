@@ -133,6 +133,7 @@ r = (compile "a+b")
 | 别的 `[X]`、`X?` | `Vec<X>`、`&[X]`、`&Vec<X>`；`Option<X>`、`Option<&X>`（`X` 是第 4 节以外的类型的 Rust 类型） |
 | 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>` |
 | 元组 | 元组，每个位置照上表 |
+| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
 
 <details>
 <summary>细节</summary>
@@ -146,13 +147,16 @@ r = (compile "a+b")
 
 | 声明的类型 | 库函数可以给出的 Rust 类型 |
 |---|---|
-| `num` | `u64`、`usize`、`isize`、`u32`、`bool`，和它们的 `Option`（`num?`）、`Vec`（`[num]`） |
+| `num` | `u64`、`usize`、`isize`、`u32`、`bool` |
 | `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型 |
 | `text` | `String`、`&'static str`、`Box<str>`、`Cow<'static, str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
-| `text?`、`[text]` | `String`、`&'static str`、`PathBuf` 的 `Option`、`Vec`；`Arc<str>` 的 |
-| 库的类型 `T` | `T`、`Option<T>`（`T?`）、`Vec<T>`（`[T]`） |
+| 库的类型 `T` | `T` |
+| `[X]` | `X` 可以给出的类型的 `Vec` |
+| `X?` | `X` 可以给出的类型的 `Option` |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
+
+- 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, usize)>`，`[text]?` 可以是 `Option<Vec<String>>`。
 
 <a id="errors"></a>
 **库的错误和几种接法**
@@ -214,12 +218,11 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | 收 `&mut` |
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | 收或给 trait 对象 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | 收闭包 |
-| `` it gives `impl Iterator<..>`; iterators are not supported `` | 给迭代器 |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | 泛型，路径上没写类型实参；参数位置的 `impl Trait` |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出借自参数的值 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | 第 3.1 节的表以外的参数 |
-| `` it gives `Vec<(String, usize)>`, which is not taken as [(text, num)] `` | 第 3.2 节的表以外的结果 |
+| `` it gives `usize`, which is not taken as [(text, text)] `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
 | rustc 的消息 | 别的 |
 
 - 最后一行是 `cargo build of DIR failed: N errors`，`N` 是写出的错误数。
@@ -422,7 +425,6 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - 回调（`impl Fn` 参数）、`&mut` 参数、返回迭代器、返回借自参数的值、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 - 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
-- 更深的嵌套：第 3 节的表以外的形状（`Vec<(String, usize)>`、`Option<Vec<String>>`）。
 
 <details>
 <summary>细节</summary>

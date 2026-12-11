@@ -20,7 +20,8 @@ PROG = (
     "128 13330 8 -128 -7000\n-3 -3 none [-3, -1, 1]\n6.75 18446744073709551609 2 none\n"
     "5 8\n<2 5> <1 5> none 1 0\n[<0 0>, <1 1>, <2 2>] [<0 0>, <1 1>, <2 2>]\nDot Line(4)\n7 <6 2> 6 [0, 1, 2]\n6 4 0\n"
     "4 gz none txt none 3 of them\nin 131 plain [x, yy, z]\nx+yy+z yy none [A, B]\n"
-    "two none (ABC, 3) 12\n6 5\n123\n"
+    "two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n"
+    "[[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n123\n"
 )
 
 

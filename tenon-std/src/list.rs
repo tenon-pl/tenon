@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Back, Conv, Given, Pass, Same, Word};
+use tenon_lang::rt::{Conv, Deep, Given, Out, Part, Pass, Same, Word};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::Eq;
 
@@ -251,12 +251,6 @@ macro_rules! words {
                 s
             }
         }
-        impl Back<List<u64>> for Vec<$t> {
-            #[inline(always)]
-            fn back(self) -> List<u64> {
-                self.into_iter().map(Word::word).collect()
-            }
-        }
     )*};
 }
 
@@ -312,36 +306,41 @@ impl<'a, T> Given<'a, List<Rc<T>>> for &'a [T] {
     }
 }
 
-impl<T> Back<List<T>> for Vec<T> {
+impl<'a, X, A: Part<'a, X>> Part<'a, List<X>> for Vec<A> {
     #[inline(always)]
-    fn back(self) -> List<T> {
-        List(self)
+    fn part(x: &'a List<X>) -> Vec<A> {
+        x.iter().map(A::part).collect()
     }
 }
 
-impl<T> Back<List<Rc<T>>> for Vec<T> {
+impl<'a, X, A: Part<'a, X>> Part<'a, List<X>> for List<A> {
     #[inline(always)]
-    fn back(self) -> List<Rc<T>> {
-        self.into_iter().map(Rc::new).collect()
+    fn part(x: &'a List<X>) -> List<A> {
+        x.iter().map(A::part).collect()
     }
 }
 
-macro_rules! back {
-    ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
-        impl<'a> Back<$to> for $from {
-            #[inline(always)]
-            fn back(self) -> $to {
-                let $x = self;
-                $e
-            }
-        }
-    )*};
+impl<'a, X, A: Part<'a, X>> Deep<'a, List<X>> for &'a [A] {
+    type Store = Vec<A>;
+    #[inline(always)]
+    fn deep(x: &'a List<X>, s: &'a mut Vec<A>) -> &'a [A] {
+        *s = x.iter().map(A::part).collect();
+        s
+    }
 }
 
-back! {
-    Vec<String> => List<Arc<str>>, |x| x.into_iter().map(Into::into).collect();
-    Vec<&'a str> => List<Arc<str>>, |x| x.into_iter().map(Into::into).collect();
-    Vec<std::path::PathBuf> => List<Arc<str>>, |x| x.into_iter().map(Back::back).collect();
+impl<X, A: Out<X>> Out<List<X>> for Vec<A> {
+    #[inline(always)]
+    fn out(self) -> List<X> {
+        self.into_iter().map(A::out).collect()
+    }
+}
+
+impl<X, A: Out<X>> Out<List<X>> for List<A> {
+    #[inline(always)]
+    fn out(self) -> List<X> {
+        self.into_iter().map(A::out).collect()
+    }
 }
 
 #[inline]

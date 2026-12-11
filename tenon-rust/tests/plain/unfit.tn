@@ -11,8 +11,10 @@
 (extern (shown x:text) text)
 # The length of s, declared with a number.
 (extern (len s:num) num)
-# Pairs, a Vec of tuples.
-(extern (pairs) [(text, num)])
+# Pairs of a text and a number, declared with two texts.
+(extern (pairs) [(text, text)])
+# The sum of the length of each text times its number, declared with two numbers.
+(extern (weigh ps:[(num, num)]) num)
 # a, declared with two parameters.
 (extern @rust plain_lib::unfit::one (single a:num b:num) num)
 # f of x, f a closure.

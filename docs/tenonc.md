@@ -133,6 +133,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>` |
 | tuple | a tuple, each position as in this table |
+| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 
 <details>
 <summary>Details</summary>
@@ -146,13 +147,16 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may give |
 |---|---|
-| `num` | `u64`, `usize`, `isize`, `u32`, `bool`, and their `Option` (`num?`) and `Vec` (`[num]`) |
+| `num` | `u64`, `usize`, `isize`, `u32`, `bool` |
 | `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
 | `text` | `String`, `&'static str`, `Box<str>`, `Cow<'static, str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
-| `text?`, `[text]` | the `Option` and `Vec` of `String`, `&'static str`, `PathBuf`; those of `Arc<str>` |
-| library type `T` | `T`, `Option<T>` (`T?`), `Vec<T>` (`[T]`) |
+| library type `T` | `T` |
+| `[X]` | a `Vec` of what `X` is given as |
+| `X?` | an `Option` of what `X` is given as |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
+
+- The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
 
 <a id="errors"></a>
 **Library errors and several fits**
@@ -214,12 +218,11 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | takes `&mut` |
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | takes or gives a trait object |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | takes a closure |
-| `` it gives `impl Iterator<..>`; iterators are not supported `` | gives an iterator |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | generic, with no type arguments written on the path; `impl Trait` in parameter position |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a value borrowed from a parameter |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | a parameter outside the table of section 3.1 |
-| `` it gives `Vec<(String, usize)>`, which is not taken as [(text, num)] `` | a result outside the table of section 3.2 |
+| `` it gives `usize`, which is not taken as [(text, text)] `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 
 - The last line is `cargo build of DIR failed: N errors`, where `N` is the number of errors written.
@@ -422,7 +425,6 @@ These Rust signatures and declarations cannot be used.
 
 - Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning values borrowed from parameters, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
-- Deeper nesting: shapes outside the tables of section 3 (`Vec<(String, usize)>`, `Option<Vec<String>>`).
 
 <details>
 <summary>Details</summary>
