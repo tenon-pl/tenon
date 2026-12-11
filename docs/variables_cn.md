@@ -50,7 +50,7 @@ s = "y"
 **哪些变量**
 
 - 全局变量包括库定义的。宿主的 Rust 代码也可以读其中一些。
-- 全局变量存任何类型的值（函数值除外），类型是定义它的右边的类型。
+- 全局变量存任何类型的值（函数值除外，但它存的元组或列表里可以有函数值），类型是定义它的右边的类型。
 - 局部变量任何类型的值和函数值都可以存，按词法查找，每次运行一套。
 - 顶层的 `NAME = VALUE` 是变量的**定义**：程序最外层的作用域里的绑定。同一个名字再定义时替换前一个（第 7 节）。程序结束时撤销。
 
@@ -72,11 +72,11 @@ s = "y"
 
 全局变量存定义它的右边那一类型的值；数也当作真假和上限用。
 
-- 值是定义它的右边那一类型的：数（0 到 2^64 - 1 的整数）、文本、列表、`X?`、元组、和类型、库的外部类型。
+- 值是定义它的右边那一类型的：数（`num`，0 到 2^64 - 1 的整数，或 `f64` 等别的数的类型）、文本、列表、`X?`、元组、和类型、库的外部类型。
 - 变量要先定义才能读：读一个还没有定义的名字是未知的名字。在管线里给它赋值是新建一个局部变量（第 5 节）。
 - 全局变量没有默认值：定义之前、运行之外它不存值（宿主读到的是没有值，《[宿主怎样登记](host_cn.md#globals)》 第 8 节）。
-- 布尔值就是数：开关写 1（开）或 0（关），非 0 都算开。
-- 数没有无穷，算术模 2^64 回绕（《[表达式](expressions_cn.md#arithmetic)》 第 2 节；`inf` 是 `f64` 的）。
+- 真假值就是数：开关写 1（开）或 0（关），非 0 都算开。
+- `num` 没有无穷，它的算术模 2^64 回绕（《[表达式](expressions_cn.md#arithmetic)》 第 2 节；`inf` 是 `f64` 的）。
 
 <details>
 <summary>细节</summary>
@@ -242,14 +242,14 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - 运算符表达式、字面量、元组、单独一个名字都是这样的一步：`n = (index 0)`、`m = inc + 1`、`s2 = ((index 0) |> show)`、`t = u`（把 `u` 的值绑定到 `t`）。
 - 右边单独一个不是变量、函数或定义的名字是局部变量（读写检查判断它绑定过没有）。
 
-**两种都说得通时**
+**右边单独一个参数**
 
-- 右边单独一个没注解的参数由左边定：`r` 在 `keep = r` 里是值参数（类型是 `keep` 的类型 `num`），在 `t = r` 里是这一步的函数（《[函数定义](functions_cn.md#params)》 第 2 节）。
+- 右边单独一个没注解的参数是值参数，不同于 `... |>` 后面的一步；它的类型由左边定：`r` 在 `keep = r` 里是 `keep` 的类型 `num`，在 `t = r` 里是 `t` 的类型，由 `t` 的用法定：`(def (hold r) t = r |> t)` 是 `(hold r:a) a`（《[函数定义](functions_cn.md#params)》 第 2 节）。
 
 **写错**
 
 - 右边像表达式却读不下去时报右边的错（`t = u + 1`，`u` 不是任何名字）。
-- 管线里全局变量写错了名字（`kep = 3`）会成为一个新的局部变量，由警告提示。顶层写错的是一个新定义的变量。
+- `def` 函数体的管线里全局变量写错了名字（`kep = 3`）会成为一个新的局部变量，由警告提示。顶层写错的是一个新定义的变量。
 
 **报错**
 
@@ -257,7 +257,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`（`keep = o`，`o` 是 `num?`）
 - `s holds text, so it cannot be bound to num: 8 gives num`（`s = 8`）
 - `unknown name u`（`t = u + 1`）
-- 警告：`variable kep is bound and never read`、`variable kep is a new local variable; did you mean keep?`（管线里）；`kep is defined and never read; did you mean keep?`（顶层）
+- 警告：`variable kep is bound and never read`、`variable kep is a new local variable; did you mean keep?`（`def` 函数体里）；`kep is defined and never read; did you mean keep?`（顶层）
 
 </details>
 

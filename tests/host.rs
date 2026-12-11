@@ -654,3 +654,9 @@ fn a_session_writes_its_output_where_it_is_told() {
     s.feed("(f 2)").unwrap();
     assert_eq!(lines.borrow().as_str(), "1\nf 2\n");
 }
+
+#[test]
+fn a_pipeline_that_passes_a_tuple_on_is_written_as_written() {
+    let p = read("(def (mk n) (n + 1, n))\n(def (swap t:(num, num)) (a, b) = t |> (b, a))\n(def (f a) (mk a) |> (print a) |> swap)").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(def(&p, "f"), "(f a:num) (num, num) (mk a) |> (print a) |> swap");
+}
