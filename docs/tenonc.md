@@ -508,6 +508,5 @@ These Rust signatures and declarations cannot be used.
   - library types whose carrier is not `obj` or that have type parameters;
   - functions with constraints, and types with type variables;
   - sums holding a function or a library type held in an `Rc`: the `enum` compiled code writes for them does not convert to the values of a run in process.
-- A sum is written out in the `extern` (`<red | amber | green: num>`), not by an alias the library source declares, which is not supported: the declarations are read before any alias, and reading one there does not return. An alias of the program with the same tags is the same type (sums compare by structure).
 
 </details>

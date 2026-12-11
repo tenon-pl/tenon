@@ -1,5 +1,6 @@
 //! The types of Tenon and the signatures of functions: `Ty`, `Param`, `Sig`.
 
+pub(crate) mod declared;
 pub mod notation;
 pub(crate) mod sums;
 pub(crate) mod traits;
@@ -760,7 +761,7 @@ impl Ty {
 /// built of them, the notations first.
 pub(crate) fn known_types() -> String {
     let mut foreign: Vec<String> = foreign_types().iter().filter(|t| Elem::named(&t.name).and_then(notation::of_foreign).is_none()).map(ForeignType::written).collect();
-    foreign.extend(crate::parse::names::with(|s| s.seen_aliases()));
+    foreign.extend(declared::seen().unwrap_or_else(|| crate::parse::names::with(|s| s.seen_aliases())));
     let built: Vec<String> = notation::notations().iter().map(notation::Notation::shown).chain(["(A, B) and A->B".to_string()]).collect();
     format!("{}, {}", foreign.join(" "), built.join(", "))
 }

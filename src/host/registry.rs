@@ -554,6 +554,49 @@ pub enum GitRef {
 
 static INSTALLED: OnceLock<&'static Registry> = OnceLock::new();
 
+/// A table of the installed sources (`build`), read once where first asked for. Asked for again
+/// on the thread that reads it, it is the error naming it, which ends `install`, not a wait.
+pub(crate) struct Table<T: 'static> {
+    what: &'static str,
+    read: fn() -> Result<T, String>,
+    cell: OnceLock<Result<T, String>>,
+}
+
+/// The unwinding from a table asked for while it is read, to the frame reading it.
+struct Reentered(usize);
+
+thread_local! {
+    static READING: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl<T: Send + Sync + 'static> Table<T> {
+    /// The table of `what` (`the prelude`) that `read` reads.
+    pub(crate) const fn new(what: &'static str, read: fn() -> Result<T, String>) -> Table<T> {
+        Table { what, read, cell: OnceLock::new() }
+    }
+
+    /// The table, or the error of reading it.
+    pub(crate) fn get(&'static self) -> &'static Result<T, String> {
+        if let Some(t) = self.cell.get() {
+            return t;
+        }
+        let me = self as *const Table<T> as usize;
+        if READING.with_borrow(|r| r.contains(&me)) {
+            std::panic::resume_unwind(Box::new(Reentered(me)));
+        }
+        self.cell.get_or_init(|| {
+            READING.with_borrow_mut(|r| r.push(me));
+            let read = std::panic::catch_unwind(self.read);
+            READING.with_borrow_mut(|r| r.retain(|t| *t != me));
+            match read {
+                Ok(t) => t,
+                Err(p) if p.downcast_ref::<Reentered>().is_some_and(|r| r.0 == me) => Err(format!("{} is needed while it is read", self.what)),
+                Err(p) => std::panic::resume_unwind(p),
+            }
+        })
+    }
+}
+
 /// The libraries installed.
 #[inline]
 pub fn installed() -> &'static Registry {
@@ -561,6 +604,11 @@ pub fn installed() -> &'static Registry {
         Some(r) => r,
         None => not_installed(),
     }
+}
+
+/// The libraries installed, where some are.
+pub(crate) fn installed_now() -> Option<&'static Registry> {
+    INSTALLED.get().copied()
 }
 
 /// The items of the installed source whose text is `text` (`Items::all`), where `install` split
@@ -650,10 +698,11 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths) -> Registry {
 }
 
 /// The language's tables of the installed sources, each read once, the ones a table reads
-/// before it: the foreign types, the notations, the traits, the types, the `extern` items with
-/// their code, which is then checked, and the prelude.
+/// before it: the foreign types, the aliases, the notations, the traits, the types, the `extern`
+/// items with their code, which is then checked, and the prelude.
 fn build() -> Result<(), String> {
     crate::types::read_foreign_types()?;
+    crate::types::declared::read_installed()?;
     crate::types::notation::read_notations()?;
     crate::types::traits::read_registered()?;
     crate::types::sums::read_rust_option().as_ref().map_err(String::clone)?;
@@ -1246,5 +1295,19 @@ pub(crate) fn start_compiled(globals: &'static [(Full, Global)]) {
         for f in &r.starts {
             f(&Start(Some(globals)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Table;
+
+    static LOOP: Table<u32> = Table::new("the loop", || LOOP.get().clone().map(|n| n + 1));
+    static AFTER: Table<u32> = Table::new("the table after the loop", || LOOP.get().clone());
+
+    #[test]
+    fn a_table_asked_for_while_it_is_read_is_an_error() {
+        assert_eq!(AFTER.get(), &Err("the loop is needed while it is read".to_string()));
+        assert_eq!(LOOP.get(), &Err("the loop is needed while it is read".to_string()));
     }
 }

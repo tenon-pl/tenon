@@ -59,6 +59,9 @@ enum Named {
     /// The alias whose body is read, which has that many parameters.
     This(usize),
     Alias(Arc<crate::types::sums::Alias>),
+    /// An alias of a registered source, named where its declarations are read: its full name,
+    /// the letters of its parameters and its type.
+    Declared(Full, Vec<char>, Ty),
 }
 
 /// The type `t` holds, its names read by `cx`, and whether it is a function in parentheses.
@@ -1397,6 +1400,9 @@ impl<'t> Reader<'t> {
         {
             return Ok(Some(Named::This(n)));
         }
+        if let Some(found) = crate::types::declared::lookup(w) {
+            return found.map(|d| d.map(|(f, letters, ty)| Named::Declared(f, letters, ty)));
+        }
         Ok(crate::types::sums::lookup(w)?.map(Named::Alias))
     }
 
@@ -1405,12 +1411,14 @@ impl<'t> Reader<'t> {
         let count = match &n {
             Named::This(k) => *k,
             Named::Alias(a) => a.params.len(),
+            Named::Declared(_, letters, _) => letters.len(),
         };
         let texts = |cx: &TypeCx<'_>| {
             let found = self.text_from(start);
             let (name, params) = match &n {
                 Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(char::to_string).collect::<Vec<_>>()).unwrap_or_default()),
                 Named::Alias(a) => (super::names::with(|s| s.shown_type(a.full())), a.params.iter().map(char::to_string).collect()),
+                Named::Declared(f, letters, _) => (crate::types::declared::shown(*f), letters.iter().map(char::to_string).collect()),
             };
             let written = if params.is_empty() { name.clone() } else { format!("({name} {})", params.join(" ")) };
             (found, name, written)
@@ -1433,6 +1441,7 @@ impl<'t> Reader<'t> {
                 Ok(Ty::RecVar(0))
             }
             Named::Alias(a) => Ok(a.instance(&args)),
+            Named::Declared(_, _, ty) => Ok(crate::types::sums::subst(ty, &args)),
         }
     }
 

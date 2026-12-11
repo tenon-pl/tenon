@@ -631,7 +631,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - What it does, in order:
   1. checks names and the paths of foreign types (the first twelve rows of the table under **Errors** below, and the foreign type paths);
   2. builds the registry (leaked as `&'static`);
-  3. reads the sources in dependency order: foreign types, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude.
+  3. reads the sources in dependency order: foreign types, aliases, notations, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
 - Who installs what: the language-file tests of `tenon-lang` and `tests/host.rs` install `[std, toy]`; the unit tests install `[std, table]`; `tests/bare.rs` installs only one library without std (section 5.1).
 - `installed()` gives the registry `Registry`; when nothing is installed it panics.
 - The registry is set before code is checked; when the check fails, the registry stays and `install` returns an error.

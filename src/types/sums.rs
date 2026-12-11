@@ -240,7 +240,7 @@ fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
                 }
                 opt_alias(&t, module).map(Some)
             };
-            if let Some(p) = read().map_err(|e| format!("the source of {module}, line {n}: {e}"))? {
+            if let Some(p) = super::declared::reading(Sym::of_static(module), None, read).map_err(|e| format!("the source of {module}, line {n}: {e}"))? {
                 found = Some(p);
             }
         }

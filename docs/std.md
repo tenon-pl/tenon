@@ -37,6 +37,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 
 - The full signatures are those in these sources; `--show-builtins` lists them by module, with full names.
 - The comment line just before a declaration is its description.
+- The types of a declaration may name the aliases the registered sources declare: one of its own module or of a module every program opens by its name, any by its full name (`lights.light`). The aliases are read before the `extern` declarations, so a declaration may name one written after it.
 - Assignment is not a function and has no declaration.
 
 </details>
