@@ -297,6 +297,9 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let t = value_step(cx, q, previous, |_| format!("{} is bound", n.written()))?;
             if cx.unfilled_name(&t).is_some() {
                 let f = cx.zonk(&t);
+                if f.no_result() {
+                    return Err(format!("{} gives {f}, which is no value, where {} is bound", super::ast::stage(q), n.written()));
+                }
                 return Err(format!("{} gives {f}, a function value: a variable holds one where its type is written, as in {}:{f} = ...", super::ast::stage(q), n.written()));
             }
             bind_local(cx, *n, &t, &|| super::ast::stage(q))?;
@@ -658,7 +661,7 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
     if !matches!((&p.ty, &q.ty), (Ty::Var(i), Ty::Var(j)) if i == j) {
         return builtin_call(cx, b, args, previous, Some(who));
     }
-    let wanted = |cx: &Infer| format!("{} takes {p}", b.name).replace(&format!("{p}"), &cx.zonk(&p.ty).to_string());
+    let wanted = |_: &Infer| format!("{} takes {p}", b.name);
     let g0 = value_step(cx, &args[0], previous, wanted)?;
     let g1 = value_step(cx, &args[1], previous, wanted)?;
     for (g, w) in [(&g0, &g1), (&g1, &g0)] {

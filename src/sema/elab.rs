@@ -1344,6 +1344,9 @@ impl<'a> Elab<'a> {
             None => self.rhs(rhs)?,
         };
         if let Some(t) = gives_fn(&p).filter(|_| matches!(last_step(&p), Pipe::Apply(_))) {
+            if t.no_result() {
+                return Err(format!("{} gives {t}, which is no value, where {shown} is bound", stage(&p)));
+            }
             return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {shown}:{t} = ...", stage(&p)));
         }
         match global {

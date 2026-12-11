@@ -101,7 +101,7 @@ f:num->num = (under 20)
 (def @inline (say k) (print sq k))
 f:num->num = (say 1)
 
-# expect error: f holds num->num; (say 1) is a->
+# expect error: f holds num->num; (say 1) is a function without a result
 
 # ---
 # The body is checked at each call site with that call's types; one with no call has no type

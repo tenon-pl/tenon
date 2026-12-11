@@ -394,3 +394,51 @@ cap = 0
 h:num->num = (f 2)
 
 # expect error: (f 2) gives num->num; it is bound to num->num
+
+# ---
+# Errors write the type of a function without a result as such: a variable bound to one.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+t = (tell 1)
+
+# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value, where t is bound
+
+# ---
+# A local variable bound to a function without a result.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+(def (g x) t = (tell 1) |> x)
+(g 2)
+
+# expect error: (tell 1) gives a function without a result, which is no value, where t is bound
+
+# ---
+# A position of a tuple taken apart that gives a function without a result.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+(a, b) = (1, (tell 1))
+
+# expect error: position 1 of (1, (tell 1)) gives a function without a result, which is no value
+
+# ---
+# A function without a result as an operand.
+(def (f a:num b:text) (print a b))
+x = 3
+(x + f)
+
+# expect error: f has no result, and a function without a result is no value, where + takes x:a
+
+# ---
+# A tuple holding a function without a result, written by print.
+(def (f a:num b:text) (print a b))
+(print (1, f))
+
+# expect error: print writes (1, f): a function without a result has no show: function values have no impls
+
+# ---
+# A function without a result given to a parameter of a function type.
+(def (f a:num b:text) (print a b))
+(def (g h:num->text->num) 0)
+(g f)
+
+# expect error: g takes h:num->text->num; f is a function without a result
