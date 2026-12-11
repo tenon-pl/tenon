@@ -245,9 +245,6 @@ impl<'f> Fc<'f> {
         if p.closure {
             return self.closure_arg(g, a, b.callee.name);
         }
-        if p.rust.is_some() && b.callee.host.as_ref().is_some_and(|h| h.sig.is_some()) {
-            return Err(format!("{}: @rust {}: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone", b.callee.name, p.name));
-        }
         if p.mutable {
             return Ok(mutable_arg(&self.read(g, a)?, mut_index(sig, p), b.callee.name));
         }

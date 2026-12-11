@@ -148,6 +148,16 @@ impl Library {
     /// written before its operand): the typed host function `f` (`typed!`), whose path the item
     /// declares.
     pub fn typed<M>(&mut self, full: &'static str, f: Named<impl Native<M>>) -> &mut Library {
+        self.push_code(full, NativeFn::of(f))
+    }
+
+    /// `typed`, for glue that calls a Rust function not written for the language as compiled code
+    /// does (`tenonc tenon`, `tenonc python`): the item's parameters may be `@rust TYPE`.
+    pub fn glue<M>(&mut self, full: &'static str, f: Named<impl Native<M>>) -> &mut Library {
+        self.push_code(full, NativeFn::of(f).into_glue())
+    }
+
+    fn push_code(&mut self, full: &'static str, f: NativeFn) -> &mut Library {
         let (prefix, written) = match full.strip_prefix("@prefix ") {
             Some(f) => (true, f),
             None => (false, full),
@@ -162,7 +172,7 @@ impl Library {
             Some((f, _)) if f.module == module => f.module,
             _ => Sym::of_static(module),
         };
-        self.defs.push((Full::new(module, name), Impl::Native(NativeFn::of(f))));
+        self.defs.push((Full::new(module, name), Impl::Native(f)));
         self
     }
 
@@ -1066,9 +1076,16 @@ fn read_names(
 }
 
 /// Checks that the code of the `extern` item declared `sig` fits it: it gives a `Tail` where a
-/// parameter is `@tail`, and runs a typed host function as `check_rust` checks.
+/// parameter is `@tail`, is glue (`Library::glue`) where a parameter is `@rust TYPE`, and runs a
+/// typed host function as `check_rust` checks.
 fn check_code(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Result<(), String> {
     let tails = sig.params.iter().any(|p| p.tail);
+    if let (Impl::Native(f), Some(p)) = (imp, sig.params.iter().chain(&sig.last).find(|p| p.rust.is_some()))
+        && !f.glue()
+    {
+        let how = "its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone";
+        return Err(format!("{}: @rust {}: {how}", sig.decl_full(), p.name));
+    }
     match imp {
         Impl::Native(f) if tails && f.choose().is_none() => {
             let how = "a parameter is @tail, so its code is a typed host function that gives a Tail";

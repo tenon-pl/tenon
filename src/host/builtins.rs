@@ -347,6 +347,8 @@ struct Code<F: ?Sized> {
     typed: Option<Typed>,
     tail: Option<Arc<Choose>>,
     words: Option<Words>,
+    /// Registered by `Library::glue`.
+    glue: bool,
     run: F,
 }
 
@@ -372,7 +374,7 @@ impl NativeFn {
     pub(crate) fn new(
         f: impl Fn(&Call, Last<'_>) -> Result<Value, Error> + Send + Sync + 'static,
     ) -> NativeFn {
-        NativeFn(Arc::new(Code { typed: None, tail: None, words: None, run: f }))
+        NativeFn(Arc::new(Code { typed: None, tail: None, words: None, glue: false, run: f }))
     }
 
     /// The code of a built-in whose result is what one of its `@tail` function parameters gives:
@@ -388,7 +390,7 @@ impl NativeFn {
             let (i, v) = c(call, last)?;
             call.run(i, v)
         };
-        NativeFn(Arc::new(Code { typed: Some(typed), tail: Some(f), words: None, run }))
+        NativeFn(Arc::new(Code { typed: Some(typed), tail: Some(f), words: None, glue: false, run }))
     }
 
     /// `new` for the plain Rust function `typed` that `f` runs.
@@ -396,13 +398,25 @@ impl NativeFn {
         f: impl Fn(&Call, Last<'_>) -> Result<Value, Error> + Send + Sync + 'static,
         typed: Typed,
     ) -> NativeFn {
-        NativeFn(Arc::new(Code { typed: Some(typed), tail: None, words: None, run: f }))
+        NativeFn(Arc::new(Code { typed: Some(typed), tail: None, words: None, glue: false, run: f }))
     }
 
     /// It with its code on words; `self` was just made.
     pub(crate) fn with_words(mut self, words: Option<Words>) -> NativeFn {
         Arc::get_mut(&mut self.0).expect("a code just made").words = words;
         self
+    }
+
+    /// It marked as glue calling a Rust function not written for the language (`Library::glue`);
+    /// `self` was just made.
+    pub(crate) fn into_glue(mut self) -> NativeFn {
+        Arc::get_mut(&mut self.0).expect("a code just made").glue = true;
+        self
+    }
+
+    /// Whether it was registered by `Library::glue`.
+    pub(crate) fn glue(&self) -> bool {
+        self.0.glue
     }
 
     /// Its code on words, where it is a typed host function on words.

@@ -279,7 +279,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@rust RTYPE`**
 
-- 只能写在不写成 `...`、不是 `@literal` 的值参数上，函数没有 `@tail` 参数，库只由源码声明：有类型的宿主函数收语言的值，编译对这种函数、参数带 `@rust` 的调用是错误。
+- 只能写在不写成 `...`、不是 `@literal` 的值参数上，函数没有 `@tail` 参数，库只由源码声明：为语言写的宿主函数收语言的值，所以代码不是由 `Library::glue` 登记的项，参数带 `@rust` 时 `install` 拒绝（《[宿主怎样登记](host_cn.md)》 第 2.2 节）。
 - 一个参数写一次；`RTYPE` 里不写 `&mut`（写 `@mut`）。
 - trait 的方法的参数不带属性。
 
@@ -291,7 +291,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `f: @rust s: a @literal parameter is not @rust`
 - `f: @rust is written once on a parameter`
 - `&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows`
-- `M.f: @rust n: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`（编译成 Rust 时）
+- `(extern (M.f @rust u64 n:num) num): @rust n: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`（`install` 时）
 
 </details>
 

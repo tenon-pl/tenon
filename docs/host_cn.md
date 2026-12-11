@@ -172,6 +172,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 **方法**
 
 - `typed(full, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
+- `glue(full, Named { f, path })`：同 `typed`，用于像编译后的代码那样调用不为语言写的 Rust 函数的胶水代码（`tenonc tenon`、`tenonc python`，第 10.1 节）；带 `@rust TYPE` 参数的项，代码只能是这种（第 5 节）。
   - `f` 的路径要是它的项声明的 Rust 路径（第 5 节）。
 - `on_start(f)`：每次程序开始运行、第一步之前调用 `f(&Start)`。
 
@@ -186,7 +187,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 - `has_code(full)`、`has_type(name)`：这个库是否已登记了全名 `full` 的项的代码、外部类型 `name` 的 Rust 类型。生成的登记代码只登记宿主还没登记的（第 10.2 节）。
 - `typed`：
   - `full` 是 `&'static str`（字面量或 `concat!`），驻留时不复制。
-  - 这是登记代码的唯一方法。std 也用它，运算符的代码也是（`num` 的 `eq`、`ord`、`arith` 的实现和 `!`）。
+  - 登记代码只有这个和 `glue` 两种方法。std 也用 `typed`，运算符的代码也是（`num` 的 `eq`、`ord`、`arith` 的实现和 `!`）。
 - `on_start`：
   - 进程里运行的（`execute`、`Session` 的每一项，第 6 节），和装了这个库的进程里编译成 Rust 的程序（生成的 `run_with`，第 10 节）都调用。
   - 一个库至多一个。
@@ -696,6 +697,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
 | 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| 声明带 `@rust TYPE` 参数的代码由 `glue` 登记 | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | 有 `Typed` 的代码紧接着 `cx` 收字典，每个约束一个（每个实参各有类型的 `x:a...` 的约束除外） | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
@@ -1197,7 +1199,7 @@ fn past() -> bool {
 
 - 它先读一段 `(import @qualified "M")` 的程序，让 `impl` 的 `extern` 方法的声明读进来。
 - 每个库写一个 `pub fn library_M() -> tenon_lang::Library`（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
-- 每个 `extern` 项（`ir::module_externs`，`impl` 的方法也是）一个包装函数，按项声明的 Rust 路径登记（`Library::typed(full, Named { f, path })`，所以路径的核对照旧）：
+- 每个 `extern` 项（`ir::module_externs`，`impl` 的方法也是）一个包装函数，按项声明的 Rust 路径登记（`Library::glue(full, Named { f, path })`，所以路径的核对照旧，项也可以带 `@rust TYPE` 参数）：
   - 参数是调用给的值（`rt::Taken`，签名上算拿走；方法是 `&Value`，字典比较、打印时借给它），经 `rt::Conv` 换成编译后的类型；
   - 再照编译后的代码调用只有声明的库那样调用（`rt::Pass`、`rt::Deep`、`rt::Given`、`rt::wrap(..).ok("M.NAME")?`、`rt::Out`）；
   - 结果经 `rt::Conv::value` 换回 `Value`。
@@ -1482,7 +1484,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 类型变量的值原样交（拿走）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
-- 写了 `@rust TYPE` 的参数，实参照上面转换，再作为 `rt::arg_as::<TYPE>(..)` 交出；这是恒等函数，rustc 就把 `TYPE` 当作转换的目标和函数参数的类型（`impl Trait`、类型参数），不用推断；`@mut` 的参数声明 `let mut mut_argJ: TYPE;`。有类型的宿主函数不收这种参数：编译对它的调用是错误（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- 写了 `@rust TYPE` 的参数，实参照上面转换，再作为 `rt::arg_as::<TYPE>(..)` 交出；这是恒等函数，rustc 就把 `TYPE` 当作转换的目标和函数参数的类型（`impl Trait`、类型参数），不用推断；`@mut` 的参数声明 `let mut mut_argJ: TYPE;`。为语言写的宿主函数不收这种参数：代码不是由 `Library::glue` 登记的，`install` 就拒绝（第 5 节）。
 
 **函数参数**
 

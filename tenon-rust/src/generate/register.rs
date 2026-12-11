@@ -59,7 +59,7 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
             let path = path.ok_or_else(|| format!("{full} declares no Rust path"))?;
             n += 1;
             writeln!(out, "{}", wrapper(g, n, full, sig, path)?).unwrap();
-            writeln!(lib, "    lib.typed({:?}, tenon_lang::Named {{ f: w{n}, path: {:?} }});", full.to_string(), path.as_str()).unwrap();
+            writeln!(lib, "    lib.glue({:?}, tenon_lang::Named {{ f: w{n}, path: {:?} }});", full.to_string(), path.as_str()).unwrap();
             wrappers.push((full, n));
         }
         let method = |role: Role, name: Sym| -> String {
