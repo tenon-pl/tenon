@@ -48,11 +48,11 @@ fn sigs_read(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Fu
 }
 
 /// The types of the declarations of a source read so far, by their text: each with its
-/// variables numbered in the order its text first writes their letters, and those letters.
-type ReadTypes = FastMap<Sym, (Ty, Vec<char>)>;
+/// variables numbered in the order its text first writes their names, and those names.
+type ReadTypes = FastMap<Sym, (Ty, Vec<Sym>)>;
 
 /// `Ty::parse_sym(t, Some(vars))`, a text read once per source (`types`).
-fn parse_type(t: Sym, vars: &mut Vec<char>, types: &mut ReadTypes) -> Result<Ty, String> {
+fn parse_type(t: Sym, vars: &mut Vec<Sym>, types: &mut ReadTypes) -> Result<Ty, String> {
     let (ty, letters) = match types.get(&t) {
         Some(r) => r,
         None => {
@@ -64,7 +64,7 @@ fn parse_type(t: Sym, vars: &mut Vec<char>, types: &mut ReadTypes) -> Result<Ty,
     if letters.is_empty() {
         return Ok(ty.clone());
     }
-    let mut at = [0u32; 26];
+    let mut at = vec![0u32; letters.len()];
     for (i, c) in letters.iter().enumerate() {
         at[i] = match vars.iter().position(|v| v == c) {
             Some(k) => k as u32,
@@ -74,7 +74,7 @@ fn parse_type(t: Sym, vars: &mut Vec<char>, types: &mut ReadTypes) -> Result<Ty,
             }
         };
     }
-    if at.iter().take(letters.len()).enumerate().all(|(i, k)| i as u32 == *k) {
+    if at.iter().enumerate().all(|(i, k)| i as u32 == *k) {
         return Ok(ty.clone());
     }
     Ok(ty.map_vars(&mut |k| Ty::Var(at[k as usize])))
@@ -108,7 +108,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| v.len() == 1 && v.starts_with(*c)) else { return Err(format!("{name}: unknown type {v} in where")) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{name}: unknown type {v} in where")) };
         for t in ts {
             let t = crate::types::traits::registered_named(t, &module).ok_or_else(|| format!("{name}: unknown trait {t}"))?;
             wheres.push((k as u32, t));

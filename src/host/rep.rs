@@ -71,10 +71,10 @@ impl std::fmt::Display for Shape {
             Shape::Word => f.write_str("a word"),
             Shape::Float => f.write_str("a float"),
             Shape::Str => f.write_str("a text"),
-            Shape::Obj(_, n, args) if args.is_empty() => write!(f, "a {n}"),
+            Shape::Obj(_, n, args) if args.is_empty() => f.write_str(&crate::types::with_article(n)),
             Shape::Obj(_, n, args) => {
                 let args: Vec<String> = args.iter().map(Shape::to_string).collect();
-                write!(f, "a {n} of {}", args.join(", "))
+                write!(f, "{} of {}", crate::types::with_article(n), args.join(", "))
             }
             Shape::Opt(s) => write!(f, "none or {s}"),
             Shape::Tuple(ss) => {

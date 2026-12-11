@@ -181,7 +181,7 @@ r = (compile "a+b")
   `xs = (upto 2)`，`(push 9 xs)` 给出 `[1, 2, 9]`，`xs` 仍是 `[1, 2]`。
 - 实参被拿走：变量最后一次用到时移进去，之前的复制一份。存在 `Rc` 里的库的类型只在最后一次用到时取得到，否则调用是第 4 节的运行时错误；带 `@clone` 的按 `Clone` 复制。
 - 同一个变量可以交给几个 `@mut` 参数：每个各得一份自己的复制（`(halve xs xs)`）。
-- `@mut` 参数不写成 `...`，不是函数；不收 `&mut [T]` 和 `&mut str`（收 `&mut Vec<T>` 和 `&mut String`）。
+- `@mut` 参数不写成 `...`，不是函数。参数同时写了 `@rust Vec<T>` 或 `@rust String` 时才收 `&mut [T]` 和 `&mut str`：副本是那个类型，Rust 把它借成切片或 `str`（`fn zero(xs: &mut [u64])` 声明成 `(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])`）。
 - `&dyn Display`、`&dyn Debug` 借的是编译后的代码存的值：`num` 是 `u64`，文本是 `Arc<str>`，所以 `Debug` 照 Rust 对这些类型的写法写。
 - 存在 `Rc` 里的库的类型（第 4 节）不能交给 `&dyn Display`、`&dyn Debug`，也不能交给库的 trait 的 `&dyn Trait`，除非声明成 `Box<dyn Trait>`：rt 取出这种值（`T`）的实现已经覆盖了这些 Rust 类型，Rust 的一致性规则不允许第二个；生成的 crate 也不能为库的 trait 实现 rt 的 trait（孤儿规则）。
 
@@ -250,7 +250,7 @@ rustc 在生成的调用库函数的代码里报的错误，`tenonc` 写成一�
 error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: 原因
 ```
 
-- 同一项同一原因只写一次，rustc 自己的消息不再写出。
+- 同一项同一原因只写一次，rustc 自己的消息不再写出。由这一项别的错误引起的错误（rustc 从 `&mut [T]` 或 `&mut str` 参数把 `@mut` 副本推成 `[T]` 或 `str`，没有变量放得下、没有函数给得出）不写出。
 - 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 
 <details>
@@ -268,6 +268,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | 给出值，声明的结果是 `@mut` 参数的类型 |
 | `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | 给出值，声明的结果是 `@mut` 参数的类型的元组 |
 | `` its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1) `` | 收值做不成的类型的 `&mut`（第 3.1 节的 `@mut` 一行） |
+| `` its parameter for xs:[num] is `&mut [u64]`, which the value is not passed as: write @rust Vec<u64> before it (tenonc.md 3.1) `` | 收 `&mut [T]` 或 `&mut str`，`@mut` 参数没写 `@rust Vec<T>` 或 `@rust String` |
 | `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1) `` | 对没声明成 `Box<dyn Trait>` 的类型收库的 trait 的 `&dyn Trait` |
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | 给出 trait 对象，结果没声明成这种库的类型 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | 收闭包，参数没写 `@closure` |
@@ -492,7 +493,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 这些 Rust 签名和声明用不了。
 
-- 函数可能留着的闭包（`'static`）、第 3.1 节以外的 `&mut` 参数（`&mut [T]`、`&mut str`）、返回不带 `@clone` 的库的类型的引用、第 3 节以外的 trait 对象（`&dyn Display`、`&dyn Debug`、作库的类型的 `Box<dyn Trait>` 和它的 `&dyn Trait`）：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
+- 函数可能留着的闭包（`'static`）、第 3.1 节以外的 `&mut` 参数、返回不带 `@clone` 的库的类型的引用、第 3 节以外的 trait 对象（`&dyn Display`、`&dyn Debug`、作库的类型的 `Box<dyn Trait>` 和它的 `&dyn Trait`）：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 
 <details>
 <summary>细节</summary>

@@ -45,11 +45,11 @@ impl<'t> Reader<'t> {
     }
 }
 
-/// What a type's names are read by: the letters of the type variables of the declaration read,
+/// What a type's names are read by: the names of the type variables of the declaration read,
 /// and the alias whose body is read with its number of parameters, whose name refers to itself
 /// (`recursive` set where it does).
 pub(crate) struct TypeCx<'v> {
-    pub(crate) vars: Option<&'v mut Vec<char>>,
+    pub(crate) vars: Option<&'v mut Vec<Sym>>,
     pub(crate) this: Option<(&'v str, usize)>,
     pub(crate) recursive: bool,
 }
@@ -91,12 +91,11 @@ fn unknown(w: &str) -> String {
 
 /// The type variable the word `w` is where `cx` takes new ones.
 fn word(cx: &mut TypeCx<'_>, w: &str) -> Result<Ty, String> {
-    let mut cs = w.chars();
-    if let (Some(c), None, Some(vars)) = (cs.next(), cs.next(), cx.vars.as_mut())
-        && c.is_ascii_lowercase()
+    if let Some(vars) = cx.vars.as_mut()
+        && crate::types::is_var_name(w)
     {
-        let i = vars.iter().position(|v| *v == c).unwrap_or_else(|| {
-            vars.push(c);
+        let i = vars.iter().position(|v| *v == w).unwrap_or_else(|| {
+            vars.push(Sym::of(w));
             vars.len() - 1
         });
         return Ok(Ty::Var(i as u32));
@@ -1388,12 +1387,7 @@ impl<'t> Reader<'t> {
     /// What the name `w` names besides a foreign type: the alias whose body is read, or an
     /// alias seen here; `None` for a word or a type variable.
     fn named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Named>, String> {
-        let mut cs = w.chars();
-        let letter = match (cs.next(), cs.next()) {
-            (Some(c), None) if c.is_ascii_lowercase() => Some(c),
-            _ => None,
-        };
-        let var = letter.is_some_and(|c| cx.vars.as_ref().is_some_and(|v| v.contains(&c) || cx.this.is_none()));
+        let var = crate::types::is_var_name(w) && cx.vars.as_ref().is_some_and(|v| v.iter().any(|v| *v == w) || cx.this.is_none());
         if w.is_empty() || var {
             return Ok(None);
         }
@@ -1418,7 +1412,7 @@ impl<'t> Reader<'t> {
         let texts = |cx: &TypeCx<'_>| {
             let found = self.text_from(start);
             let (name, params) = match &n {
-                Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(char::to_string).collect::<Vec<_>>()).unwrap_or_default()),
+                Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(Sym::to_string).collect::<Vec<_>>()).unwrap_or_default()),
                 Named::Alias(a) => (super::names::with(|s| s.shown_type(a.full())), a.params.iter().map(char::to_string).collect()),
                 Named::Declared(f, letters, _) => (crate::types::declared::shown(*f), letters.iter().map(char::to_string).collect()),
             };

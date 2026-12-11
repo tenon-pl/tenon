@@ -1,7 +1,8 @@
 //! The errors of building a crate `tenonc` wrote, read from Cargo's `--message-format=json`: an
 //! error inside the call of a library's Rust function (`rt::wrap(..).ok("M.NAME")`) is written as
 //! the `extern` item whose Rust function does not fit its declaration and why, once per item and
-//! reason; any other message as the Rust compiler renders it.
+//! reason, without the errors that follow from one already written; any other message as the Rust
+//! compiler renders it.
 
 use std::path::Path;
 
@@ -15,6 +16,7 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     let src = canonical(src);
     let mut out = String::new();
     let mut seen: Vec<String> = Vec::new();
+    let mut named: Vec<&str> = Vec::new();
     let mut errors = 0;
     for line in json.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
@@ -31,7 +33,14 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
             _ => None,
         };
         let text = match call {
-            Some(c) => format!("error: {}\n", explained(c, at.unwrap_or(0) as usize, m, primary.and_then(|s| s["label"].as_str()).unwrap_or_default())),
+            Some(c) => {
+                let (why, follows) = explained(c, at.unwrap_or(0) as usize, m, primary.and_then(|s| s["label"].as_str()).unwrap_or_default());
+                if follows && named.contains(&c.name.as_str()) {
+                    continue;
+                }
+                named.push(&c.name);
+                format!("error: {why}\n")
+            }
             None if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
             None => m["rendered"].as_str().unwrap_or_default().to_string(),
         };
@@ -53,8 +62,9 @@ fn canonical(p: &Path) -> std::path::PathBuf {
     }
 }
 
-/// A call of a library's Rust function in the generated text: its bytes, its `extern`'s full
-/// name, and the bytes of each argument the Rust function is given.
+/// A call of a library's Rust function in the generated text: its bytes (with the block declaring
+/// the copies of its `@mut` arguments), its `extern`'s full name, and the bytes of each argument
+/// the Rust function is given.
 struct Call {
     span: (usize, usize),
     name: String,
@@ -109,7 +119,8 @@ fn calls(text: &str) -> Vec<Call> {
                 None => Vec::new(),
             },
         };
-        out.push(Call { span: (start, end), name, args });
+        let from = text[..start].rfind("{ let mut mut_arg").filter(|&o| close_brace(b, o) > start).unwrap_or(start);
+        out.push(Call { span: (from, end), name, args });
     }
     for (start, _) in text.match_indices("rt::back_of(\"") {
         let o = start + "rt::back_of".len();
@@ -118,6 +129,31 @@ fn calls(text: &str) -> Vec<Call> {
         out.push(Call { span: (start, close[o]), name: rest[..n].to_string(), args: Vec::new() });
     }
     out
+}
+
+/// The byte of the `}` that closes the `{` at `from`, string literals skipped.
+fn close_brace(b: &[u8], from: usize) -> usize {
+    let (mut depth, mut i) = (0, from);
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    b.len()
 }
 
 /// The top-level comma-separated parts of `text[from..to]`, as bytes, white space trimmed.
@@ -217,8 +253,10 @@ fn written(sig: &tenon_lang::Sig) -> String {
 }
 
 /// The message of the compiler's error `m` at byte `at` inside the call `c`, `label` what it says
-/// there.
-fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
+/// there, and whether it follows from another error of the call: a copy of a `@mut` argument
+/// inferred as `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds
+/// and no function gives.
+fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let b = declared(&c.name);
     let sig = b.map(|b| &b.sig);
     let path = sig.and_then(|s| tenon_lang::installed().rust_path(s));
@@ -278,7 +316,14 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         let tys: Vec<String> = mutated.iter().map(|p| p.ty.to_string()).collect();
         format!("it gives `{ty}`, and the declaration's result is the values of @mut {} after the call, so the Rust function gives `()`; declare (R, {}) for its result and those values (tenonc.md 3.1)", names.join(", "), tys.join(", "))
     } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
-        format!("{param} is `&mut {ty}`, which the value is not passed as (tenonc.md 3.1)")
+        let owner = match ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+            Some(t) => Some(format!("Vec<{t}>")),
+            None => (ty == "str").then(|| "String".to_string()),
+        };
+        match owner {
+            Some(o) => format!("{param} is `&mut {ty}`, which the value is not passed as: write @rust {o} before it (tenonc.md 3.1)"),
+            None => format!("{param} is `&mut {ty}`, which the value is not passed as (tenonc.md 3.1)"),
+        }
     } else if let (true, Some(ty)) = (closure, expected) {
         format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
     } else if closure && matches!(code, "E0373" | "E0521" | "E0597" | "E0716") {
@@ -318,5 +363,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     } else {
         format!("{msg}{}", if label.is_empty() { String::new() } else { format!(": {label}") })
     };
-    format!("{head}: {why}")
+    let unsized_ty = |t: &str| t == "str" || t.starts_with('[');
+    let given = why.strip_prefix("it gives `").and_then(|w| w.split_once('`')).map(|(t, _)| t);
+    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || given.is_some_and(unsized_ty);
+    (format!("{head}: {why}"), follows)
 }

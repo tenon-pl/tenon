@@ -35,6 +35,10 @@
 (extern @rust plain_lib::unfit::bump (bump_unit @mut x:num) num)
 # x + 1, x a &mut u64, declared with a text.
 (extern @rust plain_lib::unfit::bump (bump_text @mut x:text) (num, text))
+# xs with each number 0, xs a &mut [u64], declared without @rust.
+(extern @rust plain_lib::muts::zero (zero @mut xs:[num]) [num])
+# s in small letters, s a &mut str, declared without @rust.
+(extern @rust plain_lib::muts::lower (lower @mut s:text) text)
 # a, its text parameter written @rust as a number.
 (extern @rust plain_lib::unfit::one (one_text @rust u64 s:text) num)
 # The length of s, a &str, written @rust as a String.

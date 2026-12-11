@@ -109,6 +109,12 @@
 
 # ---
 (trait (eg a) (m x:a) num)
+(impl (eg (opt a1)) (def (m x) 1))
+
+# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt a1)
+
+# ---
+(trait (eg a) (m x:a) num)
 (impl (egg num) (def (m x) 1))
 
 # expect error: unknown trait egg; did you mean eg?

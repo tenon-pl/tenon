@@ -525,6 +525,14 @@ pub mod muts {
         s.make_ascii_uppercase();
     }
 
+    pub fn zero(xs: &mut [u64]) {
+        xs.fill(0);
+    }
+
+    pub fn lower(s: &mut str) {
+        s.make_ascii_lowercase();
+    }
+
     pub fn grow(t: &mut super::Tally) -> u64 {
         t.n += 1;
         t.n

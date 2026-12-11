@@ -30,7 +30,8 @@ const fn first(name: &'static str, sources: &'static [(&'static str, &'static st
     Case { name, sources, opens: &[], first: true, program: "", error }
 }
 
-/// A closed notation of 14 holes, whose type with a function in each prints 28 type variables.
+/// A closed notation of 14 holes, whose type with a function in each prints 28 type variables,
+/// the last two past z.
 const WIDE: &str = "# A type of many parameters.
 (foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)
 ";
@@ -40,13 +41,21 @@ const CASES: &[Case] = &[
     case("closes_last", &[("w", "# A type.\n(foreign @written \"[_]?\" (w a) obj)\n")], "the source of w: line 2: w: @written \"[_]?\": ] closes a notation, written last"),
     case("no_part", &[("w", "# A type.\n(foreign @written \"(_)\" (w a) obj)\n")], "the source of w: line 2: w: @written \"(_)\": ( is no part of a notation; it writes holes _, symbols and the delimiters [ ] { }"),
     case("side_by_side", &[("w", "# A type.\n(foreign @written \"[_ * - _]\" (w a b) obj)\n")], "the source of w: line 2: w: @written \"[_ * - _]\": two runs of symbols stand side by side; write them as one"),
-    case("alias_holes", &[("w", "# A pair.\n(type @written \"[_ ^ _]\" (pair a) <pair: a>)\n")], "the source of w, line 2: pair: @written \"[_ ^ _]\": it has 2 holes _ for 1 type parameters, one hole each"),
-    case("alias_shape", &[("w", "# A box.\n(type @written \"!_\" (box a) <box: a>)\n")], "the source of w, line 2: box: @written \"!_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
-    case("alias_twice", &[("w", "# A box.\n(type @written \"_%\" (box a) <box: a>)\n# A crate.\n(type @written \"_%\" (crate a) <crate: a>)\n")], "the source of w, line 4: @written \"_%\" is declared on box and on crate: one type has it"),
-    case("postfix_alike", &[("w", "# Maybe a value.\n(type @written \"_??\" (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: the notations \"_?\" of opt and \"_??\" of maybe start alike: ? is read where ?? is written"),
-    case("closed_alike", &[("w", "# A type.\n(foreign @written \"{_ ?! _}\" (w a b) obj)\n")], "the source of w, line 2: the notations \"_?\" of opt and \"{_ ?! _}\" of w start alike: ? is read where ?! is written"),
-    case("does_not_read_back", &[("w", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} does not read back: unknown type t26; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], {X Y Z W X4 X5 X6 X7 X8 X9 X10 X11 X12 X13}, (A, B) and A->B"),
-    case("reads_back_as_another", &[("w", "# Not a type variable.\n(foreign t26 obj)\n# Nor this.\n(foreign t27 obj)\n# A type of many parameters.\n(foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)\n")], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27}"),
+    case("alias_holes", &[("w", "# A pair.\n(type @written \"[_ ^ _]\" (pair a) <pair: a>)\n")], "the source of w: line 2: pair: @written \"[_ ^ _]\": it has 2 holes _ for 1 type parameters, one hole each"),
+    case("alias_shape", &[("w", "# A box.\n(type @written \"!_\" (box a) <box: a>)\n")], "the source of w: line 2: box: @written \"!_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
+    case("alias_twice", &[("w", "# A box.\n(type @written \"_%\" (box a) <box: a>)\n# A crate.\n(type @written \"_%\" (crate a) <crate: a>)\n")], "the source of w: line 4: @written \"_%\" is declared on box and on crate: one type has it"),
+    case("postfix_alike", &[("w", "# Maybe a value.\n(type @written \"_??\" (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"_??\" of maybe start alike: ? is read where ?? is written"),
+    case("closed_alike", &[("w", "# A type.\n(foreign @written \"{_ ?! _}\" (w a b) obj)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"{_ ?! _}\" of w start alike: ? is read where ?! is written"),
+    case("does_not_read_back", &[("w", "# Named like a type variable past z.\n(foreign (a1 x) obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} does not read back: a1 has 1 type parameter, as in (a1 x); found a1"),
+    case("reads_back_as_another", &[("w", "# Named like a type variable past z.\n(foreign a1 obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->a1}"),
+    Case {
+        name: "many_type_variables",
+        sources: &[("w", WIDE), ("s", "# The number of w.\n(extern (spread w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num)\n")],
+        opens: &[],
+        first: false,
+        program: "(import \"s\")\n(def (f w) (spread w))",
+        error: "(f w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num",
+    },
     case("body_writes_its_notation", &[("w", "# A list of its own.\n(type @written \"_%\" (chain a) <end | link: (a, a%)>)\n")], "chain: the body of a type with a notation does not write it by \"_%\""),
     case(
         "alias_cycle",
@@ -65,12 +74,12 @@ const CASES: &[Case] = &[
         program: "",
         error: "the source of w3: line 2: first: light is ambiguous: w1.light and w2.light are both visible; write one of them, in t:light",
     },
-    case("option_path", &[("w", "# Maybe a value.\n(type @rust Vec (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec"),
-    case("option_twice", &[("w", "# Maybe a value.\n(type @rust Option (maybe a) <nothing | just: a>)\n")], "the source of w, line 2: @rust Option is declared on opt and on maybe: one type has it"),
-    first("option_params", &[("w", "# Two values.\n(type @rust Option (maybe a b) <nothing | just: (a, b)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
-    first("option_tags", &[("w", "# Three tags.\n(type @rust Option (maybe a) <nothing | just: a | both: (a, a)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
-    first("option_carried", &[("w", "# A pair or nothing.\n(type @rust Option (maybe a) <nothing | just: (a, a)>)\n")], "the source of w, line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
-    first("option_recursive", &[("w", "# A chain.\n(type @rust Option (chain a) <end | link: (chain a)>)\n")], "the source of w, line 2: chain: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (chain a) <none | some: a>"),
+    case("option_path", &[("w", "# Maybe a value.\n(type @rust Vec (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec"),
+    case("option_twice", &[("w", "# Maybe a value.\n(type @rust Option (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: @rust Option is declared on opt and on maybe: one type has it"),
+    first("option_params", &[("w", "# Two values.\n(type @rust Option (maybe a b) <nothing | just: (a, b)>)\n")], "the source of w: line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_tags", &[("w", "# Three tags.\n(type @rust Option (maybe a) <nothing | just: a | both: (a, a)>)\n")], "the source of w: line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_carried", &[("w", "# A pair or nothing.\n(type @rust Option (maybe a) <nothing | just: (a, a)>)\n")], "the source of w: line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
+    first("option_recursive", &[("w", "# A chain.\n(type @rust Option (chain a) <end | link: (chain a)>)\n")], "the source of w: line 2: chain: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (chain a) <none | some: a>"),
     Case {
         name: "closed_without_holes",
         sources: &[("w", "# A star.\n(foreign @written \"{*}\" star obj)\n# A plain one.\n(type @written \"{%}\" plain <plain>)\n")],

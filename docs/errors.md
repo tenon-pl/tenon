@@ -94,7 +94,7 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 
 | Value | Written as |
 |---|---|
-| value of a foreign type without parameters | `a NAME`: `a num`, `a text` (`inc takes n:num; here it gets a text`) |
+| value of a foreign type without parameters | `a NAME`, or `an NAME` where the name starts with a, e, i or o: `a num`, `a text`, `an i64` (`inc takes n:num; here it gets a text`) |
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 
@@ -103,7 +103,6 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 - When the value is an `X?` or of another type of one type argument `X` (a list `[X]`), or a step was fed through a junction that does not apply it whole, and the type or impl the position needs holds for `X` (for a junction: for what the step gives, by the junction's signature), the hint says to write out `X`:
   - `write (else D X)`
   - `write (F X), X one T of it`, `T` the type of the value `F` takes, `one value` where it is not known. It names no function: which function takes out a value is up to the program (`(index 0)` and `(list.index i r)` both do).
-  - For a `def` whose body reads the step's value where a call leaves its last parameter out (`(def (under k) size <= k)`), the error and hint read `F takes one value and here it gets [num]: write (F ... X), X one num of it`.
 - The function name in the first hint is the `@default else` written by the alias of the value's type ([Sum types, case and type aliases](sums.md#default) section 7); the core does not know the name `else`.
 - An alias without `@default` gives no hint.
 

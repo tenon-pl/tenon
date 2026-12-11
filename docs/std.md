@@ -149,7 +149,7 @@ A signature writes the parameters with their types, the return type last, and th
 | tuples | `(A, B, ...)` |
 | function types | `A->B` |
 
-- **Type variables** (one lowercase letter, each declaration with its own set) write polymorphic signatures: `(extern (filter c:a->num l:[a]) [a])`, `(extern (union p:[a]->[b]... l:[a]) [b])`. Each call site gives them new inference variables, settled by the parameters.
+- **Type variables** (one lowercase letter, or one followed by a number from 1 such as `a1`; each declaration with its own set) write polymorphic signatures: `(extern (filter c:a->num l:[a]) [a])`, `(extern (union p:[a]->[b]... l:[a]) [b])`. Each call site gives them new inference variables, settled by the parameters.
 - **Constraints (`where`)** name the trait impls the type variables need ([Traits and impls](traits.md#impl) sections 2, 3 and 7): `(extern @pure (distinct l:[a]) [a] where a: eq)`.
 - **Parameters** are of two kinds ([Function definitions](functions.md#params) section 2):
 

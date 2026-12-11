@@ -37,7 +37,7 @@ static INSTALLED: LazyLock<Result<Vec<Declared>, String>> = LazyLock::new(|| {
     let mut out = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
-        out.extend(of_items(&s.items, Sym::of_static(module)).map_err(|e| format!("the source of {module}, {e}"))?);
+        out.extend(of_items(&s.items, Sym::of_static(module)).map_err(|e| format!("the source of {module}: {e}"))?);
     }
     Ok(out)
 });

@@ -671,7 +671,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 - For `&RunCond<A>` only the carrier counts; `num` is not recognized by name. A function giving a `word` can take either, depending on whether the host wants the value or only true or false.
 - For `word`, `float` and `str` only the carrier counts, not the `TypeId`.
-- Shapes are written in error reports as: `a word`, `a float`, `a text`, `a tally` (the foreign type's name), `a array of ...` (a foreign type and the shapes of its type arguments), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
+- Shapes are written in error reports as: `a word`, `a float`, `a text`, `a tally` (the foreign type's name), `an array of ...` (a foreign type and the shapes of its type arguments; `an` before a name that starts with a, e, i or o, `a` before any other), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
 
 **Errors**
 
@@ -696,8 +696,8 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | Each `foreign` item has a Rust type | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
-| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
-| At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
+| At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
 | The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -1228,7 +1228,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **Errors**
 
-- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a @closure parameter written ... does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
+- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
 - `the foreign type M.T runs in process only as an obj type without parameters`: a foreign type of another carrier, or an `obj` type with type parameters and without `@clone`.
 
 </details>

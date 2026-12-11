@@ -671,7 +671,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 - `&RunCond<A>` 只看载体，不按名字认 `num`。给出 `word` 的函数两种都能取，看宿主要那个值还是只要真假。
 - `word`、`float`、`str` 只看载体，不看 `TypeId`。
-- 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`a array of ...`（外部类型和它的类型实参的形状）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
+- 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`an array of ...`（外部类型和它的类型实参的形状；名字以 a、e、i、o 开头时冠词是 `an`，否则是 `a`）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
 
 **报错**
 
@@ -696,8 +696,8 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 登记的 Rust 类型有本库的 `foreign` 项 | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | 载体一致 | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
-| 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
-| 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
+| 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
 | 声明带 `@rust TYPE` 参数的代码由 `glue` 登记 | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -1228,7 +1228,7 @@ fn past() -> bool {
 
 **报错**
 
-- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a @closure parameter written ... does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
+- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
 - `the foreign type M.T runs in process only as an obj type without parameters`：别的载体的外部类型，或带类型参数又没有 `@clone` 的 `obj` 类型。
 
 </details>

@@ -642,14 +642,14 @@ impl Ty {
     /// `parse`, where `vars` is given the letters of the type variables of the declaration
     /// read, which a type may hold.
     #[cfg(test)]
-    pub(crate) fn parse_in(s: &str, vars: Option<&mut Vec<char>>) -> Result<Ty, String> {
+    pub(crate) fn parse_in(s: &str, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
         let toks = crate::parse::lexer::lex(s).map_err(|_| format!("unknown type {s}; known: {}", known_types()))?;
         Ty::read_in(&TypeToks::whole(&toks, s), vars)
     }
 
     /// `parse_in` of an interned text: the type of a registered declaration, kept as its source
     /// text; lexed into tokens kept for the thread.
-    pub(crate) fn parse_sym(s: Sym, vars: Option<&mut Vec<char>>) -> Result<Ty, String> {
+    pub(crate) fn parse_sym(s: Sym, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
         thread_local! {
             static TOKS: std::cell::Cell<Vec<crate::parse::lexer::Token<'static>>> = const { std::cell::Cell::new(Vec::new()) };
         }
@@ -673,14 +673,14 @@ impl Ty {
     }
 
     /// `read`, where `vars` is given the letters of the type variables of the declaration read.
-    pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<char>>) -> Result<Ty, String> {
+    pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
         crate::parse::reader::read_type(t, &mut TypeCx { vars, this: None, recursive: false }).map(|(ty, _)| ty)
     }
 
     /// The body `t` of the alias `name` with the parameters `params` (as variables in order),
     /// and whether it refers to itself (`RecVar(0)`).
     pub(crate) fn read_alias(t: &TypeToks<'_>, name: &str, params: &[char]) -> Result<(Ty, bool), String> {
-        let mut vars = params.to_vec();
+        let mut vars: Vec<Sym> = params.iter().map(|c| Sym::of(c.encode_utf8(&mut [0; 4]))).collect();
         let mut cx = TypeCx { vars: Some(&mut vars), this: Some((name, params.len())), recursive: false };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let recursive = cx.recursive;
@@ -766,11 +766,31 @@ pub(crate) fn known_types() -> String {
     format!("{}, {}", foreign.join(" "), built.join(", "))
 }
 
-/// The letter of the `i`-th type variable of a signature: `a`, `b`, ...
+/// `what` after its article: `an` before a, e, i or o, `a` otherwise (`a num`, `an array`, `a u8`).
+pub(crate) fn with_article(what: &str) -> String {
+    match what.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O']) {
+        true => format!("an {what}"),
+        false => format!("a {what}"),
+    }
+}
+
+/// The name of the `i`-th type variable of a signature: `a` to `z`, then `a1` to `z1`, `a2`, ...
 fn letter(i: usize) -> String {
-    match u8::try_from(i).ok().filter(|i| *i < 26) {
-        Some(i) => char::from(b'a' + i).to_string(),
-        None => format!("t{i}"),
+    let c = char::from(b'a' + (i % 26) as u8);
+    match i / 26 {
+        0 => c.to_string(),
+        n => format!("{c}{n}"),
+    }
+}
+
+/// Whether `w` is the name of a type variable: a lowercase letter, or one followed by a number
+/// from 1 (`a`, `a1`, `z12`), as `letter` writes them.
+pub(crate) fn is_var_name(w: &str) -> bool {
+    let b = w.as_bytes();
+    match b {
+        [c] => c.is_ascii_lowercase(),
+        [c, d, rest @ ..] => c.is_ascii_lowercase() && (b'1'..=b'9').contains(d) && rest.iter().all(u8::is_ascii_digit),
+        [] => false,
     }
 }
 
@@ -1134,6 +1154,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn type_variable_names_read_back() {
+        for i in [0, 25, 26, 51, 52, 260] {
+            assert!(is_var_name(&letter(i)), "{}", letter(i));
+        }
+        assert_eq!([letter(25), letter(26), letter(52)], ["z", "a1", "a2"]);
+        assert!(!is_var_name("a0") && !is_var_name("ab") && !is_var_name("A1") && !is_var_name("1"));
+    }
+
+    #[test]
     fn types() {
         crate::tests::install();
         for (s, shown) in [
@@ -1205,6 +1234,6 @@ mod tests {
         assert!(rose_body.has_free_rec() && !Ty::Rec(Arc::new(s.as_ref().clone())).has_free_rec());
         let mut vars = Vec::new();
         let t = Ty::parse_in("(b->num)->[a]->[b]", Some(&mut vars)).unwrap();
-        assert_eq!((t.to_string(), vars), ("(a->num)->[b]->[a]".to_string(), vec!['b', 'a']));
+        assert_eq!((t.to_string(), vars), ("(a->num)->[b]->[a]".to_string(), vec![Sym::of("b"), Sym::of("a")]));
     }
 }
