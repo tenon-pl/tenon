@@ -716,7 +716,7 @@ l = (list.concat (list.one 1) (list.one 2))
 l = (list.concat (list.one 1) (list.one 2))
 l |> (add inc 10)
 
-# expect error: inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
 
 # ---
 # Junction bodies are the library's: a Result passes its error on.

@@ -34,7 +34,7 @@
 (import "toy")
 (sym "x") |> main |> (retry vowels id)
 
-# expect error: vowels takes s:sym; here it gets a list: (vowels s:sym) num
+# expect error: vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
 
 # ---
 (import "toy")

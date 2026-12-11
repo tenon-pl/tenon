@@ -2632,11 +2632,9 @@ pub fn in_rc(t: &Ty) -> bool {
 }
 
 /// Whether a host function's argument of type `t` is given through `rt::Given`: a type held in
-/// an `Rc` (`in_rc`), or a list or option of one.
+/// an `Rc` (`in_rc`), an option of one, or a foreign type with such a type argument.
 pub fn holds_rc(t: &Ty) -> bool {
-    in_rc(t)
-        || t.opt_of().is_some_and(in_rc)
-        || matches!(t, Ty::Foreign(_, xs) if t.is_list() && in_rc(&xs[0]))
+    in_rc(t) || t.opt_of().is_some_and(in_rc) || matches!(t, Ty::Foreign(_, xs) if xs.iter().any(in_rc))
 }
 
 /// The Rust path the `extern` item of full name `full` declares, a method of an implementation

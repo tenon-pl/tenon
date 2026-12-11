@@ -50,7 +50,7 @@
 (import "toy")
 (def (f g:[sym]) (on_main 0 size g) > (g |> rewrite |> size))
 
-# expect error: def (f g): size takes s:sym and gives num; here it gets a list: write (size X), X one element of it
+# expect error: def (f g): size takes s:sym and gives num; here it gets [sym]: write (size X), X one sym of it
 
 # ---
 (import "toy")

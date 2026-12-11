@@ -54,7 +54,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (def (when c:[sym]->num p g) g |> (if (c > 5) p id))
 (def (toy.steps g) g |> (when size rewrite))
 
-# expect error: def (toy.steps g): size takes s:sym; here it gets a list: (size s:sym) num
+# expect error: def (toy.steps g): size takes s:sym; here it gets [sym]: (size s:sym) num
 
 # ---
 (import "toy")

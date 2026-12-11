@@ -1964,9 +1964,9 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
 }
 
 /// Whether an argument for a parameter of type `t` is written on a line of its own where a call
-/// is spread over several: a function that gives a list or no value of a foreign type.
+/// is spread over several: a function that gives no value of a foreign type without parameters.
 fn nests(t: &Ty) -> bool {
-    matches!(t, Ty::Fn(_, r) if r.is_list() || !matches!(**r, Ty::Foreign(..)))
+    matches!(t, Ty::Fn(_, r) if !matches!(&**r, Ty::Foreign(_, ts) if ts.is_empty()))
 }
 
 /// A stage of a sequence: a nested sequence in parentheses.

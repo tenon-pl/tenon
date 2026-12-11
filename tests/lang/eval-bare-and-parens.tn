@@ -247,7 +247,7 @@ x |> main |> (add (inc) 10)
 (def (add k:num n:num) n + k)
 (list.one 3) |> (add inc 10)
 
-# expect error: inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
 
 # ---
 (import "toy")
@@ -255,7 +255,7 @@ x |> main |> (add (inc) 10)
 (def (add k:num n:num) n + k)
 (list.one 3) |> (add (inc) 10)
 
-# expect error: inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
 
 # ---
 (import "toy")
