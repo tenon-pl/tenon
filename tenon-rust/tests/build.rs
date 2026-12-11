@@ -14,8 +14,11 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n123\n\
     error: plain.parse: invalid digit found in string\n";
+
+/// What `tests/plain/fails.tn` writes to stderr.
+const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/shared.tn` writes to stderr.
 const SHARED: &str = "1 [0, 1, 2] [0, 1, 2]\nerror: plain.sum_x takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use\n";
@@ -78,10 +81,30 @@ fn a_value_held_in_an_rc_is_taken_only_at_its_last_use() {
 }
 
 #[test]
+fn a_function_value_failing_in_a_rust_closure_ends_the_call() {
+    let (_, exe) = build("fails");
+    assert_eq!(failing(&exe, &[]), FAILS);
+}
+
+#[test]
+fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
+    let ran = |exe: &PathBuf, args: &[&str]| {
+        let out = Command::new(exe).args(args).current_dir(root()).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
+    };
+    let (_, exe) = build("aware_prog");
+    assert_eq!(ran(&exe, &[]), "3 12\n");
+    let (_, tenon) = tenonc("tenon", "tests/plain/aware.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
+    assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), "3 12\n");
+}
+
+#[test]
 fn tenon_with_the_library_runs_the_programs_in_process() {
     let (_, exe) = tenonc("tenon", "tests/plain/plain.tn", &[], "tenon", "tenon");
     assert_eq!(failing(&exe, &["tests/plain/prog.tn"]), PROG);
     assert_eq!(failing(&exe, &["tests/plain/shared.tn"]), SHARED);
+    assert_eq!(failing(&exe, &["tests/plain/fails.tn"]), FAILS);
     let (_, named) = tenonc("tenon", "tests/plain/plain.tn", &["--name", "tenon-plain"], "tenon-plain", "tenon-plain");
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), SHARED);
 }
@@ -104,7 +127,7 @@ fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
     let err = String::from_utf8_lossy(&out.stderr);
     let mut errors: Vec<String> = err.lines().filter(|l| l.starts_with("error")).map(String::from).collect();
     let last = errors.pop().unwrap_or_default();
-    assert!(last.starts_with("error: cargo build of ") && last.ends_with(&format!("{dir} failed: {} errors", errors.len())), "{last}");
+    assert!(last.starts_with("error: cargo build of ") && last.ends_with(&format!("{dir} failed: {} error{}", errors.len(), if errors.len() == 1 { "" } else { "s" })), "{last}");
     errors
 }
 
@@ -123,9 +146,14 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.as_list: {unfit}::one does not fit the declaration (as_list a:num) [num]: it gives `u64`, which is not taken as [num] (tenonc.md 3.2)"),
             format!("error: unfit.as_opt: {unfit}::one does not fit the declaration (as_opt a:num) num?: it gives `u64`, which is not taken as num? (tenonc.md 3.2)"),
             format!("error: unfit.single: {unfit}::one does not fit the declaration (single a:num b:num) num: the number of its parameters is not the declaration's 2 (expected a tuple with 1 element, found one with 2 elements)"),
-            format!("error: unfit.apply: {unfit}::apply does not fit the declaration (apply f:num->num x:num) num: its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported"),
+            format!("error: unfit.apply: {unfit}::apply does not fit the declaration (apply f:num->num x:num) num: its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it"),
+            format!("error: unfit.no_closure: {unfit}::plus does not fit the declaration (no_closure @closure f:num->num x:num) num: its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
         ]
+    );
+    assert_eq!(
+        tenonc_errors("build", "tests/plain/unfit_static_prog.tn", "unfit_static_prog"),
+        [format!("error: unfit_static.keep: {unfit}::keep does not fit the declaration (keep @closure f:num->num x:num) num: its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported")]
     );
     assert_eq!(
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),

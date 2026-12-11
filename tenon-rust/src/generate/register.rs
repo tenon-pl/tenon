@@ -73,7 +73,9 @@ pub fn registration(sources: &[Source]) -> R<String> {
 }
 
 /// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`:
-/// an item's arguments given (`rt::Taken`), a method's borrowed.
+/// an item's arguments given (`rt::Taken`), a method's borrowed; a function argument run in
+/// process (`RunStep`), passed as an `rt::StepFn` or, `@closure`, as a Rust closure, those of a
+/// parameter written `...` as a slice of `Step`s.
 fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> {
     let unsupported = |what: &str| Err(format!("{full}: {what} does not run in process"));
     if !sig.wheres.is_empty() {
@@ -82,12 +84,58 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
     let params: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).collect();
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
+    let fns = params.iter().any(|p| matches!(p.ty, Ty::Fn(..)) || p.rep == ParamRep::Many);
     let mut head = Vec::new();
+    if fns {
+        head.push("cx: &tenon_lang::Cx".to_string());
+    }
     let mut body = String::new();
     let mut args = Vec::new();
+    let mut closures = false;
     for (k, p) in params.iter().enumerate() {
-        if p.tail || p.rep == ParamRep::Many || matches!(p.ty, Ty::Fn(..)) {
-            return unsupported("a function parameter or a parameter of many arguments");
+        if p.tail {
+            return unsupported("a @tail parameter");
+        }
+        if let Ty::Fn(..) = &p.ty {
+            let run = "&tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>";
+            let (ps, r) = super::types::params_of(&p.ty);
+            let ts: Vec<String> = ps.iter().map(|t| rust_type(t)).collect::<R<_>>().map_err(|e| format!("{full}: {e}"))?;
+            let pa = match ts.len() {
+                1 => ts[0].clone(),
+                _ => format!("({},)", ts.join(", ")),
+            };
+            let pr = rust_type(r).map_err(|e| format!("{full}: {e}"))?;
+            let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, None)");
+            match (p.rep, p.closure) {
+                (ParamRep::Many, true) => return unsupported("a @closure parameter written ..."),
+                (ParamRep::Many, false) => {
+                    head.push(format!("x{k}: &[tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>]"));
+                    writeln!(body, "    let s{k}: Vec<_> = x{k}.iter().map(|f| {step}).collect();").unwrap();
+                    writeln!(body, "    let d{k}: Vec<&dyn tenon_lang::Step<{pa}, {pr}>> = s{k}.iter().map(|s| s as &dyn tenon_lang::Step<{pa}, {pr}>).collect();").unwrap();
+                    args.push(format!("&d{k}[..]"));
+                }
+                (_, false) => {
+                    head.push(format!("x{k}: {run}"));
+                    writeln!(body, "    let f = x{k};\n    let s{k} = {step};").unwrap();
+                    args.push(format!("&s{k}"));
+                }
+                (_, true) => {
+                    closures = true;
+                    head.push(format!("x{k}: {run}"));
+                    let ys: Vec<String> = (0..ts.len()).map(|j| format!("y{j}")).collect();
+                    let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
+                    let x = match outs.len() {
+                        1 => outs[0].clone(),
+                        _ => format!("({},)", outs.join(", ")),
+                    };
+                    let back = match holds_rc(r) {
+                        true => format!("match rt::Given::given(v, &mut Default::default(), {:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}", full.to_string()),
+                        false => "rt::Pass::pass(&v, &mut Default::default())".to_string(),
+                    };
+                    args.push(format!("|{}| {{ let x: {pa} = {x}; match tenon_lang::Step::call(x{k}, cx, rt::Conv::value(&x)) {{ Ok(v) => {{ let v: {pr} = rt::Conv::of(&v); {back} }} Err(e) => rt::fail(e) }} }}", ys.join(", ")));
+                }
+            }
+            continue;
         }
         let t = rust_type(&p.ty).map_err(|e| format!("{full}: {e}"))?;
         match method {
@@ -105,7 +153,11 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
             false => pass_expr(&p.ty, &format!("&a{k}"), full, true),
         });
     }
-    let call = format!("rt::wrap({path}({})).ok({:?})?", args.join(", "), full.to_string());
+    let call = match (closures, fns) {
+        (true, _) => format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), full.to_string()),
+        (false, true) => format!("rt::wrap(rt::host(cx, {path}, ({},))).ok({:?})?", args.join(", "), full.to_string()),
+        (false, false) => format!("rt::wrap({path}({})).ok({:?})?", args.join(", "), full.to_string()),
+    };
     let (result, end) = match &sig.result {
         Ty::Nothing => ("()".to_string(), format!("    {call};\n    Ok(())")),
         t => {

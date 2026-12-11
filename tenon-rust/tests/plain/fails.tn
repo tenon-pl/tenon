@@ -1,0 +1,8 @@
+(import "plain.tn")
+
+# A function value that fails inside a Rust closure ends the call with its error.
+(def (inc n) (add n 1))
+(def (bad n) (add n (parse "1x")))
+(print (apply inc 1))
+(print (apply bad 1))
+(print "not reached")

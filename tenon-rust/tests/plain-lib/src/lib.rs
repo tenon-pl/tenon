@@ -362,6 +362,25 @@ pub mod iters {
     }
 }
 
+/// Functions taking Rust closures.
+pub mod callbacks {
+    pub fn apply(f: impl Fn(u64) -> u64, x: u64) -> u64 {
+        f(x)
+    }
+
+    pub fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize {
+        xs.iter().filter(|x| f(x)).count()
+    }
+
+    pub fn fold_with<F: FnMut(u64, u64) -> u64>(mut f: F, init: u64, xs: &[u64]) -> u64 {
+        xs.iter().fold(init, |a, x| f(a, *x))
+    }
+
+    pub fn once(f: impl FnOnce(String) -> String, s: String) -> String {
+        f(s)
+    }
+}
+
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
     pub fn bump(x: &mut u64) -> u64 {
@@ -395,6 +414,14 @@ pub mod unfit {
 
     pub fn apply(f: impl Fn(u64) -> u64, x: u64) -> u64 {
         f(x)
+    }
+
+    pub fn keep(f: impl Fn(u64) -> u64 + 'static, x: u64) -> u64 {
+        f(x)
+    }
+
+    pub fn plus(a: u64, b: u64) -> u64 {
+        a + b
     }
 
     pub fn chars(s: impl AsRef<str>) -> usize {

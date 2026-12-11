@@ -29,7 +29,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
 ```
-(extern [@ATTR ...] (NAME [@tail] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
+(extern [@ATTR ...] (NAME [@tail | @closure] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
 <details>
@@ -217,10 +217,11 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 #### 属性
 
-`extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail`。
+`extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail` 或 `@closure`。
 
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
+- **函数参数前的 `@closure`**：Rust 函数收 Rust 闭包（`impl Fn`），编译后的代码和 `tenonc tenon` 交闭包而不交 `Step`（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <details>
 <summary>细节</summary>
@@ -245,7 +246,18 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @literal`
+
+**`@closure`**
+
+- 只能写在不是 `@tail`、不写成 `...` 的函数参数上。
+- trait 的方法的参数不带属性。
+
+**报错**
+
+- `f: @closure n: only a function parameter is @closure, and n is a value`
+- `f: @closure p: a parameter is @tail or @closure, not both`
+- `f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type`
 
 </details>
 

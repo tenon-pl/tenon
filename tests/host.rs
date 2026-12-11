@@ -499,7 +499,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 7] = [
+    let cases: [Case; 10] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -513,7 +513,16 @@ fn install_reports_tail_parameters_that_do_not_fit() {
 (extern (f @tail p:a->num x:a) a)", tail, "the source of t1: line 3: f: @tail p: a @tail parameter gives what the function gives, and p gives another type"),
         ("(rust host)
 # f.
-(extern (f @tails p:a->a x:a) a)", tail, "the source of t1: line 3: f: unknown attribute @tails of a parameter; known: @tail @literal"),
+(extern (f @tails p:a->a x:a) a)", tail, "the source of t1: line 3: f: unknown attribute @tails of a parameter; known: @tail @closure @literal"),
+        ("(rust host)
+# f.
+(extern (f @closure n:num x:num) num)", tail, "the source of t1: line 3: f: @closure n: only a function parameter is @closure, and n is a value"),
+        ("(rust host)
+# f.
+(extern (f @tail @closure p:a->a x:a) a)", tail, "the source of t1: line 3: f: @closure p: a parameter is @tail or @closure, not both"),
+        ("(rust host)
+# f.
+(extern (f @closure p:a->a... x:a) a)", tail, "the source of t1: line 3: f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type"),
         ("(rust host)
 # f.
 (extern (plain @tail p:a->a x:a) a)", |l| {

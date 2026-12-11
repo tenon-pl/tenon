@@ -176,6 +176,8 @@ pub(crate) struct Extern {
     /// written `...`.
     pub(crate) params: Vec<(Sym, Sym, bool)>,
     pub(crate) tails: Vec<usize>,
+    /// The function parameters written `@closure`.
+    pub(crate) closures: Vec<usize>,
     /// The parameters written `@literal NAME`, without a type.
     pub(crate) literals: Vec<usize>,
     pub(crate) result: Option<Sym>,
@@ -1463,13 +1465,14 @@ impl<'t> Reader<'t> {
             attrs.remove(i);
             name = prefixed_sym(name, "extern")?;
         }
-        let (mut tails, mut literals) = (Vec::new(), Vec::new());
+        let (mut tails, mut closures, mut literals) = (Vec::new(), Vec::new(), Vec::new());
         for (i, a) in param_attrs {
             match a.as_str() {
                 "tail" => tails.push(i),
+                "closure" => closures.push(i),
                 "literal" if !params[i].1.is_empty() => return Err(format!("{name}: @literal {}: a @literal parameter has no type; the host reads the literal's text", params[i].0)),
                 "literal" => literals.push(i),
-                a => return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @literal")),
+                a => return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @closure @literal")),
             }
         }
         let result = match self.peek() {
@@ -1480,7 +1483,7 @@ impl<'t> Reader<'t> {
         let wheres = self.wheres()?;
         self.expect(Tok::Close, || format!(") after the declaration of {name}"))?;
         self.end()?;
-        Ok(Extern { attrs, path, name, params, tails, literals, result, wheres })
+        Ok(Extern { attrs, path, name, params, tails, closures, literals, result, wheres })
     }
 
     /// `extern_item`'s name, Rust path and constraints, its parameters and result read past.

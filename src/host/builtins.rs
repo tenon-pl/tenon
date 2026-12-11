@@ -91,11 +91,11 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     let mut params = Vec::new();
     for (i, (n, t, many)) in e.params.iter().enumerate() {
         if e.literals.contains(&i) {
-            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: true });
+            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: true, closure: false });
             continue;
         }
         let ty = parse_type(*t, &mut vars, types).map_err(|e| format!("{name}: {e}, in {n}:{t}"))?;
-        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal: e.literals.contains(&i) });
+        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal: e.literals.contains(&i), closure: e.closures.contains(&i) });
     }
     let result = match &e.result {
         Some(r) => Some(parse_type(*r, &mut vars, types).map_err(|e| format!("{name}: {e}"))?),
@@ -112,6 +112,15 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     let wheres = crate::types::traits::sorted(wheres);
     if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || crate::parse::lexer::is_operator_name(&name)) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
+    }
+    for p in params.iter().filter(|p| p.closure) {
+        let n = &p.name;
+        match &p.ty {
+            Ty::Fn(..) if p.tail => return Err(format!("{name}: @closure {n}: a parameter is @tail or @closure, not both")),
+            Ty::Fn(..) if p.rep == Rep::Many => return Err(format!("{name}: @closure {n}: a parameter written ... is not @closure, since its closures have no one Rust type")),
+            Ty::Fn(..) => {}
+            _ => return Err(format!("{name}: @closure {n}: only a function parameter is @closure, and {n} is a value")),
+        }
     }
     for p in params.iter().filter(|p| p.tail) {
         let n = &p.name;
@@ -621,7 +630,7 @@ fn sig_hash(sig: &Sig) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();
     let param = |h: &mut rustc_hash::FxHasher, p: &Param| {
-        (p.name, p.ty.shape_hash(), p.rep == Rep::Many, p.tail, p.literal).hash(h);
+        (p.name, p.ty.shape_hash(), p.rep == Rep::Many, p.tail, p.closure, p.literal).hash(h);
     };
     (sig.name, sig.module, sig.params.len(), sig.result.shape_hash(), sig.pure, &*sig.doc, sig.wheres.len()).hash(&mut h);
     sig.params.iter().chain(&sig.last).for_each(|p| param(&mut h, p));

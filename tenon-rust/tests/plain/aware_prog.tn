@@ -1,0 +1,5 @@
+(import "aware.tn")
+
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+(print (twice inc 1) (twice dbl 3))

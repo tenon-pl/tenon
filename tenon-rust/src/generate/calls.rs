@@ -171,7 +171,10 @@ impl<'f> Fc<'f> {
             };
             given.push(e);
         }
-        let call = self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given);
+        let call = match sig.params.iter().chain(&sig.last).any(|p| p.closure) {
+            true => closures_call(&path, b.callee.name, &given),
+            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given),
+        };
         if sig.params.iter().any(|p| p.tail) {
             let mut arms = String::new();
             for (k, a) in tails {
@@ -233,6 +236,9 @@ impl<'f> Fc<'f> {
             tails.push((k, a.clone()));
             return Ok(format!("rt::tail_param::<{pa}>({k})"));
         }
+        if p.closure {
+            return self.closure_arg(g, a, b.callee.name);
+        }
         if let Ty::Fn(..) = &p.ty {
             let t = self.atom_ty(a);
             let (pa, pr) = g.fn_parts(&t)?;
@@ -265,6 +271,30 @@ impl<'f> Fc<'f> {
         }
         let deep = b.callee.host.as_ref().is_some_and(|h| h.sig.is_none());
         Ok(pass_expr(&self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
+    }
+
+    /// The function argument `a` of the `@closure` parameter of the Rust library function of
+    /// `name`: a Rust closure, written where the function takes it so rustc reads the types of
+    /// its parameters from the function's, that makes its arguments compiled values (`rt::Out`),
+    /// runs `a`, and gives its result as the Rust type the function wants (`rt::Pass`,
+    /// `rt::Given`); where `a` fails, `rt::fail` unwinds to the `rt::caught` around the call.
+    fn closure_arg(&mut self, g: &mut Gen, a: &Atom, name: Full) -> R<String> {
+        let t = self.atom_ty(a);
+        let (ps, r) = params_of(&t);
+        let (n, holds) = (ps.len(), holds_rc(r));
+        let (pa, _) = g.fn_parts(&t)?;
+        let ys: Vec<String> = (0..n).map(|j| format!("y{j}")).collect();
+        let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
+        let x = match n {
+            1 => outs[0].clone(),
+            _ => format!("({},)", outs.join(", ")),
+        };
+        let call = self.call_fn(a, "x")?;
+        let back = match holds {
+            true => format!("match rt::Given::given(v, &mut Default::default(), {:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}", name.to_string()),
+            false => "rt::Pass::pass(&v, &mut Default::default())".to_string(),
+        };
+        Ok(format!("|{}| {{ let x: {pa} = {x}; match {call} {{ Ok(v) => {back}, Err(e) => rt::fail(e) }} }}", ys.join(", ")))
     }
 
     /// The function value of the function argument `a` a self tail call gives: what it reads of
@@ -347,6 +377,14 @@ impl<'f> Fc<'f> {
 pub(super) enum HostLast {
     Atom(Atom),
     Expr(String, Ty),
+}
+
+/// The call of the Rust library function at `path` of the `extern` item `name` on the Rust
+/// expressions `args`, some of them Rust closures (`@closure`): called directly, so rustc reads
+/// the closures' types from the function's, inside `rt::caught`, which gives the error of a
+/// closure that failed.
+fn closures_call(path: &str, name: Full, args: &[String]) -> String {
+    format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), name.to_string())
 }
 
 /// The value parameter of the host function `name` made of the compiled value of type `t` the

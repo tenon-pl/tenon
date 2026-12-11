@@ -1,0 +1,8 @@
+# A function of plain-lib (tests/plain-lib, module unfit) taking a closure it may keep, which a
+# Rust closure of a function value does not fit.
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::unfit)
+
+# f of x, f a closure the function may keep ('static).
+(extern (keep @closure f:num->num x:num) num)

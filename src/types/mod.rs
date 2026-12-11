@@ -794,6 +794,9 @@ pub struct Param {
     /// `@tail` on a function parameter of an `extern`: the built-in's result is what a call of
     /// it gives (`Tail`).
     pub tail: bool,
+    /// `@closure` on a function parameter of an `extern`: the Rust function takes a Rust closure
+    /// (`impl Fn`), which the generated code passes it.
+    pub closure: bool,
     /// `@literal` on the one parameter of an `extern` that converts literals: it has no type,
     /// and the host reads the literal's text.
     pub literal: bool,
@@ -1029,7 +1032,7 @@ impl Sig {
         self.written_as(name, false)
     }
 
-    /// `written`, with `@tail` before the parameters that have it where `tails`.
+    /// `written`, with `@tail` and `@closure` before the parameters that have them where `tails`.
     fn written_as(&self, name: &str, tails: bool) -> String {
         if self.wheres.is_empty() && self.settles.0.as_ref().is_some_and(|c| c.pending()) {
             let mark = WAITING.with(|w| {
@@ -1049,6 +1052,9 @@ impl Sig {
         for p in self.params.iter().chain(&self.last) {
             if tails && p.tail {
                 s += " @tail";
+            }
+            if tails && p.closure {
+                s += " @closure";
             }
             s += &format!(" {}", p.shown(names));
         }

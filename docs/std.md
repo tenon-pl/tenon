@@ -29,7 +29,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
 ```
-(extern [@ATTR ...] (NAME [@tail] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
+(extern [@ATTR ...] (NAME [@tail | @closure] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
 <details>
@@ -217,10 +217,11 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 #### Attributes
 
-The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail`.
+The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail` or `@closure`.
 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
+- **`@closure`** on a function parameter: the Rust function takes a Rust closure (`impl Fn`), which compiled code and `tenonc tenon` pass it in place of a `Step` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 <details>
 <summary>Details</summary>
@@ -245,7 +246,18 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @literal`
+
+**`@closure`**
+
+- It may only be written on a function parameter that is not `@tail` and not written `...`.
+- The parameters of trait methods take no attributes.
+
+**Errors**
+
+- `f: @closure n: only a function parameter is @closure, and n is a value`
+- `f: @closure p: a parameter is @tail or @closure, not both`
+- `f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type`
 
 </details>
 
