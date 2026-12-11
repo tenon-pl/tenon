@@ -489,3 +489,34 @@ pub mod generic {
         xs.last().cloned()
     }
 }
+
+/// Functions changing what a `&mut` parameter borrows.
+pub mod muts {
+    pub fn push(x: u64, xs: &mut Vec<u64>) {
+        xs.push(x);
+    }
+
+    pub fn bump(n: &mut u64) -> u64 {
+        *n += 1;
+        *n * 10
+    }
+
+    pub fn upper(s: &mut String) {
+        s.make_ascii_uppercase();
+    }
+
+    pub fn grow(t: &mut super::Tally) -> u64 {
+        t.n += 1;
+        t.n
+    }
+
+    pub fn fill(s: &mut Option<String>) -> Result<(), String> {
+        match s {
+            Some(_) => Err("already full".into()),
+            None => {
+                *s = Some("full".into());
+                Ok(())
+            }
+        }
+    }
+}

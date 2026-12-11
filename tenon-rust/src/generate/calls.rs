@@ -100,6 +100,7 @@ impl<'f> Fc<'f> {
         let path = host.path;
         let mut given = Vec::new();
         let mut tails: Vec<(usize, Atom)> = Vec::new();
+        let mut mutable = false;
         let mut many: Option<(usize, Vec<String>)> = None;
         let (args, last) = match last {
             Some(HostLast::Atom(a)) if sig.last.is_none() => ([args, std::slice::from_ref(&a)].concat(), None),
@@ -112,6 +113,7 @@ impl<'f> Fc<'f> {
         }
         for (k, a) in args.iter().enumerate() {
             let p = sig.param(k).ok_or_else(|| format!("{} takes no argument {k}", b.callee.name))?;
+            mutable |= p.mutable;
             let e = self.host_arg(g, b, sig, k, p, a, &mut tails)?;
             match p.rep {
                 ParamRep::Many => match &mut many {
@@ -156,6 +158,7 @@ impl<'f> Fc<'f> {
             let e = match l {
                 HostLast::Atom(a) => {
                     let p = sig.last.as_ref().ok_or_else(|| format!("{} takes no last argument", b.callee.name))?;
+                    mutable |= p.mutable;
                     self.host_arg(g, b, sig, k, p, &a, &mut tails)?
                 }
                 HostLast::Expr(v, vt) => {
@@ -175,6 +178,9 @@ impl<'f> Fc<'f> {
             true => closures_call(&path, b.callee.name, &given),
             false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given),
         };
+        if mutable {
+            return Ok(mutable_call(sig, ty, &call, b.callee.name));
+        }
         if sig.params.iter().any(|p| p.tail) {
             let mut arms = String::new();
             for (k, a) in tails {
@@ -238,6 +244,9 @@ impl<'f> Fc<'f> {
         }
         if p.closure {
             return self.closure_arg(g, a, b.callee.name);
+        }
+        if p.mutable {
+            return Ok(mutable_arg(&self.read(g, a)?, b.callee.name));
         }
         if let Ty::Fn(..) = &p.ty {
             let t = self.atom_ty(a);
@@ -385,6 +394,27 @@ pub(super) enum HostLast {
 /// closure that failed.
 fn closures_call(path: &str, name: Full, args: &[String]) -> String {
     format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), name.to_string())
+}
+
+/// The argument of the `@mut` parameter of the Rust library function of `name` made of the
+/// compiled value `x`, taken: `&mut` of the Rust value `rt::Owned` makes of it in `mut_arg`, which
+/// `mutable_call` declares, so rustc reads its type from the function's parameter.
+pub(super) fn mutable_arg(x: &str, name: Full) -> String {
+    format!("{{ mut_arg = rt::Owned::owned({x}, {:?})?; &mut mut_arg }}", name.to_string())
+}
+
+/// The call `call` of the Rust library function of the `extern` item `name` declared `sig`, which
+/// has a `@mut` parameter (`mutable_arg`), its result of type `ty`: the value the function left in
+/// `mut_arg` where `sig` gives the parameter's type (the function gives `()`), else the function's
+/// result and that value.
+pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Full) -> String {
+    let back = |e: &str| format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string());
+    let unit = sig.params.iter().chain(&sig.last).any(|p| p.mutable && p.ty == sig.result);
+    match (*ty == Ty::Nothing, unit) {
+        (true, _) => format!("{{ let mut mut_arg; let _ = {call}; }}"),
+        (false, true) => format!("{{ let mut mut_arg; let _: () = {call}; {} }}", back("mut_arg")),
+        (false, false) => format!("{{ let mut mut_arg; let r = {call}; ({}, {}) }}", back("r"), back("mut_arg")),
+    }
 }
 
 /// The value parameter of the host function `name` made of the compiled value of type `t` the

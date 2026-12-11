@@ -204,3 +204,14 @@
 (extern @rust plain_lib::generic::twice (twice_of x:<red | amber | green: num>?) [<red | amber | green: num>?])
 # The last of xs, none where xs is empty.
 (extern @rust plain_lib::generic::last (last_of xs:[<red | amber | green: num>]) <red | amber | green: num>?)
+
+# xs with x pushed, xs a &mut Vec<u64>.
+(extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])
+# 10 (n + 1), and n + 1, n a &mut u64.
+(extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))
+# s in capitals, s a &mut String.
+(extern @rust plain_lib::muts::upper (upper @mut s:text) text)
+# The count of t plus one, and t with that count.
+(extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))
+# A full text where s is none; an error where it is one.
+(extern @rust plain_lib::muts::fill (fill @mut s:text?) text?)

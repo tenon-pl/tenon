@@ -1530,6 +1530,12 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.
 - Such positions inside tuples are passed a copy (`Rc::clone`) and can only be borrowed.
 
+**`@mut` parameters**
+
+- The argument is taken (the ownership pass treats a `@mut` parameter of a declaration-only library as taken, whatever its type), and made a Rust value inside the argument itself: `{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`, so rustc reads the type of `mut_arg` from the function's parameter and the build's errors name the parameter.
+- `rt::Owned` makes a number one of the Rust number types `Pass` makes, a text a `String` or `PathBuf`, a foreign value held in an `Rc` its `T` by `Rc::try_unwrap` (the error of section 4 where shared), one stored directly as it is, and the options and tuples of those; std makes a list a `Vec` of such elements.
+- The call is a block declaring `mut_arg` (`let mut mut_arg;`); after the call `rt::Out` makes the compiled value of `mut_arg`: the block gives it where the declared result is the parameter's type (`let _: () = CALL;`), else the tuple of the function's result and it.
+
 **Results**
 
 - A typed host function's result is converted back through `rt::Back::back`; tuples by position.

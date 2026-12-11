@@ -29,6 +29,12 @@
 (extern (apply f:num->num x:num) num)
 # a + b, declared with a @closure parameter.
 (extern @rust plain_lib::unfit::plus (no_closure @closure f:num->num x:num) num)
+# a, declared @mut.
+(extern @rust plain_lib::unfit::one (one_mut @mut a:num) (num, num))
+# x + 1, x a &mut u64, declared giving x alone.
+(extern @rust plain_lib::unfit::bump (bump_unit @mut x:num) num)
+# x + 1, x a &mut u64, declared with a text.
+(extern @rust plain_lib::unfit::bump (bump_text @mut x:text) (num, text))
 # The characters of s, an impl AsRef<str>.
 (extern (chars s:text) num)
 # No such function.

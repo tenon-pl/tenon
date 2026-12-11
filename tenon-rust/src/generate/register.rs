@@ -8,7 +8,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Gen, R};
-use super::calls::{given, out_expr, pass_expr};
+use super::calls::{given, mutable_arg, mutable_call, out_expr, pass_expr};
 use super::types::has_vars;
 
 /// A source of a library: its module, the canonical path of its file and its text.
@@ -160,9 +160,10 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                 writeln!(body, "    let a{k}: {t} = x{k}.of();").unwrap();
             }
         }
-        args.push(match holds_rc(&p.ty) {
-            true => given(&format!("a{k}"), full),
-            false => pass_expr(&p.ty, &format!("&a{k}"), full, true),
+        args.push(match (p.mutable, holds_rc(&p.ty)) {
+            (true, _) => mutable_arg(&format!("a{k}"), full),
+            (false, true) => given(&format!("a{k}"), full),
+            (false, false) => pass_expr(&p.ty, &format!("&a{k}"), full, true),
         });
     }
     let call = match (closures, fns) {
@@ -175,7 +176,11 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         Ty::Nothing => ("()".to_string(), format!("    {call};\n    Ok(())")),
         t => {
             let rt = rust_type(t)?;
-            (String::from("tenon_lang::Value"), format!("    let r: {rt} = {};\n    Ok(rt::Conv::value(&r))", out_expr(&call, full)))
+            let r = match params.iter().any(|p| p.mutable) {
+                true => mutable_call(sig, t, &call, full),
+                false => out_expr(&call, full),
+            };
+            (String::from("tenon_lang::Value"), format!("    let r: {rt} = {r};\n    Ok(rt::Conv::value(&r))"))
         }
     };
     Ok(format!("fn w{n}({}) -> Result<{result}, tenon_lang::Error> {{\n{body}{end}\n}}\n", head.join(", ")))
@@ -211,8 +216,8 @@ fn sums(t: &Ty) -> Vec<Ty> {
 /// for the language (`typed!`, `Foreign`) at the paths its sources declare: each foreign type
 /// and `extern` item the host has not registered yet (`Library::has_type`, `has_code`) at its
 /// declared path. An item taking a function, with a type variable or a constraint is generic in
-/// Rust, at types only the host knows, so it is left to the host, as is a foreign type with
-/// parameters.
+/// Rust, at types only the host knows, so it is left to the host, as are a `@mut` item and a
+/// foreign type with parameters.
 pub fn host_registration(modules: &[&str]) -> R<String> {
     read_impls(modules)?;
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
@@ -230,7 +235,7 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
         for (full, sig, path) in module_externs(module) {
             let generic = !sig.wheres.is_empty()
                 || has_vars(&sig.result)
-                || sig.params.iter().chain(&sig.last).any(|p| p.tail || matches!(p.ty, Ty::Fn(..)) || has_vars(&p.ty));
+                || sig.params.iter().chain(&sig.last).any(|p| p.tail || p.mutable || matches!(p.ty, Ty::Fn(..)) || has_vars(&p.ty));
             if generic {
                 continue;
             }

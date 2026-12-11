@@ -1530,6 +1530,12 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
 - 元组里的这种位置交它的复制（`Rc::clone`），只能借。
 
+**`@mut` 参数**
+
+- 实参被拿走（所有权那一遍把只有声明的库的 `@mut` 参数当作拿走，不论类型），在实参本身里做成 Rust 值：`{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`，所以 rustc 从函数的参数读出 `mut_arg` 的类型，构建的错误也指得出是哪个参数。
+- `rt::Owned` 把数做成 `Pass` 做的某种 Rust 数类型，文本做成 `String` 或 `PathBuf`，存在 `Rc` 里的外部值经 `Rc::try_unwrap` 做成它的 `T`（共享着时是第 4 节的错误），直接存的照原样，以及它们的 option 和元组；std 把列表做成这种元素的 `Vec`。
+- 调用是一个声明 `mut_arg` 的块（`let mut mut_arg;`）；调用之后 `rt::Out` 把 `mut_arg` 做成编译后的值：声明的结果是参数的类型时块给出它（`let _: () = CALL;`），否则给出函数的结果和它的元组。
+
 **结果**
 
 - 有类型的宿主函数的结果经 `rt::Back::back` 换回；元组按位置。

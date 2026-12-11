@@ -181,7 +181,7 @@ fn written(sig: &tenon_lang::Sig) -> String {
         .iter()
         .chain(&sig.last)
         .map(|p| {
-            let at = if p.tail { "@tail " } else if p.closure { "@closure " } else { "" };
+            let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
             format!("{at}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
         })
         .collect();
@@ -216,6 +216,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         (p, _) => p,
     };
     let closure = at_param.is_some_and(|p| p.closure);
+    let mutable = at_param.is_some_and(|p| p.mutable);
+    let mutated = sig.and_then(|s| s.params.iter().chain(&s.last).find(|p| p.mutable));
     let param = at_param.map(shown);
     let fns = || sig.map(|s| s.params.iter().chain(&s.last).filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect::<Vec<_>>()).unwrap_or_default();
     let callback = match (&param, &fns()[..]) {
@@ -235,7 +237,15 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
     let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
-    let why = if let (true, Some(ty)) = (closure, expected) {
+    let not_mut = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `&mut ")).map(|(t, _)| t);
+    let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
+    let why = if let (true, Some(ty)) = (mutable, not_mut) {
+        format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
+    } else if let (Some(p), Some(ty), None) = (mutated, not_unit, arg) {
+        format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, p.ty)
+    } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
+        format!("{param} is `&mut {ty}`, which the value is not passed as (tenonc.md 3.1)")
+    } else if let (true, Some(ty)) = (closure, expected) {
         format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
     } else if closure && matches!(code, "E0373" | "E0521" | "E0597" | "E0716") {
         format!("{param} is a Rust closure the function may keep after the call ('static), which is not supported")
@@ -253,7 +263,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
     } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
         if ty.starts_with("&mut ") {
-            format!("{param} is `{ty}`; `&mut` parameters are not supported")
+            format!("{param} is `{ty}`: write @mut before it (tenonc.md 3.1)")
         } else if ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
             format!("{param} is `{ty}`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)")
         } else {

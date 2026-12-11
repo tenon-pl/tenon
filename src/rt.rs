@@ -808,6 +808,86 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
     }
 }
 
+/// A Rust value made of the compiled value `x`, owned, which a Rust library function borrows as
+/// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as the Rust
+/// number types `Pass` makes, a text as `String` or `PathBuf`, a foreign value held in an `Rc`
+/// taken out (the error `NAME takes ...` where it is shared), one stored directly as it is, and
+/// the options and tuples of those; a library type implements it for its own types (std's
+/// lists).
+pub trait Owned<C>: Sized {
+    fn owned(x: C, name: &str) -> Result<Self, Error>;
+}
+
+macro_rules! owned {
+    ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
+        impl Owned<$from> for $to {
+            #[inline(always)]
+            fn owned($x: $from, _: &str) -> Result<$to, Error> {
+                Ok($e)
+            }
+        }
+    )*};
+}
+
+owned! {
+    u64 => u64, |x| x;
+    u64 => usize, |x| Word::from_word(x);
+    u64 => isize, |x| Word::from_word(x);
+    u64 => u32, |x| Word::from_word(x);
+    u64 => bool, |x| Word::from_word(x);
+    u8 => u8, |x| x;
+    u16 => u16, |x| x;
+    u32 => u32, |x| x;
+    i8 => i8, |x| x;
+    i16 => i16, |x| x;
+    i32 => i32, |x| x;
+    i64 => i64, |x| x;
+    f32 => f32, |x| x;
+    f64 => f64, |x| x;
+    Arc<str> => String, |x| x.to_string();
+    Arc<str> => std::path::PathBuf, |x| std::path::PathBuf::from(&*x);
+}
+
+impl<T> Owned<Rc<T>> for T {
+    #[inline(always)]
+    fn owned(x: Rc<T>, name: &str) -> Result<T, Error> {
+        taken(x, name)
+    }
+}
+
+impl<T: crate::host::value::Foreign + Clone> Owned<T> for T {
+    #[inline(always)]
+    fn owned(x: T, _: &str) -> Result<T, Error> {
+        Ok(x)
+    }
+}
+
+impl<C, X: Owned<C>> Owned<Option<C>> for Option<X> {
+    #[inline(always)]
+    fn owned(x: Option<C>, name: &str) -> Result<Option<X>, Error> {
+        x.map(|c| X::owned(c, name)).transpose()
+    }
+}
+
+macro_rules! owned_tuples {
+    ($(($($c:ident $x:ident $k:tt),*)),*) => {$(
+        impl<$($c, $x: Owned<$c>),*> Owned<($($c,)*)> for ($($x,)*) {
+            #[inline(always)]
+            fn owned(c: ($($c,)*), name: &str) -> Result<($($x,)*), Error> {
+                Ok(($($x::owned(c.$k, name)?,)*))
+            }
+        }
+    )*};
+}
+
+owned_tuples!(
+    (C0 X0 0, C1 X1 1),
+    (C0 X0 0, C1 X1 1, C2 X2 2),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5)
+);
+
 #[inline(always)]
 fn taken<T>(x: Rc<T>, name: &str) -> Result<T, Error> {
     Rc::try_unwrap(x).map_err(|_| shared(name))
