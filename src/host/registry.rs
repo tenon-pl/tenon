@@ -915,7 +915,7 @@ impl Paths {
                 return p;
             }
             let name = method_name(&full.name);
-            let p = m.module.filter(|_| is_ident(name)).map(|m| Sym::of_fmt(format_args!("{m}::{name}")));
+            let p = m.module.zip(rust_ident(name).ok().flatten()).map(|(m, n)| Sym::of_fmt(format_args!("{m}::{n}")));
             MADE.with_borrow_mut(|t| t.insert(full, p));
             p
         })
@@ -934,8 +934,8 @@ impl Paths {
             return if same_path(p, registered) { Ok(()) } else { Err(Some(p.to_string())) };
         }
         let name = method_name(&full.name);
-        let module = m.module.filter(|_| is_ident(name)).ok_or(None)?;
-        let r = without_args(registered).strip_suffix(name).and_then(|r| r.trim_end().strip_suffix("::"));
+        let (module, name) = m.module.zip(rust_ident(name).ok().flatten()).ok_or(None)?;
+        let r = without_args(registered).strip_suffix(&*name).and_then(|r| r.trim_end().strip_suffix("::"));
         match r.is_some_and(|r| same_path(&module, r)) {
             true => Ok(()),
             false => Err(Some(format!("{module}::{name}"))),
@@ -958,8 +958,22 @@ fn method_name(name: &str) -> &str {
     name.rsplit_once(").").map_or(name, |(_, n)| n)
 }
 
-fn is_ident(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+/// The Rust identifier a path or method gets for the name `name` where no `@rust` names it:
+/// `name`, or `r#name` for a Rust keyword; `None` where it is no identifier; an error for the
+/// keywords that have no raw form.
+pub(crate) fn rust_ident(name: &str) -> Result<Option<std::borrow::Cow<'_, str>>, String> {
+    const RAW: &[&str] = &[
+        "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl", "in", "let",
+        "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref", "return", "static", "struct", "trait", "true", "try", "type", "typeof", "unsafe", "unsized", "use", "virtual", "where",
+        "while", "yield",
+    ];
+    let ident = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') && name != "_";
+    match name {
+        _ if !ident => Ok(None),
+        "self" | "Self" | "super" | "crate" => Err(format!("{name} is a Rust keyword with no raw form r#{name}")),
+        _ if RAW.contains(&name) => Ok(Some(format!("r#{name}").into())),
+        _ => Ok(Some(name.into())),
+    }
 }
 
 /// Reads the `extern` items of `items`, the source of `module`, and adds to `declared` their
@@ -996,10 +1010,14 @@ fn read_names(
     let mut own = ModulePaths { module: module_path, written: FastMap::default(), foreign: FastMap::default() };
     items.read_externs(text)?;
     let symbol = |name: &str| format!("extern {}: an operator's extern writes @rust PATH, since its symbol is no Rust name", crate::parse::lexer::written_name(name));
+    let keyword = |name: &str, e: String| format!("extern {name}: {e}: write @rust PATH");
     for e in &mut items.read {
         declared.push(Full::new(module, e.name));
         if e.path.is_none() && crate::parse::lexer::is_operator_name(&e.name) {
             return Err(symbol(&e.name));
+        }
+        if e.path.is_none() && own.module.is_some() {
+            rust_ident(&e.name).map_err(|r| keyword(&e.name, r))?;
         }
         if let Some(p) = e.path.take() {
             own.written.insert(e.name, p);
@@ -1047,6 +1065,9 @@ fn read_names(
             if e.path.is_none() && crate::parse::lexer::is_operator_name(&e.name) {
                 return Err(at(*n)(symbol(&e.name)));
             }
+            if e.path.is_none() && own.module.is_some() {
+                rust_ident(&e.name).map_err(|r| at(*n)(keyword(&e.name, r)))?;
+            }
             let (t, h, m) = (tr.as_str(), head.as_str(), e.name.as_str());
             let mut full = String::with_capacity(t.len() + h.len() + m.len() + 4);
             for part in ["(", t, " ", h, ").", m] {
@@ -1070,7 +1091,11 @@ fn read_names(
         let f = read_item(text, span.clone(), &items.lexed, foreign_item_static, foreign_item).map_err(at(*n))?;
         let unknown = || at(*n)(format!("{}: unknown carrier {}", f.name, f.carrier));
         let carrier = Carrier::named(&f.carrier).ok_or_else(unknown)?;
-        let path = f.path.or_else(|| own.module.filter(|_| is_ident(&f.name)).map(|m| Sym::of_fmt(format_args!("{m}::{}", f.name))));
+        let ident = match (own.module, f.path) {
+            (Some(_), None) => rust_ident(&f.name).map_err(|e| at(*n)(format!("foreign {}: {e}: write @rust PATH", f.name)))?,
+            _ => None,
+        };
+        let path = f.path.or_else(|| own.module.zip(ident).map(|(m, i)| Sym::of_fmt(format_args!("{m}::{i}"))));
         if let Some(p) = path {
             own.foreign.insert(f.name, p);
         }

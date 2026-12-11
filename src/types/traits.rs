@@ -1189,10 +1189,15 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                     Some(path) => {
                         let mut names = Vec::new();
                         for m in &methods {
-                            let n = m.rust.unwrap_or(m.name);
-                            if !is_rust_name(&n) {
-                                return Err(format!("trait {name}: {n} is no Rust name: write @rust NAME before the method"));
-                            }
+                            let n = match m.rust {
+                                Some(n) if is_rust_name(&n) => n,
+                                Some(n) => return Err(format!("trait {name}: {n} is no Rust name: write @rust NAME before the method")),
+                                None => match crate::host::registry::rust_ident(&m.name) {
+                                    Ok(Some(n)) => Sym::of(&n),
+                                    Ok(None) => return Err(format!("trait {name}: {} is no Rust name: write @rust NAME before the method", m.name)),
+                                    Err(e) => return Err(format!("trait {name}: {e}: write @rust NAME before the method")),
+                                },
+                            };
                             names.push(n);
                         }
                         Some(RustTrait { path, methods: names })

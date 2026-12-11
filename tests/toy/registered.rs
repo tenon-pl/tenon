@@ -44,6 +44,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.upper") {
         l.typed("toy.upper", tenon_lang::Named { f: crate::toy::upper, path: "crate::toy::upper" });
     }
+    if !l.has_code("toy.yield") {
+        l.typed("toy.yield", tenon_lang::Named { f: crate::toy::r#yield, path: "crate::toy::r#yield" });
+    }
     if !l.has_code("toy.caps") {
         l.typed("toy.caps", tenon_lang::Named { f: crate::toy::caps, path: "crate::toy::caps" });
     }

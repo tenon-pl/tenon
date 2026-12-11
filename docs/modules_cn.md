@@ -323,6 +323,7 @@ m.keep = 5
 **`extern`**
 
 - 名字是运算符名的 `extern` 必须写 `@rust PATH`：符号不是 Rust 名字，`(rust MODULE)` 给不出默认的路径。
+- 名字是 Rust 关键字时，默认路径里写成原始标识符：`(rust crate::toy)` 下的 `(extern (yield s:sym) sym)` 在 `crate::toy::r#yield`；`impl` 的方法、`foreign` 类型、写了 `@rust PATH` 的 trait 的方法也一样。`self`、`Self`、`super`、`crate` 没有原始形式，这样的项要写 `@rust`。
 
 **运算符名**
 
@@ -340,5 +341,6 @@ m.keep = 5
 
 - `extern declarations are only read from the sources the language and the host register`
 - `extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name`
+- `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH`（外部类型是 `foreign Self: ...`）
 
 </details>

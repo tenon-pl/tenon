@@ -385,7 +385,7 @@ The host function of an `extern` constrained by `where` (`(extern @pure (distinc
 
 **One Rust trait per Tenon trait, given by the library that declares the trait**
 
-- The `trait` item writes `@rust PATH` (the path of the Rust trait). A method whose name is not a Rust name (`==`, `+`) writes `@rust NAME` ([Traits and impls](traits.md#trait) section 1).
+- The `trait` item writes `@rust PATH` (the path of the Rust trait). A method whose name is not a Rust name (`==`, `+`, and `self`, `Self`, `super`, `crate`) writes `@rust NAME`; one named by another Rust keyword is `r#NAME` in Rust ([Traits and impls](traits.md#trait) section 1).
 - The Rust trait has one type parameter `A`, the Rust type of the trait's parameter.
 - Methods follow the core's convention: `fn NAME(&self, cx: &Cx, x0: &A0, ...) -> Result<R, Error>`.
   - The parameters are all of the method's parameters (the last parameter last), all borrowed.
@@ -1470,7 +1470,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 
 **Rust paths and the crate the generated code is in**
 
-The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The language's modules (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
+The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with a Rust keyword written `r#NAME`, [The language's modules (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
 
 - A path starting with `crate::` refers to the crate that registers it: programs using this library can only be compiled into that crate (by its own `build.rs`).
 - A path starting with a crate name (`eggy1::builtin_passes`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.

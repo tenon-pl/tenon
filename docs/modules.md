@@ -323,6 +323,7 @@ Only registered sources write `extern`; operator names and their declarations ar
 **`extern`**
 
 - An `extern` whose name is an operator name must write `@rust PATH`: the symbol is not a Rust name, so `(rust MODULE)` cannot give a default path.
+- A name that is a Rust keyword is written in the default path as a raw identifier: `(extern (yield s:sym) sym)` under `(rust crate::toy)` is at `crate::toy::r#yield`; the same holds for `impl` methods, `foreign` types and the methods of a trait with `@rust PATH`. `self`, `Self`, `super` and `crate` have no raw form, so such an item writes `@rust`.
 
 **Operator names**
 
@@ -340,5 +341,6 @@ Only registered sources write `extern`; operator names and their declarations ar
 
 - `extern declarations are only read from the sources the language and the host register`
 - `extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name`
+- `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` (`foreign Self: ...` for a foreign type)
 
 </details>

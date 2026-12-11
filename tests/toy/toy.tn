@@ -94,6 +94,9 @@ time_limit = unlimited
 # The symbol in capitals.
 (extern (upper s:sym) sym)
 
+# The symbol written twice; a Rust keyword names it, so its path is crate::toy::r#yield.
+(extern @pure (yield s:sym) sym)
+
 # The first n characters in capitals.
 (extern (caps n:num s:sym) sym)
 

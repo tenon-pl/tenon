@@ -50,7 +50,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 每个 `extern`（`impl` 的 `extern` 方法也是）和 `foreign` 项指向实现它的 Rust 函数或存它的值的 Rust 类型。
 
 - 路径写在源里，只读 `.tn` 就知道。编译成 Rust 的后端按它直接调用，原样写这个路径。
-- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。
+- 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）；Rust 关键字写成 `r#NAME`（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。
 - 属性 `@rust PATH` 写在 `extern`、`foreign` 的其他属性中间，给这一项另写路径：
 
 ```

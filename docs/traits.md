@@ -63,7 +63,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 **`@rust`** (registered sources only)
 
 - `@rust PATH` gives the path of this trait's Rust trait. Host functions of `extern`s constrained by the trait receive dictionaries of its impls through it ([How a host registers](host.md#dictionaries) section 3).
-- When a method's name is not a Rust name (an operator's symbol), `@rust RNAME` before the method gives its name in the Rust trait; other methods use their own names: `(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`.
+- When a method's name is not a Rust name (an operator's symbol), `@rust RNAME` before the method gives its name in the Rust trait; other methods use their own names, a Rust keyword as `r#NAME` (`self`, `Self`, `super` and `crate` write `@rust`): `(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`.
 - A trait that constrains some `extern` must write `@rust PATH` (`install` checks).
 - With `@rust PATH` written, every method needs a Rust name; without it, no method may write `@rust`.
 - A program's traits do not write it. The trait items `:browse` of `tenon repl` lists do not show `@rust` ([Interactive sessions](repl.md#commands) section 2).
@@ -76,7 +76,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
-- `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`
+- `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`; `trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
 </details>

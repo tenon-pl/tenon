@@ -39,6 +39,7 @@ const WIDE: &str = "# A type of many parameters.
 const CASES: &[Case] = &[
     case("trait_attribute", &[("w", "# Eg.\n(trait @hash (eg a) (m x:a) num)\n")], "the source of w: line 2: unknown attribute @hash; known: @equality @order @display"),
     case("trait_rust_name", &[("w", "(rust host)\n# Equality.\n(trait @rust host::Eq (eq a) @pure (== x:a y:a) num)\n")], "the source of w: line 3: trait eq: == is no Rust name: write @rust NAME before the method"),
+    case("trait_rust_keyword", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (super x:a) num)\n")], "the source of w: line 3: trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method"),
     case("trait_no_rust", &[("t1", "(rust host)\n# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)\n")], "(extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
     case("trait_two_roles", &[("w", "(rust host)\n# Eg.\n(trait @equality @order @rust host::Eg (eg a) @pure @rust eq (== x:a y:a) num)\n")], "the source of w: line 3: trait eg has one role; found @equality and @order"),
     case("trait_role_twice", &[("w", "(rust host)\n# Eg.\n(trait @equality @rust host::Eg (eq2 a) @pure @rust eq (=== x:a y:a) num)\n")], "the source of w: line 3: @equality is declared on eq and on eq2: one trait has it"),
