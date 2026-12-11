@@ -277,15 +277,96 @@ pub mod shapes {
     }
 }
 
+/// Functions of lists, options and tuples nested in each other.
+pub mod nested {
+    use super::Point;
+
+    pub fn lengths(s: &str) -> Vec<(String, usize)> {
+        s.split(',').map(|w| (w.to_string(), w.len())).collect()
+    }
+
+    pub fn total(ps: &[(&str, usize)]) -> usize {
+        ps.iter().map(|(w, n)| w.len() * n).sum()
+    }
+
+    pub fn words(s: &str) -> Option<Vec<String>> {
+        (!s.is_empty()).then(|| s.split(' ').map(String::from).collect())
+    }
+
+    pub fn count_words(ws: Option<Vec<String>>) -> usize {
+        ws.map_or(0, |ws| ws.len())
+    }
+
+    pub fn rows(n: u64) -> Vec<Vec<u64>> {
+        (1..=n).map(|k| (1..=k).collect()).collect()
+    }
+
+    pub fn row_sums(rs: Vec<Vec<usize>>) -> Vec<usize> {
+        rs.iter().map(|r| r.iter().sum()).collect()
+    }
+
+    pub fn firsts(xs: &[Option<(i64, String)>]) -> Vec<Option<i64>> {
+        xs.iter().map(|x| x.as_ref().map(|(n, _)| *n)).collect()
+    }
+
+    pub fn tagged(ps: Vec<(&Point, &str)>) -> Vec<String> {
+        ps.iter().map(|(p, t)| format!("{t}{p}")).collect()
+    }
+}
+
+/// Functions giving values borrowed from their parameters.
+pub mod borrowed {
+    use std::path::Path;
+
+    pub fn first_of(xs: &[String]) -> Option<&String> {
+        xs.first()
+    }
+
+    pub fn rest(xs: &[u64]) -> &[u64] {
+        xs.get(1..).unwrap_or(&[])
+    }
+
+    pub fn kept(xs: &[String], n: usize) -> &[String] {
+        &xs[..n.min(xs.len())]
+    }
+
+    pub fn word_at(s: &str, i: usize) -> Option<&str> {
+        s.split(' ').nth(i)
+    }
+
+    pub fn longest(ps: &[(String, usize)]) -> Option<&(String, usize)> {
+        ps.iter().max_by_key(|p| p.1)
+    }
+
+    pub fn parent(p: &Path) -> &Path {
+        p.parent().unwrap_or(p)
+    }
+}
+
+/// Functions giving what Rust iterates over.
+pub mod iters {
+    pub fn below(n: u64) -> impl Iterator<Item = u64> {
+        0..n
+    }
+
+    pub fn words_in(s: &str) -> impl Iterator<Item = &str> {
+        s.split(' ')
+    }
+
+    pub fn indexed(xs: &[String]) -> impl Iterator<Item = (usize, &String)> {
+        xs.iter().enumerate()
+    }
+
+    pub fn sorted(xs: &[u64]) -> std::collections::BTreeSet<u64> {
+        xs.iter().copied().collect()
+    }
+}
+
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
     pub fn bump(x: &mut u64) -> u64 {
         *x += 1;
         *x
-    }
-
-    pub fn below(n: u64) -> impl Iterator<Item = u64> {
-        0..n
     }
 
     pub fn shown(x: &dyn std::fmt::Display) -> String {
@@ -298,6 +379,14 @@ pub mod unfit {
 
     pub fn pairs() -> Vec<(String, usize)> {
         Vec::new()
+    }
+
+    pub fn first(ps: &[super::Point]) -> &super::Point {
+        &ps[0]
+    }
+
+    pub fn weigh(ps: &[(String, u64)]) -> u64 {
+        ps.iter().map(|(s, n)| s.len() as u64 * n).sum()
     }
 
     pub fn one(a: u64) -> u64 {

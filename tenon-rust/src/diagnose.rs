@@ -62,7 +62,8 @@ struct Call {
 }
 
 /// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` of
-/// `text`, string literals skipped.
+/// `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
+/// result of such a call, without arguments.
 fn calls(text: &str) -> Vec<Call> {
     let b = text.as_bytes();
     let (mut open, mut close) = (Vec::new(), vec![usize::MAX; b.len()]);
@@ -109,6 +110,12 @@ fn calls(text: &str) -> Vec<Call> {
             },
         };
         out.push(Call { span: (start, end), name, args });
+    }
+    for (start, _) in text.match_indices("rt::back_of(\"") {
+        let o = start + "rt::back_of".len();
+        let rest = &text[o + 2..];
+        let Some(n) = rest.find('"') else { continue };
+        out.push(Call { span: (start, close[o]), name: rest[..n].to_string(), args: Vec::new() });
     }
     out
 }
@@ -208,7 +215,17 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     };
     let param = param.as_deref().unwrap_or("a parameter");
     let bound = |t: &str| msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(&format!(": {t}<"))).map(|(ty, _)| ty);
-    let why = if matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412") {
+    let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
+    let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
+    let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
+    let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
+    let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
+    let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
+    let why = if let (true, "E0308", Some(ty)) = (c.args.is_empty(), code, found) {
+        not_taken(ty)
+    } else if let Some(ty) = not_iterated {
+        not_taken(ty)
+    } else if matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412") {
         format!("there is no such Rust function ({msg})")
     } else if code == "E0061" || label.starts_with("expected a tuple with") {
         let n = sig.map_or(0, |s| s.params.len() + s.last.is_some() as usize);
@@ -216,7 +233,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         format!("the number of its parameters is not the declaration's {n} ({what})")
     } else if msg.contains("closure, found `StepFn") || msg.contains("closure, found `&StepFn") {
         format!("{callback} is a Rust closure (`impl Fn`); callbacks are not supported")
-    } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")) {
+    } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
         if ty.starts_with("&mut ") {
             format!("{param} is `{ty}`; `&mut` parameters are not supported")
         } else if ty.contains("dyn ") {
@@ -224,14 +241,11 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
-    } else if let Some(ty) = bound("Back") {
-        let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
-        if ty.contains("Iterator") {
-            format!("it gives `{ty}`; iterators are not supported")
-        } else if ty.contains("dyn ") {
+    } else if let Some(ty) = given_out.or_else(|| bound("Back")) {
+        if ty.contains("dyn ") {
             format!("it gives `{ty}`; trait objects are not supported")
         } else {
-            format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)")
+            not_taken(ty)
         }
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
         String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters are not supported")

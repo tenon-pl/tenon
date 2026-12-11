@@ -71,7 +71,7 @@ impl<'p> Gen<'p> {
                 xs.push(format!("x{j}"));
             }
             let call = match role {
-                Some(m) => format!("{}(cx, {})?", self.dict_fn(Dm::of(m, k), t)?, xs.join(", ")),
+                Some(m) => format!("rt::Back::back({}(cx, {})?)", self.dict_fn(Dm::of(m, k), t)?, xs.join(", ")),
                 None => {
                     let full = extern_methods(tr, k).into_iter().find(|(_, h)| head_matches(h, t)).map(|(f, _)| f);
                     let full = full.ok_or_else(|| format!("no dictionary of {tr} for {} for the Rust backend", ty_text(t)))?;
@@ -79,11 +79,11 @@ impl<'p> Gen<'p> {
                         return Err(format!("the method {full} of a trait without a role takes dictionaries"));
                     }
                     let args: Vec<String> = xs.iter().map(|x| super::calls::pass(x)).collect();
-                    format!("rt::wrap(rt::host(cx, {}, ({},))).ok({:?})?", host_path(full)?, args.join(", "), full.to_string())
+                    format!("rt::Out::out(rt::wrap(rt::host(cx, {}, ({},))).ok({:?})?)", host_path(full)?, args.join(", "), full.to_string())
                 }
             };
             let r = self.rty(&at_type(&rm.result, t))?;
-            writeln!(methods, "    #[inline]\n    fn {}(&self, cx: &Cx{ps}) -> Result<{r}, Error> {{\n        Ok(rt::Back::back({call}))\n    }}", rm.name).unwrap();
+            writeln!(methods, "    #[inline]\n    fn {}(&self, cx: &Cx{ps}) -> Result<{r}, Error> {{\n        Ok({call})\n    }}", rm.name).unwrap();
         }
         write!(self.dict_out, "pub struct {n};\n\nimpl {}<{rt}> for {n} {{\n{methods}}}\n\n", rust.path).unwrap();
         Ok(n)
@@ -167,8 +167,8 @@ impl<'p> Gen<'p> {
             }
             let call = format!("rt::wrap(rt::host(cx, {path}, ({},))).ok({:?})?", args.join(", "), full.to_string());
             return Ok(match m {
-                Dm::Show => format!("    let r: Arc<str> = rt::Back::back({call});\n    Ok(r.to_string())"),
-                _ => format!("    let r: u64 = rt::Back::back({call});\n    Ok(r != 0)"),
+                Dm::Show => format!("    let r: Arc<str> = rt::Out::out({call});\n    Ok(r.to_string())"),
+                _ => format!("    let r: u64 = rt::Out::out({call});\n    Ok(r != 0)"),
             });
         }
         let Some(s) = sum_of(t) else { return Err(format!("{} of {}", method_name(m.role()), ty_text(t))) };

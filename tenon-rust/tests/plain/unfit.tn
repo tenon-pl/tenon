@@ -5,14 +5,22 @@
 
 # x + 1, x a &mut u64.
 (extern (bump x:num) num)
-# The numbers below n, an iterator.
-(extern (below n:num) [num])
 # x written, x a &dyn Display.
 (extern (shown x:text) text)
 # The length of s, declared with a number.
 (extern (len s:num) num)
-# Pairs, a Vec of tuples.
-(extern (pairs) [(text, num)])
+# Pairs of a text and a number, declared with two texts.
+(extern (pairs) [(text, text)])
+# The sum of the length of each text times its number, declared with two numbers.
+(extern (weigh ps:[(num, num)]) num)
+# A point of plain-lib.
+(foreign @rust plain_lib::Point spot obj)
+# The first of ps, a point borrowed.
+(extern @rust plain_lib::unfit::first (first_spot ps:[spot]) spot)
+# a, declared with a list.
+(extern @rust plain_lib::unfit::one (as_list a:num) [num])
+# a, declared with an option.
+(extern @rust plain_lib::unfit::one (as_opt a:num) num?)
 # a, declared with two parameters.
 (extern @rust plain_lib::unfit::one (single a:num b:num) num)
 # f of x, f a closure.

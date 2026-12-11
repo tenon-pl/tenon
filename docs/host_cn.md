@@ -1197,7 +1197,7 @@ fn past() -> bool {
 - 每个库写一个 `pub fn library_M() -> tenon_lang::Library`（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
 - 每个 `extern` 项（`ir::module_externs`，`impl` 的方法也是）一个包装函数，按项声明的 Rust 路径登记（`Library::typed(full, Named { f, path })`，所以路径的核对照旧）：
   - 参数是调用给的值（`rt::Taken`，签名上算拿走；方法是 `&Value`，字典比较、打印时借给它），经 `rt::Conv` 换成编译后的类型；
-  - 再照编译后的代码调用（`rt::Pass`、`rt::Given`、`rt::wrap(..).ok("M.NAME")?`、`rt::Back`）；
+  - 再照编译后的代码调用只有声明的库那样调用（`rt::Pass`、`rt::Deep`、`rt::Given`、`rt::wrap(..).ok("M.NAME")?`、`rt::Out`）；
   - 结果经 `rt::Conv::value` 换回 `Value`。
 - 外部类型（`ir::module_types`）：
   - `obj` 且没有 `@clone`、没有类型参数的登记成 `rt::Held<PATH>`（`carried`，路径是声明的）；
@@ -1475,6 +1475,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走）。
+- 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
 
 **函数参数**
@@ -1495,7 +1496,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 签名的每个约束（每个实参各有类型的 `x:a...` 的除外）在 `cx` 之后交一个 `&D3`。
 - `D3` 是生成的零大小的类型，每个用到的（trait，Rust 类型）一个，实现那个 trait 的 Rust trait（`trait` 项的 `@rust`，第 3 节）。
 - 每个方法调用这个类型的字典函数，结果经 `rt::Back::back` 换成方法的结果类型。
-  - 没有角色的 trait，如 `number`，直接调用这个类型的实现的 `extern` 方法；那样的方法要不收字典。
+  - 没有角色的 trait，如 `number`，直接调用这个类型的实现的 `extern` 方法，结果经 `rt::Out::out` 换；那样的方法要不收字典。
 - rustc 由 `&D3` 推出 `E`，单态化、内联：
 
 ```rust
@@ -1527,7 +1528,8 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **结果**
 
-- 经 `rt::Back::back` 换回（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节；元组按位置）。
+- 有类型的宿主函数的结果经 `rt::Back::back` 换回；元组按位置。
+- 只有声明的库的结果经 `rt::Out::out` 换，包在 `rt::back_of("M.NAME", ..)` 里，让构建的错误指出是哪一项（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节）。`Out<A>` 由编译后的类型实现，从 Rust 值 `A` 造出，所以库可以为自己的类型从任何 Rust 类型（包括泛型的）实现它：rt 为数、文本、外来的值、option 和元组实现它，可以任意层嵌套，从值本身和它们的引用（`Rc` 里的值的引用除外）造出；std 为列表实现它，从 Rust 能迭代的值（`IntoIterator`）造出，各项由 `Out` 换。结果在调用语句里面换，所以它借自实参临时值的部分仍然活着。`Out` 不像 `Back` 那样对每个类型都有 impl，所以任意深的 option 和元组都接得上。
 - 结果的类型带类型变量或不读时不换。
 
 **没有结果的内置函数**（`print`、`assert`）

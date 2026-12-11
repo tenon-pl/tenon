@@ -1,3 +1,4 @@
 (import "unfit.tn")
 
-(print (bump 1) (below 3) (shown "x") (len 3) (pairs) (single 1 2) (apply id 1) (missing 1))
+(print (bump 1) (shown "x") (len 3) (pairs) (weigh empty) (as_list 1) (as_opt 1) (single 1 2) (apply id 1) (missing 1))
+s = (first_spot empty)

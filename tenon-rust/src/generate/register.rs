@@ -8,7 +8,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::R;
-use super::calls::{back_expr, given, pass_expr};
+use super::calls::{given, out_expr, pass_expr};
 use super::types::has_vars;
 
 /// A source of a library: its module, the canonical path of its file and its text.
@@ -102,7 +102,7 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
         }
         args.push(match holds_rc(&p.ty) {
             true => given(&format!("a{k}"), full),
-            false => pass_expr(&p.ty, &format!("&a{k}"), full),
+            false => pass_expr(&p.ty, &format!("&a{k}"), full, true),
         });
     }
     let call = format!("rt::wrap({path}({})).ok({:?})?", args.join(", "), full.to_string());
@@ -110,7 +110,7 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
         Ty::Nothing => ("()".to_string(), format!("    {call};\n    Ok(())")),
         t => {
             let rt = rust_type(t).map_err(|e| format!("{full}: {e}"))?;
-            (String::from("tenon_lang::Value"), format!("    let r: {rt} = {};\n    Ok(rt::Conv::value(&r))", back_expr(t, &call)))
+            (String::from("tenon_lang::Value"), format!("    let r: {rt} = {};\n    Ok(rt::Conv::value(&r))", out_expr(&call, full)))
         }
     };
     Ok(format!("fn w{n}({}) -> Result<{result}, tenon_lang::Error> {{\n{body}{end}\n}}\n", head.join(", ")))

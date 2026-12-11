@@ -133,6 +133,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>` |
 | tuple | a tuple, each position as in this table |
+| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 
 <details>
 <summary>Details</summary>
@@ -146,13 +147,18 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may give |
 |---|---|
-| `num` | `u64`, `usize`, `isize`, `u32`, `bool`, and their `Option` (`num?`) and `Vec` (`[num]`) |
+| `num` | `u64`, `usize`, `isize`, `u32`, `bool` |
 | `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
-| `text` | `String`, `&'static str`, `Box<str>`, `Cow<'static, str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
-| `text?`, `[text]` | the `Option` and `Vec` of `String`, `&'static str`, `PathBuf`; those of `Arc<str>` |
-| library type `T` | `T`, `Option<T>` (`T?`), `Vec<T>` (`[T]`) |
+| `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
+| library type `T` | `T` |
+| `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
+| `X?` | an `Option` of what `X` is given as |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
+
+- A list is collected from all the items right after the call, in the order they come: an iterator that never ends makes the call never return, and a `HashMap` or `HashSet` gives its items in its own order.
+- The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
+- A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 
 <a id="errors"></a>
 **Library errors and several fits**
@@ -214,12 +220,11 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | takes `&mut` |
 | `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | takes or gives a trait object |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported `` | takes a closure |
-| `` it gives `impl Iterator<..>`; iterators are not supported `` | gives an iterator |
 | `` it is generic: write its type arguments on the path ...; `impl Trait` parameters are not supported `` | generic, with no type arguments written on the path; `impl Trait` in parameter position |
-| `` its result borrows a parameter, which is not supported (...) `` | gives a value borrowed from a parameter |
+| `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | a parameter outside the table of section 3.1 |
-| `` it gives `Vec<(String, usize)>`, which is not taken as [(text, num)] `` | a result outside the table of section 3.2 |
+| `` it gives `usize`, which is not taken as [(text, text)] `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 
 - The last line is `cargo build of DIR failed: N errors`, where `N` is the number of errors written.
@@ -420,14 +425,12 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning values borrowed from parameters, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Callbacks (`impl Fn` parameters), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
-- Deeper nesting: shapes outside the tables of section 3 (`Vec<(String, usize)>`, `Option<Vec<String>>`).
 
 <details>
 <summary>Details</summary>
 
-- Returning a `&str` borrowed from a `&str` parameter (`fn f(s: &str) -> &str`) does work: the result is copied right after the call.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj` or that have type parameters;
