@@ -270,3 +270,57 @@ xs = (list.concat (list.one 2) (list.one 5))
 (print (xs |> (sq1 1)) (xs |> (dbl1 1)) (xs |> (on dbl 1)) (xs |> (inc1 1)))
 
 # expect stderr: [5, 26] [5, 11] [5, 11] [3, 6]
+
+# ---
+# A body without a result reads the previous step's output at the call site like any other: put
+# in place, (show2 7) after 5 is 5 |> (print dbl 7), which writes 10 7 and passes 5 on. Also
+# where an assignment at the start reads it and in a nested @inline call.
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def (add a:num b:num) a + b)
+(def @inline (show2 k) (print dbl k))
+(def @inline (show1) (print dbl))
+(def @inline (bound k) x = (add dbl k) |> (print x))
+(def @inline (twice k) (show2 k) |> (show2 (k + 1)))
+(def @inline (check k) (assert (dbl > k) "small"))
+(def @inline (plain k) (print k))
+5 |> (show2 7) |> show1 |> (bound 7) |> (twice 1) |> (check 7) |> (plain 3) |> (id + 1) |> print
+
+# expect stderr: 10 7
+# expect stderr: 10
+# expect stderr: 17
+# expect stderr: 10 1
+# expect stderr: 10 2
+# expect stderr: 3
+# expect stderr: 6
+# expect value: 6
+
+# ---
+# A list: dbl reads it through map, as where the call is written; given to list.map, each element.
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def @inline (show2 k) (print dbl k))
+(list.concat (list.one 2) (list.one 5)) |> (show2 7) |> (list.map (show2 0))
+
+# expect stderr: [4, 10] 7
+# expect stderr: 4 0
+# expect stderr: 10 0
+# expect value: [2, 5]
+
+# ---
+# With no previous step's output it is a function value, also at the start of a function's body.
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def @inline (show2 k) (print dbl k))
+(def (f k:num) (show2 k))
+(f 1)
+
+# expect error: the program writes its value (f 1) (the program starts with no previous output): a function without a result has no show: function values have no impls
+
+# ---
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def @inline (show2 k) (print dbl k))
+(show2 7)
+
+# expect error: the program writes its value (show2 7) (the program starts with no previous output): a function without a result has no show: function values have no impls

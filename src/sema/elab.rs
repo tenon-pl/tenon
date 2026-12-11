@@ -1054,6 +1054,20 @@ impl<'a> Elab<'a> {
         }
     }
 
+    /// Whether the step `x` calls an `@inline` function without a result that reads the previous
+    /// step's output, leaving out what it reads.
+    pub(crate) fn reads_silently(&self, x: &Syn) -> bool {
+        let reads = |n: Sym, written: usize| {
+            self.param(n).is_none() && !self.value_var(n) && self.fn_var(n).is_none() && get(n).is_none()
+                && self.defs.get(n).and_then(|d| d.def.as_ref()).is_some_and(|d| d.inline && d.step() && d.sig.gives_nothing() && written <= d.params.len())
+        };
+        match &x.node {
+            Node::Name(n) => reads(*n, 0),
+            Node::Paren(_) => x.head_stage().zip(x.head_name()).is_some_and(|(s, n)| reads(n, s.items.len() - 1)),
+            _ => false,
+        }
+    }
+
     /// One step.
     pub(crate) fn stage(&mut self, x: &Syn) -> Result<Pipe, String> {
         Ok(self.stage_in(x)?.placed(self.at(x)))
