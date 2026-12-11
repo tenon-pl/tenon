@@ -27,6 +27,14 @@ xs = (list.concat (list.one 1) (list.one 2))
 # expect value: [1, 2]
 
 # ---
+# Nothing else fixes the element type of the empty list (union) gives here.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 1) (list.one 2))
+xs |> (union)
+
+# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+
+# ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
 (import "imports/flow.tn")
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))

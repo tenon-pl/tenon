@@ -867,6 +867,7 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 - 最后一个参数是 `TYPE...`、一个实参都没写时，算作最后一个参数没写，由上一步的输出填入一个值：`1 |> (print)`、`1 |> print` 写 `1`，传下 `1`。没有上一步的输出时是函数值。
 - 作函数值时 `TYPE...` 是它的最后一个参数，调用时填一个值。
 - 不是最后一个参数的 `TYPE...` 可以一个实参都不写，得到它自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，也就没有结果，给出空列表。没有时（在程序开头），最后一个参数照上面那样缺着：`(union)` 是函数值；`(first)` 的元素类型无从得知，报 `first needs eq for a type nothing tells`。
+- `xs |> (union)` 给出的列表的元素类型没有分支给出，要由别的用法定下：`(list.concat xs (xs |> (union)))`。作程序的值时报 `union needs show for a type nothing tells`。
 
 **没有结果的函数**
 

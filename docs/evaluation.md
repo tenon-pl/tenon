@@ -867,6 +867,7 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 - When the last parameter is `TYPE...` and no argument is written, the last parameter counts as not written, and the previous step's output fills it with one value: `1 |> (print)` and `1 |> print` write `1` and pass on `1`. With no previous step's output it is a function value.
 - As a function value, `TYPE...` is its last parameter, filled with one value when called.
 - A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and so no results, giving an empty list. With none, at the start of the program, the last parameter is left missing as above: `(union)` is a function value, and `(first)`, whose element type nothing tells, reports `first needs eq for a type nothing tells`.
+- No branch gives the element type of the list `xs |> (union)` gives, so another use must fix it: `(list.concat xs (xs |> (union)))`. As the program's value it reports `union needs show for a type nothing tells`.
 
 **Functions with no result**
 

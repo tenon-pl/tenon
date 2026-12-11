@@ -188,7 +188,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 - A type variable used only by a last `TYPE...` parameter, and by no other parameter or the result (the `a` in `(print x:a...) where a: show`), is at each argument that argument's type. Its constraint is required once for each argument: `(print 1 "a")` requires `show num` and `show text`.
   - Only a function with no result can be written this way. Its implementation reads its arguments by how they are written (`print`), and they are all evaluated in written order before any of them is used.
 - When the last parameter is `TYPE...`, writing no argument at all counts as not writing the last parameter, and the previous step's output fills in one value ([Evaluation](evaluation.md#partial) section 8).
-- Another `TYPE...` may have no arguments at all and gives the natural empty case: `(union)` and `(first)` have no branches and give an empty list.
+- Another `TYPE...` may have no arguments at all and gives the natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and give an empty list. At the start of the program `(union)` is a function value and `(first)` reports `first needs eq for a type nothing tells`; the element type of `xs |> (union)` must be fixed by another use ([Evaluation](evaluation.md#partial) section 8).
 - No other parameter may be left out.
 
 **Parameters**
@@ -576,8 +576,8 @@ Pipeline combinators.
 | Function | Meaning | Empty list, order |
 |---|---|---|
 | `id` | Gives the value it got unchanged | — |
-| `(union a b ...)` | Each runs on the same value it got; the outputs are joined in branch order, no dedup | A branch giving an empty list just adds nothing; `(union)` with no branches gives an empty list |
-| `(first a b ...)` | Runs them in turn and returns the first result that is not empty and differs from the value it got; if there is none, returns the value it got. "Differs" is by the elements' `eq` | `(first)` with no branches gives an empty list |
+| `(union a b ...)` | Each runs on the same value it got; the outputs are joined in branch order, no dedup | A branch giving an empty list just adds nothing; `(union)` with no branches, given a previous step's output, gives an empty list (section 1) |
+| `(first a b ...)` | Runs them in turn and returns the first result that is not empty and differs from the value it got; if there is none, returns the value it got. "Differs" is by the elements' `eq` | `(first)` with no branches, given a previous step's output, gives an empty list (section 1) |
 | `(if C a b)` | Evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position | — |
 | `(same r)` | A numeric function: 1 when `r` and `x` both have values and are equal, 0 when either is none (an element is taken as `some` through `@convert some`, [Expressions](expressions.md#numeric-functions) section 3) | Comparing the first elements of two empty lists gives 0 |
 
