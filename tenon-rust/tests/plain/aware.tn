@@ -9,3 +9,26 @@
 (extern (each fs:num->num... x:num) [num])
 # p of x where k is not 0, else q of x; the one called is in tail position.
 (extern (either k:num @tail p:num->num @tail q:num->num x:num) num)
+
+# A coin, a library type written for Tenon and copied by Clone.
+(foreign @clone @rust aware_lib::Coin coin obj)
+# A coin of n cents.
+(extern (coin n:num) coin)
+# The cents of c.
+(extern (cents c:coin) num)
+# The cents of cs, taken as a Vec<Coin>.
+(extern (worth cs:[coin]) num)
+# The sum of the cents of each coin times its number.
+(extern (paid ps:[(coin, num)]) num)
+# The number of cs, 0 for none.
+(extern (bag cs:[coin]?) num)
+# The cents of the first coin of cs that is one, 0 where none is.
+(extern (first_worth cs:[coin?]) num)
+# The coin of cs worth the most, borrowed.
+(extern (richest cs:[coin]) coin)
+# The cents of c, and c emptied.
+(extern (spend @mut c:coin) (num, coin))
+# c written by Display between < and >.
+(extern (shown c:coin) text)
+# cs written by Debug.
+(extern (debugged cs:[coin]) text)

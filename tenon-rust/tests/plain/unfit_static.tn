@@ -1,8 +1,10 @@
-# A function of plain-lib (tests/plain-lib, module unfit) taking a closure it may keep, which a
-# Rust closure of a function value does not fit.
+# Functions of plain-lib (tests/plain-lib, module unfit) whose calls rustc's borrow check rejects,
+# which it runs only where the rest of the crate has no type error.
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)
 
 # f of x, f a closure the function may keep ('static).
 (extern (keep @closure f:num->num x:num) num)
+# Element f 0 of xs, borrowed from the slice of &str made inside the call, which takes a Rust closure.
+(extern (pick @closure f:num->num xs:[text]) text)

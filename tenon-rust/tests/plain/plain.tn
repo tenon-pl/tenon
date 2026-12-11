@@ -180,6 +180,8 @@
 (extern @rust plain_lib::callbacks::fold_with (fold_with @closure f:num->num->num init:num xs:[num]) num)
 # f of s, f a Rust closure called once.
 (extern @rust plain_lib::callbacks::once (once @closure f:text->text s:text) text)
+# |x| + |y| of the point f gives for x, f a Rust closure giving a library type held in an Rc.
+(extern @rust plain_lib::callbacks::norm_with (norm_with @closure f:i64->point x:i64) i64)
 
 # x written by Display between < and >, x a &dyn Display.
 (extern @rust plain_lib::dyns::shown (shown n:num) text)
@@ -197,6 +199,8 @@
 (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)
 # The area of f, a &dyn Figure.
 (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)
+# The area of f, a Box<dyn Figure>, which it takes.
+(extern @rust plain_lib::dyns::into_area (into_area f:figure) num)
 
 # A traffic light, green for some seconds.
 (type @derive show light <red | amber | green: num>)

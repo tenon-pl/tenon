@@ -15,8 +15,11 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE 6\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6 9\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
     error: plain.parse: invalid digit found in string\n";
+
+/// What `tests/plain/aware_prog.tn` writes to stderr.
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
 const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";
@@ -120,9 +123,9 @@ fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
         String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
     };
     let (_, exe) = build("aware_prog");
-    assert_eq!(ran(&exe, &[]), "3 12 6 10\n");
+    assert_eq!(ran(&exe, &[]), AWARE);
     let (_, tenon) = tenonc("tenon", "tests/plain/aware.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
-    assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), "3 12 6 10\n");
+    assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), AWARE);
 }
 
 #[test]
@@ -181,6 +184,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.one_text: {unfit}::one does not fit the declaration (one_text @rust u64 s:text) num: its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.len_string: {unfit}::len does not fit the declaration (len_string @rust String s:text) num: its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1)"),
             format!("error: unfit.both_unit: {unfit}::both does not fit the declaration (both_unit @mut a:num @mut b:num) (num, num): it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; declare (R, num, num) for its result and those values (tenonc.md 3.1)"),
+            "error: unfit.figure_text: the Rust function plain_lib::dyns::figure does not fit the declaration (figure_text w:num h:num) text: it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)".to_string(),
+            format!("error: unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(u64) -> u64 {{risky}}: Host<_, _>` is not satisfied: the trait `Host<_, _>` is not implemented for fn item `unsafe fn(u64) -> u64 {{risky}}`"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
@@ -188,7 +193,10 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
     );
     assert_eq!(
         tenonc_errors("build", "tests/plain/unfit_static_prog.tn", "unfit_static_prog"),
-        [format!("error: unfit_static.keep: {unfit}::keep does not fit the declaration (keep @closure f:num->num x:num) num: its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported")]
+        [
+            format!("error: unfit_static.keep: {unfit}::keep does not fit the declaration (keep @closure f:num->num x:num) num: its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported"),
+            format!("error: unfit_static.pick: {unfit}::pick does not fit the declaration (pick @closure f:num->num xs:[text]) text: its result borrows a parameter, which is not supported (cannot return value referencing temporary value)"),
+        ]
     );
     assert_eq!(
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),
@@ -205,6 +213,28 @@ fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
     let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root()));
     assert!(!out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [<one: tally | zero>] does not run in process");
+}
+
+#[test]
+fn what_tenonc_tenon_cannot_register_is_named() {
+    let base = root().join("../target/tenon-rust-build/in-process");
+    std::fs::create_dir_all(&base).unwrap();
+    let cases = [
+        ("word", "(rust plain_lib)\n# A count.\n(foreign tally word)\n", "the foreign type word.tally runs in process only as an obj type without parameters"),
+        ("boxed", "(rust plain_lib)\n# A box.\n(foreign @rust plain_lib::Tally (boxed a) obj)\n", "the foreign type boxed.boxed runs in process only as an obj type without parameters"),
+        ("no_type_path", "(crate \"plain-lib\" \"0.1\")\n# A count.\n(foreign tally obj)\n", "the foreign type no_type_path.tally declares no Rust path"),
+        ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
+        ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
+        ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.count: a value of type [a] does not run in process"),
+        ("fn_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<f: num->num | z>]) num)\n", "fn_sum.count: a value of type [<f: num->num | z>] does not run in process"),
+    ];
+    for (name, source, error) in cases {
+        let file = base.join(format!("{name}.tn"));
+        std::fs::write(&file, source).unwrap();
+        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").arg(&file).args(["--name", name, "-o"]).arg(base.join(name)).current_dir(root()));
+        assert!(!out.status.success(), "{name}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{name}");
+    }
 }
 
 #[test]

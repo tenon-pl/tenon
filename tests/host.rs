@@ -499,7 +499,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 24] = [
+    let cases: [Case; 29] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -559,6 +559,21 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         ("(rust host)
 # f.
 (extern (f @rust &mut u64 x:num) num)", tail, "the source of t1: line 3: &mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows"),
+        ("(rust host)
+# f.
+(extern (f @tail p:a->a @mut x:a) a)", tail, "the source of t1: line 3: f: @mut x: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
+        ("(rust host)
+# f.
+(extern (f @rust [u64 x:num) num)", tail, "the source of t1: line 3: expected ] after the element type of a Rust slice, found x"),
+        ("(rust host)
+# f.
+(extern (f @rust Vec<u64 x:num) num)", tail, "the source of t1: line 3: expected , or > in the type arguments of a Rust path, found x"),
+        ("(rust host)
+# f.
+(extern (f @rust 1 x:num) num)", tail, "the source of t1: line 3: expected a Rust path, found 1"),
+        ("(rust host)
+# f.
+(extern (f @rust std.String x:num) num)", tail, "the source of t1: line 3: a Rust path is written with ::, not .: std.String"),
         ("(rust host)
 # f.
 (extern (plain @rust u64 x:a) a)", |l| {

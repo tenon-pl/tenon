@@ -1,4 +1,4 @@
 (import "unfit_static.tn")
 
 (def (inc n) n)
-(print (keep inc 1))
+(print (keep inc 1) (pick inc (list.one "a")))
