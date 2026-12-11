@@ -1,4 +1,4 @@
-(import "plain.tn")
+(import plain "plain.tn")
 
 # A value held in an Rc goes to a @mut parameter only at its last use.
 (def (grown n) ((k, t) = (grow (tally n)) |> (k, (count t))))

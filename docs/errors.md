@@ -86,7 +86,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 - A full name whose module is not read in, or has no such name.
 - Creating a new name in another module.
 - A local name with `.`.
-- A file name that cannot be a module name; two files giving the same module name.
+- An import without a module name, or with one that is not a name; one module name for two sources, or one file under two names.
 
 <a id="wording"></a>
 ### 1.3 How errors speak of values

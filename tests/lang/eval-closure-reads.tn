@@ -1,5 +1,5 @@
 # A function value reads the list variables of its body where it is bound: no warning that they are unread.
-(import "toy")
+(import toy)
 (def (c g) g |> main |> t = id |> small:sym->num = (same (main t)) |> u = rewrite |> (union id rewrite) |> (filter small) |> u)
 (sym "(x | y) - (x & y)") |> c |> r = id |> (print r)
 

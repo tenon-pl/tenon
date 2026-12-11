@@ -1,5 +1,5 @@
 //! The toy host of the language's tests: the library `toy`, with the element type `sym` (module
-//! `sym`, which every program opens) and the module `toy` (`(import "toy")`): a budget type
+//! `sym`, which every program opens) and the module `toy` (`(import toy)`): a budget type
 //! `tally`, built-ins taking functions, the library state and a time limit, which the built-ins
 //! that make or choose symbols check themselves. It uses only the
 //! public interface of `tenon_lang`.

@@ -1,5 +1,5 @@
 # Global variables of other types than num, which the host reads from Rust: a text and a tally.
-(import "toy")
+(import toy)
 (print mode_seen budget_seen)
 toy.mode = "fancy"
 toy.budget = (new_tally 7)

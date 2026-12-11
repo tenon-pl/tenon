@@ -1,4 +1,4 @@
-(import "plain.tn")
+(import plain "plain.tn")
 
 t = (tally 1)
 ps = (diagonal 3i64)

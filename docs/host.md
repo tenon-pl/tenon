@@ -100,7 +100,7 @@ pub fn library() -> Library {
 
 - `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration.
 - `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`).
-- Other sources are read in by the program with `(import "NAME")` (`(import "toy")`). A module every program opens cannot be imported.
+- Other sources are read in by the program with `(import NAME)` (`(import toy)`). A module every program opens cannot be imported.
 
 **Foreign types**
 
@@ -117,7 +117,7 @@ pub fn library() -> Library {
   - `about` is a few words of description, written next to the module name when modules are listed (`Module::about`, section 9).
   - From a source only `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The language's modules (std)](std.md#declarations) sections 1 and 1.1).
 - `source_file(module, path, text)`: like `source`, with `text` read from the file `path`. Its canonical path is recorded, and `about` is empty.
-  - `(import "...")` of this file reads this registered source ([Names and modules](modules.md#import) section 3).
+  - `(import module)`, and an import of this file as `module`, read this registered source; an import of the file under another name is an error ([Names and modules](modules.md#import) section 3).
   - The `@path` of `(crate ...)` in the source is relative to this file's directory.
   - `tenon_rust::file_libraries` registers the sources of the libraries a program imports this way.
 
@@ -752,7 +752,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 **`Program`**: the state of reading a program.
 
-- `Program::new()` is in module `program`, `Program::named(m)` in module `m`, and `Program::of_file(path)` in the module named by the file name without `.tn` (it does not read the file).
+- `Program::new()` is in module `program`, as every program is ([Names and modules](modules.md#import) section 3).
 - `read(text)` reads a piece of source text.
 - `finish()` checks and gives `(Compiled, warnings)`.
 
@@ -863,7 +863,7 @@ let closure = run(|o| {
 
 - It reads and writes nothing itself; the caller reads lines and writes output.
 - On error, `feed` gives an `Error`, and the session goes back to before this item.
-- `load(path)` is `feed` of an `(import "PATH")`; a file already read is read again.
+- `load(module, path)` is `feed` of an `(import MODULE "PATH")`; a file already read is read again.
 - `set_output(out)` sets the output sink for items read after it, as `Options::output`.
 - A `Session` holds `Value`s and does not cross threads. Its global variables' values are its own and do not affect other runs on the same thread.
 
@@ -881,7 +881,7 @@ Queries that do not change the session:
 **`shell::main`**
 
 - `repl` reads lines and writes output on a `Session` ([Interactive sessions](repl.md)); with feature `repl` on there is line editing in the terminal.
-- `FILE` is in the module named by the file name without `.tn`, and `import` searches from its directory. Otherwise the module is `program` and the search is from the current directory.
+- The program is in module `program`. The imports of `FILE` are searched from its directory, the others from the current directory.
 - Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`.
 
 **Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
@@ -1152,7 +1152,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - Installs std and the sources of the libraries `FILE` imports (as `tenonc build` below).
-- Reads and checks `FILE` (the module is the file name without `.tn`, and `import` searches from its directory), and writes its Rust module to stdout or `OUT.rs`.
+- Reads and checks `FILE` (in module `program`; `import` searches from its directory), and writes its Rust module to stdout or `OUT.rs`.
 
 <a id="tenonc-build"></a>
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
@@ -1182,7 +1182,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
-- The library sources are found by `tenon_lang::library_files`. Each is installed as a `Library::declared` (library name and module name are both its module name, `Library::source_file`) together with std.
+- The library sources are found by `tenon_lang::library_files`. Each is installed as a `Library::declared` (library name and module name are both the name its imports give it, `Library::source_file`) together with std.
 - The dependencies in `Cargo.toml` are `Registry::crates`, and `main.rs` is `main_source`.
 - Library functions are called directly by the path their item declares. The conversion of parameters and results is in section 10.6, and the Rust types that fit are in [Using Rust libraries: tenonc](tenonc.md#types) section 3.
 - Example: `tenon-rust/tests/plain/`, test `tenon-rust/tests/build.rs`.
@@ -1198,7 +1198,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **`tenon_rust::registration`**
 
-- It first reads a program of `(import @qualified "M")` so that the declarations of the `extern` methods of `impl`s are read in.
+- It first reads a program of `(import @qualified M)` so that the declarations of the `extern` methods of `impl`s are read in.
 - It writes one `pub fn library_M() -> tenon_lang::Library` per library (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
 - One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::glue(full, Named { f, path })`, so the path check works as before and the items may have `@rust TYPE` parameters):
   - its parameters are the values the call gives (`rt::Taken`, counted as taken in the signature; methods take `&Value`, lent to them for dictionary comparison and printing), converted to the compiled types through `rt::Conv`;
@@ -1211,13 +1211,13 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `@clone` types use `Library::foreign::<PATH>` (the library implements `Foreign` itself).
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them) and the wrapper takes the context first: it passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
 - A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
-- A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified "M")` above compiled to the IR, so they write the same Rust types as compiled code.
+- A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified M)` above compiled to the IR, so they write the same Rust types as compiled code.
 - Foreign types of carriers other than `obj`, `obj` types with type parameters and without `@clone`, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
 
 **Other functions**
 
 - `tenon_rust::file_libraries(path)`: the sources of the libraries the program file `path` imports, each as a declaration-only library, in install order (imported ones first).
-- `tenon_lang::library_files(path)`: those files (`LibraryFile`: module, canonical path, text), found recursively by the rules `import` uses to find files. Imports without a file (registered sources) are skipped.
+- `tenon_lang::library_files(paths)`: the library sources the files `paths` are or import (`LibraryFile`: module, canonical path, text), found recursively by the rules `import` uses to find files. Imports without a file (registered sources) are skipped. Each is the module its imports name; a file of `paths` that is a library source is the module its name without `.tn` names (an error when that is not a name). One file under two names, or two files under one name, is an error (the errors of [Names and modules](modules.md#import) section 3).
 - `tenon_rust::read(source)`: reads and checks a piece of source in module `program`.
   - `import` searches from the current directory.
   - `source` is as for `Program::read`, `impl Into<Text>`; `build` moves in the `String` of the program file it read, neither leaking nor copying it.

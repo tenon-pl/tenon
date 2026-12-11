@@ -1,5 +1,5 @@
 # A function with a written parameter type, run on a symbol.
-(import "toy")
+(import toy)
 (def (under k:num t2) t2 |> size <= k)
 t = (sym "x + 0")
 (assert (else 0 (under 5 (main t))) "x + 0 has at most 5 characters")
@@ -9,7 +9,7 @@ t |> pipeline |> (show main)
 
 # ---
 # A def whose body gives no value is a function without a result, also one without a body; a call passes on what it is given.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (say x:num) (print "v" x))
 (def (check n:num) (assert (n > 0) "n is 0"))
 (def (nothing x))

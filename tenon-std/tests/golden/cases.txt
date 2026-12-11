@@ -8,7 +8,7 @@ tests/golden/fixtures/no-such.tn
 -e "21 * 2"
 -e "1 +"
 -e
-tests/golden/fixtures/modname.tn
+tests/golden/fixtures/list.tn
 # A module's statements start with no previous output (modules.md).
 tests/golden/fixtures/modules/starts.tn
 tests/golden/fixtures/modules/badname.tn

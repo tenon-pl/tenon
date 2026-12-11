@@ -3,7 +3,7 @@ tenon repl < tests/golden/fixtures/repl/load.txt
 ==== exit
 0
 ==== stdout
-> :load tests/golden/fixtures/repl/lib.tn
+> :load lib tests/golden/fixtures/repl/lib.tn
 > 4 |> dbl
 8
 > rounds
@@ -36,7 +36,7 @@ num->num
 > x = x + 1
 > (print "x is" x)
 > :show
-(import "tests/golden/fixtures/repl/lib.tn")
+(import lib "tests/golden/fixtures/repl/lib.tn")
 4 |> dbl
 rounds
 # (quad n:num) num
@@ -47,10 +47,12 @@ x = x + 1
 > :reload
 > 5 |> dbl
 10
-> :load tests/golden/fixtures/repl/no-such.tn
+> :load gone tests/golden/fixtures/repl/no-such.tn
+> :load tests/golden/fixtures/repl/lib.tn
 ==== stderr
 lib runs
 error: no module nosuch
 x is 2
 lib runs
-error: import "tests/golden/fixtures/repl/no-such.tn": no file tests/golden/fixtures/repl/no-such.tn and no source named tests/golden/fixtures/repl/no-such.tn
+error: import gone "tests/golden/fixtures/repl/no-such.tn": no file tests/golden/fixtures/repl/no-such.tn
+error: unknown command or missing argument: :load tests/golden/fixtures/repl/lib.tn; :help lists the commands

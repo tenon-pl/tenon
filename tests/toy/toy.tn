@@ -1,4 +1,4 @@
-# The module toy, the library of the test host, which a program reads with (import "toy"):
+# The module toy, the library of the test host, which a program reads with (import toy):
 # global variables, the junctions, definitions a program may redefine, and built-in functions
 # over symbols, some taking functions, a budget or the library's state.
 

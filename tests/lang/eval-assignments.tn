@@ -1,5 +1,5 @@
 # Assignments bind in their sequence: a list, scope or pipeline argument ends them, a branch that is no sequence does not.
-(import "toy")
+(import toy)
 v = (sym "x")
 (v |> main |> (use_upper = 0 |> id))
 (print "a list ends its assignment:" use_upper)
@@ -21,7 +21,7 @@ v |> main |> (if 1 use_upper = 0 id)
 # expect value: x
 
 # ---
-(import "toy")
+(import toy)
 v = (sym "x")
 v |> use_upper = 0 |> keep = 0
 (print "a switch is a variable:" use_upper keep)
@@ -34,7 +34,7 @@ v |> use_upper = 1
 # expect value: x
 
 # ---
-(import "toy")
+(import toy)
 d = (sym "x - y")
 d |> main |> limit = (else 0 vowels) * 3
 (print "the right side is evaluated on the list:" limit)

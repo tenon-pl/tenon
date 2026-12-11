@@ -1,7 +1,7 @@
 //! `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`: the Rust module of a program (`tenon_rust::compile`),
 //! to stdout or `OUT.rs`; `--ir` writes its IR instead, `--main` a crate's `main.rs` that runs it.
 //! `tenonc build FILE.tn [-o DIR] [--debug]`: the crate of the program in `DIR` (default `./NAME`,
-//! `NAME` the program's module), built by `cargo build --release` (`--debug` without
+//! `NAME` the file's name without `.tn`), built by `cargo build --release` (`--debug` without
 //! `--release`); the path of its executable to stdout. The program uses std and the sources of
 //! libraries it imports (files with `(crate ...)` or `(rust ...)`), each declared by its source.
 //! `tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`: the crate `NAME` (default
@@ -107,14 +107,14 @@ fn main() -> ExitCode {
 }
 
 /// The program in the file `file` read and checked, with std and the libraries whose sources it
-/// imports installed, and its module.
+/// imports installed, and the file's name without `.tn`.
 fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
     let path = Path::new(file);
     let mut libs = vec![tenon_std::library()];
     libs.extend(tenon_rust::file_libraries(path).map_err(|e| e.to_string())?);
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {}", e.kind()))?;
-    let mut prog = tenon_lang::Program::of_file(path).map_err(|e| e.to_string())?;
+    let mut prog = tenon_lang::Program::new();
     let source = std::env::current_dir().ok();
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::env::set_current_dir(dir).map_err(|e| format!("cannot enter {}: {}", dir.display(), e.kind()))?;
@@ -124,8 +124,8 @@ fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
         let _ = std::env::set_current_dir(d);
     }
     let (c, _) = read.map_err(|e| e.to_string())?;
-    let module = path.file_name().map(|n| n.to_string_lossy().trim_end_matches(".tn").to_string()).unwrap_or_default();
-    Ok((c, module))
+    let name = path.file_name().map(|n| n.to_string_lossy().trim_end_matches(".tn").to_string()).unwrap_or_default();
+    Ok((c, name))
 }
 
 fn run(file: &str, ir: bool, main: bool) -> Result<String, String> {
@@ -182,14 +182,8 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
 /// The registration of the libraries the files `files` are or import, installed here: its items
 /// (`library_M()` per library) and the expression of every library to install, std first.
 fn registered(files: &[String]) -> Result<(String, String), String> {
-    let mut found: Vec<tenon_lang::LibraryFile> = Vec::new();
-    for f in files {
-        for l in tenon_lang::library_files(Path::new(f)).map_err(|e| e.to_string())? {
-            if !found.iter().any(|x| x.path == l.path) {
-                found.push(l);
-            }
-        }
-    }
+    let paths: Vec<&Path> = files.iter().map(Path::new).collect();
+    let found = tenon_lang::library_files(&paths).map_err(|e| e.to_string())?;
     if found.is_empty() {
         return Err(format!("{} declare and import no library source (a file with (crate ...) or (rust ...))", files.join(" ")));
     }

@@ -1,6 +1,6 @@
 # The order of definitions does not change the types: a function called before its definition
 # gets the signature it has when defined first.
-(import "toy")
+(import toy)
 (def (f t) (h t))
 (def (h t) (size t) + 1)
 (f (sym "x + y"))
@@ -10,7 +10,7 @@
 # expect value: 6
 
 # ---
-(import "toy")
+(import toy)
 (def (h t) (size t) + 1)
 (def (f t) (h t))
 (f (sym "x + y"))
@@ -21,7 +21,7 @@
 
 # ---
 # A polymorphic function called before its definition is polymorphic at the call too.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (a x) x |> b)
 (def (b y) y)
 (print ((sym "x") |> a |> (index 0) |> show) (3 |> a))
@@ -33,7 +33,7 @@
 # ---
 # Functions that call each other are inferred together: an untyped parameter takes the type
 # its uses in the whole group give.
-(import "toy")
+(import toy)
 (def (even n:num g) g |> (if (n > 0) (odd (n - 1)) (union id)))
 (def (odd n:num g) g |> (if (n > 0) (even (n - 1)) (union id)))
 (sym "x") |> (even 3) |> main |> show
@@ -52,7 +52,7 @@
 
 # ---
 # The calls of a group through an @inline function defined between them.
-(import "toy")
+(import toy)
 (def (r g:[sym]) g |> (if 0 s id))
 (def @inline (h g:[sym]) g |> (if 0 r id))
 (def (s g:[sym]) g |> h)
@@ -64,7 +64,7 @@
 
 # ---
 # A function's body reads a global variable defined later; its type is the one its definition gives.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f t) t |> (filter (size <= lim)))
 lim = 2
 (sym "x + y") |> (union id (sym "x")) |> f
@@ -81,7 +81,7 @@ k = 5
 
 # ---
 # A global variable defined by a call of a function that reads it: the two use each other.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f n:num) n + x)
 x = (f 1)
 
@@ -89,7 +89,7 @@ x = (f 1)
 
 # ---
 # A function that calls itself with a parameter it was given keeps the parameter's type open.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (keep n:num x g) g |> (if (n > 0) (keep (n - 1) x) id))
 (sym "y") |> (keep 3 "unused") |> (index 0) |> show
 
@@ -98,7 +98,7 @@ x = (f 1)
 
 # ---
 # A later definition is still checked against the first one's signature.
-(import "toy")
+(import toy)
 (def (f g) g |> (k 1))
 (def (k n:num g) g |> (repeat n rewrite))
 (def (k s:text g) g |> (tag s rewrite))
@@ -126,7 +126,7 @@ x = (f 1)
 
 # ---
 # A body that gives only what a call of itself gives gives what it takes.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f t) t |> f)
 
 # expect signature f: (f t:a) a
@@ -134,7 +134,7 @@ x = (f 1)
 # ---
 # Whether an argument is a value or a function is what the type of the parameter there says,
 # which the check of the group gives: p is a function by b's body, in either order.
-(import "toy")
+(import toy)
 (def (a n g) g |> (if (n > 0) (b rewrite (n - 1)) id))
 (def (b p n g) g |> p |> (a n))
 (sym "x + 0") |> (a 2) |> main |> show
@@ -144,7 +144,7 @@ x = (f 1)
 # expect value: X + 0
 
 # ---
-(import "toy")
+(import toy)
 (def (b p n g) g |> p |> (a n))
 (def (a n g) g |> (if (n > 0) (b rewrite (n - 1)) id))
 (sym "x + 0") |> (a 2) |> main |> show
@@ -156,7 +156,7 @@ x = (f 1)
 # ---
 # A parameter that the functions of a group only give on to each other is a value, of a type
 # variable: rewrite there runs on the previous step's output.
-(import "toy")
+(import toy)
 (def (keep2 x n g) g |> (if (n > 0) (keep3 x (n - 1)) id))
 (def (keep3 x n g) g |> (keep2 x n))
 (sym "x + 0") |> (keep2 rewrite 2) |> main |> show
@@ -168,7 +168,7 @@ x = (f 1)
 # ---
 # A function value of several parameters goes where the group's check says the parameter
 # takes one.
-(import "toy")
+(import toy)
 (def (f2 x:num p:[sym]->[sym]) (sym "y + 0") |> p |> (print x))
 (def (call2 h n g:[sym]) g |> (if (n > 0) (use2 h (n - 1)) id))
 (def (use2 h n g:[sym]) g |> (h 3 rewrite) |> (call2 h n))
@@ -183,7 +183,7 @@ x = (f 1)
 # A step after a call of a function of the group has the previous step's output where the
 # call gives a value, which the check of the group tells; f gives a text, which a later item
 # reads as one.
-(import "toy")
+(import toy)
 (def (f n:num) (g n) |> show)
 (def (g n:num) (if (n > 0) (sym (f (n - 1))) id (sym "x + y")))
 (print (f 1) ((sym (f 1)) |> size))
@@ -195,7 +195,7 @@ x = (f 1)
 # ---
 # Where the call gives no value the step after it has no previous step's output: size there is
 # a function value, in either order.
-(import "toy")
+(import toy)
 (def (f n:num) (g n) |> size)
 (def (g n:num) h:sym->num = (f n) |> (print "g" ((sym "x") |> (filter h))))
 
@@ -204,7 +204,7 @@ x = (f 1)
 # expect error: def (f n): the body gives sym->num, where its calls in the functions it calls each other with take num
 
 # ---
-(import "toy")
+(import toy)
 (def (g n:num) h:sym->num = (f n) |> (print "g" ((sym "x") |> (filter h))))
 (def (f n:num) (g n) |> size)
 
@@ -214,7 +214,7 @@ x = (f 1)
 
 # ---
 # A call of a function of the group that gives no value, where a value is taken.
-(import "toy")
+(import toy)
 (def (f n:num) (id (g n)))
 (def (g n:num) (print "g" (f n)))
 
@@ -223,7 +223,7 @@ x = (f 1)
 # ---
 # An @inline function in a group is put in place in the bodies that call it, which are
 # inferred with the group.
-(import "toy")
+(import toy)
 (def (r g) g |> (if 0 s id))
 (def @inline (h p) p |> (if 0 r id))
 (def (s g) g |> (h rewrite))

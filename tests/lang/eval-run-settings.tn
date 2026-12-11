@@ -1,6 +1,6 @@
 # A library's variables are global variables of their module: their defaults, assignments that
 # end with their sequence, a number variable holds where it is not 0, unlimited holds.
-(import "toy")
+(import toy)
 d = (sym "x - y")
 (print "the defaults:" keep limit time_limit)
 (d |> keep = 0 |> limit = keep + 3 |> ok = empty |> (if (limit == 3 && keep == 0) (ok = (union id)) id) |> ok)

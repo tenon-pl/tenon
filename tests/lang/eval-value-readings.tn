@@ -13,7 +13,7 @@
 # ---
 # The right side of an assignment to a global variable is a value argument of the variable's
 # type, whatever that type is: a parameter written alone there is its value.
-(import "toy")
+(import toy)
 t = (sym "x")
 (def (put u) t = u |> (print "t is" t))
 (put (sym "y + 0"))
@@ -25,7 +25,7 @@ t = (sym "x")
 
 # ---
 # A body is a pipeline whatever its last step gives: a text, a sym, a number.
-(import "toy")
+(import toy)
 (def (describe n:num) (n + 1) |> show)
 (def (first_of g) g |> main |> (else (sym "0")))
 (def (count g) g |> (filter 1) |> (any 1))
@@ -38,7 +38,7 @@ t = (sym "x")
 
 # ---
 # A pipeline in parentheses that ends in a value is a sequence, whatever the value is.
-(import "toy")
+(import toy)
 s = ((sym "x + 0") |> main |> show)
 u = ((sym "y") |> main)
 (print s u (2 |> show))

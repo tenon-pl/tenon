@@ -1,13 +1,13 @@
 # A def that calls a method on a type variable of its signature has the constraint; the
 # signature shows it where an error quotes it, once the source of the def is read.
-(import "imports/sized.tn")
+(import sized "imports/sized.tn")
 (sized.doubled 1 2)
 
 # expect error: sized.doubled takes 1 argument; |> gives the last: (doubled x:a) num where a: sized
 
 # ---
 # Two variables, and one variable with two traits.
-(import "imports/traitdefs.tn")
+(import traitdefs "imports/traitdefs.tn")
 (both 1 2 3)
 
 # expect error: both takes 2 arguments; |> gives the last: (both x:a y:b) (text, num, num) where a: pretty + sized.sized, b: sized.sized
@@ -15,14 +15,14 @@
 # ---
 # An implementation for a type with letters reduces to the constraints of its context, which
 # its method's body gives.
-(import "imports/traitdefs.tn")
+(import traitdefs "imports/traitdefs.tn")
 (wrapped 1 2)
 
 # expect error: wrapped takes 1 argument; |> gives the last: (wrapped x:a) text where a: pretty
 
 # ---
 # An implementation whose context needs nothing: none of its letters' implementations.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) "some" none "none")))
 (def (some_text x) (pretty (some x)))
@@ -33,7 +33,7 @@
 
 # ---
 # Functions that call each other share their constraints.
-(import "imports/traitdefs.tn")
+(import traitdefs "imports/traitdefs.tn")
 (print (even 3 (cons (4, nil))))
 (odd 1 2 3)
 
@@ -41,7 +41,7 @@
 
 # ---
 # An impl's method may call a def defined later in the source that uses the impl itself.
-(import "imports/traitdefs.tn")
+(import traitdefs "imports/traitdefs.tn")
 (print (sized.size_of (cons (5, (cons (6, nil))))))
 (sum_of 1 2 3)
 
@@ -49,7 +49,7 @@
 
 # ---
 # An @inline def is a macro: what its methods need is needed where it is put in place.
-(import "imports/traitdefs.tn")
+(import traitdefs "imports/traitdefs.tn")
 (print (twice 4) (plus_twice 5))
 (plus_twice 1 2)
 
@@ -57,7 +57,7 @@
 
 # ---
 # No implementation where the type is known.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n"))
 (def (f x) (pretty x) |> pretty)
@@ -85,7 +85,7 @@
 # ---
 # A list is a value of one type: the method's parameter is a type variable, so a list is given
 # as it is.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n"))
 (1 |> (union id id)) |> pretty
@@ -95,7 +95,7 @@
 # ---
 # Ambiguity: what a constraint needs falls on a type nothing tells, in a def, at the top level,
 # in print and as the program's value.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (pretty none)
@@ -103,7 +103,7 @@
 # expect error: pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (def (f g) (pretty none))
@@ -125,7 +125,7 @@ pretty
 
 # ---
 # The body of a method may not make the impl's letters a known type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (v + 1) none 0) |> (print) |> "a"))
 

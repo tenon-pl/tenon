@@ -54,8 +54,8 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 | 名字 | 作用 |
 |---|---|
 | `run(source, max_depth=None, output=None)` | 读、查、跑 `source`（模块 `program`），给出程序的值（第 3 节）；没有值时 `None`。同 `Program(source).run(max_depth, output)` |
-| `check(source, module="program")` | 读、查 `source`，不跑；给出警告的列表（`list[str]`） |
-| `Program(source, module="program")` | 读、查一次，可以跑多次。`warnings`：警告的列表；`value_type`：程序的值的类型，照语言的写法（`"(num, num?, [num])"`），没有值时 `None`；`run(max_depth=None, output=None)`：跑一次，给出程序的值 |
+| `check(source)` | 读、查 `source`，不跑；给出警告的列表（`list[str]`） |
+| `Program(source)` | 读、查一次（模块 `program`），可以跑多次。`warnings`：警告的列表；`value_type`：程序的值的类型，照语言的写法（`"(num, num?, [num])"`），没有值时 `None`；`run(max_depth=None, output=None)`：跑一次，给出程序的值 |
 | `Session()` | 交互式会话（第 4 节） |
 | `Error` | 读、查、跑的错误（`tenon_lang::Error`），消息同命令行 `tenon` 写在 `error: ` 后面的 |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
@@ -161,7 +161,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 | 方法 | 给出 |
 |---|---|
 | `feed(text, output=None)` | 把 `text` 的项作为下一项读入、检查、执行，给出它的语句给出的值（第 3 节）；定义、导入、赋值给出 `None`。出错时 `Error`，会话回到这一项之前；`output` 同 `run` 的（第 2 节），只管这一次 |
-| `load(path, output=None)` | 同 `:load`：`feed` 一个 `(import "PATH")`，读过的文件再读一遍 |
+| `load(module, path, output=None)` | 同 `:load`：`feed` 一个 `(import MODULE "PATH")`，读过的文件再读一遍 |
 | `warnings`、`shown` | 上一次 `feed`、`load` 的警告（不含交互时没有意义的两种）和值照类型的 `show` 写出的文本（文本加引号，函数值是它的类型；没有值时 `None`） |
 | `type_of(expr)` | 同 `:t`，类型的文本 |
 | `info(name)` | 同 `:i` |

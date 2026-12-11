@@ -30,7 +30,7 @@ keep = 3
 # expect warning: keep is defined and never read
 
 # ---
-(import "toy")
+(import toy)
 f:sym->num = size
 f
 
@@ -56,7 +56,7 @@ f
 
 # ---
 # A def without parameters whose body is a call with every parameter written is a constant.
-(import "toy")
+(import toy)
 (print cap)
 cap
 
@@ -65,7 +65,7 @@ cap
 
 # ---
 # The program's value may be a foreign value other than a symbol.
-(import "toy")
+(import toy)
 (new_tally 3)
 
 # expect value: tally(3)

@@ -255,6 +255,6 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
 /// the `extern` methods of their implementations are known (`ir::module_externs`).
 fn read_impls(modules: &[&str]) -> R<tenon_lang::Compiled> {
     let opened: Vec<&str> = tenon_lang::installed().modules().into_iter().filter(|m| m.opened).map(|m| m.name).collect();
-    let imports: String = modules.iter().filter(|m| !opened.contains(m)).map(|m| format!("(import @qualified {m:?})\n")).collect();
+    let imports: String = modules.iter().filter(|m| !opened.contains(m)).map(|m| format!("(import @qualified {m})\n")).collect();
     crate::read(imports).map_err(|e| format!("the methods of the implementations of {}: {e}", modules.join(", ")))
 }

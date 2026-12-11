@@ -1,6 +1,6 @@
 # functions.md section 4: a run undoes its assignments to global variables on return; a macro's
 # last to the end of the sequence at the call site.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 cap = 0
@@ -17,7 +17,7 @@ xs |> (lim 2 grow) |> (print cap)
 # ---
 # A run has its own local variables: the call site's are not visible, and those bound in the
 # body are not visible after return.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f n:num) v = n |> v)
 v = 5
 (print (f 1) v)
@@ -26,7 +26,7 @@ v = 5
 
 # ---
 # A run reads the bindings at the call site (dynamic scope).
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 cap = 1
 (def (read_cap) cap)
 (def (with n:num) cap = n |> (read_cap))
@@ -36,7 +36,7 @@ cap = 1
 
 # ---
 # A call is written NAME or (NAME ARG ...), a body a |> b or (a |> b), alike.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def @inline (lb) sq |> (add 1))
@@ -48,7 +48,7 @@ cap = 1
 # ---
 # The local variables a body binds are renamed at each call site: not readable after the call,
 # not clashing with the call site's, and of different types in several calls.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (f t) t |> x = id |> x)
 (def (g n:num) x = "outer" |> (print (f n) (f "x") x))
 (g 1)
@@ -56,14 +56,14 @@ cap = 1
 # expect stderr: 1 x outer
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (f t) t |> x = id |> x)
 (f 1) |> x
 
 # expect error: unknown name x
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (two t) (a, b) = t |> a + b)
 (print (two (1, 2)) (two (3, 4)))
 
@@ -73,7 +73,7 @@ cap = 1
 # A call at the start of the body that leaves out its last parameter reads the previous step's
 # output at the call site: in a step, an operand or an argument; with no previous output it is
 # a function value.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def @inline (under k) sq <= k)
@@ -87,7 +87,7 @@ f:num->num = (under 20)
 # expect stderr: 0
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def @inline (say k) (print sq k))
 3 |> (say 1)
@@ -96,7 +96,7 @@ f:num->num = (under 20)
 # expect value: 3
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def @inline (say k) (print sq k))
 f:num->num = (say 1)
@@ -106,7 +106,7 @@ f:num->num = (say 1)
 # ---
 # The body is checked at each call site with that call's types; one with no call has no type
 # check.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (pair_of x) (x, x))
 (def @inline (never x) x + "a" + 1)
 (print (pair_of 1) (pair_of "a"))
@@ -115,7 +115,7 @@ f:num->num = (say 1)
 # expect warning: (def @inline (never x) ...) is never used: it runs only where a later item calls it
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (inc n) n + 1)
 (inc "a")
 
@@ -123,14 +123,14 @@ f:num->num = (say 1)
 
 # ---
 # The infix @inline operators of num: errors name the call and operands as written.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 x = "t"
 (print x > 3)
 
 # expect error: x > 3 has operands of two types: text and num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 o = (index 0 (list.one 1))
 (print o != 3)
 
@@ -164,14 +164,14 @@ x = 1.0
 # expect error: x holds f64, not a num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 o = (index 0 (list.one 1))
 (print (o || 1))
 
 # expect error: o gives num?, where a num is needed: write (else D o)
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 o = (index 0 (list.one 1))
 (print (1 && o))
 
@@ -222,7 +222,7 @@ o = (index 0 (list.one 1))
 # expect error: "s" gives text, not a num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (infix left 6 <+> <->)
 (def @inline (<+> a b) 0 || (a && b))
 (def @inline (<-> a b) 1 && a)
@@ -239,7 +239,7 @@ xs = (list.concat (list.one 1) (list.one 5))
 
 # ---
 # A macro is not a function value: not passed to a function type, not stored, not printed.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (h x) x + 1)
 xs = (list.concat (list.one 3) (list.one 5))
 (list.map h xs)
@@ -247,14 +247,14 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect error: h is @inline, a macro put in place where it is written, which is no function value: map takes f:a->b: (map f:a->b l:[a]) [b]; write the steps it stands for, or define h without @inline
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (h x) x + 1)
 f:num->num = h
 
 # expect error: h is @inline, a macro put in place where it is written, which is no function value: the function variable f; write the steps it stands for, or define h without @inline
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (h x) x + 1)
 (print h)
 
@@ -262,13 +262,13 @@ f:num->num = h
 
 # ---
 # A macro cannot call itself, directly or through another @inline.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (h x) (h x))
 
 # expect error: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (h x) (h2 x))
 (def @inline (h2 x) (h x))
 
@@ -277,7 +277,7 @@ f:num->num = h
 # ---
 # A call, or a pipeline containing it, in a function-type position is expanded there; one with
 # no parameters that only gives a value is that value; (h) is h.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 cap = 0
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
@@ -290,7 +290,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # The last parameter: left out, the previous step's output; written, the written value; a body
 # that starts with a value takes it like the other parameters.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (first_of l) l |> (index 0) |> (else 0))
 (def @inline (f t) x = t |> x)
 (def @inline (cube n:num) n * n * n)
@@ -304,7 +304,7 @@ r = (list.one 9)
 # ---
 # After an assignment at the start whose right side is a value, an operator expression starts
 # with a value: the last parameter is like the others.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (f t) x = t |> x + 1)
 (def @inline (g u t) x = t |> x == u)
 (print (f 1) (g 2 2))

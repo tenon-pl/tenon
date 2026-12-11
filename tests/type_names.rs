@@ -78,7 +78,7 @@ fn any_name_that_names_no_type_is_a_type_variable_where_variables_are_written() 
     for (source, sig) in [
         ("(def (f g x) (opened g x))", "(f g:a->b x:(a1 a)) b"),
         ("(def (f x) (keyed x))", "(f x:a) (d a)"),
-        ("(import \"v\")\n(def (f x) (v.number x))", "(f x:elem) num"),
+        ("(import v)\n(def (f x) (v.number x))", "(f x:elem) num"),
     ] {
         assert_eq!(signature(source), sig, "{source}");
     }

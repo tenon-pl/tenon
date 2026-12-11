@@ -20,17 +20,17 @@ fn read_raw(source: &str) -> Result<Compiled, String> {
     prog.finish().map(|(c, _)| c).map_err(|e| e.to_string())
 }
 
-/// The program `source` after `(import "toy")`, read and checked.
+/// The program `source` after `(import toy)`, read and checked.
 fn read(source: &str) -> Result<Compiled, String> {
-    read_raw(&format!("(import \"toy\")\n{source}"))
+    read_raw(&format!("(import toy)\n{source}"))
 }
 
-/// The value of the program `source` after `(import "toy")`, as its `show` writes it.
+/// The value of the program `source` after `(import toy)`, as its `show` writes it.
 fn value(source: &str) -> Result<Option<String>, String> {
     execute(&read(source)?, &Options::default()).map(|r| r.written).map_err(|e| e.to_string())
 }
 
-/// The program of `(def (probe probe_in:IN) probe_in |> s)` after `(import "toy")`.
+/// The program of `(def (probe probe_in:IN) probe_in |> s)` after `(import toy)`.
 fn probe_on(input: &str, s: &str) -> Result<Compiled, String> {
     read(&format!("(def (probe probe_in:{input}) probe_in |>\n{s}\n)"))
 }
@@ -304,7 +304,7 @@ fn a_call_before_its_definition_reads_its_arguments_as_written() {
 
 #[test]
 fn a_library_is_read_once() {
-    assert_eq!(read("(import \"toy\")").unwrap(), read_raw("(import \"toy\")").unwrap(), "a second import reads nothing");
+    assert_eq!(read("(import toy)").unwrap(), read_raw("(import toy)").unwrap(), "a second import reads nothing");
 }
 
 #[test]
@@ -615,11 +615,11 @@ fn a_shared_node_is_another_memo_key_where_a_program_redefines_what_it_calls() {
     let dir = std::env::temp_dir().join(format!("tenon-ids-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let lib = dir.join("ml.tn");
-    std::fs::write(&lib, "(import \"toy\")\n(def (step g:[sym]) g |> upper)\n(def (run g:[sym]) g |> (memo \"ml\" budget (best 1 step)))\n").unwrap();
+    std::fs::write(&lib, "(import toy)\n(def (step g:[sym]) g |> upper)\n(def (run g:[sym]) g |> (memo \"ml\" budget (best 1 step)))\n").unwrap();
     let path = lib.display().to_string().replace('\\', "/");
     let run = |own: &str| {
         let mut p = Program::new();
-        p.read(format!("(import \"{path}\")\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
+        p.read(format!("(import ml \"{path}\")\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
         let (c, _) = p.finish().unwrap_or_else(|e| panic!("{e}"));
         execute(&c, &Options::default()).unwrap_or_else(|e| panic!("{e}")).written.unwrap()
     };

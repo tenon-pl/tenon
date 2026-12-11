@@ -1,6 +1,6 @@
 # variables.md section 1: a global variable is looked up along the call chain; the innermost
 # binding wins and ends with its scope; if is not a scope, a grouped sequence is.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 keep = 2
 (def (get) keep)
 (print (keep = 5 |> get) get)
@@ -20,7 +20,7 @@ keep = 2
 # ---
 # The body of an @inline function joins the sequence at the call site: its assignment to a
 # global variable lasts after the call; the local variables it binds cannot be read after it.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 keep = 2
 (def (get) keep)
 (def @inline (set_keep) keep = 7)
@@ -30,7 +30,7 @@ keep = 2
 # expect warning: get does not read the previous step's output, which is dropped
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (set_m) m = 5)
 3 |> set_m |> m
 
@@ -38,7 +38,7 @@ keep = 2
 
 # ---
 # The right side of an assignment is a scope even when it is one step.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 keep = 2
 (def (get) keep)
 (def (f n:num) n |> t = (keep = 0) |> get)
@@ -58,7 +58,7 @@ keep = 2
 # ---
 # A global variable holds a value of any type but a function value: another number type, or a
 # tuple or list that holds function values.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)
 x = 1.5
@@ -80,7 +80,7 @@ deadline = clock + 2000
 
 # ---
 # variables.md section 4: a switch is turned off by assigning 0, until the end of its scope.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 use_double = 1
 (def (double n:num) n * 2)
@@ -93,7 +93,7 @@ l |> gate
 
 # ---
 # variables.md section 5: the examples of local variables.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> n = (else 0 (index 0)) |> inc |> (filter (id > n))))
@@ -107,7 +107,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect warning: ns does not read the previous step's output, which is dropped
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 
@@ -115,7 +115,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 # expect value: [2]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 
@@ -124,21 +124,21 @@ l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 # ---
 # The type of a value variable is the type of its right side at check time: binding another
 # type tells it.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> n = "a"
 
 # expect error: n holds num?, so it cannot be bound to text: "a" gives text
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = ((else 0 (index 0)) * 2) |> n = "a"
 
 # expect error: n holds num, so it cannot be bound to text: "a" gives text
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 l |> ns = (l |> inc) |> ns = "a"
@@ -146,14 +146,14 @@ l |> ns = (l |> inc) |> ns = "a"
 # expect error: ns holds [num], so it cannot be bound to text: "a" gives text
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> s2 = ((index 0) |> show) |> s2 = 1
 
 # expect error: s2 holds text, so it cannot be bound to num: 1 gives num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f n:num) (n, n))
 l = (list.concat (list.one 1) (list.one 2))
 l |> u = (f 3) |> u = 1
@@ -162,7 +162,7 @@ l |> u = (f 3) |> u = 1
 
 # ---
 # [a] and [num] are the same type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = empty |> inc |> t = (union id) |> t
@@ -172,14 +172,14 @@ l |> t = empty |> inc |> t = (union id) |> t
 
 # ---
 # A name with no type bound by a case branch is a value variable, which takes no arguments.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (opt.some 3) |> (case (some v) (v 3) none 0)
 
 # expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where its type is written (v:TYPE)
 
 # ---
 # A function parameter reads and writes the local variables of the run that wrote it.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (twice f g) g |> f |> f)
 3 |> n = 0 |> (twice (n = n + 1 |> id)) |> n
 
@@ -189,21 +189,21 @@ l |> t = empty |> inc |> t = (union id) |> t
 # ---
 # A binding in an argument of a call does not count in another argument; the right side is
 # computed before its binding.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union (d = (union id)) d)
 
 # expect error: the program reads variable d where it may be unbound: bind it (d = ...) before the read, not in an argument of a call
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = (filter (same (index 0 t)))
 
 # expect error: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = t
 
@@ -211,7 +211,7 @@ l |> t = t
 
 # ---
 # The errors of section 5.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> inc |> n = (union id) |> n
@@ -219,7 +219,7 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 # expect error: n holds num?, so it cannot be bound to [num]: (union id) gives [num]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 (def (f g) g |> r = id |> r = (show (inc g)) |> r)
 (f 1)
@@ -227,14 +227,14 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 # expect error: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 3 |> f:num->num = inc |> f = 3
 
 # expect error: f is a function variable, so it cannot hold the value 3 gives
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 3 |> w = id |> (w 3)
 
 # expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)
@@ -248,7 +248,7 @@ keep = 2
 # ---
 # variables.md section 6: the right side of a global variable is one item, read up to |>; that
 # of a local variable is one step.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
@@ -267,7 +267,7 @@ keep = 2
 # ---
 # A parameter written alone on the right side is a value parameter: of the global variable's
 # type, or of the local variable's.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 keep = 2
 s = "y"
 (def (put u) s = u |> s)
@@ -282,7 +282,7 @@ s = "y"
 
 # ---
 # A value that does not fit a global variable passes through at most one @convert.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 ls = (list.one 1)
 (print (3 |> ls = id |> ls))
 ls = 4
@@ -293,7 +293,7 @@ ls
 
 # ---
 # The errors of section 6.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
@@ -302,7 +302,7 @@ keep = (l |> inc)
 # expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 l |> o = (index 0) |> keep = o
@@ -316,14 +316,14 @@ s = "y"
 # expect error: s holds text, so it cannot be bound to num: 8 gives num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 3 |> t = u + 1
 
 # expect error: unknown name u
 
 # ---
 # A misspelled global variable in a def body is a new local variable.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 keep = 2
 (def (f n:num) n |> kep = 3 |> keep)
 (f 1)
@@ -351,7 +351,7 @@ n = 3
 # expect stderr: 3
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)
 f:num->num = inc
@@ -361,7 +361,7 @@ f:num->num = dbl
 # expect stderr: 2
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 f:num->num = inc
 f:[num]->[num] = (union id)
@@ -375,13 +375,13 @@ s = 3
 # expect error: s = 3: s holds text, so it cannot be bound to num: 3 gives num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 e = empty
 
 # expect error: e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 f = inc
 
@@ -395,7 +395,7 @@ k = 4 |> (print k) |> 7
 # expect value: 7
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 keep = 2
 keep = (else 0 (index 0)) * 2 |> inc
@@ -417,7 +417,7 @@ a = b * 2
 
 # ---
 # The types the check gives definitions.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 n = (index 0 l)
@@ -433,7 +433,7 @@ ns = (l |> inc)
 # ---
 # Without a module, a definition defines the name of this module, even when an open module has
 # a variable of that name.
-(import "toy")
+(import toy)
 (def (f) toy.keep)
 keep = 3
 (print program.keep toy.keep f)

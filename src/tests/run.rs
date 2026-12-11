@@ -13,15 +13,15 @@ fn imports() {
     super::install();
     let dir = std::env::temp_dir().join(format!("tenon-imports-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("sub")).unwrap();
-    std::fs::write(dir.join("a.tn"), "(import \"sub/b.tn\")\nimported_a = imported_b + 1\n").unwrap();
+    std::fs::write(dir.join("a.tn"), "(import b \"sub/b.tn\")\nimported_a = imported_b + 1\n").unwrap();
     std::fs::write(dir.join("sub/b.tn"), "imported_b = 1\n").unwrap();
-    std::fs::write(dir.join("sub/c.tn"), "(import \"d.tn\")\n").unwrap();
-    std::fs::write(dir.join("sub/d.tn"), "(import \"c.tn\")\n").unwrap();
+    std::fs::write(dir.join("sub/c.tn"), "(import d \"d.tn\")\n").unwrap();
+    std::fs::write(dir.join("sub/d.tn"), "(import c \"c.tn\")\n").unwrap();
     let a = dir.join("a.tn").display().to_string().replace('\\', "/");
-    let p = passes(&format!("(import \"{a}\")\n(import \"{a}\")"));
+    let p = passes(&format!("(import a \"{a}\")\n(import a \"{a}\")"));
     assert_eq!(p.program.len(), 2, "a file imported once per program, its imports relative to it");
     let c = dir.join("sub/c.tn").display().to_string().replace('\\', "/");
-    let e = value(&format!("(import \"{c}\")")).err().unwrap().to_string();
+    let e = value(&format!("(import c \"{c}\")")).err().unwrap().to_string();
     assert!(e.contains("import cycle: ") && e.contains("c.tn -> ") && e.contains("d.tn -> "), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

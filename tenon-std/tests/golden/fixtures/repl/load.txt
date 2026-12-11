@@ -1,4 +1,4 @@
-:load tests/golden/fixtures/repl/lib.tn
+:load lib tests/golden/fixtures/repl/lib.tn
 4 |> dbl
 rounds
 :i dbl
@@ -15,4 +15,5 @@ x = x + 1
 :show
 :reload
 5 |> dbl
-:load tests/golden/fixtures/repl/no-such.tn
+:load gone tests/golden/fixtures/repl/no-such.tn
+:load tests/golden/fixtures/repl/lib.tn

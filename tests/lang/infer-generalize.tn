@@ -1,6 +1,6 @@
 # A def's types the body does not fix are type variables of its signature: one def runs on
 # lists of numbers and on lists of symbols.
-(import "toy")
+(import toy)
 (def (pair g) g |> (union id id))
 t = (sym "x + y")
 (print (t |> size |> pair) (t |> pair))
@@ -10,7 +10,7 @@ t = (sym "x + y")
 
 # ---
 # The same def on an element and on a list.
-(import "toy")
+(import toy)
 (def (twice p g) g |> p |> p)
 t = (sym "x + y")
 (print (t |> (twice id)) (t |> (union id id) |> (twice (union id id))))
@@ -20,7 +20,7 @@ t = (sym "x + y")
 
 # ---
 # A def that compares its elements needs values that compare: no list of functions.
-(import "toy")
+(import toy)
 (def (once g) g |> distinct)
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> once

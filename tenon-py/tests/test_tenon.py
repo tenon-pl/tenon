@@ -30,7 +30,7 @@ def test_floats():
     assert math.copysign(1.0, tenon.run("0.0 * (0.0 - 1.0)")) == -1.0
     assert tenon.run("(concat (one 0.5) (one 2.0e-3))") == [0.5, 0.002]
     assert tenon.run("(index 0 (one 1.5))") == 1.5
-    p = tenon.Program('(import "f64")\n((round 2.5), (f64 0xffffffffffffffff), (f64 3), (num inf))')
+    p = tenon.Program('(import f64)\n((round 2.5), (f64 0xffffffffffffffff), (f64 3), (num inf))')
     assert p.value_type == "(f64, f64, f64, num)"
     assert p.run() == (3.0, 2.0**64, 3.0, 2**64 - 1)
     s = tenon.Session()
@@ -116,8 +116,8 @@ def test_session_load(tmp_path):
     f = tmp_path / "m.tn"
     f.write_text("(def (twice x) x * 2)\n")
     s = tenon.Session()
-    assert s.load(str(f)) is None
-    assert s.feed("(m.twice 4)") == 8
+    assert s.load("lib", str(f)) is None
+    assert s.feed("(lib.twice 4)") == 8
 
 
 def test_print_to_sys_stderr(capsys):

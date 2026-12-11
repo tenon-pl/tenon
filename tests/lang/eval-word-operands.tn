@@ -65,7 +65,7 @@
 # ---
 # A step's closure reads the numbers of the function it is written in, and the element it is
 # given, beside literals.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (shift k:num xs:[num]) xs |> (id + k) |> (k * id) |> (id - 1) |> (id / k))
 (def (small k:num xs:[num]) xs |> (filter (id < k)) |> (filter (k <= id + 3)) |> (filter (id != k - 2)))
 (print (shift 2 (list.concat (list.one 1) (list.one 18446744073709551615))))

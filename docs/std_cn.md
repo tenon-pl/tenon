@@ -7,7 +7,7 @@
 - 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64`，合称 **std**。
 - 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import "f64")` 或 `(import @qualified "f64")`（第 8 节）。
+- 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 8 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个声明前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -915,7 +915,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 浮点数取整到整数值。
 
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
-- 这个模块没有库打开。程序写 `(import "f64")` 后用短名，或 `(import @qualified "f64")` 后写全名 `f64.round`。
+- 这个模块没有库打开。程序写 `(import f64)` 后用短名，或 `(import @qualified f64)` 后写全名 `f64.round`。
 
 ```
 (extern @pure (f64.round x:f64) f64)
@@ -932,7 +932,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i64 (floor x))`。
 
 ```
-(import "f64")
+(import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
 ```
 
@@ -945,6 +945,6 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 
 **报错**
 
-- `unknown name round; round is f64.round, which this program does not import: (import "f64")`：两种导入都不写时写 `round`
+- `unknown name round; round is f64.round, which this program does not import: (import f64)`：两种导入都不写时写 `round`
 
 </details>

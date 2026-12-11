@@ -519,7 +519,7 @@ impl Space {
             return Some(format!("{n} is not opened: write {m}.{n}"));
         }
         let m = crate::host::builtins::modules_of(Sym::find(n)?).iter().find(|m| !self.is_loaded(**m))?;
-        Some(format!("{n} is {m}.{n}, which this program does not import: (import \"{m}\")"))
+        Some(format!("{n} is {m}.{n}, which this program does not import: (import {m})"))
     }
 }
 

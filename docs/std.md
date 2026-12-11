@@ -7,7 +7,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - The modules are `opt`, `list`, `pipe`, `num`, `io`, `time` and `f64`, together called **std**.
 - Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import "f64")` or `(import @qualified "f64")` (section 8).
+- Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 8).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each declaration.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -915,7 +915,7 @@ The clock.
 Rounding floats to integer values.
 
 - The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
-- This module is opened by no library. A program writes `(import "f64")` and then uses the short names, or `(import @qualified "f64")` and then writes the full name `f64.round`.
+- This module is opened by no library. A program writes `(import f64)` and then uses the short names, or `(import @qualified f64)` and then writes the full name `f64.round`.
 
 ```
 (extern @pure (f64.round x:f64) f64)
@@ -932,7 +932,7 @@ Rounding floats to integer values.
 - To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i64 (floor x))`.
 
 ```
-(import "f64")
+(import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
 ```
 
@@ -945,6 +945,6 @@ Rounding floats to integer values.
 
 **Errors**
 
-- `unknown name round; round is f64.round, which this program does not import: (import "f64")`: `round` written with neither import
+- `unknown name round; round is f64.round, which this program does not import: (import f64)`: `round` written with neither import
 
 </details>

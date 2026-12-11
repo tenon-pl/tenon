@@ -1,6 +1,6 @@
 # == compares by the impl of eq for the type of its sides: numbers, texts, terms, lists, X?
 # and tuples, a tuple position by position; != is its negation.
-(import "toy")
+(import toy)
 x = (sym "x + y")
 l = (x |> (union id (sym "y")))
 (print (1 == 1) (1 != 2) ("a" == "a") ("a" != "a") (x == x) (x != (sym "y")))
@@ -12,7 +12,7 @@ l = (x |> (union id (sym "y")))
 # ---
 # Two sides X? compare as X?: none equals only none. A side X beside a side X? is a type error
 # (eval-opt.tn).
-(import "toy")
+(import toy)
 x = (sym "x + y")
 (print ((size (main x)) == (size (main x))) ((size (main x)) == (x |> (filter 0) |> main |> size)) ((x |> (filter 0) |> main) == (x |> (filter 0) |> main)))
 
@@ -20,7 +20,7 @@ x = (sym "x + y")
 
 # ---
 # distinct, same and first compare the elements by the impl of eq of their type.
-(import "toy")
+(import toy)
 x = (sym "x")
 (print (1 |> (union id 2 1 3 2) |> distinct) ("a" |> (union id "b" "a") |> distinct) ((1, "a") |> (union id (1, "a") (2, "a")) |> distinct))
 (print (same (main x) (sym "x")) (same (main x) (sym "y")) (x |> (first id (union id id)) |> size))
@@ -30,7 +30,7 @@ x = (sym "x")
 
 # ---
 # show writes a value by the impl of show for its type: the one print writes by.
-(import "toy")
+(import toy)
 x = (sym "x + 0")
 (print (show 3) (show "a") (show x) (show (x |> (union id id))) (show (1, ("a", x))) (show (main x)) (show (x |> (filter 0) |> main)))
 (show (3, "b"))
@@ -41,7 +41,7 @@ x = (sym "x + 0")
 # ---
 # @derive makes the impls of eq and show for an alias, also of a recursive one, from the
 # impls for the types its tags carry.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 (def (two x y) (cons (x, (cons (y, nil)))))
@@ -54,7 +54,7 @@ x = (sym "x + 0")
 # ---
 # A written impl of eq that compares otherwise than by structure: ==, distinct, same, first and
 # the impls of lists, X?, tuples and derived sums all compare by it.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type size <s: num>)
 (impl (eq size) (def (== x y) x |> (case (s a) (y |> (case (s b) (a < 10) == (b < 10))))))
 (impl (show size) (def (show x) "a size"))
@@ -72,7 +72,7 @@ x = (sym "x + 0")
 # ---
 # A def that compares or writes values of a type it does not fix needs those impls: its
 # signature has the constraints, and a call passes the impls for its types.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (def (has x l) l |> (any (id == x)))
 (def (say x) (print "say" x))
@@ -93,7 +93,7 @@ x = (sym "x + 0")
 # A function value reaching print through a type variable has no show.
 (def (f x) (print x))
 (f 3)
-(import "toy")
+(import toy)
 (f size)
 
 # expect error: f: sym->num has no show: function values have no impls
@@ -129,19 +129,19 @@ empty == empty
 # expect error: print writes (a 1): t has no show: write (impl (show t) ...)
 
 # ---
-(import "toy")
+(import toy)
 (new_tally 3) == (new_tally 3)
 
 # expect error: (new_tally 3) == (new_tally 3): tally has no eq: write (impl (eq tally) ...)
 
 # ---
-(import "toy")
+(import toy)
 (new_tally 3) |> (union id id) |> distinct
 
 # expect error: distinct: tally has no eq: write (impl (eq tally) ...)
 
 # ---
-(import "toy")
+(import toy)
 (print (new_tally 3) cap)
 (size, 1) == (size, 1)
 
@@ -155,7 +155,7 @@ empty == empty
 # expect error: @derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)
 
 # ---
-(import "toy")
+(import toy)
 (type @derive eq budget <b: tally>)
 
 # expect error: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
@@ -173,14 +173,14 @@ empty == empty
 # ---
 # Two modules' aliases of one structure that both derive eq have one impl; a written impl
 # for that type is a second one.
-(import @qualified "imports/optderived.tn")
+(import @qualified optderived "imports/optderived.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (print ((optderived.just 1) == (just 1)) (just 2))
 
 # expect stderr: 1 (just 2)
 
 # ---
-(import @qualified "imports/optderived.tn")
+(import @qualified optderived "imports/optderived.tn")
 (type (maybe a) <nothing | just: a>)
 (impl (eq (maybe a)) (def (== x y) 1))
 

@@ -1,0 +1,4 @@
+# A program file is module program, whatever its name: list.tn is no second module list.
+(def (f n:num) n + 1)
+(print "f runs" (list.one 1))
+(program.f 41)

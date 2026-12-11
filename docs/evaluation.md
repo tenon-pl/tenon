@@ -735,7 +735,7 @@ show                # the program's value: 3
 
 ```
 7
-(import "m.tn")     # the statements of m.tn run here; the values they give are not passed on
+(import m "m.tn")     # the statements of m.tn run here; the values they give are not passed on
 inc                   # gets 7, gives 8
 ```
 
@@ -769,7 +769,7 @@ inc                   # gets 7, gives 8
 **The program's value**
 
 - When the last step is a step with no value (`print`, `assert`, assignment, a function with no result, `import`), it is the value that step passes on.
-- When no step ever gave a value, the program has no value. A program with only `(import "m.tn")` has no value either, whatever the statements of `m.tn` give.
+- When no step ever gave a value, the program has no value. A program with only `(import m "m.tn")` has no value either, whatever the statements of `m.tn` give.
 - Signatures and types of functions are shown by the host's tools that print programs and list declarations.
 
   ```

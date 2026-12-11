@@ -6,7 +6,7 @@
 
 # ---
 # The step of a branch of if, fed the value if is given, is in tail position too.
-(import "toy")
+(import toy)
 (def (down n:num x:num) x |> (if (n == 0) id (down (n - 1))))
 (down 1000000 7)
 
@@ -61,7 +61,7 @@
 
 # ---
 # Lists, as the loops of a library are written: a step of a sequence in a branch.
-(import "toy")
+(import toy)
 (def (grow n:num g:[sym]) g |> (if (n > 0) ((list.map upper) |> (grow (n - 1))) id all_of))
 (sym "ab") |> list.one |> (grow 100000)
 
@@ -69,7 +69,7 @@
 
 # ---
 # A built-in of the host whose parameters are @tail.
-(import "toy")
+(import toy)
 (def (go n:num g:[sym]) g |> (alt n (go (n - 1)) (if (n == 0) id (go (n - 1)) all_of) all_of))
 (sym "x") |> list.one |> (go 1000000)
 
@@ -84,7 +84,7 @@
 
 # ---
 # So does one whose value another step reads.
-(import "toy")
+(import toy)
 (def (down n:num x:num) x |> (if (n == 0) id ((down (n - 1)) |> id)))
 (down 5000 7)
 

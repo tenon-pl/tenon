@@ -1,6 +1,6 @@
 # A list holds values of any one type: a function of an element on a list gives the list of
 # its results, numbers, texts or tuples alike.
-(import "toy")
+(import toy)
 two = ((sym "x + y") |> (union id (sym "x")))
 (print (two |> size) (two |> show) (two |> main |> show))
 two |> size
@@ -9,7 +9,7 @@ two |> size
 
 # ---
 # A def whose last parameter is a number runs on each number of a list.
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 ((sym "x + y") |> (union id (sym "x"))) |> size |> double
 
@@ -17,7 +17,7 @@ two |> size
 
 # ---
 # A def that gives a tuple runs on each element: a list of tuples.
-(import "toy")
+(import toy)
 (def (pair t:sym) ((size t), t))
 (sym "x") |> (union id (sym "y") id) |> pair
 
@@ -25,7 +25,7 @@ two |> size
 
 # ---
 # distinct keeps the first of equal values of any type that compares.
-(import "toy")
+(import toy)
 (print ((sym "x + y") |> (union id (sym "x") id) |> size |> distinct))
 (def (txt t:sym) (show t))
 (print ((sym "x") |> (union id id (sym "y")) |> txt |> distinct))
@@ -38,14 +38,14 @@ two |> size
 
 # ---
 # A list of values that hold functions does not compare: distinct and first need values that do.
-(import "toy")
+(import toy)
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> distinct
 
 # expect error: distinct: sym->num has no eq: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> (first id)
 
@@ -53,7 +53,7 @@ two |> size
 
 # ---
 # An element where a list is taken is the list of it alone; none is the empty list.
-(import "toy")
+(import toy)
 (print ((sym "x") |> (union id (clip cap))) ((sym "x") |> (best 1 id)))
 (sym "x") |> empty |> main |> (union id (clip cap))
 
@@ -61,14 +61,14 @@ two |> size
 
 # ---
 # id gives what it is given: an element stays one.
-(import "toy")
+(import toy)
 (sym "x") |> (union id id) |> main |> id
 
 # expect value: x
 
 # ---
 # An element or none (a?): a function of the element runs on it, none stays none.
-(import "toy")
+(import toy)
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
@@ -76,33 +76,33 @@ two |> size
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.
-(import "toy")
+(import toy)
 3 |> (filter (size < 2))
 
 # expect error: filter takes c:a->num; size < 2 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
-(import "toy")
+(import toy)
 ((sym "x + y") |> (union id (sym "x"))) |> size |> (filter (size < 2))
 
 # expect error: filter takes c:a->num; size < 2 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
 # A number list is filtered by a condition that reads no element.
-(import "toy")
+(import toy)
 ((sym "x + y") |> (union id (sym "x"))) |> size |> (filter 1) |> (any 1)
 
 # expect value: 1
 
 # ---
 # The signature of a core function, its type variables named in order.
-(import "toy")
+(import toy)
 
 # expect signature repeat_then: (repeat_then n:num p:[sym]->[sym] rest:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 # (array a) is the type [a] is written for, and is printed so.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (total l:(array num)) (else 0 (list.index 0 l)) + (else 0 (list.index 1 l)))
 (def (pair x:num) x |> (union id (x + 1)))
 (def (both l:(array num)) l |> total)

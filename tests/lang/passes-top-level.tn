@@ -1,5 +1,5 @@
 # Top-level definitions run in order, after toy.tn's; one that reads the previous step's output needs a statement that gave one.
-(import "toy")
+(import toy)
 (print "toy.tn comes first:" mode)
 toy.keep = 5
 more = keep + 1
@@ -10,7 +10,7 @@ more = keep + 1
 # expect error: main gives a?, where an a is needed: write (else D main)
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> (limit = 7 |> all_of))
 (sym "x - y") |> steps |> main |> show
 

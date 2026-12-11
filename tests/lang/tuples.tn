@@ -1,5 +1,5 @@
 # Tuples: construction, nested tuples, destructuring, index on lists, print.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 t = (1, 2 + 3)
 (print t)
 u = ((sym "x + y"), (t, "text"), 7)
@@ -25,7 +25,7 @@ t = (1, 2)
 
 # ---
 # Destructuring binds each name by the type of its position.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 f:sym->num = size
 (r, k) = ((sym "x + y"), 3)
 (h:sym->num, ab) = (f, (k + 1, 9))
@@ -66,7 +66,7 @@ g = (sym "x")
 
 # ---
 # Functions that take and give tuples, their parameter types inferred.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
@@ -87,7 +87,7 @@ s = (swap (5, 6))
 # ---
 # A tuple goes from a step to the next one that takes it: a function whose last parameter
 # takes that tuple.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (pair n:num g:[sym]) (g, n))
 (def (snd t:([sym], num)) (a, b) = t |> b)
 (def (fst t:([sym], num)) (a, b) = t |> a)
@@ -103,7 +103,7 @@ p |> (pair 4) |> fst |> (index 0) |> show
 
 # ---
 # A position may hold a function value; a tuple parameter may hold one too.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (score fs:(sym->num, num) g) g |> (h:sym->num, k) = fs |> (filter (h <= k)))
 f:sym->num = size
 fs = (f, 1)
@@ -122,7 +122,7 @@ fs = (f, 1)
 # expect error: the program writes its value fst (no @junction here hands it the value it reads): (num, num)->num has no show: function values have no impls
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (pair n:num g:[sym]) (g, n))
 (sym "x") |> (pair 3) |> (index 0)
 
@@ -136,7 +136,7 @@ fs = (f, 1)
 
 # ---
 # After a step, a tuple that reads nothing of the previous step is a value of its own: the value before is dropped.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f t) t |> id |> (1, 2))
 (sym "x") |> f
 
@@ -180,7 +180,7 @@ fs = (f, 1)
 
 # ---
 # A step with no value passes a tuple on to the next step.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
@@ -197,7 +197,7 @@ fs = (f, 1)
 
 # ---
 # The steps between run after the tuple, in the scope of the sequence they are written in.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (fst t:(num, num)) (a, b) = t |> a)
@@ -234,7 +234,7 @@ keep
 # expect error: n holds sym->num, a function value: a variable holds one where its type is written, as in n:sym->num = ...
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (pair n:num g:[sym]) (g, n))
 (sym "x") |> (pair 3) |> (print "x") |> (index 0)
 
@@ -244,7 +244,7 @@ keep
 # ---
 # A function written alone in a position is applied to the previous step's output, each position to the
 # same value; at the top level before any value it is the function value.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 q = (size, 1)
 t = (sym "x + y")
 (print (t |> (size, vowels)))
@@ -256,7 +256,7 @@ t |> (size, (vowels, show))
 
 # ---
 # Where a function type is taken, a function written alone is the function value.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (score fs:(sym->num, num) g) g |> (h:sym->num, k) = fs |> (filter (h <= k)))
 (sym "x + y") |> (union id (sym "x")) |> (score (size, 1))
 
@@ -273,7 +273,7 @@ t |> (size, (vowels, show))
 # ---
 # A variable holds the tuple a polymorphic function gives, of the type the check gives it:
 # (a, b) = t reads its positions, also through a step that passes it on.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (wrap u) (u, 1))
 (def (sw t:(num, sym)) (a, b) = t |> b)
 t = (wrap 3)
@@ -292,7 +292,7 @@ v = ((wrap (sym "x")) |> id)
 
 # ---
 # A parameter read with (a, b) = t takes its positions from its other uses, also later ones.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (mk n) (n + 1, n))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
 (def (first2 t) (a, b) = t |> a + (sum t))
@@ -356,7 +356,7 @@ s |> snd
 # ---
 # (a, b) = t makes t a tuple of as many positions as names; the types written and the uses tell
 # the positions, and those nothing tells are type variables.
-(import "toy")
+(import toy)
 (def (f fs t) (h:sym->num, k) = fs |> (h t) + k)
 (def (g fs) (t, h:sym->num) = fs |> (h t))
 (def (sw fs) (a, b) = fs |> (b, a))
@@ -385,7 +385,7 @@ s |> snd
 
 # ---
 # The value a tuple's positions read is of the type the check gives it.
-(import "toy")
+(import toy)
 (def (fs t) t |> (size, 1))
 (sym "x + y") |> fs
 
@@ -394,7 +394,7 @@ s |> snd
 
 # ---
 # A name of (a, b) = t holds a function where its type is written.
-(import "toy")
+(import toy)
 f:sym->num = size
 fs = (f, 2)
 (h:sym->num, k) = fs
@@ -405,7 +405,7 @@ fs = (f, 2)
 
 # ---
 # A variable without a type written holds no function value.
-(import "toy")
+(import toy)
 f:sym->num = size
 (h, k) = (f, 2)
 
@@ -423,7 +423,7 @@ t = (sym "x")
 # A function written alone in a position is read the same whatever it gives, whether its type
 # is known when it is read (size) or given by the check of the group it is in (k): the check
 # gives the position its type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (w t:sym) (if 0 ((a, b) = (t |> (k, 1)) |> a) id (size t)))
 (def (k t:sym) (w t))
 (sym "x + y") |> (w, k)
@@ -435,7 +435,7 @@ t = (sym "x")
 
 # ---
 # On a list, a function written alone in a position runs on each element, as a step does.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (print ((sym "x + y") |> (union id (sym "x")) |> (size, show)))
 (sym "x + y") |> (index 0) |> (size, 1)
 
@@ -444,14 +444,14 @@ t = (sym "x")
 # ---
 # Where a position takes a function, the item there is read as an argument of that type is, for
 # a function defined before as for one of the group read together.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (score fs:(sym->num, num) g) g |> (h:sym->num, k) = fs |> (filter (h <= k)))
 (sym "x + y") |> (union id (sym "x")) |> (score ((size * 2), 3))
 
 # expect value: [x]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (score fs n g) g |> (h:sym->num, k) = fs |> (filter (h <= k)) |> (if (n > 0) (again (n - 1)) id))
 (def (again n g) g |> (score (size, 2) n))
 (sym "x + y") |> (union id (sym "x")) |> (again 1)
@@ -476,7 +476,7 @@ t = (sym "x")
 # ---
 # A def in a position that takes a function is its function value, applied after an unpack,
 # through a function variable and through another def.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def (g fs:(num, num->num)) (a, h:num->num) = fs |> a |> h)
 (def (g2 fs:(num, num->num)) (a, h:num->num) = fs |> (h a))
@@ -491,7 +491,7 @@ h:num->num = dbl
 
 # ---
 # Partially applied defs and defs of several parameters in a tuple.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (def (g fs:(num, num->num)) (a, h:num->num) = fs |> (h a))
 (def (g2 fs:(num, num->num->num)) (a, h:num->num->num) = fs |> (h a 10))
@@ -527,7 +527,7 @@ t = (3, dbl)
 
 # ---
 # The names an @inline body binds by destructuring a tuple are its own at each call.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (fst t) t |> (a, b) = id |> a)
 (print (fst (1, 2)))
 (print (fst ("x", 2)))
@@ -538,7 +538,7 @@ t = (3, dbl)
 
 # ---
 # They do not clash with the caller's variables of the same names.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (fst t) t |> (a, b) = id |> a)
 (def (g n:num) (a, b) = (n, "s") |> (fst (b, a)) |> (print a b))
 (g 4)

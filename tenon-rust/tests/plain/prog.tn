@@ -1,4 +1,4 @@
-(import "plain.tn")
+(import plain "plain.tn")
 
 (print (add 2 3) (twice 21))
 (print (is_even 4) (is_even 7))

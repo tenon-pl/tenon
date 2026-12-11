@@ -46,7 +46,7 @@ z = 0.0 * (0.0 - 1.0)
 # expect stderr: inf -inf inf 1 nan nan nan 0 1 1
 
 # ---
-(import @qualified "f64")
+(import @qualified f64)
 (print (f64.round 2.5) (f64 3) (num inf))
 
 # expect stderr: 3.0 3.0 18446744073709551615
@@ -54,7 +54,7 @@ z = 0.0 * (0.0 - 1.0)
 # ---
 round
 
-# expect error: unknown name round; round is f64.round, which this program does not import: (import "f64")
+# expect error: unknown name round; round is f64.round, which this program does not import: (import f64)
 
 # ---
 # inf is a function without parameters of num, which gives an f64.
@@ -103,7 +103,7 @@ num.inf = 3
 # ---
 # num of an f64 rounds toward 0: a negative value and NaN are 0, +infinity and values from 2^64
 # on are the largest number. round goes to the nearest integral f64, halves away from 0.
-(import "f64")
+(import f64)
 (print (num 2.7) (num 0.0) (num (-2.7)) (num nan) (num inf) (num (-inf)))
 (print (num 1.8446744073709552e19) (num 1.844674407370955e19) (num 1.0e300))
 (print (round 2.5) (round 3.5) (round 2.4999) (round 0.49999999999999994) (round (-0.5)) (round (-2.5)) (round nan) (round inf) (round 1.0e300))
@@ -114,7 +114,7 @@ num.inf = 3
 
 # ---
 # floor and ceil stay f64; infinities and NaN are as they are.
-(import "f64")
+(import f64)
 (print (floor 1.5) (floor (-1.5)) (ceil 1.2) (ceil (-1.5)) (floor 2.0) (floor nan) (ceil inf) (floor (-0.5)))
 
 # expect stderr: 1.0 -2.0 2.0 -1.0 2.0 nan inf -1.0
@@ -122,7 +122,7 @@ num.inf = 3
 # ---
 # Lists of floats: distinct compares as == does, so NaNs stay and 0.0 and -0.0 are one; map and
 # filter read each element.
-(import "f64")
+(import f64)
 (def @junction (apply step x) (step x))
 xs = (list.concat (list.one 1.0) (list.concat (list.one nan) (list.concat (list.one 1.0) (list.concat (list.one nan) (list.concat (list.one 0.0) (list.one (0.0 * (0.0 - 1.0))))))))
 (print xs (distinct xs) (xs |> (list.map (id * 2.0))) (xs |> (list.filter (id > 0.5))) (xs |> (list.map num)) (xs == xs))
@@ -135,7 +135,7 @@ xs = (list.concat (list.one 1.0) (list.concat (list.one nan) (list.concat (list.
 # Tuples and sums hold floats; their == compares the floats as == does, and @derive ord orders
 # by < and <=, so a NaN position compares as NaN does.
 (type @derive eq @derive ord @derive show reading <missing | at: f64 | span: (f64, f64)>)
-(import "f64")
+(import f64)
 (print (at 1.5) missing (span (0.5, 2.0)) ((at 1.5) == (at 1.5)) ((at nan) == (at nan)) ((at 1.5) < (at 2.5)) (missing < (at 0.0)))
 (print (1.5, 2) ((1.5, 2) == (1.5, 2)) ((nan, 2) == (nan, 2)) ((0.5, 1.0) < (0.5, 2.0)) (list.index 0 (list.one 1.5)) ((some 1.5) == (some 1.5)))
 (print ((at 1.5) <= (at 1.5)) ((at nan) <= (at nan)) ((at 2.5) >= (at 1.5)) (missing <= missing) (missing >= (at 0.0)) ((at nan) < (at 1.0)))

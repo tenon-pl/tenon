@@ -6,13 +6,13 @@ use crate::sema::program::Compiled;
 use crate::parse::source::Program;
 use crate::types::Ty;
 
-/// The program `source` after `(import "table")` and the junctions of the language files,
+/// The program `source` after `(import table)` and the junctions of the language files,
 /// read and checked.
 pub(super) fn compiled(source: &str) -> Result<Compiled, String> {
     super::install();
     let mut p = Program::new();
-    let flow = "(import \"tests/lang/imports/flow.tn\")";
-    p.read(format!("(import \"table\")\n{flow}\n{source}")).map_err(|e| e.to_string())?;
+    let flow = "(import flow \"tests/lang/imports/flow.tn\")";
+    p.read(format!("(import table)\n{flow}\n{source}")).map_err(|e| e.to_string())?;
     p.finish().map(|(c, _)| c).map_err(|e| e.to_string())
 }
 

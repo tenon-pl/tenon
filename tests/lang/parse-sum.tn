@@ -160,7 +160,7 @@ y:<a | b>= 3
 
 # ---
 # A tag in two modules seen here is ambiguous.
-(import "imports/opt2.tn")
+(import opt2 "imports/opt2.tn")
 (type (maybe a) <nothing | just: a>)
 (just 3)
 
@@ -226,7 +226,7 @@ y:<a | b>= 3
 
 # ---
 # _ that takes no tag warns.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f x) x |> (case (some v) v none 0 _ 1))
 (f (some 2))
 
@@ -236,7 +236,7 @@ y:<a | b>= 3
 # ---
 # A name a branch binds is its own: another branch may bind it to another type, and it is
 # not read after the case.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type result <ok: num | err: text>)
 (def (f r) r |> (case (ok v) v (err v) (v == "e")))
 (print (f (ok 2)) (f (err "e")))
@@ -250,7 +250,7 @@ y:<a | b>= 3
 
 # ---
 # A name a branch binds is unused: a warning, as for any variable.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f x) x |> (case (some v) 1 none 0))
 (f none)
 

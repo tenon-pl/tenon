@@ -1,6 +1,6 @@
 # The rules of docs/pipeline.md not covered by the other language files, in the order of the doc.
 # A list keeps its order and its repeats; the empty list empty is a [a] and passes on.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f x:[num]) x)
 (print (list.concat (list.one 2) (list.concat (list.one 1) (list.one 2))) (f empty))
 empty |> f |> (print "passed")
@@ -88,7 +88,7 @@ empty |> f |> (print "passed")
 
 # ---
 # An assignment passes on the value it received; e takes the previous output.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (print (3 |> x = (add 1) |> x * 10) (3 |> x = 7 |> (add x)))
 
