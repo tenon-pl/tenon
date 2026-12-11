@@ -112,7 +112,7 @@
 (def (pair n:num g:[num]) (g, n))
 (list.one 7) |> (pair 3) |> (print inc)
 
-# expect error: print writes inc: num->num has no show: function values have no impls
+# expect error: print writes inc (no @junction here hands it the value it reads): num->num has no show: function values have no impls
 
 # ---
 # A pipeline in parentheses that gives a tuple is a tuple wherever it is written.
