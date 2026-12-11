@@ -428,6 +428,11 @@ impl Defs {
         self.named.get(&crate::parse::names::resolve(w)?).map(|n| &**n)
     }
 
+    /// The names the functions defined are written by where they need no module.
+    pub fn names(&self) -> impl Iterator<Item = Sym> + '_ {
+        self.named.keys().filter(|f| crate::parse::names::resolve(f.name) == Some(**f)).map(|f| f.name)
+    }
+
     /// Whether the name `w` stands for a function defined.
     pub fn contains_key(&self, w: Sym) -> bool {
         self.get(w).is_some()

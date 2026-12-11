@@ -48,12 +48,15 @@ pub(crate) fn roles() -> Arc<[Arc<Def>]> {
     ROLES.with(|r| r.borrow().clone())
 }
 
-/// What a choice found: one, none, or several none of which is the most specific (their names).
+/// What a choice found: one, none, or several none of which is the most specific (their names);
+/// for a junction, also no junction but one needing a `@convert` from `G` to `P` of which
+/// several are equally specific (their names, `G`, `P`).
 #[derive(Clone)]
 pub(crate) enum Pick<T> {
     One(T),
     Zero,
     Many(Vec<crate::sym::Sym>),
+    Converts(Vec<crate::sym::Sym>, Ty, Ty),
 }
 
 /// A junction chosen, and the `@convert` its filled value takes.
@@ -75,6 +78,14 @@ impl M {
         self.binds.push(None);
         self.rigid.push(rigid);
         self.binds.len() as u32 - 1
+    }
+
+    /// `t` with each variable bound replaced by its binding.
+    fn resolved(&self, t: &Ty) -> Ty {
+        match self.top(t) {
+            Ty::Var(k) => Ty::Var(*k),
+            t => t.map_vars(&mut |k| self.resolved(&Ty::Var(k))),
+        }
     }
 
     fn top<'t>(&'t self, mut t: &'t Ty) -> &'t Ty {
@@ -211,7 +222,7 @@ fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def
             Pick::One(d)
         }
         Pick::Zero => Pick::Zero,
-        Pick::Many(ns) => Pick::Many(ns),
+        Pick::Many(ns) | Pick::Converts(ns, ..) => Pick::Many(ns),
     }
 }
 
@@ -251,6 +262,7 @@ pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, conv
             Pick::One((j, c)) => Pick::One(Chosen { junction: j.upgrade()?, convert: c.as_ref().map(Weak::upgrade).map_or(Some(None), |c| c.map(Some))? }),
             Pick::Zero => Pick::Zero,
             Pick::Many(ns) => Pick::Many(ns.clone()),
+            Pick::Converts(ns, g, p) => Pick::Converts(ns.clone(), g.clone(), p.clone()),
         })
     };
     let hit = SEEN.with(|s| {
@@ -269,6 +281,7 @@ pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, conv
             Pick::One(c) => Pick::One((Arc::downgrade(&c.junction), c.convert.as_ref().map(Arc::downgrade))),
             Pick::Zero => Pick::Zero,
             Pick::Many(ns) => Pick::Many(ns.clone()),
+            Pick::Converts(ns, g, p) => Pick::Converts(ns.clone(), g.clone(), p.clone()),
         };
         s.push((roles.iter().map(Arc::downgrade).collect(), key, weak));
     });
@@ -311,8 +324,8 @@ fn choose(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, converts: bool) -
                 false => match convert_in(&mut t, roles, takes, &param) {
                     Pick::One(c) => Some(c),
                     Pick::Zero => continue,
-                    Pick::Many(ns) => {
-                        many.get_or_insert(ns);
+                    Pick::Many(ns) | Pick::Converts(ns, ..) => {
+                        many.get_or_insert_with(|| (ns, t.resolved(takes), t.resolved(&param)));
                         continue;
                     }
                 },
@@ -328,7 +341,7 @@ fn choose(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, converts: bool) -
             p => return p,
         }
     }
-    many.map_or(Pick::Zero, Pick::Many)
+    many.map_or(Pick::Zero, |(ns, g, p)| Pick::Converts(ns, g, p))
 }
 
 /// Whether the body of the junction `d` is its step applied to the value that flows: a run

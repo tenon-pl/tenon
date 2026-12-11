@@ -19,6 +19,53 @@ xs |> f
 # expect error: use takes f:num->(num->num); two is num->num->num
 
 # ---
+# A value of type A->(B->C) keeps that type wherever it goes: a def that gives a function value,
+# a function variable, a partial application, a def's result, a parameter passed on, and tuple
+# positions all take A alone and give B->C.
+(import "imports/flow.tn")
+(def (add2 a:num b:num) a * 10 + b)
+(def (mk n:num) add2)
+(def (mk2 m:num n:num) add2)
+(def (gv) mk)
+(def (back f:num->(num->num->num)) f)
+(def (use f:num->(num->num->num)) j:num->num->num = (f 2) |> (j 3 4))
+(def @inline (usei f:num->(num->num->num)) j:num->num->num = (f 2) |> (j 3 4))
+(def (pair) (5, mk))
+(def (usep p:(num, num->(num->num->num))) (a, f:num->(num->num->num)) = p |> j:num->num->num = (f a) |> (j a 1))
+(def (pass f:num->(num->num->num)) (use f) + (usep (1, f)))
+(def @inline (passi f:num->(num->num->num)) (use f) + (usep (1, f)))
+k:num->(num->num->num) = mk
+r:num->(num->num->num) = (back k)
+(print (use mk) (use (mk)) (use (gv)) (use k) (use (mk2 1)) (use (id mk)) (usei mk) (usei k) (use r) (use (back mk)))
+(print (usep (2, mk)) (usep (pair)) (usep (3, k)) (pass mk) (passi k))
+(def (sq n:num) n * n)
+(def (mk1 n:num) sq)
+(def (use1 f:num->(num->num)) 0)
+(use1 mk1)
+
+# expect stderr: 34 34 34 34 34 34 34 34 34 34
+# expect stderr: 21 51 31 45 45
+# expect warning: def (mk n): parameter n is never used in the body
+# expect warning: def (mk2 m n): parameter m is never used in the body
+# expect warning: def (mk2 m n): parameter n is never used in the body
+# expect warning: def (mk1 n): parameter n is never used in the body
+# expect warning: def (use1 f): parameter f is never used in the body
+# expect value: 0
+
+# ---
+# A function variable of a type with several parameters is its value at a tuple position.
+(import "imports/flow.tn")
+(def (add2 a:num b:num) a * 10 + b)
+k:num->num->num = add2
+(def (usep p:(num, num->num->num)) (a, f:num->num->num) = p |> (f a 1))
+(def (usq f:num->num->num p:(num, num->num->num)) (usep (1, f)) + (usep p))
+(print (usep (3, k)) (usep (3, add2)))
+(usq k (2, k))
+
+# expect stderr: 31 31
+# expect value: 32
+
+# ---
 # Function values come from a call that leaves out its last parameter, an expression in a
 # function-type position, partial application, function parameters and function variables; a
 # function value is called like a function, in parentheses as an operand.

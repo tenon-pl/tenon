@@ -60,8 +60,8 @@ o = (list.index 5 l)                            # num?，none
 
 **未知的名字**
 
-- 未知的变量、函数，写在任何位置（步骤、调用的参数、赋值的右边、`print` 的参数）都按一般的未知名字报：`unknown name nope`
-- 和某个已知名字只差一两个字母时加上 `; did you mean any?`。
+- 未知的变量、函数，写在任何位置（步骤、调用的参数、赋值的右边、`print` 的参数）都按一般的未知名字报：`unknown name bogus`
+- 这个位置看得到的某个名字像是它的笔误时加上 `; did you mean any?`；哪些名字、多近：《[函数定义](functions_cn.md#calls-closures)》 第 3 节。
 - 名字里没有符号字符：
   - `keep-whole` 是表达式 `keep - whole`，报 `unknown name whole`
   - `keep/half` 报 `unknown name half`

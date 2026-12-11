@@ -396,9 +396,9 @@ xs |> (f 2)                  # [3, 5]
 **Unknown names and local variables**
 
 - When a name, where it is written, is not a variable, parameter, function or definition, it is a local variable only when an assignment in this item (a `def` body, or a top-level item) binds it, before or after it or in a branch. The read/write check decides.
-- Otherwise it is an unknown name, in whatever position (a step, a call's argument, the right side of an assignment): `(size nope)`, `(f x nope)` report `unknown name nope`.
-  - `; did you mean ...?` is added when it differs from a known name by one or two letters.
-  - In an operator's operand it writes `unknown name nope`.
+- Otherwise it is an unknown name, in whatever position (a step, a call's argument, the right side of an assignment): `(size bogus)`, `(f x bogus)` report `unknown name bogus`.
+  - `; did you mean G?` is added when a name `G` seen at that position is a likely typo of it: the functions (builtin functions and `def`s), tags, global variables, parameters and local variables. A name of 3 or 4 characters is a typo of a name one edit away (a character added, removed or changed), a longer one of a name one or two edits away; a name of 1 or 2 characters gets no hint. Of several, the nearest is written, and of equally near ones the first in alphabetical order: after `(def (sqr n:num) n * n)`, `3 |> sqrr` and `(f 1 sqrr)` report `unknown name sqrr; did you mean sqr?`.
+  - In an operator's operand it writes `unknown name bogus`.
 - An extra name after a function with no parameters is reported by count.
 
 **Function parameters are closures**
@@ -415,7 +415,7 @@ xs |> (f 2)                  # [3, 5]
 
 - `xs holds [num], not a text`: a list written for `msg:text` in `(assert 1 xs)`.
 - `reads variable u where it may be unbound: ...`: `(f x u) |> u = 3`.
-- `unknown name nope` (with `; did you mean ...?` when close to a known name).
+- `unknown name bogus` (with `; did you mean ...?` when close to a known name).
 - `clock takes 0 arguments: (clock) num`: `(clock x)`.
 
 </details>

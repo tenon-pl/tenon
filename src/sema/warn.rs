@@ -138,7 +138,7 @@ pub fn unknown<'k>(said: String, n: &str, known: impl IntoIterator<Item = &'k st
         return format!("{said}; {h}");
     }
     let n = Spelled::of(n);
-    let best = known.into_iter().filter_map(|g| typo_distance(n, Spelled::of(g)).map(|d| (d, g))).min_by_key(|(d, _)| *d);
+    let best = known.into_iter().filter_map(|g| typo_distance(n, Spelled::of(g)).map(|d| (d, g))).min();
     match best {
         Some((_, g)) => format!("{said}; did you mean {g}?"),
         None => said,

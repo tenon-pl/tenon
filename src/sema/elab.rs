@@ -171,15 +171,6 @@ fn unimplemented(s: &Sig) -> String {
     format!("{s} is declared but nothing implements it")
 }
 
-/// The expression a name that names no function stands for: a variable.
-fn name_expr(n: Sym) -> Result<Pipe, String> {
-    if let Some(i) = var_index(n) {
-        Ok(Pipe::global(i))
-    } else {
-        let vars = crate::interp::vars::var_names();
-        Err(super::warn::unknown(format!("unknown name {n}"), &n, names().chain(vars)))
-    }
-}
 
 
 pub(crate) fn seq_of(mut stages: Vec<Pipe>) -> Pipe {
@@ -410,10 +401,18 @@ impl<'a> Elab<'a> {
         if named || self.assigned_here(n) {
             return Ok(());
         }
+        Err(self.unknown_name(n))
+    }
+
+    /// The error that `n` names nothing here, with the nearest of the names this position sees
+    /// (functions, tags, global variables, parameters and local variables) it may be a typo of.
+    fn unknown_name(&self, n: Sym) -> String {
         let mut known: Vec<&str> = names().chain(crate::interp::vars::var_names()).collect();
+        known.extend(self.defs.names().map(Sym::as_str));
+        crate::parse::names::with(|s| known.extend(s.tags.keys().map(|k| k.name.as_str())));
         known.extend(self.params.iter().map(|p| p.name.as_str()));
         known.extend(self.values.iter().map(|v| v.as_str()).chain(self.fns.iter().map(|(f, _)| f.as_str())));
-        Err(super::warn::unknown(format!("unknown name {n}"), &n, known))
+        super::warn::unknown(format!("unknown name {n}"), &n, known)
     }
 
     /// Whether an assignment of the item read binds `n`.
@@ -1172,6 +1171,9 @@ impl<'a> Elab<'a> {
                 return Ok(self.lone(p, &s));
             }
         }
+        if get(n).is_none() && n != "extern" && var_index(n).is_none() {
+            return Err(self.unknown_name(n));
+        }
         bare(n)
     }
 
@@ -1874,7 +1876,10 @@ impl<'a> Elab<'a> {
                 return Err(format!("{n} holds {t}, a tuple: read its positions with (a, b) = {n}"));
             }
             if self.param(*n).is_none() && self.fn_var(*n).is_none() && !self.value_var(*n) && self.unknown(*n) && !self.assigned_here(*n) {
-                return name_expr(*n);
+                return match var_index(*n) {
+                    Some(i) => Ok(Pipe::global(i)),
+                    None => Err(self.unknown_name(*n)),
+                };
             }
         }
         self.value_item(x, want)
@@ -2096,11 +2101,7 @@ fn bare(n: Sym) -> Result<Pipe, String> {
     Err(match n {
         _ if n == "extern" => NO_EXTERN.into(),
         _ if var_index(n).is_some() => format!("{n} is a variable, not a step: assign it with {n} = VALUE, or read it in an expression"),
-        _ => {
-            let mut names: Vec<&str> = crate::parse::names::with(|s| s.tags.keys().map(|k| k.name.as_str()).collect());
-            names.extend(crate::host::builtins::names());
-            super::warn::unknown(format!("unknown name {n}"), &n, names)
-        }
+        _ => format!("unknown name {n}"),
     })
 }
 

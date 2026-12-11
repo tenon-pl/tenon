@@ -409,7 +409,10 @@ impl<'f> Fc<'f> {
             _ => format!("({})", left.iter().map(|k| format!("r{k}")).collect::<Vec<_>>().join(", ")),
         };
         let all: Vec<String> = (0..n).map(|k| slots[k].clone().unwrap_or_else(|| format!("r{k}"))).collect();
-        let arg = format!("({},)", all.join(", "));
+        let arg = match all.len() {
+            1 => all[0].clone(),
+            _ => format!("({},)", all.join(", ")),
+        };
         Ok(format!("Ok({{\n{pre}rt::FnVal::new(f.name(), None, move |cx: &Cx, {pat}: {pa}| -> Result<{pr}, Error> {{ f.call(cx, {arg}) }})\n}})"))
     }
 

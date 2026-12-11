@@ -396,9 +396,9 @@ xs |> (f 2)                  # [3, 5]
 **未知的名字和局部变量**
 
 - 一个名字在它写的地方不是变量、参数、函数或定义时，只在这一项（`def` 的函数体，或顶层的一项）里有赋值绑定它时是局部变量，写在它前面或后面、分支里都算。由读写检查判断。
-- 否则是未知的名字，写在哪个位置都一样（步骤、调用的参数、赋值的右边）：`(size nope)`、`(f x nope)` 报 `unknown name nope`。
-  - 和已知的名字只差一两个字母时加上 `; did you mean ...?`。
-  - 运算符的操作数里写 `unknown name nope`。
+- 否则是未知的名字，写在哪个位置都一样（步骤、调用的参数、赋值的右边）：`(size bogus)`、`(f x bogus)` 报 `unknown name bogus`。
+  - 这个位置看得到的某个名字 `G` 像是它的笔误时加上 `; did you mean G?`：函数（内置函数和 `def`）、标签、全局变量、参数和局部变量。3 或 4 个字符的名字是差一处编辑（加、删或改一个字符）的名字的笔误，更长的是差一处或两处编辑的名字的笔误；1 或 2 个字符的名字不给提示。有几个时写最近的，一样近的写按字母顺序的第一个：`(def (sqr n:num) n * n)` 之后，`3 |> sqrr` 和 `(f 1 sqrr)` 报 `unknown name sqrr; did you mean sqr?`。
+  - 运算符的操作数里写 `unknown name bogus`。
 - 没有参数的函数后面多写的名字按个数报错。
 
 **函数参数是闭包**
@@ -415,7 +415,7 @@ xs |> (f 2)                  # [3, 5]
 
 - `xs holds [num], not a text`：列表写给 `msg:text` 的 `(assert 1 xs)`。
 - `reads variable u where it may be unbound: ...`：`(f x u) |> u = 3`。
-- `unknown name nope`（和已知的名字相近时带 `; did you mean ...?`）。
+- `unknown name bogus`（和已知的名字相近时带 `; did you mean ...?`）。
 - `clock takes 0 arguments: (clock) num`：`(clock x)`。
 
 </details>

@@ -27,7 +27,7 @@ toy.keep = 1
 (import "toy")
 (def (toy.steps g) g |> (if (nope >= 1) id id))
 
-# expect error: unknown name nope
+# expect error: unknown name nope; did you mean none?
 
 # ---
 (import "toy")
@@ -88,19 +88,19 @@ toy.keep = 1
 (import "toy")
 (def (toy.steps g) g |> (time-limit 500) |> rewrite)
 
-# expect error: unknown name time
+# expect error: unknown name time; did you mean timed?
 
 # ---
 (import "toy")
 (def (toy.steps g) g |> time-limit)
 
-# expect error: unknown name time
+# expect error: unknown name time; did you mean timed?
 
 # ---
 (import "toy")
 (def (toy.steps g) g |> (time-limit))
 
-# expect error: unknown name time
+# expect error: unknown name time; did you mean timed?
 
 # ---
 (import "toy")

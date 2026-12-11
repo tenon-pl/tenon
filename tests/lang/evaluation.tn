@@ -498,6 +498,16 @@ keep = 1
 # expect error: @convert none_of, one all make num [num]: keep one
 
 # ---
+# 3.3 The same at a junction point: the conversions are reported, not the junction.
+(def @junction (apply step x) (step x))
+(def @convert (one x) (list.one x))
+(def @convert (none_of x:num) empty)
+(def (h l:[num]) l)
+3 |> h
+
+# expect error: @convert none_of, one all make num [num]: keep one
+
+# ---
 # 3.4 Each type a reading call takes, or one a @convert makes it from: one that a junction hands
 # is the step's parameter.
 (def @junction (apply step x) (step x))

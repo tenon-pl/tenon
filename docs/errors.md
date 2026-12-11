@@ -60,8 +60,8 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 
 **Unknown names**
 
-- An unknown variable or function, wherever it is written (steps, arguments of calls, the right side of an assignment, arguments of `print`), is an ordinary unknown name: `unknown name nope`
-- When it differs from a known name by one or two letters, `; did you mean any?` is added.
+- An unknown variable or function, wherever it is written (steps, arguments of calls, the right side of an assignment, arguments of `print`), is an ordinary unknown name: `unknown name bogus`
+- When a name seen at that position is a likely typo of it, `; did you mean any?` is added; which names and how near: [Function definitions](functions.md#calls-closures) section 3.
 - Names have no symbol characters:
   - `keep-whole` is the expression `keep - whole` and reports `unknown name whole`
   - `keep/half` reports `unknown name half`
