@@ -311,7 +311,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             }
             Ok(previous.clone())
         }
-        Pipe::Bind(Slot::Local(_, Holds::Fn(t, _)), q, cell) if t.reads_given() => {
+        Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), q, cell) if t.reads_given() => {
             let Ty::Fn(a, r) = t else { unreachable!("a function type") };
             let as_is = bare(q);
             if as_is {
@@ -321,7 +321,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let as_is = as_is && cx.bare_done();
             let gives = gives?;
             cx.site(if as_is { Kind::FnValue } else { Kind::Result }, None, || super::ast::stage(q));
-            cx.junction(Rule::Arg, &gives, r, r, At::Feed(cell.clone()), Allow::Any, None, move |cx, _, g, _| Some(format!("{} gives {}; it is bound to {t}", super::ast::stage(q), cx.zonk(g))))?;
+            cx.junction(Rule::Arg, &gives, r, r, At::Feed(cell.clone()), Allow::Any, None, move |cx, _, g, _| Some(format!("{} holds {t}; {}", n.written(), step_gives(cx, q, g, r))))?;
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), q, _) => {

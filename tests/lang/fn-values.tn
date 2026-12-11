@@ -449,7 +449,7 @@ cap = 0
 (def (f n:num) sq)
 h:num->num = (f 2)
 
-# expect error: (f 2) gives num->num; it is bound to num->num
+# expect error: h holds num->num; (f 2) gives num->num, not a num
 
 # ---
 # Errors write the type of a function without a result as such: a variable bound to one.

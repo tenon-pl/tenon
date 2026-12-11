@@ -781,7 +781,7 @@ xs |> (small_only 20)                                  # small reads small_only'
 
 **Errors**
 
-- `(f 2) gives num->num; it is bound to num->num`: `h:num->num = (f 2)` after `(def (f n:num) sq)`. The right side is the step `h` runs on the `num` it takes, so it must give `num`, the result of `num->num`; `(f 2)` gives the function value `num->num` instead.
+- `h holds num->num; (f 2) gives num->num, not a num`: `h:num->num = (f 2)` after `(def (f n:num) sq)`. The right side is the step `h` runs on the `num` it takes, so it must give `num`, the result of `num->num`; `(f 2)` gives the function value `num->num` instead.
 - `f is a function variable, so it cannot hold the value 3 gives`; `t is a value variable, so it cannot hold a function value`: one name stores one kind.
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`: `(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`.
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`: `xs |> (union f)` after `f:num->num = sq`; the error writes both types.
