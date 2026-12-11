@@ -3,7 +3,7 @@
 x3 = (sym "x + 253")
 x3 |> main |> (assert ((else 0 size) > 3) "not \"big\" \\ (#)") |> rewrite
 
-# expect error: (else 0 size) > 3 gives sym->num, not a num
+# expect error: (else 0 size) > 3 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
 (import "toy")

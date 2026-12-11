@@ -1236,7 +1236,11 @@ impl<'a> Infer<'a> {
                         if t.no_result() {
                             return Err(format!("{} gives {t}, which is no value", from()));
                         }
-                        return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t))), u.of_shown()));
+                        let note = match u.of {
+                            super::ast::Pipe::Tuple(ps, _) => ps.get(*i).map_or("", |(q, _)| super::flow::no_junction(q)),
+                            _ => "",
+                        };
+                        return Err(format!("{} gives {t}{note}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t))), u.of_shown()));
                     }
                     self.unify(v, p);
                 }

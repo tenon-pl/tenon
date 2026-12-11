@@ -30,7 +30,7 @@ t |> main |> size |> double
 t = (sym "x + y")
 t |> main |> show |> sym |> main |> (print size)
 
-# expect error: print writes size: sym->num has no show: function values have no impls
+# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 (import "toy")
@@ -46,7 +46,7 @@ t |> main |> show |> sym |> main |> (print size)
 x = ((sym "x + y") |> main |> size |> double)
 x
 
-# expect error: x = ((sym "x + y") |> main |> size |> double): ((sym "x + y") |> main |> size |> double) gives num->num: a variable holds a value of one type, which its definition decides
+# expect error: x = ((sym "x + y") |> main |> size |> double): ((sym "x + y") |> main |> size |> double) gives num->num (no @junction here hands it the value it reads): a variable holds a value of one type, which its definition decides
 
 # ---
 # Only a type that does not fit is an error.

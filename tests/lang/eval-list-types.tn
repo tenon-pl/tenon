@@ -72,7 +72,7 @@ two |> size
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
-# expect error: print writes ((sym "x") |> empty |> main |> (clip cap)): sym->sym has no show: function values have no impls
+# expect error: print writes ((sym "x") |> empty |> main |> (clip cap)) (no @junction here hands it the value it reads): sym->sym has no show: function values have no impls
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.

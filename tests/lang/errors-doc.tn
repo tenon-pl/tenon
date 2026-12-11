@@ -234,6 +234,12 @@ t = (tell 1)
 # expect error: 1 + "x" has operands of two types: num and text
 
 # ---
+(import "toy")
+(def (f x:(array num num)) x)
+
+# expect error: type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)
+
+# ---
 (import "imports/flow.tn")
 (def (f x:(num num)) x)
 
@@ -408,3 +414,146 @@ kep = 3
 
 # expect stderr: 1
 # expect warning: the branch _ of case covers no tag: (case q 1 r 2 _ 3)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as an operand.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print ((3 |> g) + 1))
+
+# expect error: (3 |> g) gives num->num, where + needs a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the other operand.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (1 + (3 |> g)))
+
+# expect error: (3 |> g) gives num->num, where + needs a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as a side of ==.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print ((3 |> g) == 1))
+
+# expect error: (3 |> g) gives num->num, where == needs a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as an operand of an @inline operator.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (1 != (3 |> g)))
+
+# expect error: (3 |> g) gives num->num, where != needs a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the operand of !.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (!(3 |> g)))
+
+# expect error: (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as an argument of print.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (3 |> g))
+
+# expect error: print writes (3 |> g) (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the right side of a global variable.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+x = (3 |> g)
+
+# expect error: x = (3 |> g): (3 |> g) gives num->num (no @junction here hands it the value it reads): a variable holds a value of one type, which its definition decides
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as a written last argument.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (g (3 |> g)))
+
+# expect error: g takes n:num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as an argument that is not the last.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (h (3 |> g) 1))
+
+# expect error: (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the last of two arguments.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (h 1 (3 |> g)))
+
+# expect error: h takes m:num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as a value parameter of a builtin function.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (list.index (3 |> g) (list.one 1)))
+
+# expect error: (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as a condition.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(print (list.filter (3 |> g) (list.one 1)))
+
+# expect error: filter takes c:a->num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the value case takes apart.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(type t <q | r>)
+(print (case q 1 r 2 (3 |> g)))
+
+# expect error: case takes x:t; (3 |> g) gives num->num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as a position of a tuple taken apart.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(a, b) = ((3 |> g), 1)
+(print a b)
+
+# expect error: position 0 of ((3 |> g), 1) gives num->num (no @junction here hands it the value it reads), a function value: a variable holds one where its type is written, as in (a:num->num, b) = ((3 |> g), 1)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the right side of a function variable.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+p:num->num = (3 |> g)
+
+# expect error: p holds num->num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+
+# ---
+# With no junction definitions, (3 |> g) is a function value; the note follows it as the program's value.
+(def (g n:num) n)
+(def (h n:num m:num) n)
+(3 |> g)
+
+# expect error: the program writes its value 3 |> g (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+
+# ---
+# An error that writes an expression holding the step, not the step, has no note.
+(def (g n:num) n)
+(print ((3 |> g), 1))
+
+# expect error: print writes ((3 |> g), 1): num->num has no show: function values have no impls
+
+# ---
+(def (g n:num) n)
+(print ((3 |> g) + (3 |> g)))
+
+# expect error: (3 |> g) + (3 |> g): num->num has no arith: function values have no impls

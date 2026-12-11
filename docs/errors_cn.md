@@ -147,8 +147,12 @@ o = (list.index 5 l)                            # num?，none
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
-- 那一步没有接点交给它值时，说它给出什么的话（`S gives T`、`the program writes its value S`）后写出 `(no @junction here hands it the value it reads)`。
-  - 没有接点定义时 `(list.filter (id == 2) xs)` 报 `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`
+- 报错写出一步、而没有接点交给这一步（或管线的最后一步）它读的值时，报错说它的话后面写出 `(no @junction here hands it the value it reads)`。这在接点选定后决定，在哪个位置都一样。没有接点定义时，在 `(def (g n:num) n)` 之后：
+  - 参数或条件：`(list.filter (id == 2) xs)` 报 `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`；`(g (3 |> g))` 报 `g takes n:num; (3 |> g) gives num->num, not a num (...)`
+  - 操作数：`(3 |> g) + 1` 报 `(3 |> g) gives num->num, where + needs a num (...)`，`==`、`!=` 和别的运算符同样
+  - 写出的值和程序的值：`print writes (3 |> g) (...): num->num has no show: ...`、`the program writes its value 3 |> g (...): ...`
+  - 变量的右边和拆开的位置：`x = (3 |> g): (3 |> g) gives num->num (...): ...`、`p holds num->num; (3 |> g) gives num->num, not a num (...)`、`position 0 of ((3 |> g), 1) gives num->num (...), ...`
+  - 报错写的是含这一步的更大的表达式、不是这一步本身时（`print writes ((3 |> g), 1)`、`(3 |> g) + (3 |> g): num->num has no arith: ...`）不写。
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
 

@@ -73,7 +73,7 @@ n = (e |> (else (1 + 2) (size main)))
 (import "toy")
 (sym "x") |> main |> (print (size + 1))
 
-# expect error: print writes size + 1: sym->num has no show: function values have no impls
+# expect error: print writes size + 1 (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 # A condition.

@@ -147,8 +147,12 @@ Types are checked against signatures, and the signature is attached to the error
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- When no junction there hands a step a value, the words of what it gives (`S gives T`, `the program writes its value S`) are followed by `(no @junction here hands it the value it reads)`.
-  - With no junction definitions, `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`
+- When an error writes a step and no junction handed that step (or the last step of a pipeline) the value it reads, `(no @junction here hands it the value it reads)` follows what the error says of it. This is decided once the junctions are chosen, the same in every position. With no junction definitions, after `(def (g n:num) n)`:
+  - an argument or a condition: `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`; `(g (3 |> g))` reports `g takes n:num; (3 |> g) gives num->num, not a num (...)`
+  - an operand: `(3 |> g) + 1` reports `(3 |> g) gives num->num, where + needs a num (...)`, and the same for `==`, `!=` and the other operators
+  - a value printed and the program's value: `print writes (3 |> g) (...): num->num has no show: ...`, `the program writes its value 3 |> g (...): ...`
+  - the right side of a variable and a position taken apart: `x = (3 |> g): (3 |> g) gives num->num (...): ...`, `p holds num->num; (3 |> g) gives num->num, not a num (...)`, `position 0 of ((3 |> g), 1) gives num->num (...), ...`
+  - An error that writes a larger expression holding the step, not the step (`print writes ((3 |> g), 1)`, `(3 |> g) + (3 |> g): num->num has no arith: ...`), has no note.
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
 
