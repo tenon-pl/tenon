@@ -30,7 +30,8 @@ const fn first(name: &'static str, sources: &'static [(&'static str, &'static st
     Case { name, sources, opens: &[], first: true, program: "", error }
 }
 
-/// A closed notation of 14 holes, whose type with a function in each prints 28 type variables.
+/// A closed notation of 14 holes, whose type with a function in each prints 28 type variables,
+/// the last two past z.
 const WIDE: &str = "# A type of many parameters.
 (foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)
 ";
@@ -45,8 +46,16 @@ const CASES: &[Case] = &[
     case("alias_twice", &[("w", "# A box.\n(type @written \"_%\" (box a) <box: a>)\n# A crate.\n(type @written \"_%\" (crate a) <crate: a>)\n")], "the source of w: line 4: @written \"_%\" is declared on box and on crate: one type has it"),
     case("postfix_alike", &[("w", "# Maybe a value.\n(type @written \"_??\" (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"_??\" of maybe start alike: ? is read where ?? is written"),
     case("closed_alike", &[("w", "# A type.\n(foreign @written \"{_ ?! _}\" (w a b) obj)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"{_ ?! _}\" of w start alike: ? is read where ?! is written"),
-    case("does_not_read_back", &[("w", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} does not read back: unknown type t26; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], {X Y Z W X4 X5 X6 X7 X8 X9 X10 X11 X12 X13}, (A, B) and A->B"),
-    case("reads_back_as_another", &[("w", "# Not a type variable.\n(foreign t26 obj)\n# Nor this.\n(foreign t27 obj)\n# A type of many parameters.\n(foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)\n")], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z t26->t27}"),
+    case("does_not_read_back", &[("w", "# Named like a type variable past z.\n(foreign (a1 x) obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} does not read back: a1 has 1 type parameter, as in (a1 x); found a1"),
+    case("reads_back_as_another", &[("w", "# Named like a type variable past z.\n(foreign a1 obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->a1}"),
+    Case {
+        name: "many_type_variables",
+        sources: &[("w", WIDE), ("s", "# The number of w.\n(extern (spread w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num)\n")],
+        opens: &[],
+        first: false,
+        program: "(import \"s\")\n(def (f w) (spread w))",
+        error: "(f w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num",
+    },
     case("body_writes_its_notation", &[("w", "# A list of its own.\n(type @written \"_%\" (chain a) <end | link: (a, a%)>)\n")], "chain: the body of a type with a notation does not write it by \"_%\""),
     case(
         "alias_cycle",

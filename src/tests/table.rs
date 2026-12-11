@@ -163,7 +163,7 @@ fn types_with_parameters_read_and_print() {
     assert_ne!(Ty::parse("(table text num)").unwrap(), Ty::parse("(table text text)").unwrap(), "arguments are part of the type");
     let mut vars = Vec::new();
     let t = Ty::parse_in("(table b a)->a", Some(&mut vars)).unwrap();
-    assert_eq!((t.to_string(), vars), ("(table a b)->b".to_string(), vec!['b', 'a']));
+    assert_eq!((t.to_string(), vars), ("(table a b)->b".to_string(), vec![crate::sym::Sym::of("b"), crate::sym::Sym::of("a")]));
     for (bad, msg) in [
         ("table", "table has 2 type parameters, as in (table k v); found table"),
         ("(table num)", "table has 2 type parameters, as in (table k v); found (table num)"),

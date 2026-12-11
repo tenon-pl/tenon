@@ -1129,7 +1129,7 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
             return Err(format!("a method is @pure or has no attribute; found @{a}"));
         }
         let op = crate::parse::lexer::is_operator_name(&m.name);
-        let mut vars = vec![letter];
+        let mut vars = vec![Sym::of(letter.encode_utf8(&mut [0; 4]))];
         let mut params = Vec::new();
         for (n, t, many) in &m.params {
             if *many {
@@ -1430,6 +1430,10 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     }
     let bad = || format!("the type of an impl is a type with distinct letters as its parameters, as in (opt a); found {head_text}");
     let distinct = |ts: &[Ty]| ts.len() == letters.len() && ts.iter().enumerate().all(|(i, t)| *t == Ty::Var(i as u32));
+    let letters: Vec<char> = match letters.iter().map(|v| v.chars().next().filter(|_| v.len() == 1)).collect() {
+        Some(l) => l,
+        None => return Err(bad()),
+    };
     let module = match &head {
         Ty::Foreign(e, ts) if distinct(ts) => e.ty().module,
         Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
@@ -1590,7 +1594,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
         let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else { "@rust" };
         return Err(format!("{}: {a}: the parameters of a method take no attributes", e.name));
     }
-    let mut vars = letters.to_vec();
+    let mut vars: Vec<Sym> = letters.iter().map(|c| Sym::of(c.encode_utf8(&mut [0; 4]))).collect();
     let mut params = Vec::new();
     for (n, t, many) in &e.params {
         params.push(Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal: false, closure: false, mutable: false, rust: None });
@@ -1602,7 +1606,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
     let last = if crate::parse::lexer::is_operator_name(&e.name) { None } else { params.pop() };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| v.len() == 1 && v.starts_with(*c)) else { return Err(format!("unknown type {v} in {}", crate::parse::source::shown(sub()))) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("unknown type {v} in {}", crate::parse::source::shown(sub()))) };
         for t in ts {
             let t = lookup(*t)?.ok_or_else(|| format!("unknown trait {t}"))?;
             wheres.push((k as u32, t));

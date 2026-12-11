@@ -149,7 +149,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | 元组 | `(A, B, ...)` |
 | 函数类型 | `A->B` |
 
-- **类型变量**（一个小写字母，每个声明各自的一套）写多态的签名：`(extern (filter c:a->num l:[a]) [a])`、`(extern (union p:[a]->[b]... l:[a]) [b])`。每个调用处给它们新的推断变量，按参数定下。
+- **类型变量**（一个小写字母，或后跟从 1 起的数的小写字母如 `a1`；每个声明各自的一套）写多态的签名：`(extern (filter c:a->num l:[a]) [a])`、`(extern (union p:[a]->[b]... l:[a]) [b])`。每个调用处给它们新的推断变量，按参数定下。
 - **约束（`where`）**写类型变量要的 trait 的实现（《[trait 和实现](traits_cn.md#impl)》 第 2、3、7 节）：`(extern @pure (distinct l:[a]) [a] where a: eq)`。
 - **参数**只分两种（《[函数定义](functions_cn.md#params)》 第 2 节）：
 
