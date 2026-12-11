@@ -440,7 +440,7 @@ fn install_checks_the_function_parameters_and_context_of_typed_code() {
 (extern (mapped p:[sym]->num g:[sym]) [sym])", |l| {
         l.typed("t1.mapped", typed!(mapped::<tenon_lang::RunStep<tenon_std::List<toy::Sym>, tenon_std::List<toy::Sym>>>));
     });
-    assert!(e.ends_with("takes a function from a array of a sym to a array of a sym as parameter 1"), "{e}");
+    assert!(e.ends_with("takes a function from an array of a sym to an array of a sym as parameter 1"), "{e}");
     let e = checked("(rust host)
 # f.
 (extern (context_second n:num t:sym) num)", |l| {

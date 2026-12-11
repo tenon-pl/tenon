@@ -1213,7 +1213,7 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                 Ok(made(name, Sym::of_static(module), letter, sigs, &item.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
             };
             let read = crate::types::declared::reading(Sym::of_static(module), None, read);
-            out.push(read.map_err(|e| format!("the source of {module}, line {n}: {e}"))?);
+            out.push(read.map_err(|e| format!("the source of {module}: line {n}: {e}"))?);
         }
     }
     Ok(out)

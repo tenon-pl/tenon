@@ -94,7 +94,7 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 
 | Value | Written as |
 |---|---|
-| value of a foreign type without parameters | `a NAME`: `a num`, `a text` (`inc takes n:num; here it gets a text`) |
+| value of a foreign type without parameters | `a NAME`, or `an NAME` where the name starts with a, e, i or o: `a num`, `a text`, `an i64` (`inc takes n:num; here it gets a text`) |
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 

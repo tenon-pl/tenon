@@ -766,6 +766,14 @@ pub(crate) fn known_types() -> String {
     format!("{}, {}", foreign.join(" "), built.join(", "))
 }
 
+/// `what` after its article: `an` before a, e, i or o, `a` otherwise (`a num`, `an array`, `a u8`).
+pub(crate) fn with_article(what: &str) -> String {
+    match what.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O']) {
+        true => format!("an {what}"),
+        false => format!("a {what}"),
+    }
+}
+
 /// The letter of the `i`-th type variable of a signature: `a`, `b`, ...
 fn letter(i: usize) -> String {
     match u8::try_from(i).ok().filter(|i| *i < 26) {

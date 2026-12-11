@@ -17,5 +17,5 @@ fn install_reports_a_notation_two_types_declare() {
     let mut l = Library::new("twin");
     l.source("twin", SOURCE, "a test");
     let e = tenon_lang::install(vec![tenon_std::library(), l]).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(e.ends_with("the source of twin, line 4: @written \"[_]\" is declared on array and on boxed: one type has it"), "{e}");
+    assert!(e.ends_with("the source of twin: line 4: @written \"[_]\" is declared on array and on boxed: one type has it"), "{e}");
 }

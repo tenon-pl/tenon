@@ -398,7 +398,7 @@ pub(crate) fn kind_of(v: &Value) -> String {
         Value::Word(_) => "a word".into(),
         Value::Float(_) => "a float".into(),
         Value::Str(_) => "a str".into(),
-        Value::Obj(o) => format!("a {}", o.type_name()),
+        Value::Obj(o) => crate::types::with_article(o.type_name()),
         Value::Fn(_) => "a function".into(),
         Value::Tuple(_) => "a tuple".into(),
         Value::Sum(..) => "a value of a sum".into(),

@@ -117,7 +117,7 @@ static NOTATIONS: LazyLock<Result<Vec<Notation>, String>> = LazyLock::new(|| {
     let mut out: Vec<Notation> = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
-        let at = |n: usize| move |e: String| format!("the source of {module}, line {n}: {e}");
+        let at = |n: usize| move |e: String| format!("the source of {module}: line {n}: {e}");
         for (n, _, item) in &s.items.foreign {
             let toks = crate::parse::lexer::lex(item).map_err(at(*n))?;
             let f = crate::parse::reader::foreign_item(&toks, item).map_err(at(*n))?;

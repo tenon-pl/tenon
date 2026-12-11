@@ -116,7 +116,7 @@ fn what(cx: &Infer, t: &Ty) -> String {
     match &cx.resolve(t) {
         Ty::Fn(..) => "a function".into(),
         Ty::Nothing => "none".into(),
-        Ty::Foreign(e, ts) if ts.is_empty() => format!("a {}", e.name()),
+        Ty::Foreign(e, ts) if ts.is_empty() => crate::types::with_article(&e.name()),
         t => cx.zonk(t).to_string(),
     }
 }
@@ -762,7 +762,7 @@ fn element_has(cx: &Infer, b: &Builtin, name: &str, args: &[Pipe], t: &Ty) -> Op
     let a = written(&args[0]);
     Some(match &t {
         t if crate::types::sums::defaulted(t).is_some() => opt_needed(cx, &show_expr(&a, 0), t),
-        _ => value_error(cx, Fault::NoRule, &t, &x, &a, &format!("{name} needs a {x}")),
+        _ => value_error(cx, Fault::NoRule, &t, &x, &a, &format!("{name} needs {}", crate::types::with_article(&x.to_string()))),
     })
 }
 

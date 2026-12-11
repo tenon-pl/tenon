@@ -94,7 +94,7 @@ o = (list.index 5 l)                            # num?，none
 
 | 值 | 写成 |
 |---|---|
-| 不带参数的外部类型的值 | `a NAME`：`a num`、`a text`（`inc takes n:num; here it gets a text`） |
+| 不带参数的外部类型的值 | `a NAME`，名字以 a、e、i、o 开头时写 `an NAME`：`a num`、`a text`、`an i64`（`inc takes n:num; here it gets a text`） |
 | 函数 | `a function` |
 | 别的 | 它的类型：`[num]`、`num?`、`(list num)` |
 
