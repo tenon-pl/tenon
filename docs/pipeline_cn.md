@@ -100,7 +100,7 @@ l = (list.concat (list.one 3) (list.one 5))
 
 - `no (literal integer ...) is visible: 3 has no type`（浮点数、字符串同样）
 - `table has 2 type parameters, as in (table k v); found (table num)`（也有 `found table`）；`num has no type parameters; found (num text)`；在注解里是 `type (table num) of parameter t: table has 2 type parameters, ...`
-- 参数不同时：`... gives (table num num); f takes t:(table num text)`
+- 参数不同时：`f takes t:(table num text); here it gets (table num num): (f t:(table num text)) num`
 - `@written "[_]" is declared on array and on vec: one type has it`；`w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`；`unknown attribute @integers; known: @written @clone`（写法的全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节）
 - `foreign types are only declared by the sources the language and the host register`
 

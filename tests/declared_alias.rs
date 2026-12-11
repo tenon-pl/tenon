@@ -88,3 +88,10 @@ fn a_type_is_written_as_the_program_writes_it_or_as_the_prelude_sees_it() {
     assert_eq!(c.shown_type(&t), "(color, [color])");
     assert_eq!(t.to_string(), "(program.color, [program.color])");
 }
+
+#[test]
+fn a_run_that_reaches_an_extern_without_code_fails() {
+    install();
+    let e = tenon_lang::run("(case red 1 (green n) n (next red))", &tenon_lang::Options::default()).err().map(|e| e.to_string());
+    assert_eq!(e.as_deref(), Some("next is declared without code, which a program read to be lowered does not run"));
+}

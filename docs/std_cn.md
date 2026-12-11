@@ -293,7 +293,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `f: @rust s: a @literal parameter is not @rust`
 - `f: @rust is written once on a parameter`
 - `&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows`
-- `(extern (M.f @rust u64 n:num) num): @rust n: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`（`install` 时）
+- `(extern (M.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`（`install` 时）
 
 </details>
 

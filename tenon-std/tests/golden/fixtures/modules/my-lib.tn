@@ -1,0 +1,2 @@
+# A module whose file name is no name.
+(def (f n:num) n)

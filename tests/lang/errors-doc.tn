@@ -105,6 +105,15 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: f takes t:(num, num); ("a", 1) gives (text, num)
 
 # ---
+# A function value given to a parameter that takes a function of another type.
+(import "imports/flow.tn")
+(def (ap f:(num->num)->num) 0)
+(def (inc n:num) n + 1)
+(print (ap inc))
+
+# expect error: ap takes f:(num->num)->num; inc is num->num
+
+# ---
 (import "imports/flow.tn")
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p)
 (def (f2 g:[num]) g)
@@ -557,3 +566,23 @@ p:num->num = (3 |> g)
 (print ((3 |> g) + (3 |> g)))
 
 # expect error: (3 |> g) + (3 |> g): num->num has no arith: function values have no impls
+
+# ---
+# The quoted errors of other docs. functions.md: a function value given to a parameter of
+# another function type.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (k1 p:[num]->[num]) xs |> p)
+(def (h a:num b:[num]) k1)
+(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
+(use4 h xs)
+
+# expect error: use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])
+
+# ---
+# tuples.md: a function position bound without a written type.
+(import "imports/flow.tn")
+(def (f fs:(num->num, num)) (h, k) = fs |> k)
+
+# expect error: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs

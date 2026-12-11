@@ -446,7 +446,7 @@ fn install_checks_the_function_parameters_and_context_of_typed_code() {
 (extern (context_second n:num t:sym) num)", |l| {
         l.typed("t1.context_second", typed!(context_second));
     });
-    assert!(e.ends_with("takes the context as parameter 2: a host function takes it first"), "{e}");
+    assert!(e.starts_with("(extern (t1.context_second n:num t:sym) num): host::context_second (") && e.ends_with(") takes the context as parameter 2: a host function takes it first"), "{e}");
 }
 
 #[test]
@@ -474,7 +474,7 @@ fn install_reads_the_crates_a_source_declares() {
     assert_eq!(bad("(crate \"regex\" \"1\" \"2\")"), line("expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): (crate \"regex\" ...) has one version"));
     assert_eq!(bad("(crate \"r\" @git \"u\" @git \"v\")"), line("(crate \"r\" ...): @git is written twice"));
     assert_eq!(bad("(crate \"r\" \"1\" @no_default_features @no_default_features)"), line("(crate \"r\" ...): @no_default_features is written twice"));
-    assert_eq!(bad("(crate \"r\" \"1\" @feature \"a\" @feature \"a\")"), line("(crate \"r\" ...): feature \"a\" is written twice"));
+    assert_eq!(bad("(crate \"r\" \"1\" @feature \"derive\" @feature \"derive\")"), line("(crate \"r\" ...): feature \"derive\" is written twice"));
     assert_eq!(bad("(crate \"r\" \"1\" @feature x)"), line("(crate \"r\" ...): @feature takes a string"));
     assert_eq!(bad("(crate \"r\" @path \"d\" @git \"u\")"), line("(crate \"r\" ...): @path and @git are two places for the package; write one"));
     assert_eq!(bad("(crate \"r\" \"1\" @tag \"v1\")"), line("(crate \"r\" ...): @branch, @tag and @rev choose a commit of @git, which is not written"));
@@ -499,7 +499,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 29] = [
+    let cases: [Case; 30] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -562,6 +562,9 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         ("(rust host)
 # f.
 (extern (f @tail p:a->a @mut x:a) a)", tail, "the source of t1: line 3: f: @mut x: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
+        ("(rust host)
+# f.
+(extern (f @tail p:a->a @mut n:a) a)", tail, "the source of t1: line 3: f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
         ("(rust host)
 # f.
 (extern (f @rust [u64 x:num) num)", tail, "the source of t1: line 3: expected ] after the element type of a Rust slice, found x"),
@@ -659,4 +662,11 @@ fn a_session_writes_its_output_where_it_is_told() {
 fn a_pipeline_that_passes_a_tuple_on_is_written_as_written() {
     let p = read("(def (mk n) (n + 1, n))\n(def (swap t:(num, num)) (a, b) = t |> (b, a))\n(def (f a) (mk a) |> (print a) |> swap)").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(def(&p, "f"), "(f a:num) (num, num) (mk a) |> (print a) |> swap");
+}
+
+#[test]
+fn install_reports_another_set_of_libraries() {
+    install();
+    let e = tenon_lang::install(vec![tenon_std::library()]).unwrap_err().to_string();
+    assert_eq!(e, "the libraries std toy are installed; std cannot be installed too");
 }

@@ -1,0 +1,2 @@
+# A program importing a file whose name is no module name.
+(import "my-lib.tn")

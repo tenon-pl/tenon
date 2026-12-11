@@ -285,7 +285,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **报错**
 
-- `unknown type bogus of parameter x; known: num text, X?, [X], (A, B) and A->B`：外部类型照登记的写法列出，`num text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`：外部类型照登记的写法列出，std 的 `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
 - `unknown type {num} of parameter x; known: ...`：没有哪种写法写这些定界符和符号
 - `expected } after a type, found ]`：封闭的写法以它自己的闭定界符结尾
 

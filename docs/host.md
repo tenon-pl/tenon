@@ -506,7 +506,7 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 
 **Errors**
 
-- `(extern @pure (t1.f l:[a]) [a] where a: weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`: a trait that constrains an `extern` declares no Rust trait.
+- `(extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`: a trait that constrains an `extern` declares no Rust trait.
 
 </details>
 
@@ -699,7 +699,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
-| The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
+| The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | Code with `Typed`: the number of parameters (not counting dictionaries) | `(extern ...): PATH (SIG) takes 2 parameters` |

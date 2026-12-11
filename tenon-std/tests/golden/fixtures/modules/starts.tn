@@ -1,0 +1,2 @@
+# A program importing a module whose statements start with a call that lacks its last parameter.
+(import "m.tn")

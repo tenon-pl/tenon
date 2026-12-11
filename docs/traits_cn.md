@@ -108,10 +108,10 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **报错**
 
-- `pretty is defined in module m as a type and as a trait`
-- `trait pretty is defined twice in module m`
+- `pretty is defined in module program as a type and as a trait`
+- `trait pretty is defined twice in module program`
 - `trait num has the name of a type`
-- `m is defined in module m as a method of other and as a method of eg`；`m is defined in module m as a tag of maybe and as a method of eg`
+- `m is defined in module program as a method of other and as a method of eg`；`m is defined in module program as a tag of maybe and as a method of eg`
 - `def (m x): m is a method of eg; impls give it, not a definition`（`def` 用方法的名字）
 - `pretty is a method of pretty; impls give it, not a definition`（重新定义方法）
 
@@ -221,7 +221,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   (def (pair_it x y) ((pretty x), (pretty y))) # (pair_it x:a y:b) (text, text) where a: pretty, b: pretty
   ```
 
-- 一个变量要几个 trait 时用 `+` 连起：`where a: pretty + size_of`。
+- 一个变量要几个 trait 时用 `+` 连起：`where a: pretty + sized`。
 - 调用 `show_it` 的地方照那里的类型定下实现，所以约束是签名的一部分。
 - 程序不写约束。
 
@@ -271,7 +271,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **报错**
 
 - `a program writes no constraints: the check gives them`
-- `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + size_of`
+- `f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + sized`
 
 </details>
 

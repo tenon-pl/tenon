@@ -1,0 +1,255 @@
+# The errors the docs quote, each as the doc writes it, in the doc's setting.
+# syntax.md, errors.md: a -b where - is also infix.
+(import "imports/flow.tn")
+(def (f x:num y:num) x)
+a = 1
+b = 2
+(print (f a -b))
+
+# expect error: a -b: write a - b or a (-b)
+
+# ---
+# syntax.md, errors.md: operators of level none do not chain.
+(import "imports/flow.tn")
+(print (1 < 2 < 3))
+
+# expect error: 1 < 2 < 3: < does not chain; write parentheses
+
+# ---
+# errors.md: the last argument's type does not fit.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(print (inc "a"))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# errors.md, tuples.md: the step at a function-type position of a tuple does not fit.
+(import "imports/flow.tn")
+(def (f t:(num->num, num)) 1)
+(print (f (show, 1)))
+
+# expect error: a position of the tuple takes num->num; show gives text, not a num
+
+# ---
+# errors.md, expressions.md, traits.md: X? on one side and X on the other.
+(import "imports/flow.tn")
+l = (list.concat (list.one 1) (list.one 2))
+o = (list.index 5 l)
+(print (o == 3))
+
+# expect error: o == 3 compares num? and num: write (else D o)
+
+# ---
+# errors.md, traits.md: an alias without ord.
+(import "imports/flow.tn")
+(type t <a: num>)
+(print ((a 1) < (a 1)))
+
+# expect error: (a 1) < (a 1): t has no ord: write (impl (ord t) ...)
+
+# ---
+# errors.md, modules.md: a module's statements drop a value.
+(import "imports/quoted/drop/m.tn")
+
+# expect warning: module m: 2 does not read the previous step's output, which is dropped
+# expect warning: module m: 2 gives a value nobody reads
+
+# ---
+# modules.md: a module's last value nobody reads.
+(import "imports/quoted/five/m.tn")
+
+# expect warning: module m: 5 gives a value nobody reads
+
+# ---
+# modules.md: a name of a module imported without opening it.
+(import @qualified "imports/quoted/m.tn")
+(print (twice 3))
+
+# expect error: unknown name twice; twice is not opened: write m.twice
+
+# ---
+(import @qualified "imports/quoted/m.tn")
+(print (step 3))
+
+# expect error: unknown name step; step is not opened: write m.step
+
+# ---
+# evaluation.md: a redefined body's result does not fit the result type known before.
+(import "imports/flow.tn")
+(def (f n:num) n + 1)
+(def (f n:num) (list.one n))
+
+# expect error: def (f n): the body gives [num], where its definition before gives num
+
+# ---
+# functions.md: a value variable holds no function value.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(def (g) t = 3 |> t:num->num = inc |> t)
+
+# expect error: t is a value variable, so it cannot hold a function value
+
+# ---
+# pipeline.md: a type without parameters written with them.
+(import "imports/flow.tn")
+(def (f x:(num text)) x)
+
+# expect error: type (num text) of parameter x: num has no type parameters; found (num text)
+
+# ---
+# repl.md: a global variable defined and never read, also where it is named like a parameter
+# of a def of std or of an imported module.
+(import "imports/flow.tn")
+x = 1
+
+# expect warning: x is defined and never read
+
+# ---
+# sums.md: a tag carries no function.
+(import "imports/flow.tn")
+(type sw <f: num->num | off>)
+
+# expect error: tag f carries a function, which a tag does not carry yet: (type sw <f: num->num | off>)
+
+# ---
+# sums.md: a function variable bound to the previous step's output of another type.
+(import "imports/flow.tn")
+(type box <b: num>)
+(print ((b 1) |> (case (b f:num->num) (f 1))))
+
+# expect error: f holds num->num; the value it is bound to is num
+
+# ---
+# sums.md: a branch of case names no tag.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(print ((list.index 0 (list.one 1)) |> (case inc 1 none 0)))
+
+# expect error: inc is no tag: expected a branch of case: TAG, (TAG NAME) or _
+
+# ---
+# sums.md: @default on a type of two parameters.
+(import "imports/flow.tn")
+(type @default else (two a b) <q: a | r: b>)
+
+# expect error: two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)
+
+# ---
+# syntax.md: an unknown type, with std's types and no host's.
+(def (f x:bogus) x)
+
+# expect error: unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# syntax.md: an operator with no infix declaration.
+(import "imports/flow.tn")
+(def (~~ a b) a - b)
+(print 1 ~~ 2)
+
+# expect error: ~~ is no infix operator here: no visible (infix ...) declares it
+
+# ---
+# syntax.md: a declaration but no function.
+(import "imports/flow.tn")
+(infix left 5 +.)
+(print (1 +. 2))
+
+# expect error: unknown name +.
+
+# ---
+# traits.md: trait names.
+(import "imports/flow.tn")
+(type pretty <p>)
+(trait (pretty a) (pretty x:a) text)
+
+# expect error: pretty is defined in module program as a type and as a trait
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(trait (pretty a) (pretty2 x:a) text)
+
+# expect error: trait pretty is defined twice in module program
+
+# ---
+(import "imports/flow.tn")
+(trait (eg a) (m x:a) text)
+(trait (other a) (m x:a) text)
+
+# expect error: m is defined in module program as a method of other and as a method of eg
+
+# ---
+(import "imports/flow.tn")
+(trait (eg a) (m x:a) text)
+(type maybe <m | n>)
+
+# expect error: m is defined in module program as a tag of maybe and as a method of eg
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(def (pretty x:num) "n")
+
+# expect error: def (pretty x): pretty is a method of pretty; impls give it, not a definition
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(impl (pretty num) (def (pretty x) "n") (def (k x) "k"))
+
+# expect error: k is no method of pretty; its methods: pretty
+
+# ---
+# traits.md: a redefinition that needs more constraints.
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(trait (sized a) (size_of x:a) num)
+(def (f x) (pretty x))
+(def (f x) (pretty x) |> (size_of x) |> (pretty x))
+
+# expect error: def (f x): f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + sized
+
+# ---
+# traits.md: no impl for a list or a function value.
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(print (pretty (list.one 1)))
+
+# expect error: pretty: [num] has no pretty: write (impl (pretty [a]) ...)
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(def (inc n:num) n + 1)
+(print (pretty inc))
+
+# expect error: pretty: num->num has no pretty: function values have no impls
+
+# ---
+# traits.md: @derive over a type without the trait.
+(import "imports/flow.tn")
+(type plain <p>)
+(type @derive eq budget <b: plain>)
+
+# expect error: cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)
+
+# ---
+# traits.md: show on a list through junctions apply and map alike.
+(import "imports/flow.tn")
+(list.one 1) |> show
+
+# expect error: show gets [num] by @junction apply and @junction map alike: write the type it takes
+
+# ---
+# traits.md: attributes of a program's trait.
+(import "imports/flow.tn")
+(trait @rust host::Eg (eg a) (m x:a) num)
+
+# expect error: trait eg: @rust is written only in the sources the language and the host register
+
+# ---
+(import "imports/flow.tn")
+(trait @hash (eg a) (m x:a) num)
+
+# expect error: trait eg: @hash is written only in the sources the language and the host register
