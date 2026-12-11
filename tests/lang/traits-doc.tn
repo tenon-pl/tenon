@@ -268,7 +268,7 @@ k:num->num->num = (mk 1)
 # traits.md section 7: the methods of the language's traits are not called by name.
 (print (num.== 1 2))
 
-# expect error: write num.==1: a prefix operator stands right before its operand
+# expect error: write a num.== b: an infix operator stands between its operands
 
 # ---
 # traits.md section 7: the examples.

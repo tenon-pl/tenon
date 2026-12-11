@@ -391,7 +391,7 @@ An operator expression is first read as a flat run of operands and operators; re
 **Errors**
 
 - `write a - b: an infix operator has space on both sides or neither` (`a- b`)
-- `write -1: a prefix operator stands right before its operand` (`(- 1)`)
+- `write -1: a prefix operator stands right before its operand` (`(- 1)`); `write a == b: an infix operator stands between its operands` (`(== 1 2)`, `==` declared only infix); `~~ is no operator here: no visible (infix ...) or (prefix ...) declares it` (`(~~ 1 2)`, no declaration seen)
 - `a -b: write a - b or a (-b)`; `1 -1: write 1 - 1 or 1 (-1)` (`(print 1 -1)`)
 - `1 < 2 < 3: < does not chain; write parentheses`
 

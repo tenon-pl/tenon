@@ -391,7 +391,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **报错**
 
 - `write a - b: an infix operator has space on both sides or neither`（`a- b`）
-- `write -1: a prefix operator stands right before its operand`（`(- 1)`）
+- `write -1: a prefix operator stands right before its operand`（`(- 1)`）；`write a == b: an infix operator stands between its operands`（`(== 1 2)`，`==` 只有中缀声明）；`~~ is no operator here: no visible (infix ...) or (prefix ...) declares it`（`(~~ 1 2)`，看不到声明）
 - `a -b: write a - b or a (-b)`；`1 -1: write 1 - 1 or 1 (-1)`（`(print 1 -1)`）
 - `1 < 2 < 3: < does not chain; write parentheses`
 

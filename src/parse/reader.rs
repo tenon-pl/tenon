@@ -748,6 +748,18 @@ fn reserved(t: &Tok<'_>) -> Option<&'static str> {
 }
 
 /// The operand token `t` as an error writes it after an operator: `(...)` for parentheses.
+/// The error of the operator `sym` written where an operand starts with white space after it,
+/// `next` the token after: by the declarations seen, a prefix operator written apart from its
+/// operand, an infix one written before its operands as a function is called, or neither.
+fn spaced_operator(sym: Sym, next: &str) -> Result<String, String> {
+    let declared = |prefix| super::names::with(|s| s.fixity_here(sym, prefix)).map(|f| f.is_some());
+    Ok(match (declared(true)?, declared(false)?) {
+        (true, _) => format!("write {sym}{next}: a prefix operator stands right before its operand"),
+        (false, true) => format!("write a {sym} b: an infix operator stands between its operands"),
+        (false, false) => format!("{sym} is no operator here: no visible (infix ...) or (prefix ...) declares it"),
+    })
+}
+
 fn written_next(t: Option<&Tok<'_>>) -> String {
     match t {
         Some(Tok::Open) => "(...)".into(),
@@ -1080,7 +1092,7 @@ impl<'t> Reader<'t> {
         loop {
             while let Some(Tok::Sym(sym, sp)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
                 if sp.after {
-                    return Err(format!("write {sym}{}: a prefix operator stands right before its operand", written_next(self.tok(self.at + 1))));
+                    return Err(spaced_operator(self.sym_at(self.at, sym), &written_next(self.tok(self.at + 1)))?);
                 }
                 parts.push(OpPart::Prefix { sym: self.sym_at(self.at, sym), at: self.at, loose: loose.take() });
                 self.bump();

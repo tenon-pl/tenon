@@ -245,7 +245,7 @@ if = 3
 # A function named by an operator is written only infix or prefix.
 (print (+ 1 2))
 
-# expect error: write +1: a prefix operator stands right before its operand
+# expect error: write a + b: an infix operator stands between its operands
 
 # ---
 (def (f g:num->num) (g 1))
