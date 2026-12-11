@@ -141,6 +141,7 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 - std's `f64` is not opened and needs an `import` ([The language's modules (std)](std.md#f64) section 8).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, and `none` without a module is then ambiguous.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
+- A registered source opens only the modules its own library and the libraries installed before it open, never those of a library installed after it (a host's) or those a program opens. So a host that opens a module declaring `a`, as a foreign type, an alias or a trait, leaves std's `a` a type variable. A source a program imports by file opens what every program opens.
 
 **Junctions and conversions follow what is read in, not what is open**
 
@@ -307,7 +308,7 @@ m.keep = 5
 **Printing** uses the shortest form of a name that reads back as the same thing.
 
 - The short name when the name's module is visible and no other visible module has this name; otherwise the full name. So `index`, but `list.index` and `program.index` when the program defines its own `index`.
-- Type alias names are the same: the short name only where the alias's module is visible (this module or an opened one) and no other visible module has an alias of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule: `tally`, but `toy.tally` where toy is read in by `@qualified`. Outside any program (a message of a tool that reads none), every type name is short.
+- Type alias names are the same: the short name only where the alias's module is visible (this module or an opened one) and no other visible module has an alias of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule, counting aliases, traits and foreign types alike: `tally`, but `toy.tally` where toy is read in by `@qualified`, and `program.num`, `num.num` where the program defines its own `num`. Outside any program (a message of a tool that reads none), every type name is short.
 - Operator names are the same: `a + b`, and `a num.+ b` when ambiguous.
 - Calls of operators are parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - The head of a definition follows the definition rules: a name not of this module is written in full (`(def (m.step n) ...)`).

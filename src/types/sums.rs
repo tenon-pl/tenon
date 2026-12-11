@@ -314,8 +314,8 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     };
     crate::types::head_params(&name, &params)?;
     let letters = params.clone();
-    if crate::types::Elem::named(&name).is_some() {
-        return Err(format!("type {name} is a foreign type"));
+    if crate::types::Elem::of(own, name).is_some() {
+        return Err(format!("type {name} is a foreign type of module {own}"));
     }
     if let Some(f) = default.as_ref().filter(|_| params.len() != 1) {
         return Err(format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)"));

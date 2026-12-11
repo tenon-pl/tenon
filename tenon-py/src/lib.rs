@@ -92,7 +92,7 @@ fn signed(t: Option<&Ty>) -> bool {
     use std::any::TypeId;
     let Some(Ty::Foreign(e, _)) = t else { return false };
     let ids = [TypeId::of::<i8>(), TypeId::of::<i16>(), TypeId::of::<i32>(), TypeId::of::<i64>(), TypeId::of::<isize>()];
-    tenon_lang::installed().rust_type(e.name()).is_some_and(|r| ids.contains(&r.id))
+    tenon_lang::installed().rust_type(*e).is_some_and(|r| ids.contains(&r.id))
 }
 
 fn compile(source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error> {

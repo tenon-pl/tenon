@@ -579,7 +579,7 @@ impl Shapes {
         match &self.nodes[n] {
             Node::Nothing => "nothing".into(),
             Node::Global(k) => format!("g{k}"),
-            Node::Foreign(t, _) => format!("foreign {}", t.foreign_name().unwrap_or_default()),
+            Node::Foreign(t, _) => format!("foreign {}", t.foreign_name().map(|f| f.name().to_string()).unwrap_or_default()),
             Node::Tuple(ts) => format!("tuple{}", ts.len()),
             Node::Fn(ps, _) => format!("fn{}", ps.len()),
             Node::Sum(tags) => format!("sum<{}>", tags.iter().map(|(n, c)| format!("{n}{}", if c.is_some() { ":" } else { "" })).collect::<Vec<_>>().join("|")),

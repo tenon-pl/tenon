@@ -367,7 +367,7 @@ impl Space {
     pub fn shown_trait(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
+        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) && !crate::types::foreign_seen(n) {
             true => n.to_string(),
             false => f.to_string(),
         }
@@ -417,11 +417,11 @@ impl Space {
     }
 
     /// How the full name of the alias `f` is written here: short where its module is seen
-    /// here and no other module seen here has an alias of its name.
+    /// here and no other module seen here has an alias, trait or foreign type of its name.
     pub fn shown_type(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
+        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) && !crate::types::foreign_seen(n) {
             true => n.to_string(),
             false => f.to_string(),
         }
@@ -609,6 +609,17 @@ pub(crate) fn prints_short(m: Sym) -> bool {
     PARSED.with(|p| match p.try_borrow().as_deref() {
         Ok(Some(p)) => p.space.visible().any(|v| v == m),
         _ => true,
+    })
+}
+
+/// Whether an alias or trait named `n` of a module other than `m` is seen here.
+pub(crate) fn other_type_seen(m: Sym, n: Sym) -> bool {
+    if let Some(seen) = crate::types::declared::seen_elsewhere(m, n) {
+        return seen;
+    }
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => p.space.types.get(&n).is_some_and(|ms| p.space.visible().any(|v| v != m && ms.contains(&v))),
+        _ => false,
     })
 }
 

@@ -2652,7 +2652,7 @@ fn full_name(b: &crate::host::builtins::Builtin) -> Full {
 /// `args` (`std::collections::BTreeSet<$a>` with `u64` is `std::collections::BTreeSet<u64>`).
 pub fn foreign_path(t: &Ty, args: &[String]) -> Option<String> {
     let Ty::Foreign(e, _) = t else { return None };
-    let path = crate::host::registry::installed().paths().foreign(e.name())?;
+    let path = crate::host::registry::installed().paths().foreign(e.full())?;
     let params = &e.ty().params;
     if params.len() != args.len() {
         return None;
@@ -2689,7 +2689,7 @@ pub fn module_externs(module: Sym) -> Vec<(Full, &'static crate::types::Sig, Opt
 /// whether it is `@clone`, whether it has type parameters, and the Rust path it declares.
 pub fn module_types(module: Sym) -> Vec<(Sym, crate::host::rep::Carrier, bool, bool, Option<&'static str>)> {
     let paths = crate::host::registry::installed().paths();
-    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| (t.name, t.carrier, t.cloned, !t.params.is_empty(), paths.foreign(t.name))).collect()
+    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| (t.name, t.carrier, t.cloned, !t.params.is_empty(), paths.foreign(Full::new(t.module, t.name)))).collect()
 }
 
 /// Whether compiled code holds the values of the foreign type `t` in an `Rc`: carried as `obj`

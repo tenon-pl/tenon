@@ -563,7 +563,7 @@ impl Compiled {
         lets.imported.push(key.clone());
         let outer = super::names::with_mut(|s| {
             std::sync::Arc::make_mut(&mut s.loaded).push((module, key.clone(), from.to_string()));
-            let opened = core().to_vec();
+            let opened = if registered { crate::host::registry::installed().opens_of(module).to_vec() } else { core().to_vec() };
             (std::mem::replace(&mut s.own, module), std::mem::replace(&mut s.opened, opened))
         });
         lets.importing.push(Importing { key: key.clone(), dir, library, registered });
@@ -702,8 +702,8 @@ static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::re
     let r = crate::host::registry::installed();
     let opened = r.sources().iter().filter(|s| r.opened().iter().any(|m| *m == s.module));
     parsing(&mut globals, || {
-        for (m, text) in opened.map(|s| (s.module, s.text)) {
-            super::names::with_mut(|s| s.own = Sym::of_static(m));
+        for (m, text, opens) in opened.map(|s| (s.module, s.text, &s.opens)) {
+            super::names::with_mut(|s| (s.own, s.opened) = (Sym::of_static(m), opens.clone()));
             lets.importing.push(Importing { key: m.to_string(), dir: None, library: true, registered: true });
             passes.seqs.push(Sym::of_static(m));
             lets.top = TopNames::start(passes.seqs.len());
@@ -714,7 +714,7 @@ static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::re
         }
         Ok::<_, String>(())
     })?;
-    globals.space.own = super::names::none();
+    (globals.space.own, globals.space.opened) = (super::names::none(), core().to_vec());
     let mut p = Compiled { defaults: passes.program.len(), ..Compiled::default() };
     (p.default_globals, p.default_defs) = (globals.vars.len(), passes.defs.len());
     (p.program, p.globals, p.defs, p.def_at, p.seqs) = (passes.program, globals, passes.defs, passes.def_at, passes.seqs);

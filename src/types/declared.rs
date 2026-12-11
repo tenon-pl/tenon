@@ -26,6 +26,9 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
             let toks = crate::parse::lexer::lex(item)?;
             let t = crate::parse::reader::type_item(&toks, item)?;
             crate::types::head_params(&t.name, &t.params)?;
+            if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
+                return Err(format!("type {} is a foreign type of module {module}", t.name));
+            }
             Ok(Declared { full: Full::new(module, t.name), params: t.params, written: t.written, item: item.clone(), ty: OnceLock::new() })
         };
         out.push(read().map_err(|e| format!("line {n}: {e}"))?);
@@ -89,9 +92,10 @@ fn find<'a>(f: Full, (module, own): &'a Scope) -> Option<&'a Declared> {
     }
 }
 
-/// The modules whose aliases a declaration of `module` names without its module.
+/// The modules whose names a declaration of `module` writes without a module: its own and
+/// those its source opens.
 fn visible(module: Sym) -> impl Iterator<Item = Sym> {
-    let opened = crate::host::registry::installed_now().map_or(&[][..], |r| r.opened());
+    let opened = crate::host::registry::installed_now().map_or(&[][..], |r| r.opens_of(module));
     std::iter::once(module).chain(opened.iter().copied().filter(move |m| *m != module))
 }
 
@@ -100,6 +104,13 @@ fn visible(module: Sym) -> impl Iterator<Item = Sym> {
 pub(crate) fn sees(m: Sym) -> Option<bool> {
     let s = scope()?;
     Some(visible(s.0).any(|v| v == m))
+}
+
+/// Where declarations are read, whether they see an alias named `n` of a module other than `m`;
+/// `None` elsewhere.
+pub(crate) fn seen_elsewhere(m: Sym, n: Sym) -> Option<bool> {
+    let s = scope()?;
+    Some(visible(s.0).any(|v| v != m && find(Full::new(v, n), &s).is_some()))
 }
 
 /// Where declarations are read, the alias the written name `w` names: its full name, the
@@ -131,7 +142,7 @@ pub(crate) fn names(w: Sym) -> Option<bool> {
 
 /// How the alias `f` is written where declarations are read.
 pub(crate) fn shown(f: Full) -> String {
-    match scope().is_some_and(|s| visible(s.0).any(|m| m == f.module)) {
+    match scope().is_some_and(|s| visible(s.0).any(|m| m == f.module)) && !crate::types::foreign_seen(f.name) {
         true => f.name.to_string(),
         false => f.to_string(),
     }

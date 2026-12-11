@@ -994,7 +994,7 @@ fn pattern(t: &Ty) -> String {
     let letters = |n: usize| (0..n).map(crate::types::var_name).collect::<Vec<_>>().join(" ");
     match t {
         t if let Some((n, args)) = super::notation::of(t) => n.instance((0..args.len() as u32).map(Ty::Var).collect()).map_or_else(|_| t.to_string(), |t| t.to_string()),
-        Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.name(), letters(ts.len())),
+        Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.shown(), letters(ts.len())),
         Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
             Some(h) if h.1.is_empty() => super::sums::shown_alias(h.0),
             Some(h) => format!("({} {})", super::sums::shown_alias(h.0), letters(h.1.len())),
@@ -1069,7 +1069,7 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     if !crate::parse::names::is_part(&name) {
         return Err(format!("a trait is defined in its own module: write (trait ({} a) ...)", crate::parse::names::split(&name).1));
     }
-    let param = param_of(&name, &params)?;
+    let param = param_of(&name, own, &params)?;
     let full = Full::new(own, name);
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(format!("{name} is defined in module {own} as a type and as a trait"));
@@ -1104,14 +1104,15 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     Ok(())
 }
 
-/// The parameter of the trait `name` whose head writes the parameters `params`.
-fn param_of(name: &str, params: &[Sym]) -> Result<Sym, String> {
+/// The parameter of the trait `name` of the module `module` whose head writes the parameters
+/// `params`.
+fn param_of(name: &str, module: Sym, params: &[Sym]) -> Result<Sym, String> {
     let param = match params {
         [p] if crate::parse::names::is_part(p) => *p,
         _ => return Err(format!("{name}: a trait has one parameter, a name without a module, as in ({name} a); found ({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" "))),
     };
-    if crate::types::Elem::named(name).is_some() {
-        return Err(format!("trait {name} has the name of a type"));
+    if crate::types::Elem::of(module, Sym::of(name)).is_some() {
+        return Err(format!("trait {name} has the name of a type of module {module}"));
     }
     Ok(param)
 }
@@ -1183,7 +1184,7 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                     None => crate::parse::reader::trait_item_static(&crate::parse::lexer::lex(item)?, item)?,
                 };
                 let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods } = decl;
-                let param = param_of(&name, &params)?;
+                let param = param_of(&name, Sym::of_static(module), &params)?;
                 let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, item)?;
                 let rust = match rust {
                     Some(path) => {

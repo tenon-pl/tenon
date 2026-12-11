@@ -74,7 +74,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 - std declares `num` and `f64` (module `num`), `text` (module `io`) and `array` (module `list`, written `[X]`). A host declares its own ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
 - Their equality and printing come from the impls the declaring source gives (section 5).
 - A foreign type belongs to the module whose source declares it, and is seen like the other names of that module ([Names and modules](modules.md#lookup) section 4): by its name where the module is this module or an opened one (`num`, `text`, and the toy's `sym`, whose module every program opens), else by its full name where the module is read in (`toy.tally` after `(import @qualified toy)`). A module that is not read in gives no type: without `(import toy)`, `tally` is an `unknown type`.
-- Foreign type names are still one set for all sources: two sources cannot declare one name, and no alias or trait takes it.
+- Two modules may each declare a type of one name, and a program may define its own type named like a foreign type of another module. Where both are seen, the name alone is ambiguous (`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`) and the full names tell them apart; types print in full where another seen type has their name. Within one module a foreign type, an alias and a trait do not share a name (`type t is a foreign type of module w`).
 - A foreign type may take parameters: `(foreign (table k v) obj)` is written `(table num text)`, `[(table num text)]`, `(table num text)?`. One without parameters is written by its name: `num`.
 
 <details>

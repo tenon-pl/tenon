@@ -393,7 +393,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 ```
 
 - The parameters are distinct names without a module, of any spelling; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
-- The type belongs to the module of its source. Another source's declarations see it by its name only where that module is opened in every program, else by its full name (`toy.tally`); a name they do not see is a type variable there.
+- The type belongs to the module of its source. Another source's declarations see it by its name only where that source opens the module (its library, or one installed before it, opens it; [Names and modules](modules.md#import) section 3), else by its full name (`toy.tally`); a name they do not see is a type variable there.
 - **Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
 
 | Carrier | Holds | In the process |

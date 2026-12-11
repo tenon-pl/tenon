@@ -1331,11 +1331,9 @@ impl<'t> Reader<'t> {
             if own_var(cx, w) {
                 return Ok((word(cx, w)?, false));
             }
-            if let Some(e) = crate::types::foreign_named(w) {
-                return Ok((self.foreign(e, Vec::new(), start)?, false));
-            }
-            return match self.named(cx, w)? {
-                Some(n) => Ok((self.applied_alias(cx, n, Vec::new(), start)?, false)),
+            return match self.type_named(cx, w)? {
+                Some(Err(e)) => Ok((self.foreign(e, Vec::new(), start)?, false)),
+                Some(Ok(n)) => Ok((self.applied_alias(cx, n, Vec::new(), start)?, false)),
                 None => Ok((word(cx, w)?, false)),
             };
         }
@@ -1396,12 +1394,9 @@ impl<'t> Reader<'t> {
         let head = match cx.as_deref_mut() {
             None => None,
             Some(cx) if own_var(cx, w) => return Ok(None),
-            Some(cx) => match crate::types::foreign_named(w) {
-                Some(e) => Some(Err(e)),
-                None => match self.named(cx, w)? {
-                    Some(n) => Some(Ok(n)),
-                    None => return Ok(None),
-                },
+            Some(cx) => match self.type_named(cx, w)? {
+                Some(n) => Some(n),
+                None => return Ok(None),
             },
         };
         self.bump();
@@ -1473,6 +1468,28 @@ impl<'t> Reader<'t> {
 
     /// What the name `w` names besides a foreign type or a type variable of the item read: the
     /// alias whose body is read, or a type seen here; `None` for a name that names none of them.
+    /// The type the name `w` names: a foreign type, or an alias or trait (`named`); an error
+    /// where both are seen.
+    fn type_named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Result<Named, Elem>>, String> {
+        let foreign = crate::types::foreign_named(w)?;
+        let alias = match foreign {
+            Some(e) if crate::parse::names::qualified(w).is_some() => return Ok(Some(Err(e))),
+            _ => self.named(cx, w)?,
+        };
+        match (foreign, alias) {
+            (Some(e), Some(n)) => {
+                let other = match &n {
+                    Named::This(_) => format!("{}.{w}", super::names::own()),
+                    Named::Alias(a) => a.full().to_string(),
+                    Named::Declared(f, ..) => f.to_string(),
+                };
+                Err(format!("{w} is ambiguous: {} and {other} are both visible; write one of them", e.full()))
+            }
+            (Some(e), None) => Ok(Some(Err(e))),
+            (None, n) => Ok(n.map(Ok)),
+        }
+    }
+
     fn named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Named>, String> {
         if w.is_empty() {
             return Ok(None);

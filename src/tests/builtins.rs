@@ -256,7 +256,7 @@ fn install_reports_dictionaries_that_do_not_fit() {
 fn install_reports_foreign_types_without_their_rust_types() {
     let thing = "# A thing.\n(foreign thing obj)";
     let e = error(&[lib(thing, |_| {})]);
-    assert_eq!(e, "library t: the foreign type thing has no Rust type: register it (Library::foreign)");
+    assert_eq!(e, "library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)");
     let e = error(&[lib("# A table.\n(foreign table word)", |l| {
         l.foreign::<super::table::Table>("Table");
     })]);
@@ -267,6 +267,15 @@ fn install_reports_foreign_types_without_their_rust_types() {
     })]);
     let what = "the foreign type table, which its sources do not declare";
     assert_eq!(e, format!("library t: Table (table) is registered for {what}"));
+    let two = |names: &[&'static str]| {
+        let mut l = lib("# A table.\n(foreign @rust Table table obj)", |_| {});
+        l.source("t2", "# A table too.\n(foreign @rust Table table obj)", "a test");
+        names.iter().for_each(|n| _ = l.carried::<super::table::Table>(n, "Table", crate::Carrier::Obj));
+        l
+    };
+    assert_eq!(error(&[two(&["table"])]), "library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name");
+    assert_eq!(error(&[two(&["t1.table", "t1.table"])]), "library t: the Rust type of t1.table is registered twice");
+    assert_eq!(error(&[two(&["t1.table"])]), "library t: the foreign type t2.table has no Rust type: register it (Library::foreign)");
 }
 
 #[test]

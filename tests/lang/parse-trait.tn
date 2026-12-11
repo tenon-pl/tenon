@@ -61,9 +61,16 @@
 # expect error: maybe is defined in module program as a type and as a trait
 
 # ---
+# A trait may share its name with a foreign type of another module: a type position names the
+# type, and an impl the trait.
 (trait (sym a) (m x:a) num)
+(impl (sym num) (def (m x) x + 1))
+(def (f x:sym) x)
+(m 1)
 
-# expect error: trait sym has the name of a type
+# expect signature f: (f x:sym.sym) sym.sym
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect value: 2
 
 # ---
 (trait (eg a) (m x:a) num)

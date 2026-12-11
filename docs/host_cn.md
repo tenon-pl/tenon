@@ -58,7 +58,7 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 - 公开的声明里的名字都是 `Sym` 或 `Full`：
   - `Sig` 的 `name`、`module`（`Sig::full_name()` 是 `Full`），`Param` 的 `name`，`Builtin` 的 `name`、`module`，`Ty::foreign_name()`；
   - `Sig::wheres` 里 trait 的 `name`、`module`（`full_name()`），和它的 Rust trait 的路径、方法名；
-  - 外部类型的 `name`、`module`、`params`，`RustType` 的 `name`。
+  - 外部类型的 `name`、`module`、`params`，`RustType` 的 `name`、`module`。
 - `tenon_lang::ir` 里的名字也是：全局变量、函数、局部变量、trait、方法和内置函数的名字是 `Sym` 或 `Full`，Rust 路径是 `Sym`。
 
 **签名**
@@ -99,13 +99,13 @@ pub fn library() -> Library {
 **源**
 
 - `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读。
-- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。
+- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）；本库和之后装的库的源也打开它，之前装的库的源不打开。
 - 别的源由程序 `(import NAME)` 读入（`(import toy)`）。每个程序都打开的不能导入。
 - 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。
 
 **外部类型**
 
-- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。
+- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。名字是本库某个源的外部类型的名字；本库两个源都声明了它时写全名 `M.NAME`（`library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name`）。
 - `path` 是 `T` 的 Rust 路径，明确写出：`rust_path!(Sym)`，在测试 `lang_files` 的模块 `toy` 里得 `lang_files::toy::Sym`。不用 `std::any::type_name`，它的写法不保证稳定。
 - 登记的源里同时要有 `(foreign NAME obj)` 项。它的 Rust 路径（`@rust PATH` 或 `(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）要和 `path` 相同；玩具宿主写 `(foreign @clone @rust crate::toy::Sym sym obj)`。
 
@@ -154,7 +154,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 **登记表的查询**
 
-- `Registry::rust_type(name)`：外部类型 `name`（`Sym`）登记的 `TypeId`、路径和载体。
+- `Registry::rust_type(e)`：外部类型 `e`（`Elem`，`Ty::Foreign` 里的那个）登记的 `TypeId`、路径和载体。
 - `Registry::rust_path(sig)`：一个 `extern` 项声明的 Rust 路径。
 - `Registry::crates()`：各源的 `(crate ...)` 项（《[语言的模块](std_cn.md#crates)》 第 1 节），按源和项的次序。
   - 每项是 `Crate { module, name, version, path }`。
@@ -696,7 +696,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 载体 `word` 的类型由 `word` 登记 | `library c: u64 (cw) is carried as word: register it with Library::word` |
 | 登记的 Rust 类型有本库的 `foreign` 项 | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | 载体一致 | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
-| 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
+| 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)` |
 | 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |

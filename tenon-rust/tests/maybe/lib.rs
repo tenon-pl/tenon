@@ -1,6 +1,7 @@
 //! The library `m` of the test `maybe`, without std: words, `@rust Option` on
 //! `(maybe a) <nothing | just: a>`, a trait and a definition, in a source that declares
-//! `(rust crate::lib)`. The test and the crate it generates both include it as `crate::lib`.
+//! `(rust crate::lib)`; and the module `m2`, whose 32-bit words are also named `w`. The test and
+//! the crate it generates both include it as `crate::lib`.
 
 use tenon_lang::{Cx, Library, typed};
 
@@ -39,6 +40,29 @@ pub const SOURCE: &str = "\
 (extern (note_maybe o:(maybe w)))
 ";
 
+pub const SOURCE2: &str = "\
+# The module m2: 32-bit words, a type named w as m's is.
+
+(rust crate::lib)
+
+# Words of 32 bits.
+(foreign @rust u32 w word)
+
+# The word 7.
+(extern (seven) m2.w)
+
+# x written to the output in decimal, on a line of its own.
+(extern @rust crate::lib::note32 (note x:m2.w))
+";
+
+pub fn seven() -> u32 {
+    7
+}
+
+pub fn note32(cx: &Cx, x: u32) {
+    cx.output(&format!("{x}\n"));
+}
+
 pub fn add(x: u64, y: u64) -> u64 {
     x.wrapping_add(y)
 }
@@ -60,8 +84,11 @@ pub fn note_maybe(cx: &Cx, o: Option<u64>) {
 
 pub fn library() -> Library {
     let mut l = Library::new("m");
-    l.source("m", SOURCE, "a test").opens("m");
-    l.word::<u64>("w", "u64");
+    l.source("m", SOURCE, "a test").source("m2", SOURCE2, "a test").opens("m");
+    l.word::<u64>("m.w", "u64");
+    l.word::<u32>("m2.w", "u32");
+    l.typed("m2.seven", typed!(seven));
+    l.typed("m2.note", typed!(note32));
     l.typed("m.+", typed!(add));
     l.typed("m.(twice w).twice", typed!(twice));
     l.typed("m.note", typed!(note));

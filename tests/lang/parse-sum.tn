@@ -118,14 +118,36 @@ y:<a | b>= 3
 # expect error: type maybe is defined twice in module program
 
 # ---
+# A program may name its own type like a foreign type of another module; where both are seen, the
+# name alone is ambiguous and the full names tell them apart, as they print.
 (type sym <z>)
+(def (f x:sym) x)
 
-# expect error: type sym is a foreign type
+# expect error: type sym of parameter x: sym is ambiguous: sym.sym and program.sym are both visible; write one of them
 
 # ---
 (type num <z>)
+(def (f x:program.num y:num.num) x)
 
-# expect error: type num is a foreign type
+# expect signature f: (f x:program.num y:num.num) program.num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter y is never used in the body
+
+# ---
+# toy's tally is not seen without the import: the program's own tally is the only one.
+(type tally <z>)
+(def (f x:tally) x)
+
+# expect signature f: (f x:tally) tally
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import toy)
+(type tally <z>)
+(def (f x:toy.tally) x)
+
+# expect signature f: (f x:toy.tally) toy.tally
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
 
 # ---
 # A tag is a name of its module: one module has it once.
