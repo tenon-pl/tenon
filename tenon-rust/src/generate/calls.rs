@@ -176,6 +176,7 @@ impl<'f> Fc<'f> {
         }
         let call = match sig.params.iter().chain(&sig.last).any(|p| p.closure) {
             true => closures_call(&path, b.callee.name, &given),
+            false if g.direct(b.callee.name) => format!("rt::wrap({path}({})).ok({:?})?", given.join(", "), b.callee.name.to_string()),
             false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given),
         };
         if mutable {
@@ -247,6 +248,9 @@ impl<'f> Fc<'f> {
         }
         if p.mutable {
             return Ok(mutable_arg(&self.read(g, a)?, b.callee.name));
+        }
+        if g.pinned(b.callee.name, sig, p) {
+            return Ok(format!("rt::Canon::canon({})", self.refer(g, a)?));
         }
         if let Ty::Fn(..) = &p.ty {
             let t = self.atom_ty(a);

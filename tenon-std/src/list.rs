@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Deep, Given, Out, Owned, Part, Pass, Same, Word};
+use tenon_lang::rt::{Canon, Conv, Deep, Given, Out, Owned, Part, Pass, Same, Word};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::Eq;
 
@@ -223,6 +223,17 @@ impl<'a, T: Clone> Pass<'a, List<T>> for Vec<T> {
     #[inline(always)]
     fn pass(x: &'a List<T>, _: &'a mut ()) -> Vec<T> {
         x.0.clone()
+    }
+}
+
+impl<T> Canon for List<T> {
+    type As<'a>
+        = &'a [T]
+    where
+        T: 'a;
+    #[inline(always)]
+    fn canon(&self) -> &[T] {
+        self
     }
 }
 

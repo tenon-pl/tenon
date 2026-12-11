@@ -44,6 +44,52 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     (out, errors)
 }
 
+/// The parameters whose Rust type rustc could not infer (`E0282`, `E0283`, or `!` where it fell
+/// back to it, inside the argument of a
+/// call of a library's Rust function: an `impl Trait` parameter, or a generic one without its type
+/// arguments) in the messages of `json` on the target whose source is the file `src` holding
+/// `text`: what a second build gives their fixed Rust types (`rt::Canon`).
+pub fn pins(json: &str, src: &Path, text: &str) -> Vec<crate::Pin> {
+    let calls = calls(text);
+    let src = canonical(src);
+    let mut out: Vec<crate::Pin> = Vec::new();
+    for line in json.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let m = &v["message"];
+        // A value taken through `?` whose type is not inferred falls back to `!`.
+        let never = m["code"]["code"] == "E0277" && m["message"].as_str().is_some_and(|t| t.starts_with("the trait bound `!: "));
+        if v["reason"] != "compiler-message" || m["level"] != "error" || !(never || matches!(m["code"]["code"].as_str(), Some("E0282" | "E0283"))) {
+            continue;
+        }
+        if !v["target"]["src_path"].as_str().is_some_and(|p| canonical(Path::new(p)) == src) {
+            continue;
+        }
+        let Some(at) = m["spans"].as_array().and_then(|s| s.iter().find(|s| s["is_primary"] == true)).and_then(|s| s["byte_start"].as_u64()) else { continue };
+        let at = at as usize;
+        let Some(c) = calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0) else { continue };
+        let Some(sig) = declared(&c.name).map(|b| &b.sig) else { continue };
+        let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
+        let through_host = m["spans"].as_array().into_iter().flatten().any(|s| s["label"].as_str().is_some_and(|l| l.ends_with("declared on the function `host`")));
+        let values: Vec<usize> = sig.params.iter().chain(&sig.last).enumerate().filter(|(_, p)| !matches!(p.ty, tenon_lang::Ty::Fn(..))).map(|(k, _)| k).collect();
+        let ks = match arg.and_then(|k| param_of(sig, k)) {
+            Some(p) => sig.params.iter().chain(&sig.last).position(|q| std::ptr::eq(q, p)).into_iter().collect(),
+            // Through `rt::host` rustc names no argument: the one value parameter, else a direct
+            // call, which the next build names it in.
+            None if through_host => match values[..] {
+                [k] => vec![crate::DIRECT, k],
+                _ => vec![crate::DIRECT],
+            },
+            None => Vec::new(),
+        };
+        for k in ks {
+            if !out.iter().any(|(n, j)| *j == k && *n == c.name) {
+                out.push((c.name.clone(), k));
+            }
+        }
+    }
+    out
+}
+
 fn canonical(p: &Path) -> std::path::PathBuf {
     let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let s = p.to_string_lossy();
@@ -276,7 +322,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
             not_taken(ty)
         }
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
-        String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters are not supported")
+        String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
     } else if matches!(code, "E0515" | "E0597" | "E0716" | "E0505" | "E0499" | "E0502") {
         format!("its result borrows a parameter, which is not supported ({msg})")
     } else {

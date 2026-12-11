@@ -7,7 +7,7 @@
 use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
-use super::{Gen, R};
+use super::{Gen, Pin, R};
 use super::calls::{given, mutable_arg, mutable_call, out_expr, pass_expr};
 use super::types::has_vars;
 
@@ -21,12 +21,13 @@ pub struct Source<'a> {
 /// The Rust items registering each library of `sources`, installed with them (each source read,
 /// so the `extern` methods of its implementations are known): per library a
 /// `pub fn library_MODULE() -> tenon_lang::Library` and its functions, after the `use` items they
-/// need, for a module or crate root of their own.
-pub fn registration(sources: &[Source]) -> R<String> {
+/// need, for a module or crate root of their own; the parameters `pins` given their fixed Rust
+/// types.
+pub fn registration(sources: &[Source], pins: &[Pin]) -> R<String> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
     let c = read_impls(&modules)?;
     let p = tenon_lang::ir::compile(&c).map_err(|e| e.to_string())?;
-    p.with_names(|| libraries(&mut Gen::new(&p), sources))
+    p.with_names(|| libraries(&mut Gen::new(&p, pins), sources))
 }
 
 /// `registration`, the Rust types of the values `g` gives, each sum's `enum` written once before
@@ -94,6 +95,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     let method = full.name().starts_with('(');
     let fns = params.iter().any(|p| (matches!(p.ty, Ty::Fn(..)) && !p.tail) || p.rep == ParamRep::Many);
     let tails = params.iter().any(|p| p.tail);
+    let pinned: Vec<bool> = params.iter().map(|p| g.pinned(full, sig, p)).collect();
     let mut rust_type = |t: &Ty| rust_type(g, t).map_err(|e| format!("{full}: {e}"));
     let mut head = Vec::new();
     if fns {
@@ -162,6 +164,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         }
         args.push(match (p.mutable, holds_rc(&p.ty)) {
             (true, _) => mutable_arg(&format!("a{k}"), full),
+            _ if pinned[k] => format!("rt::Canon::canon(&a{k})"),
             (false, true) => given(&format!("a{k}"), full),
             (false, false) => pass_expr(&p.ty, &format!("&a{k}"), full, true),
         });

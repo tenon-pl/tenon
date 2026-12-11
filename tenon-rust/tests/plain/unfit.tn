@@ -35,7 +35,5 @@
 (extern @rust plain_lib::unfit::bump (bump_unit @mut x:num) num)
 # x + 1, x a &mut u64, declared with a text.
 (extern @rust plain_lib::unfit::bump (bump_text @mut x:text) (num, text))
-# The characters of s, an impl AsRef<str>.
-(extern (chars s:text) num)
 # No such function.
 (extern (missing a:num) num)

@@ -1342,7 +1342,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 带后缀的字面量（`200u8`、`1.5_f32`） | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
 | 元组（至多 12 个位置） | Rust 的元组 |
-| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
+| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）和 `rt::Canon`（它的引用）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是元组） |
 
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
@@ -1480,6 +1480,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 类型变量的值原样交（拿走）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
+- rustc 推不出类型的参数（`impl Trait`），`tenonc` 给它值 `rt::Canon::canon(&x)` 再构建一次（《[用 Rust 库：tenonc](tenonc_cn.md#impl-trait)》 第 3.1 节）：`Canon` 把编译后的值做成一种固定的 Rust 类型的值（rt：数是它自己，文本是 `&str`，外部值是引用，以及它们的 option 和元组；std：列表是它的切片；和类型的 `enum` 是引用）。rustc 指不出实参的调用不经 `rt::host`，直接调用。`tenon_rust::generate_pinned`、`compile_pinned`、`registration` 收这些参数（`Pin`），`tenon_rust::diagnose::pins` 从构建的错误里读出它们；`tenon_rust::build` 不给。
 
 **函数参数**
 

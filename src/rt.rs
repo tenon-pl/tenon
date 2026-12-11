@@ -657,6 +657,93 @@ impl<'a, T: std::fmt::Debug> Pass<'a, Option<T>> for &'a dyn std::fmt::Debug {
     }
 }
 
+/// A value of one fixed Rust type made of the compiled value `self`, passed to a parameter whose
+/// type rustc cannot infer (`impl Trait`; `tenonc` builds again with it): a number as itself, a
+/// text as `&str`, a foreign value as a reference to it, an option as an option of what its value
+/// is made into, a tuple by position; a library type implements it for its own types (std's
+/// lists: their slice).
+pub trait Canon {
+    type As<'a>
+    where
+        Self: 'a;
+    fn canon(&self) -> Self::As<'_>;
+}
+
+macro_rules! canon_same {
+    ($($t:ty),*) => {$(
+        impl Canon for $t {
+            type As<'a> = $t;
+            #[inline(always)]
+            fn canon(&self) -> $t {
+                *self
+            }
+        }
+    )*};
+}
+
+canon_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64);
+
+impl Canon for Arc<str> {
+    type As<'a> = &'a str;
+    #[inline(always)]
+    fn canon(&self) -> &str {
+        self
+    }
+}
+
+impl<T> Canon for Rc<T> {
+    type As<'a>
+        = &'a T
+    where
+        T: 'a;
+    #[inline(always)]
+    fn canon(&self) -> &T {
+        self
+    }
+}
+
+impl<T: crate::host::value::Foreign> Canon for T {
+    type As<'a> = &'a T;
+    #[inline(always)]
+    fn canon(&self) -> &T {
+        self
+    }
+}
+
+impl<T: Canon> Canon for Option<T> {
+    type As<'a>
+        = Option<T::As<'a>>
+    where
+        T: 'a;
+    #[inline(always)]
+    fn canon(&self) -> Option<T::As<'_>> {
+        self.as_ref().map(T::canon)
+    }
+}
+
+macro_rules! canon_tuples {
+    ($(($($a:ident $k:tt),*)),*) => {$(
+        impl<$($a: Canon),*> Canon for ($($a,)*) {
+            type As<'a>
+                = ($($a::As<'a>,)*)
+            where
+                Self: 'a;
+            #[inline(always)]
+            fn canon(&self) -> Self::As<'_> {
+                ($(self.$k.canon(),)*)
+            }
+        }
+    )*};
+}
+
+canon_tuples!(
+    (A0 0, A1 1),
+    (A0 0, A1 1, A2 2),
+    (A0 0, A1 1, A2 2, A3 3),
+    (A0 0, A1 1, A2 2, A3 3, A4 4),
+    (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5)
+);
+
 /// A value parameter of a Rust library function made of the compiled value `x` of an option, or
 /// of a library type with type parameters, that holds options, tuples or such library types:
 /// built as a whole (`Part`), or as the library type implements it (std's lists: a slice of such
