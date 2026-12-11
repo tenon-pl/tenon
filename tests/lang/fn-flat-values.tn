@@ -1,0 +1,269 @@
+# functions.md section 8: a function type whose result a type variable gives is flat where that
+# variable is a function type: a->b at b = num->num->num is (num->num->num)->num->num->num, and a
+# built-in that calls it on one value is given the function value of the rest.
+# A step written for a built-in's parameter a->b in a body without type variables.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (call2 f:num->num->num) (f 1 2))
+f:num->num->num = (pipe.if c id id add2)
+fs = (map id (list.one add2))
+(print (f 3 4) (map call2 fs))
+
+# expect stderr: 34 [12]
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A function parameter of a def without type variables passed on to a built-in.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (via p:(num->num->num)->num->num->num g:num->num->num) h:num->num->num = (pipe.if c p p g) |> (h 5 6))
+(via id add2)
+
+# expect warning: def (c f): parameter f is never used in the body
+# expect value: 56
+
+# ---
+# A function written alone for a function value of a flat type: a function variable, a def's
+# parameter.
+(def (add2 x:num y:num) x * 10 + y)
+(def (keep_it x) x)
+(def (use h:(num->num->num)->num->num->num) (h add2 1 2))
+h:(num->num->num)->num->num->num = keep_it
+k:(num->num->num)->num->num->num = id
+(print (h add2 3 4) (k add2 5 6) (use keep_it) (use id))
+
+# expect stderr: 34 56 12 12
+
+# ---
+# A step written in a polymorphic def for a built-in's parameter a->b, b a function type in the
+# instance.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (call2 f:num->num->num) (f 1 2))
+(def (sel x) (pipe.if c id id x))
+(def (each_id xs) (map id xs))
+f:num->num->num = (sel add2)
+(print (f 3 4) (map call2 (each_id (list.one add2))))
+
+# expect stderr: 34 [12]
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A def written alone as the step of a built-in's parameter a->b in a polymorphic def: the call of
+# the step's function value on one value gives the function value of the rest.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (keep_it x) x)
+(def (sel x) (pipe.if c keep_it keep_it x))
+f:num->num->num = (sel add2)
+(print (f 3 4))
+
+# expect stderr: 34
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A parameter of a polymorphic def passed on to a built-in.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (call2 f:num->num->num) (f 1 2))
+(def (sel p x) (pipe.if c p p x))
+(def (each_of p xs) (map p xs))
+f:num->num->num = (sel id add2)
+(print (f 3 4) (map call2 (each_of id (list.one add2))))
+
+# expect stderr: 34 [12]
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# Polymorphic defs passing such a value through each other to a built-in, the step written in
+# the outermost.
+(def (add2 x:num y:num) x * 10 + y)
+(def (call2 f:num->num->num) (f 1 2))
+(def (inner p xs) (map p xs))
+(def (mid p xs) (inner p xs))
+(def (outer xs) (mid id xs))
+(def (twice p x) (p (p x)))
+(def (both x) (twice id x))
+g:num->num->num = (both add2)
+(print (map call2 (outer (list.one add2))) (g 3 4))
+
+# expect stderr: [12] 34
+
+# ---
+# An @inline def passing its function parameter to a built-in: called with a step, with a
+# parameter of a def, and in a polymorphic def.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def @inline (ai p x) (pipe.if c p p x))
+(def (vp p x) (ai p x))
+(def (vi x) (ai id x))
+f:num->num->num = (ai id add2)
+g:num->num->num = (vp id add2)
+h:num->num->num = (vi add2)
+(print (f 1 2) (g 3 4) (h 5 6))
+
+# expect stderr: 12 34 56
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A function value taken out of a tuple given to a built-in, and passed on by a polymorphic def.
+(import "imports/flow.tn")
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (sel p x) (pipe.if c p p x))
+(def (pass f:num->num->num) (pipe.if c id id f))
+(def (pair_if t:(num, num->num->num)) (n, h:num->num->num) = t |> (g:num->num->num = (pass h) |> (g n 8)))
+(def (pair_sel t:(num, num->num->num)) (n, h:num->num->num) = t |> (g:num->num->num = (sel id h) |> (g n 9)))
+(print (pair_if (7, add2)) (pair_sel (6, add2)))
+
+# expect stderr: 78 69
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A list holding such values: map with a step and through a polymorphic def, filter keeping them.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (call2 f:num->num->num) (f 1 2))
+(def (each_of p xs) (map p xs))
+fs = (list.concat (list.one add2) (list.one add2))
+gs = (each_of id fs)
+hs = (filter c (map id fs))
+(print (map call2 gs) (map call2 hs))
+
+# expect stderr: [12, 12] [12, 12]
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A value a case branch binds, given to a built-in and passed on by a polymorphic def.
+(import "imports/flow.tn")
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (sel p x) (pipe.if c p p x))
+(def (pass f:num->num->num) (pipe.if c id id f))
+(def (k o) o |> (case (some f:num->num->num) (g:num->num->num = (pass f) |> (g 1 2)) none 0))
+(def (kp o) o |> (case (some f:num->num->num) (g:num->num->num = (sel id f) |> (g 3 4)) none 0))
+(print (k (opt.some add2)) (kp (opt.some add2)))
+
+# expect stderr: 12 34
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A junction handing such a value to a step as it is.
+(def @junction (apply step x) (step x))
+(def (add2 x:num y:num) x * 10 + y)
+(def (ap g:num->num->num) h:num->num->num = g |> id |> (h 3 4))
+(def (ap_poly p g) g |> p)
+k:num->num->num = (ap_poly id add2)
+(print (ap add2) (k 5 6))
+
+# expect stderr: 34 56
+
+# ---
+# Junctions handing each element of a list of such values to a step: map to a step giving one,
+# keep_some to a step giving an optional one, each to a step giving a list of them.
+(def @junction (map step l) (list.map step l))
+(def @junction (each step l) (list.flat_map step l))
+(def @junction (keep_some step l) (list.filter_map step l))
+(def (add2 x:num y:num) x * 10 + y)
+(def (call2 f:num->num->num) (f 1 2))
+(def (some_of f:num->num->num) (opt.some f))
+(def (two_of f:num->num->num) (list.concat (list.one f) (list.one f)))
+(def (every fs:[num->num->num]) fs |> id)
+(def (somes fs:[num->num->num]) fs |> some_of)
+(def (twos fs:[num->num->num]) fs |> two_of)
+fs = (list.one add2)
+(print (map call2 (every fs)) (map call2 (somes fs)) (map call2 (twos fs)))
+
+# expect stderr: [12] [12] [12, 12]
+
+# ---
+# A junction the program writes calling a built-in with its step, handed such values.
+(def @junction (each_one step l) (list.map step l))
+(def (add2 x:num y:num) x * 10 + y)
+(def (call2 f:num->num->num) (f 1 2))
+(def (every fs:[num->num->num]) fs |> id)
+(print (map call2 (every (list.one add2))))
+
+# expect stderr: [12]
+
+# ---
+# A built-in whose function parameters are @tail: given steps, a parameter of a polymorphic def
+# and a step written in one.
+(import "toy")
+(def (add2 x:num y:num) x * 10 + y)
+(def (sel p x) (alt 1 p p x))
+(def (sel_id x) (alt 2 id id x))
+f:num->num->num = (alt 1 id id add2)
+g:num->num->num = (sel id add2)
+h:num->num->num = (sel_id add2)
+(print (f 1 2) (g 3 4) (h 5 6))
+
+# expect stderr: 12 34 56
+
+# ---
+# A step whose result a @convert makes the function value a built-in's parameter a->b gives: it
+# is converted before it is called on the rest.
+(import "imports/flow.tn")
+(def @convert (fst t) (x, y) = t |> x)
+(def (tag k:num x) (x, k))
+(def (c f) 0)
+(def (add2 x:num y:num) x * 10 + y)
+f:num->num->num = (pipe.if c id (tag 0) add2)
+(print (f 1 2))
+
+# expect stderr: 12
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# In a polymorphic def a step's result converted to a type variable of it, which the instance
+# makes a function type: it is converted before it is called on the rest.
+(import "imports/flow.tn")
+(def @convert (fst t) (x, y) = t |> x)
+(def (first_of t) (a, b) = t |> a)
+(def (keepy y k:num) (first_of (y, k)))
+(def (pairy y k:num) (y, k))
+(def (c f) 0)
+(def (pick s:num o d) (case (some v) (pipe.if c (keepy v) (pairy v) s) none d o))
+(def (add2 x:num y:num) x * 10 + y)
+o = (opt.some add2)
+f:num->num->num = (pick 1 o add2)
+(print (pick 1 (opt.some 5) 7) (f 1 2))
+
+# expect stderr: 5 12
+# expect warning: def (c f): parameter f is never used in the body
+# expect warning: first_of: variable b is bound and never read
+
+# ---
+# A call with parameters left in a polymorphic def whose arguments read the value it is handed,
+# its result a function type in the instance: they read that value, not a parameter of the rest.
+(import "imports/flow.tn")
+(def (first_of t) (a, b) = t |> a)
+(def (fst t:(num, num)) (a, b) = t |> a)
+(def (g5 y n:num a:num b:num) (first_of (y, n * 100 + a * 10 + b)))
+(def (k6 o p:(num, num) d) (case (some v) (p |> (g5 v fst)) none d o))
+(def (add2 x:num y:num) x * 10 + y)
+o = (opt.some add2)
+f:num->num->num = (k6 o (3, 4) add2)
+(print (k6 (opt.some 9) (3, 4) 0) (f 1 2))
+
+# expect stderr: 9 12
+# expect warning: first_of: variable b is bound and never read
+# expect warning: fst: variable b is bound and never read
+
+# ---
+# A step given to a built-in on one value, as to a def calling it on one value, runs each time the
+# function value of the rest is called.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (loud x) y = x |> (print "ran") |> y)
+(def (ap p x) (p x))
+f:num->num->num = (pipe.if c loud loud add2)
+g:num->num->num = (ap loud add2)
+(print "made")
+(print (f 1 2) (g 3 4))
+
+# expect stderr: made
+# expect stderr: ran
+# expect stderr: ran
+# expect stderr: 12 34
+# expect warning: def (c f): parameter f is never used in the body
