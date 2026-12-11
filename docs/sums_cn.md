@@ -25,7 +25,7 @@
 
 - `X?` 是模块 `opt` 的别名 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
-- 结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是这个类型：`eq` 和 `show` 的实现（`3`、`none`）都按结构对它成立，只是打印照它的名字写 `(maybe num)`。
+- 结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是这个类型：`eq` 和 `show` 的实现（`3`、`none`）都按结构对它成立，只是打印照它的名字写 `(maybe num)`。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 有歧义：写 `opt.some`、`opt.none`（第 3 节）。
 - 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`eval-opt.tn` 里运行。
 
 <a id="sum-types"></a>
@@ -46,7 +46,7 @@
 
 - `:` 后面的类型读到下一个 `|` 或 `>`。`->` 比 `|` 紧，所以 `<f: num->num | off>` 的 `f` 带一个函数。
 - 和可以嵌套（`<x: <y | z>>`），后面可以接 `?`（`<a | b>?`，`X?` 的一种）。
-- `>` 后面紧接 `=` 时两个字符读成一个记号 `>=`。表达式里的 `<`、`>` 仍是比较，只有类型的位置把 `<` 读成和。
+- 类型的位置上一串符号按类型的需要切开（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）：`y:<a | b>= 3` 读出结束和的 `>`，然后是 `=`。表达式里的 `<`、`>` 仍是比较，只有类型的位置把 `<` 读成和。
 
 **比较**
 
@@ -62,7 +62,6 @@
 
 - `a sum has one or more tags: <>`
 - `tag a appears twice in <a | a>`
-- `write a space between > and =`（`y:<a | b>= 3`）
 
 </details>
 
@@ -178,7 +177,7 @@
   - `x |> some`、`x |> (some)` 由上一步的输出填入；
   - 单独的 `some` 没有上一步的输出时是函数值 `a->a?`，可以存进函数变量（`f:num->(opt num) = some`，类型写作 `num->num?`）、传给函数类型的参数；
   - `none` 是一个值，写在哪里都一样；
-  - 带元组的写 `(cons (1, nil))` 或 `(1, nil) |> cons`。
+  - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是 `cons` 的函数值：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 标签要由别名声明：直接写出的和（`r:<ok: num | err: text>`）没有自己的构造子，它的值由结构相同的别名的构造子造出。
 
 <details>
@@ -375,7 +374,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 按标签名比较：结构相同的两个别名的值相同，当且仅当标签相同、带的值相同。
 - `@derive show` 生成的实现照构造的写法写：`nothing`、`(just 3)`、`(cons (1, (cons (2, nil))))`、`(rect (2, 5))`。标签写名字，不写模块。
 - `@derive eq` 生成的实现在标签相同、带的值相等时为 1。
-- 没有宿主函数取或给出和类型的值。
+- 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option` 的别名的值是 Rust 的 `Option`（第 2 节），例如 `list.index` 给出的 `num?`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <a id="default"></a>
 ## 7. `@default`

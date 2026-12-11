@@ -99,7 +99,7 @@ c:<ok: num | err: text>->num = (case (ok v) v (err e) 0)
 
 # ---
 # A constructor: written in full, filled by the previous step's output, alone a function value;
-# none is a value; a tuple carried is written (cons (1, nil)) or (1, nil) |> cons.
+# none is a value; a tuple carried is written (cons (1, nil)) or (1, (cons (2, nil))) |> cons.
 (import "imports/flow.tn")
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 f:num->(opt num) = some

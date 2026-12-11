@@ -444,6 +444,15 @@ keep = (list.one 1)
 # expect value: [4]
 
 # ---
+# 3.3 The body of a def converts to the result type the calls of defs calling each other give it.
+(import "imports/flow.tn")
+(def (g n:num) (list.concat (list.one 1) (f n)))
+(def (f n:num) (if (n > 0) (n - 1 |> g |> (else 0 (list.index 0))) id n))
+(print (f 0) (f 2))
+
+# expect stderr: [0] [1]
+
+# ---
 # 3.3 A step at a function-typed position of a tuple converts its result.
 (import "imports/flow.tn")
 (def (inc n:num) n + 1)

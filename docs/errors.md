@@ -292,7 +292,7 @@ Errors in sum types, type aliases, tags and `case` ([Sum types, case and type al
 
 **Sum types**
 
-- A sum with no tags; repeated tags; `>=` written together.
+- A sum with no tags; repeated tags.
 
 **Type aliases**
 

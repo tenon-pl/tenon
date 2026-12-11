@@ -300,7 +300,8 @@ t |> show                         # 7
 <details>
 <summary>细节</summary>
 
-- 没有结果的调用（`print` 不写实参、没有结果的 `def`）、没写被拆值的 `case` 也是接点处：值经接点交给它，之后核心把收到的值传下去（第 2 节）。
+- 没有结果的 `def`、没写被拆值的 `case` 也是接点处：值经接点交给它，之后核心把收到的值传下去（第 2 节）。
+- 不写实参的 `print`（它的最后一个参数是 `TYPE...`）原样拿上一步的值（第 8 节）：`xs |> print` 写出整个列表。
 
 **不是接点**
 
@@ -416,7 +417,7 @@ t |> show                         # 7
   - 运算符的操作数；
   - 全局变量的赋值；
   - 函数类型的位置上一步给出的值，元组的位置也是（单独写的函数名原样给，不算，第 4 节）；
-  - `def` 函数体的结果。
+  - `def` 函数体的结果，限于检查函数体之前结果类型已知的时候：重新定义沿用前一个定义的签名，互相调用的 `def` 取它们的调用给它的结果类型（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；否则结果类型就是函数体的类型，不转换。
 - 只在类型合不上时才找转换，这是"要不要转换"的条件，不是先后。
 - 转换不串：`num` 到 `[num?]` 不经两个。
 - `X?` 给要 `X` 的地方没有转换，是检查错误。要的是一个 `num` 时由 `(else D X)`（模块 `opt`，照 `(else d:a x:a?) a` 用，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）给出：`((else 0 o) < 3)`。
@@ -447,6 +448,7 @@ t |> show                         # 7
 
 - `@convert A, B all make G P: keep one`：几个转换一样具体。
 - `o gives num?, where a num is needed: write (else D o)`：`X?` 给要 `X` 的地方。
+- `def (f n): the body gives [num], where its definition before gives num`；`def (f n): the body gives T, where its calls in the functions it calls each other with take U`：函数体的结果原样或经一个 `@convert` 都合不上先已知的结果类型。
 
 </details>
 
@@ -455,20 +457,23 @@ t |> show                         # 7
 
 管线里一步是表达式（`id * 2`、`inc <= k`）而不是缺参数的调用时，整个表达式是一个参数的 `step`。
 
+没有列表字面量：`[5, 7]` 只是列表打印出来的样子，所以下面的例子用 `list.one` 和 `list.concat` 造列表。
+
 - 表达式里没写最后一个参数、不在函数类型位置上的调用（`id`、`inc`）读这一步的参数，各自不作接点处。
 - 这一步的参数就是接点交给它的值；每个读值的调用照第 3.3 节各自填入，合不上才转换。
 - 没有读值的调用时（`n + 1`）这一步不读上一步的输出，单独求值。
 
 ```
 (def (hd l:[num]) (else 0 (list.index 0 l)))
+l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
 3 |> (hd + 1)         # 4：apply 交给它 3，hd 经 one 读 [3]
-[5, 7] |> (hd + 1)    # 6：apply 交给它整个列表
+l |> (hd + 1)         # 6：apply 交给它整个列表
 ```
 
 ```
 (def (double n:num) n * 2)
 3 |> (double + 1)          # 7：表达式是 num->num 的 step，apply 填 3
-[1, 2] |> (double + 1)     # [3, 5]：map
+l |> (double + 1)          # [11, 15]：map
 ```
 
 <details>
@@ -861,7 +866,7 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 
 - 最后一个参数是 `TYPE...`、一个实参都没写时，算作最后一个参数没写，由上一步的输出填入一个值：`1 |> (print)`、`1 |> print` 写 `1`，传下 `1`。没有上一步的输出时是函数值。
 - 作函数值时 `TYPE...` 是它的最后一个参数，调用时填一个值。
-- 不是最后一个参数的 `TYPE...` 可以一个实参都不写，得到它自然的空的情形：`(union)`、`(first)` 没有分支，也就没有结果，给出空列表。
+- 不是最后一个参数的 `TYPE...` 可以一个实参都不写，得到它自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，也就没有结果，给出空列表。没有时（在程序开头），最后一个参数照上面那样缺着：`(union)` 是函数值；`(first)` 的元素类型无从得知，报 `first needs eq for a type nothing tells`。
 
 **没有结果的函数**
 
