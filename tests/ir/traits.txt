@@ -24,7 +24,7 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
   end  # (hi - lo < 2)
   let %11: fn(num) -> [num] = closure by_ref branch id none(x%8) "(list.one lo)"
     let %9: num = lo%0
-    let %10: [num] = builtin list.one <one(any) -> [any]>[num]() on %9  # (list.one lo)
+    let %10: [num] = builtin list.one <one(any) -> (array any)>[num]() on %9  # (list.one lo)
     ret %10
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
@@ -40,7 +40,7 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     let %22: num = method num.arith./#3[num] by i0(%21) on 2  # ((lo + hi) / 2)
     let %23: num = lo%0
     let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat([any], [any]) -> [any]>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -57,7 +57,7 @@ fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
   let %12: fn(num) -> [u32] = closure by_ref branch id none(x%8) "(list.one (u32 lo))"
     let %9: num = lo%0
     let %10: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on %9  # (u32 lo)
-    let %11: [u32] = builtin list.one <one(any) -> [any]>[u32]() on %10  # (list.one (u32 lo))
+    let %11: [u32] = builtin list.one <one(any) -> (array any)>[u32]() on %10  # (list.one (u32 lo))
     ret %11
   end  # (list.one (u32 lo))
   let %27: fn(num) -> [u32] = closure by_ref branch id none(x%13) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
@@ -73,7 +73,7 @@ fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
     let %23: num = method num.arith./#3[num] by i0(%22) on 2  # ((lo + hi) / 2)
     let %24: num = lo%0
     let %25: [u32] = call f1 program.range32(%24, %23) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %26: [u32] = builtin list.concat <concat([any], [any]) -> [any]>[u32](%25) on %19  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
+    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%25) on %19  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
   let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
@@ -132,7 +132,7 @@ fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.arith
   let %17: a = scope
     let %3: [a] = l%1
     let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &[any]) -> any?>[a](%4) on %3  # (list.index i l)
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
     let %16: a = case %5
       none bare =>
         let %6: a = acc%0
@@ -158,7 +158,7 @@ fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; sc
   let %28: a = scope
     let %3: [a] = l%1
     let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &[any]) -> any?>[a](%4) on %3  # (list.index i l)
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
     let %27: a = case %5
       none bare =>
         let %6: a = m%0
@@ -198,7 +198,7 @@ fn f6 program.measured(acc%0: num, l%1: [a], i%2: num) -> num [vars 1; where a: 
   let %18: num = scope
     let %3: [a] = l%1
     let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &[any]) -> any?>[a](%4) on %3  # (list.index i l)
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
     let %17: num = case %5
       none bare =>
         let %6: num = acc%0
@@ -281,7 +281,7 @@ fn main main() -> num [scope]
       let %20: program.shape = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
       ret %20
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-    let %22: [program.shape] = builtin list.map <map(cx; &any->any, [any]) -> [any]>[num, program.shape](%21) on %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
+    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
     ret %22
   end  # shapes = (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
   let %23: num = global g0 program.scale
@@ -315,7 +315,7 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
   end  # (hi - lo < 2)
   let %11: fn(num) -> [num] = closure by_ref branch id none(x%8) "(list.one lo)"
     let %9: num = lo%0
-    let %10: [num] = builtin list.one <one(any) -> [any]>[num]() on %9  # (list.one lo)
+    let %10: [num] = builtin list.one <one(any) -> (array any)>[num]() on %9  # (list.one lo)
     ret %10  ; moves it
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
@@ -331,7 +331,7 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     let %22: num = method num.arith./#3[num] by i0(%21) on 2  # ((lo + hi) / 2)
     let %23: num = lo%0
     let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat([any], [any]) -> [any]>[num](%24) on %18  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -348,7 +348,7 @@ fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
   let %12: fn(num) -> [u32] = closure by_ref branch id none(x%8) "(list.one (u32 lo))"
     let %9: num = lo%0
     let %10: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on %9  # (u32 lo)
-    let %11: [u32] = builtin list.one <one(any) -> [any]>[u32]() on %10  # (list.one (u32 lo))
+    let %11: [u32] = builtin list.one <one(any) -> (array any)>[u32]() on %10  # (list.one (u32 lo))
     ret %11  ; moves it
   end  # (list.one (u32 lo))
   let %27: fn(num) -> [u32] = closure by_ref branch id none(x%13) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
@@ -364,7 +364,7 @@ fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
     let %23: num = method num.arith./#3[num] by i0(%22) on 2  # ((lo + hi) / 2)
     let %24: num = lo%0
     let %25: [u32] = call f1 program.range32(%24, %23) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %26: [u32] = builtin list.concat <concat([any], [any]) -> [any]>[u32](%25) on %19  ; moves %19 %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
+    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%25) on %19  ; moves %19 %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26  ; moves it
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
   let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
@@ -445,7 +445,7 @@ fn f5 (program.measure num).measure(x%0: num take) -> num
 fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
   let %3: [num] = l%1  ; in place
   let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &[any]) -> any?>[num](%4) on %3  # (list.index i l)
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
   let %16: num = case %5
     none bare =>
       let %6: num = acc%0
@@ -467,7 +467,7 @@ fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of 
 fn f7 program.sum(acc%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u32]; loops]
   let %3: [u32] = l%1  ; in place
   let %4: num = i%2
-  let %5: u32? = builtin list.index <index(word, &[any]) -> any?>[u32](%4) on %3  # (list.index i l)
+  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%4) on %3  # (list.index i l)
   let %16: u32 = case %5
     none bare =>
       let %6: u32 = acc%0
@@ -489,7 +489,7 @@ fn f7 program.sum(acc%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of 
 fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
   let %3: [num] = l%1  ; in place
   let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &[any]) -> any?>[num](%4) on %3  # (list.index i l)
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
   let %27: num = case %5
     none bare =>
       let %6: num = m%0
@@ -525,7 +525,7 @@ fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [n
 fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u32]; loops]
   let %3: [u32] = l%1  ; in place
   let %4: num = i%2
-  let %5: u32? = builtin list.index <index(word, &[any]) -> any?>[u32](%4) on %3  # (list.index i l)
+  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%4) on %3  # (list.index i l)
   let %27: u32 = case %5
     none bare =>
       let %6: u32 = m%0
@@ -561,7 +561,7 @@ fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u
 fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num take) -> num [of [program.shape]; loops]
   let %3: [program.shape] = l%1  ; in place
   let %4: num = i%2
-  let %5: program.shape? = builtin list.index <index(word, &[any]) -> any?>[program.shape](%4) on %3  # (list.index i l)
+  let %5: program.shape? = builtin list.index <index(word, &(array any)) -> any?>[program.shape](%4) on %3  # (list.index i l)
   let %17: num = case %5
     none bare =>
       let %6: num = acc%0
@@ -584,7 +584,7 @@ fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num t
 fn f11 program.measured(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
   let %3: [num] = l%1  ; in place
   let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &[any]) -> any?>[num](%4) on %3  # (list.index i l)
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
   let %17: num = case %5
     none bare =>
       let %6: num = acc%0
@@ -641,7 +641,7 @@ fn main main() -> num [scope]
       let %20: program.shape = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
       ret %20  ; moves it
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-    let %22: [program.shape] = builtin list.map <map(cx; &any->any, [any]) -> [any]>[num, program.shape](%21) on %2  ; moves %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
+    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  ; moves %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
     ret %22  ; moves it
   end  # shapes = (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
   let %23: num = global g0 program.scale

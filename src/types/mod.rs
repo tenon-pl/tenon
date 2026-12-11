@@ -28,16 +28,16 @@ pub struct ForeignType {
 }
 
 /// A spelling of the language a foreign type declares its own by an attribute: `[X]`
-/// (`@brackets`: the type of one parameter carried as `seq`).
+/// (`@brackets`: a type of one parameter).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spelling {
     Brackets,
 }
 
 impl Spelling {
-    const ALL: [(Spelling, &'static str, Carrier); 1] = [(Spelling::Brackets, "brackets", Carrier::Seq)];
+    const ALL: [(Spelling, &'static str, usize); 1] = [(Spelling::Brackets, "brackets", 1)];
 
-    fn row(self) -> &'static (Spelling, &'static str, Carrier) {
+    fn row(self) -> &'static (Spelling, &'static str, usize) {
         Spelling::ALL.iter().find(|r| r.0 == self).unwrap()
     }
 
@@ -45,8 +45,8 @@ impl Spelling {
         self.row().1
     }
 
-    /// The carrier its values have.
-    pub fn carrier(self) -> Carrier {
+    /// The number of parameters its type has.
+    pub fn params(self) -> usize {
         self.row().2
     }
 
@@ -236,9 +236,8 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
         return Err(format!("{name}: the parameters of a type are distinct letters, as in (table k v), not {p}"));
     }
     let carrier = match Carrier::named(&carrier) {
-        Some(Carrier::Seq) if params.len() != 1 => return Err(format!("{name}: seq carries the values of the one parameter of a type, as in (array a)")),
         Some(c) => c,
-        None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str seq obj")),
+        None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
     };
     let mut spelling = None;
     let mut cloned = false;
@@ -257,8 +256,8 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
         if let Some(o) = before.iter().find(|t| t.spelling == Some(l)) {
             return Err(format!("@{a} is declared on {} and on {name}: one type has it", o.name));
         }
-        if carrier != l.carrier() {
-            return Err(format!("{name}: @{a} needs the carrier {}; found {}", l.carrier().name(), carrier.name()));
+        if params.len() != l.params() {
+            return Err(format!("{name}: @{a} is for a type of one parameter, as in (array a)"));
         }
         spelling = Some(l);
     }

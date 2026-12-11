@@ -21,7 +21,7 @@ pub struct RustType {
     pub name: Sym,
     pub id: TypeId,
     /// Its Rust path as registered, the letters of the foreign type standing for the Rust types
-    /// of its parameters (`std::vec::Vec<a>`).
+    /// of its parameters (`std::collections::BTreeMap<k, v>`).
     pub path: &'static str,
     pub carrier: Carrier,
     /// For a type carried by `word`, the word of a number in its width (`rt::Word`).
@@ -120,7 +120,7 @@ impl Library {
     /// `T` holds the values of the foreign type `name`, carried as `carrier`, any but `word`
     /// (`Library::word`); `path` is its Rust path, which the type's `foreign` item declares, the
     /// letters of the foreign type standing for the Rust types of its parameters
-    /// (`std::vec::Vec<a>`).
+    /// (`std::collections::BTreeMap<k, v>`).
     pub fn carried<T: Any>(&mut self, name: &'static str, path: &'static str, carrier: Carrier) -> &mut Library {
         self.types.push(RustType { name: Sym::of_static(name), id: TypeId::of::<T>(), path, carrier, in_width: None });
         self
@@ -1101,10 +1101,10 @@ fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
 fn has_opt(s: &Shape) -> bool {
     match s {
         Shape::Opt(_) => true,
-        Shape::Seq(a) | Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) => has_opt(a),
+        Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) => has_opt(a),
         Shape::Step(a, b) => has_opt(a) || has_opt(b),
-        Shape::Tuple(ss) => ss.iter().any(has_opt),
-        Shape::Any | Shape::Word | Shape::Float | Shape::Str | Shape::Obj(..) | Shape::Cx | Shape::Dict | Shape::Nothing => false,
+        Shape::Tuple(ss) | Shape::Obj(_, _, ss) => ss.iter().any(has_opt),
+        Shape::Any | Shape::Word | Shape::Float | Shape::Str | Shape::Cx | Shape::Dict | Shape::Nothing => false,
     }
 }
 
@@ -1118,15 +1118,13 @@ fn fits(s: &Shape, t: &Ty) -> bool {
         (Shape::Tuple(ss), Ty::Tuple(ts)) => {
             ss.len() == ts.len() && ss.iter().zip(ts.iter()).all(|(s, t)| fits(s, t))
         }
-        (Shape::Seq(s), Ty::Foreign(_, args)) => {
-            carried(Carrier::Seq) && args.first().is_some_and(|a| fits(s, a))
-        }
         (Shape::Word, _) => carried(Carrier::Word),
         (Shape::Float, _) => carried(Carrier::Float),
         (Shape::Str, _) => carried(Carrier::Str),
-        (Shape::Obj(id, _), Ty::Foreign(e, _)) => {
+        (Shape::Obj(id, _, ss), Ty::Foreign(e, args)) => {
             let rust = installed().rust_type(e.name());
-            carried(Carrier::Obj) && rust.is_some_and(|r| r.id == *id)
+            let args_fit = ss.is_empty() || ss.len() == args.len() && ss.iter().zip(args.iter()).all(|(s, a)| fits(s, a));
+            carried(Carrier::Obj) && rust.is_some_and(|r| r.id == *id) && args_fit
         }
         (Shape::Step(a, b), Ty::Fn(x, y)) => fits(a, x) && fits(b, y),
         (Shape::Cond(a), Ty::Fn(x, y)) => fits(a, x) && y.carrier() == Some(Carrier::Word),

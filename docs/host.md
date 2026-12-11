@@ -132,14 +132,15 @@ pub fn library() -> Library {
 **Foreign types**
 
 - `carried::<T>(name, path, carrier)`: values of foreign type `name` are held by Rust type `T`, with carrier `carrier`.
-  - `float`, `str`, `seq` and `obj` are all allowed.
+  - `float`, `str` and `obj` are all allowed.
   - `word` types are registered with `word` below; `carried` with `word` is an `install` error (section 5).
 - `word::<T>(name, path)`: values of foreign type `name` with carrier `word` are held by the integer type `T` (`T: rt::Word`).
   - The value of an integer literal without a suffix (`(literal integer name)`) is its bit pattern truncated to the width of `T` (`as`, sign-extended for signed types: when `T` is `u32`, `0x100000005` is 5).
   - This is the same in process and compiled.
-- `TypeId` is checked only for `obj` types (section 5). A `seq` type is registered as a `Vec` of any one element type (std's is `Vec<Value>`).
+- `TypeId` is checked only for `obj` types (section 5).
+- The core holds no sequence of values of its own: a type with parameters, lists too, is an `obj` type whose library holds its elements as it chooses. std's `List<T>` (`tenon_std::List`) holds a list's elements; a run in process holds a `List<Value>` in an object, and a host function takes the `List` of its own element type (`List<Sym>`, `List<u64>`), which std converts once per list and call.
 
-std registers through the same route (`word`, `carried`):
+std registers through the same route (`word`, `carried`, `foreign`):
 
 | Foreign type | Rust type | Carrier |
 |---|---|---|
@@ -148,7 +149,7 @@ std registers through the same route (`word`, `carried`):
 | `u8 u16 u32 i8 i16 i32 i64` | the Rust types of the same name | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `std::vec::Vec<a>` (the parameter's letter stands for the parameter's Rust type) | `seq` |
+| `array` | `tenon_std::List<a>` (the parameter's letter stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
 
 **Registry queries**
 
@@ -285,9 +286,9 @@ The kinds of declared parameters and their Rust parameters:
 
 | Declared parameter | Rust parameter | What the derived code gives |
 |---|---|---|
-| value `x:num`, `text`, `[X]`, `X?`, tuple, foreign type | `Arg`: `u64`, `&str`, `&Sym`, `Vec<Sym>`, `Option<A>`, `(A, B)`, ... | reads the evaluated value in `Call::values` |
-| function `p:[sym]->[sym]` | `&S`, `S: Step<Vec<Sym>, Vec<Sym>>` (a generic type parameter, one per function parameter) | `&RunStep<Vec<Sym>, Vec<Sym>>`: `call(cx, x)` converts `x` to a value, runs this parameter through `cx`'s call, and converts the result back to `B` |
-| condition `c:[sym]->num` | `&C`, `C: Cond<Vec<Sym>>` | `&RunCond<Vec<Sym>>`: `holds(cx, &x)` evaluates through the condition's code and gives `Err` on failure (unlike `Call::holds`, which gives 0 and records the failure) |
+| value `x:num`, `text`, `[X]`, `X?`, tuple, foreign type | `Arg`: `u64`, `&str`, `&Sym`, `List<Sym>`, `Option<A>`, `(A, B)`, ... | reads the evaluated value in `Call::values` |
+| function `p:[sym]->[sym]` | `&S`, `S: Step<List<Sym>, List<Sym>>` (a generic type parameter, one per function parameter) | `&RunStep<List<Sym>, List<Sym>>`: `call(cx, x)` converts `x` to a value, runs this parameter through `cx`'s call, and converts the result back to `B` |
+| condition `c:[sym]->num` | `&C`, `C: Cond<List<Sym>>` | `&RunCond<List<Sym>>`: `holds(cx, &x)` evaluates through the condition's code and gives `Err` on failure (unlike `Call::holds`, which gives 0 and records the failure) |
 | `p:X->Y...` | `&[S]`, `S: Step<X, Y>` | one `RunStep` for each written argument from its position to the last |
 | `@tail p:X->Y` | `TailParam<X>` | the parameter's position; `p.on(x)` gives a `Tail<X>` |
 | run context | `cx: &Cx`, only as the first | the `Cx` of the run the call is in (section 4) |
@@ -297,7 +298,7 @@ The kinds of declared parameters and their Rust parameters:
 **Function parameters**
 
 - Function parameters, like dictionaries (below), are generic type parameters. Two function parameters each use their own type parameter (`retry<C, P, Q>`), because code compiled to Rust gives each argument its own closure type.
-- At registration they are instantiated on the core's `RunStep<A, B>` and `RunCond<A>`: `typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>)` (`type Syms = RunStep<Vec<Sym>, Vec<Sym>>`).
+- At registration they are instantiated on the core's `RunStep<A, B>` and `RunCond<A>`: `typed!(retry::<RunCond<List<Sym>>, Syms, Syms>)` (`type Syms = RunStep<List<Sym>, List<Sym>>`).
 - `RunStep` and `RunCond` record only the parameter's position, without the call's lifetime. They find this call through the `cx` the host function receives (section 4), so host functions that call function parameters take `cx`.
 
 Some of the toy host's:
@@ -307,10 +308,10 @@ l.typed("sym.size", typed!(size));     // (extern @pure (size s:sym) num), fn si
 l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally), fn tally(n: u64, from: &Tally) -> Tally
 l.typed("toy.scopes", typed!(scopes)); // (extern (scopes) num), fn scopes(cx: &Cx) -> u64
 l.typed("toy.best", typed!(best::<Syms>)); // (extern (best k:num p:[sym]->[sym]... g:[sym]) [sym])
-                                       // fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error>
-l.typed("toy.retry", typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>));
-                                       // fn retry<C: Cond<Vec<Sym>>, P: Step<Vec<Sym>, Vec<Sym>>, Q: Step<Vec<Sym>, Vec<Sym>>>
-                                       //     (cx: &Cx, c: &C, a: &P, b: &Q, g: Vec<Sym>) -> Result<Vec<Sym>, Error>
+                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
+l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
+                                       // fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym>, List<Sym>>>
+                                       //     (cx: &Cx, c: &C, a: &P, b: &Q, g: List<Sym>) -> Result<List<Sym>, Error>
 l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @tail q:a->b x:a) b)
                                        // fn alt<A>(k: u64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A>
 ```
@@ -321,11 +322,11 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
 The toy host's `best` (`tests/toy/mod.rs`): it calls each function parameter with the `cx` it receives, after checking its own time limit (`past`, section 8).
 
 ```rust
-pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
-    let mut out: Vec<Sym> = Vec::new();
+    let mut out: List<Sym> = List::default();
     for p in ps {
         for v in p.call(cx, g.clone())? {
             if !out.iter().any(|o| o.same(&v)) {
@@ -344,13 +345,13 @@ pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym
 <details>
 <summary>Details</summary>
 
-- The last parameter takes its value the same way as value parameters. A parameter that takes its value (`T`, `Vec<T>`, `Value`, `Vec<Value>`, `Option` of those) gets the value the caller gave up without copying it: the last parameter's always where the call moves it in (`typed!(skip::<Value>)`, std's `id`), one before it in a run in process, which moves an argument in at its last use; a list is copied only where something else still holds it (`into_elems`).
+- The last parameter takes its value the same way as value parameters. A parameter that takes its value (`Value`, std's `List<T>`, `Option` of those: the `Arg` types whose `TAKES` holds) gets the value the caller gave up without copying it: the last parameter's always where the call moves it in (`typed!(skip::<Value>)`, std's `id`), one before it in a run in process, which moves an argument in at its last use; a list is copied only where something else still holds it (`Obj::take` takes the object out of its `Rc` where nothing else holds it).
 - A function has at most twenty parameters (not counting `cx`).
 
 **Function parameters**
 
 - The arguments of `p...` are a slice of one type `S`.
-- The `A` and `B` of `Step` and the `A` of `Cond`, `TailParam` and `Tail` are `Data` types: types with `Rep`, `Value`, `Vec<Value>`.
+- The `A` and `B` of `Step` and the `A` of `Cond`, `TailParam` and `Tail` are `Data` types: types with `Rep` (std's `List<T>` among them), `Value`.
 
 **Compiled code**
 
@@ -403,8 +404,8 @@ pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 - They are in the order the signature writes the constraints: variables by first appearance in the signature, the same variable's by the trait's full name ([Traits and impls](traits.md#constraints) section 3).
 
 ```rust
-pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>) -> Result<Vec<A>, Error> { ... }   // tenon_std::list
-pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &[A], y: &[A]) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
+pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>) -> Result<List<A>, Error> { ... }   // tenon_std::list
+pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
 fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<u64, Error> // where k: eq, v: eq
 ```
 
@@ -542,7 +543,7 @@ The toy host's `scope` and `scopes` (`tests/toy/mod.rs`): `scope` runs its funct
 ```rust
 struct Depth(u64);
 
-pub fn scope<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn scope<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -660,14 +661,14 @@ Run numbers are not part of the language: a host that needs to keep records per 
 | `u64`, `i32`, `u8` and the like | types with carrier `word` |
 | `f64`, `f32` | types with carrier `float` |
 | `&str`, `String` | types with carrier `str` |
-| `Vec<T>`, `&[Value]` | types with carrier `seq` (with the elements matched against `T`) |
 | `&T`, `T` (`T: Foreign`) | a foreign type whose Rust type's `TypeId` is `T` |
+| a type whose `Shape::Obj` names the shapes of its type arguments (std's `List<T>`, `&List<Value>`) | the foreign type of that `TypeId`, each type argument matched against its shape |
 | `Option<A>` | `X?` |
 | `(A, B)` | tuples |
 
 - For `&RunCond<A>` only the carrier counts; `num` is not recognized by name. A function giving a `word` can take either, depending on whether the host wants the value or only true or false.
 - For `word`, `float` and `str` only the carrier counts, not the `TypeId`.
-- Shapes are written in error reports as: `a word`, `a float`, `a text`, `a sequence of ...`, `a tally` (the foreign type's name), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
+- Shapes are written in error reports as: `a word`, `a float`, `a text`, `a tally` (the foreign type's name), `a array of ...` (a foreign type and the shapes of its type arguments), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
 
 **Errors**
 
@@ -900,7 +901,7 @@ In process, values are `Value`s; a host's foreign types and the Rust types of pa
    - Then `T` has **`Rep`** (carrier `obj`: `from_value`, `into_value`) and can be a parameter and result by value.
    - **`RepRef`** (reading out a borrowed `&T`) exists for every `Foreign`.
 3. Write `(foreign @clone NAME obj)` in the source, and `foreign::<T>(path)` in the `Library`.
-   - `@clone`: code compiled to Rust also stores `T` directly and copies it with `Clone`, and host functions can take `Vec<T>` and `&[T]`. Without it `Rc<T>` is stored ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
+   - `@clone`: code compiled to Rust also stores `T` directly and copies it with `Clone`, and host functions can take std's `List<T>`. Without it `Rc<T>` is stored ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
 4. To compare and write values, write `(impl @structural (eq NAME) (extern @pure (== x:NAME y:NAME) num))` and `(impl @structural (show NAME) (extern @pure (show t:NAME) text))` in the source, with code that calls `Foreign::same` and `Foreign::show`.
 
 <details>
@@ -952,15 +953,15 @@ pub fn show_sym(s: &Sym) -> String {
 | `bool` | `word`, true when not 0 |
 | `f64`, `f32` | `float` |
 | `Arc<str>`, `String` | `str` |
-| `Vec<T: Rep>`, `Vec<Value>` | `seq` |
+| std's `List<T: Data>` | std's lists (`obj`), each element read as `T` |
 | `Value` | any value; generic functions are instantiated on it |
-| `&T` (`T: RepRef`) | borrowed, not copied: `&Sym`, `&str`, `&[Value]`, `&Value` |
+| `&T` (`T: RepRef`) | borrowed, not copied: `&Sym`, `&str`, std's `&List<Value>`, `&Value` |
 | `Option<A>` | `X?` |
 | `(A, B)`, ... | tuples, at most 12 positions |
 
 `Ret` (results):
 
-- Any `Rep` type, `Value`, `Vec<Value>`.
+- Any `Rep` type (std's `List<T>` among them), `Value`.
 - `Option<T>`: `None` is none, `Some(x)` is the `some` of `x`.
 - `(A, B)`, ... (at most 12 positions).
 - `()`: declarations with no result (`print`, `assert`).
@@ -984,16 +985,14 @@ pub fn show_sym(s: &Sym) -> String {
 | `Word(u64)` | `word` | `num` and `bool` (conditions); std's other integer types store Rust's `x as u64`, zero-extended for unsigned, sign-extended for signed |
 | `Float(f64)` | `float` | `f64`; `f32` widened without loss |
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
-| `Seq(Rc<Vec<Value>>)` | `seq` | lists |
-| `Obj(Obj)` | `obj` | a host's foreign values |
+| `Obj(Obj)` | `obj` | a library's foreign values, std's lists too |
 | `Fn(...)` | | function values |
 | `Tuple(Rc<Vec<Value>>)` | | tuples |
 | `Sum(Sym, Option<Rc<Value>>)` | | values of sum types, `X?` too; the tag is the `Sym` of the tag name, compared by number |
 | `Nothing` | | a place with no value |
 
 - Sum values: `Value::none()`, `Value::some(v)`, `Value::opt(o)`, `as_some()`, `into_some()`; `tag_name()` gives the tag's `Sym`.
-- `Value` is 16 bytes (`Result<Value, Error>` is returned in registers), and lists and tuples are shared by cloning.
-- `elems()` and `into_elems()` read lists; `into_elems()` takes the list without copying when it is not shared.
+- `Value` is 16 bytes (`Result<Value, Error>` is returned in registers), and objects and tuples are shared by cloning.
 - `same(o)` is element equality: foreign values by `Foreign::same`, `Float` by IEEE 754 `==` (`NaN` equals no value, and `0.0` equals `-0.0`).
 
 **A host's foreign type**
@@ -1002,7 +1001,7 @@ pub fn show_sym(s: &Sym) -> String {
 - `@structural` says the code is just those, so at run time `Value::same` and `Foreign::show` are called directly, not through the code (the fast path of `distinct`, [Traits and impls](traits.md) sections 2 and 7).
 - Types whose comparison or writing has other rules are not marked.
 
-`Obj` is a shared foreign value: `Obj::new(v)`, `get::<T>()`, `same(o)`, `show()`, `type_name()`.
+`Obj` is a shared foreign value: `Obj::new(v)`, `get::<T>()`, `only()` (nothing else holds it), `same(o)` (always by `Foreign::same`, as compiled code compares), `show()`, `type_name()`.
 
 **Rust types of parameters and results** (`NativeFn::of`)
 
@@ -1016,7 +1015,7 @@ pub fn show_sym(s: &Sym) -> String {
 Types that implement `Rep`:
 
 - `u64`, `usize`, `isize`, `u32`, `bool`, `u8`, `u16`, `i8`, `i16`, `i32`, `i64` (`word`; integers give back `x as u64`, `bool` gives back 1 and 0);
-- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Vec<T: Rep>` (`seq`); `Foreign + Clone` (`obj`).
+- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Foreign + Clone` (`obj`); a library implements it for its own types (std's `List<T>`, `obj`).
 - `from_value` does not fail: the check already ensures the argument has the parameter's type.
 
 **Values do not cross threads**
@@ -1134,7 +1133,7 @@ The two paths split after the IR that lowering produces:
 | IR read | polymorphic IR, not monomorphized | `ir::compile`: lowering and monomorphization (with the same on-demand instance engine as the interpreter), then ownership (`ir::ownership`), with `ir::lint` after each pass |
 | When lowering happens | a function is lowered the first time it is called (so startup is cheap) | the top level and all functions reachable from it are lowered at once |
 | Type variables and `where` dictionaries | dictionaries are passed at run time; method calls with a known dictionary call the method's code directly | one instance per (function, types), with dictionaries replaced by concrete ones in the instance |
-| Values | `Value` (by carrier `word`, `float`, `str`, `seq`, `obj`), numbers stored as words in frames (`float` values stored as ordinary `Value`s) | their own Rust types (section 10.3) |
+| Values | `Value` (by carrier `word`, `float`, `str`, `obj`), numbers stored as words in frames (`float` values stored as ordinary `Value`s) | their own Rust types (section 10.3) |
 | Borrowing and moving | passes every value as is; moves at the last uses the ownership pass's own walk finds (`own::last_reads`) | does what the ownership pass marks: passes `&T` or `T`, moves at the last use, borrows in place |
 | Output | closures, kept in the program's code table | Rust source, given to rustc |
 
@@ -1342,7 +1341,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`; the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
 
-- std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `std::vec::Vec<X>`.
+- std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
 
 <details>
 <summary>Details</summary>
@@ -1506,7 +1505,7 @@ impl tenon_std::num::Eq<u64> for D3 {
         Ok(rt::Back::back(eq_2(cx, x0, x1)?))
     }
 }
-let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - Nested constraints (`eq [a]` needs `a: eq`) pass the inner type in the dictionary function: `tenon_std::num::eq_list(cx, &D4, a, b)`.
@@ -1520,8 +1519,8 @@ let l7: Vec<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).
 **Foreign values held in `Rc`**
 
 - Arguments of foreign types stored in `Rc` (`obj` without `@clone`), and of their lists and `X?`, are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
-  - What the function borrows (`&T`, `Option<&T>`, `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement.
-  - What it takes (`T`, `Option<T>`, `Vec<T>`, `&[T]`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
+  - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement.
+  - What it takes (`T`, `Option<T>`, and of a list `Vec<T>`, `&[T]`, as std implements `rt::Given` for `List<Rc<T>>`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.
 - Such positions inside tuples are passed a copy (`Rc::clone`) and can only be borrowed.
 

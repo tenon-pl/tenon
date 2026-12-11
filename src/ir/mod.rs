@@ -489,6 +489,8 @@ pub struct HostSig {
 pub struct HostParam {
     pub shape: Shape,
     pub borrowed: bool,
+    /// The function takes the value whole (`Arg::TAKES`), so a call may give it up.
+    pub takes: bool,
 }
 
 /// The role a registered source gives a trait by its attribute: `@equality`, `@order`,

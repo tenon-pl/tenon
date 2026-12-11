@@ -15,19 +15,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// How the core holds a value: a machine word (`Value::Word`), an IEEE 754 double
-/// (`Value::Float`), a text (`Value::Str`), a sequence of values (`Value::Seq`) or an opaque
-/// object of the host (`Value::Obj`).
+/// (`Value::Float`), a text (`Value::Str`) or an opaque object of a library (`Value::Obj`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Carrier {
     Word,
     Float,
     Str,
-    Seq,
     Obj,
 }
 
 impl Carrier {
-    const NAMES: [(Carrier, &'static str); 5] = [(Carrier::Word, "word"), (Carrier::Float, "float"), (Carrier::Str, "str"), (Carrier::Seq, "seq"), (Carrier::Obj, "obj")];
+    const NAMES: [(Carrier, &'static str); 4] = [(Carrier::Word, "word"), (Carrier::Float, "float"), (Carrier::Str, "str"), (Carrier::Obj, "obj")];
 
     pub fn name(self) -> &'static str {
         Carrier::NAMES.iter().find(|(c, _)| *c == self).unwrap().1
@@ -39,8 +37,8 @@ impl Carrier {
 }
 
 /// The values a Rust type stands for, which `install` checks against declared types: those of
-/// any type, of a type carried as a word, a float, a text or a sequence of the values of its parameter,
-/// of the foreign type the Rust type of this id holds, of `X?`, of a tuple; a function from
+/// any type, of a type carried as a word, a float or a text, of the foreign type the Rust type
+/// of this id holds (with the shapes of its type arguments, where it says them), of `X?`, of a tuple; a function from
 /// the first to the second (`Step`), a condition on the first (`Cond`), the functions of a
 /// parameter written `...` (`Many`), the run's context (`Cx`), a `@tail` parameter called on
 /// the first (`TailParam`), a result that has one called on the first (`Tail`), the dictionary
@@ -52,8 +50,7 @@ pub enum Shape {
     Word,
     Float,
     Str,
-    Seq(Box<Shape>),
-    Obj(std::any::TypeId, &'static str),
+    Obj(std::any::TypeId, &'static str, Vec<Shape>),
     Opt(Box<Shape>),
     Tuple(Vec<Shape>),
     Step(Box<Shape>, Box<Shape>),
@@ -74,8 +71,11 @@ impl std::fmt::Display for Shape {
             Shape::Word => f.write_str("a word"),
             Shape::Float => f.write_str("a float"),
             Shape::Str => f.write_str("a text"),
-            Shape::Seq(s) => write!(f, "a sequence of {s}"),
-            Shape::Obj(_, n) => write!(f, "a {n}"),
+            Shape::Obj(_, n, args) if args.is_empty() => write!(f, "a {n}"),
+            Shape::Obj(_, n, args) => {
+                let args: Vec<String> = args.iter().map(Shape::to_string).collect();
+                write!(f, "a {n} of {}", args.join(", "))
+            }
             Shape::Opt(s) => write!(f, "none or {s}"),
             Shape::Tuple(ss) => {
                 let ss: Vec<String> = ss.iter().map(Shape::to_string).collect();
@@ -270,27 +270,10 @@ impl Rep for String {
     }
 }
 
-impl<T: Rep> Rep for Vec<T> {
-    const CARRIER: Carrier = Carrier::Seq;
-    fn shape() -> Shape {
-        Shape::Seq(Box::new(T::shape()))
-    }
-    fn from_value(v: &Value) -> Vec<T> {
-        v.elems().iter().map(T::from_value).collect()
-    }
-    #[inline]
-    fn from_owned(v: Value) -> Vec<T> {
-        v.into_elems().into_iter().map(T::from_owned).collect()
-    }
-    fn into_value(self) -> Value {
-        Value::Seq(Rc::new(self.into_iter().map(T::into_value).collect::<Vec<_>>().into()))
-    }
-}
-
 impl<T: Foreign + Clone> Rep for T {
     const CARRIER: Carrier = Carrier::Obj;
     fn shape() -> Shape {
-        Shape::Obj(std::any::TypeId::of::<T>(), T::NAME)
+        Shape::Obj(std::any::TypeId::of::<T>(), T::NAME, Vec::new())
     }
     #[inline]
     fn from_value(v: &Value) -> T {
@@ -309,8 +292,7 @@ impl<T: Foreign + Clone> Rep for T {
     }
 }
 
-/// A type whose values a function reads in place: a foreign object, a text, the elements of a
-/// list, any value.
+/// A type whose values a function reads in place: a foreign object, a text, any value.
 pub trait RepRef {
     fn from_ref(v: &Value) -> &Self;
     fn shape() -> Shape;
@@ -318,7 +300,7 @@ pub trait RepRef {
 
 impl<T: Foreign> RepRef for T {
     fn shape() -> Shape {
-        Shape::Obj(std::any::TypeId::of::<T>(), T::NAME)
+        Shape::Obj(std::any::TypeId::of::<T>(), T::NAME, Vec::new())
     }
     #[inline]
     fn from_ref(v: &Value) -> &T {
@@ -340,17 +322,6 @@ impl RepRef for str {
             Value::Str(t) => t,
             _ => unreachable!("a text, which the check gives"),
         }
-    }
-}
-
-/// The elements of a list.
-impl RepRef for [Value] {
-    fn shape() -> Shape {
-        Shape::Seq(Box::new(Shape::Any))
-    }
-    #[inline]
-    fn from_ref(v: &Value) -> &[Value] {
-        v.elems()
     }
 }
 
@@ -430,28 +401,6 @@ macro_rules! owned_args {
 
 owned_args!(u64, usize, isize, u32, u8, u16, i8, i16, i32, i64, bool, f64, f32, Arc<str>, String);
 
-impl<T: Rep> Arg for Vec<T> {
-    type Of<'a> = Vec<T>;
-    fn shape() -> Shape {
-        <Vec<T> as Rep>::shape()
-    }
-    fn arg(v: &Value) -> Vec<T> {
-        Vec::from_value(v)
-    }
-    #[inline]
-    fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Vec<T> {
-        match l {
-            Last::Own(v) => Vec::from_owned(v),
-            Last::Ref(v) => Vec::from_value(v),
-        }
-    }
-    const TAKES: bool = true;
-    #[inline]
-    fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
-        Vec::from_owned(v)
-    }
-}
-
 /// Any value, which a generic host function takes at `Value` (`typed!(id::<Value>)`).
 impl Arg for Value {
     type Of<'a> = Value;
@@ -470,26 +419,6 @@ impl Arg for Value {
     #[inline]
     fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
         v
-    }
-}
-
-/// A list of any values.
-impl Arg for Vec<Value> {
-    type Of<'a> = Vec<Value>;
-    fn shape() -> Shape {
-        Shape::Seq(Box::new(Shape::Any))
-    }
-    fn arg(v: &Value) -> Vec<Value> {
-        v.elems().to_vec()
-    }
-    #[inline]
-    fn last<'x, 's: 'x>(l: Last<'s>, _: &'x mut Option<Value>) -> Vec<Value> {
-        l.value().into_elems()
-    }
-    const TAKES: bool = true;
-    #[inline]
-    fn arg_owned<'a>(v: Value) -> Self::Of<'a> {
-        v.into_elems()
     }
 }
 
@@ -603,16 +532,6 @@ impl Ret for () {
     }
 }
 
-impl Ret for Vec<Value> {
-    fn shape() -> Shape {
-        Shape::Seq(Box::new(Shape::Any))
-    }
-    #[inline]
-    fn ret(self) -> Result<Value, Error> {
-        Ok(Value::Seq(Rc::new(self.into())))
-    }
-}
-
 /// `X?`: none or the `some` of a value.
 impl<T: Ret> Ret for Option<T> {
     fn shape() -> Shape {
@@ -706,24 +625,6 @@ impl<T: Data + Clone> Data for Option<T> {
     }
 }
 
-impl Data for Vec<Value> {
-    #[inline]
-    fn make(self) -> Value {
-        Value::Seq(Rc::new(self.into()))
-    }
-    #[inline]
-    fn with_value<R>(&self, f: impl FnOnce(&Value) -> R) -> R {
-        f(&Value::Seq(Rc::new(self.clone().into())))
-    }
-    #[inline]
-    fn read(v: Value) -> Vec<Value> {
-        v.into_elems()
-    }
-    fn shape() -> Shape {
-        Shape::Seq(Box::new(Shape::Any))
-    }
-}
-
 /// A parameter of a typed host function before its last: a value (`Arg`), a function
 /// (`&RunStep`), a condition (`&RunCond`), the functions of a parameter written `...`
 /// (`&[RunStep]`), a `@tail` parameter (`TailParam`), the run's context (`&Cx`, first) or the
@@ -739,6 +640,8 @@ pub trait HostArg {
     /// The dictionaries of the call it takes.
     const DICTS: usize = 0;
     const BORROWED: bool = false;
+    /// It takes the value whole (`Arg::TAKES`).
+    const WHOLE: bool = false;
     /// What the call `c` gives for it: argument `i`, dictionary `d`.
     fn hold<'c>(c: &'c Call<'c>, i: usize, d: usize) -> Self::Hold<'c>;
     fn view<'h>(h: &'h Self::Hold<'_>) -> Self::View<'h>;
@@ -763,6 +666,7 @@ impl<A: Arg> HostArg for A {
     type View<'h> = &'h HeldArg<'h>;
     type Of<'v> = A::Of<'v>;
     const BORROWED: bool = A::BORROWED;
+    const WHOLE: bool = A::TAKES;
     #[inline(always)]
     fn hold<'c>(c: &'c Call<'c>, i: usize, _: usize) -> HeldArg<'c> {
         match c.value(i) {
@@ -1132,7 +1036,7 @@ macro_rules! natives {
         {
             #[allow(non_snake_case, unused_variables, unused_mut, unused_assignments)]
             fn native(self, path: &'static str) -> NativeFn {
-                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED),)* $((<$last as Arg>::shape(), <$last as Arg>::BORROWED))?];
+                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED, <$a as HostArg>::WHOLE),)* $((<$last as Arg>::shape(), <$last as Arg>::BORROWED, <$last as Arg>::TAKES))?];
                 let typed = typed(path, std::any::type_name::<fn($($a,)* $($last)?) -> R>(), shapes, <R as HostRet>::shape(), <R as HostRet>::FALLIBLE);
                 let words = (!typed.takes_cx && typed.params.iter().all(|p| *p == Shape::Word) && typed.result == Shape::Word).then(|| Words {
                     call: Box::new(move |ws: &[u64]| {
@@ -1203,7 +1107,7 @@ macro_rules! natives_each {
         {
             #[allow(non_snake_case, unused_variables, unused_mut, unused_assignments)]
             fn native(self, path: &'static str) -> NativeFn {
-                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED),)* (<X as EachArg>::shape(), true)];
+                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED, <$a as HostArg>::WHOLE),)* (<X as EachArg>::shape(), true, false)];
                 let typed = typed(path, std::any::type_name::<fn($($a,)* X) -> R>(), shapes, <R as HostRet>::shape(), <R as HostRet>::FALLIBLE);
                 R::native(move |c, last| {
                     let mut k = 0;
@@ -1228,18 +1132,19 @@ natives_each!(A B);
 natives_each!(A B C);
 
 /// The `Typed` of the function `f` at `path` of the signature `sig`, its parameters' shapes and
-/// whether each is borrowed `shapes`, the context first where it takes it.
-fn typed<const N: usize>(path: &'static str, sig: &'static str, shapes: [(Shape, bool); N], result: Shape, fallible: bool) -> Typed {
-    let takes_cx = shapes.first().is_some_and(|(s, _)| *s == Shape::Cx);
+/// whether each is borrowed and taken whole `shapes`, the context first where it takes it.
+fn typed<const N: usize>(path: &'static str, sig: &'static str, shapes: [(Shape, bool, bool); N], result: Shape, fallible: bool) -> Typed {
+    let takes_cx = shapes.first().is_some_and(|(s, ..)| *s == Shape::Cx);
     let mut params = Vec::with_capacity(N - takes_cx as usize);
-    let mut borrowed = 0u32;
-    for (i, (s, b)) in shapes.into_iter().skip(takes_cx as usize).enumerate() {
+    let (mut borrowed, mut takes) = (0u32, 0u32);
+    for (i, (s, b, w)) in shapes.into_iter().skip(takes_cx as usize).enumerate() {
         if i < 32 {
             borrowed |= (b as u32) << i;
+            takes |= (w as u32) << i;
         }
         params.push(s);
     }
-    Typed { path, sig, params, borrowed, result, fallible, takes_cx }
+    Typed { path, sig, params, borrowed, takes, result, fallible, takes_cx }
 }
 
 /// A function of the run's context alone.
@@ -1253,6 +1158,7 @@ where
             sig: std::any::type_name::<fn(&Cx) -> R>(),
             params: Vec::new(),
             borrowed: 0,
+            takes: 0,
             result: R::shape(),
             fallible: R::FALLIBLE,
             takes_cx: true,

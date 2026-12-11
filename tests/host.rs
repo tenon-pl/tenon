@@ -353,7 +353,7 @@ fn sized(t: &toy::Sym) -> u64 {
     toy::size(t) as u64
 }
 
-fn mapped<S: tenon_lang::Step<Vec<toy::Sym>, Vec<toy::Sym>>>(cx: &tenon_lang::Cx, p: &S, g: Vec<toy::Sym>) -> Result<Vec<toy::Sym>, tenon_lang::Error> {
+fn mapped<S: tenon_lang::Step<tenon_std::List<toy::Sym>, tenon_std::List<toy::Sym>>>(cx: &tenon_lang::Cx, p: &S, g: tenon_std::List<toy::Sym>) -> Result<tenon_std::List<toy::Sym>, tenon_lang::Error> {
     p.call(cx, g)
 }
 
@@ -434,13 +434,13 @@ fn install_checks_the_function_parameters_and_context_of_typed_code() {
     let f = "(rust host)
 # f.
 (extern (mapped p:[sym]->[sym] g:[sym]) [sym])";
-    assert_eq!(checked(f, |l| { l.typed("t1.mapped", typed!(mapped::<tenon_lang::RunStep<Vec<toy::Sym>, Vec<toy::Sym>>>)); }), "fits");
+    assert_eq!(checked(f, |l| { l.typed("t1.mapped", typed!(mapped::<tenon_lang::RunStep<tenon_std::List<toy::Sym>, tenon_std::List<toy::Sym>>>)); }), "fits");
     let e = checked("(rust host)
 # f.
 (extern (mapped p:[sym]->num g:[sym]) [sym])", |l| {
-        l.typed("t1.mapped", typed!(mapped::<tenon_lang::RunStep<Vec<toy::Sym>, Vec<toy::Sym>>>));
+        l.typed("t1.mapped", typed!(mapped::<tenon_lang::RunStep<tenon_std::List<toy::Sym>, tenon_std::List<toy::Sym>>>));
     });
-    assert!(e.ends_with("takes a function from a sequence of a sym to a sequence of a sym as parameter 1"), "{e}");
+    assert!(e.ends_with("takes a function from a array of a sym to a array of a sym as parameter 1"), "{e}");
     let e = checked("(rust host)
 # f.
 (extern (context_second n:num t:sym) num)", |l| {

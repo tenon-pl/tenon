@@ -189,14 +189,13 @@ impl Shared {
 }
 
 /// What a term of the language gives: a value of a foreign type by its carrier (a machine
-/// word, a text, a sequence of values, an object of the host), a function value, a tuple of
-/// those or a value of a sum, which a value of `X?` is (`Value::none`, `Value::some`).
+/// word, a float, a text, an object of a library), a function value, a tuple of those or a
+/// value of a sum, which a value of `X?` is (`Value::none`, `Value::some`).
 #[derive(Default)]
 pub enum Value {
     Word(u64),
     Float(f64),
     Str(Rc<std::sync::Arc<str>>),
-    Seq(Rc<Inner<Vec<Value>>>),
     Obj(Obj),
     Fn(Closure),
     Tuple(Rc<Inner<Vec<Value>>>),
@@ -209,7 +208,7 @@ pub enum Value {
 }
 
 
-/// What a list, a tuple or a value of a sum holds: dropped on a new stack where this one runs
+/// What a tuple or a value of a sum holds: dropped on a new stack where this one runs
 /// low, so no depth of nesting of a value overflows it.
 #[derive(Clone, Default)]
 pub struct Inner<T: Default>(T);
@@ -265,7 +264,6 @@ impl Value {
             Value::Word(n) => Value::Word(*n),
             Value::Float(x) => Value::Float(*x),
             Value::Str(s) => Value::Str(s.clone()),
-            Value::Seq(g) => Value::Seq(g.clone()),
             Value::Obj(o) => Value::Obj(o.clone()),
             Value::Fn(c) => Value::Fn(c.clone()),
             Value::Tuple(t) => Value::Tuple(t.clone()),
@@ -321,25 +319,8 @@ impl Value {
 }
 
 impl Value {
-    /// The elements of a list.
-    #[inline]
-    pub fn elems(&self) -> &[Value] {
-        match self {
-            Value::Seq(g) => g,
-            v => unreachable!("the check gives a list where elements are read, not {}", kind_of(v)),
-        }
-    }
-
-    /// `elems`, owned.
-    pub fn into_elems(self) -> Vec<Value> {
-        match self {
-            Value::Seq(g) => Rc::try_unwrap(g).map_or_else(|g| g.to_vec(), Inner::take),
-            v => unreachable!("the check gives a list where elements are read, not {}", kind_of(&v)),
-        }
-    }
-
     /// Equal values: numbers and texts by value, floats as IEEE 754 compares them (`NaN` equal
-    /// to nothing, `0.0` to `-0.0`), lists and tuples position by position, values
+    /// to nothing, `0.0` to `-0.0`), tuples position by position, values
     /// of sums by tag and value, foreign values by `Obj::same`; function values are never equal.
     pub fn same(&self, o: &Value) -> bool {
         match (self, o) {
@@ -348,7 +329,6 @@ impl Value {
             (Value::Str(a), Value::Str(b)) => a == b,
             (Value::Obj(a), Value::Obj(b)) => a.same(b),
             _ if run_low() => on_new_stack(|| self.same(o)),
-            (Value::Seq(a), Value::Seq(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.same(y)),
             (Value::Tuple(a), Value::Tuple(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.same(y)),
             (Value::Sum(s, x), Value::Sum(t, y)) => s == t && match (x, y) {
                 (Some(x), Some(y)) => x.same(y),
@@ -418,7 +398,6 @@ pub(crate) fn kind_of(v: &Value) -> String {
         Value::Word(_) => "a word".into(),
         Value::Float(_) => "a float".into(),
         Value::Str(_) => "a str".into(),
-        Value::Seq(_) => "a seq".into(),
         Value::Obj(o) => format!("a {}", o.type_name()),
         Value::Fn(_) => "a function".into(),
         Value::Tuple(_) => "a tuple".into(),

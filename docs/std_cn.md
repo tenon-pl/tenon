@@ -67,7 +67,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
-  - 可以带类型参数：`std::vec::Vec<a>`，字母代表参数的 Rust 类型；
+  - 可以带类型参数：`tenon_std::List<a>`，字母代表参数的 Rust 类型；
   - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有空白和括号）；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
 
@@ -341,7 +341,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @brackets @rust std::vec::Vec<a> (array a) seq)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
 - 参数是各不相同的一个小写字母，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
@@ -352,10 +352,9 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 | `word` | 一个机器字 | `Value::Word` |
 | `float` | 一个 IEEE 754 的双精度浮点数（编译后是 Rust 的 `f64`） | `Value::Float` |
 | `str` | 文本 | `Value::Str` |
-| `seq` | 这个类型唯一的参数的值的序列 | `Value::Seq` |
-| `obj` | 宿主的不透明对象 | `Value::Obj` |
+| `obj` | 库的不透明对象 | `Value::Obj` |
 
-- `seq` 只给恰好一个参数的类型。
+- 核心不存值的序列：存它的参数的值的类型是 `obj` 的类型，它的库把值存在自己的 Rust 类型里（std 的列表在 `tenon_std::List` 里）。
 - `@brackets` 标出类型的写法 `[X]`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：`[X]` 是声明 `@brackets` 的类型给参数 `X`。
 - `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：mba 的 `term`、玩具的 `sym`）。
 - 外部值只经 trait 比较、写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：登记它的源给它写 `eq`、`show` 的 `extern` 实现。
@@ -371,7 +370,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **属性**
 
 - `@brackets`：
-  - 至多一个类型有它，载体要是 `seq`。
+  - 至多一个类型有它，它恰好有一个参数；载体不限（std 的是 `obj`）。
   - 字面量的类型不由外部类型的属性标出，由 `(literal ...)` 项给（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `@clone`：
   - 不写时编译后的代码把值存在 `Rc` 里，Rust 类型不必实现 `Clone`、`Foreign`（库的类型，`regex::Regex`）。函数收 `&T` 时借，收 `T` 时只在程序最后一次用到这个值时取得到（《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
@@ -382,24 +381,23 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - 没有实现的外部类型的值不能比较、不能写出。
 - Rust 类型实现了 `PartialEq`、`Display`、`Debug` 的，实现可以指向 rt 的泛型函数 `tenon_lang::rt::eq`、`display`、`debug`，库不写代码（《[用 Rust 库：tenonc](tenonc_cn.md#traits)》 第 5 节）。
 - 宿主的 Rust 类型怎样登记见《[宿主怎样登记](host_cn.md)》 第 2.1、7 节。
-- 带类型参数的类型，它存的元素是语言的值（`Value`），Rust 一侧不按参数区分；类型参数只在检查里。
+- 带类型参数的类型，它的库在进程里存的是语言的值（`Value`），核心不按参数区分；类型参数只在检查里。宿主函数仍可以收自己的元素类型：std 把列表转成函数收的 `List<T>`（`Rep`，《[宿主怎样登记](host_cn.md)》 第 7 节）。
 
 **std 的外部类型**
 
 - `num` 的 `(foreign @rust u64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
 - `io` 的 `(foreign @rust std::sync::Arc<str> text str)`。
-- `list` 的 `(foreign @brackets @rust std::vec::Vec<a> (array a) seq)`。
-- 数、浮点数、文本和列表的值就是这四个载体的值。
+- `list` 的 `(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)`。
+- 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
 - std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - `--show-builtins` 在每个模块的开头写它的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
 
 **报错**（都是读登记的源时的错误）
 
 - `type num is declared twice`
-- `w: seq carries the values of the one parameter of a type, as in (array a)`
-- `unknown carrier words; carriers: word float str seq obj`
+- `unknown carrier words; carriers: word float str obj`
 - `@brackets is declared on array and on vec: one type has it`
-- `w: @brackets needs the carrier seq; found obj`
+- `w: @brackets is for a type of one parameter, as in (array a)`
 - `unknown attribute @floats; known: @brackets @clone`
 - `int: @clone is for a type carried as obj; found word`
 
@@ -421,8 +419,8 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 **有类型的宿主函数**
 
 - 泛型参数：
-  - 函数参数：`&S`（`S: Step<A, B>`）、`&C`（`C: Cond<A>`）、`&[S]`；比如 `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: Vec<A>)`；
-  - 字典：`tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>)`，`(impl (eq [a]) ...)` 的 `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &[A], y: &[A])`。
+  - 函数参数：`&S`（`S: Step<A, B>`）、`&C`（`C: Cond<A>`）、`&[S]`；比如 `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: List<A>)`；
+  - 字典：`tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`，`(impl (eq [a]) ...)` 的 `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`。
 - `print` 收 `&[&dyn Apply<Arc<str>>]`；`assert` 是 `assert(c: bool, msg: &str)`（`msg` 是文本，没写时由上一步的输出填入）。
 - 编译成 Rust 的代码按自己的类型和生成的字典类型调用它们，同宿主的函数。
 - 进程里它们在 `Value`、`RunDict`、`RunStep`、`RunCond` 上实例化后由 `typed!` 登记：`tenon_std::pipe::id::<Value>`、`tenon_std::list::distinct::<Value, RunDict>`、`tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`。
@@ -474,7 +472,7 @@ l |> (index 1) |> (else 0)       # 2
 列表：一种类型的值的有序序列，第一个在前，不去重（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）。`[a]` 是 `(array a)` 的写法，也照它打印。
 
 ```
-(foreign @brackets (array a) seq)
+(foreign @brackets (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)

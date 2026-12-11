@@ -1,5 +1,5 @@
 //! The IR of a program written as Rust: a foreign type the Rust type its item declares (`num`
-//! `u64`, `[X]` `std::vec::Vec<X>`), `X?` `Option`, another sum an `enum` of its own (carried
+//! `u64`, `[X]` `tenon_std::List<X>`), `X?` `Option`, another sum an `enum` of its own (carried
 //! values in `Rc`), a tuple a tuple, a function value `rt::FnVal`; each
 //! function an `fn` returning `Result<_, Error>`, its function parameters generic `&F: rt::Func`, its
 //! parameters borrowed or taken as ownership marks them; a function argument a Rust closure

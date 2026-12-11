@@ -99,7 +99,7 @@ fn count(t: &Table) -> usize {
     t.0.len()
 }
 
-fn keys(t: &Table) -> Vec<Value> {
+fn keys(t: &Table) -> crate::tenon_std::List<Value> {
     t.0.iter().map(|(k, _)| k.clone()).collect()
 }
 
@@ -132,9 +132,9 @@ fn value_with(source: &str, options: &Options) -> Result<String, String> {
 
 /// `v` as std's `show` writes the values these tests give.
 fn written(v: &Value) -> String {
-    match v {
-        Value::Seq(g) => format!("[{}]", g.iter().map(written).collect::<Vec<_>>().join(", ")),
-        v => shown(v),
+    match crate::tenon_std::List::of_value(v) {
+        Some(l) => format!("[{}]", l.iter().map(written).collect::<Vec<_>>().join(", ")),
+        None => shown(v),
     }
 }
 

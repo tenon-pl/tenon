@@ -256,7 +256,7 @@ impl<'f> Fc<'f> {
             return Ok(given(&self.read(g, a)?, b.callee.name));
         }
         let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
-        let owned = b.host_param(k).is_some_and(|h| !h.borrowed && matches!(h.shape, Shape::Seq(_) | Shape::Any));
+        let owned = b.host_param(k).is_some_and(|h| !h.borrowed && (h.takes || h.shape == Shape::Any));
         if moved && owned {
             return self.read(g, a);
         }

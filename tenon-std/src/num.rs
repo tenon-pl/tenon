@@ -136,7 +136,7 @@ pub fn le_text(x: &str, y: &str) -> bool {
 }
 
 #[inline]
-pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &[A], y: &[A]) -> Result<u64, Error> {
+pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &super::list::List<A>, y: &super::list::List<A>) -> Result<u64, Error> {
     if x.len() != y.len() {
         return Ok(0);
     }

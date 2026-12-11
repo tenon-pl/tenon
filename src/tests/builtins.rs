@@ -199,7 +199,7 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     assert!(e.ends_with("gives a text"), "{e}");
 }
 
-fn no_dictionary(l: Vec<crate::Value>) -> Vec<crate::Value> {
+fn no_dictionary(l: crate::tenon_std::List<crate::Value>) -> crate::tenon_std::List<crate::Value> {
     l
 }
 
@@ -259,22 +259,22 @@ fn foreign_declarations_and_literals() {
     let read = |item: &str, before: &[crate::types::ForeignType]| foreign_type(item, crate::sym::Sym::of_static("m"), Some("d".into()), before);
     assert_eq!(read("(foreign int word)", &[]).unwrap().decl(), "(foreign int word)");
     assert_eq!(read("(foreign count word)", foreign_types()).unwrap().spelling, None);
-    assert_eq!(read("(foreign @brackets (vec a) seq)", foreign_types()).unwrap_err(), "@brackets is declared on array and on vec: one type has it");
+    assert_eq!(read("(foreign @brackets (vec a) obj)", foreign_types()).unwrap_err(), "@brackets is declared on array and on vec: one type has it");
     for (item, msg) in [
-        ("(foreign @brackets (w a) obj)", "w: @brackets needs the carrier seq; found obj"),
-        ("(foreign @brackets (w a b) seq)", "w: seq carries the values of the one parameter of a type, as in (array a)"),
+        ("(foreign @brackets w obj)", "w: @brackets is for a type of one parameter, as in (array a)"),
+        ("(foreign @brackets (w a b) obj)", "w: @brackets is for a type of one parameter, as in (array a)"),
         ("(foreign @integers int word)", "int: unknown attribute @integers; known: @brackets @clone"),
         ("(foreign @floats f word)", "f: unknown attribute @floats; known: @brackets @clone"),
         ("(foreign @clone int word)", "int: @clone is for a type carried as obj; found word"),
-        ("(foreign w seq)", "w: seq carries the values of the one parameter of a type, as in (array a)"),
-        ("(foreign w words)", "w: unknown carrier words; carriers: word float str seq obj"),
+        ("(foreign w seq)", "w: unknown carrier seq; carriers: word float str obj"),
+        ("(foreign w words)", "w: unknown carrier words; carriers: word float str obj"),
     ] {
         assert_eq!(read(item, &[]).unwrap_err(), msg);
     }
     assert_eq!(Spelling::Brackets.elem().map(|e| e.name().as_str()), Some("array"));
-    assert_eq!(read("(foreign @brackets (vec a) seq)", &[]).unwrap().decl(), "(foreign @brackets (vec a) seq)");
+    assert_eq!(read("(foreign @brackets @clone (vec a) obj)", &[]).unwrap().decl(), "(foreign @brackets (vec a) obj)");
     assert!(read("(foreign @clone t obj)", &[]).unwrap().cloned);
-    assert_eq!(read("(foreign (set a) seq)", foreign_types()).unwrap().spelling, None);
+    assert_eq!(read("(foreign (set a) obj)", foreign_types()).unwrap().spelling, None);
     assert_eq!((Ty::parse("[num]").unwrap(), Ty::parse("[num]").unwrap().to_string()), (Ty::parse("(array num)").unwrap(), "[num]".to_string()));
     assert_eq!(get("inf").unwrap().decl(), "(extern @pure (inf) f64)");
     assert_eq!(get("io.of_literal").unwrap().decl(), "(extern @pure (of_literal @literal s) text)");

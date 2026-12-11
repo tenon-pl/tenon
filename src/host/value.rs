@@ -19,26 +19,14 @@ pub trait Foreign: Any {
 
 /// The object-safe form of `Foreign`.
 trait Object: Any {
-    fn as_any(&self) -> &dyn Any;
-    fn into_any(self: Box<Self>) -> Box<dyn Any>;
     fn same_as(&self, o: &dyn Object) -> bool;
     fn show(&self) -> String;
     fn type_name(&self) -> &'static str;
 }
 
 impl<T: Foreign> Object for T {
-    #[inline]
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    #[inline]
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
-    }
-
     fn same_as(&self, o: &dyn Object) -> bool {
-        o.as_any().downcast_ref::<T>().is_some_and(|o| self.same(o))
+        (o as &dyn Any).downcast_ref::<T>().is_some_and(|o| self.same(o))
     }
 
     fn show(&self) -> String {
@@ -62,29 +50,29 @@ impl Obj {
 
     #[inline]
     pub fn get<T: Foreign>(&self) -> Option<&T> {
-        self.0.as_any().downcast_ref::<T>()
+        (&**self.0 as &dyn Any).downcast_ref::<T>()
     }
 
     /// Its value of type `T`, moved out where nothing else holds it.
     #[inline]
     pub(crate) fn take<T: Foreign + Clone>(self) -> T {
         let found = match Rc::try_unwrap(self.0) {
-            Ok(b) => b.into_any().downcast::<T>().ok().map(|b| *b),
-            Err(rc) => rc.as_any().downcast_ref::<T>().cloned(),
+            Ok(b) => (b as Box<dyn Any>).downcast::<T>().ok().map(|b| *b),
+            Err(rc) => (&**rc as &dyn Any).downcast_ref::<T>().cloned(),
         };
         found.unwrap_or_else(|| unreachable!("a value of type {}, which the check gives", T::NAME))
     }
 
     /// Whether nothing else holds it.
     #[inline]
-    pub(crate) fn only(&self) -> bool {
+    pub fn only(&self) -> bool {
         Rc::strong_count(&self.0) == 1
     }
 
-    /// The same object, or values of one type its `same` takes for equal.
+    /// Values of one type its `same` takes for equal, as compiled code compares them.
     #[inline]
     pub fn same(&self, o: &Obj) -> bool {
-        Rc::ptr_eq(&self.0, &o.0) || self.0.same_as(&**o.0)
+        self.0.same_as(&**o.0)
     }
 
     pub fn show(&self) -> String {

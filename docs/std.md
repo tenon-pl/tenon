@@ -67,7 +67,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - For how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
-  - it may carry type parameters: `std::vec::Vec<a>`, where the letter stands for the parameter's Rust type;
+  - it may carry type parameters: `tenon_std::List<a>`, where the letter stands for the parameter's Rust type;
   - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no whitespace or parentheses inside `::<...>`);
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
 
@@ -341,7 +341,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @brackets @rust std::vec::Vec<a> (array a) seq)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
 - The parameters are distinct single lowercase letters; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
@@ -352,10 +352,9 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 | `word` | one machine word | `Value::Word` |
 | `float` | one IEEE 754 double-precision float (Rust's `f64` when compiled) | `Value::Float` |
 | `str` | text | `Value::Str` |
-| `seq` | a sequence of values of the type's only parameter | `Value::Seq` |
-| `obj` | an opaque host object | `Value::Obj` |
+| `obj` | an opaque object of a library | `Value::Obj` |
 
-- `seq` is only for a type with exactly one parameter.
+- The core keeps no sequences of values: a type that holds values of its parameters is an `obj` type, and its library holds them in its own Rust type (std's lists in `tenon_std::List`).
 - `@brackets` marks the type written `[X]` ([Values, types and pipelines](pipeline.md#foreign) section 4): `[X]` is the type declared `@brackets` given the parameter `X`.
 - `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: mba's `term`, the toy's `sym`).
 - Foreign values are compared and written out only through traits ([Traits and impls](traits.md#builtin-traits) section 7): the source that registers the type writes `extern` impls of `eq` and `show` for it.
@@ -371,7 +370,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 **Attributes**
 
 - `@brackets`:
-  - At most one type has it, and its carrier must be `seq`.
+  - At most one type has it, and it has exactly one parameter; the carrier is any (std's is `obj`).
   - The types of literals are not marked by attributes of foreign types but given by `(literal ...)` items ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `@clone`:
   - Without it, compiled code stores the value in an `Rc`, and the Rust type need not implement `Clone` or `Foreign` (library types, `regex::Regex`). A function taking `&T` borrows, and one taking `T` can only get it at the program's last use of the value ([Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
@@ -382,24 +381,23 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 - Values of a foreign type without impls cannot be compared or written out.
 - When the Rust type implements `PartialEq`, `Display` or `Debug`, the impls may point at the rt generic functions `tenon_lang::rt::eq`, `display` and `debug`, and the library writes no code ([Using Rust libraries: tenonc](tenonc.md#traits) section 5).
 - For how a host's Rust types are registered, see [How a host registers](host.md) sections 2.1 and 7.
-- For a type with type parameters, the elements it stores are language values (`Value`), and the Rust side does not distinguish them by parameter; type parameters exist only in the check.
+- For a type with type parameters, the values its library stores in process are language values (`Value`), and the core does not distinguish them by parameter; type parameters exist only in the check. A host function may still take its own element types: std converts a list to the `List<T>` a function takes (`Rep`, [How a host registers](host.md) section 7).
 
 **std's foreign types**
 
 - `num`'s `(foreign @rust u64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other seven integer types, and `(foreign @rust f32 f32 float)`.
 - `io`'s `(foreign @rust std::sync::Arc<str> text str)`.
-- `list`'s `(foreign @brackets @rust std::vec::Vec<a> (array a) seq)`.
-- The values of numbers, floats, text and lists are exactly the values of these four carriers.
+- `list`'s `(foreign @brackets @clone @rust tenon_std::List<a> (array a) obj)`.
+- The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
 - std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
 - `--show-builtins` writes each module's `(foreign ...)` items at the start of the module, without the Rust-side `@rust` and `@clone`.
 
 **Errors** (all reported when reading the registered sources)
 
 - `type num is declared twice`
-- `w: seq carries the values of the one parameter of a type, as in (array a)`
-- `unknown carrier words; carriers: word float str seq obj`
+- `unknown carrier words; carriers: word float str obj`
 - `@brackets is declared on array and on vec: one type has it`
-- `w: @brackets needs the carrier seq; found obj`
+- `w: @brackets is for a type of one parameter, as in (array a)`
 - `unknown attribute @floats; known: @brackets @clone`
 - `int: @clone is for a type carried as obj; found word`
 
@@ -421,8 +419,8 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 **Typed host functions**
 
 - Generic parameters:
-  - function parameters: `&S` (`S: Step<A, B>`), `&C` (`C: Cond<A>`), `&[S]`; for example `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: Vec<A>)`;
-  - dictionaries: `tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: Vec<A>)`, and for `(impl (eq [a]) ...)`, `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &[A], y: &[A])`.
+  - function parameters: `&S` (`S: Step<A, B>`), `&C` (`C: Cond<A>`), `&[S]`; for example `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: List<A>)`;
+  - dictionaries: `tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`, and for `(impl (eq [a]) ...)`, `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`.
 - `print` takes `&[&dyn Apply<Arc<str>>]`; `assert` is `assert(c: bool, msg: &str)` (`msg` is text; when not written, the previous step's output fills it in).
 - Code compiled to Rust calls them with its own types and the generated dictionary types, like host functions.
 - In the process they are instantiated on `Value`, `RunDict`, `RunStep` and `RunCond` and registered by `typed!`: `tenon_std::pipe::id::<Value>`, `tenon_std::list::distinct::<Value, RunDict>`, `tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`.
@@ -474,7 +472,7 @@ l |> (index 1) |> (else 0)       # 2
 Lists: an ordered sequence of values of one type, first one first, no dedup ([Values, types and pipelines](pipeline.md#lists) section 2). `[a]` is how `(array a)` is written, and it is printed that way too.
 
 ```
-(foreign @brackets (array a) seq)
+(foreign @brackets (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)

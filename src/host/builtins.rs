@@ -388,6 +388,8 @@ pub struct Typed {
     pub params: Vec<super::rep::Shape>,
     /// The parameters of `params` it borrows rather than takes, by bit.
     pub borrowed: u32,
+    /// The parameters of `params` it takes whole (`Arg::TAKES`), by bit.
+    pub takes: u32,
     pub result: super::rep::Shape,
     /// It gives a `Result`.
     pub fallible: bool,
@@ -650,7 +652,6 @@ pub(crate) fn shown(v: &Value) -> String {
     match v {
         Value::Word(n) => n.to_string(),
         Value::Float(x) => format!("{x:?}"),
-        Value::Seq(_) => unreachable!("a list is written by its show"),
         Value::Obj(o) => o.show(),
         Value::Nothing => unreachable!("no value is shown"),
         Value::Str(t) => t.to_string(),

@@ -1,5 +1,6 @@
 //! The Rust of the module `io`.
 
+use super::list::List;
 use tenon_lang::{Apply, Cx, Error};
 use std::sync::Arc;
 
@@ -22,7 +23,7 @@ pub fn show_text(x: Arc<str>) -> Arc<str> {
 }
 
 #[inline]
-pub fn show_list<A, E: Show<A>>(cx: &Cx, show: &E, x: &[A]) -> Result<Arc<str>, Error> {
+pub fn show_list<A, E: Show<A>>(cx: &Cx, show: &E, x: &List<A>) -> Result<Arc<str>, Error> {
     let shown = x.iter().map(|v| show.show(cx, v)).collect::<Result<Vec<_>, _>>()?;
     Ok(format!("[{}]", shown.join(", ")).into())
 }

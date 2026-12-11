@@ -31,7 +31,7 @@ pub(crate) mod types;
 
 pub use host::builtins::{Builtin, NativeFn, Typed};
 pub use error::Error;
-pub use interp::eval::{Cx, Inner, Value};
+pub use interp::eval::{Cx, Inner, Last, Value};
 pub use host::fun::Fun;
 pub use parse::lexer::quoted;
 pub use sema::program::Compiled;
