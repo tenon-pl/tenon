@@ -355,6 +355,12 @@ impl Lint<'_> {
                 if let Rhs::Tag(t) = r {
                     self.tag(t, &self.f.local(*l).ty).map_err(|e| format!("let {}: {e}", self.name(*l)))?;
                 }
+                if let Rhs::Closure(c) = r
+                    && self.mono()
+                    && c.params.len() != self.f.local(*l).ty.params_of().0.len()
+                {
+                    return Err(format!("let {}: a closure of {} parameters of type {}", self.name(*l), c.params.len(), super::dump::ty_text(&self.f.local(*l).ty)));
+                }
                 let t = self.rhs(r, defined, loops, scope)?;
                 if let Some(t) = t {
                     self.same(&t, &self.f.local(*l).ty).map_err(|e| format!("let {}: {e}", self.name(*l)))?;
@@ -476,6 +482,9 @@ impl Lint<'_> {
                 continue;
             }
             self.same(&self.atom_ty(a), &ty(&p.ty)).map_err(|e| format!("argument {k} of {}: {e}", b.callee.name))?;
+            if self.mono() && matches!(p.ty, Ty::Fn(..)) && self.atom_ty(a).params_of().0.len() != p.ty.params_of().0.len() {
+                return Err(format!("argument {k} of {}: a function value of type {} for a parameter of type {}", b.callee.name, super::dump::ty_text(&self.atom_ty(a)), super::dump::ty_text(&p.ty)));
+            }
         }
         match (&sig.last, &b.last) {
             (Some(p), Some(l)) => self.same(&self.atom_ty(l), &ty(&p.ty)).map_err(|e| format!("the last argument of {}: {e}", b.callee.name))?,
@@ -525,6 +534,9 @@ impl Lint<'_> {
         let n = usize::from(a.last.is_some());
         if a.args.len() + n > ps.len() {
             return Err(format!("apply of {} to {} arguments", super::dump::ty_text(&ft), a.args.len() + n));
+        }
+        if self.mono() && a.handed.is_some() && a.args.len() + n < ps.len() {
+            return Err(format!("apply of {} to {} arguments handing a value, which a function value of the rest drops", super::dump::ty_text(&ft), a.args.len() + n));
         }
         for (k, (x, p)) in a.args.iter().zip(&ps).enumerate() {
             self.same(&self.atom_ty(x), p).map_err(|e| format!("argument {k} of apply: {e}"))?;
