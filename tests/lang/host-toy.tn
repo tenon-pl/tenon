@@ -44,7 +44,7 @@ s = (sym "hello")
 
 # ---
 # An extern named by a Rust keyword runs the function its raw identifier names.
-(import "toy")
+(import toy)
 (print ((sym "ab") |> yield))
 
 # expect stderr: abab
