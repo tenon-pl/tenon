@@ -13,7 +13,8 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     4 gz none txt none 3 of them\nin 131 plain [x, yy, z]\nx+yy+z yy none [A, B]\n\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
-    x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n123\n\
+    x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/shared.tn` writes to stderr.
@@ -115,11 +116,12 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         [
             format!("error: unfit.missing: {unfit}::missing does not fit the declaration (missing a:num) num: there is no such Rust function (cannot find value `missing` in module `plain_lib::unfit`)"),
             format!("error: unfit.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`; `&mut` parameters are not supported"),
-            format!("error: unfit.below: {unfit}::below does not fit the declaration (below n:num) [num]: it gives `impl Iterator<Item = u64>`, which is not taken as [num] (tenonc.md 3.2)"),
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown x:text) text: its parameter for x:text is `&dyn std::fmt::Display`; trait objects are not supported"),
             format!("error: unfit.len: {unfit}::len does not fit the declaration (len s:num) num: its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.pairs: {unfit}::pairs does not fit the declaration (pairs) [(text, text)]: it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2)"),
             format!("error: unfit.weigh: {unfit}::weigh does not fit the declaration (weigh ps:[(num, num)]) num: its parameter for ps:[(num, num)] is `&[(String, u64)]`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.as_list: {unfit}::one does not fit the declaration (as_list a:num) [num]: it gives `u64`, which is not taken as [num] (tenonc.md 3.2)"),
+            format!("error: unfit.as_opt: {unfit}::one does not fit the declaration (as_opt a:num) num?: it gives `u64`, which is not taken as num? (tenonc.md 3.2)"),
             format!("error: unfit.single: {unfit}::one does not fit the declaration (single a:num b:num) num: the number of its parameters is not the declaration's 2 (expected a tuple with 1 element, found one with 2 elements)"),
             format!("error: unfit.apply: {unfit}::apply does not fit the declaration (apply f:num->num x:num) num: its parameter for f:num->num is a Rust closure (`impl Fn`); callbacks are not supported"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),

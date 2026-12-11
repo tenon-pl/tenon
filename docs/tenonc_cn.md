@@ -151,11 +151,12 @@ r = (compile "a+b")
 | `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型 |
 | `text` | `String`、`&str`、`Box<str>`、`Cow<str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
 | 库的类型 `T` | `T` |
-| `[X]` | `X` 可以给出的类型的 `Vec` |
+| `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
 
+- 列表在调用后马上照各项来的顺序收齐：迭代器不结束时调用也不返回，`HashMap`、`HashSet` 照它们自己的顺序给出各项。
 - 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, usize)>`，`[text]?` 可以是 `Option<Vec<String>>`。
 - 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、实现 `Clone` 的类型（带 `@clone` 的库的类型，第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
 
@@ -424,7 +425,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 这些 Rust 签名和声明用不了。
 
-- 回调（`impl Fn` 参数）、`&mut` 参数、返回迭代器、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
+- 回调（`impl Fn` 参数）、`&mut` 参数、返回不带 `@clone` 的库的类型的引用、trait 对象：没有对应的声明，构建时报出是哪一项（第 [3.3](#unfit) 节）。
 - 参数位置的 `impl Trait`（`fn f(s: impl AsRef<str>)`）：写不出类型实参，构建时报 `it is generic: ...`。写成泛型参数的（`fn f<S: AsRef<str>>(s: S)`）在路径上写出实参。
 
 <details>

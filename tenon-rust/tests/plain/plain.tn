@@ -150,6 +150,15 @@
 # Each point written after its tag.
 (extern @rust plain_lib::nested::tagged (tagged ps:[(point, text)]) [text])
 
+# The numbers below n, from an iterator.
+(extern @rust plain_lib::iters::below (below n:num) [num])
+# The words of s, from an iterator of texts borrowed from s.
+(extern @rust plain_lib::iters::words_in (words_in s:text) [text])
+# Each element of xs after its position.
+(extern @rust plain_lib::iters::indexed (indexed xs:[text]) [(num, text)])
+# The distinct numbers of xs in order, from a BTreeSet.
+(extern @rust plain_lib::iters::sorted (sorted xs:[num]) [num])
+
 # The first of xs, borrowed.
 (extern @rust plain_lib::borrowed::first_of (first_of xs:[text]) text?)
 # xs without its first element, borrowed.

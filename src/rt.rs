@@ -823,13 +823,13 @@ back! {
     Option<std::path::PathBuf> => Option<Arc<str>>, |x| x.map(Back::back);
 }
 
-/// The compiled value of type `X` a Rust library function's result `self` stands for: a number
-/// from the Rust number types `Pass` makes, a text from `String`, `&str`, `Box<str>`, `Cow<str>`,
-/// `Path`, `PathBuf` (lossy) or `Arc<str>`, a foreign value into its `Rc` or as it is, a copy of
-/// what a reference to one of those (but a value held in an `Rc`) points to, and the options and
-/// tuples of those; a library type implements it for its own types (std's lists).
-pub trait Out<X> {
-    fn out(self) -> X;
+/// A compiled value made of a Rust library function's result `a`: a number of the Rust number
+/// types `Pass` makes, a text of `String`, `&str`, `Box<str>`, `Cow<str>`, `Path`, `PathBuf`
+/// (lossy) or `Arc<str>`, a foreign value put in its `Rc` or as it is, a copy of what a
+/// reference to one of those (but a value held in an `Rc`) points to, and the options and tuples
+/// of those; a library type implements it for itself (std's lists).
+pub trait Out<A>: Sized {
+    fn out(a: A) -> Self;
 }
 
 /// `x`, the compiled value of the result of the Rust library function of the `extern` item
@@ -842,10 +842,9 @@ pub fn back_of<T>(name: &str, x: T) -> T {
 
 macro_rules! out {
     ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
-        impl<'a> Out<$to> for $from {
+        impl<'a> Out<$from> for $to {
             #[inline(always)]
-            fn out(self) -> $to {
-                let $x = self;
+            fn out($x: $from) -> $to {
                 $e
             }
         }
@@ -882,56 +881,53 @@ out! {
     std::path::PathBuf => Arc<str>, |x| x.to_string_lossy().as_ref().into();
 }
 
-impl<T> Out<Rc<T>> for T {
+impl<T> Out<T> for Rc<T> {
     #[inline(always)]
-    fn out(self) -> Rc<T> {
-        Rc::new(self)
+    fn out(a: T) -> Rc<T> {
+        Rc::new(a)
     }
 }
 
 impl<T> Out<Rc<T>> for Rc<T> {
     #[inline(always)]
-    fn out(self) -> Rc<T> {
-        self
+    fn out(a: Rc<T>) -> Rc<T> {
+        a
     }
 }
 
 impl<T: crate::host::value::Foreign + Clone> Out<T> for T {
     #[inline(always)]
-    fn out(self) -> T {
-        self
+    fn out(a: T) -> T {
+        a
     }
 }
 
-impl<T: crate::host::value::Foreign + Clone> Out<T> for &T {
+impl<'a, T: crate::host::value::Foreign + Clone> Out<&'a T> for T {
     #[inline(always)]
-    fn out(self) -> T {
-        self.clone()
+    fn out(a: &'a T) -> T {
+        a.clone()
     }
 }
 
-impl<X, A: Out<X>> Out<Option<X>> for Option<A> {
+impl<A, X: Out<A>> Out<Option<A>> for Option<X> {
     #[inline(always)]
-    fn out(self) -> Option<X> {
-        self.map(A::out)
+    fn out(a: Option<A>) -> Option<X> {
+        a.map(X::out)
     }
 }
 
 macro_rules! out_tuples {
     ($(($($x:ident $a:ident $k:tt),*)),*) => {$(
-        impl<$($x, $a: Out<$x>),*> Out<($($x,)*)> for ($($a,)*) {
+        impl<$($a, $x: Out<$a>),*> Out<($($a,)*)> for ($($x,)*) {
             #[inline(always)]
-            fn out(self) -> ($($x,)*) {
-                ($(self.$k.out(),)*)
+            fn out(a: ($($a,)*)) -> ($($x,)*) {
+                ($($x::out(a.$k),)*)
             }
         }
-        impl<'a, $($x, $a),*> Out<($($x,)*)> for &'a ($($a,)*)
-        where
-            $(&'a $a: Out<$x>),*
-        {
+        impl<'a, $($a, $x: Out<&'a $a>),*> Out<&'a ($($a,)*)> for ($($x,)*) {
             #[inline(always)]
-            fn out(self) -> ($($x,)*) {
-                ($((&self.$k).out(),)*)
+            fn out(a: &'a ($($a,)*)) -> ($($x,)*) {
+                ($($x::out(&a.$k),)*)
             }
         }
     )*};

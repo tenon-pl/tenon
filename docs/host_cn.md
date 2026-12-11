@@ -1529,7 +1529,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **结果**
 
 - 有类型的宿主函数的结果经 `rt::Back::back` 换回；元组按位置。
-- 只有声明的库的结果经 `rt::Out::out` 换，包在 `rt::back_of("M.NAME", ..)` 里，让构建的错误指出是哪一项（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节）。rt 为数、文本、外来的值、option 和元组实现 `Out`，可以任意层嵌套，并复制它们的引用指向的值（`Rc` 里的值除外）；库为自己的类型实现它（std：由 `Out` 能换的值组成的 `Vec`、`List`、`&[X]`、`&Vec<X>` 或 `&List<X>` 作列表）。结果在调用语句里面换，所以它借自实参临时值的部分仍然活着。`Out` 不像 `Back` 那样对每个类型都有 impl，所以任意深的 option 和元组都接得上。
+- 只有声明的库的结果经 `rt::Out::out` 换，包在 `rt::back_of("M.NAME", ..)` 里，让构建的错误指出是哪一项（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节）。`Out<A>` 由编译后的类型实现，从 Rust 值 `A` 造出，所以库可以为自己的类型从任何 Rust 类型（包括泛型的）实现它：rt 为数、文本、外来的值、option 和元组实现它，可以任意层嵌套，从值本身和它们的引用（`Rc` 里的值的引用除外）造出；std 为列表实现它，从 Rust 能迭代的值（`IntoIterator`）造出，各项由 `Out` 换。结果在调用语句里面换，所以它借自实参临时值的部分仍然活着。`Out` 不像 `Back` 那样对每个类型都有 impl，所以任意深的 option 和元组都接得上。
 - 结果的类型带类型变量或不读时不换。
 
 **没有结果的内置函数**（`print`、`assert`）

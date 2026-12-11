@@ -151,11 +151,12 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
 | `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
 | library type `T` | `T` |
-| `[X]` | a `Vec` of what `X` is given as |
+| `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
 | `X?` | an `Option` of what `X` is given as |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
 
+- A list is collected from all the items right after the call, in the order they come: an iterator that never ends makes the call never return, and a `HashMap` or `HashSet` gives its items in its own order.
 - The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
 - A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 
@@ -424,7 +425,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Callbacks (`impl Fn` parameters), `&mut` parameters, returning iterators, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Callbacks (`impl Fn` parameters), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
 
 <details>

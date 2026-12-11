@@ -343,15 +343,30 @@ pub mod borrowed {
     }
 }
 
+/// Functions giving what Rust iterates over.
+pub mod iters {
+    pub fn below(n: u64) -> impl Iterator<Item = u64> {
+        0..n
+    }
+
+    pub fn words_in(s: &str) -> impl Iterator<Item = &str> {
+        s.split(' ')
+    }
+
+    pub fn indexed(xs: &[String]) -> impl Iterator<Item = (usize, &String)> {
+        xs.iter().enumerate()
+    }
+
+    pub fn sorted(xs: &[u64]) -> std::collections::BTreeSet<u64> {
+        xs.iter().copied().collect()
+    }
+}
+
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
     pub fn bump(x: &mut u64) -> u64 {
         *x += 1;
         *x
-    }
-
-    pub fn below(n: u64) -> impl Iterator<Item = u64> {
-        0..n
     }
 
     pub fn shown(x: &dyn std::fmt::Display) -> String {

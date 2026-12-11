@@ -217,9 +217,13 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let bound = |t: &str| msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(&format!(": {t}<"))).map(|(ty, _)| ty);
     let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
+    let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
     let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
     let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
+    let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
     let why = if let (true, "E0308", Some(ty)) = (c.args.is_empty(), code, found) {
+        not_taken(ty)
+    } else if let Some(ty) = not_iterated {
         not_taken(ty)
     } else if matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412") {
         format!("there is no such Rust function ({msg})")
@@ -237,7 +241,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
-    } else if let Some(ty) = bound("Out").or_else(|| bound("Back")) {
+    } else if let Some(ty) = given_out.or_else(|| bound("Back")) {
         if ty.contains("dyn ") {
             format!("it gives `{ty}`; trait objects are not supported")
         } else {

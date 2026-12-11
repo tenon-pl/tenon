@@ -329,47 +329,14 @@ impl<'a, X, A: Part<'a, X>> Deep<'a, List<X>> for &'a [A] {
     }
 }
 
-impl<X, A: Out<X>> Out<List<X>> for Vec<A> {
-    #[inline(always)]
-    fn out(self) -> List<X> {
-        self.into_iter().map(A::out).collect()
-    }
-}
-
-impl<X, A: Out<X>> Out<List<X>> for List<A> {
-    #[inline(always)]
-    fn out(self) -> List<X> {
-        self.into_iter().map(A::out).collect()
-    }
-}
-
-impl<'a, X, A> Out<List<X>> for &'a [A]
+impl<I, X> Out<I> for List<X>
 where
-    &'a A: Out<X>,
+    I: IntoIterator,
+    X: Out<I::Item>,
 {
     #[inline(always)]
-    fn out(self) -> List<X> {
-        self.iter().map(Out::out).collect()
-    }
-}
-
-impl<'a, X, A> Out<List<X>> for &'a Vec<A>
-where
-    &'a A: Out<X>,
-{
-    #[inline(always)]
-    fn out(self) -> List<X> {
-        self.iter().map(Out::out).collect()
-    }
-}
-
-impl<'a, X, A> Out<List<X>> for &'a List<A>
-where
-    &'a A: Out<X>,
-{
-    #[inline(always)]
-    fn out(self) -> List<X> {
-        self.iter().map(Out::out).collect()
+    fn out(a: I) -> List<X> {
+        a.into_iter().map(X::out).collect()
     }
 }
 
