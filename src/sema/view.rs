@@ -56,7 +56,7 @@ impl Compiled {
             j >= m.defs_from && m.defs.get(j - m.defs_from) == Some(&self.defs[j])
         };
         let imported = |j: usize| self.imports.iter().any(|m| gave(m, j));
-        let mut defs = self.defs.iter().zip(&self.def_at).enumerate().skip(self.default_defs).filter(|(j, (d, _))| !imported(*j) && !d.method).map(|(_, (d, at))| (*at, d)).peekable();
+        let mut defs = self.defs.iter().zip(&self.def_at).enumerate().filter(|(j, (d, _))| (*j >= self.default_defs || self.redefined.contains(j)) && !imported(*j) && !d.method).map(|(_, (d, at))| (*at, d)).peekable();
         let def_item = |d: &Def| Item::Def { comment: sig_comment(d, false), pretty: pretty_def(d) };
         let mut imports = self.imports.iter().filter(|m| m.steps.start >= from).peekable();
         let mut i = 0;

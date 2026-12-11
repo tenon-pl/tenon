@@ -173,6 +173,13 @@ impl<'p> Gen<'p> {
         }
         let Some(s) = sum_of(t) else { return Err(format!("{} of {}", method_name(m.role()), ty_text(t))) };
         let name = self.rty(t)?;
+        let opt = t.opt_of().is_some();
+        let pat = |k: usize, bind: Option<&str>| match (opt, bind) {
+            (true, Some(x)) => format!("Some({x})"),
+            (true, None) => "None".to_string(),
+            (false, Some(x)) => format!("{name}::V{k}({x})"),
+            (false, None) => format!("{name}::V{k}"),
+        };
         match first {
             Some(MethodImpl::Derived) => {
                 let mut arms = String::new();
@@ -181,23 +188,23 @@ impl<'p> Gen<'p> {
                     match (m, ct) {
                         (Dm::Eq | Dm::Lt | Dm::Le, Some(ct)) => {
                             let d = self.dict_fn(m, &ct)?;
-                            writeln!(arms, "        ({name}::V{k}(x), {name}::V{k}(y)) => {d}(cx, x, y),").unwrap();
+                            writeln!(arms, "        ({}, {}) => {d}(cx, x, y),", pat(k, Some("x")), pat(k, Some("y"))).unwrap();
                         }
-                        (Dm::Eq | Dm::Le, None) => writeln!(arms, "        ({name}::V{k}, {name}::V{k}) => Ok(true),").unwrap(),
+                        (Dm::Eq | Dm::Le, None) => writeln!(arms, "        ({}, {}) => Ok(true),", pat(k, None), pat(k, None)).unwrap(),
                         (Dm::Lt, None) => {}
                         (Dm::Show, Some(ct)) => {
                             let d = self.dict_fn(m, &ct)?;
-                            writeln!(arms, "        {name}::V{k}(v) => Ok(format!(\"({} {{}})\", {d}(cx, v)?)),", tag).unwrap();
+                            writeln!(arms, "        {} => Ok(format!(\"({} {{}})\", {d}(cx, v)?)),", pat(k, Some("v")), tag).unwrap();
                         }
-                        (Dm::Show, None) => writeln!(arms, "        {name}::V{k} => Ok({:?}.to_string()),", tag.to_string()).unwrap(),
+                        (Dm::Show, None) => writeln!(arms, "        {} => Ok({:?}.to_string()),", pat(k, None), tag.to_string()).unwrap(),
                     }
                 }
                 Ok(match m {
                     Dm::Eq => format!("    match (a, b) {{\n{arms}        _ => Ok(false),\n    }}"),
                     Dm::Lt | Dm::Le => {
                         let names: Vec<String> = s.tags.iter().enumerate().map(|(k, (tag, c))| match c {
-                            Some(_) => format!("            {name}::V{k}(_) => {:?},", tag.to_string()),
-                            None => format!("            {name}::V{k} => {:?},", tag.to_string()),
+                            Some(_) => format!("            {} => {:?},", pat(k, Some("_")), tag.to_string()),
+                            None => format!("            {} => {:?},", pat(k, None), tag.to_string()),
                         }).collect();
                         format!("    let tag = |v: &{name}| match v {{\n{}\n        }};\n    match (a, b) {{\n{arms}        _ => Ok(tag(a) < tag(b)),\n    }}", names.join("\n"))
                     }

@@ -1125,7 +1125,7 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
             return Err(format!("{name} has two methods named {}", m.name));
         }
         if let Some(a) = m.attrs.iter().find(|a| **a != "pure") {
-            return Err(format!("a method is @pure or has no attribute; found @{a}"));
+            return Err(format!("a method takes the attributes @prefix and @pure; found @{a}"));
         }
         let op = crate::parse::lexer::is_operator_name(&m.name);
         let mut vars = vec![Sym::of(letter.encode_utf8(&mut [0; 4]))];
@@ -1489,11 +1489,12 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
             false => n == method,
         };
         let name = || match prefix {
-            true => format!("{method}{}", crate::parse::lexer::PREFIX_MARK),
+            true => format!("@prefix {method}"),
             false => method.to_string(),
         };
         let Some(k) = names.iter().position(|n| is(n)) else {
             let name = name();
+            let names: Vec<String> = names.iter().map(|n| crate::parse::lexer::host_name(n)).collect();
             return Err(format!("{name} is no method of {}; its methods: {}", tr.shown(), names.join(" ")));
         };
         if written[k].is_some() {

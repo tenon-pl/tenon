@@ -636,6 +636,7 @@ impl<'a> Elab<'a> {
             return Some(t);
         }
         match p {
+            Pipe::App(Fun::Builtin(b), args) if b.last_at(args).is_some() => Some(b.sig.result.clone()),
             Pipe::App(Fun::Builtin(b), _) => b.sig.last.as_ref().map(|i| Ty::func(i.ty.clone(), b.sig.result.clone())),
             Pipe::Var(Slot::Param(i, _, _)) => self.params[*i].ty.clone(),
             Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) => Some(t.clone()),

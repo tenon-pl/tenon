@@ -1,0 +1,5 @@
+# A module without junctions: the same body as an @inline def and as a def that runs.
+(def (md_inc n:num) n + 1)
+(def @inline (md_bump x) x |> md_inc)
+(def (md_plain x) x |> md_inc)
+(def (md_keep l:[num]) l)

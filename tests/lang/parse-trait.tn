@@ -33,7 +33,7 @@
 # ---
 (trait (eg a) @inline (m x:a) num)
 
-# expect error: a method is @pure or has no attribute; found @inline
+# expect error: a method takes the attributes @prefix and @pure; found @inline
 
 # ---
 (trait (eg a) (m x:a) num (m y:a) text)

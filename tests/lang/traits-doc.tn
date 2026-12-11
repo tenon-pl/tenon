@@ -1,0 +1,396 @@
+# traits.md: the example at the top; a method on the text another gives has no impl.
+(import "imports/flow.tn")
+(trait (pretty a)
+  (pretty x:a) text)
+(impl (pretty num)
+  (def (pretty x) "a number"))
+(impl (pretty a?)
+  (def (pretty x) x |> (case (some v) (pretty v) none "none")))
+(def (show_it x) (pretty x))
+(print (show_it (some 3)) ((some 3) |> pretty))
+
+# expect stderr: a number a number
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(impl (pretty num) (def (pretty x) "a number"))
+(def (twice x) (pretty x) |> (pretty))
+
+# expect error: def (twice x): pretty: text has no pretty: write (impl (pretty text) ...)
+
+# ---
+# traits.md section 1: the parameter is a lowercase letter; each method parameter has a type.
+(trait (eg A) (m x:A) num)
+
+# expect error: eg: the parameter of a trait is one letter, as in (eg a); found (eg A)
+
+# ---
+(trait (eg a) (m x) num)
+
+# expect error: expected : after x, found )
+
+# ---
+# traits.md section 1: @prefix marks a method written before its one operand.
+(import "imports/flow.tn")
+(trait (neg a) @prefix (~ x:a) a)
+(prefix 7 ~)
+(impl (neg num) (def @prefix (~ x) 10 - x))
+(print ~3)
+
+# expect stderr: 7
+
+# ---
+(trait (neg a) @prefix (~ x:a y:a) a)
+
+# expect error: ~: a prefix operator takes one operand
+
+# ---
+# traits.md section 1: a method's result can be a function type.
+(import "imports/flow.tn")
+(trait (mk a) (mk x:a) num->num->num)
+(def (add3 k:num m:num n:num) k + m + n)
+(impl (mk num) (def (mk x) (add3 x)))
+k:num->num->num = (mk 1)
+(def (call g:num->num->num) (g 2 3))
+(print (k 2 3) (call (mk 10)))
+
+# expect stderr: 6 15
+
+# ---
+# traits.md section 1.1: a trait is written before the items that use it.
+(pretty 3)
+(trait (pretty a) (pretty x:a) text)
+
+# expect error: unknown name pretty; did you mean retry?
+
+# ---
+(impl (pretty num) (def (pretty x) "n"))
+(trait (pretty a) (pretty x:a) text)
+
+# expect error: unknown trait pretty
+
+# ---
+# traits.md section 1.1: a trait name of two opened modules is ambiguous; the full name picks one.
+(import "imports/td_pretty1.tn")
+(import "imports/td_pretty2.tn")
+(impl (pretty num) (def (pretty x) "n"))
+
+# expect error: pretty is ambiguous: td_pretty1.pretty and td_pretty2.pretty are both visible; write one of them
+
+# ---
+(import "imports/td_pretty1.tn")
+(import "imports/td_pretty2.tn")
+(type (maybe a) <nothing | just: a>)
+(impl (td_pretty1.pretty (maybe a)) (def (pretty x) "m"))
+(print (td_pretty1.pretty (just 1)))
+
+# expect stderr: m
+
+# ---
+# traits.md section 1.1: a method cannot be redefined, also by its full name.
+(import "imports/td_pretty1.tn")
+(def (td_pretty1.pretty x:num) "a")
+
+# expect error: def (td_pretty1.pretty x): pretty is a method of pretty; impls give it, not a definition
+
+# ---
+# traits.md section 2: the types an impl is written for.
+(trait (eg a) (m x:a) num)
+(impl (eg text) (def (m x) 1))
+(impl (eg [a]) (def (m x) 2))
+(type result <ok | bad>)
+(impl (eg result) (def (m x) 3))
+(type (two a b) <l: a | r: b>)
+(impl (eg (two a b)) (def (m x) 4))
+(impl (eg sym) (def (m x) 5))
+(print (m "a") (m (list.one 1)) (m ok) (m (l 1)) (m (sym "x")))
+
+# expect stderr: 1 2 3 4 5
+
+# ---
+(trait (eg a) (m x:a) num)
+(type (pair a b) <p: (a, b)>)
+(impl (eg (pair a a)) (def (m x) 1))
+
+# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (pair a a)
+
+# ---
+# traits.md section 2: (opt a) and a? are one head.
+(trait (eg a) (m x:a) num)
+(impl (eg (opt a)) (def (m x) 1))
+(impl (eg a?) (def (m x) 2))
+
+# expect error: eg a? is implemented in program and in program: one impl for a type
+
+# ---
+# traits.md section 2: the body gives the method's result type.
+(trait (eg a) (m x:a) num)
+(impl (eg num) (def (m x) "a"))
+
+# expect error: def (m x) in (impl (eg num)): the body gives text, where its definition before gives num
+
+# ---
+# traits.md section 2: only a prefix method writes @prefix, and it must.
+(trait (eg a) (m x:a) num)
+(impl (eg num) (def @prefix (m x) 1))
+
+# expect error: def @prefix (m ...): only an operator's name is written before its operand
+
+# ---
+(trait (neg a) @prefix (~ x:a) a)
+(impl (neg num) (def (~ x) 0 - x))
+
+# expect error: ~ is no method of neg; its methods: @prefix ~
+
+# ---
+# traits.md section 2: names in an impl's body are those of its source.
+(import @qualified "imports/td_helper.tn")
+(def (helper x:num) "the program's helper")
+(print (td_helper.pretty 1) (helper 1))
+
+# expect stderr: helper of td_helper the program's helper
+# expect warning: def (helper x): parameter x is never used in the body
+
+# ---
+# traits.md section 2: the module of a type, where an impl of another module's trait is written.
+(import "imports/td_pretty1.tn")
+(impl (pretty num) (def (pretty x) "n"))
+
+# expect error: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of num (num)
+
+# ---
+(import "imports/td_pretty1.tn")
+(impl (pretty [a]) (def (pretty x) "n"))
+
+# expect error: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (td_pretty1) or of [a] (list)
+
+# ---
+(import "imports/td_pretty1.tn")
+(impl (pretty a?) (def (pretty x) "n"))
+
+# expect error: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of a? (opt)
+
+# ---
+(import "imports/td_pretty1.tn")
+(impl (pretty sym) (def (pretty x) "n"))
+
+# expect error: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of sym (sym)
+
+# ---
+# traits.md section 2: an alias of the structure of X? is X?, whose impls the language writes.
+(type (back a) <some: a | none>)
+(impl (show (back a)) (def (show x) "b"))
+
+# expect error: show (back a) is implemented in io and in program: one impl for a type
+
+# ---
+# traits.md section 3: the examples.
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(impl (pretty num) (def (pretty x) "a number"))
+(impl (pretty a?) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
+(def (show_it x) (pretty x))
+(def (pair_it x y) ((pretty x), (pretty y)))
+(print (show_it 3) (show_it (some (some 3))) (show_it (list.index 5 (list.one 3))))
+
+# expect stderr: a number a number none
+# expect signature pair_it: (pair_it x:a y:b) (text, text) where a: pretty, b: pretty
+# expect warning: (def (pair_it x y) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(impl (pretty num) (def (pretty x) "a number"))
+(def (show_it x) (pretty x))
+(show_it "a")
+
+# expect error: show_it: text has no pretty: write (impl (pretty text) ...)
+
+# ---
+# traits.md section 3: variables in the order of the signature, traits by name.
+(import "imports/flow.tn")
+(trait (zed a) (z x:a) num)
+(trait (abc a) (b x:a) num)
+(def (f x y) (z y) + (z x) + (b x))
+(f 1 2 3)
+
+# expect error: f takes 2 arguments; |> gives the last: (f x:a y:b) num where a: abc + zed, b: zed
+
+# ---
+# traits.md section 3: a signature an error quotes has the constraints a later impl gives.
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(def (wrap x) (pretty (some x)))
+(wrap 1 2)
+(impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
+
+# expect error: wrap takes 1 argument; |> gives the last: (wrap x:a) text where a: pretty
+
+# ---
+# traits.md section 4: the type of none nothing tells, in a def.
+(import "imports/flow.tn")
+(trait (pretty a) (pretty x:a) text)
+(impl (pretty num) (def (pretty x) "a number"))
+(impl (pretty a?) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
+(def (f g) g |> (if ((pretty none) == "") id id))
+
+# expect error: def (f g): pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+
+# ---
+# traits.md section 5: the body of a @pure method's impl calls pure defs and @pure methods only.
+(import "imports/flow.tn")
+(trait (sh a) @pure (sh x:a) text)
+(def (helper x:num) "h")
+(impl (sh num) (def (sh x) (helper x)))
+(print (sh 1))
+
+# expect stderr: h
+# expect warning: def (helper x): parameter x is never used in the body
+
+# ---
+(import "imports/flow.tn")
+(trait (sh a) @pure (sh x:a) text)
+(def (helper x:num) x |> (print "p") |> "h")
+(impl (sh num) (def (sh x) (helper x)))
+
+# expect error: (impl (sh num)): sh is @pure in sh, and its body is not pure
+
+# ---
+(trait (t1 a) (m1 x:a) num)
+(trait (t2 a) @pure (m2 x:a) num)
+(impl (t1 num) (def (m1 x) 1))
+(impl (t2 num) (def (m2 x) (m1 x)))
+
+# expect error: (impl (t2 num)): m2 is @pure in t2, and its body is not pure
+
+# ---
+# traits.md section 7: the methods of the language's traits are not called by name.
+(print (num.== 1 2))
+
+# expect error: write num.==1: a prefix operator stands right before its operand
+
+# ---
+# traits.md section 7: the examples.
+(import "imports/flow.tn")
+l = (list.concat (list.one 1) (list.one 2))
+(def (txt n:num) (show n))
+(print (show l) (l |> txt) ((1, 2) < (1, 3)) (l |> (list.index 0) |> show))
+(print 1 "a" (1, "x"))
+
+# expect stderr: [1, 2] [1, 2] 1 1
+# expect stderr: 1 a (1, x)
+
+# ---
+# traits.md section 7: lists and X? have no ord; the hint writes X.
+(print ((list.one 1) < (list.one 2)))
+
+# expect error: (one 1) gives [num], not a num
+
+# ---
+(print ((some 1) < (some 2)))
+
+# expect error: (some 1) gives num?, where a num is needed: write (else D (some 1))
+
+# ---
+# traits.md section 7: ord needs no eq.
+(type money <cents: num>)
+(impl (ord money) (def (< x y) 1) (def (<= x y) 1))
+(print ((cents 1) < (cents 2)))
+
+# expect stderr: 1
+
+# ---
+(type money <cents: num>)
+(impl (ord money) (def (< x y) 1) (def (<= x y) 1))
+(print ((cents 1) == (cents 2)))
+
+# expect error: (cents 1) == (cents 2): money has no eq: write (impl (eq money) ...)
+
+# ---
+# traits.md section 7: print without an argument writes the previous step's output by its show.
+3 |> print
+
+# expect stderr: 3
+# expect value: 3
+
+# ---
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+inc |> print
+
+# expect error: print writes the previous step's output: num->num has no show: function values have no impls
+
+# ---
+# traits.md section 7: a list or an X? holding a function value has no show.
+(def (inc n:num) n + 1)
+(print (list.one inc))
+
+# expect error: print writes (one inc): num->num has no show: function values have no impls
+
+# ---
+(def (inc n:num) n + 1)
+(print (some inc))
+
+# expect error: print writes (some inc): num->num has no show: function values have no impls
+
+# ---
+# traits.md section 7: a def that writes the parameter's type fixes it.
+(def (unset x:(opt num)) x)
+(print (unset none))
+
+# expect stderr: none
+
+# ---
+# traits.md section 8: the derived ord, by tag name and then by what the tags hold.
+(type @derive ord shape <dot | box: num | circle: (num, num)>)
+(print ((box 9) < (circle (1, 1))) ((circle (1, 2)) < (circle (1, 3))) (dot < dot) (dot <= dot) ((box 2) < (box 1)))
+(type @derive ord order <zed | abc>)
+(print (abc < zed) (zed < abc))
+
+# expect stderr: 1 1 0 1 0
+# expect stderr: 1 0
+
+# ---
+# traits.md section 8: the example with a type parameter.
+(import "imports/flow.tn")
+(type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
+(print ((box 9) < (circle (1, 1))) ((circle (1, 2)) < (circle (1, 3))))
+
+# expect stderr: 1 1
+
+# ---
+# traits.md section 8: the derived show writes a tag without its module.
+(import @qualified "imports/optderived.tn")
+(print (optderived.just 2))
+
+# expect stderr: (just 2)
+
+# ---
+# traits.md section 8: the context of a derived impl.
+(import "imports/flow.tn")
+(type @derive eq (maybe a) <nothing | just: a>)
+(def (same_m x y) (just x) == (just y))
+(print (same_m 1 1))
+
+# expect stderr: 1
+# expect signature same_m: (same_m x:a y:a) num where a: eq
+
+# ---
+(type @derive eq (maybe a) <nothing | just: a>)
+(def (inc n:num) n + 1)
+(print ((just inc) == (just inc)))
+
+# expect error: (just inc) == (just inc): num->num has no eq: function values have no impls
+
+# ---
+# traits.md section 8: an alias of the structure of X? derives no show, but ord, which X? then has.
+(type @derive show (back a) <some: a | none>)
+
+# expect error: show (back a) is implemented in io and by @derive in program: one impl for a type
+
+# ---
+(type @derive ord (back a) <some: a | none>)
+(print ((opt.some 1) < (opt.some 2)) (opt.none < (opt.some 1)) ((opt.some 2) <= (opt.some 1)))
+
+# expect stderr: 1 1 0

@@ -19,7 +19,7 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 (impl (pretty a?)                         # a? is (opt a)
   (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 
-(def (twice x) (pretty x) |> (pretty))     # error: text has no impl of pretty (section 6)
+(def (twice x) (pretty x) |> (pretty))     # error: pretty: text has no pretty (section 6)
 (def (show_it x) (pretty x))              # (show_it x:a) text where a: pretty
 
 (show_it (some 3))                        # "a number"
@@ -28,7 +28,7 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 
 - The language's own traits `eq` (`==` is its method), `ord` (`<`, `<=`), `arith` (`+ - * /` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
 - Every example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)`.
-- The examples run in `tests/lang/parse-trait.tn`, `infer-trait.tn`, `eval-eq.tn`, `eval-ord-arith.tn` and `tests/lang/eval-trait.tn`.
+- The examples run in `tests/lang/traits-doc.tn`, `parse-trait.tn`, `infer-trait.tn`, `eval-eq.tn`, `eval-ord-arith.tn` and `eval-trait.tn`.
 
 <a id="trait"></a>
 ## 1. How to write a trait
@@ -39,13 +39,13 @@ A trait is a top-level item, which any source can write, naming one type paramet
 (trait [@ROLE] [@rust PATH] (NAME a)
   METHOD
   ...)
-METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
+METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
 - `(NAME a)` writes the trait's name and its **parameter**: one lowercase letter. It has nothing to do with letters written elsewhere in the program.
 - At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
 - Method names are names (`pretty`, `size_of`) and do not repeat.
-- The only method attribute is `@pure`, written before the signature (section 5).
+- The method attributes are `@pure` (section 5) and `@prefix`, for an operator written before its one operand (section 7), written before the signature.
 - `@ROLE` and `@rust` are written only in registered sources (section 7 and below).
 
 <details>
@@ -66,14 +66,14 @@ METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - When a method's name is not a Rust name (an operator's symbol), `@rust RNAME` before the method gives its name in the Rust trait; other methods use their own names: `(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`.
 - A trait that constrains some `extern` must write `@rust PATH` (`install` checks).
 - With `@rust PATH` written, every method needs a Rust name; without it, no method may write `@rust`.
-- A program's traits do not write it. `--show-builtins` and the trait items a program reads do not show `@rust`.
+- A program's traits do not write it. The trait items `:browse` of `tenon repl` lists do not show `@rust` ([Interactive sessions](repl.md#commands) section 2).
 
 **Errors**
 
 - `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)`
 - `m: a method gives a value: write its type after (m ...)`
 - `unknown type b in (trait (eg a) ...)`
-- `a method is @pure or has no attribute; found @inline`
+- `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
 - `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`
@@ -286,7 +286,7 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 
   ```
   (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
-  (def (f g) g |> (if ((pretty empty) == "") id id))   # same as above, in f: the element type of empty cannot be fixed
+  (def (f g) g |> (if ((pretty none) == "") id id))    # same as above, in f: the type none holds cannot be fixed
   ```
 
 <details>
@@ -327,7 +327,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 |---|---|
 | trait head | `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)` |
 | types in a method signature, missing result | `unknown type b in (trait (eg a) (m x:b) num)`, `m: a method gives a value: write its type after (m ...)` |
-| method attributes, repeats, no methods | `a method is @pure or has no attribute; found @inline`, `eg has two methods named m`, `trait eg has no methods: ...` |
+| method attributes, repeats, no methods | `a method takes the attributes @prefix and @pure; found @inline`, `eg has two methods named m`, `trait eg has no methods: ...` |
 | trait name clash, repeat | `maybe is defined in module program as a type and as a trait`, `trait eg is defined twice in module program`, `trait num has the name of a type` |
 | method name clash, redefinition | `m is defined in module program as a method of other and as a method of eg`, `def (m x): m is a method of eg; impls give it, not a definition` |
 | unknown trait | `unknown trait egg; did you mean eg?` |
@@ -428,9 +428,9 @@ The sources also write `@rust` for each (section 1):
 
 | type | `eq` | `ord` | `arith` | `show` | written in |
 |---|---|---|---|---|---|
-| `num` | the same number | from small to large | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `core/num.tn`, `core/io.tn` |
+| `num` | the same number | from small to large | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
 | `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | the shortest text that reads back as the same value ([The language's modules (std)](std.md#io) section 6) | same as above |
-| `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | structural `eq` |
+| `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | same as above |
 | `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | none | as is | same as above |
 | `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | none | `[x, y, ...]`; needs `a: show` | same as above |
@@ -440,8 +440,8 @@ The sources also write `@rust` for each (section 1):
 | type aliases | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type alias |
 | function types | none, and none can be written | none | none | none | — |
 
-- Tuples have any number of positions, so no finite set of `impl` items covers them: the tuple impls are a rule of the language. It applies only to `eq`, `ord` and `show`; a program's traits still have no tuple impls (`a tuple has no impls`). `core/num.tn` and `core/io.tn` each have a comment line on it.
-- Lists and `X?` have no `ord`.
+- Tuples have any number of positions, so no finite set of `impl` items covers them: the tuple impls are a rule of the language. It applies only to `eq`, `ord` and `show`; a program's traits still have no tuple impls (`a tuple has no impls`). `tenon-std/src/num.tn` and `tenon-std/src/io.tn` each have a comment on it.
+- The language gives lists and `X?` no `ord` (an alias with the structure of `X?` can derive one, section 8).
 - `arith` has impls for the ten number types. A program can write it for its own types (`(impl (arith money) (def (+ x y) ...) ...)`), writing all five methods.
 - An `ord` impl writes `<` and `<=`.
 
@@ -566,7 +566,7 @@ The sources also write `@rust` for each (section 1):
 **Aliases with the same structure**
 
 - Aliases with the same structure in two modules are one type ([Sum types, case and type aliases](sums.md#tags) section 3). When both `@derive` the same trait, they are the same impl, and the one read first is kept; when one derives and the other writes an `impl`, it is an error.
-- An alias with the same structure as `X?` cannot derive `eq` or `show`, since the language has already written them for `a?` (section 2).
+- An alias with the same structure as `X?` cannot derive `eq` or `show`, since the language has already written them for `a?` (section 2). It can derive `ord`, and `X?` then has that `ord` wherever the alias's module is read.
 
 **Printing**
 

@@ -44,7 +44,7 @@
 
 **作用域和重名**
 
-- 函数不建作用域。只有调用是一次运行的函数例外（不带 `@inline` 的 `def`，《[函数定义](functions_cn.md#inline)》 第 4 节）。
+- 函数不建作用域。例外是调用是一次运行的函数（不带 `@inline` 的 `def`，《[函数定义](functions_cn.md#inline)》 第 4 节），和宿主的代码开了作用域的内置函数（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）。
 - 重名的规则没有例外：一个函数的开关是另一个名字的变量（《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
 
 </details>
@@ -64,9 +64,10 @@
 | `opt` | 别名 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | 语言（`tenon-std/src/opt.tn`，语言的源里第一个读） |
 | `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | 语言（`tenon-std/src/list.tn`） |
 | `pipe` | `id`、`union`、`first`、`if`、`same` | 语言（`tenon-std/src/pipe.tn`） |
-| `num` | 外部类型 `num`、`f64`，trait `eq`、`ord`、`arith` 和它们的方法 `==`、`<`、`<=`、`+ - * /`、前缀的 `-`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`，运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
-| `io` | `print`、`assert`，trait `show` 和它的方法 `show` | 语言（`tenon-std/src/io.tn`） |
+| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`arith` 和它们的方法 `==`、`<`、`<=`、`+ - * /`、前缀的 `-`，trait `number`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
+| `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | 语言（`tenon-std/src/io.tn`） |
 | `time` | `clock` | 语言（`tenon-std/src/time.tn`） |
+| `f64` | `round`、`floor`、`ceil` | 语言（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -132,6 +133,7 @@ keep = 2
 - 文件里不写模块声明。
 - `import` 的文件的模块名必须是一个名字。
 - 登记的源的模块名是登记名。
+- 一个模块只从一个源读：两个文件、一个文件和一个登记的源、程序的文件和一个登记的源，都不能给出同一个模块名。
 - 运行的程序也是一个模块：从文件读的程序是文件名去掉 `.tn` 的模块（`prog.tn` 是 `prog`，不是名字时同样报错）；调用方直接给的源文本是模块 `program`。
 
 **打开**
@@ -156,7 +158,7 @@ keep = 2
 - `import cycle: a.tn -> b.tn -> a.tn`（列出环上的文件）
 - `import "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有登记就导入一个库的源
 - `the module name of "my-lib.tn" is my-lib, not a name: rename the file`
-- `module foo is read from a/foo.tn and from b/foo.tn`：两个不同的文件给出同一个模块名
+- `module foo is read from a/foo.tn and from b/foo.tn`：两个不同的源给出同一个模块名（登记的源写它的名字：`module f64 is read from f64 and from sub/f64.tn`）
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
 </details>
@@ -283,12 +285,12 @@ m.keep = 5
   - 签名或值的种类不变；
   - 原位替换；
   - 晚绑定：那个模块里的调用也取新的定义。
-- 内置函数和形式不能重新定义。
+- 内置函数不能重新定义，写全名也不能。不带模块时，和内置函数同名的 `def`、全局变量是本模块的名字（第 4 节）；参数和局部变量不能用这个名字。语言的词（`def`、`case`、`type` 等）不是名字（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
 
 **报错**
 
 - `list has no foo: a program defines new names only in its own module`
-- `the name of a function or form`：重新定义内置函数或形式
+- `def (list.index i l): the name of a function or form`：重新定义内置函数
 
 </details>
 
@@ -331,7 +333,7 @@ m.keep = 5
 
 **声明项**
 
-- `--show-builtins` 按源的次序列出每个模块的声明项。
+- `tenon repl` 的 `:browse M` 按源的次序列出模块 `M` 的声明项（《[交互式会话](repl_cn.md#commands)》 第 2 节）。
 
 **报错**
 

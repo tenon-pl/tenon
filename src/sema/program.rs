@@ -20,6 +20,8 @@ pub struct Compiled {
     /// Where `items` lists each of `defs`: the number of top-level steps read before it was
     /// first defined.
     pub(crate) def_at: Vec<usize>,
+    /// The places in `defs` of the library's functions the program's own text defines again.
+    pub(crate) redefined: Vec<usize>,
     /// The variables the source files define (`NAME = VALUE` items), in order; the first
     /// `default_globals` in the library it starts with.
     pub(crate) globals: crate::interp::vars::Parsed,

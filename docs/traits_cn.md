@@ -19,7 +19,7 @@ trait 怎样声明方法，实现怎样给类型写出方法，它们给签名�
 (impl (pretty a?)                         # a? 即 (opt a)
   (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 
-(def (twice x) (pretty x) |> (pretty))     # 错误：text 没有 pretty 的实现（第 6 节）
+(def (twice x) (pretty x) |> (pretty))     # 错误：pretty: text has no pretty（第 6 节）
 (def (show_it x) (pretty x))              # (show_it x:a) text where a: pretty
 
 (show_it (some 3))                        # "a number"
@@ -28,7 +28,7 @@ trait 怎样声明方法，实现怎样给类型写出方法，它们给签名�
 
 - 语言自己的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`arith`（`+ - * /` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
 - 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`。
-- 例子在 `tests/lang/parse-trait.tn`、`infer-trait.tn`、`eval-eq.tn`、`eval-ord-arith.tn` 和 `tests/lang/eval-trait.tn` 里运行。
+- 例子在 `tests/lang/traits-doc.tn`、`parse-trait.tn`、`infer-trait.tn`、`eval-eq.tn`、`eval-ord-arith.tn` 和 `eval-trait.tn` 里运行。
 
 <a id="trait"></a>
 ## 1. trait 的写法
@@ -39,13 +39,13 @@ trait 是顶层的一项，任何源都可以写，写出一个类型参数和�
 (trait [@ROLE] [@rust PATH] (NAME a)
   METHOD
   ...)
-METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
+METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
 - `(NAME a)` 写 trait 的名字和它的**参数**：一个小写字母。它和程序别处写的字母无关。
 - 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
 - 方法名是名字（`pretty`、`size_of`），不能重复。
-- 方法的属性只有 `@pure`，写在签名前（第 5 节）。
+- 方法的属性是 `@pure`（第 5 节）和写在唯一的操作数之前的运算符的 `@prefix`（第 7 节），写在签名前。
 - `@ROLE` 和 `@rust` 只写在登记的源里（第 7 节和下面）。
 
 <details>
@@ -66,14 +66,14 @@ METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - 方法名不是 Rust 的名字（运算符的符号）时，方法前写 `@rust RNAME` 给出它在 Rust trait 里的名字；别的方法就用自己的名字：`(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`。
 - 约束了某个 `extern` 的 trait 要写 `@rust PATH`（`install` 查）。
 - 写了 `@rust PATH` 时每个方法都要有 Rust 的名字；没写时方法不能写 `@rust`。
-- 程序的 trait 不写它。`--show-builtins` 和程序读到的 trait 项不写 `@rust`。
+- 程序的 trait 不写它。`tenon repl` 的 `:browse` 列出的 trait 项不写 `@rust`（《[交互式会话](repl_cn.md#commands)》 第 2 节）。
 
 **报错**
 
 - `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)`
 - `m: a method gives a value: write its type after (m ...)`
 - `unknown type b in (trait (eg a) ...)`
-- `a method is @pure or has no attribute; found @inline`
+- `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
 - `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`
@@ -86,8 +86,8 @@ METHOD := [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 trait 名是类型名，每个方法是 trait 所在模块的函数。
 
-- **trait 名是类型名**，同别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同别名。
-- **方法是所在模块的函数**：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
+- trait 名是类型名，同别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同别名。
+- 方法是所在模块的函数：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
 - trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同别名。
 
 <details>
@@ -286,7 +286,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
   ```
   (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
-  (def (f g) g |> (if ((pretty empty) == "") id id))   # 同上，在 f 里：empty 的元素的类型定不下
+  (def (f g) g |> (if ((pretty none) == "") id id))    # 同上，在 f 里：none 带的类型定不下
   ```
 
 <details>
@@ -327,7 +327,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 |---|---|
 | trait 的头 | `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)` |
 | 方法签名里的类型、没写结果 | `unknown type b in (trait (eg a) (m x:b) num)`、`m: a method gives a value: write its type after (m ...)` |
-| 方法的属性、重复、没有方法 | `a method is @pure or has no attribute; found @inline`、`eg has two methods named m`、`trait eg has no methods: ...` |
+| 方法的属性、重复、没有方法 | `a method takes the attributes @prefix and @pure; found @inline`、`eg has two methods named m`、`trait eg has no methods: ...` |
 | trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined twice in module program`、`trait num has the name of a type` |
 | 方法名冲突、重新定义 | `m is defined in module program as a method of other and as a method of eg`、`def (m x): m is a method of eg; impls give it, not a definition` |
 | 未知的 trait | `unknown trait egg; did you mean eg?` |
@@ -428,9 +428,9 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 | 类型 | `eq` | `ord` | `arith` | `show` | 写在 |
 |---|---|---|---|---|---|
-| `num` | 同一个数 | 从小到大 | 《[表达式](expressions_cn.md#arithmetic)》 第 2 节的回绕算术 | 十进制 | `core/num.tn`、`core/io.tn` |
+| `num` | 同一个数 | 从小到大 | 《[表达式](expressions_cn.md#arithmetic)》 第 2 节的回绕算术 | 十进制 | `tenon-std/src/num.tn`、`tenon-std/src/io.tn` |
 | `f64` | IEEE 754 的 `==`（`nan` 不等于任何值，`0.0` 等于 `-0.0`） | 从 `-inf` 到 `inf`，`nan` 和谁都比不出先后（`<`、`<=` 都是 0） | IEEE 754 | 能读回同一个值的最短的文本（《[语言的模块](std_cn.md#io)》 第 6 节） | 同上 |
-| `u8 u16 u32 i8 i16 i32 i64` | 同一个数 | 从最小的值（有符号的从最负的）起 | 模 2^n 回绕，`/` 向 0 截断、除以 0 得全 1 | 十进制，负数带 `-` | 结构化的 `eq` |
+| `u8 u16 u32 i8 i16 i32 i64` | 同一个数 | 从最小的值（有符号的从最负的）起 | 模 2^n 回绕，`/` 向 0 截断、除以 0 得全 1 | 十进制，负数带 `-` | 同上 |
 | `f32` | 同 `f64` | 同 `f64` | IEEE 754，单精度舍入 | 能读回同一个 `f32` 的最短的文本 | 同上 |
 | `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 没有 | 原样 | 同上 |
 | `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
@@ -440,8 +440,8 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 | 别名 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 别名所在的模块 |
 | 函数类型 | 没有，也写不出 | 没有 | 没有 | 没有 | — |
 
-- 元组的位置个数不定，写不成有限个 `impl` 项，所以元组的实现是语言的一条规则。只对 `eq`、`ord`、`show`；程序的 trait 照旧没有元组的实现（`a tuple has no impls`）。`core/num.tn`、`core/io.tn` 各写一行注释说明它。
-- 列表、`X?` 没有 `ord`。
+- 元组的位置个数不定，写不成有限个 `impl` 项，所以元组的实现是语言的一条规则。只对 `eq`、`ord`、`show`；程序的 trait 照旧没有元组的实现（`a tuple has no impls`）。`tenon-std/src/num.tn`、`tenon-std/src/io.tn` 各写注释说明它。
+- 语言不给列表、`X?` `ord`（结构同 `X?` 的别名能 derive 一个，第 8 节）。
 - `arith` 有十个数类型的实现。程序可以给自己的类型写（`(impl (arith money) (def (+ x y) ...) ...)`），要写出全部五个方法。
 - `ord` 的实现写出 `<` 和 `<=`。
 
@@ -566,7 +566,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 **结构相同的别名**
 
 - 两个模块里结构相同的别名是同一个类型（《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）。都 `@derive` 同一个 trait 时它们是同一个实现，留先读的那个；一个 derive、一个写出 `impl` 报错。
-- 和 `X?` 结构相同的别名不能 derive `eq`、`show`，语言已给 `a?` 写了（第 2 节）。
+- 和 `X?` 结构相同的别名不能 derive `eq`、`show`，语言已给 `a?` 写了（第 2 节）。它能 derive `ord`，读入这个别名的模块的地方 `X?` 就有这个 `ord`。
 
 **打印**
 
