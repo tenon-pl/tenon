@@ -1505,19 +1505,18 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
             });
         };
-        let l = self.expr(&args[k], x.clone(), false)?;
         let b = b.clone();
-        self.feed(&cell, l, None, &mut |fb, _, y| fb.builtin_on(&b, args, k, x.clone(), y, tail, span.clone()))
+        let pre = match &b.imp {
+            Impl::Case(_) => None,
+            _ => Some(self.builtin_values(&b, args, k, x.clone())?),
+        };
+        let l = self.expr(&args[k], x.clone(), false)?;
+        self.feed(&cell, l, None, &mut |fb, _, y| fb.builtin_after(&b, args, k, pre.clone(), x.clone(), y, tail, span.clone()))
     }
 
-    /// The built-in `b` run on `y`, the value of its last parameter, its first `n` arguments
-    /// evaluated on `read` (`Built::on`).
-    #[allow(clippy::too_many_arguments)]
-    fn builtin_on(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, read: Atom, y: Atom, tail: bool, span: Option<Span>) -> R<Atom> {
-        let dicts = self.lw.dicts(&args.cell);
-        if let Impl::Case(c) = &b.imp {
-            return self.case(b, c, args, y, tail, span);
-        }
+    /// The value arguments of the first `n` of `args` to `b`, evaluated on `read` in the order
+    /// written, and the type variables of `b` they fix.
+    fn builtin_values(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, read: Atom) -> R<(Vec<Option<Atom>>, Vec<Option<Ty>>)> {
         let sig = &b.sig;
         let each = sig.each();
         let mut s = vec![None; sig.vars() as usize];
@@ -1548,6 +1547,29 @@ impl<'a, 'c> Fb<'a, 'c> {
             }
             vals.push(v);
         }
+        Ok((vals, s))
+    }
+
+    /// The built-in `b` run on `y`, the value of its last parameter, its first `n` arguments
+    /// evaluated on `read` (`Built::on`).
+    #[allow(clippy::too_many_arguments)]
+    fn builtin_on(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, read: Atom, y: Atom, tail: bool, span: Option<Span>) -> R<Atom> {
+        self.builtin_after(b, args, n, None, read, y, tail, span)
+    }
+
+    /// `builtin_on`, its value arguments already evaluated where `pre` gives them.
+    #[allow(clippy::too_many_arguments)]
+    fn builtin_after(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, pre: Option<(Vec<Option<Atom>>, Vec<Option<Ty>>)>, read: Atom, y: Atom, tail: bool, span: Option<Span>) -> R<Atom> {
+        let dicts = self.lw.dicts(&args.cell);
+        if let Impl::Case(c) = &b.imp {
+            return self.case(b, c, args, y, tail, span);
+        }
+        let sig = &b.sig;
+        let each = sig.each();
+        let (mut vals, mut s) = match pre {
+            Some(p) => p,
+            None => self.builtin_values(b, args, n, read)?,
+        };
         let (args_of, last) = match (&sig.last, &b.imp) {
             (Some(_), _) => (vals.len(), Some(y.clone())),
             (None, Impl::Method(_)) if !vals.is_empty() => (vals.len() - 1, vals.last().cloned().flatten()),
@@ -1882,9 +1904,9 @@ impl<'a, 'c> Fb<'a, 'c> {
         let Some(k) = crate::interp::eval::written_at(&c.def, args) else {
             return self.feed(&cell, x, None, &mut |fb, read, y| fb.run_def(&d, args, args.len(), None, y, read.or(handed.clone()), me, span.clone()));
         };
-        let l = self.expr(&args[k], x.clone(), false)?;
         let looping = me && d.out.is_none() && self.is_me(&d);
-        let vals = self.arg_values(&d.sig.params, args, k, handed.clone().unwrap_or(x), looping)?;
+        let vals = self.arg_values(&d.sig.params, args, k, handed.clone().unwrap_or(x.clone()), looping)?;
+        let l = self.expr(&args[k], x, false)?;
         let plain = cell.joint().is_none_or(|j| j.plain);
         match plain {
             true => self.run_def(&d, args, k, Some(vals), l, handed, me, span),
@@ -2251,12 +2273,12 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let infix = crate::interp::eval::infix(&d);
                 let done = crate::interp::eval::values_done(&d.sig.params, &args[..k]);
                 let written = |fb: &mut Self, v: Atom, read: Atom, fed: bool| -> R<Atom> {
-                    let l = fb.expr(&args[k], v, false)?;
                     let direct = done.then_some(&args[..k]);
                     let vals = match done {
                         true => None,
                         false => Some(fb.arg_values(&d.sig.params, args, k, read, false)?),
                     };
+                    let l = fb.expr(&args[k], v, false)?;
                     match fed {
                         true => fb.feed(&cell, l, None, &mut |fb, r, y| fb.whole(c, args, k, direct, y, r.or(handed.clone()), vals.clone(), tail)),
                         false => fb.whole(c, args, k, direct, l, handed.clone(), vals.clone(), tail),

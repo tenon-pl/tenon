@@ -325,3 +325,24 @@ fn a_step_given_where_a_function_value_is_wanted_takes_its_parameters_too() {
     s.feed("f:num->num->num = (ap (add2 1) 2)").unwrap();
     assert_eq!(shown(&mut s, "(f 5 7)"), "8");
 }
+
+#[test]
+fn a_program_shown_writes_signatures_types_and_aliases_first() {
+    let mut s = session();
+    s.feed("(def (grow g:[num]) g |> (union id id))\n(def (twice p g) (p (p g)))\n(def (f n s:text p:[num]->[num] g) g |> p |> (print s n))\ncap = 0").unwrap();
+    s.feed("(def @inline (lim n p:[num]->[num]) cap = n |> p)\n(type (list a) <nil | cons: (a, (list a))>)\n(def (h o) o |> (case (some v) (inc v) none 0))").unwrap();
+    s.feed("(def (u g:[num]) g |> (filter id > 2))").unwrap();
+    let shown = s.show();
+    let lines: Vec<&str> = shown.lines().collect();
+    let at = |l: &str| lines.iter().position(|x| *x == l).unwrap_or_else(|| panic!("{l} in\n{shown}"));
+    assert!(at("(type (list a) <nil | cons: (a, (list a))>)") < at("(def (grow g:[num]) g |> (union id id))"), "aliases before the defs");
+    assert_eq!(lines[at("(def (twice p g) (p (p g)))") - 1], "# (twice p:a->a g:a) a");
+    assert_eq!(lines[at("(def (f n s:text p:[num]->[num] g:[num]) g |> p |> (print s n))") - 1], "# (f n:a s:text p:[num]->[num] g:[num]) [num] where a: show", "types without type variables are written");
+    assert_eq!(lines[at("(def @inline (lim n p:[num]->[num]) cap = n |> p)") - 1], "# @inline (lim n p:[num]->[num])");
+    at("(def (h o:num?) o |> (case (some v) (inc v) none 0))");
+    at("(def (u g:[num]) g |> (filter (id > 2)))");
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(shown.clone()).unwrap();
+    let defs = |t: &str| t.lines().filter(|l| l.starts_with('#') || l.starts_with("(def")).map(String::from).collect::<Vec<_>>();
+    assert_eq!(defs(&again.show()), defs(&shown), "the definitions shown read back to themselves");
+}

@@ -1,0 +1,181 @@
+# functions.md section 1: the preamble and the examples; a last parameter g is filled by the
+# previous step's output or written; a function with no result passes the value on.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (add k:num n:num) n + k)
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+xs = (list.concat (list.one 3) (list.one 5))
+(def (twice g) g |> grow |> grow)
+(print (xs |> twice))
+(print (twice xs))
+(print (xs |> head |> (add 10)))
+(def (say x:num) (print "v" x))
+1 |> (say 5)
+
+# expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
+# expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
+# expect stderr: 13
+# expect stderr: v 5
+# expect warning: (def (sq n) ...) is never used: it runs only where a later item calls it
+# expect value: 1
+
+# ---
+# A def with no body has no result and does not gain a parameter; a top-level call writes and
+# gives no value.
+(import "imports/flow.tn")
+(def (nothing x))
+(def (say x:num) (print "v" x))
+(def (check n:num) (assert (n > 0) "n is 0"))
+(say 5)
+2 |> (nothing 1) |> (check 3)
+
+# expect stderr: v 5
+# expect warning: def (nothing x): parameter x is never used in the body
+# expect value: 2
+
+# ---
+# A body whose last step is print gives the value of the step before.
+(import "imports/flow.tn")
+(def (grow g:[num]) g |> (union id id))
+(def (f g) g |> grow |> (print "a"))
+(print (f (list.one 1)))
+
+# expect stderr: a
+# expect stderr: [1, 1]
+
+# ---
+# The return type is the type of the body's last step; a one-step pipeline is an operator
+# expression, a literal or a call.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (grow g:[num]) g |> (union id id))
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (hd g) g |> grow |> head)
+(def (sqs g:[num]) g |> sq)
+(def (k3 g) g |> sq)
+(def (f g) (index 0 g))
+(def (fn n) n + 1)
+(def (q) "x + 1")
+(def (fv) (list.one 3))
+(print (hd (list.one 4)) (sqs (list.one 4)) (k3 3) (else 0 (f (list.one 7))) (fn 1) q fv)
+(assert 1 q)
+q |> (assert 1)
+(print q)
+
+# expect stderr: 4 [16] 9 7 2 x + 1 [3]
+# expect stderr: x + 1
+# expect value: x + 1
+
+# ---
+# A call at the start of the body that leaves out its last parameter is a function value.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (under k) sq <= k)
+
+# expect error: def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)
+
+# ---
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (under k t) (sq t) <= k)
+(def (under2 k t) t |> sq <= k)
+(print (under 20 4) (under2 20 5))
+
+# expect stderr: 1 0
+
+# ---
+# The type of a last parameter with no written type is the one the step that receives it wants;
+# a num last parameter given a list runs on each element; the last parameter is inferred from
+# use in an expression too.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+(def (grow g:[num]) g |> (union id id))
+(def (f p:[num]->[num] g) g |> p |> grow)
+(def (h g) g |> sq)
+(def (kk g) g)
+(def (twice p g) (p (p g)))
+(def (pass g) g |> x = 1 |> (print "x") |> sq)
+xs = (list.concat (list.one 3) (list.one 5))
+(print (xs |> h) (f grow (list.one 1)) (kk "k") (twice sq 2) (pass 3))
+
+# expect stderr: x
+# expect stderr: [9, 25] [1, 1, 1, 1] k 16 9
+# expect warning: pass: variable x is bound and never read
+
+# ---
+# A body that does not start with the last parameter alone: the last parameter is filled by the
+# call as usual.
+(import "imports/flow.tn")
+(def (head l:[num]) (else 0 (index 0 l)))
+(def (double n:num) n * 2)
+xs = (list.concat (list.one 3) (list.one 5))
+(print (double 3) (xs |> head |> double))
+
+# expect stderr: 6 6
+
+# ---
+# Names are resolved when the definition is read: an @inline function is used only after its
+# definition, and redefining it later leaves bodies read before as they are; a def without
+# @inline is called before its definition and takes its last definition.
+(import "imports/flow.tn")
+(def @inline (one_more n) n + 1)
+(def (use n:num) (one_more n))
+(def @inline (one_more n) n + 100)
+(def (early n:num) (later n))
+(def (later n:num) n * 2)
+(print (use 1) (one_more 1) (early 4))
+
+# expect stderr: 2 101 8
+
+# ---
+(import "imports/flow.tn")
+(def (use n:num) (one_more n))
+(def @inline (one_more n) n + 1)
+
+# expect error: one_more is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+
+# ---
+# An @inline def may be @prefix; the signature of a @prefix def carries @prefix.
+(import "imports/flow.tn")
+(infix left 5 ~~)
+(prefix 8 ~~)
+(prefix 8 !!)
+(def (~~ a b) a - b)
+(def @prefix (~~ a:num) a + 100)
+(def @inline @prefix (!! a:num) a * 2)
+(print (5 ~~ 2) (~~1) (!!4))
+
+# expect stderr: 3 101 8
+
+# ---
+# A @prefix def is used where it is written before its operand.
+(import "imports/flow.tn")
+(prefix 8 ~~)
+(def @prefix (~~ a:num) a + 100)
+(def @prefix (--- a:num) a)
+(print (~~1))
+
+# expect stderr: 101
+# expect signature ~~': @prefix (~~ a:num) num
+# expect warning: (def @prefix (--- a) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import "imports/flow.tn")
+(def @prefix @convert (~~ x) (list.one x))
+
+# expect error: def @prefix: a @junction or @convert def is called by no name
+
+# ---
+(import "imports/flow.tn")
+(def @nope (f a:num) a)
+
+# expect error: unknown attribute @nope of def; known: @inline @prefix @junction @convert
+
+# ---
+# A function with no result is no value.
+(import "imports/flow.tn")
+(def (say x:num) (print "v" x))
+(id say)
+
+# expect error: say has no result, and a function without a result is no value, where id takes x:a

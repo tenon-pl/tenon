@@ -122,11 +122,16 @@ impl Program {
         parsing(&mut passes.globals.clone(), overlaps).map_err(Error::new)?;
         parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(Error::new)?;
         let used: rustc_hash::FxHashSet<&str> = lets.used.iter().flat_map(|n| [n.as_str(), split(n).1]).collect();
-        let unused = lets.defined.iter().filter(|(head, _)| !head.split(' ').next().is_some_and(|h| used.contains(h)));
+        let unused = lets.defined.iter().filter(|(_, _, name)| !used.contains(name.as_str()));
         let mut notes: Vec<String> = unused
-            .map(|(n, k)| match k {
-                DefKind::Inline => format!("(def @inline ({n}) ...) is never used: it runs only where a later item calls it"),
-                DefKind::Run => format!("(def ({n}) ...) is never used: it runs only where a later item calls it"),
+            .map(|(n, k, name)| {
+                let attrs = match (k, super::lexer::is_prefix(name)) {
+                    (DefKind::Inline, true) => "@inline @prefix ",
+                    (DefKind::Inline, false) => "@inline ",
+                    (DefKind::Run, true) => "@prefix ",
+                    (DefKind::Run, false) => "",
+                };
+                format!("(def {attrs}({n}) ...) is never used: it runs only where a later item calls it")
             })
             .collect();
         notes.extend(lets.notes);
@@ -195,7 +200,7 @@ impl Compiled {
         defs.insert(name, Named::of(d.kind == DefKind::Run, d.params, def.clone(), last));
         // A @junction or @convert def is not called by name.
         if lets.importing.is_empty() && (declared || earlier.is_none()) && d.role.is_none() {
-            lets.defined.push((head, d.kind));
+            lets.defined.push((head, d.kind, d.name));
         }
         Ok(def)
     }
@@ -1403,7 +1408,7 @@ fn components(deps: &Lists) -> Lists {
 /// read bound; the files being imported and those imported.
 #[derive(Clone, Default)]
 pub(crate) struct Lets {
-    pub(crate) defined: Vec<(String, DefKind)>,
+    pub(crate) defined: Vec<(String, DefKind, Sym)>,
     pub(crate) used: Vec<Sym>,
     /// The warnings of reading the definitions.
     pub(crate) notes: Vec<String>,
