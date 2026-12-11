@@ -1144,6 +1144,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                     _ => Ok(g),
                 }
             }
+            Pipe::Var(Slot::Blank) => unreachable!("_ is read by no step"),
             Pipe::App(Fun::Builtin(b), args) if crate::interp::eval::same_call(b, args) => self.same(b, args, &x),
             Pipe::App(Fun::Builtin(b), args) => {
                 let r = self.builtin(b, args, x.clone(), None, tail)?;

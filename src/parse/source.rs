@@ -993,7 +993,7 @@ pub(crate) fn prelude_names() -> &'static Parsed {
 pub fn top_assignment(item: &str) -> Option<(&str, &str)> {
     let (name, val) = item.split_once('=')?;
     let name = name.trim_end();
-    (super::names::is_name(name) && !val.starts_with(super::lexer::symbol_char)).then_some((name, val.trim()))
+    ((super::names::is_name(name) || name == "_") && !val.starts_with(super::lexer::symbol_char)).then_some((name, val.trim()))
 }
 
 /// The word after the `(` an item starts with.

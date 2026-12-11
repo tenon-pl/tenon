@@ -121,6 +121,7 @@
 - **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
 - 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。
 - 左边只写名字（和函数变量的类型），不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
+- 在名字的位置写 `_` 表示这个位置不绑定，也就不用写类型：`(a, _) = t`、`(n, _) = (1, inc)`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
 <details>
 <summary>细节</summary>
@@ -141,6 +142,7 @@
 - `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`：函数的位置没写类型。
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
+- `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>
 

@@ -144,6 +144,10 @@ pub fn scaled(n: i8, x: f32) -> f32 {
     x * n as f32
 }
 
+pub fn r#yield(s: &Sym) -> Sym {
+    Sym(format!("{0}{0}", s.0).into())
+}
+
 pub fn upper(s: &Sym) -> Sym {
     if past() {
         return s.clone();

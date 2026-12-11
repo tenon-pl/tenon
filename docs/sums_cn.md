@@ -225,6 +225,7 @@
   - `TAG`：这个标签的分支，不绑定它带的值；
   - `(TAG NAME)`：把带的值绑定到局部变量 `NAME`；
   - `(TAG (a, b, ...))`：带的值是元组时拆开，每个位置绑定一个名字（规则同 `(a, b) = t`，《[元组](tuples_cn.md#binding)》 第 3 节）。
+  - 在名字的位置写 `_` 表示不绑定：`(TAG _)` 和 `TAG` 一样是 `TAG` 的分支，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 - `_` 是**默认分支**，管没写出的标签，只能写在最后。**写全**：每个标签恰有一个分支，或者有 `_`。
 - **BODY** 是一项，同参数：名字、调用、表达式（`v + 1` 是一项）、字符串、元组、括号里的管线（`(some v) (v |> inc)`）。带值的标签的分支读这个值：没写最后一个参数的调用由它填入（`x |> (case some show none "none")`）。
 - **只运行选中的分支**。分支里绑定的名字只在那个分支里算数。
@@ -314,7 +315,9 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`
-- `none carries no value: write none, not (none v)`
+- `none carries no value: write none, not (none v)`；`(none _)` 也这样
+- `_:num in (some _:num): _ binds nothing, so no type is written for it`
+- `_ is a word of the language, which a pattern writes to bind nothing, and no value`（`(case (some _) _ none 0)`）
 - `(a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X`
 - `the branch _ of case comes last`
 - `case takes a?; ok is not one of its tags: none some`

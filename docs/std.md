@@ -50,7 +50,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points to the Rust function that implements it or the Rust type that stores its values.
 
 - The path is written in the source, so reading the `.tn` alone tells you. The backend that compiles to Rust calls it directly by this path, writing it as is.
-- A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way). A foreign type without `@rust` likewise takes `MODULE::NAME`. Its other items (aliases and their tags, traits and their methods, `def`s) have no Rust path.
+- A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way); a Rust keyword is written `r#NAME` ([Names and modules](modules.md#registered-only) section 7). A foreign type without `@rust` likewise takes `MODULE::NAME`. Its other items (aliases and their tags, traits and their methods, `def`s) have no Rust path.
 - The attribute `@rust PATH`, written among the other attributes of an `extern` or `foreign`, gives that item its own path:
 
 ```

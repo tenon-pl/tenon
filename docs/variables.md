@@ -172,7 +172,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - `t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type.
 - When the type of the earlier binding is not yet known at the rebinding, it is fixed by the earlier binding and the other uses (order does not matter); the rebinding must still give this type.
 - Value variables and function variables cannot be swapped.
-- A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable.
+- A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
 **Reading a value variable**
 

@@ -385,7 +385,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
 
 **一个 Tenon trait 一个 Rust trait，由声明 trait 的库给出**
 
-- `trait` 项写 `@rust PATH`（Rust trait 的路径）。方法名不是 Rust 的名字（`==`、`+`）的写 `@rust NAME`（《[trait 和实现](traits_cn.md#trait)》 第 1 节）。
+- `trait` 项写 `@rust PATH`（Rust trait 的路径）。方法名不是 Rust 的名字（`==`、`+`，以及 `self`、`Self`、`super`、`crate`）的写 `@rust NAME`；名字是别的 Rust 关键字的在 Rust 里是 `r#NAME`（《[trait 和实现](traits_cn.md#trait)》 第 1 节）。
 - Rust trait 有一个类型参数 `A`，是 trait 的参数的 Rust 类型。
 - 方法照核心的约定写：`fn NAME(&self, cx: &Cx, x0: &A0, ...) -> Result<R, Error>`。
   - 参数是方法的全部参数（最后一个参数在最后），一律借用。
@@ -1470,7 +1470,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **Rust 路径和生成的代码所在的 crate**
 
-项声明的路径（`@rust PATH`、`(rust MODULE)` 的 `MODULE::NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）原样写进生成的代码，所以它要在**编进生成的代码的那个 crate** 里指得到那个函数或类型。
+项声明的路径（`@rust PATH`、`(rust MODULE)` 的 `MODULE::NAME`，Rust 关键字写成 `r#NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）原样写进生成的代码，所以它要在**编进生成的代码的那个 crate** 里指得到那个函数或类型。
 
 - `crate::` 开头的路径指登记它的 crate：用这个库的程序只能编进那个 crate（由它自己的 `build.rs` 编）。
 - 以 crate 名开头的路径（`eggy1::builtin_passes`）在看得见那个名字的地方都指得到：依赖它的 crate 里（项要是 `pub` 的），和登记它的 crate 自己里，那时它的根要写 `extern crate self as NAME;`。

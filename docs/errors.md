@@ -321,7 +321,7 @@ Errors in sum types, type aliases, tags and `case` ([Sum types, case and type al
 - Branches written wrong.
 - A tag not of this sum; two branches for the same tag.
 - Not complete and no `_`; `_` not last; only `_`.
-- A binding written for a tag without a value.
+- A binding written for a tag without a value; a type written for `_`.
 - Branches giving different types; some branches giving no value.
 - The value taken apart does not fit.
 
@@ -348,7 +348,7 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 - `type`: `expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`, `unknown attribute @foo of a type; known: @derive @written @default @rust`, `(type (t) ...): a type without parameters is written (type t <...>)`, `expected a type parameter or ) in (type (t ...), found 3`, `expected ) after the type t names, found x`, `expected a trait after @derive, found 3`, `expected the function after @default, found 3`, `@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
 - Types: `expected | or > in <...>, found b`, `expected a tag in <...>, found 3`, `expected a type, found ,`, `expected a type argument, found ->` (`(array num->num)`)
 - Declaration items: `expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )`; `(literal ...)` items: `a.b: a suffix is a name without a module`, `(literal integer w zz.f): no module zz`, `(literal integer w io.zz): unknown function io.zz`, `(literal integer zz): unknown type zz; known: ...`
-- Words of the language as names ([Lexical structure and syntax](syntax.md#call-or-group) section 6): `def (case x): case is a word of the language`, `def (f type): parameter type is a word of the language`, `literal = 3: literal is a word of the language, not a variable`, `trait is a word of the language and cannot be assigned`; the same for every word of the language, `import`, `foreign`, `rust` and `crate` among them (`import = 3: import is a word of the language, not a variable`)
+- Words of the language as names ([Lexical structure and syntax](syntax.md#call-or-group) section 6): `def (case x): case is a word of the language`, `def (f type): parameter type is a word of the language`, `literal = 3: literal is a word of the language, not a variable`, `trait is a word of the language and cannot be assigned`; the same for every word of the language, `import`, `foreign`, `rust` and `crate` among them (`import = 3: import is a word of the language, not a variable`); `_` is no name anywhere: `_ is a word of the language, which a pattern writes to bind nothing, and no value`, `expected a type name, found _, a word of the language, which is no name`
 
 <a id="runtime"></a>
 ## 2. Runtime failures

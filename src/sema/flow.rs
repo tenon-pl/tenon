@@ -303,6 +303,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         }
         Pipe::Var(Slot::Global(i)) => Ok(global_type(cx, *i)),
         Pipe::Var(Slot::Given(_)) => Ok(cx.fresh()),
+        Pipe::Var(Slot::Blank) => unreachable!("_ is read by no step"),
         Pipe::Bind(Slot::Local(n, Holds::Value), q, _) => {
             let t = value_step(cx, q, previous, |_| format!("{} is bound", n.written()))?;
             if cx.unfilled_name(&t).is_some() {

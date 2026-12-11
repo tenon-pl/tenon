@@ -192,6 +192,34 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     assert!(e.ends_with("!: an infix operator takes two operands; one written before its operand is @prefix"), "{e}");
 }
 
+fn r#match(x: u64) -> u64 {
+    x
+}
+
+#[test]
+fn install_writes_a_rust_keyword_as_a_raw_identifier() {
+    const MATCH: &str = "(rust crate::tests::builtins)\n# match.\n(extern @pure (match x:num) num)";
+    super::install();
+    crate::check(&[lib(MATCH, |l| {
+        l.typed("t1.match", typed!(r#match));
+    })])
+    .unwrap();
+    let e = error(&[lib(MATCH, |l| {
+        l.typed("t1.match", typed!(word));
+    })]);
+    assert!(e.ends_with("declares the Rust path crate::tests::builtins::r#match"), "{e}");
+    let e = error(&[lib("(rust crate::tests::builtins)\n# self.\n(extern @pure (self x:num) num)", |l| {
+        l.typed("t1.self", typed!(word));
+    })]);
+    assert!(e.ends_with("extern self: self is a Rust keyword with no raw form r#self: write @rust PATH"), "{e}");
+    let e = error(&[lib("(rust crate::tests::builtins)\n# A type.\n(foreign Self obj)", |_| {})]);
+    assert!(e.ends_with("foreign Self: Self is a Rust keyword with no raw form r#Self: write @rust PATH"), "{e}");
+    crate::check(&[lib("(rust crate::tests::builtins)\n# self.\n(extern @pure @rust crate::tests::builtins::word (self x:num) num)", |l| {
+        l.typed("t1.self", typed!(word));
+    })])
+    .unwrap();
+}
+
 #[test]
 fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {

@@ -407,6 +407,9 @@ impl<'a> Elab<'a> {
     /// The error that `n` names nothing here, with the nearest of the names this position sees
     /// (functions, tags, global variables, parameters and local variables) it may be a typo of.
     fn unknown_name(&self, n: Sym) -> String {
+        if n == Sym::UNDERSCORE {
+            return super::defs::BLANK_READ.into();
+        }
         let mut known: Vec<&str> = names().chain(crate::interp::vars::var_names()).collect();
         known.extend(self.defs.names().map(Sym::as_str));
         crate::parse::names::with(|s| known.extend(s.tags.keys().map(|k| k.name.as_str())));
@@ -2112,6 +2115,7 @@ fn bare(n: Sym) -> Result<Pipe, String> {
     }
     Err(match n {
         _ if n == "extern" => NO_EXTERN.into(),
+        Sym::UNDERSCORE => super::defs::BLANK_READ.into(),
         _ if var_index(n).is_some() => format!("{n} is a variable, not a step: assign it with {n} = VALUE, or read it in an expression"),
         _ => format!("unknown name {n}"),
     })

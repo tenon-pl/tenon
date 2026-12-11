@@ -503,6 +503,7 @@ impl Uses {
                     match x {
                         Slot::Local(r, Holds::Value) => self.bound(*r),
                         Slot::Local(r, Holds::Fn(..)) => self.bound_as(*r, FUNCTION),
+                        Slot::Blank => {}
                         x => unreachable!("{x:?} is not a local variable"),
                     }
                 }

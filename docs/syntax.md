@@ -10,7 +10,7 @@ See also: [Names and modules](modules.md) for how names are looked up; [Values, 
 Source text is made of names, symbol strings, numbers, floats, strings and a few other tokens.
 
 - Whitespace only separates. From `#` to the end of the line is a comment. Newlines separate top-level items (section 2).
-- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`. A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
+- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`, `_x`. `_` alone is no name: it is a word of the language that a pattern writes where it binds nothing (section 6). A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
 - The **symbol characters** are `! $ % & * + , - . / : < = > ? @ ^ | ~`. A run of symbol characters is read as one whole token; it is never split. A run that is exactly one of these is a syntax token:
 
   | Token | Use |
@@ -407,7 +407,8 @@ An operator expression is first read as a flat run of operands and operators; re
 
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
-- The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case` and `where`, are words of the language: they cannot be `def` names, variable names or parameter names.
+- The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case`, `where` and `_`, are words of the language: they cannot be `def` names, variable names or parameter names.
+- `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, `(TAG _)`, a position of `(TAG (a, _))` and of a destructuring binding `(a, _) = t`.
 - The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 
@@ -436,6 +437,7 @@ An operator expression is first read as a flat run of operands and operators; re
 - `inc takes 1 argument; |> gives the last: (inc n:num) num`
 - `f takes 2 arguments: (f x:num t:(num, num)) num`
 - `def (case x): case is a word of the language`; `def (f type): parameter type is a word of the language`; `literal = 3: literal is a word of the language, not a variable`; `trait is a word of the language and cannot be assigned`
+- `_ is a word of the language, which a pattern writes to bind nothing, and no value` (`(print _)`); `expected a type name, found _, a word of the language, which is no name` (`(type _ <a | b>)`), and the same for the other names an item defines
 
 </details>
 

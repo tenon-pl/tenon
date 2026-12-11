@@ -63,7 +63,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 **`@rust`**（只在登记的源里）
 
 - `@rust PATH` 给出这个 trait 在 Rust 里的 trait 的路径。约束了 `extern` 的宿主函数经它收这个 trait 的实现的字典（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
-- 方法名不是 Rust 的名字（运算符的符号）时，方法前写 `@rust RNAME` 给出它在 Rust trait 里的名字；别的方法就用自己的名字：`(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`。
+- 方法名不是 Rust 的名字（运算符的符号）时，方法前写 `@rust RNAME` 给出它在 Rust trait 里的名字；别的方法就用自己的名字，Rust 关键字写成 `r#NAME`（`self`、`Self`、`super`、`crate` 要写 `@rust`）：`(trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)`。
 - 约束了某个 `extern` 的 trait 要写 `@rust PATH`（`install` 查）。
 - 写了 `@rust PATH` 时每个方法都要有 Rust 的名字；没写时方法不能写 `@rust`。
 - 程序的 trait 不写它。`tenon repl` 的 `:browse` 列出的 trait 项不写 `@rust`（《[交互式会话](repl_cn.md#commands)》 第 2 节）。
@@ -76,7 +76,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
-- `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`
+- `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`；`trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
 </details>

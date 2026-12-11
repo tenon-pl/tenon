@@ -488,7 +488,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         s
     }
 
-    /// The pattern `x` of a branch of a `case`.
+    /// The pattern `x` of a branch of a `case`; `_` in place of a name binds nothing.
     fn pattern<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, String> {
         let bad = || format!("expected a branch of case: TAG, (TAG NAME) or _; found {}", self.item_text(x.at));
         let (tag, binds, tuple) = match &x.node {
@@ -614,9 +614,19 @@ impl<'a> crate::sema::elab::Elab<'a> {
             let mut renamed = Vec::new();
             match (p.binds.as_slice(), p.tuple) {
                 ([], _) => {}
+                ([(v, None)], false) if *v == Sym::UNDERSCORE => {}
+                ([(v, Some(t))], false) if *v == Sym::UNDERSCORE => return Err(blank_typed(t, &p.text)),
                 (ns, true) => {
                     let mut slots = Vec::with_capacity(ns.len());
                     for (n, t) in ns {
+                        match t {
+                            _ if *n != Sym::UNDERSCORE => {}
+                            Some(t) => return Err(blank_typed(t, &p.text)),
+                            None => {
+                                slots.push(Slot::Blank);
+                                continue;
+                            }
+                        }
                         slots.push(self.branch_slot(*n, *t, &p.text)?);
                         renamed.push(((*n).into(), apart((*n).into())));
                     }
@@ -701,4 +711,9 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let apply = crate::sema::ast::Apply { head: crate::sema::ast::Head::Call { call: call.clone(), written: call, arity: b.sig.params.len() + 1, on_set: true }, holes: vec![x], takes_previous: false, result: b.sig.result.clone(), feed: Default::default(), at: Default::default() };
         Ok(Pipe::Apply(Arc::new(apply)))
     }
+}
+
+/// The error of `_:T` in the pattern `pat`.
+pub(crate) fn blank_typed(t: &TypeToks, pat: &str) -> String {
+    format!("_:{} in {pat}: _ binds nothing, so no type is written for it", t.text())
 }

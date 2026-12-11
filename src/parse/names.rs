@@ -754,9 +754,10 @@ pub fn shown_defined(m: Sym, n: Sym) -> String {
     with(|s| s.shown_defined(m, n))
 }
 
-/// Whether `s` is one part of a name: a letter or `_`, then letters, digits and `_`.
+/// Whether `s` is one part of a name: a letter or `_`, then letters, digits and `_`; not `_`
+/// alone, a word of the language.
 pub fn is_part(s: &str) -> bool {
-    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    s != "_" && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Whether `s` is a name: a part, or two parts joined by `.`.
