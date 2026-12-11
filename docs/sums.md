@@ -225,6 +225,7 @@ Each tag of an alias is a constructor: a function of the alias's module that mak
   - `TAG`: the branch of this tag, not binding the value it carries;
   - `(TAG NAME)`: binds the carried value to the local variable `NAME`;
   - `(TAG (a, b, ...))`: when the carried value is a tuple, takes it apart and binds one name to each position (rules as for `(a, b) = t`, [Tuples](tuples.md#binding) section 3).
+  - In place of a name, `_` binds nothing: `(TAG _)` is the branch of `TAG` like `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 - `_` is the **default branch**, covering the tags not written, and may only be written last. **Complete**: each tag has exactly one branch, or there is `_`.
 - **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
 - **Only the chosen branch runs**. Names bound in a branch count only in that branch.
@@ -314,7 +315,9 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's)
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`
-- `none carries no value: write none, not (none v)`
+- `none carries no value: write none, not (none v)`; also for `(none _)`
+- `_:num in (some _:num): _ binds nothing, so no type is written for it`
+- `_ is a word of the language, which a pattern writes to bind nothing, and no value` (`(case (some _) _ none 0)`)
 - `(a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X`
 - `the branch _ of case comes last`
 - `case takes a?; ok is not one of its tags: none some`

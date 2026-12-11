@@ -321,7 +321,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 分支写法不对。
 - 标签不是这个和的；同一个标签两个分支。
 - 没写全也没有 `_`；`_` 不在最后；只有 `_`。
-- 不带值的标签写了绑定。
+- 不带值的标签写了绑定；`_` 写了类型。
 - 分支给出的类型不同；一部分分支不给出值。
 - 拆的值接不上。
 
@@ -348,7 +348,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - `type`：`expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`、`unknown attribute @foo of a type; known: @derive @written @default @rust`、`(type (t) ...): a type without parameters is written (type t <...>)`、`expected a type parameter or ) in (type (t ...), found 3`、`expected ) after the type t names, found x`、`expected a trait after @derive, found 3`、`expected the function after @default, found 3`、`@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
 - 类型：`expected | or > in <...>, found b`、`expected a tag in <...>, found 3`、`expected a type, found ,`、`expected a type argument, found ->`（`(array num->num)`）
 - 声明项：`expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )`；`(literal ...)` 项：`a.b: a suffix is a name without a module`、`(literal integer w zz.f): no module zz`、`(literal integer w io.zz): unknown function io.zz`、`(literal integer zz): unknown type zz; known: ...`
-- 把语言的词用作名字（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）：`def (case x): case is a word of the language`、`def (f type): parameter type is a word of the language`、`literal = 3: literal is a word of the language, not a variable`、`trait is a word of the language and cannot be assigned`；语言的每个词都这样，`import`、`foreign`、`rust`、`crate` 也在内（`import = 3: import is a word of the language, not a variable`）
+- 把语言的词用作名字（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）：`def (case x): case is a word of the language`、`def (f type): parameter type is a word of the language`、`literal = 3: literal is a word of the language, not a variable`、`trait is a word of the language and cannot be assigned`；语言的每个词都这样，`import`、`foreign`、`rust`、`crate` 也在内（`import = 3: import is a word of the language, not a variable`）；`_` 在哪里都不是名字：`_ is a word of the language, which a pattern writes to bind nothing, and no value`、`expected a type name, found _, a word of the language, which is no name`
 
 <a id="runtime"></a>
 ## 2. 运行时失败

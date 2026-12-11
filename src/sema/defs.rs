@@ -705,10 +705,13 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
     Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) }
 }
 
+/// The error where `_` is read as a value.
+pub(crate) const BLANK_READ: &str = "_ is a word of the language, which a pattern writes to bind nothing, and no value";
+
 /// Whether `n` is a word a function, a parameter or a variable is never named by: one that
-/// starts an item, `case` or `where`.
+/// starts an item, `case`, `where` or `_`.
 pub(crate) fn reserved(n: &str) -> bool {
-    crate::parse::source::ITEM_WORDS.iter().any(|(w, _)| *w == n) || matches!(n, "case" | "where")
+    crate::parse::source::ITEM_WORDS.iter().any(|(w, _)| *w == n) || matches!(n, "case" | "where" | "_")
 }
 
 /// The definition item `s`, lexed as `toks` or here when `None`; the names of `defs` it uses

@@ -761,7 +761,7 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut Seen, params: &mut Vec<u
         },
         Pipe::Choice(c) if seen.choices.insert(std::sync::Arc::as_ptr(c) as usize) => c.readings.iter().flatten().for_each(|q| reads_in(q, names, seen, params, steps)),
         Pipe::Choice(_) => {}
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_)) | Pipe::FnValue(_) => {}
+        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_) | Slot::Blank) | Pipe::FnValue(_) => {}
     }
 }
 
@@ -809,7 +809,7 @@ pub(crate) fn reads_none(p: &Pipe, bound: &mut Vec<Name>, found: &mut crate::sem
             Head::Value(f, args) => reads_none(f, bound, found) && args.iter().all(|(q, _)| reads_none(q, bound, found)),
         },
         Pipe::Choice(c) => c.readings.iter().flatten().all(|q| reads_none(q, bound, found)),
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_)) | Pipe::FnValue(_) => true,
+        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_) | Slot::Blank) | Pipe::FnValue(_) => true,
     };
     if none && bound.is_empty() {
         found.put(p, ());

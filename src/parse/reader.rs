@@ -739,6 +739,11 @@ fn fixed_len(run: &str) -> usize {
 }
 
 /// The symbols of a reserved token.
+/// The error where `_` stands for the name `what` describes.
+fn blank(what: &str) -> String {
+    format!("expected {what}, found _, a word of the language, which is no name")
+}
+
 fn reserved(t: &Tok<'_>) -> Option<&'static str> {
     Some(match t {
         Tok::Colon => ":",
@@ -853,6 +858,14 @@ impl<'t> Reader<'t> {
 
     /// The name at the reader, interned.
     fn name_sym(&mut self, what: impl Expected) -> Result<Sym, String> {
+        match self.peek() {
+            Some(Tok::Name("_")) => Err(blank(&what.text())),
+            _ => self.word_sym(what),
+        }
+    }
+
+    /// `name_sym`, which reads `_` too, for a `def`'s head, whose check reports it.
+    fn word_sym(&mut self, what: impl Expected) -> Result<Sym, String> {
         let at = self.rest.is_none().then_some(self.at);
         match self.next().as_deref() {
             Some(Tok::Name(n)) => Ok(match at {
@@ -865,6 +878,14 @@ impl<'t> Reader<'t> {
 
     /// `defined_name`, interned.
     fn defined_name_sym(&mut self, what: impl Expected) -> Result<Sym, String> {
+        match self.peek() {
+            Some(Tok::Name("_")) => Err(blank(&what.text())),
+            _ => self.defined_word_sym(what),
+        }
+    }
+
+    /// `defined_name_sym`, which reads `_` too, for a `def`'s head, whose check reports it.
+    fn defined_word_sym(&mut self, what: impl Expected) -> Result<Sym, String> {
         let (at, fresh) = (self.at, self.rest.is_none());
         let name = self.defined_name(what)?;
         Ok(match fresh {
@@ -1405,11 +1426,11 @@ impl<'t> Reader<'t> {
                 _ if cx.is_none() => return Err(format!("expected a tag in <...>, found {}", self.found())),
                 _ => return Err(self.unknown_whole()),
             };
-            if cx.is_some() && !super::names::is_part(w) {
-                return Err(self.unknown_whole());
-            }
             if cx.is_some() && w == "_" {
                 return Err(format!("_ is no tag, it is the branch of case for the tags not written: {}", self.whole));
+            }
+            if cx.is_some() && !super::names::is_part(w) {
+                return Err(self.unknown_whole());
             }
             self.bump();
             let t = match self.type_sym(":") {
@@ -1834,12 +1855,12 @@ impl<'t> Reader<'t> {
             kind = DefKind::Inline;
         }
         self.expect(Tok::Open, "(NAME) after def")?;
-        let mut name = self.defined_name_sym(|| "a name after (def (".into())?;
+        let mut name = self.defined_word_sym(|| "a name after (def (".into())?;
         if prefix {
             name = prefixed_sym(name, "def")?;
         }
         while !matches!(self.peek(), Some(Tok::Close)) {
-            let n = self.name_sym(|| format!("a parameter name or ) in (def ({} ...)", lexer::written_name(&name)))?;
+            let n = self.word_sym(|| format!("a parameter name or ) in (def ({} ...)", lexer::written_name(&name)))?;
             let ty = match self.type_sym(":") {
                 false => None,
                 true if !typed => {
@@ -2013,6 +2034,7 @@ mod tests {
             Slot::Global(i) => var(*i).full().to_string(),
             Slot::Local(n, _) | Slot::Param(_, n, _) => n.to_string(),
             Slot::Given(k) => format!("#{k}"),
+            Slot::Blank => "_".into(),
         }
     }
 

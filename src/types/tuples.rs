@@ -179,7 +179,7 @@ impl<'a> Elab<'a> {
     /// t`).
     pub(crate) fn unpack(&mut self, names: &[(Sym, Option<crate::parse::syntax::TypeToks>)], rhs: &Syn) -> Result<Pipe, String> {
         for (i, (n, _)) in names.iter().enumerate() {
-            if names[..i].iter().any(|(m, _)| m == n) {
+            if *n != Sym::UNDERSCORE && names[..i].iter().any(|(m, _)| m == n) {
                 let before: Vec<&str> = names[..i].iter().map(|(m, _)| m.as_str()).collect();
                 return Err(format!("{n} is written twice in ({}, {n}, ...) = ...", before.join(", ")));
             }
@@ -194,6 +194,13 @@ impl<'a> Elab<'a> {
         };
         let mut slots = Vec::new();
         for (i, (n, t)) in names.iter().enumerate() {
+            if *n == Sym::UNDERSCORE {
+                if let Some(t) = t {
+                    return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", lhs())));
+                }
+                slots.push(Slot::Blank);
+                continue;
+            }
             let holds = match t {
                 None => Holds::Value,
                 Some(t) => match Ty::read(t) {

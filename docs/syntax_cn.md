@@ -10,7 +10,7 @@
 源文本由名字、符号串、数、浮点数、字符串和几个别的记号组成。
 
 - 空白只用来分隔。`#` 到行尾是注释。换行分开顶层的项（第 2 节）。
-- **名字**以字母或 `_` 开头，只含字母、数字和 `_`：`max_size`、`use_cache`、`x2`。名字可以带上它的模块，写成**全名** `MODULE.NAME`（《[名字和模块](modules_cn.md#modules)》 第 2 节）。
+- **名字**以字母或 `_` 开头，只含字母、数字和 `_`：`max_size`、`use_cache`、`x2`、`_x`。单独的 `_` 不是名字：它是语言的词，模式在不绑定的地方写它（第 6 节）。名字可以带上它的模块，写成**全名** `MODULE.NAME`（《[名字和模块](modules_cn.md#modules)》 第 2 节）。
 - **符号字符**是 `! $ % & * + , - . / : < = > ? @ ^ | ~`。连续的符号字符按一整串读成一个记号，不拆开。一串恰好是下面之一时是语法记号：
 
   | 记号 | 用处 |
@@ -407,7 +407,8 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 - `(inc t)`、`(index 0 l)` 是调用，`(inc + 1)` 是括号里的管线。
 - 括号里只有一个名字时就是这个名字：`(inc)` 即 `inc`（《[求值](evaluation_cn.md#model)》 第 0 节）。
-- 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case` 和 `where`，是语言的词，不能用作 `def` 名、变量名和参数名。
+- 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case`、`where` 和 `_`，是语言的词，不能用作 `def` 名、变量名和参数名。
+- `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、`(TAG _)`、`(TAG (a, _))` 的位置、解构绑定 `(a, _) = t` 的位置。
 - 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，参数和局部变量不能用它。
 - 运算符名的函数只写成中缀或前缀，不按名字写成调用（`(+ 1 2)` 是错误），也不单独作函数值。
 
@@ -436,6 +437,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - `inc takes 1 argument; |> gives the last: (inc n:num) num`
 - `f takes 2 arguments: (f x:num t:(num, num)) num`
 - `def (case x): case is a word of the language`；`def (f type): parameter type is a word of the language`；`literal = 3: literal is a word of the language, not a variable`；`trait is a word of the language and cannot be assigned`
+- `_ is a word of the language, which a pattern writes to bind nothing, and no value`（`(print _)`）；`expected a type name, found _, a word of the language, which is no name`（`(type _ <a | b>)`），项定义的其他名字也这样
 
 </details>
 

@@ -962,6 +962,8 @@ pub enum Slot {
     /// The argument a function value was given for its parameter `k` (`Apply::holes`), in the
     /// run of the call it completes.
     Given(usize),
+    /// A position of a destructuring binding written `_`, which binds nothing.
+    Blank,
 }
 
 /// What a local variable holds.
@@ -1770,6 +1772,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
                 let _ = match x {
                     Slot::Local(n, Holds::Fn(t, _)) => write!(o.s, "{}:{t}", n.written()),
                     Slot::Local(n, _) => write!(o.s, "{}", n.written()),
+                    Slot::Blank => write!(o.s, "_"),
                     x => write!(o.s, "{x:?}"),
                 };
             }
@@ -1955,6 +1958,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
                 .map(|x| match x {
                     Slot::Local(n, Holds::Fn(t, _)) => format!("{}:{t}", n.written()),
                     Slot::Local(n, _) => n.written().to_string(),
+                    Slot::Blank => "_".into(),
                     _ => unreachable!("a tuple binds local variables"),
                 })
                 .collect();

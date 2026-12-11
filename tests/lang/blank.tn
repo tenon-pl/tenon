@@ -1,0 +1,138 @@
+# _ alone: a word of the language that a pattern writes to bind nothing, and no name.
+(print (case (some _) 1 none 0 (some 3)) (case (some _) 1 none 0 none))
+
+# expect stderr: 1 0
+
+# ---
+# In a tuple a branch of case takes apart, _ binds nothing for its position.
+(def (front x) (case (some (a, _)) a none 0 x))
+(def (both x) (case (some (_, _)) 1 none 0 x))
+(print (front (some (3, 4))) (both (some (3, 4))) (both none))
+
+# expect stderr: 3 1 0
+
+# ---
+# In a destructuring binding, _ binds nothing for its position, at the top level and in a def.
+(a, _) = (1, 2)
+(_, _) = (3, 4)
+(def (second t) ((_, b) = t) |> b + 1)
+(print a (second (5, 6)))
+
+# expect stderr: 1 7
+
+# ---
+# _ for a position that holds a function value binds nothing, so it needs no type.
+(def (inc n:num) n + 1)
+(n, _) = (1, inc)
+(print n)
+
+# expect stderr: 1
+
+# ---
+# Names may start with _.
+_x = 3
+(def (_f _y) _y + _x)
+(print (_f 1))
+
+# expect stderr: 4
+
+# ---
+_ = 7
+
+# expect error: _ = 7: _ is a word of the language, not a variable
+
+# ---
+(def (f) (_ = 7) |> 1)
+
+# expect error: _ is a word of the language and cannot be assigned
+
+# ---
+(def (f _) 1)
+
+# expect error: def (f _): parameter _ is a word of the language
+
+# ---
+(def (_ x) x)
+
+# expect error: def (_ x): _ is a word of the language
+
+# ---
+(print _)
+
+# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+
+# ---
+x = (1 + _)
+
+# expect error: x = (1 + _): _ is a word of the language, which a pattern writes to bind nothing, and no value
+
+# ---
+(print (_ 3))
+
+# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+
+# ---
+# A branch that binds nothing reads no _.
+(print (case (some _) _ none 0 (some 3)))
+
+# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+
+# ---
+(print (case (some _:num) 1 none 0 (some 3)))
+
+# expect error: _:num in (some _:num): _ binds nothing, so no type is written for it
+
+# ---
+(print (case (some (a, _:num)) a none 0 (some (3, 4))))
+
+# expect error: _:num in (some (a, _:num)): _ binds nothing, so no type is written for it
+
+# ---
+(a, _:num) = (1, 2)
+
+# expect error: _:num in (a, _:num) = ...: _ binds nothing, so no type is written for it
+
+# ---
+(print (case (none _) 1 _ 0 none))
+
+# expect error: none carries no value: write none, not (none _)
+
+# ---
+(type _ <a | b>)
+
+# expect error: expected a type name, found _, a word of the language, which is no name
+
+# ---
+(type (t _) <a: num | b>)
+
+# expect error: expected a type parameter or ) in (type (t ...), found _, a word of the language, which is no name
+
+# ---
+(type t <_ | b>)
+
+# expect error: _ is no tag, it is the branch of case for the tags not written: <_ | b>
+
+# ---
+(trait (_ a) (f x:a) num)
+
+# expect error: expected a trait name after (trait (, found _, a word of the language, which is no name
+
+# ---
+(trait (tr _) (f x:a) num)
+
+# expect error: expected a parameter or ) in (trait (tr ...), found _, a word of the language, which is no name
+
+# ---
+(trait (tr a) (_ x:a) num)
+
+# expect error: expected a name after (trait (, found _, a word of the language, which is no name
+
+# ---
+(trait (tr a) (f _:a) num)
+
+# expect error: expected a parameter NAME:TYPE or ) in (f ...), found _, a word of the language, which is no name
+
+# ---
+(print 3__)
+
+# expect error: 3__: a suffix is a name after the digits, and _ does not group digits
