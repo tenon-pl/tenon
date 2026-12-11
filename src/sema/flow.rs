@@ -878,7 +878,7 @@ fn builtin_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previ
         Some(match f {
             Fault::NoPrevious => no_output(cx, g, &format!("{} takes {}", b.shown(), b.sig.last.as_ref().unwrap())),
             Fault::Default if let Some(a) = written.map(|k| &args[k]) => opt_needed(cx, &super::ast::stage(a), g),
-            _ if let Some(a) = written.map(|k| &args[k]).filter(|a| matches!(a, Pipe::Apply(_))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", b.shown(), b.sig.last.as_ref().unwrap())),
+            _ if let Some(a) = written.map(|k| &args[k]).filter(|a| matches!(a, Pipe::Apply(_)) && matches!(cx.resolve(g), Ty::Fn(..))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", b.shown(), b.sig.last.as_ref().unwrap())),
             _ => takes_error(cx, &b.shown(), &b.sig, g),
         })
     })?;
@@ -1357,7 +1357,7 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
         Some(match f {
             Fault::NoPrevious => no_output(cx, g, &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
             Fault::Default if let Some(a) = at_n => opt_needed(cx, &super::ast::stage(a), g),
-            _ if let Some(a) = at_n.filter(|a| matches!(a, Pipe::Apply(_))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
+            _ if let Some(a) = at_n.filter(|a| matches!(a, Pipe::Apply(_)) && matches!(cx.resolve(g), Ty::Fn(..))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
             _ => takes_error(cx, &d.shown(), &sig, g),
         })
     })?;

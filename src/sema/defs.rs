@@ -592,7 +592,10 @@ fn make_sig(d: &Definition) -> Sig {
     let mut sig = def_sig(d.name, &d.params);
     sig.module = d.module;
     if d.result == Ty::Nothing {
-        sig.last = sig.params.pop();
+        match d.kind == DefKind::Inline && d.step && d.last.is_none() {
+            true => sig.last = Some(Param { name: Sym::X, ty: d.in_ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }),
+            false => sig.last = sig.params.pop(),
+        }
         sig.result = Ty::Nothing;
         return sig;
     }
@@ -627,6 +630,23 @@ fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
     let Pipe::Seq(ps) = p else { return starts_with_value(p) };
     let binds = |q: &&Pipe| matches!(q, Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if value(r));
     ps.iter().find(|q| !binds(q)).is_some_and(starts_with_value)
+}
+
+/// Whether the start of `p`, which starts with a value, reads the previous step's output in an
+/// argument (`(add size k)`): the right side of a binding at the start, or the step after them.
+fn reads_past_binds(p: &Pipe, reads: impl Fn(&Pipe) -> bool) -> bool {
+    let Pipe::Seq(ps) = p else { return reads(p) };
+    for q in ps.iter() {
+        match q {
+            Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if starts_with_value(r) => {
+                if reads(r) {
+                    return true;
+                }
+            }
+            q => return reads(q),
+        }
+    }
+    false
 }
 
 /// Whether the last parameter of the function the `def` item `item` defines is the value its
@@ -927,19 +947,20 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         b.assigned(&mut p.assigned);
     }
     p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), uses: 0, function: false }).collect();
-    // A body whose steps give no value, or none, makes a function without a result, which
-    // takes no previous step's output.
+    // A body whose steps give no value, or none, makes a function without a result. At the
+    // start of a body with no previous step's output, a call of an `@inline` one that reads it
+    // is a function value.
     let silent = match &item.body {
         Some(b) => {
             let ss = Stages::of(b);
-            (0..ss.len()).all(|i| p.no_value(&ss.at(i)[0]))
+            (0..ss.len()).all(|i| p.no_value(&ss.at(i)[0]) && !(i == 0 && kind != DefKind::Inline && p.reads_silently(&ss.at(i)[0])))
         }
         None => true,
     };
     // The body of a function that runs on its own starts with no previous step's output; an
     // `@inline` one runs in the caller's sequence on its output.
     let inline = kind == DefKind::Inline;
-    p.has_previous = !silent && inline;
+    p.has_previous = inline;
     p.body = !inline;
     p.separate = role.is_some() && !inline;
     let separate = p.separate;
@@ -963,21 +984,22 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             }
             _ => (seq(p.stages(ss, Vec::new())?), None),
         };
-        let implicit = if expr { p.previous_ty(&pipe) } else { None };
+        let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
     })();
     let (pipe, lead, expr, implicit) = read?;
     let holes = std::mem::take(&mut p.holes);
     let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
-    // The value a tuple's positions read is of the type the check gives it.
-    let implicit = match &tuple {
-        Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
-        None => implicit,
-    };
     let starts = starts_past_binds(&pipe, |r| match r {
         Pipe::Tuple(..) => !p.tuple_reads(r),
         r => starts_with_value(r),
     });
+    // The value a tuple's positions read is of the type the check gives it.
+    let implicit = match &tuple {
+        Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
+        None if inline && !expr && starts && lead.is_none() => reads_past_binds(&pipe, |q| p.reads_previous(q)).then(super::elab::some_value),
+        None => implicit,
+    };
     let last = match (inline, p.params.last()) {
         (false, Some(u)) if starts_from_last(item) => Some(u.name),
         (true, Some(u)) if lead.is_some() => Some(u.name),
@@ -987,7 +1009,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         Some(t) if lead.is_some() && t.is_argument() => Some(t),
         _ => implicit.filter(|_| last.is_none()),
     };
-    let step = !silent && (last.is_some() || inline && (!expr && tuple.is_none() && !starts || implicit.is_some()));
+    let step = (!silent || inline) && (last.is_some() || inline && (!expr && tuple.is_none() && !starts || implicit.is_some()));
     let (mut read_names, mut read_params) = (Vec::new(), Vec::new());
     crate::interp::eval::reads(&pipe, &mut read_names, &mut read_params);
     let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, u)| !read_params.contains(i) && !read_names.contains(&Name::from(u.name)) && lead != Some(u.name)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.name)).collect();
@@ -1006,7 +1028,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     {
         seeds[i] = Some(t.clone());
     }
-    let in_seed = match silent || !inline && !step {
+    let in_seed = match (silent || !inline) && !step {
         true => Some(Ty::Nothing),
         false => before.as_ref().map(|d| d.in_ty().clone()).filter(|t| *t != Ty::Nothing).or(implicit.clone()),
     };
