@@ -138,6 +138,8 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
+| function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md#host-calls) section 4) |
+| a sum other than `X?` (`<red \| green: num>`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
 
 <details>
 <summary>Details</summary>
@@ -163,6 +165,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | library type `T` | `T`; `T` declared `Box<dyn Trait>`: `Box<dyn Trait>` |
 | `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
 | `X?` | an `Option` of what `X` is given as |
+| a sum other than `X?` | the type parameter of a generic Rust function that the parameters fix (`fn last<T: Clone>(xs: &[T]) -> Option<T>`) |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
 
@@ -458,8 +461,8 @@ These Rust signatures and declarations cannot be used.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj` or that have type parameters;
-  - functions with constraints;
-  - `@tail` parameters;
-  - sum types other than `X?`.
+  - functions with constraints, and types with type variables;
+  - sums holding a function or a library type held in an `Rc`: the `enum` compiled code writes for them does not convert to the values of a run in process.
+- A sum is written out in the `extern` (`<red | amber | green: num>`), not by an alias the library source declares, which is not supported: the declarations are read before any alias, and reading one there does not return. An alias of the program with the same tags is the same type (sums compare by structure).
 
 </details>

@@ -7,7 +7,7 @@
 use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
-use super::R;
+use super::{Gen, R};
 use super::calls::{given, out_expr, pass_expr};
 use super::types::has_vars;
 
@@ -24,8 +24,15 @@ pub struct Source<'a> {
 /// need, for a module or crate root of their own.
 pub fn registration(sources: &[Source]) -> R<String> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
-    read_impls(&modules)?;
-    let mut out = String::from("use tenon_lang::rt::{self, Fallible, Plain};\n\n");
+    let c = read_impls(&modules)?;
+    let p = tenon_lang::ir::compile(&c).map_err(|e| e.to_string())?;
+    p.with_names(|| libraries(&mut Gen::new(&p), sources))
+}
+
+/// `registration`, the Rust types of the values `g` gives, each sum's `enum` written once before
+/// the functions.
+fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
+    let mut out = String::new();
     let mut n = 0;
     for s in sources {
         let module = Sym::of(s.module);
@@ -51,7 +58,7 @@ pub fn registration(sources: &[Source]) -> R<String> {
         for (full, sig, path) in module_externs(module) {
             let path = path.ok_or_else(|| format!("{full} declares no Rust path"))?;
             n += 1;
-            writeln!(out, "{}", wrapper(n, full, sig, path)?).unwrap();
+            writeln!(out, "{}", wrapper(g, n, full, sig, path)?).unwrap();
             writeln!(lib, "    lib.typed({:?}, tenon_lang::Named {{ f: w{n}, path: {:?} }});", full.to_string(), path.as_str()).unwrap();
             wrappers.push((full, n));
         }
@@ -69,14 +76,15 @@ pub fn registration(sources: &[Source]) -> R<String> {
         lib += "    lib\n}\n\n";
         out += &lib;
     }
-    Ok(out)
+    Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\n{}{out}", g.enums.concat()))
 }
 
 /// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`:
 /// an item's arguments given (`rt::Taken`), a method's borrowed; a function argument run in
 /// process (`RunStep`), passed as an `rt::StepFn` or, `@closure`, as a Rust closure, those of a
-/// parameter written `...` as a slice of `Step`s.
-fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> {
+/// parameter written `...` as a slice of `Step`s; a `@tail` parameter as the library function's own
+/// `TailParam`, its `Tail` made the language's.
+fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> {
     let unsupported = |what: &str| Err(format!("{full}: {what} does not run in process"));
     if !sig.wheres.is_empty() {
         return unsupported("a function with constraints");
@@ -84,7 +92,9 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
     let params: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).collect();
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
-    let fns = params.iter().any(|p| matches!(p.ty, Ty::Fn(..)) || p.rep == ParamRep::Many);
+    let fns = params.iter().any(|p| (matches!(p.ty, Ty::Fn(..)) && !p.tail) || p.rep == ParamRep::Many);
+    let tails = params.iter().any(|p| p.tail);
+    let mut rust_type = |t: &Ty| rust_type(g, t).map_err(|e| format!("{full}: {e}"));
     let mut head = Vec::new();
     if fns {
         head.push("cx: &tenon_lang::Cx".to_string());
@@ -94,17 +104,19 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
     let mut closures = false;
     for (k, p) in params.iter().enumerate() {
         if p.tail {
-            return unsupported("a @tail parameter");
+            head.push(format!("x{k}: tenon_lang::TailParam<tenon_lang::Value>"));
+            args.push(format!("rt::tail_as(x{k})"));
+            continue;
         }
         if let Ty::Fn(..) = &p.ty {
             let run = "&tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>";
             let (ps, r) = super::types::params_of(&p.ty);
-            let ts: Vec<String> = ps.iter().map(|t| rust_type(t)).collect::<R<_>>().map_err(|e| format!("{full}: {e}"))?;
+            let ts: Vec<String> = ps.iter().map(|t| rust_type(t)).collect::<R<_>>()?;
             let pa = match ts.len() {
                 1 => ts[0].clone(),
                 _ => format!("({},)", ts.join(", ")),
             };
-            let pr = rust_type(r).map_err(|e| format!("{full}: {e}"))?;
+            let pr = rust_type(r)?;
             let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, None)");
             match (p.rep, p.closure) {
                 (ParamRep::Many, true) => return unsupported("a @closure parameter written ..."),
@@ -137,7 +149,7 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
             }
             continue;
         }
-        let t = rust_type(&p.ty).map_err(|e| format!("{full}: {e}"))?;
+        let t = rust_type(&p.ty)?;
         match method {
             true => {
                 head.push(format!("x{k}: &tenon_lang::Value"));
@@ -159,33 +171,38 @@ fn wrapper(n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> 
         (false, false) => format!("rt::wrap({path}({})).ok({:?})?", args.join(", "), full.to_string()),
     };
     let (result, end) = match &sig.result {
+        _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),
         Ty::Nothing => ("()".to_string(), format!("    {call};\n    Ok(())")),
         t => {
-            let rt = rust_type(t).map_err(|e| format!("{full}: {e}"))?;
+            let rt = rust_type(t)?;
             (String::from("tenon_lang::Value"), format!("    let r: {rt} = {};\n    Ok(rt::Conv::value(&r))", out_expr(&call, full)))
         }
     };
     Ok(format!("fn w{n}({}) -> Result<{result}, tenon_lang::Error> {{\n{body}{end}\n}}\n", head.join(", ")))
 }
 
-/// The Rust type compiled code holds a value of type `t` as.
-fn rust_type(t: &Ty) -> R<String> {
+/// The Rust type compiled code holds a value of type `t` as, which `rt::Conv` converts: not of a
+/// type variable, nor a sum holding a function or a value held in an `Rc`, whose `enum` has no
+/// `Conv`.
+fn rust_type(g: &mut Gen, t: &Ty) -> R<String> {
+    let out = || Err(format!("a value of type {} does not run in process", ty_text(t)));
+    if has_vars(t) || matches!(t, Ty::Fn(..)) {
+        return out();
+    }
+    if sums(t).into_iter().map(|s| g.valueless(&s)).collect::<R<Vec<bool>>>()?.contains(&true) {
+        return out();
+    }
+    g.rty(t)
+}
+
+/// The outermost sums other than options `t` holds, `t` itself where it is one.
+fn sums(t: &Ty) -> Vec<Ty> {
     match t {
-        Ty::Returned(x) => rust_type(x),
-        Ty::Tuple(ts) => {
-            let parts: Vec<String> = ts.iter().map(rust_type).collect::<R<_>>()?;
-            Ok(format!("({},)", parts.join(", ")))
-        }
-        t if t.opt_of().is_some() => Ok(format!("Option<{}>", rust_type(t.opt_of().unwrap())?)),
-        Ty::Foreign(_, xs) => {
-            let args: Vec<String> = xs.iter().map(rust_type).collect::<R<_>>()?;
-            let path = foreign_path(t, &args).ok_or_else(|| format!("the type {} declares no Rust path", ty_text(t)))?;
-            Ok(match in_rc(t) {
-                true => format!("std::rc::Rc<{path}>"),
-                false => path,
-            })
-        }
-        t => Err(format!("a value of type {} does not run in process", ty_text(t))),
+        Ty::Sum(s) if t.opt_of().is_some() => s.tags.iter().filter_map(|(_, c)| c.as_ref()).flat_map(sums).collect(),
+        Ty::Sum(_) | Ty::Rec(_) => vec![t.clone()],
+        Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().flat_map(sums).collect(),
+        Ty::Returned(x) => sums(x),
+        _ => Vec::new(),
     }
 }
 
@@ -228,8 +245,8 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
 
 /// Reads a program importing `modules` (those no library opens, which every program reads), so
 /// the `extern` methods of their implementations are known (`ir::module_externs`).
-fn read_impls(modules: &[&str]) -> R<()> {
+fn read_impls(modules: &[&str]) -> R<tenon_lang::Compiled> {
     let opened: Vec<&str> = tenon_lang::installed().modules().into_iter().filter(|m| m.opened).map(|m| m.name).collect();
     let imports: String = modules.iter().filter(|m| !opened.contains(m)).map(|m| format!("(import @qualified {m:?})\n")).collect();
-    crate::read(imports).map(|_| ()).map_err(|e| format!("the methods of the implementations of {}: {e}", modules.join(", ")))
+    crate::read(imports).map_err(|e| format!("the methods of the implementations of {}: {e}", modules.join(", ")))
 }

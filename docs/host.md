@@ -1205,7 +1205,9 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `type_name`, `show` and `same` of `Held` use them (so do `type_name`, `str` and `==` of Python's `Foreign`, [Python bindings](python.md#values) section 3); without `show` the type name is written, and without `eq` only the same `Rc` is equal;
   - `@clone` types use `Library::foreign::<PATH>` (the library implements `Foreign` itself).
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them) and the wrapper takes the context first: it passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
-- Other carriers, types with parameters, constraints, `@tail` parameters, and sum types other than `X?` are an error (below).
+- A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
+- A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified "M")` above compiled to the IR, so they write the same Rust types as compiled code.
+- Other carriers, types with parameters, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
 
 **Other functions**
 
@@ -1340,7 +1342,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | literal with a suffix (`200u8`, `1.5_f32`) | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
 | tuple (at most 12 positions) | a Rust tuple |
-| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`; the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
+| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
 
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.

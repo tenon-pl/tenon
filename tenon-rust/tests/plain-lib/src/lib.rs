@@ -474,3 +474,18 @@ pub mod dyns {
         f.area()
     }
 }
+
+/// Generic functions, on values of any Rust type.
+pub mod generic {
+    pub fn count<T>(xs: &[T]) -> usize {
+        xs.len()
+    }
+
+    pub fn twice<T: Clone>(x: &T) -> Vec<T> {
+        vec![x.clone(), x.clone()]
+    }
+
+    pub fn last<T: Clone>(xs: &[T]) -> Option<T> {
+        xs.last().cloned()
+    }
+}

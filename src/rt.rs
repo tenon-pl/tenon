@@ -44,6 +44,19 @@ pub fn tail_parts<A>(t: Tail<A>) -> (usize, A) {
     (t.param, t.x)
 }
 
+/// The `@tail` parameter `p` as the library function a run in process calls takes it, of the
+/// compiled type `B` (code `tenonc` writes registering a library).
+#[inline]
+pub fn tail_as<A, B>(p: TailParam<A>) -> TailParam<B> {
+    TailParam::new(p.index())
+}
+
+/// The result `t` of such a library function, its value made the language's.
+#[inline]
+pub fn tail_value<A: Conv>(t: Tail<A>) -> Tail<crate::interp::eval::Value> {
+    Tail { param: t.param, x: t.x.value() }
+}
+
 /// A Rust type a number is passed as, and back: an integer by `as`, so a word past its width is
 /// cut to it and a signed one is sign-extended; a condition true where the word is not 0, and 1
 /// or 0.

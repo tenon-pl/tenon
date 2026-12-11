@@ -1,0 +1,10 @@
+# A function of plain-lib (tests/plain-lib) that does not run in process: a sum holding a library
+# type held in an Rc.
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::generic)
+
+# A count of plain-lib.
+(foreign @rust plain_lib::Tally tally obj)
+# The number of xs.
+(extern (count xs:[<one: tally | zero>]) num)

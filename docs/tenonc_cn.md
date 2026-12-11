@@ -138,6 +138,8 @@ r = (compile "a+b")
 | 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
+| 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 4 节） |
+| `X?` 以外的和类型（`<red \| green: num>`） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
 
 <details>
 <summary>细节</summary>
@@ -163,6 +165,7 @@ r = (compile "a+b")
 | 库的类型 `T` | `T`；声明成 `Box<dyn Trait>` 的 `T`：`Box<dyn Trait>` |
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
+| `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<T: Clone>(xs: &[T]) -> Option<T>`） |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
 
@@ -458,8 +461,8 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 或带类型参数的库的类型；
-  - 带约束的函数；
-  - `@tail` 参数；
-  - `X?` 以外的和类型。
+  - 带约束的函数，带类型变量的类型；
+  - 带函数或存在 `Rc` 里的库的类型的和类型：编译后的代码给它们写的 `enum` 换不成进程里运行的值。
+- 和类型在 `extern` 里写出来（`<red | amber | green: num>`），不用库的源声明的别名，那不支持：声明在任何别名之前读，在那里读别名不返回。程序里标签相同的别名是同一个类型（和类型按结构比较）。
 
 </details>

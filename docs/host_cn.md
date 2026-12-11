@@ -1205,7 +1205,9 @@ fn past() -> bool {
   - `Held` 的 `type_name`、`show`、`same` 用它们（Python 的 `Foreign` 的 `type_name`、`str`、`==` 也是，《[Python 绑定](python_cn.md#values)》 第 3 节）；没写 `show` 时写类型名，没写 `eq` 时只有同一个 `Rc` 相等；
   - `@clone` 的是 `Library::foreign::<PATH>`（库自己实现 `Foreign`）。
 - 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片），包装函数先收上下文：交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
-- 别的载体、带参数的、有约束、`@tail` 参数、`X?` 以外的和类型是错误（下面）。
+- `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
+- `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified "M")` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
+- 别的载体、带参数的、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。
 
 **别的函数**
 
@@ -1340,7 +1342,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 带后缀的字面量（`200u8`、`1.5_f32`） | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
 | 元组（至多 12 个位置） | Rust 的元组 |
-| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
+| 别的和类型 | 每种形状一个生成的 `enum`：变体按标签的顺序，带的值放在 `Rc` 里，`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是元组） |
 
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。

@@ -14,7 +14,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
@@ -94,9 +94,9 @@ fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
         String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
     };
     let (_, exe) = build("aware_prog");
-    assert_eq!(ran(&exe, &[]), "3 12\n");
+    assert_eq!(ran(&exe, &[]), "3 12 6 10\n");
     let (_, tenon) = tenonc("tenon", "tests/plain/aware.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
-    assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), "3 12\n");
+    assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), "3 12 6 10\n");
 }
 
 #[test]
@@ -163,6 +163,18 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit_generic.chars: {unfit}::chars does not fit the declaration (chars s:text) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters are not supported"),
         ]
     );
+}
+
+#[test]
+fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
+    let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
+        .args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"])
+        .arg(root().join("../target/tenon-rust-build/unfit_sum"))
+        .current_dir(root())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [<one: tally | zero>] does not run in process");
 }
 
 #[test]
