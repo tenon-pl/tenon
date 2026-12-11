@@ -878,15 +878,15 @@ pub(crate) fn plain_path(p: &str) -> String {
     }
 }
 
-/// The Rust paths the registered sources declare, by module: those `@rust` writes, by name, and
-/// the source's `(rust MODULE)`.
+/// The Rust paths the registered sources declare, by module: its `extern` items, each with the
+/// path its `@rust` writes, and the source's `(rust MODULE)`.
 #[derive(Default)]
 pub(crate) struct Paths(FastMap<Sym, ModulePaths>);
 
 #[derive(Default)]
 struct ModulePaths {
     module: Option<Sym>,
-    written: FastMap<Sym, Sym>,
+    externs: FastMap<Sym, Option<Sym>>,
     /// The Rust paths of the foreign types it declares, by name.
     foreign: FastMap<Sym, Sym>,
 }
@@ -899,13 +899,13 @@ impl Paths {
         self.named(sig.full_name())
     }
 
-    /// `of` for the item of full name `full`.
+    /// `of` for the item of full name `full`; none for a name no `extern` item declares.
     pub(crate) fn named(&self, full: Full) -> Option<Sym> {
         thread_local! {
             static MADE: std::cell::RefCell<FastMap<Full, Option<Sym>>> = Default::default();
         }
         let m = self.0.get(&full.module)?;
-        m.written.get(&full.name).copied().or_else(|| {
+        m.externs.get(&full.name)?.or_else(|| {
             if let Some(p) = MADE.with_borrow(|t| t.get(&full).copied()) {
                 return p;
             }
@@ -925,7 +925,7 @@ impl Paths {
     /// `registered`: else the path it declares, `None` where it declares none.
     fn check(&self, full: Full, registered: &str) -> Result<(), Option<String>> {
         let m = self.0.get(&full.module).ok_or(None)?;
-        if let Some(p) = m.written.get(&full.name) {
+        if let Some(Some(p)) = m.externs.get(&full.name) {
             return if same_path(p, registered) { Ok(()) } else { Err(Some(p.to_string())) };
         }
         let name = method_name(&full.name);
@@ -988,7 +988,7 @@ fn read_names(
         }
         items.crate_read.push(c);
     }
-    let mut own = ModulePaths { module: module_path, written: FastMap::default(), foreign: FastMap::default() };
+    let mut own = ModulePaths { module: module_path, externs: FastMap::default(), foreign: FastMap::default() };
     items.read_externs(text)?;
     let symbol = |name: &str| format!("extern {}: an operator's extern writes @rust PATH, since its symbol is no Rust name", crate::parse::lexer::written_name(name));
     for e in &mut items.read {
@@ -996,9 +996,7 @@ fn read_names(
         if e.path.is_none() && crate::parse::lexer::is_operator_name(&e.name) {
             return Err(symbol(&e.name));
         }
-        if let Some(p) = e.path.take() {
-            own.written.insert(e.name, p);
-        }
+        own.externs.insert(e.name, e.path.take());
     }
     for ((n, ..), span) in items.impls.iter().zip(&items.impl_spans) {
         // Read from its text, as the prelude's reading of it does.
@@ -1049,9 +1047,7 @@ fn read_names(
             }
             let name = Sym::of(&full);
             declared.push(Full::new(module, name));
-            if let Some(p) = e.path.take() {
-                own.written.insert(name, p);
-            }
+            own.externs.insert(name, e.path.take());
             read.push(e);
         }
         drop(parts);

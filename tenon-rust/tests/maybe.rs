@@ -1,7 +1,8 @@
-//! A library without std putting `@rust Option` on `(maybe a) <nothing | just: a>`: a program
-//! on it, compiled to Rust (a crate under `target/tenon-rust-maybe`) and run, writes what the
-//! closure compilation writes. A process installs one set of libraries, so this is a binary of
-//! its own.
+//! A library without std putting `@rust Option` on `(maybe a) <nothing | just: a>` in a source
+//! that declares `(rust crate::lib)`: a program on it, compiled to Rust (a crate under
+//! `target/tenon-rust-maybe`) and run, writes what the closure compilation writes, and only its
+//! `extern` items have Rust paths. A process installs one set of libraries, so this is a binary
+//! of its own.
 
 #![forbid(unsafe_code)]
 
@@ -11,24 +12,36 @@ mod lib;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use tenon_lang::{Options, Program, execute};
+use tenon_lang::{Full, Options, Program, Sym, execute};
 
 const PROGRAM: &str = "\
 (def @junction (apply step x) (step x))
 (def @junction (when step o) (case (just v) (just (step v)) nothing nothing o))
 (def @convert (just x) (just x))
-(def (inc n:w) n + 1)
 (def (or0 o:(maybe w)) (case (just v) v nothing 0 o))
 (note (5 |> or0))
 (note_maybe (4 |> just |> inc))
 (note_maybe (3 |> inc |> just))
 (note_maybe nothing)
+(note (twice 4))
 ";
 
-const WRITES: &str = "5\n5\n4\nnothing\n";
+const WRITES: &str = "5\n5\n4\nnothing\n8\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+#[test]
+fn only_extern_items_have_rust_paths() {
+    tenon_lang::install(vec![lib::library()]).unwrap_or_else(|e| panic!("{e}"));
+    let path = |name: &str| tenon_lang::ir::extern_path(Full::new(Sym::of("m"), Sym::of(name))).map(|p| p.to_string());
+    assert_eq!(path("note").as_deref(), Some("crate::lib::note"));
+    assert_eq!(path("+").as_deref(), Some("crate::lib::add"));
+    assert_eq!(path("(twice w).twice").as_deref(), Some("crate::lib::twice"));
+    for name in ["just", "nothing", "maybe", "twice", "inc", "w"] {
+        assert_eq!(path(name), None, "{name}");
+    }
 }
 
 #[test]
