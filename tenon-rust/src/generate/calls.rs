@@ -224,8 +224,8 @@ impl<'f> Fc<'f> {
     /// a `@tail` parameter's number (its closure called after, `tails`), a function as an
     /// `rt::StepFn` (a `Step`, or a `Cond` where it gives a word, as the host function takes
     /// it), a value of a parameter whose arguments each have a type of their own with its
-    /// dictionary (`tenon_lang::Apply`), a value of a type variable as it is, any other value
-    /// passed.
+    /// dictionary (`tenon_lang::Apply`), any other value as `value_arg` passes it, made the Rust
+    /// type of its `@rust` where it has one.
     #[allow(clippy::too_many_arguments)]
     fn host_arg(&mut self, g: &mut Gen, b: &BuiltinCall, sig: &tenon_lang::Sig, k: usize, p: &tenon_lang::Param, a: &Atom, tails: &mut Vec<(usize, Atom)>) -> R<String> {
         if let Ty::Var(v) = p.ty
@@ -244,6 +244,9 @@ impl<'f> Fc<'f> {
         }
         if p.closure {
             return self.closure_arg(g, a, b.callee.name);
+        }
+        if p.rust.is_some() && b.callee.host.as_ref().is_some_and(|h| h.sig.is_some()) {
+            return Err(format!("{}: @rust {}: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone", b.callee.name, p.name));
         }
         if p.mutable {
             return Ok(mutable_arg(&self.read(g, a)?, b.callee.name));
@@ -267,6 +270,16 @@ impl<'f> Fc<'f> {
             let call = call?;
             return Ok(format!("&rt::StepFn(|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ {call} }}, {id})"));
         }
+        let e = self.value_arg(g, b, k, p, a)?;
+        Ok(match p.rust {
+            Some(t) => format!("rt::arg_as::<{t}>({e})"),
+            None => e,
+        })
+    }
+
+    /// The value argument `a` of the host function `b` for its parameter `p`, argument `k`: of a
+    /// type variable as it is, else passed as the Rust type the function takes.
+    fn value_arg(&mut self, g: &mut Gen, b: &BuiltinCall, k: usize, p: &tenon_lang::Param, a: &Atom) -> R<String> {
         if let Ty::Var(_) = p.ty {
             return self.read(g, a);
         }
@@ -398,7 +411,7 @@ fn closures_call(path: &str, name: Full, args: &[String]) -> String {
 
 /// The argument of the `@mut` parameter of the Rust library function of `name` made of the
 /// compiled value `x`, taken: `&mut` of the Rust value `rt::Owned` makes of it in `mut_arg`, which
-/// `mutable_call` declares, so rustc reads its type from the function's parameter.
+/// `mutable_call` declares, so rustc reads its type from the function's parameter or its `@rust`.
 pub(super) fn mutable_arg(x: &str, name: Full) -> String {
     format!("{{ mut_arg = rt::Owned::owned({x}, {:?})?; &mut mut_arg }}", name.to_string())
 }
@@ -409,11 +422,16 @@ pub(super) fn mutable_arg(x: &str, name: Full) -> String {
 /// result and that value.
 pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Full) -> String {
     let back = |e: &str| format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string());
-    let unit = sig.params.iter().chain(&sig.last).any(|p| p.mutable && p.ty == sig.result);
+    let p = sig.params.iter().chain(&sig.last).find(|p| p.mutable);
+    let unit = p.is_some_and(|p| p.ty == sig.result);
+    let decl = match p.and_then(|p| p.rust) {
+        Some(t) => format!("let mut mut_arg: {t};"),
+        None => "let mut mut_arg;".to_string(),
+    };
     match (*ty == Ty::Nothing, unit) {
-        (true, _) => format!("{{ let mut mut_arg; let _ = {call}; }}"),
-        (false, true) => format!("{{ let mut mut_arg; let _: () = {call}; {} }}", back("mut_arg")),
-        (false, false) => format!("{{ let mut mut_arg; let r = {call}; ({}, {}) }}", back("r"), back("mut_arg")),
+        (true, _) => format!("{{ {decl} let _ = {call}; }}"),
+        (false, true) => format!("{{ {decl} let _: () = {call}; {} }}", back("mut_arg")),
+        (false, false) => format!("{{ {decl} let r = {call}; ({}, {}) }}", back("r"), back("mut_arg")),
     }
 }
 

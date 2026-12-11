@@ -35,5 +35,9 @@
 (extern @rust plain_lib::unfit::bump (bump_unit @mut x:num) num)
 # x + 1, x a &mut u64, declared with a text.
 (extern @rust plain_lib::unfit::bump (bump_text @mut x:text) (num, text))
+# a, its text parameter written @rust as a number.
+(extern @rust plain_lib::unfit::one (one_text @rust u64 s:text) num)
+# The length of s, a &str, written @rust as a String.
+(extern @rust plain_lib::unfit::len (len_string @rust String s:text) num)
 # No such function.
 (extern (missing a:num) num)

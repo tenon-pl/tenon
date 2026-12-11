@@ -1136,7 +1136,7 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
                 return Err(format!("{}: a method's parameter is written once, not {n}:{t}...", m.name));
             }
             let ty = Ty::parse_sym(*t, Some(&mut vars)).map_err(|e| known_in(e, item))?;
-            params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false });
+            params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
         }
         let result = match &m.result {
             Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| known_in(e, item))?,
@@ -1576,7 +1576,7 @@ fn lazy_methods(installed: (&'static crate::host::registry::ImplRead, &'static s
 /// The signature `s` of a method of a trait for the type `head`.
 fn instance(s: &Sig, head: &Ty) -> Sig {
     let on = |t: &Ty| super::sums::subst(t, std::slice::from_ref(head));
-    let param = |p: &Param| Param { name: p.name, ty: on(&p.ty), rep: p.rep, tail: p.tail, literal: p.literal, closure: p.closure, mutable: p.mutable };
+    let param = |p: &Param| Param { name: p.name, ty: on(&p.ty), rep: p.rep, tail: p.tail, literal: p.literal, closure: p.closure, mutable: p.mutable, rust: p.rust };
     Sig { name: s.name, module: s.module, params: s.params.iter().map(param).collect(), last: s.last.as_ref().map(param), result: on(&s.result), pure: s.pure, doc: s.doc.clone(), wheres: Vec::new(), settles: s.settles.clone() }
 }
 
@@ -1586,14 +1586,14 @@ fn instance(s: &Sig, head: &Ty) -> Sig {
 #[allow(clippy::too_many_arguments)]
 fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trait_sig: &Sig, head_ty: &Ty, letters: &[char], tr: &Trait, head: Sym, own: &str, at: (u64, usize)) -> Result<Method, String> {
     let e = &crate::parse::reader::extern_item(toks, src)?;
-    if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() {
-        let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else { "@mut" };
+    if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() || !e.rusts.is_empty() {
+        let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else { "@rust" };
         return Err(format!("{}: {a}: the parameters of a method take no attributes", e.name));
     }
     let mut vars = letters.to_vec();
     let mut params = Vec::new();
     for (n, t, many) in &e.params {
-        params.push(Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal: false, closure: false, mutable: false });
+        params.push(Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal: false, closure: false, mutable: false, rust: None });
     }
     let result = match &e.result {
         Some(r) => Ty::parse_sym(*r, Some(&mut vars))?,

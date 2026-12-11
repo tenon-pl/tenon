@@ -1003,6 +1003,13 @@ pub fn back_of<T>(name: &str, x: T) -> T {
     x
 }
 
+/// `x`, an argument of a Rust library function made the Rust type `T` its `@rust T` names, which
+/// rustc then infers the conversion from.
+#[inline(always)]
+pub fn arg_as<T>(x: T) -> T {
+    x
+}
+
 macro_rules! out {
     ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
         impl<'a> Out<$from> for $to {

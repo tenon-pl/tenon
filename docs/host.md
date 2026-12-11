@@ -1298,7 +1298,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - The item's function must be a host function written by the language's types (section 3).
 - Items that take functions, have type variables in their types, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
   - The generated code does not register them; the host registers them itself before calling `register`.
-  - The same holds for foreign types with type parameters.
+  - The same holds for foreign types with type parameters, and for items with a `@mut` or `@rust TYPE` parameter, which call a Rust function that does not know the language.
 - A function generic only over types can write its instantiation on the declared path (`@rust eggy1::builtin_passes::show::<eggy1::cand::Cand>`), and compiled code calls it by this path too.
 - The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. eggy1's mba does this (`build.rs`, `builtin_passes::library`).
 - The toy host has no `build.rs`: it is compiled into `tenon-lang`'s own tests, and `tenon-lang` cannot depend on `tenon-rust`. So the generated `tests/toy/registered.rs` is kept in the repository, and the `tenon-rust` test `registered` checks that it is the generated one (`UPDATE_GOLDEN=1` rewrites it).
@@ -1482,6 +1482,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
+- A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_arg: TYPE;`. A typed host function takes no such parameter: compiling its call is an error ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 **Function parameters**
 

@@ -160,10 +160,14 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                 writeln!(body, "    let a{k}: {t} = x{k}.of();").unwrap();
             }
         }
-        args.push(match (p.mutable, holds_rc(&p.ty)) {
+        let e = match (p.mutable, holds_rc(&p.ty)) {
             (true, _) => mutable_arg(&format!("a{k}"), full),
             (false, true) => given(&format!("a{k}"), full),
             (false, false) => pass_expr(&p.ty, &format!("&a{k}"), full, true),
+        };
+        args.push(match (p.mutable, p.rust) {
+            (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
+            _ => e,
         });
     }
     let call = match (closures, fns) {
@@ -216,8 +220,8 @@ fn sums(t: &Ty) -> Vec<Ty> {
 /// for the language (`typed!`, `Foreign`) at the paths its sources declare: each foreign type
 /// and `extern` item the host has not registered yet (`Library::has_type`, `has_code`) at its
 /// declared path. An item taking a function, with a type variable or a constraint is generic in
-/// Rust, at types only the host knows, so it is left to the host, as are a `@mut` item and a
-/// foreign type with parameters.
+/// Rust, at types only the host knows, so it is left to the host, as are an item with a `@mut`
+/// or `@rust` parameter and a foreign type with parameters.
 pub fn host_registration(modules: &[&str]) -> R<String> {
     read_impls(modules)?;
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
@@ -235,7 +239,7 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
         for (full, sig, path) in module_externs(module) {
             let generic = !sig.wheres.is_empty()
                 || has_vars(&sig.result)
-                || sig.params.iter().chain(&sig.last).any(|p| p.tail || p.mutable || matches!(p.ty, Ty::Fn(..)) || has_vars(&p.ty));
+                || sig.params.iter().chain(&sig.last).any(|p| p.tail || p.mutable || p.rust.is_some() || matches!(p.ty, Ty::Fn(..)) || has_vars(&p.ty));
             if generic {
                 continue;
             }

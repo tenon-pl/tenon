@@ -133,6 +133,10 @@ fn split(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
         }
     };
     while i < to {
+        if text[i..to].starts_with("::<") {
+            i = turbofish_end(b, i + 2, to);
+            continue;
+        }
         match b[i] {
             b'"' => {
                 i += 1;
@@ -152,6 +156,25 @@ fn split(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
     }
     push(start, to, &mut parts);
     parts
+}
+
+/// The byte after the `>` that closes the `<` at `from`, a turbofish's, whose commas separate no
+/// arguments; `to` where none does.
+fn turbofish_end(b: &[u8], from: usize, to: usize) -> usize {
+    let mut depth = 0;
+    for (i, c) in b.iter().enumerate().take(to).skip(from) {
+        match c {
+            b'<' => depth += 1,
+            b'>' if b[i - 1] != b'-' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    to
 }
 
 /// The installed declaration of the `extern` item `name` (`M.NAME`).
@@ -182,7 +205,8 @@ fn written(sig: &tenon_lang::Sig) -> String {
         .chain(&sig.last)
         .map(|p| {
             let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
-            format!("{at}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
+            let rust = p.rust.map(|t| format!("@rust {t} ")).unwrap_or_default();
+            format!("{at}{rust}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
         })
         .collect();
     let head = std::iter::once(sig.name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
@@ -239,7 +263,13 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
     let not_mut = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `&mut ")).map(|(t, _)| t);
     let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
-    let why = if let (true, Some(ty)) = (mutable, not_mut) {
+    let named = at_param.and_then(|p| Some((p.rust?, &p.ty)));
+    let expected_ty = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `")).map(|(t, _)| t);
+    let why = if let (Some((t, _)), "E0308", Some(ty)) = (named, code, expected_ty) {
+        format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
+    } else if let (Some((t, tenon)), Some(_)) = (named, bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")).or_else(|| bound("Owned"))) {
+        format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
+    } else if let (true, Some(ty)) = (mutable, not_mut) {
         format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
     } else if let (Some(p), Some(ty), None) = (mutated, not_unit, arg) {
         format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, p.ty)
@@ -276,7 +306,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
             not_taken(ty)
         }
     } else if let (true, Some(_)) = (matches!(code, "E0282" | "E0283" | "E0284"), at_param) {
-        format!("it is generic, and rustc cannot infer the Rust type of {param}: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters, whose type arguments cannot be written, are not supported (tenonc.md 7)")
+        format!("it is generic, and rustc cannot infer the Rust type of {param}: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)")
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
         String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
     } else if matches!(code, "E0515" | "E0597" | "E0716" | "E0505" | "E0499" | "E0502") {

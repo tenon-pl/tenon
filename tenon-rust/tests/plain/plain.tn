@@ -218,3 +218,18 @@
 (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))
 # A full text where s is none; an error where it is one.
 (extern @rust plain_lib::muts::fill (fill @mut s:text?) text?)
+
+# The characters of s, an impl AsRef<str>, passed as &str.
+(extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)
+# The sum of xs, an impl AsRef<[u64]>, passed as &[u64].
+(extern @rust plain_lib::impls::sum_all (sum_all @rust &[u64] xs:[num]) num)
+# 2 n, an impl Into<u64>, passed as u64.
+(extern @rust plain_lib::impls::doubled (doubled @rust u64 n:num) num)
+# |x| + |y| of p, an impl Borrow<Point>, passed as &Point.
+(extern @rust plain_lib::impls::norm_of (norm_of @rust &plain_lib::Point p:point) i64)
+# x between [ and ], an impl Display, passed as &dyn Display.
+(extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text)
+# The characters of s, a generic function whose type argument the parameter's Rust type gives.
+(extern @rust plain_lib::shapes::chars_of (chars_in @rust &str s:text) num)
+# xs with 1 to n added, xs a &mut impl Extend<u64>, made a Vec<u64>.
+(extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<u64> xs:[num] n:num) [num])
