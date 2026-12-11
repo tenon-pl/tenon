@@ -1228,7 +1228,7 @@ fn past() -> bool {
 
 **报错**
 
-- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a @closure parameter written ... does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
+- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
 - `the foreign type M.T runs in process only as an obj type without parameters`：别的载体的外部类型，或带类型参数又没有 `@clone` 的 `obj` 类型。
 
 </details>

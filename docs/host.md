@@ -1228,7 +1228,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **Errors**
 
-- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a @closure parameter written ... does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
+- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
 - `the foreign type M.T runs in process only as an obj type without parameters`: a foreign type of another carrier, or an `obj` type with type parameters and without `@clone`.
 
 </details>

@@ -547,17 +547,17 @@ fn mapped(cx: &Infer, e: &Pipe, g: &Ty, w: &Ty) -> Option<String> {
     match e {
         Pipe::App(Fun::Builtin(b), args) if b.sig.last.is_some() => {
             let given = fed(args.cell.joint(), b.sig.last.as_ref().map(|i| &i.ty))?;
-            Some(element(b, &args[..written_last_at(b, args).unwrap_or(args.len())], &given, None))
+            Some(element(b, &args[..written_last_at(b, args).unwrap_or(args.len())], &given))
         }
         Pipe::App(Fun::Def(c), args) => {
             let given = fed(args.cell.joint(), def_sig(cx, c).0.last.as_ref().map(|i| &i.ty))?;
-            def_element(cx, c, &given, None)
+            def_element(cx, c, &given)
         }
         Pipe::Seq(ps) => ps.last().and_then(|q| mapped(cx, q, &g, &w)),
         // A name written alone is the same call as the name in parentheses.
         Pipe::Apply(a) => match &a.head {
-            Head::Call { written: Pipe::App(Fun::Builtin(b), args), .. } if b.sig.last.is_some() => Some(element(b, args, &fed(a.feed.joint(), b.sig.last.as_ref().map(|i| &i.ty))?, None)),
-            Head::Call { written: Pipe::App(Fun::Def(c), _), .. } => def_element(cx, c, &fed(a.feed.joint(), def_sig(cx, c).0.last.as_ref().map(|i| &i.ty))?, None),
+            Head::Call { written: Pipe::App(Fun::Builtin(b), args), .. } if b.sig.last.is_some() => Some(element(b, args, &fed(a.feed.joint(), b.sig.last.as_ref().map(|i| &i.ty))?)),
+            Head::Call { written: Pipe::App(Fun::Def(c), _), .. } => def_element(cx, c, &fed(a.feed.joint(), def_sig(cx, c).0.last.as_ref().map(|i| &i.ty))?),
             _ => None,
         },
         _ => None,
@@ -615,16 +615,12 @@ fn bound(pat: &Ty, t: &Ty, binds: &mut Vec<Option<Ty>>) -> bool {
     }
 }
 
-/// The error where the function of the call `c` is given `g` where it takes one value: `p`, the
-/// type of that value, where known.
-fn def_element(cx: &Infer, c: &Call, g: &Ty, p: Option<&Ty>) -> Option<String> {
+/// The error where the function of the call `c` is given `g` where it takes one value.
+fn def_element(cx: &Infer, c: &Call, g: &Ty) -> Option<String> {
     let d = &c.def;
     let sig = def_sig(cx, c).0;
-    let one = one_of(p.or(sig.last.as_ref().map(|i| &i.ty)));
-    Some(match d.implicit().is_some() {
-        true => format!("{} takes one value and here it gets {g}: write ({} ... X), X {one} of it", d.name, d.name),
-        false => format!("{} takes {} and gives {}; here it gets {g}: write ({} X), X {one} of it", d.name, sig.last.as_ref()?, sig.result, d.name),
-    })
+    let last = sig.last.as_ref()?;
+    Some(format!("{} takes {last} and gives {}; here it gets {g}: write ({} X), X {} of it", d.name, sig.result, d.name, one_of(Some(&last.ty))))
 }
 
 /// `one T` for the type `p` of a value a step takes, `one value` where it is not known.
@@ -878,13 +874,12 @@ fn builtin_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previ
     let reads = (!own.is_empty() && written.is_none()).then(|| cx.fresh());
     let kind = if written.is_some() { Kind::Written } else { Kind::Filled };
     cx.site(kind, Some(&inst), || b.shown());
-    let gives = cx.junction(Rule::Last, &given, &want, &result, At::Feed(args.cell.clone()), Allow::Any, reads.as_ref(), move |cx, f, g, p| {
+    let gives = cx.junction(Rule::Last, &given, &want, &result, At::Feed(args.cell.clone()), Allow::Any, reads.as_ref(), move |cx, f, g, _| {
         Some(match f {
-            Fault::Feed => element(b, own, &cx.zonk(g), Some(&cx.zonk(p))),
             Fault::NoPrevious => no_output(cx, g, &format!("{} takes {}", b.shown(), b.sig.last.as_ref().unwrap())),
             Fault::Default if let Some(a) = written.map(|k| &args[k]) => opt_needed(cx, &super::ast::stage(a), g),
             _ if let Some(a) = written.map(|k| &args[k]).filter(|a| matches!(a, Pipe::Apply(_))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", b.shown(), b.sig.last.as_ref().unwrap())),
-            Fault::NoRule | Fault::Default => takes_error(cx, &b.shown(), &b.sig, g),
+            _ => takes_error(cx, &b.shown(), &b.sig, g),
         })
     })?;
     match &reads {
@@ -956,16 +951,15 @@ fn takes_error(cx: &Infer, n: &str, s: &Sig, given: &Ty) -> String {
     format!("{n} takes {i}; here it gets {}: {s}", what(cx, given))
 }
 
-/// The error for `b` with `args` given `g` where it takes one value: `p`, the type of that value,
-/// where known.
-fn element(b: &BuiltinRef, args: &[Pipe], g: &Ty, p: Option<&Ty>) -> String {
+/// The error for `b` with `args` given `g` where it takes one value.
+fn element(b: &BuiltinRef, args: &[Pipe], g: &Ty) -> String {
     let call = show_expr(&Pipe::App(Fun::Builtin(b.clone()), args.into()), super::ast::ATOM);
     let with = |x: &str| match call.strip_suffix(')') {
         Some(c) => format!("{c} {x})"),
         None => format!("({call} {x})"),
     };
     let last = b.sig.last.as_ref().unwrap();
-    format!("{} takes {last} and gives {}; here it gets {g}: write {}, X {} of it", b.name, b.sig.result, with("X"), one_of(p.or(Some(&last.ty))))
+    format!("{} takes {last} and gives {}; here it gets {g}: write {}, X {} of it", b.name, b.sig.result, with("X"), one_of(Some(&last.ty)))
 }
 
 /// Checks the arguments `args` of a call of `inst` (of `callee`) on the value `previous` the
@@ -1357,15 +1351,14 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
         _ => Kind::Filled,
     };
     cx.site(kind, Some(inst), || d.shown());
-    let gives = cx.junction(Rule::Last, &given, &want, &result, At::Feed(args.cell.clone()), Allow::Any, reads.as_ref(), move |cx, f, g, p| {
+    let gives = cx.junction(Rule::Last, &given, &want, &result, At::Feed(args.cell.clone()), Allow::Any, reads.as_ref(), move |cx, f, g, _| {
         let d = &c.def;
         let sig = def_sig(cx, c).0;
-        Some(match (f, d.implicit().is_some()) {
-            (Fault::Feed, _) => def_element(cx, c, &cx.zonk(g), Some(&cx.zonk(p)))?,
-            (Fault::NoPrevious, _) => no_output(cx, g, &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
-            (Fault::Default, _) if let Some(a) = at_n => opt_needed(cx, &super::ast::stage(a), g),
+        Some(match f {
+            Fault::NoPrevious => no_output(cx, g, &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
+            Fault::Default if let Some(a) = at_n => opt_needed(cx, &super::ast::stage(a), g),
             _ if let Some(a) = at_n.filter(|a| matches!(a, Pipe::Apply(_))) => mismatch(&super::elab::says_fn(a), &format!("{} takes {}", d.shown(), sig.last.as_ref().unwrap())),
-            (Fault::NoRule | Fault::Default, _) => takes_error(cx, &d.shown(), &sig, g),
+            _ => takes_error(cx, &d.shown(), &sig, g),
         })
     })?;
     match &reads {
