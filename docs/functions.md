@@ -252,7 +252,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 
 - **The kind is decided by use.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. Any other use makes it a value parameter. When both kinds of use appear, it is an error naming the use found first.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
-- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance. The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
+- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the letters that name a visible type ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
 - Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 
@@ -318,7 +318,7 @@ A parameter with no written type gets its kind from its uses and its type from t
   ```
 
 - A call to itself in the body uses the type before generalization.
-- Writing a type variable such as `a` in an annotation reports `unknown type`.
+- Writing a type variable such as `a` in an annotation reports `unknown type`; a letter that names a visible type is that type (`x:t` after `(type t ...)`).
 
 **Written types**
 

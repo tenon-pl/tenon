@@ -1,0 +1,4 @@
+# An impl whose method calls a def of its own module by its short name.
+(trait (pretty a) (pretty x:a) text)
+(def (helper x:num) "helper of td_helper")
+(impl (pretty num) (def (pretty x) (helper x)))

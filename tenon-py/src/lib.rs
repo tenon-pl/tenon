@@ -96,7 +96,7 @@ fn signed(t: Option<&Ty>) -> bool {
 }
 
 fn compile(module: &str, source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error> {
-    let mut p = tenon_lang::Program::named(module);
+    let mut p = tenon_lang::Program::named(module)?;
     p.read(source)?;
     p.finish()
 }

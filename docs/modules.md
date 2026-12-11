@@ -44,7 +44,7 @@ Every name is either a variable or a function.
 
 **Scopes and repeated names**
 
-- Functions do not create scopes. The only exception is a call that is one run of a function (a `def` without `@inline`, [Function definitions](functions.md#inline) section 4).
+- Functions do not create scopes. The exceptions are a call that is one run of a function (a `def` without `@inline`, [Function definitions](functions.md#inline) section 4) and a builtin function whose host code opens one ([Variables and scope](variables.md#global-scope) section 1).
 - There are no exceptions to the rule on repeated names: the switch of a function is a variable with another name ([Variables and scope](variables.md#switches) section 4).
 
 </details>
@@ -64,9 +64,10 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `opt` | the alias `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type aliases](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
 | `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | the language (`tenon-std/src/list.tn`) |
 | `pipe` | `id`, `union`, `first`, `if`, `same` | the language (`tenon-std/src/pipe.tn`) |
-| `num` | the foreign types `num` and `f64`; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`; the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
-| `io` | `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
+| `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`, and the trait `number`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
+| `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
 | `time` | `clock` | the language (`tenon-std/src/time.tn`) |
+| `f64` | `round`, `floor`, `ceil` | the language (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -132,6 +133,7 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 - Files do not write module declarations.
 - The module name of an imported file must be a name.
 - The module name of a registered source is its registered name.
+- A module is read from one source: two files, a file and a registered source, or the program's file and a registered source, cannot give one module name.
 - The program being run is also a module: a program read from a file is named by the file name without `.tn` (`prog.tn` is `prog`; the same error when that is not a name); source text given directly by the caller is module `program`.
 
 **Opening**
@@ -140,7 +142,7 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, and `none` without a module is then ambiguous.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 
-**Junctions follow what is read in, not what is open**
+**Junctions and conversions follow what is read in, not what is open**
 
 - At a junction in module `M`, only these `@junction` and `@convert` definitions are used:
   - those of `M` itself;
@@ -156,7 +158,7 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 - `import cycle: a.tn -> b.tn -> a.tn` (it lists the files on the cycle)
 - `import "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a library source imported without being registered
 - `the module name of "my-lib.tn" is my-lib, not a name: rename the file`
-- `module foo is read from a/foo.tn and from b/foo.tn`: two different files give the same module name
+- `module foo is read from a/foo.tn and from b/foo.tn`: two different sources give the same module name (with a registered source, its name: `module f64 is read from f64 and from sub/f64.tn`)
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
 </details>
@@ -283,12 +285,13 @@ m.keep = 5
   - the signature or the kind of value does not change;
   - it is replaced in place;
   - binding is late: calls inside that module also take the new definition.
-- Builtin functions and forms cannot be redefined.
+- Builtin functions cannot be redefined, by their full names either. Without a module, a `def` or global variable with a builtin function's name is a name of this module (section 4); parameters and local variables cannot take it. The words of the language (`def`, `case`, `type`, ...) are no names ([Lexical structure and syntax](syntax.md#lexical) section 1).
 
 **Errors**
 
 - `list has no foo: a program defines new names only in its own module`
-- `the name of a function or form`: redefining a builtin function or form
+- `def (list.index i l): the name of a function or form`: redefining a builtin function
+- `def (case): case is a word of the language`: a word of the language as a name
 
 </details>
 
@@ -331,7 +334,7 @@ Only registered sources write `extern`; operator names and their declarations ar
 
 **Declaration items**
 
-- `--show-builtins` lists each module's declaration items in source order.
+- `:browse M` of `tenon repl` lists the declaration items of module `M` in source order ([Interactive sessions](repl.md#commands) section 2).
 
 **Errors**
 

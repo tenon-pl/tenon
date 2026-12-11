@@ -282,6 +282,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 - 类型变量（一个小写字母，`a`、`b`）、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。
 - 类型变量也可以是小写字母后跟从 1 起的数（`a1`、`z12`）。签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，所以打印出的签名都读得回来；同名的外部类型读成那个类型，不是变量。别名、trait、`impl` 的头用单个字母给参数命名。
+- 名字是看得见的类型（外部类型，或本模块、打开的模块的别名、trait）时，在每个写类型的位置都是那个类型，不管是不是一个字母；只有不是看得见的类型的名字，在能写类型变量的地方才是类型变量。一项的头写的参数在这一项里是它自己的。打印签名时跳过是看得见的类型的字母，所以读得回来。
 - 别名、trait、`impl` 的头里写的字母只在那一项里有意义（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
 
 **报错**
@@ -391,7 +392,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **报错**
 
 - `write a - b: an infix operator has space on both sides or neither`（`a- b`）
-- `write -1: a prefix operator stands right before its operand`（`(- 1)`）
+- `write -1: a prefix operator stands right before its operand`（`(- 1)`）；`write a == b: an infix operator stands between its operands`（`(== 1 2)`，`==` 只有中缀声明）；`~~ is no operator here: no visible (infix ...) or (prefix ...) declares it`（`(~~ 1 2)`，看不到声明）
 - `a -b: write a - b or a (-b)`；`1 -1: write 1 - 1 or 1 (-1)`（`(print 1 -1)`）
 - `1 < 2 < 3: < does not chain; write parentheses`
 

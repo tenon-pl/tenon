@@ -1,0 +1,4 @@
+# A module whose statements check an assert that fails.
+(print "md_assert starts")
+(assert 0 "the assert of md_assert fails")
+(print "not reached")

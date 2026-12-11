@@ -72,7 +72,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 中缀写的运算符名没有看得见的中缀声明（前缀的同理）：`+. is no infix operator here: no visible (infix ...) declares it`
 - 空白只在一边：`write a - b: an infix operator has space on both sides or neither`
-- 前缀的运算符后面有空白：`write -1: a prefix operator stands right before its operand`
+- 操作数开头的运算符后面有空白，照看得见的声明报：`write -1: a prefix operator stands right before its operand`（有前缀声明）；`write a == b: an infix operator stands between its operands`（只有中缀声明，如 `(== 1 2)`）；`~~ is no operator here: no visible (infix ...) or (prefix ...) declares it`（都没有）
 - `a -b` 而 `-` 也有看得见的中缀声明：`a -b: write a - b or a (-b)`，不论两项在哪里（`(3 -1)` 也是）
 - `none` 级别的运算符连写：`1 < 2 < 3: < does not chain; write parentheses`
 - 同一个符号同一种看得见两个声明：`+ is declared infix twice here: num (infix left 5) and program (infix left 5)`

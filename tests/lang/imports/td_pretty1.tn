@@ -1,0 +1,2 @@
+# A trait pretty.
+(trait (pretty a) (pretty x:a) text)

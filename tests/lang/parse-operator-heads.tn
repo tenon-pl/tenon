@@ -1,0 +1,47 @@
+# An operator written where an operand starts, with white space after it, as a function is
+# called: the error follows the declarations seen for it. An infix operator stands between its
+# operands.
+(print (== 1 2))
+
+# expect error: write a == b: an infix operator stands between its operands
+
+# ---
+(print (num.== 1 2))
+
+# expect error: write a num.== b: an infix operator stands between its operands
+
+# ---
+(print 1 |> == 2)
+
+# expect error: write a == b: an infix operator stands between its operands
+
+# ---
+# A program's own infix operator.
+(infix left 5 +.)
+(def (+. a:num b:num) a)
+(print (+. 1 2))
+
+# expect error: write a +. b: an infix operator stands between its operands
+
+# ---
+# A prefix operator stands right before its operand, also where its symbol is infix too.
+(print (! 1))
+
+# expect error: write !1: a prefix operator stands right before its operand
+
+# ---
+(print (num.- 1))
+
+# expect error: write num.-1: a prefix operator stands right before its operand
+
+# ---
+# An operator no declaration seen here makes one.
+(def (~~ a:num b:num) a)
+(print (~~ 1 2))
+
+# expect error: ~~ is no operator here: no visible (infix ...) or (prefix ...) declares it
+
+# ---
+(print (nosuch.== 1 2))
+
+# expect error: no module nosuch

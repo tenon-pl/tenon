@@ -237,6 +237,7 @@ pub(crate) fn check() -> Result<(), String> {
     let vars = |n: usize| (0..n as u32).map(Ty::Var).collect::<Vec<_>>();
     // The errors of reading an alias's body name the alias where they are its own.
     let named = |name: Sym| move |e: String| if e.starts_with(&format!("{name}: ")) { e } else { format!("{name}: {e}") };
+    let most = all.iter().map(|n| n.params).max().unwrap_or(0);
     let mut fills: Vec<Vec<Ty>> = Vec::new();
     for n in all {
         fills.push(vars(n.params));
@@ -248,7 +249,8 @@ pub(crate) fn check() -> Result<(), String> {
         for args in fills.drain(..) {
             let t = n.instance(args).map_err(named(n.name))?;
             let shown = t.to_string();
-            let mut letters = Vec::new();
+            // The letters it prints are its type variables, whatever types are visible.
+            let mut letters: Vec<Sym> = (0..2 * most).map(|i| Sym::of(&crate::types::letter(i))).collect();
             let read = crate::parse::lexer::lex(&shown).and_then(|toks| Ty::read_in(&crate::parse::syntax::TypeToks::whole(&toks, &shown), Some(&mut letters)));
             match read {
                 Ok(u) if u == t => {}

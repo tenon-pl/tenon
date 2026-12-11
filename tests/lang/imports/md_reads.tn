@@ -1,0 +1,4 @@
+# A module that reads flow.tn without opening it: its junctions apply here all the same.
+(import @qualified "flow.tn")
+(def (md_add2 n:num) n + 2)
+(def (md_once l:[num]) l |> md_add2)

@@ -43,8 +43,8 @@ impl Program {
     }
 
     /// A program with no items yet but those of the prelude, whose own module is `module`.
-    pub fn named(module: &str) -> Program {
-        Program::of_module(Sym::of(module))
+    pub fn named(module: &str) -> Result<Program, Error> {
+        Ok(Program::of_module(unregistered(Sym::of(module), "the program").map_err(Error::new)?))
     }
 
     fn of_module(module: Sym) -> Program {
@@ -56,7 +56,12 @@ impl Program {
 
     /// A program read from the file `path`, in the module its name without `.tn` names.
     pub fn of_file(path: &std::path::Path) -> Result<Program, Error> {
-        Ok(Program::of_module(module_of(path).map_err(Error::new)?))
+        let module = module_of(path).map_err(Error::new)?;
+        let registered = std::fs::canonicalize(path).ok().is_some_and(|f| crate::host::registry::installed().source_of_file(&f).is_some());
+        if !registered {
+            unregistered(module, &path.display().to_string()).map_err(Error::new)?;
+        }
+        Ok(Program::of_module(module))
     }
 
     /// The top-level items of `text` added in order; it imports files relative to the current
@@ -187,7 +192,7 @@ impl Compiled {
             }
         }
         match slot {
-            Some(i) => self.replace_def(i, def.clone()),
+            Some(i) => self.replace_def(i, def.clone(), lets.importing.is_empty()),
             None => self.push_def(def.clone()),
         }
         let last = if inline { d.last } else { None };
@@ -225,7 +230,7 @@ impl Compiled {
             let def = std::sync::Arc::new(crate::sema::defs::declared(item, slot));
             match slot == self.defs.len() {
                 true => self.push_def(def.clone()),
-                false => self.replace_def(slot, def.clone()),
+                false => self.replace_def(slot, def.clone(), lets.importing.is_empty()),
             }
             defs.insert(*name, Named::of(true, def.params.clone(), def, None));
             slots.push(slot);
@@ -260,7 +265,7 @@ impl Compiled {
             let settled = crate::sema::defs::Settled { real: &real, inline: &[] };
             let def = std::sync::Arc::new(d.settled(&settled).map_err(|e| (*k, e))?);
             if let Some(i) = def.slot {
-                self.replace_def(i, def.clone());
+                self.replace_def(i, def.clone(), lets.importing.is_empty());
             }
             let last = named.last;
             defs.insert(*name, Named::of(false, def.params.clone(), def.clone(), last));
@@ -503,7 +508,7 @@ impl Compiled {
                     if library_source(&text) {
                         return Err(format!("import \"{path}\": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
                     }
-                    (key, Text::from(text), dir, module_of(&file)?, false)
+                    (key, Text::from(text), dir, unregistered(module_of(&file)?, path)?, false)
                 }
             }
         } else if let Some(text) = importable(path) {
@@ -604,10 +609,17 @@ impl Compiled {
     }
 
     /// `def` in the place `i` of `defs`; one of the library or prelude the program starts
-    /// with, whose nodes other programs share, makes those nodes other functions here.
-    fn replace_def(&mut self, i: usize, def: std::sync::Arc<Def>) {
+    /// with, whose nodes other programs share, makes those nodes other functions here. One of
+    /// another module the program's own text writes is listed where it is written.
+    fn replace_def(&mut self, i: usize, def: std::sync::Arc<Def>, own_text: bool) {
         if i < self.default_defs {
             self.ids.redefines = true;
+        }
+        if own_text && def.module != super::names::own() {
+            self.def_at[i] = self.program.len();
+            if i < self.default_defs && !self.redefined.contains(&i) {
+                self.redefined.push(i);
+            }
         }
         self.defs[i] = def;
     }
@@ -726,6 +738,15 @@ pub(crate) fn read_prelude() -> Result<(), String> {
 
 fn prelude_read() -> &'static (Compiled, Defs) {
     PRELUDE.get().as_ref().expect("install reads the prelude")
+}
+
+/// `module`, the module of a source read from `from` that no host registers: an error where a
+/// registered source gives that module.
+fn unregistered(module: Sym, from: &str) -> Result<Sym, String> {
+    match crate::host::registry::installed().source(module.as_str()) {
+        Some(_) => Err(format!("module {module} is read from {module} and from {from}")),
+        None => Ok(module),
+    }
 }
 
 /// The module a file `path` is read as: its name without `.tn`.

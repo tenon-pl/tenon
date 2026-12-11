@@ -1,0 +1,2 @@
+# A module with a type named by one letter.
+(type t <tq: num>)
