@@ -870,7 +870,10 @@ impl<'a> Elab<'a> {
         if self.defs.contains_key(n) {
             return Err(format!("{n} is a function defined by def and cannot be assigned"));
         }
-        if known_name(n) || resolve(n).is_some() || super::defs::RESERVED.contains(&n.as_str()) {
+        if super::defs::RESERVED.contains(&n.as_str()) {
+            return Err(format!("{n} is a word of the language and cannot be assigned"));
+        }
+        if known_name(n) || resolve(n).is_some() {
             return Err(assignable(n).err().unwrap_or_else(|| format!("{n} cannot be assigned")));
         }
         Ok(())

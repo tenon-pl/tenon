@@ -644,7 +644,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 - 方法本身（参数和结果的写法、签名的类型、和 trait 的签名对不对得上、`@pure`、代码、Rust 路径）在第一次用到这个实现的某个方法时才读（运行、降成 IR），用读 `impl` 那一刻的名字读。
 - 实现的上下文直接由 `extern` 的 `where` 得出，不读方法。
 - debug 构建在 `install` 末尾把它们全读一遍，错误是 `install` 的错误。release 构建的错误在第一次用到时 panic（写库的人的错，测试在 debug 里发现）。
-- 按名字或模块列出方法声明的（`ir::extern_methods`、`ir::module_externs`、`--show-builtins`）先全读，次序照 `impl` 读入的次序。
+- 按名字或模块列出方法声明的（`ir::extern_methods`、`ir::module_externs`、`tenon repl` 的 `:browse`）先全读，次序照 `impl` 读入的次序。
 
 **`check(libs)`**
 

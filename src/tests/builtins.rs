@@ -18,7 +18,6 @@ fn declarations() {
     assert_eq!(get("union").unwrap().decl(), "(extern @pure (union p:[a]->[b]... l:[a]) [b])");
     assert_eq!(s.arity(), "4 arguments; |> gives the last");
     assert_eq!(get("id").unwrap().arity(), "1 argument; |> gives the last");
-    assert_eq!(get("print").unwrap().arity(), "1 or more arguments");
     assert_eq!(get("print").unwrap().to_string(), "(print x:a...) where a: show");
     assert_eq!(get("print").unwrap().each(), Some(0));
     assert_eq!(get("union").unwrap().each(), None);

@@ -1,0 +1,7 @@
+(literal integer w num.u8_literal)
+(infix left 5 ~~)
+(def (~~ a:num b:num) a - b)
+(prefix 7 ~~)
+:browse
+(print 3u8 12w)
+(print 256u8)

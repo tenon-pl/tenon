@@ -108,7 +108,7 @@ A line starting with `:` is a command; its output is plain text.
 **`:t EXPR`**
 
 - There is no previous step's output at its start, and a function name written alone is its function value: `:t inc` writes `num->num`.
-- It writes the type the check recorded on the node; type variables are written as `--show-builtins` writes them: `:t pair` writes `a->b->(a, b)`.
+- It writes the type the check recorded on the node; type variables are written as signatures print them (`a` to `z`, then `a1`, ...): `:t pair` writes `a->b->(a, b)`.
 - `EXPR` is a statement, not a definition, import or `NAME = VALUE`; one with no value is an error.
 
 **`:i NAME`**
@@ -120,7 +120,7 @@ A line starting with `:` is a command; its output is plain text.
 | a global variable | its module, comment and `NAME:TYPE = VALUE` |
 | a top-level local variable | its type and value |
 
-**`:browse [M]`** writes the foreign types, builtin functions, types, traits and `def` signatures of `M`, like one section of `--show-builtins`, then its variables (`# variables:`, one `M.NAME:TYPE` per line).
+**`:browse [M]`** writes the foreign types, the declaration and `(literal ...)` items (in source order), builtin functions, types, traits and `def` signatures of `M`, then its variables (`# variables:`, one `M.NAME:TYPE` per line).
 
 **`:load FILE`**
 

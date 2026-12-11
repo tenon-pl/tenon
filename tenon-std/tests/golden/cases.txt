@@ -26,3 +26,5 @@ tests/golden/fixtures/rustlib/uses_regex.tn
 # Sessions of `tenon repl`: the lines of each file read from stdin.
 tests/golden/fixtures/repl/basics.txt
 tests/golden/fixtures/repl/load.txt
+# :browse lists the declaration and literal items of a module in source order.
+tests/golden/fixtures/repl/decls.txt

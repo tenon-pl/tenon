@@ -108,7 +108,7 @@ error: no
 **`:t EXPR`**
 
 - 开头没有上一步的输出，单独写的函数名是它的函数值：`:t inc` 写 `num->num`。
-- 写的是检查记在节点上的类型；类型变量照 `--show-builtins` 的写法：`:t pair` 写 `a->b->(a, b)`。
+- 写的是检查记在节点上的类型；类型变量照签名的写法（`a` 到 `z`，再 `a1`……）：`:t pair` 写 `a->b->(a, b)`。
 - `EXPR` 是一条语句，不是定义、导入或 `NAME = VALUE`；没有值时报错。
 
 **`:i NAME`**
@@ -120,7 +120,7 @@ error: no
 | 全局变量 | 模块、注释和 `NAME:TYPE = VALUE` |
 | 顶层的局部变量 | 类型和值 |
 
-**`:browse [M]`** 写出 `M` 的外部类型、内置函数、类型、trait 和 `def` 的签名，同 `--show-builtins` 的一节，后面是它的变量（`# variables:`，每行 `M.NAME:TYPE`）。
+**`:browse [M]`** 写出 `M` 的外部类型、声明项和 `(literal ...)` 项（按源的次序）、内置函数、类型、trait 和 `def` 的签名，后面是它的变量（`# variables:`，每行 `M.NAME:TYPE`）。
 
 **`:load FILE`**
 

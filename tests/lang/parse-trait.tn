@@ -173,12 +173,12 @@
 # trait, impl and where are reserved.
 (def (impl x) 1)
 
-# expect error: def (impl x): the name of a function or form
+# expect error: def (impl x): impl is a word of the language
 
 # ---
 (def (f where) 1)
 
-# expect error: def (f where): parameter where is the name of a variable, function or definition
+# expect error: def (f where): parameter where is a word of the language
 
 # ---
 # A program's trait and impl.

@@ -267,12 +267,12 @@ y:<a | b>= 3
 # case and type are words of the language; _ names no tag.
 (def (case x) x)
 
-# expect error: def (case x): the name of a function or form
+# expect error: def (case x): case is a word of the language
 
 # ---
 type = 3
 
-# expect error: type = 3: type names a function or a definition, not a variable
+# expect error: type = 3: type is a word of the language, not a variable
 
 # ---
 (type t <_ | a>)

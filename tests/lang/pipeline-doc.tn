@@ -1,0 +1,122 @@
+# The rules of docs/pipeline.md not covered by the other language files, in the order of the doc.
+# A list keeps its order and its repeats; the empty list empty is a [a] and passes on.
+(import "imports/flow.tn")
+(def (f x:[num]) x)
+(print (list.concat (list.one 2) (list.concat (list.one 1) (list.one 2))) (f empty))
+empty |> f |> (print "passed")
+
+# expect error: the program writes its value f (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+
+# ---
+# [X] is (array X) and X? is (opt X): the same types, printed by the notation.
+(def (f x:(array num) y:(opt num) z:(array (opt text))) x)
+(def (g x:[num]) (f x none empty))
+(print (g (list.one 1)))
+
+# expect stderr: [1]
+# expect signature f: (f x:[num] y:num? z:[text?]) [num]
+# expect warning: def (f x y z): parameter y is never used in the body
+# expect warning: def (f x y z): parameter z is never used in the body
+
+# ---
+(def (f x:(opt num)) x)
+(f "a")
+
+# expect error: f takes x:num?; here it gets a text: (f x:num?) num?
+
+# ---
+# X?? is another type: some none is not none.
+(def (f x:num??) x)
+(print ((f (some none)) == none) ((f none) == none))
+
+# expect stderr: 0 1
+
+# ---
+# Foreign types belong to no module: the toy's sym and tally are seen without importing toy.
+(def (f x:sym y:tally) 1)
+
+# expect signature f: (f x:sym y:tally) num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter x is never used in the body
+# expect warning: def (f x y): parameter y is never used in the body
+
+# ---
+# (X) is only grouping; a function type as a type parameter needs parentheses.
+(def (f x:(num) y:(array (num->num))) x)
+
+# expect signature f: (f x:num y:[num->num]) num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter y is never used in the body
+
+# ---
+(def (f x:(array num->num)) 1)
+
+# expect error: expected a type argument, found ->
+
+# ---
+(def (f x:(array num text)) 1)
+
+# expect error: type (array num text) of parameter x: array has 1 type parameter, as in (array a); found (array num text)
+
+# ---
+(def (f x:array) 1)
+
+# expect error: type array of parameter x: array has 1 type parameter, as in (array a); found array
+
+# ---
+# Type parameters are invariant.
+(def (f x:[num]) x)
+(def (g y:[text]) (f y))
+
+# expect error: def (g y): f takes x:[num]; here it gets [text]: (f x:[num]) [num]
+
+# ---
+# Equality: tuples and X? position by position, an alias by @derive eq; printing.
+(type @derive show @derive eq t <a: num | b>)
+(print ((1, "a") == (1, "a")) ((1, "a") == (1, "b")) ((some 1) == (some 1)) ((some 1) == (some 2)))
+(print (a 1) b ((a 1) == (a 1)) ((a 1) == b) (1, "a") (list.one "a") (list.index 0 (list.one 3)))
+
+# expect stderr: 1 0 1 0
+# expect stderr: (a 1) b 1 0 (1, a) [a] 3
+
+# ---
+# A function value cannot be the program's value, alone or in a value.
+(def (inc n:num) n + 1)
+(list.one inc)
+
+# expect error: the program writes its value (one inc): num->num has no show: function values have no impls
+
+# ---
+# An assignment passes on the value it received; e takes the previous output.
+(import "imports/flow.tn")
+(def (add k:num n:num) n + k)
+(print (3 |> x = (add 1) |> x * 10) (3 |> x = 7 |> (add x)))
+
+# expect stderr: 40 10
+
+# ---
+# An assignment as the last step binds a name nobody reads.
+3 |> x = 4
+
+# expect warning: variable x is bound and never read
+# expect value: 3
+
+# ---
+# For a global variable, e gives the type its definition fixed; a local variable's one
+# type is fixed too.
+keep = 1
+keep = "a"
+
+# expect error: keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
+
+# ---
+3 |> x = 1 |> x = "a" |> x
+
+# expect error: x holds num, so it cannot be bound to text: "a" gives text
+
+# ---
+# A signature with type variables is instantiated at each call.
+(def (pick x) x)
+(print (pick 1) (pick "a") (list.concat (pick (list.one 2)) (list.one 3)))
+
+# expect stderr: 1 a [2, 3]

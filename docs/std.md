@@ -8,7 +8,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
 - Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import "f64")` or `(import @qualified "f64")` (section 8).
-- Signatures are written as `--show-builtins` writes them: full names, without the line of description it writes before each declaration.
+- Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each declaration.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
 Each example first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, then the lines below. After `#` is the program's value or what is written to stderr:
@@ -35,7 +35,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 <details>
 <summary>Details</summary>
 
-- The full signatures are those in these sources; `--show-builtins` lists them by module, with full names.
+- The full signatures are those in these sources; `:browse M` of `tenon repl` lists those of module `M`, with full names.
 - The comment line just before a declaration is its description.
 - The types of a declaration may name the aliases the registered sources declare: one of its own module or of a module every program opens by its name, any by its full name (`lights.light`). The aliases are read before the `extern` declarations, so a declaration may name one written after it.
   - Two visible modules with an alias of the written name: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name).
@@ -79,7 +79,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 
 - Paths are read only by the registry (`Registry::rust_path`, the IR's `HostFn::path`), and `install` checks them ([How a host registers](host.md) section 5).
   - When a program reads the registered sources it skips the `extern`, `foreign` and `(rust ...)` items; only the registry reads these.
-  - The `@rust` of an `impl`'s `extern` methods is not used, and `--show-builtins` does not write it.
+  - The `@rust` of an `impl`'s `extern` methods is not used, and `:browse` does not write it.
 
 **Errors**
 
@@ -438,7 +438,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 - `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`.
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
 - std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
-- `--show-builtins` writes each module's `(foreign ...)` items at the start of the module, without the Rust-side `@rust` and `@clone`.
+- `:browse` writes a module's `(foreign ...)` items first, without the Rust-side `@rust` and `@clone`.
 
 **Errors** (all reported when reading the registered sources)
 
