@@ -249,8 +249,8 @@ pub(crate) fn check() -> Result<(), String> {
         for args in fills.drain(..) {
             let t = n.instance(args).map_err(named(n.name))?;
             let shown = t.to_string();
-            // The letters it prints are its type variables, whatever types are visible.
-            let mut letters: Vec<Sym> = (0..2 * most).map(|i| Sym::of(&crate::types::letter(i))).collect();
+            // The names it prints are its type variables, whatever aliases are visible.
+            let mut letters: Vec<Sym> = (0..2 * most).map(|i| Sym::of(&crate::types::var_name(i))).collect();
             let read = crate::parse::lexer::lex(&shown).and_then(|toks| Ty::read_in(&crate::parse::syntax::TypeToks::whole(&toks, &shown), Some(&mut letters)));
             match read {
                 Ok(u) if u == t => {}

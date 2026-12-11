@@ -17,7 +17,7 @@
 # ---
 (trait (t 3) (m x:a) a)
 
-# expect error: expected a letter or ) in (trait (t ...), found 3
+# expect error: expected a parameter or ) in (trait (t ...), found 3
 
 # ---
 (trait (t a) (m @tail x:a) a)

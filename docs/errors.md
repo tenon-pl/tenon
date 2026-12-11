@@ -244,8 +244,8 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 **Traits**
 
-- A trait head that is not one letter; a trait name written with a module.
-- Other letters or unknown types in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
+- A trait head that is not one parameter, a name without a module; a trait name written with a module.
+- Type variables other than the trait's parameter, or unknown types, in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
 - A trait name the same as an alias, or defined twice.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
@@ -253,12 +253,12 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 **Impls**
 
-- An `impl` type that is not a constructor with distinct letters.
+- An `impl` type that is not a constructor with distinct parameters.
 - An `impl` written in a module other than those of the trait and the type.
 - Two impls for one type.
 - Missing methods, extra methods, a method written twice.
 - A method's `def` with attributes or the wrong number of parameters.
-- A body that fixes the type's letter to a concrete type.
+- A body that fixes the type's parameter to a concrete type.
 - The impl of a `@pure` method that is not pure.
 
 **At call sites**
@@ -305,8 +305,8 @@ Errors in sum types, type aliases, tags and `case` ([Sum types, case and type al
 **Type aliases**
 
 - An alias that is not a sum.
-- Parameters that are not distinct letters.
-- Unknown types or letters on the right side; the wrong number of parameters.
+- Parameters that are not distinct names without a module.
+- Unknown types on the right side; the wrong number of parameters.
 - The same name as a foreign type; defined twice in one module; a name written with a module.
 - Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
 - A tag carrying a function.
@@ -343,7 +343,7 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 - What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found {`, `line 1: unclosed form: (print (1`
 - Steps and tuples: `expected = after x:num, found 3`, `expected , or ) in a tuple, found 3`, `expected an expression, found )`
 - `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
-- `trait`: `expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`, `expected a trait name after (trait (, found 3`, `expected a letter or ) in (trait (t ...), found 3`, `expected ( of a signature after (trait, found m`, `expected a parameter NAME:TYPE or ) in (m ...), found 3`, `expected : after x, found )`, `m: @tail: the parameters of a method take no attributes`, `method @prefix (m ...): only an operator's name is written before its operand`
+- `trait`: `expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`, `expected a trait name after (trait (, found 3`, `expected a parameter or ) in (trait (t ...), found 3`, `expected ( of a signature after (trait, found m`, `expected a parameter NAME:TYPE or ) in (m ...), found 3`, `expected : after x, found )`, `m: @tail: the parameters of a method take no attributes`, `method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`: `expected (impl (TRAIT TYPE) (def ...) ...), found num`, `expected a trait name after (impl (, found 3`, `expected a type after the trait, found )`, `expected a type, found 3`
 - `type`: `expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`, `unknown attribute @foo of a type; known: @derive @written @default @rust`, `(type (t) ...): a type without parameters is written (type t <...>)`, `expected a type parameter or ) in (type (t ...), found 3`, `expected ) after the type t names, found x`, `expected a trait after @derive, found 3`, `expected the function after @default, found 3`, `@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
 - Types: `expected | or > in <...>, found b`, `expected a tag in <...>, found 3`, `expected a type, found ,`, `expected a type argument, found ->` (`(array num->num)`)

@@ -42,7 +42,7 @@ A trait is a top-level item, which any source can write, naming one type paramet
 METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
-- `(NAME a)` writes the trait's name and its **parameter**: one lowercase letter. It has nothing to do with letters written elsewhere in the program.
+- `(NAME a)` writes the trait's name and its **parameter**: a name without a module, of any spelling (`a`, `elem`). Within the trait it is the parameter, also where its name names a visible type elsewhere; it has nothing to do with names written elsewhere in the program.
 - At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
 - Method names are names (`pretty`, `size_of`) and do not repeat.
 - The method attributes are `@pure` (section 5) and `@prefix`, for an operator written before its one operand (section 7), written before the signature.
@@ -57,7 +57,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 **Methods**
 
-- The types can use the trait's parameter and any type a program can write, also a visible type named by one letter (`(m x:a y:t)` after `(type t ...)`); other letters are unknown types. `TYPE...` cannot be written.
+- The types can use the trait's parameter and any type a program can write, by whatever name (`(m x:a y:t)` after `(type t ...)`); other names are unknown types. `TYPE...` cannot be written.
 - Parameters and results can be function types, with the same rules as `extern`.
 
 **`@rust`** (registered sources only)
@@ -70,7 +70,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 **Errors**
 
-- `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)`
+- `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)`
 - `m: a method gives a value: write its type after (m ...)`
 - `unknown type b in (trait (eg a) ...)`
 - `a method takes the attributes @prefix and @pure; found @inline`
@@ -128,10 +128,10 @@ An impl is a top-level item, which any source can write, giving each method of o
   ...)
 ```
 
-- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct letters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a letter alone, a function type or a tuple. A name that names a visible type is that type, one letter or not: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no letter in `(opt t)`.
+- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct parameters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a parameter alone, a function type or a tuple. A name in it that names a visible type is that type: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no parameter in `(opt t)`; any other name without a module is a parameter, of any spelling (`(impl (eq [elem]) ...)`).
 - Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
 - The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`. The body must give the method's result type.
-- An impl can need impls of other traits for its letters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
+- An impl can need impls of other traits for its parameters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
 - An `impl` is written in the module of the trait or the module of the type, and a trait has only one impl for a type.
 
 <details>
@@ -139,34 +139,34 @@ An impl is a top-level item, which any source can write, giving each method of o
 
 **Head**
 
-- The letters have meaning only in this item.
+- The parameters have meaning only in this item.
 
 **Methods**
 
 - The body is checked against this signature, as with a redefined `def` ([Function definitions](functions.md#redefinition-recursion) section 6).
-- The body cannot fix the letters of `TYPE` to concrete types.
+- The body cannot fix the parameters of `TYPE` to concrete types.
 - These `def`s are not names of the module; only method calls reach them.
 - Names in the body are looked up in the enclosing source. The body can call other `def`s and methods, including this trait's methods on other types or the same type (impls of recursive types call themselves this way).
 
 **`extern` methods** (registered sources only)
 
 - A method can be written as `(extern @pure (MNAME PARAM:TYPE ...) RESULT [where ...])`; the body is in Rust.
-- The letters in the types are the letters of `TYPE`; the signature must be the method's signature with `TYPE` put in; parameter names may differ.
-- `where` writes the impls it needs for these letters (section 3).
+- The type variables in the types are the parameters of `TYPE`; the signature must be the method's signature with `TYPE` put in; parameter names may differ.
+- `where` writes the impls it needs for these parameters (section 3).
 - The Rust implementation is found by the full name `MODULE.(TRAIT TYPE).MNAME` (`table.(weighted (table k v)).weight`, registered by the tests).
 
 **Structural impls** (`@structural`, registered sources only)
 
 - Written after `impl` and before the head: `(impl @structural (eq num) (extern ...))`.
 - It declares that the impl is the same as comparing or writing the value by its structure: numbers by value (floats by IEEE 754 `==`: `NaN` equals no value, `0.0` equals `-0.0`), text as is, lists element by element, `X?` and other sum types by tag and the value held, a host's foreign values by the host's own comparison and writing.
-- With letters, it holds when the impls for those letters are structural too (`(impl @structural (eq [a]) ...)`).
+- With parameters, it holds when the impls for those parameters are structural too (`(impl @structural (eq [a]) ...)`).
 - The core relies on the mark (section 7) and does not check it; the library that registers it guarantees it.
 - It marks only impls of traits with `@equality` or `@display`, whose method is an `extern`. Programs cannot write `extern`, so only registered sources mark impls; impls without the mark are not structural.
 
 **The context of an impl**
 
 - The context is inferred from the methods' bodies (for `extern` methods, given by their `where`).
-- Where the impl is used, the types put in for the letters must have those impls too.
+- Where the impl is used, the types put in for the parameters must have those impls too.
 
 **Coherence**
 
@@ -192,7 +192,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 
 **Errors**
 
-- `the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt num)`
+- `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)`
 - `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`; for a missing prefix method, `(impl (arith money)) has no -: write (def @prefix (- x) ...)`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
@@ -325,13 +325,13 @@ All errors about traits and impls are reported at check time; evaluation does no
 
 | case | error |
 |---|---|
-| trait head | `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)` |
+| trait head | `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)` |
 | types in a method signature, missing result | `unknown type b in (trait (eg a) (m x:b) num)`, `m: a method gives a value: write its type after (m ...)` |
 | method attributes, repeats, no methods | `a method takes the attributes @prefix and @pure; found @inline`, `eg has two methods named m`, `trait eg has no methods: ...` |
 | trait name clash, repeat | `maybe is defined in module program as a type and as a trait`, `trait eg is defined twice in module program`, `trait num has the name of a type` |
 | method name clash, redefinition | `m is defined in module program as a method of other and as a method of eg`, `def (m x): m is a method of eg; impls give it, not a definition` |
 | unknown trait | `unknown trait egg; did you mean eg?` |
-| type of an `impl` | `the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt num)` |
+| type of an `impl` | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | module an `impl` is written in | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
 | two impls for one type | `sized (maybe a) is implemented in optsized and in program: one impl for a type` |
 | methods missing, extra, repeated | `(impl (eg num)) has no n: write (def (n x) ...)`, `k is no method of eg; its methods: m`, `(impl (eg num)) writes m twice` |

@@ -22,7 +22,7 @@ const WORDS: usize = 8;
 pub struct Trait {
     pub name: Sym,
     pub module: Sym,
-    pub letter: char,
+    pub param: Sym,
     pub methods: Vec<crate::host::builtins::BuiltinRef>,
     pub item: Written,
     pub seq: u64,
@@ -206,7 +206,7 @@ pub struct ImplDef {
     pub tr: Arc<Trait>,
     pub module: Sym,
     pub head: Ty,
-    pub letters: Vec<char>,
+    pub letters: Vec<Sym>,
     /// Its methods, read where `lazy` waits until a run or a lowering first asks for one.
     methods: OnceLock<Vec<Method>>,
     lazy: Option<Box<Lazy>>,
@@ -296,7 +296,7 @@ impl ImplDef {
         if let (None, Some(l)) = (self.methods.get(), &self.lazy) {
             for &(_, e) in &l.picks {
                 for (v, ts) in &l.externs[e].wheres {
-                    let Some(k) = self.letters.iter().position(|c| v.len() == 1 && v.starts_with(*c)) else { return Err(format!("unknown type {v} in {}", shown(l.item))) };
+                    let Some(k) = self.letters.iter().position(|c| c == v) else { return Err(format!("{v} in where is no type variable of {}", shown(l.item))) };
                     for t in ts {
                         out.push((k as u32, lookup(*t)?.ok_or_else(|| format!("unknown trait {t}"))?));
                     }
@@ -991,7 +991,7 @@ fn overlaps(a: &Ty, b: &Ty) -> bool {
 
 /// The type of an implementation for a type like `t`: `num`, `(opt a)`, `[a]`, `a?`.
 fn pattern(t: &Ty) -> String {
-    let letters = |n: usize| (0..n).map(|i| ((b'a' + i as u8) as char).to_string()).collect::<Vec<_>>().join(" ");
+    let letters = |n: usize| (0..n).map(crate::types::var_name).collect::<Vec<_>>().join(" ");
     match t {
         t if let Some((n, args)) = super::notation::of(t) => n.instance((0..args.len() as u32).map(Ty::Var).collect()).map_or_else(|_| t.to_string(), |t| t.to_string()),
         Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.name(), letters(ts.len())),
@@ -1069,7 +1069,7 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     if !crate::parse::names::is_part(&name) {
         return Err(format!("a trait is defined in its own module: write (trait ({} a) ...)", crate::parse::names::split(&name).1));
     }
-    let letter = letter_of(&name, &params)?;
+    let param = param_of(&name, &params)?;
     let full = Full::new(own, name);
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(format!("{name} is defined in module {own} as a type and as a trait"));
@@ -1080,7 +1080,7 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     let known = registered.then(|| registered_trait(full)).flatten();
     let sigs = match known {
         Some(_) => Vec::new(),
-        None => method_sigs(&name, own, letter, &methods, item)?,
+        None => method_sigs(&name, own, param, &methods, item)?,
     };
     for m in &methods {
         let mf = Full::new(own, m.name);
@@ -1098,27 +1098,27 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     }
     let tr = match known {
         Some(t) => t,
-        None => made(name, own, letter, sigs, item, None, None),
+        None => made(name, own, param, sigs, item, None, None),
     };
     crate::parse::names::parsed_mut(|p| p.space.add_trait(own, tr));
     Ok(())
 }
 
-/// The letter of the trait `name` whose head writes the parameters `params`.
-fn letter_of(name: &str, params: &[Sym]) -> Result<char, String> {
-    let letter = match params {
-        [p] if p.len() == 1 && p.as_bytes()[0].is_ascii_lowercase() => p.chars().next().unwrap(),
-        _ => return Err(format!("{name}: the parameter of a trait is one letter, as in ({name} a); found ({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" "))),
+/// The parameter of the trait `name` whose head writes the parameters `params`.
+fn param_of(name: &str, params: &[Sym]) -> Result<Sym, String> {
+    let param = match params {
+        [p] if crate::parse::names::is_part(p) => *p,
+        _ => return Err(format!("{name}: a trait has one parameter, a name without a module, as in ({name} a); found ({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" "))),
     };
     if crate::types::Elem::named(name).is_some() {
         return Err(format!("trait {name} has the name of a type"));
     }
-    Ok(letter)
+    Ok(param)
 }
 
 /// The signatures of the methods `methods` of the trait `name` of the module `module`, whose
 /// item is `item`; a method named by an operator's symbol is that operator (`num.==`).
-fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::reader::MethodDecl], item: &str) -> Result<Vec<Sig>, String> {
+fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::reader::MethodDecl], item: &str) -> Result<Vec<Sig>, String> {
     let mut built = Vec::new();
     for (i, m) in methods.iter().enumerate() {
         if methods[..i].iter().any(|n| n.name == m.name) {
@@ -1128,7 +1128,7 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
             return Err(format!("a method takes the attributes @prefix and @pure; found @{a}"));
         }
         let op = crate::parse::lexer::is_operator_name(&m.name);
-        let mut vars = vec![Sym::of(letter.encode_utf8(&mut [0; 4]))];
+        let mut vars = vec![param];
         let mut params = Vec::new();
         for (n, t, many) in &m.params {
             if *many {
@@ -1142,7 +1142,7 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
             None => return Err(format!("{}: a method gives a value: write its type after ({} ...)", m.name, m.name)),
         };
         if let Some(c) = vars.get(1) {
-            return Err(format!("unknown type {c} in {}", shown(item)));
+            return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()));
         }
         if op {
             crate::host::builtins::operands(&m.name, params.len()).map_err(|e| format!("{}: {e}", crate::parse::lexer::written_name(&m.name)))?;
@@ -1154,9 +1154,9 @@ fn method_sigs(name: &str, module: Sym, letter: char, methods: &[crate::parse::r
 }
 
 /// The trait `name` of the module `module` with the methods `sigs`; `core` for the language's.
-fn made(name: Sym, module: Sym, letter: char, sigs: Vec<Sig>, item: &str, core: Option<Core>, rust: Option<RustTrait>) -> Arc<Trait> {
+fn made(name: Sym, module: Sym, param: Sym, sigs: Vec<Sig>, item: &str, core: Option<Core>, rust: Option<RustTrait>) -> Arc<Trait> {
     let seq = next_seq();
-    let light = Arc::new(Trait { name, module, letter, methods: Vec::new(), item: crate::parse::source::written(item), seq, core, rust: rust.clone() });
+    let light = Arc::new(Trait { name, module, param, methods: Vec::new(), item: crate::parse::source::written(item), seq, core, rust: rust.clone() });
     let methods: Vec<crate::host::builtins::BuiltinRef> = sigs
         .into_iter()
         .enumerate()
@@ -1165,7 +1165,7 @@ fn made(name: Sym, module: Sym, letter: char, sigs: Vec<Sig>, item: &str, core: 
             crate::host::builtins::made(crate::host::builtins::Maker::Method(k, seq), sig, || Impl::Method(k), true)
         })
         .collect();
-    Arc::new(Trait { methods, name, module, letter, item: light.item.clone(), seq, core, rust })
+    Arc::new(Trait { methods, name, module, param, item: light.item.clone(), seq, core, rust })
 }
 
 /// The traits the sources the language and the host register declare, made once, before their
@@ -1183,8 +1183,8 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                     None => crate::parse::reader::trait_item_static(&crate::parse::lexer::lex(item)?, item)?,
                 };
                 let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods } = decl;
-                let letter = letter_of(&name, &params)?;
-                let sigs = method_sigs(&name, Sym::of_static(module), letter, &methods, item)?;
+                let param = param_of(&name, &params)?;
+                let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, item)?;
                 let rust = match rust {
                     Some(path) => {
                         let mut names = Vec::new();
@@ -1209,7 +1209,7 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                 if let Some(t) = out.iter().find(|t: &&Arc<Trait>| t.core.is_some() && t.core == core) {
                     return Err(format!("@{} is declared on {} and on {name}: one trait has it", core.unwrap().name(), t.name));
                 }
-                Ok(made(name, Sym::of_static(module), letter, sigs, &item.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
+                Ok(made(name, Sym::of_static(module), param, sigs, &item.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
             };
             let read = crate::types::declared::reading(Sym::of_static(module), None, read);
             out.push(read.map_err(|e| format!("the source of {module}: line {n}: {e}"))?);
@@ -1427,12 +1427,8 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     if marked && !matches!(tr.core, Some(Core::Eq | Core::Show)) {
         return Err(format!("{}: @structural marks an implementation of a trait @equality or @display, which a run may compare or write by the values' carrier", shown()));
     }
-    let bad = || format!("the type of an impl is a type with distinct letters as its parameters, as in (opt a); found {head_text}");
+    let bad = || format!("the type of an impl is a type with distinct names as its parameters, as in (opt a); found {head_text}");
     let distinct = |ts: &[Ty]| ts.len() == letters.len() && ts.iter().enumerate().all(|(i, t)| *t == Ty::Var(i as u32));
-    let letters: Vec<char> = match letters.iter().map(|v| v.chars().next().filter(|_| v.len() == 1)).collect() {
-        Some(l) => l,
-        None => return Err(bad()),
-    };
     let module = match &head {
         Ty::Foreign(e, ts) if distinct(ts) => e.ty().module,
         Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
@@ -1588,13 +1584,13 @@ fn instance(s: &Sig, head: &Ty) -> Sig {
 /// `tr` for `head_ty`, written `head`, whose signature is to be `trait_sig` for it, its letters
 /// `letters`.
 #[allow(clippy::too_many_arguments)]
-fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trait_sig: &Sig, head_ty: &Ty, letters: &[char], tr: &Trait, head: Sym, own: &str, at: (u64, usize)) -> Result<Method, String> {
+fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trait_sig: &Sig, head_ty: &Ty, letters: &[Sym], tr: &Trait, head: Sym, own: &str, at: (u64, usize)) -> Result<Method, String> {
     let e = &crate::parse::reader::extern_item(toks, src)?;
     if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() || !e.rusts.is_empty() {
         let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else { "@rust" };
         return Err(format!("{}: {a}: the parameters of a method take no attributes", e.name));
     }
-    let mut vars: Vec<Sym> = letters.iter().map(|c| Sym::of(c.encode_utf8(&mut [0; 4]))).collect();
+    let mut vars: Vec<Sym> = letters.to_vec();
     let mut params = Vec::new();
     for (n, t, many) in &e.params {
         params.push(Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal: false, closure: false, mutable: false, rust: None });
@@ -1606,7 +1602,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
     let last = if crate::parse::lexer::is_operator_name(&e.name) { None } else { params.pop() };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("unknown type {v} in {}", crate::parse::source::shown(sub()))) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{v} in where is no type variable of {}", crate::parse::source::shown(sub()))) };
         for t in ts {
             let t = lookup(*t)?.ok_or_else(|| format!("unknown trait {t}"))?;
             wheres.push((k as u32, t));
@@ -1678,7 +1674,7 @@ pub(crate) fn method_sig(full: Full) -> Option<&'static Sig> {
 /// type `head` (its letters `letters`) whose tags carry `tags` (the alias itself where it refers
 /// to itself): by the tag, then by the implementations for the types they carry. An alias of
 /// the same type with an implementation `@derive` made has that one; none is made again.
-pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[char], tags: Vec<(Sym, Option<Ty>)>) -> Result<Option<Arc<ImplDef>>, String> {
+pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: Vec<(Sym, Option<Ty>)>) -> Result<Option<Arc<ImplDef>>, String> {
     let tr = match lookup(w)? {
         Some(t) => t,
         None => {

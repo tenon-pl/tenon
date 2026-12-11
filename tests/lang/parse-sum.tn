@@ -33,21 +33,29 @@ y:<a | b>= 3
 # expect error: a type alias names a sum <...>; (num, num) is no sum
 
 # ---
-# The parameters of an alias are distinct letters.
+# The parameters of an alias are distinct names, of any spelling.
 (type (t ab) <a: ab>)
+(type (u Key val2) <u: (Key, val2)>)
+(def (f x:(t num) y:(u text num)) (x, y))
 
-# expect error: t: the parameters of a type are distinct letters, as in (t a), not ab
+# expect signature f: (f x:(t num) y:(u text num)) ((t num), (u text num))
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+
+# ---
+(type (t toy.x) <x: num>)
+
+# expect error: t: a parameter of a type is a name without a module, as in (t a); found toy.x
 
 # ---
 (type (t a a) <x: a>)
 
-# expect error: t: the parameters of a type are distinct letters, as in (t a), not a
+# expect error: t: the parameters of a type are distinct; found a twice
 
 # ---
-# A letter in the body is a parameter.
+# Only the parameters are type variables in the body.
 (type (t a) <x: b>)
 
-# expect error: unknown type b in (type (t a) <x: b>)
+# expect error: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type of no name.
@@ -100,7 +108,7 @@ y:<a | b>= 3
 (type t <x: u>)
 (type u <y>)
 
-# expect error: unknown type u in (type t <x: u>)
+# expect error: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # An alias is defined once in a module; it is not a foreign type or a word of the language.

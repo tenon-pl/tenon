@@ -72,7 +72,7 @@
 
 ```
 (type NAME STRUCT)                 # 不带参数
-(type (NAME a b ...) STRUCT)       # 带参数：不同的单个小写字母
+(type (NAME a b ...) STRUCT)       # 带参数：各不相同、不带模块的名字，怎么拼都行
 (type @derive eq @derive show (NAME a ...) STRUCT)   # 带生成的 eq、show 的实现
 (type @written "_?" (NAME a) STRUCT)                # 它的写法，登记的源里（语言的 opt）
 (type @rust Option (NAME a) <TAG | TAG: a>)         # 它的值是 Rust 的 Option，登记的源里
@@ -92,7 +92,7 @@
 **别名的写法**
 
 - 写法照外部类型的 `(foreign (table k v) obj)`。
-- 右边其他的单个字母是未知的类型，除非它们是看得见的类型，那时就是那个类型。
+- 右边的参数就是参数，它的名字在别处是看得见的类型时也一样；别的名字是它指的看得见的类型，不然是未知的类型（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
 - 别名是顶层的一项，任何源都可以写（也包括语言和宿主登记的源）。
 
 **属性**

@@ -39,7 +39,7 @@
 (trait (eg a) (m x:a) num)
 (impl (eg (opt t)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt t)
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt t)
 
 # ---
 # In a def's signature, and by the full name of a module read without opening it.
@@ -67,7 +67,7 @@
 (type (two a b) <l: a | r: b>)
 (impl (eg (two t u)) (def (m x) 4))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (two t u)
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (two t u)
 
 # ---
 # The letter a trait's head defines is its parameter in the trait, whatever type has that name.

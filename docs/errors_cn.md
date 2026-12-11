@@ -244,8 +244,8 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 **trait**
 
-- trait 的头不是一个字母；trait 名带模块。
-- 方法签名里有别的字母或未知的类型；参数写成 `x:a...`；方法的属性不是 `@pure`；方法名重复。
+- trait 的头不是一个参数（不带模块的名字）；trait 名带模块。
+- 方法签名里有 trait 的参数以外的类型变量或未知的类型；参数写成 `x:a...`；方法的属性不是 `@pure`；方法名重复。
 - trait 名和别名同名，或定义两次。
 - 方法和本模块的函数、变量、`def`、标签同名；重新定义方法。
 - 未知的 trait。
@@ -253,12 +253,12 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 **实现**
 
-- `impl` 的类型不是构造子带不同的字母。
+- `impl` 的类型不是构造子带不同的参数。
 - `impl` 写在 trait 和类型以外的模块。
 - 一个类型两个实现。
 - 缺方法、多方法、方法写两次。
 - 方法的 `def` 带属性或参数个数不对。
-- 函数体把类型的字母定成具体的类型。
+- 函数体把类型的参数定成具体的类型。
 - `@pure` 的方法的实现不纯。
 
 **调用处**
@@ -305,8 +305,8 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 **类型别名**
 
 - 别名不是和。
-- 参数不是不同的字母。
-- 右边有未知的类型或字母；参数个数不对。
+- 参数不是各不相同、不带模块的名字。
+- 右边有未知的类型；参数个数不对。
 - 和外部类型同名；一个模块里定义两次；名字带模块。
 - 递归不在和里；递归的参数不是它自己的参数；递归类型没有有限的值。
 - 标签带函数。
@@ -343,7 +343,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found {`、`line 1: unclosed form: (print (1`
 - 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
 - `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
-- `trait`：`expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`、`expected a trait name after (trait (, found 3`、`expected a letter or ) in (trait (t ...), found 3`、`expected ( of a signature after (trait, found m`、`expected a parameter NAME:TYPE or ) in (m ...), found 3`、`expected : after x, found )`、`m: @tail: the parameters of a method take no attributes`、`method @prefix (m ...): only an operator's name is written before its operand`
+- `trait`：`expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`、`expected a trait name after (trait (, found 3`、`expected a parameter or ) in (trait (t ...), found 3`、`expected ( of a signature after (trait, found m`、`expected a parameter NAME:TYPE or ) in (m ...), found 3`、`expected : after x, found )`、`m: @tail: the parameters of a method take no attributes`、`method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`：`expected (impl (TRAIT TYPE) (def ...) ...), found num`、`expected a trait name after (impl (, found 3`、`expected a type after the trait, found )`、`expected a type, found 3`
 - `type`：`expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`、`unknown attribute @foo of a type; known: @derive @written @default @rust`、`(type (t) ...): a type without parameters is written (type t <...>)`、`expected a type parameter or ) in (type (t ...), found 3`、`expected ) after the type t names, found x`、`expected a trait after @derive, found 3`、`expected the function after @default, found 3`、`@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
 - 类型：`expected | or > in <...>, found b`、`expected a tag in <...>, found 3`、`expected a type, found ,`、`expected a type argument, found ->`（`(array num->num)`）

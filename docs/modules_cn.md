@@ -290,7 +290,7 @@ m.keep = 5
 **报错**
 
 - `list has no foo: a program defines new names only in its own module`
-- `def (list.index i l): the name of a function or form`：重新定义内置函数
+- `def (list.index i l): list.index is a built-in function`：重新定义内置函数
 - `def (case): case is a word of the language`：语言的词作名字
 
 </details>

@@ -17,7 +17,7 @@ use std::sync::Arc;
 pub struct Alias {
     pub name: Sym,
     pub module: Sym,
-    pub params: Vec<char>,
+    pub params: Vec<Sym>,
     pub ty: Ty,
     pub tags: Vec<TagDef>,
     /// The item that defines it, and its place among the aliases of the process.
@@ -254,8 +254,7 @@ fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlia
     let name = t.name;
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     let [p] = &t.params[..] else { return Err(bad()) };
-    let letter: Vec<char> = p.chars().collect();
-    let (ty, recursive) = Ty::read_alias(&t.body, &name, &letter)?;
+    let (ty, recursive) = Ty::read_alias(&t.body, &name, std::slice::from_ref(p))?;
     let tags = match &ty {
         Ty::Sum(s) if !recursive => &s.tags,
         _ => return Err(bad()),
@@ -314,10 +313,8 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         true => name.to_string(),
         false => format!("({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),
     };
-    let letters: Vec<char> = params.iter().filter_map(|p| p.chars().next()).collect();
-    if let Some(p) = params.iter().enumerate().find(|(i, p)| !(p.len() == 1 && p.as_bytes()[0].is_ascii_lowercase()) || params[..*i].contains(p)).map(|(_, p)| p) {
-        return Err(format!("{name}: the parameters of a type are distinct letters, as in ({name} a), not {p}"));
-    }
+    crate::types::head_params(&name, &params)?;
+    let letters = params.clone();
     if crate::types::Elem::named(&name).is_some() {
         return Err(format!("type {name} is a foreign type"));
     }

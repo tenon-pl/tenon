@@ -252,7 +252,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 
 - **The kind is decided by use.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. Any other use makes it a value parameter. When both kinds of use appear, it is an error naming the use found first.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
-- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the letters that name a visible type ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
+- Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
 - Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 
@@ -318,7 +318,7 @@ A parameter with no written type gets its kind from its uses and its type from t
   ```
 
 - A call to itself in the body uses the type before generalization.
-- Writing a type variable such as `a` in an annotation reports `unknown type`; a letter that names a visible type is that type (`x:t` after `(type t ...)`).
+- An annotation names no type variable: a name in it that names no visible type, `a` or `elem` alike, reports `unknown type`; a name that names a visible type is that type (`x:t` after `(type t ...)`).
 
 **Written types**
 
@@ -341,7 +341,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 - `parameter n is used as num and as a function`: `(def (f n:num g) (n g))`.
 - `parameter c:num->text is used where a->num is wanted`: with an annotation, `(def (f c:num->text g:[num]) g |> (filter c))`.
 - `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`: one value passed to two junctions that want different types, `(def (a3 g) (sq g) + (head (grow g)))`. Reported only when writing a type can solve it; when no type fits, the place that does not fit is reported ([Evaluation](evaluation.md#junctions) section 3).
-- `unknown type`: a type variable written in an annotation.
+- `unknown type`: a name in an annotation that names no visible type, such as a type variable.
 - `parameter a cannot be assigned`: `a = id`, `n = 3`.
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`: `(add 1 2 3)`.
 - `grow gives [num], not a num`: at `n:num` of `xs |> (f grow)` after `(def (f n:num g:[num]) g)`.
@@ -625,7 +625,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Errors**
 
-- `the name of a function or form`, `the name of a variable`: a function name repeats a builtin function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` after `x = 1`).
+- `list.empty is a built-in function`, `the name of a variable`: a function name repeats a built-in function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` after `x = 1`).
 - `def (case x): case is a word of the language`: the name is a word of the language ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`, and the other way round `... as a function @inline; ...`.
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`

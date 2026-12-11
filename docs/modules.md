@@ -290,7 +290,7 @@ m.keep = 5
 **Errors**
 
 - `list has no foo: a program defines new names only in its own module`
-- `def (list.index i l): the name of a function or form`: redefining a builtin function
+- `def (list.index i l): list.index is a built-in function`: redefining a builtin function
 - `def (case): case is a word of the language`: a word of the language as a name
 
 </details>

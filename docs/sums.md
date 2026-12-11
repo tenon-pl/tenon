@@ -72,7 +72,7 @@ A type alias names a sum type; attributes on it derive impls, give its notation,
 
 ```
 (type NAME STRUCT)                 # without parameters
-(type (NAME a b ...) STRUCT)       # with parameters: distinct single lowercase letters
+(type (NAME a b ...) STRUCT)       # with parameters: distinct names without a module, of any spelling
 (type @derive eq @derive show (NAME a ...) STRUCT)   # with generated eq and show impls
 (type @written "_?" (NAME a) STRUCT)                # its notation, in a registered source (the language's opt)
 (type @rust Option (NAME a) <TAG | TAG: a>)         # its values are Rust's Option, in a registered source
@@ -92,7 +92,7 @@ A type alias names a sum type; attributes on it derive impls, give its notation,
 **Writing an alias**
 
 - Written like the foreign type `(foreign (table k v) obj)`.
-- Other single letters on the right side are unknown types, unless they name a visible type, which they then are.
+- On the right side a parameter is that parameter, also where its name names a visible type elsewhere; another name is the visible type it names, or else an unknown type ([Lexical structure and syntax](syntax.md#types) section 4).
 - An alias is a top-level item, and any source may write one (including the sources the language and the host register).
 
 **Attributes**

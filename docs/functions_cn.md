@@ -252,7 +252,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 - **种类由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数。别的用法都使它是值参数。两种用法都有时报错，写出先查到的用法。
 - **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
-- 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过是看得见的类型的字母（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
+- 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过看得见的类型的名字（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
 - 可以写类型：`n:num`、`s:text`、`r:[num]`、`p:[num]->[num]`（全部写法见下；类型的写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）。写了的类型就是参数的类型，用法照样要和它接得上。
 - 参数只在函数体里看得见（词法绑定），不参与全局变量的查找，不能赋值。
 
@@ -318,7 +318,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
   ```
 
 - 函数体里调用自己用推广前的类型。
-- 注解里写 `a` 这样的类型变量报 `unknown type`；是看得见的类型的字母就是那个类型（`(type t ...)` 之后的 `x:t`）。
+- 注解里不写类型变量：其中不是看得见的类型的名字，`a` 也好 `elem` 也好，报 `unknown type`；是看得见的类型的名字就是那个类型（`(type t ...)` 之后的 `x:t`）。
 
 **写出的类型**
 
@@ -341,7 +341,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - `parameter n is used as num and as a function`：`(def (f n:num g) (n g))`。
 - `parameter c:num->text is used where a->num is wanted`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
 - `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时这样报；哪种类型都接不上时报接不上的那一处（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
-- `unknown type`：注解里写类型变量。
+- `unknown type`：注解里的名字不是看得见的类型，比如类型变量。
 - `parameter a cannot be assigned`：`a = id`、`n = 3`。
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`：`(add 1 2 3)`。
 - `grow gives [num], not a num`：`(def (f n:num g:[num]) g)` 之后 `xs |> (f grow)` 的 `n:num` 处。
@@ -625,7 +625,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 
 **报错**
 
-- `the name of a function or form`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，`x = 1` 之后的 `(def @inline (x) 1)`）。
+- `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，`x = 1` 之后的 `(def @inline (x) 1)`）。
 - `def (case x): case is a word of the language`：名字是语言的词（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`，反过来是 `... as a function @inline; ...`。
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`

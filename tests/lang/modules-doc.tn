@@ -183,7 +183,7 @@ m.keep = "a"
 # modules.md section 5: builtin functions cannot be redefined.
 (def (list.index i:num l:[num]) (list.index i l))
 
-# expect error: def (list.index i l): the name of a function or form
+# expect error: def (list.index i l): list.index is a built-in function
 
 # ---
 # modules.md section 6: an operator prints with its module only where its name is ambiguous.

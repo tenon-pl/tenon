@@ -60,8 +60,8 @@ enum Named {
     This(usize),
     Alias(Arc<crate::types::sums::Alias>),
     /// An alias of a registered source, named where its declarations are read: its full name,
-    /// the letters of its parameters and its type.
-    Declared(Full, Vec<char>, Ty),
+    /// its parameters and its type.
+    Declared(Full, Vec<Sym>, Ty),
 }
 
 /// The type `t` holds, its names read by `cx`, and whether it is a function in parentheses.
@@ -89,10 +89,16 @@ fn unknown(w: &str) -> String {
     format!("unknown type {w}; known: {}", crate::types::known_types())
 }
 
+/// Whether `w` is a type variable the item read has already written, which is its own there
+/// whatever type that name names elsewhere.
+fn own_var(cx: &TypeCx<'_>, w: &str) -> bool {
+    cx.vars.as_ref().is_some_and(|v| v.iter().any(|v| *v == w))
+}
+
 /// The type variable the word `w` is where `cx` takes new ones.
 fn word(cx: &mut TypeCx<'_>, w: &str) -> Result<Ty, String> {
     if let Some(vars) = cx.vars.as_mut()
-        && crate::types::is_var_name(w)
+        && super::names::is_part(w)
     {
         let i = vars.iter().position(|v| *v == w).unwrap_or_else(|| {
             vars.push(Sym::of(w));
@@ -213,7 +219,7 @@ pub(crate) struct Extern {
     /// The parameters written `@literal NAME`, without a type.
     pub(crate) literals: Vec<usize>,
     pub(crate) result: Option<Sym>,
-    /// The constraints after `where`: each letter and the trait names it needs.
+    /// The constraints after `where`: each type variable and the trait names it needs.
     pub(crate) wheres: Vec<(Sym, Vec<Sym>)>,
 }
 
@@ -258,7 +264,7 @@ fn trait_of(mut r: Reader<'_>) -> Result<TraitDecl, String> {
     let name = r.name_sym("a trait name after (trait (")?;
     let mut params = Vec::new();
     while !matches!(r.peek(), Some(Tok::Close)) {
-        params.push(r.name_sym(|| format!("a letter or ) in (trait ({name} ...)"))?);
+        params.push(r.name_sym(|| format!("a parameter or ) in (trait ({name} ...)"))?);
     }
     r.bump();
     let mut methods = Vec::new();
@@ -340,7 +346,7 @@ pub(crate) struct ExternHead {
     pub(crate) name: Sym,
     /// The Rust path written after `@rust`.
     pub(crate) path: Option<Sym>,
-    /// The constraints after `where`: each letter and the trait names it needs.
+    /// The constraints after `where`: each type variable and the trait names it needs.
     pub(crate) wheres: Vec<(Sym, Vec<Sym>)>,
 }
 
@@ -1291,6 +1297,9 @@ impl<'t> Reader<'t> {
         if let Some(&Tok::Name(w)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
             self.bump();
             let Some(cx) = cx else { return Ok((Ty::Nothing, false)) };
+            if own_var(cx, w) {
+                return Ok((word(cx, w)?, false));
+            }
             if let Some(e) = Elem::named(w) {
                 return Ok((self.foreign(e, Vec::new(), start)?, false));
             }
@@ -1355,6 +1364,7 @@ impl<'t> Reader<'t> {
         }
         let head = match cx.as_deref_mut() {
             None => None,
+            Some(cx) if own_var(cx, w) => return Ok(None),
             Some(cx) => match Elem::named(w) {
                 Some(e) => Some(Err(e)),
                 None => match self.named(cx, w)? {
@@ -1430,11 +1440,10 @@ impl<'t> Reader<'t> {
         Ok(Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), crate::types::Hint::default()))))
     }
 
-    /// What the name `w` names besides a foreign type: a type variable of the item read, the
+    /// What the name `w` names besides a foreign type or a type variable of the item read: the
     /// alias whose body is read, or a type seen here; `None` for a name that names none of them.
     fn named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Named>, String> {
-        let var = cx.vars.as_ref().is_some_and(|v| v.iter().any(|v| *v == w));
-        if w.is_empty() || var {
+        if w.is_empty() {
             return Ok(None);
         }
         if let Some((this, n)) = cx.this
@@ -1459,8 +1468,8 @@ impl<'t> Reader<'t> {
             let found = self.text_from(start);
             let (name, params) = match &n {
                 Named::This(k) => (cx.this.map_or_else(String::new, |t| t.0.to_string()), cx.vars.as_ref().map(|v| v.iter().take(*k).map(Sym::to_string).collect::<Vec<_>>()).unwrap_or_default()),
-                Named::Alias(a) => (super::names::with(|s| s.shown_type(a.full())), a.params.iter().map(char::to_string).collect()),
-                Named::Declared(f, letters, _) => (crate::types::declared::shown(*f), letters.iter().map(char::to_string).collect()),
+                Named::Alias(a) => (super::names::with(|s| s.shown_type(a.full())), a.params.iter().map(Sym::to_string).collect()),
+                Named::Declared(f, letters, _) => (crate::types::declared::shown(*f), letters.iter().map(Sym::to_string).collect()),
             };
             let written = if params.is_empty() { name.clone() } else { format!("({name} {})", params.join(" ")) };
             (found, name, written)
@@ -1593,13 +1602,13 @@ impl<'t> Reader<'t> {
         Ok(ExternHead { name, path, wheres })
     }
 
-    /// The constraints after `where`, where the reader is at one: each letter and its traits.
+    /// The constraints after `where`, where the reader is at one: each type variable and its traits.
     fn wheres(&mut self) -> Result<Vec<(Sym, Vec<Sym>)>, String> {
         let mut wheres: Vec<(Sym, Vec<Sym>)> = Vec::new();
         if matches!(self.peek(), Some(Tok::Name(w)) if *w == "where") {
             self.bump();
             loop {
-                let v = self.name_sym("a letter after where")?;
+                let v = self.name_sym("a type variable after where")?;
                 if !self.type_sym(":") {
                     return Err(format!("expected : after {v}, found {}", self.found()));
                 }

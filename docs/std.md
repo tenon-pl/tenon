@@ -70,7 +70,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - For how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
-  - it may carry type parameters: `tenon_std::List<a>`, where the letter stands for the parameter's Rust type;
+  - it may carry type parameters: `tenon_std::List<a>`, where each word that is a parameter's name (and no path segment) stands for that parameter's Rust type;
   - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no parentheses inside `::<...>`, and no whitespace but one after `dyn`);
   - a type argument may be a trait object `dyn PATH`: `Box<dyn plain_lib::dyns::Figure>`, `tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`;
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
@@ -149,7 +149,7 @@ A signature writes the parameters with their types, the return type last, and th
 | tuples | `(A, B, ...)` |
 | function types | `A->B` |
 
-- **Type variables** (one lowercase letter, or one followed by a number from 1 such as `a1`; each declaration with its own set) write polymorphic signatures: `(extern (filter c:a->num l:[a]) [a])`, `(extern (union p:[a]->[b]... l:[a]) [b])`. Each call site gives them new inference variables, settled by the parameters.
+- **Type variables** (any name without a module that names no visible type, of any spelling: `a`, `elem`; each declaration with its own set, [Lexical structure and syntax](syntax.md#types) section 4) write polymorphic signatures: `(extern (filter c:a->num l:[a]) [a])`, `(extern (union p:[a]->[b]... l:[a]) [b])`. Each call site gives them new inference variables, settled by the parameters.
 - **Constraints (`where`)** name the trait impls the type variables need ([Traits and impls](traits.md#impl) sections 2, 3 and 7): `(extern @pure (distinct l:[a]) [a] where a: eq)`.
 - **Parameters** are of two kinds ([Function definitions](functions.md#params) section 2):
 
@@ -214,7 +214,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 **Errors**
 
 - `NAME: unknown trait eqq`: an unknown trait in `where`
-- `NAME: unknown type a in where`: a letter that is not a declared type variable
+- `NAME: a in where is no type variable of its signature`: `where` names a name the signature does not write as a type variable
 - `only function parameters take ...`: `TYPE...` elsewhere
 
 </details>
@@ -392,7 +392,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
-- The parameters are distinct single lowercase letters; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
+- The parameters are distinct names without a module, of any spelling; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
 - **Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
 
 | Carrier | Holds | In the process |

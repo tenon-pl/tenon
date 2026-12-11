@@ -184,11 +184,11 @@ The grammar of items, steps, expressions and types.
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
 item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | alias | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # operator declarations (section 7)
-alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME LETTER+ ')') SUM ')'   # type aliases ([Sum types, case and type aliases](sums.md#aliases) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
-trait   := '(' 'trait' '(' NAME LETTER ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1)
-method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # a method signature; its types may use the trait's letter
+alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type aliases ([Sum types, case and type aliases](sums.md#aliases) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
+trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1); PARAM is a name without a module, the parameters of a head distinct
+method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # a method signature; its types may use the trait's parameter
 impl    := '(' 'impl' '(' NAME HEAD ')' def+ ')'               # impls ([Traits and impls](traits.md#impl) section 2); registered sources may also write extern
-HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) LETTER+ ')' | NOTATION   # the letters are all distinct; a NOTATION here has letters in its holes: [a], a?
+HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) NAME+ ')' | NOTATION   # the names that name no type are its parameters, all distinct; a NOTATION here has them in its holes: [a], a?
 statement := program
 program := step ('|>' step)*               # a sequence, giving the value the last step gives, whatever its type
 step    := NAME                            # a function without parameters (including one defined by def), or the value of a variable or parameter ([Function definitions](functions.md#calls-closures) section 3)
@@ -280,10 +280,12 @@ A notation is how a type of a registered source is written besides its name: std
 
 **Type variables**
 
-- Type variables (one lowercase letter, `a`, `b`), `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1).
-- A type variable may also be a lowercase letter followed by a number from 1 (`a1`, `z12`). Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., so every printed signature reads back; a foreign type of such a name is read as that type, not a variable. The head of an alias, a trait or an `impl` names its parameters with single letters.
-- A name that names a visible type (a foreign type, or an alias or trait of this module or an opened one) is that type in every type position, one letter or not; only a name that names no visible type is a type variable, where type variables are written. The parameters an item's head writes are its own within that item. Printed signatures skip the letters that name a visible type, so they read back.
-- The letters written in the head of an alias, a trait or an `impl` mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
+- A name's meaning is decided by what defines it, never by its spelling. In a type position, a name that names a visible type (a foreign type, or an alias or trait of this module or an opened one) is that type.
+- Type variables, `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1). There, and in the head of an `impl`, any other name without a module is a type variable of that item, whatever its spelling: `a`, `elem`, `key2`. Where no type variable may be written (the types a program writes), such a name is an `unknown type`.
+- The head of an alias, a trait or a foreign type declares its parameters: distinct names without a module, of any spelling (`(type (pair first second) ...)`). Within the item a parameter is that parameter, also where its name names a visible type elsewhere; the body and method signatures name no other type variables.
+- Foreign types are visible in every source: after a host registers `(foreign a obj)`, `a` is that type in every declaration, std's too.
+- Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., skipping the names of the types visible where they are printed, so every printed signature reads back. This is only how the printer picks new names; reading follows the rule above.
+- The parameters written in the head of an alias, a trait or an `impl` mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
 
 **Errors**
 

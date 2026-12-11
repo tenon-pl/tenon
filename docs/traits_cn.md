@@ -42,7 +42,7 @@ trait 是顶层的一项，任何源都可以写，写出一个类型参数和�
 METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
-- `(NAME a)` 写 trait 的名字和它的**参数**：一个小写字母。它和程序别处写的字母无关。
+- `(NAME a)` 写 trait 的名字和它的**参数**：不带模块的名字，怎么拼都行（`a`、`elem`）。在这个 trait 里它就是参数，它的名字在别处是看得见的类型时也一样；它和程序别处写的名字无关。
 - 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
 - 方法名是名字（`pretty`、`size_of`），不能重复。
 - 方法的属性是 `@pure`（第 5 节）和写在唯一的操作数之前的运算符的 `@prefix`（第 7 节），写在签名前。
@@ -57,7 +57,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 **方法**
 
-- 类型里可以写 trait 的参数和任何程序能写的类型，也包括一个字母的看得见的类型（`(type t ...)` 之后的 `(m x:a y:t)`）；别的字母是未知的类型。`TYPE...` 不能写。
+- 类型里可以写 trait 的参数和任何程序能写的类型，不管名字怎么拼（`(type t ...)` 之后的 `(m x:a y:t)`）；别的名字是未知的类型。`TYPE...` 不能写。
 - 参数和结果可以是函数类型，规则同 `extern`。
 
 **`@rust`**（只在登记的源里）
@@ -70,7 +70,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 **报错**
 
-- `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)`
+- `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)`
 - `m: a method gives a value: write its type after (m ...)`
 - `unknown type b in (trait (eg a) ...)`
 - `a method takes the attributes @prefix and @pure; found @inline`
@@ -128,10 +128,10 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   ...)
 ```
 
-- `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的字母：`num`、`text`、外部类型 `(table k v)`（测试登记的），别名 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的字母、函数类型或元组。是看得见的类型的名字就是那个类型，不管是不是一个字母：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是字母。
+- `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的参数：`num`、`text`、外部类型 `(table k v)`（测试登记的），别名 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的参数、函数类型或元组。里面是看得见的类型的名字就是那个类型：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是参数；别的不带模块的名字是参数，怎么拼都行（`(impl (eq [elem]) ...)`）。
 - trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
 - 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。函数体要给出方法的结果类型。
-- 实现可以要它的字母有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
+- 实现可以要它的参数有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
 - `impl` 只能写在 trait 所在的模块，或类型所在的模块；一个 trait 对一个类型只有一个实现。
 
 <details>
@@ -139,34 +139,34 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **头**
 
-- 字母只在这一项里有意义。
+- 参数只在这一项里有意义。
 
 **方法**
 
 - 函数体照这个签名检查，同重新定义的 `def`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
-- 函数体不能把 `TYPE` 的字母定成具体的类型。
+- 函数体不能把 `TYPE` 的参数定成具体的类型。
 - 这些 `def` 不是模块的名字，只能经过方法调用。
 - 函数体里的名字照所在的源查找。函数体可以调用别的 `def`、方法，也包括这个 trait 的方法，在别的类型或同一个类型上（递归的类型的实现这样调用自己）。
 
 **`extern` 的方法**（只在登记的源里）
 
 - 方法可以写成 `(extern @pure (MNAME PARAM:TYPE ...) RESULT [where ...])`，函数体在 Rust 里。
-- 类型里的字母是 `TYPE` 的字母；签名要是方法的签名代入 `TYPE` 之后的样子；参数名可以不同。
-- `where` 写它要的这些字母的实现（第 3 节）。
+- 类型里的类型变量是 `TYPE` 的参数；签名要是方法的签名代入 `TYPE` 之后的样子；参数名可以不同。
+- `where` 写它要的这些参数的实现（第 3 节）。
 - Rust 的实现按全名 `MODULE.(TRAIT TYPE).MNAME` 找（测试登记的 `table.(weighted (table k v)).weight`）。
 
 **结构化的实现**（`@structural`，只在登记的源里）
 
 - 写在 `impl` 之后、头之前：`(impl @structural (eq num) (extern ...))`。
 - 它声明这个实现等价于按值的结构比较、写出：数按值（浮点数按 IEEE 754 的 `==`：`NaN` 不等于任何值，`0.0` 等于 `-0.0`），文本原样，列表逐个元素，`X?` 和别的和类型按标签和带的值，宿主的外部值按宿主自己的比较和写出。
-- 带字母时，那些字母的实现也是结构化的时候成立（`(impl @structural (eq [a]) ...)`）。
+- 带参数时，那些参数的实现也是结构化的时候成立（`(impl @structural (eq [a]) ...)`）。
 - 核心照这个标注走（第 7 节），不检查它是否属实，那是登记它的库的保证。
 - 只能标在 `@equality` 或 `@display` 的 trait 的实现上，方法要是 `extern`。程序写不出 `extern`，所以只有登记的源能标；没有标注的实现都不是结构化的。
 
 **实现的上下文**
 
 - 上下文由方法的函数体推出（`extern` 的方法由它的 `where` 给出）。
-- 用这个实现时，字母代入的类型也要有那些实现。
+- 用这个实现时，参数代入的类型也要有那些实现。
 
 **一致性**
 
@@ -192,7 +192,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **报错**
 
-- `the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt num)`
+- `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)`
 - `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`；缺前缀的方法时 `(impl (arith money)) has no -: write (def @prefix (- x) ...)`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
@@ -325,13 +325,13 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 | 情形 | 报错 |
 |---|---|
-| trait 的头 | `eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)` |
+| trait 的头 | `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)` |
 | 方法签名里的类型、没写结果 | `unknown type b in (trait (eg a) (m x:b) num)`、`m: a method gives a value: write its type after (m ...)` |
 | 方法的属性、重复、没有方法 | `a method takes the attributes @prefix and @pure; found @inline`、`eg has two methods named m`、`trait eg has no methods: ...` |
 | trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined twice in module program`、`trait num has the name of a type` |
 | 方法名冲突、重新定义 | `m is defined in module program as a method of other and as a method of eg`、`def (m x): m is a method of eg; impls give it, not a definition` |
 | 未知的 trait | `unknown trait egg; did you mean eg?` |
-| `impl` 的类型 | `the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt num)` |
+| `impl` 的类型 | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | `impl` 写的模块 | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
 | 一个类型两个实现 | `sized (maybe a) is implemented in optsized and in program: one impl for a type` |
 | 方法缺、多、重复 | `(impl (eg num)) has no n: write (def (n x) ...)`、`k is no method of eg; its methods: m`、`(impl (eg num)) writes m twice` |

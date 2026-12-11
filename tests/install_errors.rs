@@ -60,6 +60,9 @@ const CASES: &[Case] = &[
         program: "(import \"w\")\n(def (f x) (w.g x 1))",
         error: "(f x:t) num",
     },
+    case("a_type_named_a", &[("w", "# A type named a, which every source then names.\n(foreign a obj)\n")], "the source of num: line 408: num: a in where is no type variable of its signature"),
+    case("foreign_params_twice", &[("w", "# A type.\n(foreign (w key key) obj)\n")], "the source of w: line 2: w: the parameters of a type are distinct; found key twice"),
+    case("declared_alias_params_twice", &[("w", "# A box.\n(type (box item item) <box: item>)\n")], "the source of w: line 2: box: the parameters of a type are distinct; found item twice"),
     case("written_paren", &[("w", "# A type.\n(foreign @written \"[(_)]\" (w a) obj)\n")], "the source of w: line 2: w: @written \"[(_)]\": ( is no part of a notation; it writes holes _, symbols and the delimiters [ ] { }"),
     case("opens_first", &[("w", "# A type.\n(foreign @written \"_[\" (w a) obj)\n")], "the source of w: line 2: w: @written \"_[\": [ opens a notation, written first"),
     case("closes_last", &[("w", "# A type.\n(foreign @written \"[_]?\" (w a) obj)\n")], "the source of w: line 2: w: @written \"[_]?\": ] closes a notation, written last"),
@@ -70,8 +73,6 @@ const CASES: &[Case] = &[
     case("alias_twice", &[("w", "# A box.\n(type @written \"_%\" (box a) <box: a>)\n# A crate.\n(type @written \"_%\" (crate a) <crate: a>)\n")], "the source of w: line 4: @written \"_%\" is declared on box and on crate: one type has it"),
     case("postfix_alike", &[("w", "# Maybe a value.\n(type @written \"_??\" (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"_??\" of maybe start alike: ? is read where ?? is written"),
     case("closed_alike", &[("w", "# A type.\n(foreign @written \"{_ ?! _}\" (w a b) obj)\n")], "the source of w: line 2: the notations \"_?\" of opt and \"{_ ?! _}\" of w start alike: ? is read where ?! is written"),
-    case("does_not_read_back", &[("w", "# Named like a type variable past z.\n(foreign (a1 x) obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} does not read back: a1 has 1 type parameter, as in (a1 x); found a1"),
-    case("reads_back_as_another", &[("w", "# Named like a type variable past z.\n(foreign a1 obj)\n"), ("v", WIDE)], "wide: @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\": {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1} reads back as {a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->a1}"),
     Case {
         name: "many_type_variables",
         sources: &[("w", WIDE), ("s", "# The number of w.\n(extern (spread w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num)\n")],

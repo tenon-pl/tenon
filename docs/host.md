@@ -149,7 +149,7 @@ std registers through the same route (`word`, `carried`, `foreign`):
 | `u8 u16 u32 i8 i16 i32 i64` | the Rust types of the same name | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `tenon_std::List<a>` (the parameter's letter stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
+| `array` | `tenon_std::List<a>` (the parameter's name stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
 
 **Registry queries**
 

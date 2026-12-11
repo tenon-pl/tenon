@@ -108,7 +108,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{name}: unknown type {v} in where")) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{name}: {v} in where is no type variable of its signature")) };
         for t in ts {
             let t = crate::types::traits::registered_named(t, &module).ok_or_else(|| format!("{name}: unknown trait {t}"))?;
             wheres.push((k as u32, t));

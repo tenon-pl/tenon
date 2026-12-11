@@ -14,7 +14,7 @@
 (def @convert (one x) (list.one x))
 
 # Two values side by side, written {X ^ Y}.
-(type @written "{_ ^ _}" (duo a b) <duo: (a, b)>)
+(type @written "{_ ^ _}" (duo first second) <duo: (first, second)>)
 
 # A value, or the text that says why there is none; written X!.
 (type @written "_!" (attempt a) <done: a | failed: text>)
@@ -149,10 +149,10 @@ time_limit = unlimited
 (extern (budget_seen) num)
 
 # x as it is.
-(extern (skip x:a) a)
+(extern (skip x:value) value)
 
 # p on x where k is odd, else q.
-(extern (alt k:num @tail p:a->b @tail q:a->b x:a) b)
+(extern (alt k:num @tail p:arg->res @tail q:arg->res x:arg) res)
 
 # A budget, which new_tally and tally make and memo takes from.
 (foreign @clone @rust crate::toy::Tally tally obj)
