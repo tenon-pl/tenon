@@ -12,6 +12,8 @@ pub(crate) enum Tok<'s> {
     Pipe,
     Num(Number<'s>),
     Name(&'s str),
+    /// `'` and a name, a Rust lifetime, which only a Rust path in a registered source writes.
+    Lifetime(&'s str),
     /// Names joined by `::`, a Rust path, which only a registered source writes.
     Path(&'s str),
     /// A string literal as written, its quotes included (`string_text` reads its escapes).
@@ -206,6 +208,11 @@ pub(crate) fn sym_tok(s: &str, spacing: Spacing) -> Tok<'_> {
     }
 }
 
+/// The words a Rust path marks `$NAME`, the parameters of a foreign type it stands for.
+pub(crate) fn marked(path: &str) -> impl Iterator<Item = &str> {
+    path.split('$').skip(1).map(|r| &r[..r.find(|c: char| !name_char(c)).unwrap_or(r.len())])
+}
+
 /// What a prefix operator's function is keyed by beside the infix one of the same symbol.
 pub(crate) const PREFIX_MARK: char = '\'';
 
@@ -301,6 +308,10 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
             b'"' => {
                 let len = string_len(&s[i..])?;
                 (Tok::Str(&s[i..i + len]), len)
+            }
+            b'\'' if cs.get(i + 1).is_some_and(|c| name_start(*c as char)) => {
+                let len = 1 + cs[i + 1..].iter().take_while(|c| name_char(**c as char)).count();
+                (Tok::Lifetime(&s[i..i + len]), len)
             }
             b'(' => (Tok::Open, 1),
             b')' => (Tok::Close, 1),
@@ -598,7 +609,7 @@ pub(crate) fn show_tok(t: Option<&Tok>) -> String {
             Tok::OpenDelim(c) | Tok::CloseDelim(c) => char::from(*c).to_string(),
             Tok::Pipe => "|>".into(),
             Tok::Num(n) => n.written.to_string(),
-            Tok::Name(n) | Tok::Path(n) | Tok::Sym(n, _) | Tok::Str(n) => n.to_string(),
+            Tok::Name(n) | Tok::Lifetime(n) | Tok::Path(n) | Tok::Sym(n, _) | Tok::Str(n) => n.to_string(),
             Tok::Assign => "=".into(),
             Tok::At => "@".into(),
             Tok::Colon => ":".into(),

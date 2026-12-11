@@ -20,8 +20,8 @@ pub struct RustType {
     /// The foreign type's name.
     pub name: Sym,
     pub id: TypeId,
-    /// Its Rust path as registered, the letters of the foreign type standing for the Rust types
-    /// of its parameters (`std::collections::BTreeMap<k, v>`).
+    /// Its Rust path as registered, `$NAME` standing for the Rust type of the parameter `NAME`
+    /// (`std::collections::BTreeMap<$k, $v>`).
     pub path: &'static str,
     pub carrier: Carrier,
     /// For a type carried by `word`, the word of a number in its width (`rt::Word`).
@@ -118,9 +118,8 @@ impl Library {
     }
 
     /// `T` holds the values of the foreign type `name`, carried as `carrier`, any but `word`
-    /// (`Library::word`); `path` is its Rust path, which the type's `foreign` item declares, the
-    /// letters of the foreign type standing for the Rust types of its parameters
-    /// (`std::collections::BTreeMap<k, v>`).
+    /// (`Library::word`); `path` is its Rust path, which the type's `foreign` item declares,
+    /// `$NAME` standing for the Rust type of the parameter `NAME` (`std::collections::BTreeMap<$k, $v>`).
     pub fn carried<T: Any>(&mut self, name: &'static str, path: &'static str, carrier: Carrier) -> &mut Library {
         self.types.push(RustType { name: Sym::of_static(name), id: TypeId::of::<T>(), path, carrier, in_width: None });
         self

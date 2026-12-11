@@ -114,7 +114,7 @@ fn every_variable_binds_with_one_node() {
     let (c, p) = probe("keep = 0", "(table num num)", s).unwrap();
     let steps = steps(&p);
     let slots: Vec<&Slot> = steps[..4].iter().map(|s| if let Pipe::Bind(x, _, _) = s { x } else { panic!("{s:?}") }).collect();
-    let f = Slot::Local(crate::sym::Sym::of("f").into(), Holds::Fn(Ty::parse("(table num num)->num").unwrap(), Default::default()));
+    let f = Slot::Local(crate::sym::Sym::of("f").into(), Holds::Fn(c.in_names(|| Ty::parse("(table num num)->num")).unwrap(), Default::default()));
     assert_eq!(slots, [&Slot::Global(global(&c, "keep")), &Slot::Local(crate::sym::Sym::of("n").into(), Holds::Value), &Slot::Local(crate::sym::Sym::of("t").into(), Holds::Value), &f]);
     assert_eq!(args(&steps[4])[0], Pipe::Var(f), "a read has the slot its binding has");
     assert_eq!(c.in_names(|| show(&p)), "keep = 2 |> n = count * 2 |> t = (put 1 2) |> f:(table num num)->num = count <= n |> (if f id id) |> t");
@@ -207,6 +207,16 @@ fn a_rust_path_takes_its_generic_arguments() {
     assert_eq!(toks("a::f::<&str> x"), [Tok::Path("a::f::<&str>"), Tok::Name("x")]);
     assert_eq!(toks("Vec::<Vec<u8>>::new"), [Tok::Path("Vec::<Vec<u8>>::new")]);
     assert_eq!(toks("a::f::<u8, u16>")[0], Tok::Path("a::f"), "no white space inside");
+}
+
+#[test]
+fn a_rust_path_marks_the_parameters_it_stands_for() {
+    let foreign = |s: &str| crate::parse::reader::foreign_item(&lex(s).unwrap(), s).map(|f| f.path.map(|p| p.to_string()));
+    assert_eq!(foreign("(foreign @rust m::Ref<'a, $a, str, $str> (cell a str) obj)"), Ok(Some("m::Ref<'a,$a,str,$str>".into())));
+    assert_eq!(foreign("(foreign @rust m::Cell<$b> (cell a) obj)"), Err("cell: $b in its Rust path names no type parameter of cell".into()));
+    let ext = |s: &str| crate::parse::reader::extern_item(&lex(s).unwrap(), s).map(|_| ());
+    assert_eq!(ext("(extern @rust m::f::<$a> (f x:a) a)"), Err("f: $a in its Rust path names no type parameter of f".into()));
+    assert_eq!(ext("(extern (f @rust Vec<$a> x:[a]) a)"), Err("f: $a in its Rust path names no type parameter of f".into()));
 }
 
 #[test]

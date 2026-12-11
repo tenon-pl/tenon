@@ -101,6 +101,7 @@ pub fn library() -> Library {
 - `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读。
 - `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。
 - 别的源由程序 `(import NAME)` 读入（`(import toy)`）。每个程序都打开的不能导入。
+- 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。
 
 **外部类型**
 
@@ -149,7 +150,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 | `u8 u16 u32 i8 i16 i32 i64` | 同名的 Rust 类型 | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `tenon_std::List<a>`（参数的名字代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
+| `array` | `tenon_std::List<$a>`（`$a` 代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
 
 **登记表的查询**
 

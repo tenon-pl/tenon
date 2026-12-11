@@ -70,7 +70,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - For how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
-  - it may carry type parameters: `tenon_std::List<a>`, where each word that is a parameter's name (and no path segment) stands for that parameter's Rust type;
+  - it may carry type parameters: `tenon_std::List<$a>`, where `$NAME` stands for the Rust type of the parameter `NAME`. Only marked words are replaced: an unmarked word is Rust text, so a lifetime `'a` or a Rust name `str` stays as written even where a parameter has that name (`m::Ref<'a, $a>`). A `$NAME` that names no type parameter of the item is an error when the library is installed (`cell: $b in its Rust path names no type parameter of cell`; an `extern`'s path, and the `@rust TYPE` of its parameters, have none);
   - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no parentheses inside `::<...>`, and no whitespace but one after `dyn`);
   - a type argument may be a trait object `dyn PATH`: `Box<dyn plain_lib::dyns::Figure>`, `tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`;
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
@@ -389,10 +389,11 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
 
 - The parameters are distinct names without a module, of any spelling; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
+- The type belongs to the module of its source. Another source's declarations see it by its name only where that module is opened in every program, else by its full name (`toy.tally`); a name they do not see is a type variable there.
 - **Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
 
 | Carrier | Holds | In the process |
@@ -435,7 +436,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 - `num`'s `(foreign @rust u64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other seven integer types, and `(foreign @rust f32 f32 float)`.
 - `io`'s `(foreign @rust std::sync::Arc<str> text str)`.
-- `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`.
+- `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`.
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
 - std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
 - `:browse` writes a module's `(foreign ...)` items first, without the Rust-side `@rust` and `@clone`.

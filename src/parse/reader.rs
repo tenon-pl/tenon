@@ -409,7 +409,17 @@ fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
     let carrier = r.name_sym(|| format!("a carrier after (foreign {name} ...)"))?;
     r.expect(Tok::Close, || format!(") after the carrier of {name}"))?;
     r.end()?;
+    only_params(path, &params, name)?;
     Ok(ForeignItem { attrs, path, written, name, params, carrier })
+}
+
+/// An error where the Rust path `path` of the item `name` marks a word `$NAME` that is none of
+/// `params`.
+fn only_params(path: Option<Sym>, params: &[Sym], name: Sym) -> Result<(), String> {
+    match path.iter().flat_map(|p| lexer::marked(p)).find(|m| !params.iter().any(|p| p == m)) {
+        Some(m) => Err(format!("{name}: ${m} in its Rust path names no type parameter of {name}")),
+        None => Ok(()),
+    }
 }
 
 /// The declaration item `toks` hold, `(infix left|right|none N SYM ...)` or
@@ -1321,7 +1331,7 @@ impl<'t> Reader<'t> {
             if own_var(cx, w) {
                 return Ok((word(cx, w)?, false));
             }
-            if let Some(e) = Elem::named(w) {
+            if let Some(e) = crate::types::foreign_named(w) {
                 return Ok((self.foreign(e, Vec::new(), start)?, false));
             }
             return match self.named(cx, w)? {
@@ -1386,7 +1396,7 @@ impl<'t> Reader<'t> {
         let head = match cx.as_deref_mut() {
             None => None,
             Some(cx) if own_var(cx, w) => return Ok(None),
-            Some(cx) => match Elem::named(w) {
+            Some(cx) => match crate::types::foreign_named(w) {
                 Some(e) => Some(Err(e)),
                 None => match self.named(cx, w)? {
                     Some(n) => Some(Ok(n)),
@@ -1568,6 +1578,9 @@ impl<'t> Reader<'t> {
         let wheres = self.wheres()?;
         self.expect(Tok::Close, || format!(") after the declaration of {name}"))?;
         self.end()?;
+        for p in std::iter::once(path).chain(rusts.iter().map(|(_, t)| Some(*t))) {
+            only_params(p, &[], name)?;
+        }
         Ok(Extern { attrs, path, name, params, tails, closures, muts, rusts, literals, result, wheres })
     }
 
@@ -1738,9 +1751,19 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
-    /// A Rust type: a path as `rust_path` reads it, `dyn PATH`, `&TYPE` or `[TYPE]`, as written
-    /// without spaces but the one after `dyn`.
+    /// A Rust type: a path as `rust_path` reads it, `dyn PATH`, `&TYPE`, `[TYPE]`, a lifetime or
+    /// `$NAME`, a parameter of the foreign type, as written without spaces but the one after `dyn`.
     fn rust_type_into(&mut self, mut out: Option<&mut String>) -> Result<(), String> {
+        if let Some(&Tok::Lifetime(l)) = self.peek() {
+            out.iter_mut().for_each(|o| o.push_str(l));
+            self.bump();
+            return Ok(());
+        }
+        if self.type_sym("$") {
+            let n = self.name_sym("a parameter's name after $")?;
+            out.iter_mut().for_each(|o| **o += &format!("${n}"));
+            return Ok(());
+        }
         if self.type_sym("&") {
             if matches!(self.peek(), Some(Tok::Name("mut"))) {
                 return Err("&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows".into());

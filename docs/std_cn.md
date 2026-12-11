@@ -70,7 +70,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
-  - 可以带类型参数：`tenon_std::List<a>`，是参数名字的词（不是路径的一段）代表那个参数的 Rust 类型；
+  - 可以带类型参数：`tenon_std::List<$a>`，`$NAME` 代表参数 `NAME` 的 Rust 类型。只替换标了 `$` 的词：没标的词是 Rust 文本，所以生命周期 `'a`、Rust 的名字 `str` 照写，参数叫这个名字也一样（`m::Ref<'a, $a>`）。`$NAME` 不是这一项的类型参数时，装库时报错（`cell: $b in its Rust path names no type parameter of cell`；`extern` 的路径和它的参数的 `@rust TYPE` 没有类型参数）；
   - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白）；
   - 类型实参可以是 trait 对象 `dyn PATH`：`Box<dyn plain_lib::dyns::Figure>`、`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
@@ -389,10 +389,11 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 ```
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust u64 num word)
-(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
+(foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
 
 - 参数是各不相同、不带模块的名字，怎么拼都行，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
+- 类型属于它的源所在的模块。别的源的声明只有在这个模块是每个程序都打开的模块时才能写它的名字，否则写全名（`toy.tally`）；看不见的名字在那里是类型变量。
 - **载体**：`CARRIER` 说核心怎样存、传这个类型的值，核心不知道值的意思。
 
 | 载体 | 存的是 | 进程里 |
@@ -435,7 +436,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `num` 的 `(foreign @rust u64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
 - `io` 的 `(foreign @rust std::sync::Arc<str> text str)`。
-- `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`。
+- `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
 - std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - `:browse` 先写模块的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。

@@ -101,6 +101,7 @@ pub fn library() -> Library {
 - `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration.
 - `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`).
 - Other sources are read in by the program with `(import NAME)` (`(import toy)`). A module every program opens cannot be imported.
+- The foreign types a source declares belong to its module and are seen where its other names are ([Values, types and pipelines](pipeline.md#foreign) section 4): a host whose types every program should name without importing declares them in a module it opens (the toy's `sym`).
 
 **Foreign types**
 
@@ -149,7 +150,7 @@ std registers through the same route (`word`, `carried`, `foreign`):
 | `u8 u16 u32 i8 i16 i32 i64` | the Rust types of the same name | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `tenon_std::List<a>` (the parameter's name stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
+| `array` | `tenon_std::List<$a>` (`$a` stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
 
 **Registry queries**
 

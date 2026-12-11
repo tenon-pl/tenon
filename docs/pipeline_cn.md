@@ -73,7 +73,8 @@ l = (list.concat (list.one 3) (list.one 5))
 
 - std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[语言的模块（std）](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 它们的相等和打印由声明它的源给的实现定（第 5 节）。
-- 类型名不属于模块：每个程序都看得见每个登记的外部类型。
+- 外部类型属于声明它的源所在的模块，和这个模块别的名字一样看得见（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：模块是本模块或打开的模块时写名字（`num`、`text`，以及每个程序都打开的模块里的玩具宿主的 `sym`），否则模块读入了时写全名（`(import @qualified toy)` 之后的 `toy.tally`）。没读入的模块不给出类型：没有 `(import toy)` 时 `tally` 是 `unknown type`。
+- 外部类型的名字仍是所有源共用一套：两个源不能声明同一个名字，别名和 trait 也不能用它。
 - 外部类型可以带参数：`(foreign (table k v) obj)` 写成 `(table num text)`、`[(table num text)]`、`(table num text)?`。不带参数的照旧写名字：`num`。
 
 <details>

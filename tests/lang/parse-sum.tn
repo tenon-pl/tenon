@@ -55,13 +55,13 @@ y:<a | b>= 3
 # Only the parameters are type variables in the body.
 (type (t a) <x: b>)
 
-# expect error: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type of no name.
 (type t <x: bogus>)
 
-# expect error: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Alias parameters by count.
@@ -108,7 +108,7 @@ y:<a | b>= 3
 (type t <x: u>)
 (type u <y>)
 
-# expect error: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # An alias is defined once in a module; it is not a foreign type or a word of the language.

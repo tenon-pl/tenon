@@ -144,7 +144,8 @@ fn error(source: &str) -> String {
 
 #[test]
 fn types_with_parameters_read_and_print() {
-    super::install();
+    let c = super::syntax::compiled("").unwrap();
+    let in_table = |f: &dyn Fn() -> Result<Ty, String>| c.in_names(f);
     for (s, shown) in [
         ("(table text num)", "(table text num)"),
         ("( table  text   num )", "(table text num)"),
@@ -156,14 +157,14 @@ fn types_with_parameters_read_and_print() {
         ("((table text num), num)", "((table text num), num)"),
         ("(text)", "text"),
     ] {
-        let t = Ty::parse(s).unwrap_or_else(|e| panic!("{s}: {e}"));
-        assert_eq!(t.to_string(), shown, "{s}");
-        assert_eq!(Ty::parse(shown).unwrap(), t, "{s}");
+        let t = in_table(&|| Ty::parse(s)).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(c.in_names(|| t.to_string()), shown, "{s}");
+        assert_eq!(in_table(&|| Ty::parse(shown)).unwrap(), t, "{s}");
     }
-    assert_ne!(Ty::parse("(table text num)").unwrap(), Ty::parse("(table text text)").unwrap(), "arguments are part of the type");
+    assert_ne!(in_table(&|| Ty::parse("(table text num)")).unwrap(), in_table(&|| Ty::parse("(table text text)")).unwrap(), "arguments are part of the type");
     let mut vars = Vec::new();
-    let t = Ty::parse_in("(table b a)->a", Some(&mut vars)).unwrap();
-    assert_eq!((t.to_string(), vars), ("(table a b)->b".to_string(), vec![crate::sym::Sym::of("b"), crate::sym::Sym::of("a")]));
+    let t = c.in_names(|| Ty::parse_in("(table b a)->a", Some(&mut vars))).unwrap();
+    assert_eq!((c.in_names(|| t.to_string()), vars), ("(table a b)->b".to_string(), vec![crate::sym::Sym::of("b"), crate::sym::Sym::of("a")]));
     for (bad, msg) in [
         ("table", "table has 2 type parameters, as in (table k v); found table"),
         ("(table num)", "table has 2 type parameters, as in (table k v); found (table num)"),
@@ -172,10 +173,13 @@ fn types_with_parameters_read_and_print() {
         ("(text num)", "text has no type parameters; found (text num)"),
         ("(table num bogus)", "unknown type bogus"),
     ] {
-        let e = Ty::parse(bad).unwrap_err();
+        let e = in_table(&|| Ty::parse(bad)).unwrap_err();
         assert!(e.contains(msg), "{bad}: {e}");
     }
-    assert!(crate::types::known_types().contains(" (table k v),"), "{}", crate::types::known_types());
+    assert!(c.in_names(crate::types::known_types).contains(" (table k v),"), "{}", c.in_names(crate::types::known_types));
+    assert!(!crate::types::known_types().contains("table"), "a module not seen lists no foreign type");
+    assert!(Ty::parse("(table text num)").unwrap_err().starts_with("unknown type table"), "a foreign type of a module not seen is no type");
+    assert_eq!(in_table(&|| Ty::parse("(table.table text num)")), in_table(&|| Ty::parse("(table text num)")), "the full name");
 }
 
 #[test]

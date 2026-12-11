@@ -33,8 +33,10 @@ fn declarations() {
     assert_eq!(sigs[1].decl(), "(extern (y n:text t:text) text?)");
     let pure = parse("# Pure.\n(extern @pure (z l:[a]) [a] where a: eq)", "").unwrap();
     assert_eq!(pure[0].decl(), "(extern @pure (z l:[a]) [a] where a: eq)");
-    let named = parse("# Any names.\n(extern @pure (z n:key m:(table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
-    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable");
+    let named = parse("# Any names.\n(extern @pure (z n:key m:(table.table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
+    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table.table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable");
+    let e = parse("# Not seen.\n(extern (z m:(table key elem)) num)", "").unwrap_err();
+    assert!(e.contains("unknown type (table key elem)"), "a foreign type of a module the source does not open is no type: {e}");
     let tuples = parse("# A tuple.\n(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))", "").unwrap();
     assert_eq!(tuples[0].decl(), "(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))");
     for (bad, msg) in [

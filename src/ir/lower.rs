@@ -2649,7 +2649,7 @@ fn full_name(b: &crate::host::builtins::Builtin) -> Full {
 
 /// The Rust type the `foreign` item of the foreign type of `t` declares (`crate::` the crate
 /// that registers it), each of its parameters replaced by the Rust type of the same place in
-/// `args` (`std::collections::BTreeSet<a>` with `u64` is `std::collections::BTreeSet<u64>`).
+/// `args` (`std::collections::BTreeSet<$a>` with `u64` is `std::collections::BTreeSet<u64>`).
 pub fn foreign_path(t: &Ty, args: &[String]) -> Option<String> {
     let Ty::Foreign(e, _) = t else { return None };
     let path = crate::host::registry::installed().paths().foreign(e.name())?;
@@ -2660,22 +2660,17 @@ pub fn foreign_path(t: &Ty, args: &[String]) -> Option<String> {
     Some(with_args(path, params, args))
 }
 
-/// The Rust path `path` with each word that is one of `params`, and no path segment, replaced
-/// by the argument of the same place in `args`.
+/// The Rust path `path` with each word it marks `$NAME` replaced by the argument of the
+/// parameter `NAME` in `args`; the rest is Rust text.
 fn with_args(path: &str, params: &[Sym], args: &[String]) -> String {
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    let mut out = String::with_capacity(path.len());
-    let mut at = 0;
-    while at < path.len() {
-        let rest = &path[at..];
-        let n = rest.find(|c| !ident(c)).unwrap_or(rest.len()).max(rest.chars().next().map_or(0, char::len_utf8));
-        let word = &rest[..n];
-        let segment = path[..at].ends_with("::") || rest[n..].starts_with("::");
-        match params.iter().position(|p| p == word).filter(|_| !segment) {
+    let mut parts = path.split('$');
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for (part, name) in parts.zip(crate::parse::lexer::marked(path)) {
+        match params.iter().position(|p| p == name) {
             Some(k) => out.push_str(&args[k]),
-            None => out.push_str(word),
+            None => out.push_str(name),
         }
-        at += n;
+        out.push_str(&part[name.len()..]);
     }
     out
 }
@@ -3017,7 +3012,9 @@ mod tests {
     fn a_rust_path_takes_the_arguments_by_parameter_name() {
         let params = [Sym::of("key"), Sym::of("a1")];
         let args = ["u64".to_string(), "Value".to_string()];
-        assert_eq!(with_args("std::collections::BTreeMap<key, a1>", &params, &args), "std::collections::BTreeMap<u64, Value>");
-        assert_eq!(with_args("key::Map<keys, a1>", &params, &args), "key::Map<keys, Value>", "a path segment or a longer word is no parameter");
+        assert_eq!(with_args("std::collections::BTreeMap<$key,$a1>", &params, &args), "std::collections::BTreeMap<u64,Value>");
+        assert_eq!(with_args("key::Map<key,$a1>", &params, &args), "key::Map<key,Value>", "an unmarked word is Rust text");
+        let (params, args) = ([Sym::of("a"), Sym::of("str")], ["u8".to_string(), "u16".to_string()]);
+        assert_eq!(with_args("m::T<'a,$a,str,$str>", &params, &args), "m::T<'a,u8,str,u16>", "a lifetime and a Rust name are no parameters");
     }
 }

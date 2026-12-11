@@ -104,7 +104,7 @@ pub fn library() -> Library {
     l.word::<u64>("num", "u64");
     l.carried::<f64>("f64", "f64", Carrier::Float);
     l.carried::<Arc<str>>("text", "std::sync::Arc<str>", Carrier::Str);
-    l.foreign::<list::Values>("tenon_std::List<a>");
+    l.foreign::<list::Values>("tenon_std::List<$a>");
     l.typed("num.(eq num).==", named!(num::eq_num));
     l.typed("num.(ord num).<", named!(num::less_num));
     l.typed("num.(ord num).<=", named!(num::le_num));

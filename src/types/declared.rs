@@ -95,6 +95,13 @@ fn visible(module: Sym) -> impl Iterator<Item = Sym> {
     std::iter::once(module).chain(opened.iter().copied().filter(move |m| *m != module))
 }
 
+/// Where declarations are read, whether they see the module `m`, its names written without a
+/// module; `None` elsewhere.
+pub(crate) fn sees(m: Sym) -> Option<bool> {
+    let s = scope()?;
+    Some(visible(s.0).any(|v| v == m))
+}
+
 /// Where declarations are read, the alias the written name `w` names: its full name, the
 /// parameters and its type; `None` elsewhere.
 pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<Sym>, Ty)>, String>> {
