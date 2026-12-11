@@ -375,7 +375,8 @@ fn path_len(s: &str, name: usize) -> usize {
 }
 
 /// The length of the generic arguments `<...>` at the start of `cs`, a path's turbofish: its
-/// angle brackets balanced, no white space or parenthesis inside; `None` where they are not.
+/// angle brackets balanced, no parenthesis inside and no white space but one after `dyn`;
+/// `None` where they are not.
 fn generic_len(cs: &[u8]) -> Option<usize> {
     let mut depth = 0usize;
     for (k, c) in cs.iter().enumerate() {
@@ -388,6 +389,7 @@ fn generic_len(cs: &[u8]) -> Option<usize> {
                 }
             }
             b'(' | b')' | b'"' => return None,
+            b' ' if (cs[..k].ends_with(b"<dyn") || cs[..k].ends_with(b",dyn")) && cs.get(k + 1).is_some_and(|c| name_start(*c as char)) => {}
             c if c.is_ascii_whitespace() => return None,
             _ => {}
         }

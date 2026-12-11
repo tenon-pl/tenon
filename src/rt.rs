@@ -531,8 +531,8 @@ impl<T> Plain for &mut Wrap<T> {
 /// A value parameter of a host function made of the compiled value `x` of type `T`: the
 /// value, a reference to it, a number as the Rust number type the function takes, a text as
 /// `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]` or
-/// `Vec<u8>`, an option of a reference, and the options of those; a library implements it for
-/// its own types. `s` is a temporary of the call's statement that a reference
+/// `Vec<u8>`, an option of a reference, and the options of those, `&dyn Display` and
+/// `&dyn Debug` of one that implements them; a library implements it for its own types. `s` is a temporary of the call's statement that a reference
 /// made of a copy borrows (`&String`); `()` for the others.
 pub trait Pass<'a, T>: Sized {
     type Store: Default;
@@ -606,6 +606,41 @@ impl<'a, T> Pass<'a, Option<T>> for Option<&'a T> {
     #[inline(always)]
     fn pass(x: &'a Option<T>, _: &'a mut ()) -> Option<&'a T> {
         x.as_ref()
+    }
+}
+
+macro_rules! pass_dyn {
+    ($($t:ty),*) => {$(
+        pass! {
+            $t => &'a dyn std::fmt::Display, |x| x;
+            $t => &'a dyn std::fmt::Debug, |x| x;
+        }
+    )*};
+}
+
+pass_dyn!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64, Arc<str>);
+
+impl<'a, T: crate::host::value::Foreign + std::fmt::Display> Pass<'a, T> for &'a dyn std::fmt::Display {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a T, _: &'a mut ()) -> &'a dyn std::fmt::Display {
+        x
+    }
+}
+
+impl<'a, T: crate::host::value::Foreign + std::fmt::Debug> Pass<'a, T> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a T, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        x
+    }
+}
+
+impl<'a, T: std::fmt::Debug> Pass<'a, Option<T>> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a Option<T>, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        x
     }
 }
 
@@ -710,7 +745,8 @@ part_tuples!(
 
 /// A value parameter of a host function made of the compiled value `x` of a type that holds a
 /// foreign type held in an `Rc` (`ir::holds_rc`): of `Rc<T>`, `&T` borrowed or `T` taken out
-/// where `x` holds the only `Rc`; of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
+/// where `x` holds the only `Rc`, of `Rc<Box<T>>` also `&T` (a `Box<dyn Trait>` as
+/// `&dyn Trait`); of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
 /// library's own type that holds one, as the library implements it. Taking a shared one is the error `NAME takes ...`. `s` is a temporary of the call's statement that a
 /// reference borrows.
 pub trait Given<'a, C>: Sized {
@@ -723,6 +759,14 @@ impl<'a, T> Given<'a, Rc<T>> for &'a T {
     #[inline(always)]
     fn given(x: Rc<T>, s: &'a mut Option<Rc<T>>, _: &str) -> Result<&'a T, Error> {
         Ok(s.insert(x))
+    }
+}
+
+impl<'a, T: ?Sized> Given<'a, Rc<Box<T>>> for &'a T {
+    type Store = Option<Rc<Box<T>>>;
+    #[inline(always)]
+    fn given(x: Rc<Box<T>>, s: &'a mut Option<Rc<Box<T>>>, _: &str) -> Result<&'a T, Error> {
+        Ok(&**s.insert(x))
     }
 }
 

@@ -68,7 +68,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
   - 可以带类型参数：`tenon_std::List<a>`，字母代表参数的 Rust 类型；
-  - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有空白和括号）；
+  - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白）；
+  - 类型实参可以是 trait 对象 `dyn PATH`：`Box<dyn plain_lib::dyns::Figure>`、`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
 
 **谁读路径**

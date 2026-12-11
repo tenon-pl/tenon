@@ -1473,7 +1473,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 **Value parameters**
 
 - They are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
-- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position. The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
+- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
@@ -1523,7 +1523,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **Foreign values held in `Rc`**
 
 - Arguments of foreign types stored in `Rc` (`obj` without `@clone`), of the `@rust Option` alias of one, and of a foreign type with one among its type arguments (a list of one), are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
-  - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement.
+  - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement; of `Rc<Box<T>>` also `&T`, so a library type declared `Box<dyn Trait>` is passed as `&dyn Trait`.
   - What it takes (`T`, `Option<T>`, and of a list `Vec<T>`, `&[T]`, as std implements `rt::Given` for `List<Rc<T>>`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.
 - Such positions inside tuples are passed a copy (`Rc::clone`) and can only be borrowed.

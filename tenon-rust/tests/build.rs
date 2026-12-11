@@ -14,7 +14,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
@@ -139,7 +139,6 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         [
             format!("error: unfit.missing: {unfit}::missing does not fit the declaration (missing a:num) num: there is no such Rust function (cannot find value `missing` in module `plain_lib::unfit`)"),
             format!("error: unfit.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`; `&mut` parameters are not supported"),
-            format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown x:text) text: its parameter for x:text is `&dyn std::fmt::Display`; trait objects are not supported"),
             format!("error: unfit.len: {unfit}::len does not fit the declaration (len s:num) num: its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.pairs: {unfit}::pairs does not fit the declaration (pairs) [(text, text)]: it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2)"),
             format!("error: unfit.weigh: {unfit}::weigh does not fit the declaration (weigh ps:[(num, num)]) num: its parameter for ps:[(num, num)] is `&[(String, u64)]`, which the value is not passed as (tenonc.md 3.1)"),
@@ -149,6 +148,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.apply: {unfit}::apply does not fit the declaration (apply f:num->num x:num) num: its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it"),
             format!("error: unfit.no_closure: {unfit}::plus does not fit the declaration (no_closure @closure f:num->num x:num) num: its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
+            format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)"),
         ]
     );
     assert_eq!(

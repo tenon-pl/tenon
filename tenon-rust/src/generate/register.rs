@@ -36,10 +36,10 @@ pub fn registration(sources: &[Source]) -> R<String> {
             t = s.text
         );
         let mut held = Vec::new();
-        for (name, carrier, cloned, path) in module_types(module) {
+        for (name, carrier, cloned, generic, path) in module_types(module) {
             let path = path.ok_or_else(|| format!("the foreign type {module}.{name} declares no Rust path"))?;
             match (carrier, cloned) {
-                (Carrier::Obj, false) if !path.contains('<') => {
+                (Carrier::Obj, false) if !generic => {
                     writeln!(lib, "    lib.carried::<tenon_lang::rt::Held<{path}>>({:?}, {path:?}, tenon_lang::Carrier::Obj);", name.as_str()).unwrap();
                     held.push((name, path));
                 }
@@ -201,7 +201,7 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
     for m in modules {
         let module = Sym::of(m);
-        for (name, carrier, _, path) in module_types(module) {
+        for (name, carrier, _, _, path) in module_types(module) {
             let Some(path) = path.filter(|p| !p.contains('<')) else { continue };
             let line = match carrier {
                 Carrier::Obj => format!("l.foreign::<{path}>({path:?})"),

@@ -1473,7 +1473,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **值参数**
 
 - 经 `rt::Pass::pass(&x, &mut Default::default())` 换成函数要的 Rust 类型。
-- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
+- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置；类型实现了 `Display`、`Debug` 时编译后的值的 `&dyn Display`、`&dyn Debug`（std：列表的 `&dyn Debug` 是它的 `Vec`）。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
@@ -1523,7 +1523,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **存在 `Rc` 里的外部值**
 
 - 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 别名、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
-  - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借。
+  - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借；`Rc<Box<T>>` 也可以借成 `&T`，所以声明成 `Box<dyn Trait>` 的库的类型交成 `&dyn Trait`。
   - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
 - 元组里的这种位置交它的复制（`Rc::clone`），只能借。

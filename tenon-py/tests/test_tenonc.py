@@ -22,7 +22,7 @@ PROG = (
     "4 gz none txt none 3 of them\nin 131 plain [x, yy, z]\nx+yy+z yy none [A, B]\n"
     "two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n"
     "[[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n"
-    "x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n[0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n123\n"
+    "x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n[0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n123\n"
 )
 
 

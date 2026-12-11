@@ -428,3 +428,49 @@ pub mod unfit {
         s.as_ref().chars().count()
     }
 }
+
+/// Functions of trait objects.
+pub mod dyns {
+    use std::fmt::{Debug, Display};
+
+    pub fn shown(x: &dyn Display) -> String {
+        format!("<{x}>")
+    }
+
+    pub fn debugged(x: &dyn Debug) -> String {
+        format!("{x:?}")
+    }
+
+    pub trait Figure: Debug {
+        fn area(&self) -> u64;
+    }
+
+    #[derive(Debug)]
+    pub struct Square(pub u64);
+
+    #[derive(Debug)]
+    pub struct Rect(pub u64, pub u64);
+
+    impl Figure for Square {
+        fn area(&self) -> u64 {
+            self.0 * self.0
+        }
+    }
+
+    impl Figure for Rect {
+        fn area(&self) -> u64 {
+            self.0 * self.1
+        }
+    }
+
+    pub fn figure(w: u64, h: u64) -> Box<dyn Figure> {
+        match w == h {
+            true => Box::new(Square(w)),
+            false => Box::new(Rect(w, h)),
+        }
+    }
+
+    pub fn area_of(f: &dyn Figure) -> u64 {
+        f.area()
+    }
+}

@@ -180,3 +180,20 @@
 (extern @rust plain_lib::callbacks::fold_with (fold_with @closure f:num->num->num init:num xs:[num]) num)
 # f of s, f a Rust closure called once.
 (extern @rust plain_lib::callbacks::once (once @closure f:text->text s:text) text)
+
+# x written by Display between < and >, x a &dyn Display.
+(extern @rust plain_lib::dyns::shown (shown n:num) text)
+# s written by Display between < and >.
+(extern @rust plain_lib::dyns::shown (shown_text s:text) text)
+# xs written by Debug, xs a &dyn Debug.
+(extern @rust plain_lib::dyns::debugged (debugged xs:[text]) text)
+# x written by Debug.
+(extern @rust plain_lib::dyns::debugged (debugged_opt x:f64?) text)
+# A figure, a Box<dyn Figure> written by Debug.
+(foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
+# show by Rust's Debug of the trait object.
+(impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
+# A square where w is h, else a rectangle.
+(extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)
+# The area of f, a &dyn Figure.
+(extern @rust plain_lib::dyns::area_of (area_of f:figure) num)

@@ -2619,10 +2619,10 @@ pub fn module_externs(module: Sym) -> Vec<(Full, &'static crate::types::Sig, Opt
 }
 
 /// The foreign types the registered source of `module` declares: each one's name, carrier,
-/// whether it is `@clone`, and the Rust path it declares.
-pub fn module_types(module: Sym) -> Vec<(Sym, crate::host::rep::Carrier, bool, Option<&'static str>)> {
+/// whether it is `@clone`, whether it has type parameters, and the Rust path it declares.
+pub fn module_types(module: Sym) -> Vec<(Sym, crate::host::rep::Carrier, bool, bool, Option<&'static str>)> {
     let paths = crate::host::registry::installed().paths();
-    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| (t.name, t.carrier, t.cloned, paths.foreign(t.name))).collect()
+    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| (t.name, t.carrier, t.cloned, !t.params.is_empty(), paths.foreign(t.name))).collect()
 }
 
 /// Whether compiled code holds the values of the foreign type `t` in an `Rc`: carried as `obj`

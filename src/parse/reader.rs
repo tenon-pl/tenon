@@ -1638,6 +1638,10 @@ impl<'t> Reader<'t> {
         if self.type_sym("<") {
             out.iter_mut().for_each(|o| o.push('<'));
             loop {
+                if matches!(self.peek(), Some(Tok::Name("dyn"))) {
+                    self.bump();
+                    out.iter_mut().for_each(|o| o.push_str("dyn "));
+                }
                 self.rust_path_into(out.as_deref_mut())?;
                 if self.type_sym(",") {
                     out.iter_mut().for_each(|o| o.push(','));

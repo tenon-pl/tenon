@@ -68,7 +68,8 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
   - it may carry type parameters: `tenon_std::List<a>`, where the letter stands for the parameter's Rust type;
-  - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no whitespace or parentheses inside `::<...>`);
+  - an `extern`'s path may carry Rust generic arguments: `plain_lib::f::<&str>` (no parentheses inside `::<...>`, and no whitespace but one after `dyn`);
+  - a type argument may be a trait object `dyn PATH`: `Box<dyn plain_lib::dyns::Figure>`, `tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`;
   - a path is one word: `NAME::NAME...` (together with `::<...>`) is read as one token, and the type parameters are read separately.
 
 **Who reads paths**

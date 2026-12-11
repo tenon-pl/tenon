@@ -226,6 +226,14 @@ impl<'a, T: Clone> Pass<'a, List<T>> for Vec<T> {
     }
 }
 
+impl<'a, T: std::fmt::Debug> Pass<'a, List<T>> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn pass(x: &'a List<T>, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        &x.0
+    }
+}
+
 macro_rules! pass {
     ($($from:ty => $to:ty, |$x:ident| $e:expr;)*) => {$(
         impl<'a> Pass<'a, $from> for $to {

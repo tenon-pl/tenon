@@ -106,7 +106,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
   - `@rust regex::Regex::is_match` (`&self`);
   - `plain_lib::Point::moved` (`self`, taken);
   - `plain_lib::Point::new`.
-- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No whitespace or parentheses inside `::<...>`.
+- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`).
 
 </details>
 
@@ -131,7 +131,9 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `[num]` | `Vec<u64>`, `&[u64]`, and the `Vec` and slice of `usize`, `isize`, `u32`, `bool` |
 | `num?` | `Option<u64>`, `Option<&u64>`, and the `Option` of `usize`, `isize`, `u32`, `bool` |
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
-| library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>` |
+| library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
+| `num`, `u8`...`i64`, `f64`, `f32`, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
+| those, `X?` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, `[X]` as `[..]` |
 | tuple | a tuple, each position as in this table |
 | a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
@@ -145,6 +147,8 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - The closure is called as often and in the order the Rust function calls it; it may not be kept after the call (`'static`).
 - When the function value fails (an `assert`, the depth limit, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
 - A parameter written `...` and a `@tail` one are not `@closure`.
+- `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `u64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
+- A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
 </details>
 
@@ -156,7 +160,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `num` | `u64`, `usize`, `isize`, `u32`, `bool` |
 | `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
 | `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
-| library type `T` | `T` |
+| library type `T` | `T`; `T` declared `Box<dyn Trait>`: `Box<dyn Trait>` |
 | `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
 | `X?` | an `Option` of what `X` is given as |
 | tuple | a tuple, each position as in this table |
@@ -224,7 +228,8 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 |---|---|
 | `` there is no such Rust function (...) `` | no such function at the path |
 | `` its parameter for x:num is `&mut u64`; `&mut` parameters are not supported `` | takes `&mut` |
-| `` its parameter for x:text is `&dyn Display`; trait objects are not supported `` | takes or gives a trait object |
+| `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
+| `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type `` | gives a trait object, and the result is not declared as such a library type |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
@@ -269,6 +274,17 @@ t = (tally 1)
 
 - Passing `[T]` as `Vec<T>` or `&[T]` also takes out each element (`&[T]` needs contiguous `T`s); `Vec<&T>` only borrows.
 - Such values inside a tuple can only be borrowed.
+
+**Trait objects**
+
+- A Rust function giving a trait object `Box<dyn Trait>` has its result declared as a library type whose path is that box. A function taking `&dyn Trait` borrows such a value; one taking `Box<dyn Trait>` takes it.
+  ```
+  (foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
+  (impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
+  (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: u64, h: u64) -> Box<dyn Figure>
+  (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)         # fn area_of(f: &dyn Figure) -> u64
+  ```
+- A generic Rust function on such a value has `dyn Trait` written as its type argument (`rt::debug::<dyn ...>` above): rustc cannot tell whether it borrows the box or what is in it. For the same reason a method of the trait called by its path (`plain_lib::dyns::Figure::area`) does not fit; a function taking `&dyn Trait` does.
 
 **`@clone`**
 
@@ -433,7 +449,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Closures the function may keep (`'static`), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects: there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Closures the function may keep (`'static`), `&mut` parameters, returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 - `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic: ...`. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path.
 
 <details>

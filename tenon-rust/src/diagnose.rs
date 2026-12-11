@@ -224,7 +224,10 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         _ => String::from("a parameter"),
     };
     let param = param.as_deref().unwrap_or("a parameter");
-    let bound = |t: &str| msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(&format!(": {t}<"))).map(|(ty, _)| ty);
+    let bound = |t: &str| {
+        let r = msg.strip_prefix("the trait bound `")?;
+        r.split_once(&format!(": {t}<")).or_else(|| r.split_once(&format!(": tenon_lang::rt::{t}<"))).map(|(ty, _)| ty)
+    };
     let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
@@ -251,14 +254,14 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
         if ty.starts_with("&mut ") {
             format!("{param} is `{ty}`; `&mut` parameters are not supported")
-        } else if ty.contains("dyn ") {
-            format!("{param} is `{ty}`; trait objects are not supported")
+        } else if ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
+            format!("{param} is `{ty}`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)")
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
     } else if let Some(ty) = given_out.or_else(|| bound("Back")) {
         if ty.contains("dyn ") {
-            format!("it gives `{ty}`; trait objects are not supported")
+            format!("it gives `{ty}`, which is not taken as {declared}; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)")
         } else {
             not_taken(ty)
         }
