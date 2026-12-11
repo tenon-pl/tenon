@@ -14,6 +14,8 @@ const LIGHTS: &str = "\
 
 # The light after l.
 (extern (next l:light) light)
+# The sign beside l.
+(extern (beside l:light) signs.sign)
 ";
 
 const SIGNS: &str = "\
@@ -64,4 +66,14 @@ fn an_extern_names_aliases_of_its_own_module_and_of_another() {
     let source = "(import \"signs\")\n(def (sign_after l) (sign_of (next l)))\n(def (kept xs:[(signed text)]) (stopped xs))";
     assert_eq!(signature(source, "sign_after"), Ok("(sign_after l:light) sign".into()));
     assert_eq!(signature(source, "kept"), Ok("(kept xs:[(signed text)]) [text]".into()));
+}
+
+#[test]
+fn an_alias_of_a_module_not_opened_is_written_in_full() {
+    assert_eq!(signature("(def (at l) (beside l))", "at"), Ok("(at l:light) signs.sign".into()));
+    let source = "(import @qualified \"signs\")\n(def (at l) (signs.sign_of l))\n(def (kept xs:[(signs.signed text)]) (signs.stopped xs))";
+    assert_eq!(signature(source, "at"), Ok("(at l:light) signs.sign".into()));
+    assert_eq!(signature(source, "kept"), Ok("(kept xs:[(signs.signed text)]) [text]".into()));
+    let e = signature("(def (at l) (beside l) + 1)", "at").unwrap_err();
+    assert!(e.contains("signs.sign"), "{e}");
 }

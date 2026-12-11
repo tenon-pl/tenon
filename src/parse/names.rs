@@ -421,7 +421,7 @@ impl Space {
     pub fn shown_type(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        match !self.aliases.contains_key(&f) || self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
+        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
             true => n.to_string(),
             false => f.to_string(),
         }

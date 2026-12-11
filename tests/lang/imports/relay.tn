@@ -1,0 +1,3 @@
+# A module reading signal.tn without opening it to its importers.
+(import @qualified "signal.tn")
+(def (relay) (signal.start))

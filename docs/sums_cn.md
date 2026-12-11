@@ -55,7 +55,7 @@
 **打印**
 
 - 从别名来的类型照别名写：`(list num)`、`(list text?)`、`result`。有写法的别名照写法写：`num?`、`(num->num)?`。
-- 别名名写最短的读得回的写法（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
+- 别名名写最短的读得回的写法：它的模块看不见、或别的看得见的模块有同名的别名时写全名（`signal.signal`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
 - 直接写出的和照标签名的顺序写：`<err: text | ok: num>`。
 
 **报错**

@@ -1,0 +1,3 @@
+# A signal and a way to make one.
+(type signal <halt | go: num>)
+(def (start) (go 1))

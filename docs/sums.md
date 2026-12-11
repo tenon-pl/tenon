@@ -55,7 +55,7 @@ A sum type is written `<TAG | TAG: TYPE | ...>` and compared by structure, so th
 **Printing**
 
 - A type that comes from an alias is written by the alias: `(list num)`, `(list text?)`, `result`. An alias with a notation is written by it: `num?`, `(num->num)?`.
-- The alias name is written in the shortest form that reads back ([Names and modules](modules.md#printing-names) section 6).
+- The alias name is written in the shortest form that reads back: the full name where its module is not visible or another visible module has an alias of that name (`signal.signal`) ([Names and modules](modules.md#printing-names) section 6).
 - A sum written directly is written in the order of the tag names: `<err: text | ok: num>`.
 
 **Errors**
