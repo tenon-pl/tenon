@@ -2583,7 +2583,7 @@ fn full_name(b: &crate::host::builtins::Builtin) -> Full {
 
 /// The Rust type the `foreign` item of the foreign type of `t` declares (`crate::` the crate
 /// that registers it), each of its parameters replaced by the Rust type of the same place in
-/// `args` (`std::vec::Vec<a>` with `u64` is `std::vec::Vec<u64>`).
+/// `args` (`std::collections::BTreeSet<a>` with `u64` is `std::collections::BTreeSet<u64>`).
 pub fn foreign_path(t: &Ty, args: &[String]) -> Option<String> {
     let Ty::Foreign(e, _) = t else { return None };
     let path = crate::host::registry::installed().paths().foreign(e.name())?;

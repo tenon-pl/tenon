@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunStep, Start, Step, Tail, TailParam, Value, typed};
+use tenon_std::List;
 use tenon_std::time::clock_ns;
 
 /// The value of the toy's `unlimited`: no limit.
@@ -81,12 +82,12 @@ thread_local! {
     static TIME_LIMIT: Cell<Option<Global>> = const { Cell::new(None) };
     static MODE: Cell<Option<Global>> = const { Cell::new(None) };
     static BUDGET: Cell<Option<Global>> = const { Cell::new(None) };
-    static MEMO: RefCell<HashMap<(String, u64, String), Vec<Sym>>> = RefCell::new(HashMap::new());
+    static MEMO: RefCell<HashMap<(String, u64, String), List<Sym>>> = RefCell::new(HashMap::new());
     static MEMO_HITS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// A function on lists of symbols, as a run in process gives it.
-type Syms = RunStep<Vec<Sym>, Vec<Sym>>;
+type Syms = RunStep<List<Sym>, List<Sym>>;
 
 pub fn sym(s: &str) -> Sym {
     Sym(s.into())
@@ -135,7 +136,7 @@ pub fn byte_at(i: i64, s: &Sym) -> u8 {
     usize::try_from(at).ok().and_then(|at| b.get(at)).copied().unwrap_or(0)
 }
 
-pub fn total(xs: Vec<i16>) -> i64 {
+pub fn total(xs: List<i16>) -> i64 {
     xs.iter().map(|x| *x as i64).sum()
 }
 
@@ -188,13 +189,13 @@ pub fn drop_first(s: &Sym) -> Option<Sym> {
     c.next().map(|_| Sym(c.as_str().into()))
 }
 
-fn each_char(s: &Sym) -> Vec<Sym> {
+fn each_char(s: &Sym) -> List<Sym> {
     s.0.chars().map(|c| Sym(c.to_string().into())).collect()
 }
 
-pub fn chars(s: &Sym) -> Vec<Sym> {
+pub fn chars(s: &Sym) -> List<Sym> {
     if past() {
-        return vec![s.clone()];
+        return List(vec![s.clone()]);
     }
     each_char(s)
 }
@@ -230,11 +231,11 @@ fn joined(g: &[Sym]) -> Sym {
     Sym(g.iter().map(|s| s.0.to_string()).collect::<String>().into())
 }
 
-pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
-    let mut out: Vec<Sym> = Vec::new();
+    let mut out: List<Sym> = List::default();
     for p in ps {
         for v in p.call(cx, g.clone())? {
             if !out.iter().any(|o| o.same(&v)) {
@@ -247,14 +248,14 @@ pub fn best<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: Vec<Sym
     Ok(out)
 }
 
-pub fn on_chars<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, s: &Sym) -> Result<Sym, Error> {
+pub fn on_chars<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, s: &Sym) -> Result<Sym, Error> {
     if past() {
         return Ok(s.clone());
     }
     Ok(joined(&p.call(cx, each_char(s))?))
 }
 
-pub fn retry<C: Cond<Vec<Sym>>, P: Step<Vec<Sym>, Vec<Sym>>, Q: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, c: &C, a: &P, b: &Q, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym>, List<Sym>>>(cx: &Cx, c: &C, a: &P, b: &Q, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -270,7 +271,7 @@ pub fn retry<C: Cond<Vec<Sym>>, P: Step<Vec<Sym>, Vec<Sym>>, Q: Step<Vec<Sym>, V
     Ok(if take { again } else { out })
 }
 
-pub fn relate<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, t: &Tally, k: (usize, usize), sub: &S, s: &Sym) -> Result<Sym, Error> {
+pub fn relate<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, t: &Tally, k: (usize, usize), sub: &S, s: &Sym) -> Result<Sym, Error> {
     if past() {
         return Ok(s.clone());
     }
@@ -279,7 +280,7 @@ pub fn relate<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, t: &Tally, k: (usize, usize)
     Ok(joined(&sub.call(cx, each_char(&s))?))
 }
 
-pub fn scope<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn scope<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -291,20 +292,20 @@ pub fn scopes(cx: &Cx) -> u64 {
     cx.state::<Depth>().map_or(0, |d| d.0)
 }
 
-pub fn tag<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, _: &str, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn tag<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, _: &str, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
     p.call(cx, g)
 }
 
-pub fn counted<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, p: &S, g: Vec<Sym>) -> Result<(Vec<Sym>, u64), Error> {
+pub fn counted<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<(List<Sym>, u64), Error> {
     let out = p.call(cx, g)?;
     let n = out.len() as u64;
     Ok((out, n))
 }
 
-pub fn memo<S: Step<Vec<Sym>, Vec<Sym>>>(cx: &Cx, k: &str, t: &Tally, p: &S, g: Vec<Sym>) -> Result<Vec<Sym>, Error> {
+pub fn memo<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: &str, t: &Tally, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -361,7 +362,7 @@ pub fn library() -> Library {
     register(&mut l);
     l.typed("toy.on_chars", typed!(on_chars::<Syms>));
     l.typed("toy.best", typed!(best::<Syms>));
-    l.typed("toy.retry", typed!(retry::<RunCond<Vec<Sym>>, Syms, Syms>));
+    l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
     l.typed("toy.relate", typed!(relate::<Syms>));
     l.typed("toy.scope", typed!(scope::<Syms>));
     l.typed("toy.tag", typed!(tag::<Syms>));

@@ -1,6 +1,7 @@
 //! The Rust of the module `pipe`.
 
 use tenon_lang::{Cond, Cx, Error, Step, Tail, TailParam};
+use super::list::List;
 use super::num::{Eq, eq_list};
 
 pub fn id<T>(x: T) -> T {
@@ -8,8 +9,8 @@ pub fn id<T>(x: T) -> T {
 }
 
 #[inline]
-pub fn union<A: Clone, B, S: Step<Vec<A>, Vec<B>>>(cx: &Cx, ps: &[S], l: Vec<A>) -> Result<Vec<B>, Error> {
-    let mut out = Vec::new();
+pub fn union<A: Clone, B, S: Step<List<A>, List<B>>>(cx: &Cx, ps: &[S], l: List<A>) -> Result<List<B>, Error> {
+    let mut out = List::default();
     let Some((last, rest)) = ps.split_last() else { return Ok(out) };
     for p in rest {
         out.extend(p.call(cx, l.clone())?);
@@ -21,9 +22,9 @@ pub fn union<A: Clone, B, S: Step<Vec<A>, Vec<B>>>(cx: &Cx, ps: &[S], l: Vec<A>)
 /// The first result of `ps` on `l` that is not empty and differs from `l`, else `l`; without
 /// `ps`, the empty list.
 #[inline]
-pub fn first<A: Clone, E: Eq<A>, S: Step<Vec<A>, Vec<A>>>(cx: &Cx, eq: &E, ps: &[S], l: Vec<A>) -> Result<Vec<A>, Error> {
+pub fn first<A: Clone, E: Eq<A>, S: Step<List<A>, List<A>>>(cx: &Cx, eq: &E, ps: &[S], l: List<A>) -> Result<List<A>, Error> {
     if ps.is_empty() {
-        return Ok(Vec::new());
+        return Ok(List::default());
     }
     for p in ps {
         let out = p.call(cx, l.clone())?;

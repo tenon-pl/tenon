@@ -57,7 +57,6 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
         Value::Word(n) => n.into_pyobject(py)?.into_any().unbind(),
         Value::Float(x) => PyFloat::new(py, *x).into_any().unbind(),
         Value::Str(s) => PyString::new(py, s).into_any().unbind(),
-        Value::Seq(vs) => PyList::new(py, vs.iter().map(|x| to_py(py, x, t.and_then(Ty::elem))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind(),
         Value::Tuple(vs) => {
             let ts = t.and_then(Ty::positions);
             PyTuple::new(py, vs.iter().enumerate().map(|(i, x)| to_py(py, x, ts.and_then(|ts| ts.get(i)))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind()
@@ -77,6 +76,7 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
                 }
             }
         }
+        Value::Obj(_) if let Some(l) = tenon_std::List::of_value(v) => PyList::new(py, l.iter().map(|x| to_py(py, x, t.and_then(Ty::elem))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind(),
         Value::Obj(o) => Py::new(py, Foreign { obj: o.clone() })?.into_any(),
         Value::Fn(_) => Py::new(py, Function {})?.into_any(),
         Value::Nothing => py.None(),

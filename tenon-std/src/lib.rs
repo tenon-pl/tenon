@@ -19,6 +19,8 @@ use tenon_lang::RunDict;
 use tenon_lang::{RunCond, RunStep};
 use std::sync::Arc;
 
+pub use list::List;
+
 /// The sources of the language's modules, which every program opens, in the order they are
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
@@ -102,7 +104,7 @@ pub fn library() -> Library {
     l.word::<u64>("num", "u64");
     l.carried::<f64>("f64", "f64", Carrier::Float);
     l.carried::<Arc<str>>("text", "std::sync::Arc<str>", Carrier::Str);
-    l.carried::<Vec<Value>>("array", "std::vec::Vec<a>", Carrier::Seq);
+    l.foreign::<list::Values>("tenon_std::List<a>");
     l.typed("num.(eq num).==", named!(num::eq_num));
     l.typed("num.(ord num).<", named!(num::less_num));
     l.typed("num.(ord num).<=", named!(num::le_num));
@@ -170,13 +172,13 @@ pub fn library() -> Library {
     l.typed("list.index", named!(list::index::<Value>));
     l.typed("list.distinct", named!(list::distinct::<Value, RunDict>));
     l.typed("list.map", named!(list::map::<Value, Value, RunStep<Value, Value>>));
-    l.typed("list.flat_map", named!(list::flat_map::<Value, Value, RunStep<Value, Vec<Value>>>));
+    l.typed("list.flat_map", named!(list::flat_map::<Value, Value, RunStep<Value, List<Value>>>));
     l.typed("list.filter_map", named!(list::filter_map::<Value, Value, RunStep<Value, Option<Value>>>));
     l.typed("list.one", named!(list::one::<Value>));
     l.typed("list.concat", named!(list::concat::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
-    l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<Vec<Value>, Vec<Value>>>));
-    l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<Vec<Value>, Vec<Value>>>));
+    l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));
+    l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.same", named!(pipe::same::<Value, RunDict>));
     l.typed("time.clock", named!(time::clock));
     l

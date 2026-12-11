@@ -395,12 +395,6 @@ impl Same for () {
     }
 }
 
-impl<T: Same> Same for Vec<T> {
-    fn same(&self, o: &Vec<T>) -> bool {
-        self.len() == o.len() && self.iter().zip(o).all(|(a, b)| a.same(b))
-    }
-}
-
 impl<T: Same> Same for Option<T> {
     fn same(&self, o: &Option<T>) -> bool {
         match (self, o) {
@@ -511,9 +505,9 @@ impl<T> Plain for &mut Wrap<T> {
 /// A value parameter of a host function made of the compiled value `x` of type `T`: the
 /// value, a reference to it, a number as the Rust number type the function takes, a text as
 /// `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]` or
-/// `Vec<u8>`, a list as a slice, an option of a reference, and the lists and options of those.
-/// `s` is a temporary of the call's statement that a reference made of a copy borrows
-/// (`&String`, `&[String]`); `()` for the others.
+/// `Vec<u8>`, an option of a reference, and the options of those; a library implements it for
+/// its own types. `s` is a temporary of the call's statement that a reference
+/// made of a copy borrows (`&String`); `()` for the others.
 pub trait Pass<'a, T>: Sized {
     type Store: Default;
     fn pass(x: &'a T, s: &'a mut Self::Store) -> Self;
@@ -552,15 +546,6 @@ macro_rules! pass_words {
         pass! {
             u64 => $t, |x| <$t as Word>::from_word(*x);
             Option<u64> => Option<$t>, |x| x.map(<$t as Word>::from_word);
-            Vec<u64> => Vec<$t>, |x| x.iter().map(|n| <$t as Word>::from_word(*n)).collect();
-        }
-        impl<'a> Pass<'a, Vec<u64>> for &'a [$t] {
-            type Store = Vec<$t>;
-            #[inline(always)]
-            fn pass(x: &'a Vec<u64>, s: &'a mut Vec<$t>) -> &'a [$t] {
-                *s = x.iter().map(|n| <$t as Word>::from_word(*n)).collect();
-                s
-            }
         }
     )*};
 }
@@ -580,9 +565,6 @@ pass! {
     Option<Arc<str>> => Option<String>, |x| x.as_ref().map(|t| t.to_string());
     Option<Arc<str>> => Option<&'a std::path::Path>, |x| x.as_deref().map(std::path::Path::new);
     Option<Arc<str>> => Option<std::path::PathBuf>, |x| x.as_deref().map(std::path::PathBuf::from);
-    Vec<Arc<str>> => Vec<&'a str>, |x| x.iter().map(|t| &**t).collect();
-    Vec<Arc<str>> => Vec<String>, |x| x.iter().map(|t| t.to_string()).collect();
-    Vec<Arc<str>> => Vec<std::path::PathBuf>, |x| x.iter().map(|t| std::path::PathBuf::from(&**t)).collect();
 }
 
 impl<'a> Pass<'a, Arc<str>> for &'a String {
@@ -590,32 +572,6 @@ impl<'a> Pass<'a, Arc<str>> for &'a String {
     #[inline(always)]
     fn pass(x: &'a Arc<str>, s: &'a mut Option<String>) -> &'a String {
         s.insert(x.to_string())
-    }
-}
-
-impl<'a> Pass<'a, Vec<Arc<str>>> for &'a [String] {
-    type Store = Vec<String>;
-    #[inline(always)]
-    fn pass(x: &'a Vec<Arc<str>>, s: &'a mut Vec<String>) -> &'a [String] {
-        *s = x.iter().map(|t| t.to_string()).collect();
-        s
-    }
-}
-
-impl<'a> Pass<'a, Vec<Arc<str>>> for &'a [&'a str] {
-    type Store = Vec<&'a str>;
-    #[inline(always)]
-    fn pass(x: &'a Vec<Arc<str>>, s: &'a mut Vec<&'a str>) -> &'a [&'a str] {
-        *s = x.iter().map(|t| &**t).collect();
-        s
-    }
-}
-
-impl<'a, T> Pass<'a, Vec<T>> for &'a [T] {
-    type Store = ();
-    #[inline(always)]
-    fn pass(x: &'a Vec<T>, _: &'a mut ()) -> &'a [T] {
-        x
     }
 }
 
@@ -629,9 +585,8 @@ impl<'a, T> Pass<'a, Option<T>> for Option<&'a T> {
 
 /// A value parameter of a host function made of the compiled value `x` of a type that holds a
 /// foreign type held in an `Rc` (`ir::holds_rc`): of `Rc<T>`, `&T` borrowed or `T` taken out
-/// where `x` holds the only `Rc`; of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of
-/// `Vec<Rc<T>>`, `Vec<&T>`, or `Vec<T>` or `&[T]` with every element taken out. Taking a shared
-/// one is the error `NAME takes ...`. `s` is a temporary of the call's statement that a
+/// where `x` holds the only `Rc`; of `Option<Rc<T>>`, `Option<&T>` or `Option<T>`; of a
+/// library's own type that holds one, as the library implements it. Taking a shared one is the error `NAME takes ...`. `s` is a temporary of the call's statement that a
 /// reference borrows.
 pub trait Given<'a, C>: Sized {
     type Store: Default;
@@ -671,32 +626,6 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
     }
 }
 
-impl<'a, T> Given<'a, Vec<Rc<T>>> for Vec<&'a T> {
-    type Store = Vec<Rc<T>>;
-    #[inline(always)]
-    fn given(x: Vec<Rc<T>>, s: &'a mut Vec<Rc<T>>, _: &str) -> Result<Vec<&'a T>, Error> {
-        *s = x;
-        Ok(s.iter().map(|r| &**r).collect())
-    }
-}
-
-impl<'a, T> Given<'a, Vec<Rc<T>>> for Vec<T> {
-    type Store = ();
-    #[inline(always)]
-    fn given(x: Vec<Rc<T>>, _: &'a mut (), name: &str) -> Result<Vec<T>, Error> {
-        x.into_iter().map(|r| taken(r, name)).collect()
-    }
-}
-
-impl<'a, T> Given<'a, Vec<Rc<T>>> for &'a [T] {
-    type Store = Vec<T>;
-    #[inline(always)]
-    fn given(x: Vec<Rc<T>>, s: &'a mut Vec<T>, name: &str) -> Result<&'a [T], Error> {
-        *s = x.into_iter().map(|r| taken(r, name)).collect::<Result<_, _>>()?;
-        Ok(s)
-    }
-}
-
 #[inline(always)]
 fn taken<T>(x: Rc<T>, name: &str) -> Result<T, Error> {
     Rc::try_unwrap(x).map_err(|_| shared(name))
@@ -726,7 +655,8 @@ pub fn debug<T: std::fmt::Debug + ?Sized>(x: &T) -> String {
 
 /// The compiled value of type `T` a host function's result `self` stands for: the same, a number
 /// from the Rust number types `Pass` makes, a text from `String`, `&str`, `Box<str>`, `Cow<str>`
-/// or `PathBuf` (lossy), a foreign value into its `Rc`, and the lists and options of those.
+/// or `PathBuf` (lossy), a foreign value into its `Rc`, and the options of those; a library
+/// implements it for its own types.
 pub trait Back<T> {
     fn back(self) -> T;
 }
@@ -752,12 +682,6 @@ macro_rules! back_words {
                 self.map(Word::word)
             }
         }
-        impl Back<Vec<u64>> for Vec<$t> {
-            #[inline(always)]
-            fn back(self) -> Vec<u64> {
-                self.into_iter().map(Word::word).collect()
-            }
-        }
     )*};
 }
 
@@ -774,13 +698,6 @@ impl<T> Back<Option<Rc<T>>> for Option<T> {
     #[inline(always)]
     fn back(self) -> Option<Rc<T>> {
         self.map(Rc::new)
-    }
-}
-
-impl<T> Back<Vec<Rc<T>>> for Vec<T> {
-    #[inline(always)]
-    fn back(self) -> Vec<Rc<T>> {
-        self.into_iter().map(Rc::new).collect()
     }
 }
 
@@ -805,9 +722,6 @@ back! {
     Option<String> => Option<Arc<str>>, |x| x.map(Into::into);
     Option<&'a str> => Option<Arc<str>>, |x| x.map(Into::into);
     Option<std::path::PathBuf> => Option<Arc<str>>, |x| x.map(Back::back);
-    Vec<String> => Vec<Arc<str>>, |x| x.into_iter().map(Into::into).collect();
-    Vec<&'a str> => Vec<Arc<str>>, |x| x.into_iter().map(Into::into).collect();
-    Vec<std::path::PathBuf> => Vec<Arc<str>>, |x| x.into_iter().map(Back::back).collect();
 }
 
 /// The cell of a global variable of compiled code holding a number: the number, and whether
@@ -960,19 +874,6 @@ impl<T: crate::host::value::Foreign + Clone> Conv for T {
     }
     fn of(v: &crate::interp::eval::Value) -> T {
         crate::host::rep::Rep::from_value(v)
-    }
-}
-
-impl<T: Conv> Conv for Vec<T> {
-    fn value(&self) -> crate::interp::eval::Value {
-        crate::interp::eval::Value::Seq(Rc::new(self.iter().map(Conv::value).collect::<Vec<_>>().into()))
-    }
-    fn of(v: &crate::interp::eval::Value) -> Vec<T> {
-        v.elems().iter().map(T::of).collect()
-    }
-    fn of_taken(v: &crate::interp::eval::Value, only: bool) -> Vec<T> {
-        let only = only && matches!(v, crate::interp::eval::Value::Seq(g) if Rc::strong_count(g) == 1);
-        v.elems().iter().map(|e| T::of_taken(e, only)).collect()
     }
 }
 

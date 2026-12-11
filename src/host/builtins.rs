@@ -652,7 +652,6 @@ pub(crate) fn shown(v: &Value) -> String {
     match v {
         Value::Word(n) => n.to_string(),
         Value::Float(x) => format!("{x:?}"),
-        Value::Seq(_) => unreachable!("a list is written by its show"),
         Value::Obj(o) => o.show(),
         Value::Nothing => unreachable!("no value is shown"),
         Value::Str(t) => t.to_string(),

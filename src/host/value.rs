@@ -77,14 +77,14 @@ impl Obj {
 
     /// Whether nothing else holds it.
     #[inline]
-    pub(crate) fn only(&self) -> bool {
+    pub fn only(&self) -> bool {
         Rc::strong_count(&self.0) == 1
     }
 
-    /// The same object, or values of one type its `same` takes for equal.
+    /// Values of one type its `same` takes for equal, as compiled code compares them.
     #[inline]
     pub fn same(&self, o: &Obj) -> bool {
-        Rc::ptr_eq(&self.0, &o.0) || self.0.same_as(&**o.0)
+        self.0.same_as(&**o.0)
     }
 
     pub fn show(&self) -> String {
