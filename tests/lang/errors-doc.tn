@@ -105,6 +105,15 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: f takes t:(num, num); ("a", 1) gives (text, num)
 
 # ---
+# A function value given to a parameter that takes a function of another type.
+(import "imports/flow.tn")
+(def (ap f:(num->num)->num) 0)
+(def (inc n:num) n + 1)
+(print (ap inc))
+
+# expect error: ap takes f:(num->num)->num; inc is num->num
+
+# ---
 (import "imports/flow.tn")
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p)
 (def (f2 g:[num]) g)
