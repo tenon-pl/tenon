@@ -1,5 +1,5 @@
 (import "unfit.tn")
 
-(print (bump 1) (len 3) (pairs) (weigh empty) (as_list 1) (as_opt 1) (single 1 2) (apply id 1) (no_closure id 1) (missing 1) (one_mut 1) (bump_unit 1) (bump_text "x"))
+(print (bump 1) (len 3) (pairs) (weigh empty) (as_list 1) (as_opt 1) (single 1 2) (apply id 1) (no_closure id 1) (missing 1) (one_mut 1) (bump_unit 1) (bump_text "x") (one_text "x") (len_string "x") (both_unit 1 2))
 s = (first_spot empty)
 (print (shown s) (spot_area s))

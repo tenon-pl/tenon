@@ -96,11 +96,11 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     let mut params = Vec::new();
     for (i, (n, t, many)) in e.params.iter().enumerate() {
         if e.literals.contains(&i) {
-            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: true, closure: false, mutable: false });
+            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: true, closure: false, mutable: false, rust: None });
             continue;
         }
         let ty = parse_type(*t, &mut vars, types).map_err(|e| format!("{name}: {e}, in {n}:{t}"))?;
-        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal: e.literals.contains(&i), closure: e.closures.contains(&i), mutable: e.muts.contains(&i) });
+        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal: e.literals.contains(&i), closure: e.closures.contains(&i), mutable: e.muts.contains(&i), rust: e.rusts.iter().find(|(k, _)| *k == i).map(|(_, t)| *t) });
     }
     let result = match &e.result {
         Some(r) => Some(parse_type(*r, &mut vars, types).map_err(|e| format!("{name}: {e}"))?),
@@ -127,19 +127,44 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
             _ => return Err(format!("{name}: @closure {n}: only a function parameter is @closure, and {n} is a value")),
         }
     }
-    let muts: Vec<&Param> = params.iter().filter(|p| p.mutable).collect();
-    if let [a, b, ..] = muts[..] {
-        return Err(format!("{name}: @mut: one parameter of a function is @mut, and {} and {} are", a.name, b.name));
+    for (i, _) in &e.rusts {
+        let p = &params[*i];
+        let n = &p.name;
+        match &p.ty {
+            _ if p.literal => return Err(format!("{name}: @rust {n}: a @literal parameter is not @rust")),
+            Ty::Fn(..) => return Err(format!("{name}: @rust {n}: only a value parameter is @rust, and {n} is a function")),
+            _ if p.rep == Rep::Many => return Err(format!("{name}: @rust {n}: a parameter written ... is not @rust")),
+            _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @rust {n}: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter")),
+            _ => {}
+        }
     }
-    if let [p] = muts[..] {
-        let (n, t) = (&p.name, &p.ty);
-        match (&p.ty, &result) {
-            (Ty::Fn(..), _) => return Err(format!("{name}: @mut {n}: only a value parameter is @mut, and {n} is a function")),
+    let muts: Vec<&Param> = params.iter().filter(|p| p.mutable).collect();
+    for p in &muts {
+        let n = &p.name;
+        match &p.ty {
+            Ty::Fn(..) => return Err(format!("{name}: @mut {n}: only a value parameter is @mut, and {n} is a function")),
             _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @mut {n}: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one")),
             _ if p.rep == Rep::Many => return Err(format!("{name}: @mut {n}: a parameter written ... is not @mut")),
-            (_, Some(r)) if r == t => {}
-            (_, Some(Ty::Tuple(ts))) if ts.len() == 2 && ts[1] == *t => {}
-            _ => return Err(format!("{name}: @mut {n}: the function gives {n} after the call, {t}, or its own result with it, (R, {t})")),
+            _ => {}
+        }
+    }
+    if !muts.is_empty() {
+        let ts: Vec<&Ty> = muts.iter().map(|p| &p.ty).collect();
+        let alone = match ts[..] {
+            [t] => t.clone(),
+            _ => Ty::Tuple(ts.iter().map(|t| (*t).clone()).collect::<Vec<_>>().into()),
+        };
+        let with = matches!(&result, Some(Ty::Tuple(rs)) if rs.len() == ts.len() + 1 && rs.iter().skip(1).eq(ts.iter().copied()));
+        if result.as_ref() != Some(&alone) && !with {
+            let names: Vec<String> = muts.iter().map(|p| p.name.to_string()).collect();
+            let them = match &names[..] {
+                [one] => one.clone(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+                [] => unreachable!("a @mut parameter"),
+            };
+            let shown: Vec<String> = ts.iter().map(|t| t.to_string()).collect();
+            let with = if names.len() == 1 { "it" } else { "them" };
+            return Err(format!("{name}: @mut {}: the function gives {them} after the call, {alone}, or its own result with {with}, (R, {})", names.join(", "), shown.join(", ")));
         }
     }
     for p in params.iter().filter(|p| p.tail) {
@@ -650,7 +675,7 @@ fn sig_hash(sig: &Sig) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();
     let param = |h: &mut rustc_hash::FxHasher, p: &Param| {
-        (p.name, p.ty.shape_hash(), p.rep == Rep::Many, p.tail, p.closure, p.mutable, p.literal).hash(h);
+        (p.name, p.ty.shape_hash(), p.rep == Rep::Many, p.tail, p.closure, p.mutable, p.rust, p.literal).hash(h);
     };
     (sig.name, sig.module, sig.params.len(), sig.result.shape_hash(), sig.pure, &*sig.doc, sig.wheres.len()).hash(&mut h);
     sig.params.iter().chain(&sig.last).for_each(|p| param(&mut h, p));

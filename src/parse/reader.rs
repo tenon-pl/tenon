@@ -183,6 +183,8 @@ pub(crate) struct Extern {
     pub(crate) closures: Vec<usize>,
     /// The value parameters written `@mut`.
     pub(crate) muts: Vec<usize>,
+    /// The parameters written `@rust TYPE`, each with the Rust type.
+    pub(crate) rusts: Vec<(usize, Sym)>,
     /// The parameters written `@literal NAME`, without a type.
     pub(crate) literals: Vec<usize>,
     pub(crate) result: Option<Sym>,
@@ -237,7 +239,7 @@ fn trait_of(mut r: Reader<'_>) -> Result<TraitDecl, String> {
     let mut methods = Vec::new();
     while !matches!(r.peek(), Some(Tok::Close)) {
         let (mut attrs, method_rust) = r.attrs()?;
-        let (mut name, params, param_attrs) = r.signature("(trait")?;
+        let (mut name, params, param_attrs, _) = r.signature("(trait")?;
         if let Some(i) = attrs.iter().position(|a| *a == "prefix") {
             attrs.remove(i);
             name = prefixed_sym(name, "method")?;
@@ -1471,7 +1473,7 @@ impl<'t> Reader<'t> {
         if !matches!(self.peek(), Some(Tok::Open)) {
             return Err(bad(self));
         }
-        let (mut name, params, param_attrs) = self.signature("(extern")?;
+        let (mut name, params, param_attrs, rusts) = self.signature("(extern")?;
         if let Some(i) = attrs.iter().position(|a| *a == "prefix") {
             attrs.remove(i);
             name = prefixed_sym(name, "extern")?;
@@ -1482,9 +1484,10 @@ impl<'t> Reader<'t> {
                 "tail" => tails.push(i),
                 "closure" => closures.push(i),
                 "mut" => muts.push(i),
+                "rust" => {}
                 "literal" if !params[i].1.is_empty() => return Err(format!("{name}: @literal {}: a @literal parameter has no type; the host reads the literal's text", params[i].0)),
                 "literal" => literals.push(i),
-                a => return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @closure @mut @literal")),
+                a => return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @closure @mut @rust @literal")),
             }
         }
         let result = match self.peek() {
@@ -1495,7 +1498,7 @@ impl<'t> Reader<'t> {
         let wheres = self.wheres()?;
         self.expect(Tok::Close, || format!(") after the declaration of {name}"))?;
         self.end()?;
-        Ok(Extern { attrs, path, name, params, tails, closures, muts, literals, result, wheres })
+        Ok(Extern { attrs, path, name, params, tails, closures, muts, rusts, literals, result, wheres })
     }
 
     /// `extern_item`'s name, Rust path and constraints, its parameters and result read past.
@@ -1650,11 +1653,7 @@ impl<'t> Reader<'t> {
         if self.type_sym("<") {
             out.iter_mut().for_each(|o| o.push('<'));
             loop {
-                if matches!(self.peek(), Some(Tok::Name("dyn"))) {
-                    self.bump();
-                    out.iter_mut().for_each(|o| o.push_str("dyn "));
-                }
-                self.rust_path_into(out.as_deref_mut())?;
+                self.rust_type_into(out.as_deref_mut())?;
                 if self.type_sym(",") {
                     out.iter_mut().for_each(|o| o.push(','));
                     continue;
@@ -1669,20 +1668,57 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
+    /// A Rust type: a path as `rust_path` reads it, `dyn PATH`, `&TYPE` or `[TYPE]`, as written
+    /// without spaces but the one after `dyn`.
+    fn rust_type_into(&mut self, mut out: Option<&mut String>) -> Result<(), String> {
+        if self.type_sym("&") {
+            if matches!(self.peek(), Some(Tok::Name("mut"))) {
+                return Err("&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows".into());
+            }
+            out.iter_mut().for_each(|o| o.push('&'));
+            return self.rust_type_into(out);
+        }
+        if matches!(self.peek(), Some(Tok::OpenDelim(b'['))) {
+            self.bump();
+            out.iter_mut().for_each(|o| o.push('['));
+            self.rust_type_into(out.as_deref_mut())?;
+            if !matches!(self.next().as_deref(), Some(Tok::CloseDelim(b']'))) {
+                return Err(format!("expected ] after the element type of a Rust slice, found {}", self.found()));
+            }
+            out.iter_mut().for_each(|o| o.push(']'));
+            return Ok(());
+        }
+        if matches!(self.peek(), Some(Tok::Name("dyn"))) {
+            self.bump();
+            out.iter_mut().for_each(|o| o.push_str("dyn "));
+        }
+        self.rust_path_into(out)
+    }
+
     /// `( NAME [@ATTR ...] PARAM:TYPE[...] ... )`, the name an operator's symbol where it is one,
-    /// and the attributes written before the parameters, each with its parameter's position.
+    /// the attributes written before the parameters, each with its parameter's position, and the
+    /// Rust type of each `@rust TYPE` among them.
     #[allow(clippy::type_complexity)]
-    fn signature(&mut self, after: &str) -> Result<(Sym, Vec<(Sym, Sym, bool)>, Vec<(usize, Sym)>), String> {
+    fn signature(&mut self, after: &str) -> Result<(Sym, Vec<(Sym, Sym, bool)>, Vec<(usize, Sym)>, Vec<(usize, Sym)>), String> {
         self.expect(Tok::Open, || format!("( of a signature after {after}"))?;
         let name = self.defined_name_sym(|| format!("a name after {after} ("))?;
-        let (mut params, mut attrs) = (Vec::with_capacity(4), Vec::new());
+        let (mut params, mut attrs, mut rusts) = (Vec::with_capacity(4), Vec::new(), Vec::new());
         while !matches!(self.peek(), Some(Tok::Close)) {
             while matches!(self.peek(), Some(Tok::At)) {
                 self.bump();
-                attrs.push((params.len(), self.name_sym("an attribute after @")?));
+                let a = self.name_sym("an attribute after @")?;
+                if a == "rust" {
+                    if rusts.last().is_some_and(|(i, _)| *i == params.len()) {
+                        return Err(format!("{name}: @rust is written once on a parameter"));
+                    }
+                    let mut t = String::new();
+                    self.rust_type_into(Some(&mut t))?;
+                    rusts.push((params.len(), Sym::of(&t)));
+                }
+                attrs.push((params.len(), a));
             }
             let n = self.name_sym(|| format!("a parameter NAME:TYPE or ) in ({name} ...)"))?;
-            if attrs.last().is_some_and(|(i, a)| *i == params.len() && *a == "literal") && !self.at_type_sym(":") {
+            if attrs.iter().rev().take_while(|(i, _)| *i == params.len()).any(|(_, a)| *a == "literal") && !self.at_type_sym(":") {
                 params.push((n, Sym::EMPTY, false));
                 continue;
             }
@@ -1694,7 +1730,7 @@ impl<'t> Reader<'t> {
             params.push((n, t, many));
         }
         self.bump();
-        Ok((name, params, attrs))
+        Ok((name, params, attrs, rusts))
     }
 
     /// The head of a definition item; the types of its parameters read where `typed`, else only

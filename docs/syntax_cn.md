@@ -222,7 +222,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **属性**
 
 - `def`：`@inline`、`@junction`、`@convert` 只写一个（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。`@prefix` 只写在名字是运算符名的 `def` 上，可以和 `@inline` 同写（《[函数定义](functions_cn.md#def)》 第 1 节）。
-- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字是运算符名时必须写 `@rust PATH`。参数前可以写 `@tail`、`@closure` 或 `@mut`（《[语言的模块](std_cn.md#declarations)》 第 1 节，《[语言的模块](std_cn.md#rust-paths)》）。
+- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字是运算符名时必须写 `@rust PATH`。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[语言的模块](std_cn.md#declarations)》 第 1 节，《[语言的模块](std_cn.md#rust-paths)》）。
 - `foreign` 也可以写 `@rust PATH`，登记的源还可以写一项 `(rust MODULE)`。
 - `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
 - `foreign`：`@written "PATTERN"`（第 4 节）和 `@clone`。

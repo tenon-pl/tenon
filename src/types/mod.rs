@@ -801,6 +801,9 @@ pub struct Param {
     /// `@mut` on a value parameter of an `extern`: the Rust function takes `&mut` of a value made
     /// of the argument, and the call gives that value after it (copy in, copy out).
     pub mutable: bool,
+    /// `@rust TYPE` on a value parameter of an `extern` of a library declared by its source
+    /// alone: the Rust type the argument is converted to.
+    pub rust: Option<Sym>,
     /// `@literal` on the one parameter of an `extern` that converts literals: it has no type,
     /// and the host reads the literal's text.
     pub literal: bool,
@@ -944,6 +947,23 @@ impl Sig {
         self.params.len() == o.params.len() && self.params.iter().zip(&o.params).all(|(p, q)| same(p, q)) && lasts && on(&o.result, &self.result)
     }
 
+    /// The type of what its `@mut` parameters hold after a call: the one's type, or the tuple of
+    /// theirs in order; `None` where it has none.
+    pub fn mut_values(&self) -> Option<Ty> {
+        let ts: Vec<Ty> = self.params.iter().chain(&self.last).filter(|p| p.mutable).map(|p| p.ty.clone()).collect();
+        match ts.len() {
+            0 => None,
+            1 => ts.into_iter().next(),
+            _ => Some(Ty::Tuple(ts.into())),
+        }
+    }
+
+    /// Whether its declared result is only what its `@mut` parameters hold after a call, so the
+    /// Rust function gives `()`; else the result is `(R, T1, ..., Tn)`.
+    pub fn mut_values_alone(&self) -> bool {
+        self.mut_values().is_some_and(|v| v == self.result)
+    }
+
     /// The type variable of its last `TYPE...` parameter where no other parameter and not the
     /// result has it: each argument there gives it a type of its own (`print`).
     pub fn each(&self) -> Option<u32> {
@@ -1036,8 +1056,8 @@ impl Sig {
         self.written_as(name, false)
     }
 
-    /// `written`, with `@tail`, `@closure` and `@mut` before the parameters that have them where
-    /// `tails`.
+    /// `written`, with `@tail`, `@closure`, `@mut` and `@rust TYPE` before the parameters that have
+    /// them where `tails`.
     fn written_as(&self, name: &str, tails: bool) -> String {
         if self.wheres.is_empty() && self.settles.0.as_ref().is_some_and(|c| c.pending()) {
             let mark = WAITING.with(|w| {
@@ -1063,6 +1083,9 @@ impl Sig {
             }
             if tails && p.mutable {
                 s += " @mut";
+            }
+            if let (true, Some(t)) = (tails, p.rust) {
+                s += &format!(" @rust {t}");
             }
             s += &format!(" {}", p.shown(names));
         }

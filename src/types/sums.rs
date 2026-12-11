@@ -373,7 +373,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             true => c.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| ty.clone())),
             false => c.clone(),
         });
-        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default() };
+        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default() };
         let id = tag;
         let some = carries.is_some();
         let ctor = crate::host::builtins::made(crate::host::builtins::Maker::Tag(tag), sig, || match some {
@@ -667,7 +667,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             self.values.truncate(values);
             self.fns.truncate(fns);
             let name = p.tag.as_ref().map_or(Sym::UNDERSCORE, |(_, a, i)| a.tags[*i].name);
-            params.push(Param { name, ty: on.map_or(r.clone(), |t| Ty::func(t, r.clone())), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false });
+            params.push(Param { name, ty: on.map_or(r.clone(), |t| Ty::func(t, r.clone())), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
             shape.push((p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, p.text.clone(), binds));
             out.push(body);
         }
@@ -677,7 +677,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             return Err(format!("the branch {} of case gives no value, where the others give one", shape[k].2));
         }
         let idle = default && missing.is_empty();
-        let x = Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false };
+        let x = Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
         let (last, result) = match nothing {
             true => {
                 params.push(x);

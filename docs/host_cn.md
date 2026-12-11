@@ -1298,7 +1298,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 项的函数要是按语言的类型写的宿主函数（第 3 节）。
 - 收函数的、类型里有类型变量的、有约束的项在 Rust 里是泛型，实例化的类型只有宿主知道（`best::<RunStep<..>>`、`skip::<Value>`）。
   - 生成的代码不登记它们，宿主在调 `register` 之前自己登记。
-  - 带类型参数的外部类型也是。
+  - 带类型参数的外部类型也是，带 `@mut` 或 `@rust TYPE` 参数的项也是：它们调用不认识语言的 Rust 函数。
 - 只在类型上泛型的函数可以在声明的路径上写出实例化（`@rust eggy1::builtin_passes::show::<eggy1::cand::Cand>`），编译后的代码也照这个路径调用。
 - 宿主在登记库的模块里 `include!(concat!(env!("OUT_DIR"), "/FILE"))`。`library()` 里先登记源、`opens`、泛型的项，再 `register(&mut l)`、`on_start`。eggy1 的 mba 这样做（`build.rs`、`builtin_passes::library`）。
 - 玩具宿主没有 `build.rs`：它编进 `tenon-lang` 自己的测试，`tenon-lang` 不能依赖 `tenon-rust`。所以生成的 `tests/toy/registered.rs` 放在仓库里，`tenon-rust` 的测试 `registered` 核对它是生成的那份（`UPDATE_GOLDEN=1` 重写）。
@@ -1482,6 +1482,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 类型变量的值原样交（拿走）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
+- 写了 `@rust TYPE` 的参数，实参照上面转换，再作为 `rt::arg_as::<TYPE>(..)` 交出；这是恒等函数，rustc 就把 `TYPE` 当作转换的目标和函数参数的类型（`impl Trait`、类型参数），不用推断；`@mut` 的参数声明 `let mut mut_argJ: TYPE;`。有类型的宿主函数不收这种参数：编译对它的调用是错误（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 **函数参数**
 
@@ -1534,9 +1535,9 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **`@mut` 参数**
 
-- 实参被拿走（所有权那一遍把只有声明的库的 `@mut` 参数当作拿走，不论类型），在实参本身里做成 Rust 值：`{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`，所以 rustc 从函数的参数读出 `mut_arg` 的类型，构建的错误也指得出是哪个参数。
+- 实参被拿走（所有权那一遍把只有声明的库的 `@mut` 参数当作拿走，不论类型），在实参本身里做成 Rust 值：第 `J` 个 `@mut` 参数（从 0 数）是 `{ mut_argJ = rt::Owned::owned(x, "M.NAME")?; &mut mut_argJ }`，所以 rustc 从函数的参数读出 `mut_argJ` 的类型，构建的错误也指得出是哪个参数。
 - `rt::Owned` 把数做成 `Pass` 做的某种 Rust 数类型，文本做成 `String` 或 `PathBuf`，存在 `Rc` 里的外部值经 `Rc::try_unwrap` 做成它的 `T`（共享着时是第 4 节的错误），直接存的照原样，以及它们的 option 和元组；std 把列表做成这种元素的 `Vec`。
-- 调用是一个声明 `mut_arg` 的块（`let mut mut_arg;`）；调用之后 `rt::Out` 把 `mut_arg` 做成编译后的值：声明的结果是参数的类型时块给出它（`let _: () = CALL;`），否则给出函数的结果和它的元组。
+- 调用是一个声明各个 `mut_argJ` 的块（`let mut mut_arg0; let mut mut_arg1;`）；调用之后 `rt::Out` 把每个做成编译后的值：声明的结果只有这些值时块给出它们（`let _: () = CALL;`；只有一个时就是那个值），否则给出函数的结果和它们的元组。
 
 **结果**
 

@@ -15,7 +15,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
@@ -178,6 +178,9 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.bump_unit: {unfit}::bump does not fit the declaration (bump_unit @mut x:num) num: it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; declare (R, num) for its result and that value (tenonc.md 3.1)"),
             format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): it gives `u64`, which is not taken as (num, text) (tenonc.md 3.2)"),
+            format!("error: unfit.one_text: {unfit}::one does not fit the declaration (one_text @rust u64 s:text) num: its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.len_string: {unfit}::len does not fit the declaration (len_string @rust String s:text) num: its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1)"),
+            format!("error: unfit.both_unit: {unfit}::both does not fit the declaration (both_unit @mut a:num @mut b:num) (num, num): it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; declare (R, num, num) for its result and those values (tenonc.md 3.1)"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
@@ -191,7 +194,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),
         [
             format!("error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
-            format!("error: unfit_generic.chars: {unfit}::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters, whose type arguments cannot be written, are not supported (tenonc.md 7)"),
+            "error: unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)".to_string(),
             format!("error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
         ]
     );
