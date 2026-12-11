@@ -137,6 +137,75 @@ o = (index 0 (list.one 1))
 # expect error: o != 3 compares num? and num: write (else D o)
 
 # ---
+# An operand meeting a type the body fixes is named alone, as an argument of a builtin is.
+(print (1.0 && 1))
+
+# expect error: 1.0 gives f64, not a num
+
+# ---
+(print (1 && 1.0))
+
+# expect error: 1.0 gives f64, not a num
+
+# ---
+(print (1.0 || 1))
+
+# expect error: 1.0 gives f64, not a num
+
+# ---
+(print (1 || "a"))
+
+# expect error: "a" gives text, not a num
+
+# ---
+x = 1.0
+(print (1 && x))
+
+# expect error: x holds f64, not a num
+
+# ---
+(import "imports/flow.tn")
+o = (index 0 (list.one 1))
+(print (o || 1))
+
+# expect error: o gives num?, where a num is needed: write (else D o)
+
+# ---
+(import "imports/flow.tn")
+o = (index 0 (list.one 1))
+(print (1 && o))
+
+# expect error: o gives num?, where a num is needed: write (else D o)
+
+# ---
+(print (1 >= 1.0))
+
+# expect error: 1 >= 1.0 has operands of two types: num and f64
+
+# ---
+# The same through the body of an operator the body calls: the call written outside names
+# two operands of two types.
+(infix left 6 <+>)
+(def @inline (<+> a b) a > 1)
+(print ("s" <+> 2))
+
+# expect error: "s" gives text, not a num
+
+# ---
+(infix left 6 <+>)
+(def @inline (<+> a b) (a && 1) + b)
+(print (1 <+> "s"))
+
+# expect error: "s" gives text, not a num
+
+# ---
+(infix left 6 <+>)
+(def @inline (<+> a b) b > a)
+(print ("s" <+> 2))
+
+# expect error: "s" <+> 2 has operands of two types: text and num
+
+# ---
 # A macro is not a function value: not passed to a function type, not stored, not printed.
 (import "imports/flow.tn")
 (def @inline (h x) x + 1)

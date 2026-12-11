@@ -163,6 +163,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - `(a 1) == (a 1): t has no eq: ...`
 - `l < l` 报 `l holds [num], not a num`
 - `1 + "x" has operands of two types: num and text`
+- `1.0 && 1` 报 `1.0 gives f64, not a num`，和 `!1.0` 一样：`&&` 函数体里 `==` 的另一边不是操作数（《[函数定义](functions_cn.md#inline)》 第 4 节）
 
 </details>
 

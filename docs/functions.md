@@ -471,6 +471,8 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 - Printed definitions and errors at the expansion use the names the body writes, not the renamed names of each expansion.
 - Errors at the expansion are written in the item containing the call, prefixed with the call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `in @inline (inc "a"): n + 1 has operands of two types: text and num`.
 - Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix. Their errors carry no prefix and name the call and operands as written: with `x` a text, `x > 3 has operands of two types: text and num`; `o gives num?, where a num is needed: write (else D o)`.
+  - An operand whose type does not fit a type the body itself fixes is reported alone, as an argument of a builtin is: `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does. Where the types of two operands do not fit each other, the error names the call.
+  - An operator called in the body of another is checked as part of the call written: its errors name that call and its operands, not the call in the body.
   - The check treats the operands as the parameters' arguments at the call site: for value parameters they are values; for function parameters they are a step that reads the value of the step they are in, whatever the body gives them ([Evaluation](evaluation.md#operator-reading) section 5).
   - Parameters in the body are named as the operands are written.
 

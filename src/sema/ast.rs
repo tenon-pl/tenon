@@ -1343,6 +1343,10 @@ impl Operands {
         operand_table().insert(key, given);
         Ok(Operands { body, names, key })
     }
+
+    pub(crate) fn key(&self) -> u32 {
+        self.key
+    }
 }
 
 impl Drop for Operands {

@@ -471,6 +471,8 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 - 打印定义和展开处的错误照函数体写的名字写，不写每次展开的改名。
 - 展开处的错误写在调用所在的项里，前面写出这个调用：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `in @inline (inc "a"): n + 1 has operands of two types: text and num`。
 - 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀。报错不带这个前缀，说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o gives num?, where a num is needed: write (else D o)`。
+  - 操作数的类型和函数体自己定下的类型不合时只说这个操作数，和内建函数的实参一样：`1.0 && 1` 报 `1.0 gives f64, not a num`，和 `!1.0` 一样。两个操作数的类型彼此不合时说这个调用。
+  - 函数体里调用的另一个运算符算在写下的调用里查：报错说写下的调用和它的操作数，不说函数体里的那个调用。
   - 检查把操作数当作参数的实参在调用处查：值参数的是值；函数参数的是读所在这一步的值的一步，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
   - 函数体里的参数照操作数写下的样子命名。
 

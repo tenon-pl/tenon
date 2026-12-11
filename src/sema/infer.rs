@@ -419,8 +419,11 @@ pub(crate) struct Infer<'a> {
     /// What the calls checked need of the implementations.
     pub(crate) wanted: Vec<Wanted>,
     /// The call written with an operator whose `@inline` body is under check, as written,
-    /// which errors in that body name.
+    /// which errors in that body name, outside the operators its body calls.
     pub(crate) infix: Option<(&'a super::ast::Pipe, &'a str)>,
+    /// The `@inline` operators whose bodies are under check inside `infix`, outermost first:
+    /// the key of each one's `Operands` and the place of its parameters in `params`.
+    pub(crate) operators: Vec<(Option<u32>, usize)>,
     /// What the next junction decided is (`site`).
     next: Option<Next<'a>>,
     /// The expressions under check, innermost last: the variable of the value each is given,
@@ -443,7 +446,7 @@ impl<'a> Infer<'a> {
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0,
-            wanted: Vec::new(), infix: None, next: None, exprs: Vec::new(),
+            wanted: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
             bare: false, readers: Vec::new(),
         }
     }
