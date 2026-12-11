@@ -184,7 +184,7 @@ k:num->num->num = (mk 1)
 # own.
 (type (back a) <some: a | none>)
 (impl (show (back a)) (def (show x) "b"))
-(print (show (program.some 1)) (opt.some 1))
+(print (program.some 1) (opt.some 1))
 
 # expect stderr: b 1
 

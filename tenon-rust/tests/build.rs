@@ -250,6 +250,11 @@ fn what_tenonc_tenon_cannot_register_is_named() {
         ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
         ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
         ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.count: a value of type [a] does not run in process"),
+        ("fn_opt", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num->num)?]) num)\n", "fn_opt.count: a value of type [(num->num)?] does not run in process"),
+        ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
+        ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),
+        ("fn_sum", "(rust plain_lib::generic)\n# One value or none.\n(type (one a) <the: a | none>)\n# The number of xs.\n(extern (count xs:[(one (num->num))]) num)\n", "fn_sum.count: a value of type [(fn_sum.one (num->num))] does not run in process"),
+        ("fn_result", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) (num->num)?)\n", "fn_result.count: a value of type (num->num)? does not run in process"),
         ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "the source of inline_sum: line 3: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
     for (name, source, error) in cases {
