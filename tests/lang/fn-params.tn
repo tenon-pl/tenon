@@ -316,13 +316,13 @@ v = 1
 (import "imports/flow.tn")
 (def (f def) 1)
 
-# expect error: def (f def): parameter def is the name of a variable, function or definition
+# expect error: def (f def): parameter def is a word of the language
 
 # ---
 (import "imports/flow.tn")
 (def (f extern) 1)
 
-# expect error: def (f extern): parameter extern is the name of a variable, function or definition
+# expect error: def (f extern): parameter extern is a word of the language
 
 # ---
 (import "imports/flow.tn")

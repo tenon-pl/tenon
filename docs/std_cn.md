@@ -8,7 +8,7 @@
 - 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
 - 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import "f64")` 或 `(import @qualified "f64")`（第 8 节）。
-- 签名照 `--show-builtins` 的写法写：全名，略去它在每个声明前写的一行说明。
+- 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个声明前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
 例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行，`#` 后是程序的值或写到 stderr 的：
@@ -35,7 +35,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 <details>
 <summary>细节</summary>
 
-- 完整的签名以这些源为准；`--show-builtins` 按模块列出，写全名。
+- 完整的签名以这些源为准；`tenon repl` 的 `:browse M` 列出模块 `M` 的签名，写全名。
 - 声明前紧挨着的一行注释是它的说明。
 - 声明的类型可以用登记的源声明的别名：本模块的和每个程序都打开的模块的写名字，任何一个都可以写全名（`lights.light`）。别名在读 `extern` 声明之前读好，所以声明可以用写在它后面的别名。
   - 两个看得见的模块都有写出的名字的别名：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。
@@ -79,7 +79,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - 路径只由登记表读（`Registry::rust_path`，IR 的 `HostFn::path`），`install` 核对它们（《[宿主怎样登记](host_cn.md)》 第 5 节）。
   - 程序读登记的源时跳过 `extern`、`foreign` 和 `(rust ...)` 项；这些只由登记表读。
-  - `impl` 的 `extern` 方法的 `@rust` 不用，`--show-builtins` 也不写。
+  - `impl` 的 `extern` 方法的 `@rust` 不用，`:browse` 也不写。
 
 **报错**
 
@@ -438,7 +438,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
 - std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
-- `--show-builtins` 在每个模块的开头写它的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
+- `:browse` 先写模块的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
 
 **报错**（都是读登记的源时的错误）
 

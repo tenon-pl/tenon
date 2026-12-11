@@ -1,0 +1,4 @@
+# An operator declared here and an @inline whose body writes it.
+(infix left 6 <*>)
+(def (<*> a:num b:num) a * 10 + b)
+(def @inline (both a:num b:num) a <*> b <*> 1)

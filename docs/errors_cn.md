@@ -335,6 +335,21 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 这只报这一项里有赋值绑定的名字。
 - 这一项里哪里也不绑定、也不是任何名字的名字，写在任何位置都报 `unknown name foo`（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）。
 
+<a id="reading"></a>
+### 1.10 读入
+
+不照文法（《[词法和语法](syntax_cn.md#grammar)》 第 3 节）读得通的项在读停下的地方报错。词法错误和数、字面量的错误列在《[词法和语法](syntax_cn.md#lexical)》 第 1、8 节。
+
+- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found {`、`line 1: unclosed form: (print (1`
+- 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
+- `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
+- `trait`：`expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`、`expected a trait name after (trait (, found 3`、`expected a letter or ) in (trait (t ...), found 3`、`expected ( of a signature after (trait, found m`、`expected a parameter NAME:TYPE or ) in (m ...), found 3`、`expected : after x, found )`、`m: @tail: the parameters of a method take no attributes`、`method @prefix (m ...): only an operator's name is written before its operand`
+- `impl`：`expected (impl (TRAIT TYPE) (def ...) ...), found num`、`expected a trait name after (impl (, found 3`、`expected a type after the trait, found )`、`expected a type, found 3`
+- `type`：`expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`、`unknown attribute @foo of a type; known: @derive @written @default @rust`、`(type (t) ...): a type without parameters is written (type t <...>)`、`expected a type parameter or ) in (type (t ...), found 3`、`expected ) after the type t names, found x`、`expected a trait after @derive, found 3`、`expected the function after @default, found 3`、`@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`
+- 类型：`expected | or > in <...>, found b`、`expected a tag in <...>, found 3`、`expected a type, found ,`、`expected a type argument, found ->`（`(array num->num)`）
+- 声明项：`expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )`；`(literal ...)` 项：`a.b: a suffix is a name without a module`、`(literal integer w zz.f): no module zz`、`(literal integer w io.zz): unknown function io.zz`、`(literal integer zz): unknown type zz; known: ...`
+- 把语言的词用作名字（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）：`def (case x): case is a word of the language`、`def (f type): parameter type is a word of the language`、`literal = 3: literal is a word of the language, not a variable`、`trait is a word of the language and cannot be assigned`
+
 <a id="runtime"></a>
 ## 2. 运行时失败
 

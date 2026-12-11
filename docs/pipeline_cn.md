@@ -29,7 +29,7 @@
 - 元素可以重复（不去重），第一个元素在最前。
 - 空列表是值 `empty`，类型 `[a]`，照常往下传。
 - `[X]` 是模块 `list` 的外部类型 `(array X)` 的写法：两种写法是同一个类型，列表类型打印成 `[X]`。
-- 各函数遇到空列表怎么办：《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，《[语言的模块](std_cn.md#list)》 第 3、4 节。
+- 各函数遇到空列表怎么办：《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，《[语言的模块（std）](std_cn.md#list)》 第 3、4 节。
 
 <a id="opt"></a>
 ## 3. `X?`：一个值或 none
@@ -62,7 +62,7 @@ l = (list.concat (list.one 3) (list.one 5))
 - 这个别名声明为 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。类型打印成 `text?`、`a?`、`(num->num)?`。
 - `X??` 是 `(opt (opt X))`，是另一个类型：它的值 `some none` 不是 `none`。
 - 和类型按结构比较，所以结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是 `num?`，只是照它自己的名字打印。
-- 核心自己不把 `X?` 交给下一步：有值才调用、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 核心自己不把 `X?` 交给下一步：只在 `some` 上调用下一步、把 `X` 作成 `X?` 这类接点由库或程序写（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 
 </details>
 
@@ -71,7 +71,7 @@ l = (list.concat (list.one 3) (list.one 5))
 
 外部类型由语言和宿主登记的源声明；核心存、传它们的值，不知道值的意思。
 
-- std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
+- std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[语言的模块（std）](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 它们的相等和打印由声明它的源给的实现定（第 5 节）。
 - 类型名不属于模块：每个程序都看得见每个登记的外部类型。
 - 外部类型可以带参数：`(foreign (table k v) obj)` 写成 `(table num text)`、`[(table num text)]`、`(table num text)?`。不带参数的照旧写名字：`num`。
@@ -125,7 +125,7 @@ l = (list.concat (list.one 3) (list.one 5))
 |---|---|
 | 列表 | `[1, 2]`、`[]` |
 | `X?` | 那个值，或 `none` |
-| 元组 | `(1, "a")` |
+| 元组 | `(1, a)` |
 | 带 `@derive show` 的别名 | 构造的写法：`nothing`、`(just 3)` |
 | 结构同 `X?` 的别名 | 同 `X?` |
 | 外部值 | 照它的库的写法 |
@@ -135,7 +135,7 @@ l = (list.concat (list.one 3) (list.one 5))
 <a id="pipeline"></a>
 ## 6. 管线和赋值
 
-管线按次序执行各步；赋值给后面的步骤起一个名字。
+管线按次序执行各步；赋值给一个值起名字，供后面的步骤用。
 
 ```
 f |> rest       ≡  先 f，再 rest                  （复合）
@@ -161,7 +161,7 @@ x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 <details>
 <summary>细节</summary>
 
-- 全局变量的 `e` 要给出这个变量的类型，类型由它的定义定；局部变量存 `e` 给出的值（《[变量与作用域](variables_cn.md#locals)》 第 5、6 节）。开关也这样赋值（`use_cache = 0`，《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
+- 全局变量的 `e` 要给出这个变量的类型，类型由它的定义定；局部变量也只有一个类型，再绑定要同类型的值（《[变量与作用域](variables_cn.md#locals)》 第 5、6 节）。开关也这样赋值（`use_cache = 0`，《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
 - 所以序列是作用域（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）；赋值作最后一步时，绑定的名字没人读（警告"绑定了却从不读"，《[检查与警告](errors_cn.md)》）。
 
 **检查时的类型**

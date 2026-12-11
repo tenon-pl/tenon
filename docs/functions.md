@@ -625,7 +625,8 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Errors**
 
-- `the name of a function or form`, `the name of a variable`: a function name repeats a name in the same module.
+- `the name of a function or form`, `the name of a variable`: a function name repeats a builtin function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` after `x = 1`).
+- `def (case x): case is a word of the language`: the name is a word of the language ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`, and the other way round `... as a function @inline; ...`.
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
 - `the body gives text, where its definition before gives [num]`: the original gives a list, the new one `(def (f g) (show g))` gives text.

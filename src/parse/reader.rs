@@ -1828,7 +1828,6 @@ impl<'t> Reader<'t> {
                 true => {
                     let (at, rest) = (self.at, self.rest);
                     if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { vars: None, this: None, recursive: false }), "a type after :")
-                        && (!matches!(ty, Ty::Fn(..)) || ty.is_function())
                         && matches!(self.peek(), Some(Tok::Name(_) | Tok::Close))
                     {
                         params.push(n);
@@ -1839,7 +1838,6 @@ impl<'t> Reader<'t> {
                     let t = self.type_toks("a type after :")?;
                     let w = t.text();
                     match Ty::read(&t) {
-                        Ok(ty) if matches!(ty, Ty::Fn(..)) && !ty.is_function() => return Err(format!("type {w} of parameter {n}: a function takes numbers, texts, lists, tuples and functions, and gives one of those")),
                         Ok(ty) => Some(ty),
                         Err(e) if w.contains('(') || !e.starts_with("unknown type") => return Err(format!("type {w} of parameter {n}: {e}")),
                         Err(_) => return Err(format!("unknown type {w} of parameter {n}; known: {}", crate::types::known_types())),

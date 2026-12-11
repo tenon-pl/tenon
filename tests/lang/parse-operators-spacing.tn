@@ -82,4 +82,4 @@ k=-1
 # infix, prefix and literal are words of the language.
 (def (prefix x:num) x)
 
-# expect error: def (prefix x): the name of a function or form
+# expect error: def (prefix x): prefix is a word of the language

@@ -290,7 +290,7 @@ fn line_codes_are_those_of_each_line() {
 #[test]
 fn items_lexed_are_the_items_and_their_tokens() {
     use crate::parse::source::{items_lexed, items_of};
-    let odd = ["", "a\n", "(f\n  x)  # c\n\n(g) (h)\nx = 1\n  |> 2\ny |>\n  3\n", "a)\nb\r\n(c \"(\" d)\r\n", "(a"];
+    let odd = ["", "a\n", "(f\n  x)  # c\n\n(g) (h)\nx = 1\n  |> 2\ny |>\n  3\n", "a |>\n\n# c\n\n  b\nc\n\n# d\n  |> e\n","a)\nb\r\n(c \"(\" d)\r\n", "(a"];
     for t in odd.into_iter().chain(crate::tenon_std::SOURCES.iter().map(|(_, t)| *t)) {
         let Some(l) = items_lexed(t) else {
             assert!(items_of(t).is_err() || crate::parse::lexer::lex(t).is_err(), "{t:?}");

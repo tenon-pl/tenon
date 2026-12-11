@@ -1,0 +1,341 @@
+# The rules of docs/syntax.md not covered by the other language files, in the order of the doc.
+# From # to the end of a line is a comment; in a string #, parentheses, ; and symbols are text.
+# Only \" and \\ are escapes.
+x = 3 # a comment
+(print x "a # b; (c)" "say \"hi\"" "back\\slash")
+
+# expect stderr: 3 a # b; (c) say "hi" back\slash
+
+# ---
+(print "a\q")
+
+# expect error: unknown escape \q in a string: only \" and \\ are read
+
+# ---
+# A run of symbols is one token: !- and ,- are operator names here.
+(print !-1)
+
+# expect error: !- is no prefix operator here: no visible (prefix ...) declares it
+
+# ---
+(print (1,-2))
+
+# expect error: ,- is no infix operator here: no visible (infix ...) declares it
+
+# ---
+# . alone has no use.
+(print 1 . 2)
+
+# expect error: expected ), found .
+
+# ---
+# There are no list literals: [ ] and { } mean nothing in an expression.
+(print [1, 2])
+
+# expect error: expected ), found [
+
+# ---
+{1}
+
+# expect error: expected a name or (, found {
+
+# ---
+# Names have no symbol characters: x/2 is x / 2 and x-1 is x - 1.
+x = 6
+(print x/2 x-1 x*2)
+
+# expect stderr: 3 5 12
+
+# ---
+# A Rust path is written only in registered sources.
+(print tenon_std::num::add)
+
+# expect error: expected ), found tenon_std::num::add
+
+# ---
+# An operator name may carry its module and is used like the short name.
+(print 1 num.+ 2 (3 num.* 2))
+
+# expect stderr: 3 6
+
+# ---
+# A type cuts : < > | ? -> out of a symbol string; an expression does not.
+(def (f g:<none | some: num> h:num?->num) h)
+
+# expect warning: (def (f g h) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f g h): parameter g is never used in the body
+
+# ---
+(print 1>=-1)
+
+# expect error: >=- is no infix operator here: no visible (infix ...) declares it
+
+# ---
+# _ may set a suffix apart; the same suffix is written after decimal and hex digits.
+(print 3_u8 3u8 0x1f_u8 (3_u8 == 3u8))
+
+# expect stderr: 3 3 31 1
+
+# ---
+# A string is an item wherever a value is taken.
+(import "imports/flow.tn")
+(def (f s) s)
+(def (g s:text) s)
+(assert 1 "a message")
+(print (id "x") (f "y") (g "z") (distinct "a") ("t", 1) ("a" == "a"))
+3 |> "step"
+
+# expect stderr: x y z [a] (t, 1) 1
+# expect warning: "step" does not read the previous step's output, which is dropped
+# expect value: step
+
+# ---
+"alone"
+
+# expect value: alone
+
+# ---
+# Outside type positions < > | are operator names, and : alone writes a type.
+(print 1 | 2)
+
+# expect error: | is no infix operator here: no visible (infix ...) declares it
+
+# ---
+(print 1 : 2)
+
+# expect error: expected ), found :
+
+# ---
+# A line that ends with |> goes on to the next line with code, past blank lines and comments;
+# so does a line before one that starts with |>.
+(import "imports/flow.tn")
+3 |>
+
+# a comment
+
+  (print "a") |> show
+
+# expect stderr: a
+# expect value: 3
+
+# ---
+(import "imports/flow.tn")
+4
+
+# a comment
+  |> (print "b")
+  |> show
+
+# expect stderr: b
+# expect value: 4
+
+# ---
+# An open parenthesis runs on over lines up to the one that closes it.
+(print 1
+  2
+  (3,
+   4))
+
+# expect stderr: 1 2 (3, 4)
+
+# ---
+(print (1
+
+# expect error: line 1: unclosed form: (print (1
+
+# ---
+# Calls start with a function's name: a group is not called.
+(def (f x:num y:num) x + y)
+(print ((f 1) 2))
+
+# expect error: expected ), found 2
+
+# ---
+(print (1, 2 3))
+
+# expect error: expected , or ) in a tuple, found 3
+
+# ---
+x:num 3
+
+# expect error: expected = after x:num, found 3
+
+# ---
+# @prefix goes with @inline.
+(prefix 7 ~~)
+(def @prefix @inline (~~ a:num) a + 1)
+(print ~~1)
+
+# expect stderr: 2
+
+# ---
+# A program writes no type variables in a def.
+(def (f x:a) x)
+
+# expect error: unknown type a of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# The three levels: |> loosest, then items side by side, then operator expressions.
+(print 1 + 2 * 3 7 - 2 - 1 !1 < 2 (!1) < 2 1 !0)
+
+# expect stderr: 7 4 0 1 1 1
+
+# ---
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+l = (list.concat (list.one 1) (list.one 2))
+n = 2
+(print (l |> (union id id |> (filter id > 1))) (list.index n - 1 l) (l |> (union (l |> inc) id)))
+
+# expect stderr: [2, 2] 2 [2, 3, 1, 2]
+
+# ---
+# keep = n |> p is (keep = n) |> p.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+3 |> keep = 5 |> inc |> (print keep)
+
+# expect stderr: 5
+# expect value: 4
+
+# ---
+# The prefix - of std binds tighter than every infix operator; after (, = and , an operator
+# right before its operand is prefix.
+x = -1.5
+(print (-1.5 * 2.0) (-1.5 < 2.0) (x, -2.5) 2.0 - -1.0)
+
+# expect stderr: -3.0 1 (-1.5, -2.5) 3.0
+
+# ---
+# Words of the language are no names a program gives.
+(def (case x) 1)
+
+# expect error: def (case x): case is a word of the language
+
+# ---
+(def (f type) 1)
+
+# expect error: def (f type): parameter type is a word of the language
+
+# ---
+literal = 3
+
+# expect error: literal = 3: literal is a word of the language, not a variable
+
+# ---
+3 |> trait = 4 |> 5
+
+# expect error: trait is a word of the language and cannot be assigned
+
+# ---
+# The name of a builtin function may be defined in the program's own module; written without a
+# module it is then ambiguous.
+(def (if x:num) x)
+(print (program.if 3) (if 3))
+
+# expect error: if is ambiguous: program.if and pipe.if are both visible; write one of them
+
+# ---
+if = 3
+(print program.if)
+
+# expect stderr: 3
+
+# ---
+# A function named by an operator is written only infix or prefix.
+(print (+ 1 2))
+
+# expect error: write +1: a prefix operator stands right before its operand
+
+# ---
+(def (f g:num->num) (g 1))
+(print (f +))
+
+# expect error: expected an expression, found )
+
+# ---
+# Too many arguments: the message says |> gives the last, unless the last parameter is a tuple
+# or a function.
+(def (f x:num t:(num, num)) x)
+(f 1 (1, 2) 3)
+
+# expect error: f takes 2 arguments: (f x:num t:(num, num)) num
+
+# ---
+(def (inc n:num) n + 1)
+(def (f x:num g:num->num) (g x))
+(f 1 inc 3)
+
+# expect error: f takes 2 arguments: (f x:num g:num->num) num
+
+# ---
+(def (f x:num t:text) x)
+(f 1 "a" 3)
+
+# expect error: f takes 2 arguments; |> gives the last: (f x:num t:text) num
+
+# ---
+# The examples of operator declarations.
+(infix left 5 ~~)
+(def (~~ a b) a - b)
+(print 10 ~~ 3 ~~ 2)
+(infix right 5 ^^)
+(def (^^ a b) a - b)
+(print 10 ^^ 3 ^^ 2)
+(def @prefix (~~ a) a + 100)
+(prefix 7 ~~)
+(print (~~1 ~~ 1))
+
+# expect stderr: 5
+# expect stderr: 9
+# expect stderr: 100
+
+# ---
+# The body of an @inline follows the declarations where it is defined.
+(import @qualified "imports/opsinline.tn")
+(print (opsinline.both 1 2))
+
+# expect stderr: 121
+
+# ---
+# Messages write operator expressions with the parentheses the declarations seen need, and by
+# those of the operator's module where none is seen.
+(def (f x:num y:num z:num) ((x + y)) * (z) - ("a"))
+
+# expect error: def (f x y z): (x + y) * z - "a" has operands of two types: num and text
+
+# ---
+(import @qualified "toy")
+(def (f a:sym b:sym) ((a toy.+. b)) * (2) + "x")
+
+# expect error: def (f a b): (a toy.+. b) * 2 + "x" has operands of two types: num and text
+
+# ---
+# Messages write a literal as it is written, a string with its quotes and escapes; inf is written
+# inf, its full name too.
+"say \"hi\"" + 1
+
+# expect error: "say \"hi\"" + 1 has operands of two types: text and num
+
+# ---
+(print num.inf + "a")
+
+# expect error: inf + "a" has operands of two types: f64 and text
+
+# ---
+# NAME = A |> B with a new name is a statement, also where a step of it is written wrong.
+x = 1 |> (print 1) = 3
+
+# expect error: an assignment is a step; compare with ==
+
+# ---
+# A def named like a builtin function or a variable of its own module.
+(def (list.empty) 1)
+
+# expect error: def (list.empty): the name of a function or form
+
+# ---
+x = 1
+(def @inline (x) 1)
+
+# expect error: def @inline (x): the name of a variable

@@ -86,13 +86,13 @@
 (import "toy")
 (def @inline (def) id)
 
-# expect error: def @inline (def): the name of a function or form
+# expect error: def @inline (def): def is a word of the language
 
 # ---
 (import "toy")
 (def @inline (extern) id)
 
-# expect error: def @inline (extern): the name of a function or form
+# expect error: def @inline (extern): extern is a word of the language
 
 # ---
 (import "toy")
@@ -146,7 +146,7 @@
 (import "toy")
 (def (def) id)
 
-# expect error: def (def): the name of a function or form
+# expect error: def (def): def is a word of the language
 
 # ---
 (import "toy")
