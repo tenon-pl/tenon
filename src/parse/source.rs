@@ -736,6 +736,11 @@ pub(crate) fn read_prelude() -> Result<(), String> {
     PRELUDE.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
+/// The names of the prelude where it has been read.
+pub(crate) fn prelude_names_read() -> Option<&'static Parsed> {
+    PRELUDE.read_before().map(|p| &p.0.globals)
+}
+
 fn prelude_read() -> &'static (Compiled, Defs) {
     PRELUDE.get().as_ref().expect("install reads the prelude")
 }

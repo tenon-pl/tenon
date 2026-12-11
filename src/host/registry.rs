@@ -585,6 +585,11 @@ impl<T: Send + Sync + 'static> Table<T> {
         Table { what, read, cell: OnceLock::new() }
     }
 
+    /// The table where it has been read.
+    pub(crate) fn read_before(&self) -> Option<&T> {
+        self.cell.get()?.as_ref().ok()
+    }
+
     /// The table, or the error of reading it.
     pub(crate) fn get(&'static self) -> &'static Result<T, String> {
         if let Some(t) = self.cell.get() {

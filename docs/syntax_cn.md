@@ -184,11 +184,11 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
 item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | alias | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # 运算符的声明（第 7 节）
-alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME LETTER+ ')') SUM ')'   # 类型别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
-trait   := '(' 'trait' '(' NAME LETTER ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）
-method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # 方法的签名，类型里可以写 trait 的字母
+alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型别名（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
+trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）；PARAM 是不带模块的名字，一个头的参数各不相同
+method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # 方法的签名，类型里可以写 trait 的参数
 impl    := '(' 'impl' '(' NAME HEAD ')' def+ ')'               # 实现（《[trait 和实现](traits_cn.md#impl)》 第 2 节）；登记的源里也可以写 extern
-HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) LETTER+ ')' | NOTATION   # 字母各不相同；这里的 NOTATION 洞里写字母：[a]、a?
+HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) NAME+ ')' | NOTATION   # 不是类型的名字是它的参数，各不相同；这里的 NOTATION 洞里写参数：[a]、a?
 statement := program
 program := step ('|>' step)*               # 一条序列，给出最后一步给出的值，不管是什么类型
 step    := NAME                            # 不带参数的函数（包括 def 定义的），或变量、参数的值（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
@@ -280,10 +280,12 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **类型变量**
 
-- 类型变量（一个小写字母，`a`、`b`）、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。
-- 类型变量也可以是小写字母后跟从 1 起的数（`a1`、`z12`）。签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，所以打印出的签名都读得回来；同名的外部类型读成那个类型，不是变量。别名、trait、`impl` 的头用单个字母给参数命名。
-- 名字是看得见的类型（外部类型，或本模块、打开的模块的别名、trait）时，在每个写类型的位置都是那个类型，不管是不是一个字母；只有不是看得见的类型的名字，在能写类型变量的地方才是类型变量。一项的头写的参数在这一项里是它自己的。打印签名时跳过是看得见的类型的字母，所以读得回来。
-- 别名、trait、`impl` 的头里写的字母只在那一项里有意义（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
+- 名字的意思只由定义它的项决定，从不看它怎么拼。在写类型的位置，是看得见的类型（外部类型，或本模块、打开的模块的别名、trait）的名字就是那个类型。
+- 类型变量、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。在那里和 `impl` 的头里，别的不带模块的名字是这一项的类型变量，不管怎么拼：`a`、`elem`、`key2`。不能写类型变量的地方（程序写的类型）这样的名字是 `unknown type`。
+- 别名、trait、外部类型的头声明自己的参数：各不相同、不带模块的名字，怎么拼都行（`(type (pair first second) ...)`）。在这一项里参数就是参数，它的名字在别处是看得见的类型时也一样；函数体和方法签名不写别的类型变量。
+- 外部类型在每个源里都看得见：宿主登记了 `(foreign a obj)` 之后，每个声明里的 `a` 都是那个类型，std 的也是。
+- 签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，跳过打印处看得见的类型的名字，所以打印出的签名都读得回来。这只是打印时怎么挑新名字；读的时候照上面的规则。
+- 别名、trait、`impl` 的头里写的参数只在那一项里有意义（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
 
 **报错**
 

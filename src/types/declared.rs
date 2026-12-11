@@ -8,11 +8,11 @@ use crate::sym::{Full, Sym};
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock, OnceLock};
 
-/// An alias a registered source declares: its full name, the letters of its parameters, its
+/// An alias a registered source declares: its full name, its parameters, its
 /// notation, its item, and its type, read where first named.
 pub(crate) struct Declared {
     full: Full,
-    letters: Vec<char>,
+    params: Vec<Sym>,
     written: Option<String>,
     item: String,
     ty: OnceLock<Result<Ty, String>>,
@@ -25,8 +25,8 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
         let read = || -> Result<Declared, String> {
             let toks = crate::parse::lexer::lex(item)?;
             let t = crate::parse::reader::type_item(&toks, item)?;
-            let letters = t.params.iter().filter_map(|p| p.chars().next()).collect();
-            Ok(Declared { full: Full::new(module, t.name), letters, written: t.written, item: item.clone(), ty: OnceLock::new() })
+            crate::types::head_params(&t.name, &t.params)?;
+            Ok(Declared { full: Full::new(module, t.name), params: t.params, written: t.written, item: item.clone(), ty: OnceLock::new() })
         };
         out.push(read().map_err(|e| format!("line {n}: {e}"))?);
     }
@@ -96,8 +96,8 @@ fn visible(module: Sym) -> impl Iterator<Item = Sym> {
 }
 
 /// Where declarations are read, the alias the written name `w` names: its full name, the
-/// letters of its parameters and its type; `None` elsewhere.
-pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<char>, Ty)>, String>> {
+/// parameters and its type; `None` elsewhere.
+pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<Sym>, Ty)>, String>> {
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
         Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],
@@ -106,13 +106,20 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<char>, Ty)>, St
     let found: Vec<&Declared> = found.into_iter().filter_map(|f| find(f, &s)).collect();
     Some(match found[..] {
         [] => Ok(None),
-        [d] => ty(d, &s).map(|t| Some((d.full, d.letters.clone(), t))),
+        [d] => ty(d, &s).map(|t| Some((d.full, d.params.clone(), t))),
         _ => {
             let (last, rest) = found.split_last().expect("two");
             let rest: Vec<String> = rest.iter().map(|d| d.full.to_string()).collect();
             Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", rest.join(", "), last.full))
         }
     })
+}
+
+/// Where declarations are read, whether the name `w` without a module names an alias they see;
+/// `None` elsewhere.
+pub(crate) fn names(w: Sym) -> Option<bool> {
+    let s = scope()?;
+    Some(visible(s.0).any(|m| find(Full::new(m, w), &s).is_some()))
 }
 
 /// How the alias `f` is written where declarations are read.
@@ -130,9 +137,9 @@ pub(crate) fn seen() -> Option<Vec<String>> {
     let modules: Vec<Sym> = visible(s.0).collect();
     let own = s.1.as_deref().unwrap_or(&[]);
     let all = own.iter().chain(installed().iter().filter(|d| s.1.is_none() || d.full.module != s.0));
-    let shown = |d: &Declared| match d.letters.is_empty() {
+    let shown = |d: &Declared| match d.params.is_empty() {
         true => d.full.name.to_string(),
-        false => format!("({} {})", d.full.name, d.letters.iter().map(char::to_string).collect::<Vec<_>>().join(" ")),
+        false => format!("({} {})", d.full.name, d.params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),
     };
     Some(all.filter(|d| d.written.is_none() && modules.contains(&d.full.module)).map(shown).collect())
 }
@@ -168,9 +175,9 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
 fn read_body(d: &Declared) -> Result<Ty, String> {
     let toks = crate::parse::lexer::lex(&d.item)?;
     let t = crate::parse::reader::type_item(&toks, &d.item)?;
-    let (ty, recursive) = Ty::read_alias(&t.body, &t.name, &d.letters)?;
+    let (ty, recursive) = Ty::read_alias(&t.body, &t.name, &d.params)?;
     let Some(s) = ty.sum().filter(|_| matches!(ty, Ty::Sum(_))) else { return Err(format!("a type alias names a sum <...>; {ty} is no sum")) };
-    let vars: Arc<[Ty]> = (0..d.letters.len() as u32).map(Ty::Var).collect();
+    let vars: Arc<[Ty]> = (0..d.params.len() as u32).map(Ty::Var).collect();
     let sum = Arc::new(Sum::new(s.tags.clone(), Hint(Some(Arc::new((d.full, vars))))));
     Ok(if recursive { Ty::Rec(sum) } else { Ty::Sum(sum) })
 }

@@ -165,9 +165,28 @@ impl ForeignType {
     }
 }
 
+/// An error where the head of the type `name` writes the parameters `params` other than as
+/// distinct names without a module.
+pub(crate) fn head_params(name: &str, params: &[Sym]) -> Result<(), String> {
+    for (i, p) in params.iter().enumerate() {
+        if !crate::parse::names::is_part(p) {
+            return Err(format!("{name}: a parameter of a type is a name without a module, as in ({name} a); found {p}"));
+        }
+        if params[..i].contains(p) {
+            return Err(format!("{name}: the parameters of a type are distinct; found {p} twice"));
+        }
+    }
+    Ok(())
+}
+
 /// Every foreign type, in the order of the sources.
 pub fn foreign_types() -> &'static [ForeignType] {
     FOREIGN.as_ref().expect("install reads the foreign types")
+}
+
+/// Whether `w` names a foreign type of the installed sources; false before install reads them.
+pub(crate) fn is_foreign_name(w: &str) -> bool {
+    crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && Elem::named(w).is_some()
 }
 
 /// The foreign types of the installed sources, or the error of reading them.
@@ -197,9 +216,7 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
     if before.iter().any(|t| name == t.name) {
         return Err(format!("type {name} is declared twice"));
     }
-    if let Some(p) = params.iter().enumerate().find(|(i, p)| !(p.len() == 1 && p.as_bytes()[0].is_ascii_lowercase()) || params[..*i].contains(p)).map(|(_, p)| p) {
-        return Err(format!("{name}: the parameters of a type are distinct letters, as in (table k v), not {p}"));
-    }
+    head_params(&name, &params)?;
     let carrier = match Carrier::named(&carrier) {
         Some(c) => c,
         None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
@@ -252,7 +269,7 @@ pub enum Ty {
     /// A value of a type a library registers (`term`), with its type arguments
     /// (`(table term num)`), as many as its parameters.
     Foreign(Elem, Tys),
-    /// A type variable: in a declaration, the letters by first appearance (`a` is 0); while a
+    /// A type variable: in a declaration, the names by first appearance (`a` is 0); while a
     /// pipeline is checked, a variable of the inference (`infer::Infer`).
     Var(u32),
     /// `A->B`; `A->B->C` takes `A` and `B` and gives `C`.
@@ -631,7 +648,7 @@ impl Ty {
         Ty::parse_in(s, None)
     }
 
-    /// `parse`, where `vars` is given the letters of the type variables of the declaration
+    /// `parse`, where `vars` is given the names of the type variables of the declaration
     /// read, which a type may hold.
     #[cfg(test)]
     pub(crate) fn parse_in(s: &str, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
@@ -664,27 +681,27 @@ impl Ty {
         Ty::read_in(t, None)
     }
 
-    /// `read`, where `vars` is given the letters of the type variables of the declaration read.
+    /// `read`, where `vars` is given the names of the type variables of the declaration read.
     pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
         crate::parse::reader::read_type(t, &mut TypeCx { vars, this: None, recursive: false }).map(|(ty, _)| ty)
     }
 
     /// The body `t` of the alias `name` with the parameters `params` (as variables in order),
     /// and whether it refers to itself (`RecVar(0)`).
-    pub(crate) fn read_alias(t: &TypeToks<'_>, name: &str, params: &[char]) -> Result<(Ty, bool), String> {
-        let mut vars: Vec<Sym> = params.iter().map(|c| Sym::of(c.encode_utf8(&mut [0; 4]))).collect();
+    pub(crate) fn read_alias(t: &TypeToks<'_>, name: &str, params: &[Sym]) -> Result<(Ty, bool), String> {
+        let mut vars: Vec<Sym> = params.to_vec();
         let mut cx = TypeCx { vars: Some(&mut vars), this: Some((name, params.len())), recursive: false };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let recursive = cx.recursive;
         if vars.len() > params.len() {
-            return Err(format!("unknown type {}", vars[params.len()]));
+            return Err(format!("unknown type {}; known: {}", vars[params.len()], known_types()));
         }
         Ok((ty, recursive))
     }
 
     /// `read_alias` of the text `s`.
     #[cfg(test)]
-    pub(crate) fn parse_alias(s: &str, name: &str, params: &[char]) -> Result<(Ty, bool), String> {
+    pub(crate) fn parse_alias(s: &str, name: &str, params: &[Sym]) -> Result<(Ty, bool), String> {
         let toks = crate::parse::lexer::lex(s)?;
         Ty::read_alias(&TypeToks::whole(&toks, s), name, params)
     }
@@ -703,13 +720,12 @@ impl Ty {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.shown(names));
         }
-        // The i-th letter that names no type seen here, so that the type reads back.
         let name = |k: u32, names: &mut Vec<u32>| {
             let i = names.iter().position(|n| *n == k).unwrap_or_else(|| {
                 names.push(k);
                 names.len() - 1
             });
-            (0..).map(letter).filter(|l| !crate::parse::names::names_type(l)).nth(i).expect("letters without end")
+            var_name(i)
         };
         match self {
             t if t.no_result() => "a function without a result".to_string(),
@@ -768,23 +784,17 @@ pub(crate) fn with_article(what: &str) -> String {
     }
 }
 
-/// The name of the `i`-th type variable of a signature: `a` to `z`, then `a1` to `z1`, `a2`, ...
-pub(crate) fn letter(i: usize) -> String {
+/// The name of the `i`-th type variable of a signature: the `i`-th of `a` to `z`, `a1` to `z1`,
+/// `a2`, ... that names no type seen here, so that the signature reads back.
+pub(crate) fn var_name(i: usize) -> String {
+    (0..).map(letter).filter(|l| !crate::parse::names::names_type(l)).nth(i).expect("letters without end")
+}
+
+fn letter(i: usize) -> String {
     let c = char::from(b'a' + (i % 26) as u8);
     match i / 26 {
         0 => c.to_string(),
         n => format!("{c}{n}"),
-    }
-}
-
-/// Whether `w` is the name of a type variable: a lowercase letter, or one followed by a number
-/// from 1 (`a`, `a1`, `z12`), as `letter` writes them.
-pub(crate) fn is_var_name(w: &str) -> bool {
-    let b = w.as_bytes();
-    match b {
-        [c] => c.is_ascii_lowercase(),
-        [c, d, rest @ ..] => c.is_ascii_lowercase() && (b'1'..=b'9').contains(d) && rest.iter().all(u8::is_ascii_digit),
-        [] => false,
     }
 }
 
@@ -1147,12 +1157,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn type_variable_names_read_back() {
-        for i in [0, 25, 26, 51, 52, 260] {
-            assert!(is_var_name(&letter(i)), "{}", letter(i));
-        }
-        assert_eq!([letter(25), letter(26), letter(52)], ["z", "a1", "a2"]);
-        assert!(!is_var_name("a0") && !is_var_name("ab") && !is_var_name("A1") && !is_var_name("1"));
+    fn type_variable_names() {
+        assert_eq!([letter(0), letter(25), letter(26), letter(52)], ["a", "z", "a1", "a2"]);
     }
 
     #[test]
@@ -1213,7 +1219,7 @@ mod tests {
             let e = Ty::parse(bad).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
         }
-        let (body, recursive) = Ty::parse_alias("<nil | cons: (a, (list a))>", "list", &['a']).unwrap();
+        let (body, recursive) = Ty::parse_alias("<nil | cons: (a, (list a))>", "list", &[Sym::of("a")]).unwrap();
         assert!(recursive && body.has_free_rec());
         let list = Ty::Rec(Arc::new(body.sum().unwrap().clone()));
         assert!(!list.has_free_rec());

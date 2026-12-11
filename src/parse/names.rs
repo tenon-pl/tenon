@@ -586,10 +586,23 @@ pub fn with<R>(f: impl FnOnce(&Space) -> R) -> R {
     })
 }
 
-/// Whether `w` names a type alias or trait the parse under way sees; false outside one.
+/// Whether the letter `w` names a type seen here: an installed foreign type, or an alias of the
+/// declarations read, else an alias or trait of the parse under way, or of the prelude outside
+/// one, as `with` sees them.
 pub(crate) fn names_type(w: &str) -> bool {
+    if crate::types::is_foreign_name(w) {
+        return true;
+    }
     let Some(w) = Sym::find(w) else { return false };
-    PARSED.with(|p| p.try_borrow().ok().is_some_and(|p| p.as_ref().is_some_and(|p| !matches!(p.space.resolve_type(w), Ok(None)))))
+    if let Some(found) = crate::types::declared::names(w) {
+        return found;
+    }
+    let seen = |s: &Space| !matches!(s.resolve_type(w), Ok(None));
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => seen(&p.space),
+        Ok(None) => super::source::prelude_names_read().is_some_and(|p| seen(&p.space)),
+        Err(_) => false,
+    })
 }
 
 /// `f` on the modules of the parse under way, which it may change.

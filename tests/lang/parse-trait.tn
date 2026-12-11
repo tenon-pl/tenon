@@ -9,21 +9,29 @@
 # expect value: a number
 
 # ---
-# The parameter of a trait is one letter.
+# A trait has one parameter, a name of any spelling.
 (trait (eg a b) (m x:a) num)
 
-# expect error: eg: the parameter of a trait is one letter, as in (eg a); found (eg a b)
+# expect error: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)
 
 # ---
-(trait (eg ab) (m x:ab) num)
+(trait (eg toy.x) (m x:num) num)
 
-# expect error: eg: the parameter of a trait is one letter, as in (eg a); found (eg ab)
+# expect error: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg toy.x)
 
 # ---
-# A method's types use the trait's letter and the types a program writes.
+(trait (eg elem) (m x:elem) num)
+(impl (eg num) (def (m x) x))
+(def (f x) (m x))
+
+# expect signature f: (f x:a) num where a: eg
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A method's types use the trait's parameter and the types a program writes.
 (trait (eg a) (m x:b) num)
 
-# expect error: unknown type b in (trait (eg a) (m x:b) num)
+# expect error: unknown type b in (trait (eg a) (m x:b) num); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (trait (eg a) (m x:a))
@@ -93,25 +101,29 @@
 (trait (eg a) (m x:a) num)
 (impl (eg (opt num)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt num)
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg a) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found a
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found a
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg (num, num)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (num, num)
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (num, num)
 
 # ---
+# An impl head's names that name no type are its parameters, of any spelling.
 (trait (eg a) (m x:a) num)
 (impl (eg (opt a1)) (def (m x) 1))
+(impl (eg [elem]) (def (m x) 2))
+(def (f x:num? y:[text]) (m x) + (m y))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (opt a1)
+# expect signature f: (f x:num? y:[text]) num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
 
 # ---
 (trait (eg a) (m x:a) num)

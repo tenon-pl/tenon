@@ -70,7 +70,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
-  - 可以带类型参数：`tenon_std::List<a>`，字母代表参数的 Rust 类型；
+  - 可以带类型参数：`tenon_std::List<a>`，是参数名字的词（不是路径的一段）代表那个参数的 Rust 类型；
   - `extern` 的路径可以带 Rust 的泛型实参：`plain_lib::f::<&str>`（`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白）；
   - 类型实参可以是 trait 对象 `dyn PATH`：`Box<dyn plain_lib::dyns::Figure>`、`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`；
   - 路径是一个词：`NAME::NAME...`（连同 `::<...>`）读成一个记号，类型参数另读。
@@ -149,7 +149,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 | 元组 | `(A, B, ...)` |
 | 函数类型 | `A->B` |
 
-- **类型变量**（一个小写字母，或后跟从 1 起的数的小写字母如 `a1`；每个声明各自的一套）写多态的签名：`(extern (filter c:a->num l:[a]) [a])`、`(extern (union p:[a]->[b]... l:[a]) [b])`。每个调用处给它们新的推断变量，按参数定下。
+- **类型变量**（不是看得见的类型、不带模块的名字，怎么拼都行：`a`、`elem`；每个声明各自的一套，《[词法和语法](syntax_cn.md#types)》 第 4 节）写多态的签名：`(extern (filter c:a->num l:[a]) [a])`、`(extern (union p:[a]->[b]... l:[a]) [b])`。每个调用处给它们新的推断变量，按参数定下。
 - **约束（`where`）**写类型变量要的 trait 的实现（《[trait 和实现](traits_cn.md#impl)》 第 2、3、7 节）：`(extern @pure (distinct l:[a]) [a] where a: eq)`。
 - **参数**只分两种（《[函数定义](functions_cn.md#params)》 第 2 节）：
 
@@ -214,7 +214,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **报错**
 
 - `NAME: unknown trait eqq`：`where` 里未知的 trait
-- `NAME: unknown type a in where`：字母不是声明的类型变量
+- `NAME: a in where is no type variable of its signature`：`where` 写的名字不是签名里写的类型变量
 - `only function parameters take ...`：`TYPE...` 写在别处
 
 </details>
@@ -392,7 +392,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
 ```
 
-- 参数是各不相同的一个小写字母，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
+- 参数是各不相同、不带模块的名字，怎么拼都行，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
 - **载体**：`CARRIER` 说核心怎样存、传这个类型的值，核心不知道值的意思。
 
 | 载体 | 存的是 | 进程里 |

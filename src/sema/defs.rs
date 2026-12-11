@@ -926,7 +926,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         return Err(format!("{what}: {name} is a word of the language"));
     }
     if function.is_some() {
-        return Err(format!("{what}: the name of a function or form"));
+        return Err(format!("{what}: {full} is a built-in function"));
     }
     if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
         return Err(format!("{what}: the name of a variable"));

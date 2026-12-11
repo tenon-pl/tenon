@@ -182,7 +182,7 @@ fn transcript(s: &mut Session, items: &[&'static str]) -> Vec<String> {
 
 pub(super) const FAILING: &[&str] = &[
     "(type shape <dot | box: (num, num)>",
-    "(type (shape A) <dot | box: A>)",
+    "(type (shape a a) <dot | box: a>)",
     "(type num <dot>)",
     "(type @derive eq @derive eq shape <dot | box: (num, num)>)",
     "(type @derive nosuch shape <dot | box: (num, num)>)",

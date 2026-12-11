@@ -1,4 +1,4 @@
-# A def name may not be a variable, function or form; a def may take any other name.
+# A def name may not be a variable or a built-in function; a def may take any other name.
 (import "toy")
 (def @inline (g) (clip cap) |> upper)
 
@@ -32,19 +32,19 @@
 (import "toy")
 (def @inline (toy.skip) id)
 
-# expect error: def @inline (toy.skip): the name of a function or form
+# expect error: def @inline (toy.skip): toy.skip is a built-in function
 
 # ---
 (import "toy")
 (def @inline (sym.vowels) id)
 
-# expect error: def @inline (sym.vowels): the name of a function or form
+# expect error: def @inline (sym.vowels): sym.vowels is a built-in function
 
 # ---
 (import "toy")
 (def @inline (sym.size) id)
 
-# expect error: def @inline (sym.size): the name of a function or form
+# expect error: def @inline (sym.size): sym.size is a built-in function
 
 # ---
 (import "toy")
@@ -56,31 +56,31 @@
 (import "toy")
 (def @inline (list.empty) id)
 
-# expect error: def @inline (list.empty): the name of a function or form
+# expect error: def @inline (list.empty): list.empty is a built-in function
 
 # ---
 (import "toy")
 (def @inline (toy.chars) id)
 
-# expect error: def @inline (toy.chars): the name of a function or form
+# expect error: def @inline (toy.chars): toy.chars is a built-in function
 
 # ---
 (import "toy")
 (def @inline (toy.on_chars) id)
 
-# expect error: def @inline (toy.on_chars): the name of a function or form
+# expect error: def @inline (toy.on_chars): toy.on_chars is a built-in function
 
 # ---
 (import "toy")
 (def @inline (toy.counted) id)
 
-# expect error: def @inline (toy.counted): the name of a function or form
+# expect error: def @inline (toy.counted): toy.counted is a built-in function
 
 # ---
 (import "toy")
 (def @inline (toy.best) id)
 
-# expect error: def @inline (toy.best): the name of a function or form
+# expect error: def @inline (toy.best): toy.best is a built-in function
 
 # ---
 (import "toy")
@@ -104,43 +104,43 @@
 (import "toy")
 (def (toy.skip g) g |> id)
 
-# expect error: def (toy.skip g): the name of a function or form
+# expect error: def (toy.skip g): toy.skip is a built-in function
 
 # ---
 (import "toy")
 (def (sym.size) id)
 
-# expect error: def (sym.size): the name of a function or form
+# expect error: def (sym.size): sym.size is a built-in function
 
 # ---
 (import "toy")
 (def (list.empty) id)
 
-# expect error: def (list.empty): the name of a function or form
+# expect error: def (list.empty): list.empty is a built-in function
 
 # ---
 (import "toy")
 (def (toy.upper g) g |> id)
 
-# expect error: def (toy.upper g): the name of a function or form
+# expect error: def (toy.upper g): toy.upper is a built-in function
 
 # ---
 (import "toy")
 (def (toy.best g) g |> id)
 
-# expect error: def (toy.best g): the name of a function or form
+# expect error: def (toy.best g): toy.best is a built-in function
 
 # ---
 (import "toy")
 (def (toy.drop_first g) g |> id)
 
-# expect error: def (toy.drop_first g): the name of a function or form
+# expect error: def (toy.drop_first g): toy.drop_first is a built-in function
 
 # ---
 (import "toy")
 (def (toy.memo g) g |> id)
 
-# expect error: def (toy.memo g): the name of a function or form
+# expect error: def (toy.memo g): toy.memo is a built-in function
 
 # ---
 (import "toy")
@@ -152,7 +152,7 @@
 (import "toy")
 (def (pipe.id) id)
 
-# expect error: def (pipe.id): the name of a function or form
+# expect error: def (pipe.id): pipe.id is a built-in function
 
 # ---
 (import "toy")

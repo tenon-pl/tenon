@@ -149,7 +149,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 | `u8 u16 u32 i8 i16 i32 i64` | 同名的 Rust 类型 | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `tenon_std::List<a>`（参数的字母代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
+| `array` | `tenon_std::List<a>`（参数的名字代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
 
 **登记表的查询**
 

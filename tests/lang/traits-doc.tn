@@ -20,10 +20,12 @@
 # expect error: def (twice x): pretty: text has no pretty: write (impl (pretty text) ...)
 
 # ---
-# traits.md section 1: the parameter is a lowercase letter; each method parameter has a type.
+# traits.md section 1: the parameter is a name of any spelling; each method parameter has a type.
 (trait (eg A) (m x:A) num)
+(def (f x) (m x))
 
-# expect error: eg: the parameter of a trait is one letter, as in (eg a); found (eg A)
+# expect signature f: (f x:a) num where a: eg
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
 
 # ---
 (trait (eg a) (m x) num)
@@ -113,7 +115,7 @@ k:num->num->num = (mk 1)
 (type (pair a b) <p: (a, b)>)
 (impl (eg (pair a a)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct letters as its parameters, as in (opt a); found (pair a a)
+# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (pair a a)
 
 # ---
 # traits.md section 2: (opt a) and a? are one head.

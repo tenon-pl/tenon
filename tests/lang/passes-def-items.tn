@@ -43,7 +43,7 @@
 (import "toy")
 (def (toy.upper g) g |> id)
 
-# expect error: def (toy.upper g): the name of a function or form
+# expect error: def (toy.upper g): toy.upper is a built-in function
 
 # ---
 (import "toy")
@@ -67,7 +67,7 @@
 (import "toy")
 (def @inline (toy.best) id)
 
-# expect error: def @inline (toy.best): the name of a function or form
+# expect error: def @inline (toy.best): toy.best is a built-in function
 
 # ---
 (import "toy")
