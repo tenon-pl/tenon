@@ -253,7 +253,7 @@ impl<'a> Elab<'a> {
                 Ty::Var(ELEM) => match q {
                     Pipe::Tuple(..) => self.tuple_reads(q),
                     Pipe::Var(Slot::Param(..)) => false,
-                    q if crate::sema::ast::written_value(q) => self.previous_ty(q).is_some(),
+                    q if crate::sema::ast::written_value(q) => self.reads_previous(q),
                     q => !starts_with_value(q),
                 },
                 t if t.is_value() => !starts_with_value(q),

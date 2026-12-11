@@ -458,6 +458,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
   - not clashing with variables of the same name at the call site;
   - several calls in one sequence can bind values of different types: after `(def @inline (f t) t |> x = id |> x)`, `(f 1)` and `(f "x")` can be written together.
 - A step at the start of the body that leaves out the last parameter reads the previous step's output at the call site: `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
+- So does a call in an operand or an argument at the start of the body that leaves out its last parameter, as it would where the call is written, whether it calls a builtin, a `def` or a function parameter: `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10. With no previous step's output, `(under 20)` is the function value `sq <= 20` gives there.
 - This is the only place where the body is exposed. Its parameters are still only what the head writes, and the signature follows the head, with no added parameters.
 
 **Checking**

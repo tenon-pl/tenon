@@ -629,6 +629,23 @@ fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
     ps.iter().find(|q| !binds(q)).is_some_and(starts_with_value)
 }
 
+/// Whether the start of `p`, which starts with a value, reads the previous step's output in an
+/// argument (`(add size k)`): the right side of a binding at the start, or the step after them.
+fn reads_past_binds(p: &Pipe, reads: impl Fn(&Pipe) -> bool) -> bool {
+    let Pipe::Seq(ps) = p else { return reads(p) };
+    for q in ps.iter() {
+        match q {
+            Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if starts_with_value(r) => {
+                if reads(r) {
+                    return true;
+                }
+            }
+            q => return reads(q),
+        }
+    }
+    false
+}
+
 /// Whether the last parameter of the function the `def` item `item` defines is the value its
 /// body starts from, which a call that leaves it out takes from the previous step's output:
 /// the body starts with it alone and it is written of no type or of a value type. It is read
@@ -963,21 +980,22 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             }
             _ => (seq(p.stages(ss, Vec::new())?), None),
         };
-        let implicit = if expr { p.previous_ty(&pipe) } else { None };
+        let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
     })();
     let (pipe, lead, expr, implicit) = read?;
     let holes = std::mem::take(&mut p.holes);
     let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
-    // The value a tuple's positions read is of the type the check gives it.
-    let implicit = match &tuple {
-        Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
-        None => implicit,
-    };
     let starts = starts_past_binds(&pipe, |r| match r {
         Pipe::Tuple(..) => !p.tuple_reads(r),
         r => starts_with_value(r),
     });
+    // The value a tuple's positions read is of the type the check gives it.
+    let implicit = match &tuple {
+        Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
+        None if inline && !expr && starts && lead.is_none() => reads_past_binds(&pipe, |q| p.reads_previous(q)).then(super::elab::some_value),
+        None => implicit,
+    };
     let last = match (inline, p.params.last()) {
         (false, Some(u)) if starts_from_last(item) => Some(u.name),
         (true, Some(u)) if lead.is_some() => Some(u.name),

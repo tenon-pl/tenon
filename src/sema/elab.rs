@@ -779,39 +779,31 @@ impl<'a> Elab<'a> {
         })
     }
 
-    /// The type of the previous output the expression `e` reads where it is not written: the one
-    /// the first call that reads it takes, one the check gives where a step reads it, `None` where
-    /// it reads none.
-    pub(crate) fn previous_ty(&self, e: &Pipe) -> Option<Ty> {
+    /// Whether the expression `e` reads the previous output where it is not written: a call in
+    /// it lacks its last parameter, or a step in it does not start with a value. The type it
+    /// reads is the check's, at each call site.
+    pub(crate) fn reads_previous(&self, e: &Pipe) -> bool {
         if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.previous_ty(e));
+            return crate::interp::eval::on_new_stack(|| self.reads_previous(e));
         }
-        let previous = |t: &Ty| match t {
-            Ty::Fn(a, _) => Some((**a).clone()),
-            _ => None,
-        };
-        let steps = |p: &Pipe| (!starts_with_value(p)).then(some_value);
         match e {
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
-                Some(k) if matches!(&args[k], Pipe::Seq(_)) => steps(&args[k]),
-                Some(k) => self.previous_ty(&args[k]),
-                None => {
-                    let own = b.sig.last.as_ref().map(|i| i.ty.clone());
-                    args.iter().fold(own, |acc, a| acc.or_else(|| self.previous_ty(a)))
-                }
+                Some(k) if matches!(&args[k], Pipe::Seq(_)) => !starts_with_value(&args[k]),
+                Some(k) => self.reads_previous(&args[k]),
+                None => b.sig.last.is_some() || args.iter().any(|a| self.reads_previous(a)),
             },
-            Pipe::Seq(_) => steps(e),
+            Pipe::Seq(_) => !starts_with_value(e),
             Pipe::App(Fun::Def(c), args) => {
                 let own = match args.get(c.def.params.len()) {
-                    Some(p) => steps(p),
-                    None if c.def.step() => Some(super::defs::sig_of(&c.def).last.map_or_else(some_value, |i| i.ty)),
-                    None => None,
+                    Some(p) => !starts_with_value(p),
+                    None => c.def.step(),
                 };
-                args.iter().zip(&c.def.params).filter(|(_, p)| !matches!(p.ty, Ty::Fn(..))).fold(own, |acc, (a, _)| acc.or_else(|| self.previous_ty(a)))
+                own || args.iter().zip(&c.def.params).any(|(a, p)| !matches!(p.ty, Ty::Fn(..)) && self.reads_previous(a))
             }
-            Pipe::Var(Slot::Param(i, _, _)) => self.params.get(*i).and_then(|p| p.ty.as_ref()).and_then(previous),
-            Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) => previous(t),
-            _ => None,
+            Pipe::Apply(a) => a.takes_previous,
+            Pipe::Var(Slot::Param(i, _, _)) => self.params.get(*i).and_then(|p| p.ty.as_ref()).is_some_and(|t| matches!(t, Ty::Fn(..))),
+            Pipe::Var(Slot::Local(_, Holds::Fn(..))) => true,
+            _ => false,
         }
     }
 

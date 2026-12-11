@@ -218,3 +218,55 @@ f:[sym]->[sym] = h
 (print (sw (3, 4)) ((1, 2) |> sw) (two 5) (6 |> two))
 
 # expect stderr: (4, 3) (2, 1) (5, 5) (6, 6)
+
+# ---
+# A function the program defines, written alone in a body that is an expression, reads the
+# previous step's output at the call site, as a builtin does: put in place, (under 7) after 5 is
+# 5 |> dbl <= 7.
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def @inline (under k) dbl <= k)
+(def @inline (under2 k) (under k))
+(print (5 |> (under 7)) (3 |> (under 7)) (3 |> (under2 7)) (5 |> (under2 7)))
+(list.concat (list.one 3) (list.one 5)) |> (under 7)
+
+# expect stderr: 0 1 1 0
+# expect value: [1, 0]
+
+# ---
+# With no previous step's output, it is the function value the expression gives there.
+(import "imports/flow.tn")
+(def (dbl n:num) n * 2)
+(def @inline (under k) dbl <= k)
+(under 7)
+
+# expect error: the program writes its value (under 7) (the program starts with no previous output): num->num has no show: function values have no impls
+
+# ---
+# A body that starts with a call whose arguments are all written reads the previous step's output
+# where one of them reads it, also on the right side of an assignment at the start.
+(import "toy")
+(def (dbl n:num) n * 2)
+(def (add a:num b:num) a + b)
+(def @inline (plus k) (add dbl k))
+(def @inline (minus k) (add k low32) - k)
+(def @inline (times k) x = (add dbl k) |> x * 10)
+(def @inline (pair k) (dbl, k))
+(print (5 |> (plus 7)) (5 |> (minus 7)) (5 |> (times 7)) (5 |> (pair 7)))
+
+# expect stderr: 17 5 170 (10, 7)
+
+# ---
+# A list goes through map to the whole body, whatever reads it: a builtin, a function the
+# program defines, or a function parameter.
+(import "imports/flow.tn")
+(def (sq g:num) g |> (id * id))
+(def (dbl n:num) n * 2)
+(def @inline (on p:num->num k) p + k)
+(def @inline (sq1 k) sq + k)
+(def @inline (dbl1 k) dbl + k)
+(def @inline (inc1 k) (id + k))
+xs = (list.concat (list.one 2) (list.one 5))
+(print (xs |> (sq1 1)) (xs |> (dbl1 1)) (xs |> (on dbl 1)) (xs |> (inc1 1)))
+
+# expect stderr: [5, 26] [5, 11] [5, 11] [3, 6]
