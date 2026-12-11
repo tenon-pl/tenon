@@ -106,7 +106,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
   - `@rust regex::Regex::is_match` (`&self`);
   - `plain_lib::Point::moved` (`self`, taken);
   - `plain_lib::Point::new`.
-- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`; where the parameters fix them, they may be left out (section [3.1](#impl-trait)). No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`).
+- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`).
 
 </details>
 
@@ -169,33 +169,6 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
 </details>
-
-<a id="impl-trait"></a>
-**`impl Trait` parameters**
-
-When rustc cannot infer the Rust type a parameter takes (`fn chars(s: impl AsRef<str>)`, a generic function `fn f<S: AsRef<str>>(s: S)` without its type arguments on the path), `tenonc` writes the crate again with that parameter given a value of one fixed Rust type per Tenon type, and builds it again.
-
-| Declared type | Fixed Rust type |
-|---|---|
-| `num`, `u8`...`i64`, `f64`, `f32` | `u64`, the Rust type of the same name |
-| `text` | `&str` |
-| `[X]` | `&[X']`, the list's own slice: `X'` the type compiled code holds an element as (`&[u64]`, `&[Arc<str>]`) |
-| `X?` | `Option` of the fixed type of `X` |
-| tuple | a tuple, each position its fixed type |
-| library type `T`, a sum other than `X?` | `&T`, a reference to the value (borrowed) |
-
-```
-(extern @rust plain_lib::impls::chars (chars s:text) num)            # fn chars(s: impl AsRef<str>) -> usize: &str
-(extern @rust plain_lib::impls::sum_all (sum_all xs:[num]) num)      # fn sum_all(xs: impl AsRef<[u64]>) -> u64: &[u64]
-(extern @rust plain_lib::impls::doubled (doubled n:num) num)         # fn doubled(n: impl Into<u64>) -> u64: u64
-(extern @rust plain_lib::impls::norm_of (norm_of p:point) i64)       # fn norm_of(p: impl Borrow<Point>) -> i64: &Point
-```
-
-- The parameters are those rustc names in the errors of the build (`E0282`, `E0283` at an argument); each build after the first costs about the time to check the generated crate, and `tenonc` writes `note: building again, with fixed Rust types for M.NAME parameter K` to stderr.
-- rustc names one such parameter per function body in a build, so a program calling several such functions builds again until no build names another. Where the Rust function is called through `rt::host` (a library function that may take the context), rustc names no argument: a function with one value parameter has it fixed at once, else the next build calls the function directly and names the parameter.
-- Where the fixed type does not satisfy the trait (`impl Into<u32>` given `u64`), the last build reports it as in section 3.3.
-- `tenon_rust::build` in a host's `build.rs` builds nothing itself and does not build again: the host's own build fails with rustc's `type annotations needed` at the call ([How a host registers](host.md#rust) section 10). Write the Rust function's type arguments on the path there (`@rust PATH::<&str>`).
-- A generic function whose type parameter no parameter has (`fn width<T>() -> usize`) still needs its type arguments on the path: `it is generic: ...`.
 
 <a id="results"></a>
 ### 3.2 Results
@@ -282,7 +255,8 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
-| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (section 3.1) |
+| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument; `impl Trait` in parameter position (section 7) |
+| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (`fn width<T>() -> usize`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as `` | a parameter outside the table of section 3.1 |
@@ -499,6 +473,7 @@ It builds a Python module with std and these libraries installed, used like the 
 These Rust signatures and declarations cannot be used.
 
 - Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1 (`&mut [T]`, `&mut str`, several in one function), returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- `impl Trait` in parameter position (`fn f(s: impl AsRef<str>)`): its type arguments cannot be written, and the build reports `it is generic, and rustc cannot infer the Rust type of its parameter for ...`, naming the `extern` item and the parameter. `tenonc` builds once and reports what rustc reports. One written as a generic parameter (`fn f<S: AsRef<str>>(s: S)`) has its arguments written on the path (`@rust PATH::<&str>`).
 
 <details>
 <summary>Details</summary>
