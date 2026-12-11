@@ -52,6 +52,7 @@ o = (list.index 5 l)                            # num?，none
 - 一步读一个定义在它之后执行的变量：`a = b * 2 reads b before it is defined`
   - 替换的定义在被替换的位置执行。
 - 没有定义过的变量是未知的名字：`(print keep2)` 报 `unknown name keep2; did you mean keep?`
+- 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 
 <a id="names"></a>
 ### 1.2 名字和模块
@@ -146,7 +147,7 @@ o = (list.index 5 l)                            # num?，none
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
-- 那一步没有接点交给它值时，它的说明后写出 `(no @junction here hands it the value it reads)`。
+- 那一步没有接点交给它值时，说它给出什么的话（`S gives T`、`the program writes its value S`）后写出 `(no @junction here hands it the value it reads)`。
   - 没有接点定义时 `(list.filter (id == 2) xs)` 报 `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -193,8 +194,9 @@ o = (list.index 5 l)                            # num?，none
 - 局部变量再绑定时：
   - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。前一个绑定的类型在那里还不知道时也是这条（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
-- 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
-- 值变量存的是函数值：`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
+- 绑定到函数变量的那一步给出的不是函数的结果：`(def (f n:num) inc)` 之后的 `h:num->num = (f 2)` 报 `h holds num->num; (f 2) gives num->num, not a num`
+- 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`c = l |> g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
+- 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
 - 条件里写了 `=`（`(if (id = 3) ...)`）：`an assignment is a step; compare with ==`
 
 <a id="definitions"></a>
@@ -238,13 +240,12 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 **trait**
 
-- trait 的头不是一个字母。
-- 方法签名里有别的字母或未知的类型；方法的属性不是 `@pure`；方法名重复。
+- trait 的头不是一个字母；trait 名带模块。
+- 方法签名里有别的字母或未知的类型；参数写成 `x:a...`；方法的属性不是 `@pure`；方法名重复。
 - trait 名和别名同名，或定义两次。
 - 方法和本模块的函数、变量、`def`、标签同名；重新定义方法。
 - 未知的 trait。
 - 程序里写 `where`。
-- 程序的 trait 用运算符作方法名。
 
 **实现**
 
@@ -302,7 +303,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 别名不是和。
 - 参数不是不同的字母。
 - 右边有未知的类型或字母；参数个数不对。
-- 和外部类型同名；一个模块里定义两次。
+- 和外部类型同名；一个模块里定义两次；名字带模块。
 - 递归不在和里；递归的参数不是它自己的参数；递归类型没有有限的值。
 - 标签带函数。
 
@@ -356,7 +357,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 没用到的 `def`：`(def (f p n) ...) is never used: it runs only where a later item calls it`
   - 头照写下的样子写出全部参数，最后一个参数也写。
 - 宿主的代码和任何管线、语句都不读的全局变量：`NAME is defined and never read`
-  - 和某个已有的变量只差一两个字母时加上 `; did you mean keep?`。
+  - 和某个有人读的全局变量相近（按第 3.2 节的距离）时加上 `; did you mean keep?`。
   - 写错的名字（`kep = 3`）由它发现。
 - 导入的模块（程序的库，和别处导入的文件）里的定义不做这两条：它们是给导入它的程序用的，用没用到不看导入它的程序写在哪里（《[名字和模块](modules_cn.md#module-statements)》 第 3.1 节）。
 

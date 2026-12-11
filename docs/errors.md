@@ -52,6 +52,7 @@ These are errors at check time, whether the step reads the name directly or in t
 - A step reads a variable whose definition runs after it: `a = b * 2 reads b before it is defined`
   - A replacing definition runs at the position of the one it replaces.
 - A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
+- Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
 
 <a id="names"></a>
 ### 1.2 Names and modules
@@ -146,7 +147,7 @@ Types are checked against signatures, and the signature is attached to the error
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- When no junction there hands a step a value, its description is followed by `(no @junction here hands it the value it reads)`.
+- When no junction there hands a step a value, the words of what it gives (`S gives T`, `the program writes its value S`) are followed by `(no @junction here hands it the value it reads)`.
   - With no junction definitions, `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -193,8 +194,9 @@ What may be assigned, and what type the right side of an assignment must give ([
 - When a local variable is bound again:
   - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
-- The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
-- A value variable holds a function value: `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
+- The step bound to a function variable does not give the function's result: `h:num->num = (f 2)` after `(def (f n:num) inc)` reports `h holds num->num; (f 2) gives num->num, not a num`
+- The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
+- A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
 - An `=` written in a condition (`(if (id = 3) ...)`): `an assignment is a step; compare with ==`
 
 <a id="definitions"></a>
@@ -238,13 +240,12 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 **Traits**
 
-- A trait head that is not one letter.
-- Other letters or unknown types in a method signature; a method attribute other than `@pure`; repeated method names.
+- A trait head that is not one letter; a trait name written with a module.
+- Other letters or unknown types in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
 - A trait name the same as an alias, or defined twice.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
 - `where` written in a program.
-- A program's trait using an operator as a method name.
 
 **Impls**
 
@@ -302,7 +303,7 @@ Errors in sum types, type aliases, tags and `case` ([Sum types, case and type al
 - An alias that is not a sum.
 - Parameters that are not distinct letters.
 - Unknown types or letters on the right side; the wrong number of parameters.
-- The same name as a foreign type; defined twice in one module.
+- The same name as a foreign type; defined twice in one module; a name written with a module.
 - Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
 - A tag carrying a function.
 
@@ -356,7 +357,7 @@ Two warnings find definitions in the program's own module that nothing uses.
 - A `def` never used: `(def (f p n) ...) is never used: it runs only where a later item calls it`
   - The head is written as defined, with all parameters, the last one included.
 - A global variable that neither host code nor any pipeline or statement reads: `NAME is defined and never read`
-  - `; did you mean keep?` is added when it differs from an existing variable by one or two letters.
+  - `; did you mean keep?` is added when it is near a global variable that is read, by the distance of section 3.2.
   - It finds misspelled names (`kep = 3`).
 - Definitions in imported modules (the program's libraries, and files imported elsewhere) get neither warning: they are for the programs that import them, and whether they are used does not depend on what the importing program writes ([Names and modules](modules.md#module-statements) section 3.1).
 
