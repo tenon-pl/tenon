@@ -1,6 +1,6 @@
 # A step whose parameter is a type variable its other arguments make a list takes the list by
 # @junction apply, not each element: distinct makes pass's x a list, any and filter make if's.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 l = (sub |> (union id (list.map (trim 3))))
 (def (pass p x) x |> p)
@@ -12,7 +12,7 @@ l = (sub |> (union id (list.map (trim 3))))
 # ---
 # A list given to a step taking an element is mapped, the results joined where the step gives
 # a list; an element given to a step taking a list is made the list of it by @convert one.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 l = (sub |> (union id (list.map (trim 3))))
 (def (k g:[sym]) g |> (filter (size < 20)))
@@ -24,7 +24,7 @@ l = (sub |> (union id (list.map (trim 3))))
 # ---
 # The type of a value fixed only by its uses does not depend on their order: g is a list in
 # both orders here.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 (def (o1 g) (on_main 0 size g) + (on_main 0 size (rewrite g)))
 (def (o2 g) (on_main 0 size (rewrite g)) + (on_main 0 size g))
@@ -37,21 +37,21 @@ sub = (sym "(x | y) - (x & y)")
 # ---
 # Uses that fit g as an element and as a list leave its type open: an error, which writing the
 # type removes.
-(import "toy")
+(import toy)
 (def (a3 g) (size g) + (on_main 0 size (rewrite g)))
 
 # expect error: def (a3 g): parameter g goes where rewrite takes g:[sym] and where size takes s:sym; the types written do not tell which it is: write g:TYPE
 
 # ---
 # The same uses in the other order: the same error.
-(import "toy")
+(import toy)
 (def (a4 g) (on_main 0 size (rewrite g)) + (size g))
 
 # expect error: def (a4 g): parameter g goes where rewrite takes g:[sym] and where size takes s:sym; the types written do not tell which it is: write g:TYPE
 
 # ---
 # The type written decides: an element, which rewrite takes as the list of it.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 (def (a3 g:sym) (size g) + (on_main 0 size (rewrite g)))
 (def (a1 g:[sym]) g |> (filter (((list.map (trim 3)) |> (on_main 0 size)) < size)))
@@ -63,14 +63,14 @@ sub = (sym "(x | y) - (x & y)")
 
 # ---
 # The branches of an if take its value as it is: rewrite takes no sym.
-(import "toy")
+(import toy)
 (sym "x") |> (if (size > 3) rewrite id)
 
 # expect error: rewrite takes g:[sym]; here it gets a sym: (rewrite g:[sym]) [sym]
 
 # ---
 # An if on an X? gives its branches the X? as it is, which rewrite does not take.
-(import "toy")
+(import toy)
 (sym "x") |> empty |> main |> (if (size > 3) rewrite (union id))
 
 # expect error: rewrite takes g:[sym]; here it gets a?: (rewrite g:[sym]) [sym]
@@ -78,7 +78,7 @@ sub = (sym "(x | y) - (x & y)")
 # ---
 # The core's functions on a list of lists, given it as their written last parameter. The list
 # of lists comes from a map whose function gives a list as a type variable's value.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 (def (ap p t:sym) t |> p)
 ll = (sub |> (union id) |> (ap (union id rewrite)))
@@ -90,7 +90,7 @@ ll = (sub |> (union id) |> (ap (union id rewrite)))
 # ---
 # A list of lists given to a step whose list parameter's element is a type variable: apply,
 # each and map fit alike, an error that asks for the type.
-(import "toy")
+(import toy)
 (def (ap p t:sym) t |> p)
 ll = ((sym "x") |> (union id) |> (ap (union id)))
 ll |> (union id id)
@@ -99,7 +99,7 @@ ll |> (union id id)
 
 # ---
 # A list given to a step taking a list of lists: @convert one makes it the list of it.
-(import "toy")
+(import toy)
 (def (pairs l:[[sym]]) l)
 (sym "x") |> (union id) |> pairs
 
@@ -107,7 +107,7 @@ ll |> (union id id)
 
 # ---
 # A list whose element type nothing else fixes takes the list a later step takes as it is.
-(import "toy")
+(import toy)
 (def (big k g:[sym]) (on_main 0 size g) > k)
 (def (c14 g) g |> (filter (big 9)))
 
@@ -117,7 +117,7 @@ ll |> (union id id)
 # ---
 # Where @convert one makes the element the list a call takes, its other arguments read the
 # element, a built-in as a def does.
-(import "toy")
+(import toy)
 (def (f n:num g:[sym]) g |> (filter (n == 3)))
 t = (sym "x+y")
 (print (t |> (list.index (size - 3))) (t |> (best (size - 2) id)) (t |> (f size)))
@@ -126,7 +126,7 @@ t = (sym "x+y")
 
 # ---
 # A function variable written alone where a function is taken is given as it is.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (on_term p:sym->num t:sym) t |> p)
 s:sym->num = size
 (sym "x + 1") |> (on_term s)
@@ -142,7 +142,7 @@ whole:[sym]->[num] = size
 # ---
 # A call without a result is a junction site for its own last parameter: map calls it on each
 # element, and the step passes on the value it was given.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (say n:num) (print "n" (n + 1)))
 (def (say_all n:num) (print n))
 l = (list.concat (list.one 1) (list.one 2))
@@ -176,7 +176,7 @@ l |> say |> say_all |> (assert 1) |> (list.map (case (some v) (print "some" v) n
 # An expression is handed the value as a junction hands it, with no @convert; each call in it
 # that reads the value converts it where it takes another type, in a parenthesized expression
 # inside it too.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 (def (double n:num) n * 2)
 l = (list.concat (list.one 5) (list.one 7))
@@ -187,7 +187,7 @@ l = (list.concat (list.one 5) (list.one 7))
 # expect value: 4
 
 # ---
-(import "toy")
+(import toy)
 r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 (print ((sym "a+b") |> ((on_main 0 size) - 2)))
 (sym "a+b") |> (list.index ((on_main 0 size) - 2) r)
@@ -198,7 +198,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 # ---
 # A function without a result written alone where a function is taken is its function value,
 # which no position takes.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (say n:num) (print n))
 (list.map say (list.one 4))
 
@@ -207,7 +207,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 # ---
 # The arguments of a function value applied in a step read the value the junction hands it,
 # before the @convert of the parameter it fills, converting it themselves.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 (def (kk a:num b:[num]) a + (else 0 (list.index 0 b)))
 k:num->[num]->num = kk
@@ -218,7 +218,7 @@ k:num->[num]->num = kk
 # ---
 # A call that lacks several parameters is handed one tuple of them, which its other arguments
 # read.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (g4 n:num a:num b:num) n * 100 + a * 10 + b)
 (def (fst t:(num, num)) (a, b) = t |> a)
 (print ((3, 4) |> (g4 1)) ((3, 4) |> (g4 fst)))
@@ -230,7 +230,7 @@ k:num->[num]->num = kk
 # ---
 # A call no junction fills is its function value; applied later, its arguments read its last
 # parameter.
-(import "toy")
+(import toy)
 (def (g3 n:num t:sym) (size t) + n)
 (def (ap f:sym->num) (f (sym "a + b")))
 5 |> (g3 size) |> ap
@@ -240,7 +240,7 @@ k:num->[num]->num = kk
 # ---
 # A position of a tuple that holds a function takes a step whose result a @convert makes the
 # type the position gives.
-(import "toy")
+(import toy)
 (def (use t:(sym->[sym], num)) (f:sym->[sym], n) = t |> (sym "x + 0") |> f |> (print n))
 (def (sz t:(sym->num?, num)) (f:sym->num?, n) = t |> (sym "x + 0") |> f)
 (print (use ((upper |> id), 1)) (sz ((size + 1), 1)))
@@ -252,7 +252,7 @@ k:num->[num]->num = kk
 # ---
 # A function written alone in a position of a tuple is given as it is: no @convert of its
 # result.
-(import "toy")
+(import toy)
 (def (sz t:(sym->num?, num)) (f:sym->num?, n) = t |> (sym "x + 0") |> f |> (else n))
 (sz (size, 1))
 
@@ -260,7 +260,7 @@ k:num->[num]->num = kk
 
 # ---
 # A step's result where a function is taken is converted.
-(import "toy")
+(import toy)
 (def (ap f:sym->num?) (sym "x + y") |> f |> (else 0))
 (print (ap (size + 0)) (ap (size |> id)))
 
@@ -268,7 +268,7 @@ k:num->[num]->num = kk
 
 # ---
 # A function written alone as an argument is given as it is: no @convert of its result.
-(import "toy")
+(import toy)
 (def (ap f:sym->num?) (sym "x + y") |> f |> (else 0))
 (ap size)
 
@@ -276,7 +276,7 @@ k:num->[num]->num = kk
 
 # ---
 # A constant written alone where a function is taken is a step: its value is converted.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (two) 2)
 (def (ap f:num->[num]) 5 |> f)
 (ap two)
@@ -285,7 +285,7 @@ k:num->[num]->num = kk
 
 # ---
 # A call of an expression that takes X? reads the value a step gives made its some.
-(import "toy")
+(import toy)
 (print ((sym "x+y") |> size |> (else 0) > 3))
 (sym "x+y") |> size |> (else 0) > 1
 

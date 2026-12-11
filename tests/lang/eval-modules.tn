@@ -1,5 +1,5 @@
-# A file is a module named by its file name; its imports open it.
-(import "imports/modf.tn")
+# A file is the module its import names; its imports open it.
+(import modf "imports/modf.tn")
 (sym "y") |> f |> (index 0) |> show
 (print modf.count count)
 
@@ -10,8 +10,8 @@
 # ---
 # A definition of a name of another module, written in full, takes its place: every call runs
 # the latest, also those in that module (late binding).
-(import "imports/flow.tn")
-(import "imports/modf.tn")
+(import flow "imports/flow.tn")
+(import modf "imports/modf.tn")
 (def (modf.g g2) g2 |> (print "the program's g") |> id)
 (sym "y") |> modf.f |> (index 0) |> show
 
@@ -20,8 +20,8 @@
 
 # ---
 # The same with a variable: modf.f reads modf.count, which the program defines again.
-(import "imports/flow.tn")
-(import "imports/modf.tn")
+(import flow "imports/flow.tn")
+(import modf "imports/modf.tn")
 modf.count = 5
 (print modf.count)
 
@@ -29,35 +29,94 @@ modf.count = 5
 
 # ---
 # Imported @qualified, a module's names are written in full; an unqualified one says so.
-(import "imports/flow.tn")
-(import @qualified "imports/modf.tn")
+(import flow "imports/flow.tn")
+(import @qualified modf "imports/modf.tn")
 (sym "y") |> modf.f |> (index 0) |> show
 
 # expect stderr: modf g
 # expect value: y
 
 # ---
-(import @qualified "imports/modf.tn")
+(import @qualified modf "imports/modf.tn")
 (sym "y") |> f
 
 # expect error: unknown name f; f is not opened: write modf.f
 
 # ---
-# A file whose name is not a name cannot be a module.
-(import "imports/bad-name.tn")
+# The import names the module, whatever the file's name.
+(import flow "imports/flow.tn")
+(import counts "imports/modf.tn")
+(import bad "imports/bad-name.tn")
+(sym "y") |> counts.f |> (index 0) |> show
+(print counts.count bad.x)
 
-# expect error: the module name of "bad-name.tn" is bad-name, not a name: rename the file
+# expect stderr: modf g
+# expect stderr: 1 1
+# expect value: y
+
+# ---
+(import counts "imports/modf.tn")
+(print modf.count)
+
+# expect error: no module modf
+
+# ---
+# An import names its module.
+(import "imports/modf.tn")
+
+# expect error: import "imports/modf.tn": an import names the module it reads: (import NAME "imports/modf.tn")
+
+# ---
+(import a.b "imports/modf.tn")
+
+# expect error: import a.b: a.b is not a module name
+
+# ---
+(import 3 "imports/modf.tn")
+
+# expect error: expected (import NAME "PATH") or (import NAME), @qualified after import: (import 3 "imports/modf.tn")
+
+# ---
+# A source is one module: one file imported under two names.
+(import modf "imports/modf.tn")
+(import counts "imports/modf.tn")
+
+# expect error: module counts is read from imports/modf.tn, which is module modf
+
+# ---
+# The same through a module that imports the file under its own name.
+(import bb "imports/sub/b.tn")
+(import a "imports/a.tn")
+
+# expect error: imports/a.tn: line 1: module b is read from imports/sub/b.tn, which is module bb
+
+# ---
+# The program's own module is program, which no import names.
+(import program "imports/modf.tn")
+
+# expect error: module program is read from the program and from imports/modf.tn
+
+# ---
+# Without a path an import reads the source registered under the name.
+(import nosuch)
+
+# expect error: import nosuch: no source is registered as nosuch; a file is imported as (import nosuch "PATH")
+
+# ---
+(import list)
+
+# expect error: import list: every program opens list
 
 # ---
 # Two files may not give one module name.
-(import "imports/modf.tn")
-(import "imports/sub/modf.tn")
+(import modf "imports/modf.tn")
+(import modf "imports/sub/modf.tn")
 
 # expect error: module modf is read from imports/modf.tn and from imports/sub/modf.tn
 
 # ---
 # The program's own module is program; a program defines its names there.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (h t) t |> (print "h") |> id)
 (sym "x") |> program.h |> (index 0) |> show
 

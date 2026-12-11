@@ -1,5 +1,5 @@
 # List variables: R = p binds p's result and passes the value it gets on, its right side a scope; defs bind their own, arguments and @inline the caller's.
-(import "toy")
+(import toy)
 sub = (sym "x | y")
 (def (c1 g) g |> main |> t = ((clip cap) |> upper) |> (filter (size == (else 0 (size (main t))))) |> t)
 sub |> c1 |> r1 = id |> (print "t = (clip | upper):" r1)

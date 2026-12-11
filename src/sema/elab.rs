@@ -20,7 +20,7 @@ use crate::interp::vars::var_index;
 use std::rc::Rc;
 use std::sync::Arc;
 
-const NO_IMPORT: &str = "(import \"PATH\") is a top-level item of a program, not a step";
+const NO_IMPORT: &str = "(import ...) is a top-level item of a program, not a step";
 
 /// An argument of a call, as its parameter's type reads it.
 #[derive(Clone)]

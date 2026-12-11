@@ -137,6 +137,28 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
     assert_eq!(failing(&exe, &["tests/plain/fails.tn"]), FAILS);
     let (_, named) = tenonc("tenon", "tests/plain/plain.tn", &["--name", "tenon-plain"], "tenon-plain", "tenon-plain");
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), SHARED);
+    let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(import plain \"tests/plain/plain.tn\")\n(add 2 3)"]).current_dir(root()));
+    assert_eq!(String::from_utf8_lossy(&by_name.stdout).trim_end(), "5", "{}", String::from_utf8_lossy(&by_name.stderr));
+    let other = "error: import p \"tests/plain/plain.tn\": the file is the source registered as plain\n";
+    assert_eq!(failing(&exe, &["-e", "(import p \"tests/plain/plain.tn\")"]), other);
+}
+
+#[test]
+fn tenonc_names_a_library_file_by_the_imports_that_read_it() {
+    let base = root().join("../target/tenon-rust-build/names");
+    std::fs::create_dir_all(&base).unwrap();
+    let file = |name: &str, text: &str| {
+        std::fs::write(base.join(name), text).unwrap();
+        base.join(name)
+    };
+    let lib = file("lib.tn", "(rust plain_lib)\n# a + b.\n(extern (add a:num b:num) num)\n");
+    let (a, b) = (file("a.tn", "(import re \"lib.tn\")\n"), file("b.tn", "(import rx \"lib.tn\")\n"));
+    let errors = [(vec![&a, &b], "module rx is read from lib.tn, which is module re"), (vec![&a, &lib], "module lib is read from lib.tn, which is module re")];
+    for (files, error) in errors {
+        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").args(&files).args(["--name", "names", "-o"]).arg(base.join("out")).current_dir(root()));
+        assert!(!out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"));
+    }
 }
 
 /// The `error:` lines `tenonc COMMAND FILE` writes, which fails, but the last, which counts them;
@@ -290,7 +312,7 @@ fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
     let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
     let lib = format!("(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
     std::fs::write(base.join("gitlib.tn"), lib).unwrap();
-    std::fs::write(base.join("answer.tn"), "(import \"gitlib.tn\")\n\n(answer)\n").unwrap();
+    std::fs::write(base.join("answer.tn"), "(import gitlib \"gitlib.tn\")\n\n(answer)\n").unwrap();
     let file = base.join("answer.tn");
     let (dir, exe) = tenonc("build", &file.to_string_lossy(), &[], "git/answer", "answer");
     let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();

@@ -1,5 +1,5 @@
 # Assignments inside a scope that a junction cannot take as they are, and a condition reading an X?.
-(import "toy")
+(import toy)
 t = (sym "hello")
 (print "before:" (size (main t)))
 r1 = (t |> (scope (on_chars rewrite)))
@@ -14,7 +14,7 @@ r4 = (t |> (scope ((limit = 0 |> (on_chars rewrite)) |> (on_chars rewrite))))
 # expect error: r3 = (t |> (scope ((limit = 0 |> id) |> (on_chars rewrite)))): id gets [sym] by @junction apply and @junction map alike: write the type it takes
 
 # ---
-(import "toy")
+(import toy)
 t = (sym "hello")
 (print "input:" (size (main t)))
 r1 = (t |> (scope (best 1 id (trim limit))))
@@ -30,7 +30,7 @@ r4 = (t |> (scope ((limit = 2 |> (best 1 id (trim limit))) |> (best 1 id (trim l
 # expect error: r3 = (t |> (scope ((limit = 2 |> id) |> (best 1 id (trim limit))))): id gets [sym] by @junction apply and @junction map alike: write the type it takes
 
 # ---
-(import "toy")
+(import toy)
 t = (sym "hello")
 r1 = (t |> (filter (else 0 (vowels main))))
 (print "4 leaves are not wide:" r1)

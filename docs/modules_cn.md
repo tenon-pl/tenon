@@ -73,12 +73,12 @@
 <a id="import"></a>
 ## 3. import、源和模块，打开
 
-`import` 把另一个源作为模块读入；打开决定不带模块时看得见谁的名字。
+`import` 把另一个源作为模块读入，模块名由 import 给出；打开决定不带模块时看得见谁的名字。
 
-- `(import "PATH")` 只能写在顶层，解析时处理，不是运行时的函数。先按导入它的文件所在的目录找（调用方给的文本按当前目录），再找宿主登记的源（按登记名）。
-- 被导入文件的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次（第 3.1 节）。同一个程序里一个文件只导入一次；再写只是在这里也打开它。
-- `(import "PATH")` 读入并打开它；`(import @qualified "PATH")` 只读入，之后它的名字写全名。
-- 一个源就是一个模块。`import` 的文件的模块名是文件名去掉 `.tn`（`(import "lib/foo.tn")` 是模块 `foo`）。
+- `(import NAME "PATH")` 把文件 `PATH` 读入成模块 `NAME`；`(import NAME)` 读入宿主登记为 `NAME` 的源。import 只能写在顶层，解析时处理，不是运行时的函数。`PATH` 按导入它的文件所在的目录找（调用方给的文本按当前目录）。
+- 被导入的源的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次（第 3.1 节）。同一个程序里一个源只导入一次；再写这个 import 只是在这里也打开它。
+- import 读入并打开它；带 `@qualified`（`(import @qualified NAME "PATH")`、`(import @qualified NAME)`）只读入，之后它的名字写全名。
+- 一个源就是一个模块，模块名由定义它的语句决定，从不由文件名决定：文件的模块名由 import 给出（`(import foo "lib/bar.tn")` 是模块 `foo`）；登记的源的名字是登记给的；运行的程序是模块 `program`。
 - 每个程序打开 `opt`、`list`、`pipe`、`num`、`io`、`time` 和宿主声明每个程序都打开的模块，它们不经 `import`。
 - 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。
 - 一个模块的接点从它自己的、每个程序都打开的模块的、它读入的模块的定义里选，不用读入它的程序的。
@@ -97,13 +97,13 @@ keep = 2
 ```
 
 ```
-(import "m.tn")
-(import "m.tn")
+(import m "m.tn")
+(import m "m.tn")
 (print (twice 3))       # m runs，然后 6：第二个 import 只是再打开 m
 ```
 
 ```
-(import @qualified "m.tn")
+(import @qualified m "m.tn")
 (print (m.twice 3))     # m runs，然后 6
 ```
 
@@ -116,7 +116,7 @@ keep = 2
 
 **`import`**
 
-- 目录和登记的源里都没有这个文件时报错。
+- 目录里没有这个文件，或者没有源登记为这个名字，都报错。
 - 被导入文件的顶层语句自成一条序列（第 3.1 节）。
 - 语言的模块和宿主登记成每个程序都打开的模块不经 `import`：每个程序都打开。
 
@@ -125,16 +125,16 @@ keep = 2
 - 带 `(crate ...)` 或 `(rust ...)` 项的文件是一个库的源（《[语言的模块](std_cn.md#crates)》 第 1 节），能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`。
 - 怎样写、怎样用见《[用 Rust 库：tenonc](tenonc_cn.md)》。
 - 它要先登记才能导入：`import` 读到的文件是某个登记的源读自的文件时，按那个登记的源读（这些项由登记表读，程序跳过）。
-- `tenonc build` 和 `tenonc` 先找出程序（经它导入的文件）导入的所有库的源，每个登记成一个只有声明的库，再读程序（《[宿主怎样登记](host_cn.md#tenonc-build)》 第 10.1 节）。
+- `tenonc build` 和 `tenonc` 先找出程序（经它导入的文件）导入的所有库的源，每个按导入它的 import 给的名字登记成一个只有声明的库，再读程序（《[宿主怎样登记](host_cn.md#tenonc-build)》 第 10.1 节）。
 - 进程里要用 `tenonc tenon` 构建的、登记了这些库的 `tenon`（《[宿主怎样登记](host_cn.md#tenonc-tenon)》 第 10.1 节）；Python 模块还不能。
 
 **源和模块**
 
 - 文件里不写模块声明。
-- `import` 的文件的模块名必须是一个名字。
-- 登记的源的模块名是登记名。
-- 一个模块只从一个源读：两个文件、一个文件和一个登记的源、程序的文件和一个登记的源，都不能给出同一个模块名。
-- 运行的程序也是一个模块：从文件读的程序是文件名去掉 `.tn` 的模块（`prog.tn` 是 `prog`，不是名字时同样报错）；调用方直接给的源文本是模块 `program`。
+- import 给的名字是名字的一段，不带 `.`；文件自己的名字不必是名字（`(import lib "my-lib.tn")`）。
+- 登记的源的模块名是登记名；导入某个登记的源读自的文件，给的名字就是这个登记名。
+- 一个名字对应一个源，一个源对应一个名字：两个文件、一个文件和一个登记的源、一个文件和程序，都不能用同一个模块名，同一个文件也不按两个名字导入。这对整个程序都成立：别的模块导入的文件，要按那个模块给的名字导入。
+- 运行的程序是模块 `program`，不管文件叫什么：`prog.tn` 和 `list.tn` 定义的都是 `program.f`，`list.tn` 不是第二个模块 `list`。调用方直接给的源文本也是模块 `program`。
 
 **打开**
 
@@ -156,9 +156,15 @@ keep = 2
 **报错**
 
 - `import cycle: a.tn -> b.tn -> a.tn`（列出环上的文件）
-- `import "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有登记就导入一个库的源
-- `the module name of "my-lib.tn" is my-lib, not a name: rename the file`
-- `module foo is read from a/foo.tn and from b/foo.tn`：两个不同的源给出同一个模块名（登记的源写它的名字：`module f64 is read from f64 and from sub/f64.tn`）
+- `import regexp "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有登记就导入一个库的源
+- `import "m.tn": an import names the module it reads: (import NAME "m.tn")`
+- `import a.b: a.b is not a module name`
+- `import m "nowhere.tn": no file nowhere.tn`
+- `import nosuch: no source is registered as nosuch; a file is imported as (import nosuch "PATH")`
+- `import list: every program opens list`
+- `module foo is read from a/foo.tn and from b/foo.tn`：两个不同的源用同一个模块名（登记的源写它的名字：`module f64 is read from f64 and from sub/f64.tn`；程序：`module program is read from the program and from m.tn`）
+- `module n is read from m.tn, which is module m`：同一个文件用两个名字
+- `import p "plain.tn": the file is the source registered as plain`：登记的源的文件用了别的名字
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
 </details>
@@ -174,7 +180,7 @@ keep = 2
 - `(import ...)` 像赋值一样是没有值的一步：收到的值原样传下（《[求值](evaluation_cn.md#passing)》 第 2 节）。
   ```
   7
-  (import "m.tn")
+  (import m "m.tn")
   inc              # 得到 7，不管 m.tn 的语句给出什么
   ```
 
@@ -194,7 +200,7 @@ keep = 2
 
 **在导入它的程序里**
 
-- 只有 `(import "m.tn")` 的程序没有值。
+- 只有 `(import m "m.tn")` 的程序没有值。
 
 **警告**
 
@@ -226,12 +232,12 @@ keep = 2
 用第 3 节的 `m.tn`：
 
 ```
-(import "m.tn")
+(import m "m.tn")
 (def (twice n:num) n + n)
-(print (twice 3))       # error: twice is ambiguous: prog.twice and m.twice are both visible; write one of them
+(print (twice 3))       # error: twice is ambiguous: program.twice and m.twice are both visible; write one of them
 ```
 
-（程序是 `prog.tn`；改写成 `(print (prog.twice 3) (m.twice 3))` 时写出 `m runs`，然后 `6 6`。）
+（改写成 `(print (program.twice 3) (m.twice 3))` 时写出 `m runs`，然后 `6 6`。）
 
 </details>
 
@@ -246,7 +252,7 @@ keep = 2
 - `a local name has no '.': a.b`
 - `no module lst; did you mean list?`；`list has no indx; did you mean list.index?`
 - `unknown name step; step is not opened: write m.step`：读入了、没打开的模块（`@qualified` 导入的，或别的模块导入的）里有这个名字
-- `unknown name NAME; NAME is M.NAME, which this program does not import: (import "M")`：宿主登记、程序没有导入的模块里有这个名字
+- `unknown name NAME; NAME is M.NAME, which this program does not import: (import M)`：宿主登记、程序没有导入的模块里有这个名字
 
 </details>
 
@@ -270,7 +276,7 @@ keep = 2
 用第 3 节的 `m.tn`：
 
 ```
-(import "m.tn")
+(import m "m.tn")
 (def (m.step n:num) n * m.keep + 1)
 m.keep = 5
 (print (twice 3))       # m runs，然后 16：m 里的 twice 调用新的 m.step

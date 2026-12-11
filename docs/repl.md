@@ -93,7 +93,7 @@ A line starting with `:` is a command; its output is plain text.
 | `:t EXPR` | The type of `EXPR` alone, without running it |
 | `:i NAME` | What `NAME` is |
 | `:browse [M]` | The contents of module `M` (the program's own module when not given) |
-| `:load FILE` | Reads a file, like `(import "FILE")` |
+| `:load M FILE` | Reads a file as module `M`, like `(import M "FILE")` |
 | `:reload` | Reads the files loaded by `:load` again, in order |
 | `:show` | The program so far, for reading |
 | `:save FILE` | Writes the items read successfully so far to `FILE` |
@@ -122,8 +122,9 @@ A line starting with `:` is a command; its output is plain text.
 
 **`:browse [M]`** writes the foreign types, the declaration and `(literal ...)` items (in source order), builtin functions, types, traits and `def` signatures of `M`, then its variables (`# variables:`, one `M.NAME:TYPE` per line).
 
-**`:load FILE`**
+**`:load M FILE`**
 
+- `M` is the module's name, as an import gives it ([Names and modules](modules.md#import) section 3); `FILE` is the rest of the line. Without `M` it is an error.
 - `FILE` is found relative to the current directory; its imports relative to its own directory.
 - A file already read is read again: `def`s are replaced in place and statements run again.
 
@@ -139,7 +140,7 @@ A line starting with `:` is a command; its output is plain text.
 - Items are written in the order entered, as they were entered:
   - text whose lines, read back line by line, are still one item is written as is;
   - otherwise (several items read by `:{` … `:}`, continuation lines starting with `|>`) it is written between `:{` and `:}`;
-  - `:load FILE` is written as `:load FILE`, and reading back reads that file again (a relative path is taken from the current directory at read-back time).
+  - `:load M FILE` is written as `:load M FILE`, and reading back reads that file again (a relative path is taken from the current directory at read-back time).
 - Items with errors and commands that do not change the session (`:t`, `:show` and so on) are not written.
 - Read it back with `:replay FILE` and go on entering, or with `tenon repl < FILE` up to the end of input. Items run one by one and give the same session, when the files loaded by `:load` have not changed.
 

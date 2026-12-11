@@ -1,5 +1,5 @@
 # Number functions of a sym are errors on no elements; conditions are numbers, arithmetic wraps.
-(import "toy")
+(import toy)
 e = ((sym "x") |> (filter 0))
 (print "a variable is read without elements too:" limit)
 (print "any and all on no elements:" (any 1 e) (all 1 e))
@@ -9,27 +9,27 @@ sub |> main |> (print "a sym:" size (vowels main) !(else 0 (vowels main)))
 # expect error: vowels takes s:sym; here it gets sym??: (vowels s:sym) num
 
 # ---
-(import "toy")
+(import toy)
 e = ((sym "x") |> (filter 0))
 e |> (print (size main))
 
 # expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
-(import "toy")
+(import toy)
 e = ((sym "x") |> (filter 0))
 (sym "x") |> main |> (print (same (main e) main) (size (main e)))
 
 # expect error: (main e) gives sym?, where a sym is needed: write (else D (main e))
 
 # ---
-(import "toy")
+(import toy)
 (sym "x") |> main |> (print (size (main u)))
 
 # expect error: unknown name u
 
 # ---
-(import "toy")
+(import toy)
 x = (sym "x - y")
 m = (sym "a * e")
 m |> (print (vowels + 0) ((vowels >= 1) + (vowels == 2) * 4))
@@ -46,7 +46,7 @@ x |> (repeat (vowels < 1) rewrite) |> (filter (size == 5)) |> r = all_of |> (pri
 # expect value: [X - Y]
 
 # ---
-(import "toy")
+(import toy)
 (print (unlimited + 1) (1 + unlimited) (unlimited * 0) (unlimited - 1) (0 - unlimited) (unlimited - unlimited) (3 - 5) (7 / 2) (5 / 0) (5 / unlimited) (unlimited / 2))
 (print (18446744073709551614 + 1) (4294967296 * 4294967296) (unlimited > 18446744073709551614) (unlimited == unlimited) (!unlimited))
 (print (unlimited != limit) ((left budget) + 0) ((left budget) == unlimited))
@@ -57,7 +57,7 @@ x |> (repeat (vowels < 1) rewrite) |> (filter (size == 5)) |> r = all_of |> (pri
 
 # ---
 # else gives the value of an X?, or d where it is none; d is evaluated at every call.
-(import "toy")
+(import toy)
 t = ((sym "x + y") |> (union id (sym "x")))
 e = ((sym "x") |> (filter 0))
 (print (t |> (else unlimited (size main))) (e |> (else unlimited (size main))) (t |> main |> size |> (else 0)) (e |> main |> size |> (else 0)) (else 7 3))
@@ -70,28 +70,28 @@ n = (e |> (else (1 + 2) (size main)))
 
 # ---
 # An X? where an X is needed and no junction feeds it is a check error: an operand.
-(import "toy")
+(import toy)
 (sym "x") |> main |> (print (size + 1))
 
 # expect error: print writes size + 1 (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 # A condition.
-(import "toy")
+(import toy)
 (sym "x") |> (union id) |> (if (size main) id id)
 
 # expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 # A number parameter that is not the last one.
-(import "toy")
+(import toy)
 (sym "x") |> (union id) |> (repeat (size main) rewrite)
 
 # expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 # A global variable that holds a number.
-(import "toy")
+(import toy)
 toy.keep = 1
 (sym "x") |> (union id) |> keep = (size main)
 
@@ -99,7 +99,7 @@ toy.keep = 1
 
 # ---
 # A global variable defined by an X? holds an X?.
-(import "toy")
+(import toy)
 t = ((sym "x") |> (union id))
 n = (t |> (size main))
 (print n (else 0 n))

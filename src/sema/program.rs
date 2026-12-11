@@ -44,12 +44,14 @@ pub struct Compiled {
     pub(crate) made: crate::interp::exec::Made,
 }
 
-/// An import of the program's own text: the path as written, `@qualified`, the positions in
+/// An import of the program's own text: the module, the path as written (none for a registered
+/// source), `@qualified`, the positions in
 /// `program` of the steps its items gave, and the functions it added to `defs` from
 /// `defs_from` on, as it left them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Import {
-    pub(crate) path: String,
+    pub(crate) module: crate::sym::Sym,
+    pub(crate) path: Option<String>,
     pub(crate) qualified: bool,
     pub(crate) steps: std::ops::Range<usize>,
     pub(crate) defs_from: usize,

@@ -1,2 +1,2 @@
-(import "regexp.tn")
+(import regexp "regexp.tn")
 (matches "a+b" "xaab")

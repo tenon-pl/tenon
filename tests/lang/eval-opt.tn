@@ -1,5 +1,5 @@
 # A value of X? is a value of the sum <none | some: a>: case takes apart what main gives.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (first_or d l) (index 0 l) |> (case (some v) v none d))
 l = (5 |> (union id id))
 (print (first_or 0 l) (first_or 7 (l |> (filter 0))))
@@ -9,7 +9,7 @@ l = (5 |> (union id id))
 
 # ---
 # X?? is a type of its own: (some none) is a value, not none.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (nest x:num??) x |> (case (some y) (y |> (case (some v) v none 1)) none 0))
 (print (nest none) (nest (some none)) (nest (some (some 3))))
 
@@ -19,7 +19,7 @@ l = (5 |> (union id id))
 # A value X given where X? is taken is the some of it (rule 6): at an argument, at the last
 # parameter, for each element of a list mapped, in an assignment to a global variable and for
 # the value a case on X? takes apart.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (plus x:num? d:num) x |> (case (some v) v + d none 0))
 (def (tag x:num?) x |> (case (some v) v + 10 none 0))
 n = (5 |> (union id) |> (filter 0) |> (index 0))
@@ -34,7 +34,7 @@ n = (5 |> (union id) |> (filter 0) |> (index 0))
 
 # ---
 # same is 0 where either side is none, so the first elements of two empty lists are not the same.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 e = (0 |> (union id) |> (filter 0))
 (print (same (index 0 e) (index 0 e)) (same (index 0 (3 |> (union id))) (3 |> (union id) |> (index 0))) (same (index 0 (3 |> (union id))) 3))
 
@@ -42,7 +42,7 @@ e = (0 |> (union id) |> (filter 0))
 
 # ---
 # print and a program's value write a value of X? as its value, none as none.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (5 |> (union id))
 (print (index 0 l) (l |> (filter 0) |> (index 0)))
 (index 0 l)
@@ -52,7 +52,7 @@ l = (5 |> (union id))
 
 # ---
 # == takes two values of one type: an X? beside an X is a type error.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 l = (5 |> (union id))
 (index 0 l) == 5
 
@@ -60,7 +60,7 @@ l = (5 |> (union id))
 
 # ---
 # none and some, the tags of opt, are seen in every program.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f x:num?) x)
 (print (some 3) (f none) (opt.some 4) (f opt.none) ((some 5) |> (case (some v) v + 1 none 0)))
 
@@ -76,7 +76,7 @@ none
 # ---
 # else is a std @inline def that takes the value apart by case: its calls in one body each bind
 # their own value, of their own type, also inside another @inline body.
-(import "toy")
+(import toy)
 (def @inline (size_or k g) (else k (list.index 0 (list.map size g))))
 (def (f g:[sym]) g |> (print (else (sym "y") (main g)) (size_or 7 g) (size_or 7 empty) (else 0 (list.index 5 (list.one 4)))) |> (else 1 none) + (else 1 (some 2)))
 (sym "x + 1") |> (union id) |> f
@@ -131,7 +131,7 @@ o = (list.index 0 (list.one 3i64))
 # ---
 # An X? holding a function: built, taken apart by case with the type written for the name,
 # defaulted by else, mapped over a list, and its function given to a function parameter.
-(import "toy")
+(import toy)
 (def (inc n:num) n + 1)
 (def (ap x f:num->num) (f x))
 (def (use o) o |> (case (some f:num->num) (f 10) none 0))
@@ -147,7 +147,7 @@ p = (some (inc, 2))
 
 # ---
 # A name a branch binds without a type cannot hold a function value.
-(import "toy")
+(import toy)
 (def (inc n:num) n + 1)
 (some inc) |> (case (some f) 1 none 0)
 
@@ -162,7 +162,7 @@ p = (some (inc, 2))
 # ---
 # Where the call of else has a previous step's output, a function written alone as its default
 # is filled by it, as any value argument whose type is a type variable.
-(import "toy")
+(import toy)
 (def (inc n:num) n + 1)
 (def (ap x f:num->num) (f x))
 o = (some inc)

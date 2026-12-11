@@ -1,5 +1,5 @@
 # An argument is one item, an operator expression too: (filter size < 5) is (filter (size < 5)).
-(import "toy")
+(import toy)
 toy.keep = 1
 sub = (sym "xy")
 (def (c1 g) g |> main |> (union id rewrite) |> (filter size < 5))
@@ -24,7 +24,7 @@ sub |> c7 |> r = id |> (print "(f size / 3 rewrite):" r)
 
 # ---
 # Printed back with the expression arguments in parentheses.
-(import "toy")
+(import toy)
 (def (k g) g |> main |> limit = ((filter size > 0 && !vowels) |> (repeat keep - 1 rewrite) |> main |> size |> (else 0)))
 toy.keep = 2
 (sym "x") |> k

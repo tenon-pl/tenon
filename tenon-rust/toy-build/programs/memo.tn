@@ -1,6 +1,6 @@
 # Memo keys from function arguments: the same argument twice is remembered, a tally of 2 lets
 # memo compute twice.
-(import "toy")
+(import toy)
 t = (new_tally 2)
 (def (r k:num g:[sym]) g |> (memo "k" t (list.map upper)) |> (list.map (trim k)))
 (def (q z:sym g:[sym]) g |> (memo "q" t ((index 0) |> (else z) |> list.one |> (list.map upper))))

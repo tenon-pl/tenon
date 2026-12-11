@@ -108,13 +108,13 @@ fn error(source: &str) -> String {
 
 #[test]
 fn a_program_runs_on_a_library_without_std() {
-    let source = "(import \"lits\")\n(def (twice x) x + x)\n(note (one) + 2)\n(note (twice 0x15))";
+    let source = "(import lits)\n(def (twice x) x + x)\n(note (one) + 2)\n(note (twice 0x15))";
     assert_eq!(run(source), Ok(("3\n42\n".into(), None)));
 }
 
 #[test]
 fn a_literal_of_a_narrower_word_type_is_cut_to_its_width() {
-    let source = "(import \"halfs\")\n(note_h 0x100000005)\n(note_h 4294967295)\n(note_h 0xffffffffffffffff)";
+    let source = "(import halfs)\n(note_h 0x100000005)\n(note_h 4294967295)\n(note_h 0xffffffffffffffff)";
     assert_eq!(run(source), Ok(("5\n4294967295\n4294967295\n".into(), None)));
 }
 
@@ -154,7 +154,7 @@ fn the_program_value_needs_a_trait_display() {
 
 #[test]
 fn operators_are_those_the_library_declares() {
-    let e = error("(import \"lits\")\n(note (1 == 2))");
+    let e = error("(import lits)\n(note (1 == 2))");
     assert!(e.starts_with("== is no infix operator here: "), "{e}");
 }
 

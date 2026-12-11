@@ -1,5 +1,5 @@
 # A def called by a built-in and a def are runs of their own: own list variables and assignments; @inline shares the caller's.
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> rewrite |> p = id |> empty)
 sub = (sym "(x | y) - (x & y)")
 sub |> main |> p = id |> (scope steps) |> p |> r1 = id |> (print "a def has its own list variables:" r1)
@@ -7,7 +7,7 @@ sub |> main |> p = id |> (scope steps) |> p |> r1 = id |> (print "a def has its 
 # expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
 
 # ---
-(import "toy")
+(import toy)
 (def (f g2) g2 |> rewrite |> p = id |> limit = 3 |> (if (limit == 3) p empty))
 (def (h g2) g2 |> rewrite |> empty)
 (def (k g2) g2 |> (if (limit == 5) id empty))

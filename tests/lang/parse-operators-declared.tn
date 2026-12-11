@@ -1,5 +1,5 @@
 # toy declares +. (infix left 5), so a +. b groups as a + b does.
-(import "toy")
+(import toy)
 a = (sym "ab")
 b = (sym "cde")
 (print (a +. b) (a +. b + 1) (1 + (a +. b)))
@@ -8,14 +8,14 @@ b = (sym "cde")
 
 # ---
 # Without toy opened, no declaration of +. is seen.
-(import @qualified "toy")
+(import @qualified toy)
 (sym "ab") +. (sym "c")
 
 # expect error: +. is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # M.SYM writes the operator of a module read but not opened, grouped as M declares it.
-(import @qualified "toy")
+(import @qualified toy)
 (sym "ab") toy.+. (sym "c") + 1
 
 # expect value: 4
@@ -96,22 +96,22 @@ b = (sym "cde")
 
 # ---
 # An import brings the declarations of the module it opens, from where it is written.
-(import "imports/ops.tn")
+(import ops "imports/ops.tn")
 (print (1 <+> 2 * 3) (1 <+> 2 + 3))
 
 # expect stderr: 36 15
 
 # ---
 (def (g) 1 <+> 2)
-(import "imports/ops.tn")
+(import ops "imports/ops.tn")
 (print g)
 
 # expect error: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # A declaration an import brings beside another of the same symbol is an error at the import.
-(import "imports/ops.tn")
-(import "imports/opsb.tn")
+(import ops "imports/ops.tn")
+(import opsb "imports/opsb.tn")
 
 # expect error: <+> is declared infix twice here: ops (infix left 6) and opsb (infix left 4)
 

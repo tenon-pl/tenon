@@ -1,6 +1,6 @@
 # A definition that replaces an earlier one runs in its place, so its right side cannot read the
 # name it defines.
-(import "toy")
+(import toy)
 toy.keep = keep * 2
 
 # expect error: keep = keep * 2 reads keep, the name it defines
@@ -13,7 +13,7 @@ n = n + 1
 
 # ---
 # Nor a name whose definition now comes after it.
-(import "toy")
+(import toy)
 toy.keep = limit
 
 # expect error: keep = limit reads limit before it is defined
@@ -45,7 +45,7 @@ keep = 3
 # ---
 # A replacing definition takes the place of the one it replaces: toy.tn defines keep before
 # limit.
-(import "toy")
+(import toy)
 toy.limit = 5
 toy.keep = limit * 2
 
@@ -53,7 +53,7 @@ toy.keep = limit * 2
 
 # ---
 # A new definition comes last, after every definition it reads.
-(import "toy")
+(import toy)
 toy.limit = 5
 wide_limit = limit * 2
 (print wide_limit limit)
@@ -62,7 +62,7 @@ wide_limit = limit * 2
 
 # ---
 # A step that binds the variable itself reads its own binding.
-(import "toy")
+(import toy)
 (keep = 2 |> (print keep))
 toy.keep = 3
 
@@ -70,7 +70,7 @@ toy.keep = 3
 
 # ---
 # Inside a pipeline, a binding reads the value outside it.
-(import "toy")
+(import toy)
 (def (twice g:[sym]) g |> keep = keep * 2 |> (print keep))
 toy.keep = 3
 (sym "x") |> twice |> (print keep)
@@ -81,7 +81,7 @@ toy.keep = 3
 
 # ---
 # A new local variable cannot read itself.
-(import "toy")
+(import toy)
 (sym "x") |> (n = n + 1) |> main |> show
 
 # expect error: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call

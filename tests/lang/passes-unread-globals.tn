@@ -1,13 +1,13 @@
 # A variable of the program's own module that only the steps that make symbols read is
 # reported where no step makes one with it.
-(import "toy")
+(import toy)
 ty = "u32"
 (def (toy.steps g) g |> rewrite)
 
 # expect warning: ty is defined and never read
 
 # ---
-(import "toy")
+(import toy)
 ty = "u32"
 (def (toy.steps g) g |> rewrite)
 (sym ty) |> steps |> main |> show

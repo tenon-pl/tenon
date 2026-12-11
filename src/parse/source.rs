@@ -1,5 +1,5 @@
 //! Reading programs: the caller's source text and the files it imports, their top-level items
-//! `(def ...)`, `(import "PATH")`, `NAME = VALUE` and statements, each after the items it uses
+//! `(def ...)`, `(import NAME "PATH")`, `NAME = VALUE` and statements, each after the items it uses
 //! (`order`).
 
 use crate::sema::ast::{Pipe, Slot};
@@ -14,13 +14,6 @@ use crate::interp::run::{Gives, Top};
 use super::names::{PROGRAM, core, split};
 use crate::sym::{Full, Sym};
 use crate::interp::vars::{PARSED, Parsed, global_slot, parsed_defines, parsing};
-
-/// The text of the source registered as `name` that `(import "name")` reads: one no library
-/// opens.
-fn importable(name: &str) -> Option<&'static str> {
-    let r = crate::host::registry::installed();
-    r.source(name).filter(|s| !r.opened().iter().any(|m| *m == s.module)).map(|s| s.text)
-}
 
 /// A program being read: the passes and steps its items define, the names `def`
 /// define, and what the parse keeps between items.
@@ -39,29 +32,11 @@ impl Default for Program {
 impl Program {
     /// A program with no items yet but those of the prelude, in the module `program`.
     pub fn new() -> Program {
-        Program::of_module(Sym::of_static(PROGRAM))
-    }
-
-    /// A program with no items yet but those of the prelude, whose own module is `module`.
-    pub fn named(module: &str) -> Result<Program, Error> {
-        Ok(Program::of_module(unregistered(Sym::of(module), "the program").map_err(Error::new)?))
-    }
-
-    fn of_module(module: Sym) -> Program {
+        let module = Sym::of_static(PROGRAM);
         let mut passes = prelude_read().0.clone();
         passes.globals.space.own = module;
         std::sync::Arc::make_mut(&mut passes.globals.space.loaded).push((module, String::new(), "the program".into()));
         Program { passes, defs: prelude(), state: Lets::default() }
-    }
-
-    /// A program read from the file `path`, in the module its name without `.tn` names.
-    pub fn of_file(path: &std::path::Path) -> Result<Program, Error> {
-        let module = module_of(path).map_err(Error::new)?;
-        let registered = std::fs::canonicalize(path).ok().is_some_and(|f| crate::host::registry::installed().source_of_file(&f).is_some());
-        if !registered {
-            unregistered(module, &path.display().to_string()).map_err(Error::new)?;
-        }
-        Ok(Program::of_module(module))
     }
 
     /// The top-level items of `text` added in order; it imports files relative to the current
@@ -477,51 +452,66 @@ impl Compiled {
         Ok(())
     }
 
-    /// `(import "PATH")`, or `(import @qualified "PATH")`.
+    /// `(import NAME "PATH")` or `(import NAME)`, `@qualified` after `import`.
     fn import_item(&mut self, item: &str, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
-        let toks: Vec<Tok> = lex(item)?.into_iter().map(|t| t.tok).collect();
-        match toks.as_slice() {
-            [Tok::Open, Tok::Name(_), Tok::Str(path), Tok::Close] => self.import(&super::lexer::string_text(path), false, defs, lets),
-            [Tok::Open, Tok::Name(_), Tok::At, Tok::Name(q), Tok::Str(path), Tok::Close] if *q == "qualified" => self.import(&super::lexer::string_text(path), true, defs, lets),
-            [Tok::Open, Tok::Name(_), Tok::At, Tok::Name(q), ..] => Err(format!("unknown attribute @{q} of import; known: @qualified")),
-            _ => Err(format!("expected (import \"PATH\") or (import @qualified \"PATH\"): {}", shown(item))),
-        }
+        let (module, path, qualified) = import_of(item)?;
+        self.import(module, path.as_deref(), qualified, defs, lets)
     }
 
     /// The items of the file `path` (relative to the directory of the file importing it, or
-    /// of the current one), else of the source the host registers by that name, read as the
-    /// module that file or source names, which the text importing it opens unless `qualified`;
-    /// nothing is read again when this program imported it before. An import at the start of
-    /// a program is its library: what it gives is kept per file and text, which later programs
-    /// start from.
-    pub(crate) fn import(&mut self, path: &str, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
-        let dir = lets.importing.last().and_then(|i| i.dir.clone());
-        let file = dir.map_or_else(|| std::path::PathBuf::from(path), |d| d.join(path));
-        let (key, text, dir, module, registered) = if file.is_file() {
-            let canonical = std::fs::canonicalize(&file).ok();
-            let key = canonical.as_ref().map_or_else(|| file.display().to_string(), |f| f.display().to_string());
-            let dir = file.parent().map(std::path::Path::to_path_buf);
-            match canonical.as_deref().and_then(|f| crate::host::registry::installed().source_of_file(f)) {
-                Some(s) => (key, Text::from(s.text), dir, Sym::of_static(s.module), true),
-                None => {
-                    let text = std::fs::read_to_string(&file).map_err(|e| format!("import \"{path}\": {e}"))?;
-                    if library_source(&text) {
-                        return Err(format!("import \"{path}\": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
+    /// of the current one), or without one of the source the host registers as `module`, read
+    /// as the module `module`, which the text importing it opens unless `qualified`; nothing is
+    /// read again when this program imported it before. An import at the start of a program is
+    /// its library: what it gives is kept per file and text, which later programs start from.
+    pub(crate) fn import(&mut self, module: Sym, path: Option<&str>, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+        let written = path.map_or_else(|| module.to_string(), |p| format!("{module} \"{p}\""));
+        let (key, text, dir, registered) = match path {
+            Some(path) => {
+                let dir = lets.importing.last().and_then(|i| i.dir.clone());
+                let file = dir.map_or_else(|| std::path::PathBuf::from(path), |d| d.join(path));
+                if !file.is_file() {
+                    return Err(format!("import {written}: no file {}", file.display()));
+                }
+                let canonical = std::fs::canonicalize(&file).ok();
+                let key = canonical.as_ref().map_or_else(|| file.display().to_string(), |f| f.display().to_string());
+                let dir = file.parent().map(std::path::Path::to_path_buf);
+                match canonical.as_deref().and_then(|f| crate::host::registry::installed().source_of_file(f)) {
+                    Some(s) if s.module != module.as_str() => return Err(format!("import {written}: the file is the source registered as {}", s.module)),
+                    Some(s) => (key, Text::from(s.text), dir, true),
+                    None => {
+                        let text = std::fs::read_to_string(&file).map_err(|e| format!("import {written}: {e}"))?;
+                        if library_source(&text) {
+                            return Err(format!("import {written}: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
+                        }
+                        unregistered(module, path)?;
+                        (key, Text::from(text), dir, false)
                     }
-                    (key, Text::from(text), dir, unregistered(module_of(&file)?, path)?, false)
                 }
             }
-        } else if let Some(text) = importable(path) {
-            (path.to_string(), Text::from(text), None, Sym::of(path), true)
-        } else {
-            return Err(format!("import \"{path}\": no file {} and no source named {path}", file.display()));
+            None => {
+                let r = crate::host::registry::installed();
+                let Some(s) = r.source(module.as_str()) else {
+                    return Err(format!("import {module}: no source is registered as {module}; a file is imported as (import {module} \"PATH\")"));
+                };
+                if r.opened().contains(&module) {
+                    return Err(format!("import {module}: every program opens {module}"));
+                }
+                match &s.file {
+                    Some(f) => (f.display().to_string(), Text::from(s.text), f.parent().map(std::path::Path::to_path_buf), true),
+                    None => (module.to_string(), Text::from(s.text), None, true),
+                }
+            }
         };
+        let from = path.unwrap_or(module.as_str());
         if let Some(i) = lets.importing.iter().position(|i| i.key == key) {
             let cycle: Vec<&str> = lets.importing[i..].iter().map(|i| i.key.as_str()).chain([key.as_str()]).collect();
             return Err(format!("import cycle: {}", cycle.join(" -> ")));
         }
-        if let Some(other) = super::names::with(|s| s.loaded.iter().find(|(m, k, _)| *m == module && *k != key).map(|(_, _, w)| w.clone())) {
-            return Err(format!("module {module} is read from {other} and from {path}"));
+        let clash = |s: &super::names::Space| s.loaded.iter().find(|(m, k, _)| (*m == module) != (*k == key)).cloned();
+        match super::names::with(clash) {
+            Some((m, _, other)) if m == module => return Err(format!("module {module} is read from {other} and from {from}")),
+            Some((m, _, other)) => return Err(format!("module {module} is read from {other}, which is module {m}")),
+            None => {}
         }
         super::names::with_mut(|s| {
             let edge = (s.own, module);
@@ -541,7 +531,7 @@ impl Compiled {
         let record = |p: &mut Compiled, steps: usize, defs_from: usize| {
             if own_text {
                 let defs = p.defs[defs_from..].to_vec();
-                p.imports.push(crate::sema::program::Import { path: path.to_string(), qualified, steps: steps..p.program.len(), defs_from, defs });
+                p.imports.push(crate::sema::program::Import { module, path: path.map(str::to_string), qualified, steps: steps..p.program.len(), defs_from, defs });
             }
         };
         if lets.imported.contains(&key) {
@@ -553,7 +543,7 @@ impl Compiled {
         let own = super::names::own();
         let (pre, pre_defs) = prelude_read();
         let library = lets.importing.is_empty() && self.program.len() == pre.program.len() && self.defs.len() == pre.defs.len() && defs.len() == pre_defs.len() && PARSED.with(|g| g.borrow().as_ref().is_none_or(|g| g.vars.len() == pre.globals.vars.len()));
-        let cached = (key.clone(), text.clone(), own, qualified);
+        let cached = (key.clone(), text.clone(), own, module, qualified);
         if library {
             let mut all = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(i) = all.iter().position(|l| l.0 == cached) {
@@ -572,7 +562,7 @@ impl Compiled {
         }
         lets.imported.push(key.clone());
         let outer = super::names::with_mut(|s| {
-            std::sync::Arc::make_mut(&mut s.loaded).push((module, key.clone(), path.to_string()));
+            std::sync::Arc::make_mut(&mut s.loaded).push((module, key.clone(), from.to_string()));
             let opened = core().to_vec();
             (std::mem::replace(&mut s.own, module), std::mem::replace(&mut s.opened, opened))
         });
@@ -580,7 +570,7 @@ impl Compiled {
         self.seqs.push(module);
         let outer_top = std::mem::replace(&mut lets.top, TopNames::start(self.seqs.len()));
         let (steps, defs_from, seq) = (self.program.len(), self.defs.len(), self.seqs.len());
-        let r = self.apply_source(&text, defs, lets, true).and_then(|_| self.check_module(seq, defs)).map_err(|e| format!("{path}: {e}"));
+        let r = self.apply_source(&text, defs, lets, true).and_then(|_| self.check_module(seq, defs)).map_err(|e| format!("{from}: {e}"));
         lets.top = outer_top;
         lets.importing.pop();
         super::names::with_mut(|s| (s.own, s.opened) = outer);
@@ -691,7 +681,7 @@ impl Compiled {
 
 /// What each library a program started with gave (`Compiled::import`): the file and its
 /// text, the passes, names, imports, names used and globals.
-type Library = ((String, Text, Sym, bool), Compiled, Defs, Vec<String>, Vec<Sym>, Parsed);
+type Library = ((String, Text, Sym, Sym, bool), Compiled, Defs, Vec<String>, Vec<Sym>, Parsed);
 /// The ones used last, the last last.
 static LIBRARIES: std::sync::Mutex<Vec<Library>> = std::sync::Mutex::new(Vec::new());
 pub(crate) const LIBRARIES_KEPT: usize = 8;
@@ -745,27 +735,47 @@ fn prelude_read() -> &'static (Compiled, Defs) {
     PRELUDE.get().as_ref().expect("install reads the prelude")
 }
 
-/// `module`, the module of a source read from `from` that no host registers: an error where a
-/// registered source gives that module.
-fn unregistered(module: Sym, from: &str) -> Result<Sym, String> {
+/// An error where a registered source gives `module`, which the file `from` is imported as.
+fn unregistered(module: Sym, from: &str) -> Result<(), String> {
     match crate::host::registry::installed().source(module.as_str()) {
         Some(_) => Err(format!("module {module} is read from {module} and from {from}")),
-        None => Ok(module),
+        None => Ok(()),
     }
 }
 
-/// The module a file `path` is read as: its name without `.tn`.
-fn module_of(path: &std::path::Path) -> Result<Sym, String> {
-    let name = path.file_name().map_or(std::borrow::Cow::Borrowed(""), |n| n.to_string_lossy());
-    let module = name.strip_suffix(".tn").unwrap_or(&name);
-    match super::names::is_part(module) {
-        true => Ok(Sym::of(module)),
-        false => Err(format!("the module name of \"{name}\" is {module}, not a name: rename the file")),
+/// The import item of the module `module` read from `path` (a registered source where none).
+pub(crate) fn import_text(module: Sym, path: Option<&str>, qualified: bool) -> String {
+    let q = if qualified { "@qualified " } else { "" };
+    match path {
+        Some(p) => format!("(import {q}{module} {})", super::lexer::quoted(p)),
+        None => format!("(import {q}{module})"),
+    }
+}
+
+/// The module an import item names, the file it reads (none for a registered source) and
+/// whether it is `@qualified`.
+fn import_of(item: &str) -> Result<(Sym, Option<String>, bool), String> {
+    let toks: Vec<Tok> = lex(item)?.into_iter().map(|t| t.tok).collect();
+    let (qualified, rest) = match toks.as_slice() {
+        [Tok::Open, Tok::Name(_), Tok::At, Tok::Name(q), rest @ ..] if *q == "qualified" => (true, rest),
+        [Tok::Open, Tok::Name(_), Tok::At, Tok::Name(q), ..] => return Err(format!("unknown attribute @{q} of import; known: @qualified")),
+        [Tok::Open, Tok::Name(_), rest @ ..] => (false, rest),
+        _ => unreachable!("an import item"),
+    };
+    let (m, path) = match rest {
+        [Tok::Name(m), Tok::Str(p), Tok::Close] => (*m, Some(super::lexer::string_text(p).into_owned())),
+        [Tok::Name(m), Tok::Close] => (*m, None),
+        [Tok::Str(p), Tok::Close] => return Err(format!("import {p}: an import names the module it reads: (import NAME {p})")),
+        _ => return Err(format!("expected (import NAME \"PATH\") or (import NAME), @qualified after import: {}", shown(item))),
+    };
+    match super::names::is_part(m) {
+        true => Ok((Sym::of(m), path, qualified)),
+        false => Err(format!("import {m}: {m} is not a module name")),
     }
 }
 
 /// The items of a program's text and the lines they start at: forms `(def ...)` and
-/// `(import "PATH")`, `NAME = VALUE` items and statements, each ending at the end of a line
+/// `(import ...)`, `NAME = VALUE` items and statements, each ending at the end of a line
 /// outside parentheses that does not end in `|>` and is not followed by a line that starts with
 /// `|>`, blank lines and comments between skipped; `#` starts a comment to the end of the line. Each is the part of `text` from its first
 /// code to its last, comments between kept (`shown` writes it without them).
@@ -1052,7 +1062,8 @@ fn library_source(text: &str) -> bool {
 /// A library's source a program imports (`library_files`).
 #[derive(Clone, Debug)]
 pub struct LibraryFile {
-    /// Its module: the file's name without `.tn`.
+    /// Its module: the name the imports give it, or for a file given to `library_files` its
+    /// name without `.tn`.
     pub module: String,
     /// The file, canonical.
     pub path: std::path::PathBuf,
@@ -1060,47 +1071,66 @@ pub struct LibraryFile {
     pub text: String,
 }
 
-/// The sources of libraries (files with a `(crate ...)` or `(rust ...)` item) the file `path`
-/// imports, directly or through the files it imports, each once, a file after those it imports,
-/// and `path` itself last where it is one; files are found as `import` finds them, an import no
-/// file answers left to the registered sources.
-pub fn library_files(path: &std::path::Path) -> Result<Vec<LibraryFile>, Error> {
-    fn walk(file: &std::path::Path, text: &str, seen: &mut Vec<std::path::PathBuf>, out: &mut Vec<LibraryFile>) -> Result<(), String> {
+/// The sources of libraries (files with a `(crate ...)` or `(rust ...)` item) the files `paths`
+/// are or import, directly or through the files they import, each once, a file after those it
+/// imports; files are found as `import` finds them, and an import of a registered source left
+/// to the registry. A file of `paths` that is a library is the module its name without `.tn`
+/// names; one file is one module, and one module one file.
+pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Error> {
+    type Seen = Vec<(std::path::PathBuf, Sym, String)>;
+    /// The file `key` as the module `module`, written `written`: false where it was seen before.
+    fn first(key: &std::path::Path, module: Sym, written: &str, seen: &mut Seen) -> Result<bool, String> {
+        match seen.iter().find(|(k, m, _)| (*m == module) != (k == key)) {
+            Some((_, m, other)) if *m == module => Err(format!("module {module} is read from {other} and from {written}")),
+            Some((_, m, other)) => Err(format!("module {module} is read from {other}, which is module {m}")),
+            None if seen.iter().any(|(k, ..)| k == key) => Ok(false),
+            None => {
+                seen.push((key.to_path_buf(), module, written.to_string()));
+                Ok(true)
+            }
+        }
+    }
+    fn walk(file: &std::path::Path, text: &str, seen: &mut Seen, out: &mut Vec<LibraryFile>) -> Result<(), String> {
         let dir = file.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         for (_, item) in items_of(text)? {
             if !matches!(item_word(item), Some(ItemWord::Import)) {
                 continue;
             }
-            let toks: Vec<Tok> = lex(item)?.into_iter().map(|t| t.tok).collect();
-            let written = match toks.as_slice() {
-                [.., Tok::Str(p), Tok::Close] => super::lexer::string_text(p).into_owned(),
-                _ => continue,
-            };
+            let (module, Some(written), _) = import_of(item)? else { continue };
             let next = dir.join(&written);
             if !next.is_file() {
                 continue;
             }
             let key = std::fs::canonicalize(&next).unwrap_or(next);
-            if seen.contains(&key) {
+            if !first(&key, module, &written, seen)? {
                 continue;
             }
-            seen.push(key.clone());
-            let text = std::fs::read_to_string(&key).map_err(|e| format!("import \"{written}\": {e}"))?;
+            let text = std::fs::read_to_string(&key).map_err(|e| format!("import {module} \"{written}\": {e}"))?;
             walk(&key, &text, seen, out).map_err(|e| format!("{written}: {e}"))?;
             if library_source(&text) {
-                let module = module_of(&key).map_err(|e| format!("import \"{written}\": {e}"))?.to_string();
-                out.push(LibraryFile { module, path: key, text });
+                out.push(LibraryFile { module: module.to_string(), path: key, text });
             }
         }
         Ok(())
     }
-    let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = std::fs::read_to_string(&file).map_err(|e| Error::new(format!("cannot read {}: {}", path.display(), e.kind())))?;
-    let (mut seen, mut out) = (vec![file.clone()], Vec::new());
-    walk(&file, &text, &mut seen, &mut out).map_err(Error::new)?;
-    if library_source(&text) {
-        let module = module_of(&file).map_err(Error::new)?.to_string();
-        out.push(LibraryFile { module, path: file, text });
+    let (mut seen, mut out): (Seen, _) = (Vec::new(), Vec::new());
+    for path in paths {
+        let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let text = std::fs::read_to_string(&file).map_err(|e| Error::new(format!("cannot read {}: {}", path.display(), e.kind())))?;
+        let written = path.display().to_string();
+        if !library_source(&text) {
+            seen.push((file.clone(), Sym::of_static(PROGRAM), written));
+            walk(&file, &text, &mut seen, &mut out).map_err(Error::new)?;
+            continue;
+        }
+        let name = file.file_name().map_or(String::new(), |n| n.to_string_lossy().trim_end_matches(".tn").to_string());
+        if !super::names::is_part(&name) {
+            return Err(Error::new(format!("{written}: a library given as a file is the module its name without .tn names, and {name} is not a name: rename the file")));
+        }
+        if first(&file, Sym::of(&name), &written, &mut seen).map_err(Error::new)? {
+            walk(&file, &text, &mut seen, &mut out).map_err(Error::new)?;
+            out.push(LibraryFile { module: name, path: file, text });
+        }
     }
     Ok(out)
 }

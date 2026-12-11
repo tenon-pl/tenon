@@ -78,7 +78,7 @@ x = 6
 
 # ---
 # A string is an item wherever a value is taken.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f s) s)
 (def (g s:text) s)
 (assert 1 "a message")
@@ -108,7 +108,7 @@ x = 6
 # ---
 # A line that ends with |> goes on to the next line with code, past blank lines and comments;
 # so does a line before one that starts with |>.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 3 |>
 
 # a comment
@@ -119,7 +119,7 @@ x = 6
 # expect value: 3
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 4
 
 # a comment
@@ -181,7 +181,7 @@ x:num 3
 # expect stderr: 7 4 0 1 1 1
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 n = 2
@@ -191,7 +191,7 @@ n = 2
 
 # ---
 # keep = n |> p is (keep = n) |> p.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 3 |> keep = 5 |> inc |> (print keep)
 
@@ -292,7 +292,7 @@ if = 3
 
 # ---
 # The body of an @inline follows the declarations where it is defined.
-(import @qualified "imports/opsinline.tn")
+(import @qualified opsinline "imports/opsinline.tn")
 (print (opsinline.both 1 2))
 
 # expect stderr: 121
@@ -305,7 +305,7 @@ if = 3
 # expect error: def (f x y z): (x + y) * z - "a" has operands of two types: num and text
 
 # ---
-(import @qualified "toy")
+(import @qualified toy)
 (def (f a:sym b:sym) ((a toy.+. b)) * (2) + "x")
 
 # expect error: def (f a b): (a toy.+. b) * 2 + "x" has operands of two types: num and text
@@ -425,7 +425,7 @@ foreign = 3
 # Written at the start of a top-level item, each is still read as its item.
 (import 3)
 
-# expect error: expected (import "PATH") or (import @qualified "PATH"): (import 3)
+# expect error: expected (import NAME "PATH") or (import NAME), @qualified after import: (import 3)
 
 # ---
 (foreign 3)

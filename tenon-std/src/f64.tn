@@ -1,5 +1,5 @@
 # The module f64: the rounding of floats to integral values. A program reads it with
-# (import "f64") or (import @qualified "f64"); the type f64, its literals, its operators, inf, nan
+# (import f64) or (import @qualified f64); the type f64, its literals, its operators, inf, nan
 # and the conversions are num's and io's, which every program opens.
 
 (rust tenon_std::float)

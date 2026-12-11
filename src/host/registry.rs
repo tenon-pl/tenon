@@ -96,8 +96,8 @@ impl Library {
         self
     }
 
-    /// The source `text` of the module `module`, read from the file `path`: `(import "...")` of
-    /// that file reads this source, and the directories of its `(crate ...)` items are relative
+    /// The source `text` of the module `module`, read from the file `path`: an import of that
+    /// file as `module` reads this source, and the directories of its `(crate ...)` items are relative
     /// to the file's.
     pub fn source_file(&mut self, module: &'static str, path: &std::path::Path, text: &'static str) -> &mut Library {
         let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

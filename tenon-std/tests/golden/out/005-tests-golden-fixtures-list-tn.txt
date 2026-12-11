@@ -1,8 +1,8 @@
 ==== command
-tenon tests/golden/fixtures/modname.tn
+tenon tests/golden/fixtures/list.tn
 ==== exit
 0
 ==== stdout
 42
 ==== stderr
-f runs
+f runs [1]

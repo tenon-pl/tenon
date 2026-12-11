@@ -107,7 +107,7 @@ h:num->num->num = (vi add2)
 
 # ---
 # A function value taken out of a tuple given to a built-in, and passed on by a polymorphic def.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
 (def (sel p x) (pipe.if c p p x))
@@ -135,7 +135,7 @@ hs = (filter c (map id fs))
 
 # ---
 # A value a case branch binds, given to a built-in and passed on by a polymorphic def.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
 (def (sel p x) (pipe.if c p p x))
@@ -189,7 +189,7 @@ fs = (list.one add2)
 # ---
 # A built-in whose function parameters are @tail: given steps, a parameter of a polymorphic def
 # and a step written in one.
-(import "toy")
+(import toy)
 (def (add2 x:num y:num) x * 10 + y)
 (def (sel p x) (alt 1 p p x))
 (def (sel_id x) (alt 2 id id x))
@@ -203,7 +203,7 @@ h:num->num->num = (sel_id add2)
 # ---
 # A step whose result a @convert makes the function value a built-in's parameter a->b gives: it
 # is converted before it is called on the rest.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @convert (fst t) (x, y) = t |> x)
 (def (tag k:num x) (x, k))
 (def (c f) 0)
@@ -217,7 +217,7 @@ f:num->num->num = (pipe.if c id (tag 0) add2)
 # ---
 # In a polymorphic def a step's result converted to a type variable of it, which the instance
 # makes a function type: it is converted before it is called on the rest.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @convert (fst t) (x, y) = t |> x)
 (def (first_of t) (a, b) = t |> a)
 (def (keepy y k:num) (first_of (y, k)))
@@ -236,7 +236,7 @@ f:num->num->num = (pick 1 o add2)
 # ---
 # A call with parameters left in a polymorphic def whose arguments read the value it is handed,
 # its result a function type in the instance: they read that value, not a parameter of the rest.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (first_of t) (a, b) = t |> a)
 (def (fst t:(num, num)) (a, b) = t |> a)
 (def (g5 y n:num a:num b:num) (first_of (y, n * 100 + a * 10 + b)))

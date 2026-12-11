@@ -1,2 +1,2 @@
-# A file whose name is no name of a module.
+# A file whose name is no name: a module under the name its import gives.
 x = 1

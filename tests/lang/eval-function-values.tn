@@ -1,5 +1,5 @@
 # Function values: conditions as functions, stored function values, defs that return functions, built-ins without their last parameter.
-(import "toy")
+(import toy)
 sub = (sym "(x | y) - (x & y)")
 (def (keep_if pred g:[sym]) g |> (filter pred))
 (def (under k t) t |> (size <= k))
@@ -50,82 +50,82 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # expect error: def (c3 g): filter takes c:a->num; f < 5 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
-(import "toy")
+(import toy)
 (def (when c:[sym]->num p g) g |> (if (c > 5) p id))
 (def (toy.steps g) g |> (when size rewrite))
 
 # expect error: def (toy.steps g): size takes s:sym; here it gets [sym]: (size s:sym) num
 
 # ---
-(import "toy")
+(import toy)
 (def (each f:sym->sym g:[sym]) g |> f)
 (def (toy.steps g) g |> main |> (each (best 1 rewrite)))
 
 # expect error: def (toy.steps g): each takes f:sym->sym; (best 1 rewrite) gives [sym], not a sym
 
 # ---
-(import "toy")
+(import toy)
 (def (keep_if pred g:[sym]) g |> (filter pred))
 (def (toy.steps g) g |> main |> f:sym->sym = (on_chars rewrite) |> (keep_if f))
 
 # expect error: keep_if takes pred:sym->num: (keep_if pred:sym->num g:[sym]) [sym]; f is sym->sym
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f:sym->num = size |> (union id rewrite) |> f)
 
 # expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f:sym->num = size |> (best 1 f))
 
 # expect error: best takes p:[sym]->[sym]...: (best k:num p:[sym]->[sym]... g:[sym]) [sym]; f is sym->num
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f:sym->sym = (best 1 rewrite))
 
 # expect error: f holds sym->sym; (best 1 rewrite) is [sym]->[sym]
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f:sym->num = size |> f = id)
 
 # expect error: f is a function variable, so it cannot hold the value id gives
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f = size |> f = id)
 
 # expect error: def (toy.steps g): f holds sym->num, so it cannot be bound to sym?: id gives sym?
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f:sym->num = size |> f = 3)
 
 # expect error: f is a function variable, so it cannot hold the value 3 gives
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f = id |> f:sym->num = size)
 
 # expect error: f is a value variable, so it cannot hold a function value
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> keep:sym->num = size)
 
 # expect error: keep cannot be assigned
 
 # ---
-(import "toy")
+(import toy)
 (def (toy.steps g) g |> main |> f = id |> f = size)
 
 # expect error: def (toy.steps g): f holds sym?, so it cannot be bound to sym->num: size gives sym->num
 
 # ---
-(import "toy")
+(import toy)
 (def (f p g) g |> (filter p) |> (best 1 p))
 
 # expect error: def (f p g): best takes p:[sym]->[sym]...; p gives num
@@ -133,7 +133,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # ---
 # A function variable bound to a pipeline that ends in a function value: its steps are fed
 # as the check decided.
-(import "toy")
+(import toy)
 k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (k rewrite)
 
@@ -142,7 +142,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # A function that may give none is no function of a type without none.
-(import "toy")
+(import toy)
 (def (each f:sym->sym g:[sym]) g |> f)
 (sym "x * y") |> (each drop_first)
 
@@ -150,7 +150,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # A function variable passed as a function argument is applied where the parameter is used.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (ap f:[sym]->[sym] g) g |> f |> f)
 (def @inline (ap_inline f:[sym]->[sym]) f |> f)
 (def (ap_on f:[sym]->[sym] g) g |> (ap f))
@@ -164,7 +164,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 # ---
 # A function variable holds a copy of the variables it reads: assigning a variable of the run
 # it is bound in is an error.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (t3 g2) g2 |> c = empty |> g:[sym]->[sym] = (c = (union c id) |> id) |> g |> g |> c)
 (sym "x") |> (t3) |> show
 
@@ -177,7 +177,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # A function variable bound inside another's value: the variable of the outer run.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (t4 g2) g2 |> c = empty |> g:[sym]->[sym] = (h:[sym]->[sym] = (c = (union c id) |> id) |> h) |> g |> c)
 (sym "x") |> (t4) |> show
 
@@ -185,7 +185,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # And the variable of the run of the outer function value.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (t5 g2) g2 |> g:[sym]->[sym] = (c = empty |> h:[sym]->[sym] = (c = (union c id) |> id) |> h |> c) |> g)
 (sym "x") |> (t5) |> show
 
@@ -193,7 +193,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # Variables bound only inside a function value, also of the same name in two of them, are its own.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (t6 g2) g2 |> g:[sym]->[sym] = (t = id |> (union t id)) |> h:[sym]->[sym] = (t = id |> t) |> g |> h)
 (def (t7 g2) g2 |> c = empty |> g:[sym]->[sym] = (c2 = (union c id) |> c2) |> g |> g)
 (sym "x") |> (t6) |> s6 = show |> (print "t6:" s6)
@@ -204,7 +204,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 # ---
 # A function written alone as a value argument inside an operator expression is a call that reads
 # the step's value (evaluation.md 3.4): with a number to read, inc gives a number, not itself.
-(import "toy")
+(import toy)
 (def (inc n:num) n + 1)
 (def (call2 o) o |> (case (some f:num->num) (f 1) none 0))
 (print ((call2 (some inc)) + 1))

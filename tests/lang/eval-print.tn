@@ -1,5 +1,5 @@
 # print writes numbers, variables, list variables in infix, names and function signatures; assert passes the value it gets on.
-(import "toy")
+(import toy)
 x3 = (sym "x + 253")
 r = (x3 |> main |> (assert ((else 0 size) == 3) "three"))
 (print r)
@@ -7,7 +7,7 @@ r = (x3 |> main |> (assert ((else 0 size) == 3) "three"))
 # expect error: r = (x3 |> main |> (assert ((else 0 size) == 3) "three")): (else 0 size) == 3 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
-(import "toy")
+(import toy)
 x3 = (sym "x + 253")
 r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t))
 (print "print passes the list on:" r)
@@ -15,7 +15,7 @@ r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) *
 # expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 x3 = (sym "x + 253")
 x3 |> main |> t = id |> (print t)
 
@@ -23,14 +23,14 @@ x3 |> main |> t = id |> (print t)
 # expect value: x + 253
 
 # ---
-(import "toy")
+(import toy)
 two = (sym "(x & y) + (x | y)")
 two |> main |> (union id rewrite) |> u = id |> (print u)
 
 # expect error: rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
 
 # ---
-(import "toy")
+(import toy)
 (def (g t) t |> id)
 x3 = (sym "x + 253")
 x3 |> main |> (print g) |> g
@@ -39,7 +39,7 @@ x3 |> main |> (print g) |> g
 # expect value: x + 253
 
 # ---
-(import "toy")
+(import toy)
 (def @inline (l) rewrite |> (clip cap))
 x3 = (sym "x + 253")
 x3 |> main |> (print l rewrite)
@@ -48,7 +48,7 @@ x3 |> main |> (print l rewrite)
 
 # ---
 # A macro that takes an argument is no function value, after a step too.
-(import "toy")
+(import toy)
 (def @inline (k p:[sym]->[sym]) p |> rewrite)
 x3 = (sym "x + 253")
 x3 |> main |> (print k)
@@ -56,7 +56,7 @@ x3 |> main |> (print k)
 # expect error: k is @inline, a macro put in place where it is written, which is no function value: a value is printed; write the steps it stands for, or define k without @inline
 
 # ---
-(import "toy")
+(import toy)
 x3 = (sym "x + 253")
 x3 |> main |> t = id |> (print t) |> (assert (else 0 (size (main t))) "m")
 
@@ -64,7 +64,7 @@ x3 |> main |> t = id |> (print t) |> (assert (else 0 (size (main t))) "m")
 
 # ---
 # At the top-level start, before any value, a function written alone is a function value.
-(import "toy")
+(import toy)
 (def (g t) t |> id)
 f:[sym]->[sym] = rewrite
 k:num->([sym]->[sym])->[sym]->[sym] = repeat
@@ -76,7 +76,7 @@ h:sym->sym = g
 
 # ---
 # A list is written in brackets, an element alone without.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (sym "x + y") |> t = (union id id) |> (print t (index 0 t) (index 0) (list.index 1 t) (t |> (filter 0)))
 
 # expect stderr: [x + y, x + y] x + y x + y x + y []
@@ -84,7 +84,7 @@ h:sym->sym = g
 
 # ---
 # same with its other value written reads the previous step's output.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (sym "x") |> (print (same (sym "x")) (same (sym "y")))
 
 # expect stderr: 1 0

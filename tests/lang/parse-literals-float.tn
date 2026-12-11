@@ -101,19 +101,19 @@
 # ---
 # A second (literal float TYPE) seen makes the floats without a suffix ambiguous where one is
 # written; integers keep theirs.
-(import "imports/floats2.tn")
+(import floats2 "imports/floats2.tn")
 1.5
 
 # expect error: 1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)
 
 # ---
-(import "imports/floats2.tn")
+(import floats2 "imports/floats2.tn")
 3
 
 # expect value: 3
 
 # ---
-(import @qualified "imports/floats2.tn")
+(import @qualified floats2 "imports/floats2.tn")
 1.5
 
 # expect value: 1.5

@@ -14,7 +14,7 @@ use crate::interp::vars::var;
 pub(crate) enum Item<'a> {
     /// `NAME = VALUE`: the variable's name as the program writes it there, and the value.
     Assign { shown: String, value: String },
-    Import { path: &'a str, qualified: bool },
+    Import { module: crate::sym::Sym, path: Option<&'a str>, qualified: bool },
     Statement(String),
     Type(String),
     /// A `def`: its signature comment and the item over several lines.
@@ -149,7 +149,7 @@ impl Compiled {
 }
 
 fn import_item(m: &Import) -> Item<'_> {
-    Item::Import { path: &m.path, qualified: m.qualified }
+    Item::Import { module: m.module, path: m.path.as_deref(), qualified: m.qualified }
 }
 
 /// A registered module: its name, the line its library describes it by, and whether every

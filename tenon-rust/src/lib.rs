@@ -77,7 +77,7 @@ pub fn declared(name: &'static str, sources: &[(&'static str, &str)], opens: &[&
 /// its module, in the order they are installed after std.
 pub fn file_libraries(path: &std::path::Path) -> Result<Vec<Library>, Error> {
     let root = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let files = tenon_lang::library_files(path)?;
+    let files = tenon_lang::library_files(&[path])?;
     Ok(files
         .into_iter()
         .filter(|f| f.path != root)

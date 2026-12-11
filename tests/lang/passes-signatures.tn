@@ -1,5 +1,5 @@
 # Signatures inferred for definitions with list, pipeline and numeric parameters, printed as function values.
-(import "toy")
+(import toy)
 (def (try_without p g) g |> (best 1 p (use_upper = 0 |> p)))
 (def (hold r:[sym] p:[sym]->[sym] g) g |> p |> (union id r))
 (def (toy.steps g) g |> (try_without rewrite) |> t = all_of |> (hold t ((trim 3) |> rewrite)))
@@ -8,7 +8,7 @@
 # expect signature hold: (hold r:[sym] p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
-(import "toy")
+(import toy)
 (def (with_budget n p:[sym]->[sym] g2) g2 |> budget = (tally n budget) |> p)
 (def (if_small k p g2) g2 |> (if ((on_main 0 size) <= k) p id))
 (def (g q:[sym]->[sym] g2) g2 |> q |> rewrite)
@@ -21,7 +21,7 @@
 # expect signature f: (f n:num g2:[sym]) [sym]
 
 # ---
-(import "toy")
+(import toy)
 (def (f p:[sym]->[sym] g:[sym]) g |> p)
 (def (twice p g) (p (p g)))
 (def (big k g:[sym]) (on_main 0 size g) > k)
@@ -34,7 +34,7 @@
 # expect warning: (def (big k g) ...) is never used: it runs only where a later item calls it
 
 # ---
-(import "toy")
+(import toy)
 (def (f g) g |> rewrite |> main |> size)
 (def (h g:[sym]) g |> (clip cap) |> main |> size |> (else 0) > 3)
 

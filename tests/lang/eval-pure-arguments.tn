@@ -1,6 +1,6 @@
 # A pure argument evaluated again after a function argument gave a variable it reads another
 # value gets the new value: here at, read by list.index at each application of pick.
-(import "toy")
+(import toy)
 xs = ((sym "x") |> (union id (sym "xy") (sym "xyz")))
 n = 0
 (def (at) n - 1)
@@ -14,7 +14,7 @@ n = 0
 
 # ---
 # An argument that is not pure is evaluated at every application: count prints each time.
-(import "toy")
+(import toy)
 xs = ((sym "x") |> (union id (sym "x + y")))
 (def (count) (print "evaluated") |> 0)
 (def (g) (list.index count xs))

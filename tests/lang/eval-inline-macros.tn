@@ -1,6 +1,6 @@
 # An @inline def is a macro: its name is no function value, so it cannot be passed to a function
 # parameter of a function that runs on its own.
-(import "toy")
+(import toy)
 (def @inline (h) rewrite |> rewrite)
 (sym "x + 0") |> (best 1 h rewrite) |> main |> show
 
@@ -8,7 +8,7 @@
 
 # ---
 # Nor stored in a function variable.
-(import "toy")
+(import toy)
 (def @inline (h) rewrite |> rewrite)
 f:[sym]->[sym] = h
 
@@ -23,7 +23,7 @@ f:[sym]->[sym] = h
 
 # ---
 # Steps that call it are a pipeline like any other.
-(import "toy")
+(import toy)
 (def @inline (h) rewrite |> rewrite)
 (sym "x + 0") |> (best 1 (h |> all_of) rewrite) |> main |> show
 
@@ -31,7 +31,7 @@ f:[sym]->[sym] = h
 
 # ---
 # An @inline function's function parameter takes one: the body puts it in place.
-(import "toy")
+(import toy)
 (def @inline (h) rewrite |> rewrite)
 (def @inline (twice p:[sym]->[sym]) p |> p)
 (sym "x + 0") |> (twice h) |> main |> show
@@ -40,7 +40,7 @@ f:[sym]->[sym] = h
 
 # ---
 # One without parameters that gives a value is that value where it is written.
-(import "toy")
+(import toy)
 (def @inline (k) (tally 5 budget))
 (print (left k))
 
@@ -72,7 +72,7 @@ f:[sym]->[sym] = h
 # ---
 # Its body is checked where it is put in place, with the types of that call: the parameter
 # holds a tuple of a number at one call and of a list at another.
-(import "toy")
+(import toy)
 (def (fst t) (a, b) = t |> a)
 (def @inline (first_of x) x |> fst)
 (print (first_of (1, "a")) ((first_of (((sym "x") |> (union id id)), 2)) |> (list.index 1) |> (else (sym "y")) |> show))
@@ -83,7 +83,7 @@ f:[sym]->[sym] = h
 # ---
 # Each call has its own copy of the body, fed as that call takes it: size on a sym at one
 # call, on each element of a list at another.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (sz) size)
 (print ((sym "x + y") |> sz) ((sym "x") |> (union id id) |> sz))
 
@@ -119,7 +119,7 @@ f:[sym]->[sym] = h
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.
-(import "toy")
+(import toy)
 (def @inline (keep_if c g) g |> (filter c))
 (def @inline (add k n) n + k)
 (print ((sym "x + y") |> (union id (sym "x")) |> (keep_if (size <= 1)) |> show) (add 2 (3 * 4)))
@@ -129,7 +129,7 @@ f:[sym]->[sym] = h
 # ---
 # The local variables an @inline body binds are its own at each call: two calls in one
 # sequence may bind them to values of different types.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def @inline (f t) t |> x = id |> x)
 (f 1) |> (print)
 (f "x") |> (print)
@@ -158,7 +158,7 @@ f:[sym]->[sym] = h
 
 # ---
 # Each call binds a function variable of its own.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (def @inline (k n:num) n |> (h:num->num = (add 1)) |> h)
 (k 1) |> (print)
@@ -184,7 +184,7 @@ f:[sym]->[sym] = h
 
 # ---
 # A value parameter read in a call that leaves its last parameter to the previous step's output.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (def @inline (k m:num) 5 |> (add m))
 (def @inline (k2 n:num) n |> (h:num->num = (add n)) |> h)
@@ -194,7 +194,7 @@ f:[sym]->[sym] = h
 
 # ---
 # Calls of a body that binds local variables, in the arguments of one call.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (def @inline (k n:num) n |> (h:num->num = (add n)) |> h)
 (def @inline (f t) t |> x = id |> x)
@@ -213,7 +213,7 @@ f:[sym]->[sym] = h
 # ---
 # An @inline body that binds its parameters and then gives a tuple of the names it bound reads no
 # previous step's output: its call takes only the parameters its head writes.
-(import "toy")
+(import toy)
 (def @inline (sw t) (a, b) = t |> (b, a))
 (def @inline (two g) t = g |> (t, t))
 (print (sw (3, 4)) ((1, 2) |> sw) (two 5) (6 |> two))
@@ -224,7 +224,7 @@ f:[sym]->[sym] = h
 # A function the program defines, written alone in a body that is an expression, reads the
 # previous step's output at the call site, as a builtin does: put in place, (under 7) after 5 is
 # 5 |> dbl <= 7.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def @inline (under k) dbl <= k)
 (def @inline (under2 k) (under k))
@@ -236,7 +236,7 @@ f:[sym]->[sym] = h
 
 # ---
 # With no previous step's output, it is the function value the expression gives there.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def @inline (under k) dbl <= k)
 (under 7)
@@ -246,7 +246,7 @@ f:[sym]->[sym] = h
 # ---
 # A body that starts with a call whose arguments are all written reads the previous step's output
 # where one of them reads it, also on the right side of an assignment at the start.
-(import "toy")
+(import toy)
 (def (dbl n:num) n * 2)
 (def (add a:num b:num) a + b)
 (def @inline (plus k) (add dbl k))
@@ -260,7 +260,7 @@ f:[sym]->[sym] = h
 # ---
 # A list goes through map to the whole body, whatever reads it: a builtin, a function the
 # program defines, or a function parameter.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq g:num) g |> (id * id))
 (def (dbl n:num) n * 2)
 (def @inline (on p:num->num k) p + k)
@@ -276,7 +276,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 # A body without a result reads the previous step's output at the call site like any other: put
 # in place, (show2 7) after 5 is 5 |> (print dbl 7), which writes 10 7 and passes 5 on. Also
 # where an assignment at the start reads it and in a nested @inline call.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def (add a:num b:num) a + b)
 (def @inline (show2 k) (print dbl k))
@@ -298,7 +298,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 
 # ---
 # A list: dbl reads it through map, as where the call is written; given to list.map, each element.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def @inline (show2 k) (print dbl k))
 (list.concat (list.one 2) (list.one 5)) |> (show2 7) |> (list.map (show2 0))
@@ -310,7 +310,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 
 # ---
 # With no previous step's output it is a function value, also at the start of a function's body.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def @inline (show2 k) (print dbl k))
 (def (f k:num) (show2 k))
@@ -319,7 +319,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 # expect error: the program writes its value (f 1) (the program starts with no previous output): a function without a result has no show: function values have no impls
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (dbl n:num) n * 2)
 (def @inline (show2 k) (print dbl k))
 (show2 7)

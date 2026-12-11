@@ -141,7 +141,7 @@ fn libraries_of_other_texts_are_kept_a_few_at_a_time() {
     let path = lib.display().to_string().replace('\\', "/");
     for i in 0..3 * crate::parse::source::LIBRARIES_KEPT {
         std::fs::write(&lib, format!("(def (plus x) x + {i})\n")).unwrap();
-        assert_eq!(compile_and_run(&format!("(import \"{path}\")\n(plus 1)")), (i + 1).to_string());
+        assert_eq!(compile_and_run(&format!("(import lib \"{path}\")\n(plus 1)")), (i + 1).to_string());
         assert!(crate::parse::source::libraries_kept() <= crate::parse::source::LIBRARIES_KEPT);
     }
     std::fs::remove_dir_all(&dir).unwrap();
@@ -155,7 +155,7 @@ fn a_library_keeps_its_own_junctions_whatever_the_programs_reading_it_define() {
     let lib = dir.join("lib.tn");
     std::fs::write(&lib, "(def @junction (apply step x) (step x))\n(def (lib_inc n:num) n + 1)\n(def (lib_bump n:num) n |> lib_inc)\nlib_seen = (3 |> lib_inc)\n").unwrap();
     let path = lib.display().to_string().replace('\\', "/");
-    let run = |own: &str| compile_and_run(&format!("(import \"{path}\")\n{own}\nmine = (3 |> lib_inc)\n((lib_bump 3), lib.lib_seen, mine)"));
+    let run = |own: &str| compile_and_run(&format!("(import lib \"{path}\")\n{own}\nmine = (3 |> lib_inc)\n((lib_bump 3), lib.lib_seen, mine)"));
     let twice = "(def @junction (twice step x) (step (step x)))";
     let thrice = "(def @junction (thrice step x) (step (step (step x))))";
     for _ in 0..2 {

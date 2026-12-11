@@ -1,6 +1,6 @@
 # functions.md section 2.1: a value parameter's argument is one term, evaluated once at the
 # call site, left to right; an operator expression is one term.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (two a b) (a, b))
 (def (f x) x)
@@ -13,7 +13,7 @@
 # ---
 # A call inside a value argument that leaves out its last parameter reads the output of the step
 # before; a function name alone where only its last parameter is missing is filled the same way.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (hold r:[num] p g) g |> p |> (union id r))
 xs = (list.concat (list.one 3) (list.one 5))
@@ -23,7 +23,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A written argument does not pass through a junction; it passes through one @convert.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (len l:[num]) (else 0 (index 0 l)))
 (def (o x:num?) (else 0 x))
 (print (len 3) (o 4))
@@ -31,7 +31,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect stderr: 3 4
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 xs = (list.concat (list.one 3) (list.one 5))
 (sq xs)
@@ -41,7 +41,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A value parameter in the body is a value, the same as the argument; a later step leaves it as
 # it was.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (f n g:[num]) g |> sq |> (any (id == n)))
@@ -55,7 +55,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # Through map each element is one call; its arguments are evaluated once each and read that
 # element.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (plus k:num n:num) (print "k" k) |> n + k)
 xs = (list.concat (list.one 3) (list.one 5))
@@ -67,7 +67,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # An argument is a scope: a global variable bound in it stays bound to the end of the argument.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 cap = 1
 (def (f n:num) n)
 (def (cap_now) cap)
@@ -77,14 +77,14 @@ cap = 1
 
 # ---
 # Called functions do not see a value parameter.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (inner) n)
 (def (outer n:num) (inner))
 
 # expect error: unknown name n
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f r:[text]) r)
 (f 3)
 
@@ -92,7 +92,7 @@ cap = 1
 
 # ---
 # A parameter cannot be assigned.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f n:num) n = 3 |> n)
 
 # expect error: parameter n cannot be assigned
@@ -101,7 +101,7 @@ cap = 1
 # functions.md section 2.2: a step at a parameter of a function type with one parameter reads
 # the value the function is given; a call with parameters left out is a function value; a
 # constant is a constant function.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def (ap f:num->num t:num) (f t) + 0)
@@ -112,7 +112,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A function type with several parameters takes a function value of that type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
 (def (h n:num g:[num] p:[num]->[num]) g |> p)
@@ -122,7 +122,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect warning: def (h n g p): parameter n is never used in the body
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
 (def (h n:num g:[num]) grow)
@@ -134,7 +134,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A function parameter passed on is its argument, and adds no depth level, also level by level
 # in recursion.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (down p:num->num n:num) (if (n == 0) id (down p (n - 1) |> p) n))
 (print (down (id + 1) 1999))
 
@@ -143,7 +143,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A def of the same group with a parameter whose kind is fixed by the group's check; one whose
 # type stays a variable is a value parameter.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
 (def (b p n g) g |> p |> (a n))
@@ -153,7 +153,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (b p n g) g |> p |> (a n))
 (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
@@ -163,7 +163,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect stderr: [3, 5, 3, 5, 3, 5, 3, 5]
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (c p n g:[num]) g |> (if (n > 0) (d p (n - 1)) id))
 (def (d p n g) g |> (c p n))
@@ -177,7 +177,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # functions.md section 2.3: the kind by use, the type by the check; types not fixed are type
 # variables of the signature.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (f n) n + 1)
 (def (ap p g) g |> p)
@@ -192,7 +192,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect signature add2: (add2 m:a n:a) a where a: arith
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add2 m n) m + n)
 (add2 "a" "b")
 
@@ -201,7 +201,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # Value parameter uses: alone on the right side of an assignment, an operator's operand, a tuple
 # position, the right side of a global variable assignment, passed to assert's msg.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 cap = 0
 (def (f g) x = g |> x)
 (def (msg m) (assert 1 m))
@@ -224,7 +224,7 @@ cap = 0
 
 # ---
 # Passed to another function's function parameter, a parameter has that parameter's type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (m f l) (list.map f l))
 (def (k c l) l |> (filter c))
 (def (u h g:[num]) (use4 h g))
@@ -240,7 +240,7 @@ cap = 0
 
 # ---
 # Generalizing: the results and parameters of parameters called with arguments.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 cap = 0
 (def (f3 p r g) g |> p |> r)
 (def (kk g) g)
@@ -261,14 +261,14 @@ cap = 0
 
 # ---
 # A type variable written in an annotation is an unknown type.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f x:a) x)
 
 # expect error: unknown type a of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # All written forms of parameter types.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type result <ok: num | err: text>)
 (def (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:(opt num) rr:<ok: num | err: text> pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) n)
 
@@ -293,66 +293,66 @@ cap = 0
 # ---
 # A parameter's name cannot be a variable's, a function's (inf too), a def's, def, extern or the
 # function's own, and cannot repeat.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 v = 1
 (def (f v) v)
 
 # expect error: def (f v): parameter v is the name of a variable, function or definition
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f inf) inf)
 
 # expect error: def (f inf): parameter inf is the name of a variable, function or definition
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (g) 1)
 (def (f g) g)
 
 # expect error: def (f g): parameter g is the name of a variable, function or definition
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f def) 1)
 
 # expect error: def (f def): parameter def is a word of the language
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f extern) 1)
 
 # expect error: def (f extern): parameter extern is a word of the language
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f f) 1)
 
 # expect error: def (f f): parameter f is the name of a variable, function or definition
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f a a) a)
 
 # expect error: def (f a a): parameter a is written twice
 
 # ---
 # Argument counts, by count with the signature attached.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (add 1 2 3)
 
 # expect error: add takes 2 arguments; |> gives the last: (add k:num n:num) num
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (clock 1)
 
 # expect error: clock takes 0 arguments: (clock) num
 
 # ---
 # When an argument is wrong, only that argument's error is reported.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (add k:num n:num) n + k)
 (add (nope 1) "x")
 
@@ -360,7 +360,7 @@ v = 1
 
 # ---
 # A parameter never used, also of a function with no body.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f q) 1)
 (def (g q))
 (print (f 2))
@@ -372,25 +372,25 @@ v = 1
 
 # ---
 # A parameter used as a value and as a function.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f p g) g |> p |> (print p))
 
 # expect error: def (f p g): parameter p is used as a function, a->b, and as a value
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f n:num g) (n g))
 
 # expect error: parameter n is used as num and as a function
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f c:num->text g:[num]) g |> (filter c))
 
 # expect error: parameter c:num->text is used where a->num is wanted
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
@@ -399,13 +399,13 @@ v = 1
 # expect error: def (a3 g): parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (f a) a = id |> a)
 
 # expect error: parameter a cannot be assigned
 
 # ---
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (def (grow g:[num]) g |> (union id id))
 (def (f n:num g:[num]) g)
 xs = (list.concat (list.one 3) (list.one 5))

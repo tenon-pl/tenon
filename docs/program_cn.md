@@ -16,7 +16,7 @@
 | `(trait ...)`、`(impl ...)` | trait 和它的方法、实现（《[trait 和实现](traits_cn.md)》），trait 之后的项读在它后面 |
 | `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
 | `NAME = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |
-| `(import "PATH")` | 读入并打开一个模块（《[名字和模块](modules_cn.md#import)》 第 3 节） |
+| `(import NAME "PATH")`、`(import NAME)` | 读入并打开一个模块（《[名字和模块](modules_cn.md#import)》 第 3 节） |
 | 语句 | 任何步骤或管线：`(print "hello world")`、`1 + 2`、`(1, 2) \|> (print "a")` |
 
 - `import` 只能写在顶层；模块自己的语句在那里执行，自成一条序列（《[名字和模块](modules_cn.md#module-statements)》 第 3.1 节）。
@@ -76,7 +76,7 @@
 
 - 检查的错误和运行时的失败都结束这次运行（《[检查与警告](errors_cn.md)》），警告不结束。
 - 程序的值照它的类型的 `show` 写出，`print` 照常写出。
-- 调用方给的程序在模块 `program` 里读，从文件读的程序在文件名去掉 `.tn` 的模块里（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 程序在模块 `program` 里读，不管是调用方给的还是从文件读的，也不管文件叫什么（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 
 **运行的设定**由运行入口给（Rust 的 `Options`，《[宿主怎样登记](host_cn.md)》 第 6 节）：
 

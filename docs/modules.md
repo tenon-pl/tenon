@@ -73,12 +73,12 @@ Each function and each global variable belongs to a **module**, and its full nam
 <a id="import"></a>
 ## 3. import, sources and modules, opening
 
-`import` reads another source in as a module; opening decides whose names are visible without a module.
+`import` reads another source in as a module, under the name the import gives; opening decides whose names are visible without a module.
 
-- `(import "PATH")` is written only at the top level and is handled during parsing; it is not a runtime function. It looks first in the directory of the importing file (text given by the caller: the current directory), then among the sources the host registers (by registered name).
-- The items of the imported file are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a file is imported only once; writing it again only opens it here as well.
-- `(import "PATH")` reads the file in and opens it; `(import @qualified "PATH")` only reads it in, and its names are then written in full.
-- One source is one module. The module name of an imported file is the file name without `.tn` (`(import "lib/foo.tn")` is module `foo`).
+- `(import NAME "PATH")` reads the file `PATH` in as module `NAME`; `(import NAME)` reads the source the host registers as `NAME`. An import is written only at the top level and is handled during parsing; it is not a runtime function. `PATH` is looked up in the directory of the importing file (text given by the caller: the current directory).
+- The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well.
+- An import reads the source in and opens it; with `@qualified` (`(import @qualified NAME "PATH")`, `(import @qualified NAME)`) it only reads it in, and its names are then written in full.
+- One source is one module, and the statement that defines a module's name decides it, never a file's name: the import names a file's module (`(import foo "lib/bar.tn")` is module `foo`); a registered source's name is the one its registration gives; the program being run is module `program`.
 - Every program opens `opt`, `list`, `pipe`, `num`, `io`, `time` and the modules the host declares open in every program; they need no `import`.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
 - A module's junctions are chosen from its own definitions, those of the modules every program opens and those it reads in, never from the program that reads it in.
@@ -97,13 +97,13 @@ keep = 2
 ```
 
 ```
-(import "m.tn")
-(import "m.tn")
+(import m "m.tn")
+(import m "m.tn")
 (print (twice 3))       # m runs, then 6: the second import only opens m again
 ```
 
 ```
-(import @qualified "m.tn")
+(import @qualified m "m.tn")
 (print (m.twice 3))     # m runs, then 6
 ```
 
@@ -116,7 +116,7 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 
 **`import`**
 
-- If neither the directory nor the registered sources have the file, it is an error.
+- A file the directory does not have, or a name no source is registered as, is an error.
 - The top-level statements of the imported file run as a sequence of their own (section 3.1).
 - The language's modules, and the modules the host registers as open in every program, need no `import`: every program opens them.
 
@@ -125,16 +125,16 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 - A file with a `(crate ...)` or `(rust ...)` item is the source of a library ([The language's modules (std)](std.md#crates) section 1). It can write `extern`, `foreign`, `(rust ...)` and `(crate ...)`.
 - How to write and use one: [Using Rust libraries: tenonc](tenonc.md).
 - It must be registered before it can be imported: when `import` reads the file a registered source was read from, it reads it as that registered source (the registry reads these items, and the program skips them).
-- `tenonc build` and `tenonc` first find all library sources the program imports (also through the files it imports), register each as a library with only declarations, and then read the program ([How a host registers](host.md#tenonc-build) section 10.1).
+- `tenonc build` and `tenonc` first find all library sources the program imports (also through the files it imports), register each as a library with only declarations, under the name its imports give it, and then read the program ([How a host registers](host.md#tenonc-build) section 10.1).
 - In a process you need a `tenon` built by `tenonc tenon` that registers these libraries ([How a host registers](host.md#tenonc-tenon) section 10.1); the Python module cannot do this yet.
 
 **Sources and modules**
 
 - Files do not write module declarations.
-- The module name of an imported file must be a name.
-- The module name of a registered source is its registered name.
-- A module is read from one source: two files, a file and a registered source, or the program's file and a registered source, cannot give one module name.
-- The program being run is also a module: a program read from a file is named by the file name without `.tn` (`prog.tn` is `prog`; the same error when that is not a name); source text given directly by the caller is module `program`.
+- The name an import gives is one part of a name, without `.`; the file's own name need not be one (`(import lib "my-lib.tn")`).
+- The module name of a registered source is its registered name; an import of the file a registered source was read from gives that name.
+- A name is one source, and a source one name: two files, a file and a registered source, or a file and the program cannot have one module name, and one file is not imported under two names. This holds across the whole program: a file another module imports is imported under the name that module gives it.
+- The program being run is module `program`, whatever its file is named: `prog.tn` and `list.tn` both define `program.f`, and `list.tn` is no second module `list`. Source text given directly by the caller is module `program` too.
 
 **Opening**
 
@@ -156,9 +156,15 @@ There `(print (twice 3))` is the error `unknown name twice; twice is not opened:
 **Errors**
 
 - `import cycle: a.tn -> b.tn -> a.tn` (it lists the files on the cycle)
-- `import "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a library source imported without being registered
-- `the module name of "my-lib.tn" is my-lib, not a name: rename the file`
-- `module foo is read from a/foo.tn and from b/foo.tn`: two different sources give the same module name (with a registered source, its name: `module f64 is read from f64 and from sub/f64.tn`)
+- `import regexp "regexp.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a library source imported without being registered
+- `import "m.tn": an import names the module it reads: (import NAME "m.tn")`
+- `import a.b: a.b is not a module name`
+- `import m "nowhere.tn": no file nowhere.tn`
+- `import nosuch: no source is registered as nosuch; a file is imported as (import nosuch "PATH")`
+- `import list: every program opens list`
+- `module foo is read from a/foo.tn and from b/foo.tn`: two different sources under one module name (with a registered source, its name: `module f64 is read from f64 and from sub/f64.tn`; with the program: `module program is read from the program and from m.tn`)
+- `module n is read from m.tn, which is module m`: one file under two names
+- `import p "plain.tn": the file is the source registered as plain`: a registered source's file under another name
 - `none is ambiguous: program.none and opt.none are both visible; write one of them`
 
 </details>
@@ -174,7 +180,7 @@ The top-level statements of an imported module are **a sequence of their own** a
 - `(import ...)` is, like an assignment, a step with no value: the value it receives is passed on unchanged ([Evaluation](evaluation.md#passing) section 2).
   ```
   7
-  (import "m.tn")
+  (import m "m.tn")
   inc              # gets 7, whatever the statements of m.tn give
   ```
 
@@ -194,7 +200,7 @@ The top-level statements of an imported module are **a sequence of their own** a
 
 **In the program that imports it**
 
-- A program with only `(import "m.tn")` has no value.
+- A program with only `(import m "m.tn")` has no value.
 
 **Warnings**
 
@@ -226,12 +232,12 @@ A name without a module is looked up in every visible module; a full name only i
 With the `m.tn` of section 3:
 
 ```
-(import "m.tn")
+(import m "m.tn")
 (def (twice n:num) n + n)
-(print (twice 3))       # error: twice is ambiguous: prog.twice and m.twice are both visible; write one of them
+(print (twice 3))       # error: twice is ambiguous: program.twice and m.twice are both visible; write one of them
 ```
 
-(The program is `prog.tn`; `(print (prog.twice 3) (m.twice 3))` instead writes `m runs`, then `6 6`.)
+(`(print (program.twice 3) (m.twice 3))` instead writes `m runs`, then `6 6`.)
 
 </details>
 
@@ -246,7 +252,7 @@ With the `m.tn` of section 3:
 - `a local name has no '.': a.b`
 - `no module lst; did you mean list?`; `list has no indx; did you mean list.index?`
 - `unknown name step; step is not opened: write m.step`: a module that is read in but not open has the name (imported with `@qualified`, or imported by another module)
-- `unknown name NAME; NAME is M.NAME, which this program does not import: (import "M")`: a module the host registers, which the program does not import, has the name
+- `unknown name NAME; NAME is M.NAME, which this program does not import: (import M)`: a module the host registers, which the program does not import, has the name
 
 </details>
 
@@ -270,7 +276,7 @@ A definition without a module always belongs to this module; a full name redefin
 With the `m.tn` of section 3:
 
 ```
-(import "m.tn")
+(import m "m.tn")
 (def (m.step n:num) n * m.keep + 1)
 m.keep = 5
 (print (twice 3))       # m runs, then 16: twice, in m, calls the new m.step

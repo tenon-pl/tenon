@@ -15,7 +15,7 @@
 `regex` crate 的一个库的源，和用它的程序。
 
 ```
-# regex.tn：一个库的源，模块 regex
+# regex.tn：一个库的源，导入成模块 regex
 (crate "regex" "1")
 (rust regex)
 
@@ -31,7 +31,7 @@
 
 ```
 # prog.tn
-(import "regex.tn")
+(import regex "regex.tn")
 
 r = (compile "a+b")
 (print (matches r "xaab") (matches r "xb") (groups r))
@@ -62,7 +62,7 @@ r = (compile "a+b")
 
 库的源声明一个 Rust 包，以及 Tenon 要调用的它的类型和函数。
 
-- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源，模块名是文件名去掉 `.tn`。程序和别的源照常 `(import "regex.tn")` 它（按导入它的文件所在的目录找）。
+- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源。程序和别的源照常导入它，模块名由 import 给出：`(import regex "regex.tn")` 是模块 `regex`（文件按导入它的文件所在的目录找）。
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
 - `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。
 - 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
@@ -378,7 +378,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序。
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
-- `-o` 省略时 `DIR` 是当前目录下的包名（程序的模块名）。
+- `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
 - 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#rust)》 第 10.1 节）。
 
@@ -391,7 +391,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 **`DIR/Cargo.toml`**
 
-- 包名是程序的模块名；`edition = "2024"`。
+- 包名是程序文件名去掉 `.tn`；`edition = "2024"`。
 - 依赖 `tenon-lang` 和 `tenon-std`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`：
 
   | `(crate ...)` 里 | `Cargo.toml` 里 |
@@ -424,10 +424,10 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 构建一个装了 std 和这些库的 `tenon`，在进程里运行调用它们的程序。
 
-- 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。
+- 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。库的模块名由导入它的 import 给出；本身是库的源的 `FILE`，模块名是文件名去掉 `.tn`。同一个文件用两个名字、两个文件用同一个名字都报错，几个 `FILE` 之间也是。
 - crate 和可执行文件叫 `NAME`，省略时 `tenon`。
 - 它的用法同 `tenon`：`NAME FILE`、`-e SOURCE`、`-`、`repl`（`shell::main`，《[宿主怎样登记](host_cn.md)》 第 6 节）。
-- 程序按文件（`(import "regex.tn")`，按规范路径认出）或按模块名（`(import "regex")`）导入这些库。
+- 程序按文件、用它们的模块名（`(import regex "regex.tn")`，按规范路径认出）或按模块名（`(import regex)`）导入这些库；文件用别的名字导入报错。
 - 读到的是装上的那份源；改了库的源要重新构建。
 
 <details>
@@ -449,7 +449,9 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`：一个库都没有
 - `... does not run in process`
-- `import "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
+- `import regex "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
+- `module rx is read from regex.tn, which is module regex`：两个文件用两个名字导入同一个库
+- `import rx "regex.tn": the file is the source registered as regex`：这个 `tenon` 运行的程序用别的名字导入库的文件
 
 </details>
 

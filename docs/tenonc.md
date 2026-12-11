@@ -15,7 +15,7 @@ See also: [The language's modules (std)](std.md#declarations) section 1 for how 
 A library source for the `regex` crate, and a program that uses it.
 
 ```
-# regex.tn: a library source, module regex
+# regex.tn: a library source, imported as module regex
 (crate "regex" "1")
 (rust regex)
 
@@ -31,7 +31,7 @@ A library source for the `regex` crate, and a program that uses it.
 
 ```
 # prog.tn
-(import "regex.tn")
+(import regex "regex.tn")
 
 r = (compile "a+b")
 (print (matches r "xaab") (matches r "xb") (groups r))
@@ -62,7 +62,7 @@ r = (compile "a+b")
 
 A library source declares a Rust package and the types and functions Tenon calls in it.
 
-- A file with a `(crate ...)` or `(rust ...)` item is a library source, and its module name is the file name without `.tn`. Programs and other sources `(import "regex.tn")` it as usual (looked up in the directory of the file that imports it).
+- A file with a `(crate ...)` or `(rust ...)` item is a library source. Programs and other sources import it as usual, and the import names its module: `(import regex "regex.tn")` is module `regex` (the file looked up in the directory of the file that imports it).
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The language's modules (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
 - `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The language's modules (std)](std.md#rust-paths) section 1).
 - Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
@@ -378,7 +378,7 @@ It compiles the program into a crate and builds it.
 
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only, together with std, then reads and checks the program.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
-- Without `-o`, `DIR` is the package name (the program's module name) in the current directory.
+- Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
 - The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#rust) section 10.1).
 
@@ -391,7 +391,7 @@ It compiles the program into a crate and builds it.
 
 **`DIR/Cargo.toml`**
 
-- The package name is the program's module name; `edition = "2024"`.
+- The package name is the program file's name without `.tn`; `edition = "2024"`.
 - The dependencies are `tenon-lang` and `tenon-std` (path dependencies on the source tree this `tenonc` was built from) and each library's `(crate ...)`:
 
   | In `(crate ...)` | In `Cargo.toml` |
@@ -424,10 +424,10 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 It builds a `tenon` with std and these libraries installed, which runs programs that call them in process.
 
-- The libraries are each `FILE` itself (when it is a library source) and the library sources it imports, each file once.
+- The libraries are each `FILE` itself (when it is a library source) and the library sources it imports, each file once. A library is the module its imports name; a `FILE` that is itself a library source is the module its name without `.tn` names. One file under two names, or two files under one name, is an error, also across the `FILE`s.
 - The crate and the executable are named `NAME`, `tenon` when left out.
 - It is used like `tenon`: `NAME FILE`, `-e SOURCE`, `-`, `repl` (`shell::main`, [How a host registers](host.md) section 6).
-- A program imports these libraries by file (`(import "regex.tn")`, recognized by canonical path) or by module name (`(import "regex")`).
+- A program imports these libraries by file under their module names (`(import regex "regex.tn")`, recognized by canonical path) or by module name (`(import regex)`); the file under another name is an error.
 - It reads the installed copy of the source; a changed library source needs a rebuild.
 
 <details>
@@ -449,7 +449,9 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`: there are no libraries
 - `... does not run in process`
-- `import "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a `tenon` without the library, or the Python module, imports a library source
+- `import regex "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a `tenon` without the library, or the Python module, imports a library source
+- `module rx is read from regex.tn, which is module regex`: two files import one library under two names
+- `import rx "regex.tn": the file is the source registered as regex`: a program run by this `tenon` imports a library's file under another name
 
 </details>
 

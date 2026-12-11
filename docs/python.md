@@ -54,8 +54,8 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | Name | Purpose |
 |---|---|
 | `run(source, max_depth=None, output=None)` | Reads, checks and runs `source` (module `program`) and gives the program's value (section 3); `None` when there is no value. Same as `Program(source).run(max_depth, output)` |
-| `check(source, module="program")` | Reads and checks `source` without running it; gives the list of warnings (`list[str]`) |
-| `Program(source, module="program")` | Reads and checks once; can run many times. `warnings`: the list of warnings; `value_type`: the type of the program's value, as the language writes it (`"(num, num?, [num])"`), `None` when there is no value; `run(max_depth=None, output=None)`: runs once and gives the program's value |
+| `check(source)` | Reads and checks `source` without running it; gives the list of warnings (`list[str]`) |
+| `Program(source)` | Reads and checks once (module `program`); can run many times. `warnings`: the list of warnings; `value_type`: the type of the program's value, as the language writes it (`"(num, num?, [num])"`), `None` when there is no value; `run(max_depth=None, output=None)`: runs once and gives the program's value |
 | `Session()` | An interactive session (section 4) |
 | `Error` | An error from reading, checking or running (`tenon_lang::Error`); the message is the same as what the command `tenon` writes after `error: ` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
@@ -161,7 +161,7 @@ The program's value and a session's values are converted to Python values by the
 | Method | Gives |
 |---|---|
 | `feed(text, output=None)` | Reads, checks and runs the items of `text` as the next item and gives the value its statement gives (section 3); definitions, imports and assignments give `None`. On error, `Error`, and the session goes back to before this item; `output` is the same as for `run` (section 2) and applies only to this call |
-| `load(path, output=None)` | Same as `:load`: `feed`s an `(import "PATH")`; a file already read is read again |
+| `load(module, path, output=None)` | Same as `:load`: `feed`s an `(import MODULE "PATH")`; a file already read is read again |
 | `warnings`, `shown` | The warnings of the last `feed` or `load` (without the two kinds that mean nothing in an interactive session) and the text of the value written by its type's `show` (text is quoted, a function value is its type; `None` when there is no value) |
 | `type_of(expr)` | Same as `:t`, the text of the type |
 | `info(name)` | Same as `:i` |

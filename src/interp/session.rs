@@ -62,14 +62,15 @@ impl Session {
         self.output = out;
     }
 
-    /// `feed` of `(import "PATH")`, the file read again where it was read before.
-    pub fn load(&mut self, path: &str) -> Result<Reply, Error> {
+    /// `feed` of `(import MODULE "PATH")`, the file read again where it was read before.
+    pub fn load(&mut self, module: &str, path: &str) -> Result<Reply, Error> {
         let before = self.prog.snapshot();
         self.prog.forget_file(std::path::Path::new(path));
-        self.feed_after(before, format!("(import {})", crate::quoted(path)).into(), Some(path))
+        let text = format!("(import {module} {})", crate::quoted(path));
+        self.feed_after(before, text.into(), Some(&format!("{module} {path}")))
     }
 
-    /// `text` read after `before`; `history` writes it as fed, or as `:load PATH` for `load`.
+    /// `text` read after `before`; `history` writes it as fed, or as `:load MODULE PATH` for `load`.
     fn feed_after(&mut self, before: Program, text: Text, load: Option<&str>) -> Result<Reply, Error> {
         let r = self.prog.read(text.clone()).and_then(|_| self.advance(&before, before.passes.program.len()));
         match r {
@@ -287,7 +288,7 @@ impl Session {
         for item in self.prog.passes.items() {
             out += &match item {
                 Item::Assign { shown, value } => format!("{shown} = {value}\n"),
-                Item::Import { path, qualified } => format!("(import {}{})\n", if qualified { "@qualified " } else { "" }, crate::quoted(path)),
+                Item::Import { module, path, qualified } => crate::parse::source::import_text(module, path, qualified) + "\n",
                 Item::Statement(s) | Item::Type(s) => format!("{s}\n"),
                 Item::Def { comment, pretty } => format!("# {comment}\n{pretty}\n"),
             };
@@ -297,7 +298,7 @@ impl Session {
 
     /// The items fed that were read, in order, as `tenon repl` reads them: a text fed is
     /// written as it is where its lines read as one item, else between `:{` and `:}`; a `load`
-    /// is `:load PATH`.
+    /// is `:load MODULE PATH`.
     pub fn history(&self) -> &str {
         &self.history
     }

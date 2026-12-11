@@ -95,8 +95,8 @@ fn signed(t: Option<&Ty>) -> bool {
     tenon_lang::installed().rust_type(e.name()).is_some_and(|r| ids.contains(&r.id))
 }
 
-fn compile(module: &str, source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error> {
-    let mut p = tenon_lang::Program::named(module)?;
+fn compile(source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error> {
+    let mut p = tenon_lang::Program::new();
     p.read(source)?;
     p.finish()
 }
@@ -137,9 +137,8 @@ struct Program {
 #[pymethods]
 impl Program {
     #[new]
-    #[pyo3(signature = (source, module = "program"))]
-    fn new(source: String, module: &str) -> PyResult<Program> {
-        let (compiled, warnings) = compile(module, source).map_err(error)?;
+    fn new(source: String) -> PyResult<Program> {
+        let (compiled, warnings) = compile(source).map_err(error)?;
         Ok(Program { compiled, warnings })
     }
 
@@ -166,14 +165,13 @@ impl Program {
 #[pyfunction]
 #[pyo3(signature = (source, max_depth = None, output = None))]
 fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
-    Program::new(source, "program")?.run(py, max_depth, output)
+    Program::new(source)?.run(py, max_depth, output)
 }
 
 /// Reads and checks `source`; gives its warnings.
 #[pyfunction]
-#[pyo3(signature = (source, module = "program"))]
-fn check(source: String, module: &str) -> PyResult<Vec<String>> {
-    compile(module, source).map(|(_, w)| w).map_err(error)
+fn check(source: String) -> PyResult<Vec<String>> {
+    compile(source).map(|(_, w)| w).map_err(error)
 }
 
 /// An interactive session: a program that grows an item at a time (`tenon repl`).
@@ -214,12 +212,12 @@ impl Session {
         after(self.reply(py, r), &failed)
     }
 
-    /// Reads the file `path` as `(import "PATH")`, again where it was read before.
-    #[pyo3(signature = (path, output = None))]
-    fn load(&mut self, py: Python<'_>, path: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    /// Reads the file `path` as `(import MODULE "PATH")`, again where it was read before.
+    #[pyo3(signature = (module, path, output = None))]
+    fn load(&mut self, py: Python<'_>, module: &str, path: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         let failed = Rc::default();
         self.session.set_output(Some(channel(output, &failed)));
-        let r = self.session.load(path);
+        let r = self.session.load(module, path);
         after(self.reply(py, r), &failed)
     }
 

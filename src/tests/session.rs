@@ -66,7 +66,7 @@ fn an_item_that_fails_leaves_the_session_as_it_was() {
 #[test]
 fn types_of_expressions_without_a_run() {
     let mut s = session();
-    s.feed("(import \"table\")\n(def (pair x y) (x, y))\nn = 3").unwrap();
+    s.feed("(import table)\n(def (pair x y) (x, y))\nn = 3").unwrap();
     assert_eq!(s.type_of("n").unwrap(), "num");
     assert_eq!(s.type_of("inc").unwrap(), "num->num");
     assert_eq!(s.type_of("pair").unwrap(), "a->b->(a, b)");
@@ -150,7 +150,7 @@ fn a_session_warns_of_top_level_locals_but_not_unread_ones() {
 #[test]
 fn names_and_listings() {
     let mut s = session();
-    s.feed("(import \"table\")").unwrap();
+    s.feed("(import table)").unwrap();
     s.feed("# The answer.\nanswer = 42\n(def (tw n:num) n |> inc |> inc)").unwrap();
     assert_eq!(s.complete("in"), ["inc", "index", "inf"]);
     assert_eq!(s.complete("answ"), ["answer"]);

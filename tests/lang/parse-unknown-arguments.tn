@@ -1,20 +1,20 @@
 # A name that names nothing there, and that no assignment of the item binds, is an unknown name
 # in every position: here the argument of a function whose only parameter is its last.
-(import "toy")
+(import toy)
 (print (left nope))
 
 # expect error: unknown name nope; did you mean none?
 
 # ---
 # The last argument after others.
-(import "toy")
+(import toy)
 (print (sym "ab") |> (trim 1 nope))
 
 # expect error: unknown name nope; did you mean none?
 
 # ---
 # A middle argument.
-(import "toy")
+(import toy)
 (print (sym "ab") |> (memo "k" nope id))
 
 # expect error: unknown name nope; did you mean none?
@@ -27,21 +27,21 @@
 
 # ---
 # Inside a def body, with the nearest known name.
-(import "toy")
+(import toy)
 (def (f g:[sym]) g |> (list.map (trim limt)))
 
 # expect error: unknown name limt; did you mean limit?
 
 # ---
 # A name an assignment binds later in the sequence is a local variable read before it is bound.
-(import "toy")
+(import toy)
 (def (f g:[sym]) g |> (list.map (trim n)) |> n = 2)
 
 # expect error: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 # A global variable, a parameter and a local variable there are read as they are.
-(import "toy")
+(import toy)
 (def (k t:tally) (left t))
 (def (w s:sym) n = s |> (size n))
 (def (c m:num s:sym) s |> (trim m) |> (trim (m + limit)))

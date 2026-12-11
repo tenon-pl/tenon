@@ -6,9 +6,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 /// Installs `libs` and runs the program `args` name (the command line without the program's
-/// name): a file is the module its name without `.tn` names and its imports are relative to
-/// its directory; the others are module `program`, their imports relative to the current
-/// directory. Warnings and errors go to stderr, the program's value to stdout.
+/// name), module `program`: a file's imports are relative to its directory, the others' to the
+/// current directory. Warnings and errors go to stderr, the program's value to stdout.
 pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
     if let [r] = args
         && r == "repl"
@@ -36,13 +35,6 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
                 Ok(t) => t,
                 Err(e) => {
                     eprintln!("error: cannot read {}: {}", path.display(), e.kind());
-                    return ExitCode::from(1);
-                }
-            };
-            prog = match Program::of_file(path) {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("error: {e}");
                     return ExitCode::from(1);
                 }
             };
@@ -92,7 +84,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
   :t EXPR        the type of EXPR on its own, not run
   :i NAME        what NAME is: signature, module, comment and definition, or type and value
   :browse [M]    the functions, types and variables of module M (the program's own by default)
-  :load FILE     read FILE as an import from its directory; :reload reads the files loaded again
+  :load M FILE   read FILE as module M, an import from its directory; :reload reads the files loaded again
   :show          the program so far, each name once with its latest definition
   :save FILE     write the items read so far to FILE
   :replay FILE   read the lines of FILE as if typed, then go on
@@ -283,7 +275,7 @@ pub(crate) fn session_loop(session: &mut Session, input: &mut dyn Lines, out: &m
 /// are written, and the files being replayed.
 #[derive(Default)]
 struct State {
-    loaded: Vec<String>,
+    loaded: Vec<(String, String)>,
     time: bool,
     replaying: Vec<std::path::PathBuf>,
 }
@@ -332,17 +324,18 @@ fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, 
                     st.time = arg.ends_with("on");
                     Ok(String::new())
                 }
-                (":load", f) if !f.is_empty() => {
-                    let r = timed(st.time, out, err, || session.load(f));
-                    if r && !st.loaded.iter().any(|l| l == f) {
-                        st.loaded.push(f.to_string());
+                (":load", a) if a.contains(char::is_whitespace) => {
+                    let (m, f) = a.split_once(char::is_whitespace).map(|(m, f)| (m.to_string(), f.trim().to_string())).expect("a space");
+                    let r = timed(st.time, out, err, || session.load(&m, &f));
+                    if r && !st.loaded.contains(&(m.clone(), f.clone())) {
+                        st.loaded.push((m, f));
                     }
                     input.names(&|| session.complete(""));
                     continue;
                 }
                 (":reload", "") => {
-                    for f in &st.loaded {
-                        timed(st.time, out, err, || session.load(f));
+                    for (m, f) in &st.loaded {
+                        timed(st.time, out, err, || session.load(m, f));
                     }
                     input.names(&|| session.complete(""));
                     continue;

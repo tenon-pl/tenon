@@ -60,14 +60,14 @@
 # ---
 # A second (literal integer TYPE) seen makes the integers without a suffix ambiguous where one
 # is written.
-(import "imports/lits2.tn")
+(import lits2 "imports/lits2.tn")
 3
 
 # expect error: 3: integer literals are bound twice here: num (literal integer num) and lits2 (literal integer num)
 
 # ---
 # An import read without opening its module shows none of its bindings.
-(import @qualified "imports/lits2.tn")
+(import @qualified lits2 "imports/lits2.tn")
 3
 
 # expect value: 3

@@ -1,5 +1,5 @@
 # A step passes its value on, a number or a text too, to a step whose last parameter takes it; a step with no value passes on the value it is given.
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 t = (sym "x + y")
 t |> main |> size |> double
@@ -7,7 +7,7 @@ t |> main |> size |> double
 # expect error: the program writes its value double (no @junction here hands it the value it reads): num->num has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 (def (add k n:num) n + k)
 (sym "x") |> 1 |> double |> (print "no value of its own") |> (add 1)
@@ -18,7 +18,7 @@ t |> main |> size |> double
 
 # ---
 # A step that does not read the previous step's output gives its own value: the value before is dropped.
-(import "toy")
+(import toy)
 (def (f g) g |> main |> (union id rewrite) |> (sym "y") |> main)
 (sym "x") |> f
 
@@ -26,14 +26,14 @@ t |> main |> size |> double
 # expect value: y
 
 # ---
-(import "toy")
+(import toy)
 t = (sym "x + y")
 t |> main |> show |> sym |> main |> (print size)
 
 # expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 (def (f g) g |> main |> size |> double |> (print "inside a def:") |> double)
 (sym "x + y") |> (print (f))
@@ -41,7 +41,7 @@ t |> main |> show |> sym |> main |> (print size)
 # expect error: print writes f: num->num has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 x = ((sym "x + y") |> main |> size |> double)
 x
@@ -50,7 +50,7 @@ x
 
 # ---
 # Only a type that does not fit is an error.
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 t = (sym "x + y")
 t |> size |> double
@@ -58,7 +58,7 @@ t |> size |> double
 # expect value: 10
 
 # ---
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 size |> double
 
@@ -66,7 +66,7 @@ size |> double
 
 # ---
 # A function variable alone at the start of the top level is its function value too.
-(import "toy")
+(import toy)
 (def (double n:num) n * 2)
 f:sym->num = size
 f |> double
@@ -74,27 +74,27 @@ f |> double
 # expect error: f gives sym->num here, where double takes n:num (the program starts with no previous output)
 
 # ---
-(import "toy")
+(import toy)
 (sym "x") |> 1 |> (clip cap)
 
 # expect error: the program writes its value (clip cap) (no @junction here hands it the value it reads): sym->sym has no show: function values have no impls
 
 # ---
 # The top level starts with no previous step's output: a call that reads it is an error there.
-(import "toy")
+(import toy)
 (print (tag "t" id))
 
 # expect error: print writes (tag "t" id): [sym]->[sym] has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (def (h t) t |> size + 1)
 (print (h))
 
 # expect error: print writes h: sym->num has no show: function values have no impls
 
 # ---
-(import "toy")
+(import toy)
 (print (size main))
 
 # expect error: main gives [a]->a? here, where size takes s:sym (the program starts with no previous output)

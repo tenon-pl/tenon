@@ -1,6 +1,6 @@
 # Steps the toy's built-ins take: scopes, the best of several, retry, symbols by character, a
 # tally, @tail parameters.
-(import "toy")
+(import toy)
 s = (sym "hello")
 (print (s |> (scope (scope (list.map (caps scopes))))) scopes)
 (print (s |> (best 2 (list.map upper) (list.map (trim 2)) (list.map (caps 1)))))

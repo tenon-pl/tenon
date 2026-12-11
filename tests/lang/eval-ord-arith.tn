@@ -26,7 +26,7 @@
 # ---
 # A sum of a program implements arith, so + - * / and the prefix - work on it, and ord, so
 # > >= work too: they are calls of the language's @inline defs, which call its < and <=.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type @derive show money <cents: num>)
 (impl (arith money)
   (def (+ x y) x |> (case (cents a) (y |> (case (cents b) (cents (a + b))))))
@@ -45,7 +45,7 @@
 
 # ---
 # An implementation of ord writes both its methods, of arith all five.
-(import "imports/flow.tn")
+(import flow "imports/flow.tn")
 (type money <cents: num>)
 (impl (ord money) (def (< x y) x |> (case (cents a) (y |> (case (cents b) a < b)))))
 
@@ -80,14 +80,14 @@
 
 # ---
 # A type without ord has no <, nor > written by it.
-(import "toy")
+(import toy)
 x = (sym "x")
 (print (x < x))
 
 # expect error: x < x: sym has no ord: write (impl (ord sym) ...)
 
 # ---
-(import "toy")
+(import toy)
 x = (sym "x")
 (print (x > x))
 
@@ -101,21 +101,21 @@ x = (sym "x")
 
 # ---
 # An X? where an X is needed, and a list where an element is, are written out.
-(import "toy")
+(import toy)
 x = (sym "x + y")
 x |> (if ((size main) < 3) id id)
 
 # expect error: main gives a?, where an a is needed: write (else D main)
 
 # ---
-(import "toy")
+(import toy)
 x = (sym "x + y")
 (print ((size (main x)) > (size (main x))))
 
 # expect error: (main x) gives sym?, where a sym is needed: write (else D (main x))
 
 # ---
-(import "toy")
+(import toy)
 x = (sym "x + y")
 x |> (union id id) |> (if (size < 3) id id)
 
@@ -154,7 +154,7 @@ x = 1
 # ---
 # && and || evaluate a later operand only while the result is open: the operands after the
 # first are functions of the value of the step the call is in.
-(import "toy")
+(import toy)
 x = (sym "x + y")
 (print (0 && ((print "b") |> 1)) (1 || ((print "c") |> 1)) (1 && ((print "d") |> 0)))
 x |> (if (1 && size > 2) (print "big") id) |> size
@@ -168,7 +168,7 @@ x |> (if (1 && size > 2) (print "big") id) |> size
 # toy's time_limit is a time in ms of clock, unlimited for none; past it toy's built-ins give their
 # input. A program's definition of it replaces the one of toy.tn where that one stands,
 # before the program's steps.
-(import "toy")
+(import toy)
 (print time_limit)
 toy.time_limit = 0
 (sym "x + 0") |> rewrite |> main |> show
