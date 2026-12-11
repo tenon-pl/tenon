@@ -1150,8 +1150,8 @@ impl<'t> Reader<'t> {
         unknown(self.whole)
     }
 
-    /// A type: a name, a list type `[X]`, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign
-    /// type or an alias with its arguments `(NAME A ...)`, `X?`, or `A->B`; and whether it is a
+    /// A type: a name, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign type or an alias with
+    /// its arguments `(NAME A ...)`, a notation (`[X]`, `X?`), or `A->B`; and whether it is a
     /// function in parentheses, which as a result is a function given whole. Without `cx` it is
     /// only read past, an error naming what was expected (`what` for its first part); with it,
     /// its names are read by `cx` and an error names the type, `src`.

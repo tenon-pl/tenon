@@ -94,16 +94,15 @@ o = (list.index 5 l)                            # num?，none
 
 | 值 | 写成 |
 |---|---|
-| 外部类型的值 | `a NAME`：`a num`、`a text`（`inc takes n:num; here it gets a text`） |
-| 列表 | `a list` |
+| 不带参数的外部类型的值 | `a NAME`：`a num`、`a text`（`inc takes n:num; here it gets a text`） |
 | 函数 | `a function` |
-| 别的 | 它的类型：`num?`、`(list num)` |
+| 别的 | 它的类型：`[num]`、`num?`、`(list num)` |
 
 **提示**
 
-- 值是 `X?` 或列表、而位置要的类型或实现在 `X` 上成立时，提示写出 `X`：
+- 值是 `X?` 或别的带一个类型参数 `X` 的类型（列表 `[X]`），或一步经过不整个套用它的接点，而位置要的类型或实现在 `X` 上成立时（接点的情形：在这一步给出的值上，按接点的签名），提示写出 `X`：
   - `write (else D X)`
-  - `write (F X), X one element of it`。不写函数的名字：哪个函数取出元素由程序定，`(index 0)`、`(list.index i r)` 都是。
+  - `write (F X), X one T of it`，`T` 是 `F` 取的值的类型，不知道时写 `one value`。不写函数的名字：哪个函数取出值由程序定，`(index 0)`、`(list.index i r)` 都是。
 - 前一个提示里的函数名是值的类型的别名写的 `@default else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）；核心不认 `else` 这个名字。
 - 别名没写 `@default` 的不提示。
 
@@ -152,7 +151,7 @@ o = (list.index 5 l)                            # num?，none
 
 **列表和 `X?` 给了要 `X` 的地方**
 
-- 要数的地方给了列表：`(l |> inc) + 1` 报 `inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it`
+- 要数的地方给了列表：`(l |> inc) + 1` 报 `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`
 - `X?` 给了要 `X` 的地方（运算符的操作数、条件、别的参数；《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`o gives num?, where a num is needed: write (else D o)`
   - 全局变量的右边：`keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
 

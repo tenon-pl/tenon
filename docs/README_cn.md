@@ -29,12 +29,12 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [程序](program_cn.md) | 程序和顶层项；程序的库、序言和宿主；运行和运行的设定 |
 | [词法和语法](syntax_cn.md) | 词法（名字、符号串、数、字符串、注释、记号）；一行一项；文法；类型的写法；三层和运算符表达式；调用还是分组、保留字、参数个数；运算符的声明 |
 | [名字和模块](modules_cn.md) | 名字的种类（变量和函数）；模块和全名；`import`、`@qualified` 和打开；导入的模块里的语句；名字解析和歧义；重新定义别的模块的名字；名字的打印；只有登记的源能写的项，运算符名和声明 |
-| [值、类型和管线](pipeline_cn.md) | 值和类型；列表 `[X]`；`X?`；外部类型（`@brackets`、类型参数）；字面量的类型；相等和打印；管线和赋值的语义 |
+| [值、类型和管线](pipeline_cn.md) | 值和类型；列表 `[X]`；`X?`；外部类型（`@written`、类型参数）；字面量的类型；相等和打印；管线和赋值的语义 |
 | [求值](evaluation_cn.md) | 求值的模型；缺的参数；步骤之间传值；接点的规则（`@junction`、`@convert` 的选法）；单独写的函数名；运算符表达式读什么；顶层；元组的传递；部分应用；完整例子 |
 | [变量与作用域](variables_cn.md) | 全局变量的作用域（动态）、值、时间、开关；局部变量（值变量、函数变量、明确赋值）；赋值的右边；顶层定义全局变量 |
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
-| [和类型、case 和类型别名](sums_cn.md) | 和类型；类型别名（`@derive`、`@postfix`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
+| [和类型、case 和类型别名](sums_cn.md) | 和类型；类型别名（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
 | [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
@@ -93,6 +93,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 一行一项、跨行、`;` | [syntax_cn.md #lines](syntax_cn.md#lines) |
 | 文法 | [syntax_cn.md #grammar](syntax_cn.md#grammar) |
 | 类型的写法、类型变量、`unknown type` | [syntax_cn.md #types](syntax_cn.md#types) |
+| 写法 `@written`（`[X]`、`X?`）、模式、读和打印、安装时的报错 | [syntax_cn.md #types](syntax_cn.md#types) |
 | 三层、中缀和前缀、优先级、结合 | [syntax_cn.md #precedence](syntax_cn.md#precedence) |
 | 调用还是分组、保留字、参数个数的报错 | [syntax_cn.md #call-or-group](syntax_cn.md#call-or-group) |
 | 名字的种类（变量、函数）、名字不重复 | [modules_cn.md #names](modules_cn.md#names) |
@@ -107,7 +108,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 值和类型 | [pipeline_cn.md #values](pipeline_cn.md#values) |
 | 列表 `[X]`、`empty` | [pipeline_cn.md #lists](pipeline_cn.md#lists) |
 | `X?`、`none`、`some`、`X??` | [pipeline_cn.md #opt](pipeline_cn.md#opt) |
-| 外部类型、载体、`@brackets`、类型参数 | [pipeline_cn.md #foreign](pipeline_cn.md#foreign) |
+| 外部类型、载体、`@written`、类型参数 | [pipeline_cn.md #foreign](pipeline_cn.md#foreign) |
 | 数和字符串字面量、后缀、`(literal ...)` 的绑定、`@literal` 参数 | [syntax_cn.md #literals](syntax_cn.md#literals) |
 | 相等、打印 | [pipeline_cn.md #equality-printing](pipeline_cn.md#equality-printing) |
 | 管线、赋值的语义（`let`） | [pipeline_cn.md #pipeline](pipeline_cn.md#pipeline) |
@@ -144,7 +145,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 元组的写法和类型 | [tuples_cn.md #syntax](tuples_cn.md#syntax) |
 | 拆开绑定 `(a, b) = t` | [tuples_cn.md #binding](tuples_cn.md#binding) |
 | 和类型 `<a | b: T>` | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
-| 类型别名 `type`、`@derive`、`@postfix`、递归类型 | [sums_cn.md #aliases](sums_cn.md#aliases) |
+| 类型别名 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #aliases](sums_cn.md#aliases) |
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
 | `case` | [sums_cn.md #case](sums_cn.md#case) |
 | `@default`、`else` | [sums_cn.md #default](sums_cn.md#default) |
@@ -163,7 +164,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 运行时失败 | [errors_cn.md #runtime](errors_cn.md#runtime) |
 | 警告 | [errors_cn.md #warnings](errors_cn.md#warnings) |
 | `extern` 的写法、`@pure`、运算符的声明、实现的分派 | [std_cn.md #declarations](std_cn.md#declarations) |
-| `foreign` 的写法、载体、`@brackets` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
+| `foreign` 的写法、载体、`@written` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
 | `pipe`：`id`、`union`、`first`、`if`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |

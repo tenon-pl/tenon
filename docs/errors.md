@@ -94,16 +94,15 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 
 | Value | Written as |
 |---|---|
-| value of a foreign type | `a NAME`: `a num`, `a text` (`inc takes n:num; here it gets a text`) |
-| list | `a list` |
+| value of a foreign type without parameters | `a NAME`: `a num`, `a text` (`inc takes n:num; here it gets a text`) |
 | function | `a function` |
-| anything else | its type: `num?`, `(list num)` |
+| anything else | its type: `[num]`, `num?`, `(list num)` |
 
 **Hints**
 
-- When the value is an `X?` or a list, and the type or impl the position needs holds for `X`, the hint says to write out `X`:
+- When the value is an `X?` or of another type of one type argument `X` (a list `[X]`), or a step was fed through a junction that does not apply it whole, and the type or impl the position needs holds for `X` (for a junction: for what the step gives, by the junction's signature), the hint says to write out `X`:
   - `write (else D X)`
-  - `write (F X), X one element of it`. It names no function: which function takes out an element is up to the program (`(index 0)` and `(list.index i r)` both do).
+  - `write (F X), X one T of it`, `T` the type of the value `F` takes, `one value` where it is not known. It names no function: which function takes out a value is up to the program (`(index 0)` and `(list.index i r)` both do).
 - The function name in the first hint is the `@default else` written by the alias of the value's type ([Sum types, case and type aliases](sums.md#default) section 7); the core does not know the name `else`.
 - An alias without `@default` gives no hint.
 
@@ -152,7 +151,7 @@ Types are checked against signatures, and the signature is attached to the error
 
 **Lists and `X?` where `X` is needed**
 
-- A list given where a number is needed: `(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it`
+- A list given where a number is needed: `(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`
 - An `X?` given where `X` is needed (an operand of an operator, a condition, another argument; [Evaluation](evaluation.md#convert) section 3.3): `o gives num?, where a num is needed: write (else D o)`
   - on the right side of a global variable: `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
 

@@ -23,7 +23,7 @@
 
 **`X?` 是和类型**
 
-- `X?` 是模块 `opt` 的别名 `(type @postfix @default else (opt a) <none | some: a>)` 的写法（第 2 节的 `@postfix`）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
+- `X?` 是模块 `opt` 的别名 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
 - 结构相同的别的别名（`(type (maybe a) <none | some: a>)`）也是这个类型：`eq` 和 `show` 的实现（`3`、`none`）都按结构对它成立，只是打印照它的名字写 `(maybe num)`。
 - 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`eval-opt.tn` 里运行。
@@ -54,7 +54,7 @@
 
 **打印**
 
-- 从别名来的类型照别名写：`(list num)`、`(list text?)`、`result`。带 `@postfix` 的别名写成 `X?`：`num?`、`(num->num)?`。
+- 从别名来的类型照别名写：`(list num)`、`(list text?)`、`result`。有写法的别名照写法写：`num?`、`(num->num)?`。
 - 别名名写最短的读得回的写法（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
 - 直接写出的和照标签名的顺序写：`<err: text | ok: num>`。
 
@@ -67,15 +67,16 @@
 </details>
 
 <a id="aliases"></a>
-## 2. 类型别名：@derive、@postfix、递归类型
+## 2. 类型别名：@derive、@written、@rust Option、递归类型
 
-类型别名给一个和类型起名字；它的属性生成实现、标出 `X?` 的写法或给出提示用的函数，它的右边可以引用它自己。
+类型别名给一个和类型起名字；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或给出提示用的函数，它的右边可以引用它自己。
 
 ```
 (type NAME STRUCT)                 # 不带参数
 (type (NAME a b ...) STRUCT)       # 带参数：不同的单个小写字母
 (type @derive eq @derive show (NAME a ...) STRUCT)   # 带生成的 eq、show 的实现
-(type @postfix (NAME a) <TAG | TAG: a>)             # X? 的写法（语言的 opt）
+(type @written "_?" (NAME a) STRUCT)                # 它的写法，登记的源里（语言的 opt）
+(type @rust Option (NAME a) <TAG | TAG: a>)         # 它的值是 Rust 的 Option，登记的源里
 (type @default F (NAME a) STRUCT)                   # 要带的值的地方给它时提示写 (F D X)，第 7 节
 ```
 
@@ -100,15 +101,20 @@
 | 属性 | 意思 |
 |---|---|
 | `@derive TRAIT` | 给别名生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的别名的值不能比较、不能写出 |
-| `@postfix` | 标出 `X?` 写的别名（见下） |
+| `@written "PATTERN"` | 它的写法，如 `X?` 是 `opt` 的（《[词法和语法](syntax_cn.md#types)》 第 4 节）；只在登记的源里 |
+| `@rust Option` | 标出编译后的代码和宿主函数把值当 Rust 的 `Option` 持有的别名（见下）；只在登记的源里 |
 | `@default F` | 给出报错提示用的函数（第 7 节） |
 
-**`@postfix`**
+**`@written`**
 
-- `X?` 读成这个别名给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。
-- 读入的所有模块里至多一个别名带它，同外部类型的 `@brackets`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。语言的模块 `opt` 写 `(type @postfix @default else (opt a) <none | some: a>)`，读任何签名之前读好。
-- 这个别名有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。
+- `@written "_?"` 让 `X?` 读成这个别名给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。模式的规则和报错见《[词法和语法](syntax_cn.md#types)》 第 4 节。
+- 语言的模块 `opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
 - 它只管写法。`X?` 的值怎样交给下一步，由程序和库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；核心不按名字认。
+
+**`@rust Option`**
+
+- 和这个别名结构相同的和类型的值，在编译成 Rust 的代码和有类型的宿主函数里（《[宿主怎样登记](host_cn.md)》 第 3 节）是 Rust 的 `Option`：不带值的标签是 `None`，另一个是 `Some`。它和写法无关：std 的 `opt` 两样都有。
+- 读入的所有模块里至多一个别名带它。这个别名有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。
 
 **名字**
 
@@ -138,8 +144,10 @@
 
 - `a type alias names a sum <...>; (num, num) is no sum`（`(type pair (num, num))`）
 - `unknown type b in (type (t a) <x: b>)`
-- `@postfix is declared on opt and on maybe: one type has it`；`a type has @postfix once`
-- `unknown attribute @derived of a type; known: @derive @postfix @default`
+- `maybe: @written is declared by a registered source`；`a type has @written once`
+- `Rust paths are only declared by the sources the language and the host register`（程序里写 `@rust Option`）
+- 登记的源里：`@rust Option is declared on opt and on maybe: one type has it`；`maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`；`maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
+- `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)`（只写 `opt` 时 `found opt`）；`result has no type parameters; found (result num)`
 - `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
 - `type num is a foreign type`；`type maybe is defined twice in module program`
@@ -178,7 +186,7 @@
 
 **名字**
 
-- 语言的 `(type @postfix (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
+- 语言的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
 - 两个看得见的模块都有 `just` 时写 `opt2.just`。程序自己的别名有标签 `some` 时，不带模块写 `some` 同样有歧义（`program.some and opt.some`）。
 - 一个模块里名字不重复：两个别名不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
 - 局部变量和参数不能用标签的名字。
@@ -375,7 +383,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 别名上的 `@default F` 给出一个函数：这个别名的值用在要它带的类型的地方时，报错提示用它。
 
 ```
-(type @postfix @default else (opt a) <none | some: a>)     # 模块 opt
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # 模块 opt
 ```
 
 - `@default F` 写在 `(type` 之后，只用于提示；没写 `@default` 的别名不提示。

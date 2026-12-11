@@ -156,7 +156,7 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 **Errors**
 
-- `inc takes n:num; here it gets a list: (inc n:num) num`: `(inc xs)`, a list written for `n:num`.
+- `inc takes n:num; here it gets [num]: (inc n:num) num`: `(inc xs)`, a list written for `n:num`.
 
 </details>
 
@@ -441,7 +441,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 **`X?` given where `X` is needed**
 
 - When the type alias carries `@default F` ([Sum types, case and type aliases](sums.md#aliases) section 2), the error suggests writing `F`. This holds for an argument (the written last argument too), an operand, or the right side of a global variable.
-- The alias for `X?` is written `(type @postfix @default else (opt a) <none | some: a>)`, so the hint is `else`.
+- The alias for `X?` is written `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`, so the hint is `else`.
 
 **Errors**
 
@@ -646,9 +646,9 @@ t = (list.concat (list.one 1) (list.one 2))
 
 **Errors**
 
-- `dup takes n:num; here it gets a list: (dup n:num) [num]`: `1 |> (union dup)`.
+- `dup takes n:num; here it gets [num]: (dup n:num) [num]`: `1 |> (union dup)`.
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`: `(filter under xs)` after `(def (under k:num n:num) n <= k)`.
-- `times takes (n:num, p:num->num, x:num); here it gets a list: (times n:num p:num->num x:num) num`: `1 |> (union times)`.
+- `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`: `1 |> (union times)`.
 - `ap takes f:num->num?; inc gives num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `a position of the tuple takes num->num?; inc gives num`.
 - `inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...`: `t = inc` at the start of the top level.
 - `print writes inc: num->num has no show: function values have no impls`; `print writes (inc, 1): num->num has no show: function values have no impls`.
@@ -689,7 +689,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
 **Errors**
 
 ```
-xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets a list: write (> X), X one element of it
+xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
 ```
 
 - The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.
@@ -1039,7 +1039,7 @@ l |> (add (inc))          # [3, 5]: map hands over each element x, computing (ad
 
 ```
 3 |> (add inc 10)         # 14: inc receives 3 through apply
-l |> (add inc 10)         # error: inc takes n:num and gives num; here it gets a list: write (inc X), X one element of it
+l |> (add inc 10)         # error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
 ```
 
 **Each position of a tuple is evaluated on its own** (section 7): each call with missing parameters is a junction site and chooses its junction on its own; value positions do not read the previous step's output.
