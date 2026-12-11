@@ -6,5 +6,7 @@
 
 # x + 1, x a &mut u64.
 (extern (bump x:num) num)
+# The characters of s, an impl AsRef<str>.
+(extern (chars s:text) num)
 # The size of a type, a generic function whose type parameter no parameter has.
 (extern (width) num)

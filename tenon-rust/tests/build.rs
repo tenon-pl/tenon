@@ -15,7 +15,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
-    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n5 10 42 7 2\n123\n\
+    [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
@@ -191,6 +191,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),
         [
             format!("error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
+            format!("error: unfit_generic.chars: {unfit}::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write its type arguments on the path (`@rust PATH::<T>`); `impl Trait` parameters, whose type arguments cannot be written, are not supported (tenonc.md 7)"),
             format!("error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
         ]
     );

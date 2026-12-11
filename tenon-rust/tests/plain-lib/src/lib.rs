@@ -424,6 +424,10 @@ pub mod unfit {
         a + b
     }
 
+    pub fn chars(s: impl AsRef<str>) -> usize {
+        s.as_ref().chars().count()
+    }
+
     pub fn width<T>() -> usize {
         std::mem::size_of::<T>()
     }
@@ -518,28 +522,5 @@ pub mod muts {
                 Ok(())
             }
         }
-    }
-}
-
-/// Functions with `impl Trait` parameters.
-pub mod impls {
-    pub fn chars(s: impl AsRef<str>) -> usize {
-        s.as_ref().chars().count()
-    }
-
-    pub fn sum_all(xs: impl AsRef<[u64]>) -> u64 {
-        xs.as_ref().iter().sum()
-    }
-
-    pub fn doubled(n: impl Into<u64>) -> u64 {
-        n.into() * 2
-    }
-
-    pub fn norm_of(p: impl std::borrow::Borrow<super::Point>) -> i64 {
-        p.borrow().norm()
-    }
-
-    pub fn copies(x: impl Copy) -> usize {
-        [x, x].len()
     }
 }

@@ -1343,7 +1343,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | literal with a suffix (`200u8`, `1.5_f32`) | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
 | tuple (at most 12 positions) | a Rust tuple |
-| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it) and `rt::Canon` (a reference to it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
+| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
 
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
@@ -1481,7 +1481,6 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
-- `tenonc` gives a parameter whose type rustc cannot infer (`impl Trait`) the value `rt::Canon::canon(&x)` and builds again ([Using Rust libraries: tenonc](tenonc.md#impl-trait) section 3.1): `Canon` makes the compiled value a value of one fixed Rust type (rt: a number itself, a text `&str`, a foreign value a reference, options and tuples of those; std: a list its slice; the `enum` of a sum a reference). Such a call is made directly, not through `rt::host`, where rustc names no argument. `tenon_rust::generate_pinned`, `compile_pinned` and `registration` take those parameters (`Pin`), which `tenon_rust::diagnose::pins` reads from a build's errors; `tenon_rust::build` gives none.
 
 **Function parameters**
 

@@ -145,11 +145,8 @@ fn run(file: &str, ir: bool, main: bool) -> Result<String, String> {
 /// path of its executable.
 fn build_crate(file: &Path, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
     let (c, name) = read(&file.to_string_lossy())?;
-    let make = |pins: &[tenon_rust::Pin]| -> Result<Kind, String> {
-        let module = tenon_rust::compile_pinned(&c, pins).map_err(|e| e.to_string())?;
-        Ok(Kind::Bin(tenon_rust::main_source(&module)))
-    };
-    cargo_build(&name, out, &make, release)
+    let module = tenon_rust::compile(&c).map_err(|e| e.to_string())?;
+    cargo_build(&name, out, &Kind::Bin(tenon_rust::main_source(&module)), release)
 }
 
 /// Writes the crate `name`, `tenon` with the libraries the files `files` are or import, to `out`
@@ -158,15 +155,12 @@ fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(format!("--name {name}: a package's name is ASCII letters, digits, - and _"));
     }
-    let found = installed(files)?;
-    let make = |pins: &[tenon_rust::Pin]| -> Result<Kind, String> {
-        let (items, libs) = registered(&found, pins)?;
-        Ok(Kind::Bin(format!(
-            "#![allow({})]\n\n{items}fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    tenon_lang::shell::main(vec![{libs}], &args)\n}}\n",
-            tenon_rust::ALLOW
-        )))
-    };
-    cargo_build(name, out, &make, release)
+    let (items, libs) = registered(files)?;
+    let main = format!(
+        "#![allow({})]\n\n{items}fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    tenon_lang::shell::main(vec![{libs}], &args)\n}}\n",
+        tenon_rust::ALLOW
+    );
+    cargo_build(name, out, &Kind::Bin(main), release)
 }
 
 /// Writes the crate `name`, the Python module `name` with the libraries the files `files` are or
@@ -177,19 +171,17 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
     if !ident {
         return Err(format!("--name {name}: a Python module's name is ASCII letters, digits and _, not starting with a digit"));
     }
-    let found = installed(files)?;
-    let make = |pins: &[tenon_rust::Pin]| -> Result<Kind, String> {
-        let (items, libs) = registered(&found, pins)?;
-        Ok(Kind::Python(format!(
-            "#![allow({})]\n\nuse pyo3::prelude::*;\n\n{items}#[pymodule]\n#[pyo3(name = \"{name}\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {{\n    tenon_py::module(m, || vec![{libs}])\n}}\n",
-            tenon_rust::ALLOW
-        )))
-    };
-    cargo_build(name, out, &make, release)
+    let (items, libs) = registered(files)?;
+    let lib = format!(
+        "#![allow({})]\n\nuse pyo3::prelude::*;\n\n{items}#[pymodule]\n#[pyo3(name = \"{name}\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {{\n    tenon_py::module(m, || vec![{libs}])\n}}\n",
+        tenon_rust::ALLOW
+    );
+    cargo_build(name, out, &Kind::Python(lib), release)
 }
 
-/// The libraries the files `files` are or import, installed here with std, each with its text.
-fn installed(files: &[String]) -> Result<Vec<(tenon_lang::LibraryFile, String)>, String> {
+/// The registration of the libraries the files `files` are or import, installed here: its items
+/// (`library_M()` per library) and the expression of every library to install, std first.
+fn registered(files: &[String]) -> Result<(String, String), String> {
     let mut found: Vec<tenon_lang::LibraryFile> = Vec::new();
     for f in files {
         for l in tenon_lang::library_files(Path::new(f)).map_err(|e| e.to_string())? {
@@ -210,16 +202,9 @@ fn installed(files: &[String]) -> Result<Vec<(tenon_lang::LibraryFile, String)>,
         libs.push(lib);
     }
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
-    Ok(found.into_iter().zip(texts).collect())
-}
-
-/// The registration of the libraries `found`, installed: its items (`library_M()` per library),
-/// the parameters `pins` given their fixed Rust types, and the expression of every library to
-/// install, std first.
-fn registered(found: &[(tenon_lang::LibraryFile, String)], pins: &[tenon_rust::Pin]) -> Result<(String, String), String> {
-    let sources: Vec<tenon_rust::Source> = found.iter().map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
-    let items = tenon_rust::registration(&sources, pins).map_err(|e| e.to_string())?;
-    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain(found.iter().map(|(f, _)| format!("library_{}()", f.module))).collect();
+    let sources: Vec<tenon_rust::Source> = found.iter().zip(&texts).map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
+    let items = tenon_rust::registration(&sources).map_err(|e| e.to_string())?;
+    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain(found.iter().map(|f| format!("library_{}()", f.module))).collect();
     Ok((items, calls.join(", ")))
 }
 
@@ -229,63 +214,11 @@ enum Kind {
     Python(String),
 }
 
-/// Writes the crate `name` of the kind `make` gives to `out` (default `./NAME`) and builds it;
-/// gives the path of its executable, or of its Python module copied into `out`. Where rustc cannot
-/// infer the type of a parameter of a library's Rust function (`impl Trait`), it writes the crate
-/// again with those parameters given their fixed Rust types (`make` given them) and builds it
-/// again, until no build names another such parameter.
-fn cargo_build(name: &str, out: Option<&str>, make: &dyn Fn(&[tenon_rust::Pin]) -> Result<Kind, String>, release: bool) -> Result<PathBuf, String> {
+/// Writes the crate `name` of the kind `kind` to `out` (default `./NAME`) and builds it; gives the
+/// path of its executable, or of its Python module copied into `out`.
+fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Result<PathBuf, String> {
     let dir = PathBuf::from(out.unwrap_or(name));
     std::fs::create_dir_all(dir.join("src")).map_err(|e| format!("cannot make {}: {}", dir.join("src").display(), e.kind()))?;
-    let mut pins = Vec::new();
-    let kind = loop {
-        let kind = make(&pins)?;
-        let (built, json) = cargo_run(name, &dir, &kind, release)?;
-        let (src, text) = match &kind {
-            Kind::Bin(main) => ("main.rs", main),
-            Kind::Python(lib) => ("lib.rs", lib),
-        };
-        let src = dir.join("src").join(src);
-        let more: Vec<tenon_rust::Pin> = match built {
-            true => Vec::new(),
-            false => tenon_rust::diagnose::pins(&json, &src, text).into_iter().filter(|p| !pins.contains(p)).collect(),
-        };
-        if !more.is_empty() {
-            let named: Vec<String> = more.iter().map(|(n, k)| if *k == tenon_rust::DIRECT { format!("{n} (called directly)") } else { format!("{n} parameter {}", k + 1) }).collect();
-            eprintln!("note: building again, with fixed Rust types for {}", named.join(", "));
-            pins.extend(more);
-            continue;
-        }
-        let (messages, errors) = tenon_rust::diagnose::diagnose(&json, &src, text);
-        eprint!("{messages}");
-        if !built {
-            return Err(match errors {
-                0 => format!("cargo build of {} failed", dir.display()),
-                n => format!("cargo build of {} failed: {n} error{}", dir.display(), if n == 1 { "" } else { "s" }),
-            });
-        }
-        break kind;
-    };
-    let target = match std::env::var_os("CARGO_TARGET_DIR") {
-        Some(t) => dir.join(t),
-        None => dir.join("target"),
-    };
-    let built = target.join(if release { "release" } else { "debug" });
-    let made = match kind {
-        Kind::Bin(_) => built.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)),
-        Kind::Python(_) => {
-            let lib = built.join(format!("{}{name}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
-            let module = dir.join(if cfg!(windows) { format!("{name}.pyd") } else { format!("{name}.abi3.so") });
-            std::fs::copy(&lib, &module).map_err(|e| format!("cannot copy {} to {}: {}", lib.display(), module.display(), e.kind()))?;
-            module
-        }
-    };
-    Ok(std::fs::canonicalize(&made).map(|p| plain_path(&p)).unwrap_or(made))
-}
-
-/// Writes the crate `name` of the kind `kind` to `dir` and runs `cargo build` there: whether it
-/// built, and Cargo's messages (`--message-format=json`); its progress goes to stderr.
-fn cargo_run(name: &str, dir: &Path, kind: &Kind, release: bool) -> Result<(bool, String), String> {
     let manifest = manifest(name, &tenon_lang::installed().crates(), kind)?;
     write(&dir.join("Cargo.toml"), &manifest)?;
     match kind {
@@ -301,12 +234,12 @@ fn cargo_run(name: &str, dir: &Path, kind: &Kind, release: bool) -> Result<(bool
     }
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut cmd = std::process::Command::new(&cargo);
-    cmd.args(["build", "--message-format=json"]).current_dir(dir).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    cmd.args(["build", "--message-format=json"]).current_dir(&dir).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     if release {
         cmd.arg("--release");
     }
     let mut child = cmd.spawn().map_err(|e| format!("cannot run {cargo}: {}", e.kind()))?;
-    // Cargo's count of the compiler's errors is not the count of those written.
+    // Cargo's count of the compiler's errors is not the count of those written below.
     let progress = child.stderr.take().map(|err| {
         std::thread::spawn(move || {
             for line in std::io::BufRead::lines(std::io::BufReader::new(err)).map_while(Result::ok) {
@@ -320,7 +253,33 @@ fn cargo_run(name: &str, dir: &Path, kind: &Kind, release: bool) -> Result<(bool
     if let Some(p) = progress {
         let _ = p.join();
     }
-    Ok((built.status.success(), String::from_utf8_lossy(&built.stdout).into_owned()))
+    let (src, text) = match kind {
+        Kind::Bin(main) => ("main.rs", main),
+        Kind::Python(lib) => ("lib.rs", lib),
+    };
+    let (messages, errors) = tenon_rust::diagnose::diagnose(&String::from_utf8_lossy(&built.stdout), &dir.join("src").join(src), text);
+    eprint!("{messages}");
+    if !built.status.success() {
+        return Err(match errors {
+            0 => format!("cargo build of {} failed", dir.display()),
+            n => format!("cargo build of {} failed: {n} error{}", dir.display(), if n == 1 { "" } else { "s" }),
+        });
+    }
+    let target = match std::env::var_os("CARGO_TARGET_DIR") {
+        Some(t) => dir.join(t),
+        None => dir.join("target"),
+    };
+    let built = target.join(if release { "release" } else { "debug" });
+    let made = match kind {
+        Kind::Bin(_) => built.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)),
+        Kind::Python(_) => {
+            let lib = built.join(format!("{}{name}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
+            let module = dir.join(if cfg!(windows) { format!("{name}.pyd") } else { format!("{name}.abi3.so") });
+            std::fs::copy(&lib, &module).map_err(|e| format!("cannot copy {} to {}: {}", lib.display(), module.display(), e.kind()))?;
+            module
+        }
+    };
+    Ok(std::fs::canonicalize(&made).map(|p| plain_path(&p)).unwrap_or(made))
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
