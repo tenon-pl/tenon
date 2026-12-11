@@ -215,14 +215,40 @@ f:num->num->num = (pipe.if c id (tag 0) add2)
 # expect warning: def (c f): parameter f is never used in the body
 
 # ---
-# In a polymorphic def a step's result is not converted to a type variable.
+# In a polymorphic def a step's result converted to a type variable of it, which the instance
+# makes a function type: it is converted before it is called on the rest.
 (import "imports/flow.tn")
 (def @convert (fst t) (x, y) = t |> x)
-(def (tag k:num x) (x, k))
+(def (first_of t) (a, b) = t |> a)
+(def (keepy y k:num) (first_of (y, k)))
+(def (pairy y k:num) (y, k))
 (def (c f) 0)
-(def (pick s) (pipe.if c id (tag 0) s))
+(def (pick s:num o d) (case (some v) (pipe.if c (keepy v) (pairy v) s) none d o))
+(def (add2 x:num y:num) x * 10 + y)
+o = (opt.some add2)
+f:num->num->num = (pick 1 o add2)
+(print (pick 1 (opt.some 5) 7) (f 1 2))
 
-# expect error: def (pick s): tag gives (a, num) here, where a is taken
+# expect stderr: 5 12
+# expect warning: def (c f): parameter f is never used in the body
+# expect warning: first_of: variable b is bound and never read
+
+# ---
+# A call with parameters left in a polymorphic def whose arguments read the value it is handed,
+# its result a function type in the instance: they read that value, not a parameter of the rest.
+(import "imports/flow.tn")
+(def (first_of t) (a, b) = t |> a)
+(def (fst t:(num, num)) (a, b) = t |> a)
+(def (g5 y n:num a:num b:num) (first_of (y, n * 100 + a * 10 + b)))
+(def (k6 o p:(num, num) d) (case (some v) (p |> (g5 v fst)) none d o))
+(def (add2 x:num y:num) x * 10 + y)
+o = (opt.some add2)
+f:num->num->num = (k6 o (3, 4) add2)
+(print (k6 (opt.some 9) (3, 4) 0) (f 1 2))
+
+# expect stderr: 9 12
+# expect warning: first_of: variable b is bound and never read
+# expect warning: fst: variable b is bound and never read
 
 # ---
 # A step given to a built-in on one value, as to a def calling it on one value, runs each time the

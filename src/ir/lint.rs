@@ -535,6 +535,9 @@ impl Lint<'_> {
         if a.args.len() + n > ps.len() {
             return Err(format!("apply of {} to {} arguments", super::dump::ty_text(&ft), a.args.len() + n));
         }
+        if self.mono() && a.handed.is_some() && a.args.len() + n < ps.len() {
+            return Err(format!("apply of {} to {} arguments handing a value, which a function value of the rest drops", super::dump::ty_text(&ft), a.args.len() + n));
+        }
         for (k, (x, p)) in a.args.iter().zip(&ps).enumerate() {
             self.same(&self.atom_ty(x), p).map_err(|e| format!("argument {k} of apply: {e}"))?;
         }
