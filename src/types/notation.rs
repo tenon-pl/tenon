@@ -3,7 +3,7 @@
 
 use super::{Elem, Ty};
 use crate::sym::{Full, Sym};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::LazyLock;
 
 /// The characters a notation opens and closes with, in pairs.
 pub(crate) const DELIMITERS: [(u8, u8); 2] = [(b'[', b']'), (b'{', b'}')];
@@ -37,15 +37,13 @@ pub enum Target {
 }
 
 /// A notation: its pattern as written, how it reads, the type it writes and that type's name and
-/// number of parameters; for an alias, its item, whose body is read where first needed.
+/// number of parameters.
 pub struct Notation {
     pub pattern: String,
     pub shape: Shape,
     pub target: Target,
     pub name: Sym,
     pub params: usize,
-    item: Option<(&'static str, Vec<char>)>,
-    alias: OnceLock<Result<Ty, String>>,
 }
 
 /// The pattern `p` written on the type `name` of `params` parameters, read: an error where it is
@@ -126,16 +124,15 @@ static NOTATIONS: LazyLock<Result<Vec<Notation>, String>> = LazyLock::new(|| {
             let Some(p) = f.written else { continue };
             let e = Elem::named(&f.name).expect("a foreign type read");
             let shape = shape_of(&p, &f.name, f.params.len()).map_err(at(*n))?;
-            add(&mut out, Notation { pattern: p.to_string(), shape, target: Target::Foreign(e), name: f.name, params: f.params.len(), item: None, alias: OnceLock::new() }).map_err(at(*n))?;
+            add(&mut out, Notation { pattern: p.to_string(), shape, target: Target::Foreign(e), name: f.name, params: f.params.len() }).map_err(at(*n))?;
         }
         for (n, _, item) in &s.items.types {
             let toks = crate::parse::lexer::lex(item).map_err(at(*n))?;
             let t = crate::parse::reader::type_item(&toks, item).map_err(at(*n))?;
             let Some(p) = t.written else { continue };
             let shape = shape_of(&p, &t.name, t.params.len()).map_err(at(*n))?;
-            let letters = t.params.iter().filter_map(|p| p.chars().next()).collect();
             let target = Target::Alias(Full::new(Sym::of(module), t.name));
-            add(&mut out, Notation { pattern: p.to_string(), shape, target, name: t.name, params: t.params.len(), item: Some((item.as_str(), letters)), alias: OnceLock::new() }).map_err(at(*n))?;
+            add(&mut out, Notation { pattern: p.to_string(), shape, target, name: t.name, params: t.params.len() }).map_err(at(*n))?;
         }
     }
     Ok(out)
@@ -203,43 +200,13 @@ pub(crate) fn closing(open: u8) -> u8 {
     DELIMITERS.iter().find(|d| d.0 == open).map_or(0, |d| d.1)
 }
 
-thread_local! {
-    static READING: std::cell::RefCell<Vec<Full>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
 impl Notation {
     /// The type it writes given `args`, one for each hole in order.
     pub fn instance(&self, args: Vec<Ty>) -> Result<Ty, String> {
         match self.target {
             Target::Foreign(e) => Ok(Ty::Foreign(e, args.into())),
-            Target::Alias(f) => Ok(super::sums::subst(self.alias_ty(f)?, &args)),
+            Target::Alias(f) => Ok(super::sums::subst(&super::declared::ty_of(f)?, &args)),
         }
-    }
-
-    /// The type of its alias, of full name `f`, its parameters the variables in order.
-    fn alias_ty(&self, f: Full) -> Result<&Ty, String> {
-        if let Some(t) = self.alias.get() {
-            return t.as_ref().map_err(String::clone);
-        }
-        if READING.with(|r| r.borrow().contains(&f)) {
-            return Err(format!("{}: the body of a type with a notation does not write it by \"{}\"", self.name, self.pattern));
-        }
-        READING.with(|r| r.borrow_mut().push(f));
-        let read = self.read_alias(f);
-        READING.with(|r| r.borrow_mut().retain(|g| *g != f));
-        let _ = self.alias.set(read);
-        self.alias.get().expect("set").as_ref().map_err(String::clone)
-    }
-
-    fn read_alias(&self, f: Full) -> Result<Ty, String> {
-        let (item, letters) = self.item.as_ref().expect("an alias's item");
-        let toks = crate::parse::lexer::lex(item)?;
-        let t = crate::parse::reader::type_item(&toks, item)?;
-        let (ty, recursive) = Ty::read_alias(&t.body, &t.name, letters)?;
-        let Some(s) = ty.sum().filter(|_| matches!(ty, Ty::Sum(_))) else { return Err(format!("a type alias names a sum <...>; {ty} is no sum")) };
-        let vars: Arc<[Ty]> = (0..letters.len() as u32).map(Ty::Var).collect();
-        let sum = Arc::new(super::Sum::new(s.tags.clone(), super::Hint(Some(Arc::new((f, vars))))));
-        Ok(if recursive { Ty::Rec(sum) } else { Ty::Sum(sum) })
     }
 
     /// The length of its symbols, for a postfix one.
@@ -300,7 +267,7 @@ mod tests {
         for (i, (p, params)) in ps.iter().enumerate() {
             let name = Sym::of(&format!("t{i}"));
             let shape = shape_of(p, &name, *params)?;
-            add(&mut all, Notation { pattern: p.to_string(), shape, target: Target::Foreign(Elem(i as u8)), name, params: *params, item: None, alias: OnceLock::new() })?;
+            add(&mut all, Notation { pattern: p.to_string(), shape, target: Target::Foreign(Elem(i as u8)), name, params: *params })?;
         }
         Ok(())
     }

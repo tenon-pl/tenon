@@ -677,7 +677,7 @@ pub(crate) fn libraries_kept() -> usize {
 
 /// What the prelude (the sources of the modules the installed libraries open, in their order)
 /// defines, which every program starts with: its variables, and the names of its functions.
-static PRELUDE: std::sync::LazyLock<Result<(Compiled, Defs), String>> = std::sync::LazyLock::new(|| {
+static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::registry::Table::new("the prelude", || {
     let (mut passes, mut defs, mut lets) = (Compiled::default(), Defs::default(), Lets::default());
     let mut globals = Parsed::default();
     globals.space.opened = core().to_vec();
@@ -707,11 +707,11 @@ static PRELUDE: std::sync::LazyLock<Result<(Compiled, Defs), String>> = std::syn
 
 /// The prelude, or the error of reading the sources the installed libraries open.
 pub(crate) fn read_prelude() -> Result<(), String> {
-    PRELUDE.as_ref().map(|_| ()).map_err(String::clone)
+    PRELUDE.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
 fn prelude_read() -> &'static (Compiled, Defs) {
-    PRELUDE.as_ref().expect("install reads the prelude")
+    PRELUDE.get().as_ref().expect("install reads the prelude")
 }
 
 /// The module a file `path` is read as: its name without `.tn`.

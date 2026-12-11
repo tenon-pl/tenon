@@ -33,7 +33,7 @@ def plain():
     env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "target"))
     out = subprocess.run(
         [str(tenonc), "python", "tests/plain/plain.tn", "--name", "plain_py", "--debug", "-o", str(BUILD / "py-plain")],
-        cwd=RUST, env=env, capture_output=True, text=True,
+        cwd=RUST, env=env, capture_output=True, text=True, timeout=1200,
     )
     assert out.returncode == 0, out.stderr
     path = Path(out.stdout.strip())

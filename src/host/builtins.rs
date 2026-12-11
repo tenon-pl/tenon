@@ -29,6 +29,11 @@ pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, Strin
 /// The declarations of the `extern` items of `items`, read (`Items::read_externs`), of the module
 /// `module` (`parse`), each with its full name; `install` checks that no name is declared twice.
 pub(crate) fn sigs_of(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
+    let own = crate::types::declared::of_items(items, module)?;
+    crate::types::declared::reading(module, Some(own.into()), || sigs_read(items, module))
+}
+
+fn sigs_read(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
     let mut out: Vec<(Sig, Full)> = Vec::with_capacity(items.read.len());
     let mut types = FastMap::with_capacity_and_hasher(items.read.len(), Default::default());
     for ((n, doc, _), decl) in items.externs.iter().zip(&items.read) {
@@ -202,7 +207,7 @@ pub(crate) fn operands(name: &str, n: usize) -> Result<(), String> {
 /// and by its name in no module where no other module declares it.
 type Table = (Vec<Sig>, Vec<Full>, FastMap<Full, usize>);
 
-static TABLE: LazyLock<Result<Table, String>> = LazyLock::new(|| {
+static TABLE: super::registry::Table<Table> = super::registry::Table::new("the table of declarations", || {
     let mut sigs = Vec::new();
     let mut fulls = Vec::new();
     for s in super::registry::installed().sources() {
@@ -226,11 +231,11 @@ static TABLE: LazyLock<Result<Table, String>> = LazyLock::new(|| {
 
 /// The declarations of the installed sources, or the error of reading them.
 pub(crate) fn read_table() -> Result<(), String> {
-    TABLE.as_ref().map(|_| ()).map_err(String::clone)
+    TABLE.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
 fn table() -> &'static Table {
-    TABLE.as_ref().expect("install reads the declarations")
+    TABLE.get().as_ref().expect("install reads the declarations")
 }
 
 /// The full name of each of `all`.

@@ -631,7 +631,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 - 它依次做：
   1. 检查名字和外部类型的路径（下面**报错**里那张表的前十二条和外部类型的路径）；
   2. 建好登记表（泄漏成 `&'static`）；
-  3. 按依赖的顺序读各个源：外部类型、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。
+  3. 按依赖的顺序读各个源：外部类型、别名、写法、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。一张表在读它的时候又被要用（那会等它自己），改为 `install` 的错误：`the prelude is needed while it is read`。
 - 谁装什么：`tenon-lang` 的语言文件的测试和 `tests/host.rs` 装 `[std, toy]`；单元测试装 `[std, table]`；`tests/bare.rs` 只装一个不含 std 的库（第 5.1 节）。
 - `installed()` 给出登记表 `Registry`；没装时 panic。
 - 登记表在核对代码之前就设好了，核对失败时表留着，`install` 返回错误。

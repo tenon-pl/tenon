@@ -198,12 +198,15 @@
 # The area of f, a &dyn Figure.
 (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)
 
+# A traffic light, green for some seconds.
+(type @derive show light <red | amber | green: num>)
+
 # The number of xs, a generic Rust function given a sum.
-(extern @rust plain_lib::generic::count (count_of xs:[<red | amber | green: num>]) num)
+(extern @rust plain_lib::generic::count (count_of xs:[light]) num)
 # x twice.
 (extern @rust plain_lib::generic::twice (twice_of x:<red | amber | green: num>?) [<red | amber | green: num>?])
 # The last of xs, none where xs is empty.
-(extern @rust plain_lib::generic::last (last_of xs:[<red | amber | green: num>]) <red | amber | green: num>?)
+(extern @rust plain_lib::generic::last (last_of xs:[light]) light?)
 
 # xs with x pushed, xs a &mut Vec<u64>.
 (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])
@@ -225,4 +228,4 @@
 # |x| + |y| of p, an impl Borrow<Point>, passed as &Point.
 (extern @rust plain_lib::impls::norm_of (norm_of p:point) i64)
 # 2, x an impl Copy, passed as a reference to the sum.
-(extern @rust plain_lib::impls::copies (copies x:<red | amber | green: num>) num)
+(extern @rust plain_lib::impls::copies (copies x:light) num)

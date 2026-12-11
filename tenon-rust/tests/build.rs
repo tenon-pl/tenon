@@ -4,7 +4,8 @@
 //! in process by the `tenon` it builds with the library registered, named `tenon` or by `--name`.
 
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 /// What `tests/plain/prog.tn` writes to stderr.
 const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\n-7 2.5\n[2, 4, 6]\n\
@@ -30,21 +31,41 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The output of `c`; a failure where it runs longer than a build takes, so a command that does
+/// not return fails the test rather than leaving it waiting.
+fn output(c: &mut Command) -> Output {
+    use std::io::Read;
+    const LIMIT: Duration = Duration::from_secs(1200);
+    let mut child = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let read = |mut p: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            p.read_to_end(&mut b).unwrap();
+            b
+        })
+    };
+    let (stdout, stderr) = (read(Box::new(child.stdout.take().unwrap())), read(Box::new(child.stderr.take().unwrap())));
+    let start = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break s;
+        }
+        if start.elapsed() > LIMIT {
+            let _ = child.kill();
+            panic!("{c:?} did not end in {} seconds", LIMIT.as_secs());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    Output { status, stdout: stdout.join().unwrap(), stderr: stderr.join().unwrap() }
+}
+
 /// `tenonc COMMAND FILE ARGS --debug -o target/tenon-rust-build/DIR`: the directory and the
 /// executable it gives, named `NAME`.
 fn tenonc(command: &str, file: &str, args: &[&str], dir: &str, name: &str) -> (PathBuf, PathBuf) {
     let root = root();
     let dir = root.join("../target/tenon-rust-build").join(dir);
     let target = root.join("../target/tenon-rust-build/target");
-    let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
-        .args([command, file])
-        .args(args)
-        .args(["--debug", "-o"])
-        .arg(&dir)
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", &target)
-        .output()
-        .unwrap();
+    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, file]).args(args).args(["--debug", "-o"]).arg(&dir).current_dir(&root).env("CARGO_TARGET_DIR", &target));
     assert!(out.status.success(), "tenonc {command} failed:\n{}", String::from_utf8_lossy(&out.stderr));
     let exe = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     assert!(exe.ends_with(format!("debug/{name}{}", std::env::consts::EXE_SUFFIX)), "{}", exe.display());
@@ -58,7 +79,7 @@ fn build(name: &str) -> (PathBuf, PathBuf) {
 
 /// The stderr of `exe ARGS`, which fails.
 fn failing(exe: &PathBuf, args: &[&str]) -> String {
-    let ran = Command::new(exe).args(args).current_dir(root()).output().unwrap();
+    let ran = output(Command::new(exe).args(args).current_dir(root()));
     assert!(!ran.status.success(), "the program ends with an error");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
     String::from_utf8_lossy(&ran.stderr).replace("\r\n", "\n")
@@ -94,7 +115,7 @@ fn a_function_value_failing_in_a_rust_closure_ends_the_call() {
 #[test]
 fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
     let ran = |exe: &PathBuf, args: &[&str]| {
-        let out = Command::new(exe).args(args).current_dir(root()).output().unwrap();
+        let out = output(Command::new(exe).args(args).current_dir(root()));
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
     };
@@ -119,16 +140,16 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
 /// the crate is named `dir`, where the command takes a name.
 fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
     let root = root();
-    let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
-        .args([command, file, "--debug", "-o"])
-        .arg(root.join("../target/tenon-rust-build").join(dir))
-        // A crate of a name of its own: two crates of one name in one target directory can take
-        // each other's build as fresh.
-        .args(if command == "build" { vec![] } else { vec!["--name", dir] })
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target"))
-        .output()
-        .unwrap();
+    let out = output(
+        Command::new(env!("CARGO_BIN_EXE_tenonc"))
+            .args([command, file, "--debug", "-o"])
+            .arg(root.join("../target/tenon-rust-build").join(dir))
+            // A crate of a name of its own: two crates of one name in one target directory can take
+            // each other's build as fresh.
+            .args(if command == "build" { vec![] } else { vec!["--name", dir] })
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target")),
+    );
     assert!(!out.status.success(), "tenonc {command} {file} fails");
     let err = String::from_utf8_lossy(&out.stderr);
     let mut errors: Vec<String> = err.lines().filter(|l| l.starts_with("error")).map(String::from).collect();
@@ -177,12 +198,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
 
 #[test]
 fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
-    let out = Command::new(env!("CARGO_BIN_EXE_tenonc"))
-        .args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"])
-        .arg(root().join("../target/tenon-rust-build/unfit_sum"))
-        .current_dir(root())
-        .output()
-        .unwrap();
+    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root()));
     assert!(!out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [<one: tally | zero>] does not run in process");
 }
@@ -243,7 +259,7 @@ fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
     let (dir, exe) = tenonc("build", &file.to_string_lossy(), &[], "git/answer", "answer");
     let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
     assert!(manifest.contains(&format!("\"git-lib\" = {{ git = \"{url}\", tag = \"v1\" }}")), "{manifest}");
-    let ran = Command::new(&exe).output().unwrap();
+    let ran = output(&mut Command::new(&exe));
     assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
     assert_eq!(String::from_utf8_lossy(&ran.stdout).trim_end(), "42");
 }
