@@ -498,3 +498,46 @@ x = 3
 (g f)
 
 # expect error: g takes h:num->text->num; f is a function without a result
+
+# ---
+# A variable with no written type holds a value of the type the check gives it: in a
+# polymorphic def that is a type variable, which an instance may make a function type.
+(def (add k:num n:num) n + k)
+(def (hold r) t = r |> t)
+g:num->num->num = (hold add)
+(print (g 1 2))
+
+# expect stderr: 3
+
+# ---
+# A function variable of one parameter reads the step's value, so (hold inc) is no right side
+# of it, whatever hold binds.
+(def (inc n:num) n + 1)
+(def (hold r) t = r |> t)
+f:num->num = (hold inc)
+(print (f 3))
+
+# expect error: f holds num->num; (hold inc) gives num->num, not a num
+
+# ---
+# With the parameter's type written, the check gives t a function type, which t must write.
+(def (add k:num n:num) n + k)
+(def (hold r:num->num->num) t = r |> t)
+g:num->num->num = (hold add)
+(print (g 1 2))
+
+# expect error: r gives num->num->num, a function value: a variable holds one where its type is written, as in t:num->num->num = ...
+
+# ---
+(def (inc n:num) n + 1)
+(def (hold r:num->num) t = r |> t)
+
+# expect error: def (hold r): r gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...
+
+# ---
+(def (add k:num n:num) n + k)
+(def (hold r:num->num->num) t:num->num->num = r |> t)
+g:num->num->num = (hold add)
+(print (g 1 2))
+
+# expect stderr: 3
