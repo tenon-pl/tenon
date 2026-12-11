@@ -1360,6 +1360,9 @@ struct Cc<'f> {
     depth: u32,
     /// How deep the code of each temporary made part of the statement reading it nests.
     nest: Vec<u32>,
+    /// The locals the code of each temporary made part of the statement reading it reads; none
+    /// where it may read any.
+    fused_reads: Vec<Option<Box<[LocalId]>>>,
     /// The locals the statement being made takes out of their places, and its block.
     moving: (Vec<LocalId>, u32),
     /// The locals a function value applied in place copies when it runs (`inline`).
@@ -1390,7 +1393,7 @@ impl<'f> Cc<'f> {
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1539,6 +1542,7 @@ impl<'f> Cc<'f> {
             };
             let code: Option<S> = match &st.kind {
                 StmtKind::Let(l, r) if deferred => {
+                    self.fused_reads[*l as usize] = self.reads_of(r, &all_ops[i - 1], &fused);
                     let ex = self.rhs(r, &mut fused, here)?;
                     pending.push((*l, ex));
                     self.nest[*l as usize] = nest;
@@ -1656,6 +1660,22 @@ impl<'f> Cc<'f> {
             }
         }
         k
+    }
+
+    /// The locals of the frame the code of `r`, reading `ops` with `fused` made part of it,
+    /// reads; none where it may read any.
+    fn reads_of(&self, r: &Rhs, ops: &[Option<LocalId>], fused: &[(LocalId, Opd)]) -> Option<Box<[LocalId]>> {
+        if !matches!(r, Rhs::Atom(_) | Rhs::Global(_) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
+            return None;
+        }
+        let mut out = Vec::new();
+        for l in ops.iter().flatten() {
+            match self.touch(&Atom::Local(*l), fused) {
+                Touch::Locals(ls) => out.extend(ls),
+                Touch::Any => return None,
+            }
+        }
+        Some(out.into())
     }
 
     fn is_static(&self, l: LocalId) -> bool {
@@ -1991,9 +2011,10 @@ impl<'f> Cc<'f> {
     /// What evaluating `a` as an operand of the statement being made may read of the frame.
     fn touch(&self, a: &Atom, fused: &[(LocalId, Opd)]) -> Touch {
         match a {
-            Atom::Local(l) if self.is_fn(*l) || fused.iter().any(|(x, _)| x == l) => Touch::Any,
-            Atom::Local(l) => Touch::Local(*l),
-            _ => Touch::None,
+            Atom::Local(l) if self.is_fn(*l) => Touch::Any,
+            Atom::Local(l) if fused.iter().any(|(x, _)| x == l) => self.fused_reads[*l as usize].as_ref().map_or(Touch::Any, |ls| Touch::Locals(ls.to_vec())),
+            Atom::Local(l) => Touch::Locals(vec![*l]),
+            _ => Touch::Locals(Vec::new()),
         }
     }
 
@@ -2021,7 +2042,7 @@ impl<'f> Cc<'f> {
         for (k, put) in puts.iter_mut().enumerate() {
             let Put::Now(at) = *put else { continue };
             let l = f.params[k].local;
-            if !matches!(at, At::Own(_)) || (k + 1..evaluated.len()).any(|j| evaluated[j] && (reads[j] == Touch::Any || reads[j] == Touch::Local(l))) {
+            if !matches!(at, At::Own(_)) || (k + 1..evaluated.len()).any(|j| evaluated[j] && reads[j].may_read(l)) {
                 *put = Put::Later(at);
                 later += 1;
             }
@@ -2651,12 +2672,19 @@ enum Put {
     Fn,
 }
 
-/// What an operand may read of the frame: nothing, one local, or anything.
-#[derive(Clone, Copy, PartialEq)]
+/// What an operand may read of the frame: these locals, or anything.
 enum Touch {
-    None,
-    Local(LocalId),
+    Locals(Vec<LocalId>),
     Any,
+}
+
+impl Touch {
+    fn may_read(&self, l: LocalId) -> bool {
+        match self {
+            Touch::Locals(ls) => ls.contains(&l),
+            Touch::Any => true,
+        }
+    }
 }
 
 fn deeper_by(env: &Run, name: crate::sym::Sym, k: u8, f: &mut dyn FnMut() -> Result<Value, Error>) -> Result<Value, Error> {
