@@ -424,7 +424,7 @@ An operator expression is first read as a flat run of operands and operators; re
   (def (inc n:num) n + 1)
   (inc 2 x)     # too many arguments
   ```
-- The count is written `N arguments` or `N or more arguments`; when the last parameter is a tuple or a function, the message has no second half.
+- The count is written `N arguments` (a parameter written `...` takes any number, so it is never too many); when the last parameter is a tuple or a function, the message has no second half.
 - Calls of builtin functions and of `def` report alike; when an argument itself is wrong, only that argument's error is reported.
 
 **Errors**

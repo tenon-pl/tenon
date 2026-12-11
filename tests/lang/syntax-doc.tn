@@ -327,3 +327,15 @@ if = 3
 x = 1 |> (print 1) = 3
 
 # expect error: an assignment is a step; compare with ==
+
+# ---
+# A def named like a builtin function or a variable of its own module.
+(def (list.empty) 1)
+
+# expect error: def (list.empty): the name of a function or form
+
+# ---
+x = 1
+(def @inline (x) 1)
+
+# expect error: def @inline (x): the name of a variable

@@ -1017,11 +1017,10 @@ impl Sig {
     /// last`.
     pub(crate) fn arity(&self) -> String {
         let last = usize::from(self.last.is_some());
-        let least = self.params.len() + last;
-        let n = match self.params.iter().any(|p| p.rep == Rep::Many) {
-            true => format!("{least} or more arguments"),
-            false if least == 1 => "1 argument".into(),
-            false => format!("{least} arguments"),
+        let count = self.params.len() + last;
+        let n = match count {
+            1 => "1 argument".into(),
+            _ => format!("{count} arguments"),
         };
         match &self.last {
             Some(i) if i.ty.is_value() => format!("{n}; |> gives the last"),

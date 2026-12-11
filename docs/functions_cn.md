@@ -625,7 +625,8 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 
 **报错**
 
-- `the name of a function or form`、`the name of a variable`：函数名和同一个模块里的名字重复。
+- `the name of a function or form`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，`x = 1` 之后的 `(def @inline (x) 1)`）。
+- `def (case x): case is a word of the language`：名字是语言的词（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`，反过来是 `... as a function @inline; ...`。
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
 - `the body gives text, where its definition before gives [num]`：原来给出列表，新的 `(def (f g) (show g))` 给出文本。

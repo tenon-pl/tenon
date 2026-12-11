@@ -644,7 +644,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - The method itself (how the parameters and result are written, the signature's types, whether it matches the trait's signature, `@pure`, code, Rust path) is read only when some method of this impl is first used (run, lowered to IR), with the names as they were when the `impl` was read.
 - The context of the impl comes directly from the `where` of the `extern`s, without reading the methods.
 - Debug builds read them all at the end of `install`, and errors are `install` errors. In release builds the errors panic on first use (a mistake by the library author, which tests in debug find).
-- Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `--show-builtins`) read them all first, in the order the `impl`s were read.
+- Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `:browse` of `tenon repl`) read them all first, in the order the `impl`s were read.
 
 **`check(libs)`**
 
