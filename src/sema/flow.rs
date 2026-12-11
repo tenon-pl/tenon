@@ -1307,7 +1307,8 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
     if unfilled {
         cx.decide_expansion(k)?;
     }
-    cx.checked.push((c.types.clone(), Ty::Tuple(types.into_iter().chain([on.clone(), result.clone()]).collect())));
+    let body = cx.body;
+    cx.checked.push((c.types.clone(), Ty::Tuple(types.into_iter().chain([on.clone(), result.clone()]).collect()), body));
     Ok(())
 }
 

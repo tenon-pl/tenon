@@ -114,6 +114,62 @@ g:num->num->num = (alt 2 id id add2)
 # expect stderr: 12 34
 
 # ---
+# A parameter of type a->b whose instance is flat (b a function type), in a polymorphic def: passed
+# on to a built-in, or given the closure of a step written in another polymorphic def.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (app p x) (pipe.if c p p x))
+(def (ap p x) (p x))
+(def (outer x) (ap id x))
+(def (outer2 x) (app id x))
+f:num->num->num = (app id add2)
+g:num->num->num = (outer add2)
+h:num->num->num = (outer2 add2)
+(print (f 1 2) (g 3 4) (h 5 6))
+
+# expect stderr: 12 34 56
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# Such values through map and filter in polymorphic defs, an @inline def called in one, a tuple.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (each_of p xs) (map p xs))
+(def (keep p xs) (filter c (map p xs)))
+(def @inline (appi p x) (pipe.if c p p x))
+(def (viai x) (appi id x))
+(def (pair p t) (p t))
+(def (call2 f) (f 1 2))
+fs = (each_of id (list.one add2))
+gs = (keep id (list.one add2))
+(a, f:num->num->num) = (pair id (5, add2))
+h:num->num->num = (viai add2)
+(print (map call2 fs) (map call2 gs) (f a 3) (h 7 8))
+
+# expect stderr: [12] [12] 53 78
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# An @inline def with a function parameter called in a polymorphic def.
+(def (c f) 1)
+(def @inline (appi p x) (pipe.if c p p x))
+(def (viai x) (appi id x))
+(viai 3)
+
+# expect warning: def (c f): parameter f is never used in the body
+# expect value: 3
+
+# ---
+# A parameter without a written type passed on to a built-in still runs in the caller's run.
+(def @junction (apply step x) (step x))
+(def (each_ref q xs) (list.map q xs))
+(def (t n:num) c = n |> xs = (list.concat (list.one 1) (list.one 2)) |> (print (each_ref (c = c + 1 |> id + c) xs) c) |> c)
+(t 10)
+
+# expect stderr: [12, 14] 12
+# expect value: 12
+
+# ---
 # A function value a case branch binds, and one a junction hands each element of a list.
 (import "imports/flow.tn")
 (def (add2 x:num y:num) x * 10 + y)

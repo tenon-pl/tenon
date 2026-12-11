@@ -1465,9 +1465,10 @@ impl<'f> Cc<'f> {
     }
 
     /// Whether `l` is a function variable: of a function type as lowered, so that one an
-    /// instance gives a function type holds a value.
+    /// instance gives a function type holds a value; one `mono` adds is as the instance has it.
     fn is_fn(&self, l: LocalId) -> bool {
-        matches!(self.poly.local(l).ty, Ty::Fn(..))
+        let t = self.poly.locals.get(l as usize).unwrap_or_else(|| self.local(l));
+        matches!(t.ty, Ty::Fn(..))
     }
 
     /// A local the code may bind again while a value read of it waits.

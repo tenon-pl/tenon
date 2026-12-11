@@ -381,7 +381,7 @@ pub(crate) struct Infer<'a> {
     /// The `@convert` of the result of each `def` checked (`At::Out`).
     pub(crate) out: Vec<Option<std::sync::Arc<RoleCall>>>,
     /// The nodes whose types the run reads, and their types.
-    pub(crate) checked: Vec<(super::ast::TyCell, Ty)>,
+    pub(crate) checked: Vec<(super::ast::TyCell, Ty, usize)>,
     /// Whether the check records the type of each node (`nodes`): the checks of a program's
     /// steps and of definitions, not the ones the reader makes on the way.
     pub(crate) record: bool,
@@ -1756,8 +1756,8 @@ impl<'a> Infer<'a> {
     /// `write_checked` for the bodies of a group of definitions, whose signatures' variables
     /// are `orders` (`generalize`).
     pub(crate) fn write_checked_in(&mut self, orders: Vec<Vec<u32>>) -> Recorded {
-        for (c, t) in &self.checked {
-            c.set(self.zonk(t));
+        for (c, t, body) in &self.checked {
+            c.set(named_as_signature(self.zonk(t), orders.get(*body)));
         }
         if self.nodes.is_empty() {
             return Recorded::default();
@@ -2319,21 +2319,9 @@ impl Solved {
         Some(s.written(t, *body))
     }
 
-    /// `t`, of the body at `body`, written out: the variables of its signature as the
-    /// signature names them, the others after them by first appearance.
+    /// `t`, of the body at `body`, written out (`named_as_signature`).
     fn written(&self, t: &Ty, body: usize) -> Ty {
-        let t = self.write(t);
-        let Some(order) = self.orders.get(body) else { return t };
-        let mut more: Vec<u32> = Vec::new();
-        t.map_vars(&mut |v| {
-            let i = order.iter().position(|o| *o == v).unwrap_or_else(|| {
-                order.len() + more.iter().position(|o| *o == v).unwrap_or_else(|| {
-                    more.push(v);
-                    more.len() - 1
-                })
-            });
-            Ty::Var(i as u32)
-        })
+        named_as_signature(self.write(t), self.orders.get(body))
     }
 
     /// `t` with every variable bound written out.
@@ -2358,6 +2346,22 @@ impl Solved {
             t => t.clone(),
         }
     }
+}
+
+/// `t`, written out, with the variables of the signature whose variables are `order` as the
+/// signature names them, the others after them by first appearance; as it is without `order`.
+fn named_as_signature(t: Ty, order: Option<&Vec<u32>>) -> Ty {
+    let Some(order) = order else { return t };
+    let mut more: Vec<u32> = Vec::new();
+    t.map_vars(&mut |v| {
+        let i = order.iter().position(|o| *o == v).unwrap_or_else(|| {
+            order.len() + more.iter().position(|o| *o == v).unwrap_or_else(|| {
+                more.push(v);
+                more.len() - 1
+            })
+        });
+        Ty::Var(i as u32)
+    })
 }
 
 /// A signature at a call: its type variables made fresh variables of the check.

@@ -137,7 +137,7 @@ impl Compiled {
             cx.finish()?;
             let start = started.then(|| super::flow::no_output_note(cx));
             let who = format!("the program writes its value {}{}", show(stage), super::flow::unfed(cx, stage, &t, start.as_deref()));
-            cx.checked.push((self.value_ty.clone(), t.clone()));
+            cx.checked.push((self.value_ty.clone(), t.clone(), cx.body));
             let show = crate::types::traits::core_for(crate::types::traits::Core::Show, &who)?;
             cx.want(super::infer::Need::Trait(show), vec![t], self.shows.clone(), super::infer::Who::Text(who.into()));
         }
