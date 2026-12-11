@@ -1048,17 +1048,14 @@ impl Pipe {
         matches!(self, Pipe::Var(Slot::Local(_, Holds::Fn(..))) | Pipe::FnValue(_))
     }
 
-    /// Whether this gives one element of a list or none (`(main r)`, `(index i r)`, `main`):
-    /// steps whose last takes `[X]` and gives `X?`.
+    /// Whether this runs no step of its own (`(index i r)`, `(main r)` of an `@inline` body
+    /// that calls one): a call of a `@pure` built-in that takes no function.
     pub fn picks(&self) -> bool {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.picks());
         }
         match self {
-            Pipe::App(Fun::Builtin(b), _) => {
-                let x = b.sig.last.as_ref().and_then(|i| i.ty.elem());
-                x.is_some_and(|x| b.sig.result.opt_of() == Some(x))
-            }
+            Pipe::App(Fun::Builtin(b), _) => b.sig.pure && !b.sig.params.iter().chain(&b.sig.last).any(|p| p.ty.is_step()),
             Pipe::Seq(ps) => ps.last().is_some_and(Pipe::picks),
             Pipe::App(Fun::Def(c), _) => c.def.picks(),
             _ => false,
