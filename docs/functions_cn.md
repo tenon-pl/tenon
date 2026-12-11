@@ -781,7 +781,7 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 
 **报错**
 
-- `(f 2) gives num->num; it is bound to num->num`：`(def (f n:num) sq)` 之后的 `h:num->num = (f 2)`。右边是 `h` 在它接的 `num` 上运行的那一步，所以要给出 `num`，即 `num->num` 的结果；`(f 2)` 给出的却是函数值 `num->num`。
+- `h holds num->num; (f 2) gives num->num, not a num`：`(def (f n:num) sq)` 之后的 `h:num->num = (f 2)`。右边是 `h` 在它接的 `num` 上运行的那一步，所以要给出 `num`，即 `num->num` 的结果；`(f 2)` 给出的却是函数值 `num->num`。
 - `f is a function variable, so it cannot hold the value 3 gives`；`t is a value variable, so it cannot hold a function value`：同一个名字只存一种。
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`：`(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`。
 - `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`：`f:num->num = sq` 之后的 `xs |> (union f)`；报错写出两边的类型。

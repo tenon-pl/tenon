@@ -19,7 +19,7 @@
 (sym "x + y") |> main
 (print size h)
 
-# expect error: print writes size: sym->num has no show: function values have no impls
+# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 # In a def body the step has a previous step's output.

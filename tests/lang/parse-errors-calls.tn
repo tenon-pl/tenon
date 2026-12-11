@@ -2,7 +2,7 @@
 (import "toy")
 (sym "x") |> main |> (filter (size vowels))
 
-# expect error: size takes s:sym; here it gets a function: (size s:sym) num
+# expect error: size takes s:sym; vowels gives sym->num, not a sym (no @junction here hands it the value it reads)
 
 # ---
 (import "toy")
@@ -148,7 +148,7 @@
 (import "toy")
 (sym "x") |> main |> (if (size (rewrite)) id id)
 
-# expect error: size takes s:sym; here it gets a function: (size s:sym) num
+# expect error: size takes s:sym; rewrite gives [sym]->[sym], not a sym (no @junction here hands it the value it reads)
 
 # ---
 (import "toy")

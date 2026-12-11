@@ -126,7 +126,7 @@ g:(num, num)->pair = two
 f:(opt num)->num = (case (some v) v none 7)
 (print (none |> f) ((some 2) |> f))
 
-# expect error: print writes (none |> f): num?->num has no show: function values have no impls
+# expect error: print writes (none |> f) (no @junction here hands it the value it reads): num?->num has no show: function values have no impls
 
 # ---
 # Recursive types: a list, a fold over it, and functions that call each other.

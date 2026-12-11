@@ -10,7 +10,7 @@ f3:text->result = err
 (def (l x:(list num)) x)
 (print (3 |> f1) (o nothing) ((1, nil) |> f2) (l nil) ((sym "x") |> (index 0) |> ok) ("e" |> f3))
 
-# expect error: print writes ((1, nil) |> f2): (num, (list num))->(list num) has no show: function values have no impls
+# expect error: print writes ((1, nil) |> f2) (no @junction here hands it the value it reads): (num, (list num))->(list num) has no show: function values have no impls
 
 # ---
 # A def's signature is inferred from case and generalized.

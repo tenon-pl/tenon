@@ -224,7 +224,7 @@ keep
 (def (pair n:num g:[sym]) (g, n))
 (sym "x") |> (pair 2) |> (print size)
 
-# expect error: print writes size: sym->num has no show: function values have no impls
+# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 (def (pair n:num g:[sym]) (g, n))

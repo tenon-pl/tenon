@@ -4,7 +4,7 @@ x3 = (sym "x + 253")
 r = (x3 |> main |> (assert ((else 0 size) == 3) "three"))
 (print r)
 
-# expect error: r = (x3 |> main |> (assert ((else 0 size) == 3) "three")): (else 0 size) == 3 gives sym->num, not a num
+# expect error: r = (x3 |> main |> (assert ((else 0 size) == 3) "three")): (else 0 size) == 3 gives sym->num, not a num (no @junction here hands it the value it reads)
 
 # ---
 (import "toy")
@@ -12,7 +12,7 @@ x3 = (sym "x + 253")
 r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t))
 (print "print passes the list on:" r)
 
-# expect error: print writes size: sym->num has no show: function values have no impls
+# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
 
 # ---
 (import "toy")
