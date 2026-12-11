@@ -441,16 +441,16 @@ impl<'a> Elab<'a> {
 
     /// The error for items left after a step: past the end of a top-level statement, or
     /// before the `)`.
-    fn leftover(&self, at: usize) -> String {
+    fn leftover(&self, x: &Syn) -> String {
         match self.top {
-            true => format!("unexpected {} after the pipeline", self.tok(at)),
-            false => format!("expected ), found {}", self.tok(at)),
+            true => self.loose_prefix(x).unwrap_or_else(|| format!("unexpected {} after the pipeline", self.tok(x.at))),
+            false => self.loose_prefix(x).unwrap_or_else(|| format!("expected ), found {}", self.tok(x.at))),
         }
     }
 
     fn one_item(&self, s: &[Syn]) -> Result<(), String> {
         match s.get(1) {
-            Some(x) => Err(self.leftover(x.at)),
+            Some(x) => Err(self.leftover(x)),
             None => Ok(()),
         }
     }
@@ -458,9 +458,16 @@ impl<'a> Elab<'a> {
     /// An error where items are left before the `)` of a call.
     pub(crate) fn close(&self, c: &Items) -> Result<(), String> {
         match c.peek() {
-            Some(x) => Err(format!("expected ), found {}", self.tok(x.at))),
+            Some(x) => Err(self.loose_prefix(x).unwrap_or_else(|| format!("expected ), found {}", self.tok(x.at)))),
             None => Ok(()),
         }
+    }
+
+    /// The error for the item `x` where it is a prefix operator written after an operand with
+    /// white space before it only (`loose_prefix`).
+    pub(crate) fn loose_prefix(&self, x: &Syn) -> Option<String> {
+        let Node::Ops(parts) = &x.node else { return None };
+        crate::parse::reader::loose_prefix(parts, &|at| crate::parse::reader::item_text(self.toks, self.src, at))
     }
 
     /// `f` read inside parentheses.
@@ -1277,9 +1284,7 @@ impl<'a> Elab<'a> {
                 None => return self.paren_pipe(x.paren().unwrap()),
             },
         };
-        if !c.at_close()
-            && let Some(e) = self.too_many(n)
-        {
+        if let Some(e) = c.peek().and_then(|x| self.loose_prefix(x)).or_else(|| (!c.at_close()).then(|| self.too_many(n)).flatten()) {
             return Err(e);
         }
         self.close(&c)?;
@@ -2202,16 +2207,9 @@ fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], a
             *at += 1;
             x.clone()
         }
-        OpPart::Prefix { sym, at: t, loose } => {
-            if let Some(b) = loose
-                && crate::parse::names::with(|s| s.fixity_here(*sym, false)).ok().flatten().is_some()
-            {
-                let before = before(*b);
-                let operand = parts.get(*at + 1).map_or_else(String::new, |p| match p {
-                    OpPart::Operand(x) => x.text(),
-                    _ => "...".into(),
-                });
-                return Err(format!("{before} {sym}{operand}: write {before} {sym} {operand} or {before} ({sym}{operand})"));
+        OpPart::Prefix { sym, at: t, .. } => {
+            if let Some(e) = crate::parse::reader::loose_prefix(&parts[*at..], before) {
+                return Err(e);
             }
             let f = fixity_of(*sym, true)?;
             *at += 1;

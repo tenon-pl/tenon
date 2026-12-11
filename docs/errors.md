@@ -73,7 +73,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 - An operator name written infix has no visible infix declaration (the same for prefix): `+. is no infix operator here: no visible (infix ...) declares it`
 - Whitespace on one side only: `write a - b: an infix operator has space on both sides or neither`
 - Whitespace after a prefix operator: `write -1: a prefix operator stands right before its operand`
-- `a -b` where `-` also has a visible infix declaration: `a -b: write a - b or a (-b)`
+- `a -b` where `-` also has a visible infix declaration: `a -b: write a - b or a (-b)`, wherever the two items stand (`(3 -1)` too)
 - Operators of level `none` chained: `1 < 2 < 3: < does not chain; write parentheses`
 - Two visible declarations of the same kind for the same symbol: `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
   - Reported on the declaration item or `import` where the second becomes visible.
