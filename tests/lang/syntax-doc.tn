@@ -339,3 +339,105 @@ x = 1
 (def @inline (x) 1)
 
 # expect error: def @inline (x): the name of a variable
+
+# ---
+# Every word that starts an item is a word of the language: import, foreign, rust and crate too.
+(def (import x:num) x)
+
+# expect error: def (import x): import is a word of the language
+
+# ---
+(def (f foreign) 1)
+
+# expect error: def (f foreign): parameter foreign is a word of the language
+
+# ---
+rust = 3
+
+# expect error: rust = 3: rust is a word of the language, not a variable
+
+# ---
+3 |> crate = 4 |> 5
+
+# expect error: crate is a word of the language and cannot be assigned
+
+# ---
+(def (foreign x:num) x)
+
+# expect error: def (foreign x): foreign is a word of the language
+
+# ---
+(def (f import) 1)
+
+# expect error: def (f import): parameter import is a word of the language
+
+# ---
+crate = 3
+
+# expect error: crate = 3: crate is a word of the language, not a variable
+
+# ---
+3 |> rust = 4 |> 5
+
+# expect error: rust is a word of the language and cannot be assigned
+
+# ---
+(def (rust x:num) x)
+
+# expect error: def (rust x): rust is a word of the language
+
+# ---
+(def (f crate) 1)
+
+# expect error: def (f crate): parameter crate is a word of the language
+
+# ---
+import = 3
+
+# expect error: import = 3: import is a word of the language, not a variable
+
+# ---
+3 |> foreign = 4 |> 5
+
+# expect error: foreign is a word of the language and cannot be assigned
+
+# ---
+(def (crate x:num) x)
+
+# expect error: def (crate x): crate is a word of the language
+
+# ---
+(def (f rust) 1)
+
+# expect error: def (f rust): parameter rust is a word of the language
+
+# ---
+foreign = 3
+
+# expect error: foreign = 3: foreign is a word of the language, not a variable
+
+# ---
+3 |> import = 4 |> 5
+
+# expect error: import is a word of the language and cannot be assigned
+
+# ---
+# Written at the start of a top-level item, each is still read as its item.
+(import 3)
+
+# expect error: expected (import "PATH") or (import @qualified "PATH"): (import 3)
+
+# ---
+(foreign 3)
+
+# expect error: foreign types are only declared by the sources the language and the host register
+
+# ---
+(rust 3)
+
+# expect error: Rust paths are only declared by the sources the language and the host register
+
+# ---
+(crate 3)
+
+# expect error: Rust packages are only declared by the sources the language and the host register

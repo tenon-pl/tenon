@@ -144,12 +144,6 @@ impl Program {
 impl Compiled {
     /// A form of a program: `(def ...)`.
     pub(crate) fn form(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
-        if item.starts_with("(extern") {
-            return Err(NO_EXTERN.into());
-        }
-        if !item.starts_with("(def") {
-            return Err(format!("expected (def ...) or NAME = VALUE: {}", shown(item)));
-        }
         let d = crate::sema::defs::definition(item, toks, defs, &mut lets.used, true)?;
         self.define(d, false, defs, lets).map(|_| ())
     }
@@ -322,7 +316,7 @@ impl Compiled {
             .iter()
             .map(|&(line, s)| match registered {
                 true if declared_only(s) => Ok(std::borrow::Cow::Borrowed(&[][..])),
-                true if let Some(t) = head(s).filter(|h| *h == "impl").and_then(|_| crate::host::registry::impl_tokens(&own, line, s)) => Ok(std::borrow::Cow::Borrowed(t)),
+                true if let Some(t) = matches!(item_word(s), Some(ItemWord::Impl)).then_some(()).and_then(|_| crate::host::registry::impl_tokens(&own, line, s)) => Ok(std::borrow::Cow::Borrowed(t)),
                 _ if let Some(t) = source.and_then(|l| l.at(s.as_ptr() as usize - text.as_ptr() as usize)) => Ok(std::borrow::Cow::Borrowed(t)),
                 _ => lex(s).map(std::borrow::Cow::Owned),
             })
@@ -381,20 +375,21 @@ impl Compiled {
     }
 
     fn item_read(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
-        match head(item) {
-            Some("import") => return self.import_item(item, defs, lets),
+        match item_word(item) {
+            Some(ItemWord::Import) => return self.import_item(item, defs, lets),
             _ if lets.registered() && declared_only(item) => return Ok(()),
-            Some("foreign") => return Err(NO_FOREIGN.into()),
-            Some("rust") => return Err(NO_RUST.into()),
-            Some("crate") => return Err(NO_CRATE.into()),
-            Some("def" | "extern") => return self.form(item, toks, defs, lets),
-            Some("type") => {
+            Some(ItemWord::Foreign) => return Err(NO_FOREIGN.into()),
+            Some(ItemWord::Rust) => return Err(NO_RUST.into()),
+            Some(ItemWord::Crate) => return Err(NO_CRATE.into()),
+            Some(ItemWord::Extern) => return Err(NO_EXTERN.into()),
+            Some(ItemWord::Def) => return self.form(item, toks, defs, lets),
+            Some(ItemWord::Type) => {
                 let derived = crate::types::sums::item(item, toks, defs, lets.registered())?;
                 lets.impls.extend(derived);
                 return Ok(());
             }
-            Some("trait") => return crate::types::traits::trait_item(item, toks, defs, lets.registered()),
-            Some("infix" | "prefix") => {
+            Some(ItemWord::Trait) => return crate::types::traits::trait_item(item, toks, defs, lets.registered()),
+            Some(ItemWord::Infix | ItemWord::Prefix) => {
                 let lexed;
                 let toks = match toks {
                     Some(t) => t,
@@ -406,7 +401,7 @@ impl Compiled {
                 let (fixity, syms) = super::reader::fixity_item(toks)?;
                 return super::names::with_mut(|s| s.declare(fixity, &syms));
             }
-            Some("literal") => {
+            Some(ItemWord::Literal) => {
                 let lexed;
                 let toks = match toks {
                     Some(t) => t,
@@ -420,8 +415,8 @@ impl Compiled {
                 super::names::with_mut(|s| s.bind_literals(binds, item.written));
                 return Ok(());
             }
-            Some("impl") => return self.impl_item(item, toks, defs, lets),
-            _ => {}
+            Some(ItemWord::Impl) => return self.impl_item(item, toks, defs, lets),
+            None => {}
         }
         let Some((name, val)) = top_assignment(item) else { return self.statement(item, toks, defs, lets) };
         let name = Sym::of(name);
@@ -651,7 +646,7 @@ impl Compiled {
             if defs.get_full(name).is_some_and(|d| d.run && d.params.is_empty()) {
                 return Err(format!("{short} is a function: a source file defines it as (def ({short} ...) ...)"));
             }
-            if crate::sema::defs::RESERVED.contains(&short.as_str()) {
+            if crate::sema::defs::reserved(&short) {
                 return Err(format!("{short} is a word of the language, not a variable"));
             }
             if defs.get_full(name).is_some() || crate::host::builtins::get(name).is_some() {
@@ -976,6 +971,43 @@ pub fn top_assignment(item: &str) -> Option<(&str, &str)> {
 }
 
 /// The word after the `(` an item starts with.
+/// The words that start a top-level item, `(WORD ...)`.
+#[derive(Clone, Copy)]
+pub(crate) enum ItemWord {
+    Import,
+    Foreign,
+    Rust,
+    Crate,
+    Def,
+    Extern,
+    Type,
+    Trait,
+    Infix,
+    Prefix,
+    Literal,
+    Impl,
+}
+
+pub(crate) const ITEM_WORDS: [(&str, ItemWord); 12] = [
+    ("import", ItemWord::Import),
+    ("foreign", ItemWord::Foreign),
+    ("rust", ItemWord::Rust),
+    ("crate", ItemWord::Crate),
+    ("def", ItemWord::Def),
+    ("extern", ItemWord::Extern),
+    ("type", ItemWord::Type),
+    ("trait", ItemWord::Trait),
+    ("infix", ItemWord::Infix),
+    ("prefix", ItemWord::Prefix),
+    ("literal", ItemWord::Literal),
+    ("impl", ItemWord::Impl),
+];
+
+pub(crate) fn item_word(item: &str) -> Option<ItemWord> {
+    let h = head(item)?;
+    ITEM_WORDS.iter().find(|(w, _)| *w == h).map(|(_, k)| *k)
+}
+
 fn head(item: &str) -> Option<&str> {
     item.strip_prefix('(').map(|r| r.split(|c: char| c.is_whitespace() || c == '(' || c == ')').next().unwrap_or(""))
 }
@@ -983,13 +1015,12 @@ fn head(item: &str) -> Option<&str> {
 /// Whether the item `item` of a registered source is one the registry reads alone, which a
 /// program skips.
 fn declared_only(item: &str) -> bool {
-    let after = |h: &str| item.strip_prefix(h).is_some_and(|r| r.starts_with(|c: char| c.is_whitespace() || c == '(' || c == ')'));
-    after("(extern") || after("(foreign") || after("(rust") || after("(crate")
+    matches!(item_word(item), Some(ItemWord::Extern | ItemWord::Foreign | ItemWord::Rust | ItemWord::Crate))
 }
 
 /// Whether the source `text` is a library's: it has a `(crate ...)` or `(rust ...)` item.
 fn library_source(text: &str) -> bool {
-    items_of(text).is_ok_and(|items| items.iter().any(|(_, i)| matches!(head(i), Some("crate" | "rust"))))
+    items_of(text).is_ok_and(|items| items.iter().any(|(_, i)| matches!(item_word(i), Some(ItemWord::Crate | ItemWord::Rust))))
 }
 
 /// A library's source a program imports (`library_files`).
@@ -1011,7 +1042,7 @@ pub fn library_files(path: &std::path::Path) -> Result<Vec<LibraryFile>, Error> 
     fn walk(file: &std::path::Path, text: &str, seen: &mut Vec<std::path::PathBuf>, out: &mut Vec<LibraryFile>) -> Result<(), String> {
         let dir = file.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         for (_, item) in items_of(text)? {
-            if head(item) != Some("import") {
+            if !matches!(item_word(item), Some(ItemWord::Import)) {
                 continue;
             }
             let toks: Vec<Tok> = lex(item)?.into_iter().map(|t| t.tok).collect();
@@ -1093,13 +1124,14 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         let toks = lexed[k].as_deref().unwrap_or(&[]);
         let mut own_params = Vec::new();
         let mut role = false;
-        let (kind, start) = if item.starts_with("(import") {
+        let word = item_word(item);
+        let (kind, start) = if matches!(word, Some(ItemWord::Import)) {
             (Defines::Import, 0)
-        } else if item.starts_with("(type") || item.starts_with("(trait") || matches!(head(item), Some("infix" | "prefix")) {
+        } else if matches!(word, Some(ItemWord::Type | ItemWord::Trait | ItemWord::Infix | ItemWord::Prefix)) {
             (Defines::Type, 0)
-        } else if item.starts_with("(impl") {
+        } else if matches!(word, Some(ItemWord::Impl)) {
             (Defines::Impl, 0)
-        } else if item.starts_with("(def") {
+        } else if matches!(word, Some(ItemWord::Def)) {
             let head = super::reader::head_at(toks, item);
             let full = head.and_then(|(h, at)| Some((super::names::defined(h.name).ok()?, h, at)));
             match full.map(|(f, h, at)| (h.kind, h.role, h.params, f, at)) {
