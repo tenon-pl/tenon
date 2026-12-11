@@ -35,26 +35,95 @@ h:num->num = (sq |> (add 1))
 (def (sqr n:num) n * n)
 3 |> sqrr
 
-# expect error: unknown name sqrr
+# expect error: unknown name sqrr; did you mean sqr?
+
+# ---
+# The hint considers every name the position sees: the program's defs in a call's argument.
+(import "imports/flow.tn")
+(def (sqr n:num) n * n)
+(def (f a:num b:num) a + b)
+(f 1 sqrr)
+
+# expect error: unknown name sqrr; did you mean sqr?
+
+# ---
+# Tags in a call's argument.
+(import "imports/flow.tn")
+(type shape <square: num | rect: (num, num)>)
+(def (f a:num b:shape) a)
+(f 1 squar)
+
+# expect error: unknown name squar; did you mean square?
+
+# ---
+# Global variables.
+(import "imports/flow.tn")
+total = 3
+(def (f a:num b:num) a + b)
+(f 1 totl)
+
+# expect error: unknown name totl; did you mean total?
+
+# ---
+# Parameters.
+(import "imports/flow.tn")
+(def (f a:num b:num) a + b)
+(def (g value:num) (f 1 valeu))
+(g 2)
+
+# expect error: unknown name valeu; did you mean value?
+
+# ---
+# A name of 5 or more characters may be 2 edits away.
+(import "imports/flow.tn")
+(def (sqr n:num) n * n)
+3 |> sqrrr
+
+# expect error: unknown name sqrrr; did you mean sqr?
+
+# ---
+# A name of 3 or 4 characters only 1 edit away.
+(import "imports/flow.tn")
+(def (cube n:num) n * n * n)
+3 |> cuxx
+
+# expect error: unknown name cuxx
+
+# ---
+# A name of 1 or 2 characters gets no hint.
+(import "imports/flow.tn")
+(def (sq n:num) n * n)
+3 |> sx
+
+# expect error: unknown name sx
+
+# ---
+# Among equally near names the first in alphabetical order.
+(import "imports/flow.tn")
+(def (sqa n:num) n * n)
+(def (sqb n:num) n * n)
+3 |> sqc
+
+# expect error: unknown name sqc; did you mean sqa?
 
 # ---
 (import "imports/flow.tn")
-(size nope)
+(size bogus)
 
-# expect error: unknown name nope
+# expect error: unknown name bogus
 
 # ---
 (import "imports/flow.tn")
 (def (f x:num g:num) g)
-(f 1 nope)
+(f 1 bogus)
 
-# expect error: unknown name nope
+# expect error: unknown name bogus
 
 # ---
 (import "imports/flow.tn")
-1 |> id + nope
+1 |> id + bogus
 
-# expect error: unknown name nope
+# expect error: unknown name bogus
 
 # ---
 # A function name is a call with or without parentheses; a function parameter is called by

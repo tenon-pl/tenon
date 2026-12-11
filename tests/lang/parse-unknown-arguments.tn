@@ -3,27 +3,27 @@
 (import "toy")
 (print (left nope))
 
-# expect error: unknown name nope
+# expect error: unknown name nope; did you mean none?
 
 # ---
 # The last argument after others.
 (import "toy")
 (print (sym "ab") |> (trim 1 nope))
 
-# expect error: unknown name nope
+# expect error: unknown name nope; did you mean none?
 
 # ---
 # A middle argument.
 (import "toy")
 (print (sym "ab") |> (memo "k" nope id))
 
-# expect error: unknown name nope
+# expect error: unknown name nope; did you mean none?
 
 # ---
 # An operand of an operator.
 (print (list.one (nope + 1)))
 
-# expect error: unknown name nope
+# expect error: unknown name nope; did you mean none?
 
 # ---
 # Inside a def body, with the nearest known name.

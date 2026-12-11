@@ -92,13 +92,13 @@
 (import "toy")
 (sym "x") |> main |> (time-limit 500) |> rewrite
 
-# expect error: unknown name time
+# expect error: unknown name time; did you mean timed?
 
 # ---
 (import "toy")
 (sym "x") |> main |> rewrite |> time-limit
 
-# expect error: unknown name time
+# expect error: unknown name time; did you mean timed?
 
 # ---
 (import "toy")
@@ -134,7 +134,7 @@
 (import "toy")
 (sym "x") |> main |> (if (fast-calls) id id)
 
-# expect error: unknown name fast
+# expect error: unknown name fast; did you mean past?
 
 # ---
 (import "toy")
