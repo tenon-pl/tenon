@@ -66,6 +66,65 @@ k:num->num->num = add2
 # expect value: 32
 
 # ---
+# A function value as the value a built-in's function parameters take and give (x:a of if, whose
+# p:a->b then takes A alone): of num->num->num, of num->(num->num->num) from a def whose type
+# variables the binding tells, passed on by an @inline def.
+(def (add2 x:num y:num) x * 10 + y)
+(def (mk n:num) add2)
+(def (add2u x y) x + y)
+(def (mku n) add2u)
+(def (c f) 1)
+(def @inline (appi p x) (pipe.if c p p x))
+f:num->num->num = (pipe.if c id id add2)
+g:num->(num->num->num) = (pipe.if c id id mk)
+gu:num->(num->num->num) = (pipe.if c id id mku)
+h:num->num->num = (g 1)
+hu:num->num->num = (gu 0)
+m:num->num->num = (appi id add2)
+(print (f 1 2) (h 3 4) (hu 5 6) (m 7 8))
+
+# expect stderr: 12 34 11 78
+# expect warning: def (mk n): parameter n is never used in the body
+# expect warning: def (mku n): parameter n is never used in the body
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# Function values in lists and tuples a built-in takes and gives; a call with each parameter
+# written that gives a function value, given to a parameter of a function type of two parameters.
+(def (add2 x:num y:num) x * 10 + y)
+(def (c f) 1)
+(def (ap f) (f 1 2))
+(def (sel g) (pipe.if c id id g))
+fs = (filter c (map id (list.one add2)))
+gs = (pipe.if c id id (list.one add2))
+(a, f:num->num->num) = (pipe.if c id id (5, add2))
+(print (map ap fs) (map ap gs) (f a 3) (ap (id add2)) (ap (pipe.if c id id add2)) (ap (sel add2)))
+
+# expect stderr: [12] [12] 53 12 12 12
+# expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A host's built-in whose function parameters are @tail, given a function value.
+(import "toy")
+(def (add2 x:num y:num) x * 10 + y)
+f:num->num->num = (alt 1 id id add2)
+g:num->num->num = (alt 2 id id add2)
+(print (f 1 2) (g 3 4))
+
+# expect stderr: 12 34
+
+# ---
+# A function value a case branch binds, and one a junction hands each element of a list.
+(import "imports/flow.tn")
+(def (add2 x:num y:num) x * 10 + y)
+(def (ap f:num->num->num) (f 1 2))
+(def (k o) o |> (case (some f:num->num->num) (f 3 4) none 0))
+fs = (list.one add2)
+(print (k (opt.some add2)) (fs |> ap))
+
+# expect stderr: 34 [12]
+
+# ---
 # Function values come from a call that leaves out its last parameter, an expression in a
 # function-type position, partial application, function parameters and function variables; a
 # function value is called like a function, in parentheses as an operand.
@@ -335,3 +394,51 @@ cap = 0
 h:num->num = (f 2)
 
 # expect error: (f 2) gives num->num; it is bound to num->num
+
+# ---
+# Errors write the type of a function without a result as such: a variable bound to one.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+t = (tell 1)
+
+# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value, where t is bound
+
+# ---
+# A local variable bound to a function without a result.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+(def (g x) t = (tell 1) |> x)
+(g 2)
+
+# expect error: (tell 1) gives a function without a result, which is no value, where t is bound
+
+# ---
+# A position of a tuple taken apart that gives a function without a result.
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+(a, b) = (1, (tell 1))
+
+# expect error: position 1 of (1, (tell 1)) gives a function without a result, which is no value
+
+# ---
+# A function without a result as an operand.
+(def (f a:num b:text) (print a b))
+x = 3
+(x + f)
+
+# expect error: f has no result, and a function without a result is no value, where + takes x:a
+
+# ---
+# A tuple holding a function without a result, written by print.
+(def (f a:num b:text) (print a b))
+(print (1, f))
+
+# expect error: print writes (1, f): a function without a result has no show: function values have no impls
+
+# ---
+# A function without a result given to a parameter of a function type.
+(def (f a:num b:text) (print a b))
+(def (g h:num->text->num) 0)
+(g f)
+
+# expect error: g takes h:num->text->num; f is a function without a result

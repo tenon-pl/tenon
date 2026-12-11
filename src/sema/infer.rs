@@ -1233,6 +1233,9 @@ impl<'a> Infer<'a> {
                 Take::New(v) => {
                     if let Ty::Fn(..) = self.resolve(p) {
                         let t = self.zonk(p);
+                        if t.no_result() {
+                            return Err(format!("{} gives {t}, which is no value", from()));
+                        }
                         return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t))), u.of_shown()));
                     }
                     self.unify(v, p);
@@ -1256,6 +1259,7 @@ impl<'a> Infer<'a> {
             if let t @ Ty::Fn(..) = self.zonk_memo(&t, &mut memo) {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
+                    _ if t.no_result() => format!("{n} holds {t}, which is no value"),
                     true => format!("{n} holds {t}, a function value: a branch of case binds one where its type is written, as in (TAG {n}:{t})"),
                     false => format!("{n} holds {t}, a function value: a variable holds one where its type is written, as in {n}:{t} = ..."),
                 });

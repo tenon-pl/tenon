@@ -190,6 +190,7 @@ impl Insts {
                 _ => {}
             }
         });
+        closure_arity(&body, &mut f.locals);
         f.body = body;
         err.map_or(Ok(()), Err)
     }
@@ -232,6 +233,31 @@ impl Insts {
         let ds = dicts.iter().map(|d| put_dicts(d, subs)).collect();
         let id = self.reserve(src, f, types, ds)?;
         Ok(Some(Call { f: id, types: Vec::new(), dicts: Vec::new(), args, input, depth: 1, tail: Tail::No }))
+    }
+}
+
+/// Each closure of `b` typed by the parameters it takes: one made for a type `a->b` takes `A`
+/// alone, where `b` became a function type, and gives that function value.
+fn closure_arity(b: &Block, locals: &mut [Local]) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| closure_arity(b, locals));
+    }
+    for s in &b.stmts {
+        if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind {
+            let t = &locals[*l as usize].ty;
+            let (ps, r) = t.params_of();
+            let n = c.params.len();
+            if n > 0 && ps.len() > n {
+                let ps: Vec<Ty> = ps.into_iter().cloned().collect();
+                let r = Ty::function(&ps[n..], r.clone());
+                locals[*l as usize].ty = Ty::function(&ps[..n], r);
+            }
+        }
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            for b in super::walk::blocks(r) {
+                closure_arity(b, locals);
+            }
+        }
     }
 }
 

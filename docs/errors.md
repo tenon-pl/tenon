@@ -98,6 +98,8 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 
+The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. After `(def @inline (tell k) (print inc k))`, `f:num->num = (tell 1)` reports `f holds num->num; (tell 1) is a function without a result`.
+
 **Hints**
 
 - When the value is an `X?` or of another type of one type argument `X` (a list `[X]`), or a step was fed through a junction that does not apply it whole, and the type or impl the position needs holds for `X` (for a junction: for what the step gives, by the junction's signature), the hint says to write out `X`:
@@ -164,6 +166,7 @@ Types are checked against signatures, and the signature is attached to the error
   - `(print (say 1))` reports `say gives no value, where print takes x:a...`
   - on the right side of a variable: `print gives no value, where y is bound`
 - A function value of a function without a result given to a parameter: `print has no result, and a function without a result is no value, where id takes x:a`
+- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple taken apart: `position 1 of (1, (tell 1)) gives a function without a result, which is no value`
 
 **Operands**
 

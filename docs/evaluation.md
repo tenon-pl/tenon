@@ -612,7 +612,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
 
 ```
 1 |> print         # same as 1 |> (print): writes 1, passes on 1
-1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: function value; as the program's value it reports the program writes its value assert (no @junction here hands it the value it reads): num->text-> has no show: ...
+1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: function value; as the program's value it reports the program writes its value assert (no @junction here hands it the value it reads): a function without a result has no show: ...
 1 |> (id print)    # print is filled by 1 and evaluated, no result: print gives no value, where id takes x:a
 ```
 

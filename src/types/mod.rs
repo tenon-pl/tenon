@@ -449,6 +449,12 @@ impl Ty {
         matches!(self, Ty::Fn(a, b) if a.is_value() && !matches!(**b, Ty::Fn(..) | Ty::Returned(_)))
     }
 
+    /// Whether this is the type of a function without a result (`print`'s): errors write it as
+    /// such, not as a type.
+    pub(crate) fn no_result(&self) -> bool {
+        matches!(self, Ty::Fn(..)) && matches!(self.params_of().1, Ty::Nothing)
+    }
+
     /// Whether a value of this type is one an argument of a value parameter gives: no
     /// function or nothing.
     pub(crate) fn is_argument(&self) -> bool {
@@ -705,6 +711,7 @@ impl Ty {
             letter(i)
         };
         match self {
+            t if t.no_result() => "a function without a result".to_string(),
             Ty::Fn(a, b) if matches!(**a, Ty::Fn(..)) => {
                 let a = a.shown(names);
                 format!("({a})->{}", b.shown(names))

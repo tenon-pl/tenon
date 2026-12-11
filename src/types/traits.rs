@@ -937,7 +937,6 @@ fn find_for(t: &Arc<Trait>, ty: &Ty, who: &(impl std::fmt::Display + ?Sized)) ->
     }
     let (tn, shown) = (t.shown(), ty.to_string());
     Err(match ty {
-        Ty::Fn(_, r) if **r == Ty::Nothing => format!("{who}: a function without a result has no {tn}: function values have no impls"),
         Ty::Fn(..) => format!("{who}: {shown} has no {tn}: function values have no impls"),
         Ty::Tuple(_) => format!("{who}: {shown} has no {tn}: a tuple has no impls"),
         Ty::Sum(s) | Ty::Rec(s) if s.hint.0.is_none() => format!("{who}: {shown} has no {tn}: write (impl ({tn} ALIAS) ...) for an alias of it"),

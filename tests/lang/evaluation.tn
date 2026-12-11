@@ -748,7 +748,7 @@ inc + 1
 # ---
 1 |> assert
 
-# expect error: the program writes its value assert (no @junction here hands it the value it reads): num->text-> has no show: function values have no impls
+# expect error: the program writes its value assert (no @junction here hands it the value it reads): a function without a result has no show: function values have no impls
 
 # ---
 1 |> (id print)

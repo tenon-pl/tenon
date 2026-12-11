@@ -612,7 +612,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
 
 ```
 1 |> print         # 同 1 |> (print)：写 1，传下 1
-1 |> assert        # assert 缺 c、msg，要 (num, text)，1 接不上：函数值，作程序的值报 the program writes its value assert (no @junction here hands it the value it reads): num->text-> has no show: ...
+1 |> assert        # assert 缺 c、msg，要 (num, text)，1 接不上：函数值，作程序的值报 the program writes its value assert (no @junction here hands it the value it reads): a function without a result has no show: ...
 1 |> (id print)    # print 由 1 填入、求值，没有结果：print gives no value, where id takes x:a
 ```
 
