@@ -134,13 +134,7 @@ impl M {
             (Ty::Fn(p, q), Ty::Fn(r, s)) => self.unify(p, r) && self.unify(q, s),
             (Ty::Tuple(xs), Ty::Tuple(ys)) => self.all(xs, ys),
             (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && self.all(xs, ys),
-            (Ty::Sum(x), Ty::Sum(y)) | (Ty::Rec(x), Ty::Rec(y)) => {
-                x.same_tags(y)
-                    && x.tags.iter().zip(y.tags.iter()).all(|(p, q)| match (&p.1, &q.1) {
-                        (Some(p), Some(q)) => self.unify(p, q),
-                        _ => true,
-                    })
-            }
+            (Ty::Sum(x), Ty::Sum(y)) | (Ty::Rec(x), Ty::Rec(y)) => x.same_def(y) && self.all(&x.args, &y.args),
             (x, y) => x == y,
         }
     }

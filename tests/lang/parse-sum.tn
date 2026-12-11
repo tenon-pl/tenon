@@ -1,39 +1,81 @@
-# Sum types written in parameter types, with ?, functions and nested sums; written back in its signature.
-(def (f x:<b: num | a> y:<c | d: <e | f2: text>>? z:<p: [num]>->num) 1)
+# A sum type is written only as the right side of (type NAME <...>): not in a parameter's
+# type, nor inside another type there.
+(def (f x:<b: num | a>) 1)
 
-# expect signature f: (f x:<a | b: num> y:<c | d: <e | f2: text>>? z:<p: [num]>->num) num
-# expect warning: (def (f x y z) ...) is never used: it runs only where a later item calls it
-# expect warning: def (f x y z): parameter x is never used in the body
-# expect warning: def (f x y z): parameter y is never used in the body
-# expect warning: def (f x y z): parameter z is never used in the body
+# expect error: type <b: num | a> of parameter x: a sum type is defined by (type NAME <b: num | a>) and written by its name
+
+# ---
+(def (f z:<p: [num]>->num) 1)
+
+# expect error: type <p: [num]>->num of parameter z: a sum type is defined by (type NAME <p: [num]>) and written by its name
+
+# ---
+(def (f y:[<c | d>]) 1)
+
+# expect error: type [<c | d>] of parameter y: a sum type is defined by (type NAME <c | d>) and written by its name
+
+# ---
+# A type cuts what it needs of a run of symbols: >= after a sum is its > and an =, and the
+# sum is no type there.
+y:<a | b>= 3
+
+# expect error: y:<a | b> = ...: a sum type is defined by (type NAME <a | b>) and written by its name
+
+# ---
+# The type of a function variable is read as any other: its errors are its own.
+c:<ok: num>->num = (case (ok v) v)
+
+# expect error: c:<ok: num>->num = ...: a sum type is defined by (type NAME <ok: num>) and written by its name
+
+# ---
+c:nope->num = (case (ok v) v)
+
+# expect error: c:nope->num = ...: unknown type nope; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# Nor inside the sum of a type definition, nor with a notation after it.
+(type t <c | d: <e | f2: text>>)
+
+# expect error: a sum type is defined by (type NAME <e | f2: text>) and written by its name
+
+# ---
+(type t <a | b>?)
+
+# expect error: (type t ...) defines a sum <...>; found <a | b>?
+
+# ---
+# The right side of a type definition is a sum <...>, not another type, a type definition's
+# name or X? among them.
+(type r <a>)
+(type s r)
+
+# expect error: (type s ...) defines a sum <...>; found r
+
+# ---
+(type (s a) a?)
+
+# expect error: (type (s a) ...) defines a sum <...>; found a?
 
 # ---
 # A sum has one tag or more.
-(def (f x:<>) 1)
+(type t <>)
 
 # expect error: a sum has one or more tags: <>
 
 # ---
 # A tag appears once in a sum.
-(def (f x:<a | a>) 1)
+(type t <a | a>)
 
-# expect error: type <a | a> of parameter x: tag a appears twice in <a | a>
-
-# ---
-# A type takes what it needs of a run of symbols: >= after a sum type is its > and an =.
-x:(opt num)->num = (case (some v) v none 0)
-y:<a | b>= 3
-
-# expect error: y:<a | b> = ...: a function variable takes a function type, as in num->num or text->text
+# expect error: tag a appears twice in <a | a>
 
 # ---
-# An alias names a sum.
+# A type definition defines a sum.
 (type pair (num, num))
 
-# expect error: a type alias names a sum <...>; (num, num) is no sum
+# expect error: (type pair ...) defines a sum <...>; found (num, num)
 
 # ---
-# The parameters of an alias are distinct names, of any spelling.
+# The parameters of a type definition are distinct names, of any spelling.
 (type (t ab) <a: ab>)
 (type (u Key val2) <u: (Key, val2)>)
 (def (f x:(t num) y:(u text num)) (x, y))
@@ -64,7 +106,7 @@ y:<a | b>= 3
 # expect error: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
-# Alias parameters by count.
+# Type definition parameters by count.
 (def (f x:(opt num text)) 1)
 
 # expect error: type (opt num text) of parameter x: opt has 1 type parameter, as in (opt a); found (opt num text)
@@ -87,7 +129,7 @@ y:<a | b>= 3
 # expect error: t refers to itself outside a sum: (type t t)
 
 # ---
-# Recursion with other parameters than the alias's own.
+# Recursion with other parameters than the type definition's own.
 (type (tree a) <leaf | node: (tree (a, a))>)
 
 # expect error: tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)
@@ -104,14 +146,14 @@ y:<a | b>= 3
 # expect error: s has no finite value: some tag must carry no s
 
 # ---
-# An alias refers only to aliases read before it.
+# A type definition refers only to type definitions read before it.
 (type t <x: u>)
 (type u <y>)
 
 # expect error: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym tally, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
-# An alias is defined once in a module; it is not a foreign type or a word of the language.
+# A type definition is defined once in a module; it is not a foreign type or a word of the language.
 (type (maybe a) <nothing | just: a>)
 (type maybe <z>)
 
@@ -196,7 +238,16 @@ y:<a | b>= 3
 (type result <ok: num | err: text>)
 (some 3) |> (case (some v) v (ok n) n)
 
-# expect error: case takes a?; ok is not one of its tags: none some
+# expect error: case takes a?; ok is a tag of result
+
+# ---
+# A tag of another type definition is no tag of the one case takes, also where it has the
+# same name as one.
+(import @qualified signal "imports/signal.tn")
+(type color <halt | green>)
+(def (f x:color) (case green 1 signal.halt 2 x))
+
+# expect error: case takes color; signal.halt is a tag of signal.signal
 
 # ---
 (some 3) |> (case (some v) v (some w) w none 0)
@@ -264,7 +315,7 @@ y:<a | b>= 3
 # expect error: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
-# Types print in messages by the alias, short where it is seen.
+# Types print in messages by the type definition, short where it is seen.
 (type (maybe a) <nothing | just: a>)
 (def (f x:(maybe num)) x)
 (f 3)
@@ -299,7 +350,7 @@ type = 3
 # expect error: a type has @written once
 
 # ---
-# Which alias Rust's Option holds is declared by a registered source.
+# Which type definition Rust's Option holds is declared by a registered source.
 (type @rust Option (maybe a) <nothing | just: a>)
 
 # expect error: Rust paths are only declared by the sources the language and the host register
@@ -318,7 +369,7 @@ type = 3
 # expect error: the program writes its value (case (some v) v none 0) (no @junction here hands it the value it reads): num?->num has no show: function values have no impls
 
 # ---
-# @default names a function of a default and a value of the alias.
+# @default names a function of a default and a value of the type.
 (type @default nope (maybe a) <nothing | just: a>)
 
 # expect error: maybe: @default nope names no function; @default names a function (nope D X) of a default and a value of maybe, giving what X holds, else D

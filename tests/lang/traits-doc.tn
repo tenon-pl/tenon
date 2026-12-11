@@ -180,11 +180,13 @@ k:num->num->num = (mk 1)
 # expect error: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of sym (sym)
 
 # ---
-# traits.md section 2: an alias of the structure of X? is X?, whose impls the language writes.
+# traits.md section 2: a type definition with the tags of X? is another type, with impls of its
+# own.
 (type (back a) <some: a | none>)
 (impl (show (back a)) (def (show x) "b"))
+(print (show (program.some 1)) (opt.some 1))
 
-# expect error: show (back a) is implemented in io and in program: one impl for a type
+# expect stderr: b 1
 
 # ---
 # traits.md section 3: the examples.
@@ -386,13 +388,14 @@ inc |> print
 # expect error: (just inc) == (just inc): num->num has no eq: function values have no impls
 
 # ---
-# traits.md section 8: an alias of the structure of X? derives no show, but ord, which X? then has.
-(type @derive show (back a) <some: a | none>)
+# traits.md section 8: a type definition with the tags of X? derives show and ord of its own.
+(type @derive show @derive ord (back a) <some: a | none>)
+(print (program.some 1) ((program.some 1) < (program.some 2)) (program.none < (program.some 1)))
 
-# expect error: show (back a) is implemented in io and by @derive in program: one impl for a type
+# expect stderr: (some 1) 1 1
 
 # ---
-(type @derive ord (back a) <some: a | none>)
-(print ((opt.some 1) < (opt.some 2)) (opt.none < (opt.some 1)) ((opt.some 2) <= (opt.some 1)))
+# X? has no ord.
+(print ((opt.some 1) < (opt.some 2)))
 
-# expect stderr: 1 1 0
+# expect error: (some 1) gives num?, where a num is needed: write (else D (some 1))

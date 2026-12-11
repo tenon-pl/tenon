@@ -6,5 +6,7 @@
 
 # A count of plain-lib.
 (foreign @rust plain_lib::Tally tally obj)
+# One tally or none.
+(type counted <one: tally | zero>)
 # The number of xs.
-(extern (count xs:[<one: tally | zero>]) num)
+(extern (count xs:[counted]) num)

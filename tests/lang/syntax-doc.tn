@@ -60,7 +60,8 @@ x = 6
 
 # ---
 # A type cuts : < > | ? -> out of a symbol string; an expression does not.
-(def (f g:<none | some: num> h:num?->num) h)
+(type t <a | b: num?>)
+(def (f g:t h:num?->num) h)
 
 # expect warning: (def (f g h) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f g h): parameter g is never used in the body

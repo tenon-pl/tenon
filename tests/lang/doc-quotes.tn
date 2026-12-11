@@ -41,7 +41,7 @@ o = (list.index 5 l)
 # expect error: o == 3 compares num? and num: write (else D o)
 
 # ---
-# errors.md, traits.md: an alias without ord.
+# errors.md, traits.md: a type definition without ord.
 (import flow "imports/flow.tn")
 (type t <a: num>)
 (print ((a 1) < (a 1)))

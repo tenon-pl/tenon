@@ -8,7 +8,7 @@ use crate::sema::defs::Defs;
 use crate::interp::eval::{Last, Value};
 use crate::sym::{Fresh, Full, Name, Sym};
 use crate::parse::syntax::{Node, Syn, TypeToks};
-use crate::types::{Hint, Param, Rep, Sig, Sum, Ty};
+use crate::types::{Param, Rep, Sig, Ty};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -87,22 +87,13 @@ fn shift(t: &Ty, by: u32) -> Ty {
     })
 }
 
-/// The type `t` holds where it is a value of an alias with a `@default`, `X` of `X?`, and the
-/// full name of that function. The alias is the one its hint names, none where that alias has
-/// no `@default`; a sum without a hint takes the first declared alias of its structure with one.
+/// The type `t` holds where it is a value of a type definition with a `@default`, `X` of `X?`,
+/// and the full name of that function.
 pub fn defaulted(t: &Ty) -> Option<(Ty, Full)> {
     let Ty::Sum(s) = t else { return None };
-    let of = |a: &Alias| {
-        let mut x = None;
-        match a.params.len() == 1 && holds(&a.ty, t, &mut x) {
-            true => Some((x?, a.default?)),
-            false => None,
-        }
-    };
-    crate::parse::names::with(|sp| match &s.hint.0 {
-        Some(h) => sp.aliases.get(&h.0).and_then(|a| of(a)),
-        None => sp.aliases.values().filter_map(|a| Some((a.seq, of(a)?))).min_by_key(|(seq, _)| *seq).map(|(_, d)| d),
-    })
+    let [x] = &s.args[..] else { return None };
+    let f = crate::parse::names::with(|sp| sp.aliases.get(&s.def).and_then(|a| a.default))?;
+    Some((x.clone(), f))
 }
 
 /// An error where the `@default` of an alias names no function of a default and a value of
@@ -134,39 +125,6 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
         }
     }
     Ok(())
-}
-
-/// Whether `t` is the type `pat` of an alias of one parameter, `x` the type that parameter
-/// stands for.
-fn holds(pat: &Ty, t: &Ty, x: &mut Option<Ty>) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| holds(pat, t, x));
-    }
-    match (pat, t) {
-        (Ty::Var(0), t) => match x {
-            Some(u) => u == t,
-            None => {
-                *x = Some(t.clone());
-                true
-            }
-        },
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => {
-            a.same_tags(b)
-                && a.tags.iter().zip(b.tags.iter()).all(|(p, q)| match (&p.1, &q.1) {
-                    (Some(p), Some(q)) => holds(p, q, x),
-                    _ => true,
-                })
-        }
-        (Ty::Tuple(ps), Ty::Tuple(qs)) | (Ty::Foreign(_, ps), Ty::Foreign(_, qs)) if ps.len() == qs.len() => {
-            let same = match (pat, t) {
-                (Ty::Foreign(e, _), Ty::Foreign(f, _)) => e == f,
-                _ => true,
-            };
-            same && ps.iter().zip(qs.iter()).all(|(p, q)| holds(p, q, x))
-        }
-        (Ty::Fn(a, b), Ty::Fn(c, d)) => holds(a, c, x) && holds(b, d, x),
-        (p, t) => p == t,
-    }
 }
 
 /// The items of the aliases the module `m` defines, in the order they were read.
@@ -253,9 +211,10 @@ fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlia
     let name = t.name;
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     let [p] = &t.params[..] else { return Err(bad()) };
-    let (ty, recursive) = Ty::read_alias(&t.body, &name, std::slice::from_ref(p))?;
+    let alias = Full::new(Sym::of(module), name);
+    let (ty, recursive) = Ty::read_alias(&t.body, alias, std::slice::from_ref(p))?;
     let tags = match &ty {
-        Ty::Sum(s) if !recursive => &s.tags,
+        Ty::Sum(s) if !recursive && s.def == alias => &s.tags,
         _ => return Err(bad()),
     };
     let value_at = match &tags[..] {
@@ -263,7 +222,7 @@ fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlia
         [(_, Some(Ty::Var(0))), (_, None)] => 0,
         _ => return Err(bad()),
     };
-    Ok(OptAlias { alias: Full::new(Sym::of(module), name), value: tags[value_at].0, empty: tags[1 - value_at].0, value_at })
+    Ok(OptAlias { alias, value: tags[value_at].0, empty: tags[1 - value_at].0, value_at })
 }
 
 /// The tags of the `@rust Option` alias: the one that carries nothing, and the one that
@@ -328,23 +287,21 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(format!("type {name} is defined twice in module {own}"));
     }
-    let (ty, recursive) = Ty::read_alias(&body, &name, &letters).map_err(|e| match e.split_once("; known:") {
+    let (ty, recursive) = Ty::read_alias(&body, full, &letters).map_err(|e| match e.split_once("; known:") {
         Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
         None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
         _ => e,
     })?;
     let sum = match &ty {
-        Ty::Sum(s) => s.clone(),
+        Ty::Sum(s) if s.def == full => s.clone(),
         _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item))),
-        t => return Err(format!("a type alias names a sum <...>; {t} is no sum")),
+        _ => return Err(format!("(type {written} ...) defines a sum <...>; found {}", body.text())),
     };
     if notation.is_some() && !registered {
         return Err(format!("{name}: @written is declared by a registered source"));
     }
-    let vars: Arc<[Ty]> = (0..letters.len() as u32).map(Ty::Var).collect();
-    let sum = Sum::new(sum.tags.clone(), Hint(Some(Arc::new((full, vars)))));
-    let ty = if recursive { Ty::Rec(Arc::new(sum.clone())) } else { Ty::Sum(Arc::new(sum.clone())) };
-    if recursive && !inhabited(&Ty::Sum(Arc::new(sum.clone())), 0) {
+    let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
+    if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
         return Err(format!("{name} has no finite value: some tag must carry no {name}"));
     }
     let mut tags = Vec::with_capacity(sum.tags.len());
@@ -365,10 +322,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             };
             return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}"));
         }
-        let carries = c.as_ref().map(|c| match recursive {
-            true => c.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| ty.clone())),
-            false => c.clone(),
-        });
+        let carries = ty.carried(t);
         let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default() };
         let id = tag;
         let some = carries.is_some();
@@ -573,17 +527,17 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let names: Vec<Sym> = sum.tags.iter().map(|(n, _)| *n).collect();
         let mut seen: Vec<usize> = Vec::new();
         for (k, p) in pats.iter().enumerate() {
-            let Some((_, a, i)) = &p.tag else {
+            let Some((full, a, i)) = &p.tag else {
                 if k + 1 < pats.len() {
                     return Err("the branch _ of case comes last".into());
                 }
                 continue;
             };
             let t = &a.tags[*i].name;
-            let at = names.iter().position(|n| t == n);
-            let Some(at) = at.filter(|_| a.ty == alias.ty) else {
-                return Err(format!("case takes {}; {t} is not one of its tags: {}", alias.shown(), names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(" ")));
-            };
+            if a.full() != alias.full() {
+                return Err(format!("case takes {}; {} is a tag of {}", alias.shown(), crate::parse::names::shown(full.module, full.name), a.shown()));
+            }
+            let at = names.iter().position(|n| t == n).expect("a tag of the sum");
             if seen.contains(&at) {
                 return Err(format!("case has two branches for {t}"));
             }

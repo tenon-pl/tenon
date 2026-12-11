@@ -34,7 +34,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [变量与作用域](variables_cn.md) | 全局变量的作用域（动态）、值、时间、开关；局部变量（值变量、函数变量、明确赋值）；赋值的右边；顶层定义全局变量 |
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
-| [和类型、case 和类型别名](sums_cn.md) | 和类型；类型别名（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
+| [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
 | [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
@@ -62,9 +62,9 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 |---|---|
 | **列表** `[X]` | 一种类型的值的有序序列，不去重，第一个元素在前；空列表是值 `empty`；模块 `list` 的外部类型 `(array X)` 的写法 |
 | **外部值** | 语言或宿主登记的外部类型的值 |
-| `X?` | `X` 的一个值或 none；模块 `opt` 的别名 `(opt X)` |
+| `X?` | `X` 的一个值或 none；模块 `opt` 的类型定义 `(opt X)` |
 | **元组** | 固定个数的值，各位置类型可以不同（《[元组](tuples_cn.md)》） |
-| **和类型**的值 | 几个标签之一，可以带一个值；由类型别名的构造子造出、`case` 拆开（《[和类型、case 和类型别名](sums_cn.md)》） |
+| **和类型**的值 | 几个标签之一，可以带一个值；由类型定义的构造子造出、`case` 拆开（《[和类型、case 和类型定义](sums_cn.md)》） |
 
 **函数**
 
@@ -144,8 +144,8 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `@junction`、`@convert` 的定义和重叠 | [functions_cn.md #junction-defs](functions_cn.md#junction-defs) |
 | 元组的写法和类型 | [tuples_cn.md #syntax](tuples_cn.md#syntax) |
 | 拆开绑定 `(a, b) = t` | [tuples_cn.md #binding](tuples_cn.md#binding) |
-| 和类型 `<a | b: T>` | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
-| 类型别名 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #aliases](sums_cn.md#aliases) |
+| 和类型 `(type NAME <a | b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
+| 类型定义 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #type-definitions](sums_cn.md#type-definitions) |
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
 | `case` | [sums_cn.md #case](sums_cn.md#case) |
 | `@default`、`else` | [sums_cn.md #default](sums_cn.md#default) |

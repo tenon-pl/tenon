@@ -12,7 +12,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 | Item | Meaning |
 |---|---|
 | `(def ...)` | a function ([Function definitions](functions.md)) |
-| `(type ...)` | a type alias and its tags ([Sum types, case and type aliases](sums.md#aliases) section 2); later items are read after it |
+| `(type ...)` | a type definition and its tags ([Sum types, case and type definitions](sums.md#type-definitions) section 2); later items are read after it |
 | `(trait ...)`, `(impl ...)` | a trait and its methods, and impls ([Traits and impls](traits.md)); items after the trait are read after it |
 | `(def @junction ...)`, `(def @convert ...)` | how a step's value is given to the next step; the core comes with no such definitions ([Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junctions) section 3) |
 | `NAME = VALUE` | **defines** the global variable `NAME` ([Variables and scope](variables.md#top-level-definitions) section 7) |

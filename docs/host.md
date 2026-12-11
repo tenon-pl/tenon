@@ -633,7 +633,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - What it does, in order:
   1. checks names and the paths of foreign types (the first twelve rows of the table under **Errors** below, and the foreign type paths);
   2. builds the registry (leaked as `&'static`);
-  3. reads the sources in dependency order: foreign types, aliases, notations, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
+  3. reads the sources in dependency order: foreign types, type definitions, notations, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
 - Who installs what: the language-file tests of `tenon-lang` and `tests/host.rs` install `[std, toy]`; the unit tests install `[std, table]`; `tests/bare.rs` installs only one library without std (section 5.1).
 - `installed()` gives the registry `Registry`; when nothing is installed it panics.
 - The registry is set before code is checked; when the check fails, the registry stays and `install` returns an error.
@@ -697,7 +697,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | Each `foreign` item has a Rust type | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
 | The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
-| At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
 | The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -717,7 +717,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 The forms and roles the core recognizes are all given by the sources of the installed libraries ([The language's modules (std)](std.md)):
 
 - `X?`, `[X]` and every other notation are the ones the sources declare with `@written` ([Lexical structure and syntax](syntax.md#types) section 4).
-- The values held as Rust's `Option` are those of the alias with `@rust Option` ([Sum types, case and type aliases](sums.md#aliases) section 2).
+- The values held as Rust's `Option` are those of the type definition with `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - The types of literals are set by the visible `(literal ...)` items.
 - Values are written with the `@display` trait.
 - `==` is a method of the `@equality` trait.
@@ -1103,7 +1103,7 @@ A host looks at function bodies and lists modules only through views; it does no
   - `variables(m)`: the names of the variables the program defines in module `m`, in order of first definition, such as `toy`'s `keep`, `limit`, `use_upper`, ...;
   - `did_you_mean(said, n, known)`: an error report for an unknown name plus suggestions;
   - `signature(name)`, `def_signatures(keep)`, `value_type()`;
-  - `shown_type(t)`: the type `t` as the program writes it. A `Ty` printed by `Display` outside it is written as the prelude sees it: the aliases of the opened modules short, the others full (`program.color`) ([Names and modules](modules.md#printing-names) section 6).
+  - `shown_type(t)`: the type `t` as the program writes it. A `Ty` printed by `Display` outside it is written as the prelude sees it: the type definitions of the opened modules short, the others full (`program.color`) ([Names and modules](modules.md#printing-names) section 6).
 - **`Registry::modules()`**: the registered modules, `Module { name, about, opened }`, with the ones every program opens first.
 - **`Registry::module_listing(m, &compiled)`**: the declarations of module `m`, each with its description: foreign types first, then the signatures of the `def`s of `compiled` in this module.
 - A host lists its libraries with these two.
@@ -1532,7 +1532,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Foreign values held in `Rc`**
 
-- Arguments of foreign types stored in `Rc` (`obj` without `@clone`), of the `@rust Option` alias of one, and of a foreign type with one among its type arguments (a list of one), are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
+- Arguments of foreign types stored in `Rc` (`obj` without `@clone`), of the `@rust Option` type definition of one, and of a foreign type with one among its type arguments (a list of one), are passed as `rt::Given::given(x, &mut Default::default(), "M.NAME")?` (`ir::holds_rc`).
   - What the function borrows (`&T`, `Option<&T>`, and of a list `Vec<&T>`) is borrowed, with the `Rc` put in a temporary of the call's statement; of `Rc<Box<T>>` also `&T`, so a library type declared `Box<dyn Trait>` is passed as `&dyn Trait`.
   - What it takes (`T`, `Option<T>`, and of a list `Vec<T>`, `&[T]`, as std implements `rt::Given` for `List<Rc<T>>`) does `Rc::try_unwrap` on each element and reports an error when it is shared (rules in [Using Rust libraries: tenonc](tenonc.md#library-types) section 4).
 - The ownership pass treats such parameters of builtin functions with unknown signatures (declaration-only libraries) as taken, so a variable is moved in at its last use and not shared.

@@ -303,13 +303,13 @@ impl PartialEq for Ty {
             (Ty::Returned(t), Ty::Returned(u)) => t == u,
             (Ty::Tuple(ts), Ty::Tuple(us)) => ts == us,
             (Ty::Nothing, Ty::Nothing) => true,
-            (Ty::Sum(s), Ty::Sum(t)) | (Ty::Rec(s), Ty::Rec(t)) => Arc::ptr_eq(s, t) || (s.hash == t.hash && s.tags == t.tags),
+            (Ty::Sum(s), Ty::Sum(t)) | (Ty::Rec(s), Ty::Rec(t)) => Arc::ptr_eq(s, t) || s == t,
             _ => false,
         }
     }
 }
 
-/// Hashes as `==` compares: a sum by its tags, whatever its hint.
+/// Hashes as `==` compares: a sum by its definition and arguments.
 impl std::hash::Hash for Ty {
     #[inline]
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
@@ -327,50 +327,47 @@ impl Drop for Ty {
     }
 }
 
-/// The tags of a sum, sorted by name, each with the type of the value it carries; and the alias
-/// it is written by.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A sum type: the type definition `(type ...)` that defines it, by its full name, with its
+/// arguments, and its tags, sorted by name, each with the type of the value it carries. Two sums
+/// are the same type when their definitions and arguments are the same.
+#[derive(Clone, Debug)]
 pub struct Sum {
     pub tags: Arc<[(Sym, Option<Ty>)]>,
-    pub hint: Hint,
-    /// Whether the types it holds hold a type variable, and the hash of its tags.
+    pub def: Full,
+    pub args: Arc<[Ty]>,
+    /// Whether the types it holds hold a type variable, and the hash of its definition and arguments.
     vars: bool,
     hash: u64,
 }
 
-/// The alias a type came from and its arguments, which it is printed by; types are equal
-/// whatever their hints.
-#[derive(Clone, Debug, Default)]
-pub struct Hint(pub Option<Arc<(Full, Arc<[Ty]>)>>);
-
-impl PartialEq for Hint {
-    fn eq(&self, _: &Hint) -> bool {
-        true
+impl PartialEq for Sum {
+    fn eq(&self, o: &Sum) -> bool {
+        self.hash == o.hash && self.def == o.def && self.args == o.args
     }
 }
 
-impl Eq for Hint {}
+impl Eq for Sum {}
 
 impl Sum {
-    /// The sum of the tags `tags`, written by `hint`.
-    pub fn new(tags: Arc<[(Sym, Option<Ty>)]>, hint: Hint) -> Sum {
-        let hash = tags.iter().fold(tags.len() as u64, |h, (n, t)| mix(mix(h, n.0 as u64), t.as_ref().map_or(1, Ty::shape_hash)));
-        let mut s = Sum { tags, hint, vars: false, hash };
+    /// The sum of the definition `def` given `args`, its tags `tags`.
+    pub fn new(tags: Arc<[(Sym, Option<Ty>)]>, def: Full, args: Arc<[Ty]>) -> Sum {
+        let hash = args.iter().fold(mix(mix(args.len() as u64, def.module.0 as u64), def.name.0 as u64), |h, t| mix(h, t.shape_hash()));
+        let mut s = Sum { tags, def, args, vars: false, hash };
         let vars = s.parts().any(Ty::has_vars);
         s.vars = vars;
         s
     }
 
-    /// The types it holds: those its tags carry, then its hint's arguments.
+    /// The types it holds: those its tags carry, then its arguments.
     pub fn parts(&self) -> impl Iterator<Item = &Ty> {
-        self.tags.iter().filter_map(|(_, t)| t.as_ref()).chain(self.hint.0.iter().flat_map(|h| h.1.iter()))
+        self.tags.iter().filter_map(|(_, t)| t.as_ref()).chain(self.args.iter())
     }
 
-    /// The sum with `f` on the types its tags carry (`false`) and on its hint's arguments (`true`).
+    /// The sum with `f` on the types its tags carry (`false`) and on its arguments (`true`).
     pub fn map(&self, f: &mut dyn FnMut(&Ty, bool) -> Ty) -> Sum {
         let tags = self.tags.iter().map(|(n, t)| (*n, t.as_ref().map(|t| f(t, false)))).collect();
-        let hint = Hint(self.hint.0.as_ref().map(|h| Arc::new((h.0, h.1.iter().map(|t| f(t, true)).collect()))));
-        Sum::new(tags, hint)
+        let args = self.args.iter().map(|t| f(t, true)).collect();
+        Sum::new(tags, self.def, args)
     }
 
     /// The type a tag carries: `None` for a tag it lacks, `Some(None)` for one without a value.
@@ -378,22 +375,18 @@ impl Sum {
         self.tags.iter().find(|(t, _)| *t == n).map(|(_, t)| t.as_ref())
     }
 
-    /// The type of the value where the sum has the structure of the `@rust Option` alias:
-    /// `X`, which compiled code holds as `Option<X>`.
+    /// `X` where it is the `@rust Option` type given `X`, which compiled code holds as `Option<X>`.
     pub fn opt_of(&self) -> Option<&Ty> {
         let p = crate::types::sums::rust_option()?;
-        match &self.tags[..] {
-            [a, b] => {
-                let (v, e) = if p.value_at == 0 { (a, b) } else { (b, a) };
-                (v.0 == p.value && e.0 == p.empty && e.1.is_none()).then_some(v.1.as_ref()).flatten()
-            }
+        match &self.args[..] {
+            [x] if self.def == p.alias => Some(x),
             _ => None,
         }
     }
 
-    /// Whether `o` has the same tags, each carrying a value or not alike.
-    pub fn same_tags(&self, o: &Sum) -> bool {
-        self.tags.len() == o.tags.len() && self.tags.iter().zip(o.tags.iter()).all(|(a, b)| a.0 == b.0 && a.1.is_some() == b.1.is_some())
+    /// Whether `o` is a sum of the same definition, whose arguments may differ.
+    pub fn same_def(&self, o: &Sum) -> bool {
+        self.def == o.def && self.args.len() == o.args.len()
     }
 }
 
@@ -416,7 +409,7 @@ impl Ty {
         Ty::Fn(Arc::new(a), Arc::new(b))
     }
 
-    /// `X` where it is a sum of the structure of the `@rust Option` alias.
+    /// `X` where it is the `@rust Option` type given `X`.
     #[inline]
     pub fn opt_of(&self) -> Option<&Ty> {
         match self {
@@ -529,7 +522,7 @@ impl Ty {
         }
     }
 
-    /// A hash of its structure, as `==` compares: a sum by its tags, whatever its hint.
+    /// A hash of its structure, as `==` compares: a sum by its definition and arguments.
     pub(crate) fn shape_hash(&self) -> u64 {
         match self {
             Ty::Foreign(e, ts) => mix(mix(1, e.0 as u64), ts.hash()),
@@ -609,7 +602,7 @@ impl Ty {
             Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, f)).collect()),
             Ty::Sum(s) => Ty::Sum(Arc::new(s.map(&mut |t, _| t.walk(depth, f)))),
-            Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, hint| t.walk(if hint { depth } else { depth + 1 }, f)))),
+            Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, f)))),
             t => t.clone(),
         }
     }
@@ -626,11 +619,21 @@ impl Ty {
                 Ty::Fn(a, b) => free(a, d) || free(b, d),
                 Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| free(t, d)),
                 Ty::Sum(s) => s.parts().any(|t| free(t, d)),
-                Ty::Rec(s) => s.tags.iter().filter_map(|(_, t)| t.as_ref()).any(|t| free(t, d + 1)) || s.hint.0.iter().flat_map(|h| h.1.iter()).any(|t| free(t, d)),
+                Ty::Rec(s) => s.tags.iter().filter_map(|(_, t)| t.as_ref()).any(|t| free(t, d + 1)) || s.args.iter().any(|t| free(t, d)),
                 _ => false,
             }
         }
         free(self, 0)
+    }
+
+    /// The type the tag `n` of this sum carries, the sum put for a recursive one's references to
+    /// itself; `None` for no sum, a tag it lacks or one without a value.
+    pub fn carried(&self, n: Sym) -> Option<Ty> {
+        match self {
+            Ty::Sum(s) => s.tag(n).flatten().cloned(),
+            Ty::Rec(s) => s.tag(n).flatten().map(|c| c.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| self.clone()))),
+            _ => None,
+        }
     }
 
     /// The sum of a `Sum` or `Rec`.
@@ -683,14 +686,14 @@ impl Ty {
 
     /// `read`, where `vars` is given the names of the type variables of the declaration read.
     pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
-        crate::parse::reader::read_type(t, &mut TypeCx { vars, this: None, recursive: false }).map(|(ty, _)| ty)
+        crate::parse::reader::read_type(t, &mut TypeCx { vars, this: None, recursive: false, sum_at: None }).map(|(ty, _)| ty)
     }
 
-    /// The body `t` of the alias `name` with the parameters `params` (as variables in order),
-    /// and whether it refers to itself (`RecVar(0)`).
-    pub(crate) fn read_alias(t: &TypeToks<'_>, name: &str, params: &[Sym]) -> Result<(Ty, bool), String> {
+    /// The body `t` of the type definition `def` with the parameters `params` (as variables in
+    /// order), and whether it refers to itself (`RecVar(0)`).
+    pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
         let mut vars: Vec<Sym> = params.to_vec();
-        let mut cx = TypeCx { vars: Some(&mut vars), this: Some((name, params.len())), recursive: false };
+        let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), recursive: false, sum_at: None };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let recursive = cx.recursive;
         if vars.len() > params.len() {
@@ -701,9 +704,9 @@ impl Ty {
 
     /// `read_alias` of the text `s`.
     #[cfg(test)]
-    pub(crate) fn parse_alias(s: &str, name: &str, params: &[Sym]) -> Result<(Ty, bool), String> {
+    pub(crate) fn parse_alias(s: &str, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
         let toks = crate::parse::lexer::lex(s)?;
-        Ty::read_alias(&TypeToks::whole(&toks, s), name, params)
+        Ty::read_alias(&TypeToks::whole(&toks, s), def, params)
     }
 
     /// The tuple type of `ts`.
@@ -750,17 +753,11 @@ impl Ty {
                 let args: Vec<String> = ts.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
                 format!("({} {})", e.name(), args.join(" "))
             }
-            Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-                Some(h) if h.1.is_empty() => crate::types::sums::shown_alias(h.0),
-                Some(h) => {
-                    let args: Vec<String> = h.1.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
-                    format!("({} {})", crate::types::sums::shown_alias(h.0), args.join(" "))
-                }
-                None => {
-                    let tags: Vec<String> = s.tags.iter().map(|(n, t)| t.as_ref().map_or_else(|| n.to_string(), |t| format!("{n}: {}", t.shown(names)))).collect();
-                    format!("<{}>", tags.join(" | "))
-                }
-            },
+            Ty::Sum(s) | Ty::Rec(s) if s.args.is_empty() => crate::types::sums::shown_alias(s.def),
+            Ty::Sum(s) | Ty::Rec(s) => {
+                let args: Vec<String> = s.args.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
+                format!("({} {})", crate::types::sums::shown_alias(s.def), args.join(" "))
+            }
             Ty::RecVar(k) => format!("^{k}"),
             Ty::Var(k) => name(*k, names),
         }
@@ -1186,11 +1183,6 @@ mod tests {
             ("text?->num", "text?->num"),
             ("[text?]", "[text?]"),
             ("(text->num)?", "(text->num)?"),
-            ("<b | a: num>", "<a: num | b>"),
-            ("<a | b>?", "<a | b>?"),
-            ("<f: text->num | g>", "<f: text->num | g>"),
-            ("[<x: <y | z: (num, text)>>]", "[<x: <y | z: (num, text)>>]"),
-            ("<a: num>->num", "<a: num>->num"),
         ] {
             let t = Ty::parse(s).unwrap();
             assert_eq!(t.to_string(), shown, "{s}");
@@ -1209,21 +1201,28 @@ mod tests {
             assert!(e.contains(msg), "{bad}: {e}");
         }
         assert_eq!(Ty::parse("text??").unwrap(), Ty::parse("(opt.opt (opt.opt text))").unwrap(), "X?? is a type of its own");
-        assert_eq!(Ty::parse("text?").unwrap(), Ty::parse("<none | some: text>").unwrap(), "X? is the sum of the alias it writes");
-        assert_eq!(Ty::parse("<none | some: text>").unwrap().to_string(), "<none | some: text>");
+        assert_eq!(Ty::parse("text?").unwrap(), Ty::parse("(opt.opt text)").unwrap(), "X? is the type its definition writes");
         assert_ne!(Ty::parse("text??").unwrap(), Ty::parse("text?").unwrap());
         assert_eq!(Ty::parse("text??").unwrap().to_string(), "text??");
-        assert_eq!(Ty::parse("<a | b: num>").unwrap(), Ty::parse("<b: num | a>").unwrap());
-        assert_ne!(Ty::parse("<a | b: num>").unwrap(), Ty::parse("<a | b: text>").unwrap());
-        for (bad, msg) in [("<>", "a sum has one or more tags: <>"), ("<a | a>", "tag a appears twice in <a | a>"), ("<a | b", "unknown type <a | b")] {
+        for (bad, msg) in [("<a | b: num>", "a sum type is defined by (type NAME <a | b: num>) and written by its name"), ("[<a>]", "a sum type is defined by (type NAME <a>)"), ("<a | b", "expected | or > in <...>, found the end")] {
             let e = Ty::parse(bad).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
         }
-        let (body, recursive) = Ty::parse_alias("<nil | cons: (a, (list a))>", "list", &[Sym::of("a")]).unwrap();
+        let list_def = Full::new(Sym::of("m"), Sym::of("list"));
+        let (body, recursive) = Ty::parse_alias("<nil | cons: (a, (list a))>", list_def, &[Sym::of("a")]).unwrap();
         assert!(recursive && body.has_free_rec());
         let list = Ty::Rec(Arc::new(body.sum().unwrap().clone()));
         assert!(!list.has_free_rec());
-        let rose_body = Ty::Sum(Arc::new(Sum::new(vec![("node".into(), Some(Ty::Tuple(vec![Ty::Var(0), crate::types::sums::subst(&list, &[Ty::RecVar(0)])].into())))].into(), Hint::default())));
+        for (bad, msg) in [("<>", "a sum has one or more tags: <>"), ("<a | a>", "tag a appears twice in <a | a>"), ("<x: <y>>", "a sum type is defined by (type NAME <y>)")] {
+            let e = Ty::parse_alias(bad, list_def, &[]).unwrap_err();
+            assert!(e.contains(msg), "{bad}: {e}");
+        }
+        let (a, _) = Ty::parse_alias("<x | y: num>", list_def, &[]).unwrap();
+        let (b, _) = Ty::parse_alias("<x | y: num>", Full::new(Sym::of("n"), Sym::of("list")), &[]).unwrap();
+        assert_ne!(a, b, "sums of the same tags in two definitions are two types");
+        let (p, _) = Ty::parse_alias("<x>", list_def, &[Sym::of("a")]).unwrap();
+        assert_ne!(crate::types::sums::subst(&p, &[Ty::parse("num").unwrap()]), crate::types::sums::subst(&p, &[Ty::parse("text").unwrap()]), "the arguments are part of the type");
+        let rose_body = Ty::Sum(Arc::new(Sum::new(vec![("node".into(), Some(Ty::Tuple(vec![Ty::Var(0), crate::types::sums::subst(&list, &[Ty::RecVar(0)])].into())))].into(), Full::new(Sym::of("m"), Sym::of("rose")), [Ty::Var(0)].into())));
         let Ty::Sum(s) = &rose_body else { unreachable!() };
         let Some(Ty::Tuple(ts)) = &s.tags[0].1 else { unreachable!() };
         let Ty::Rec(inner) = &ts[1] else { unreachable!("the list inside") };

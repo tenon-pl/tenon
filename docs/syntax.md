@@ -70,7 +70,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 **Type positions**
 
 - Type positions are read by the type grammar (section 4).
-- A type cuts `:`, `<`, `>`, `|`, `?`, `->`, `,`, `...` out of a symbol string as needed, so the `:<` of `g:<none | some: a>`, the `??` of `X??`, `a?)`, and the `>=` of `<a | b>= 3` are all read as types.
+- A type cuts `:`, `<`, `>`, `|`, `?`, `->`, `,`, `...` out of a symbol string as needed, so the `??` of `X??`, `a?)`, the `?>` of `(type t <a: num?>)` and the `->` of `x:num?->num` are all read as types.
 - Expressions do not cut.
 
 **Numbers**
@@ -132,7 +132,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - `( )`, and the delimiters `[ ] { }`, which mean nothing of their own: only a type's notation writes them (section 4).
 - A type's notation is written only in types: std's `[X]` and `X?` (section 4); in an expression the same symbols are operator names.
-- In a type position, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`<none | some: num>`, [Sum types, case and type aliases](sums.md#sum-types) section 1). Elsewhere `<`, `>` and `|` are operator names; `:` alone writes a type (the table above).
+- On the right side of `(type NAME ...)`, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`(type (opt a) <none | some: a>)`, [Sum types, case and type definitions](sums.md#sum-types) section 1). Elsewhere `<`, `>` and `|` are operator names; `:` alone writes a type (the table above).
 - Any other character (such as `;`) is an error.
 
 **Errors**
@@ -182,13 +182,13 @@ The grammar of items, steps, expressions and types.
 
 ```
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
-item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | alias | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
+item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # operator declarations (section 7)
-alias   := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type aliases ([Sum types, case and type aliases](sums.md#aliases) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
+typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type definitions ([Sum types, case and type definitions](sums.md#type-definitions) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1); PARAM is a name without a module, the parameters of a head distinct
 method  := ('@pure' | '@prefix')* '(' (NAME | OP) (NAME ':' TYPE)* ')' TYPE   # a method signature; its types may use the trait's parameter
 impl    := '(' 'impl' '(' NAME HEAD ')' def+ ')'               # impls ([Traits and impls](traits.md#impl) section 2); registered sources may also write extern
-HEAD    := FOREIGN | ALIAS | '(' (FOREIGN | ALIAS) NAME+ ')' | NOTATION   # the names that name no type are its parameters, all distinct; a NOTATION here has them in its holes: [a], a?
+HEAD    := FOREIGN | DEFINED | '(' (FOREIGN | DEFINED) NAME+ ')' | NOTATION   # the names that name no type are its parameters, all distinct; a NOTATION here has them in its holes: [a], a?
 statement := program
 program := step ('|>' step)*               # a sequence, giving the value the last step gives, whatever its type
 step    := NAME                            # a function without parameters (including one defined by def), or the value of a variable or parameter ([Function definitions](functions.md#calls-closures) section 3)
@@ -197,7 +197,7 @@ step    := NAME                            # a function without parameters (incl
          | NAME ':' TYPE '=' item          # bind a function variable ([Function definitions](functions.md#function-values) section 8)
          | '(' FUNC arg* last? ')'         # a function call ([Function definitions](functions.md#calls-closures) section 3)
          | '(' program ')'                 # a group: a nested sequence
-         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type aliases](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_', BIND := NAME | NAME ':' TYPE (a function variable), BODY and X are each one item
+         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_', BIND := NAME | NAME ':' TYPE (a function variable), BODY and X are each one item
 last    := NAME | '(' program ')'          # the last argument written out ([Function definitions](functions.md#calls-closures) section 3)
 expr    := operand (OP operand)*          # an operator expression: calls written infix and prefix ([Expressions](expressions.md#operators) section 1); first read only literally as a flat run, its structure given by the visible declarations (sections 5 and 7)
 operand := OP* atom                        # an operator right next to its operand is prefix
@@ -211,9 +211,9 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a fu
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)
 param   := NAME | NAME ':' TYPE            # for TYPE see the types below ([Function definitions](functions.md#function-values) section 8)
 body    := program                         # there is only one kind of function body; its result type is given by the check
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | ALIAS | '(' ALIAS ATYPE+ ')' | SUM | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # a type's notation as its source declares it (section 4): closed, [X], or postfix, X?
-SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types ([Sum types, case and type aliases](sums.md#sum-types) section 1)
+SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types, only as the right side of a typedef ([Sum types, case and type definitions](sums.md#sum-types) section 1)
 ATYPE   := TYPE                            # type parameters of a foreign type ([Values, types and pipelines](pipeline.md#foreign) section 4): not a type A->B; function types are written in parentheses
 ```
 
@@ -225,7 +225,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
 - `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is an operator name. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
-- `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type aliases](sums.md#aliases) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type aliases](sums.md#aliases) section 2).
+- `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - `foreign`: `@written "PATTERN"` (section 4) and `@clone`.
 
 **No limit on nesting**
@@ -245,20 +245,19 @@ Each kind of type has one written form; type variables are written only in a few
 |---|---|
 | `num`, `text`, ... | `FOREIGN`: a registered foreign type (the language's `num` and `text`, and those registered by hosts) |
 | `(table num text)` | a foreign type with type parameters, `(FOREIGN A ...)` ([Values, types and pipelines](pipeline.md#foreign) section 4) |
-| `maybe`, `(maybe num)` | `ALIAS`: a type alias (the `maybe` defined by `(type (maybe a) <nothing \| just: a>)`); one with parameters is written like a foreign type |
-| `<nothing \| just: a>` | `SUM`: a sum type |
+| `maybe`, `(maybe num)` | `DEFINED`: a type definition (the `maybe` defined by `(type (maybe a) <nothing \| just: a>)`); one with parameters is written like a foreign type |
 | `[X]` | a list: std's notation of the foreign type `array` of module `list`; `(array X)` can also be written ([Values, types and pipelines](pipeline.md#foreign) section 4) |
-| `X?` | `X` or none: std's notation of the alias `(opt X)` of module `opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
+| `X?` | `X` or none: std's notation of the type definition `(opt X)` of module `opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
 | `A->B->C` | a function of two parameters; a function result needs parentheses: `A->(B->C)` |
 
 - A parameter annotation can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
-- A program writes no type variables except in the head of an alias, the head and method signatures of a trait, and the head of an `impl`: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
+- A program writes no type variables except in the head of a type definition, the head and method signatures of a trait, and the head of an `impl`: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
 
 **Notations**
 
 A notation is how a type of a registered source is written besides its name: std's `[X]` is `(array X)` and `X?` is `(opt X)`. The core knows no notation of its own; `->`, tuples `(A, B)` and sums `<...>` are the only forms it reads itself.
 
-- A registered source declares one on the type's own item, a foreign type or an alias: `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`, `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. A type has at most one.
+- A registered source declares one on the type's own item, a foreign type or a type definition: `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`, `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. A type has at most one.
 - The pattern is a string. Each hole `_` stands for one type parameter, the holes left to right for the parameters in the order the item writes them; there are as many holes as parameters.
 - Its other parts are runs of the symbols `! $ % & * + - / ? ^ ~` and the delimiters `[ ] { }`. No letters or digits (so nothing clashes with names or literal suffixes), and none of `-> , | < > : = @ .`, which types write.
 - Two shapes, and no other (no prefix or infix notations):
@@ -280,12 +279,12 @@ A notation is how a type of a registered source is written besides its name: std
 
 **Type variables**
 
-- A name's meaning is decided by what defines it, never by its spelling. In a type position, a name that names a visible type (a foreign type, or an alias or trait of this module or an opened one) is that type.
+- A name's meaning is decided by what defines it, never by its spelling. In a type position, a name that names a visible type (a foreign type, or a type definition or trait of this module or an opened one) is that type.
 - Type variables, `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1). There, and in the head of an `impl`, any other name without a module is a type variable of that item, whatever its spelling: `a`, `elem`, `key2`. Where no type variable may be written (the types a program writes), such a name is an `unknown type`.
-- The head of an alias, a trait or a foreign type declares its parameters: distinct names without a module, of any spelling (`(type (pair first second) ...)`). Within the item a parameter is that parameter, also where its name names a visible type elsewhere; the body and method signatures name no other type variables.
+- The head of a type definition, a trait or a foreign type declares its parameters: distinct names without a module, of any spelling (`(type (pair first second) ...)`). Within the item a parameter is that parameter, also where its name names a visible type elsewhere; the body and method signatures name no other type variables.
 - Foreign types are visible in every source: after a host registers `(foreign a obj)`, `a` is that type in every declaration, std's too.
 - Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., skipping the names of the types visible where they are printed, so every printed signature reads back. This is only how the printer picks new names; reading follows the rule above.
-- The parameters written in the head of an alias, a trait or an `impl` mean something only within that item ([Sum types, case and type aliases](sums.md#aliases) section 2, [Traits and impls](traits.md)).
+- The parameters written in the head of a type definition, a trait or an `impl` mean something only within that item ([Sum types, case and type definitions](sums.md#type-definitions) section 2, [Traits and impls](traits.md)).
 
 **Errors**
 
@@ -308,7 +307,7 @@ A notation is how a type of a registered source is written besides its name: std
 | Two types with one notation | `@written "[_]" is declared on array and on boxed: one type has it` |
 | A postfix notation's symbols start another's, or the symbols after a hole of a closed one | `the notations "_?" of opt and "_??" of maybe start alike: ? is read where ?? is written` |
 | A printed form that does not read back | `NAME: @written "PATTERN": SHOWN reads back as OTHER`, `NAME: @written "PATTERN": SHOWN does not read back: ERROR` |
-| An alias's body writes its own notation | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
+| A type definition's body writes its own notation | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
 | A program writes `@written` | `maybe: @written is declared by a registered source` |
 
 

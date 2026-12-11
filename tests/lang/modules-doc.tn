@@ -25,8 +25,8 @@ inc = 3
 # expect error: "a" gives text, not a num
 
 # ---
-# modules.md section 2: module names are apart from the names of variables; the tags of an
-# alias are functions of its module.
+# modules.md section 2: module names are apart from the names of variables; the tags of a
+# type definition are functions of its module.
 (import flow "imports/flow.tn")
 list = 3
 (print list (list.one list) (else 0 (opt.some 5)))

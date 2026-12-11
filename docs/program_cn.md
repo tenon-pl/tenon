@@ -12,7 +12,7 @@
 | 项 | 含义 |
 |---|---|
 | `(def ...)` | 函数（《[函数定义](functions_cn.md)》） |
-| `(type ...)` | 类型别名和它的标签（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节），之后的项读在它后面 |
+| `(type ...)` | 类型定义和它的标签（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节），之后的项读在它后面 |
 | `(trait ...)`、`(impl ...)` | trait 和它的方法、实现（《[trait 和实现](traits_cn.md)》），trait 之后的项读在它后面 |
 | `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
 | `NAME = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |

@@ -14,7 +14,7 @@
   - 局部变量按词法查找（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
 - **函数**没有绑定，只有参数；少写的最后一个参数由上一步的输出填入。函数给出它的签名写的结果类型的值。
 - **没有返回值的函数**：`print`、`assert`，以及没有函数体或函数体不给出值的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）。作一步时原样传下收到的值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
-- 一个模块里名字不能重复：变量、函数、`def` 名和标签（和类型的构造子，《[和类型、case 和类型别名](sums_cn.md#tags)》 第 3 节）互不同名（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。不同的模块可以有同一个名字（第 2 节）。
+- 一个模块里名字不能重复：变量、函数、`def` 名和标签（和类型的构造子，《[和类型、case 和类型定义](sums_cn.md#tags)》 第 3 节）互不同名（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。不同的模块可以有同一个名字（第 2 节）。
 - 名字按位置解释；放错位置是类型错误，解析时报出。
 
 | 位置 | 要的是 |
@@ -56,12 +56,12 @@
 
 - 只有一层，没有子模块。
 - 模块名和函数名、变量名、类型名分开：`num` 既是类型也是模块，`list.filter` 是模块 `list` 的函数。
-- 类型别名的名字也属于定义它的模块，按同样的规则查找和打印，但和函数、变量的名字分开（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
-- 别名的标签是它的模块的函数。
+- 类型定义的名字也属于定义它的模块，按同样的规则查找和打印，但和函数、变量的名字分开（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- 类型定义的标签是它的模块的函数。
 
 | 模块 | 成员 | 由谁登记 |
 |---|---|---|
-| `opt` | 别名 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | 语言（`tenon-std/src/opt.tn`，语言的源里第一个读） |
+| `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | 语言（`tenon-std/src/opt.tn`，语言的源里第一个读） |
 | `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | 语言（`tenon-std/src/list.tn`） |
 | `pipe` | `id`、`union`、`first`、`if`、`same` | 语言（`tenon-std/src/pipe.tn`） |
 | `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`arith` 和它们的方法 `==`、`<`、`<=`、`+ - * /`、前缀的 `-`，trait `number`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
@@ -307,7 +307,7 @@ m.keep = 5
 **打印**用读得回同一个东西的最短写法。
 
 - 名字的模块看得见、别的看得见的模块又没有这个名字时写短名，否则写全名。所以写 `index`，程序定义了自己的 `index` 时写 `list.index`、`program.index`。
-- 类型别名的名字同样：只有别名的模块看得见（本模块或打开的模块）、别的看得见的模块又没有同名的别名时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字所有源共用一套、处处看得见，所以总写短名。
+- 类型定义的名字同样：只有类型定义的模块看得见（本模块或打开的模块）、别的看得见的模块又没有同名的类型定义时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字所有源共用一套、处处看得见，所以总写短名。
 - 运算符名同样：`a + b`，有歧义时 `a num.+ b`。
 - 运算符的调用照打印处看得见的声明加括号（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - 定义的头部照定义的规则：不是本模块的写全名（`(def (m.step n) ...)`）。

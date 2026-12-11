@@ -2,7 +2,7 @@
 
 全部的检查错误、运行时失败和警告的目录：每一类怎样报，并链到管它的规则所在的文档。
 
-另见：《[求值](evaluation_cn.md)》；《[变量与作用域](variables_cn.md)》；《[函数定义](functions_cn.md)》；《[trait 和实现](traits_cn.md)》；《[和类型、case 和类型别名](sums_cn.md)》。
+另见：《[求值](evaluation_cn.md)》；《[变量与作用域](variables_cn.md)》；《[函数定义](functions_cn.md)》；《[trait 和实现](traits_cn.md)》；《[和类型、case 和类型定义](sums_cn.md)》。
 
 **例子的前提**：本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：
 
@@ -12,7 +12,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
 s = "y"
 o = (list.index 5 l)                            # num?，none
-(type t <a: num>)                               # 没有 eq、ord、show 的别名
+(type t <a: num>)                               # 没有 eq、ord、show 的类型定义
 (def (add k:num n:num) n + k)
 (def (two k:num) k)
 (def (under k:num n:num) n <= k)
@@ -106,8 +106,8 @@ o = (list.index 5 l)                            # num?，none
 - 值是 `X?` 或别的带一个类型参数 `X` 的类型（列表 `[X]`），或一步经过不整个套用它的接点，而位置要的类型或实现在 `X` 上成立时（接点的情形：在这一步给出的值上，按接点的签名），提示写出 `X`：
   - `write (else D X)`
   - `write (F X), X one T of it`，`T` 是 `F` 取的值的类型，不知道时写 `one value`。不写函数的名字：哪个函数取出值由程序定，`(index 0)`、`(list.index i r)` 都是。
-- 前一个提示里的函数名是值的类型的别名写的 `@default else`（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）；核心不认 `else` 这个名字。
-- 别名没写 `@default` 的不提示。
+- 前一个提示里的函数名是值的类型的类型定义写的 `@default else`（《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）；核心不认 `else` 这个名字。
+- 类型定义没写 `@default` 的不提示。
 
 <a id="types"></a>
 ### 1.4 类型
@@ -235,7 +235,7 @@ o = (list.index 5 l)                            # num?，none
 
 - `extern`、`foreign` 写在语言和宿主登记的源以外。
 - 名字是运算符名的 `extern` 没写 `@rust PATH`；由 `install` 报（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。
-- 类型的 `@default` 写在不是一个参数的别名上，或写两次（《[和类型、case 和类型别名](sums_cn.md#default)》 第 7 节）。
+- 类型的 `@default` 写在不是一个参数的类型定义上，或写两次（《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）。
 
 <a id="traits"></a>
 ### 1.7 trait 和实现
@@ -246,7 +246,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 - trait 的头不是一个参数（不带模块的名字）；trait 名带模块。
 - 方法签名里有 trait 的参数以外的类型变量或未知的类型；参数写成 `x:a...`；方法的属性不是 `@pure`；方法名重复。
-- trait 名和别名同名，或定义两次。
+- trait 名和类型定义同名，或定义两次。
 - 方法和本模块的函数、变量、`def`、标签同名；重新定义方法。
 - 未知的 trait。
 - 程序里写 `where`。
@@ -294,17 +294,17 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 带的类型没有实现。
 
 <a id="sums"></a>
-### 1.8 和类型、类型别名和 case
+### 1.8 和类型、类型定义和 case
 
-和类型、类型别名、标签和 `case` 里的错误（《[和类型、case 和类型别名](sums_cn.md)》）。
+和类型、类型定义、标签和 `case` 里的错误（《[和类型、case 和类型定义](sums_cn.md)》）。
 
 **和类型**
 
-- 和里没有标签；标签重复。
+- 和里没有标签；标签重复；`<...>` 写在类型定义的右边以外的地方。
 
-**类型别名**
+**类型定义**
 
-- 别名不是和。
+- 类型定义的右边不是和 `<...>`（别的类型、别的类型定义的名字）。
 - 参数不是各不相同、不带模块的名字。
 - 右边有未知的类型；参数个数不对。
 - 和外部类型同名；一个模块里定义两次；名字带模块。
@@ -319,7 +319,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 **`case`**
 
 - 分支写法不对。
-- 标签不是这个和的；同一个标签两个分支。
+- 标签不是这个类型定义的（别的类型定义的同名标签也是）；同一个标签两个分支。
 - 没写全也没有 `_`；`_` 不在最后；只有 `_`。
 - 不带值的标签写了绑定；`_` 写了类型。
 - 分支给出的类型不同；一部分分支不给出值。

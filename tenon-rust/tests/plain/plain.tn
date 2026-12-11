@@ -208,7 +208,7 @@
 # The number of xs, a generic Rust function given a sum.
 (extern @rust plain_lib::generic::count (count_of xs:[light]) num)
 # x twice.
-(extern @rust plain_lib::generic::twice (twice_of x:<red | amber | green: num>?) [<red | amber | green: num>?])
+(extern @rust plain_lib::generic::twice (twice_of x:light?) [light?])
 # The last of xs, none where xs is empty.
 (extern @rust plain_lib::generic::last (last_of xs:[light]) light?)
 

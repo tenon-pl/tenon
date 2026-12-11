@@ -142,7 +142,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md#host-calls) section 4) |
-| a sum other than `X?` (`<red \| green: num>`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
+| a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
 
 <details>
 <summary>Details</summary>

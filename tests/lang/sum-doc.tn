@@ -12,64 +12,79 @@
 # expect signature sum: (sum l:(list num)) num
 
 # ---
-# (opt num) and num? are one type; another alias of the same structure is that type too, its eq
-# and show held by structure and its name printed.
+# (opt num) and num? are one type.
 (import flow "imports/flow.tn")
-(type (maybe a) <none | some: a>)
 (def (f x:(opt num)) x)
-(def (g x:(maybe num)) x)
 (def (h x:num?) x)
-(print (f (opt.some 3)) (g (opt.some 3)) (h (index 0 (list.one 4))) ((g opt.none) == opt.none) (f (g (program.some 5))))
-(def (k x:num) (g (opt.some x)))
+(print (f (opt.some 3)) (h (index 0 (list.one 4))) ((f opt.none) == opt.none))
 
-# expect stderr: 3 3 4 1 5
-# expect signature k: (k x:num) (maybe num)
-# expect warning: (def (k x) ...) is never used: it runs only where a later item calls it
+# expect stderr: 3 4 1
 
 # ---
-# A sum is written in parameter annotations, function variable types and the right side of an
-# alias; sums nest and take ?.
+# A type definition with the tags of X? is another type: X?'s values do not go where it is
+# needed, and its values have no eq or show of X?.
 (import flow "imports/flow.tn")
-(type nest <x: <y | z> | w>)
-(def (f a:<a | b>? n:<x: <y | z> | w>) 1)
+(type (maybe a) <none | some: a>)
+(def (g x:(maybe num)) x)
+(g (opt.some 3))
+
+# expect error: g takes x:(maybe num); here it gets num?: (g x:(maybe num)) (maybe num)
+
+# ---
+(type (maybe a) <none | some: a>)
+(print (program.some 3))
+
+# expect error: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
+
+# ---
+# A sum is written as the right side of a type definition; its tags carry other types by name,
+# X? of them too.
+(import flow "imports/flow.tn")
+(type yz <y | z>)
+(type nest <x: yz | w>)
+(type ab <a | b>)
+(def (f p:ab? q:nest) 1)
 (type result <ok: num | err: text>)
-c:<ok: num | err: text>->num = (case (ok v) v (err e) 0)
+c:result->num = (case (ok v) v (err e) 0)
 (print (c (err "x")))
 
 # expect stderr: 0
-# expect signature f: (f a:<a | b>? n:<w | x: <y | z>>) num
-# expect warning: (def (f a n) ...) is never used: it runs only where a later item calls it
-# expect warning: def (f a n): parameter a is never used in the body
-# expect warning: def (f a n): parameter n is never used in the body
+# expect warning: (def (f p q) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f p q): parameter p is never used in the body
+# expect warning: def (f p q): parameter q is never used in the body
 # expect warning: variable e is bound and never read
 
 # ---
-# A sum written directly has no constructors of its own; its values are made by an alias of the
-# same structure.
-(import flow "imports/flow.tn")
-(type result <ok: num | err: text>)
-(def (f r:<err: text | ok: num>) r |> (case (ok n) n (err e) 0))
-(print (f (ok 3)) (f (err "x")))
+# A sum written in place of a type is an error.
+(def (f r:<err: text | ok: num>) 1)
 
-# expect stderr: 3 0
-# expect signature f: (f r:<err: text | ok: num>) num
-# expect warning: f: variable e is bound and never read
+# expect error: type <err: text | ok: num> of parameter r: a sum type is defined by (type NAME <err: text | ok: num>) and written by its name
 
 # ---
-# Printing: by the alias, by its notation, a direct sum in the order of its tag names.
+# Tags belong to the type definition that declares them: another module's definition of the
+# same tags is another type.
+(import flow "imports/flow.tn")
+(import @qualified opt2 "imports/opt2.tn")
+(type (maybe a) <nothing | just: a>)
+(def (f x:(maybe num)) x |> (case (just v) v nothing 0))
+(f (opt2.just 3))
+
+# expect error: f takes x:(maybe num); here it gets (opt2.maybe num): (f x:(maybe num)) num
+
+# ---
+# Printing: by the type definition, by its notation.
 (import flow "imports/flow.tn")
 (type (list a) <nil | cons: (a, (list a))>)
-(def (f a:(list num) b:(list text?) c:(num->num)? d:<ok: num | err: text>) 1)
+(def (f a:(list num) b:(list text?) c:(num->num)?) 1)
 
-# expect signature f: (f a:(list num) b:(list text?) c:(num->num)? d:<err: text | ok: num>) num
-# expect warning: (def (f a b c d) ...) is never used: it runs only where a later item calls it
-# expect warning: def (f a b c d): parameter a is never used in the body
-# expect warning: def (f a b c d): parameter b is never used in the body
-# expect warning: def (f a b c d): parameter c is never used in the body
-# expect warning: def (f a b c d): parameter d is never used in the body
+# expect signature f: (f a:(list num) b:(list text?) c:(num->num)?) num
+# expect warning: (def (f a b c) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f a b c): parameter a is never used in the body
+# expect warning: def (f a b c): parameter b is never used in the body
+# expect warning: def (f a b c): parameter c is never used in the body
 
 # ---
-# An alias is used like a foreign type: in a list, with a tuple parameter, as a name.
+# A type definition is used like a foreign type: in a list, with a tuple parameter, as a name.
 (import flow "imports/flow.tn")
 (type (list a) <nil | cons: (a, (list a))>)
 (type result <ok: num | err: text>)
@@ -82,7 +97,7 @@ c:<ok: num | err: text>->num = (case (ok v) v (err e) 0)
 # expect warning: def (f a b c): parameter c is never used in the body
 
 # ---
-# An alias named as a tag does not clash with the tag.
+# A type definition named as a tag does not clash with the tag.
 (import flow "imports/flow.tn")
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (type @derive show cons <c: num>)
@@ -288,7 +303,7 @@ l = (list.one 5)
 # expect error: (some inc) == (some inc): num->num has no eq: function values have no impls
 
 # ---
-# Values compare by tag name across aliases of one structure; @derive show writes the form of
+# Values of one type compare by tag; @derive show writes the form of
 # construction, tags without the module.
 (import flow "imports/flow.tn")
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
@@ -301,7 +316,7 @@ l = (list.one 5)
 
 # ---
 # sums.md section 7: the hint of @default at a parameter, an operand and a global variable's
-# right side; an alias without @default gives none.
+# right side; a type definition without @default gives none.
 (import flow "imports/flow.tn")
 (def (inc n:num) n + 1)
 o = (index 0 (list.one 1))

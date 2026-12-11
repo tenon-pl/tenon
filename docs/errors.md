@@ -2,7 +2,7 @@
 
 A catalog of all check errors, runtime failures and warnings: how each is reported, and a link to the document that holds the rule behind it.
 
-See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Function definitions](functions.md); [Traits and impls](traits.md); [Sum types, case and type aliases](sums.md).
+See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Function definitions](functions.md); [Traits and impls](traits.md); [Sum types, case and type definitions](sums.md).
 
 **Setup of the examples**: every example in this file first writes the set of junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then these lines:
 
@@ -12,7 +12,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
 s = "y"
 o = (list.index 5 l)                            # num?, none
-(type t <a: num>)                               # an alias with no eq, ord, show
+(type t <a: num>)                               # a type definition with no eq, ord, show
 (def (add k:num n:num) n + k)
 (def (two k:num) k)
 (def (under k:num n:num) n <= k)
@@ -106,8 +106,8 @@ The type of a function without a result (`print`, `assert`, a `def` whose body g
 - When the value is an `X?` or of another type of one type argument `X` (a list `[X]`), or a step was fed through a junction that does not apply it whole, and the type or impl the position needs holds for `X` (for a junction: for what the step gives, by the junction's signature), the hint says to write out `X`:
   - `write (else D X)`
   - `write (F X), X one T of it`, `T` the type of the value `F` takes, `one value` where it is not known. It names no function: which function takes out a value is up to the program (`(index 0)` and `(list.index i r)` both do).
-- The function name in the first hint is the `@default else` written by the alias of the value's type ([Sum types, case and type aliases](sums.md#default) section 7); the core does not know the name `else`.
-- An alias without `@default` gives no hint.
+- The function name in the first hint is the `@default else` written by the type definition of the value's type ([Sum types, case and type definitions](sums.md#default) section 7); the core does not know the name `else`.
+- A type definition without `@default` gives no hint.
 
 <a id="types"></a>
 ### 1.4 Types
@@ -235,7 +235,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 
 - `extern` or `foreign` written outside the sources registered by the language and hosts.
 - An `extern` whose name is an operator name without `@rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
-- A type's `@default` written on an alias that does not have one parameter, or written twice ([Sum types, case and type aliases](sums.md#default) section 7).
+- A type's `@default` written on a type definition that does not have one parameter, or written twice ([Sum types, case and type definitions](sums.md#default) section 7).
 
 <a id="traits"></a>
 ### 1.7 Traits and impls
@@ -246,7 +246,7 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 - A trait head that is not one parameter, a name without a module; a trait name written with a module.
 - Type variables other than the trait's parameter, or unknown types, in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
-- A trait name the same as an alias, or defined twice.
+- A trait name the same as a type definition, or defined twice.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
 - `where` written in a program.
@@ -294,17 +294,17 @@ Messages:
 - Carried types that have no impl.
 
 <a id="sums"></a>
-### 1.8 Sum types, type aliases and case
+### 1.8 Sum types, type definitions and case
 
-Errors in sum types, type aliases, tags and `case` ([Sum types, case and type aliases](sums.md)).
+Errors in sum types, type definitions, tags and `case` ([Sum types, case and type definitions](sums.md)).
 
 **Sum types**
 
-- A sum with no tags; repeated tags.
+- A sum with no tags; repeated tags; a sum `<...>` written anywhere but as the right side of a type definition.
 
-**Type aliases**
+**Type definitions**
 
-- An alias that is not a sum.
+- A type definition whose right side is not a sum `<...>` (another type, another type definition's name).
 - Parameters that are not distinct names without a module.
 - Unknown types on the right side; the wrong number of parameters.
 - The same name as a foreign type; defined twice in one module; a name written with a module.
@@ -319,7 +319,7 @@ Errors in sum types, type aliases, tags and `case` ([Sum types, case and type al
 **`case`**
 
 - Branches written wrong.
-- A tag not of this sum; two branches for the same tag.
+- A tag not of this type definition (also one of the same name of another); two branches for the same tag.
 - Not complete and no `_`; `_` not last; only `_`.
 - A binding written for a tag without a value; a type written for `_`.
 - Branches giving different types; some branches giving no value.

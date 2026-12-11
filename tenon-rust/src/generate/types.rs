@@ -1,6 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
-use tenon_lang::{Carrier, Sym};
+use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{R, Gen};
 
@@ -32,7 +32,7 @@ enum Key {
     Foreign(Elem, Vec<usize>),
     Tuple(Vec<usize>),
     Fn(Vec<usize>, usize),
-    Sum(Vec<(Sym, Option<usize>)>),
+    Sum(Full, Vec<(Sym, Option<usize>)>),
 }
 
 impl Types {
@@ -90,7 +90,7 @@ impl Types {
                     };
                     tags.push((*n, c));
                 }
-                whole.then(|| self.add(Key::Sum(tags.clone()), Node::Sum(tags)))
+                whole.then(|| self.add(Key::Sum(s.def, tags.clone()), Node::Sum(s.def, tags)))
             }
             Ty::RecVar(_) => None,
             Ty::Var(_) => return Err("a type variable after mono".into()),
@@ -118,7 +118,7 @@ impl Types {
             Node::Foreign(_, ks) => ks.clone(),
             Node::Tuple(ts) => ts.clone(),
             Node::Fn(ps, r) => ps.iter().copied().chain([*r]).collect(),
-            Node::Sum(tags) => tags.iter().filter_map(|(_, c)| *c).collect(),
+            Node::Sum(_, tags) => tags.iter().filter_map(|(_, c)| *c).collect(),
             _ => Vec::new(),
         }
     }
@@ -239,7 +239,7 @@ impl<'p> Gen<'p> {
         let mut kids = Vec::new();
         let node = self.types.nodes[n].clone();
         let r = match &node {
-            Node::Sum(tags) if !is_opt(tags) => {
+            Node::Sum(def, tags) if !is_opt(*def) => {
                 let key = format!("g{n}");
                 let valueless = self.types.valueless(n);
                 self.sum_enum(key, tags, valueless, &mut |g, c| g.node_text(c))?
@@ -266,7 +266,7 @@ impl<'p> Gen<'p> {
                 let t = self.node_text(*k)?;
                 Ok(t)
             }
-            Node::Sum(tags) if !is_opt(tags) => {
+            Node::Sum(def, tags) if !is_opt(*def) => {
                 let key = g.key(n);
                 let valueless = g.valueless_at(&mut self.types, n);
                 self.sum_enum(key, tags, valueless, &mut |me, c| me.render(g, c))
@@ -406,7 +406,7 @@ fn shaped(node: &Node, kids: Vec<Text>) -> R<Text> {
             debug_assert_eq!(kids.len(), ps.len());
             (format!("rt::FnVal<{}, {r}>", params(kids)), depth)
         }
-        Node::Sum(_) => (format!("Option<{}>", kids.into_iter().next().expect("a carried value").0), depth),
+        Node::Sum(..) => (format!("Option<{}>", kids.into_iter().next().expect("a carried value").0), depth),
         Node::Pending | Node::Global(_) => return Err("a type node without its shape".into()),
     })
 }
@@ -475,8 +475,8 @@ fn put_rec(t: &Ty, depth: u32, whole: &Ty) -> Ty {
     }
     match t {
         Ty::RecVar(k) if *k == depth => whole.clone(),
-        Ty::Rec(s) => Ty::Rec(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth + 1, whole)))).collect(), s.hint.clone()))),
-        Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.hint.clone()))),
+        Ty::Rec(s) => Ty::Rec(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth + 1, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()))),
+        Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()))),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Fn(a, b) => Ty::Fn(std::sync::Arc::new(put_rec(a, depth, whole)), std::sync::Arc::new(put_rec(b, depth, whole))),
@@ -502,7 +502,7 @@ enum Node {
     Foreign(Ty, Vec<usize>),
     Tuple(Vec<usize>),
     Fn(Vec<usize>, usize),
-    Sum(Vec<(Sym, Option<usize>)>),
+    Sum(Full, Vec<(Sym, Option<usize>)>),
     Pending,
 }
 
@@ -553,7 +553,7 @@ impl Shapes {
                         None => None,
                     }));
                 }
-                self.add(Node::Sum(tags))
+                self.add(Node::Sum(s.def, tags))
             }
             Ty::Rec(s) => {
                 let me = self.add(Node::Pending);
@@ -567,7 +567,7 @@ impl Shapes {
                     tags.push((*n, c));
                 }
                 recs.pop();
-                self.nodes[me] = Node::Sum(tags);
+                self.nodes[me] = Node::Sum(s.def, tags);
                 me
             }
             Ty::RecVar(k) => *recs.iter().rev().nth(*k as usize).ok_or("a recursive reference outside its sum")?,
@@ -582,7 +582,7 @@ impl Shapes {
             Node::Foreign(t, _) => format!("foreign {}", t.foreign_name().unwrap_or_default()),
             Node::Tuple(ts) => format!("tuple{}", ts.len()),
             Node::Fn(ps, _) => format!("fn{}", ps.len()),
-            Node::Sum(tags) => format!("sum<{}>", tags.iter().map(|(n, c)| format!("{n}{}", if c.is_some() { ":" } else { "" })).collect::<Vec<_>>().join("|")),
+            Node::Sum(def, tags) => format!("sum {def}<{}>", tags.iter().map(|(n, c)| format!("{n}{}", if c.is_some() { ":" } else { "" })).collect::<Vec<_>>().join("|")),
             Node::Pending => "pending".into(),
         }
     }
@@ -611,7 +611,7 @@ impl Shapes {
             Node::Foreign(_, ks) => ks.clone(),
             Node::Tuple(ts) => ts.clone(),
             Node::Fn(ps, r) => ps.iter().copied().chain([*r]).collect(),
-            Node::Sum(tags) => tags.iter().filter_map(|(_, c)| *c).collect(),
+            Node::Sum(_, tags) => tags.iter().filter_map(|(_, c)| *c).collect(),
             _ => Vec::new(),
         }
     }
@@ -714,8 +714,8 @@ impl Shapes {
 }
 
 /// Whether a sum is of the `@rust Option` alias.
-fn is_opt(tags: &[(Sym, Option<usize>)]) -> bool {
-    tags.len() == 2 && opt_tags().is_some_and(|o| tags.iter().zip(o).all(|((n, c), (m, carries))| *n == m && c.is_some() == carries))
+fn is_opt(def: Full) -> bool {
+    opt_def() == Some(def)
 }
 
 /// Whether the head of an implementation, in its letters, matches `t`.
@@ -740,7 +740,8 @@ pub(super) fn matches_ty(p: &Ty, t: &Ty, vars: &mut FxHashMap<u32, Ty>) -> bool 
         (Ty::Foreign(e, ps), Ty::Foreign(f, ts)) => e == f && ps.len() == ts.len() && ps.iter().zip(ts.iter()).all(|(p, t)| matches_ty(p, t, vars)),
         (Ty::Tuple(ps), Ty::Tuple(ts)) => ps.len() == ts.len() && ps.iter().zip(ts.iter()).all(|(p, t)| matches_ty(p, t, vars)),
         (Ty::Sum(a) | Ty::Rec(a), Ty::Sum(b) | Ty::Rec(b)) => {
-            a.tags.len() == b.tags.len()
+            a.def == b.def
+                && a.tags.len() == b.tags.len()
                 && a.tags.iter().zip(b.tags.iter()).all(|((n, x), (m, y))| {
                     n == m
                         && match (x, y) {

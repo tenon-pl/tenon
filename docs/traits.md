@@ -2,7 +2,7 @@
 
 How traits declare methods, how impls give them for types, the constraints they put on signatures, and the language's own traits `eq`, `ord`, `arith` and `show`.
 
-See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes its value; [Sum types, case and type aliases](sums.md); [How a host registers](host.md#dictionaries) section 3 for the Rust side.
+See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes its value; [Sum types, case and type definitions](sums.md); [How a host registers](host.md#dictionaries) section 3 for the Rust side.
 
 - A **trait** declares a set of functions (**methods**), writing their signatures over one type parameter.
 - An **impl** (`impl`) writes these methods for one type.
@@ -86,9 +86,9 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 A trait name is a type name, and each method is a function of the trait's module.
 
-- A trait name is a type name, like a type alias ([Sum types, case and type aliases](sums.md#aliases) section 2): it belongs to the module that defines it, apart from functions, variables and module names, and is looked up like a type alias.
+- A trait name is a type name, like a type definition ([Sum types, case and type definitions](sums.md#type-definitions) section 2): it belongs to the module that defines it, apart from functions, variables and module names, and is looked up like a type definition.
 - A method is a function of its module: `(trait (pretty a) (pretty x:a) text)` written in module `m` defines the function `m.pretty` with signature `(pretty x:a) text where a: pretty`.
-- A trait is written before the items that use it (method calls, `impl`): every item after `(trait ...)` is read after it, as with type aliases.
+- A trait is written before the items that use it (method calls, `impl`): every item after `(trait ...)` is read after it, as with type definitions.
 
 <details>
 <summary>Details</summary>
@@ -96,7 +96,7 @@ A trait name is a type name, and each method is a function of the trait's module
 **Trait names**
 
 - `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
-- In one module a trait and a type alias do not share a name, and a trait is not defined twice.
+- In one module a trait and a type definition do not share a name, and a trait is not defined twice.
 - A trait cannot have the name of a foreign type, `num` or `text`.
 
 **Method names**
@@ -128,7 +128,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   ...)
 ```
 
-- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct parameters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type aliases `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a parameter alone, a function type or a tuple. A name in it that names a visible type is that type: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no parameter in `(opt t)`; any other name without a module is a parameter, of any spelling (`(impl (eq [elem]) ...)`).
+- `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct parameters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type definitions `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a parameter alone, a function type or a tuple. A name in it that names a visible type is that type: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no parameter in `(opt t)`; any other name without a module is a parameter, of any spelling (`(impl (eq [elem]) ...)`).
 - Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
 - The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`. The body must give the method's result type.
 - An impl can need impls of other traits for its parameters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
@@ -174,21 +174,21 @@ An impl is a top-level item, which any source can write, giving each method of o
 
   | Type | Its module |
   |---|---|
-  | a type alias | the module of the alias |
+  | a type definition | the module of the type definition |
   | a host's foreign type | the module of the source that registers it |
   | `num`, `text` | `num`, `io` (which declare them) |
   | `[X]` (the foreign type `array`) | `list` |
-  | `X?` (a type alias of `opt`) | `opt` |
+  | `X?` (a type definition of `opt`) | `opt` |
 
 - The language's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
-- Sum types compare by structure, so aliases with the same structure in two modules are one type; the one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own.
-- An alias with the same structure as `X?` is `X?`. The language has impls for `a?`, so they cannot be written or derived again.
+- The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own.
+- Each type definition is a type of its own: one with the tags of `X?` (`(type (back a) <some: a | none>)`) has none of the impls of `a?`, and its own impls do not clash with them.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
 
 **Order and printing**
 
 - In one source the order of `impl` and `def` does not matter: constraints are fixed after the whole source is read (section 4). An `impl` must be written after its trait.
-- A printed program writes its traits and `impl`s as written, after the type aliases and before the `def`s.
+- A printed program writes its traits and `impl`s as written, after the type definitions and before the `def`s.
 
 **Errors**
 
@@ -203,8 +203,6 @@ An impl is a top-level item, which any source can write, giving each method of o
 - `extern declarations are only read from the sources the language and the host register` (an `extern` method outside registered sources)
 - `(impl (ord num)): @structural marks an implementation of a trait @equality or @display, ...`; `@structural marks an implementation whose method is an extern`; `unknown attribute @fast; known: @structural`
 - `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)`
-- `pretty (maybe a) is implemented in program and in opt2: one impl for a type`
-- `eq (maybe a) is implemented in num and by @derive in program: one impl for a type`
 
 </details>
 
@@ -361,7 +359,7 @@ The language's sources declare four traits, for equality, order, arithmetic and 
 
 - `==`, `<`, `<=`, `+ - * /` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
 - Both sides of `eq` must be the same type, with no exception: `X?` on one side and `X` on the other are different types.
-- Numbers and text have `eq`, `ord` and `show`, and the number types also `arith`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type alias has them by `@derive` or a written `impl` (section 8); function types have none (table below).
+- Numbers and text have `eq`, `ord` and `show`, and the number types also `arith`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
 - The method `show` is an ordinary function: `(show x)`, `x |> show`. For the text of a whole list write `(show l)`; `[num] |> show` is an error.
 - `print` writes each argument by its type's `show`, separated by spaces, and **the program's value** is written the same way, so their types must have `show`: function values cannot be written out.
 - When the type cannot be fixed, it is the ambiguity of section 4, also for `print`'s arguments, the program's value and comparison: `(print none)`, `empty == empty`.
@@ -434,14 +432,14 @@ The sources also write `@rust` for each (section 1):
 | `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | none | as is | same as above |
 | `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | none | `[x, y, ...]`; needs `a: show` | same as above |
-| `a?` (the type alias of `opt`, and type aliases with the same structure) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
+| `a?` (the type definition of `opt`) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
 | tuples | the language's rule: present when every position's type has `eq`; compared position by position | the language's rule: present when every position's type has `ord`; looked at position by position: a position where `<` holds gives 1, one where `<=` does not hold (after, or no order, as with `nan`) gives 0, otherwise go to the next; at the end `<` gives 0 and `<=` gives 1 (`(nan, 1) < (nan, 2)` is 0, as with Rust tuples) | none | the same, written `(a, b, ...)` | none |
 | host foreign types | the impls the source registering it writes (there may be none) | as left | as left | as left | the source registering it |
-| type aliases | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type alias |
+| type definitions | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type definition |
 | function types | none, and none can be written | none | none | none | — |
 
 - Tuples have any number of positions, so no finite set of `impl` items covers them: the tuple impls are a rule of the language. It applies only to `eq`, `ord` and `show`; a program's traits still have no tuple impls (`a tuple has no impls`). `tenon-std/src/num.tn` and `tenon-std/src/io.tn` each have a comment on it.
-- The language gives lists and `X?` no `ord` (an alias with the structure of `X?` can derive one, section 8).
+- The language gives lists and `X?` no `ord`.
 - `arith` has impls for the ten number types. A program can write it for its own types (`(impl (arith money) (def (+ x y) ...) ...)`), writing all five methods.
 - An `ord` impl writes `<` and `<=`.
 
@@ -518,16 +516,16 @@ The sources also write `@rust` for each (section 1):
 <a id="derive"></a>
 ## 8. `@derive`
 
-`@derive TRAIT` on a type alias generates an ordinary impl of that trait for it.
+`@derive TRAIT` on a type definition generates an ordinary impl of that trait for it.
 
 ```
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
 
-- Written on the type alias item, after `(type` and before the head; each `@derive` is followed by one trait name, and each trait is written once.
+- Written on the type definition item, after `(type` and before the head; each `@derive` is followed by one trait name, and each trait is written once.
 - Only traits with a role (`@equality`, `@order`, `@display`) can be derived: in std, `eq`, `ord` and `show`.
-- It generates an ordinary `impl`, in the module of the type alias:
+- It generates an ordinary `impl`, in the module of the type definition:
 
   | Trait | The derived impl |
   |---|---|
@@ -542,7 +540,7 @@ The sources also write `@rust` for each (section 1):
   ```
 
 - The context is inferred from the types of the values held, as with a written `impl` (section 2): `eq` of `(maybe a)` needs `a: eq`.
-- A type alias without `@derive` has no `eq`, `ord` or `show`: comparing or printing its values is an error.
+- A type definition without `@derive` has no `eq`, `ord` or `show`: comparing or printing its values is an error.
 
 <details>
 <summary>Details</summary>
@@ -550,27 +548,26 @@ The sources also write `@rust` for each (section 1):
 **Writing it**
 
 - The error lists the visible traits that can be derived.
-- Other attributes of a type alias are errors (for `@written` and `@rust Option` see [Sum types, case and type aliases](sums.md#aliases) section 2).
+- Other attributes of a type definition are errors (for `@written` and `@rust Option` see [Sum types, case and type definitions](sums.md#type-definitions) section 2).
 
 **What it generates**
 
 - The method's result is the type the trait declares.
 - When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7).
 - `show` writes `(just 3)`, `(cons (1, nil))`.
-- A recursive type alias (`list`) uses this impl for itself in the values it holds.
+- A recursive type definition (`list`) uses this impl for itself in the values it holds.
 
 **Context**
 
 - A held type without the impl is an error.
 
-**Aliases with the same structure**
+**Type definitions of the same tags**
 
-- Aliases with the same structure in two modules are one type ([Sum types, case and type aliases](sums.md#tags) section 3). When both `@derive` the same trait, they are the same impl, and the one read first is kept; when one derives and the other writes an `impl`, it is an error.
-- An alias with the same structure as `X?` cannot derive `eq` or `show`, since the language has already written them for `a?` (section 2). It can derive `ord`, and `X?` then has that `ord` wherever the alias's module is read.
+- Type definitions of the same tags, in one module or two, are types of their own ([Sum types, case and type definitions](sums.md#sum-types) section 1), each with its own impls: one with the tags of `X?` derives `eq`, `ord` and `show` for itself, and `X?` gets none of them.
 
 **Printing**
 
-- A printed program writes the type alias item as written (with `@derive`); the generated impls are not written separately, nor when declarations are listed.
+- A printed program writes the type definition item as written (with `@derive`); the generated impls are not written separately, nor when declarations are listed.
 
 **Errors**
 
@@ -578,7 +575,6 @@ The sources also write `@rust` for each (section 1):
 - `(maybe a) derives eq twice`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)` (after `(type plain <p>)`, `(type @derive eq budget <b: plain>)`)
-- `eq (maybe a) is implemented in optderived and in program: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`; `print writes (a 1): t has no show: write (impl (show t) ...)`
 
 </details>

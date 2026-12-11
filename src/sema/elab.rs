@@ -1442,7 +1442,10 @@ impl<'a> Elab<'a> {
 
     /// `n:t = f`: the variable `n` bound to the function `f` of that type.
     fn typed_bind(&mut self, n: Sym, t: &crate::parse::syntax::TypeToks, rhs: &Syn) -> Result<Pipe, String> {
-        let ty = Ty::read(t).ok().filter(Ty::is_function).ok_or_else(|| format!("{n}:{} = ...: a function variable takes a function type, as in num->num or text->text", t.text()))?;
+        let ty = Ty::read(t).map_err(|e| format!("{n}:{} = ...: {e}", t.text()))?;
+        if !ty.is_function() {
+            return Err(format!("{n}:{} = ...: a function variable takes a function type, as in num->num or text->text", t.text()));
+        }
         self.no_macro_value(rhs, || format!("the function variable {n}"))?;
         let outer = std::mem::replace(&mut self.has_previous, true);
         let f = self.fn_rhs(n, &ty, rhs);

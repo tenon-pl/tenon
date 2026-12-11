@@ -37,9 +37,9 @@ A builtin function's signature is declared with `extern` in a registered source,
 
 - The full signatures are those in these sources; `:browse M` of `tenon repl` lists those of module `M`, with full names.
 - The comment line just before a declaration is its description.
-- The types of a declaration may name the aliases the registered sources declare: one of its own module or of a module every program opens by its name, any by its full name (`lights.light`). The aliases are read before the `extern` declarations, so a declaration may name one written after it.
-  - Two visible modules with an alias of the written name: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name).
-  - Aliases whose bodies name each other: `ring: its body names a type whose body names ring`.
+- The types of a declaration may name the type definitions the registered sources declare: one of its own module or of a module every program opens by its name, any by its full name (`lights.light`). The type definitions are read before the `extern` declarations, so a declaration may name one written after it.
+  - Two visible modules with a type definition of the written name: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name).
+  - Type definitions whose bodies name each other: `ring: its body names a type whose body names ring`.
 - Assignment is not a function and has no declaration.
 
 </details>
@@ -50,7 +50,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points to the Rust function that implements it or the Rust type that stores its values.
 
 - The path is written in the source, so reading the `.tn` alone tells you. The backend that compiles to Rust calls it directly by this path, writing it as is.
-- A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way); a Rust keyword is written `r#NAME` ([Names and modules](modules.md#registered-only) section 7). A foreign type without `@rust` likewise takes `MODULE::NAME`. Its other items (aliases and their tags, traits and their methods, `def`s) have no Rust path.
+- A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way); a Rust keyword is written `r#NAME` ([Names and modules](modules.md#registered-only) section 7). A foreign type without `@rust` likewise takes `MODULE::NAME`. Its other items (type definitions and their tags, traits and their methods, `def`s) have no Rust path.
 - The attribute `@rust PATH`, written among the other attributes of an `extern` or `foreign`, gives that item its own path:
 
 ```
@@ -145,7 +145,7 @@ A signature writes the parameters with their types, the return type last, and th
 |---|---|
 | foreign types | the language's `num` and `text`, and those a host registers (section 1.1); one with type parameters is written `(table a b)` |
 | lists `[X]` | the foreign type `(array X)` of module `list`, declared with `@written "[_]"` |
-| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the alias `(opt X)` of module `opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
+| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the type definition `(opt X)` of module `opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
 | tuples | `(A, B, ...)` |
 | function types | `A->B` |
 
@@ -507,9 +507,9 @@ l |> (index 1) |> (else 0)       # 2
 <details>
 <summary>Details</summary>
 
-- The tags `none` and `some` are the constructors of `(opt a)` ([Sum types, case and type aliases](sums.md#tags) section 3).
-- `@written "_?"` lets `X?` write it; `@rust Option` makes its values Rust's `Option` in compiled code and host functions ([Sum types, case and type aliases](sums.md#aliases) section 2).
-- `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type aliases](sums.md#default) section 7).
+- The tags `none` and `some` are the constructors of `(opt a)` ([Sum types, case and type definitions](sums.md#tags) section 3).
+- `@written "_?"` lets `X?` write it; `@rust Option` makes its values Rust's `Option` in compiled code and host functions ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
+- `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type definitions](sums.md#default) section 7).
 - `else` is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))`, used as `(else d:a x:a?) a`.
 
 </details>
@@ -851,7 +851,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 - Each value:
   - an expression is evaluated and written by the `show` of its type: `(print 1 + 2 1.5 * 2.0 3u8)` writes `3 3.0 3`;
   - text is written as is;
-  - variables and steps (calls, pipelines in parentheses) are written by their value ([Values, types and pipelines](pipeline.md#equality-printing) section 5): a list as `[a, b, ...]`, a single element as just that element, none as `none`, and an alias's value by its `show`;
+  - variables and steps (calls, pipelines in parentheses) are written by their value ([Values, types and pipelines](pipeline.md#equality-printing) section 5): a list as `[a, b, ...]`, a single element as just that element, none as `none`, and a type definition's value by its `show`;
   - other names are read as expressions; a name that is not a variable or function is an unknown name.
 - A function name written alone follows the rule of [Evaluation](evaluation.md#bare-names) section 4:
   - when only the last parameter is missing and there is a previous step's output, it is evaluated and the result written; on a list, `l |> (print inc)` maps by the junction rules and writes `[2, 3]`;

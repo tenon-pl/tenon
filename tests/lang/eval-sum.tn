@@ -195,13 +195,12 @@ r = (rose (1, (one (rose (2, empty)))))
 # expect error: union takes p:[a]->[b]...; (just 2) gives (maybe num)
 
 # ---
-# Two modules' aliases of one structure are one type.
+# Two modules' type definitions of one structure are two types: a value of one does not go
+# where the other is needed.
 (import flow "imports/flow.tn")
 (import @qualified opt2 "imports/opt2.tn")
-(type @derive eq @derive show (maybe a) <nothing | just: a>)
+(type (maybe a) <nothing | just: a>)
 (def (get x:(maybe num)) x |> (case (just v) v nothing 0))
-(print (get (opt2.just 5)) (get (just 6)))
-(opt2.just 5) == (just 5)
+(print (get (just 6)) (get (opt2.just 5)))
 
-# expect stderr: 5 6
-# expect value: 1
+# expect error: get takes x:(maybe num); here it gets (opt2.maybe num): (get x:(maybe num)) num

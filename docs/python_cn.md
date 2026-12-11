@@ -141,7 +141,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 **转换看什么**
 
-- 转换只看值，不看类型。`X?` 照标签认出，所以同名的标签 `none`、`some` 一样转（同结构的和类型就是 `X?`，《[和类型、case 和类型别名](sums_cn.md)》）。
+- 转换照值的类型。`X?` 照类型认出：程序自己的、标签是 `none` 和 `some` 的类型定义是另一个类型，它的值是 `Tagged`（《[和类型、case 和类型定义](sums_cn.md)》）。
 - `X??` 的 `some none` 也是 `None`，和 none 分不出来。
 - 文件里程序的值不能是函数值（检查错误，《[检查与警告](errors_cn.md)》）。会话里可以：`feed` 给出 `Function`，它的类型在 `Session.shown`（`"num->num"`）。
 

@@ -137,7 +137,7 @@ Assigning to a name that is not a global variable makes a new **local variable**
   | `s2 = ((index 0) \|> show)` | `text` |
   | `u = (f 3)` (`f` gives a tuple) | a tuple |
 
-- A **function variable** holds a function value and must write its type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)` ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type aliases](sums.md#case) section 4).
+- A **function variable** holds a function value and must write its type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)` ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type definitions](sums.md#case) section 4).
 - **A variable has only one type**, fixed before the run: binding it again needs a value of the same type.
 - A value variable written alone as a name is its value, wherever it is written; it does not read the previous step's output. The right side is evaluated once when its step runs.
 - Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set. A called `def` cannot see the local variables at the call site.

@@ -633,7 +633,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 - 它依次做：
   1. 检查名字和外部类型的路径（下面**报错**里那张表的前十二条和外部类型的路径）；
   2. 建好登记表（泄漏成 `&'static`）；
-  3. 按依赖的顺序读各个源：外部类型、别名、写法、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。一张表在读它的时候又被要用（那会等它自己），改为 `install` 的错误：`the prelude is needed while it is read`。
+  3. 按依赖的顺序读各个源：外部类型、类型定义、写法、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。一张表在读它的时候又被要用（那会等它自己），改为 `install` 的错误：`the prelude is needed while it is read`。
 - 谁装什么：`tenon-lang` 的语言文件的测试和 `tests/host.rs` 装 `[std, toy]`；单元测试装 `[std, table]`；`tests/bare.rs` 只装一个不含 std 的库（第 5.1 节）。
 - `installed()` 给出登记表 `Registry`；没装时 panic。
 - 登记表在核对代码之前就设好了，核对失败时表留着，`install` 返回错误。
@@ -697,7 +697,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 | 载体一致 | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
 | 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
-| 所有源里至多一个别名带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节） | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| 所有源里至多一个类型定义带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节） | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
 | 声明带 `@rust TYPE` 参数的代码由 `glue` 登记 | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -717,7 +717,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 核心认的写法和角色都由装好的库的源给出（《[语言的模块](std_cn.md)》）：
 
 - `X?`、`[X]` 和其他写法都是源用 `@written` 声明的（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
-- 当作 Rust 的 `Option` 持有的值是带 `@rust Option` 的别名的值（《[和类型、case 和类型别名](sums_cn.md#aliases)》 第 2 节）。
+- 当作 Rust 的 `Option` 持有的值是带 `@rust Option` 的类型定义的值（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - 字面量的类型由看得见的 `(literal ...)` 项定。
 - 写出值用 `@display` 的 trait。
 - `==` 是 `@equality` 的 trait 的方法。
@@ -1103,7 +1103,7 @@ fn past() -> bool {
   - `variables(m)`：程序定义的模块 `m` 的变量名，按首次定义的顺序，如 `toy` 的 `keep`、`limit`、`use_upper`……；
   - `did_you_mean(said, n, known)`：未知名字的报错加上建议；
   - `signature(name)`、`def_signatures(keep)`、`value_type()`；
-  - `shown_type(t)`：照程序的写法写类型 `t`。在程序之外用 `Display` 打印的 `Ty` 照序言看到的写：打开的模块的别名写短名，别的写全名（`program.color`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
+  - `shown_type(t)`：照程序的写法写类型 `t`。在程序之外用 `Display` 打印的 `Ty` 照序言看到的写：打开的模块的类型定义写短名，别的写全名（`program.color`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
 - **`Registry::modules()`**：登记的模块，`Module { name, about, opened }`，每个程序都打开的在前。
 - **`Registry::module_listing(m, &compiled)`**：模块 `m` 的声明，各带说明：外部类型在前，然后是 `compiled` 在这个模块里的 `def` 的签名。
 - 宿主列出它的库时由这两个写出。
@@ -1532,7 +1532,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **存在 `Rc` 里的外部值**
 
-- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 别名、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
+- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 类型定义、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
   - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借；`Rc<Box<T>>` 也可以借成 `&T`，所以声明成 `Box<dyn Trait>` 的库的类型交成 `&dyn Trait`。
   - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
