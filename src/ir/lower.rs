@@ -308,6 +308,14 @@ impl Polys for Lowering<'_> {
         let body = std::mem::take(&mut fd.body);
         Some(FnDef { body, ..fd.clone() })
     }
+
+    fn impl_def(&self, i: ImplId) -> &Arc<crate::types::traits::ImplDef> {
+        self.st.impl_def(i)
+    }
+
+    fn lower_dict(&mut self, s: &crate::types::traits::DictSrc) -> DictExpr {
+        self.dict_src(s)
+    }
 }
 
 impl Compiled {
@@ -437,7 +445,13 @@ impl<'c> Lowering<'c> {
         self.exports(exports)?;
         let value = self.value()?;
         let main = self.st.main.take().expect("the top level lowered");
-        let made = self.with_insts(|m, lw| m.make_main(lw, &main))?;
+        let made = self.with_insts(|m, lw| {
+            let made = m.make_main(lw, &main)?;
+            if let Some(Some(d)) = &value {
+                m.need(lw, d, &made.result)?;
+            }
+            Ok(made)
+        })?;
         let roots: Vec<FnId> = (0..self.st.fns.len() as FnId).filter(|&f| self.st.fns[f as usize].as_ref().is_some_and(|f| f.vars == 0 && f.dicts.is_empty())).collect();
         self.with_insts(|m, lw| {
             for f in roots {

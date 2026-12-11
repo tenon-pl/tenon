@@ -119,3 +119,53 @@ f:num->num = size_of
 
 # expect stderr: 40 30
 # expect warning: pretty: variable t is bound and never read
+
+# ---
+# A def impl of a type with parameters, run only through the dictionaries print and the impls of
+# lists, options and tuples are given.
+(type (box a) <full: a | hollow>)
+(impl (show (box a)) (def (show x) "b"))
+(print (full 1) (full "a") (list.one (full 2)) (opt.some (full 3)) ((full 4), 5))
+
+# expect stderr: b b [b] b (b, 5)
+
+# ---
+# eq and ord of def impls run through distinct, the impls of lists and options, and tuples.
+(type (box a) <full: a | hollow>)
+(impl (eq (box a)) (def (== x y) 1))
+(impl (ord (box a)) (def (< x y) 1) (def (<= x y) 0))
+(def (inner b) (case (full v) v hollow 0 b))
+xs = (list.concat (list.one (full 1)) (list.one (full 2)))
+(print (list.map inner (list.distinct xs)) ((list.one (full 1)) == (list.one (full 2))) ((opt.some (full 1)) == opt.none))
+(print (((full 1), 2) < ((full 1), 3)) (((full 1), 2) <= ((full 1), 3)))
+
+# expect stderr: [1] 1 0
+# expect stderr: 1 1
+
+# ---
+# Derived impls run the def impls of the types their tags carry.
+(type (box a) <full: a | hollow>)
+(impl (show (box a)) (def (show x) "b"))
+(impl (eq (box a)) (def (== x y) 1))
+(type @derive show @derive eq wrap <w: (box num) | nil>)
+(print (w (full 1)) ((w (full 1)) == (w (full 2))) (list.one (w (full 1))))
+
+# expect stderr: (w b) 1 [(w b)]
+
+# ---
+# Impls that run impls: of a nested type, and through the impl of lists.
+(type (box a) <full: a | hollow>)
+(impl (show (box a)) (def (show x) (case (full v) (show v) hollow "h" x)))
+(type (crate a) <c: a>)
+(impl (show (crate a)) (def (show x) (show (list.one (full 2)))))
+(print (full (full 1)) (c 0))
+
+# expect stderr: 1 [2]
+
+# ---
+# The program's value, of a type with a def impl of show.
+(type (box a) <full: a | hollow>)
+(impl (show (box a)) (def (show x) "b"))
+(full 3)
+
+# expect value: b

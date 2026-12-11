@@ -25,6 +25,10 @@ pub(crate) trait Polys {
     /// The function `f`, ready, its body moved out where its only instance may take it, else
     /// none.
     fn take(&mut self, f: FnId) -> Option<FnDef>;
+    /// The implementation `i` stands for.
+    fn impl_def(&self, i: ImplId) -> &Arc<crate::types::traits::ImplDef>;
+    /// The dictionary `s` gives, lowered.
+    fn lower_dict(&mut self, s: &crate::types::traits::DictSrc) -> DictExpr;
 }
 
 /// An instance: the function it is made of, the types and dictionaries it is made for, and its
@@ -48,6 +52,8 @@ pub(crate) struct Insts {
     /// The instances reserved of each function, by `FnId`.
     count: Vec<usize>,
     queue: std::collections::VecDeque<InstId>,
+    /// The implementations whose dictionaries `need` has followed, by the type of each.
+    needed: rustc_hash::FxHashSet<(ImplId, Ty)>,
 }
 
 impl Insts {
@@ -160,7 +166,14 @@ impl Insts {
                 m.types = m.types.iter().map(ty).collect();
                 match self.method_call(src, m, locals) {
                     Ok(Some(c)) => *r = Rhs::Call(c),
-                    Ok(None) => {}
+                    Ok(None) => {
+                        if let Some(a) = m.args.first().or(m.last.as_ref()) {
+                            let t = atom_ty(src, locals, a);
+                            if let Err(e) = self.need(src, &m.dict, &t) {
+                                err = Some(e);
+                            }
+                        }
+                    }
                     Err(e) => err = Some(e),
                 }
                 return;
@@ -181,6 +194,11 @@ impl Insts {
                 Rhs::Builtin(b) => {
                     b.types = b.types.iter().map(ty).collect();
                     b.dicts = b.dicts.iter().map(dict).collect();
+                    let given: Vec<Ty> = b.args.iter().map(|a| atom_ty(src, locals, a)).collect();
+                    let last = b.last.as_ref().map(|a| atom_ty(src, locals, a));
+                    if let Err(e) = self.builtin_needs(src, &b.callee, &b.types, &b.dicts, given, last) {
+                        err = Some(e);
+                    }
                 }
                 Rhs::Convert(c, _) | Rhs::Then(_, c) => conv(self, src, c, &ty, &dict, &mut err),
                 Rhs::Closure(c) => {
@@ -219,23 +237,102 @@ impl Insts {
         if args.len() != g.params.len() {
             return Err(format!("{} takes {} arguments; the call of method {} gives {}", g.name, g.params.len(), m.method, args.len()));
         }
-        let atom_ty = |a: &Atom| match a {
-            Atom::Word(_, t) | Atom::Float(_, t) => t.clone(),
-            Atom::Lit(i) => src.literal_ty(*i),
-            Atom::Local(l) => locals[*l as usize].ty.clone(),
-            Atom::Nothing => Ty::Nothing,
-        };
         let mut s = vec![None; g.vars as usize];
         for (q, a) in g.params.iter().zip(&args) {
-            super::lower::match_ty(&g.local(q.local).ty, &atom_ty(a), &mut s);
+            super::lower::match_ty(&g.local(q.local).ty, &atom_ty(src, locals, a), &mut s);
         }
         if let Some(l) = g.input {
-            super::lower::match_ty(&g.local(l).ty, &atom_ty(&input), &mut s);
+            super::lower::match_ty(&g.local(l).ty, &atom_ty(src, locals, &input), &mut s);
         }
         let types = s.into_iter().map(|t| t.unwrap_or(Ty::Nothing)).collect();
         let ds = dicts.iter().map(|d| put_dicts(d, subs)).collect();
         let id = self.reserve(src, f, types, ds)?;
         Ok(Some(Call { f: id, types: Vec::new(), dicts: Vec::new(), args, input, depth: 1, tail: Tail::No }))
+    }
+
+    /// `need` for the dictionaries `dicts` of a call of the built-in `callee` of `types`, given
+    /// arguments of the types `given` and `last`: those of its constraints, then of each argument
+    /// of a parameter whose arguments each have a type of their own.
+    fn builtin_needs(&mut self, src: &mut dyn Polys, callee: &Callee, types: &[Ty], dicts: &[DictExpr], mut given: Vec<Ty>, last: Option<Ty>) -> Result<(), String> {
+        let Some(sig) = callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig) else { return Ok(()) };
+        if sig.last.is_none() {
+            given.extend(last);
+        }
+        let each = sig.each();
+        let mut wanted: Vec<Ty> = sig.wheres.iter().filter(|(v, _)| Some(*v) != each).map(|(v, _)| types.get(*v as usize).cloned().unwrap_or(Ty::Nothing)).collect();
+        if let Some(v) = each {
+            let n = sig.wheres.iter().filter(|(w, _)| *w == v).count();
+            let many = given.iter().enumerate().filter(|(k, _)| sig.param(*k).is_some_and(|p| p.rep == ParamRep::Many && p.ty == Ty::Var(v)));
+            wanted.extend(many.flat_map(|(_, t)| std::iter::repeat_n(t.clone(), n)));
+        }
+        for (d, t) in dicts.iter().zip(&wanted) {
+            self.need(src, d, t)?;
+        }
+        Ok(())
+    }
+
+    /// Reserves the instances of the `def` methods the concrete dictionary `d` for the type `t`
+    /// runs, and those of the dictionaries it runs: of its implementation's context and, for a
+    /// method `@derive` makes, of each tag's type. Compiled code finds an implementation's
+    /// instance by its type, also where a dictionary is passed and not called here.
+    pub(crate) fn need(&mut self, src: &mut dyn Polys, d: &DictExpr, t: &Ty) -> Result<(), String> {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.need(src, d, t));
+        }
+        use crate::types::traits::Method;
+        match d {
+            DictExpr::Param(_) => Ok(()),
+            DictExpr::Tuple { subs, .. } => {
+                if let Ty::Tuple(ts) = t {
+                    for (s, t) in subs.iter().zip(ts.iter()) {
+                        self.need(src, s, t)?;
+                    }
+                }
+                Ok(())
+            }
+            DictExpr::Impl { imp, subs, .. } => {
+                if !self.needed.insert((*imp, t.clone())) {
+                    return Ok(());
+                }
+                let def = src.impl_def(*imp).clone();
+                let mut s = vec![None; def.letters.len()];
+                super::lower::match_ty(&def.head, t, &mut s);
+                let letters: Vec<Ty> = s.into_iter().map(|t| t.unwrap_or(Ty::Nothing)).collect();
+                for (k, m) in def.methods().iter().enumerate() {
+                    match (m, src.impls()[*imp as usize].methods.get(k).cloned()) {
+                        (Method::Def { vars, .. }, Some(MethodImpl::Def { f, dicts })) => {
+                            let types = vars.iter().map(|l| letters[*l as usize].clone()).collect();
+                            let ds = dicts.iter().map(|x| put_dicts(x, subs)).collect();
+                            self.reserve(src, f, types, ds)?;
+                        }
+                        (Method::Derived { recipes, .. }, _) => {
+                            let (Ty::Sum(sum) | Ty::Rec(sum)) = t else { continue };
+                            for ((_, c), r) in sum.tags.iter().zip(recipes.get().into_iter().flatten()) {
+                                if let (Some(c), Some(r)) = (c, r) {
+                                    let d = put_dicts(&src.lower_dict(r), subs);
+                                    self.need(src, &d, &super::lower::unfold(c, t))?;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                for ((l, _), sub) in def.context().iter().zip(subs) {
+                    self.need(src, sub, &letters[*l as usize])?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The type of the value `a` in a function whose locals are `locals`.
+fn atom_ty(src: &dyn Polys, locals: &[Local], a: &Atom) -> Ty {
+    match a {
+        Atom::Word(_, t) | Atom::Float(_, t) => t.clone(),
+        Atom::Lit(i) => src.literal_ty(*i),
+        Atom::Local(l) => locals[*l as usize].ty.clone(),
+        Atom::Nothing => Ty::Nothing,
     }
 }
 
@@ -432,9 +529,12 @@ fn conv(m: &mut Insts, src: &mut dyn Polys, c: &mut Conv, ty: &dyn Fn(&Ty) -> Ty
                 Err(e) => *err = Some(e),
             }
         }
-        Conv::Builtin { types, dicts, .. } => {
+        Conv::Builtin { callee, types, dicts } => {
             *types = types.iter().map(ty).collect();
             *dicts = dicts.iter().map(dict).collect();
+            if let Err(e) = m.builtin_needs(src, callee, types, dicts, Vec::new(), None) {
+                *err = Some(e);
+            }
         }
     }
 }
