@@ -1,0 +1,136 @@
+# tuples.md section 1: a function written alone in a position is filled in by the previous step's
+# value, each position by the same value; on a list it runs on each element; (a) is added
+# parentheses; a position that is a step runs from the previous step's output; nested tuples
+# are read the same way.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+(def (twin n) (n, n + 1))
+(def (score fs:(num->num, num) n) (h:num->num, k) = fs |> (h n) + k)
+(print (3 |> (inc, dbl)) ((list.concat (list.one 1) (list.one 2)) |> (inc, dbl)) (twin 4) (score ((inc * 2), 3) 5))
+(print (3) (3 |> ((inc |> dbl), 3)) (3 |> (inc, (dbl, 1))))
+
+# expect stderr: (4, 6) ([2, 3], [2, 4]) (4, 5) 15
+# expect stderr: 3 (8, 3) (4, (6, 1))
+
+# ---
+# A pipeline in a position needs parentheses.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(3 |> inc, 1)
+
+# expect error: a position of a tuple is one value or step: write a pipeline in parentheses, as in ((3 |> ...), 1)
+
+# ---
+# At the start of the top level a function written alone is its function value, which print
+# cannot write.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(print (inc, 1))
+
+# expect error: print writes (inc, 1): num->num has no show: function values have no impls
+
+# ---
+# A name that names nothing yet is a local variable where this item binds it, else unknown.
+(import "imports/flow.tn")
+3 |> (q = 4 |> (q, 1))
+
+# expect warning: q = 4 |> (q, 1) does not read the previous step's output, which is dropped
+# expect value: (4, 1)
+
+# ---
+(foo, 1)
+
+# expect error: unknown name foo
+
+# ---
+# A step at a position of function type gives the type that position takes: (union id), not id.
+(import "imports/flow.tn")
+(def (h p:(num->[num], num)) (f:num->[num], n) = p |> 5 |> f)
+(h ((union id), 1))
+
+# expect warning: h: variable n is bound and never read
+# expect value: [5]
+
+# ---
+# The left side of a destructuring binding writes names only, without nesting.
+((a, b), c) = ((1, 2), 3)
+
+# expect error: expected a name in (a, b, ...) = ..., found (
+
+# ---
+# A name that already holds another type cannot take a position.
+(def (f) g = "a" |> (n, g) = (1, 2) |> n)
+(f)
+
+# expect error: def (f): g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num
+
+# ---
+# tuples.md section 4: the examples.
+(import "imports/flow.tn")
+(def (mk n) (n + 1, n))
+(def (swap t:(num, num)) (a, b) = t |> (b, a))
+(def (sum t:(num, num)) (a, b) = t |> a + b)
+(def (pair n:num g:[num]) (g, n))
+(def (fst t:([num], num)) (g, n) = t |> g)
+(def (all_of l:[(num, num)]) l)
+(print ((mk 2) |> swap) ((mk 2) |> swap |> sum))
+(print ((mk 8) |> (print "x")))
+(print ((list.one 7) |> (pair 3)) ((list.one 7) |> (pair 3) |> fst))
+(mk 1) |> all_of
+
+# expect stderr: (2, 3) 5
+# expect stderr: x
+# expect stderr: (9, 8)
+# expect stderr: ([7], 3) [7]
+# expect signature mk: (mk n:num) (num, num)
+# expect warning: fst: variable n is bound and never read
+# expect value: [(2, 1)]
+
+# ---
+# Without n:num, the n of pair is a type variable.
+(import "imports/flow.tn")
+(def (pair n g:[num]) (g, n))
+(list.one 7) |> (pair "a")
+
+# expect signature pair: (pair n:a g:[num]) ([num], a)
+# expect value: ([7], a)
+
+# ---
+# A call that leaves out other parameters besides the one the tuple fills gives a function value.
+(import "imports/flow.tn")
+(def (mix a:num b:num t:(num, num)) a)
+(1, 2) |> (mix 5)
+
+# expect error: the program writes its value (mix 5) (no @junction here hands it the value it reads): num->(num, num)->num has no show: function values have no impls
+
+# ---
+# A call in an argument of a step that passes the tuple on gets the tuple; when it does not fit,
+# it is a function value.
+(import "imports/flow.tn")
+(def (inc n:num) n + 1)
+(def (pair n:num g:[num]) (g, n))
+(list.one 7) |> (pair 3) |> (print inc)
+
+# expect error: print writes inc: num->num has no show: function values have no impls
+
+# ---
+# A pipeline in parentheses that gives a tuple is a tuple wherever it is written.
+(import "imports/flow.tn")
+(def (mk n) (n + 1, n))
+(a, b) = ((mk 8) |> (print "x"))
+t = ((mk 1) |> k = 7)
+(print a b t)
+((1, 2) |> (print "a"))
+
+# expect stderr: x
+# expect stderr: 9 8 (2, 1)
+# expect stderr: a
+# expect value: (1, 2)
+
+# ---
+# tuples.md section 5: print writes each value of a tuple as print writes it.
+(import "imports/flow.tn")
+(print (1, (list.one 2), "a"))
+
+# expect stderr: (1, [2], a)

@@ -50,7 +50,7 @@ Global variables follow one scope rule:
 **Which variables**
 
 - Global variables include those a library defines. The host's Rust code can also read some of them.
-- A global variable holds a value of any type except function values; its type is the type of the right side that defines it.
+- A global variable holds a value of any type except a function value (a tuple or list it holds may hold function values); its type is the type of the right side that defines it.
 - A local variable can hold a value of any type or a function value, is looked up lexically, and has one set per run.
 - A top-level `NAME = VALUE` is the **definition** of a variable: a binding in the outermost scope of the program. Defining the same name again replaces the earlier one (section 7). It is undone when the program ends.
 
@@ -72,11 +72,11 @@ Global variables follow one scope rule:
 
 A global variable holds a value of the type of the right side that defines it; numbers also serve as truth values and limits.
 
-- The value is of the type of the defining right side: a number (an integer from 0 to 2^64 - 1), text, a list, `X?`, a tuple, a sum type, or a library's foreign type.
+- The value is of the type of the defining right side: a number (`num`, an integer from 0 to 2^64 - 1, or another number type such as `f64`), text, a list, `X?`, a tuple, a sum type, or a library's foreign type.
 - A variable must be defined before it is read: reading a name not yet defined is an unknown name. Assigning to it in a pipeline makes a new local variable (section 5).
 - Global variables have no default value: before the definition and outside a run they hold no value (a host reads none, [How a host registers](host.md#globals) section 8).
 - Truth values are numbers: a switch is written 1 (on) or 0 (off), and any non-zero value counts as on.
-- Numbers have no infinity; arithmetic wraps modulo 2^64 ([Expressions](expressions.md#arithmetic) section 2; `inf` belongs to `f64`).
+- `num` has no infinity; its arithmetic wraps modulo 2^64 ([Expressions](expressions.md#arithmetic) section 2; `inf` belongs to `f64`).
 
 <details>
 <summary>Details</summary>
@@ -242,14 +242,14 @@ The right side of an assignment is read once, in a way decided by whether the le
 - Operator expressions, literals, tuples and a single name are all such a step: `n = (index 0)`, `m = inc + 1`, `s2 = ((index 0) |> show)`, `t = u` (binds the value of `u` to `t`).
 - A single name on the right side that is not a variable, function or definition is a local variable (the read/write check decides whether it has been bound).
 
-**When both readings fit**
+**A parameter alone on the right side**
 
-- A single parameter without annotation on the right side is read by the left side: `r` in `keep = r` is a value parameter (of `keep`'s type `num`), and in `t = r` it is the function of this step ([Function definitions](functions.md#params) section 2).
+- A single parameter without annotation on the right side is a value parameter, not a step as after `... |>`; its type comes from the left side: `r` in `keep = r` has `keep`'s type `num`, and in `t = r` the type of `t`, from its uses: `(def (hold r) t = r |> t)` is `(hold r:a) a` ([Function definitions](functions.md#params) section 2).
 
 **Mistakes**
 
 - When the right side looks like an expression but cannot be read, the right side's error is reported (`t = u + 1`, where `u` is no name).
-- A misspelled global variable in a pipeline (`kep = 3`) becomes a new local variable, pointed out by warnings. At the top level, a misspelling is a newly defined variable.
+- A misspelled global variable in a pipeline of a `def` body (`kep = 3`) becomes a new local variable, pointed out by warnings. At the top level, a misspelling is a newly defined variable.
 
 **Errors**
 
@@ -257,7 +257,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 - `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)` (`keep = o`, where `o` is `num?`)
 - `s holds text, so it cannot be bound to num: 8 gives num` (`s = 8`)
 - `unknown name u` (`t = u + 1`)
-- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a pipeline); `kep is defined and never read; did you mean keep?` (at the top level)
+- warnings: `variable kep is bound and never read`, `variable kep is a new local variable; did you mean keep?` (in a `def` body); `kep is defined and never read; did you mean keep?` (at the top level)
 
 </details>
 
