@@ -162,7 +162,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   (extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<u64> xs:[num] n:num) [num])  # fn extend_to(xs: &mut impl Extend<u64>, n: u64)
   ```
 - `TYPE` is a Rust path with its type arguments (`Vec<u64>`, `std::fmt::Display`), `&TYPE`, `[TYPE]` or `dyn PATH`, written without whitespace but the one after `dyn`; `&mut` is not written (`@mut` is).
-- It is written on value parameters of `extern`s of a library declared by its source alone (a library that does not know Tenon), not on a function parameter, one written `...`, or in a function with a `@tail` parameter. A typed host function (a library written for Tenon) takes the language's values: compiling a call of one with `@rust` on a parameter is an error.
+- It is written on value parameters of `extern`s of a library declared by its source alone (a library that does not know Tenon), not on a function parameter, one written `...`, or in a function with a `@tail` parameter. A host function written for Tenon takes the language's values: `install` rejects `@rust` on a parameter of an item whose code is one; the code `tenonc tenon` and `tenonc python` generate is registered as glue, which takes it ([How a host registers](host.md) section 2.2).
 - With `@mut`, `TYPE` is the type inside `&mut`: the value is made a `TYPE` (the row `@mut` above), which the function changes.
 - `@mut` is written before value parameters, any number of them: the Rust function changes a copy of each argument, and the call gives the copies after it, in parameter order. The declared result says what the Rust function gives, and the declaration has one reading ([The language's modules (std)](std.md#declarations) section 1):
 

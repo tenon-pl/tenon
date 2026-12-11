@@ -499,7 +499,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 22] = [
+    let cases: [Case; 24] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -559,6 +559,16 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         ("(rust host)
 # f.
 (extern (f @rust &mut u64 x:num) num)", tail, "the source of t1: line 3: &mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows"),
+        ("(rust host)
+# f.
+(extern (plain @rust u64 x:a) a)", |l| {
+            l.typed("t1.plain", typed!(plain));
+        }, "(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone"),
+        ("(rust host)
+# f.
+(extern (plain @rust u64 x:a) a)", |l| {
+            l.glue("t1.plain", typed!(plain));
+        }, "fits"),
         ("(rust host)
 # f.
 (extern (plain @tail p:a->a x:a) a)", |l| {

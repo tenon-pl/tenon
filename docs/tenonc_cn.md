@@ -162,7 +162,7 @@ r = (compile "a+b")
   (extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<u64> xs:[num] n:num) [num])  # fn extend_to(xs: &mut impl Extend<u64>, n: u64)
   ```
 - `TYPE` 是带类型实参的 Rust 路径（`Vec<u64>`、`std::fmt::Display`）、`&TYPE`、`[TYPE]` 或 `dyn PATH`，除了 `dyn` 后面的一个以外不写空白；不写 `&mut`（写 `@mut`）。
-- 它写在只由源码声明的库（不认识 Tenon 的库）的 `extern` 的值参数上，不写在函数参数、写成 `...` 的参数上，也不写在有 `@tail` 参数的函数里。有类型的宿主函数（为 Tenon 写的库）收语言的值：编译对这种函数、参数带 `@rust` 的调用是错误。
+- 它写在只由源码声明的库（不认识 Tenon 的库）的 `extern` 的值参数上，不写在函数参数、写成 `...` 的参数上，也不写在有 `@tail` 参数的函数里。为 Tenon 写的宿主函数收语言的值：项的代码是这种函数时，参数带 `@rust` 会被 `install` 拒绝；`tenonc tenon` 和 `tenonc python` 生成的代码作为胶水登记，可以带（《[宿主怎样登记](host_cn.md)》 第 2.2 节）。
 - 和 `@mut` 一起时，`TYPE` 是 `&mut` 里面的类型：值做成 `TYPE`（上表的 `@mut` 一行），由函数去改。
 - `@mut` 写在值参数前，几个都可以：Rust 函数改每个实参的一份复制，调用按参数的顺序给出调用之后的这些复制。声明的结果说 Rust 函数给出什么，声明只有一种读法（《[语言的模块](std_cn.md#declarations)》 第 1 节）：
 

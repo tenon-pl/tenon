@@ -173,6 +173,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 
 - `typed(full, typed!(f))`: the typed host function `f` (section 3).
   - The path of `f` must be the Rust path its item declares (section 5).
+- `glue(full, Named { f, path })`: as `typed`, for glue code that calls a Rust function not written for the language the way compiled code calls it (`tenonc tenon`, `tenonc python`, section 10.1); only such code may be the code of an item with a `@rust TYPE` parameter (section 5).
 - `on_start(f)`: calls `f(&Start)` each time a program starts running, before the first step.
 
 <details>
@@ -186,7 +187,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 - `has_code(full)`, `has_type(name)`: whether this library has already registered the code of the item with full name `full`, or the Rust type of foreign type `name`. Generated registration code registers only what the host has not registered yet (section 10.2).
 - `typed`:
   - `full` is a `&'static str` (a literal or `concat!`) and is not copied when interned.
-  - This is the only way to register code. std uses it too, and so does operator code (the implementations of `eq`, `ord`, `arith` for `num`, and `!`).
+  - This and `glue` are the only ways to register code. std uses `typed` too, and so does operator code (the implementations of `eq`, `ord`, `arith` for `num`, and `!`).
 - `on_start`:
   - It runs for programs run in process (`execute`, each item of a `Session`, section 6), and for programs compiled to Rust in a process where this library is installed (the generated `run_with`, section 10).
   - At most one per library.
@@ -697,6 +698,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin, line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | At most one alias of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type aliases](sums.md#aliases) section 2) | `the source of m, line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
+| The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.f @rust u64 x:num) num): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | Code with `Typed`: the number of parameters (not counting dictionaries) | `(extern ...): PATH (SIG) takes 2 parameters` |
@@ -1197,7 +1199,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 - It first reads a program of `(import @qualified "M")` so that the declarations of the `extern` methods of `impl`s are read in.
 - It writes one `pub fn library_M() -> tenon_lang::Library` per library (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
-- One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::typed(full, Named { f, path })`, so the path check works as before):
+- One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::glue(full, Named { f, path })`, so the path check works as before and the items may have `@rust TYPE` parameters):
   - its parameters are the values the call gives (`rt::Taken`, counted as taken in the signature; methods take `&Value`, lent to them for dictionary comparison and printing), converted to the compiled types through `rt::Conv`;
   - it then calls the way compiled code calls a declaration-only library (`rt::Pass`, `rt::Deep`, `rt::Given`, `rt::wrap(..).ok("M.NAME")?`, `rt::Out`);
   - the result is converted back to `Value` through `rt::Conv::value`.
@@ -1482,7 +1484,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
-- A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_argJ: TYPE;`. A typed host function takes no such parameter: compiling its call is an error ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_argJ: TYPE;`. A host function written for the language takes no such parameter: `install` rejects it unless its code is registered by `Library::glue` (section 5).
 
 **Function parameters**
 

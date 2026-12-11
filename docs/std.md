@@ -279,7 +279,7 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 
 **`@rust RTYPE`**
 
-- Only on a value parameter not written `...` and not `@literal`, of a function without `@tail` parameters, in a library declared by its source alone: a typed host function takes the language's values, and compiling a call of one with `@rust` on a parameter is an error.
+- Only on a value parameter not written `...` and not `@literal`, of a function without `@tail` parameters, in a library declared by its source alone: a host function written for the language takes the language's values, so `install` rejects `@rust` on a parameter of an item whose code is not registered by `Library::glue` ([How a host registers](host.md) section 2.2).
 - Written once per parameter; `&mut` is not written in `RTYPE` (`@mut` is).
 - The parameters of trait methods take no attributes.
 
@@ -291,7 +291,7 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 - `f: @rust s: a @literal parameter is not @rust`
 - `f: @rust is written once on a parameter`
 - `&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows`
-- `M.f: @rust n: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` (when compiling to Rust)
+- `(extern (M.f @rust u64 n:num) num): @rust n: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` (at `install`)
 
 </details>
 
