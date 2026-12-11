@@ -2692,10 +2692,10 @@ pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).filter_map(|s| Some((s.full_name(), s.params.first().or(s.last.as_ref())?.ty.clone()))).collect()
 }
 
-/// The tags of `X?`, the `@postfix` alias, in order, each with whether it carries a value;
+/// The tags of the `@rust Option` alias, in order, each with whether it carries a value;
 /// `None` where no installed source declares one.
 pub fn opt_tags() -> Option<[(Sym, bool); 2]> {
-    let p = crate::types::sums::postfix()?;
+    let p = crate::types::sums::rust_option()?;
     let (v, e) = ((p.value, true), (p.empty, false));
     Some(match p.value_at {
         0 => [v, e],

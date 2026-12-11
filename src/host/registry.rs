@@ -656,6 +656,7 @@ fn build() -> Result<(), String> {
     crate::types::read_foreign_types()?;
     crate::types::traits::read_registered()?;
     crate::types::sums::read_postfix().as_ref().map_err(String::clone)?;
+    crate::types::sums::read_rust_option().as_ref().map_err(String::clone)?;
     super::builtins::read_table()?;
     for (b, full) in super::builtins::BUILTINS.iter().zip(super::builtins::fulls()) {
         check_code(&b.sig, *full, &b.imp, &installed().paths)?;
@@ -1045,8 +1046,8 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
     let Impl::Native(f) = imp else { return Ok(()) };
     let Some(typed) = f.typed() else { return Ok(()) };
     let bad = |what: String| Err(format!("{}: {} ({}) {what}", sig.decl_full(), typed.path, typed.sig));
-    if crate::types::sums::postfix().is_none() && typed.params.iter().chain([&typed.result]).any(has_opt) {
-        return bad(format!("takes or gives an Option, and {}", crate::types::sums::no_postfix()));
+    if crate::types::sums::rust_option().is_none() && typed.params.iter().chain([&typed.result]).any(has_opt) {
+        return bad("takes or gives an Option, and no installed source declares a type @rust Option".into());
     }
     if let Some(i) = typed.params.iter().position(|s| *s == Shape::Cx) {
         return bad(format!("takes the context as parameter {}: a host function takes it first", i + 1));

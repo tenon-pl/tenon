@@ -190,7 +190,7 @@ impl Shared {
 
 /// What a term of the language gives: a value of a foreign type by its carrier (a machine
 /// word, a float, a text, an object of a library), a function value, a tuple of those or a
-/// value of a sum, which a value of `X?` is (`Value::none`, `Value::some`).
+/// value of a sum, which a value of the `@rust Option` alias is (`Value::none`, `Value::some`).
 #[derive(Default)]
 pub enum Value {
     Word(u64),
@@ -280,7 +280,7 @@ impl Value {
         }
     }
 
-    /// The none of `X?`.
+    /// The none of the `@rust Option` alias.
     #[inline]
     pub fn none() -> Value {
         Value::Sum(crate::types::sums::opt_ids().0, None)
@@ -292,14 +292,14 @@ impl Value {
         Value::Sum(crate::types::sums::opt_ids().1, Some(Rc::new(v.into())))
     }
 
-    /// The value of `X?` that `v` is.
+    /// The value of the `@rust Option` alias that `v` is.
     #[inline]
     pub fn opt(v: Option<Value>) -> Value {
         v.map_or_else(Value::none, Value::some)
     }
 
-    /// The value a `some` carries; `None` for none. Of the two tags of `X?`, only `some`
-    /// carries a value.
+    /// The value a `some` carries; `None` for none. Of the two tags of the `@rust Option` alias,
+    /// only `some` carries a value.
     #[inline]
     pub fn as_some(&self) -> Option<&Value> {
         match self {

@@ -284,7 +284,7 @@ impl Function {
     }
 }
 
-/// A value of a sum other than `X?`: its tag and the value it carries.
+/// A value of a sum other than the `@rust Option` alias: its tag and the value it carries.
 #[pyclass(module = "tenon", frozen)]
 struct Tagged {
     #[pyo3(get)]

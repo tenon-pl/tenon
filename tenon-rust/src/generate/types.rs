@@ -705,7 +705,7 @@ impl Shapes {
     }
 }
 
-/// Whether a sum is `X?`.
+/// Whether a sum is of the `@rust Option` alias.
 fn is_opt(tags: &[(Sym, Option<usize>)]) -> bool {
     tags.len() == 2 && opt_tags().is_some_and(|o| tags.iter().zip(o).all(|((n, c), (m, carries))| *n == m && c.is_some() == carries))
 }

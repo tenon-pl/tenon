@@ -628,16 +628,18 @@ pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeI
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "type") {
         return Err(bad(&r));
     }
-    let (mut derives, mut postfix, mut default) = (Vec::new(), false, None);
+    let (mut derives, mut postfix, mut default, mut rust) = (Vec::new(), false, None, None);
     while matches!(r.peek(), Some(Tok::At)) {
         r.bump();
         match r.name_sym("an attribute after @")?.as_str() {
+            "rust" if rust.is_some() => return Err("@rust is written once".into()),
+            "rust" => rust = Some(r.rust_path()?),
             "derive" => derives.push(r.name_sym("a trait after @derive")?),
             "postfix" if postfix => return Err("a type has @postfix once".into()),
             "postfix" => postfix = true,
             "default" if default.is_some() => return Err("a type has @default once".into()),
             "default" => default = Some(r.name_sym("the function after @default")?),
-            a => return Err(format!("unknown attribute @{a} of a type; known: @derive @postfix @default")),
+            a => return Err(format!("unknown attribute @{a} of a type; known: @derive @postfix @default @rust")),
         }
     }
     let (name, params) = match r.peek() {
@@ -660,11 +662,12 @@ pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeI
     let body = r.type_toks("a type after :")?;
     r.expect(Tok::Close, || format!(") after the type {name} names"))?;
     r.end()?;
-    Ok(TypeItem { name, params, body, derives, postfix, default })
+    Ok(TypeItem { name, params, body, derives, postfix, default, rust })
 }
 
 /// An item `(type ...)` as read: its name, parameters, body, the traits of its `@derive`s,
-/// whether it has `@postfix`, and the function its `@default` names.
+/// whether it has `@postfix`, the function its `@default` names and the Rust type its `@rust`
+/// names.
 pub(crate) struct TypeItem<'t> {
     pub name: Sym,
     pub params: Vec<Sym>,
@@ -672,6 +675,7 @@ pub(crate) struct TypeItem<'t> {
     pub derives: Vec<Sym>,
     pub postfix: bool,
     pub default: Option<Sym>,
+    pub rust: Option<Sym>,
 }
 
 fn starts_item(t: Option<&Tok<'_>>) -> bool {

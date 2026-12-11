@@ -165,9 +165,9 @@ fn maybe(decl: &'static str) -> String {
 }
 
 #[test]
-fn an_option_in_a_host_function_needs_a_type_postfix() {
+fn an_option_in_a_host_function_needs_a_type_rust_option() {
     let e = maybe("(extern @pure (maybe x:w) w)");
-    assert!(e.ends_with("takes or gives an Option, and no installed source declares a type @postfix, which X? writes"), "{e}");
+    assert!(e.ends_with("takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
     let e = maybe("(extern @pure (maybe x:w) w?)");
     assert!(e.ends_with("no installed source declares a type @postfix, which X? writes"), "{e}");
 }

@@ -405,10 +405,10 @@ impl Sum {
         self.tags.iter().find(|(t, _)| *t == n).map(|(_, t)| t.as_ref())
     }
 
-    /// The type of the value where the sum has the structure of the `@postfix` alias, as
-    /// `X?` has: `X`.
+    /// The type of the value where the sum has the structure of the `@rust Option` alias:
+    /// `X`, which compiled code holds as `Option<X>`.
     pub fn opt_of(&self) -> Option<&Ty> {
-        let p = crate::types::sums::postfix()?;
+        let p = crate::types::sums::rust_option()?;
         match &self.tags[..] {
             [a, b] => {
                 let (v, e) = if p.value_at == 0 { (a, b) } else { (b, a) };
@@ -465,7 +465,7 @@ impl Ty {
         matches!(self, Ty::Foreign(e, _) if Some(*e) == Spelling::Brackets.elem())
     }
 
-    /// `X` where it is `X?`, a sum of the structure of the `@postfix` alias.
+    /// `X` where it is a sum of the structure of the `@rust Option` alias.
     #[inline]
     pub fn opt_of(&self) -> Option<&Ty> {
         match self {
