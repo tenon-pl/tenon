@@ -158,7 +158,7 @@ impl Program {
     /// The type of the program's value, as the language writes it.
     #[getter]
     fn value_type(&self) -> Option<String> {
-        self.compiled.value_type().map(|t| t.to_string())
+        self.compiled.value_type().map(|t| self.compiled.shown_type(&t))
     }
 }
 

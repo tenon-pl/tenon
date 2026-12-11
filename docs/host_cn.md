@@ -1099,7 +1099,8 @@ fn past() -> bool {
   - `global(full)`；
   - `variables(m)`：程序定义的模块 `m` 的变量名，按首次定义的顺序，如 `toy` 的 `keep`、`limit`、`use_upper`……；
   - `did_you_mean(said, n, known)`：未知名字的报错加上建议；
-  - `signature(name)`、`def_signatures(keep)`、`value_type()`。
+  - `signature(name)`、`def_signatures(keep)`、`value_type()`；
+  - `shown_type(t)`：照程序的写法写类型 `t`。在程序之外用 `Display` 打印的 `Ty` 照序言看到的写：打开的模块的别名写短名，别的写全名（`program.color`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
 - **`Registry::modules()`**：登记的模块，`Module { name, about, opened }`，每个程序都打开的在前。
 - **`Registry::module_listing(m, &compiled)`**：模块 `m` 的声明，各带说明：外部类型在前，然后是 `compiled` 在这个模块里的 `def` 的签名。
 - 宿主列出它的库时由这两个写出。

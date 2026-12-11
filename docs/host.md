@@ -1099,7 +1099,8 @@ A host looks at function bodies and lists modules only through views; it does no
   - `global(full)`;
   - `variables(m)`: the names of the variables the program defines in module `m`, in order of first definition, such as `toy`'s `keep`, `limit`, `use_upper`, ...;
   - `did_you_mean(said, n, known)`: an error report for an unknown name plus suggestions;
-  - `signature(name)`, `def_signatures(keep)`, `value_type()`.
+  - `signature(name)`, `def_signatures(keep)`, `value_type()`;
+  - `shown_type(t)`: the type `t` as the program writes it. A `Ty` printed by `Display` outside it is written as the prelude sees it: the aliases of the opened modules short, the others full (`program.color`) ([Names and modules](modules.md#printing-names) section 6).
 - **`Registry::modules()`**: the registered modules, `Module { name, about, opened }`, with the ones every program opens first.
 - **`Registry::module_listing(m, &compiled)`**: the declarations of module `m`, each with its description: foreign types first, then the signatures of the `def`s of `compiled` in this module.
 - A host lists its libraries with these two.

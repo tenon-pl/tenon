@@ -170,3 +170,25 @@ f3:text->result = err
 (p (some 1))
 
 # expect error: in @inline p: v holds num, not a text
+
+# ---
+# A type by an alias of a module the program does not open prints by its full name.
+(import "imports/relay.tn")
+(import @qualified "imports/signal.tn")
+(def (r) (relay))
+(def (s) (signal.start))
+(def (t x:signal.signal) x)
+
+# expect signature r: (r) signal.signal
+# expect signature s: (s) signal.signal
+# expect signature t: (t x:signal.signal) signal.signal
+# expect warning: (def (r) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (s) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (t x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# An error names such a type by its full name.
+(import "imports/relay.tn")
+(def (bad) (relay) + 1)
+
+# expect error: def (bad): relay + 1 has operands of two types: signal.signal and num

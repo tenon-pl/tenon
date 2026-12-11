@@ -99,6 +99,11 @@ impl Compiled {
         self.value_ty.get()
     }
 
+    /// The type `t` written as this program writes it, its aliases by the names it sees them by.
+    pub fn shown_type(&self, t: &crate::types::Ty) -> String {
+        self.in_names(|| t.to_string())
+    }
+
     /// The body of the function of full name `full`, without the last parameter it starts from.
     pub fn def_body(&self, full: &str) -> Option<Expr<'_>> {
         let pipe = self.body(full)?;
