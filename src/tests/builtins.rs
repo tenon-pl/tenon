@@ -33,8 +33,10 @@ fn declarations() {
     assert_eq!(sigs[1].decl(), "(extern (y n:text t:text) text?)");
     let pure = parse("# Pure.\n(extern @pure (z l:[a]) [a] where a: eq)", "").unwrap();
     assert_eq!(pure[0].decl(), "(extern @pure (z l:[a]) [a] where a: eq)");
-    let named = parse("# Any names.\n(extern @pure (z n:key m:(table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
-    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable");
+    let named = parse("# Any names.\n(extern @pure (z n:key m:(table.table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
+    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table.table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable");
+    let e = parse("# Not seen.\n(extern (z m:(table key elem)) num)", "").unwrap_err();
+    assert!(e.contains("unknown type (table key elem)"), "a foreign type of a module the source does not open is no type: {e}");
     let tuples = parse("# A tuple.\n(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))", "").unwrap();
     assert_eq!(tuples[0].decl(), "(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))");
     for (bad, msg) in [
@@ -254,7 +256,7 @@ fn install_reports_dictionaries_that_do_not_fit() {
 fn install_reports_foreign_types_without_their_rust_types() {
     let thing = "# A thing.\n(foreign thing obj)";
     let e = error(&[lib(thing, |_| {})]);
-    assert_eq!(e, "library t: the foreign type thing has no Rust type: register it (Library::foreign)");
+    assert_eq!(e, "library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)");
     let e = error(&[lib("# A table.\n(foreign table word)", |l| {
         l.foreign::<super::table::Table>("Table");
     })]);
@@ -265,6 +267,15 @@ fn install_reports_foreign_types_without_their_rust_types() {
     })]);
     let what = "the foreign type table, which its sources do not declare";
     assert_eq!(e, format!("library t: Table (table) is registered for {what}"));
+    let two = |names: &[&'static str]| {
+        let mut l = lib("# A table.\n(foreign @rust Table table obj)", |_| {});
+        l.source("t2", "# A table too.\n(foreign @rust Table table obj)", "a test");
+        names.iter().for_each(|n| _ = l.carried::<super::table::Table>(n, "Table", crate::Carrier::Obj));
+        l
+    };
+    assert_eq!(error(&[two(&["table"])]), "library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name");
+    assert_eq!(error(&[two(&["t1.table", "t1.table"])]), "library t: the Rust type of t1.table is registered twice");
+    assert_eq!(error(&[two(&["t1.table"])]), "library t: the foreign type t2.table has no Rust type: register it (Library::foreign)");
 }
 
 #[test]

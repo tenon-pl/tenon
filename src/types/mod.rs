@@ -152,7 +152,7 @@ fn mix(h: u64, x: u64) -> u64 {
 impl ForeignType {
     /// The item that declares it, without its Rust details (`@rust`, `@clone`).
     pub fn decl(&self) -> String {
-        let attr = Elem::named(&self.name).and_then(notation::of_foreign).map_or_else(String::new, |n| format!("@written {:?} ", n.pattern));
+        let attr = Elem::of(self.module, self.name).and_then(notation::of_foreign).map_or_else(String::new, |n| format!("@written {:?} ", n.pattern));
         format!("(foreign {attr}{} {})", self.written(), self.carrier.name())
     }
 
@@ -184,9 +184,67 @@ pub fn foreign_types() -> &'static [ForeignType] {
     FOREIGN.as_ref().expect("install reads the foreign types")
 }
 
-/// Whether `w` names a foreign type of the installed sources; false before install reads them.
+/// Whether `w` names a foreign type where it is read (`foreign_named`), one or several.
 pub(crate) fn is_foreign_name(w: &str) -> bool {
-    crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && Elem::named(w).is_some()
+    !matches!(foreign_named(w), Ok(None))
+}
+
+/// The foreign types of the modules seen where a name is read that are named `n`.
+fn seen_named(n: &str) -> impl Iterator<Item = Elem> + '_ {
+    let all = match crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() {
+        true => foreign_types(),
+        false => &[],
+    };
+    all.iter().enumerate().filter(move |(_, t)| t.name == n && crate::parse::names::sees_module(t.module)).map(|(i, _)| Elem(i as u8))
+}
+
+/// Whether a foreign type named `n` is seen where a name is read.
+pub(crate) fn foreign_seen(n: Sym) -> bool {
+    seen_named(&n).next().is_some()
+}
+
+/// The foreign type the name `w` names where it is read: `M.NAME` the one of module `M`, read
+/// in there, and `NAME` the one of a module seen there, an error where several are; none before
+/// install reads them.
+pub(crate) fn foreign_named(w: &str) -> Result<Option<Elem>, String> {
+    if let Some((m, n)) = crate::parse::names::qualified(w) {
+        let read = crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && crate::parse::names::reads_module(Sym::of(m));
+        return Ok(Elem::of(Sym::of(m), Sym::of(n)).filter(|_| read));
+    }
+    let mut found = seen_named(w);
+    match (found.next(), found.next()) {
+        (Some(e), None) => Ok(Some(e)),
+        (None, _) => Ok(None),
+        _ => {
+            let all: Vec<String> = seen_named(w).map(|e| e.full().to_string()).collect();
+            let (last, rest) = all.split_last().expect("two");
+            Err(format!("{w} is ambiguous: {} and {last} are both visible; write one of them", rest.join(", ")))
+        }
+    }
+}
+
+impl Elem {
+    /// The foreign type `name` of the module `module`.
+    pub fn of(module: Sym, name: Sym) -> Option<Elem> {
+        let all = foreign_types();
+        all.iter().position(|t| t.module == module && t.name == name).map(|i| Elem(i as u8))
+    }
+
+    /// Its full name.
+    pub fn full(self) -> Full {
+        Full::new(self.ty().module, self.ty().name)
+    }
+
+    /// How its name is written here: in full where its module is not seen (`prints_short`) or
+    /// another type of its name is seen there.
+    pub(crate) fn shown(self) -> String {
+        let t = self.ty();
+        let alone = || seen_named(&t.name).all(|e| e == self) && !crate::parse::names::other_type_seen(t.module, t.name);
+        match crate::parse::names::prints_short(t.module) && alone() {
+            true => t.name.to_string(),
+            false => self.full().to_string(),
+        }
+    }
 }
 
 /// The foreign types of the installed sources, or the error of reading them.
@@ -213,7 +271,7 @@ static FOREIGN: LazyLock<Result<Vec<ForeignType>, String>> = LazyLock::new(|| {
 pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before: &[ForeignType]) -> Result<ForeignType, String> {
     let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item)?, item)?;
     let doc = doc.ok_or_else(|| format!("{name} has no description: write one comment line right before it"))?;
-    if before.iter().any(|t| name == t.name) {
+    if before.iter().any(|t| name == t.name && module == t.module) {
         return Err(format!("type {name} is declared twice"));
     }
     head_params(&name, &params)?;
@@ -251,15 +309,10 @@ impl Elem {
         &foreign_types()[self.0 as usize]
     }
 
+    /// The foreign type of the full name `w` (`io.text`).
     pub fn named(w: &str) -> Option<Elem> {
-        static NAMED: LazyLock<crate::hash::FastMap<&'static str, Elem>> = LazyLock::new(|| {
-            let mut by_name = crate::hash::FastMap::default();
-            for (i, t) in foreign_types().iter().enumerate() {
-                by_name.entry(t.name.as_str()).or_insert(Elem(i as u8));
-            }
-            by_name
-        });
-        NAMED.get(w).copied()
+        let (m, n) = crate::parse::names::qualified(w)?;
+        Elem::of(Sym::of(m), Sym::of(n))
     }
 }
 
@@ -418,10 +471,10 @@ impl Ty {
         }
     }
 
-    /// The name of a foreign type (`term`, `num`, `array`).
-    pub fn foreign_name(&self) -> Option<Sym> {
+    /// The full name of a foreign type (`io.text`, `num.num`, `list.array`).
+    pub fn foreign_name(&self) -> Option<Full> {
         match self {
-            Ty::Foreign(e, _) => Some(e.name()),
+            Ty::Foreign(e, _) => Some(e.full()),
             _ => None,
         }
     }
@@ -743,7 +796,7 @@ impl Ty {
             Ty::Returned(r) => format!("({})", r.shown(names)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| t.shown(names)).collect::<Vec<_>>().join(", ")),
             Ty::Nothing => String::new(),
-            Ty::Foreign(e, ts) if ts.is_empty() && notation::of_foreign(*e).is_none() => e.name().to_string(),
+            Ty::Foreign(e, ts) if ts.is_empty() && notation::of_foreign(*e).is_none() => e.shown(),
             t if let Some((n, args)) = notation::of(t) => {
                 let postfix = matches!(n.shape, notation::Shape::Postfix(_));
                 let args: Vec<String> = args.iter().map(|t| if postfix && matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
@@ -751,7 +804,7 @@ impl Ty {
             }
             Ty::Foreign(e, ts) => {
                 let args: Vec<String> = ts.iter().map(|t| if matches!(t, Ty::Fn(..)) { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
-                format!("({} {})", e.name(), args.join(" "))
+                format!("({} {})", e.shown(), args.join(" "))
             }
             Ty::Sum(s) | Ty::Rec(s) if s.args.is_empty() => crate::types::sums::shown_alias(s.def),
             Ty::Sum(s) | Ty::Rec(s) => {
@@ -767,7 +820,12 @@ impl Ty {
 /// The types a program writes: the names but of the types with a notation, then how types are
 /// built of them, the notations first.
 pub(crate) fn known_types() -> String {
-    let mut foreign: Vec<String> = foreign_types().iter().filter(|t| Elem::named(&t.name).and_then(notation::of_foreign).is_none()).map(ForeignType::written).collect();
+    let seen = |(i, t): &(usize, &ForeignType)| crate::parse::names::sees_module(t.module) && notation::of_foreign(Elem(*i as u8)).is_none();
+    let written = |(i, t): (usize, &ForeignType)| match t.params.is_empty() {
+        true => Elem(i as u8).shown(),
+        false => format!("({} {})", Elem(i as u8).shown(), t.params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),
+    };
+    let mut foreign: Vec<String> = foreign_types().iter().enumerate().filter(seen).map(written).collect();
     foreign.extend(declared::seen().unwrap_or_else(|| crate::parse::names::with(|s| s.seen_aliases())));
     let built: Vec<String> = notation::notations().iter().map(notation::Notation::shown).chain(["(A, B) and A->B".to_string()]).collect();
     format!("{}, {}", foreign.join(" "), built.join(", "))
@@ -1061,9 +1119,10 @@ impl Sig {
         self.written(&self.full())
     }
 
+    /// The declaration named `name`, its types written as its source sees them.
     fn decl_as(&self, name: &str) -> String {
         let attrs = if self.pure { "@pure " } else { "" };
-        let w = self.written_as(name, true);
+        let w = declared::reading(self.module, None, || self.written_as(name, true));
         match w.strip_prefix(PREFIX) {
             Some(w) => format!("(extern {PREFIX}{attrs}{w})"),
             None => format!("(extern {attrs}{w})"),
@@ -1196,7 +1255,7 @@ mod tests {
         assert_eq!(returned.params_of(), (vec![&num], &Ty::parse("num->num").unwrap()));
         assert_eq!(Ty::function(&[num], Ty::parse("num->num").unwrap()), returned);
         assert!(Ty::parse("pipe").is_err());
-        for (bad, msg) in [("int", "unknown type int"), ("group", "unknown type group"), ("a", "unknown type a; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text (table k v), "), ("any", "unknown type any"), ("text->", "unknown type text->"), ("->num", "unknown type ->num"), ("(num, [text]", "unknown type (num, [text]"), ("(num, int)", "unknown type int")] {
+        for (bad, msg) in [("int", "unknown type int"), ("group", "unknown type group"), ("a", "unknown type a; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, "), ("any", "unknown type any"), ("text->", "unknown type text->"), ("->num", "unknown type ->num"), ("(num, [text]", "unknown type (num, [text]"), ("(num, int)", "unknown type int")] {
             let e = Ty::parse(bad).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
         }

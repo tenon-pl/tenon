@@ -257,7 +257,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 类型的写法是登记的源里的类型在名字之外的写法：std 的 `[X]` 是 `(array X)`，`X?` 是 `(opt X)`。核心自己不带任何写法；它自己读的只有 `->`、元组 `(A, B)` 和和类型 `<...>`。
 
-- 登记的源把它声明在类型自己的项上，外部类型或类型定义都可以：`(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`、`(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。一个类型至多一种写法。
+- 登记的源把它声明在类型自己的项上，外部类型或类型定义都可以：`(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`、`(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`。一个类型至多一种写法。
 - 模式是一个字符串。每个洞 `_` 代表一个类型参数，洞从左到右依次对应项里写的参数；洞和参数一样多。
 - 其余部分是由符号 `! $ % & * + - / ? ^ ~` 组成的符号串和定界符 `[ ] { }`。不含字母和数字（所以和名字、字面量的后缀不冲突），也不含类型自己写的 `-> , | < > : = @ .`。
 - 只有两种形状（没有前缀和中缀的写法）：
@@ -282,13 +282,13 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - 名字的意思只由定义它的项决定，从不看它怎么拼。在写类型的位置，是看得见的类型（外部类型，或本模块、打开的模块的类型定义、trait）的名字就是那个类型。
 - 类型变量、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。在那里和 `impl` 的头里，别的不带模块的名字是这一项的类型变量，不管怎么拼：`a`、`elem`、`key2`。不能写类型变量的地方（程序写的类型）这样的名字是 `unknown type`。
 - 类型定义、trait、外部类型的头声明自己的参数：各不相同、不带模块的名字，怎么拼都行（`(type (pair first second) ...)`）。在这一项里参数就是参数，它的名字在别处是看得见的类型时也一样；函数体和方法签名不写别的类型变量。
-- 外部类型在每个源里都看得见：宿主登记了 `(foreign a obj)` 之后，每个声明里的 `a` 都是那个类型，std 的也是。
+- 外部类型只在它的模块看得见的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：宿主在 std 的源不打开的模块里登记了 `(foreign a obj)` 之后，std 的声明里的 `a` 仍是类型变量。
 - 签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，跳过打印处看得见的类型的名字，所以打印出的签名都读得回来。这只是打印时怎么挑新名字；读的时候照上面的规则。
 - 类型定义、trait、`impl` 的头里写的参数只在那一项里有意义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
 
 **报错**
 
-- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`：外部类型按登记的次序列出，std 的 `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`：看得见的外部类型按登记的次序列出，std 的 `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
 - `unknown type {num} of parameter x; known: ...`：没有哪种写法写这些定界符和符号
 - `expected } after a type, found ]`：封闭的写法以它自己的闭定界符结尾
 

@@ -367,7 +367,7 @@ impl Space {
     pub fn shown_trait(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
+        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) && !crate::types::foreign_seen(n) {
             true => n.to_string(),
             false => f.to_string(),
         }
@@ -417,11 +417,11 @@ impl Space {
     }
 
     /// How the full name of the alias `f` is written here: short where its module is seen
-    /// here and no other module seen here has an alias of its name.
+    /// here and no other module seen here has an alias, trait or foreign type of its name.
     pub fn shown_type(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) {
+        match self.visible().any(|v| v == m) && self.visible().filter(|v| having.contains(v)).all(|v| v == m) && !crate::types::foreign_seen(n) {
             true => n.to_string(),
             false => f.to_string(),
         }
@@ -586,9 +586,58 @@ pub fn with<R>(f: impl FnOnce(&Space) -> R) -> R {
     })
 }
 
-/// Whether the letter `w` names a type seen here: an installed foreign type, or an alias of the
-/// declarations read, else an alias or trait of the parse under way, or of the prelude outside
-/// one, as `with` sees them.
+/// Whether the module `m` is seen here, its names written without a module: where declarations
+/// are read, by them, else by the parse under way, or the prelude outside one.
+pub(crate) fn sees_module(m: Sym) -> bool {
+    if let Some(seen) = crate::types::declared::sees(m) {
+        return seen;
+    }
+    let seen = |s: &Space| s.visible().any(|v| v == m);
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => seen(&p.space),
+        Ok(None) => super::source::prelude_names_read().is_none_or(|p| seen(&p.space)),
+        Err(_) => true,
+    })
+}
+
+/// Whether a name of the module `m` is printed without its module: where `m` is seen
+/// (`sees_module`), and outside any parse, where nothing reads it back.
+pub(crate) fn prints_short(m: Sym) -> bool {
+    if let Some(seen) = crate::types::declared::sees(m) {
+        return seen;
+    }
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => p.space.visible().any(|v| v == m),
+        _ => true,
+    })
+}
+
+/// Whether an alias or trait named `n` of a module other than `m` is seen here.
+pub(crate) fn other_type_seen(m: Sym, n: Sym) -> bool {
+    if let Some(seen) = crate::types::declared::seen_elsewhere(m, n) {
+        return seen;
+    }
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => p.space.types.get(&n).is_some_and(|ms| p.space.visible().any(|v| v != m && ms.contains(&v))),
+        _ => false,
+    })
+}
+
+/// Whether the module `m` is read in here, so that its names may be written in full.
+pub(crate) fn reads_module(m: Sym) -> bool {
+    if crate::types::declared::sees(m).is_some() {
+        return true;
+    }
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => p.space.is_loaded(m) || p.space.own == m,
+        Ok(None) => super::source::prelude_names_read().is_none_or(|p| p.space.is_loaded(m)),
+        Err(_) => true,
+    })
+}
+
+/// Whether the letter `w` names a type seen here: a foreign type of a module seen here, or an
+/// alias of the declarations read, else an alias or trait of the parse under way, or of the
+/// prelude outside one, as `with` sees them.
 pub(crate) fn names_type(w: &str) -> bool {
     if crate::types::is_foreign_name(w) {
         return true;

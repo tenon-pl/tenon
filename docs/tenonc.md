@@ -107,7 +107,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
   - `@rust regex::Regex::is_match` (`&self`);
   - `plain_lib::Point::moved` (`self`, taken);
   - `plain_lib::Point::new`.
-- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`). Where a type parameter is that of a parameter, `@rust TYPE` on the parameter fixes it instead (section 3.1).
+- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`). Where a type parameter is that of a parameter, `@rust TYPE` on the parameter fixes it instead (section 3.1). The path is Rust text as written: only a foreign type's path marks its parameters `$NAME`, and a `$` in an `extern`'s path is an error ([The language's modules (std)](std.md#rust-paths) section 1).
 
 </details>
 

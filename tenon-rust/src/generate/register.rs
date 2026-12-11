@@ -63,7 +63,7 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
             wrappers.push((full, n));
         }
         let method = |role: Role, name: Sym| -> String {
-            let found = role_trait(role).into_iter().flat_map(|t| extern_methods(t, 0)).find(|(_, t)| t.foreign_name() == Some(name));
+            let found = role_trait(role).into_iter().flat_map(|t| extern_methods(t, 0)).find(|(_, t)| t.foreign_name() == Some(Full::new(module, name)));
             match found.and_then(|(full, _)| wrappers.iter().find(|(f, _)| *f == full)) {
                 Some((_, n)) => format!("Some(w{n})"),
                 None => "None".into(),

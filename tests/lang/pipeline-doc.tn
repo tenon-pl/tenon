@@ -32,13 +32,35 @@ empty |> f |> (print "passed")
 # expect stderr: 0 1
 
 # ---
-# Foreign types belong to no module: the toy's sym and tally are seen without importing toy.
+# A foreign type belongs to the module that declares it: sym of the module sym, which every
+# program opens, is seen anywhere; tally of toy only where toy is opened.
+(import toy)
 (def (f x:sym y:tally) 1)
 
 # expect signature f: (f x:sym y:tally) num
 # expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f x y): parameter x is never used in the body
 # expect warning: def (f x y): parameter y is never used in the body
+
+# ---
+# Not opened, toy's tally is written in full.
+(import @qualified toy)
+(def (f x:toy.tally) 1)
+
+# expect signature f: (f x:toy.tally) num
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x): parameter x is never used in the body
+
+# ---
+# Without the import, toy's tally is no type here.
+(def (f x:tally) 1)
+
+# expect error: unknown type tally of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+(def (f x:toy.tally) 1)
+
+# expect error: type toy.tally of parameter x: no module toy
 
 # ---
 # (X) is only grouping; a function type as a type parameter needs parentheses.

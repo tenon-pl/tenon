@@ -257,7 +257,7 @@ Each kind of type has one written form; type variables are written only in a few
 
 A notation is how a type of a registered source is written besides its name: std's `[X]` is `(array X)` and `X?` is `(opt X)`. The core knows no notation of its own; `->`, tuples `(A, B)` and sums `<...>` are the only forms it reads itself.
 
-- A registered source declares one on the type's own item, a foreign type or a type definition: `(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)`, `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. A type has at most one.
+- A registered source declares one on the type's own item, a foreign type or a type definition: `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`, `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`. A type has at most one.
 - The pattern is a string. Each hole `_` stands for one type parameter, the holes left to right for the parameters in the order the item writes them; there are as many holes as parameters.
 - Its other parts are runs of the symbols `! $ % & * + - / ? ^ ~` and the delimiters `[ ] { }`. No letters or digits (so nothing clashes with names or literal suffixes), and none of `-> , | < > : = @ .`, which types write.
 - Two shapes, and no other (no prefix or infix notations):
@@ -282,13 +282,13 @@ A notation is how a type of a registered source is written besides its name: std
 - A name's meaning is decided by what defines it, never by its spelling. In a type position, a name that names a visible type (a foreign type, or a type definition or trait of this module or an opened one) is that type.
 - Type variables, `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1). There, and in the head of an `impl`, any other name without a module is a type variable of that item, whatever its spelling: `a`, `elem`, `key2`. Where no type variable may be written (the types a program writes), such a name is an `unknown type`.
 - The head of a type definition, a trait or a foreign type declares its parameters: distinct names without a module, of any spelling (`(type (pair first second) ...)`). Within the item a parameter is that parameter, also where its name names a visible type elsewhere; the body and method signatures name no other type variables.
-- Foreign types are visible in every source: after a host registers `(foreign a obj)`, `a` is that type in every declaration, std's too.
+- A foreign type is visible only where its module is ([Values, types and pipelines](pipeline.md#foreign) section 4): after a host registers `(foreign a obj)` in a module std's sources do not open, `a` in std's declarations is still a type variable.
 - Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., skipping the names of the types visible where they are printed, so every printed signature reads back. This is only how the printer picks new names; reading follows the rule above.
 - The parameters written in the head of a type definition, a trait or an `impl` mean something only within that item ([Sum types, case and type definitions](sums.md#type-definitions) section 2, [Traits and impls](traits.md)).
 
 **Errors**
 
-- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`: foreign types are listed as registered; after std's `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`: the foreign types seen there are listed as registered; after std's `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
 - `unknown type {num} of parameter x; known: ...`: delimiters and symbols that no notation writes
 - `expected } after a type, found ]`: a closed notation ends with its own closing delimiter
 

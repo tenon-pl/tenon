@@ -415,7 +415,17 @@ fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
     let carrier = r.name_sym(|| format!("a carrier after (foreign {name} ...)"))?;
     r.expect(Tok::Close, || format!(") after the carrier of {name}"))?;
     r.end()?;
+    only_params(path, &params, name)?;
     Ok(ForeignItem { attrs, path, written, name, params, carrier })
+}
+
+/// An error where the Rust path `path` of the item `name` marks a word `$NAME` that is none of
+/// `params`.
+fn only_params(path: Option<Sym>, params: &[Sym], name: Sym) -> Result<(), String> {
+    match path.iter().flat_map(|p| lexer::marked(p)).find(|m| !params.iter().any(|p| p == m)) {
+        Some(m) => Err(format!("{name}: ${m} in its Rust path names no type parameter of {name}")),
+        None => Ok(()),
+    }
 }
 
 /// The declaration item `toks` hold, `(infix left|right|none N SYM ...)` or
@@ -1327,11 +1337,9 @@ impl<'t> Reader<'t> {
             if own_var(cx, w) {
                 return Ok((word(cx, w)?, false));
             }
-            if let Some(e) = Elem::named(w) {
-                return Ok((self.foreign(e, Vec::new(), start)?, false));
-            }
-            return match self.named(cx, w)? {
-                Some(n) => Ok((self.applied_alias(cx, n, Vec::new(), start)?, false)),
+            return match self.type_named(cx, w)? {
+                Some(Err(e)) => Ok((self.foreign(e, Vec::new(), start)?, false)),
+                Some(Ok(n)) => Ok((self.applied_alias(cx, n, Vec::new(), start)?, false)),
                 None => Ok((word(cx, w)?, false)),
             };
         }
@@ -1399,12 +1407,9 @@ impl<'t> Reader<'t> {
         let head = match cx.as_deref_mut() {
             None => None,
             Some(cx) if own_var(cx, w) => return Ok(None),
-            Some(cx) => match Elem::named(w) {
-                Some(e) => Some(Err(e)),
-                None => match self.named(cx, w)? {
-                    Some(n) => Some(Ok(n)),
-                    None => return Ok(None),
-                },
+            Some(cx) => match self.type_named(cx, w)? {
+                Some(n) => Some(n),
+                None => return Ok(None),
             },
         };
         self.bump();
@@ -1477,6 +1482,28 @@ impl<'t> Reader<'t> {
 
     /// What the name `w` names besides a foreign type or a type variable of the item read: the
     /// alias whose body is read, or a type seen here; `None` for a name that names none of them.
+    /// The type the name `w` names: a foreign type, or an alias or trait (`named`); an error
+    /// where both are seen.
+    fn type_named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Result<Named, Elem>>, String> {
+        let foreign = crate::types::foreign_named(w)?;
+        let alias = match foreign {
+            Some(e) if crate::parse::names::qualified(w).is_some() => return Ok(Some(Err(e))),
+            _ => self.named(cx, w)?,
+        };
+        match (foreign, alias) {
+            (Some(e), Some(n)) => {
+                let other = match &n {
+                    Named::This(_) => format!("{}.{w}", super::names::own()),
+                    Named::Alias(a) => a.full().to_string(),
+                    Named::Declared(f, ..) => f.to_string(),
+                };
+                Err(format!("{w} is ambiguous: {} and {other} are both visible; write one of them", e.full()))
+            }
+            (Some(e), None) => Ok(Some(Err(e))),
+            (None, n) => Ok(n.map(Ok)),
+        }
+    }
+
     fn named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Named>, String> {
         if w.is_empty() {
             return Ok(None);
@@ -1582,6 +1609,9 @@ impl<'t> Reader<'t> {
         let wheres = self.wheres()?;
         self.expect(Tok::Close, || format!(") after the declaration of {name}"))?;
         self.end()?;
+        for p in std::iter::once(path).chain(rusts.iter().map(|(_, t)| Some(*t))) {
+            only_params(p, &[], name)?;
+        }
         Ok(Extern { attrs, path, name, params, tails, closures, muts, rusts, literals, result, wheres })
     }
 
@@ -1752,9 +1782,19 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
-    /// A Rust type: a path as `rust_path` reads it, `dyn PATH`, `&TYPE` or `[TYPE]`, as written
-    /// without spaces but the one after `dyn`.
+    /// A Rust type: a path as `rust_path` reads it, `dyn PATH`, `&TYPE`, `[TYPE]`, a lifetime or
+    /// `$NAME`, a parameter of the foreign type, as written without spaces but the one after `dyn`.
     fn rust_type_into(&mut self, mut out: Option<&mut String>) -> Result<(), String> {
+        if let Some(&Tok::Lifetime(l)) = self.peek() {
+            out.iter_mut().for_each(|o| o.push_str(l));
+            self.bump();
+            return Ok(());
+        }
+        if self.type_sym("$") {
+            let n = self.name_sym("a parameter's name after $")?;
+            out.iter_mut().for_each(|o| **o += &format!("${n}"));
+            return Ok(());
+        }
         if self.type_sym("&") {
             if matches!(self.peek(), Some(Tok::Name("mut"))) {
                 return Err("&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows".into());

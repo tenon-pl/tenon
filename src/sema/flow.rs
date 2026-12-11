@@ -127,7 +127,7 @@ fn what(cx: &Infer, t: &Ty) -> String {
     match &cx.resolve(t) {
         Ty::Fn(..) => "a function".into(),
         Ty::Nothing => "none".into(),
-        Ty::Foreign(e, ts) if ts.is_empty() => crate::types::with_article(&e.name()),
+        Ty::Foreign(e, ts) if ts.is_empty() => crate::types::with_article(&e.shown()),
         t => cx.zonk(t).to_string(),
     }
 }

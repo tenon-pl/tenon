@@ -1,8 +1,8 @@
 //! A library without std putting `@rust Option` on `(maybe a) <nothing | just: a>` in a source
 //! that declares `(rust crate::lib)`: a program on it, compiled to Rust (a crate under
 //! `target/tenon-rust-maybe`) and run, writes what the closure compilation writes, and only its
-//! `extern` items have Rust paths. A process installs one set of libraries, so this is a binary
-//! of its own.
+//! `extern` items have Rust paths; its foreign type `w` and m2's, also named `w`, are each their
+//! own Rust type. A process installs one set of libraries, so this is a binary of its own.
 
 #![forbid(unsafe_code)]
 
@@ -24,9 +24,13 @@ const PROGRAM: &str = "\
 (note_maybe (3 |> inc |> just))
 (note_maybe nothing)
 (note (twice 4))
+(import @qualified m2)
+(m2.note (m2.seven))
+(def (keep x:m2.w) x)
+(m2.note (keep (m2.seven)))
 ";
 
-const WRITES: &str = "5\n5\n4\nnothing\n8\n";
+const WRITES: &str = "5\n5\n4\nnothing\n8\n7\n7\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")

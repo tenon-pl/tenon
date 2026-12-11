@@ -139,9 +139,9 @@ fn a_literal_without_a_visible_binding_has_no_type() {
 #[test]
 fn notations_are_those_the_library_declares() {
     let e = error("(def (f x:w?) x)");
-    assert!(e.ends_with("unknown type w? of parameter x; known: w h, (A, B) and A->B"), "{e}");
+    assert!(e.ends_with("unknown type w? of parameter x; known: w, (A, B) and A->B"), "{e}");
     let e = error("(def (f x:[w]) x)");
-    assert!(e.ends_with("unknown type [w] of parameter x; known: w h, (A, B) and A->B"), "{e}");
+    assert!(e.ends_with("unknown type [w] of parameter x; known: w, (A, B) and A->B"), "{e}");
 }
 
 #[test]
@@ -174,5 +174,5 @@ fn an_option_in_a_host_function_needs_a_type_rust_option() {
     let e = maybe("(extern @pure (maybe x:w) w)");
     assert!(e.starts_with("(extern @pure (m.maybe x:w) w): ") && e.ends_with(") takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
     let e = maybe("(extern @pure (maybe x:w) w?)");
-    assert!(e.ends_with("maybe: unknown type w?; known: w h, (A, B) and A->B"), "{e}");
+    assert!(e.ends_with("maybe: unknown type w?; known: w, (A, B) and A->B"), "{e}");
 }

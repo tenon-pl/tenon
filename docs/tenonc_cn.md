@@ -107,7 +107,7 @@ r = (compile "a+b")
   - `@rust regex::Regex::is_match`（`&self`）；
   - `plain_lib::Point::moved`（`self`，拿走）；
   - `plain_lib::Point::new`。
-- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白（`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`）。类型参数是某个参数的类型时，也可以改在那个参数上写 `@rust TYPE` 定下它（第 3.1 节）。
+- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白（`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`）。类型参数是某个参数的类型时，也可以改在那个参数上写 `@rust TYPE` 定下它（第 3.1 节）。路径照写的是 Rust 文本：只有外部类型的路径用 `$NAME` 标出它的参数，`extern` 的路径里写 `$` 报错（《[语言的模块（std）](std_cn.md#rust-paths)》 第 1 节）。
 
 </details>
 

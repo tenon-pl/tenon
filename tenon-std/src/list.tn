@@ -4,7 +4,7 @@
 (rust tenon_std::list)
 
 # Lists of values of a, the first first, repeats kept; [a] is written for (array a) and printed so.
-(foreign @written "[_]" @clone @rust tenon_std::List<a> (array a) obj)
+(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 
 # The elements c holds for, each taken alone.
 (extern @pure (filter c:a->num l:[a]) [a])

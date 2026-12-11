@@ -17,11 +17,14 @@ type OnStart = Arc<dyn Fn(&Start) + Send + Sync>;
 
 /// The Rust type that holds the values of a foreign type.
 pub struct RustType {
-    /// The foreign type's name.
+    /// The foreign type's name as registered: its name, or its full name where two sources of
+    /// the library declare that name.
     pub name: Sym,
+    /// The module of the foreign type, which `install` finds.
+    pub module: Sym,
     pub id: TypeId,
-    /// Its Rust path as registered, the letters of the foreign type standing for the Rust types
-    /// of its parameters (`std::collections::BTreeMap<k, v>`).
+    /// Its Rust path as registered, `$NAME` standing for the Rust type of the parameter `NAME`
+    /// (`std::collections::BTreeMap<$k, $v>`).
     pub path: &'static str,
     pub carrier: Carrier,
     /// For a type carried by `word`, the word of a number in its width (`rt::Word`).
@@ -44,7 +47,7 @@ fn word_in_width<T: crate::rt::Word>(n: u64) -> u64 {
 /// has no Rust type (a library declared without code).
 pub(crate) fn in_width(ty: &Ty, n: u64) -> u64 {
     match ty {
-        Ty::Foreign(e, _) => installed().rust_type(e.name()).map_or(n, |r| r.in_width(n)),
+        Ty::Foreign(e, _) => installed().rust_type(*e).map_or(n, |r| r.in_width(n)),
         _ => n,
     }
 }
@@ -118,18 +121,17 @@ impl Library {
     }
 
     /// `T` holds the values of the foreign type `name`, carried as `carrier`, any but `word`
-    /// (`Library::word`); `path` is its Rust path, which the type's `foreign` item declares, the
-    /// letters of the foreign type standing for the Rust types of its parameters
-    /// (`std::collections::BTreeMap<k, v>`).
+    /// (`Library::word`); `path` is its Rust path, which the type's `foreign` item declares,
+    /// `$NAME` standing for the Rust type of the parameter `NAME` (`std::collections::BTreeMap<$k, $v>`).
     pub fn carried<T: Any>(&mut self, name: &'static str, path: &'static str, carrier: Carrier) -> &mut Library {
-        self.types.push(RustType { name: Sym::of_static(name), id: TypeId::of::<T>(), path, carrier, in_width: None });
+        self.types.push(RustType { name: Sym::of_static(name), module: Sym::EMPTY, id: TypeId::of::<T>(), path, carrier, in_width: None });
         self
     }
 
     /// `T` holds the values of the foreign type `name`, carried as `word` (`rt::Word`); `path` is
     /// its Rust path, which the type's `foreign` item declares.
     pub fn word<T: Any + crate::rt::Word>(&mut self, name: &'static str, path: &'static str) -> &mut Library {
-        self.types.push(RustType { name: Sym::of_static(name), id: TypeId::of::<T>(), path, carrier: Carrier::Word, in_width: Some(word_in_width::<T>) });
+        self.types.push(RustType { name: Sym::of_static(name), module: Sym::EMPTY, id: TypeId::of::<T>(), path, carrier: Carrier::Word, in_width: Some(word_in_width::<T>) });
         self
     }
 
@@ -431,6 +433,8 @@ pub(crate) struct Source {
     /// The file it was read from (`Library::source_file`), canonical.
     pub(crate) file: Option<std::path::PathBuf>,
     pub(crate) items: Items,
+    /// The modules it opens: those its library and the libraries installed before it open.
+    pub(crate) opens: Vec<Sym>,
 }
 
 /// The libraries installed.
@@ -463,6 +467,12 @@ impl Registry {
         &self.opened
     }
 
+    /// The modules the registered source of `module` opens; for a module of no installed source
+    /// (one `check` reads), those every installed library opens.
+    pub(crate) fn opens_of(&self, module: Sym) -> &[Sym] {
+        self.source(module.as_str()).map_or(&self.opened, |s| &s.opens)
+    }
+
     /// The registered source of `module`.
     pub(crate) fn source(&self, module: &str) -> Option<&Source> {
         self.sources.iter().find(|s| s.module == module)
@@ -491,9 +501,10 @@ impl Registry {
         &self.paths
     }
 
-    /// The Rust type registered for the foreign type `name`.
-    pub fn rust_type(&self, name: Sym) -> Option<&RustType> {
-        self.types.iter().find(|t| t.name == name)
+    /// The Rust type registered for the foreign type `e`.
+    pub fn rust_type(&self, e: crate::types::Elem) -> Option<&RustType> {
+        let f = e.full();
+        self.types.iter().find(|t| t.module == f.module && t.name.rsplit('.').next() == Some(f.name.as_str()))
     }
 
     /// The Rust packages the installed sources' `(crate ...)` items name, in the order of the
@@ -674,16 +685,17 @@ pub fn install(libs: Vec<Library>) -> Result<(), Error> {
         }
         return r.outcome.get().cloned().unwrap_or(Ok(()));
     }
-    let (sources, paths) = check_names(&libs).map_err(Error::new)?;
-    let r: &'static Registry = Box::leak(Box::new(registry(libs, sources, paths)));
+    let (sources, paths, modules) = check_names(&libs).map_err(Error::new)?;
+    let r: &'static Registry = Box::leak(Box::new(registry(libs, sources, paths, modules)));
     INSTALLED.set(r).unwrap_or_else(|_| unreachable!("installed under the lock"));
     let outcome = build().map_err(Error::new);
     r.outcome.set(outcome.clone()).unwrap_or_else(|_| unreachable!("installed under the lock"));
     outcome
 }
 
-/// The registry of `libs`, whose sources' items are `sources`.
-fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths) -> Registry {
+/// The registry of `libs`, whose sources' items are `sources`, the module of each Rust type
+/// of theirs `modules`, in order.
+fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<Sym>) -> Registry {
     let mut r = Registry {
         names: libs.iter().map(|l| l.name).collect(),
         sources: Vec::new(),
@@ -697,17 +709,20 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths) -> Registry {
     };
     let mut sources = sources.into_iter();
     for lib in libs {
+        r.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
         for (module, text, about, file) in lib.sources {
             if lib.declared {
                 r.declared.push(module);
             }
             let items = sources.next().expect("the items of each source");
-            r.sources.push(Source { module, text, about, file, items });
+            r.sources.push(Source { module, text, about, file, items, opens: r.opened.clone() });
         }
-        r.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
         r.defs.extend(lib.defs);
         r.starts.extend(lib.on_start);
         r.types.extend(lib.types);
+    }
+    for (t, m) in r.types.iter_mut().zip(modules) {
+        t.module = m;
     }
     r
 }
@@ -738,7 +753,7 @@ fn build() -> Result<(), String> {
 /// Checks the libraries `libs` as `install` does without installing them, the declarations of
 /// their `extern` items read with the types and traits of the libraries installed.
 pub fn check(libs: &[Library]) -> Result<(), Error> {
-    let (sources, paths) = check_names(libs).map_err(Error::new)?;
+    let (sources, paths, _) = check_names(libs).map_err(Error::new)?;
     let mut items = sources.iter();
     for lib in libs {
         for (module, ..) in &lib.sources {
@@ -761,14 +776,15 @@ pub fn check(libs: &[Library]) -> Result<(), Error> {
 /// code an `extern` item, each once, and that the Rust types are those of the `foreign` items
 /// of their library, each once, with its carrier and the path its item declares; gives the
 /// items of each source and the Rust path each `extern` item declares.
-fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths), String> {
+fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String> {
     let mut out = Vec::new();
+    let mut type_modules = Vec::new();
     let mut paths = Paths::default();
     let mut modules: Vec<&str> = Vec::new();
     for lib in libs {
         let name = lib.name;
         let mut declared: Vec<Full> = Vec::new();
-        let mut foreign: Vec<(Sym, Carrier, Option<Sym>)> = Vec::new();
+        let mut foreign: Vec<(Full, Carrier, Option<Sym>)> = Vec::new();
         for (module, text, ..) in &lib.sources {
             if modules.contains(module) {
                 return Err(format!("library {name}: module {module} has two sources"));
@@ -807,15 +823,24 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths), String> {
         if let Some(d) = declared.iter().find(|d| !lib.declared && !coded.contains_key(*d)) {
             return Err(format!("library {name}: extern {} has no code: register it", crate::parse::lexer::host_name(&d.to_string())));
         }
-        for (i, t) in lib.types.iter().enumerate() {
+        let mut typed: Vec<Full> = Vec::new();
+        for t in &lib.types {
             let (n, path) = (t.name, t.path);
-            if lib.types[..i].iter().any(|u| u.name == n) {
-                return Err(format!("library {name}: the Rust type of {n} is registered twice"));
-            }
             if t.carrier == Carrier::Word && t.in_width.is_none() {
                 return Err(format!("library {name}: {path} ({n}) is carried as word: register it with Library::word"));
             }
-            match foreign.iter().find(|(f, ..)| *f == n) {
+            let named: Vec<&(Full, Carrier, Option<Sym>)> = foreign.iter().filter(|(f, ..)| registered_as(*f, n)).collect();
+            if let [a, b, ..] = named[..] {
+                return Err(format!("library {name}: {path} ({n}) names the foreign types {} and {}: register it by its full name", a.0, b.0));
+            }
+            if let Some(f) = named.first().map(|f| f.0) {
+                if typed.contains(&f) {
+                    return Err(format!("library {name}: the Rust type of {n} is registered twice"));
+                }
+                typed.push(f);
+                type_modules.push(f.module);
+            }
+            match named.first().copied() {
                 None => {
                     let what = format!("the foreign type {n}, which its sources do not declare");
                     return Err(format!("library {name}: {path} ({n}) is registered for {what}"));
@@ -835,12 +860,21 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths), String> {
                 Some(_) => {}
             }
         }
-        if let Some((t, ..)) = foreign.iter().find(|(n, ..)| !lib.declared && !lib.types.iter().any(|t| *n == t.name)) {
+        if let Some((t, ..)) = foreign.iter().find(|(n, ..)| !lib.declared && !typed.contains(n)) {
             let none = "has no Rust type: register it (Library::foreign)";
             return Err(format!("library {name}: the foreign type {t} {none}"));
         }
     }
-    Ok((out, paths))
+    Ok((out, paths, type_modules))
+}
+
+/// Whether a Rust type registered for the name `n`, a name or a full name, is that of the
+/// foreign type `f`.
+fn registered_as(f: Full, n: Sym) -> bool {
+    match crate::parse::names::qualified(&n) {
+        Some((m, n)) => f.module == m && f.name == n,
+        None => f.name == n,
+    }
 }
 
 /// Whether the Rust path `registered` (`rust_path!`) is the path `declared`, written without
@@ -921,9 +955,9 @@ impl Paths {
         })
     }
 
-    /// The Rust path the `foreign` item of the type `name` declares.
-    pub(crate) fn foreign(&self, name: Sym) -> Option<&'static str> {
-        self.0.values().find_map(|m| m.foreign.get(&name)).map(|p| p.as_str())
+    /// The Rust path the `foreign` item of the type `f` declares.
+    pub(crate) fn foreign(&self, f: Full) -> Option<&'static str> {
+        self.0.get(&f.module)?.foreign.get(&f.name).map(|p| p.as_str())
     }
 
     /// Whether the Rust path the `extern` item of full name `full` declares (`of`) is
@@ -984,7 +1018,7 @@ fn read_names(
     text: &'static str,
     items: &mut Items,
     declared: &mut Vec<Full>,
-    foreign: &mut Vec<(Sym, Carrier, Option<Sym>)>,
+    foreign: &mut Vec<(Full, Carrier, Option<Sym>)>,
     paths: &mut Paths,
 ) -> Result<(), String> {
     use crate::parse::lexer::lex;
@@ -1095,7 +1129,7 @@ fn read_names(
         if let Some(p) = path {
             own.foreign.insert(f.name, p);
         }
-        foreign.push((f.name, carrier, path));
+        foreign.push((Full::new(module, f.name), carrier, path));
     }
     paths.0.insert(module, own);
     Ok(())
@@ -1216,7 +1250,7 @@ fn fits(s: &Shape, t: &Ty) -> bool {
         (Shape::Float, _) => carried(Carrier::Float),
         (Shape::Str, _) => carried(Carrier::Str),
         (Shape::Obj(id, _, ss), Ty::Foreign(e, args)) => {
-            let rust = installed().rust_type(e.name());
+            let rust = installed().rust_type(*e);
             let args_fit = ss.is_empty() || ss.len() == args.len() && ss.iter().zip(args.iter()).all(|(s, a)| fits(s, a));
             carried(Carrier::Obj) && rust.is_some_and(|r| r.id == *id) && args_fit
         }

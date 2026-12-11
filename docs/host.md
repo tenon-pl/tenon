@@ -58,7 +58,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 - All names in public declarations are `Sym` or `Full`:
   - `name` and `module` of `Sig` (`Sig::full_name()` is a `Full`), `name` of `Param`, `name` and `module` of `Builtin`, `Ty::foreign_name()`;
   - the trait `name` and `module` in `Sig::wheres` (`full_name()`), and the path and method names of its Rust trait;
-  - `name`, `module` and `params` of foreign types, `name` of `RustType`.
+  - `name`, `module` and `params` of foreign types, `name` and `module` of `RustType`.
 - So are the names in `tenon_lang::ir`: names of global variables, functions, local variables, traits, methods and builtin functions are `Sym` or `Full`, and Rust paths are `Sym`.
 
 **Signatures**
@@ -99,12 +99,13 @@ pub fn library() -> Library {
 **Sources**
 
 - `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration.
-- `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`).
+- `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`); so do the sources of this library and of the libraries installed after it, and no source of a library installed before it.
 - Other sources are read in by the program with `(import NAME)` (`(import toy)`). A module every program opens cannot be imported.
+- The foreign types a source declares belong to its module and are seen where its other names are ([Values, types and pipelines](pipeline.md#foreign) section 4): a host whose types every program should name without importing declares them in a module it opens (the toy's `sym`).
 
 **Foreign types**
 
-- `foreign::<T>(path)` is `carried::<T>(T::NAME, path, Carrier::Obj)`: values of foreign type `T::NAME` are held by Rust type `T`, carrier `obj`.
+- `foreign::<T>(path)` is `carried::<T>(T::NAME, path, Carrier::Obj)`: values of foreign type `T::NAME` are held by Rust type `T`, carrier `obj`. The name is that of a foreign type of one of this library's sources; where two of them declare it, it is the full name `M.NAME` (`library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name`).
 - `path` is the Rust path of `T`, written out: `rust_path!(Sym)`, which gives `lang_files::toy::Sym` in module `toy` of the test `lang_files`. It is not `std::any::type_name`, whose output is not guaranteed stable.
 - The registered source must also have a `(foreign NAME obj)` item. Its Rust path (`@rust PATH` or `MODULE::NAME` of `(rust MODULE)`, [The language's modules (std)](std.md#rust-paths) section 1) must equal `path`; the toy host writes `(foreign @clone @rust crate::toy::Sym sym obj)`.
 
@@ -149,11 +150,11 @@ std registers through the same route (`word`, `carried`, `foreign`):
 | `u8 u16 u32 i8 i16 i32 i64` | the Rust types of the same name | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
-| `array` | `tenon_std::List<a>` (the parameter's name stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
+| `array` | `tenon_std::List<$a>` (`$a` stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
 
 **Registry queries**
 
-- `Registry::rust_type(name)`: the `TypeId`, path and carrier registered for foreign type `name` (a `Sym`).
+- `Registry::rust_type(e)`: the `TypeId`, path and carrier registered for the foreign type `e` (an `Elem`, as `Ty::Foreign` holds it).
 - `Registry::rust_path(sig)`: the Rust path an `extern` item declares.
 - `Registry::crates()`: the `(crate ...)` items of the sources ([The language's modules (std)](std.md#crates) section 1), in order of source and item.
   - Each is `Crate { module, name, version, path }`.
@@ -695,7 +696,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | Types with carrier `word` are registered with `word` | `library c: u64 (cw) is carried as word: register it with Library::word` |
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
-| Each `foreign` item has a Rust type | `library t: the foreign type thing has no Rust type: register it (Library::foreign)` |
+| Each `foreign` item has a Rust type | `library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)` |
 | The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |

@@ -122,7 +122,7 @@ static NOTATIONS: LazyLock<Result<Vec<Notation>, String>> = LazyLock::new(|| {
             let toks = crate::parse::lexer::lex(item).map_err(at(*n))?;
             let f = crate::parse::reader::foreign_item(&toks, item).map_err(at(*n))?;
             let Some(p) = f.written else { continue };
-            let e = Elem::named(&f.name).expect("a foreign type read");
+            let e = Elem::of(Sym::of_static(module), f.name).expect("a foreign type read");
             let shape = shape_of(&p, &f.name, f.params.len()).map_err(at(*n))?;
             add(&mut out, Notation { pattern: p.to_string(), shape, target: Target::Foreign(e), name: f.name, params: f.params.len() }).map_err(at(*n))?;
         }
