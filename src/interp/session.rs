@@ -164,8 +164,7 @@ impl Session {
     pub fn type_of(&self, expr: &str) -> Result<String, Error> {
         let items = items_of(expr).map_err(Error::new)?;
         let [(_, item)] = &items[..] else { return Err(Error::new(format!("expected one expression: {expr}"))) };
-        let form = ["(def", "(import", "(type", "(trait", "(impl", "(extern", "(foreign", "(rust"].iter().any(|f| item.starts_with(f));
-        if form || top_assignment(item).is_some() {
+        if crate::parse::source::item_word(item).is_some() || top_assignment(item).is_some() {
             return Err(Error::new(format!("{} is an item, not an expression", shown(item))));
         }
         let mut p = self.prog.snapshot();

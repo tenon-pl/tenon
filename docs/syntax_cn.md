@@ -404,7 +404,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 - `(inc t)`、`(index 0 l)` 是调用，`(inc + 1)` 是括号里的管线。
 - 括号里只有一个名字时就是这个名字：`(inc)` 即 `inc`（《[求值](evaluation_cn.md#model)》 第 0 节）。
-- `extern`、`def`、`case`、`type`、`trait`、`impl`、`where`、`infix`、`prefix` 和 `literal` 是语言的词，不能用作 `def` 名、变量名和参数名。
+- 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case` 和 `where`，是语言的词，不能用作 `def` 名、变量名和参数名。
 - 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，参数和局部变量不能用它。
 - 运算符名的函数只写成中缀或前缀，不按名字写成调用（`(+ 1 2)` 是错误），也不单独作函数值。
 
@@ -414,6 +414,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **保留字**
 
 - `literal` 留给字面量的绑定（第 8 节）。
+- 顶层项开头的 `(WORD ...)` 按这个词的项读，不管后面写什么：`(import 3)` 是写错的 `import`。
 - `left`、`right`、`none` 只在声明项里按位置认，不保留（`none` 照旧是 `opt` 的标签）。
 
 **参数个数**

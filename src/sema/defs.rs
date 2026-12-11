@@ -705,14 +705,16 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
     Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) }
 }
 
+/// Whether `n` is a word a function, a parameter or a variable is never named by: one that
+/// starts an item, `case` or `where`.
+pub(crate) fn reserved(n: &str) -> bool {
+    crate::parse::source::ITEM_WORDS.iter().any(|(w, _)| *w == n) || matches!(n, "case" | "where")
+}
+
 /// The definition item `s`, lexed as `toks` or here when `None`; the names of `defs` it uses
 /// are added to `used`. A `def` may define a function `defs` has again; the caller checks the
 /// signatures agree. `redefines`: a function of the name defined before is one whose types the
 /// body must give, not one its head declared for the calls read before it.
-/// The words a function, a parameter or a variable is never named by: the heads of the items
-/// and of `case`.
-pub(crate) const RESERVED: [&str; 10] = ["extern", "def", "case", "type", "trait", "impl", "where", "infix", "prefix", "literal"];
-
 pub(crate) fn definition(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, used: &mut Vec<Sym>, redefines: bool) -> Result<Definition, String> {
     let go = || {
         let lexed;
@@ -920,7 +922,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if crate::parse::lexer::is_operator_name(&name) {
         crate::host::builtins::operands(&name, params.len()).map_err(|e| format!("{what}: {e}"))?;
     }
-    if RESERVED.contains(&name.as_str()) {
+    if reserved(&name) {
         return Err(format!("{what}: {name} is a word of the language"));
     }
     if function.is_some() {
@@ -955,7 +957,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             return Err(format!("{what}: a local name has no '.': {n}"));
         }
         let taken = var_index(*n).is_some() || get(*n).is_some() || resolve(*n).is_some() || defs.contains_key(*n) || *n == name;
-        if RESERVED.contains(&n.as_str()) {
+        if reserved(n) {
             return Err(format!("{what}: parameter {n} is a word of the language"));
         }
         if taken {

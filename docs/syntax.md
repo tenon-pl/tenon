@@ -404,7 +404,7 @@ An operator expression is first read as a flat run of operands and operators; re
 
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
-- `extern`, `def`, `case`, `type`, `trait`, `impl`, `where`, `infix`, `prefix` and `literal` are words of the language: they cannot be `def` names, variable names or parameter names.
+- The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case` and `where`, are words of the language: they cannot be `def` names, variable names or parameter names.
 - The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 
@@ -414,6 +414,7 @@ An operator expression is first read as a flat run of operands and operators; re
 **Reserved words**
 
 - `literal` is kept for binding literals (section 8).
+- `(WORD ...)` at the start of a top-level item is read as the item of that word, whatever follows: `(import 3)` is an `import` written wrong.
 - `left`, `right`, `none` are recognized only by position in declaration items and are not reserved (`none` is still the tag of `opt`).
 
 **Argument counts**
