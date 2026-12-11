@@ -297,10 +297,12 @@ A notation is how a type of a registered source is written besides its name: std
 | A symbol types write | `w: @written "[_ : _]": : is written by types; a notation's symbols are among ! $ % & * + - / ? ^ ~` |
 | A hole count other than the parameters' | `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each` |
 | Two runs of symbols side by side | `w: @written "[_ * - _]": two runs of symbols stand side by side; write them as one` |
+| An opening delimiter not first, a closing one not last | `w: @written "_[_]": [ opens a notation, written first`, `w: @written "[_]_": ] closes a notation, written last` |
+| Another character | `w: @written "[(_)]": ( is no part of a notation; it writes holes _, symbols and the delimiters [ ] { }` |
 | `@written` twice on one item | `a type has @written once` |
 | Two types with one notation | `@written "[_]" is declared on array and on boxed: one type has it` |
 | A postfix notation's symbols start another's, or the symbols after a hole of a closed one | `the notations "_?" of opt and "_??" of maybe start alike: ? is read where ?? is written` |
-| A printed form that does not read back | `NAME: @written "PATTERN": SHOWN reads back as OTHER` |
+| A printed form that does not read back | `NAME: @written "PATTERN": SHOWN reads back as OTHER`, `NAME: @written "PATTERN": SHOWN does not read back: ERROR` |
 | An alias's body writes its own notation | `NAME: the body of a type with a notation does not write it by "PATTERN"` |
 | A program writes `@written` | `maybe: @written is declared by a registered source` |
 

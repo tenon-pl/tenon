@@ -40,7 +40,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
 | [语言的模块](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64` 的函数、trait 和实现 |
 | [交互式会话](repl_cn.md) | `tenon repl`：逐项增长的程序、只检查新的项、重新定义、出错回退、警告、值的写法；命令；续行、行编辑、Ctrl-C |
-| [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`；不支持的签名 |
+| [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；标 `@closure`、`@mut` 或 `@rust TYPE` 的参数；嵌套的值和 trait 对象（`&dyn Display`、`&dyn Debug`、`Box<dyn Trait>`）；接不上的签名；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`、`tenonc python`；不支持的签名 |
 | [宿主怎样登记](host_cn.md) | Rust 一侧：`Library` 的登记、`install`、有类型的宿主函数（`typed!`、`Cx`、`Step`、`Fun`）、外部值、运行入口、命令 `tenon` 的 `shell::main`；编译成 Rust（`tenon-rust`、`tenonc`、`build.rs` 的写法、生成的代码） |
 | [Python 绑定](python_cn.md) | crate `tenon-py`：模块 `tenon`、宿主的模块；`run`、`check`、`Program`、`Session`；值和 Python 的值的转换；警告、输出口 |
 
@@ -164,6 +164,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 运行时失败 | [errors_cn.md #runtime](errors_cn.md#runtime) |
 | 警告 | [errors_cn.md #warnings](errors_cn.md#warnings) |
 | `extern` 的写法、`@pure`、运算符的声明、实现的分派 | [std_cn.md #declarations](std_cn.md#declarations) |
+| 参数的属性 `@tail`、`@closure`、`@mut`、`@rust RTYPE` | [std_cn.md #declarations](std_cn.md#declarations) |
 | `foreign` 的写法、载体、`@written` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
@@ -173,6 +174,9 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `time`：`clock` | [std_cn.md #time](std_cn.md#time) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |
 | Tenon 类型接得上的 Rust 参数、结果 | [tenonc_cn.md #types](tenonc_cn.md#types) |
+| Rust 参数：嵌套的值、`&dyn Display`、`&dyn Debug`、`@closure` 回调、`@mut`、`@rust TYPE` | [tenonc_cn.md #params](tenonc_cn.md#params) |
+| Rust 结果：收齐可迭代的值、复制借来的值、`Box<dyn Trait>` | [tenonc_cn.md #results](tenonc_cn.md#results) |
+| 接不上的签名：`tenonc` 写出的报错 | [tenonc_cn.md #unfit](tenonc_cn.md#unfit) |
 | 库的类型、`Rc`、最后一次用到时取出 | [tenonc_cn.md #library-types](tenonc_cn.md#library-types) |
 | `tenonc build`、`tenonc tenon`、`tenonc python` | [tenonc_cn.md #commands](tenonc_cn.md#commands) |
 | 不支持的 Rust 签名 | [tenonc_cn.md #unsupported](tenonc_cn.md#unsupported) |

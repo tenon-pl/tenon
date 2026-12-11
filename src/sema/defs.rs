@@ -236,8 +236,8 @@ impl Def {
         Some(&self.sig.result).filter(|t| matches!(t, Ty::Tuple(_) | Ty::Fn(..)))
     }
 
-    /// Whether the body of an `@inline` function gives one element or none (`main`), as
-    /// `index` does.
+    /// Whether the body of an `@inline` function runs no step of its own: it ends in a call of
+    /// a `@pure` built-in that takes no function (`Pipe::picks`).
     pub fn picks(&self) -> bool {
         self.inline && !self.expr && self.gives().is_none() && self.body.picks()
     }

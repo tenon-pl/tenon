@@ -40,7 +40,7 @@ Each file covers one topic.
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
 | [The language's modules (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `opt`, `list`, `pipe`, `num`, `io`, `time`, `f64` |
 | [Interactive sessions](repl.md) | `tenon repl`: a program that grows item by item, checking only new items, redefinition, rollback on error, warnings, how values are written; commands; line continuation, line editing, Ctrl-C |
-| [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`; unsupported signatures |
+| [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); parameters marked `@closure`, `@mut` or `@rust TYPE`; nested values and trait objects (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>`); signatures that do not fit; borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`, `tenonc python`; unsupported signatures |
 | [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |
 | [Python bindings](python.md) | the crate `tenon-py`: the module `tenon`, host modules; `run`, `check`, `Program`, `Session`; conversion between values and Python values; warnings, output sinks |
 
@@ -164,6 +164,7 @@ The file and section where each topic is written.
 | runtime failures | [errors.md #runtime](errors.md#runtime) |
 | warnings | [errors.md #warnings](errors.md#warnings) |
 | how `extern` is written, `@pure`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
+| parameter attributes `@tail`, `@closure`, `@mut`, `@rust RTYPE` | [std.md #declarations](std.md#declarations) |
 | how `foreign` is written, carriers, `@written` | [std.md #foreign-declarations](std.md#foreign-declarations) |
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
@@ -173,6 +174,9 @@ The file and section where each topic is written.
 | `time`: `clock` | [std.md #time](std.md#time) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |
 | Rust parameters and results that Tenon types fit | [tenonc.md #types](tenonc.md#types) |
+| Rust parameters: nested values, `&dyn Display`, `&dyn Debug`, `@closure` callbacks, `@mut`, `@rust TYPE` | [tenonc.md #params](tenonc.md#params) |
+| Rust results: iterables collected, borrowed values copied, `Box<dyn Trait>` | [tenonc.md #results](tenonc.md#results) |
+| signatures that do not fit: the errors `tenonc` writes | [tenonc.md #unfit](tenonc.md#unfit) |
 | library types, `Rc`, taken out at the last use | [tenonc.md #library-types](tenonc.md#library-types) |
 | `tenonc build`, `tenonc tenon`, `tenonc python` | [tenonc.md #commands](tenonc.md#commands) |
 | unsupported Rust signatures | [tenonc.md #unsupported](tenonc.md#unsupported) |

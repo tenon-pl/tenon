@@ -24,7 +24,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 |---|---|
 | Registration | `Library` (`Library::declared` see section 2.3), `Named` (given by `typed!`), `install`, `check`, `installed`, `Registry`, `Start`, `Global` |
 | Typed host functions | `Cx`, `Step`, `Cond`, `RunStep`, `RunCond`, `TailParam`, `Tail`, `HostArg`, `HostRet`, `Native`, `Data`, `Shape`; dictionaries `RunDict`, `DictArgs`, `Apply`, `RunApply`, `EachArg` |
-| Native code | `NativeFn`, `Typed`, `Fun`, `Builtin`, `Value`, `Error` |
+| Native code | `NativeFn`, `Last`, `Typed`, `Fun`, `Builtin`, `Value`, `Error` |
 | Values and Rust types | `Foreign`, `Obj`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
 | Running | `Program`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply` |
 | Views | `Expr`, `Module` |
@@ -486,14 +486,15 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 | `path` | the path `typed!` wrote |
 | `sig` | its `std::any::type_name` as a `fn` type |
 | `params` | the shapes of the parameters, without `cx`: first one `Shape::Dict` per dictionary, then the declared parameters', with the last parameter last |
-| `borrowed` | bits by `params`: bit `i` is 1 when parameter `i` is borrowed (`&T`, `&[T]`, `&str`, function parameters, dictionaries, and their `Option`s and tuples) and 0 when taken |
+| `borrowed` | bits by `params`: bit `i` is 1 when parameter `i` is borrowed (`&T`, `&str`, std's `&List<T>`, function parameters, dictionaries, and their `Option`s and tuples) and 0 when taken |
+| `takes` | bits by `params`: bit `i` is 1 when parameter `i` takes its value whole (`Arg::TAKES`: `Value`, std's `List<T>`, their `Option`s), so a call that gives the argument up hands it over without copying |
 | `result` | the shape of the result |
 | `fallible` | gives a `Result` |
 | `takes_cx` | the first parameter is `&Cx` |
 
 - Builtin function calls in the IR use it:
   - `ir::HostFn`: the path its item declares;
-  - `ir::HostSig`: each parameter's shape (dictionaries first; `HostSig::args()` is the rest), borrowed or taken, the result, `fallible`, `takes_cx`.
+  - `ir::HostSig`: each parameter's shape (dictionaries first; `HostSig::args()` is the rest), borrowed or taken, taken whole or not (`HostParam::takes`), the result, `fallible`, `takes_cx`.
 - Every builtin function with registered code has a `Typed`, so every `HostSig` in the IR comes from it. For declaration-only libraries the `HostSig`s are all `None` (section 2.3).
 
 **Structural impls**
@@ -1211,7 +1212,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them) and the wrapper takes the context first: it passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
 - A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
 - A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified "M")` above compiled to the IR, so they write the same Rust types as compiled code.
-- Other carriers, types with parameters, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
+- Foreign types of carriers other than `obj`, `obj` types with type parameters and without `@clone`, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
 
 **Other functions**
 
@@ -1227,7 +1228,8 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **Errors**
 
-- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above).
+- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a @closure parameter written ... does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
+- `the foreign type M.T runs in process only as an obj type without parameters`: a foreign type of another carrier, or an `obj` type with type parameters and without `@clone`.
 
 </details>
 
