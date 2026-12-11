@@ -650,13 +650,14 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths) -> Registry {
 }
 
 /// The language's tables of the installed sources, each read once, the ones a table reads
-/// before it: the foreign types, the traits, the types, the `extern` items with
+/// before it: the foreign types, the notations, the traits, the types, the `extern` items with
 /// their code, which is then checked, and the prelude.
 fn build() -> Result<(), String> {
     crate::types::read_foreign_types()?;
+    crate::types::notation::read_notations()?;
     crate::types::traits::read_registered()?;
-    crate::types::sums::read_postfix().as_ref().map_err(String::clone)?;
     crate::types::sums::read_rust_option().as_ref().map_err(String::clone)?;
+    crate::types::notation::check()?;
     super::builtins::read_table()?;
     for (b, full) in super::builtins::BUILTINS.iter().zip(super::builtins::fulls()) {
         check_code(&b.sig, *full, &b.imp, &installed().paths)?;

@@ -994,10 +994,9 @@ fn overlaps(a: &Ty, b: &Ty) -> bool {
 fn pattern(t: &Ty) -> String {
     let letters = |n: usize| (0..n).map(|i| ((b'a' + i as u8) as char).to_string()).collect::<Vec<_>>().join(" ");
     match t {
-        t if t.is_list() => "[a]".into(),
+        t if let Some((n, args)) = super::notation::of(t) => n.instance((0..args.len() as u32).map(Ty::Var).collect()).map_or_else(|_| t.to_string(), |t| t.to_string()),
         Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.name(), letters(ts.len())),
         Ty::Sum(s) | Ty::Rec(s) => match &s.hint.0 {
-            Some(h) if super::sums::is_postfix_alias(h.0) => "a?".into(),
             Some(h) if h.1.is_empty() => super::sums::shown_alias(h.0),
             Some(h) => format!("({} {})", super::sums::shown_alias(h.0), letters(h.1.len())),
             None => t.to_string(),

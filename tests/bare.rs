@@ -131,15 +131,11 @@ fn a_literal_without_a_visible_binding_has_no_type() {
 }
 
 #[test]
-fn x_postfix_needs_a_type_postfix() {
+fn notations_are_those_the_library_declares() {
     let e = error("(def (f x:w?) x)");
-    assert!(e.ends_with("no installed source declares a type @postfix, which X? writes"), "{e}");
-}
-
-#[test]
-fn brackets_need_a_foreign_type_brackets() {
+    assert!(e.ends_with("unknown type w? of parameter x; known: w h, (A, B) and A->B"), "{e}");
     let e = error("(def (f x:[w]) x)");
-    assert!(e.ends_with("no installed source declares a foreign type @brackets, which [X] writes"), "{e}");
+    assert!(e.ends_with("unknown type [w] of parameter x; known: w h, (A, B) and A->B"), "{e}");
 }
 
 #[test]
@@ -169,5 +165,5 @@ fn an_option_in_a_host_function_needs_a_type_rust_option() {
     let e = maybe("(extern @pure (maybe x:w) w)");
     assert!(e.ends_with("takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
     let e = maybe("(extern @pure (maybe x:w) w?)");
-    assert!(e.ends_with("no installed source declares a type @postfix, which X? writes"), "{e}");
+    assert!(e.ends_with("maybe: unknown type w?; known: w h, (A, B) and A->B"), "{e}");
 }

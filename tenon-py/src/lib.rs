@@ -76,7 +76,10 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
                 }
             }
         }
-        Value::Obj(_) if let Some(l) = tenon_std::List::of_value(v) => PyList::new(py, l.iter().map(|x| to_py(py, x, t.and_then(Ty::elem))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind(),
+        Value::Obj(_) if let Some(l) = tenon_std::List::of_value(v) => PyList::new(py, l.iter().map(|x| to_py(py, x, t.and_then(|t| match t {
+            Ty::Foreign(_, ts) => ts.first(),
+            _ => None,
+        }))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind(),
         Value::Obj(o) => Py::new(py, Foreign { obj: o.clone() })?.into_any(),
         Value::Fn(_) => Py::new(py, Function {})?.into_any(),
         Value::Nothing => py.None(),

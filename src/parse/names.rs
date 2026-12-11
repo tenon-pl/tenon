@@ -409,9 +409,9 @@ impl Space {
     }
 
     /// The aliases seen here as written with their parameters, `(list a)`, in the order read;
-    /// not the `@postfix` one, which is written `X?`.
+    /// not those with a notation, which are written by it.
     pub fn seen_aliases(&self) -> Vec<String> {
-        let mut all: Vec<&std::sync::Arc<crate::types::sums::Alias>> = self.aliases.values().filter(|a| self.visible().any(|v| v == a.module) && !crate::types::sums::is_postfix_alias(a.full())).collect();
+        let mut all: Vec<&std::sync::Arc<crate::types::sums::Alias>> = self.aliases.values().filter(|a| self.visible().any(|v| v == a.module) && crate::types::notation::of_alias(a.full()).is_none()).collect();
         all.sort_by_key(|a| a.seq);
         all.iter().map(|a| a.shown()).collect()
     }

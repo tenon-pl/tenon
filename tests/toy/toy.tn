@@ -13,6 +13,12 @@
 (def @convert (some x) (opt.some x))
 (def @convert (one x) (list.one x))
 
+# Two values side by side, written {X ^ Y}.
+(type @written "{_ ^ _}" (duo a b) <duo: (a, b)>)
+
+# A value, or the text that says why there is none; written X!.
+(type @written "_!" (attempt a) <done: a | failed: text>)
+
 # A number with the suffix s is the symbol of its digits in decimal: 12s, 0x1f_s.
 (literal integer s toy.sym_of)
 
