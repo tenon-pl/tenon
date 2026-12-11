@@ -388,6 +388,8 @@ pub struct Typed {
     pub params: Vec<super::rep::Shape>,
     /// The parameters of `params` it borrows rather than takes, by bit.
     pub borrowed: u32,
+    /// The parameters of `params` it takes whole (`Arg::TAKES`), by bit.
+    pub takes: u32,
     pub result: super::rep::Shape,
     /// It gives a `Result`.
     pub fallible: bool,

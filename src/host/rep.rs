@@ -739,6 +739,8 @@ pub trait HostArg {
     /// The dictionaries of the call it takes.
     const DICTS: usize = 0;
     const BORROWED: bool = false;
+    /// It takes the value whole (`Arg::TAKES`).
+    const WHOLE: bool = false;
     /// What the call `c` gives for it: argument `i`, dictionary `d`.
     fn hold<'c>(c: &'c Call<'c>, i: usize, d: usize) -> Self::Hold<'c>;
     fn view<'h>(h: &'h Self::Hold<'_>) -> Self::View<'h>;
@@ -763,6 +765,7 @@ impl<A: Arg> HostArg for A {
     type View<'h> = &'h HeldArg<'h>;
     type Of<'v> = A::Of<'v>;
     const BORROWED: bool = A::BORROWED;
+    const WHOLE: bool = A::TAKES;
     #[inline(always)]
     fn hold<'c>(c: &'c Call<'c>, i: usize, _: usize) -> HeldArg<'c> {
         match c.value(i) {
@@ -1132,7 +1135,7 @@ macro_rules! natives {
         {
             #[allow(non_snake_case, unused_variables, unused_mut, unused_assignments)]
             fn native(self, path: &'static str) -> NativeFn {
-                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED),)* $((<$last as Arg>::shape(), <$last as Arg>::BORROWED))?];
+                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED, <$a as HostArg>::WHOLE),)* $((<$last as Arg>::shape(), <$last as Arg>::BORROWED, <$last as Arg>::TAKES))?];
                 let typed = typed(path, std::any::type_name::<fn($($a,)* $($last)?) -> R>(), shapes, <R as HostRet>::shape(), <R as HostRet>::FALLIBLE);
                 let words = (!typed.takes_cx && typed.params.iter().all(|p| *p == Shape::Word) && typed.result == Shape::Word).then(|| Words {
                     call: Box::new(move |ws: &[u64]| {
@@ -1203,7 +1206,7 @@ macro_rules! natives_each {
         {
             #[allow(non_snake_case, unused_variables, unused_mut, unused_assignments)]
             fn native(self, path: &'static str) -> NativeFn {
-                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED),)* (<X as EachArg>::shape(), true)];
+                let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED, <$a as HostArg>::WHOLE),)* (<X as EachArg>::shape(), true, false)];
                 let typed = typed(path, std::any::type_name::<fn($($a,)* X) -> R>(), shapes, <R as HostRet>::shape(), <R as HostRet>::FALLIBLE);
                 R::native(move |c, last| {
                     let mut k = 0;
@@ -1228,18 +1231,19 @@ natives_each!(A B);
 natives_each!(A B C);
 
 /// The `Typed` of the function `f` at `path` of the signature `sig`, its parameters' shapes and
-/// whether each is borrowed `shapes`, the context first where it takes it.
-fn typed<const N: usize>(path: &'static str, sig: &'static str, shapes: [(Shape, bool); N], result: Shape, fallible: bool) -> Typed {
-    let takes_cx = shapes.first().is_some_and(|(s, _)| *s == Shape::Cx);
+/// whether each is borrowed and taken whole `shapes`, the context first where it takes it.
+fn typed<const N: usize>(path: &'static str, sig: &'static str, shapes: [(Shape, bool, bool); N], result: Shape, fallible: bool) -> Typed {
+    let takes_cx = shapes.first().is_some_and(|(s, ..)| *s == Shape::Cx);
     let mut params = Vec::with_capacity(N - takes_cx as usize);
-    let mut borrowed = 0u32;
-    for (i, (s, b)) in shapes.into_iter().skip(takes_cx as usize).enumerate() {
+    let (mut borrowed, mut takes) = (0u32, 0u32);
+    for (i, (s, b, w)) in shapes.into_iter().skip(takes_cx as usize).enumerate() {
         if i < 32 {
             borrowed |= (b as u32) << i;
+            takes |= (w as u32) << i;
         }
         params.push(s);
     }
-    Typed { path, sig, params, borrowed, result, fallible, takes_cx }
+    Typed { path, sig, params, borrowed, takes, result, fallible, takes_cx }
 }
 
 /// A function of the run's context alone.
@@ -1253,6 +1257,7 @@ where
             sig: std::any::type_name::<fn(&Cx) -> R>(),
             params: Vec::new(),
             borrowed: 0,
+            takes: 0,
             result: R::shape(),
             fallible: R::FALLIBLE,
             takes_cx: true,

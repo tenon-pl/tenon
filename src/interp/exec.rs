@@ -2806,16 +2806,9 @@ impl ArgSlot for ArgVal {
 /// Whether a call of a built-in gives up a value before its last argument to a parameter that
 /// takes it (`Arg::arg_owned`); the others read their values as well lent.
 fn gives(bc: &ir::BuiltinCall, args: &[Arg]) -> bool {
-    // The shapes of the `Arg` types whose `TAKES` holds.
-    fn takes(s: &crate::host::rep::Shape) -> bool {
-        use crate::host::rep::Shape;
-        match s {
-            Shape::Any | Shape::Seq(_) => true,
-            Shape::Opt(s) | Shape::Many(s) => takes(s),
-            _ => false,
-        }
-    }
-    args.iter().enumerate().any(|(k, a)| matches!(a, Arg::Val(_)) && bc.host_param(k).is_none_or(|p| !p.borrowed && takes(&p.shape)))
+    // A parameter of any value that does not take it whole (`rt::Taken`) still reads the given value as its own.
+    let takes = |p: &ir::HostParam| p.takes || p.shape == crate::host::rep::Shape::Any;
+    args.iter().enumerate().any(|(k, a)| matches!(a, Arg::Val(_)) && bc.host_param(k).is_none_or(|p| !p.borrowed && takes(p)))
 }
 
 /// Whether a call of a built-in lends a value before its last argument.

@@ -2714,7 +2714,7 @@ pub fn extern_sig(full: Full) -> Option<HostSig> {
 
 fn host_sig(t: &crate::host::builtins::Typed) -> HostSig {
     HostSig {
-        params: t.params.iter().enumerate().map(|(i, s)| HostParam { shape: s.clone(), borrowed: i < 32 && t.borrowed >> i & 1 != 0 }).collect(),
+        params: t.params.iter().enumerate().map(|(i, s)| HostParam { shape: s.clone(), borrowed: i < 32 && t.borrowed >> i & 1 != 0, takes: i < 32 && t.takes >> i & 1 != 0 }).collect(),
         result: t.result.clone(),
         fallible: t.fallible,
         takes_cx: t.takes_cx,
