@@ -1640,7 +1640,11 @@ impl<'a, 'c> Fb<'a, 'c> {
     #[allow(clippy::too_many_arguments)]
     fn fn_arg(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, reads: usize, tail: bool, host: bool) -> R<Atom> {
         let q = &args[i];
-        let host = host && reads > 0 && t.params_of().0.len() > reads;
+        // A parameter of a type `a->b` passed on in a polymorphic body may hold the flat
+        // `A->B->C` of an instance; the built-in still calls it on `A` alone.
+        let (ps, r) = t.params_of();
+        let passed = matches!(q, Pipe::Var(Slot::Param(..))) && matches!(r, Ty::Var(_)) && matches!(self.params.get(self.active), Some(PFrame::Def(_)));
+        let host = host && reads > 0 && (ps.len() > reads || passed);
         // A function parameter of an `@inline` call passed on is its argument's closure, as the
         // body with the argument put in place passes it; in a tail position the call is the
         // closure's own, which loops.
@@ -1725,7 +1729,10 @@ impl<'a, 'c> Fb<'a, 'c> {
                 && host
                 && cell.joint().is_none_or(|j| j.plain)
             {
-                let f = fb.param_value(*k)?;
+                let f = match fb.params.get(fb.active) {
+                    Some(PFrame::Def(_)) => fb.param_fn(*k).ok_or("a function parameter of no function")?,
+                    _ => fb.param_value(*k)?,
+                };
                 let given: Vec<Atom> = params.iter().map(|p| Atom::Local(*p)).collect();
                 return fb.apply_first(f, given);
             }
