@@ -1638,35 +1638,37 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// whose declaration writes `reads` parameters (`fun::Fun::new`, `Call::run`).
     fn fn_arg(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, reads: usize, tail: bool) -> R<Atom> {
         let q = &args[i];
-        // A function parameter of an `@inline` call passed on is its argument's closure, as the
-        // body with the argument put in place passes it; in a tail position the call is the
-        // closure's own, which loops.
-        if let Pipe::Var(Slot::Param(k, ..)) = q
-            && !tail
-            && args.cell.wrap(i).is_none()
-            && let Some(PFrame::Inline { closures, .. }) = self.params.get(self.active)
-            && let Some(l) = closures.get(*k).copied().flatten()
-        {
-            return Ok(Atom::Local(self.access(l)));
-        }
-        if let Pipe::Var(Slot::Param(k, _, cell)) = q
-            && !tail
-            && args.cell.wrap(i).is_none()
-            && cell.joint().is_none_or(|j| j.plain)
-            && let Some(PFrame::Def(ls)) = self.params.get(self.active)
-            && let Some(l) = ls.get(*k).copied()
-        {
-            return Ok(Atom::Local(self.access(l)));
+        // In a tail position the call is the closure's own, which loops.
+        if !tail && let Some(f) = self.passed_on(args, i) {
+            return Ok(f);
         }
         let id = self.id_rule(q, args.cell.serial(), i);
         let out = args.cell.wrap_arc(i);
         self.by_ref(q, t, reads, id, out.as_deref(), tail, None)
     }
 
+    /// Where the argument `i` of the call `args` is a function parameter of the function under
+    /// way passed on: its argument's closure, as the body with the argument put in place passes it.
+    fn passed_on(&mut self, args: &crate::sema::ast::Args, i: usize) -> Option<Atom> {
+        let Pipe::Var(Slot::Param(k, _, cell)) = &args[i] else { return None };
+        if args.cell.wrap(i).is_some() {
+            return None;
+        }
+        let l = match self.params.get(self.active)? {
+            PFrame::Inline { closures, .. } => closures.get(*k).copied().flatten()?,
+            PFrame::Def(ls) if cell.joint().is_none_or(|j| j.plain) => ls.get(*k).copied()?,
+            _ => return None,
+        };
+        Some(Atom::Local(self.access(l)))
+    }
+
     /// The closure argument `i` of the call `args` of a function named by an operator, for a
     /// function parameter: it reads the step's value `on` itself, whatever it is given
     /// (`docs/evaluation.md` 5).
     fn reading(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, reads: usize, on: Atom) -> R<Atom> {
+        if let Some(f) = self.passed_on(args, i) {
+            return Ok(f);
+        }
         let q = &args[i];
         let id = self.id_rule(q, args.cell.serial(), i);
         let out = args.cell.wrap_arc(i);

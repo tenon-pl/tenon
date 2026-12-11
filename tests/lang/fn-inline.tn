@@ -206,6 +206,38 @@ o = (index 0 (list.one 1))
 # expect error: "s" <+> 2 has operands of two types: text and num
 
 # ---
+# An operand passed on to the function parameter of an operator in the body is the same step:
+# it reads the value of the step the call is written in.
+(infix left 6 <+>)
+(def @inline (<+> a b) 1 || a)
+(print ("s" <+> 2))
+
+# expect error: "s" gives text, not a num
+
+# ---
+(infix left 6 <+>)
+(def @inline (<+> a b) 0 || (a && b))
+(print ("s" <+> 2))
+
+# expect error: "s" gives text, not a num
+
+# ---
+(import "imports/flow.tn")
+(infix left 6 <+> <->)
+(def @inline (<+> a b) 0 || (a && b))
+(def @inline (<-> a b) 1 && a)
+xs = (list.concat (list.one 1) (list.one 5))
+(print (1 <+> 2) (0 <+> 3) (1 <+> 0) (0 <-> 1) (1 <-> 0))
+(print (list.filter ((id > 2) <+> 1) xs) (list.filter (1 <-> (id > 2)) xs))
+(def (f n:num) (n > 2) <+> 1)
+(print (f 5) (f 1))
+
+# expect stderr: 1 0 0 0 1
+# expect stderr: [5] [1, 5]
+# expect stderr: 1 0
+# expect warning: def @inline (<-> a b): parameter b is never used in the body
+
+# ---
 # A macro is not a function value: not passed to a function type, not stored, not printed.
 (import "imports/flow.tn")
 (def @inline (h x) x + 1)

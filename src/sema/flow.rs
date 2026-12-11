@@ -1220,6 +1220,8 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
     let mut types = Vec::with_capacity(args.len());
     for (a, p) in args.iter().zip(&c.def.params) {
         types.push(match &p.ty {
+            // A function parameter given on is the step it holds, not that step run on `previous`.
+            Ty::Fn(..) if let Pipe::Var(Slot::Param(i, ..)) = a => cx.params[cx.base + *i].clone(),
             Ty::Fn(..) => Ty::func(cx.fresh(), step(cx, a, previous)?),
             _ => value_step(cx, a, previous, |_| format!("{} takes a value", c.def.name))?,
         });
