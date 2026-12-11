@@ -8,7 +8,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Gen, R};
-use super::calls::{given, mutable_arg, mutable_call, out_expr, pass_expr};
+use super::calls::{given, mut_index, mutable_arg, mutable_call, out_expr, pass_expr};
 use super::types::has_vars;
 
 /// A source of a library: its module, the canonical path of its file and its text.
@@ -161,7 +161,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             }
         }
         let e = match (p.mutable, holds_rc(&p.ty)) {
-            (true, _) => mutable_arg(&format!("a{k}"), full),
+            (true, _) => mutable_arg(&format!("a{k}"), mut_index(sig, p), full),
             (false, true) => given(&format!("a{k}"), full),
             (false, false) => pass_expr(&p.ty, &format!("&a{k}"), full, true),
         };

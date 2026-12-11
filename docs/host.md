@@ -1482,7 +1482,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)`, [The
 - Values of type variables are passed as is (taken).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
-- A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_arg: TYPE;`. A typed host function takes no such parameter: compiling its call is an error ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_argJ: TYPE;`. A typed host function takes no such parameter: compiling its call is an error ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 **Function parameters**
 
@@ -1535,9 +1535,9 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **`@mut` parameters**
 
-- The argument is taken (the ownership pass treats a `@mut` parameter of a declaration-only library as taken, whatever its type), and made a Rust value inside the argument itself: `{ mut_arg = rt::Owned::owned(x, "M.NAME")?; &mut mut_arg }`, so rustc reads the type of `mut_arg` from the function's parameter and the build's errors name the parameter.
+- The argument is taken (the ownership pass treats a `@mut` parameter of a declaration-only library as taken, whatever its type), and made a Rust value inside the argument itself: `{ mut_argJ = rt::Owned::owned(x, "M.NAME")?; &mut mut_argJ }` for the `J`th `@mut` parameter (from 0), so rustc reads the type of `mut_argJ` from the function's parameter and the build's errors name the parameter.
 - `rt::Owned` makes a number one of the Rust number types `Pass` makes, a text a `String` or `PathBuf`, a foreign value held in an `Rc` its `T` by `Rc::try_unwrap` (the error of section 4 where shared), one stored directly as it is, and the options and tuples of those; std makes a list a `Vec` of such elements.
-- The call is a block declaring `mut_arg` (`let mut mut_arg;`); after the call `rt::Out` makes the compiled value of `mut_arg`: the block gives it where the declared result is the parameter's type (`let _: () = CALL;`), else the tuple of the function's result and it.
+- The call is a block declaring each `mut_argJ` (`let mut mut_arg0; let mut mut_arg1;`); after the call `rt::Out` makes the compiled value of each: the block gives them where the declared result is only those values (`let _: () = CALL;`; the one value itself where there is one), else the tuple of the function's result and them.
 
 **Results**
 

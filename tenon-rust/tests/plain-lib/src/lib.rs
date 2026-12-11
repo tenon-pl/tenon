@@ -424,6 +424,10 @@ pub mod unfit {
         a + b
     }
 
+    pub fn both(a: &mut u64, b: &mut u64) -> u64 {
+        *a + *b
+    }
+
     pub fn width<T>() -> usize {
         std::mem::size_of::<T>()
     }
@@ -508,6 +512,17 @@ pub mod muts {
     pub fn grow(t: &mut super::Tally) -> u64 {
         t.n += 1;
         t.n
+    }
+
+    pub fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>) {
+        let half = a.len() / 2;
+        b.extend(a.drain(half..));
+    }
+
+    pub fn tick(n: &mut u64, s: &mut String) -> u64 {
+        *n += 1;
+        s.push('!');
+        *n * 100
     }
 
     pub fn fill(s: &mut Option<String>) -> Result<(), String> {

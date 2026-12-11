@@ -528,7 +528,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
 (extern (f @mut p:a->a x:a) a)", tail, "the source of t1: line 3: f: @mut p: only a value parameter is @mut, and p is a function"),
         ("(rust host)
 # f.
-(extern (f @mut n:num @mut m:num) num)", tail, "the source of t1: line 3: f: @mut: one parameter of a function is @mut, and n and m are"),
+(extern (f @mut n:num @mut m:text) (num, num))", tail, "the source of t1: line 3: f: @mut n, m: the function gives n and m after the call, (num, text), or its own result with them, (R, num, text)"),
         ("(rust host)
 # f.
 (extern (f @mut n:num... x:num) num)", tail, "the source of t1: line 3: f: @mut n: a parameter written ... is not @mut"),

@@ -224,7 +224,7 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - **`@closure`** on a function parameter: the Rust function takes a Rust closure (`impl Fn`), which compiled code and `tenonc tenon` pass it in place of a `Step` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
-- **`@mut`** on a value parameter: the Rust function takes `&mut` of a Rust value made of the argument, and the call gives that value after the call: as the whole result where the declared result is the parameter's type (the Rust function gives `()`), else as the second position of the result `(R, T)` beside the Rust function's own result `R`. The argument itself does not change ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- **`@mut`** on value parameters, any number of them: the Rust function takes `&mut` of a Rust value made of each argument, and the call gives those values after the call, in parameter order: as the whole result `(T1, ..., Tn)` where the declared result is that (the Rust function gives `()`; `T` alone for one parameter), else after the Rust function's own result `R` in `(R, T1, ..., Tn)`. The argument itself does not change ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - **`@rust RTYPE`** on a value parameter: the Rust type the argument is converted to, for a Rust function whose parameter type rustc cannot infer (`impl Trait`, a type parameter): `(extern @rust lib::chars (chars @rust &str s:text) num)`. `RTYPE` is a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`; with `@mut` it is the type inside `&mut` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 <details>
@@ -265,17 +265,17 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
 
 **`@mut`**
 
-- One parameter of a function at most, a value parameter not written `...`, of a function without `@tail` parameters.
-- The declared result decides what the Rust function gives, so each declaration has one reading: the parameter's type `T` means `()`; a tuple `(R, T)` means `R`. Any other result is an error.
+- A value parameter not written `...`, of a function without `@tail` parameters; several parameters of a function may be `@mut`.
+- The declared result decides what the Rust function gives, so each declaration has one reading: the tuple of the parameters' types `(T1, ..., Tn)` (the type `T` for one) means `()`; a tuple `(R, T1, ..., Tn)` means `R`. Any other result is an error.
 - The parameters of trait methods take no attributes.
 
 **Errors**
 
 - `f: @mut p: only a value parameter is @mut, and p is a function`
-- `f: @mut: one parameter of a function is @mut, and n and m are`
 - `f: @mut n: a parameter written ... is not @mut`
 - `f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one`
 - `f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)`
+- `f: @mut n, m: the function gives n and m after the call, (num, text), or its own result with them, (R, num, text)`
 
 **`@rust RTYPE`**
 

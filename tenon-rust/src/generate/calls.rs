@@ -249,7 +249,7 @@ impl<'f> Fc<'f> {
             return Err(format!("{}: @rust {}: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone", b.callee.name, p.name));
         }
         if p.mutable {
-            return Ok(mutable_arg(&self.read(g, a)?, b.callee.name));
+            return Ok(mutable_arg(&self.read(g, a)?, mut_index(sig, p), b.callee.name));
         }
         if let Ty::Fn(..) = &p.ty {
             let t = self.atom_ty(a);
@@ -409,29 +409,39 @@ fn closures_call(path: &str, name: Full, args: &[String]) -> String {
     format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), name.to_string())
 }
 
-/// The argument of the `@mut` parameter of the Rust library function of `name` made of the
-/// compiled value `x`, taken: `&mut` of the Rust value `rt::Owned` makes of it in `mut_arg`, which
-/// `mutable_call` declares, so rustc reads its type from the function's parameter or its `@rust`.
-pub(super) fn mutable_arg(x: &str, name: Full) -> String {
-    format!("{{ mut_arg = rt::Owned::owned({x}, {:?})?; &mut mut_arg }}", name.to_string())
+/// The argument of the `@mut` parameter `j` (counted among them) of the Rust library function of
+/// `name` made of the compiled value `x`, taken: `&mut` of the Rust value `rt::Owned` makes of it
+/// in `mut_argJ`, which `mutable_call` declares, so rustc reads its type from the function's
+/// parameter or its `@rust`.
+pub(super) fn mutable_arg(x: &str, j: usize, name: Full) -> String {
+    format!("{{ mut_arg{j} = rt::Owned::owned({x}, {:?})?; &mut mut_arg{j} }}", name.to_string())
+}
+
+/// The position of the `@mut` parameter `p` among those of `sig`.
+pub(super) fn mut_index(sig: &tenon_lang::Sig, p: &tenon_lang::Param) -> usize {
+    sig.params.iter().chain(&sig.last).take_while(|q| !std::ptr::eq(*q, p)).filter(|q| q.mutable).count()
 }
 
 /// The call `call` of the Rust library function of the `extern` item `name` declared `sig`, which
-/// has a `@mut` parameter (`mutable_arg`), its result of type `ty`: the value the function left in
-/// `mut_arg` where `sig` gives the parameter's type (the function gives `()`), else the function's
-/// result and that value.
+/// has `@mut` parameters (`mutable_arg`), its result of type `ty`: the values the function left in
+/// them where `sig` gives only those (the function gives `()`), else the function's result and
+/// those values.
 pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Full) -> String {
     let back = |e: &str| format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string());
-    let p = sig.params.iter().chain(&sig.last).find(|p| p.mutable);
-    let unit = p.is_some_and(|p| p.ty == sig.result);
-    let decl = match p.and_then(|p| p.rust) {
-        Some(t) => format!("let mut mut_arg: {t};"),
-        None => "let mut mut_arg;".to_string(),
-    };
-    match (*ty == Ty::Nothing, unit) {
-        (true, _) => format!("{{ {decl} let _ = {call}; }}"),
-        (false, true) => format!("{{ {decl} let _: () = {call}; {} }}", back("mut_arg")),
-        (false, false) => format!("{{ {decl} let r = {call}; ({}, {}) }}", back("r"), back("mut_arg")),
+    let muts: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).filter(|p| p.mutable).collect();
+    let mut decls = String::new();
+    for (j, p) in muts.iter().enumerate() {
+        match p.rust {
+            Some(t) => write!(decls, "let mut mut_arg{j}: {t}; ").unwrap(),
+            None => write!(decls, "let mut mut_arg{j}; ").unwrap(),
+        }
+    }
+    let values: Vec<String> = (0..muts.len()).map(|j| back(&format!("mut_arg{j}"))).collect();
+    match (*ty == Ty::Nothing, sig.mut_values_alone()) {
+        (true, _) => format!("{{ {decls}let _ = {call}; }}"),
+        (false, true) if values.len() == 1 => format!("{{ {decls}let _: () = {call}; {} }}", values[0]),
+        (false, true) => format!("{{ {decls}let _: () = {call}; ({}) }}", values.join(", ")),
+        (false, false) => format!("{{ {decls}let r = {call}; ({}, {}) }}", back("r"), values.join(", ")),
     }
 }
 

@@ -947,6 +947,23 @@ impl Sig {
         self.params.len() == o.params.len() && self.params.iter().zip(&o.params).all(|(p, q)| same(p, q)) && lasts && on(&o.result, &self.result)
     }
 
+    /// The type of what its `@mut` parameters hold after a call: the one's type, or the tuple of
+    /// theirs in order; `None` where it has none.
+    pub fn mut_values(&self) -> Option<Ty> {
+        let ts: Vec<Ty> = self.params.iter().chain(&self.last).filter(|p| p.mutable).map(|p| p.ty.clone()).collect();
+        match ts.len() {
+            0 => None,
+            1 => ts.into_iter().next(),
+            _ => Some(Ty::Tuple(ts.into())),
+        }
+    }
+
+    /// Whether its declared result is only what its `@mut` parameters hold after a call, so the
+    /// Rust function gives `()`; else the result is `(R, T1, ..., Tn)`.
+    pub fn mut_values_alone(&self) -> bool {
+        self.mut_values().is_some_and(|v| v == self.result)
+    }
+
     /// The type variable of its last `TYPE...` parameter where no other parameter and not the
     /// result has it: each argument there gives it a type of its own (`print`).
     pub fn each(&self) -> Option<u32> {

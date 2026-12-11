@@ -164,21 +164,24 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - `TYPE` is a Rust path with its type arguments (`Vec<u64>`, `std::fmt::Display`), `&TYPE`, `[TYPE]` or `dyn PATH`, written without whitespace but the one after `dyn`; `&mut` is not written (`@mut` is).
 - It is written on value parameters of `extern`s of a library declared by its source alone (a library that does not know Tenon), not on a function parameter, one written `...`, or in a function with a `@tail` parameter. A typed host function (a library written for Tenon) takes the language's values: compiling a call of one with `@rust` on a parameter is an error.
 - With `@mut`, `TYPE` is the type inside `&mut`: the value is made a `TYPE` (the row `@mut` above), which the function changes.
-- `@mut` is written before a value parameter: the Rust function changes a copy of the argument, and the call gives the copy after it. The declared result says what the Rust function gives, and the declaration has one reading ([The language's modules (std)](std.md#declarations) section 1):
+- `@mut` is written before value parameters, any number of them: the Rust function changes a copy of each argument, and the call gives the copies after it, in parameter order. The declared result says what the Rust function gives, and the declaration has one reading ([The language's modules (std)](std.md#declarations) section 1):
 
   | Declared result | The Rust function gives | The call gives |
   |---|---|---|
-  | `T`, the type of the `@mut` parameter | `()` (or `Result<(), E>`) | the copy after the call |
-  | `(R, T)` | what `R` is given as (section 3.2) | its result and the copy |
+  | `(T1, ..., Tn)`, the types of the `@mut` parameters; `T` where there is one | `()` (or `Result<(), E>`) | the copies after the call; the one copy itself |
+  | `(R, T1, ..., Tn)` | what `R` is given as (section 3.2) | its result and the copies |
 
   ```
   (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: u64, xs: &mut Vec<u64>)
   (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut u64) -> u64
   (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> u64
+  (extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))  # fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>)
+  (extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))     # fn tick(n: &mut u64, s: &mut String) -> u64
   ```
   `xs = (upto 2)`, `(push 9 xs)` gives `[1, 2, 9]`, and `xs` is still `[1, 2]`.
 - The argument is taken: a variable moves in at its last use, and is copied before. A library type held in an `Rc` is taken only at its last use, else the call is the runtime error of section 4; one with `@clone` is copied by `Clone`.
-- One parameter of a function at most is `@mut`, not written `...` and not a function; `&mut [T]` and `&mut str` are not taken (`&mut Vec<T>` and `&mut String` are).
+- The same variable may be given to several `@mut` parameters: each gets a copy of its own (`(halve xs xs)`).
+- A `@mut` parameter is not written `...` and is not a function; `&mut [T]` and `&mut str` are not taken (`&mut Vec<T>` and `&mut String` are).
 - `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `u64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
@@ -263,6 +266,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for x:num is `&mut u64`: write @mut before it `` | takes `&mut`, and the parameter is not `@mut` |
 | `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | the parameter is `@mut`, and the function takes no `&mut` there |
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
+| `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the tuple of the `@mut` parameters' types |
 | `` its parameter for x:text is `&mut u64`, which the value is not passed as `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
 | `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type `` | gives a trait object, and the result is not declared as such a library type |
@@ -488,7 +492,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 These Rust signatures and declarations cannot be used.
 
-- Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1 (`&mut [T]`, `&mut str`, several in one function), returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1 (`&mut [T]`, `&mut str`), returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
 
 <details>
 <summary>Details</summary>

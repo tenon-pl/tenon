@@ -241,7 +241,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
     };
     let closure = at_param.is_some_and(|p| p.closure);
     let mutable = at_param.is_some_and(|p| p.mutable);
-    let mutated = sig.and_then(|s| s.params.iter().chain(&s.last).find(|p| p.mutable));
+    let mutated: Vec<&tenon_lang::Param> = sig.map(|s| s.params.iter().chain(&s.last).filter(|p| p.mutable).collect()).unwrap_or_default();
     let param = at_param.map(shown);
     let fns = || sig.map(|s| s.params.iter().chain(&s.last).filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect::<Vec<_>>()).unwrap_or_default();
     let callback = match (&param, &fns()[..]) {
@@ -271,8 +271,12 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> String {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (mutable, not_mut) {
         format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
-    } else if let (Some(p), Some(ty), None) = (mutated, not_unit, arg) {
+    } else if let ([p], Some(ty), None) = (&mutated[..], not_unit, arg) {
         format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, p.ty)
+    } else if let ([_, _, ..], Some(ty), None) = (&mutated[..], not_unit, arg) {
+        let names: Vec<String> = mutated.iter().map(|p| p.name.to_string()).collect();
+        let tys: Vec<String> = mutated.iter().map(|p| p.ty.to_string()).collect();
+        format!("it gives `{ty}`, and the declaration's result is the values of @mut {} after the call, so the Rust function gives `()`; declare (R, {}) for its result and those values (tenonc.md 3.1)", names.join(", "), tys.join(", "))
     } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
         format!("{param} is `&mut {ty}`, which the value is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (closure, expected) {

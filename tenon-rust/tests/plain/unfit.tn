@@ -39,5 +39,7 @@
 (extern @rust plain_lib::unfit::one (one_text @rust u64 s:text) num)
 # The length of s, a &str, written @rust as a String.
 (extern @rust plain_lib::unfit::len (len_string @rust String s:text) num)
+# a + b, a and b each a &mut u64, declared giving them alone.
+(extern @rust plain_lib::unfit::both (both_unit @mut a:num @mut b:num) (num, num))
 # No such function.
 (extern (missing a:num) num)

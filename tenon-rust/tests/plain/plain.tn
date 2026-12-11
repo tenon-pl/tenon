@@ -218,6 +218,10 @@
 (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))
 # A full text where s is none; an error where it is one.
 (extern @rust plain_lib::muts::fill (fill @mut s:text?) text?)
+# The first half of a, and b with the second half of a added.
+(extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))
+# 100 (n + 1), n + 1, and s with ! added.
+(extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))
 
 # The characters of s, an impl AsRef<str>, passed as &str.
 (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)

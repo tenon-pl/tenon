@@ -224,7 +224,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - **函数参数前的 `@closure`**：Rust 函数收 Rust 闭包（`impl Fn`），编译后的代码和 `tenonc tenon` 交闭包而不交 `Step`（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
-- **值参数前的 `@mut`**：Rust 函数收由实参做成的 Rust 值的 `&mut`，调用给出调用之后的这个值：声明的结果是这个参数的类型时（Rust 函数给出 `()`）作整个结果，否则作结果 `(R, T)` 的第二个位置，和 Rust 函数自己的结果 `R` 并排。实参本身不变（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- **值参数前的 `@mut`**，几个都可以：Rust 函数收由每个实参做成的 Rust 值的 `&mut`，调用按参数的顺序给出调用之后的这些值：声明的结果就是 `(T1, ..., Tn)` 时（Rust 函数给出 `()`；只有一个参数时是 `T` 本身）作整个结果，否则排在 Rust 函数自己的结果 `R` 后面，作 `(R, T1, ..., Tn)`。实参本身不变（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 - **值参数前的 `@rust RTYPE`**：实参转换成的 Rust 类型，用于 rustc 推不出参数类型的 Rust 函数（`impl Trait`、类型参数）：`(extern @rust lib::chars (chars @rust &str s:text) num)`。`RTYPE` 是带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`；和 `@mut` 一起时是 `&mut` 里面的类型（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <details>
@@ -265,17 +265,17 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@mut`**
 
-- 一个函数至多一个参数，是不写成 `...` 的值参数，函数没有 `@tail` 参数。
-- 声明的结果决定 Rust 函数给出什么，所以每个声明只有一种读法：参数的类型 `T` 表示 `()`；元组 `(R, T)` 表示 `R`。别的结果是错误。
+- 是不写成 `...` 的值参数，函数没有 `@tail` 参数；一个函数可以有几个 `@mut` 参数。
+- 声明的结果决定 Rust 函数给出什么，所以每个声明只有一种读法：参数类型的元组 `(T1, ..., Tn)`（只有一个时是类型 `T`）表示 `()`；元组 `(R, T1, ..., Tn)` 表示 `R`。别的结果是错误。
 - trait 的方法的参数不带属性。
 
 **报错**
 
 - `f: @mut p: only a value parameter is @mut, and p is a function`
-- `f: @mut: one parameter of a function is @mut, and n and m are`
 - `f: @mut n: a parameter written ... is not @mut`
 - `f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one`
 - `f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)`
+- `f: @mut n, m: the function gives n and m after the call, (num, text), or its own result with them, (R, num, text)`
 
 **`@rust RTYPE`**
 

@@ -139,18 +139,32 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
         }
     }
     let muts: Vec<&Param> = params.iter().filter(|p| p.mutable).collect();
-    if let [a, b, ..] = muts[..] {
-        return Err(format!("{name}: @mut: one parameter of a function is @mut, and {} and {} are", a.name, b.name));
-    }
-    if let [p] = muts[..] {
-        let (n, t) = (&p.name, &p.ty);
-        match (&p.ty, &result) {
-            (Ty::Fn(..), _) => return Err(format!("{name}: @mut {n}: only a value parameter is @mut, and {n} is a function")),
+    for p in &muts {
+        let n = &p.name;
+        match &p.ty {
+            Ty::Fn(..) => return Err(format!("{name}: @mut {n}: only a value parameter is @mut, and {n} is a function")),
             _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @mut {n}: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one")),
             _ if p.rep == Rep::Many => return Err(format!("{name}: @mut {n}: a parameter written ... is not @mut")),
-            (_, Some(r)) if r == t => {}
-            (_, Some(Ty::Tuple(ts))) if ts.len() == 2 && ts[1] == *t => {}
-            _ => return Err(format!("{name}: @mut {n}: the function gives {n} after the call, {t}, or its own result with it, (R, {t})")),
+            _ => {}
+        }
+    }
+    if !muts.is_empty() {
+        let ts: Vec<&Ty> = muts.iter().map(|p| &p.ty).collect();
+        let alone = match ts[..] {
+            [t] => t.clone(),
+            _ => Ty::Tuple(ts.iter().map(|t| (*t).clone()).collect::<Vec<_>>().into()),
+        };
+        let with = matches!(&result, Some(Ty::Tuple(rs)) if rs.len() == ts.len() + 1 && rs.iter().skip(1).eq(ts.iter().copied()));
+        if result.as_ref() != Some(&alone) && !with {
+            let names: Vec<String> = muts.iter().map(|p| p.name.to_string()).collect();
+            let them = match &names[..] {
+                [one] => one.clone(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+                [] => unreachable!("a @mut parameter"),
+            };
+            let shown: Vec<String> = ts.iter().map(|t| t.to_string()).collect();
+            let with = if names.len() == 1 { "it" } else { "them" };
+            return Err(format!("{name}: @mut {}: the function gives {them} after the call, {alone}, or its own result with {with}, (R, {})", names.join(", "), shown.join(", ")));
         }
     }
     for p in params.iter().filter(|p| p.tail) {
