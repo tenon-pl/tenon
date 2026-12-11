@@ -42,10 +42,10 @@ fn f1 program.rounds(n%0: num, t%1: (program.tree num)) -> num
   let %17: fn(num) -> num = closure by_ref branch id none(x%9) "((total t) + (rounds (n - 1) t))"
     let %10: (program.tree num) = t%1
     let %11: num = call f2 program.total() on %10 depth 1  # (total t)
-    let %12: (program.tree num) = t%1
-    let %13: num = n%0
-    let %14: num = method num.arith.-#1[num] by i1(%13) on 1  # (n - 1)
-    let %15: num = call f1 program.rounds(%14, %12) on nothing depth 1  # (rounds (n - 1) t)
+    let %12: num = n%0
+    let %13: num = method num.arith.-#1[num] by i1(%12) on 1  # (n - 1)
+    let %14: (program.tree num) = t%1
+    let %15: num = call f1 program.rounds(%13, %14) on nothing depth 1  # (rounds (n - 1) t)
     let %16: num = method num.arith.+#0[num] by i1(%11) on %15  # ((total t) + (rounds (n - 1) t))
     ret %16
   end  # ((total t) + (rounds (n - 1) t))
@@ -124,10 +124,10 @@ fn f1 program.rounds(n%0: num take, t%1: (program.tree num) borrow) -> num
   let %17: fn(num) -> num = closure by_ref branch id none(x%9) "((total t) + (rounds (n - 1) t))"
     let %10: (program.tree num) = t%1  ; in place
     let %11: num = call f2 program.total() on %10 depth 1  # (total t)
-    let %12: (program.tree num) = t%1  ; in place
-    let %13: num = n%0
-    let %14: num = method num.arith.-#1[num] by i1(%13) on 1  # (n - 1)
-    let %15: num = call f1 program.rounds(%14, %12) on nothing depth 1  # (rounds (n - 1) t)
+    let %12: num = n%0
+    let %13: num = method num.arith.-#1[num] by i1(%12) on 1  # (n - 1)
+    let %14: (program.tree num) = t%1  ; in place
+    let %15: num = call f1 program.rounds(%13, %14) on nothing depth 1  # (rounds (n - 1) t)
     let %16: num = method num.arith.+#0[num] by i1(%11) on %15  # ((total t) + (rounds (n - 1) t))
     ret %16
   end  # ((total t) + (rounds (n - 1) t))

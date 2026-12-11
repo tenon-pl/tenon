@@ -28,19 +28,19 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     ret %10
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %13: num = hi%1
+    let %13: num = lo%0
     let %14: num = lo%0
     let %15: num = hi%1
     let %16: num = method num.arith.+#0[num] by i0(%14) on %15  # (lo + hi)
     let %17: num = method num.arith./#3[num] by i0(%16) on 2  # ((lo + hi) / 2)
-    let %18: [num] = call f0 program.range(%17, %13) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %18: [num] = call f0 program.range(%13, %17) on nothing depth 1  # (range lo ((lo + hi) / 2))
     let %19: num = lo%0
     let %20: num = hi%1
     let %21: num = method num.arith.+#0[num] by i0(%19) on %20  # (lo + hi)
     let %22: num = method num.arith./#3[num] by i0(%21) on 2  # ((lo + hi) / 2)
-    let %23: num = lo%0
-    let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %23: num = hi%1
+    let %24: [num] = call f0 program.range(%22, %23) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -61,19 +61,19 @@ fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
     ret %11
   end  # (list.one (u32 lo))
   let %27: fn(num) -> [u32] = closure by_ref branch id none(x%13) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
-    let %14: num = hi%1
+    let %14: num = lo%0
     let %15: num = lo%0
     let %16: num = hi%1
     let %17: num = method num.arith.+#0[num] by i0(%15) on %16  # (lo + hi)
     let %18: num = method num.arith./#3[num] by i0(%17) on 2  # ((lo + hi) / 2)
-    let %19: [u32] = call f1 program.range32(%18, %14) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
+    let %19: [u32] = call f1 program.range32(%14, %18) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
     let %20: num = lo%0
     let %21: num = hi%1
     let %22: num = method num.arith.+#0[num] by i0(%20) on %21  # (lo + hi)
     let %23: num = method num.arith./#3[num] by i0(%22) on 2  # ((lo + hi) / 2)
-    let %24: num = lo%0
-    let %25: [u32] = call f1 program.range32(%24, %23) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%25) on %19  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
+    let %24: num = hi%1
+    let %25: [u32] = call f1 program.range32(%23, %24) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
+    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%19) on %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
   let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
@@ -130,9 +130,9 @@ fn f3 program.round(k%0: num) -> num
 
 fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.arith; scope; loops]
   let %17: a = scope
-    let %3: [a] = l%1
-    let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
+    let %3: num = i%2
+    let %4: [a] = l%1
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%3) on %4  # (list.index i l)
     let %16: a = case %5
       none bare =>
         let %6: a = acc%0
@@ -140,12 +140,12 @@ fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.arith
       some some%7 =>
         let %15: a = scope
           let v%8: a = some%7  # v = 
-          let %9: num = i%2
-          let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-          let %11: a = acc%0
-          let %12: a = v%8
-          let %13: a = method num.arith.+#0[a] by d0(%11) on %12  # (acc + v)
-          let %14: a = call f4 program.sum[a]{d0}(%13, l%1, %10) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
+          let %9: a = acc%0
+          let %10: a = v%8
+          let %11: a = method num.arith.+#0[a] by d0(%9) on %10  # (acc + v)
+          let %12: num = i%2
+          let %13: num = method num.arith.+#0[num] by i0(%12) on 1  # (i + 1)
+          let %14: a = call f4 program.sum[a]{d0}(%11, l%1, %13) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
           ret %14
         end
         ret %15
@@ -156,9 +156,9 @@ fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.arith
 
 fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; scope; loops]
   let %28: a = scope
-    let %3: [a] = l%1
-    let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
+    let %3: num = i%2
+    let %4: [a] = l%1
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%3) on %4  # (list.index i l)
     let %27: a = case %5
       none bare =>
         let %6: a = m%0
@@ -166,26 +166,26 @@ fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; sc
       some some%7 =>
         let %26: a = scope
           let v%8: a = some%7  # v = 
-          let %9: num = i%2
-          let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-          let %11: a = v%8
-          let %16: fn(a) -> num = closure by_ref id none(x%12) "(m < v)"
-            let %13: a = m%0
-            let %14: a = v%8
-            let %15: num = method num.ord.<#0[a] by d0(%13) on %14  # (m < v)
-            ret %15
+          let %9: a = v%8
+          let %14: fn(a) -> num = closure by_ref id none(x%10) "(m < v)"
+            let %11: a = m%0
+            let %12: a = v%8
+            let %13: num = method num.ord.<#0[a] by d0(%11) on %12  # (m < v)
+            ret %13
           end  # (m < v)
-          let %19: fn(a) -> a = closure by_ref branch id #5(x%17) "id"
-            let %18: a = builtin pipe.id <id(any) -> any>[a]() on x%17  # id
-            ret %18
+          let %17: fn(a) -> a = closure by_ref branch id #5(x%15) "id"
+            let %16: a = builtin pipe.id <id(any) -> any>[a]() on x%15  # id
+            ret %16
           end  # id
-          let %23: fn(a) -> a = closure by_ref branch id none(x%20) "(id m)"
-            let %21: a = m%0
-            let %22: a = builtin pipe.id <id(any) -> any>[a]() on %21  # (id m)
-            ret %22
+          let %21: fn(a) -> a = closure by_ref branch id none(x%18) "(id m)"
+            let %19: a = m%0
+            let %20: a = builtin pipe.id <id(any) -> any>[a]() on %19  # (id m)
+            ret %20
           end  # (id m)
-          let %24: a = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[a, a](%16, %19, %23) on %11  # (if (m < v) id (id m) v)
-          let %25: a = call f5 program.top[a]{d0}(%24, l%1, %10) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
+          let %22: a = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[a, a](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+          let %23: num = i%2
+          let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
+          let %25: a = call f5 program.top[a]{d0}(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
           ret %25
         end
         ret %26
@@ -196,9 +196,9 @@ fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; sc
 
 fn f6 program.measured(acc%0: num, l%1: [a], i%2: num) -> num [vars 1; where a: program.measure; scope; loops]
   let %18: num = scope
-    let %3: [a] = l%1
-    let %4: num = i%2
-    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%4) on %3  # (list.index i l)
+    let %3: num = i%2
+    let %4: [a] = l%1
+    let %5: a? = builtin list.index <index(word, &(array any)) -> any?>[a](%3) on %4  # (list.index i l)
     let %17: num = case %5
       none bare =>
         let %6: num = acc%0
@@ -206,13 +206,13 @@ fn f6 program.measured(acc%0: num, l%1: [a], i%2: num) -> num [vars 1; where a: 
       some some%7 =>
         let %16: num = scope
           let v%8: a = some%7  # v = 
-          let %9: num = i%2
-          let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-          let %11: num = acc%0
-          let %12: a = v%8
-          let %13: num = method program.measure.measure#0[a] by d0() on %12  # (measure v)
-          let %14: num = method num.arith.+#0[num] by i0(%11) on %13  # (acc + (measure v))
-          let %15: num = call f6 program.measured[a]{d0}(%14, l%1, %10) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
+          let %9: num = acc%0
+          let %10: a = v%8
+          let %11: num = method program.measure.measure#0[a] by d0() on %10  # (measure v)
+          let %12: num = method num.arith.+#0[num] by i0(%9) on %11  # (acc + (measure v))
+          let %13: num = i%2
+          let %14: num = method num.arith.+#0[num] by i0(%13) on 1  # (i + 1)
+          let %15: num = call f6 program.measured[a]{d0}(%12, l%1, %14) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
           ret %15
         end
         ret %16
@@ -319,19 +319,19 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     ret %10  ; moves it
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %13: num = hi%1
+    let %13: num = lo%0
     let %14: num = lo%0
     let %15: num = hi%1
     let %16: num = method num.arith.+#0[num] by i0(%14) on %15  # (lo + hi)
     let %17: num = method num.arith./#3[num] by i0(%16) on 2  # ((lo + hi) / 2)
-    let %18: [num] = call f0 program.range(%17, %13) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %18: [num] = call f0 program.range(%13, %17) on nothing depth 1  # (range lo ((lo + hi) / 2))
     let %19: num = lo%0
     let %20: num = hi%1
     let %21: num = method num.arith.+#0[num] by i0(%19) on %20  # (lo + hi)
     let %22: num = method num.arith./#3[num] by i0(%21) on 2  # ((lo + hi) / 2)
-    let %23: num = lo%0
-    let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %23: num = hi%1
+    let %24: [num] = call f0 program.range(%22, %23) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -352,19 +352,19 @@ fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
     ret %11  ; moves it
   end  # (list.one (u32 lo))
   let %27: fn(num) -> [u32] = closure by_ref branch id none(x%13) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
-    let %14: num = hi%1
+    let %14: num = lo%0
     let %15: num = lo%0
     let %16: num = hi%1
     let %17: num = method num.arith.+#0[num] by i0(%15) on %16  # (lo + hi)
     let %18: num = method num.arith./#3[num] by i0(%17) on 2  # ((lo + hi) / 2)
-    let %19: [u32] = call f1 program.range32(%18, %14) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
+    let %19: [u32] = call f1 program.range32(%14, %18) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
     let %20: num = lo%0
     let %21: num = hi%1
     let %22: num = method num.arith.+#0[num] by i0(%20) on %21  # (lo + hi)
     let %23: num = method num.arith./#3[num] by i0(%22) on 2  # ((lo + hi) / 2)
-    let %24: num = lo%0
-    let %25: [u32] = call f1 program.range32(%24, %23) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%25) on %19  ; moves %19 %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
+    let %24: num = hi%1
+    let %25: [u32] = call f1 program.range32(%23, %24) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
+    let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%19) on %25  ; moves %19 %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26  ; moves it
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
   let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
@@ -443,21 +443,21 @@ fn f5 (program.measure num).measure(x%0: num take) -> num
   ret %2
 
 fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
-  let %3: [num] = l%1  ; in place
-  let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [num] = l%1  ; in place
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%3) on %4  # (list.index i l)
   let %16: num = case %5
     none bare =>
       let %6: num = acc%0
       ret %6
     some some%7 =>
       let v%8: num = some%7  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: num = acc%0
-      let %12: num = v%8
-      let %13: num = method num.arith.+#0[num] by i0(%11) on %12  # (acc + v)
-      let %14: num = call f6 program.sum(%13, l%1, %10) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
+      let %9: num = acc%0
+      let %10: num = v%8
+      let %11: num = method num.arith.+#0[num] by i0(%9) on %10  # (acc + v)
+      let %12: num = i%2
+      let %13: num = method num.arith.+#0[num] by i0(%12) on 1  # (i + 1)
+      let %14: num = call f6 program.sum(%11, l%1, %13) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
       let %15: num = %14
       ret %15
   end  ; moves %5  # (case none acc (some v) (sum (acc + v) l (i + 1)))
@@ -465,21 +465,21 @@ fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of 
   ret %17
 
 fn f7 program.sum(acc%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u32]; loops]
-  let %3: [u32] = l%1  ; in place
-  let %4: num = i%2
-  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [u32] = l%1  ; in place
+  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%3) on %4  # (list.index i l)
   let %16: u32 = case %5
     none bare =>
       let %6: u32 = acc%0
       ret %6
     some some%7 =>
       let v%8: u32 = some%7  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: u32 = acc%0
-      let %12: u32 = v%8
-      let %13: u32 = method num.arith.+#0[u32] by i3(%11) on %12  # (acc + v)
-      let %14: u32 = call f7 program.sum(%13, l%1, %10) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
+      let %9: u32 = acc%0
+      let %10: u32 = v%8
+      let %11: u32 = method num.arith.+#0[u32] by i3(%9) on %10  # (acc + v)
+      let %12: num = i%2
+      let %13: num = method num.arith.+#0[num] by i0(%12) on 1  # (i + 1)
+      let %14: u32 = call f7 program.sum(%11, l%1, %13) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
       let %15: u32 = %14
       ret %15
   end  ; moves %5  # (case none acc (some v) (sum (acc + v) l (i + 1)))
@@ -487,35 +487,35 @@ fn f7 program.sum(acc%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of 
   ret %17
 
 fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
-  let %3: [num] = l%1  ; in place
-  let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [num] = l%1  ; in place
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%3) on %4  # (list.index i l)
   let %27: num = case %5
     none bare =>
       let %6: num = m%0
       ret %6
     some some%7 =>
       let v%8: num = some%7  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: num = v%8
-      let %16: fn(num) -> num = closure by_ref id none(x%12) "(m < v)"
-        let %13: num = m%0
-        let %14: num = v%8
-        let %15: num = method num.ord.<#0[num] by i1(%13) on %14  # (m < v)
-        ret %15
+      let %9: num = v%8
+      let %14: fn(num) -> num = closure by_ref id none(x%10) "(m < v)"
+        let %11: num = m%0
+        let %12: num = v%8
+        let %13: num = method num.ord.<#0[num] by i1(%11) on %12  # (m < v)
+        ret %13
       end  # (m < v)
-      let %19: fn(num) -> num = closure by_ref branch id #5(x%17) "id"
-        let %18: num = builtin pipe.id <id(any) -> any>[num]() on x%17  # id
-        ret %18
+      let %17: fn(num) -> num = closure by_ref branch id #5(x%15) "id"
+        let %16: num = builtin pipe.id <id(any) -> any>[num]() on x%15  # id
+        ret %16
       end  # id
-      let %23: fn(num) -> num = closure by_ref branch id none(x%20) "(id m)"
-        let %21: num = m%0
-        let %22: num = builtin pipe.id <id(any) -> any>[num]() on %21  # (id m)
-        ret %22
+      let %21: fn(num) -> num = closure by_ref branch id none(x%18) "(id m)"
+        let %19: num = m%0
+        let %20: num = builtin pipe.id <id(any) -> any>[num]() on %19  # (id m)
+        ret %20
       end  # (id m)
-      let %24: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%16, %19, %23) on %11  # (if (m < v) id (id m) v)
-      let %25: num = call f8 program.top(%24, l%1, %10) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
+      let %22: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+      let %23: num = i%2
+      let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
+      let %25: num = call f8 program.top(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
       let %26: num = %25
       ret %26
   end  ; moves %5  # (case none m (some v) (top (if (m < v) id (id m) v) l (i + 1)))
@@ -523,35 +523,35 @@ fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [n
   ret %28
 
 fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u32]; loops]
-  let %3: [u32] = l%1  ; in place
-  let %4: num = i%2
-  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [u32] = l%1  ; in place
+  let %5: u32? = builtin list.index <index(word, &(array any)) -> any?>[u32](%3) on %4  # (list.index i l)
   let %27: u32 = case %5
     none bare =>
       let %6: u32 = m%0
       ret %6
     some some%7 =>
       let v%8: u32 = some%7  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: u32 = v%8
-      let %16: fn(u32) -> num = closure by_ref id none(x%12) "(m < v)"
-        let %13: u32 = m%0
-        let %14: u32 = v%8
-        let %15: num = method num.ord.<#0[u32] by i5(%13) on %14  # (m < v)
-        ret %15
+      let %9: u32 = v%8
+      let %14: fn(u32) -> num = closure by_ref id none(x%10) "(m < v)"
+        let %11: u32 = m%0
+        let %12: u32 = v%8
+        let %13: num = method num.ord.<#0[u32] by i5(%11) on %12  # (m < v)
+        ret %13
       end  # (m < v)
-      let %19: fn(u32) -> u32 = closure by_ref branch id #5(x%17) "id"
-        let %18: u32 = builtin pipe.id <id(any) -> any>[u32]() on x%17  # id
-        ret %18
+      let %17: fn(u32) -> u32 = closure by_ref branch id #5(x%15) "id"
+        let %16: u32 = builtin pipe.id <id(any) -> any>[u32]() on x%15  # id
+        ret %16
       end  # id
-      let %23: fn(u32) -> u32 = closure by_ref branch id none(x%20) "(id m)"
-        let %21: u32 = m%0
-        let %22: u32 = builtin pipe.id <id(any) -> any>[u32]() on %21  # (id m)
-        ret %22
+      let %21: fn(u32) -> u32 = closure by_ref branch id none(x%18) "(id m)"
+        let %19: u32 = m%0
+        let %20: u32 = builtin pipe.id <id(any) -> any>[u32]() on %19  # (id m)
+        ret %20
       end  # (id m)
-      let %24: u32 = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[u32, u32](%16, %19, %23) on %11  # (if (m < v) id (id m) v)
-      let %25: u32 = call f9 program.top(%24, l%1, %10) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
+      let %22: u32 = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[u32, u32](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+      let %23: num = i%2
+      let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
+      let %25: u32 = call f9 program.top(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
       let %26: u32 = %25
       ret %26
   end  ; moves %5  # (case none m (some v) (top (if (m < v) id (id m) v) l (i + 1)))
@@ -559,22 +559,22 @@ fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u
   ret %28
 
 fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num take) -> num [of [program.shape]; loops]
-  let %3: [program.shape] = l%1  ; in place
-  let %4: num = i%2
-  let %5: program.shape? = builtin list.index <index(word, &(array any)) -> any?>[program.shape](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [program.shape] = l%1  ; in place
+  let %5: program.shape? = builtin list.index <index(word, &(array any)) -> any?>[program.shape](%3) on %4  # (list.index i l)
   let %17: num = case %5
     none bare =>
       let %6: num = acc%0
       ret %6
     some some%7 borrow =>
       let v%8: program.shape = some%7  ; in place  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: num = acc%0
-      let %12: program.shape = v%8  ; moves v%8  ; in place
-      let %13: num = call f4 (program.measure program.shape).measure() on %12 depth 1  # (measure v)
-      let %14: num = method num.arith.+#0[num] by i0(%11) on %13  # (acc + (measure v))
-      let %15: num = call f10 program.measured(%14, l%1, %10) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
+      let %9: num = acc%0
+      let %10: program.shape = v%8  ; moves v%8  ; in place
+      let %11: num = call f4 (program.measure program.shape).measure() on %10 depth 1  # (measure v)
+      let %12: num = method num.arith.+#0[num] by i0(%9) on %11  # (acc + (measure v))
+      let %13: num = i%2
+      let %14: num = method num.arith.+#0[num] by i0(%13) on 1  # (i + 1)
+      let %15: num = call f10 program.measured(%12, l%1, %14) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
       let %16: num = %15
       ret %16
   end  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
@@ -582,22 +582,22 @@ fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num t
   ret %18
 
 fn f11 program.measured(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
-  let %3: [num] = l%1  ; in place
-  let %4: num = i%2
-  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%4) on %3  # (list.index i l)
+  let %3: num = i%2
+  let %4: [num] = l%1  ; in place
+  let %5: num? = builtin list.index <index(word, &(array any)) -> any?>[num](%3) on %4  # (list.index i l)
   let %17: num = case %5
     none bare =>
       let %6: num = acc%0
       ret %6
     some some%7 =>
       let v%8: num = some%7  # v = 
-      let %9: num = i%2
-      let %10: num = method num.arith.+#0[num] by i0(%9) on 1  # (i + 1)
-      let %11: num = acc%0
-      let %12: num = v%8
-      let %13: num = call f5 (program.measure num).measure(%12) on nothing depth 1  # (measure v)
-      let %14: num = method num.arith.+#0[num] by i0(%11) on %13  # (acc + (measure v))
-      let %15: num = call f11 program.measured(%14, l%1, %10) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
+      let %9: num = acc%0
+      let %10: num = v%8
+      let %11: num = call f5 (program.measure num).measure(%10) on nothing depth 1  # (measure v)
+      let %12: num = method num.arith.+#0[num] by i0(%9) on %11  # (acc + (measure v))
+      let %13: num = i%2
+      let %14: num = method num.arith.+#0[num] by i0(%13) on 1  # (i + 1)
+      let %15: num = call f11 program.measured(%12, l%1, %14) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
       let %16: num = %15
       ret %16
   end  ; moves %5  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))

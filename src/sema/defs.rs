@@ -625,11 +625,23 @@ fn make_sig(d: &Definition) -> Sig {
     sig
 }
 
-/// Whether `p` starts with a value, past the assignments before it whose right sides `value`.
-fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
+/// Whether `p` starts with a value, past the assignments before it whose right sides `value`;
+/// the step after them, an operator expression, where `expr` takes it as one.
+fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool, expr: impl Fn(&Pipe) -> bool) -> bool {
     let Pipe::Seq(ps) = p else { return starts_with_value(p) };
     let binds = |q: &&Pipe| matches!(q, Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if value(r));
-    ps.iter().find(|q| !binds(q)).is_some_and(starts_with_value)
+    let mut rest = ps.iter().skip_while(binds);
+    let after = ps.first().is_some_and(|q| binds(&q));
+    rest.next().is_some_and(|q| starts_with_value(q) || after && operator_call(q) && expr(q))
+}
+
+/// Whether `p` is a call of an operator: what an operator expression is read as.
+fn operator_call(p: &Pipe) -> bool {
+    match p {
+        Pipe::App(Fun::Builtin(b), _) => b.sig.is_op(),
+        Pipe::App(Fun::Def(c), _) => crate::parse::lexer::is_operator_name(c.def.name.as_str()),
+        _ => false,
+    }
 }
 
 /// Whether the start of `p`, which starts with a value, reads the previous step's output in an
@@ -990,10 +1002,14 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let (pipe, lead, expr, implicit) = read?;
     let holes = std::mem::take(&mut p.holes);
     let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
-    let starts = starts_past_binds(&pipe, |r| match r {
-        Pipe::Tuple(..) => !p.tuple_reads(r),
-        r => starts_with_value(r),
-    });
+    let starts = starts_past_binds(
+        &pipe,
+        |r| match r {
+            Pipe::Tuple(..) => !p.tuple_reads(r),
+            r => starts_with_value(r),
+        },
+        |q| !p.reads_previous(q),
+    );
     // The value a tuple's positions read is of the type the check gives it.
     let implicit = match &tuple {
         Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),

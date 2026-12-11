@@ -19,19 +19,19 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     ret %10
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %13: num = hi%1
+    let %13: num = lo%0
     let %14: num = lo%0
     let %15: num = hi%1
     let %16: num = method num.arith.+#0[num] by i1(%14) on %15  # (lo + hi)
     let %17: num = method num.arith./#3[num] by i1(%16) on 2  # ((lo + hi) / 2)
-    let %18: [num] = call f0 program.range(%17, %13) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %18: [num] = call f0 program.range(%13, %17) on nothing depth 1  # (range lo ((lo + hi) / 2))
     let %19: num = lo%0
     let %20: num = hi%1
     let %21: num = method num.arith.+#0[num] by i1(%19) on %20  # (lo + hi)
     let %22: num = method num.arith./#3[num] by i1(%21) on 2  # ((lo + hi) / 2)
-    let %23: num = lo%0
-    let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %23: num = hi%1
+    let %24: [num] = call f0 program.range(%22, %23) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
@@ -150,19 +150,19 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     ret %10  ; moves it
   end  # (list.one lo)
   let %26: fn(num) -> [num] = closure by_ref branch id none(x%12) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %13: num = hi%1
+    let %13: num = lo%0
     let %14: num = lo%0
     let %15: num = hi%1
     let %16: num = method num.arith.+#0[num] by i1(%14) on %15  # (lo + hi)
     let %17: num = method num.arith./#3[num] by i1(%16) on 2  # ((lo + hi) / 2)
-    let %18: [num] = call f0 program.range(%17, %13) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %18: [num] = call f0 program.range(%13, %17) on nothing depth 1  # (range lo ((lo + hi) / 2))
     let %19: num = lo%0
     let %20: num = hi%1
     let %21: num = method num.arith.+#0[num] by i1(%19) on %20  # (lo + hi)
     let %22: num = method num.arith./#3[num] by i1(%21) on 2  # ((lo + hi) / 2)
-    let %23: num = lo%0
-    let %24: [num] = call f0 program.range(%23, %22) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%24) on %18  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %23: num = hi%1
+    let %24: [num] = call f0 program.range(%22, %23) on nothing depth 1  # (range ((lo + hi) / 2) hi)
+    let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
   let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
