@@ -1,5 +1,32 @@
 # Partial application (docs/evaluation.md section 8): a call whose written arguments
 # and the previous step's output do not fill its parameters gives the function value of the ones left.
+# Arguments fill from the left; the rest are filled by the previous step's output, a tuple of them
+# where several are left.
+(import "imports/flow.tn")
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+f:num->num->num = (add3 1)
+(print (f 2 3) (3 |> (f 2)))
+(2, 3) |> f
+
+# expect stderr: 123 123
+# expect value: 123
+
+# ---
+(import "imports/flow.tn")
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+"x" |> (add3 1)
+
+# expect error: the program writes its value (add3 1) (no @junction here hands it the value it reads): num->num->num has no show: function values have no impls
+
+# ---
+# A TYPE... that is not the last parameter, with no argument written: no branches.
+(import "imports/flow.tn")
+xs = (list.concat (list.one 1) (list.one 2))
+(list.concat xs (xs |> (union)))
+
+# expect value: [1, 2]
+
+# ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
 (import "imports/flow.tn")
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
