@@ -1608,6 +1608,13 @@ impl<'f> Cc<'f> {
         }
     }
 
+    /// Whether the statement being made takes one of `ops`, which it reads first, out of a place
+    /// the code of the temporary `l` reads.
+    fn taken_before(&self, l: LocalId, ops: &[Option<LocalId>]) -> bool {
+        let reads = |m: &LocalId| self.fused_reads[l as usize].as_ref().is_none_or(|ls| ls.contains(m));
+        ops.iter().flatten().any(|m| self.moving.0.contains(m) && reads(m))
+    }
+
     /// How the closure of the rule `id` made here finds its number.
     fn id_code(&mut self, id: IdRule) -> IdCode {
         match id {
@@ -1636,14 +1643,15 @@ impl<'f> Cc<'f> {
     }
 
     /// How many of the last values `pending` waits with the statement reading `ops` in order may
-    /// compute itself, in their order and before any variable it reads.
+    /// compute itself, in their order, before any variable it reads, and not after it takes a local
+    /// one of them reads out of its place.
     fn consumable(&self, pending: &[(LocalId, Opd)], ops: &[Option<LocalId>]) -> usize {
         let first_var = ops.iter().position(|o| o.is_some_and(|l| self.mutable(l)));
         let mut k = 0;
         let mut before = usize::MAX;
         for (l, _) in pending.iter().rev() {
             match ops.iter().position(|o| *o == Some(*l)) {
-                Some(p) if p < before && first_var.is_none_or(|v| p < v) => {
+                Some(p) if p < before && first_var.is_none_or(|v| p < v) && !self.taken_before(*l, &ops[..p]) => {
                     k += 1;
                     before = p;
                 }
