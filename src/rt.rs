@@ -13,13 +13,9 @@ use std::sync::Arc;
 pub use crate::interp::eval::{on_new_stack, stack_low};
 
 /// `f` as a program's run: its output going where `options` say, the calls no deeper than
-/// its `max_depth`; an error recorded by `Error::fail` is the run's.
+/// its `max_depth`.
 pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Result<R, Error> {
-    crate::interp::eval::with_output(options.output.clone(), || {
-        crate::interp::eval::clear_failed();
-        let r = f(&Cx::new(options.max_depth));
-        crate::interp::eval::failed().map_or(r, Err)
-    })
+    crate::interp::eval::with_output(options.output.clone(), || f(&Cx::new(options.max_depth)))
 }
 
 /// `f` one call of `name` deeper; past the run's limit the error that ends it.

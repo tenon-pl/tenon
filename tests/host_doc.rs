@@ -1,4 +1,5 @@
-//! `docs/host.md` and its translation name every name the crate makes public.
+//! `docs/host.md` and its translation name every name the crate makes public, and quote the toy
+//! host as it is.
 
 #![forbid(unsafe_code)]
 
@@ -19,5 +20,18 @@ fn the_document_names_every_public_name() {
         let words: Vec<&str> = table.iter().flat_map(|l| l.split('`').skip(1).step_by(2)).collect();
         let missing: Vec<&String> = names.iter().filter(|n| !words.contains(&n.as_str())).collect();
         assert!(missing.is_empty(), "{doc}: {missing:?}");
+    }
+}
+
+#[test]
+fn the_callback_of_a_library_is_the_toy_hosts() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |f: &str| std::fs::read_to_string(root.join(f)).unwrap().replace("\r\n", "\n");
+    let toy = read("tests/toy/mod.rs");
+    for doc in ["docs/host.md", "docs/host_cn.md"] {
+        let text = read(doc);
+        let (_, quoted) = text.split_once("```rust\npub fn kept").unwrap_or_else(|| panic!("{doc} quotes no kept"));
+        let quoted = format!("pub fn kept{}", quoted.split("```").next().unwrap());
+        assert!(toy.contains(&quoted), "{doc}:\n{quoted}");
     }
 }

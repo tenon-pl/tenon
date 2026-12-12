@@ -37,9 +37,6 @@ pub fn show_opt<A, E: Show<A>>(cx: &Cx, show: &E, x: Option<&A>) -> Result<Arc<s
 /// to the run's output channel.
 pub fn print(cx: &Cx, xs: &[&dyn Apply<Arc<str>>]) -> Result<(), Error> {
     let shown = xs.iter().map(|x| x.apply(cx, 0)).collect::<Result<Vec<_>, _>>()?;
-    if let Some(e) = cx.failed() {
-        return Err(e);
-    }
     cx.output(&format!("{}\n", shown.join(" ")));
     Ok(())
 }

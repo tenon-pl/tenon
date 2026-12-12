@@ -581,7 +581,6 @@ pub fn scopes(cx: &Cx) -> u64 {
 - 进程里派生的代码每次调用宿主函数给它一个。它借着所在运行的状态栈和层数，再记下这次调用；`RunStep`、`RunCond` 经它运行这次调用的函数参数。
 - 编译成 Rust 的程序的运行用 `Cx::new(max_depth)` 做一个（`rt::run` 做，第 10.2 节），宿主函数都收到它。
 - `Fun::call` 是自己的运行，从空的状态栈开始（`call_with` 放进一个）。
-- `failed()`：当前运行里嵌套的运行记下、又没能返回的错误（第 6 节 `Error::fail`）。
 
 运行号不在语言里：要按运行分开记录的宿主自己记号。
 
@@ -603,7 +602,6 @@ pub fn scopes(cx: &Cx) -> u64 {
   - 函数值不复制所在运行的变量时有号，复制的是 `None`。
   - 不算的：它自己先绑定再读的变量（序列里前面的赋值、`case` 的分支绑定的名字），和展开的 `@inline` 函数体里的，包括调用留给上一步的输出的参数（`(index 0) |> (else 0) |> list.one` 有 `id`）。
 - `name()`：函数名，或它在源文本里写的那一段（原样，第 6 节的层数的错误同），用于报错。
-- `failed()`：同 `Cx::failed`。
 - `Compiled::function`：
   - 它的调用是自己的运行（层数默认 2000）。
   - 在运行里调用（`execute_then`）时借着 `Compiled`。
@@ -856,10 +854,25 @@ let closure = run(|o| {
 
 **`Error`**
 
-- `fail()` 把它记成当前运行的错误，给嵌套的运行用。
-  - 在 `Fun::call` 里失败、又不能返回 `Result` 的代码（只给出 `Option` 的回调）调 `e.fail()`。
-  - 在进程里这个运行之后的每一步都给出这个错误；编译成 Rust 的程序接着运行，结束时以它作运行的错误。
-  - 外层用 `Cx::failed()`、`Fun::failed()` 查。
+- 错误只作为结果 `Err(e)` 离开宿主函数；在进程里和编译后一样，运行在那里以 `e` 结束，这次调用之后的都不运行。
+- 函数参数可能在一个 Rust 库的回调里运行，而回调不能返回 `Result`（只给出 `bool` 或 `Option`）。这时宿主函数把错误留在回调外面的局部变量里，库返回后再把它返回；有了错误以后回调不再调用函数参数。玩具宿主的 `kept`，用 `Vec::retain`：
+
+```rust
+pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut error = None;
+    g.retain(|s| {
+        error.is_some()
+            || c.holds(cx, s).unwrap_or_else(|e| {
+                error = Some(e);
+                true
+            })
+    });
+    error.map_or(Ok(g), Err)
+}
+```
 
 **`Compiled` 和内存**
 
@@ -1351,7 +1364,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **运行它**
 
 - 输出口是 `options.output`（同 `Options`，第 6 节）。
-- 它清掉上次记下的失败，用 `Cx::new(options.max_depth)` 做这次运行的上下文。
+- 它用 `Cx::new(options.max_depth)` 做这次运行的上下文。
 - 没有装库的进程也这样跑编译好的程序；它的宿主先自己找到要用的变量，做 `on_start` 会做的事（第 8 节）。
 
 </details>

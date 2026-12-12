@@ -581,7 +581,6 @@ pub fn scopes(cx: &Cx) -> u64 {
 - In process, the derived code gives one to each host function call. It borrows the state stack and depth of the run it is in and records this call; `RunStep` and `RunCond` run this call's function parameters through it.
 - A run of a program compiled to Rust makes one with `Cx::new(max_depth)` (done by `rt::run`, section 10.2), and host functions all receive it.
 - `Fun::call` is its own run and starts from an empty state stack (`call_with` puts one in).
-- `failed()`: an error recorded by a run nested in the current run that could not be returned (section 6, `Error::fail`).
 
 Run numbers are not part of the language: a host that needs to keep records per run numbers them itself.
 
@@ -603,7 +602,6 @@ Run numbers are not part of the language: a host that needs to keep records per 
   - A function value that does not copy variables of the run it is in has a number; one that copies them is `None`.
   - Not counted: variables it binds itself before reading them (earlier assignments in a sequence, names bound by `case` branches), and those in the body of an expanded `@inline` function, including parameters a call leaves for the previous step's output (`(index 0) |> (else 0) |> list.one` has an `id`).
 - `name()`: the function name, or the span it was written as in the source text (as is; the same as in section 6's depth errors), used in error reports.
-- `failed()`: as `Cx::failed`.
 - `Compiled::function`:
   - Its call is its own run (depth limit 2000 by default).
   - Calling it inside a run (`execute_then`) borrows the `Compiled`.
@@ -856,10 +854,25 @@ let closure = run(|o| {
 
 **`Error`**
 
-- `fail()` records it as the current run's error, for nested runs.
-  - Code that fails inside `Fun::call` and cannot return a `Result` (callbacks that give only an `Option`) calls `e.fail()`.
-  - In process every later step of that run gives this error; a program compiled to Rust runs on and gives it as the run's error where it ends.
-  - The outer level checks with `Cx::failed()` or `Fun::failed()`.
+- An error leaves a host function only as its result `Err(e)`; in process and compiled, the run ends there with `e`, and nothing after the call runs.
+- A function argument may run inside a callback of a Rust library that cannot return a `Result` (one giving a `bool` or an `Option`). The host function then keeps the error in a local variable outside the callback and returns it once the library returns; the callback asks no more after it. The toy host's `kept`, by `Vec::retain`:
+
+```rust
+pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut error = None;
+    g.retain(|s| {
+        error.is_some()
+            || c.holds(cx, s).unwrap_or_else(|e| {
+                error = Some(e);
+                true
+            })
+    });
+    error.map_or(Ok(g), Err)
+}
+```
 
 **`Compiled` and memory**
 
@@ -1351,7 +1364,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Running it**
 
 - The output sink is `options.output` (as in `Options`, section 6).
-- It clears the failure recorded last time and makes this run's context with `Cx::new(options.max_depth)`.
+- It makes this run's context with `Cx::new(options.max_depth)`.
 - A process that has not installed the libraries runs a compiled program the same way; its host first finds the variables it needs, as `on_start` would (section 8).
 
 </details>

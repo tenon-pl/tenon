@@ -344,14 +344,19 @@ pub fn closed<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Re
     cx.scoped(|| p.call(cx, g))
 }
 
-/// Records the error without giving it, as a callback of a library that gives no `Result` does.
-pub fn give_up(m: &str, n: u64) -> u64 {
-    Error::new(m).fail();
-    n
-}
-
-pub fn gave_up(cx: &Cx) -> bool {
-    cx.failed().is_some()
+pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut error = None;
+    g.retain(|s| {
+        error.is_some()
+            || c.holds(cx, s).unwrap_or_else(|e| {
+                error = Some(e);
+                true
+            })
+    });
+    error.map_or(Ok(g), Err)
 }
 
 pub fn skip<T>(x: T) -> T {
@@ -399,6 +404,7 @@ pub fn library() -> Library {
     l.typed("toy.tag", typed!(tag::<Syms>));
     l.typed("toy.counted", typed!(counted::<Syms>));
     l.typed("toy.memo", typed!(memo::<Syms>));
+    l.typed("toy.kept", typed!(kept::<RunCond<Sym>>));
     l.typed("toy.skip", typed!(skip::<Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.on_start(start);

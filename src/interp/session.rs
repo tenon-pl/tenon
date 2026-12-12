@@ -3,7 +3,7 @@
 
 use crate::sema::ast::{Holds, Pipe, Slot};
 use crate::sema::check::holds_fn;
-use crate::interp::eval::{StepKind, Value, clear_failed, step_kind, with_output};
+use crate::interp::eval::{StepKind, Value, step_kind, with_output};
 use crate::interp::run::{DEFAULT_MAX_DEPTH, Gives, written};
 use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
 use crate::types::Ty;
@@ -136,7 +136,6 @@ impl Session {
             parsing(&mut p.globals.clone(), || {
                 with_output(output, || {
                     crate::host::registry::start();
-                    clear_failed();
                     let (left, values) = crate::interp::exec::run_items(p, from, left, values)?;
                     let value = left.first().and_then(|l| l.value.as_ref()).and_then(|_| values.first()?.first().cloned());
                     let env = crate::interp::eval::Run::new(p, DEFAULT_MAX_DEPTH, crate::interp::exec::literals(p)?);

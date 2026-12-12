@@ -71,12 +71,6 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.scopes") {
         l.typed("toy.scopes", tenon_lang::Named { f: crate::toy::scopes, path: "crate::toy::scopes" });
     }
-    if !l.has_code("toy.give_up") {
-        l.typed("toy.give_up", tenon_lang::Named { f: crate::toy::give_up, path: "crate::toy::give_up" });
-    }
-    if !l.has_code("toy.gave_up") {
-        l.typed("toy.gave_up", tenon_lang::Named { f: crate::toy::gave_up, path: "crate::toy::gave_up" });
-    }
     if !l.has_code("toy.memo_hits") {
         l.typed("toy.memo_hits", tenon_lang::Named { f: crate::toy::memo_hits, path: "crate::toy::memo_hits" });
     }

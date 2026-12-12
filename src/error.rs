@@ -23,12 +23,6 @@ impl Error {
     pub fn message(&self) -> &str {
         &self.0.0
     }
-
-    /// Records it as the error of the run under way, for a nested run that cannot return it:
-    /// every later step of the run gives it.
-    pub fn fail(&self) {
-        crate::interp::eval::fail(self)
-    }
 }
 
 impl std::fmt::Display for Error {

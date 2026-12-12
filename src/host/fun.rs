@@ -45,18 +45,12 @@ impl<'a> Fun<'a> {
 
     /// What it gives for `x`, as a run of its own, one call deeper.
     pub fn call(&self, x: Value) -> Result<Value, Error> {
-        if let Some(e) = crate::interp::eval::failed() {
-            return Err(e);
-        }
         let env = self.own_run();
         scoped(|| env.deeper(|| self.name(), || self.body.call(&env, x)))
     }
 
     /// `call` with `state` the innermost state of its type in that run.
     pub fn call_with<T: Any>(&self, x: Value, state: Rc<T>) -> Result<Value, Error> {
-        if let Some(e) = crate::interp::eval::failed() {
-            return Err(e);
-        }
         let env = self.own_run();
         env.with_state(state, || scoped(|| env.deeper(|| self.name(), || self.body.call(&env, x))))
     }
@@ -64,11 +58,6 @@ impl<'a> Fun<'a> {
     /// A run of its own, with no states.
     fn own_run(&self) -> Run<'_> {
         Run::nested(self.passes, self.shared.lend())
-    }
-
-    /// The error a nested run of the run under way recorded and could not return.
-    pub fn failed(&self) -> Option<Error> {
-        crate::interp::eval::failed()
     }
 }
 

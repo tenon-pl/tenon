@@ -125,9 +125,6 @@ impl<'c> Call<'c> {
     /// The function argument `i` applied to `v`, its result made the value its parameter takes.
     #[inline(always)]
     pub(crate) fn run(&self, i: usize, v: Value) -> Result<Value, Error> {
-        if let Some(e) = crate::interp::eval::failed() {
-            return Err(e);
-        }
         self.args.run(i, v)
     }
 
