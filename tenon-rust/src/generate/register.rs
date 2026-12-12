@@ -44,7 +44,7 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
         );
         let mut held = Vec::new();
         for (name, carrier, cloned, generic, path) in module_types(module) {
-            let path = path.ok_or_else(|| format!("the foreign type {module}.{name} declares no Rust path"))?;
+            let path = path.ok_or_else(|| pathless(module, name))?;
             match (carrier, cloned) {
                 (Carrier::Obj, false) if !generic => {
                     writeln!(lib, "    lib.carried::<tenon_lang::rt::Held<{path}>>({:?}, {path:?}, tenon_lang::Carrier::Obj);", name.as_str()).unwrap();
@@ -220,6 +220,10 @@ fn converts(g: &mut Gen, t: &Ty) -> R<bool> {
     }
 }
 
+fn pathless(module: Sym, name: Sym) -> String {
+    format!("the foreign type {module}.{name} declares no Rust path")
+}
+
 /// The Rust function `pub(crate) fn register(l: &mut tenon_lang::Library)` registering the code
 /// of the library of `modules`, installed, whose functions and types are a host's own, written
 /// for the language (`typed!`, `Foreign`) at the paths its sources declare: each foreign type
@@ -232,8 +236,11 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
     for m in modules {
         let module = Sym::of(m);
-        for (name, carrier, _, _, path) in module_types(module) {
-            let Some(path) = path.filter(|p| !p.contains('<')) else { continue };
+        for (name, carrier, _, generic, path) in module_types(module) {
+            if generic {
+                continue;
+            }
+            let path = path.ok_or_else(|| pathless(module, name))?;
             let line = match carrier {
                 Carrier::Obj => format!("l.foreign::<{path}>({path:?})"),
                 Carrier::Word => format!("l.word::<{path}>({:?}, {path:?})", name.as_str()),
@@ -262,5 +269,5 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
 fn read_impls(modules: &[&str]) -> R<tenon_lang::Compiled> {
     let opened: Vec<&str> = tenon_lang::installed().modules().into_iter().filter(|m| m.opened).map(|m| m.name).collect();
     let imports: String = modules.iter().filter(|m| !opened.contains(m)).map(|m| format!("(import @qualified {m})\n")).collect();
-    crate::read(imports).map_err(|e| format!("the methods of the implementations of {}: {e}", modules.join(", ")))
+    crate::read(imports).map_err(|e| e.to_string())
 }
