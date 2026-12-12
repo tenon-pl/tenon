@@ -105,6 +105,7 @@ fn split(ts: &[Token]) -> Vec<Range<usize>> {
     let (mut out, mut start, mut i) = (Vec::new(), 0, 0);
     while i < ts.len() {
         let end = if opens(&ts[i]) { closed(ts, i) } else { i + 1 };
+        let end = if ts[end - 1].text == "}" && ts.get(end).is_some_and(|t| t.text == ";") { end + 1 } else { end };
         if matches!(ts[end - 1].text, "}" | ";") && ts[end - 1].kind == Kind::Sign {
             out.push(start..end);
             start = end;
@@ -272,8 +273,8 @@ mod tests {
 
     #[test]
     fn bare_items_keep_signatures() {
-        let i = items("impl<'a> T for D0<'a> {\n    fn g(&self, c: char) -> [u8; 2] { if c == '}' { 1 } }\n}\n\nfn h() {}");
+        let i = items("use a::{b, c};\nimpl<'a> T for D0<'a> {\n    fn g(&self, c: char) -> [u8; 2] { if c == '}' { 1 } }\n}\n\nfn h() {}");
         let bare: Vec<&str> = i.iter().map(|i| i.bare.as_str()).collect();
-        assert_eq!(bare, ["impl<'a> T for D0<'a> {\n    fn g(&self, c: char) -> [u8; 2] { loop {} }\n}", "fn h() { loop {} }"]);
+        assert_eq!(bare, ["use a::{b, c};", "impl<'a> T for D0<'a> {\n    fn g(&self, c: char) -> [u8; 2] { loop {} }\n}", "fn h() { loop {} }"]);
     }
 }

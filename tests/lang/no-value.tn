@@ -253,3 +253,11 @@ g = (x = 3)
 # expect warning: variable x is bound and never read
 # expect warning: variable x is bound again before its value is read
 # expect value: 2
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(print |> kk)
+2
+
+# expect error: kk takes g:a; here it gets a function without a result, which is no value: (kk g:a) a
