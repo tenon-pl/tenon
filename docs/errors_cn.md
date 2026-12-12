@@ -132,6 +132,7 @@ o = (list.index 5 l)                            # num?，none
   - 给出的要作转换才接得上时也是：`position 0 of the tuple takes num->[num]; id gives num`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`
 - 什么都不缺的写法给出的函数不是要的那个，要的函数的结果是函数时也一样（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`
+- 没写类型的参数被调用时写的参数个数和别的用处要的不同（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）：`f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`
 - 在取几个参数的函数的地方给了只取一个参数、给出函数的函数（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`t2 takes g:num->num->num; mk is num->(num->num)`；`f holds num->num->num; (if 1 add add) gives a->b: write f:num->(num->num)`
 - 在要一个参数的函数的地方写了缺几个参数的调用，或单独写了几个参数的函数，而没有东西说出给它的值的类型（《[函数定义](functions_cn.md#several-lacking)》 第 2.2 节）：`ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
 - 写在取一个参数的函数的地方的东西读给那个函数的值，其中不收这个值的一步是错误（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`under`、`add` 取两个数时，`l |> (filter under)`、`3 |> (two add)` 报 `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`、`add takes (k:num, n:num); here it gets a num: ...`

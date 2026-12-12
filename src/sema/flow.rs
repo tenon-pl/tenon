@@ -919,8 +919,9 @@ fn param_step(cx: &mut Infer, i: usize, previous: &Ty, cell: Cell) -> Result<Ty,
     }
     let (a, r) = match param_fn(cx, &t) {
         Ok(ar) => ar,
-        Err(t) => return Err(format!("parameter {n} is used as {} and as a step", cx.zonk(&t))),
+        Err(t) => return Err(arity_clash(cx, i, &cx.zonk(&t), &Ty::Nothing, Some(1)).unwrap_or_else(|| format!("parameter {n} is used as {} and as a step", cx.zonk(&t)))),
     };
+    cx.called.entry(i).or_insert(1);
     if matches!(cx.resolve(previous), Ty::Nothing) {
         return Ok(cx.unfilled(&n.written(), &Ty::func(a, r)));
     }
@@ -1864,19 +1865,45 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: &Ty, inst: O
 /// The function variable or parameter `x` called as the function type `f`.
 fn held_call(cx: &mut Infer, x: &Slot, f: &Ty) -> Result<(), String> {
     let t = held_type(cx, x);
+    let (n, _) = f.params_of();
     if cx.same_type(&t, f) {
+        if let Slot::Param(i, ..) = x {
+            cx.called.entry(cx.base + *i).or_insert(n.len());
+        }
         return Ok(());
     }
     Err(match x {
-        Slot::Param(i, ..) => used_as(cx, cx.base + *i, f),
+        Slot::Param(i, ..) => used_as(cx, cx.base + *i, f, Some(n.len())),
         x => format!("{} holds {}; here it is used as {}", super::ast::show(&Pipe::Var(x.clone())), cx.zonk(&t), cx.zonk(f)),
     })
 }
 
-/// The error where the parameter `i`, used as its type so far, is used as `t` too.
-fn used_as(cx: &Infer, i: usize, t: &Ty) -> String {
+/// The error where the parameter `i`, used as its type so far, is used as `t` too, here called with
+/// `args` arguments or taken.
+fn used_as(cx: &Infer, i: usize, t: &Ty, args: Option<usize>) -> String {
+    let (n, have, t) = (cx.names[i], cx.zonk(&cx.params[i]), cx.zonk(t));
+    arity_clash(cx, i, &have, &t, args).unwrap_or_else(|| {
+        format!("parameter {n} is used as {have} and as {t}")
+    })
+}
+
+/// `used_as` for a parameter without a written type, of type `have` so far, where its calls give it
+/// another number of parameters than its other use.
+fn arity_clash(cx: &Infer, i: usize, have: &Ty, t: &Ty, args: Option<usize>) -> Option<String> {
+    let of = |t: &Ty| t.params_of().0.len();
+    let called = cx.called.get(&i).copied();
+    if !matches!(cx.params[i], Ty::Var(_)) || of(have) == 0 || args.unwrap_or(of(t)) == of(have) {
+        return None;
+    }
+    let with = |n: usize| format!("{n} argument{}", if n == 1 { "" } else { "s" });
+    let uses = match (args, called) {
+        (Some(n), Some(m)) if m == of(have) => format!("{} and with {n}", with(m)),
+        (Some(n), _) => format!("{} here and goes where {have} is taken", with(n)),
+        (None, Some(m)) if of(t) > 0 => format!("{} and goes where {t} is taken", with(m)),
+        _ => return None,
+    };
     let n = cx.names[i];
-    format!("parameter {n} is used as {} and as {}", cx.zonk(&cx.params[i]), cx.zonk(t))
+    Some(format!("{n} is called with {uses}: write {n}:TYPE"))
 }
 
 /// The type of the global variable at `i`, which its definition gives; one to be found while
@@ -1945,7 +1972,7 @@ fn position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, want: Option<&Ty>, prev
             let (t, i) = (want.cloned().unwrap_or_else(|| fresh_vars(cx, t)), cx.base + *i);
             let have = cx.params[i].clone();
             if !cx.fn_goes(&have, &t) {
-                return Err(format!("parameter {} is used as {} and as {}", cx.names[i], cx.zonk(&have), cx.zonk(&t)));
+                return Err(used_as(cx, i, &t, None));
             }
             t
         }
@@ -2022,14 +2049,10 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
             if let Pipe::Var(Slot::Param(i, ..)) = a {
                 let i = cx.base + *i;
                 let have = cx.params[i].clone();
-                let fits = match have {
-                    Ty::Var(_) => cx.unify(&have, t),
-                    _ => cx.fn_goes(&have, t),
+                return match cx.fn_goes(&have, t) {
+                    true => Ok(()),
+                    false => Err(used_as(cx, i, t, None)),
                 };
-                if !fits {
-                    return Err(format!("parameter {} is used as {} and as {t}", cx.names[i], cx.zonk(&have)));
-                }
-                return Ok(());
             }
             let g = fn_value(cx, a, &at)?;
             if !cx.fn_goes(&g, t) {

@@ -476,6 +476,8 @@ pub(crate) struct Infer<'a> {
     rebind_woken: std::collections::BTreeSet<u64>,
     /// What the definition of a global variable without a type gives (`flow::defined_type`).
     pub(crate) defined: Option<Ty>,
+    /// How many arguments the first call of each parameter without a written type gives it.
+    pub(crate) called: crate::hash::FastMap<usize, usize>,
     /// The variables that stand for the function values of calls the previous step's output
     /// would fill where there is none (the start of a program), and the functions' names.
     unfilled: crate::hash::FastMap<u32, String>,
@@ -513,7 +515,7 @@ impl<'a> Infer<'a> {
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
             locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), said: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, record: false,
-            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(),
+            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, called: Default::default(), unfilled: Default::default(),
             pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
             wanted: Vec::new(), wanted_last: Vec::new(), next: None, exprs: Vec::new(),

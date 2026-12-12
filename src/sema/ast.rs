@@ -1133,12 +1133,10 @@ impl Fun {
 }
 
 impl Pipe {
-    /// Where a function variable or parameter, alone or called with arguments, is read as by its
-    /// type (`Cell::read`).
+    /// Where a function variable or parameter written alone is read as by its type (`Cell::read`).
     pub(crate) fn read_cell(&self) -> Option<&Cell> {
         match self {
             Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
-            Pipe::Apply(a) if matches!(a.head, Head::Value(..)) => Some(&a.feed),
             _ => None,
         }
     }
@@ -1148,21 +1146,16 @@ impl Pipe {
         use std::borrow::Cow;
         match (self, self.read_cell().and_then(Cell::read)) {
             (_, None) => Cow::Borrowed(self),
-            (Pipe::Apply(a), Some(Pipe::Apply(r))) => Cow::Owned(Pipe::Apply(Arc::new(Apply { head: a.head.clone(), ..(**r).clone() }))),
             (f, Some(Pipe::Apply(r))) => Cow::Owned(Pipe::Apply(Arc::new(Apply { head: Head::Value(f.unread(), Vec::new()), ..(**r).clone() }))),
             _ => unreachable!("a node is read as an application"),
         }
     }
 
-    /// The function variable or parameter, or the call of one, with the value given filling the
-    /// parameters `holes` it lacks.
+    /// The function variable or parameter with the value given filling its parameters `holes`.
     pub(crate) fn filled(&self, holes: &[crate::types::Ty], result: crate::types::Ty) -> Pipe {
         let lacks = |t: &crate::types::Ty| Param { name: crate::sym::Sym::EMPTY, ty: t.clone(), rep: crate::types::Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
-        let (head, at) = match self {
-            Pipe::Apply(a) => (a.head.clone(), a.at.clone()),
-            f => (Head::Value(f.unread(), Vec::new()), Default::default()),
-        };
-        Pipe::Apply(Arc::new(Apply { head, holes: holes.iter().map(lacks).collect(), takes_previous: true, result, feed: Default::default(), at }))
+        let head = Head::Value(self.unread(), Vec::new());
+        Pipe::Apply(Arc::new(Apply { head, holes: holes.iter().map(lacks).collect(), takes_previous: true, result, feed: Default::default(), at: Default::default() }))
     }
 
     /// The function variable or parameter with a cell of its own, which is read as it is written.

@@ -211,8 +211,8 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
   3. 否则是错误：对 `[num]` 的 `(filter under)`（`R` 是 `num`），以及 `(ap add "a")`。
   - 它等别的用处定出 `A`，所以和实参的顺序、先检查哪个都无关：有 `(def (pa x f) (f x))` 时，`(pa 1 add)` 是同一个函数。别处收这个值的也说出它：`(def (f x) (tk (ap add x)) + (inc x))` 里 `x` 是 `num`。这个 `def` 里没有东西说出 `A` 时是错误，要求写出它，因为两种读法不同：写 `(def (f x:(num, num)) (ap add x))` 或 `(def (f x:num) (ap add x))`。
   - 有 `g:num->num->num = add` 时，`(ap g (1, 2))` 是 3，`(ap g 1)` 是加 1 的函数；`(def (by f:num->num->num x) (ap f x))` 是错误，要求写出 `x` 的类型，和写 `add` 一样。
-  - 变量或参数缺几个参数由它的类型定。类型有一部分没写时，等别的用处定出来，不管它们写在哪里：有 `(def (t2 g:num->num->num) (g 1 2))` 时，`(def (a f) (t2 f) + (ap f (1, 2)))` 和 `(def (a f) (ap f (1, 2)) + (t2 f))` 的 `f` 都取两个参数，两处 `ap` 都把元组交给它。调用 `(f 1)` 也这样读：别的用处给 `f` 三个参数时，它缺两个。不是元组的值填不了几个参数，所以不管有几个，都马上交给第一个参数。
-  - 没有用处定出时，单独的函数有一个参数，`(f 1)` 不缺参数：`(def (f1 f x) (ap f x))` 是 `(f1 f:a->b x:a) b`。这一点先定下，然后没有用处定出类型的值才是错误。
+  - 变量或参数缺几个参数由它的类型定。没写类型的参数被调用时，写了几个参数就是几个（[第 2.3 节](#untyped-params)），所以 `(f 1)` 什么都不缺。单独写的等别的用处定出来，不管它们写在哪里：有 `(def (t2 g:num->num->num) (g 1 2))` 时，`(def (a f) (t2 f) + (ap f (1, 2)))` 和 `(def (a f) (ap f (1, 2)) + (t2 f))` 的 `f` 都取两个参数，两处 `ap` 都把元组交给它。
+  - 没有东西说出时，单独写的函数有一个参数：`(def (f1 f x) (ap f x))` 是 `(f1 f:a->b x:a) b`。这一条先定，之后才轮到没有东西说出类型的值报错。
 - 所以 `(ap ("a" |> inc))` 传的不是函数 `inc`：`inc` 拿到文本，是错误。要在一个值之后给出函数，写在取函数的地方：`5 |> (ap inc)`。`(def (fn_of g:_->_) g)` 原样给出任何函数，如给出标签所带函数的分支：`(case (some f:num->num) (fn_of f) none inc o)`，那里单独写 `f` 会读标签带的值。
 - 凡是取函数的地方都是这些规则：每个被调函数的参数、函数变量（`f:num->num = (mk 2)`）、元组的位置、标签带的值、操作数。
 - 调用写 `(f x)` 或 `x |> f`，写在表达式里、步骤里都一样。写出的参数原样或经一个 `@convert` 交给 `f` 的参数类型：`(def (ap f:num->num t:num) (f t) + 0)`。是闭包：见第 3 节。
@@ -283,6 +283,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 没写类型的参数，种类由类型定，类型由检查从用法推出。
 
 - **种类由类型定，类型由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数；它给出的值去到要函数的地方时也是：`(def (kk g) g)`、`tk` 要 `g:num->num` 时，`(kk h) |> tk` 里的 `h`。否则是值参数。
+- **调用定下它的参数个数。** `(f a b)` 有写出的两个，`x |> f` 有一个，不管别的用处是什么，写了 `_` 时也一样。别的用处要的个数不同就是错误：`(def (u f) (f 1) + (t2 f))`（`t2` 见第 2.2 节）报 `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`。写了 `f:num->num->num` 时，`(f 1)` 是另一个参数的函数。所以把检查给出的类型写上，不会改变函数体的读法。
 - 交给值参数，或写在别的放值的地方时，它给出它存的东西：类型是函数类型时就是函数值。它所有的用法，作值的和作函数的，必须定出同一个类型。单独写成一步、没有上一步的输出可读时也是值：`(def (f x) (inc (x |> inc)))` 的 `x` 是 `num`。
 - **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
 - 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过看得见的类型的名字（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
@@ -373,6 +374,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 - `print writes p: a->b has no show: function values have no impls`：`(def (f p g) g |> p |> (print p))`，把函数参数当值读。
 - `parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE`：`(def (f h) ((kk h) |> tk) |> (add h))`。
+- `f is called with 2 arguments and with 1: write f:TYPE`：`(def (f3 f) (f 1 2) + (f 3))`，两处调用给同一个参数的参数个数不同。
 - `parameter n is used as num and as a function`：`(def (f n:num g) (n g))`。
 - `parameter c:num->text is used where a->num is wanted`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
 - `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时这样报；哪种类型都接不上时报接不上的那一处（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
@@ -774,7 +776,7 @@ xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
 - 单独写在要数的地方时由上一步的输出（或函数类型位置上那个函数被给的值）填入：`(filter (f < 5))`。
 - 没写注解的参数被这样调用时，参数类型由检查定：`(def (ap f t:text) (f t) > 1)` 是 `(ap f:text->num t:text) num`。
 - 参数不止一个的函数值照调用函数的规则调用：`(h 3 grow)` 从左填参数。少写时上一步的输出经接点填缺的；接不上时给出新的函数值。
-- 没写注解的参数带着参数调用时，写出的就是它的全部参数，除非别的用处给它更多（[第 2.2 节](#several-lacking)）：`(def (k h) (h 3 grow))` 的 `h` 是 `num->([num]->[num])->a`。
+- 没写注解的参数带着参数调用时，写出的就是它的全部参数（[第 2.3 节](#untyped-params)）：`(def (k h) (h 3 grow))` 的 `h` 是 `num->([num]->[num])->a`。
 - 函数变量的调用和别的调用一样读：`f:num->num` 单独写在步骤位置拿到列表时经 `map` 对每个元素调用，给出 `[num]`（同 `sq`，不看结果是不是数）。
 
 **函数值是闭包**
