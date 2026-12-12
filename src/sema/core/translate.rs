@@ -271,6 +271,8 @@ impl<'c> Translate<'c> {
                         let f = self.function(e, cell, Told::FEED, convert, &t, Holds::Copies, false)?;
                         self.ended(f, binds)
                     }
+                    // What an `@inline` call binds its parameter to is the argument, evaluated before.
+                    _ if defs::param_local(*n) && matches!(**e, Pipe::Var(Slot::Param(..))) => self.value(e, None)?,
                     _ => self.bound_value(e, cell, x)?,
                 };
                 let v = self.bound(*n, &t.ty);
