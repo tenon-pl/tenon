@@ -358,7 +358,7 @@ fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
 }
 
 #[test]
-fn what_tenonc_tenon_cannot_register_is_named() {
+fn what_tenonc_tenon_and_python_cannot_register_is_named() {
     let base = root().join("../target/tenon-rust-build/in-process");
     std::fs::create_dir_all(&base).unwrap();
     let cases = [
@@ -381,9 +381,11 @@ fn what_tenonc_tenon_cannot_register_is_named() {
     for (name, source, error) in cases {
         let file = format!("{name}.tn");
         std::fs::write(base.join(&file), format!("{source}(import num)\n(import io)\n")).unwrap();
-        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").arg(&file).args(["--name", name, "-o"]).arg(base.join(name)).current_dir(&base));
-        assert!(!out.status.success(), "{name}");
-        assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{name}");
+        for command in ["tenon", "python"] {
+            let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(command).arg(&file).args(["--name", name, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
+            assert!(!out.status.success(), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{command} {name}");
+        }
     }
 }
 
