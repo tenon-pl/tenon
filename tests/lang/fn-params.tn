@@ -371,11 +371,11 @@ v = 1
 # expect warning: def (g q): parameter q is never used in the body
 
 # ---
-# A parameter used as a value and as a function.
+# A function parameter read as a value is a function value, which is not written.
 (import imports.flow)
 (def (f p g) g |> p |> (print p))
 
-# expect error: def (f p g): parameter p is used as a function, a->b, and as a value
+# expect error: def (f p g): print writes p: a->b has no show: function values have no impls
 
 # ---
 (import imports.flow)

@@ -533,7 +533,12 @@ impl Uses {
             // A pipeline argument runs with the caller's local variables, at any point of the call
             // and any number of times.
             Pipe::App(Fun::Def(c), args) => {
-                args.get(c.def.sig.params.len()).filter(|_| c.def.step()).iter().for_each(|p| self.arg(|u| u.walk(p)));
+                if let Some(p) = args.get(c.def.sig.params.len()).filter(|_| c.def.step()) {
+                    match c.def.in_ty() {
+                        crate::types::Ty::Fn(..) => self.maybe(p),
+                        _ => self.arg(|u| u.walk(p)),
+                    }
+                }
                 self.call_args(c, args);
             }
             Pipe::Var(Slot::Param(..)) => {}
@@ -1004,9 +1009,9 @@ impl Previous {
                 self.uses(&args[k]) || self.beside(&args[..k], &c.def.sig.params)
             }
             Pipe::App(Fun::Def(c), args) => match args.get(c.def.params.len()) {
-                Some(q) => self.uses(q),
+                Some(_) => self.beside(&args[..c.def.params.len()], &c.def.sig.params),
                 None if args.len() < c.def.params.len() => true,
-                None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| !matches!(q.ty, crate::types::Ty::Fn(..)) && self.uses(a)),
+                None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| (crate::interp::eval::infix(&c.def) || !matches!(q.ty, crate::types::Ty::Fn(..))) && self.uses(a)),
             },
             _ => true,
         };

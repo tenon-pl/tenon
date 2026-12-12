@@ -513,6 +513,7 @@ When the choice of junction depends on a type not yet decided (the incoming valu
 - Each round first decides the junction sites whose next-step parameter type is known; those whose parameter type is an undecided variable are decided last.
 - When only they remain, they are decided when the definitions give a unique choice; otherwise an error is reported by principle 2, asking for the type to be written.
 - Undecided variables in the type of the incoming value are always taken as fixed when choosing a junction, and are not bound by the choice when the check ends. To get another type, write the type.
+- A function value going to a step that takes a function is the exception: no conversion is between function types, so a function type known only in part is made the one the step takes. `(def (a h) (h 3) + (h |> tk))`, `tk` taking `g:num->num`, is `(a h:num->num) num`.
 - When a parameter with no written type is used as different types by two junctions and writing the type would resolve it, an error is reported.
 
 **Errors**
@@ -686,7 +687,8 @@ Operands of an operator are values evaluated at the call site, while a step writ
 
 - Function parameters of **functions whose names are operators** (with no last parameter, such as `&&` and `||`) read **the value of the step they are in**, that is, the value this step received from the previous step's output, regardless of what the function body gives them.
   - The argument is read as a step because its position is a function type. The check checks it on the value of this step (with no previous step's output it reads no value, and reading one is an error, as elsewhere).
-  - At runtime the argument is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it.
+  - So a call without its last argument in it reads the previous step's output of this step (section 2), and in an `@inline` body that of the call site. A function parameter or a function variable written alone is such a call, as a function name is: after `(def (w p:num->num) 4 |> (3 && p))`, `(w (id - 4))` is 0.
+  - At runtime the argument is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it. An operator whose body gives it on as an operand of another gives that closure on.
   - Only operators defined with `@inline` have function parameters; the operands of `extern` operators are all values ([The language's modules (std)](std.md#declarations) section 1).
   - `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` hands `b` to the condition of `if` and calls it on `a`. In `x |> (if (1 && id > 2) ...)`, `b` still reads the value received by the condition of the outer `if`.
   - `&&` and `||` go left to right, and `b` is evaluated only in the branch `if` chooses. So once the result is decided the later operands are not evaluated: `(0 && ((print "b") |> 1))` does not write `b`.
@@ -695,6 +697,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
 
 ```
 xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a num
+1 && inc                         # at program start: inc gives num->num here, where && needs a value (the program starts with no previous output)
 ```
 
 - The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.

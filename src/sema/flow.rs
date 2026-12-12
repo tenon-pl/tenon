@@ -283,11 +283,11 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             cx.tuple_use(TupleUse { ty: t, takes, slots, of: e })?;
             Ok(previous.clone())
         }
-        Pipe::Var(Slot::Local(n, Holds::Value)) => match param_value(cx, n)? {
+        Pipe::Var(Slot::Local(n, Holds::Value)) => match param_value(cx, n) {
             Some(t) => Ok(t),
             None => Ok(cx.local(*n).unwrap_or_else(|| cx.fresh())),
         },
-        Pipe::Var(Slot::Param(i, _, cell)) => param_step(cx, *i, previous, cell.clone(), p),
+        Pipe::Var(Slot::Param(i, _, cell)) => param_step(cx, *i, previous, cell.clone()),
         Pipe::Var(Slot::Local(n, Holds::Fn(t, cell))) => {
             match t {
                 _ if matches!(cx.resolve(previous), Ty::Nothing) => Ok(cx.unfilled(&n.to_string(), t)),
@@ -865,32 +865,18 @@ fn one_param(t: &Ty) -> Option<&Ty> {
     }
 }
 
-/// The type of the parameter `n` where a name reads it as a value; an error where it holds a
-/// function.
-fn param_value(cx: &mut Infer, n: &Name) -> Result<Option<Ty>, String> {
-    let Some(i) = cx.names[cx.base..cx.base + cx.span].iter().position(|m| *n == *m).map(|i| cx.base + i) else { return Ok(None) };
-    match cx.resolve(&cx.params[i].clone()) {
-        // An operand of a call written with an operator, which the body reads, is a value
-        // whatever it gives; the body's check says where that does not fit.
-        Ty::Fn(..) if cx.infix.is_some() => Ok(Some(cx.params[i].clone())),
-        // A parameter of an `@inline` call holds what its argument gives, a function value too.
-        Ty::Fn(..) if !cx.expanding.is_empty() => Ok(Some(cx.params[i].clone())),
-        t @ (Ty::Fn(..) | Ty::Returned(_)) => Err(format!("parameter {n} is used as a function, {}, and as a value", cx.zonk(&t))),
-        t => {
-            cx.values.insert(i);
-            Ok(Some(t))
-        }
-    }
+/// The type of the parameter `n` where a name reads it as a value: the function value it holds
+/// where that is a function type.
+fn param_value(cx: &Infer, n: &Name) -> Option<Ty> {
+    let i = cx.names[cx.base..cx.base + cx.span].iter().position(|m| *n == *m)?;
+    Some(cx.params[cx.base + i].clone())
 }
 
 /// The parameter `i` written as a step on `previous`: a function of that value, fed as the junction
 /// feeds it (`cell`).
-fn param_step(cx: &mut Infer, i: usize, previous: &Ty, cell: Cell, at: &Pipe) -> Result<Ty, String> {
+fn param_step(cx: &mut Infer, i: usize, previous: &Ty, cell: Cell) -> Result<Ty, String> {
     let i = cx.base + i;
     let n = cx.names[i];
-    if cx.values.contains(&i) {
-        return Err(format!("parameter {n} is used as a value and as a function, the step {}", super::ast::show_stage(at)));
-    }
     let t = cx.params[i].clone();
     let (a, r) = match param_fn(cx, &t) {
         Ok(ar) => ar,
@@ -1250,9 +1236,15 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
     let mut types = Vec::with_capacity(args.len());
     for (a, p) in args.iter().zip(&c.def.params) {
         types.push(match &p.ty {
-            // A function parameter given on is the step it holds, not that step run on `previous`.
-            Ty::Fn(..) if let Pipe::Var(Slot::Param(i, ..)) = a => cx.params[cx.base + *i].clone(),
-            Ty::Fn(..) => Ty::func(cx.fresh(), step(cx, a, previous)?),
+            // A function operand given on is the step it holds, not that step run on `previous`.
+            Ty::Fn(..) if cx.infix.is_some() && let Pipe::Var(Slot::Param(i, ..)) = a => cx.params[cx.base + *i].clone(),
+            Ty::Fn(..) => {
+                let gives = step(cx, a, previous)?;
+                if cx.unfilled_name(&gives).is_some() {
+                    return Err(no_output(cx, &gives, &format!("{} needs a value", c.def.name)));
+                }
+                Ty::func(cx.fresh(), gives)
+            }
             _ => value_step(cx, a, previous, |_| format!("{} takes a value", c.def.name))?,
         });
     }
@@ -1391,11 +1383,6 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
         names[..renamed.names.len()].copy_from_slice(&renamed.names);
     }
     let base = cx.params.len();
-    let value = |t: &Ty| matches!(t, Ty::Foreign(..) | Ty::Sum(_) | Ty::Rec(_));
-    cx.values.extend(d.params.iter().enumerate().filter(|(_, p)| value(&p.ty)).map(|(i, _)| base + i));
-    if d.last.is_some() {
-        cx.values.insert(base + d.params.len());
-    }
     let span = names.len();
     cx.params.extend(types.iter().cloned());
     cx.names.extend(names);
@@ -1448,13 +1435,13 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
     let result = result.clone();
     let written = &args[..n.min(args.len())];
     // A function written as the last argument is an argument, not a step.
-    if let (Some(q), Some(i)) = (at_n.filter(|_| !d.step()), inst.last().filter(|i| matches!(**i, Ty::Fn(..))))
+    if let (Some(q), Some(i)) = (at_n.filter(|_| !(d.inline && d.step())), inst.last().filter(|i| matches!(**i, Ty::Fn(..))))
         && args.len() == n + 1
     {
         let i = i.into_owned();
         call_args(cx, inst, Callee::Def(c), written, previous, &args.cell, false)?;
         arg(cx, &i, q, previous, Owner::Last(c), At::Wrap(args.cell.clone(), n))?;
-        return Ok((result, previous.clone()));
+        return Ok((if d.sig.gives_nothing() { previous.clone() } else { result }, previous.clone()));
     }
     if !(d.step() || lacks_last || args.len() > n) || inst.last().is_none() {
         call_args(cx, inst, Callee::Def(c), written, previous, &args.cell, false)?;
@@ -1462,7 +1449,6 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
     }
     let want = inst.last().unwrap().into_owned();
     let given = match at_n {
-        Some(Pipe::Var(Slot::Param(i, ..))) if matches!(want, Ty::Var(_)) => cx.params[cx.base + *i].clone(),
         Some(q) => value_as(cx, q, &want, previous, |cx| format!("{} takes {}", d.shown(), def_sig(cx, c).0.last.as_ref().unwrap()))?,
         None => previous.clone(),
     };
@@ -1806,8 +1792,6 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
         }
         Ty::Foreign(..) | Ty::Sum(_) | Ty::Rec(_) | Ty::Var(_) | Ty::Tuple(_) => match a {
             Pipe::Name(n) => cx.local(*n).unwrap_or_else(|| cx.fresh()),
-            // A parameter given on to one whose type the declaration leaves open is its value.
-            Pipe::Var(Slot::Param(i, ..)) if matches!(t, Ty::Var(_)) => cx.params[cx.base + *i].clone(),
             a => value_as(cx, a, t, previous, |cx| owner.show(cx))?,
         },
         _ => return Ok(()),
@@ -1847,7 +1831,7 @@ pub(crate) struct DefTypes {
 /// (`None` for one to infer), `lead` the one that is its last parameter; `last`, that parameter's
 /// type where it is known (the value an expression reads implicitly, the earlier definition's),
 /// else what the body takes; `result`, the earlier definition's result, which the body must give.
-/// `values` are the parameters read as values. `body` is checked on a value of that type.
+/// `body` is checked on a value of that type.
 pub(crate) struct DefCheck<'a> {
     /// Its constraints, which the calls of it in the group need.
     pub(crate) wheres: &'a crate::types::traits::WhereCell,
@@ -1861,7 +1845,6 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) last: Option<&'a Ty>,
     pub(crate) result: Option<&'a Ty>,
     pub(crate) body: &'a Pipe,
-    pub(crate) values: &'a [usize],
     /// A `@junction` or `@convert` body, its steps in a `Pipe::Seq` one each: no step takes
     /// the previous step's output.
     pub(crate) separate: bool,
@@ -1899,7 +1882,6 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             None => cx.fresh(),
         };
         let others: Vec<Ty> = ps.iter().enumerate().filter(|(i, _)| Some(*i) != d.lead).map(|(_, t)| t.clone()).collect();
-        cx.values.extend(d.values.iter().map(|i| base + i));
         cx.params.extend(ps);
         cx.own.push(Own { full: d.full, params: others.clone(), last: previous.clone(), result: result.clone() });
         cx.out.push(None);

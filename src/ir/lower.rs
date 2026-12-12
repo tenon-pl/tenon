@@ -828,7 +828,7 @@ struct Level {
 #[derive(Clone)]
 enum PFrame {
     None,
-    /// The body of a function: its parameters' locals.
+    /// The body of a function: its parameters' locals, the one its body starts from last.
     Def(Vec<LocalId>),
     /// The body of an `@inline` call run in a frame: its arguments, written in the caller's run
     /// with the parameter frame `caller` active, the closures made of its function arguments, the
@@ -956,6 +956,9 @@ impl<'a, 'c> Fb<'a, 'c> {
             }
         };
         fb.framed = frame.fns || !d.params.is_empty() || d.last.is_some();
+        if d.last.is_some() {
+            plocals.extend(input);
+        }
         fb.params.push(PFrame::Def(plocals));
         fb.active = 1;
         let x = input.map_or(Atom::Nothing, Atom::Local);
@@ -1133,8 +1136,13 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// The value of the local variable `n` read now.
     fn read_var(&mut self, n: Name) -> R<Atom> {
         let l = self.name(n).ok_or_else(|| format!("{n} is read before it is bound"))?;
-        let ty = self.locals[l as usize].ty.clone();
-        Ok(self.let_(ty, Rhs::Atom(Atom::Local(l)), None))
+        let Local { ty, kind, .. } = &self.locals[l as usize];
+        // A function parameter's closure may read the caller's run as it is.
+        let rhs = match kind {
+            LocalKind::Param if matches!(ty, Ty::Fn(..)) => Rhs::Freeze(Atom::Local(l)),
+            _ => Rhs::Atom(Atom::Local(l)),
+        };
+        Ok(self.let_(ty.clone(), rhs, None))
     }
 
     fn global_read(&mut self, i: usize) -> Atom {
@@ -1762,7 +1770,8 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// function parameter: it reads the step's value `on` itself, whatever it is given
     /// (`docs/evaluation.md` 5).
     fn reading(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, reads: usize, on: Atom) -> R<Atom> {
-        if let Some(f) = self.passed_on(args, i) {
+        let operand = matches!(self.params.get(self.active), Some(PFrame::Inline { def, .. }) if crate::interp::eval::infix(def));
+        if operand && let Some(f) = self.passed_on(args, i) {
             return Ok(f);
         }
         let q = &args[i];
@@ -2129,8 +2138,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x.clone(),
         };
-        let args_out = self.call_args(d, args, out, &input, None)?;
-        let (out, types, result) = args_out;
+        let (out, input, types, result) = self.call_args(d, args, out, input)?;
         let f = self.lw.fn_of(d);
         let dicts = self.lw.dicts(&args.cell);
         let tail = match looping {
@@ -2149,16 +2157,20 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     /// The arguments of a call of `d` with `args`: those given, the closures of the function
-    /// arguments made with the types the others tell; the types its variables stand for, and
+    /// arguments made with the types the others tell; the value its body starts from, `input`
+    /// or the function written for its last parameter; the types its variables stand for, and
     /// what it gives.
-    fn call_args(&mut self, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: &Atom, _hint: Option<Ty>) -> R<(Vec<Atom>, Vec<Ty>, Ty)> {
+    fn call_args(&mut self, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: Atom) -> R<(Vec<Atom>, Atom, Vec<Ty>, Ty)> {
+        let last = args.get(d.params.len()).filter(|_| matches!(d.in_ty(), Ty::Fn(..)));
         let mut s = vec![None; d.sig.vars() as usize];
         for (p, v) in d.params.iter().zip(&out) {
             if let Some(v) = v {
                 match_ty(&p.ty, &self.ty(v), &mut s);
             }
         }
-        match_ty(d.in_ty(), &self.ty(input), &mut s);
+        if last.is_none() {
+            match_ty(d.in_ty(), &self.ty(&input), &mut s);
+        }
         if let Some(t) = self.wanted(&args.cell).filter(|_| !d.sig.gives_nothing()) {
             match_ty(&d.sig.result, &t, &mut s);
         }
@@ -2175,8 +2187,21 @@ impl<'a, 'c> Fb<'a, 'c> {
             };
             done.push(v);
         }
+        let input = match last {
+            None => input,
+            Some(q) => {
+                let t = self.peek(d.in_ty(), &s);
+                let k = d.params.len();
+                let v = match q {
+                    Pipe::Var(Slot::Param(i, ..)) if self.passed_on(args, k).is_some() => self.param_value(*i)?,
+                    q => self.held(q, &t, arity(d.in_ty()), args.cell.wrap_arc(k).as_deref())?,
+                };
+                match_ty(d.in_ty(), &self.ty(&v), &mut s);
+                v
+            }
+        };
         let result = if d.sig.gives_nothing() { Ty::Nothing } else { self.subst(&d.sig.result, &mut s) };
-        Ok((done, self.types(&mut s), result))
+        Ok((done, input, self.types(&mut s), result))
     }
 
     /// Whether a call of `d` with `args` passes each function parameter on as it is (`Tail::through`).
@@ -2236,7 +2261,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x,
         };
-        let (out, types, result) = self.call_args(&d, args, out, &input, None)?;
+        let (out, input, types, result) = self.call_args(&d, args, out, input)?;
         let dicts = self.lw.dicts(&args.cell);
         let f = self.lw.fn_of(&d);
         let tail = match looping {
@@ -2269,7 +2294,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
             }
             PFrame::Inline { def, args, caller, closures, vals, extra, read, tail: frame_tail } => {
-                let fun = def.params.get(i).is_some_and(|p| matches!(p.ty, Ty::Fn(..)));
+                let fun = def.params.get(i).is_none_or(|p| matches!(p.ty, Ty::Fn(..)));
                 if !fun {
                     return self.inline_value(i, &def, &args, caller, vals.as_deref(), extra.as_ref(), read.or(Some(x)).expect("a value"));
                 }
@@ -2455,6 +2480,9 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
                 _ => None,
             });
+        }
+        if d.last.is_some() && matches!(self.ty(&x), Ty::Fn(..)) {
+            closures.push(Some(local_of(&x)));
         }
         let site_args = match n == args.len() {
             true => args.clone(),

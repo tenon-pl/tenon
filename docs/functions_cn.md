@@ -106,6 +106,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
     ```
 
   - 只把收到的值往下传的步骤（赋值、`print`、`assert`、没有结果的函数）不算接收它，看再下一步；
+  - 推出的类型是函数类型时，它是函数参数，给它写出的实参照第 2.2 节读：`(def (tk g:num->num) (g 1))`、`(def (k g) g |> tk)` 之后，`k` 是 `(k g:num->num) num`，`5 |> (k inc)` 把函数 `inc` 给它，同 `5 |> (tk inc)`。少写它的调用从上一步取一个函数值：`inc |> k`。它是函数体开头的值，在那里就是函数值：实参里的赋值落在它复制的变量上（第 8 节）；
   - 最后一个参数是 `num` 的函数拿到一个列表时，经 `map` 对每个元素运行：`xs |> h` 给出 `[9, 25]`。
 - 最后一个参数由用法推出（`(list.index 0 g)`、`(p g)`）、函数体是读它的表达式时，也是这样：`(def (twice p g) (p (p g)))` 是 `(twice p:a->a g:a) a`。
 - **函数体不以最后一个参数单独开头时**（以值、表达式或别的调用开头；值也包括数、文本和值参数），不管最后一个参数是什么类型，它照常由调用填入，函数体开头没有上一步的输出。`(def (double n:num) n * 2)` 写全是 `(double 3)`；写在 `|>` 后面时取前一步给出的数：`xs |> head |> double` 给出 6（《[求值](evaluation_cn.md#missing-args)》 第 1、2 节）。
@@ -253,9 +254,10 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 <a id="untyped-params"></a>
 ### 2.3 没写类型的参数：种类和类型的推断
 
-没写类型的参数，种类由用法定，类型由检查定。
+没写类型的参数，种类由类型定，类型由检查从用法推出。
 
-- **种类由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数。别的用法都使它是值参数。两种用法都有时报错，写出先查到的用法。
+- **种类由类型定，类型由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数；它给出的值去到要函数的地方时也是：`(def (kk g) g)`、`tk` 要 `g:num->num` 时，`(kk h) |> tk` 里的 `h`。否则是值参数。
+- 交给值参数，或写在别的放值的地方时，它给出它存的东西：类型是函数类型时就是函数值。它所有的用法，作值的和作函数的，必须定出同一个类型。
 - **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
 - 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过看得见的类型的名字（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
 - 可以写类型：`n:num`、`s:text`、`r:[num]`、`p:[num]->[num]`（全部写法见下；类型的写法见《[词法和语法](syntax_cn.md#types)》 第 4 节）。写了的类型就是参数的类型，用法照样要和它接得上。
@@ -342,7 +344,8 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 **报错**
 
-- `parameter g is used as a value and as a function, the step g`；`parameter p is used as a function, a->b, and as a value`：两种用法都有。
+- `print writes p: a->b has no show: function values have no impls`：`(def (f p g) g |> p |> (print p))`，把函数参数当值读。
+- `parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE`：`(def (f h) ((kk h) |> tk) |> (add h))`。
 - `parameter n is used as num and as a function`：`(def (f n:num g) (n g))`。
 - `parameter c:num->text is used where a->num is wanted`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
 - `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时这样报；哪种类型都接不上时报接不上的那一处（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
@@ -493,6 +496,8 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 - 任何类型的参数都可以。
 - 参数的种类按函数体里的用法定（2.3），调用处按种类读实参：函数参数照 2.2；没写类型的值参数的实参照写出的样子读（2.1），它的类型在展开处检查。
 - 函数体以最后一个参数单独开头时（没写类型或写的不是函数类型，同第 2 节），调用少写它时它是调用处上一步的输出，写出时是写出的值。
+- 值参数存实参给出的东西，也可以是函数值，所以写作实参的调用者的参数从展开后的函数体得到类型：`(def @inline (k g) g |> tk)` 之后，`(def (u h) (k h))` 是 `(u h:num->num) num`，和不带 `@inline` 时一样。
+- 展开之前 `g` 没有类型，所以给它写的函数名或调用照任何值参数的实参读：`5 |> (k inc)` 用 `5` 填 `inc`，而不带 `@inline` 的 `k` 拿到的是函数 `inc`。
 - 以值、表达式或别的调用开头时，最后一个参数和别的参数一样，不管类型。
 - 开头的赋值的右边是值时（`x = t`、`(a, b) = (t, t)`），看它后面的第一步：`(def @inline (f t) x = t |> x)` 以值开头，`(f 1)` 写在没有上一步的输出的地方给出 1，同写在那里的 `x = 1 |> x`。
 - 所以 `(def @inline (first_of l) l |> (index 0))` 之后：

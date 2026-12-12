@@ -1221,13 +1221,15 @@ pub fn starts_with_value(p: &Pipe) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| starts_with_value(p));
     }
+    // A function written for the last parameter is no step run on the previous step's output.
+    let last = |sig: &crate::types::Sig, q: &Pipe| sig.last.as_ref().is_some_and(|l| l.ty.is_step()) || starts_with_value(q);
     match p {
         p if value_name(p).is_some() => true,
         Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
         Pipe::Seq(ps) => ps.first().is_some_and(starts_with_value),
-        Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => starts_with_value(&args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
+        Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
         Pipe::App(Fun::Def(c), _) => !c.def.step(),
-        Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => starts_with_value(&args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
+        Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
         Pipe::App(Fun::Builtin(b), args) => !b.takes_previous(args) && b.sig.params.is_empty() && !b.sig.gives_nothing(),
         Pipe::Apply(a) => !a.takes_previous,
         _ => false,
@@ -1560,11 +1562,6 @@ fn w_arg(o: &mut Out, e: &Pipe) {
         }
         _ => w_expr(o, e, ATOM),
     }
-}
-
-/// `p` written as a stage: a sequence in parentheses.
-pub fn show_stage(p: &Pipe) -> String {
-    stage(p)
 }
 
 /// The value a call of an `@inline` function with its last parameter written, `(main r)`, is

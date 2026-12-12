@@ -275,10 +275,9 @@ impl Def {
         self.inline && (self.params.iter().any(|p| !matches!(p.ty, Ty::Fn(..))) || self.last.is_some())
     }
 
-    /// The variables bound when the body starts: the value parameters and the last parameter.
+    /// The variables bound when the body starts: the parameters and the last parameter.
     pub fn bound(&self) -> Vec<Sym> {
-        let values = self.params.iter().filter(|p| !matches!(p.ty, Ty::Fn(..))).map(|p| p.name);
-        values.chain(self.last).collect()
+        self.params.iter().map(|p| p.name).chain(self.last).collect()
     }
 }
 
@@ -910,7 +909,6 @@ pub(crate) struct Read<'a> {
     notes: Vec<String>,
     names: Vec<Sym>,
     seeds: Vec<Option<Ty>>,
-    values: Vec<usize>,
     lead_at: Option<usize>,
     before: Option<Arc<Def>>,
     in_seed: Option<Ty>,
@@ -1021,6 +1019,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let inline = kind == DefKind::Inline;
     p.has_previous = inline;
     p.body = !inline;
+    p.operator = op.is_some();
     p.separate = role.is_some() && !inline;
     let separate = p.separate;
     let seq = |stages: Vec<Pipe>| if separate { Pipe::Seq(stages.into()) } else { seq_of(stages) };
@@ -1073,7 +1072,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, u)| !read_params.contains(i) && !read_names.contains(&Name::from(u.name)) && lead != Some(u.name)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.name)).collect();
     let names: Vec<Sym> = p.params.iter().map(|u| u.name).collect();
     let mut seeds: Vec<Option<Ty>> = p.params.iter().map(ParamUse::seed).collect();
-    let values: Vec<usize> = p.params.iter().enumerate().filter(|(_, u)| Some(u.name) == lead || u.ty.as_ref().is_some_and(|t| matches!(t, Ty::Foreign(..) | Ty::Sum(_) | Ty::Rec(_)))).map(|(i, _)| i).collect();
     let lead_at = last.as_ref().map(|_| names.len() - 1);
     let before = match item.head.role {
         Some(_) => defs.get_role(full),
@@ -1095,7 +1093,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         false => before.as_ref().map(|d| d.result().clone()),
     };
     let written = types.clone();
-    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, implicit, holes, last, step, notes, names, seeds, values, lead_at, before, in_seed, result, op })
+    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, implicit, holes, last, step, notes, names, seeds, lead_at, before, in_seed, result, op })
 }
 
 impl<'a> Read<'a> {
@@ -1104,9 +1102,6 @@ impl<'a> Read<'a> {
     /// parameters used as functions, a type variable for the rest; its result by how its body
     /// is written. Each type's variables are its own.
     pub(crate) fn head_types(&self) -> Result<super::flow::DefTypes, String> {
-        if let Some(u) = self.lead_at.map(|i| &self.p.params[i]).filter(|u| u.function) {
-            return Err(format!("{}: parameter {} is used as a value and as a function", self.what, u.name));
-        }
         let mut next = 0u32;
         let mut own = |t: &Ty| {
             let mut seen: Vec<(u32, Ty)> = Vec::new();
@@ -1119,15 +1114,15 @@ impl<'a> Read<'a> {
                 }
             })
         };
-        let of = |u: &ParamUse, own: &mut dyn FnMut(&Ty) -> Ty| match &u.ty {
+        let of = |i: usize, u: &ParamUse, own: &mut dyn FnMut(&Ty) -> Ty| match &u.ty {
             Some(t) if u.annotated || matches!(t, Ty::Fn(..)) => own(t),
-            None if u.function => own(&Ty::func(Ty::Var(0), Ty::Var(1))),
+            None if u.function && Some(i) != self.lead_at => own(&Ty::func(Ty::Var(0), Ty::Var(1))),
             _ => own(&Ty::Var(0)),
         };
         let mut params = Vec::new();
         let mut last = None;
         for (i, u) in self.p.params.iter().enumerate() {
-            let t = of(u, &mut own);
+            let t = of(i, u, &mut own);
             match Some(i) == self.lead_at {
                 true => last = Some(t),
                 false => params.push(t),
@@ -1149,14 +1144,14 @@ impl<'a> Read<'a> {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full,
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
-            values: &self.values, separate: self.p.separate,
+            separate: self.p.separate,
         }
     }
 
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::flow::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, implicit, holes, last, step, notes, names: _, seeds: _, values: _, lead_at, before, in_seed: _, result: _, op } = self;
+    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, implicit, holes, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
     let name = full.name;
     let mut others = types.params.into_iter();
     for (i, u) in p.params.iter_mut().enumerate() {
@@ -1298,12 +1293,14 @@ pub fn expand<'c>(c: &'c Call, args: &[Pipe]) -> std::borrow::Cow<'c, Pipe> {
 /// The body a call of `def` with `args` runs, `own` the call's copy of the body: for an
 /// `@inline` one with value parameters or a last parameter, a copy of `own` that binds them first.
 pub(crate) fn instance(def: &Def, own: &Arc<Pipe>, args: &[Pipe]) -> Result<Arc<Pipe>, String> {
-    if !def.has_names() {
+    if !def.has_names() && !reads_fn_param(def, own) {
         return Ok(own.clone());
     }
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let fresh = |g: Sym| Name::new(g, crate::sym::Fresh::Call(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let mut s = Subst { owned: Vec::new(), pipes: vec![None; def.params.len()], values: Vec::new(), runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
+    let fns: Vec<(Name, Pipe)> = def.params.iter().enumerate().filter(|(_, p)| matches!(p.ty, Ty::Fn(..))).map(|(i, p)| (p.name.into(), super::elab::param_fn_value(i, p.name))).collect();
+    let values = fns.iter().map(|(n, f)| (*n, f)).collect();
+    let mut s = Subst { owned: Vec::new(), pipes: vec![None; def.params.len()], values, runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
     // An `@inline` call shares the caller's variables, so its last and value arguments are
     // bound under names of its own there.
     let mut binds = Vec::new();
@@ -1319,8 +1316,17 @@ pub(crate) fn instance(def: &Def, own: &Arc<Pipe>, args: &[Pipe]) -> Result<Arc<
         binds.push(Pipe::Bind(Slot::Local(n, Holds::Value), Pipe::Var(Slot::Param(i, name.into(), Default::default())).into(), Default::default()));
     }
     let body = s.pipe(own)?;
+    if binds.is_empty() {
+        return Ok(Arc::new(body));
+    }
     let at = body.place();
     Ok(Arc::new(Pipe::Seq(super::ast::Placed::new(binds.into_iter().chain(body.into_steps()).collect(), at))))
+}
+
+/// Whether the body `own` of `def` reads a function parameter by its name, as the value it holds.
+fn reads_fn_param(def: &Def, own: &Pipe) -> bool {
+    let named = |n: &Name| def.params.iter().any(|p| matches!(p.ty, Ty::Fn(..)) && *n == p.name);
+    any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Local(n, Holds::Value)) if named(n)))
 }
 
 /// Whether the local name `n` is one an `@inline` call binds its last or a value argument to
@@ -1642,7 +1648,13 @@ impl Settled<'_> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.arg(a, t));
         }
-        let pick = |c: &super::ast::Choice, t: Option<&Ty>| c.pick().unwrap_or_else(|| t.map_or(c.default(), super::elab::reading_of));
+        // A parameter read as a value before the check gave it a function type is that function.
+        let named = |c: &super::ast::Choice| matches!(c.reading(super::ast::Choice::VALUE), Ok(Pipe::Var(Slot::Local(_, Holds::Value))));
+        let pick = |c: &super::ast::Choice, t: Option<&Ty>| match (c.pick(), t) {
+            (Some(super::ast::Choice::VALUE), Some(t @ Ty::Fn(..))) if named(c) => super::elab::reading_of(t),
+            (Some(k), _) => k,
+            (None, t) => t.map_or(c.default(), super::elab::reading_of),
+        };
         let (ps, cell) = match a {
             Pipe::Choice(c) if c.on == super::ast::On::Arg => return self.arg(c.reading(pick(c, Some(t)))?, t),
             Pipe::Tuple(ps, cell) => (ps, cell.clone()),
@@ -1702,8 +1714,15 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
             _ => return None,
         }
     }
+    if reads_fn_param(def, own) {
+        return None;
+    }
+    // A step put in place where it is called on arguments would lose the types it takes.
+    if any(own, false, &mut |q| matches!(q, Pipe::Apply(a) if matches!(&a.head, super::ast::Head::Value(Pipe::Var(Slot::Param(i, ..)), _) if !matches!(s.pipes.get(*i), Some(Some(Pipe::Var(_))))))) {
+        return None;
+    }
     // A parameter put in place would lose how it is fed where that is not as it is.
-    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes[*i].is_none() || cell.joint().is_some_and(|j| !j.plain) || cell.unfilled())) {
+    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain) || cell.unfilled())) {
         return None;
     }
     let body = match &def.last {

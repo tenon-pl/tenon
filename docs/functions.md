@@ -106,6 +106,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
     ```
 
   - steps that only pass the received value on (assignments, `print`, `assert`, functions with no result) do not count as receiving it; look at the step after;
+  - when the type inferred is a function type, it is a function parameter, and an argument written for it is read as section 2.2 says: after `(def (tk g:num->num) (g 1))` and `(def (k g) g |> tk)`, `k` is `(k g:num->num) num` and `5 |> (k inc)` gives it the function `inc`, as `5 |> (tk inc)` does. A call that leaves it out takes a function value from the step before: `inc |> k`. Being the value the body starts from, it is a function value there: an assignment in the argument lands on its copy of the variable (section 8);
   - a function whose last parameter is `num`, given a list, runs on each element through `map`: `xs |> h` gives `[9, 25]`.
 - The same holds when the last parameter is inferred from use (`(list.index 0 g)`, `(p g)`) and the body is an expression that reads it: `(def (twice p g) (p (p g)))` is `(twice p:a->a g:a) a`.
 - **When the body does not start with the last parameter alone** (it starts with a value, an expression or another call; values include numbers, text and value parameters), the last parameter, whatever its type, is filled by the call as usual, and the body starts with no previous step's output. `(def (double n:num) n * 2)` written in full is `(double 3)`; written after `|>` it takes the number the step before gives: `xs |> head |> double` gives 6 ([Evaluation](evaluation.md#missing-args) sections 1 and 2).
@@ -253,9 +254,10 @@ Whether a position is a value or a function is decided by the called function's 
 <a id="untyped-params"></a>
 ### 2.3 Parameters with no written type: inferring the kind and the type
 
-A parameter with no written type gets its kind from its uses and its type from the check.
+A parameter with no written type gets its kind from its type, which the check infers from its uses.
 
-- **The kind is decided by use.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. Any other use makes it a value parameter. When both kinds of use appear, it is an error naming the use found first.
+- **The kind is decided by the type, the type by the uses.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter, and also when the value it gives goes where a function is taken: `h` in `(kk h) |> tk`, where `(def (kk g) g)` and `tk` takes `g:num->num`. Otherwise it is a value parameter.
+- Passed to a value parameter, or written where any other value is, it gives what it holds: a function value when its type is a function type. All its uses, as a value and as a function, must agree on one type.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
@@ -342,7 +344,8 @@ A parameter with no written type gets its kind from its uses and its type from t
 
 **Errors**
 
-- `parameter g is used as a value and as a function, the step g`; `parameter p is used as a function, a->b, and as a value`: both kinds of use.
+- `print writes p: a->b has no show: function values have no impls`: `(def (f p g) g |> p |> (print p))`, a function parameter read as a value.
+- `parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE`: `(def (f h) ((kk h) |> tk) |> (add h))`.
 - `parameter n is used as num and as a function`: `(def (f n:num g) (n g))`.
 - `parameter c:num->text is used where a->num is wanted`: with an annotation, `(def (f c:num->text g:[num]) g |> (filter c))`.
 - `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`: one value passed to two junctions that want different types, `(def (a3 g) (sq g) + (head (grow g)))`. Reported only when writing a type can solve it; when no type fits, the place that does not fit is reported ([Evaluation](evaluation.md#junctions) section 3).
@@ -493,6 +496,8 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 - Parameters of any type are allowed.
 - The kind of a parameter is decided by its use in the body (2.3), and the call site reads arguments by kind: function parameters as in 2.2; arguments of value parameters with no written type are read as written (2.1), and their types are checked at the expansion.
 - When the body starts with the last parameter alone (with no written type, or a written type that is not a function type, as in section 2), a call that leaves it out makes it the previous step's output at the call site, and a call that writes it makes it the written value.
+- Its value parameters hold what their arguments give, function values too, so a parameter of the caller written as the argument gets its type from the expanded body: after `(def @inline (k g) g |> tk)`, `(def (u h) (k h))` is `(u h:num->num) num`, as it is without `@inline`.
+- Since `g` has no type before the expansion, a function name or a call given for it is read as for any value parameter: `5 |> (k inc)` fills `inc` with `5`, where `k` without `@inline` takes the function `inc`.
 - When the body starts with a value, an expression or another call, the last parameter is like the other parameters, whatever its type.
 - When the right side of an assignment at the start is a value (`x = t`, `(a, b) = (t, t)`), look at the first step after it: `(def @inline (f t) x = t |> x)` starts with a value, and `(f 1)` written where there is no previous step's output gives 1, like `x = 1 |> x` written there.
 - So after `(def @inline (first_of l) l |> (index 0))`:

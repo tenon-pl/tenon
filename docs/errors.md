@@ -224,7 +224,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
 - A `@convert` def with an operator name: `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _` ([Function definitions](functions.md#def) section 1).
 - A parameter with the same name as an existing name, or repeated.
-- A parameter used in conflicting ways: both as a value and as a function, or as two types.
+- A parameter used as two types, as a number and as a function for example.
 
 **`@inline`** ([Function definitions](functions.md#inline) section 4)
 

@@ -34,10 +34,12 @@
 # expect warning: (def (f n p t) ...) is never used: it runs only where a later item calls it
 
 # ---
+# A function value goes to no step that takes a list: the body gives that step.
 (import toy)
 (def (f g) g |> (best 1 g))
 
-# expect error: def (f g): parameter g is used as a value and as a function, the step g
+# expect signature f: (f g:[sym]->[sym]) [sym]->[sym]
+# expect warning: (def (f g) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -49,7 +51,7 @@
 (import toy)
 (def (f p g) g |> id |> p |> (filter (same (main p))))
 
-# expect error: def (f p g): parameter p is used as a function, a->b, and as a value
+# expect error: def (f p g): a value goes where same takes x:a?; the types written do not tell which it is: write the type
 
 # ---
 (import toy)

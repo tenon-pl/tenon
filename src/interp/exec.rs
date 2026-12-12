@@ -1000,6 +1000,13 @@ impl ConvCode {
         match self {
             ConvCode::Fn(t) => {
                 let (code, table) = t.code(cx.env.passes, cx.table)?;
+                if let [ParamAt::Fn(_)] = &code.params[..] {
+                    let f = fn_of(v)?;
+                    return with_frame(&code.size, |own, cells| {
+                        let mut f = [FnRef::Val(f)];
+                        cx.env.deeper(|| ir::short_name(code.name), || code.run(cx.env, table, own, cells, &mut f))
+                    });
+                }
                 with_frame(&code.size, |own, cells| {
                     let ats = code.params.iter().filter_map(|p| match p {
                         ParamAt::Value(at) => *at,

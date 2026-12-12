@@ -114,7 +114,7 @@
 (import toy)
 (def (f p g) g |> id |> p |> (filter (same (main p))))
 
-# expect error: def (f p g): parameter p is used as a function, a->b, and as a value
+# expect error: def (f p g): a value goes where same takes x:a?; the types written do not tell which it is: write the type
 
 # ---
 (import toy)

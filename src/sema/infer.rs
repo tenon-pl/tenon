@@ -30,6 +30,12 @@ impl ParamUse {
     pub(crate) fn seed(&self) -> Option<Ty> {
         self.ty.clone().filter(|t| self.annotated || matches!(t, Ty::Fn(..)))
     }
+
+    /// Whether neither the head nor a use read so far gives it a type: its uses as a value
+    /// leave that to the check, which may find a function type.
+    pub(crate) fn untyped(&self) -> bool {
+        self.ty.as_ref().is_none_or(|t| *t == super::elab::some_value())
+    }
 }
 
 impl<'a> Elab<'a> {
@@ -58,7 +64,7 @@ impl<'a> Elab<'a> {
     /// Records `n` written as a step: one with a type must fit a pipeline; one without gets
     /// its type from the check of the body.
     pub(crate) fn step_param(&mut self, n: crate::sym::Sym) -> Result<(), String> {
-        match self.param(n).and_then(|i| self.params[i].ty.clone()) {
+        match self.param(n).filter(|i| !self.params[*i].untyped()).and_then(|i| self.params[i].ty.clone()) {
             Some(Ty::Fn(..)) => {
                 self.count_param(n);
                 Ok(())
@@ -380,8 +386,6 @@ pub(crate) struct Infer<'a> {
     pub(crate) names: Vec<crate::sym::Name>,
     pub(crate) base: usize,
     pub(crate) span: usize,
-    /// The parameters read as values, by position in `params`.
-    pub(crate) values: rustc_hash::FxHashSet<usize>,
     /// The local variables that hold a value a step gives, and its type, the latest last.
     pub(crate) locals: Locals,
     pub(crate) own: Vec<Own>,
@@ -455,7 +459,7 @@ impl<'a> Infer<'a> {
             vars: Vec::new(), renames: Vec::new(), trail: Vec::new(), waiting: Default::default(), next_waiting: 0,
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
-            params: Vec::new(), names: Vec::new(), base: 0, span: 0, values: Default::default(),
+            params: Vec::new(), names: Vec::new(), base: 0, span: 0,
             locals: Locals::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), record: false, nodes: Vec::new(),
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), unfed: Default::default(), traced: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
@@ -1446,8 +1450,9 @@ impl<'a> Infer<'a> {
     }
 
     /// Checks the waiting readings: each one a type tells, until none is told; then every one
-    /// left takes its default, all of them before any is checked, and so on until none waits.
-    /// So the order they were met in does not count. An error gives the body it is in.
+    /// left whose type a step takes as a function has that type (`taken_as_fn`), or takes its
+    /// default, all of them before any is checked, and so on until none waits. So the order
+    /// they were met in does not count. An error gives the body it is in.
     pub(crate) fn choose(&mut self) -> Result<(), (usize, String)> {
         loop {
             self.settle().map_err(|e| (self.body, e))?;
@@ -1456,6 +1461,7 @@ impl<'a> Infer<'a> {
             let picks: Vec<(Pending<'a>, usize)> = match told {
                 Some((n, k)) => vec![(self.pending.remove(&n).expect("a reading told"), k)],
                 None if self.pending.is_empty() => return Ok(()),
+                None if self.taken_as_fn() => continue,
                 None => std::mem::take(&mut self.pending).into_values().map(|p| {
                     let k = (p.default)(self, &p.on);
                     (p, k)
@@ -1469,6 +1475,15 @@ impl<'a> Infer<'a> {
                 r.map_err(|e| (p.body, within(&p.inside, &self.expanding, e)))?;
             }
         }
+    }
+
+    /// Makes each unknown type a waiting reading is told by that is the value's of a waiting
+    /// junction to a step that takes a function the type that step takes, as `finish` does;
+    /// whether there was one.
+    fn taken_as_fn(&mut self) -> bool {
+        let ons: Vec<Ty> = self.pending.values().map(|p| self.resolve(&p.on)).filter(|t| matches!(t, Ty::Var(_))).collect();
+        let takes: Vec<(Ty, Ty)> = self.waiting.values().map(|j| (self.resolve(&j.g), self.resolve(&j.p))).filter(|(g, p)| ons.contains(g) && matches!(p, Ty::Fn(..))).collect();
+        takes.iter().fold(false, |any, (g, p)| self.attempt(|cx| cx.unify(g, p)) || any)
     }
 
     /// Decides the waiting junctions whose variables are now bound, until none is.
@@ -1711,6 +1726,12 @@ impl<'a> Infer<'a> {
                     false => {
                         self.waiting.insert(key, j);
                     }
+                }
+            }
+            // No `@convert` is between function types, so one known in part is the one its step takes.
+            for (a, b) in &assumed {
+                if matches!((a, self.resolve(b)), (Ty::Fn(..), Ty::Fn(..))) {
+                    self.attempt(|cx| cx.unify(a, b));
                 }
             }
             assumed.retain(|(a, _)| matches!(a, Ty::Var(_)));

@@ -224,7 +224,7 @@ o = (list.index 5 l)                            # num?，none
 - `@prefix` 写在不是运算符名的 `def` 上，或和 `@junction`、`@convert` 同写。
 - `@convert` 的 `def` 用运算符名：`def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`（《[函数定义](functions_cn.md#def)》 第 1 节）。
 - 参数和已有的名字同名，或重复。
-- 参数用法矛盾：既作值又作函数，或作两种类型。
+- 参数用作两种类型，比如既作数又作函数。
 
 **`@inline`**（《[函数定义](functions_cn.md#inline)》 第 4 节）
 
