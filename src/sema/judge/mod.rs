@@ -155,7 +155,7 @@ struct Judge<'a> {
     bodies: Vec<Term>,
     steps: Steps,
     /// What the terms `Kind::Later` are.
-    open: Vec<Open>,
+    open: Vec<Open<'a>>,
     /// The variables that are another, by their body.
     same: FastMap<(usize, VarId), VarId>,
     /// The types of variables that hold no function, as none is written for them.
@@ -281,12 +281,12 @@ impl<'a> Judge<'a> {
         alone(p) && !matches!(only(p), Pipe::Var(x) if value(x))
     }
 
-    fn opened(&mut self, k: u32) -> Open {
+    fn opened(&mut self, k: u32) -> Open<'a> {
         std::mem::replace(&mut self.open[k as usize], Open::Is(Term::new(Kind::Global(0), Ty::Nothing)))
     }
 
     /// A term of type `t` that `o` tells once the types are known.
-    fn later(&mut self, o: Open, t: T) -> Term {
+    fn later(&mut self, o: Open<'a>, t: T) -> Term {
         self.open.push(o);
         Term::new(Kind::Later(self.open.len() as u32 - 1), ty(t))
     }
@@ -311,13 +311,13 @@ impl<'a> Judge<'a> {
     }
 
     /// How a function value made of `p` at `to` is written.
-    fn how(&self, p: &Pipe, to: &Place) -> How {
+    fn how(&self, p: &'a Pipe, to: &Place) -> How<'a> {
         let node = to.at.and_then(|(c, k)| crate::host::fun::node(p, Some((c.serial(), k))));
-        How { holds: to.holds, tail: to.tail, all: false, node, from: Some(p.clone()) }
+        How { holds: to.holds, tail: to.tail, all: false, node, from: Some(p) }
     }
 
     /// The value `t` of `p` goes to `to`.
-    fn goes(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &Pipe) -> Term {
+    fn goes(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &'a Pipe) -> Term {
         let mut t = if to.scope { scope(t) } else { t };
         let have = type_of(&t);
         if to.equal() {
@@ -333,13 +333,13 @@ impl<'a> Judge<'a> {
     }
 
     /// What is written, `t`, goes to `to`, where a function of one parameter is taken.
-    fn given(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &Pipe) -> Term {
+    fn given(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &'a Pipe) -> Term {
         let t = if to.scope { scope(t) } else { t };
         let id = s.give(i, type_of(&t), to.ty, to.gives_equal(), alone);
         self.gone(id, t, to, p)
     }
 
-    fn gone(&mut self, id: Id, term: Term, to: Place<'a>, p: &Pipe) -> Term {
+    fn gone(&mut self, id: Id, term: Term, to: Place<'a>, p: &'a Pipe) -> Term {
         self.made.extend(to.at.map(|(c, k)| (id, For::Arg(c, k))));
         let how = self.how(p, &to);
         self.later(Open::Goes(Goes { id, term, to: to.ty, how }), to.ty)

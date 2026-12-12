@@ -172,7 +172,7 @@ impl Lines<'_> {
                 }
                 r.as_ref().map(|r| self.term(r)).unwrap_or_default()
             }
-            Kind::Scope(x) if matches!(x.kind, Kind::Fn(_)) => self.term(x),
+            Kind::Scope(x) if !assigns(&mut x.as_ref().clone()) => self.term(x),
             Kind::Scope(x) => {
                 let n = self.fresh();
                 self.within(format!("{n}:{} = scope", t.ty), |l| {
@@ -209,6 +209,22 @@ impl Lines<'_> {
             Stmt::Do(t) => _ = self.term(t),
         }
     }
+}
+
+/// Whether to run `t` may assign a global variable or call a function value, which may.
+fn assigns(t: &mut Term) -> bool {
+    if stack_low() {
+        return on_new_stack(|| assigns(t));
+    }
+    match &t.kind {
+        Kind::Apply(..) => return true,
+        Kind::Fn(f) if f.holds == Holds::Copies => return false,
+        Kind::Block(ss, _) if ss.iter().any(|s| matches!(s, Stmt::Global(..))) => return true,
+        _ => {}
+    }
+    let mut found = false;
+    parts(&mut t.kind, &mut |t| found = found || assigns(t));
+    found
 }
 
 /// Whether the line `b` is `a`, or the same function value with a number or a variable that tells it
