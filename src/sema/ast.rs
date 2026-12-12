@@ -415,6 +415,14 @@ impl Apply {
         Ty::function(&self.holes[..left].iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), self.result.clone())
     }
 
+    /// The function it calls where the previous step's output fills the parameters left.
+    pub(crate) fn filled_call(&self) -> Option<&Fun> {
+        match &self.head {
+            Head::Call { call: Pipe::App(f, _), .. } if self.takes_previous => Some(f),
+            _ => None,
+        }
+    }
+
     /// The function parameter it applies to the one value its type takes, no function value:
     /// its argument then runs as a step does, in the run it is written in.
     pub fn applied_param(&self) -> Option<usize> {
@@ -1303,6 +1311,7 @@ pub(crate) fn passes_on(p: &Pipe) -> bool {
     match p {
         Pipe::Bind(..) | Pipe::Unpack(..) => true,
         Pipe::App(f, _) => gives_nothing(f),
+        Pipe::Apply(a) => a.filled_call().is_some_and(gives_nothing),
         _ => false,
     }
 }
@@ -1323,6 +1332,7 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
     match p {
         Pipe::App(Fun::Builtin(b), _) if b.sig.gives_nothing() => Some(b.shown()),
         Pipe::App(Fun::Def(c), _) if c.def.sig.gives_nothing() => Some(c.def.shown()),
+        Pipe::Apply(a) if a.filled_call().is_some_and(gives_nothing) => Some(a.name()),
         Pipe::Seq(ps) if !ps.is_empty() && ps.iter().all(passes_on) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }

@@ -212,7 +212,7 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 **Steps with no value**
 
 - Assignment includes `(a, b) = ...` ([Values, types and pipelines](pipeline.md#pipeline) section 6); functions with no result are those of [Function definitions](functions.md#def) section 1; the statements of a module read in by `(import ...)` form a sequence of their own (section 6).
-- Their own missing parameters are filled from the received value through a junction as usual: after `(def (say n:num) (print n))`, `3 |> say` writes 3 and passes on 3.
+- Their own missing parameters are filled from the received value through a junction as usual: after `(def (say n:num) (print n))`, `3 |> say` writes 3 and passes on 3. Several are filled by a tuple, as for any function (section 3.1), which is the value passed on: `(1 == 1, "a") |> assert` is `(assert (1 == 1) "a")` and gives `(1, a)`.
 - This is only a pipeline rule; the function does not get an extra parameter from it.
 
 **Parentheses**

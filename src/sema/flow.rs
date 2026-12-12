@@ -1262,7 +1262,7 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// several parameters is read once `w` tells how (`several_told`).
 fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
     let Pipe::Apply(call) = a else { return fn_written(cx, a, w, v, at, whose) };
-    if !call.takes_previous || call.holes.len() < 2 {
+    if !call.takes_previous || call.holes.len() < 2 || call.result == Ty::Nothing {
         return fn_written(cx, a, w, v, at, whose);
     }
     let (holes, result) = holes_of(cx, call);
@@ -1793,10 +1793,12 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
             hs => Ty::Tuple(hs.iter().cloned().collect()),
         };
         let whole = matches!(a.head, Head::Value(..)) && !gives_whole_fn(a);
+        let nothing = matches!(result, Ty::Nothing);
         match &a.head {
             Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline => {
                 cx.site(Kind::Inline, None, || a.name())
             }
+            _ if nothing => cx.site(Kind::NoResult, inst.as_ref(), || a.name()),
             _ => cx.site(Kind::Filled, inst.as_ref(), || a.name()),
         }
         // Its arguments read the value the junction hands it, before a `@convert` (16-X).
@@ -1824,7 +1826,9 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
             Some(format!("{} takes {shown}; here it gets {}{sig}", a.name(), what(cx, g)))
         })?;
         head(cx, a, &at_last, Some(&reads), inst.as_ref(), &result)?;
-        return Ok(t);
+        let inline = matches!(&a.head, Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline);
+        // A function without a result passes on the value it is given.
+        return Ok(if nothing && inline { previous.clone() } else { t });
     }
     // With parameters left it has no previous step's output, so its arguments read none.
     let (want, reads) = match holes.last() {

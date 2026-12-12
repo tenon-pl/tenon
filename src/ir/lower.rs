@@ -2647,7 +2647,8 @@ impl<'a, 'c> Fb<'a, 'c> {
         match a.takes_previous {
             true => {
                 let a2 = a.clone();
-                self.feed(&a.feed, x, None, &mut |fb, read, y| fb.apply_whole(&a2, y, read))
+                let r = self.feed(&a.feed, x.clone(), None, &mut |fb, read, y| fb.apply_whole(&a2, y, read))?;
+                Ok(if matches!(a.result, Ty::Nothing) { x } else { r })
             }
             false => self.apply_whole(a, x, None),
         }
