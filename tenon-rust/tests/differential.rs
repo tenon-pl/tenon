@@ -1,8 +1,8 @@
 //! Every program of `tests/lang` and `tests/bench` that passes the check,
-//! compiled to Rust as one crate (a module per program, built once under
-//! `target/tenon-rust-diff`, the toy host's code linked as `crate::toy`) and run there: what each
-//! prints, its value as its `show` writes it, its error and the toy's memo hits are those the
-//! closure compilation gives.
+//! compiled to Rust in the workspace `target/tenon-rust-diff` (a module per program, a library
+//! crate or more per file, the toy host's code linked as `crate::toy`) and run there by one
+//! executable: what each prints, its value as its `show` writes it, its error and the toy's memo
+//! hits are those the closure compilation gives.
 
 #![forbid(unsafe_code)]
 
@@ -16,6 +16,9 @@ use std::rc::Rc;
 use tenon_lang::{Options, Program, execute};
 
 const SEPARATOR: &str = "# ---";
+
+/// The bytes of generated code after which the next program of a file starts another crate.
+const CRATE_SIZE: usize = 300_000;
 
 /// The programs of a language file, without their `# expect` lines.
 fn programs(text: &str) -> Vec<String> {
@@ -63,57 +66,89 @@ struct Found {
     toy: usize,
 }
 
+/// The programs of `cases[from..to]` as the library crate `name`.
+struct Part {
+    name: String,
+    from: usize,
+    to: usize,
+}
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// The programs of the `.tn` files of `dir`.
-fn cases(dir: &Path, found: &mut Found) {
+/// The `.tn` files of `dir`.
+fn files(dir: &Path) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "tn")).collect();
     paths.sort();
-    for p in &paths {
-        let text = std::fs::read_to_string(p).unwrap().replace("\r\n", "\n");
-        let file = p.file_name().unwrap().to_string_lossy().to_string();
-        for (i, src) in programs(&text).iter().enumerate() {
-            let name = format!("{file} [{}]", i + 1);
-            let mut prog = Program::new();
-            let Ok((c, _)) = prog.read(src.clone()).and_then(|_| prog.finish()) else { continue };
-            found.checked += 1;
-            let printed = Rc::new(RefCell::new(Vec::new()));
-            let sink = printed.clone();
-            let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
-            let r = execute(&c, &options).map(|ran| ran.written);
-            let expected = outcome(&printed.borrow(), r, toy::memo_hits());
-            let module = match tenon_rust::compile(&c) {
-                Ok(m) => m,
-                Err(e) => {
-                    found.unsupported.push(format!("{name}: {}", e.message()));
-                    continue;
-                }
-            };
-            if module.contains("crate::toy::") {
-                found.toy += 1;
+    paths
+}
+
+/// Adds the programs of the file `path` to `found`.
+fn cases(path: &Path, found: &mut Found) {
+    let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let file = path.file_name().unwrap().to_string_lossy().to_string();
+    for (i, src) in programs(&text).iter().enumerate() {
+        let name = format!("{file} [{}]", i + 1);
+        let mut prog = Program::new();
+        let Ok((c, _)) = prog.read(src.clone()).and_then(|_| prog.finish()) else { continue };
+        found.checked += 1;
+        let printed = Rc::new(RefCell::new(Vec::new()));
+        let sink = printed.clone();
+        let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
+        let r = execute(&c, &options).map(|ran| ran.written);
+        let expected = outcome(&printed.borrow(), r, toy::memo_hits());
+        let module = match tenon_rust::compile(&c) {
+            Ok(m) => m,
+            Err(e) => {
+                found.unsupported.push(format!("{name}: {}", e.message()));
+                continue;
             }
-            found.cases.push(Case { name, module, expected });
+        };
+        if module.contains("crate::toy::") {
+            found.toy += 1;
+        }
+        found.cases.push(Case { name, module, expected });
+    }
+}
+
+/// The crates of the programs `cases[from..]`, those of the file `path`.
+fn parts(path: &Path, cases: &[Case], from: usize, out: &mut Vec<Part>) {
+    let dir = path.parent().unwrap().file_name().unwrap().to_string_lossy();
+    let stem = format!("{dir}_{}", path.file_stem().unwrap().to_string_lossy()).replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+    let (mut start, mut size, mut k) = (from, 0, 0);
+    for (i, c) in cases.iter().enumerate().skip(from) {
+        size += c.module.len();
+        if size >= CRATE_SIZE || i + 1 == cases.len() {
+            out.push(Part { name: format!("{stem}_{k}"), from: start, to: i + 1 });
+            (start, size, k) = (i + 1, 0, k + 1);
         }
     }
 }
 
-fn crate_source(cases: &[Case], toy: &Path) -> String {
-    let mut s = format!("#[path = {:?}]\nmod toy;\n\n", toy.display().to_string().replace('\\', "/"));
+fn library_source(cases: &[Case]) -> String {
+    let mut s = String::from("#[allow(unused_imports)]\nuse toy_host::toy;\n\n");
     for (k, c) in cases.iter().enumerate() {
         writeln!(s, "#[allow({})]\nmod m{k} {{\n{}\n}}\n", tenon_rust::ALLOW, c.module).unwrap();
     }
-    s += "type Run = fn(&tenon_lang::Cx) -> Result<Option<String>, tenon_lang::Error>;\n\nconst RUNS: &[Run] = &[\n";
+    s += "pub type Run = fn(&tenon_lang::Cx) -> Result<Option<String>, tenon_lang::Error>;\n\npub const RUNS: &[Run] = &[\n";
     for k in 0..cases.len() {
         writeln!(s, "    m{k}::run,").unwrap();
+    }
+    s + "];\n"
+}
+
+fn main_source(parts: &[Part]) -> String {
+    let mut s = String::from("use toy_host::toy;\n\ntype Run = fn(&tenon_lang::Cx) -> Result<Option<String>, tenon_lang::Error>;\n\nconst RUNS: &[&[Run]] = &[\n");
+    for p in parts {
+        writeln!(s, "    {}::RUNS,", p.name).unwrap();
     }
     s += "];\n\n";
     s += r#"fn main() {
     use std::cell::RefCell;
     use std::rc::Rc;
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
-    for (k, run) in RUNS.iter().enumerate() {
+    for (k, run) in RUNS.iter().copied().flatten().enumerate() {
         let printed = Rc::new(RefCell::new(Vec::<String>::new()));
         let sink = printed.clone();
         let options = tenon_lang::Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..tenon_lang::Options::default() };
@@ -135,6 +170,39 @@ fn crate_source(cases: &[Case], toy: &Path) -> String {
     s
 }
 
+/// Writes `text` to `path` where it holds another, so that cargo builds again only the crates
+/// that changed.
+fn put(path: &Path, text: &str) {
+    if std::fs::read_to_string(path).is_ok_and(|t| t == text) {
+        return;
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// Writes the workspace of the crates `parts` of `cases` in `dir`.
+fn write_workspace(dir: &Path, root: &Path, cases: &[Case], parts: &[Part]) {
+    let path = |p: PathBuf| format!("{:?}", p.display().to_string().replace('\\', "/"));
+    let uses = format!(
+        "tenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n",
+        path(root.to_path_buf()),
+        path(root.join("tenon-std"))
+    );
+    let package = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n{uses}");
+    put(&dir.join("toy_host/Cargo.toml"), &package("toy_host"));
+    put(&dir.join("toy_host/src/lib.rs"), &format!("#[path = {}]\npub mod toy;\n", path(root.join("tests/toy/mod.rs"))));
+    let mut manifest = package("tenon-rust-diff") + "toy_host = { path = \"toy_host\" }\n";
+    for p in parts {
+        put(&dir.join(&p.name).join("Cargo.toml"), &(package(&p.name) + "toy_host = { path = \"../toy_host\" }\n"));
+        put(&dir.join(&p.name).join("src/lib.rs"), &library_source(&cases[p.from..p.to]));
+        writeln!(manifest, "{0} = {{ path = \"{0}\" }}", p.name).unwrap();
+    }
+    manifest += "\n[workspace]\n\n[profile.dev]\ndebug = false\nincremental = false\n";
+    put(&dir.join("Cargo.toml"), &manifest);
+    put(&dir.join("src/main.rs"), &main_source(parts));
+    std::fs::copy(root.join("Cargo.lock"), dir.join("Cargo.lock")).unwrap();
+}
+
 #[test]
 fn compiled_programs_give_what_the_closure_compilation_gives() {
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
@@ -142,22 +210,19 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
     let lang = root.join("tests/lang");
     std::env::set_current_dir(&lang).unwrap();
     let mut found = Found::default();
+    let mut crates = Vec::new();
     let started = std::time::Instant::now();
-    cases(&lang, &mut found);
-    cases(&root.join("tests/bench"), &mut found);
+    for path in [files(&lang), files(&root.join("tests/bench"))].concat() {
+        let from = found.cases.len();
+        cases(&path, &mut found);
+        parts(&path, &found.cases, from, &mut crates);
+    }
     let generated = started.elapsed();
     let dir = root.join("target/tenon-rust-diff");
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    let manifest = format!(
-        "[package]\nname = \"tenon-rust-diff\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntenon-lang = {{ path = {:?}, default-features = false }}\ntenon-std = {{ path = {:?}, default-features = false }}\n\n[workspace]\n",
-        root.display().to_string().replace('\\', "/"),
-        root.join("tenon-std").display().to_string().replace('\\', "/")
-    );
-    std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
-    std::fs::write(dir.join("src/main.rs"), crate_source(&found.cases, &root.join("tests/toy/mod.rs"))).unwrap();
+    write_workspace(&dir, &root, &found.cases, &crates);
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let built = std::time::Instant::now();
-    let out = std::process::Command::new(&cargo).args(["build", "--quiet"]).current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output().unwrap();
+    let out = std::process::Command::new(&cargo).args(["build", "--quiet", "--keep-going"]).current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output().unwrap();
     assert!(out.status.success(), "the generated crate does not build:\n{}", String::from_utf8_lossy(&out.stderr));
     let build = built.elapsed();
     let exe = dir.join("target/debug").join(if cfg!(windows) { "tenon-rust-diff.exe" } else { "tenon-rust-diff" });
@@ -179,9 +244,10 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
     }
     let differ: Vec<String> = all.iter().zip(&got).filter(|(c, g)| c.expected != **g).map(|(c, g)| format!("{}:\n  closure:\n{}  compiled:\n{}", c.name, indent(&c.expected), indent(g))).collect();
     eprintln!(
-        "{} programs checked, {} compiled and run ({} calling the toy host), {} unsupported; generated in {:.1}s, built in {:.1}s",
+        "{} programs checked, {} compiled in {} crates and run ({} calling the toy host), {} unsupported; generated in {:.1}s, built in {:.1}s",
         found.checked,
         all.len(),
+        crates.len(),
         found.toy,
         found.unsupported.len(),
         generated.as_secs_f64(),

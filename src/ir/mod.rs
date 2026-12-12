@@ -180,7 +180,8 @@ pub struct Local {
     pub ty: Ty,
     pub kind: LocalKind,
     /// A function argument run in the caller's run assigns it, other than a branch
-    /// (`Closure::branch`): it is shared, not copied.
+    /// (`Closure::branch`), or, after `ownership`, it is assigned while one that reads it is still
+    /// to be called: it is shared, not copied.
     pub shared: bool,
 }
 

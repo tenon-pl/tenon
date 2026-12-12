@@ -111,3 +111,74 @@ fo = (opt.some inc)
 # expect stderr: 0
 # expect warning: def (z x y): parameter x is never used in the body
 # expect warning: def (z x y): parameter y is never used in the body
+
+# ---
+# A variable bound again in the first operand of a condition while the second, a function argument that reads it, is made.
+(import imports.flow)
+q = 1 |> (q = 1 |> q) && q
+
+# expect warning: variable q is bound again before its value is read
+# expect value: 1
+
+# ---
+# The same for a function variable at the top level, and a global variable.
+(import imports.flow)
+(infix left 5 ^^)
+(def (inc n:num) n + 1)
+(def @inline (^^ a:num f:num->num) (f a) + a)
+h:num->num = inc
+l = (list.one 2)
+q = 2 |> ((h:num->num = (id * 10) |> 4) ^^ (h 3)) + ((l = (list.one 3) |> 5) ^^ (else 0 (list.index 0 l))) + (h q)
+(print q l)
+
+# expect stderr: 2 [2]
+# expect warning: function variable h is bound again before its value is read
+# expect value: 61
+
+# ---
+# The same in a function: a number, a list, a function variable and the variables of a tuple.
+(import imports.flow)
+(infix left 5 ^^)
+(def (inc n:num) n + 1)
+(def @inline (^^ a:num f:num->num) (f a) + a)
+(def (head l:[num]) (else 0 (list.index 0 l)))
+(def (num_of n:num) q = n |> ((q = (q + 1) |> q) ^^ (q + 2)) + q)
+(def (list_of n:num) l = (list.one n) |> r = ((l = (list.one 50) |> 1) ^^ (head l)) |> (r, l))
+(def (fn_of n:num) h:num->num = inc |> r = ((h:num->num = (id * 10) |> n) ^^ (h 1)) |> r + (h 1))
+(def (pair_of n:num) (a, l) = (n, (list.one n)) |> (((a, l) = (7, (list.one a)) |> 1) ^^ (a + (head l))))
+(print (num_of 1) (list_of 1) (fn_of 3) (pair_of 2))
+
+# expect stderr: 8 (51, [50]) 23 10
+# expect warning: list_of: variable l is bound again before its value is read
+# expect warning: fn_of: function variable h is bound again before its value is read
+# expect warning: pair_of: variable l is bound again before its value is read
+
+# ---
+# The same where the function argument is given on as a function value, and to another @inline function.
+(import imports.flow)
+(infix left 5 ^^)
+(infix left 5 ~~)
+(def (tk f:num->num) (f 1))
+(def (hold f:num->num) m:num->num = f |> (m 2))
+(def @inline (^^ a:num f:num->num) (tk f) + (hold f) + a)
+(def @inline (~~ a:num f:num->num) a ^^ (f 5))
+(def (f n:num) q = n |> ((q = (q + 1) |> q) ^^ (q + 1)))
+(def (g n:num) l = (list.one n) |> ((l = (list.one (n + 1)) |> 1) ~~ (else 0 (list.index 0 l))))
+(def (h n:num) p:num->num = (id + n) |> ((p:num->num = (id * 10) |> n) ^^ (p 4)) + (p n))
+(print (f 1) (g 1) (h 2))
+
+# expect stderr: 8 5 102
+# expect warning: g: variable l is bound again before its value is read
+# expect warning: h: function variable p is bound again before its value is read
+
+# ---
+# The same where the variable is bound in a branch and in an arm of a case.
+(import imports.flow)
+(infix left 5 ^^)
+(def @inline (^^ ox:num? f:num->num) (case (some v) (f v) none (f 0) ox))
+(def (g n:num) q = n |> ((if (n == 1) (q = 10 |> (opt.some q)) none 1) ^^ (q + 1)) + q)
+(def (h ox:num?) l = (list.one 1) |> ((case (some k) (opt.some k) none (l = (list.one 4) |> none) ox) ^^ (else 0 (list.index 0 l))))
+(def (m x:num?) ox = x |> ((case (some v) (ox = none |> (opt.some v)) none ox ox) ^^ (else 5 ox)))
+(print (g 1) (g 2) (h none) (h (opt.some 3)) (m none) (m (opt.some 3)))
+
+# expect stderr: 21 5 4 1 5 5
