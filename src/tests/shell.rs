@@ -62,6 +62,29 @@ fn the_end_of_input_or_q_ends_the_loop() {
 }
 
 #[test]
+fn quit_ends_the_loop_as_q_does() {
+    let (out, err, given) = drive(vec![line(":quit"), line("3")]);
+    assert_eq!((out.as_str(), err.as_str(), given.inputs.len()), ("", "", 1));
+}
+
+#[test]
+fn times_are_written_after_items_and_loads_only() {
+    let (out, err, _) = drive([":set time on", "1", ":t inc", ":load f64", ":set time off", "2"].map(line).into());
+    assert_eq!(err, "");
+    let digits: String = out.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    assert_eq!(digits, "0\ntime: 0.0000s\nnum->num\ntime: 0.0000s\n0\n");
+}
+
+#[test]
+fn an_item_a_replayed_file_does_not_finish_is_dropped() {
+    let file = std::env::temp_dir().join(format!("tenon-unfinished-{}.txt", std::process::id()));
+    std::fs::write(&file, "1\n(inc").unwrap();
+    let (out, err, _) = drive(vec![line(&format!(":replay {}", file.to_str().unwrap())), line("inc")]);
+    assert_eq!((out.as_str(), err.as_str()), ("> 1\n1\n> (inc\n2\n", ""));
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
 fn save_writes_the_items_read_and_replays_alike() {
     let module = format!("tenon_save_{}", std::process::id());
     let dir = std::env::current_dir().unwrap().join(&module);
