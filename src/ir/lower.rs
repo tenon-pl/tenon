@@ -1143,6 +1143,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                 l
             }
         };
+        // One first bound in a closure is of the run around it once that binds it too.
+        self.byref[l as usize] = self.byref[l as usize].min(self.byref_depth);
         for k in self.byref[l as usize]..self.byref_depth {
             self.byref_assigns[k as usize].push(l);
         }
