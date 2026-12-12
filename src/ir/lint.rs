@@ -444,10 +444,8 @@ impl Lint<'_> {
             Rhs::Closure(c) => self.closure(c, defined, loops)?,
             Rhs::Apply(a) => self.apply(a)?,
             Rhs::Freeze(a) => Some(self.atom_ty(a)),
-            Rhs::Then(..) | Rhs::Convert(..) => {
-                if let Rhs::Convert(c, _) | Rhs::Then(_, c) = r {
-                    self.conv(c)?;
-                }
+            Rhs::Convert(c, _) => {
+                self.conv(c)?;
                 None
             }
             Rhs::Scope(b) => {
@@ -531,20 +529,13 @@ impl Lint<'_> {
             return Err(format!("apply of {}", super::dump::ty_text(&ft)));
         }
         let (ps, r) = ft.params_of();
-        let n = usize::from(a.last.is_some());
-        if a.args.len() + n > ps.len() {
-            return Err(format!("apply of {} to {} arguments", super::dump::ty_text(&ft), a.args.len() + n));
-        }
-        if self.mono() && a.handed.is_some() && a.args.len() + n < ps.len() {
-            return Err(format!("apply of {} to {} arguments handing a value, which a function value of the rest drops", super::dump::ty_text(&ft), a.args.len() + n));
+        if a.args.len() > ps.len() {
+            return Err(format!("apply of {} to {} arguments", super::dump::ty_text(&ft), a.args.len()));
         }
         for (k, (x, p)) in a.args.iter().zip(&ps).enumerate() {
             self.same(&self.atom_ty(x), p).map_err(|e| format!("argument {k} of apply: {e}"))?;
         }
-        if let Some(l) = &a.last {
-            self.same(&self.atom_ty(l), ps[ps.len() - 1]).map_err(|e| format!("the last argument of apply: {e}"))?;
-        }
-        let left: Vec<Ty> = ps[a.args.len()..ps.len() - n].iter().map(|t| (*t).clone()).collect();
+        let left: Vec<Ty> = ps[a.args.len()..].iter().map(|t| (*t).clone()).collect();
         Ok(Some(Ty::function(&left, r.clone())))
     }
 
@@ -652,11 +643,8 @@ impl Lint<'_> {
         {
             return Err(format!("a function value reads {} of the run it is written in without copying it", self.name(*l)));
         }
-        if let Some(o) = &c.out {
-            self.conv(o)?;
-        }
         let ps: Vec<Ty> = c.params.iter().map(|p| self.f.local(*p).ty.clone()).collect();
-        Ok(c.out.is_none().then(|| Ty::function(&ps, self.atom_ty(&c.body.ret))))
+        Ok(Some(Ty::function(&ps, self.atom_ty(&c.body.ret))))
     }
 
     /// The body of the closure `c` with what it is given defined.
@@ -664,7 +652,7 @@ impl Lint<'_> {
         for (_, i) in &c.captures {
             defined.insert(*i);
         }
-        for p in c.params.iter().chain(&c.handed) {
+        for p in &c.params {
             self.exists(*p)?;
             defined.insert(*p);
         }

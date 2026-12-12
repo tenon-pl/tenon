@@ -32,8 +32,6 @@ pub struct Top {
     pub seq: usize,
     /// A step past the first of a statement, which `Compiled::items` writes with the steps before.
     pub joins: bool,
-    /// The types the check of the top-level steps records on its nodes.
-    pub(crate) recorded: crate::sema::infer::Recorded,
 }
 
 impl Top {
@@ -43,7 +41,7 @@ impl Top {
             Pipe::Bind(..) | Pipe::Unpack(..) => Gives::Nothing,
             _ => Gives::Value,
         };
-        Top { pipe: std::sync::Arc::new(pipe), gives, defines: false, run: true, seq: 0, joins: false, recorded: Default::default() }
+        Top { pipe: std::sync::Arc::new(pipe), gives, defines: false, run: true, seq: 0, joins: false }
     }
 
     /// The name a whole top-level item `NAME = VALUE` defines, and what it holds.
@@ -125,8 +123,8 @@ pub fn execute_then<R>(
 
 /// `value` as the dictionary of `show` the check wrote into `shows` writes it.
 pub(crate) fn written(env: &Run, value: Option<&Value>, shows: crate::sema::ast::Cell) -> Result<Option<String>, Error> {
-    Ok(match (value, env.call_dicts(&crate::sema::ast::Args::with_cell(Vec::new(), shows))) {
-        (Some(v), Some(ds)) => Some(ds[0].show(env, v)?),
+    Ok(match (value, shows.dicts()) {
+        (Some(v), Some(ds)) => Some(ds.srcs[0].get(None).show(env, v)?),
         (Some(v), None) => Some(crate::host::builtins::shown(v)),
         (None, _) => None,
     })

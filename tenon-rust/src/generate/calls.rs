@@ -187,8 +187,7 @@ impl<'f> Fc<'f> {
                 let body = match a {
                     Atom::Local(l) if self.inline_tail.contains_key(&l) => {
                         let c = self.inline_tail[&l];
-                        let ty = self.f.local(l).ty.clone();
-                        self.inline_body(g, c, "x", &ty)?
+                        self.inline_body(g, c, "x")?
                     }
                     a => format!("{}?", self.call_fn(&a, "x")?),
                 };
@@ -333,24 +332,16 @@ impl<'f> Fc<'f> {
     }
 
     /// The body of the closure `c` in place, its parameter the value of the Rust expression `x`.
-    fn inline_body(&mut self, g: &mut Gen, c: &'f Closure, x: &str, ty: &Ty) -> R<String> {
+    fn inline_body(&mut self, g: &mut Gen, c: &'f Closure, x: &str) -> R<String> {
         self.declared.push([]);
         let mut pre = String::new();
         if let [p] = c.params[..] {
             self.bind(g, p, x, &mut pre)?;
         }
         let r = self.block_parts(g, &c.body);
-        let conv = match (&c.out, &r) {
-            (Some(conv), Ok((_, ret))) => Some(self.conv_expr(g, conv, &format!("{{ {ret} }}"), &self.atom_ty(&c.body.ret), params_of(ty).1)),
-            _ => None,
-        };
         let head = self.declared.take_head();
         self.declared.pop();
         let (stmts, ret) = r?;
-        let ret = match conv {
-            Some(e) => e?,
-            None => ret,
-        };
         Ok(format!("{{\n{head}{pre}{stmts}{ret}\n}}"))
     }
 
