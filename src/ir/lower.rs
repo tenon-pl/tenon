@@ -1472,14 +1472,17 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::App(f, args) => (f, args),
             p => return self.closure(p, None),
         };
-        let all: Vec<Pipe> = args.iter().cloned().chain([Pipe::Var(Slot::Given(0))]).collect();
+        // A `TYPE...` parameter takes every argument written, so the value is fed to the call.
+        let fed = matches!(f, Fun::Builtin(b) if b.sig.params.last().is_some_and(|p| p.rep == Rep::Many));
+        let given = (!fed).then_some(Pipe::Var(Slot::Given(0)));
+        let all: Vec<Pipe> = args.iter().cloned().chain(given).collect();
         let (sig, f) = match f {
             Fun::Builtin(b) => (&b.sig, f.clone()),
             Fun::Def(c) => (&c.def.sig, Fun::Def(Arc::new(c.with_args(&all)?))),
         };
         let last = sig.last.clone().ok_or_else(|| format!("{} lacks no parameter", ast::show(p)))?;
         let a = ast::Apply {
-            head: Head::Call { arity: all.len(), call: Pipe::App(f, ast::Args::with_cell(all, args.cell.of_call()).placed(args.at.clone())), written: p.clone(), on_set: false },
+            head: Head::Call { arity: args.len() + 1, call: Pipe::App(f, ast::Args::with_cell(all, args.cell.of_call()).placed(args.at.clone())), written: p.clone(), on_set: fed },
             holes: vec![last],
             takes_previous: false,
             result: sig.result.clone(),
@@ -2778,7 +2781,11 @@ impl<'a, 'c> Fb<'a, 'c> {
                 self.want = Some((args.cell.clone(), r));
             }
         }
-        let h = handed.map(Atom::Local);
+        let h = match call {
+            // What is written in a call fed the value it lacks reads no value.
+            Some(Pipe::App(Fun::Builtin(_), args)) if on_set && !a.takes_previous && !args.is_empty() && handed.is_none() && call.is_some_and(rules::lacks_last) => Some(Atom::Nothing),
+            _ => handed.map(Atom::Local),
+        };
         let body = self.block(|fb| {
             let v = match (call, &params[..]) {
                 (Some(call), _) => fb.handed(call, values, set, h)?,

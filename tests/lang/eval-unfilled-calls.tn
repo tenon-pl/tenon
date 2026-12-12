@@ -326,3 +326,23 @@ ox = (opt.some 4)
 (print (z (add 5) 1) (w 3) (v 2))
 
 # expect stderr: 22 7 4
+
+# ---
+# A call with a TYPE... parameter, which takes every argument written, lacking its last parameter.
+(import imports.flow)
+(def (inc n) n + 1)
+(def (ap f x) (f x))
+(def (seed n:num) n |> list.one |> (union (list.map inc) (list.map (id * 3))))
+(def (go f:[num]->[num]) (f (seed 3)))
+(def @inline (z x) (x (union empty)))
+(def @inline (y x) (x (union (list.map inc) (filter (id > 4)))))
+(def @inline (v x) (x (union (list.map inc) (union (list.map inc) (filter (id > 4))))))
+(print (z 2) (z (ap 2 1)) (z (ap 2 empty)) (y 3))
+(print (seed 3))
+(print (y go))
+(print (v go))
+
+# expect stderr: 2 2 2 3
+# expect stderr: [4, 9]
+# expect stderr: [5, 10, 9]
+# expect stderr: [5, 10, 5, 10, 9]
