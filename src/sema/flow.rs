@@ -1784,7 +1784,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
     {
         let at_last = holes.last().cloned().expect("a hole");
         if matches!(cx.resolve(previous), Ty::Nothing) {
-            head(cx, a, &at_last, None, inst.as_ref(), &result)?;
+            head(cx, a, &at_last, &crate::types::NOTHING, inst.as_ref(), &result)?;
             return Ok(cx.unfilled(&a.name(), &gives));
         }
         // The parameters left take one value, a tuple of them where there are several.
@@ -1825,7 +1825,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
             };
             Some(format!("{} takes {shown}; here it gets {}{sig}", a.name(), what(cx, g)))
         })?;
-        head(cx, a, &at_last, Some(&reads), inst.as_ref(), &result)?;
+        head(cx, a, &at_last, &reads, inst.as_ref(), &result)?;
         let inline = matches!(&a.head, Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline);
         // A function without a result passes on the value it is given.
         return Ok(if nothing && inline { previous.clone() } else { t });
@@ -1835,7 +1835,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         Some(h) => (h.clone(), &crate::types::NOTHING),
         None => (previous.clone(), previous),
     };
-    head(cx, a, &want, Some(reads), inst.as_ref(), &result)?;
+    head(cx, a, &want, reads, inst.as_ref(), &result)?;
     Ok(match matches!(cx.resolve(previous), Ty::Nothing) && !holes.is_empty() {
         true => cx.unfilled(&a.name(), &gives),
         false => gives,
@@ -1867,9 +1867,8 @@ fn gives_whole_fn(a: &Apply) -> bool {
 }
 
 /// Checks the head of the application `a`, whose call takes `previous`, by the instance `inst`
-/// of the function it calls; its arguments read `reads` where given, else what its last
-/// parameter takes.
-fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: Option<&Ty>, inst: Option<&Inst>, result: &Ty) -> Result<(), String> {
+/// of the function it calls; its arguments read `reads`.
+fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: &Ty, inst: Option<&Inst>, result: &Ty) -> Result<(), String> {
     match (&a.head, inst) {
         (Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }, Some(inst)) => {
             let want = inst.last().map_or_else(|| previous.clone(), |t| t.into_owned());
@@ -1881,12 +1880,12 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: Option<&Ty>,
                 true => args.len(),
                 false => b.sig.params.len().min(args.len()),
             };
-            call_args(cx, inst, Callee::Builtin(b), &args[..n], reads.unwrap_or(&want), &args.cell)
+            call_args(cx, inst, Callee::Builtin(b), &args[..n], reads, &args.cell)
         }
         (Head::Call { call: Pipe::App(Fun::Def(c), args), written, .. }, Some(inst)) => {
             let want = inst.last().map_or_else(|| previous.clone(), |t| t.into_owned());
             let n = inst.sig.params.len().min(args.len());
-            call_args(cx, inst, Callee::Def(c), &args[..n], reads.unwrap_or(&want), &args.cell)?;
+            call_args(cx, inst, Callee::Def(c), &args[..n], reads, &args.cell)?;
             match c.def.inline {
                 true => expansion(cx, c, written, param_types(c, inst, &want), &want, result, a.unfilled()),
                 false => Ok(()),
@@ -1919,7 +1918,7 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: Option<&Ty>,
                 }
             }
             for (k, ((q, _), t)) in args.iter().zip(ts).enumerate() {
-                arg(cx, &t, q, reads.unwrap_or(previous), Owner::Apply(a, t.clone()), At::Wrap(a.feed.clone(), k))?;
+                arg(cx, &t, q, reads, Owner::Apply(a, t.clone()), At::Wrap(a.feed.clone(), k))?;
             }
             Ok(())
         }

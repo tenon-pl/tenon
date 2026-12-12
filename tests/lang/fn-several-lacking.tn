@@ -159,3 +159,23 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (ap iadd 1)
 
 # expect error: iadd is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define iadd without @inline
+
+# ---
+# The arguments written of a function taken as itself read no value, as in a variable.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+(print (tk (ap (add3 (inc 4)) 2)) (tk (ap (add3 (1 |> inc)) 2)))
+(print (tk (ap (add3 inc) 2)))
+
+# expect error: inc gives num->num here, where add3 takes a:num (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+g:num->num->num = (add3 inc)
+
+# expect error: inc gives num->num here, where add3 takes a:num (the program starts with no previous output)
