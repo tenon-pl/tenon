@@ -398,3 +398,15 @@ ox = (opt.some 4)
 # expect stderr: once
 # expect stderr: 2 5 7
 # expect warning: variable q is bound and never read
+
+# ---
+# A step run on each element of a list by a junction, its type told by the function type it is
+# written for: the type is that of the list given, not of the step on one element.
+(import imports.flow)
+(def (u g:[num]->[num]) (g (list.concat (list.one 1) (list.one 2))))
+(def @inline (ia g x) (g x))
+(def (z x:[num]) (x |> (ia (if 5 5 id) x)))
+(print (u (if 5 5 id)) (u (if (id > 1) id 5)) (u (if (id > 1) (if 5 6 id) 7)) (z (list.one 2)))
+
+# expect stderr: [5, 5] [5, 2] [7, 6] [5]
+# expect warning: z: (ia (if 5 5 id) x) does not read the previous step's output, which is dropped

@@ -2166,10 +2166,10 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     /// The type the call of `cell` gives: the one the check gives, else the one its function
-    /// argument is to give (`want`).
+    /// argument is to give (`want`), which through a junction is not what the call gives.
     fn wanted(&mut self, cell: &Cell) -> Option<Ty> {
         let want = match &self.want {
-            Some((c, t)) if c.same(cell) => Some(t.clone()),
+            Some((c, t)) if c.same(cell) && cell.joint().is_none_or(|j| j.applies || j.junction.is_none()) => Some(t.clone()),
             _ => None,
         };
         match plain_ty(cell) {
