@@ -1374,6 +1374,54 @@ impl<T: 'static> Conv for Rc<T> {
     }
 }
 
+/// What the Rust type `T` of the foreign type of full name `name` declared with the carrier
+/// `word` implements: a constant of generated code checks it, whose errors a build names the
+/// type by (`tenonc`).
+pub const fn declared_word<T: Word + Copy + 'static>(name: &str) {
+    let _ = name;
+}
+
+/// `declared_word` for the carrier `float`.
+pub const fn declared_float<T: Float + Copy + 'static>(name: &str) {
+    let _ = name;
+}
+
+/// `declared_word` for the carrier `str`.
+pub const fn declared_str<T: Clone + for<'a> From<&'a str> + 'static>(name: &str) {
+    let _ = name;
+}
+
+/// `declared_word` for the carrier `obj` with `@clone`.
+pub const fn declared_clone<T: crate::host::value::Foreign + Clone>(name: &str) {
+    let _ = name;
+}
+
+/// `declared_word` for the carrier `obj` without `@clone`.
+pub const fn declared_obj<T: 'static>(name: &str) {
+    let _ = name;
+}
+
+/// Checks that `T::NAME`, the name of the values of `T` in process, is that of the foreign type
+/// `name` of `module`, or its full name.
+#[track_caller]
+pub const fn declared_name<T: crate::host::value::Foreign>(module: &str, name: &str) {
+    const fn ends(s: &[u8], end: &[u8]) -> bool {
+        let mut k = 0;
+        while k < end.len() {
+            if s.len() < end.len() || s[s.len() - end.len() + k] != end[k] {
+                return false;
+            }
+            k += 1;
+        }
+        true
+    }
+    let (n, m) = (T::NAME.as_bytes(), module.as_bytes());
+    let full = n.len() == m.len() + 1 + name.len() && ends(n, name.as_bytes()) && n[m.len()] == b'.' && ends(n.split_at(m.len()).0, m);
+    if !full && (n.len() != name.len() || !ends(n, name.as_bytes())) {
+        panic!("{}", T::NAME);
+    }
+}
+
 impl<T: Conv> Conv for Carried<T> {
     fn value(&self) -> crate::interp::eval::Value {
         if stack_low() {

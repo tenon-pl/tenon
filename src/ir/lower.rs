@@ -2716,11 +2716,27 @@ pub fn module_externs(module: Sym) -> Vec<(Full, &'static crate::types::Sig, Opt
     items.chain(methods).map(|s| (s.full_name(), s, extern_path(s.full_name()))).collect()
 }
 
-/// The foreign types the registered source of `module` declares: each one's name, carrier,
-/// whether it is `@clone`, whether it has type parameters, and the Rust path it declares.
-pub fn module_types(module: Sym) -> Vec<(Sym, crate::host::rep::Carrier, bool, bool, Option<&'static str>)> {
+/// A foreign type as a registered source declares it.
+pub struct DeclaredType {
+    pub name: Sym,
+    pub carrier: crate::host::rep::Carrier,
+    /// Whether it is `@clone`.
+    pub cloned: bool,
+    /// Its type parameters.
+    pub params: &'static [Sym],
+    /// The Rust path it declares.
+    pub path: Option<&'static str>,
+}
+
+/// The foreign type of full name `full`, of a registered source.
+pub fn declared_type(full: Full) -> Option<DeclaredType> {
+    module_types(full.module).into_iter().find(|t| t.name == full.name)
+}
+
+/// The foreign types the registered source of `module` declares.
+pub fn module_types(module: Sym) -> Vec<DeclaredType> {
     let paths = crate::host::registry::installed().paths();
-    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| (t.name, t.carrier, t.cloned, !t.params.is_empty(), paths.foreign(Full::new(t.module, t.name)))).collect()
+    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| DeclaredType { name: t.name, carrier: t.carrier, cloned: t.cloned, params: &t.params, path: paths.foreign(Full::new(t.module, t.name)) }).collect()
 }
 
 /// Whether compiled code holds the values of the foreign type `t` in an `Rc`: carried as `obj`

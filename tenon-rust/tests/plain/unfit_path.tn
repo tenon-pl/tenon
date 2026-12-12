@@ -1,0 +1,25 @@
+# Types of plain-lib (tests/plain-lib) declared by paths that name no type: rustc finds these before
+# it checks types. Each is used by a function, whose errors follow from the type's.
+
+(import num)
+(import io)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::kinds)
+
+# No such type.
+(foreign @rust plain_lib::kinds::Nope nope obj)
+# 0.
+(extern @rust plain_lib::kinds::used (use_nope p:nope) num)
+# In no such module.
+(foreign @rust plain_lib::none::Nope nowhere obj)
+# A private type.
+(foreign @rust plain_lib::kinds::Hidden hidden obj)
+# A function.
+(foreign @rust plain_lib::tally tallied obj)
+# A type borrowing what its lifetime says, which is not written.
+(foreign @rust plain_lib::kinds::Borrowed borrowed obj)
+# The same, with a lifetime there is none of.
+(foreign @rust plain_lib::kinds::Borrowed<'a> lent obj)
+# No such function, with a type that fits.
+(extern (missing n:num) num)

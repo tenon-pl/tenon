@@ -1,48 +1,61 @@
 //! The errors of building a crate `tenonc` wrote, read from Cargo's `--message-format=json`: an
 //! error inside the call of a library's Rust function (`rt::wrap(..).ok("M.NAME")`) is written as
 //! the `extern` item whose Rust function does not fit its declaration and why, once per item and
-//! reason, without the errors that follow from one already written; any other message as the Rust
-//! compiler renders it.
+//! reason, without the errors that follow from one already written; an error in the check of a
+//! foreign type (`generate::CHECK`) as the `foreign` item whose Rust type does not fit and the
+//! first reason, without the errors the type causes elsewhere in the generated code; any other
+//! message as the Rust compiler renders it.
 
 use std::path::Path;
 
 use serde_json::Value;
-use tenon_lang::ir::{ParamRep, extern_decl, extern_path};
+use crate::generate::CHECK;
+use tenon_lang::ir::{DeclaredType, ParamRep, Ty, declared_type, extern_decl, extern_path};
+use tenon_lang::{Carrier, Full};
 
 /// What to write to stderr for the messages of `json` (Cargo's output, a JSON value per line) on
 /// the target whose source is the file `src` holding `text`, and the number of errors written.
 pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
-    let calls = calls(text);
+    let (calls, checks) = (calls(text), checks(text));
     let src = canonical(src);
+    let messages: Vec<Value> = json.lines().filter_map(|l| serde_json::from_str(l).ok()).filter(|v: &Value| v["reason"] == "compiler-message" && matches!(v["message"]["level"].as_str(), Some("error" | "warning"))).collect();
+    let ours = |v: &Value| v["message"]["level"] == "error" && v["target"]["src_path"].as_str().is_some_and(|p| canonical(Path::new(p)) == src);
+    let mut unfit: Vec<(Full, String)> = Vec::new();
+    for v in messages.iter().filter(|v| ours(v)) {
+        if let Some((full, why)) = place(&v["message"], true).and_then(|at| unfit_type(&checks, at, &v["message"]))
+            && unfit.iter().all(|(f, _)| *f != full)
+        {
+            unfit.push((full, why));
+        }
+    }
     let mut out = String::new();
     let mut seen: Vec<String> = Vec::new();
     let mut named: Vec<&str> = Vec::new();
     let mut errors = 0;
-    for line in json.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        if v["reason"] != "compiler-message" || !matches!(v["message"]["level"].as_str(), Some("error" | "warning")) {
-            continue;
-        }
+    for v in &messages {
         let m = &v["message"];
         let error = m["level"] == "error";
-        let ours = v["target"]["src_path"].as_str().is_some_and(|p| canonical(Path::new(p)) == src);
-        let primary = m["spans"].as_array().and_then(|s| s.iter().find(|s| s["is_primary"] == true));
-        let at = primary.and_then(|s| s["byte_start"].as_u64());
-        let call = match (error && ours, at) {
-            (true, Some(at)) => calls.iter().filter(|c| c.span.0 <= at as usize && at as usize <= c.span.1).min_by_key(|c| c.span.1 - c.span.0),
-            _ => None,
-        };
-        let text = match call {
-            Some(c) => {
-                let (why, follows) = explained(c, at.unwrap_or(0) as usize, m, primary.and_then(|s| s["label"].as_str()).unwrap_or_default());
+        let at = place(m, true).filter(|_| ours(v));
+        let check = at.and_then(|at| checks.iter().find(|c| c.within(at)));
+        let call = at.and_then(|at| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0));
+        let text = match (check, call) {
+            (Some(c), _) => match unfit.iter().find(|(f, _)| *f == c.full) {
+                Some((_, why)) => format!("error: {why}\n"),
+                None => m["rendered"].as_str().unwrap_or_default().to_string(),
+            },
+            (None, Some(c)) if unfit.iter().any(|(f, _)| names_type(c.sig, *f)) => continue,
+            (None, Some(c)) => {
+                let label = primary(m).and_then(|s| s["label"].as_str()).unwrap_or_default();
+                let (why, follows) = explained(c, at.unwrap_or(0), m, label);
                 if follows && named.contains(&c.name.as_str()) {
                     continue;
                 }
                 named.push(&c.name);
                 format!("error: {why}\n")
             }
-            None if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
-            None => m["rendered"].as_str().unwrap_or_default().to_string(),
+            _ if ours(v) && !unfit.is_empty() => continue,
+            _ if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
+            _ => m["rendered"].as_str().unwrap_or_default().to_string(),
         };
         if !seen.contains(&text) {
             errors += error as usize;
@@ -51,6 +64,98 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
         }
     }
     (out, errors)
+}
+
+/// The span of the message `m` the compiler points at.
+fn primary(m: &Value) -> Option<&Value> {
+    m["spans"].as_array()?.iter().find(|s| s["is_primary"] == true)
+}
+
+/// The byte the message `m` points at, or the first it mentions besides.
+fn place(m: &Value, primary: bool) -> Option<usize> {
+    let span = m["spans"].as_array()?.iter().find(|s| (s["is_primary"] == true) == primary)?;
+    Some(span["byte_start"].as_u64()? as usize)
+}
+
+/// The check of a foreign type in the generated text (`generate::CHECK`): its bytes, the type's
+/// full name and its Rust path, of its arguments where it has parameters.
+struct Check<'a> {
+    span: (usize, usize),
+    full: Full,
+    path: &'a str,
+}
+
+impl Check<'_> {
+    fn within(&self, at: usize) -> bool {
+        self.span.0 <= at && at < self.span.1
+    }
+}
+
+/// Every check of a foreign type in `text`, each on a line of its own.
+fn checks(text: &str) -> Vec<Check<'_>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let span = (start, start + line.len());
+        start = span.1;
+        let Some(rest) = line.strip_prefix(CHECK) else { continue };
+        let (Some((path, _)), Some((_, name))) = (rest.split_once(';'), rest.rsplit_once("::<T>(\"")) else { continue };
+        let Some(full) = name.split('"').next().and_then(Full::find) else { continue };
+        out.push(Check { span, full, path });
+    }
+    out
+}
+
+/// The foreign type whose check the compiler's error `m` at byte `at` is in, and how its Rust
+/// type does not fit its declaration.
+fn unfit_type(checks: &[Check], at: usize, m: &Value) -> Option<(Full, String)> {
+    let c = checks.iter().find(|c| c.within(at))?;
+    let code = m["code"]["code"].as_str().unwrap_or_default();
+    let t = declared_type(c.full)?;
+    let msg = m["message"].as_str().unwrap_or_default();
+    let (needs, by): (&[&str], _) = match (t.carrier, t.cloned) {
+        (Carrier::Word, _) => (&["tenon_lang::rt::Word", "Copy"], "the carrier word"),
+        (Carrier::Float, _) => (&["tenon_lang::rt::Float", "Copy"], "the carrier float"),
+        (Carrier::Str, _) => (&["Clone", "From<&str>"], "the carrier str"),
+        (Carrier::Obj, true) => (&["tenon_lang::Foreign", "Clone"], "@clone"),
+        (Carrier::Obj, false) => (&[], ""),
+    };
+    let lacks = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": ")).is_some_and(|(_, r)| needs.iter().any(|n| r.trim_start_matches("for<'a> ").replace("&'a ", "&").starts_with(&format!("{n}`"))));
+    let why = match code {
+        _ if lacks => format!("{by} needs a type that implements `{}` and `{}`", needs[0], needs[1]),
+        "E0412" | "E0425" | "E0433" => format!("there is no such Rust type ({msg})"),
+        "E0603" => format!("it is private ({msg})"),
+        "E0106" | "E0107" | "E0261" => format!("its type arguments or lifetimes are not those it takes ({msg})"),
+        "E0573" => format!("it is no type ({msg})"),
+        "E0782" => format!("it is a trait, whose objects are declared as a `Box<dyn ...>` ({msg})"),
+        "E0277" if msg.starts_with("the size for values of type") => format!("its size is not known when it is compiled, so it is declared as a `Box<...>` of it ({msg})"),
+        "E0080" => format!("its values are named `{}` (`Foreign::NAME`)", msg.rsplit_once(": ").map_or(msg, |(_, n)| n)),
+        _ => msg.to_string(),
+    };
+    Some((c.full, format!("{}: the Rust type {} does not fit the declaration {}: {why}", c.full, c.path, written_type(&t))))
+}
+
+/// `(foreign [@clone] NAME CARRIER)`.
+fn written_type(t: &DeclaredType) -> String {
+    let at = if t.cloned { "@clone " } else { "" };
+    let params: String = t.params.iter().map(|p| format!(" {p}")).collect();
+    let name = if params.is_empty() { t.name.to_string() } else { format!("({}{params})", t.name) };
+    format!("(foreign {at}{name} {})", t.carrier.name())
+}
+
+/// Whether a type of the declaration `sig` is or holds one of the foreign type `full`.
+fn names_type(sig: &tenon_lang::Sig, full: Full) -> bool {
+    fn holds(t: &Ty, full: Full) -> bool {
+        match t {
+            Ty::Foreign(e, ts) => e.full() == full || ts.iter().any(|t| holds(t, full)),
+            Ty::Tuple(ts) => ts.iter().any(|t| holds(t, full)),
+            Ty::Fn(a, b) => holds(a, full) || holds(b, full),
+            Ty::Returned(t) => holds(t, full),
+            Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, t)| t.as_ref().is_some_and(|t| holds(t, full))),
+            Ty::Nothing | Ty::Var(_) | Ty::RecVar(_) => false,
+        }
+    }
+    sig.params.iter().chain(&sig.last).any(|p| holds(&p.ty, full)) || holds(&sig.result, full)
 }
 
 fn canonical(p: &Path) -> std::path::PathBuf {

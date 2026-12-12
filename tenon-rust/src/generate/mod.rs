@@ -29,6 +29,7 @@ use calls::back_expr;
 use uses::{cycles, gives_new};
 
 pub use register::{Source, host_registration, registration};
+pub(crate) use types::CHECK;
 
 type R<T> = Result<T, String>;
 
@@ -72,6 +73,8 @@ struct Gen<'p> {
     cycles: Vec<FxHashSet<FnId>>,
     pieces: Vec<String>,
     types: Types,
+    /// The foreign types whose Rust types the crate built checks (`Declared::check`).
+    declared: Vec<types::Declared>,
     /// The source texts the names of closures are parts of, each emitted once as `S{k}`: where
     /// each starts in memory, its length and its text.
     sources: Vec<(usize, usize, String)>,
@@ -141,6 +144,7 @@ impl<'p> Gen<'p> {
             cycles: cycles(p),
             pieces: Vec::new(),
             types: Types::default(),
+            declared: Vec::new(),
             sources: Vec::new(),
         }
     }
@@ -253,6 +257,9 @@ impl<'p> Gen<'p> {
         out.push_str("use tenon_lang::rt::{self, Fallible, Func, Plain};\nuse tenon_lang::{Cx, Error};\nuse std::cell::{Cell, RefCell};\nuse std::rc::Rc;\nuse std::sync::Arc;\n\n");
         for e in &self.enums {
             out.push_str(e);
+        }
+        for d in &self.declared {
+            out.push_str(&d.check(false));
         }
         out.push_str(&globals);
         for (k, (_, _, s)) in self.sources.iter().enumerate() {

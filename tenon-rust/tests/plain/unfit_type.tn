@@ -1,0 +1,69 @@
+# Types of plain-lib (tests/plain-lib) that do not fit their declarations, each given and taken by a
+# function, whose errors follow from the type's.
+
+(import num)
+(import io)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::kinds)
+
+# A type of two parameters, none written.
+(foreign @rust plain_lib::kinds::Pair pair obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_pair) pair)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_pair x:pair) num)
+# A type of two parameters, three written.
+(foreign @rust plain_lib::kinds::Pair<u8,u8,u8> triple obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_triple) triple)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_triple x:triple) num)
+# A trait.
+(foreign @rust plain_lib::dyns::Figure figure obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_figure) figure)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_figure x:figure) num)
+# A type of no size known when it is compiled.
+(foreign @rust std::path::Path path obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_path) path)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_path x:path) num)
+# A point, no word.
+(foreign @rust plain_lib::Point point_word word)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_point_word) point_word)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_point_word x:point_word) num)
+# A count, Copy and no word.
+(foreign @rust plain_lib::kinds::Count count_word word)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_count_word) count_word)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_count_word x:count_word) num)
+# A count, no float.
+(foreign @rust plain_lib::kinds::Count count_float float)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_count_float) count_float)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_count_float x:count_float) num)
+# A count, no text.
+(foreign @rust plain_lib::kinds::Count count_text str)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_count_text) count_text)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_count_text x:count_text) num)
+# A point, neither Foreign nor Clone.
+(foreign @clone @rust plain_lib::Point point_clone obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_point_clone) point_clone)
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_point_clone x:point_clone) num)
+# A type with a parameter, its Rust type neither Foreign nor Clone.
+(foreign @clone @rust plain_lib::kinds::Pair<$a,u8> (pair_of a) obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_pair_of) (pair_of num))
+# 0.
+(extern @rust plain_lib::kinds::used::<u64> (use_pair_of x:(pair_of num)) num)
