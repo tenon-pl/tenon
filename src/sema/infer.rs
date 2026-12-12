@@ -1954,6 +1954,17 @@ impl<'a> Infer<'a> {
         (out, order)
     }
 
+    /// Records in the call `c` of a `def`, of the signature `inst`, what the variables of its
+    /// signature are there; not for a call of a function of the group checked (`own`), whose
+    /// variables are the group's.
+    pub(crate) fn record_instance(&mut self, c: &super::defs::Call, inst: &Inst, own: bool) {
+        let n = inst.sig.vars();
+        if self.record && !own && n > 0 {
+            let ts = (0..n).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
+            self.checked.push((c.types.clone(), Ty::Tuple(ts), self.body));
+        }
+    }
+
     /// The type a local variable holds.
     pub(crate) fn local(&self, n: Name) -> Option<Ty> {
         self.locals.get(n)

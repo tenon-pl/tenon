@@ -294,7 +294,8 @@ pub struct Call {
     /// binding them first under names of its own (sharing its cells), else `own`.
     pub body: std::sync::Arc<Pipe>,
     /// For an `@inline` call, the types the check of its body there gives: its parameters,
-    /// the value its body starts on and its result, as a tuple.
+    /// the value its body starts on and its result, as a tuple; for one of a polymorphic function
+    /// that runs on its own, what the variables of its signature are there.
     pub types: super::ast::TyCell,
     /// For an `@inline` call whose run is the same with its arguments put in place of its
     /// parameters (`direct`): that body, which runs in the caller's run without a frame; made
@@ -340,6 +341,12 @@ impl Call {
         Ok(Call { def: self.def.clone(), own: self.own.clone(), body: instance(&self.def, &self.own, args)?, types: self.types.clone(), direct: Default::default(), operands: Default::default(), last_written: self.last_written })
     }
 
+    /// What the variables of the signature are at the call of a function that runs on its own,
+    /// where the check records them; none else.
+    pub(crate) fn instance_types(&self) -> Vec<Ty> {
+        self.types.get().filter(|_| !self.def.inline).and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
+    }
+
     /// The definition the call runs: the one at its place in `defs`.
     pub fn latest_def<'d>(&'d self, defs: &'d [Arc<Def>]) -> &'d Arc<Def> {
         match self.def.slot.filter(|_| !self.def.inline).and_then(|i| defs.get(i)) {
@@ -363,7 +370,7 @@ impl Call {
     /// The types the check of an `@inline` call gives its parameters (the last one among them
     /// where the head writes it), the value its body starts on and its result.
     pub fn checked(&self) -> Option<(Vec<Ty>, Ty, Ty)> {
-        let t = self.types.get()?;
+        let t = self.types.get().filter(|_| self.def.inline)?;
         let mut ts = t.positions()?.to_vec();
         let result = ts.pop()?;
         let last = ts.pop()?;

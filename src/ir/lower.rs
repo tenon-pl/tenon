@@ -2019,15 +2019,15 @@ impl<'a, 'c> Fb<'a, 'c> {
         let span = self.span(&Pipe::App(Fun::Def(c.clone()), args.clone()));
         let cell = args.cell.clone();
         let Some(k) = crate::interp::eval::written_at(&c.def, args) else {
-            return self.feed(&cell, x, None, &mut |fb, read, y| fb.run_def(&d, args, args.len(), None, y, read.or(handed.clone()), me, span.clone()));
+            return self.feed(&cell, x, None, &mut |fb, read, y| fb.run_def(c, &d, args, args.len(), None, y, read.or(handed.clone()), me, span.clone()));
         };
         let looping = me && d.out.is_none() && self.is_me(&d);
         let vals = self.arg_values(&d.sig.params, args, k, handed.clone().unwrap_or(x.clone()), looping)?;
         let l = self.last_value(&args[k], x)?;
         let plain = cell.joint().is_none_or(|j| j.plain);
         match plain {
-            true => self.run_def(&d, args, k, Some(vals), l, handed, me, span),
-            false => self.feed(&cell, l, None, &mut |fb, read, y| fb.run_def(&d, args, k, Some(vals.clone()), y, read.or(handed.clone()), me, span.clone())),
+            true => self.run_def(c, &d, args, k, Some(vals), l, handed, me, span),
+            false => self.feed(&cell, l, None, &mut |fb, read, y| fb.run_def(c, &d, args, k, Some(vals.clone()), y, read.or(handed.clone()), me, span.clone())),
         }
     }
 
@@ -2083,7 +2083,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The call of `d` with the first `n` arguments of `args` on `x`.
     #[allow(clippy::too_many_arguments)]
-    fn run_def(&mut self, d: &Arc<Def>, args: &crate::sema::ast::Args, n: usize, vals: Option<Vec<Atom>>, x: Atom, read: Option<Atom>, me: bool, span: Option<Span>) -> R<Atom> {
+    fn run_def(&mut self, c: &crate::sema::defs::Call, d: &Arc<Def>, args: &crate::sema::ast::Args, n: usize, vals: Option<Vec<Atom>>, x: Atom, read: Option<Atom>, me: bool, span: Option<Span>) -> R<Atom> {
         let frame = d.frame();
         let fills = n + 1 == d.params.len() && frame.fills;
         let (x, fed, read) = match fills {
@@ -2129,7 +2129,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x.clone(),
         };
-        let args_out = self.call_args(d, args, out, &input, None)?;
+        let args_out = self.call_args(c, d, args, out, &input)?;
         let (out, types, result) = args_out;
         let f = self.lw.fn_of(d);
         let dicts = self.lw.dicts(&args.cell);
@@ -2151,8 +2151,11 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// The arguments of a call of `d` with `args`: those given, the closures of the function
     /// arguments made with the types the others tell; the types its variables stand for, and
     /// what it gives.
-    fn call_args(&mut self, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: &Atom, _hint: Option<Ty>) -> R<(Vec<Atom>, Vec<Ty>, Ty)> {
+    fn call_args(&mut self, c: &crate::sema::defs::Call, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: &Atom) -> R<(Vec<Atom>, Vec<Ty>, Ty)> {
         let mut s = vec![None; d.sig.vars() as usize];
+        for (v, t) in s.iter_mut().zip(c.instance_types()) {
+            *v = Some(t).filter(|t| t.var_count() <= self.vars);
+        }
         for (p, v) in d.params.iter().zip(&out) {
             if let Some(v) = v {
                 match_ty(&p.ty, &self.ty(v), &mut s);
@@ -2236,7 +2239,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x,
         };
-        let (out, types, result) = self.call_args(&d, args, out, &input, None)?;
+        let (out, types, result) = self.call_args(c, &d, args, out, &input)?;
         let dicts = self.lw.dicts(&args.cell);
         let f = self.lw.fn_of(&d);
         let tail = match looping {

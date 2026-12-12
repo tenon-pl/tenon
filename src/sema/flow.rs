@@ -1230,6 +1230,7 @@ fn def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, 
     let (sig, own) = def_sig(cx, c);
     let inst = if own { Inst::plain(&sig) } else { cx.instance(&sig) };
     wants_call(cx, c, &inst, own, args.cell.clone());
+    cx.record_instance(c, &inst, own);
     let result = inst.result().into_owned();
     def_call_on(cx, c, &inst, &result, args, previous, None).map(|(t, _)| t)
 }
@@ -1513,7 +1514,11 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
     };
     match (&inst, &a.head) {
         (Some(i), Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }) if b.constrained => cx.wants(i, args.cell.clone(), || Who::Named(crate::sym::Full::new(b.module, b.name))),
-        (Some(i), Head::Call { call: Pipe::App(Fun::Def(c), args), .. }) if !c.def.inline => wants_call(cx, c, i, matches!(sig, Some((_, true))), args.cell.clone()),
+        (Some(i), Head::Call { call: Pipe::App(Fun::Def(c), args), .. }) if !c.def.inline => {
+            let own = matches!(sig, Some((_, true)));
+            wants_call(cx, c, i, own, args.cell.clone());
+            cx.record_instance(c, i, own);
+        }
         _ => {}
     }
     // The holes and the result in the variables of the call's instance, or fresh ones alike.
