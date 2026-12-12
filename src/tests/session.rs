@@ -250,6 +250,19 @@ fn a_failed_type_trait_or_impl_item_leaves_no_trace() {
 }
 
 #[test]
+fn a_program_shown_writes_its_operator_and_literal_declarations_first() {
+    let mut s = session();
+    s.feed("(literal integer w num.u8_literal)").unwrap();
+    s.feed("(infix left 5 ~~)\n(prefix 7 ~~)\n(trait (gap a) (~~ x:a y:a) a)\n(impl (gap num) (def (~~ x y) x - y))\n(def @prefix (~~ x:num) x + 1)").unwrap();
+    assert_eq!(shown(&mut s, "(5 ~~ 3, ~~1, 7w)"), "(2, 2, 7)");
+    let text = s.show();
+    assert!(text.starts_with("(literal integer w num.u8_literal)\n(infix left 5 ~~)\n(prefix 7 ~~)\n(trait (gap a) "), "{text}");
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(text.clone()).unwrap();
+    assert_eq!(again.show(), text, "the program shown reads back to itself");
+}
+
+#[test]
 fn a_statement_shows_as_one_line() {
     let mut s = session();
     s.feed("(def (dbl n:num) n * 2)\n4 |> dbl\n2\n|> inc |> (id + 1) |> k = 3 |> dbl\nj = 1").unwrap();

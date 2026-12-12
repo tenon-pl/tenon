@@ -289,7 +289,7 @@ impl Session {
             out += &match item {
                 Item::Assign { shown, value } => format!("{shown} = {value}\n"),
                 Item::Import { module, qualified } => crate::parse::source::import_text(module, qualified) + "\n",
-                Item::Statement(s) | Item::Type(s) => format!("{s}\n"),
+                Item::Statement(s) | Item::Declaration(s) => format!("{s}\n"),
                 Item::Def { comment, pretty } => format!("# {comment}\n{pretty}\n"),
             };
         }
