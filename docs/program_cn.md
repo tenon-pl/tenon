@@ -66,7 +66,7 @@
 
 **宿主**
 
-- 没有库给出某种写法时，用到它才报错：写 `X?`、`[X]`、没有绑定的字面量，或给出要写出的值而没有 `@display` 的 trait，是检查错误（《[宿主怎样登记](host_cn.md#install)》 第 5.1 节）。
+- 没有库给出某种写法时，用到它才报错：写 `X?`、`[X]`、没有绑定的字面量，或给出要写出的值而没有 `@display` 的 trait，是检查错误（《[宿主怎样登记](host_cn.md#missing-hooks)》 第 5.1 节）。
 
 </details>
 
@@ -97,7 +97,7 @@
 **全局变量**
 
 - `NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在原来的定义的位置替换它，类型要相同。
-- 编译成 Rust 的程序（《[宿主怎样登记](host_cn.md)》 第 6 节）在编译时就读入、检查完，运行时不再改它的源。生成的 `Settings` 给类型的载体是 `word` 或 `str` 的全局变量一个值（`set_word`、`set_str`）：
+- 编译成 Rust 的程序（《[宿主怎样登记](host_cn.md)》 第 6 节）在编译时就读入、检查完，运行时不再改它的源。生成的 `Settings` 给类型的载体是 `word`、`float` 或 `str` 的全局变量一个值（`set_word`、`set_float`、`set_str`）：
   - 这个值在那个变量的定义处代替右边，右边不求值；
   - 结果和在源里写同样的 `NAME = 字面量` 替换它相同。
 

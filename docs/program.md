@@ -66,7 +66,7 @@ Before its own items, a program reads its libraries and the prelude; both come f
 
 **The host**
 
-- When no library provides some form, it is an error only when it is used: writing `X?`, `[X]`, a literal with no binding, or giving a value to be written out with no `@display` trait is a check error ([How a host registers](host.md#install) section 5.1).
+- When no library provides some form, it is an error only when it is used: writing `X?`, `[X]`, a literal with no binding, or giving a value to be written out with no `@display` trait is a check error ([How a host registers](host.md#missing-hooks) section 5.1).
 
 </details>
 
@@ -97,7 +97,7 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 **Global variables**
 
 - By [Variables and scope](variables.md#top-level-definitions) section 7 `NAME = VALUE` replaces the original definition in its place, and the type must be the same.
-- A program compiled to Rust ([How a host registers](host.md) section 6) is read in and checked at compile time, and its source no longer changes at run time. Instead the generated `Settings` gives a value to global variables whose type's carrier is `word` or `str` (`set_word`, `set_str`):
+- A program compiled to Rust ([How a host registers](host.md) section 6) is read in and checked at compile time, and its source no longer changes at run time. Instead the generated `Settings` gives a value to global variables whose type's carrier is `word`, `float` or `str` (`set_word`, `set_float`, `set_str`):
   - the value takes the place of the right side at that variable's definition, and the right side is not evaluated;
   - the result is the same as writing `NAME = literal` in the source.
 
