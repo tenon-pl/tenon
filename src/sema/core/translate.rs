@@ -394,7 +394,7 @@ impl<'c> Translate<'c> {
 
     /// The tuple `ps`, whose positions' types the check gives at `cell`.
     fn tuple(&mut self, ps: &[(Pipe, Ty)], cell: &Cell, x: Option<VarId>) -> R<Term> {
-        let ty = cell.ty().map(|t| known(&t, self.tys)).ok_or("a tuple the check gives no type")?;
+        let ty = cell.told(|t| t.types.as_ref().map(|t| known(t, self.tys))).ok_or("a tuple the check gives no type")?;
         let want = ty.positions().ok_or("a tuple of no tuple type")?;
         let mut ts = Vec::with_capacity(ps.len());
         for (i, (q, _)) in ps.iter().enumerate() {
@@ -413,7 +413,7 @@ impl<'c> Translate<'c> {
     /// `fill` on `x` as the check feeds the node of `cell` (`ast::Joint`).
     fn feed(&mut self, cell: &Cell, x: Option<VarId>, out: &mut Vec<Stmt>, fill: &mut Fill<'_, 'c>) -> R<Gives> {
         let (Some(j), Some(v)) = (cell.joint(), x) else { return fill(self, None, x, out) };
-        let [junction, convert] = roles(cell, Told::FEED);
+        let (junction, convert) = cell.told(|t| (t.junction.clone(), t.convert(Told::FEED).cloned()));
         let mut filled = |tr: &mut Self, v: VarId, out: &mut Vec<Stmt>| match &j.convert {
             None => fill(tr, None, Some(v), out).map(|g| (g, v)),
             Some(c) => {
@@ -437,9 +437,7 @@ impl<'c> Translate<'c> {
         {
             types[k as usize] = body.ty.clone();
         }
-        let mut early = false;
-        cell.tell(|t| early = t.early);
-        let joins = Joins { early, applies: j.applies };
+        let joins = Joins { early: cell.told(|t| t.early), applies: j.applies };
         let f = as_flat(self.function_of(Holds::Shares, vec![p], body), &put(&Ty::func((**takes).clone(), (**gives).clone()), &types));
         let t = self.role(r, Some(Ty::Tuple(types.into())), joins, vec![f, self.read(v)])?;
         Ok(give(t, passed, out))
@@ -463,8 +461,7 @@ impl<'c> Translate<'c> {
         match r {
             None => Ok(t),
             Some(r) => {
-                let [_, types] = roles(cell, i);
-                self.role(r, types, Joins { early: false, applies: false }, vec![t])
+                self.role(r, cell.told(|t| t.convert(i).cloned()), Joins { early: false, applies: false }, vec![t])
             }
         }
     }
@@ -659,9 +656,7 @@ impl<'c> Translate<'c> {
             Fun::Builtin(b) => b.sig.clone(),
             Fun::Def(c) => self.latest(&c.def).sig.clone(),
         };
-        let mut types = None;
-        args.cell.tell(|t| types = t.types.clone());
-        let mut types = self.told(types, sig.vars(), &|| sig.full_name().to_string())?;
+        let mut types = self.told(args.cell.told(|t| t.types.clone()), sig.vars(), &|| sig.full_name().to_string())?;
         if let Some(k) = sig.each() {
             types[k as usize] = UNTOLD;
         }
@@ -1042,20 +1037,12 @@ fn dicts(cell: &Cell) -> Arc<[DictSrc]> {
 }
 
 fn reads(cell: &Cell, i: usize) -> Option<Reads> {
-    let mut r = None;
-    cell.tell(|t| r = t.reads.iter().find(|(j, _)| *j == i).map(|(_, r)| *r));
-    r
+    cell.told(|t| t.reads(i))
 }
 
 /// Whether what is written for the function argument `i` of `cell` is evaluated once and gives it.
 fn once(cell: &Cell, i: usize) -> bool {
-    cell.evaluated(if i == Told::FEED { 0 } else { i })
-}
-
-fn roles(cell: &Cell, i: usize) -> [Option<Ty>; 2] {
-    let mut r = [None, None];
-    cell.tell(|t| r = t.roles.iter().find(|(j, _)| *j == i).map_or([None, None], |(_, r)| r.clone()));
-    r
+    cell.evaluated(i)
 }
 
 /// The `@inline` call `c` with a body that reads each of its parameters, those not written too.

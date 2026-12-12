@@ -107,8 +107,7 @@ impl Program {
         passes.value_ty = Default::default();
         passes.ids.born = crate::host::fun::serial_now();
         let uses = parsing(&mut passes.globals.clone(), || passes.uses());
-        let recorded = parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(Error::new)?;
-        passes.program.iter_mut().filter(|t| t.seq == 0).for_each(|t| t.recorded = recorded.clone());
+        parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(Error::new)?;
         let overlaps = || crate::sema::overlap::check(&passes.defs);
         parsing(&mut passes.globals.clone(), overlaps).map_err(Error::new)?;
         parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(Error::new)?;
@@ -674,7 +673,7 @@ impl Compiled {
             }
             crate::interp::vars::set_type(*i, t);
         }
-        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false, recorded: Default::default() })
+        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false })
     }
 }
 

@@ -11,7 +11,6 @@ use super::select::Pick;
 use crate::sym::{Full, Name, Sym};
 use crate::types::{Sig, Ty};
 use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
 
 /// A parameter of the function whose body is read, and the type the uses read so far give it.
 #[derive(Clone, PartialEq)]
@@ -208,7 +207,7 @@ impl At {
     /// The cell and the position of the argument whose `@convert` is written here.
     fn arg(&self) -> Option<(&Cell, usize)> {
         match self {
-            At::Feed(c) => Some((c, 0)),
+            At::Feed(c) => Some((c, super::ast::Told::FEED)),
             At::Wrap(c, i) => Some((c, *i)),
             At::Out(_) | At::Nowhere => None,
         }
@@ -217,7 +216,7 @@ impl At {
     /// Writes whether the argument is evaluated once and gives the function taken.
     pub(crate) fn evaluated(&self, b: bool) {
         if let Some((c, i)) = self.arg() {
-            c.set_evaluated(i, b);
+            c.tell(|t| t.arg(i).once = b);
         }
     }
 }
@@ -379,11 +378,19 @@ enum Outcome {
     Error(String),
 }
 
-/// What the variables of the signature of a call are: types, or the variables of the function at
-/// a place of the group checked.
-enum Called {
-    Types(Ty),
+/// The variables of the check from `base` on that the `n` variables of a signature are.
+#[derive(Clone, Copy)]
+struct Vars {
+    base: u32,
+    n: u32,
+}
+
+/// What the check says of a node (`ast::Told::types`): what the variables of the signature called
+/// are, or those of the function at a place of the group checked; or the type the node is of.
+enum Said {
+    Vars(Vars),
     Own(usize),
+    Type(Ty),
 }
 
 /// The types of one check: the variables of the inference, the junctions that wait, the
@@ -427,20 +434,18 @@ pub(crate) struct Infer<'a> {
     pub(crate) out: Vec<Option<std::sync::Arc<RoleCall>>>,
     /// The nodes whose types the run reads, and their types.
     pub(crate) checked: Vec<(super::ast::TyCell, Ty, usize)>,
-    /// For the core (`sema::core`), in debug builds: each call and what the variables of its
-    /// signature are; each site (`ast::Told::roles`) and those of the `@junction` and `@convert`
-    /// chosen there; and those of the ones chosen last.
-    calls: Vec<(super::ast::Cell, Called, usize)>,
-    sites: Vec<(super::ast::Cell, usize, [Option<Ty>; 2], usize)>,
-    chosen: [Option<Ty>; 2],
+    /// For the core (`sema::core`), each with the body it is in: each call, tuple and function
+    /// variable and what is said of it; each site (`ast::Told::FEED`, or the argument) and the
+    /// variables of the `@junction` and `@convert` chosen there; and those of the ones chosen last.
+    said: Vec<(super::ast::Cell, Said, usize)>,
+    sites: Vec<(super::ast::Cell, usize, [Option<Vars>; 2], usize)>,
+    chosen: [Option<Vars>; 2],
     /// The cells fed by a `@junction` chosen while the type its step gives was not known.
     early: Vec<super::ast::Cell>,
     chosen_early: bool,
-    /// Whether the check records the type of each node (`nodes`): the checks of a program's
-    /// steps and of definitions, not the ones the reader makes on the way.
+    /// Whether the check says what it decides for the core: the checks of a program's steps and of
+    /// definitions, not the ones the reader makes on the way.
     pub(crate) record: bool,
-    /// The cell of each node checked, what it gives and the body it is in (`body`).
-    pub(crate) nodes: Vec<(super::ast::Cell, Ty, usize)>,
     /// The junctions of the values local variables are bound to again while the type they hold
     /// (`Junction::p`) is unknown: each is decided once that is known, by the binding before and
     /// the uses. They are numbered as `waiting` is.
@@ -499,7 +504,7 @@ impl<'a> Infer<'a> {
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
-            locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), calls: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, record: false, nodes: Vec::new(),
+            locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), said: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, record: false,
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
@@ -687,7 +692,7 @@ impl<'a> Infer<'a> {
         let inst = self.instance(&r.sig);
         let (from, to) = (inst.last().map(Cow::into_owned), inst.result().into_owned());
         let ok = from.is_some_and(|f| self.unify(&f, g)) && self.unify(&to, p);
-        self.chosen[1] = self.types_of(&inst);
+        self.chosen[1] = self.vars_of(&inst);
         ok.then(|| self.role_at(c, &inst))
     }
 
@@ -829,7 +834,7 @@ impl<'a> Infer<'a> {
     /// fills the step with, and how a run calls them.
     fn joined(&mut self, c: &super::select::Chosen, s: &Site<'a>) -> Option<(Ty, Ty, Option<std::sync::Arc<Joint>>)> {
         let r = c.junction.role.as_ref()?;
-        let open = self.tells() && self.zonk(&s.r).has_vars();
+        let open = self.record && self.zonk(&s.r).has_vars();
         let inst = self.instance(&r.sig);
         let flow = inst.last()?.into_owned();
         let (takes, gives) = match &*inst.ty(&r.sig.params.first()?.ty) {
@@ -849,7 +854,7 @@ impl<'a> Infer<'a> {
             return None;
         }
         let j = self.role_at(&c.junction, &inst);
-        self.chosen[0] = self.types_of(&inst);
+        self.chosen[0] = self.vars_of(&inst);
         self.chosen_early = open;
         Some((out, takes, super::select::joint(Some(j), convert)))
     }
@@ -1207,7 +1212,7 @@ impl<'a> Infer<'a> {
         }
         let convert = joint.as_ref().and_then(|j| j.convert.clone());
         let chosen = std::mem::take(&mut self.chosen);
-        if self.tells() {
+        if self.record {
             match at {
                 At::Feed(c) => {
                     if chosen[0].is_some() && self.chosen_early {
@@ -1850,55 +1855,59 @@ impl<'a> Infer<'a> {
         !(open && gives_fn) && self.same_type(have, want)
     }
 
-    /// Whether the check says what it decides for the core (`ast::Told`).
-    pub(crate) fn tells(&self) -> bool {
-        self.record
-    }
-
-    /// What the variables of the signature of `inst` are, as a tuple, where the check says it.
-    fn types_of(&self, inst: &Inst) -> Option<Ty> {
-        self.tells().then(|| Ty::Tuple((0..inst.sig.vars()).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect()))
+    /// The variables of the check that those of the signature of `inst` are.
+    fn vars_of(&self, inst: &Inst) -> Option<Vars> {
+        self.record.then(|| Vars { base: inst.base.unwrap_or(0), n: inst.sig.vars() })
     }
 
     /// Says what the variables of the signature `inst` of the call `cell` are; `own` the place in
     /// the group checked of the function called, where it is one.
     pub(crate) fn tell_call(&mut self, cell: &Cell, inst: &Inst, own: Option<usize>) {
         if inst.sig.vars() > 0
-            && let Some(t) = self.types_of(inst)
+            && let Some(vs) = self.vars_of(inst)
         {
-            self.calls.push((cell.clone(), own.map_or(Called::Types(t), Called::Own), self.body));
+            self.said.push((cell.clone(), own.map_or(Said::Vars(vs), Said::Own), self.body));
+        }
+    }
+
+    /// Says that the tuple or the function variable bound at `cell` is of type `t`.
+    pub(crate) fn tell_type(&mut self, cell: &Cell, t: &Ty) {
+        if self.record {
+            self.said.push((cell.clone(), Said::Type(t.clone()), self.body));
         }
     }
 
     /// Says how the argument at `at`, written for a function, is read.
     pub(crate) fn tell_read(&self, at: &At, r: super::ast::Reads) {
-        if self.tells() {
-            let (c, i) = match at {
-                At::Feed(c) => (c, super::ast::Told::FEED),
-                At::Wrap(c, i) => (c, *i),
-                At::Out(_) | At::Nowhere => return,
-            };
-            c.tell(|t| super::ast::Told::put(&mut t.reads, i, r));
+        if self.record
+            && let Some((c, i)) = at.arg()
+        {
+            c.tell(|t| t.arg(i).reads = Some(r));
         }
     }
 
-    /// Writes what `calls` and `sites` hold, `orders` as in `write_checked_in`.
+    /// Writes what `said` and `sites` hold, `orders` as in `write_checked_in`.
     fn write_told(&mut self, orders: &[Vec<u32>]) {
-        let here = |cx: &Infer, t: &Ty, body: usize| named_as_signature(cx.zonk(t), orders.get(body));
-        for (c, called, body) in &self.calls {
-            let t = match called {
-                Called::Types(t) => here(self, t, *body),
-                Called::Own(j) => here(self, &Ty::Tuple(orders[*j].iter().map(|k| Ty::Var(*k)).collect()), *body),
+        let mut memo: Vec<Option<Ty>> = vec![None; self.vars.len()];
+        let mut here = |cx: &Infer, t: &Ty, body: usize| named_as_signature(zonk_in(&cx.vars, &cx.renames, t, &mut memo), orders.get(body));
+        let mut vars = |cx: &Infer, v: Vars, body: usize| (v.n > 0).then(|| Ty::Tuple((v.base..v.base + v.n).map(|k| here(cx, &Ty::Var(k), body)).collect()));
+        for (c, said, body) in &self.said {
+            let t = match said {
+                Said::Vars(v) => vars(self, *v, *body),
+                Said::Own(j) => Some(Ty::Tuple(orders[*j].iter().map(|k| named_as_signature(self.zonk(&Ty::Var(*k)), orders.get(*body))).collect())),
+                Said::Type(t) => Some(named_as_signature(self.zonk(t), orders.get(*body))),
             };
-            c.tell(|d| d.types = Some(t));
+            c.tell(|d| d.types = t);
         }
         self.early.iter().for_each(|c| c.tell(|d| d.early = true));
-        for (c, i, ts, body) in &self.sites {
-            let ts = ts.each_ref().map(|t| t.as_ref().map(|t| here(self, t, *body)));
-            c.tell(|d| match ts {
-                [None, None] if d.roles.is_empty() => {}
-                ts => super::ast::Told::put(&mut d.roles, *i, ts),
-            });
+        for (c, i, vs, body) in &self.sites {
+            let [junction, convert] = vs.map(|v| v.and_then(|v| vars(self, v, *body)));
+            if *i == super::ast::Told::FEED {
+                c.tell(|d| d.junction = junction);
+            }
+            if convert.is_some() || c.told(|d| d.convert(*i).is_some()) {
+                c.tell(|d| d.arg(*i).convert = convert);
+            }
         }
     }
 
@@ -1997,27 +2006,18 @@ impl<'a> Infer<'a> {
             .collect()
     }
 
-    /// Writes the types the check gives into the cells of `checked` and `nodes`; the last use of
-    /// the check, whose variables the nodes' types keep (`Solved`) while what holds the nodes
-    /// keeps what this gives.
-    pub(crate) fn write_checked(&mut self) -> Recorded {
-        self.write_checked_in(Vec::new())
+    /// Writes what the check decided and the types it gives into the cells; the last use of the check.
+    pub(crate) fn write_checked(&mut self) {
+        self.write_checked_in(&[]);
     }
 
     /// `write_checked` for the bodies of a group of definitions, whose signatures' variables
     /// are `orders` (`generalize`).
-    pub(crate) fn write_checked_in(&mut self, orders: Vec<Vec<u32>>) -> Recorded {
-        self.write_told(&orders);
+    pub(crate) fn write_checked_in(&mut self, orders: &[Vec<u32>]) {
+        self.write_told(orders);
         for (c, t, body) in &self.checked {
             c.set(named_as_signature(self.zonk(t), orders.get(*body)));
         }
-        if self.nodes.is_empty() {
-            return Recorded::default();
-        }
-        let (mut vars, mut nodes) = (std::mem::take(&mut self.vars), std::mem::take(&mut self.nodes));
-        vars.shrink_to_fit();
-        nodes.shrink_to_fit();
-        Recorded { _solved: Some(Solved::keep(vars, orders, nodes)) }
     }
 
     /// The types `ts` of a function's signature with their variables left made the type
@@ -2059,25 +2059,6 @@ impl<'a> Infer<'a> {
             self.bind_local(n, t.clone());
             t
         })
-    }
-
-    /// Records in the call `c` of a `def`, of the signature `inst`, what the variables of its
-    /// signature are there; not for a call of a function of the group checked (`own`), whose
-    /// variables are the group's.
-    pub(crate) fn record_instance(&mut self, c: &super::defs::Call, inst: &Inst, own: bool) {
-        let n = inst.sig.vars();
-        if self.record && !own && n > 0 {
-            let ts = (0..n).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
-            self.checked.push((c.types.clone(), Ty::Tuple(ts), self.body));
-        }
-    }
-
-    /// Records in `cell` the type `t` a function variable bound there holds, where a part of it
-    /// is the check's to give.
-    pub(crate) fn record(&mut self, cell: &Cell, t: &Ty) {
-        if self.record && t.has_vars() {
-            self.nodes.push((cell.clone(), t.clone(), self.body));
-        }
     }
 }
 
@@ -2436,6 +2417,16 @@ impl Written for () {
     fn put(&mut self, _: u32, _: &Ty) {}
 }
 
+impl Written for Vec<Option<Ty>> {
+    fn get(&self, k: u32) -> Option<Ty> {
+        self[k as usize].clone()
+    }
+
+    fn put(&mut self, k: u32, t: &Ty) {
+        self[k as usize] = Some(t.clone());
+    }
+}
+
 impl Written for crate::hash::FastMap<u32, Ty> {
     fn get(&self, k: u32) -> Option<Ty> {
         self.get(&k).cloned()
@@ -2482,158 +2473,10 @@ fn zonk_in(vars: &[Option<Ty>], renames: &[std::cell::Cell<u32>], t: &Ty, memo: 
     }
 }
 
-/// The types a check recorded on nodes, each with the body it is in, in the variables of the
-/// check as it ended, written out only where one is read (`ast::Cell::ty`); and for the bodies
-/// of definitions, the variables of each body's signature (`Infer::generalize`). It keeps those
-/// whose types stay on cells of its nodes (`_deps`).
-pub(crate) struct Solved {
-    id: u32,
-    vars: Vec<Option<Ty>>,
-    /// The type each variable is bound to, written out once where first read, so types bound
-    /// through chains of variables share their parts.
-    out: Vec<OnceLock<Ty>>,
-    orders: Vec<Vec<u32>>,
-    nodes: Vec<(Cell, Ty, usize)>,
-    _deps: Vec<Arc<Solved>>,
-}
-
-/// The types a check recorded on the nodes something holds, kept while it holds them;
-/// comparisons do not look at them.
-#[derive(Clone, Default)]
-pub(crate) struct Recorded {
-    _solved: Option<Arc<Solved>>,
-}
-
-impl Recorded {
-    #[cfg(test)]
-    pub(crate) fn watch(&self) -> Option<std::sync::Weak<Solved>> {
-        self._solved.as_ref().map(Arc::downgrade)
-    }
-}
-
-impl PartialEq for Recorded {
-    fn eq(&self, _: &Recorded) -> bool {
-        true
-    }
-}
-
-impl std::fmt::Debug for Recorded {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Recorded")
-    }
-}
-
-/// The `Solved` alive, by number in increasing order, and the last number given.
-struct Live {
-    last: u32,
-    all: Vec<(u32, std::sync::Weak<Solved>)>,
-}
-
-impl Live {
-    fn get(&self, id: u32) -> Option<Arc<Solved>> {
-        let i = self.all.binary_search_by_key(&id, |e| e.0).ok()?;
-        self.all[i].1.upgrade()
-    }
-}
-
-static LIVE: std::sync::Mutex<Live> = std::sync::Mutex::new(Live { last: 0, all: Vec::new() });
-
-fn live() -> std::sync::MutexGuard<'static, Live> {
-    LIVE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-impl Drop for Solved {
-    fn drop(&mut self) {
-        crate::interp::live::freed(crate::interp::live::Kind::Solved);
-        let mut live = live();
-        if let Ok(i) = live.all.binary_search_by_key(&self.id, |e| e.0) {
-            live.all.remove(i);
-        }
-    }
-}
-
-impl Solved {
-    /// The types of `nodes`, recorded on each cell that no `Solved` alive records a type on,
-    /// and kept with those that do.
-    fn keep(vars: Vec<Option<Ty>>, orders: Vec<Vec<u32>>, nodes: Vec<(Cell, Ty, usize)>) -> Arc<Solved> {
-        // Held throughout so claims do not race; an `Arc` taken here goes into `deps`, since
-        // dropping the last one would lock again.
-        let mut live = live();
-        live.last += 1;
-        let id = live.last;
-        crate::interp::live::made(crate::interp::live::Kind::Solved);
-        let mut deps: Vec<Arc<Solved>> = Vec::new();
-        for (i, (c, ..)) in nodes.iter().enumerate() {
-            let mut was = 0;
-            while let Err(now) = c.set_ty(was, Solved::at(id, i)) {
-                let k = (now >> 32) as u32;
-                if k == id || deps.iter().any(|d| d.id == k) {
-                    break;
-                }
-                match live.get(k) {
-                    Some(s) => {
-                        deps.push(s);
-                        break;
-                    }
-                    None => was = now,
-                }
-            }
-        }
-        let out = (0..vars.len()).map(|_| OnceLock::new()).collect();
-        let s = Arc::new(Solved { id, vars, out, orders, nodes, _deps: deps });
-        live.all.push((id, Arc::downgrade(&s)));
-        s
-    }
-
-    /// Where the type `i` of the `Solved` numbered `id` is, as a cell records it.
-    fn at(id: u32, i: usize) -> u64 {
-        (u64::from(id) << 32) | i as u64
-    }
-
-    /// The type a cell records at `at`, written out; `None` for 0, no type, and for a
-    /// `Solved` no longer alive.
-    pub(crate) fn written_at(at: u64) -> Option<Ty> {
-        if at == 0 {
-            return None;
-        }
-        let s = live().get((at >> 32) as u32)?;
-        let (_, t, body) = &s.nodes[at as u32 as usize];
-        Some(s.written(t, *body))
-    }
-
-    /// `t`, of the body at `body`, written out (`named_as_signature`).
-    fn written(&self, t: &Ty, body: usize) -> Ty {
-        named_as_signature(self.write(t), self.orders.get(body))
-    }
-
-    /// `t` with every variable bound written out.
-    fn write(&self, t: &Ty) -> Ty {
-        if !t.has_vars() {
-            return t.clone();
-        }
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.write(t));
-        }
-        match t {
-            Ty::Var(k) => match &self.vars[*k as usize] {
-                Some(u) => self.out[*k as usize].get_or_init(|| self.write(u)).clone(),
-                None => t.clone(),
-            },
-            Ty::Returned(x) => Ty::Returned(Arc::new(self.write(x))),
-            Ty::Fn(a, b) => Ty::func(self.write(a), self.write(b)),
-            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.write(t)).collect()),
-            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| self.write(t)).collect()),
-            Ty::Sum(s) => Ty::Sum(Arc::new(s.map(&mut |t, _| self.write(t)))),
-            Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, _| self.write(t)))),
-            t => t.clone(),
-        }
-    }
-}
-
 /// `t`, written out, with the variables of the signature whose variables are `order` as the
 /// signature names them, the others after them by first appearance; as it is without `order`.
 fn named_as_signature(t: Ty, order: Option<&Vec<u32>>) -> Ty {
-    let Some(order) = order else { return t };
+    let Some(order) = order.filter(|_| t.has_vars()) else { return t };
     let mut more: Vec<u32> = Vec::new();
     t.map_vars(&mut |v| {
         let i = order.iter().position(|o| *o == v).unwrap_or_else(|| {

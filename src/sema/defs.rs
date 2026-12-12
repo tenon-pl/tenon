@@ -63,8 +63,6 @@ pub struct Def {
     pub method: bool,
     /// For a `@junction` or `@convert` one, its role and its signature inferred from its body.
     pub role: Option<RoleSig>,
-    /// The types the check records on its body.
-    pub(crate) recorded: super::infer::Recorded,
     /// What a function argument that is a call of it alone tells itself apart by (`fun::serial`).
     pub(crate) serial: crate::host::fun::Serial,
     pub(crate) count: crate::interp::live::Counted,
@@ -169,7 +167,7 @@ impl Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, flat: inline, last: d.last, expr: d.expr, out: d.out.clone(),
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
-            open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
+            open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
     }
@@ -183,7 +181,7 @@ impl Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, flat: false, last: None, expr: false,
             out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
-            wheres: Default::default(), method: false, role: None, recorded: Default::default(),
+            wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
     }
@@ -197,7 +195,7 @@ impl Def {
             pipeline, inline: self.inline, flat: self.flat, last: self.last,
             expr: self.expr, out: self.out.clone(), sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),
-            method: self.method, role: self.role.clone(), recorded: self.recorded.clone(),
+            method: self.method, role: self.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         })
     }
@@ -273,9 +271,8 @@ pub struct Call {
     /// binding them first under names of its own (sharing its cells), else `own`.
     pub body: std::sync::Arc<Pipe>,
     /// For an `@inline` call, the types the check of its body there gives: its parameters,
-    /// the value its body starts on and its result, as a tuple; for one of a polymorphic function
-    /// that runs on its own, what the variables of its signature are there.
-    pub types: super::ast::TyCell,
+    /// the value its body starts on and its result, as a tuple.
+    pub types: Option<super::ast::TyCell>,
     /// For a call of an `@inline` function named by an operator: `own` with its parameters
     /// named by its operands, which the check reads.
     pub(crate) operands: std::sync::OnceLock<std::sync::Arc<super::ast::Operands>>,
@@ -303,7 +300,7 @@ impl Call {
             true => Arc::new(Subst::fresh().pipe(&def.body)?),
             false => def.body.clone(),
         };
-        Ok(Call { def: def.clone(), body: instance(def, &own, args)?, own, types: Default::default(), operands: Default::default(), last_written: false })
+        Ok(Call { def: def.clone(), body: instance(def, &own, args)?, own, types: def.inline.then(Default::default), operands: Default::default(), last_written: false })
     }
 
     /// The same call, its last parameter written as its last argument.
@@ -333,7 +330,7 @@ impl Call {
     /// The types the check of an `@inline` call gives its parameters (the last one among them
     /// where the head writes it), the value its body starts on and its result.
     pub fn checked(&self) -> Option<(Vec<Ty>, Ty, Ty)> {
-        let t = self.types.get().filter(|_| self.def.inline)?;
+        let t = self.types.as_ref()?.get()?;
         let mut ts = t.positions()?.to_vec();
         let result = ts.pop()?;
         let last = ts.pop()?;
@@ -503,8 +500,6 @@ pub struct Definition {
     /// body need of the implementations.
     pub role: Option<RoleSig>,
     pub(crate) role_obs: Vec<crate::types::traits::Ob>,
-    /// The types the check records on its body.
-    pub(crate) recorded: super::infer::Recorded,
     /// How it is written where its module declares it an operator; `None` for a `@junction` one,
     /// which no program writes.
     pub op: Option<crate::types::Operator>,
@@ -628,7 +623,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Result<Def, String> {
         step: last.is_some(), last: last.map(|p| p.name), expr: false,
         in_ty: if silent { Ty::Nothing } else { in_ty }, result, out: None,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
-        before: None, role: None, role_obs: Vec::new(), recorded: Default::default(),
+        before: None, role: None, role_obs: Vec::new(),
         op,
     };
     Ok(Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) })
@@ -1009,7 +1004,7 @@ impl<'a> Read<'a> {
             Some(Ty::Nothing) => Ty::Nothing,
             _ => own(&written.or_else(tuple).unwrap_or(Ty::Var(0))),
         };
-        Ok(super::flow::DefTypes { params, last, result, out: None, obs: Vec::new(), recorded: Default::default() })
+        Ok(super::flow::DefTypes { params, last, result, out: None, obs: Vec::new() })
     }
 
     /// What the check of the types takes.
@@ -1060,7 +1055,7 @@ impl<'a> Read<'a> {
     let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
     Ok(Definition {
         name, module, kind, params, pipe, last, step, expr, in_ty, result, out: types.out,
-        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), recorded: types.recorded, op,
+        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), op,
     })
     }
 }

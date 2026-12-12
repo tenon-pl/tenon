@@ -105,7 +105,6 @@ impl Session {
         let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), true)).map_err(Error::new)?;
         parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(Error::new)?;
         parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(Error::new)?;
-        self.prog.passes.program[from..].iter_mut().filter(|t| t.seq == 0).for_each(|t| t.recorded = checked.recorded.clone());
         #[cfg(debug_assertions)]
         parsing(&mut self.prog.passes.globals.clone(), || crate::sema::core::verify_items(&self.prog.passes, &changed, from, before.top()));
         let mut warnings = self.prog.notes()[before.notes().len()..].to_vec();
@@ -174,11 +173,10 @@ impl Session {
         let c = &p.passes;
         let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, false)).map_err(Error::new)?;
         let last = c.program[from..].iter().rfind(|t| t.seq == 0 && (t.gives == Gives::Fn || step_kind(&t.pipe) != StepKind::Nothing));
-        let ty = match last.map(|t| (&*t.pipe, t.gives)) {
-            Some((_, Gives::Fn)) => checked.value.unwrap_or(Ty::Nothing),
-            Some((pipe, _)) => pipe.cell().and_then(|c| c.ty()).or(checked.value).unwrap_or(Ty::Nothing),
-            None => return Err(Error::new(format!("{} gives no value", shown(item)))),
-        };
+        if last.is_none() {
+            return Err(Error::new(format!("{} gives no value", shown(item))));
+        }
+        let ty = checked.value.unwrap_or(Ty::Nothing);
         Ok(c.in_names(|| ty.to_string()))
     }
 
