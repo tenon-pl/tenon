@@ -119,7 +119,7 @@
 - `t = (1, u)` 绑定一个值变量，同别的值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：它存元组，类型由检查定，和右边的写法无关。`t = (wrap 3)`、`t = ((wrap 3) |> id)` 都是元组 `(num, num)` 的变量。
 - 一个变量一种类型。
 - **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
-- 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。
+- 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。其中的部分可以留给检查：`(h:_->_, k) = fs`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。
 - 左边只写名字（和函数变量的类型），不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
 - 在名字的位置写 `_` 表示这个位置不绑定，也就不用写类型：`(a, _) = t`、`(n, _) = (1, inc)`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
@@ -133,13 +133,14 @@
 
   ```
   (def (f fs) (h:num->num, k) = fs |> k)     # (f fs:(num->num, a)) a
+  (def (run fs) (h:_->_, k) = fs |> (h k))   # (run fs:(a->b, a)) b
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
   ```
 
 **报错**
 
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`：`t = (1, 2) |> t = 3`。
-- `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`：函数的位置没写类型。
+- `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`：函数的位置没写类型。类型里是类型变量的部分写成 `_`：`(h:num->_, k)`。
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`

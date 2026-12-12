@@ -49,7 +49,7 @@ pub struct Def {
     /// The position in `Compiled::defs`, which a later definition of the name takes over; a call
     /// of one that is not `inline` runs the definition there when it runs.
     pub slot: Option<usize>,
-    /// For an `@inline` one, the types its head writes for its parameters, the last one last.
+    /// The types its head writes for its parameters, the last one last.
     pub written: Vec<Option<Ty>>,
     /// Declared for the calls of the bodies of a group read together, before their check: the
     /// types its head leaves open are the check's to give (`declared`).
@@ -167,7 +167,7 @@ impl Def {
         Def {
             name: d.name, module: d.module, params: d.params.clone(), body,
             pipeline, inline, flat: inline, last: d.last, expr: d.expr, out: d.out.clone(),
-            sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: if inline { d.written.clone() } else { Vec::new() },
+            sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
             frame: Default::default(),
@@ -293,7 +293,8 @@ pub struct Call {
     /// binding them first under names of its own (sharing its cells), else `own`.
     pub body: std::sync::Arc<Pipe>,
     /// For an `@inline` call, the types the check of its body there gives: its parameters,
-    /// the value its body starts on and its result, as a tuple.
+    /// the value its body starts on and its result, as a tuple; for one of a polymorphic function
+    /// that runs on its own, what the variables of its signature are there.
     pub types: super::ast::TyCell,
     /// For an `@inline` call whose run is the same with its arguments put in place of its
     /// parameters (`direct`): that body, which runs in the caller's run without a frame; made
@@ -339,6 +340,12 @@ impl Call {
         Ok(Call { def: self.def.clone(), own: self.own.clone(), body: instance(&self.def, &self.own, args)?, types: self.types.clone(), direct: Default::default(), operands: Default::default(), last_written: self.last_written })
     }
 
+    /// What the variables of the signature are at the call of a function that runs on its own,
+    /// where the check records them; none else.
+    pub(crate) fn instance_types(&self) -> Vec<Ty> {
+        self.types.get().filter(|_| !self.def.inline).and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
+    }
+
     /// The definition the call runs: the one at its place in `defs`.
     pub fn latest_def<'d>(&'d self, defs: &'d [Arc<Def>]) -> &'d Arc<Def> {
         match self.def.slot.filter(|_| !self.def.inline).and_then(|i| defs.get(i)) {
@@ -362,7 +369,7 @@ impl Call {
     /// The types the check of an `@inline` call gives its parameters (the last one among them
     /// where the head writes it), the value its body starts on and its result.
     pub fn checked(&self) -> Option<(Vec<Ty>, Ty, Ty)> {
-        let t = self.types.get()?;
+        let t = self.types.get().filter(|_| self.def.inline)?;
         let mut ts = t.positions()?.to_vec();
         let result = ts.pop()?;
         let last = ts.pop()?;
@@ -710,7 +717,11 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Result<Def, String> {
         next += 1;
         Ty::Var(next - 1)
     };
-    let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: t.clone().unwrap_or_else(&mut unknown), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
+    let mut open = |t: &Option<Ty>| match t {
+        Some(t) => t.map_vars(&mut |_| unknown()),
+        None => unknown(),
+    };
+    let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
     let (module, name) = crate::parse::names::split_sym(h.name).unwrap_or((crate::parse::names::own(), h.name));
     let op = operator(Full::new(module, name), h.params.len()).map_err(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params)))?;
     let silent = item.body.is_none();
@@ -834,7 +845,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             return Err(format!("{what}: {} takes {n} argument{}: {sig}", sig.name, if n == 1 { "" } else { "s" }));
         }
         for ((n, t), w) in h.params.iter().zip(&h.types).zip(&want) {
-            if let Some(t) = t.as_ref().filter(|t| *t != w) {
+            if let Some(t) = t.as_ref().filter(|t| !t.written_for(w)) {
                 return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}"));
             }
         }
@@ -1080,9 +1091,12 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let before = before.filter(|_| redefines).and_then(|d| d.def.clone());
     // A definition again takes its last parameter as the earlier one does.
     if let (Some(i), Some(t)) = (lead_at, before.as_ref().map(|d| d.in_ty()).filter(|t| **t != Ty::Nothing))
-        && seeds[i].is_none()
     {
-        seeds[i] = Some(t.clone());
+        seeds[i] = match &seeds[i] {
+            None => Some(t.clone()),
+            Some(s) if s.has_holes() => super::flow::meet(s, t).or_else(|| seeds[i].clone()),
+            s => s.clone(),
+        };
     }
     let in_seed = match (silent || !inline) && !step {
         true => Some(Ty::Nothing),
@@ -1238,16 +1252,15 @@ fn def_head(d: &Def) -> String {
         let name = crate::parse::names::shown_defined(d.module, d.name);
         return format!("{attr} {}", written_head(d, name));
     }
-    // A type with variables is not written (a program writes none); the body gives it again.
-    let params = d.params.iter().map(|p| match &p.ty {
-        t if t.has_vars() => p.name.to_string(),
-        t => format!("{}:{t}", p.name),
+    // A type with `_` is as the head writes it, which its body is read by; another with variables
+    // is not written, and the body gives it again.
+    let types = d.params.iter().map(|p| (p.name, &p.ty)).chain(d.last.map(|g| (g, d.in_ty())));
+    let params = types.enumerate().map(|(i, (n, t))| match d.written.get(i) {
+        Some(Some(w)) if w.has_holes() => format!("{n}:{w}"),
+        _ if t.has_vars() => n.to_string(),
+        _ => format!("{n}:{t}"),
     });
-    let last = d.last.map(|g| match d.in_ty().has_vars() {
-        true => g.to_string(),
-        false => format!("{g}:{}", d.in_ty()),
-    });
-    let head = std::iter::once(crate::parse::names::shown_defined(d.module, d.name)).chain(params).chain(last).collect::<Vec<_>>().join(" ");
+    let head = std::iter::once(crate::parse::names::shown_defined(d.module, d.name)).chain(params).collect::<Vec<_>>().join(" ");
     format!("{}({head})", prefix_of(d))
 }
 

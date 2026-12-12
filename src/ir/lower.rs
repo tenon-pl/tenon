@@ -567,12 +567,14 @@ impl<'c> Lowering<'c> {
         fb.framed = before.iter().any(|l| !l.vars.is_empty());
         let tops: Vec<_> = fb.lw.c.program[from..].to_vec();
         fb.tops(&tops, &mut values)?;
+        let mut bound: rustc_hash::FxHashSet<LocalId> = params.iter().map(|p| p.local).collect();
+        bound_in(fb.blocks.last().expect("the steps"), &mut bound);
         let mut out = Vec::new();
         let mut after = Vec::with_capacity(seqs);
         for (k, v) in values.iter().enumerate() {
             let value = v.as_ref().map(|v| fb.ty(v));
             out.extend(v.clone());
-            let mut vars: Vec<(&Name, &LocalId)> = fb.frames[k].names.iter().collect();
+            let mut vars: Vec<(&Name, &LocalId)> = fb.frames[k].names.iter().filter(|(_, l)| bound.contains(*l)).collect();
             vars.sort_by_key(|(_, l)| **l);
             out.extend(vars.iter().map(|(_, l)| Atom::Local(**l)));
             let vars = vars.iter().map(|(n, l)| (**n, fb.locals[**l as usize].ty.clone())).collect();
@@ -609,6 +611,23 @@ impl<'c> Lowering<'c> {
         let ty = fb.ty(&v);
         let body = fb.finish_block(v);
         Ok(fb.finish(Vec::new(), None, ty, false, body))
+    }
+}
+
+/// Adds to `bound` the locals the statements `ss` bind for those after them: not the ones bound
+/// only in a branch or an argument.
+fn bound_in(ss: &[Stmt], bound: &mut rustc_hash::FxHashSet<LocalId>) {
+    for s in ss {
+        match &s.kind {
+            StmtKind::Let(l, r) => {
+                if let Rhs::Scope(b) = r {
+                    bound_in(&b.stmts, bound);
+                }
+                bound.insert(*l);
+            }
+            StmtKind::Unpack(ls, _) => bound.extend(ls.iter().flatten()),
+            _ => {}
+        }
     }
 }
 
@@ -1237,14 +1256,14 @@ impl<'a, 'c> Fb<'a, 'c> {
                             }
                         }
                     }
-                    Holds::Fn(t, _) if t.reads_given() && !ast::is_given(e) && !cell.evaluated(0) => {
+                    Holds::Fn(t, at) if t.reads_given() && !ast::is_given(e) && !cell.evaluated(0) => {
                         let out = cell.joint().and_then(|j| j.convert.clone());
-                        self.captured(e, Some(t.clone()), out.as_deref())?
+                        self.held(e, &ast::held_ty(t, at), arity(t), out.as_deref())?
                     }
                     _ => self.scoped_if(e, |fb| fb.step(e, x.clone(), false))?,
                 };
                 let ty = match held {
-                    Holds::Fn(t, _) => t.clone(),
+                    Holds::Fn(t, at) => ast::held_ty(t, at),
                     Holds::Value => self.ty(&v),
                 };
                 let l = self.assign(*n, ty);
@@ -2079,15 +2098,15 @@ impl<'a, 'c> Fb<'a, 'c> {
         let span = self.span(&Pipe::App(Fun::Def(c.clone()), args.clone()));
         let cell = args.cell.clone();
         let Some(k) = crate::interp::eval::written_at(&c.def, args) else {
-            return self.feed(&cell, x, None, &mut |fb, read, y| fb.run_def(&d, args, args.len(), None, y, read.or(handed.clone()), me, span.clone()));
+            return self.feed(&cell, x, None, &mut |fb, read, y| fb.run_def(c, &d, args, args.len(), None, y, read.or(handed.clone()), me, span.clone()));
         };
         let looping = me && d.out.is_none() && self.is_me(&d);
         let vals = self.arg_values(&d.sig.params, args, k, handed.clone().unwrap_or(x.clone()), looping)?;
         let l = self.last_value(&args[k], x)?;
         let plain = cell.joint().is_none_or(|j| j.plain);
         match plain {
-            true => self.run_def(&d, args, k, Some(vals), l, handed, me, span),
-            false => self.feed(&cell, l, None, &mut |fb, read, y| fb.run_def(&d, args, k, Some(vals.clone()), y, read.or(handed.clone()), me, span.clone())),
+            true => self.run_def(c, &d, args, k, Some(vals), l, handed, me, span),
+            false => self.feed(&cell, l, None, &mut |fb, read, y| fb.run_def(c, &d, args, k, Some(vals.clone()), y, read.or(handed.clone()), me, span.clone())),
         }
     }
 
@@ -2154,7 +2173,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The call of `d` with the first `n` arguments of `args` on `x`.
     #[allow(clippy::too_many_arguments)]
-    fn run_def(&mut self, d: &Arc<Def>, args: &crate::sema::ast::Args, n: usize, vals: Option<Vec<Atom>>, x: Atom, read: Option<Atom>, me: bool, span: Option<Span>) -> R<Atom> {
+    fn run_def(&mut self, c: &crate::sema::defs::Call, d: &Arc<Def>, args: &crate::sema::ast::Args, n: usize, vals: Option<Vec<Atom>>, x: Atom, read: Option<Atom>, me: bool, span: Option<Span>) -> R<Atom> {
         let frame = d.frame();
         let fills = n + 1 == d.params.len() && frame.fills;
         let (x, fed, read) = match fills {
@@ -2202,7 +2221,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x.clone(),
         };
-        let (out, input, types, result) = self.call_args(d, args, out, input)?;
+        let (out, input, types, result) = self.call_args(c, d, args, out, input)?;
         let f = self.lw.fn_of(d);
         let dicts = self.lw.dicts(&args.cell);
         let tail = match looping {
@@ -2224,9 +2243,13 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// arguments made with the types the others tell; the value its body starts from, `input`
     /// or the function written for its last parameter; the types its variables stand for, and
     /// what it gives.
-    fn call_args(&mut self, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: Atom) -> R<(Vec<Atom>, Atom, Vec<Ty>, Ty)> {
+    #[allow(clippy::type_complexity)]
+    fn call_args(&mut self, c: &crate::sema::defs::Call, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: Atom) -> R<(Vec<Atom>, Atom, Vec<Ty>, Ty)> {
         let last = args.get(d.params.len()).filter(|_| matches!(d.in_ty(), Ty::Fn(..)));
         let mut s = vec![None; d.sig.vars() as usize];
+        for (v, t) in s.iter_mut().zip(c.instance_types()) {
+            *v = Some(t).filter(|t| t.var_count() <= self.vars);
+        }
         for (p, v) in d.params.iter().zip(&out) {
             if let Some(v) = v {
                 match_ty(&p.ty, &self.ty(v), &mut s);
@@ -2327,7 +2350,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Ty::Nothing => Atom::Nothing,
             _ => x,
         };
-        let (out, input, types, result) = self.call_args(&d, args, out, input)?;
+        let (out, input, types, result) = self.call_args(c, &d, args, out, input)?;
         let dicts = self.lw.dicts(&args.cell);
         let f = self.lw.fn_of(&d);
         let tail = match looping {

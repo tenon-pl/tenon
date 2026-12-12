@@ -1,7 +1,6 @@
 //! A session of `tenon repl` (`docs/repl.md`): one program that grows an item at a
 //! time, each item checked and run where it is read, after the items before.
 
-use crate::sema::ast::{Holds, Pipe, Slot};
 use crate::interp::eval::{StepKind, Value, step_kind, with_output};
 use crate::interp::run::{DEFAULT_MAX_DEPTH, Gives, written};
 use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
@@ -174,7 +173,7 @@ impl Session {
         let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, false)).map_err(Error::new)?;
         let last = c.program[from..].iter().rfind(|t| t.seq == 0 && (t.gives == Gives::Fn || step_kind(&t.pipe) != StepKind::Nothing));
         let ty = match last.map(|t| (&*t.pipe, t.gives)) {
-            Some((Pipe::Var(Slot::Local(_, Holds::Fn(f, _))), Gives::Fn)) => f.clone(),
+            Some((_, Gives::Fn)) => checked.value.unwrap_or(Ty::Nothing),
             Some((pipe, _)) => pipe.cell().and_then(|c| c.ty()).or(checked.value).unwrap_or(Ty::Nothing),
             None => return Err(Error::new(format!("{} gives no value", shown(item)))),
         };

@@ -131,7 +131,7 @@ impl Compiled {
             }
         }
         let value = match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (&*t.pipe, t.gives)) {
-            Some((p @ Pipe::Var(Slot::Local(_, Holds::Fn(f, _))), Gives::Fn)) => Some((p, f.clone())),
+            Some((p @ Pipe::Var(Slot::Local(n, Holds::Fn(f, _))), Gives::Fn)) => Some((p, cx.fn_held(*n, f))),
             _ => before.map(|p| (p, t)),
         };
         if let Some((stage, t)) = value {
@@ -198,15 +198,13 @@ impl Compiled {
 
     /// The flow of the top-level steps from `from` on (`check_new`): the type of the value the
     /// program's own steps among them give last, and the cell of its dictionary of `show`,
-    /// where `write` and that value has one, or holds no function value.
+    /// where `write` and that value has one, or holds no function value. Where `write`, an error
+    /// for a local variable of a type left open, which the later items cannot decide.
     fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool, super::infer::Recorded), String> {
         use crate::types::Ty;
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
-        for (n, t) in &top.types {
-            let t = super::flow::fresh_vars(cx, t);
-            cx.bind_local(*n, t);
-        }
+        super::flow::bind_tops(cx, &top.types);
         let mut ty = top.previous.as_ref().map_or(Ty::Nothing, |t| super::flow::fresh_vars(cx, t));
         let mut before = None;
         let mut last = None;
@@ -220,11 +218,14 @@ impl Compiled {
             }
         }
         let value = match last.map(|t| (&*t.pipe, t.gives)) {
-            Some((Pipe::Var(Slot::Local(_, Holds::Fn(f, _))), Gives::Fn)) => Some(f.clone()),
+            Some((Pipe::Var(Slot::Local(n, Holds::Fn(f, _))), Gives::Fn)) => Some(cx.fn_held(*n, f)),
             Some(_) => Some(ty),
             None => None,
         };
         cx.finish()?;
+        if write && let Some((n, t)) = cx.locals.iter().into_iter().map(|(n, t)| (n, cx.zonk(&t))).find(|(n, t)| !n.is_fresh() && t.has_vars()) {
+            return Err(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides"));
+        }
         let value = value.map(|t| cx.zonk(&t));
         let shows = super::ast::Cell::new();
         let mut by_type = false;

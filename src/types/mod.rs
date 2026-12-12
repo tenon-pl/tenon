@@ -370,6 +370,15 @@ impl std::hash::Hash for Ty {
     }
 }
 
+/// The first of the variables that stand for the `_`s of a type a program writes, each the place
+/// of its token past it: the check gives each of them a type of its own (`flow::fresh_vars`).
+const HOLE: u32 = 1 << 31;
+
+/// Whether the variable `k` stands for a `_` written.
+fn is_hole(k: u32) -> bool {
+    k >> 30 == HOLE >> 30
+}
+
 /// `Ty::Nothing`, where a reference to it outlives the expression that would write it.
 pub(crate) static NOTHING: Ty = Ty::Nothing;
 
@@ -591,6 +600,43 @@ impl Ty {
         }
     }
 
+    /// The type of the `_` whose token is at `at`.
+    pub(crate) fn hole(at: usize) -> Ty {
+        Ty::Var(HOLE + at as u32)
+    }
+
+    /// Whether it holds a `_` written.
+    pub(crate) fn has_holes(&self) -> bool {
+        let mut any = false;
+        self.map_vars(&mut |k| {
+            any |= is_hole(k);
+            Ty::Var(k)
+        });
+        any
+    }
+
+    /// Whether it, as written, is the type `t`, each `_` some part of it.
+    pub(crate) fn written_for(&self, t: &Ty) -> bool {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.written_for(t));
+        }
+        let all = |ws: &[Ty], ts: &[Ty]| ws.len() == ts.len() && ws.iter().zip(ts).all(|(w, t)| w.written_for(t));
+        match (self, t) {
+            (Ty::Var(k), t) if is_hole(*k) => !matches!(t, Ty::Returned(_) | Ty::Nothing),
+            (Ty::Fn(a, b), Ty::Fn(c, d)) => a.written_for(c) && b.written_for(d),
+            (Ty::Returned(a), Ty::Returned(b)) => a.written_for(b),
+            (Ty::Tuple(ws), Ty::Tuple(ts)) => all(ws, ts),
+            (Ty::Foreign(e, ws), Ty::Foreign(f, ts)) => e == f && all(ws, ts),
+            (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && all(&a.args, &b.args),
+            (a, b) => a == b,
+        }
+    }
+
+    /// The type as a program can write it: `_` for each type variable.
+    pub(crate) fn writable(&self) -> Ty {
+        self.map_vars(&mut |_| Ty::hole(0))
+    }
+
     /// Whether it holds the variable `k`.
     pub(crate) fn holds_var(&self, k: u32) -> bool {
         match self {
@@ -732,21 +778,22 @@ impl Ty {
         read
     }
 
-    /// The type `t` as written, without type variables.
+    /// The type `t` as a program writes it for a name it binds: no type variables, and `_` for a
+    /// part the check gives.
     pub(crate) fn read(t: &TypeToks<'_>) -> Result<Ty, String> {
-        Ty::read_in(t, None)
+        crate::parse::reader::read_type(t, &mut TypeCx { holes: true, ..TypeCx::default() }).map(|(ty, _)| ty)
     }
 
     /// `read`, where `vars` is given the names of the type variables of the declaration read.
     pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
-        crate::parse::reader::read_type(t, &mut TypeCx { vars, this: None, recursive: false, sum_at: None }).map(|(ty, _)| ty)
+        crate::parse::reader::read_type(t, &mut TypeCx { vars, ..TypeCx::default() }).map(|(ty, _)| ty)
     }
 
     /// The body `t` of the type definition `def` with the parameters `params` (as variables in
     /// order), and whether it refers to itself (`RecVar(0)`).
     pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
         let mut vars: Vec<Sym> = params.to_vec();
-        let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), recursive: false, sum_at: None };
+        let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), ..TypeCx::default() };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let recursive = cx.recursive;
         if vars.len() > params.len() {
@@ -812,6 +859,7 @@ impl Ty {
                 format!("({} {})", crate::types::sums::shown_alias(s.def), args.join(" "))
             }
             Ty::RecVar(k) => format!("^{k}"),
+            Ty::Var(k) if is_hole(*k) => "_".to_string(),
             Ty::Var(k) => name(*k, names),
         }
     }

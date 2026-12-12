@@ -51,8 +51,11 @@ impl<'t> Reader<'t> {
 /// What a type's names are read by: the names of the type variables of the declaration read,
 /// and the alias whose body is read with its number of parameters, whose name refers to itself
 /// (`recursive` set where it does).
+#[derive(Default)]
 pub(crate) struct TypeCx<'v> {
     pub(crate) vars: Option<&'v mut Vec<Sym>>,
+    /// The type is of a name a program binds, which writes `_` for a part the check gives.
+    pub(crate) holes: bool,
     /// The type definition whose body is read, and its number of parameters.
     pub(crate) this: Option<(Full, usize)>,
     pub(crate) recursive: bool,
@@ -92,6 +95,9 @@ pub(crate) fn read_type(t: &TypeToks<'_>, cx: &mut TypeCx<'_>) -> Result<(Ty, bo
         false => Err(r.unknown_whole()),
     }
 }
+
+/// The error of `_` in a type of an item that defines a type, a trait or a declared function.
+const HOLE_DEFINES: &str = "_ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type";
 
 /// The error of the type `w`, which names no type.
 fn unknown(w: &str) -> String {
@@ -1336,6 +1342,12 @@ impl<'t> Reader<'t> {
         if let Some(&Tok::Name(w)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
             self.bump();
             let Some(cx) = cx else { return Ok((Ty::Nothing, false)) };
+            if w == "_" {
+                return match cx.holes {
+                    true => Ok((Ty::hole(self.at), false)),
+                    false => Err(HOLE_DEFINES.into()),
+                };
+            }
             if own_var(cx, w) {
                 return Ok((word(cx, w)?, false));
             }
@@ -1929,7 +1941,7 @@ impl<'t> Reader<'t> {
                 }
                 true => {
                     let (at, rest) = (self.at, self.rest);
-                    if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { vars: None, this: None, recursive: false, sum_at: None }), "a type after :")
+                    if let Ok((ty, _)) = self.ty(Some(&mut TypeCx { holes: true, ..TypeCx::default() }), "a type after :")
                         && matches!(self.peek(), Some(Tok::Name(_) | Tok::Close))
                     {
                         params.push(n);
