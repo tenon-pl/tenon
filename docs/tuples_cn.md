@@ -21,7 +21,7 @@
 - 每个位置的读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）。位置的类型是检查给那个值的类型，不看写在那里的函数返回什么。
 - **单独写在位置上的函数**由上一步的值填入，各位置用同一个值（《[求值](evaluation_cn.md#tuples)》 第 7 节）：`3 |> (inc, dbl)` 给出 `(4, 6)`。
 - **含 `|>` 的管线**要加括号：`(a |> b, 1)` 报错。
-- 写出的元组交给元组类型的参数时，各位置照参数的类型在那个位置上的类型读。
+- **在要元组类型的地方写出的元组，每个位置各是一个地方**，同实参一样：照要的类型在那个位置上的类型读，它的值原样或经一个 `@convert` 给过去（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。`(def (f t:(num?, num)) t)` 之后，`(f (2, 1))` 给出 `((some 2), 1)`。
 
 <details>
 <summary>例子</summary>
@@ -74,14 +74,15 @@
 - 类型是类型变量或不是函数类型的位置：照上面读成一个值。
 - 被调函数的签名在读的时候已知时，立刻照这条读。
 - 被调的 `def` 和写调用的函数体在同一组里、那个参数在头里没写类型时，各位置照写法各种读法都读，由整组的检查按那个位置推出的类型选一种，同《[函数定义](functions_cn.md#function-params)》 第 2.2 节末的实参。例：`(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` 和 `(def (again n g) g |> (score (inc, 2) n))` 同组，`fs` 推出 `(num->num, num)`，`inc` 是函数，和 `fs` 写了类型时一样。
-- 元组的类型要是参数的类型。
-- 函数类型的位置上那一步给出的就要是位置的函数类型给出的类型，元组不记下对它的转换（不作 pure、不转换）。`fs:(num->[num], num)` 的位置 0 写 `(union id)`，不写 `id`。
+- 收元组的是参数、写了类型或前面绑定过的变量、结果已知的函数体，以及要的函数给出的结果。`(a:num?, y) = (2, 3)` 左边的名字也这样收右边写出的位置。
+- 别的元组是一个值：`t = (2, 1)` 之后 `(f t)` 是错误，`(f (3 |> (id, 1)))` 也是。要的是类型变量而不是元组类型时，写出的元组也是一个值（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
+- 函数类型的位置上写的照函数参数的实参读：一步或常量给出的值需要时经一个 `@convert`，单独写的函数原样给。`fs:(num->[num], num)` 的位置 0 写 `(id + 0)` 或 `list.one`，不写 `id`。
 
 **报错**
 
-- `f takes t:(num, num); ("a", 1) gives (text, num)`：`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`。
-- `a position of the tuple takes num->num; show gives text, not a num`：函数类型的位置上那一步接不上。
-- `a position of the tuple takes num->[num]; id gives num`：`fs:(num->[num], num)` 的位置 0 写 `id`。
+- `position 0 of the tuple takes num; "a" gives text, not a num`：`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`，以及 `(a:num, b) = ("a", 1)`。
+- `position 0 of the tuple takes num->num; show gives text, not a num`：函数类型的位置上那一步接不上。
+- `position 0 of the tuple takes num->[num]; id gives num`：`fs:(num->[num], num)` 的位置 0 写 `id`。
 
 </details>
 
@@ -117,7 +118,7 @@
 元组可以绑定到一个名字，也可以拆开，每个位置一个名字。
 
 - `t = (1, u)` 绑定一个值变量，同别的值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：它存元组，类型由检查定，和右边的写法无关。`t = (wrap 3)`、`t = ((wrap 3) |> id)` 都是元组 `(num, num)` 的变量。
-- 一个变量一种类型，赋给有类型的变量的元组作为一个值到那里：它的位置不转换（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
+- 一个变量一种类型，赋给有类型的变量的元组同给参数一样：在那里写出的，各位置可以转换；别的元组不转换（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
 - **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
 - 每个名字都可以写类型，和它的位置核对：`(a:num, b) = t`（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）。`t` 是写出的元组时，那个位置也按它读：`(h:num->num, k) = ((id * 2), 3)`。
 - 位置是函数时要写出它的函数类型，绑定成函数变量：`(h:num->num, k) = fs`。其中的部分可以留给检查：`(h:_->_, k) = fs`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。
@@ -144,7 +145,7 @@
 - `position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs`：函数的位置没写函数类型。类型里是类型变量的部分写成 `_`：`(h:num->_, k)`。
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
-- `a holds num; position 0 of ("a", 1) gives text`：`(a:num, b) = ("a", 1)`。
+- `a holds num; position 0 of t gives text`：`t = ("a", 1) |> (a:num, b) = t`。
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

@@ -610,4 +610,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: def (f g): a position of the tuple takes text->text; g gives num, not a text: write a value of type text
+# expect error: def (f g): position 0 of the tuple takes text->text; g gives num, not a text: write a value of type text

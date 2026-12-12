@@ -418,6 +418,7 @@ t |> show                         # 7
   - 写出的参数，最后一个参数也是；
   - 运算符的操作数；
   - 给有类型的变量赋值：全局变量，在那里写了类型的或前面绑定过的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）；
+  - 在要元组类型的地方写出的元组，每个位置（《[元组](tuples_cn.md#syntax)》 第 1 节）；
   - 函数类型的位置上一步给出的值，元组的位置也是（单独写的函数名原样给，不算，第 4 节）；
   - `def` 函数体的结果，限于检查函数体之前结果类型已知的时候：重新定义沿用前一个定义的签名，互相调用的 `def` 取它们的调用给它的结果类型（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；否则结果类型就是函数体的类型，不转换。
 - 只在类型合不上时才找转换，这是"要不要转换"的条件，不是先后。
@@ -660,7 +661,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `dup takes n:num; here it gets [num]: (dup n:num) [num]`：`1 |> (union dup)`。
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
 - `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
-- `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `a position of the tuple takes num->num?; inc gives num`。
+- `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `position 0 of the tuple takes num->num?; inc gives num`。
 - `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`：顶层开头的 `t = inc`。
 - `print writes inc: num->num has no show: function values have no impls`；`print writes (inc, 1): num->num has no show: function values have no impls`。
 

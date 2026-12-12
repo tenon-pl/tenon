@@ -418,6 +418,7 @@ When a value is put into a place whose type is known and the types do not fit, i
   - written arguments, the last one too;
   - operands of operators;
   - an assignment to a variable that has a type: a global one, a local one whose type is written there or that is bound before ([Variables and scope](variables.md#locals) section 5);
+  - each position of a tuple written out where a tuple type is taken ([Tuples](tuples.md#syntax) section 1);
   - values given by a step in a function-type position, tuple positions too (a bare function name is given as it is and does not count, section 4);
   - the result of a `def` function body, where the result type is known before the body is checked: a redefinition keeps the signature of the definition before it, and `def`s that call each other take the result type their calls give it ([Function definitions](functions.md#redefinition-recursion) section 6); otherwise the result type is the body's type and nothing is converted.
 - A conversion is looked for only when the types do not fit; this is the condition for converting, not an order.
@@ -660,7 +661,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `dup takes n:num; here it gets [num]: (dup n:num) [num]`: `1 |> (union dup)`.
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`: `(filter under xs)` after `(def (under k:num n:num) n <= k)`.
 - `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`: `1 |> (union times)`.
-- `ap takes f:num->num?; inc gives num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `a position of the tuple takes num->num?; inc gives num`.
+- `ap takes f:num->num?; inc gives num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `position 0 of the tuple takes num->num?; inc gives num`.
 - `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`: `t = inc` at the start of the top level.
 - `print writes inc: num->num has no show: function values have no impls`; `print writes (inc, 1): num->num has no show: function values have no impls`.
 

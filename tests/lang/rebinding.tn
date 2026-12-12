@@ -161,32 +161,35 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 # expect warning: f: variable y is bound again before its value is read
 
 # ---
-# A tuple is one value: what its positions hold is not converted, whether it goes to a parameter,
-# to a variable or is taken apart into names bound before.
+# Each position of a tuple written out where a tuple is taken is a place of its own, converted at
+# most once: for a parameter, for a variable and for names bound before.
 (import imports.flow)
 (def (f t:(num?, num)) t)
 (print (f (2, 1)))
 
-# expect error: f takes t:(num?, num); here it gets (num, num): (f t:(num?, num)) (num?, num)
+# expect stderr: (2, 1)
 
 # ---
 (import imports.flow)
 (print (t = ((some 1), 1) |> t = (2, 1) |> t))
 
-# expect error: t holds (num?, num), so it cannot be bound to (num, num): (2, 1) gives (num, num)
+# expect stderr: (2, 1)
+# expect warning: variable t is bound again before its value is read
 
 # ---
 (import imports.flow)
 (print (y = (some 1) |> (y, k) = (2, 1) |> (y, k)))
 
-# expect error: y holds num?, so it cannot be bound to num: position 0 of (2, 1) gives num
+# expect stderr: (2, 1)
+# expect warning: variable y is bound again before its value is read
 
 # ---
 (import imports.flow)
 (def (f r) y = r |> (y, k) = (2, 1) |> (case (some v) v none k y))
 (print (f none))
 
-# expect error: def (f r): y holds num?, so it cannot be bound to num: position 0 of (2, 1) gives num
+# expect stderr: 2
+# expect warning: f: variable y is bound again before its value is read
 
 # ---
 (import imports.flow)

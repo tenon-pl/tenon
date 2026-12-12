@@ -75,16 +75,16 @@ impl<'a> Elab<'a> {
     pub(crate) fn tuple_literal(&mut self, x: &Syn, want: Wanted) -> Result<(Pipe, Ty), String> {
         let positions = x.tuple().expect("a tuple");
         let mut ps = Vec::new();
-        for pl in positions {
+        for (i, pl) in positions.iter().enumerate() {
             let at = match want {
-                Wanted::Type(t) => t.positions().and_then(|ts| ts.get(ps.len())).map_or(Wanted::Nothing, Wanted::Type),
-                Wanted::Written(t) => match t.positions().and_then(|ts| ts.get(ps.len())) {
+                Wanted::Type(t) => t.positions().and_then(|ts| ts.get(i)).map_or(Wanted::Nothing, Wanted::Type),
+                Wanted::Written(t) => match t.positions().and_then(|ts| ts.get(i)) {
                     Some(t) if leaves_reading(t) => Wanted::Open,
                     t => t.map_or(Wanted::Nothing, Wanted::Written),
                 },
                 w => w,
             };
-            ps.push(self.inside(|e| e.position(pl, at))?);
+            ps.push(self.inside(|e| e.position(pl, at, i))?);
         }
         let ts: Vec<Ty> = ps.iter().map(|(_, t)| t.clone()).collect();
         Ok((Pipe::Tuple(ps.into(), Default::default()), Ty::tuple(ts)?))
@@ -97,7 +97,7 @@ impl<'a> Elab<'a> {
     /// parameter of the group read together, in each of those readings (`ast::Choice`), which
     /// the check picks. Else it is a value, as the right side of an assignment reads it, a
     /// function written alone too, whatever it gives.
-    fn position(&mut self, pl: &Pipeline, want: Wanted) -> Result<(Pipe, Ty), String> {
+    fn position(&mut self, pl: &Pipeline, want: Wanted, i: usize) -> Result<(Pipe, Ty), String> {
         let st = &pl.stages[0];
         let x = &st.items[0];
         let alone = st.items.len() == 1 && pl.stages.len() == 1;
@@ -127,9 +127,9 @@ impl<'a> Elab<'a> {
             _ if let Wanted::Type(w) | Wanted::Written(w) = want
                 && w.is_function() =>
             {
-                self.no_macro_value(x, || format!("a position of the tuple takes {w}"))?;
+                self.no_macro_value(x, || format!("position {i} of the tuple takes {w}"))?;
                 let outer = self.has_previous;
-                let f = self.arg_read(x, outer, w, reading_of(w), &|| format!("a position of the tuple takes {w}"));
+                let f = self.arg_read(x, outer, w, reading_of(w), &|| format!("position {i} of the tuple takes {w}"));
                 self.has_previous = outer;
                 (f?, w.clone())
             }
@@ -138,7 +138,7 @@ impl<'a> Elab<'a> {
                 let p = self.readings(On::Arg, 3, &mut |e: &mut Self, k| match k {
                     Choice::VALUE => {
                         let (p, t) = match x.name() {
-                            Some(n) if alone && (e.param(n).is_some() || e.fn_var(n).is_some()) => e.position(pl, Wanted::Nothing)?,
+                            Some(n) if alone && (e.param(n).is_some() || e.fn_var(n).is_some()) => e.position(pl, Wanted::Nothing, i)?,
                             _ => e.position_value(x, alone)?,
                         };
                         value = t;

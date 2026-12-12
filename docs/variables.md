@@ -175,7 +175,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - The type of a variable is that of its **first binding** in the text, a binding inside the right side of another being before it. A later value goes to the variable as an argument goes to a parameter of that type: as it is, or through one `@convert`.
 - Where the first binding does not tell the type (a parameter with no type written, `empty`), the uses do, also ones after a later binding: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`, and 3 is converted. Where no use does either, the values bound later are to be of one type, which it is: `(def (f r) t = r |> t = 3 |> t)` is `(f r:num) num`, and with `t = (some 4)` added after `t = 3` it is an error.
 - A value whose own type only its uses tell (a parameter with no type written) takes the variable's type; where its uses need two types, its type is to be written, as for two arguments.
-- A tuple is one value, so its positions are not converted: where `y` holds `num?`, `(y, k) = (2, 1)` is an error, as is `(2, 1)` for a parameter or a variable of type `(num?, num)`.
+- A tuple written out where the variable takes one has each position converted on its own, as for a parameter: where `y` holds `num?`, `(y, k) = (2, 1)` converts 2, and so does `t = (2, 1)` where `t` holds `(num?, num)`. Any other tuple is one value, whose positions are not converted ([Tuples](tuples.md#syntax) section 1).
 - Each expansion of an `@inline` body chooses its own conversion.
 - Value variables and function variables cannot be swapped.
 - A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
@@ -367,7 +367,7 @@ n:num = 1 |> (print n)                        # writes 1: a statement, as n = 1 
 - `x:foo = 3: unknown type foo; known: ...`, `a:foo in (a:foo, b) = ...: unknown type foo; known: ...`, `v:foo in (some v:foo): unknown type foo; known: ...`
 - `x holds num, so it cannot be bound to text: "a" gives text` (`x:num = "a"`); `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8` (`x:u8 = 3`)
 - `x holds num, so it cannot be bound to text` (`x:num = 3 |> x:text = "a"`, also where `x` is a global variable)
-- `a holds num; position 0 of ("a", 1) gives text` (`(a:num, b) = ("a", 1)`)
+- `position 0 of the tuple takes num; "a" gives text, not a num` (`(a:num, b) = ("a", 1)`)
 - `v holds num, so it cannot be bound to text` (`(some v:num)` on a `text?`)
 - `x holds num, so it cannot be bound to num->num: inc gives num->num` (`x:num = inc`); `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...` (`x:_ = inc`)
 - `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`

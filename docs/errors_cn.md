@@ -127,9 +127,9 @@ o = (list.index 5 l)                            # num?，none
 - 参数的类型接不上：
   - `f takes r:[text]; 3 gives num`
   - 最后一个参数：`inc takes n:num; here it gets a text: (inc n:num) num`
-  - 元组：`f takes t:(num, num); ("a", 1) gives (text, num)`
-- 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`a position of the tuple takes num->num; show gives text, not a num`
-  - 给出的要作转换才接得上时也是：`a position of the tuple takes num->[num]; id gives num`
+  - 元组：`position 0 of the tuple takes num; "a" gives text, not a num`（`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`）
+- 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`position 0 of the tuple takes num->num; show gives text, not a num`
+  - 给出的要作转换才接得上时也是：`position 0 of the tuple takes num->[num]; id gives num`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`
 - 什么都不缺的写法给出的函数不是要的那个，要的函数的结果是函数时也一样（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`if takes q:num->num->num here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`；`ap takes f:a->b; (deep 1) gives num->(num->num): write h:num->(num->num) = (deep 1) and give h`
 - 在要一个参数的函数的地方写了缺几个参数的调用，或单独写了几个参数的函数，而没有东西说出给它的值的类型（《[函数定义](functions_cn.md#several-lacking)》 第 2.2 节）：`ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
@@ -206,7 +206,7 @@ o = (list.index 5 l)                            # num?，none
   - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。第一次绑定和用法都说不出类型、后面绑定的是两种类型时：`t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there`（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
   - 给它写了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`，`x:num = 3 |> x:text = "a"` 报 `x holds num, so it cannot be bound to text`；全局变量也一样（`keep:text = "a"`）
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
-- 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `a holds num; position 0 of ("a", 1) gives text`，对 `text?` 的分支 `(some v:num)` 报 `v holds num, so it cannot be bound to text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`
+- 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `position 0 of the tuple takes num; "a" gives text, not a num`，对 `text?` 的分支 `(some v:num)` 报 `v holds num, so it cannot be bound to text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`
 - 绑定到函数变量的不是它的类型的函数：`(def (mk n:num) (add n))` 之后，`h:num->num = (mk id)` 报 `h holds num->num; on the num it is given, (mk id) gives num->num, not a num`（里面有调用缺参数，所以它是 `h` 的函数体），`h:text->num = (mk 2)` 报 `h holds text->num; (mk 2) is num->num`
 - 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`c = l |> g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`。类型里的类型变量写成 `_`，所以报错里的写法可以照抄：`as in q:num->_ = ...`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）

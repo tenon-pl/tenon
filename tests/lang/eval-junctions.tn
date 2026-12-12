@@ -263,7 +263,7 @@ k:num->[num]->num = kk
 (def (sz t:(sym->num?, num)) (f:sym->num?, n) = t |> (sym "x + 0") |> f |> (else n))
 (sz (size, 1))
 
-# expect error: a position of the tuple takes sym->num?; size gives num
+# expect error: position 0 of the tuple takes sym->num?; size gives num
 
 # ---
 # A step's result where a function is taken is converted.

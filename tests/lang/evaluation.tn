@@ -669,7 +669,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (def (apt fs:(num->num?, num)) 1)
 (apt (inc, 1))
 
-# expect error: a position of the tuple takes num->num?; inc gives num
+# expect error: position 0 of the tuple takes num->num?; inc gives num
 
 # ---
 (import imports.flow)

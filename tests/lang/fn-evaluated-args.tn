@@ -541,7 +541,7 @@ h:num->num = (mk id)
 (def (fp t:(num->num, num)) 1)
 (fp ((id |> mk), 2))
 
-# expect error: a position of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
+# expect error: position 0 of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
 
 # ---
 (import imports.flow)

@@ -214,6 +214,11 @@ impl At {
         }
     }
 
+    /// The position of the argument, or of the tuple, written here.
+    pub(crate) fn position(&self) -> usize {
+        self.arg().map_or(0, |(_, i)| i)
+    }
+
     /// Writes whether the argument is evaluated once and gives the function taken.
     pub(crate) fn evaluated(&self, b: bool) {
         if let Some((c, i)) = self.arg() {
@@ -1407,8 +1412,13 @@ impl<'a> Infer<'a> {
                 }
                 Take::Again(n, had) => {
                     let (n, i, of) = (*n, *i, u.of_shown());
-                    self.site(Kind::AsIs, None, move || n.written().to_string());
-                    self.rebind(had, p, At::Nowhere, move |cx, _, g, w| {
+                    // A position of a tuple written out is converted there, as a value of its own.
+                    let (kind, at) = match u.of {
+                        super::ast::Pipe::Tuple(_, cell) => (Kind::Value, At::Wrap(cell.clone(), i)),
+                        _ => (Kind::AsIs, At::Nowhere),
+                    };
+                    self.site(kind, None, move || n.written().to_string());
+                    self.rebind(had, p, at, move |cx, _, g, w| {
                         let g = cx.zonk(g);
                         Some(format!("{}: position {i} of {of} gives {g}", super::elab::holds_other(&n.written(), &cx.zonk(w), &g)))
                     })?;
@@ -1468,12 +1478,22 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// Whether the waiting reading under check holds the first binding of `n`, not met yet.
+    fn first_here(&self, n: Name) -> bool {
+        self.reader != 0 && self.first_in.get(&(self.body, n)) == Some(&self.reader)
+    }
+
+    /// The type of the local variable `n` where it is bound before in the text.
+    pub(crate) fn held(&self, n: Name) -> Option<Ty> {
+        self.local(n).filter(|_| !self.first_here(n))
+    }
+
     /// The type the local variable `n`, now bound to a value of type `t`, holds where it is bound
     /// before in the text. Where this is its first binding and a later one was met before, `n` is
     /// made to hold `t`, an error where it holds another type.
     pub(crate) fn bound_before(&mut self, n: Name, t: &Ty) -> Result<Option<Ty>, String> {
         let Some(had) = self.local(n) else { return Ok(None) };
-        if self.reader == 0 || self.first_in.get(&(self.body, n)) != Some(&self.reader) {
+        if !self.first_here(n) {
             return Ok(Some(had));
         }
         self.first_in.remove(&(self.body, n));
