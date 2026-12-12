@@ -787,7 +787,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 - `Session::new(libs)` 装好 `libs`（同 `install`）并开始模块 `program` 里的一个程序。
 - `feed(text)`（`text` 同 `Program::read` 的，`impl Into<Text>`）把 `text` 的项作为程序的下一项读入、只检查新的、执行它们，给出 `Reply { value, shown, ty, warnings }`：
   - `value`：它的语句给出的值，定义、导入、赋值没有；
-  - `shown`：照类型的 `show` 写出的文本，文本加引号，函数值和含函数值的值是它的类型；
+  - `shown`：照类型的 `show` 写出的文本，文本加引号，函数值、类型含函数值又没有 `show` 的值是它的类型；
   - `ty`：值的类型（`Ty`）；
   - `warnings`：不含交互时没有意义的两种。
 

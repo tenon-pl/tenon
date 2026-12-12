@@ -541,3 +541,45 @@ g:num->num->num = (hold add)
 (print (g 1 2))
 
 # expect stderr: 3
+
+# ---
+# A function variable or parameter of several parameters written alone after a value that does not
+# fit it, with some of its parameters written too: its function value, an argument that reads the
+# previous step's output reading the last parameter given later.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (tk g) (g 1 2))
+(def (tk1 g) (g 1))
+(def (whole o:num->num->num) ("x" |> g:num->num->num = o |> g |> tk))
+(def (param o:num->num->num) ("x" |> o |> tk))
+(def (one_given o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g 7) |> tk))
+(def (both o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g 7 8) |> tk1))
+(def (reads o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g id 8) |> tk1))
+(print (whole (add3 5)) (param (add3 5)) (one_given add3) (both add3) (reads add3))
+
+# expect stderr: 512 512 712 781 181
+
+# ---
+# A function parameter and a function variable of one parameter that start a body are their function
+# values, as a function name is; one given a function value as it is.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk f:num->num) (f 1))
+(def (param g:num->num) g |> tk)
+(def (open g) g |> tk)
+(def (var g:num->num) h:num->num = g |> h |> tk)
+(def (through g:num->num) g |> param)
+(print (param inc) (param (id * 3)) (open inc) (var inc) (through inc))
+
+# expect stderr: 2 3 2 2 2
+
+# ---
+# A function variable written as the argument of a parameter of any type.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (same_one x) x)
+(def (rewrap s:(num->num)?) (case (some g:num->num) (some g) none none s))
+(def (passed g:num->num) h:num->num = g |> k:num->num = (same_one h) |> (k 5))
+(print (passed inc) ((rewrap (some inc)) |> (case (some g:num->num) (g 1) none 0)))
+
+# expect stderr: 6 2

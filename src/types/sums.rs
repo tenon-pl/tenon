@@ -311,10 +311,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     }
     let mut tags = Vec::with_capacity(sum.tags.len());
     let mut derived = Vec::with_capacity(sum.tags.len());
-    for &(t, ref c) in sum.tags.iter() {
-        if c.as_ref().is_some_and(Ty::has_fn) {
-            return Err(format!("tag {t} carries a function, which a tag does not carry yet: {}", crate::parse::source::shown(item)));
-        }
+    for &(t, _) in sum.tags.iter() {
         let tag = t;
         let tag_full = Full::new(own, tag);
         if crate::parse::names::with(|s| s.has(own, tag)) {

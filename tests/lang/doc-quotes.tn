@@ -106,13 +106,6 @@ x = 1
 # expect warning: x is defined and never read
 
 # ---
-# sums.md: a tag carries no function.
-(import imports.flow)
-(type sw <f: num->num | off>)
-
-# expect error: tag f carries a function, which a tag does not carry yet: (type sw <f: num->num | off>)
-
-# ---
 # sums.md: a function variable bound to the previous step's output of another type.
 (import imports.flow)
 (type box <b: num>)

@@ -28,6 +28,22 @@ fn each_item_continues_from_the_value_before() {
 }
 
 #[test]
+fn a_value_that_holds_a_function_is_written_by_a_show_it_has_else_as_its_type() {
+    let mut s = session();
+    s.feed("(type sw <on: num->num | off>)\n(type @derive show (box a) <b: a | empty_box>)\n(type plain <yes | no>)").unwrap();
+    assert_eq!(shown(&mut s, "(on inc)"), "sw");
+    assert_eq!(shown(&mut s, "off"), "sw");
+    assert_eq!(shown(&mut s, "((on inc), 1)"), "(sw, num)");
+    assert_eq!(shown(&mut s, "(b (on inc))"), "(box sw)");
+    assert_eq!(shown(&mut s, "yes"), "error: the session writes its value: plain has no show: write (impl (show plain) ...)");
+    s.feed("(impl (show sw) (def (show s:sw) (case on \"on\" off \"off\" s)))").unwrap();
+    assert_eq!(shown(&mut s, "(on inc)"), "on");
+    assert_eq!(shown(&mut s, "((on inc), 1)"), "(on, 1)");
+    assert_eq!(shown(&mut s, "(b (on inc))"), "(b on)");
+    assert_eq!(shown(&mut s, "((on inc), inc)"), "(sw, num->num)");
+}
+
+#[test]
 fn a_definition_replaces_the_earlier_one_in_place() {
     let mut s = session();
     s.feed("(def (twice n:num) n |> inc |> inc)").unwrap();

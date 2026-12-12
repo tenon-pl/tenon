@@ -372,6 +372,9 @@ fn what_tenonc_tenon_cannot_register_is_named() {
         ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
         ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),
         ("fn_sum", "(rust plain_lib::generic)\n# One value or none.\n(type (one a) <the: a | none>)\n# The number of xs.\n(extern (count xs:[(one (num->num))]) num)\n", "fn_sum.count: a value of type [(fn_sum.one (num->num))] does not run in process"),
+        ("fn_tag", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: num->num | off>)\n# The number of xs.\n(extern (count xs:[sw]) num)\n", "fn_tag.count: a value of type [fn_tag.sw] does not run in process"),
+        ("fn_tag_deep", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type fn_tag_deep.sw? does not run in process"),
+        ("fn_stream", "(import num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type fn_stream.stream does not run in process"),
         ("fn_result", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) (num->num)?)\n", "fn_result.count: a value of type (num->num)? does not run in process"),
         ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "the source of inline_sum: line 3: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
@@ -382,6 +385,30 @@ fn what_tenonc_tenon_cannot_register_is_named() {
         assert!(!out.status.success(), "{name}");
         assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{name}");
     }
+}
+
+/// `tenonc build`: a generic Rust function takes and gives sums that carry functions.
+#[test]
+fn sums_that_carry_functions_go_to_generic_rust_functions() {
+    let base = root().join("../target/tenon-rust-build/fn-sums");
+    std::fs::create_dir_all(&base).unwrap();
+    let lib = tenon_rust::cargo::plain_path(&std::fs::canonicalize(root().join("tests/plain-lib")).unwrap());
+    let source = format!(
+        "(import num)\n(import io)\n(crate \"plain-lib\" @path \"{}\")\n(rust plain_lib::generic)\n\n\
+         # A switch.\n(type sw <on: num->num | off>)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n\
+         # The number of xs.\n(extern (count xs:[sw]) num)\n# The last of xs.\n(extern (last xs:[sw]) sw?)\n# x twice.\n(extern (twice x:stream) [stream])\n",
+        lib.to_string_lossy().replace('\\', "/")
+    );
+    std::fs::write(base.join("sums.tn"), source).unwrap();
+    let prog = "(import sums)\n(def @junction (apply step x) (step x))\n\
+        (def (inc n:num) n + 1)\n\
+        (def (evens n:num) (more (n, (id + 2 |> evens))))\n\
+        (def (second s:stream) (case (more (_, next:num->stream)) ((next 4) |> (case (more (n, _)) n done 0)) done 1 s))\n\
+        ss = (list.concat (list.one off) (list.one (on inc)))\n\
+        (print (count ss) ((last ss) |> (case (some s) (case (on f:num->num) (f 6) off 0 s) none 9)) (list.map second (twice (evens 0))))\n";
+    std::fs::write(base.join("use_sums.tn"), prog).unwrap();
+    let (_, exe) = tenonc("build", &base.join("use_sums.tn").to_string_lossy(), &[], "fn-sums/use_sums", "use_sums");
+    assert_eq!(ran(&exe, &[]), "2 7 [6, 6]\n");
 }
 
 #[test]

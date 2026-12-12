@@ -18,6 +18,12 @@ num->num
 (num->num, num)
 > (list.one inc)
 [num->num]
+> (type sw <on: num->num | off>)
+> (on inc)
+sw
+> (impl (show sw) (def (show s:sw) (case on "on" off "off" s)))
+> (on inc)
+on
 > (type color <red | green: num>)
 > red
 > (type @derive show shade <dark | light: num>)

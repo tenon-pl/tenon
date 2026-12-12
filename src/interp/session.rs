@@ -2,7 +2,6 @@
 //! time, each item checked and run where it is read, after the items before.
 
 use crate::sema::ast::{Holds, Pipe, Slot};
-use crate::sema::check::holds_fn;
 use crate::interp::eval::{StepKind, Value, step_kind, with_output};
 use crate::interp::run::{DEFAULT_MAX_DEPTH, Gives, written};
 use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
@@ -111,10 +110,9 @@ impl Session {
         let mut warnings = self.prog.notes()[before.notes().len()..].to_vec();
         warnings.extend(checked.warnings);
         warnings.dedup();
-        let fns = checked.value.as_ref().is_some_and(holds_fn);
-        let (value, text) = self.run(from, checked.value.is_some() && !fns, checked.shows)?;
+        let (value, text) = self.run(from, checked.value.is_some() && !checked.by_type, checked.shows)?;
         let shown = match (&checked.value, text) {
-            (Some(t), _) if fns => Some(self.prog.passes.in_names(|| t.to_string())),
+            (Some(t), _) if checked.by_type => Some(self.prog.passes.in_names(|| t.to_string())),
             (Some(t), Some(w)) if self.prog.passes.in_names(|| is_text(t)) => Some(crate::quoted(&w)),
             (Some(_), w) => w,
             (None, _) => None,

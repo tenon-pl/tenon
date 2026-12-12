@@ -1006,7 +1006,7 @@ impl Fun {
     pub fn param_ty(&self, args: &[Pipe], i: usize) -> Option<&crate::types::Ty> {
         match self {
             Fun::Builtin(b) if b.last_at(args) == Some(i) => None,
-            Fun::Builtin(b) => b.sig.params.get(i).or(b.sig.params.last()).map(|p| &p.ty),
+            Fun::Builtin(b) => b.sig.param(i).or(b.sig.params.last()).map(|p| &p.ty),
             Fun::Def(c) => c.def.params.get(i).map(|p| &p.ty),
         }
     }
@@ -1228,7 +1228,7 @@ pub fn starts_with_value(p: &Pipe) -> bool {
         Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => starts_with_value(&args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
         Pipe::App(Fun::Def(c), _) => !c.def.step(),
         Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => starts_with_value(&args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
-        Pipe::App(Fun::Builtin(b), _) => b.sig.last.is_none() && b.sig.params.is_empty() && !b.sig.gives_nothing(),
+        Pipe::App(Fun::Builtin(b), args) => !b.takes_previous(args) && b.sig.params.is_empty() && !b.sig.gives_nothing(),
         Pipe::Apply(a) => !a.takes_previous,
         _ => false,
     }

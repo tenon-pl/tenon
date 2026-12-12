@@ -233,8 +233,13 @@ impl<'a> Elab<'a> {
             return crate::interp::eval::on_new_stack(|| self.fill_holes(e, have, want));
         }
         match (have, want, e) {
+            // A type with variables is the signature's: the check gives the parameter its own.
             (Ty::Var(ELEM), w, Pipe::Var(Slot::Param(_, n, _))) => {
-                let _ = self.use_param(n.base, w.clone());
+                let _ = match w {
+                    Ty::Fn(..) if w.has_vars() => self.step_param(n.base),
+                    w if w.has_vars() => Ok(()),
+                    w => self.use_param(n.base, w.clone()),
+                };
             }
             (Ty::Tuple(hs), Ty::Tuple(ws), Pipe::Tuple(ps, _)) if hs.len() == ws.len() => ps.iter().zip(ws.iter()).for_each(|((q, h), w)| self.fill_holes(q, h, w)),
             _ => {}

@@ -1811,9 +1811,12 @@ impl<'a> Infer<'a> {
         self.same_type(have, want)
     }
 
-    /// `fn_fits` for a function value that runs as it is.
+    /// `fn_fits` for a function value that runs as it is. One that gives a function value
+    /// (`A->(B->C)`) is of no type `A->a`, which is flat where `a` is a function type.
     pub(crate) fn fn_runs_as(&mut self, have: &Ty, want: &Ty) -> bool {
-        self.same_type(have, want)
+        let open = matches!(self.zonk(want).params_of().1, Ty::Var(_));
+        let gives_fn = matches!(self.zonk(have).params_of().1, Ty::Fn(..));
+        !(open && gives_fn) && self.same_type(have, want)
     }
 
     /// The signature `s` with fresh variables for its type variables; `s` itself without any.
@@ -2557,22 +2560,6 @@ impl<'s> Inst<'s> {
 
     pub(crate) fn last(&self) -> Option<Cow<'_, Ty>> {
         self.sig.last.as_ref().map(|i| self.ty(&i.ty))
-    }
-}
-
-impl Ty {
-    /// Whether it holds a function type.
-    pub(crate) fn has_fn(&self) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.has_fn());
-        }
-        match self {
-            Ty::Fn(..) => true,
-            Ty::Returned(t) => t.has_fn(),
-            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(Ty::has_fn),
-            Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().filter_map(|(_, t)| t.as_ref()).any(Ty::has_fn),
-            _ => false,
-        }
     }
 }
 

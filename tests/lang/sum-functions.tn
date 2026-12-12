@@ -1,0 +1,613 @@
+# sums.md section 3: a tag carries a function alone and inside a tuple, an X? and a list, of several
+# parameters, giving a function and taking one; case takes each out.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(def (adder a:num) (add a))
+(def (call k:num f:num->num) (f k))
+(type act <one_of: num->num | pair: (num->num, num) | perhaps: (num->num)? | many: [num->num] | two: num->num->num | gives: num->(num->num) | takes: (num->num)->num | off>)
+(def (run a:act)
+  (case
+    (one_of f:num->num) (f 1)
+    (pair (f:num->num, n)) (f n)
+    (perhaps o) (o |> (case (some f:num->num) (f 3) none 33))
+    (many fs) (else 0 (index 1 (list.map (call 4) fs)))
+    (two f:num->num->num) (f 5 6)
+    (gives f:num->(num->num)) ((f 7) |> (call 8))
+    (takes f:(num->num)->num) (f inc)
+    off 0
+    a))
+(print (run (one_of inc)) (run (pair (inc, 2))) (run (perhaps (some inc))) (run (perhaps none)) (run off))
+(print (run (many (list.concat (list.one inc) (list.one (add 3))))) (run (two add)) (run (gives adder)) (run (takes (call 9))))
+
+# expect stderr: 2 3 4 33 0
+# expect stderr: 34 56 78 10
+
+# ---
+# A constructor's argument is read like any argument of a function type: a name, a partial call, an
+# expression and a pipeline on the value the function is given, a function variable and parameter.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(type sw <on: num->num | off>)
+(def (use n:num s:sw) s |> (case (on f:num->num) (f n) off n))
+f:num->num = (add 4)
+(def (of_param g:num->num) (on g))
+(def (of_open g) (on g))
+(def (bound g:num->num) h:num->num = g |> (on h))
+(def @inline (of_macro g) (on g))
+(def @inline (twice p) (on (p |> p)))
+(print (use 1 (on inc)) (use 3 (on (add 2))) (use 4 (on (id + 1))) (use 4 (on (id |> inc |> inc))) (use 4 (on (id * 2 + 1))) (use 4 (on 7)))
+(print (use 1 (on f)) (use 1 (of_param inc)) (use 1 (of_open inc)) (use 1 (bound inc)) (use 1 (of_macro inc)) (use 1 (twice (id + 2))))
+5 |> (on inc) |> (use 1) |> print
+5 |> (on (id + 2)) |> (use 1) |> print
+
+# expect stderr: 2 23 5 6 9 7
+# expect stderr: 41 2 2 2 2 5
+# expect stderr: 2
+# expect stderr: 3
+# expect warning: (on inc) does not read the previous step's output, which is dropped
+# expect warning: 5 does not read the previous step's output, which is dropped
+# expect warning: (on (id + 2)) does not read the previous step's output, which is dropped
+# expect value: 3
+
+# ---
+# A constructor as a function value: alone, passed on, in a function variable; handed a function
+# value by |>, and each one of a list.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(type sw <on: num->num | off>)
+(def (use n:num s:sw) s |> (case (on f:num->num) (f n) off n))
+(def (make c:(num->num)->sw) (c inc))
+c:(num->num)->sw = on
+(def (handed g:num->num) g |> on)
+(def (handed2 g:num->num) h:num->num = g |> h |> on)
+fs = (list.concat (list.one inc) (list.one (add 3)))
+(print (use 1 (make on)) (use 1 (make (on))) (use 8 (c inc)) (use 1 (inc |> on)) (use 1 ((add 2) |> on)))
+(print (use 1 (handed inc)) (use 1 (handed (id + 5))) (use 1 (handed2 inc)) (fs |> on |> (use 5)) (map (use 6) (map on fs)))
+
+# expect stderr: 2 2 9 2 21
+# expect stderr: 2 6 2 [6, 35] [7, 36]
+
+# ---
+# The same through a type variable, and between the two ways a type is written.
+(import imports.flow)
+(def (dbl n:num) n + n)
+(type (box a) <b: a | off>)
+(type sw <f: num->num | none_of>)
+(def (open o:(box (num->num))) (case (b g:num->num) (g 3) off 0 o))
+(def (direct s:sw) (case (f g:num->num) (g 4) none_of 0 s))
+(def (to_box s:sw) (case (f g:num->num) (b g) none_of off s))
+(def (from_box o:(box (num->num))) (case (b g:num->num) (f g) off none_of o))
+(def (boxed x) (b x))
+(def (held_in x o) (case (b y) y off x o))
+h:num->num = (held_in dbl (boxed (dbl)))
+(print (open (b dbl)) (open off) (direct (from_box (b dbl))) (open (to_box (f dbl))) (open (to_box none_of)) (direct (from_box (boxed dbl))) (h 8))
+
+# expect stderr: 6 0 8 6 0 8 16
+
+# ---
+# A function a type variable carries is read as that parameter's value: the previous step's output
+# fills a name, where a parameter of function type takes the function.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(type (box a) <b: a | off>)
+(type sw <f: num->num | none_of>)
+(print (3 |> (b inc) |> (case (b v) v off 0)) (3 |> (f inc) |> (case (f g:num->num) (g 10) none_of 0)))
+
+# expect stderr: 4 11
+# expect warning: (f inc) does not read the previous step's output, which is dropped
+
+# ---
+# num->a is flat where a is a function type: a value made generically used at the type written out,
+# and back; in a tuple and in an X? too.
+(import imports.flow)
+(def (add a:num b:num) a * 10 + b)
+(def (inc n:num) n + 1)
+(type (op a) <run: num->a | idle>)
+(type (held a) <pair: (num->a, num) | perhaps: (num, (num->a)?) | gone>)
+(type (box a) <b: a | off>)
+(def (use o:(op (num->num))) (case (run g:num->num->num) (g 1 2) idle 0 o))
+(def (use1 o:(op num)) (case (run g:num->num) (g 1) idle 0 o))
+(def (useb o:(box (num->num->num))) (case (b g:num->num->num) (g 3 4) off 0 o))
+(def (useh o:(held (num->num))) (case (pair (g:num->num->num, n)) (g n 2) (perhaps (n, q)) (q |> (case (some g:num->num->num) (g n 3) none 0)) gone 0 o))
+(def (made g:num->num->num) (run g))
+(def (made_by g:num->num->num) g |> run)
+(def (generic p) (run p))
+(def (boxed x) (b x))
+(def (to_box o) (case run b idle off o))
+(def (from_box o:(box (num->num->num))) (case (b g:num->num->num) (g |> run) off idle o))
+(print (use1 (run inc)) (use1 (generic inc)) (use (made add)) (use (made_by add)) (use (add |> run)) (use idle))
+(print (useb (boxed add)) (useb (to_box (made add))) (use (from_box (boxed add))) (use (from_box (to_box (made add)))))
+(print (useh (perhaps (4, (some add)))) (useh gone))
+
+# expect stderr: 2 2 12 12 12 0
+# expect stderr: 34 34 12 12
+# expect stderr: 43 0
+
+# ---
+# A step for a->a reads the first parameter; where a is a function type the value it gives is
+# called on the rest.
+(import imports.flow)
+(type (tr a) <by: a->a | same_as>)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(def (run1 x:num o:(tr num)) o |> (case (by g:num->num) (g x) same_as x))
+(def (run2 x:num->num->num o:(tr (num->num->num))) o |> (case (by g:(num->num->num)->num->num->num) (g x 1 2) same_as (x 3 4)))
+(def (kept x) (by id))
+(print (run1 3 (by inc)) (run1 3 (by (inc |> inc))) (run2 add (by id)) (run2 add same_as) (run1 4 (kept 1)) (run2 add (kept 1)))
+
+# expect stderr: 4 5 12 34 4 12
+# expect warning: def (kept x): parameter x is never used in the body
+
+# ---
+# num->num->a at a = num->num is not the type of a function of two parameters that gives one.
+(import imports.flow)
+(def (add a:num b:num) a * 10 + b)
+(def (mk a:num b:num) (add a))
+(type (op a) <run: num->num->a | idle>)
+(def (use o:(op (num->num))) (case (run g:num->num->num->num) (g 1 2 3) idle 0 o))
+(print (use (run mk)))
+
+# expect error: run takes v:num->num->a: (run v:num->num->a) (op a); mk is num->num->(num->num)
+
+# ---
+# The same for a def's parameter.
+(import imports.flow)
+(def (add a:num b:num) a * 10 + b)
+(def (mk a:num b:num) (add a))
+(def (tk p) (p 1 2))
+(def (rest k:num->num) (k 5))
+(print (rest (tk mk)))
+
+# expect error: tk takes p:num->num->a; mk is num->num->(num->num)
+
+# ---
+# sums.md section 4: a polymorphic def hands a carried function on from its branch.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (call_at n p) (p n))
+(def (run_at n d o) o |> (case run (call_at n) idle d))
+(print (run_at 3 0 (run (id + 1))) (run_at 3 "" (run io.show)) (run_at 3 0 idle))
+
+# expect stderr: 4 3 0
+# expect signature run_at: (run_at n:num d:a o:(op a)) a
+
+# ---
+# A carried function whose type holds a type variable is bound to no name.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (run_at n d o) o |> (case (run f) (f n) idle d))
+
+# expect error: f is a value variable, which takes no arguments: write f alone; a variable holds a function where its type is written (f:TYPE)
+
+# ---
+# sums.md section 3: a list of rules each carrying its function, and a lazy stream.
+(import imports.flow)
+(type rule <rule: (text, num->num)>)
+rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
+(def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
+(print (rules |> (apply_rule 5)))
+
+(type stream <done | more: (num, num->stream)>)
+(def (evens n:num) (more (n, (id + 2 |> evens))))
+(def (take k:num s:stream)
+  (case
+    (more (n, next:num->stream)) (if (k > 0) (list.concat (list.one n) (take (k - 1) (next n))) empty 0)
+    done empty
+    s))
+(take 4 (evens 0))
+
+# expect stderr: [(double, 10), (add one, 6)]
+# expect value: [0, 2, 4, 6]
+
+# ---
+# A type that takes itself through a function.
+(import imports.flow)
+(type t <k: t->num | z>)
+(def (size_of x:t) x |> (case (k f:t->num) (f z) + 1 z 0))
+(def (two x:t) (case (k f:t->num) 5 z 7 x))
+(print (size_of (k size_of)) (size_of (k two)) (size_of (k (two))) (two (k two)) (two |> k |> size_of))
+
+# expect stderr: 1 8 8 5 8
+# expect warning: two: function variable f is bound and never read
+
+# ---
+# A type that gives itself through a function of another sum.
+(import imports.flow)
+(type (wrap a) <x: num->a>)
+(type s <a: (wrap s) | e: num>)
+(def (mk n:num) (a (x mk2)))
+(def (mk2 n:num) (e n))
+(def (ev w:s) w |> (case (a q) (q |> (case (x f:num->s) (ev (f 9)))) (e n) n))
+(print (ev (mk 1)) (ev (e 3)))
+
+# expect stderr: 9 3
+# expect warning: def (mk n): parameter n is never used in the body
+
+# ---
+# Generic recursive types through a function, one inside the other.
+(import imports.flow)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(type (rose a) <node: (a, (lz (rose a))) | leaf>)
+(def (rep x n:num) (cons (x, (rep x))))
+(def (hd d l) l |> (case nil d (cons (h, _)) h))
+(def (tl l:(lz text) n:num) l |> (case nil nil (cons (h, next:num->(lz text))) (next n)))
+(def (total r:(rose num)) (case (node (n, kids)) (n + (total (hd leaf kids))) leaf 100 r))
+(print (hd "z" (rep "a" 1)) (hd 4 nil) (hd "q" (tl (rep "b" 2) 1)) (total (node (3, (rep (node (4, nil)) 1)))))
+
+# expect stderr: a 4 b 107
+# expect warning: def (rep x n): parameter n is never used in the body
+# expect warning: tl: variable h is bound and never read
+
+# ---
+# A state machine: a generic type that gives itself in a tuple.
+(import imports.flow)
+(type (st a) <step_of: num->(a, (st a)) | halt: a>)
+(def (go n:num s:(st num)) s |> (case (halt x) x (step_of f:num->(num, (st num))) ((v, r) = (f n) |> (go (n - 1) r))))
+(def (cnt acc:num k:num) (if (k < 1) (acc, (halt acc)) (acc, (step_of (cnt (acc + k)))) 0))
+(print (go 10 (step_of (cnt 0))))
+
+# expect stderr: 55
+# expect warning: go: variable v is bound and never read
+
+# ---
+# A function type that names the type needs no value of it.
+(type s <a: s->s>)
+(type s1 <a1: num->s1>)
+(type s2 <a2: [s2->num]>)
+1
+
+# expect value: 1
+
+# ---
+# A tuple needs a value for every position, beside a function too.
+(type s <a: (s, s->num)>)
+
+# expect error: s has no finite value: some tag must carry no s
+
+# ---
+(type (wrap a) <x: (a, num->a)>)
+(type s <a: (wrap s)>)
+
+# expect error: s has no finite value: some tag must carry no s
+
+# ---
+# Signatures write such types by their name.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(type sw <on: num->num | off>)
+(def (f x:(op (num->num)) y:sw z) (case run 1 idle 2 z))
+(def (g n:num) (run (id + n)))
+(print (f idle off (g 1)))
+
+# expect stderr: 1
+# expect signature f: (f x:(op (num->num)) y:sw z:(op a)) num
+# expect warning: def (f x y z): parameter x is never used in the body
+# expect warning: def (f x y z): parameter y is never used in the body
+
+# ---
+# Global variables, lists, tuples and results hold such values; a scope binds another.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(type sw <on: num->num | off>)
+(def (use n:num s:sw) s |> (case (on f:num->num) (f n) off n))
+cur = (on inc)
+ss = (list.concat (list.one (on (id * 2))) (list.one off))
+p = (cur, 3)
+(def (again) (cur = (on (id * 7)) |> (use 1 cur)))
+(print (use 1 cur) (map (use 5) ss) again (use 1 cur))
+(a, b) = p
+(print (use b a))
+
+# expect stderr: 2 [10, 5] 7 2
+# expect stderr: 4
+
+# ---
+# The function value copies what it reads when it is made; each call starts from the copies.
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (f n:num) t = n |> s = (on (t = (id + t) |> t * 2)) |> t = 50 |> ((case (on g:num->num) ((g 1) + (g 1)) off 0 s) + t))
+(def (late q:num->num) s = (on q) |> (case (on g:num->num) (g 5) off 0 s))
+(def (count n:num) c = n |> (print (late (id + c))) |> c)
+(print (f 3) (count 3))
+
+# expect stderr: 8
+# expect stderr: 66 3
+
+# ---
+# A value read, copied, taken apart and dropped in turn.
+(import imports.flow)
+(type act <c: (num->num, num) | s: text->text | off>)
+(def (mk n:num) k = n + 1 |> (c ((id + k), k * 100)))
+(def (len t:text) 7)
+(def (read x:act) (case (c (f:num->num, t)) ((f 10) + t) (s f:text->text) (len (f "t")) off 0 x))
+(def (twice x:act) w = x |> (read x) + (read w))
+(def (down n:num) (if (n < 1) (print "end") (print (read (mk n)) |> (down (n - 1))) 0))
+v = (mk 4)
+(print (read v) (read v) (read (s id)) (read off) (twice v) (twice (mk 1)))
+(down 2)
+1
+
+# expect stderr: 515 515 7 0 1030 424
+# expect stderr: 313
+# expect stderr: 212
+# expect stderr: end
+# expect warning: def (len t): parameter t is never used in the body
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# Values nested 100000 deep through what their functions copy, dropped.
+(import imports.flow)
+(type sw <on: num->num | chain: (num->num, sw) | off>)
+(def (ev s:sw) (case (on g:num->num) (g 0) (chain (g:num->num, _)) (g 1) off 0 s))
+(def (rank s:sw) (case off 5 _ 1 s))
+(def (nest k:num s:sw) (if (k == 0) s (nest (k - 1) (on (id + (rank s)))) 0))
+(def (nest2 k:num s:sw) (if (k == 0) s (nest2 (k - 1) (chain ((id + (rank s)), s))) 0))
+(print (ev (nest 100000 off)) (ev (nest2 100000 off)))
+
+# expect stderr: 1 2
+
+# ---
+# Branches in any order, one that reads the carried function as its value, the default branch.
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (at7 p:num->num) (p 7))
+(def (f s:sw) (case off 0 (on g:num->num) (g 1) s))
+(def (h s:sw) (case off 0 _ 1 s))
+(def (k s:sw) (case on at7 off 0 s))
+(print (f (on (id + 1))) (f off) (h (on id)) (k (on (id + 1))) (k off))
+
+# expect stderr: 2 0 1 8 0
+
+# ---
+# A carried function bound without its type.
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (f s:sw) (case (on g) g off id s))
+
+# expect error: def (f s): g holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG g:num->num)
+
+# ---
+(import imports.flow)
+(type sw <on: (num->num, num) | off>)
+(def (f s:sw) (case (on (g, n)) (g n) off 0 s))
+
+# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where its type is written (g:TYPE)
+
+# ---
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (f s:sw) (case (on g:text->num) (g "a") off 0 s))
+
+# expect error: def (f s): g holds text->num; the value it is bound to is num->num
+
+# ---
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (f s:sw) (case (on g:num->num) (g 1) s))
+
+# expect error: case on sw has no branch for off: write off BODY, or _ BODY
+
+# ---
+# Arguments that are no function of the carried type.
+(type sw <on: num->num | off>)
+(on "a")
+
+# expect error: on takes v:num->num; "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(type sw <on: num->num | off>)
+3 |> on
+
+# expect error: on takes v:num->num; here it gets a num: (on v:num->num) sw
+
+# ---
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def @inline (m n) n + 1)
+(on m)
+
+# expect error: m is @inline, a macro put in place where it is written, which is no function value: on takes v:num->num: (on v:num->num) sw; write the steps it stands for, or define m without @inline
+
+# ---
+(type sw <on: num->num | off>)
+(on id id)
+
+# expect error: on takes 1 argument: (on v:num->num) sw
+
+# ---
+(type sw <on: num->num->num | off>)
+(def (inc n:num) n + 1)
+(on inc)
+
+# expect error: on takes v:num->num->num: (on v:num->num->num) sw; inc is num->num
+
+# ---
+# A carried function type is written with a result.
+(type t <a: num-> | b>)
+
+# expect error: expected a type after ->, found |
+
+# ---
+# Nor does a function without a result become a carried value.
+(import imports.flow)
+(type (box a) <b: a | off>)
+(def (say n:num) (print n))
+(b say)
+
+# expect error: say has no result, and a function without a result is no value, where b takes v:a
+
+# ---
+# A sum that carries a function derives no impl, however deep the function is.
+(type @derive show sw <on: num->num | off>)
+
+# expect error: cannot derive show for sw: num->num has no show: function values have no impls
+
+# ---
+(type @derive eq sw <on: (num, (num->num)?) | off>)
+
+# expect error: cannot derive eq for sw: num->num has no eq: function values have no impls
+
+# ---
+(type @derive ord sw <off | on: num->num>)
+
+# expect error: cannot derive ord for sw: num->num has no ord: function values have no impls
+
+# ---
+(type @derive eq t <off | on: num->t>)
+
+# expect error: cannot derive eq for t: num->t has no eq: function values have no impls
+
+# ---
+(type @derive show (op a) <run: num->a | idle>)
+
+# expect error: cannot derive show for (op a): num->a has no show: function values have no impls
+
+# ---
+# Without an impl such a value is not written or compared, whatever its tag.
+(type sw <on: num->num | off>)
+off
+
+# expect error: the program writes its value off: sw has no show: write (impl (show sw) ...)
+
+# ---
+(type sw <on: num->num | off>)
+(print ((on id) == off))
+
+# expect error: (on id) == off: sw has no eq: write (impl (eq sw) ...)
+
+# ---
+(type sw <on: num->num | off>)
+(list.distinct (list.one (on id)))
+
+# expect error: distinct: sw has no eq: write (impl (eq sw) ...)
+
+# ---
+# A sum with a type variable has its impls where its argument does.
+(import imports.flow)
+(type @derive show @derive eq (box a) <b: a | off>)
+(print (b 1) (b (b "x")) ((b 1) == (b 2)))
+(def (inc n:num) n + 1)
+(print (b inc))
+
+# expect error: print writes (b inc): num->num has no show: function values have no impls
+
+# ---
+(import imports.flow)
+(type @derive show @derive eq (box a) <b: a | off>)
+(def (inc n:num) n + 1)
+(print ((b inc) == off))
+
+# expect error: (b inc) == off: num->num has no eq: function values have no impls
+
+# ---
+# A program writes the impls itself.
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (on_is s:sw) (case on 1 off 0 s))
+(impl (show sw) (def (show s:sw) (case on "on" off "off" s)))
+(impl (eq sw) (def (== a:sw b:sw) (on_is a) == (on_is b)))
+(print (on (id + 1)) off ((on id) == off) ((on (id + 1)) == (on (id * 2))) (some (on id)))
+(print (list.distinct (list.concat (list.one (on id)) (list.one (on (id + 1))))))
+((on id), 1)
+
+# expect stderr: on off 0 1 on
+# expect stderr: [on]
+# expect value: (on, 1)
+
+# ---
+# An impl of a program's trait for a generic one, its method handing the function on.
+(import imports.flow)
+(type (maker a) <mk: num->a | idle>)
+(trait (running a) (run v:a n:num) num)
+(impl (running num) (def (run v n) v + n))
+(impl (running text) (def (run v n) n * 100))
+(def (ask n p) (run (p n) n))
+(impl (running (maker a)) (def (run v n) (case mk (ask n) idle 0 v)))
+(print (run (mk (id + 1)) 3) (run (mk io.show) 4) (run (mk (n = id |> (mk (id + n)))) 5))
+
+# expect stderr: 7 400 15
+
+# ---
+# A host's sums, written by their notations, and its function that takes and gives any value.
+(import toy)
+(type fs <both: {num->num ^ num->num} | tries: (num->num)! | no>)
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+(def (go n:num x:fs) x |> (case (both d) (d |> (case (duo (f:num->num, g:num->num)) (f (g n)))) (tries t) (t |> (case (done f:num->num) (f n) failed 77)) no 0))
+(print (go 4 (both (duo (inc, dbl)))) (go 4 (tries (done inc))) (go 4 (tries (failed "x"))) (go 4 no))
+(print (go 4 (skip (both (duo (inc, dbl))))) (go 4 (alt 1 (id) (id) (tries (done inc)))))
+
+# expect stderr: 9 5 77 0
+# expect stderr: 9 5
+
+# ---
+# A @convert into such a sum.
+(import imports.flow)
+(type sw <on: num->num | off>)
+(def (use n:num s:sw) s |> (case (on f:num->num) (f n) off n))
+(def (const_of k:num n:num) k)
+(def (constant k:num) (on (const_of k)))
+(def @convert (always k:num) (constant k))
+(print (use 5 9) (9 |> (use 5)) (use 5 (on (id + 1))))
+
+# expect stderr: 9 9 6
+# expect warning: def (const_of k n): parameter n is never used in the body
+
+# ---
+# The result of the step a constructor takes goes through a @convert.
+(import imports.flow)
+(type sw <on: num->num? | off>)
+(def (use n:num s:sw) s |> (case (on f:num->num?) (f n) off none))
+(print (use 5 (on (id + 1))) (use 5 (on (index 0 (list.one 3)))) (use 5 off))
+
+# expect stderr: 6 3 none
+
+# ---
+# A function in a tuple a tag carries, its type in the type variables of the tag: read by them,
+# each call its own, nested, beside the value that tells the variable, and where that is a function.
+(import imports.flow)
+(type (p a) <pair: (a->a, a) | turned: (a, a->a) | deep: (((a->a, num), text), a)>)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(def (go x:(p num)) (case (pair (f:num->num, n)) (f n) (turned (n, f:num->num)) (f n) (deep (u, n)) (((v, _) = u) |> ((f:num->num, k) = v) |> (f n) + k) x))
+(def (go2 x:(p (num->num->num))) (case (pair (f:(num->num->num)->num->num->num, g:num->num->num)) (f g 1 2) (turned (g:num->num->num, f:(num->num->num)->num->num->num)) (f g 3 4) _ 0 x))
+(def (turn x) (turned (x, id)))
+(def (handed q) (pair q))
+(def (deep_of x) (deep (((id, 3), "a"), x)))
+(print (go (pair (id, 2))) (go (pair ((id * 2), 2))) (go (turned (2, inc))) (go (deep (((inc, 1), "a"), 2))) (go (deep_of 7)))
+(print (go2 (pair (id, add))) (go2 (turned (add, (id |> id)))) (go2 (turn add)) (go2 (handed (id, add))) (go (handed (inc, 5))))
+(print (go2 (deep_of add)))
+
+# expect stderr: 2 4 3 4 10
+# expect stderr: 12 34 34 12 6
+# expect stderr: 0
+
+# ---
+# A parameter of a def or a function variable in such a tuple has the type the tag gives it.
+(import imports.flow)
+(type (p a) <pair: (a->a, num) | gone>)
+(type (op a) <run: (num->a, num) | idle>)
+(def (inc n:num) n + 1)
+(def (add a:num b:num) a * 10 + b)
+(def (of g) (pair (g, 1)))
+(def (typed g:num->num) (pair (g, 1)))
+(def (flat g:num->num->num) (run (g, 1)))
+(def (var o:num->num->num) k:num->num->num = o |> (run (k, 1)))
+(def (go x:(p num)) (case (pair (f:num->num, n)) (f n) gone 0 x))
+(def (go2 x:(op (num->num))) (case (run (f:num->num->num, n)) (f n 2) idle 0 x))
+(print (go (of inc)) (go (typed inc)) (go2 (flat add)) (go2 (var add)))
+
+# expect stderr: 2 2 12 12
+# expect signature of: (of g:a->a) (p a)
+# expect signature flat: (flat g:num->num->num) (op (num->num))
+
+# ---
+(type (p a) <pair: (a->a, a) | gone>)
+(def (f g:text->num) (pair (g, 1)))
+
+# expect error: def (f g): parameter g is used as text->num and as a->a
