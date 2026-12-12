@@ -154,6 +154,11 @@ struct Judge<'a> {
     /// The terms of the bodies of the group.
     bodies: Vec<Term>,
     steps: Steps,
+    /// How many assignments were read.
+    binds: usize,
+    /// The function values, by the body and the first parameter, that bind variables of their own by
+    /// the names of those around them.
+    apart: rustc_hash::FxHashSet<(usize, VarId)>,
     /// What the terms `Kind::Later` are.
     open: Vec<Open<'a>>,
     /// The variables that are another, by their body.
@@ -487,6 +492,9 @@ impl<'a> Judge<'a> {
         }
         let Kind::Fn(f) = &mut whole.kind else { unreachable!("a function of what is lacked") };
         f.params.iter().for_each(|v| self.codes[self.body][*v as usize].name = crate::sym::Sym::EMPTY.into());
+        if self.apart.remove(&(self.body, f.params[0])) && l.to.holds == Kept::Copies {
+            self.apart.insert((self.body, x));
+        }
         stmts.insert(0, Stmt::Unpack(f.params.iter().map(|v| Some(*v)).collect(), y));
         let mut body = take(&mut f.body);
         body.from.get_or_insert_with(|| l.p.clone());
@@ -559,9 +567,9 @@ impl<'a> Judge<'a> {
         let at = Place { at: None, scope: false, tail: false, holds: Kept::Copies, ..to };
         let t = match p {
             Pipe::Seq(ps) => {
-                let (last, before) = ps.split_last().expect("a step");
+                let last = ps.last().expect("a step");
                 let mut out = Vec::new();
-                let (v, k) = self.steps(s, before, i + 1, v, &mut out);
+                let (v, k) = self.steps(s, ps, i + 1, v, &mut out);
                 let t = self.place(s, last, k, v, at);
                 scope(close(out, Some(t)))
             }

@@ -190,15 +190,24 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// Runs the steps `ps`, the first of them the node at `i`: the value after them and the number of
-    /// the next node.
+    /// Runs the steps `ps` but the last, the first of them the node at `i`: the value before that one and
+    /// its number.
     pub(super) fn steps(&mut self, s: &mut Solver, ps: &'a [Pipe], mut i: u32, mut v: Option<Before>, out: &mut Vec<Stmt>) -> (Option<Before>, u32) {
-        for p in ps {
+        for (n, p) in ps[..ps.len() - 1].iter().enumerate() {
+            let next = self.mark(i).end;
             if let Some(t) = self.step(s, p, i, v, out) {
                 let (x, t) = self.hold(t, out);
                 v = Before::of(x, t);
+                // A variable whose value the next step drops is not read, as it may not be bound yet.
+                if matches!(out.last(), Some(Stmt::Let(_, Term { kind: Kind::Var(_), .. })))
+                    && !matches!(only(&ps[n + 1]), Pipe::Var(_))
+                    && self.mark(next).gives
+                    && !self.mark(next).reads
+                {
+                    out.pop();
+                }
             }
-            i = self.mark(i).end;
+            i = next;
         }
         (v, i)
     }
@@ -211,9 +220,9 @@ impl<'a> Judge<'a> {
     fn step_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
         match p {
             Pipe::Seq(ps) => {
-                let (last, before) = ps.split_last()?;
+                let last = ps.last()?;
                 let mut inner = Vec::new();
-                let (now, k) = self.steps(s, before, i + 1, v, &mut inner);
+                let (now, k) = self.steps(s, ps, i + 1, v, &mut inner);
                 let t = self.step(s, last, k, now, &mut inner).or_else(|| now.filter(|n| v.is_none_or(|v| v.var != n.var)).map(|n| read(n.var, n.ty)));
                 let nothing = t.is_none();
                 gives(scope(close(inner, t)), nothing, out)
@@ -274,6 +283,7 @@ impl<'a> Judge<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn bind(&mut self, s: &mut Solver, x: &'a Slot, q: &'a Pipe, cell: &'a Cell, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+        self.binds += 1;
         let w = w.filter(|w| !w.is_hole());
         let place = |ty: T| Place { at: Some((cell, Told::FEED)), scope: true, ..Place::of(ty) };
         match x {
@@ -302,8 +312,8 @@ impl<'a> Judge<'a> {
                 let (x, t) = match w {
                     Some(w) => {
                         let ty = read_ty(s, w);
-                        let x = self.bound_as(s, *n, ty, i);
-                        (x, self.place(s, q, i + 1, v, place(ty)))
+                        let t = self.place(s, q, i + 1, v, place(ty));
+                        (self.bound_as(s, *n, ty, i), t)
                     }
                     None => match self.held_here(*n).filter(|_| ends_in_tuple(q)) {
                         Some((x, had)) => (x, self.place(s, q, i + 1, v, place(had))),
@@ -324,6 +334,7 @@ impl<'a> Judge<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn unpack(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+        self.binds += 1;
         let typed = |k: usize| w.and_then(|w| w.positions()?.get(k)).is_some_and(|t| !t.is_hole());
         let ts: Vec<T> = match w {
             Some(w) => {
@@ -508,10 +519,9 @@ impl<'a> Judge<'a> {
         let left = if inst.own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
         let each = sig.each().is_some();
         let on = self.handed(s, v, left > 0 && !each);
-        let (mut all, arms) = match left > 0 && v.is_none() {
-            true => self.inside(|j| j.call_args(s, f, args, i, &mut inst, None)),
-            false => self.call_args(s, f, args, i, &mut inst, on),
-        };
+        let binds = self.binds;
+        let (mut all, arms) = self.call_args(s, f, args, i, &mut inst, on);
+        let binds = self.binds != binds;
         let nothing = inst.nothing;
         if left == 0 {
             return gives(self.filled(p, f, &mut inst, all, arms), nothing, out);
@@ -523,7 +533,11 @@ impl<'a> Judge<'a> {
             {
                 self.each(b, args, lacking[0], &mut inst.needs);
             }
-            return Some(self.function_of(s, p, f, inst, all, arms, left));
+            let t = self.function_of(s, p, f, inst, all, arms, left);
+            if let (true, Kind::Fn(f)) = (binds, &t.kind) {
+                self.apart.insert((self.body, f.params[0]));
+            }
+            return Some(t);
         };
         if let Fun::Builtin(b) = f
             && each

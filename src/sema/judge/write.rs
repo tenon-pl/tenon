@@ -173,7 +173,12 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 self.term(f);
                 args.iter_mut().for_each(|t| self.term(t));
             }
-            Kind::Fn(f) => self.term(&mut f.body),
+            Kind::Fn(f) => {
+                self.term(&mut f.body);
+                if !self.j.apart.is_empty() && self.j.apart.contains(&(self.body, f.params[0])) {
+                    self.own_names(&mut f.body, &mut FastMap::default());
+                }
+            }
             Kind::Tuple(ts) => ts.iter_mut().for_each(|t| self.term(t)),
             Kind::Case(c) => {
                 self.term(&mut c.of);

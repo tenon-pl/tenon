@@ -271,3 +271,13 @@ x:f64 = 3
 (print (ap 3))
 
 # expect error: ap takes f:num->u8; 3 gives num, not a u8; write 3u8
+
+# ---
+# A call that lacks parameters, given on as a function of their tuple, binds the variables around it.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (ap f x) (f x))
+(def (f n:num) c = n |> (1, 2) |> (ap (add3 (c = c + 1 |> 1))) |> id + c)
+(print (f 3))
+
+# expect stderr: 8

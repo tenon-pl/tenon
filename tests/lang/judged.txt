@@ -96,9 +96,6 @@ marks	top x = 1.5 ;; q = (inc, 1) ;; fs = (one dbl) ;; (print x (g 1) (q = (dbl,
 only old refuses	def (u h) ["h"] = h ~~ 3
 signature	def (b h) ["h"] = (7 |> h ~~ 3)
 
-# a variable bound only where the function value of the call is written is not one outside it: an error
-signature	def (f n) ["n:num"] = ((if (n > 0) (u = n |> u) (u = 0 |> u)) |> u)
-
 # a function variable given to a variable of its type is that function, not one that calls it
 core	program.g3 = ((a, h:num->num) = fs |> k:num->num = h |> a |> k)
 core	top f:num->_ = mk ;; g:num->(num->num) = f ;; h:num->num = (g 1) ;; (print (h 2) (go 1))
