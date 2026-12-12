@@ -68,7 +68,7 @@ def main():
     args.add_argument("--seed", type=int, default=1)
     args.add_argument("--programs", type=int, default=20000)
     args.add_argument("--workers", type=int, default=8)
-    args.add_argument("--run", type=float, default=0.05, metavar="SHARE")
+    args.add_argument("--run", type=float, default=0.1, metavar="SHARE")
     args.add_argument("--reduce", type=Path, metavar="FILE")
     args = args.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

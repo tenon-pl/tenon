@@ -1,9 +1,12 @@
 """Failures, told apart by their kinds, and the smallest program of a kind."""
 import re
+import time
 
 import generate
 import programs as running
 import rust
+
+LIMIT = 300
 
 
 class Failure:
@@ -90,12 +93,15 @@ def smaller(s):
 
 
 def reduce(failure, tool, seen, workers):
-    """The failure of the same kind of the smallest program found."""
+    """The failure of the same kind of the smallest program found in LIMIT seconds."""
+    end, size = time.monotonic() + LIMIT, 64 if failure.stage in ("rustc", "compiled") else 10000
     source = generate.own(failure.program.source)
-    while True:
-        options = smaller(source)
-        found = failures([generate.whole(s) for s in options], failure.stage, tool, seen, workers)
+    options = smaller(source)
+    while options and time.monotonic() < end:
+        tried, options = options[:size], options[size:]
+        found = failures([generate.whole(s) for s in tried], failure.stage, tool, seen, workers)
         same = [i for i, f in found.items() if f.kind == failure.kind]
-        if not same:
-            return failure
-        source, failure = options[min(same)], found[min(same)]
+        if same:
+            source, failure = tried[min(same)], found[min(same)]
+            options = smaller(source)
+    return failure
