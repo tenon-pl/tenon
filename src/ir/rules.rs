@@ -164,7 +164,7 @@ fn binds_in(p: &Pipe, inside: &Inside, holes: &Holes, found: &mut Facts<bool>) -
         Pipe::App(_, args) => args.iter().any(|q| binds_in(q, inside, holes, found)),
         Pipe::Seq(ps) => ps.iter().any(|q| binds_in(q, inside, holes, found)),
         Pipe::Tuple(ps, _) => ps.iter().any(|(q, _)| binds_in(q, inside, holes, found)),
-        Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => binds_in(q, inside, holes, found),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => binds_in(q, inside, holes, found),
         Pipe::Choice(c) => c.readings.iter().flatten().any(|q| binds_in(q, inside, holes, found)),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
     };

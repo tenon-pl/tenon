@@ -33,7 +33,7 @@
 
 和类型 `<TAG | TAG: TYPE | ...>` 只写在类型定义的右边；两个和类型来自同一个类型定义、参数也相同时，才是同一个类型。
 
-- `(type color <red | green>)` 定义类型 `color` 和它的标签 `red`、`green`；别的地方都用名字写这个类型：参数的注解、函数变量的类型、`extern` 的参数和结果、别的类型定义的标签。
+- `(type color <red | green>)` 定义类型 `color` 和它的标签 `red`、`green`；别的地方都用名字写这个类型：参数和变量的类型、`extern` 的参数和结果、别的类型定义的标签。
 - `TAG` 是一个名字（不带 `.`，不是 `_`）。`: TYPE` 是这个选项带的值的类型，可以是任何类型，函数类型和含函数类型的也行；不带值的选项只写标签。
 - 带几个值时写元组：`cons: (a, (list a))`。
 - 一个和至少一个标签，标签不重复。标签的顺序无关。
@@ -311,8 +311,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **模式**
 
-- 名字同别的局部变量分两种，由写没写类型定（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：
-  - 只写名字是值变量；
+- 名字同别的局部变量分两种，由写没写函数类型定（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：
+  - 只写名字，或者写别的类型（`(some v:num)`、`(some (a:num, b))`），是值变量；类型和带的值核对（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）；
   - 名字后面写函数类型（`(some f:num->num)`、`(some (f:num->num, k))`）是函数变量：存带的函数值，在分支里照函数变量读（`(f 3)`、`3 |> f`）。
 - 写的类型可以用 `_` 把一部分留给检查（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）；多态的 `def` 里，带的函数的类型含类型变量时必须这样写：`(type (op a) <run: num->a | idle>)` 之后，`(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` 是 `(run_at n:num d:a o:(op a)) a`。
 - 模式只有这一层。
@@ -360,8 +360,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **报错**
 
-- `n:num in (some n:num): a name there takes a type where it holds a function value, as in (some f:num->num)`（写的不是函数类型）
-- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)`（带的值是函数而名字没写类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
+- `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）；`a holds num; position 0 of the previous step's output gives text`（对 `(text, num)?` 写 `(some (a:num, b))`）
+- `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)`（带的值是函数而名字没写函数类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->a; the value it is bound to is num->(num->num)`（`(some g:num->_)`：要写 `g:num->(_->_)`）
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`

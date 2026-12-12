@@ -100,7 +100,7 @@
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (pretty none)
 
-# expect error: pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)
@@ -108,7 +108,7 @@
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (def (f g) (pretty none))
 
-# expect error: def (f g): pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: def (f g): pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (trait (pretty a) (pretty x:a) text)
@@ -121,7 +121,7 @@
 (trait (pretty a) (pretty x:a) text)
 pretty
 
-# expect error: pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # The body of a method may not make the impl's letters a known type.

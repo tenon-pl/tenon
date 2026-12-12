@@ -16,7 +16,7 @@
 | `(trait ...)`、`(impl ...)` | trait 和它的方法、实现（《[trait 和实现](traits_cn.md)》），trait 之后的项读在它后面 |
 | `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
 | `(infix ...)`、`(prefix ...)`、`(literal ...)` | 运算符怎样结合、字面量的类型，从写到处起生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节、《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
-| `NAME = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |
+| `NAME = VALUE`、`NAME:TYPE = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |
 | `(import MODULE)` | 读入并打开一个模块（《[名字和模块](modules_cn.md#import)》 第 3 节） |
 | 语句 | 任何步骤或管线：`(print "hello world")`、`1 + 2`、`(1, 2) \|> (print "a")` |
 

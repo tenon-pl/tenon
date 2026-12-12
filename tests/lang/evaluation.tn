@@ -836,7 +836,7 @@ t = (list.concat (list.one 1) (list.one 2))
 (def (inc n:num) n + 1)
 t = inc
 
-# expect error: t = inc: inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...
+# expect error: t = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (import imports.flow)

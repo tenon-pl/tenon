@@ -363,7 +363,7 @@ f:text->num = ("a" |> inc)
 keep = 1
 keep = add
 
-# expect error: keep = add: add gives num->num->num, a function value: a variable holds one where its type is written, as in keep:num->num->num = ...
+# expect error: keep = add: keep holds num, so it cannot be bound to num->num->num: add gives num->num->num
 
 # ---
 # Out of a list that holds it.

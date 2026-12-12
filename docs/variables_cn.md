@@ -7,6 +7,7 @@
 - 变量分全局变量和局部变量。
 - 全局变量由顶层的 `NAME = VALUE` 定义（第 7 节），沿调用链动态查找。
 - 局部变量按词法查找，每次运行一套；分值变量和函数变量。
+- 任何变量的名字后面都可以写类型：`n:num = 3`（第 8 节）。
 - 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：
 
 ```
@@ -125,9 +126,9 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
 <a id="locals"></a>
 ## 5. 局部变量：值变量和函数变量
 
-给一个不是全局变量的名字赋值，就在本次运行里新建一个**局部变量**；它有两种，由左边写没写类型定（第 6 节），不由名字或右边定。
+给一个不是全局变量的名字赋值，就在本次运行里新建一个**局部变量**；它有两种，由左边写没写函数类型定（第 8 节），不由名字或右边定。
 
-- **值变量**存右边给出的值，它的类型是检查时右边的类型，同一条规则对所有的类型。在列表 `l` 后面：
+- **值变量**存右边给出的值，它的类型是写出的类型（第 8 节），没写时是检查时右边的类型，同一条规则对所有的类型。在列表 `l` 后面：
 
   | 赋值 | 类型 |
   |---|---|
@@ -137,7 +138,7 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
   | `s2 = ((index 0) \|> show)` | `text` |
   | `u = (f 3)`（`f` 给出元组） | 元组 |
 
-- **函数变量**存函数值，要写类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`；类型的一部分可以用 `_` 留给检查，如 `f:_->_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
+- **函数变量**存函数值，要写类型，是函数类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`；类型的一部分可以用 `_` 留给检查，如 `f:_->_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
 - **一个变量只有一种类型**，运行前就定下：再绑定时右边要给出同一类型的值。
 - 值变量单独写成一个名字时就是它的值，写在哪里都一样；不读上一步的输出。右边在执行到它那一步时求一次值。
 - 局部变量**按词法**查找：每次运行（顶层的程序、`def` 的调用……）有自己的一套。被调用的 `def` 看不到调用处的局部变量。
@@ -164,7 +165,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 **两种**
 
-- 右边是函数值而左边没写类型时报错；检查给出的类型是函数时也一样。
+- 右边是函数值而左边没写函数类型时报错；检查给出的类型是函数时也一样。
   - 这条规则看检查在写变量的地方给右边的类型。多态的 `def` 里这个类型可以是类型变量，不是函数类型，所以变量不用写类型；`def` 的实例把那个类型变量定成函数类型、变量存的是函数值时也是这样：`(def (hold r) t = r |> t)` 是 `(hold r:a) a`，`g:num->num->num = (hold add)` 可以运行。写了 `r:num->num->num` 时，`t` 要写成 `t:num->num->num`。
 
 **一个变量一种类型**
@@ -179,7 +180,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 - 写在步骤位置时给出它的值：管线从它开始，`... |> ns` 丢掉前一步的值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
 - 写在表达式里、任何值参数的位置（`(index I R)`、`(inc N)`）也是这个值；类型对不上那个位置时报类型错误。
-- 值变量不能带参数调用（`case` 分支绑定的没写类型的名字也是值变量）；全局变量也一样。
+- 值变量不能带参数调用（`case` 分支绑定的没写函数类型的名字也是值变量）；全局变量也一样。
 - `n = (else 0 (index 0)) |> inc |> (filter (id > n))` 比的是 `inc` 之前的第一个元素。
 
 **运行和查找**
@@ -207,14 +208,13 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 **报错**
 
-- `... gives num->num, a function value: a variable holds one where its type is written`（左边没写类型的函数值）
+- `... gives num->num, a function value: a variable holds one where a function type is written for it`（左边没写函数类型的函数值）
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
 - `r holds num, so it cannot be bound to text: (show (inc g)) gives text`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
-- `f:num = ...: a function variable takes a function type, as in num->num or text->text`（`f:_ = 3` 也是）
 - `ns holds [num], not a num`（`ns + 1`）
-- `w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)`（`3 |> w = id |> (w 3)`）
+- `w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)`（`3 |> w = id |> (w 3)`）
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone`（`(keep 3)`）
 - `R where it may be unbound: bind it (R = ...) before the read, not in an argument of a call`（《[检查与警告](errors_cn.md)》）；如 `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`，顶层前面写 `the program`
 - `unknown name foo`
@@ -229,7 +229,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - **左边是全局变量**：右边是一项，是那个变量的类型的值参数的实参（《[函数定义](functions_cn.md#value-params)》 第 2.1 节），读到 `|>`、`)` 或项尾为止：`keep = (else 0 (index 0)) * 2 |> inc` 是 `(keep = ...) |> inc`。给出的值要是变量的类型。
 - **左边是局部变量**：右边是**一个步骤**，同写在 `... |>` 后面的一步，读到 `|>` 或 `)` 为止：`t = inc |> (union id)` 是 `(t = inc) |> (union id)`。
 - 含 `|>` 的管线要加括号：`ns = (l |> inc)`。
-- 局部变量的类型就是这一步给出的值的类型。单独写的函数在列表上经接点逐个取（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ns = inc` 在列表上是 `[num]`。
+- 没写类型的局部变量，类型就是这一步给出的值的类型；写了时，值到写出的类型（第 8 节）。单独写的函数在列表上经接点逐个取（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ns = inc` 在列表上是 `[num]`。
 
 <details>
 <summary>细节</summary>
@@ -248,7 +248,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 **右边单独一个参数**
 
-- 右边单独一个没注解的参数是值参数，不同于 `... |>` 后面的一步；它的类型由左边定：`r` 在 `keep = r` 里是 `keep` 的类型 `num`，在 `t = r` 里是 `t` 的类型，由 `t` 的用法定：`(def (hold r) t = r |> t)` 是 `(hold r:a) a`（《[函数定义](functions_cn.md#params)》 第 2 节）。
+- 右边单独一个没注解的参数是值参数，不同于 `... |>` 后面的一步；它的类型由左边定：`r` 在 `keep = r` 里是 `keep` 的类型 `num`，在 `t = r` 里是 `t` 的类型，写出的，或者由 `t` 的用法定：`(def (hold r) t = r |> t)` 是 `(hold r:a) a`（《[函数定义](functions_cn.md#params)》 第 2 节）。
 
 **写错**
 
@@ -268,10 +268,10 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 <a id="top-level-definitions"></a>
 ## 7. 顶层定义全局变量
 
-顶层的 `NAME = VALUE` 总是**定义**全局变量 `NAME`，类型是右边的类型；同一个名字后面的定义在它的位置替换它。
+顶层的 `NAME = VALUE` 总是**定义**全局变量 `NAME`，类型是写出的类型（`NAME:TYPE = VALUE`，第 8 节），没写时是右边的类型；同一个名字后面的定义在它的位置替换它。
 
-- 类型是检查给右边的类型，要由定义定下：`n = 3` 是 `num`，`s = "y"` 是 `text`；`e = empty` 报错。
-- 右边是函数值时报错。要存函数值就写类型：`f:num->num = inc` 是顶层的函数变量。
+- 没写类型时是检查给右边的类型，要由定义定下：`n = 3` 是 `num`，`s = "y"` 是 `text`；`e = empty` 报错，`e:[num] = empty` 可以。
+- 右边是函数值时报错。要存函数值就写它的函数类型：`f:num->num = inc` 是顶层的函数变量。
 - 同一个名字在顶层再定义一次时，后面的定义**在前一个的位置**替换它（同后面的 `def` 替换前面的），所以读这个名字的地方，在前在后，读到的都是最后的定义。它要给出同一类型的值。
 - 右边在它执行的位置求值，所以定义不能读它自己定义的名字，也不能读定义在它后面执行的变量。
 - 它定义的是全局变量（第 1 节）：`def` 里也读得到，管线里可以给它赋值。
@@ -303,8 +303,7 @@ n = 3
   | `ns = (l \|> inc)` | `[num]`（最后一步是取 `num` 的函数，照接点的规则对列表逐个调用） |
   | `s = "y"` | `text` |
 
-- 右边同值参数的实参读，类型由右边定。
-- `e = empty` 要写成 `(l |> (filter 0))`。
+- 右边同值参数的实参读，类型是写出的类型，没写时是它自己的类型。
 - 名字还没有定义时，`NAME = A |> B` 是一条语句：`(NAME = A) |> B`，`NAME` 是顶层的局部变量。已有定义时报错。
 
 **先后**
@@ -319,11 +318,54 @@ n = 3
 
 - `NAME holds A, so it cannot be bound to B: ...`（替换的定义类型不同）；如 `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`（替换顶层的函数变量）
-- `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides`
-- `f = inc: inc gives num->num, a function value: a variable holds one where its type is written, as in f:num->num = ...`
+- `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
+- `f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...`
 - `unexpected |> after the pipeline`（`NAME` 已有定义时的 `NAME = A |> B`）
 - `n = n * 2 reads n, the name it defines`（`n = 2` 之后）
 - `a = b * 2 reads b before it is defined`
 - 警告：`kep is defined and never read; did you mean keep?`
+
+</details>
+
+<a id="typed-names"></a>
+## 8. 写名字的类型
+
+程序绑定名字的任何地方，名字后面都可以写它的类型，和参数一样：`NAME:TYPE`。写了的类型拿来和值核对，没写的由检查推断。
+
+- 这些地方是每个赋值的左边，给全局变量和局部变量都一样（`n:num = 3`）、`(a:num, b) = t` 里的名字（《[元组](tuples_cn.md#binding)》 第 3 节）、`case` 的分支绑定的名字（`(some v:num)`，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；文件、模块和会话里都一样。
+- 类型是 `def` 的参数能写的任何类型（《[词法和语法](syntax_cn.md#types)》 第 4 节）：函数类型给出函数变量（第 5 节），其余的给出存值的变量。`_` 代表由检查推断的部分；`x:_ = 3` 就是 `x = 3`。
+- **值到写出的类型，同实参到那个类型的参数**（《[函数定义](functions_cn.md#params)》 第 2 节）：原样，或者经一个 `@convert`。写出的元组按它逐个位置读，所以函数类型的位置可以写函数。
+- 所以写出的类型定下值没有定下的：`xs:[num] = empty`、`o:num? = none`。它不给字面量别的类型：`3` 是 `num`，作实参时也是，`x:u8` 要 `3u8`。
+- 一个变量一种类型：再绑定变量、给全局变量赋值时写的类型，要是它已有的类型。
+
+```
+xs:[num] = empty                              # [num]；xs = empty 是错误
+o:num? = none                                 # num?
+(def (first_two r) (a:num, b:[_]) = r |> b)   # (first_two r:(num, [a])) [a]
+(def (or0 m) (case (some v:num) v none 0 m))  # (or0 m:num?) num
+h:_->_ = inc                                  # num->num，函数变量
+n:num = 1 |> (print n)                        # 写 1：一条语句，同新名字的 n = 1 |> ...
+```
+
+<details>
+<summary>细节</summary>
+
+- 顶层的 `NAME:TYPE = VALUE` 同 `NAME = VALUE` 一样定义全局变量（第 7 节）：在前一个定义的位置替换它，别的模块的变量写全名（`m.keep:num = 3`），名字是新的、后面还有 `|>` 时是一条语句。写函数类型时是一条语句，绑定一个顶层的函数变量。
+- **名字怎么读只看写了什么**（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。写成 `x:_` 的变量存值：它的类型推成函数类型时，是没写类型的变量的那条错误（第 5 节）；多态的 `def` 的实例可以把它定成函数类型。
+- 从元组取的名字，不管是 `(a, b) = t` 还是 `case` 的分支，类型就是它的位置的类型：那里不做转换。分支 `(TAG NAME:TYPE)` 绑定的值同实参一样转换。
+- 右边的读法同没写类型时一样（第 6 节），只是写出的类型用来读写出的元组的各个位置，也给右边单独一个参数定下类型。
+- 打印的程序和 `:show` 照写的样子写类型；`:t`、`:i`、签名和报错写推断出的类型。
+
+**报错**
+
+- `x:foo = 3: unknown type foo; known: ...`、`a:foo in (a:foo, b) = ...: unknown type foo; known: ...`、`v:foo in (some v:foo): unknown type foo; known: ...`
+- `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num`（`x:u8 = 3`）
+- `x holds num, so it cannot be bound to text`（`x:num = 3 |> x:text = "a"`，`x` 是全局变量时也一样）
+- `a holds num; position 0 of ("a", 1) gives text`（`(a:num, b) = ("a", 1)`）
+- `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）
+- `x holds num, so it cannot be bound to num->num: inc gives num->num`（`x:num = inc`）；`inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...`（`x:_ = inc`）
+- `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`
+- `expected = after x:num, found the end`（单独的 `x:num`：类型写在绑定名字的地方）
+- `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

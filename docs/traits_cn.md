@@ -284,7 +284,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - **歧义**：要的实现落在一个什么都定不下的类型上，是检查错误，没有默认，没有例外。在 `def` 里是签名里没有的类型变量，在顶层是没有定下的类型。
 
   ```
-  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
   (def (f g) g |> (if ((pretty none) == "") id id))    # 同上，在 f 里：none 带的类型定不下
   ```
 
@@ -295,7 +295,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **报错**
 
-- `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`
+- `pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`
 
 </details>
 
@@ -340,7 +340,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 | 函数类型、元组 | `pretty: num->num has no pretty: function values have no impls`、`pretty: (num, num) has no pretty: a tuple has no impls`（`eq`、`ord`、`show` 的元组见第 7 节） |
 | 写出的值、比较的值、运算符的操作数没有实现 | `print writes (a 1): t has no show: write (impl (show t) ...)`、`the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`、`(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`、`distinct: t has no eq: write (impl (eq t) ...)` |
 | `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`、`(maybe a) derives eq twice`、`cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`、`unknown attribute @derived of a type; known: @derive @written @default @rust` |
-| 歧义 | `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`（`(pretty none)`） |
+| 歧义 | `pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`（`(pretty none)`） |
 | 重新定义多出约束 | `def (f x): f is defined before as (f x:a) text; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty` |
 | 程序写约束 | `a program writes no constraints: the check gives them` |
 

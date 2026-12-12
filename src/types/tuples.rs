@@ -36,9 +36,9 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// The value `x` a tuple is read from: a parameter or variable, a tuple written out, a
-    /// call, or a step.
-    pub(crate) fn tuple_subject(&mut self, x: &Syn) -> Result<Pipe, String> {
+    /// The value `x` a tuple is read from: a parameter or variable, a tuple written out, its
+    /// positions read by `want`, a call, or a step.
+    pub(crate) fn tuple_subject(&mut self, x: &Syn, want: Option<&Ty>) -> Result<Pipe, String> {
         match &x.node {
             Node::Name(n) if self.param(*n).is_some() => {
                 match self.tuple_var(*n) {
@@ -48,7 +48,13 @@ impl<'a> Elab<'a> {
                 Ok(name_read(*n))
             }
             Node::Name(n) if self.value_var(*n) => Ok(name_read(*n)),
-            Node::Tuple(_) => Ok(self.tuple_literal(x, Wanted::Nothing)?.0),
+            Node::Tuple(_) => {
+                let (e, t) = self.tuple_literal(x, want.map_or(Wanted::Nothing, Wanted::Type))?;
+                if let Some(want) = want {
+                    self.fill_holes(&e, &t, want);
+                }
+                Ok(e)
+            }
             _ => self.stage(x),
         }
     }
@@ -96,7 +102,7 @@ impl<'a> Elab<'a> {
         let x = &st.items[0];
         let alone = st.items.len() == 1 && pl.stages.len() == 1;
         let out = match &x.node {
-            Node::Assign(crate::parse::syntax::Lhs::Name(n), _) => return Err(format!("a position of a tuple is a value, not an assignment: {n} = ...")),
+            Node::Assign(crate::parse::syntax::Lhs::Name(n) | crate::parse::syntax::Lhs::Typed(n, _), _) => return Err(format!("a position of a tuple is a value, not an assignment: {n} = ...")),
             Node::Tuple(_) => self.tuple_literal(x, want)?,
             Node::Name(n) if alone && self.tuple_var(*n).is_some() => self.tuple_term(x, want)?,
             Node::Name(n) if alone && self.param(*n).is_none() && self.fn_var(*n).is_some() => {
@@ -180,9 +186,8 @@ impl<'a> Elab<'a> {
         })
     }
 
-    /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, a value variable,
-    /// or a function variable where a function type is written for it (`(h:term->num, k) =
-    /// t`).
+    /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
+    /// for it, a function variable where that is a function type.
     pub(crate) fn unpack(&mut self, names: &[(Sym, Option<crate::parse::syntax::TypeToks>)], rhs: &Syn) -> Result<Pipe, String> {
         for (i, (n, _)) in names.iter().enumerate() {
             if *n != Sym::UNDERSCORE && names[..i].iter().any(|(m, _)| m == n) {
@@ -191,28 +196,31 @@ impl<'a> Elab<'a> {
             }
         }
         let lhs = || format!("({})", names.iter().map(|(n, t)| t.as_ref().map_or_else(|| n.to_string(), |t| format!("{n}:{}", t.text()))).collect::<Vec<_>>().join(", "));
+        let mut types = Vec::with_capacity(names.len());
+        for (n, t) in names {
+            types.push(match t {
+                Some(t) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", lhs()))),
+                Some(t) => Some(Ty::read(t).map_err(|e| format!("{n}:{} in {} = ...: {e}", t.text(), lhs()))?),
+                None => None,
+            });
+        }
+        let written = crate::sema::ast::names_written(types.clone());
         let e = match &rhs.node {
-            Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.tuple_subject(rhs)?,
+            Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.tuple_subject(rhs, written.as_deref())?,
             _ => {
                 let lhs = lhs();
                 return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)));
             }
         };
         let mut slots = Vec::new();
-        for (i, (n, t)) in names.iter().enumerate() {
+        for (i, ((n, _), t)) in names.iter().zip(types).enumerate() {
             if *n == Sym::UNDERSCORE {
-                if let Some(t) = t {
-                    return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", lhs())));
-                }
                 slots.push(Slot::Blank);
                 continue;
             }
             let holds = match t {
-                None => Holds::Value,
-                Some(t) => match Ty::read(t) {
-                    Ok(ty) if ty.is_function() => Holds::Fn(ty, Default::default()),
-                    _ => return Err(format!("{n}:{} in {} = ...: a name there takes a type where it holds a function value, as in (h:num->num, k) = ...", t.text(), lhs())),
-                },
+                Some(ty) if ty.is_function() => Holds::Fn(ty, Default::default()),
+                _ => Holds::Value,
             };
             let kind = if matches!(holds, Holds::Fn(..)) { "function" } else { "value" };
             if let Some(k) = self.local_kind(*n).filter(|k| *k != kind) {
@@ -229,7 +237,7 @@ impl<'a> Elab<'a> {
             }
             slots.push(Slot::Local((*n).into(), holds));
         }
-        Ok(Pipe::Unpack(slots.into(), e.into()))
+        Ok(Pipe::Unpack(slots.into(), e.into(), written))
     }
 
     /// Gives the parameters written alone in positions of the tuple `e` of type `have`
@@ -282,7 +290,7 @@ impl<'a> Elab<'a> {
             Pipe::App(Fun::Def(c), args) => c.def.step() && args.len() <= c.def.params.len(),
             Pipe::Apply(a) => a.takes_previous,
             // Bindings of values pass on the previous step's output to the step after them.
-            Pipe::Seq(ps) => match ps.iter().find(|q| !matches!(q, Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if self.gives_value(r))) {
+            Pipe::Seq(ps) => match ps.iter().find(|q| !matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if self.gives_value(r))) {
                 Some(q @ Pipe::Tuple(..)) => self.tuple_reads(q),
                 Some(q) => !starts_with_value(q),
                 None => false,
@@ -330,8 +338,8 @@ fn fill_node(p: &Pipe, params: &[crate::sema::infer::ParamUse], done: &mut crate
         ),
         Pipe::Seq(ps) => Pipe::Seq(ps.with_value(all(ps))),
         Pipe::App(f, args) => Pipe::App(f.clone(), args.with_list(all(args))),
-        Pipe::Bind(x, q, c) => Pipe::Bind(x.clone(), q.with_value(fill_in(q, params, done)), c.clone()),
-        Pipe::Unpack(x, q) => Pipe::Unpack(x.clone(), q.with_value(fill_in(q, params, done))),
+        Pipe::Bind(x, q, c, w) => Pipe::Bind(x.clone(), q.with_value(fill_in(q, params, done)), c.clone(), w.clone()),
+        Pipe::Unpack(x, q, w) => Pipe::Unpack(x.clone(), q.with_value(fill_in(q, params, done)), w.clone()),
         Pipe::FnValue(q) => Pipe::FnValue(Arc::new(fill_in(q, params, done))),
         Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| Ok::<_, ()>(fill_in(q, params, done))).unwrap())),
         Pipe::Choice(c) => {

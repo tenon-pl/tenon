@@ -34,7 +34,7 @@ pub enum Pipe {
     /// closure over the values of the variables it reads (`crate::interp::eval::Closure`). The cell
     /// holds the `@convert` the value bound takes, for a function variable the one its result
     /// takes. The right side holds where the whole assignment is written.
-    Bind(Slot, Placed<Pipe>, Cell),
+    Bind(Slot, Placed<Pipe>, Cell, Written),
     /// A function, built-in or `def`, written alone where it is not applied: in an argument
     /// of a type of its own (`Sig::each`, `print`) where it lacks other arguments or the step
     /// has no previous output, or a function without a result with no previous output.
@@ -44,7 +44,8 @@ pub enum Pipe {
     Tuple(Placed<[(Pipe, Ty)]>, Cell),
     /// `(a, b, ...) = t`: each local variable bound to its position of the tuple `t`, the value
     /// it is given passing on. The right side holds where the whole assignment is written.
-    Unpack(std::sync::Arc<[Slot]>, Placed<Pipe>),
+    /// What is written is the tuple's type (`names_written`).
+    Unpack(std::sync::Arc<[Slot]>, Placed<Pipe>, Written),
     /// A function applied to fewer arguments than it takes, or a function value applied to
     /// arguments (`docs/evaluation.md` section 8).
     Apply(std::sync::Arc<Apply>),
@@ -1000,6 +1001,10 @@ pub enum Slot {
     Blank,
 }
 
+/// The type written for the value a binding gives, its `_` as type variables; a function
+/// variable's is in its `Holds::Fn`.
+pub type Written = Option<std::sync::Arc<crate::types::Ty>>;
+
 /// What a local variable holds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Holds {
@@ -1110,8 +1115,8 @@ impl Pipe {
     }
 
     /// `x = e` for the global variable at `i`.
-    pub fn assign(i: usize, e: Pipe) -> Pipe {
-        Pipe::Bind(Slot::Global(i), e.into(), Default::default())
+    pub fn assign(i: usize, ty: Option<Ty>, e: Pipe) -> Pipe {
+        Pipe::Bind(Slot::Global(i), e.into(), Default::default(), ty.map(Arc::new))
     }
 
     /// Where the node is written; none for a name alone and for a node the language makes.
@@ -1120,7 +1125,7 @@ impl Pipe {
             Pipe::App(_, args) => args.at.get(),
             Pipe::Seq(ps) => ps.at.get(),
             Pipe::Apply(a) => a.at.get(),
-            Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => q.at.get(),
+            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at.get(),
             Pipe::Tuple(ps, _) => ps.at.get(),
             Pipe::FnValue(q) => q.at(),
             Pipe::Lit(l) => Some(l.written_as()),
@@ -1140,7 +1145,7 @@ impl Pipe {
             Pipe::App(_, args) => args.at = at,
             Pipe::Seq(ps) => ps.at = at,
             Pipe::Apply(a) => Arc::make_mut(a).at = at,
-            Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => q.at = at,
+            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at = at,
             Pipe::Tuple(ps, _) => ps.at = at,
             Pipe::FnValue(q) => {
                 let inner = (**q).clone().placed(at);
@@ -1166,7 +1171,7 @@ impl Pipe {
         match self {
             Pipe::App(_, args) => Some(args.cell.clone()),
             Pipe::FnValue(f) => f.cell(),
-            Pipe::Bind(_, _, c) | Pipe::Tuple(_, c) | Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c.clone()),
+            Pipe::Bind(_, _, c, _) | Pipe::Tuple(_, c) | Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c.clone()),
             Pipe::Apply(a) => Some(a.feed.clone()),
             Pipe::Choice(c) => Some(c.picked.clone()),
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) | Pipe::Seq(_) | Pipe::Unpack(..) => None,
@@ -1191,9 +1196,9 @@ impl Pipe {
             }
             Pipe::Seq(ps) if walked.first(self) => ps.iter().for_each(f),
             Pipe::Seq(_) => {}
-            Pipe::Bind(_, p, _) => f(p),
+            Pipe::Bind(_, p, ..) => f(p),
             Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| f(q)),
-            Pipe::Unpack(_, q) => f(q),
+            Pipe::Unpack(_, q, _) => f(q),
             Pipe::Apply(a) => match &a.head {
                 Head::Call { call, .. } => call.each(walked, f),
                 Head::Value(h, args) => {
@@ -1799,20 +1804,9 @@ fn w_show(o: &mut Out, p: &Pipe) {
             }
             o.s.push(')');
         }
-        Pipe::Unpack(slots, q) => {
-            o.s.push('(');
-            for (i, x) in slots.iter().enumerate() {
-                if i > 0 {
-                    o.s.push_str(", ");
-                }
-                let _ = match x {
-                    Slot::Local(n, Holds::Fn(t, _)) => write!(o.s, "{}:{t}", n.written()),
-                    Slot::Local(n, _) => write!(o.s, "{}", n.written()),
-                    Slot::Blank => write!(o.s, "_"),
-                    x => write!(o.s, "{x:?}"),
-                };
-            }
-            o.s.push_str(") = ");
+        Pipe::Unpack(slots, q, t) => {
+            o.s.push_str(&shown_names(slots, t));
+            o.s.push_str(" = ");
             w_tuple_taken(o, q);
         }
         Pipe::App(Fun::Def(c), args) => {
@@ -1844,24 +1838,24 @@ fn w_show(o: &mut Out, p: &Pipe) {
         Pipe::Var(Slot::Given(k)) => {
             let _ = write!(o.s, "#{k}");
         }
-        Pipe::Bind(Slot::Local(n, Holds::Value), q, _) => {
-            o.s.push_str(&n.written());
+        Pipe::Bind(Slot::Local(n, Holds::Value), q, _, t) => {
+            o.s.push_str(&typed_name(&n.written(), t.as_deref()));
             o.s.push_str(" = ");
             w_bound(o, q);
         }
-        Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), q, _) => {
+        Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), q, ..) => {
             let _ = write!(o.s, "{}:{t} = ", n.written());
             match t.is_step() {
                 true => w_stage(o, q),
                 false => w_expr(o, q, 0),
             }
         }
-        Pipe::Bind(Slot::Global(i), v, _) => {
-            o.s.push_str(&var(*i).shown());
+        Pipe::Bind(Slot::Global(i), v, _, t) => {
+            o.s.push_str(&typed_name(&var(*i).shown(), t.as_deref()));
             o.s.push_str(" = ");
             w_expr(o, v, 0);
         }
-        Pipe::Bind(Slot::Param(..), _, _) => unreachable!("a parameter is not assigned"),
+        Pipe::Bind(Slot::Param(..), ..) => unreachable!("a parameter is not assigned"),
         e => w_expr(o, e, 0),
     }
 }
@@ -1873,6 +1867,38 @@ fn w_value_arg(o: &mut Out, q: &Pipe) {
         Pipe::Var(Slot::Local(n, _)) => o.s.push_str(&n.written()),
         q => w_stage(o, q),
     }
+}
+
+/// `n`, with the type `t` written for it.
+pub(crate) fn typed_name(n: &str, t: Option<&Ty>) -> String {
+    t.map_or_else(|| n.to_string(), |t| format!("{n}:{t}"))
+}
+
+/// The names of `(a, b, ...) = ...`, each with the type written for it.
+pub(crate) fn shown_names(slots: &[Slot], written: &Written) -> String {
+    let names: Vec<String> = slots
+        .iter()
+        .enumerate()
+        .map(|(i, x)| match x {
+            Slot::Local(n, Holds::Fn(t, _)) => typed_name(&n.written(), Some(t)),
+            Slot::Local(n, Holds::Value) => typed_name(&n.written(), written_at(written, i)),
+            Slot::Blank => "_".into(),
+            _ => unreachable!("a tuple binds local variables"),
+        })
+        .collect();
+    format!("({})", names.join(", "))
+}
+
+/// The type `written` for the name at position `i` of `(a, b, ...) = ...`, where there is one.
+pub(crate) fn written_at(written: &Written, i: usize) -> Option<&Ty> {
+    written.as_ref()?.positions()?.get(i).filter(|t| t.is_hole() || !matches!(t, Ty::Var(_)))
+}
+
+/// The type `(a, b, ...) = ...` is given by `types`, those written for its names; a variable for
+/// each of the others.
+pub(crate) fn names_written(types: Vec<Option<Ty>>) -> Written {
+    let typed = types.iter().any(Option::is_some);
+    typed.then(|| Arc::new(Ty::Tuple(types.into_iter().enumerate().map(|(i, t)| t.unwrap_or(Ty::Var(i as u32))).collect())))
 }
 
 /// `q` written where a value is taken: a call with its last parameter written as written
@@ -1987,19 +2013,8 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
             }
             nested(&c.def.shown(), args[..names].iter().zip(params).map(|(a, p)| show_call_arg(a, p)).collect(), pipes)
         }
-        Pipe::Bind(Slot::Local(n, Holds::Value), q, _) => format!("{} = {}", n.written(), bound(q, pretty_at(q, indent + 2))),
-        Pipe::Unpack(slots, q) if matches!(&**q, Pipe::App(..)) => {
-            let names: Vec<String> = slots
-                .iter()
-                .map(|x| match x {
-                    Slot::Local(n, Holds::Fn(t, _)) => format!("{}:{t}", n.written()),
-                    Slot::Local(n, _) => n.written().to_string(),
-                    Slot::Blank => "_".into(),
-                    _ => unreachable!("a tuple binds local variables"),
-                })
-                .collect();
-            format!("({}) = {}", names.join(", "), pretty_at(q, indent + 2))
-        }
+        Pipe::Bind(Slot::Local(n, Holds::Value), q, _, t) => format!("{} = {}", typed_name(&n.written(), t.as_deref()), bound(q, pretty_at(q, indent + 2))),
+        Pipe::Unpack(slots, q, t) if matches!(&**q, Pipe::App(..)) => format!("{} = {}", shown_names(slots, t), pretty_at(q, indent + 2)),
         _ => one,
     }
 }

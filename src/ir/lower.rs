@@ -657,8 +657,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
                 _ => {
                     let v = match &*t.pipe {
-                        Pipe::Bind(Slot::Global(i), e, cell) => {
-                            let b = fb.block(|fb| fb.global_value(e, cell, x.clone()))?;
+                        Pipe::Bind(Slot::Global(i), e, cell, _) => {
+                            let b = fb.block(|fb| fb.value_bound(e, cell, x.clone()))?;
                             let g = fb.lw.global(*i);
                             let span = fb.span(&t.pipe);
                             fb.emit(StmtKind::Do(Rhs::Define(g, b)), span);
@@ -1219,7 +1219,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             },
             Pipe::Apply(a) => self.apply(a, x),
             Pipe::Tuple(..) => self.tuple(p, x, false),
-            Pipe::Unpack(slots, e) => {
+            Pipe::Unpack(slots, e, _) => {
                 let t = self.tuple(e, x.clone(), false)?;
                 let ts = match &self.ty(&t) {
                     Ty::Tuple(ts) => ts.clone(),
@@ -1235,14 +1235,15 @@ impl<'a, 'c> Fb<'a, 'c> {
                 self.emit(StmtKind::Unpack(at, t), self.span(p));
                 Ok(x)
             }
-            Pipe::Bind(Slot::Global(i), e, cell) => {
-                let v = self.global_value(e, cell, x.clone())?;
+            Pipe::Bind(Slot::Global(i), e, cell, _) => {
+                let v = self.value_bound(e, cell, x.clone())?;
                 let g = self.lw.global(*i);
                 self.emit(StmtKind::SetGlobal(g, v), self.span(p));
                 Ok(x)
             }
-            Pipe::Bind(Slot::Local(n, held), e, cell) => {
+            Pipe::Bind(Slot::Local(n, held), e, cell, _) => {
                 let v = match held {
+                    Holds::Value => self.value_bound(e, cell, x.clone())?,
                     Holds::Fn(..) if matches!(&**e, Pipe::Var(Slot::Param(..))) => {
                         let v = self.closure(e, None)?;
                         match cell.joint().and_then(|j| j.convert.clone()) {
@@ -1298,7 +1299,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// `f`, in a scope of its own where `p` may bind a global variable.
     /// The value the right side `e` of an assignment to a global variable gives, `cell` its site.
-    fn global_value(&mut self, e: &Pipe, cell: &ast::Cell, x: Atom) -> R<Atom> {
+    fn value_bound(&mut self, e: &Pipe, cell: &ast::Cell, x: Atom) -> R<Atom> {
         let v = self.scoped_if(e, |fb| fb.step(e, x, false))?;
         match cell.joint().and_then(|j| j.convert.as_deref()) {
             Some(c) => self.convert(c, v),

@@ -41,7 +41,7 @@ o = (list.index 5 l)                            # num?，none
 - 同一个变量再定义时存的是另一种值（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）：
   - 全局变量和顶层的函数变量互换：`NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
   - 全局变量换了类型：`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
-- 全局变量的定义定不下类型：`e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides`
+- 全局变量的定义定不下类型：`e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
 - 一行写了几项：`;` 报 `unexpected character ';' in pipeline`（《[词法和语法](syntax_cn.md#lines)》 第 2 节）。
 
 **定义次序**（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）
@@ -203,12 +203,12 @@ o = (list.index 5 l)                            # num?，none
   - `keep = ns` 报 `keep holds num, so it cannot be bound to [num]: ns gives [num]`
 - 局部变量再绑定时：
   - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。前一个绑定的类型在那里还不知道时也是这条（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
-  - 函数变量给了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`
+  - 给它写了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`，`x:num = 3 |> x:text = "a"` 报 `x holds num, so it cannot be bound to text`；全局变量也一样（`keep:text = "a"`）
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
+- 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `a holds num; position 0 of ("a", 1) gives text`，对 `text?` 的分支 `(some v:num)` 报 `v holds num, so it cannot be bound to text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`
 - 绑定到函数变量的不是它的类型的函数：`(def (mk n:num) (add n))` 之后，`h:num->num = (mk id)` 报 `h holds num->num; on the num it is given, (mk id) gives num->num, not a num`（里面有调用缺参数，所以它是 `h` 的函数体），`h:text->num = (mk 2)` 报 `h holds text->num; (mk 2) is num->num`
 - 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`c = l |> g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
-- 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`。类型里的类型变量写成 `_`，所以报错里的写法可以照抄：`as in q:num->_ = ...`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）
-- 在这些地方给名字写了不是函数类型的类型，`x:num = 3`、`x:_ = 3`：`x:_ = ...: a function variable takes a function type, as in num->num or text->text`
+- 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`。类型里的类型变量写成 `_`，所以报错里的写法可以照抄：`as in q:num->_ = ...`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）
 - 条件里写了 `=`（`(if (id = 3) ...)`）：`an assignment is a step; compare with ==`
 
 <a id="definitions"></a>

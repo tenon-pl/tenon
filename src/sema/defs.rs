@@ -660,7 +660,7 @@ fn make_sig(d: &Definition) -> Sig {
 /// the step after them, an operator expression, where `expr` takes it as one.
 fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool, expr: impl Fn(&Pipe) -> bool) -> bool {
     let Pipe::Seq(ps) = p else { return starts_with_value(p) };
-    let binds = |q: &&Pipe| matches!(q, Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if value(r));
+    let binds = |q: &&Pipe| matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if value(r));
     let mut rest = ps.iter().skip_while(binds);
     let after = ps.first().is_some_and(|q| binds(&q));
     rest.next().is_some_and(|q| starts_with_value(q) || after && operator_call(q) && expr(q))
@@ -681,7 +681,7 @@ fn reads_past_binds(p: &Pipe, reads: impl Fn(&Pipe) -> bool) -> bool {
     let Pipe::Seq(ps) = p else { return reads(p) };
     for q in ps.iter() {
         match q {
-            Pipe::Bind(_, r, _) | Pipe::Unpack(_, r) if starts_with_value(r) => {
+            Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if starts_with_value(r) => {
                 if reads(r) {
                     return true;
                 }
@@ -1320,13 +1320,13 @@ pub(crate) fn instance(def: &Def, own: &Arc<Pipe>, args: &[Pipe]) -> Result<Arc<
     if let Some(g) = def.last {
         let n = fresh(g);
         s.owned.push((g.into(), n));
-        binds.push(Pipe::Bind(Slot::Local(n, Holds::Value), super::ast::given_value().into(), Default::default()));
+        binds.push(Pipe::Bind(Slot::Local(n, Holds::Value), super::ast::given_value().into(), Default::default(), None));
     }
     for (i, p) in def.params.iter().enumerate().take(args.len()).filter(|(_, p)| !matches!(p.ty, Ty::Fn(..))) {
         let n = fresh(p.name);
         let name = p.name;
         s.owned.push((name.into(), n));
-        binds.push(Pipe::Bind(Slot::Local(n, Holds::Value), Pipe::Var(Slot::Param(i, name.into(), Default::default())).into(), Default::default()));
+        binds.push(Pipe::Bind(Slot::Local(n, Holds::Value), Pipe::Var(Slot::Param(i, name.into(), Default::default())).into(), Default::default(), None));
     }
     let body = s.pipe(own)?;
     if binds.is_empty() {
@@ -1446,12 +1446,12 @@ impl<'s> Subst<'s> {
             Pipe::App(_, ps) => ps.iter().any(one),
             Pipe::Seq(ps) => ps.iter().any(one),
             Pipe::Tuple(ps, _) => ps.iter().any(|(q, _)| one(q)),
-            Pipe::Unpack(slots, q) => {
+            Pipe::Unpack(slots, q, _) => {
                 let local = |x: &Slot| matches!(x, Slot::Local(n, _) if self.renamed(*n).is_some());
                 slots.iter().any(local) || one(q)
             }
-            Pipe::Bind(Slot::Local(n, _), q, _) => self.renamed(*n).is_some() || one(q),
-            Pipe::Bind(_, q, _) => one(q),
+            Pipe::Bind(Slot::Local(n, _), q, ..) => self.renamed(*n).is_some() || one(q),
+            Pipe::Bind(_, q, ..) => one(q),
             Pipe::FnValue(q) => one(q),
             Pipe::Var(Slot::Local(n, Holds::Fn(..))) => self.renamed(*n).is_some(),
             Pipe::Apply(a) => match &a.head {
@@ -1507,14 +1507,14 @@ impl<'s> Subst<'s> {
             Pipe::App(f @ Fun::Builtin(_), args) => Pipe::App(f.clone(), super::ast::Args::with_cell(all(args)?, self.cell(&args.cell)).placed(args.at.clone())),
             Pipe::App(Fun::Def(c), args) => self.call(c, args)?,
             Pipe::Seq(ps) => Pipe::Seq(ps.with_value(all(ps)?)),
-            Pipe::Tuple(ps, cell) => Pipe::Tuple(ps.with_value(ps.iter().map(|(q, t)| Ok((self.pipe(q)?, t.clone()))).collect::<Result<Vec<_>, String>>()?), cell.clone()),
-            Pipe::Unpack(slots, q) => {
+            Pipe::Tuple(ps, cell) => Pipe::Tuple(ps.with_value(ps.iter().map(|(q, t)| Ok((self.pipe(q)?, t.clone()))).collect::<Result<Vec<_>, String>>()?), self.cell(cell)),
+            Pipe::Unpack(slots, q, w) => {
                 let q = q.with_value(self.pipe(q)?);
-                Pipe::Unpack(slots.iter().map(|x| self.bound(x)).collect(), q)
+                Pipe::Unpack(slots.iter().map(|x| self.bound(x)).collect(), q, w.clone())
             }
-            Pipe::Bind(x, q, c) => {
+            Pipe::Bind(x, q, c, w) => {
                 let q = q.with_value(self.pipe(q)?);
-                Pipe::Bind(self.bound(x), q, c.clone())
+                Pipe::Bind(self.bound(x), q, self.cell(c), w.clone())
             }
             Pipe::Var(Slot::Local(n, h @ Holds::Fn(..))) => {
                 Pipe::Var(Slot::Local(self.name(*n), self.holds(h)))
@@ -1646,8 +1646,8 @@ impl Settled<'_> {
                 let out: Vec<(Pipe, Ty)> = ps.iter().zip(new).map(|((q, t), n)| (n.unwrap_or_else(|| q.clone()), t.clone())).collect();
                 Pipe::Tuple(ps.with_value(out), cell.clone())
             }
-            Pipe::Unpack(slots, q) => return Ok(self.changed(q)?.map(|n| Pipe::Unpack(slots.clone(), q.with_value(n)))),
-            Pipe::Bind(x, q, c) => return Ok(self.changed(q)?.map(|n| Pipe::Bind(x.clone(), q.with_value(n), c.clone()))),
+            Pipe::Unpack(slots, q, w) => return Ok(self.changed(q)?.map(|n| Pipe::Unpack(slots.clone(), q.with_value(n), w.clone()))),
+            Pipe::Bind(x, q, c, w) => return Ok(self.changed(q)?.map(|n| Pipe::Bind(x.clone(), q.with_value(n), c.clone(), w.clone()))),
             Pipe::FnValue(q) => return Ok(self.changed(q)?.map(|n| Pipe::FnValue(Arc::new(n)))),
             Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| self.pipe(q))?)),
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => return Ok(None),
@@ -1712,7 +1712,7 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
     let own = &c.own;
     let types = c.checked().map(|(ts, ..)| ts);
     let ty = |i: usize| types.as_ref().and_then(|ts| ts.get(i).cloned()).unwrap_or_else(|| def.params[i].ty.clone());
-    let assigned = |i: usize| std::iter::once(&**own).chain(args).any(|q| any(q, true, &mut |b| matches!(b, Pipe::Bind(Slot::Global(j), _, _) if *j == i)));
+    let assigned = |i: usize| std::iter::once(&**own).chain(args).any(|q| any(q, true, &mut |b| matches!(b, Pipe::Bind(Slot::Global(j), ..) if *j == i)));
     let mut s = Subst { owned: Vec::new(), pipes: vec![None; args.len()], values: Vec::new(), runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
     for (i, (p, a)) in def.params.iter().zip(args).enumerate() {
         match (ty(i), a) {
@@ -1819,9 +1819,9 @@ fn settled(a: &Pipe) -> bool {
 fn names(p: &Pipe, n: Name, reads: bool) -> bool {
     let named = |m: &Name| *m == n;
     any(p, true, &mut |q| match q {
-        Pipe::Bind(Slot::Local(m, _), _, _) => named(m),
+        Pipe::Bind(Slot::Local(m, _), ..) => named(m),
         Pipe::Name(m) => n == *m,
-        Pipe::Unpack(slots, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if named(m))),
+        Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if named(m))),
         Pipe::Var(Slot::Local(m, _)) => reads && named(m),
         _ => false,
     })
@@ -1854,7 +1854,7 @@ fn any_in(p: &Pipe, bodies: bool, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut r
         }
         Pipe::Seq(ps) => any_of(ps.iter(), bodies, f, seen),
         Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), bodies, f, seen),
-        Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => any_in(q, bodies, f, seen),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any_in(q, bodies, f, seen),
         Pipe::FnValue(q) => any_in(q, bodies, f, seen),
         Pipe::Apply(a) => match &a.head {
             super::ast::Head::Call { call, .. } => any_in(call, bodies, f, seen),

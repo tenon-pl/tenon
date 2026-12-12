@@ -259,12 +259,12 @@ impl Allow {
 type Why<'a> = Box<dyn Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a>;
 
 /// What unpacking a tuple does with a position: takes its type for a new variable, binds a
-/// variable that holds a type already again to it, or binds a function variable of a type
-/// written to it.
+/// variable that holds a type already again to it, or binds a variable of a type written to
+/// it.
 pub(crate) enum Take {
     New(Ty),
     Again(Name, Ty),
-    Fn(Name, Ty),
+    Typed(Name, Ty),
 }
 
 /// `(a, b) = of`, the value `of` of type `ty` unpacked into the variables `slots`, each of
@@ -273,6 +273,7 @@ pub(crate) struct TupleUse<'a> {
     pub(crate) ty: Ty,
     pub(crate) takes: Vec<(usize, Take)>,
     pub(crate) slots: &'a [super::ast::Slot],
+    pub(crate) written: &'a super::ast::Written,
     pub(crate) of: &'a super::ast::Pipe,
 }
 
@@ -285,9 +286,8 @@ impl TupleUse<'_> {
             .enumerate()
             .map(|(i, x)| match (x, typed) {
                 (super::ast::Slot::Local(n, _), Some((k, t))) if k == i => format!("{}:{t}", n.written()),
-                (super::ast::Slot::Local(n, super::ast::Holds::Fn(t, _)), _) => format!("{}:{t}", n.written()),
-                (super::ast::Slot::Local(n, _), _) => n.written().to_string(),
-                _ => String::new(),
+                (super::ast::Slot::Local(n, _), _) => super::ast::typed_name(&n.written(), super::ast::written_at(self.written, i)),
+                _ => "_".into(),
             })
             .collect();
         format!("({})", names.join(", "))
@@ -1444,12 +1444,12 @@ impl<'a> Infer<'a> {
                             super::ast::Pipe::Tuple(ps, _) => ps.get(*i).map_or("", |(q, _)| super::flow::no_junction(q)),
                             _ => "",
                         };
-                        return Err(format!("{} gives {t}{note}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t.writable()))), u.of_shown()));
+                        return Err(format!("{} gives {t}{note}, a function value: a variable holds one where a function type is written for it, as in {} = {}", from(), u.shown(Some((*i, &t.writable()))), u.of_shown()));
                     }
                     self.unify(v, p);
                 }
                 Take::Again(n, had) => self.rebind(*n, had, p, &from)?,
-                Take::Fn(n, f) => {
+                Take::Typed(n, f) => {
                     if !self.fn_runs_as(p, f) {
                         return Err(self.misfed(p).unwrap_or_else(|| format!("{} holds {}; {} gives {}", n.written(), self.zonk(f), from(), self.zonk(p))));
                     }
@@ -1471,8 +1471,8 @@ impl<'a> Infer<'a> {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
                     _ if t.no_result() => format!("{n} holds {t}, which is no value"),
-                    true => format!("{n} holds {t}, a function value: a branch of case binds one where its type is written, as in (TAG {n}:{})", t.writable()),
-                    false => format!("{n} holds {t}, a function value: a variable holds one where its type is written, as in {n}:{} = ...", t.writable()),
+                    true => format!("{n} holds {t}, a function value: a branch of case binds one where a function type is written for it, as in (TAG {n}:{})", t.writable()),
+                    false => format!("{n} holds {t}, a function value: a variable holds one where a function type is written for it, as in {n}:{} = ...", t.writable()),
                 });
             }
         }
