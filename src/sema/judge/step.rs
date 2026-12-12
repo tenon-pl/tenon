@@ -429,7 +429,7 @@ impl<'a> Judge<'a> {
         }
         let (_, r) = one_param(&s.types, to.ty).expect("a function taken");
         let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
-        self.place(s, p, i, v, Place { ty: r, decl, at: to.at, body: true })
+        self.body(s, p, i, v, Place { ty: r, decl, at: to.at, body: true })
     }
 
     /// The application `a`, the node `p` at `i`.

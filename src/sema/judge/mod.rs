@@ -339,13 +339,23 @@ impl<'a> Judge<'a> {
         }
         let body = Place { ty: r, decl: to.decl.and_then(|t| t.one_param()).map(|(_, r)| r), at: to.at, body: true };
         if m.reads || !m.gives {
-            return self.place(s, p, i, Before::of(a), body);
+            return self.body(s, p, i, Before::of(a), body);
         }
         if ends_in_tuple(p) {
             return self.place(s, p, i, None, body);
         }
         let t = self.value(s, p, i, None);
         self.given(s, i, t, to, false);
+    }
+
+    /// What `p`, the body of a function, gives on `v` goes to `to`: it is no body once more where that
+    /// is a function.
+    fn body(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) {
+        if ends_in_tuple(p) {
+            return self.place(s, p, i, v, to);
+        }
+        let t = self.value_at(s, p, i, v, true);
+        self.goes(s, i, t, to, false);
     }
 
     /// Whether `p` is a call with arguments written that lacks several parameters.
