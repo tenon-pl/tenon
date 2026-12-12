@@ -1,0 +1,7 @@
+# Functions that call themselves past the limit, in a module of two parts.
+(import imports.flow)
+(infix left 5 +.)
+(def (loop n:num) (loop n) + 1)
+(def (+. a:num b:num) (a +. b) + 1)
+(def (down p:num->num n:num) (n |> p) + (down p n))
+one = 1

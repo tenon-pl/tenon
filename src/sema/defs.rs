@@ -170,7 +170,7 @@ impl Def {
     /// is read.
     pub fn placeholder(name: Sym, module: Sym) -> Def {
         let body = Arc::new(super::ast::given_value());
-        let sig = Sig { name, module, params: Vec::new(), last: None, result: Ty::Nothing, pure: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default() };
+        let sig = Sig { name, module, params: Vec::new(), last: None, result: Ty::Nothing, pure: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         Def {
             name, module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, flat: false, last: None, expr: false,
@@ -403,6 +403,7 @@ impl Named {
         let sig = sig_of(&def);
         let mut reading = def_sig(def.name, &params);
         reading.module = def.module;
+        reading.op = def.sig.op;
         Named { flat: false, run, params, def: Some(def), last, sig, reading }
     }
 
@@ -535,6 +536,8 @@ pub struct Definition {
     pub(crate) role_obs: Vec<crate::types::traits::Ob>,
     /// The types the check records on its body.
     pub(crate) recorded: super::infer::Recorded,
+    /// How it is written where its module declares it an operator.
+    pub op: Option<crate::types::Operator>,
 }
 
 /// `body` without the last parameter `g` it starts from, where it reads it nowhere else.
@@ -572,7 +575,7 @@ pub fn sig_comment(d: &Def, full: bool) -> String {
         let s = sig_of(d);
         return if full { s.full_written() } else { s.to_string() };
     }
-    let name = if full { d.full().to_string() } else { crate::parse::names::shown_defined(d.module, d.name) };
+    let name = if full { d.full().written() } else { crate::parse::names::shown_defined(d.module, d.name) };
     format!("@inline {}", written_head(d, name))
 }
 
@@ -585,7 +588,15 @@ fn written_head(d: &Def, name: String) -> String {
         None => n.to_string(),
     });
     let head = std::iter::once(name).chain(params).collect::<Vec<_>>().join(" ");
-    format!("({head})")
+    format!("{}({head})", prefix_of(d))
+}
+
+/// `@prefix ` before the head of a function written before its operand.
+fn prefix_of(d: &Def) -> &'static str {
+    match d.sig.op {
+        Some(crate::types::Operator::Prefix) => crate::parse::lexer::PREFIX,
+        _ => "",
+    }
 }
 
 /// `sig_of` without a copy.
@@ -596,6 +607,7 @@ pub fn sig_ref(d: &Def) -> &Sig {
 fn make_sig(d: &Definition) -> Sig {
     let mut sig = def_sig(d.name, &d.params);
     sig.module = d.module;
+    sig.op = d.op;
     if d.result == Ty::Nothing {
         match d.kind == DefKind::Inline && d.step && d.last.is_none() {
             true => sig.last = Some(Param { name: Sym::X, ty: d.in_ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }),
@@ -644,7 +656,7 @@ fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool, expr: impl Fn(&Pip
 fn operator_call(p: &Pipe) -> bool {
     match p {
         Pipe::App(Fun::Builtin(b), _) => b.sig.is_op(),
-        Pipe::App(Fun::Def(c), _) => crate::parse::lexer::is_operator_name(c.def.name.as_str()),
+        Pipe::App(Fun::Def(c), _) => c.def.sig.is_op(),
         _ => false,
     }
 }
@@ -701,8 +713,17 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
         in_ty: if silent { Ty::Nothing } else { in_ty }, result, out: None,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
         before: None, role: None, role_obs: Vec::new(), recorded: Default::default(),
+        op: operator(Full::new(module, name), h.params.len()).ok().flatten(),
     };
     Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) }
+}
+
+/// How the function `full`, defined with `n` parameters, is written as an operator: as its
+/// module's declaration in effect here gives it (`builtins::operator`).
+fn operator(full: Full, n: usize) -> Result<Option<crate::types::Operator>, String> {
+    let sym = Sym::of(crate::parse::lexer::written_name(&full.name));
+    let declared = |prefix| crate::parse::names::with(|s| s.declares(full.module, sym, prefix));
+    crate::host::builtins::operator(&full.name, n, full.module, declared)
 }
 
 /// The error where `_` is read as a value.
@@ -792,8 +813,8 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let toks = lex(s)?;
         let mut item = crate::parse::reader::definition(&toks, s)?;
         let h = &item.head;
-        let head: String = std::iter::once(h.name.as_str()).chain(h.params.iter().map(|p| p.as_str())).collect::<Vec<_>>().join(" ");
-        let what = format!("def ({head}) in {inside}");
+        let head = crate::parse::lexer::shown_head(&h.name, &h.params);
+        let what = format!("def {head} in {inside}");
         if h.kind != DefKind::Run {
             return Err(format!("{what}: the def of a method has no attributes"));
         }
@@ -808,9 +829,10 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             }
         }
         item.head.types = want.iter().cloned().map(Some).collect();
-        let mut r = read_as(&item, &toks, s, defs, false, true).map_err(|e| e.replacen(&format!("def ({head})"), &what, 1))?;
+        let mut r = read_as(&item, &toks, s, defs, false, true).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
         r.what = what.clone();
         r.link = true;
+        r.op = sig.op;
         if sig.result != Ty::Nothing {
             r.result = Some(sig.result.clone());
         }
@@ -884,6 +906,7 @@ pub(crate) struct Read<'a> {
     in_seed: Option<Ty>,
     result: Option<Ty>,
     written: Vec<Option<Ty>>,
+    op: Option<crate::types::Operator>,
 }
 
 /// Reads the definition item `item` lexed as `toks` (`definition`), up to the check of its types.
@@ -896,13 +919,12 @@ pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: 
 fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: bool) -> Result<Read<'a>, String> {
     let Head { kind, name, params, types, .. } = &item.head;
     let (kind, name) = (*kind, *name);
-    let head: String = std::iter::once(crate::parse::lexer::written_name(&name)).chain(params.iter().map(|p| p.as_str())).collect::<Vec<_>>().join(" ");
+    let head = crate::parse::lexer::shown_head(&name, params);
     let role = item.head.role;
-    let prefix = if crate::parse::lexer::is_prefix(&name) { "@prefix " } else { "" };
     let what = match (role, kind) {
-        (Some(r), _) => format!("def {} ({head})", r.attr()),
-        (None, DefKind::Inline) => format!("def @inline {prefix}({head})"),
-        (None, DefKind::Run) => format!("def {prefix}({head})"),
+        (Some(r), _) => format!("def {} {head}", r.attr()),
+        (None, DefKind::Inline) => format!("def @inline {head}"),
+        (None, DefKind::Run) => format!("def {head}"),
     };
     let full = match method {
         true => Full::new(crate::parse::names::own(), name),
@@ -919,9 +941,10 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, _)| a.name.as_str())).unwrap_or_default();
         return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module));
     }
-    if crate::parse::lexer::is_operator_name(&name) {
-        crate::host::builtins::operands(&name, params.len()).map_err(|e| format!("{what}: {e}"))?;
-    }
+    let op = match method {
+        true => None,
+        false => operator(full, params.len()).map_err(|e| format!("{what}: {e}"))?,
+    };
     if reserved(&name) {
         return Err(format!("{what}: {name} is a word of the language"));
     }
@@ -1066,7 +1089,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         false => before.as_ref().map(|d| d.result().clone()),
     };
     let written = types.clone();
-    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, implicit, holes, last, step, notes, names, seeds, values, lead_at, before, in_seed, result })
+    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, implicit, holes, last, step, notes, names, seeds, values, lead_at, before, in_seed, result, op })
 }
 
 impl<'a> Read<'a> {
@@ -1127,7 +1150,7 @@ impl<'a> Read<'a> {
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::flow::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, implicit, holes, last, step, notes, names: _, seeds: _, values: _, lead_at, before, in_seed: _, result: _ } = self;
+    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, implicit, holes, last, step, notes, names: _, seeds: _, values: _, lead_at, before, in_seed: _, result: _, op } = self;
     let name = full.name;
     let mut others = types.params.into_iter();
     for (i, u) in p.params.iter_mut().enumerate() {
@@ -1164,7 +1187,7 @@ impl<'a> Read<'a> {
     let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
     Ok(Definition {
         name, module, kind, params, pipe, last, step, expr, implicit, in_ty, result, out: types.out,
-        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), recorded: types.recorded,
+        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), recorded: types.recorded, op,
     })
     }
 }
@@ -1204,6 +1227,7 @@ pub fn def_sig(name: Sym, params: &[Param]) -> Sig {
         doc: crate::types::no_doc(),
         wheres: Vec::new(),
         settles: Default::default(),
+        op: None,
     }
 }
 
@@ -1223,7 +1247,7 @@ fn def_head(d: &Def) -> String {
         false => format!("{g}:{}", d.in_ty()),
     });
     let head = std::iter::once(crate::parse::names::shown_defined(d.module, d.name)).chain(params).chain(last).collect::<Vec<_>>().join(" ");
-    format!("({head})")
+    format!("{}({head})", prefix_of(d))
 }
 
 /// `(def (NAME PARAM ...) body)` on one line.

@@ -221,7 +221,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 **Attributes**
 
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
-- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is an operator name. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
+- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is no Rust name, as an operator name is. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
 - `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - `foreign`: `@written "PATTERN"` (section 4) and `@clone`.
@@ -449,6 +449,7 @@ Declaration items set the associativity and level of operator names.
 ```
 
 - It sets the associativity and level of operator names (section 5); both registered sources and programs can write it.
+- It makes the functions of this module with that name operators: a function with an operator name (`def`, `extern`, a trait method) needs its module's declaration, written before it, and its kind gives the function's shape (below).
 - An operator written infix needs a visible infix declaration and a visible infix function of the same name; likewise for prefix.
 - A declaration applies to the module it is written in and to sources that open that module.
 - It **is in effect only after it is written**: in its own module, by the item's position in the source text; the declarations of an opened module are visible from the `import` item on (for the modules a program opens without an import, from its start).
@@ -463,12 +464,12 @@ Declaration items set the associativity and level of operator names.
 (infix right 5 ^^)
 (def (^^ a b) a - b)
 (print 10 ^^ 3 ^^ 2)     # 9: 10 ^^ (3 ^^ 2)
-(def @prefix (~~ a) a + 100)
 (prefix 7 ~~)
+(def @prefix (~~ a) a + 100)
 (print (~~1 ~~ 1))       # 100: (~~1) ~~ 1
 ```
 
-Without the declaration, `(def (~~ a b) a - b)` then `(print 1 ~~ 2)` is the error `~~ is no infix operator here: no visible (infix ...) declares it`.
+Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`.
 
 </details>
 
@@ -477,7 +478,10 @@ Without the declaration, `(def (~~ a b) a - b)` then `(print 1 ~~ 2)` is the err
 
 **What a declaration does**
 
-- A function whose name is an operator name (`def`, `extern`, a trait method) takes exactly two operands, and one with `@prefix` exactly one ([Function definitions](functions.md#def) section 1).
+- A function whose name is an operator name (`def`, `extern`, a trait method) is an operator by a declaration of its module: one without `@prefix` by an `(infix ...)` and takes exactly two operands, one with `@prefix` by a `(prefix ...)` and takes exactly one ([Function definitions](functions.md#def) section 1). Without that declaration the definition is an error.
+- The declaration is the module's own, in effect where the function is defined: in the module itself, written before the definition; for a definition of another module's function (`(def (m.+. a b) ...)`), that module's. A declaration of another module seen here declares only that module's operators.
+- So a module that sees `num`'s `+` cannot define its own `+`: its declaration would be a second visible one (below). An operator name without a module is never ambiguous.
+- The `def`s of an `impl` take their shape from the trait's methods and need no declaration of their own.
 
 **Where it applies**
 
@@ -499,8 +503,10 @@ Without the declaration, `(def (~~ a b) a - b)` then `(print 1 ~~ 2)` is the err
 
 **Errors**
 
-- `+. is no infix operator here: no visible (infix ...) declares it` (`prefix` for prefix): no declaration
+- `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one` (`(prefix ...)` for `@prefix`): a definition with an operator name and no declaration; where only the other kind is declared, it ends `; it is declared prefix: write @prefix` or `; it is declared infix: write it without @prefix`
+- `+. is no infix operator here: no visible (infix ...) declares it` (`prefix` for prefix): no declaration where it is written
 - `unknown name +.`: a declaration but no function, by the usual name lookup
+- Messages write the function of a prefix operator as `@prefix SYM`, with its module `@prefix M.SYM`: `unknown name @prefix ~~`, `ops has no @prefix <+>: ...`; `:i @prefix ~~` in `tenon repl` names it so too
 - `num.!: a declaration names the operators of its own module, without one`
 - `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
 - `~~ is written twice in one declaration`: the same symbol twice in one item

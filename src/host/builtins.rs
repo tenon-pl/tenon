@@ -10,7 +10,7 @@ use crate::error::Error;
 use crate::interp::eval::{Last, Value};
 use crate::hash::FastMap;
 use crate::sym::{Full, Sym};
-use crate::types::{Param, Rep, Sig, Ty};
+use crate::types::{Operator, Param, Rep, Sig, Ty};
 use std::sync::{Arc, LazyLock};
 
 /// The declarations of the module `module` in its source `text`, in order: the items
@@ -38,7 +38,8 @@ fn sigs_read(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Fu
     let mut types = FastMap::with_capacity_and_hasher(items.read.len(), Default::default());
     for ((n, doc, _), decl) in items.externs.iter().zip(&items.read) {
         let at = |e: String| format!("line {n}: {e}");
-        let mut sig = one(decl, module, &mut types).map_err(at)?;
+        let declared = |prefix| items.declares(crate::parse::lexer::written_name(&decl.name), prefix, *n);
+        let mut sig = one(decl, module, &mut types, declared).map_err(at)?;
         let write = "write one comment line right before it";
         let undescribed = || at(format!("{} has no description: {write}", sig.name));
         sig.doc = doc.as_deref().ok_or_else(undescribed)?.into();
@@ -83,8 +84,9 @@ fn parse_type(t: Sym, vars: &mut Vec<Sym>, types: &mut ReadTypes) -> Result<Ty, 
 /// The declaration `e` of the module `module`, as the language's reader read it, its types with
 /// the type variables of the declaration (`a`, `b`, ...), its constraints naming the traits the
 /// registered sources declare.
-fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> Result<Sig, String> {
+fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, declared: impl Fn(bool) -> bool) -> Result<Sig, String> {
     let name = e.name;
+    let op = operator(&name, e.params.len(), module, declared).map_err(|e| format!("{name}: {e}"))?;
     let mut pure = false;
     for a in &e.attrs {
         match a.as_str() {
@@ -115,7 +117,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
         }
     }
     let wheres = crate::types::traits::sorted(wheres);
-    if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || crate::parse::lexer::is_operator_name(&name)) {
+    if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
     }
     for p in params.iter().filter(|p| p.closure) {
@@ -175,7 +177,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
             _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
         }
     }
-    let sig = |params, last, result| Sig { name, params, last, result, pure, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default() };
+    let sig = |params, last, result| Sig { name, params, last, result, pure, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), op };
     let Some(result) = result else {
         let s = sig(params, None, Ty::Nothing);
         let each = s.each().map(|_| s.params.len() - 1);
@@ -184,8 +186,8 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
         }
         return Ok(s);
     };
-    if crate::parse::lexer::is_operator_name(&name) {
-        return operator(sig(params, None, result));
+    if op.is_some() {
+        return operator_sig(sig(params, None, result));
     }
     if params.is_empty() {
         return Ok(sig(params, None, result));
@@ -207,22 +209,37 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     Ok(sig(params, Some(last), result))
 }
 
-/// The declaration of a function named by an operator's symbol: a call writes all its operands,
-/// so it has no last parameter; each operand is a value, written once.
-fn operator(sig: Sig) -> Result<Sig, String> {
-    let name = crate::parse::lexer::written_name(&sig.name);
+/// The declaration of an operator's function: a call writes all its operands, so it has no last
+/// parameter; each operand is a value, written once.
+fn operator_sig(sig: Sig) -> Result<Sig, String> {
     if !sig.params.iter().all(|p| p.ty.is_argument() && p.rep == Rep::One) {
-        return Err(format!("{name}: an operator declared extern takes values, each written once"));
+        return Err(format!("{}: an operator declared extern takes values, each written once", sig.name));
     }
-    operands(&sig.name, sig.params.len()).map_err(|e| format!("{name}: {e}"))?;
     Ok(sig)
 }
 
-/// Checks that the function the operator `name` names takes `n` operands: one written before
-/// it (`@prefix`), else two.
-pub(crate) fn operands(name: &str, n: usize) -> Result<(), String> {
-    match (crate::parse::lexer::is_prefix(name), n) {
-        (true, 1) | (false, 2) => Ok(()),
+/// How the function `name` (a prefix operator's key where `@prefix`) of the module `module`, with
+/// `n` operands, is written as an operator: as its module's `(infix ...)`, or `(prefix ...)` for
+/// a prefix key, declares it where it is defined, as `declared(prefix)` tells; `None` for no
+/// operator. An infix operator takes two operands, a prefix one one; a name the lexer reads as an
+/// operator's, which no call could write by name, is an error without its declaration.
+pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool) -> bool) -> Result<Option<Operator>, String> {
+    let prefix = crate::parse::lexer::is_prefix(name);
+    if !declared(prefix) {
+        if !crate::parse::lexer::is_operator_name(name) {
+            return Ok(None);
+        }
+        let sym = crate::parse::lexer::written_name(crate::parse::names::split(name).1);
+        let (kind, other) = match prefix {
+            true => ("prefix", "; it is declared infix: write it without @prefix"),
+            false => ("infix", "; it is declared prefix: write @prefix"),
+        };
+        let other = if declared(!prefix) { other } else { "" };
+        return Err(format!("no ({kind} ...) of module {module} declares {sym} before it; a function with an operator name needs one{other}"));
+    }
+    match (prefix, n) {
+        (true, 1) => Ok(Some(Operator::Prefix)),
+        (false, 2) => Ok(Some(Operator::Infix)),
         (true, _) => Err("a prefix operator takes one operand".into()),
         (false, _) => Err("an infix operator takes two operands; one written before its operand is @prefix".into()),
     }

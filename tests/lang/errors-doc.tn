@@ -38,17 +38,16 @@ x = (f 1)
 # expect error: this item uses the item at line 3, which uses it: only functions (def without @inline) may use each other
 
 # ---
-# An operator name with no visible declaration of that kind.
-(import imports.flow)
-(def (+% a:num b:num) a)
-(print (1 +% 2))
+# An operator name with no visible declaration of that kind: ops is read in, not opened.
+(import @qualified imports.ops)
+(print (1 <+> 2))
 
-# expect error: +% is no infix operator here: no visible (infix ...) declares it
+# expect error: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
-(import imports.flow)
-(def @prefix (~ a:num) a)
-(print ~1)
+(infix left 5 ~)
+(def (~ a:num b:num) a)
+(print 1 + ~1)
 
 # expect error: ~ is no prefix operator here: no visible (prefix ...) declares it
 

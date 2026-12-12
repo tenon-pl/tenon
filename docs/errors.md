@@ -213,6 +213,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - A `def` name the same as a variable or function.
 - A redefined `def` with a different signature; definitions with and without `@inline` replacing each other ([Function definitions](functions.md#redefinition-recursion) section 6).
 - Unknown attributes or types.
+- A `def` with an operator name and no declaration of its module written before it, `(infix ...)`, or `(prefix ...)` with `@prefix`: `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one` ([Function definitions](functions.md#def) section 1). The same for an `extern` and a trait method.
 - A `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`) ([Function definitions](functions.md#def) section 1).
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
 - A parameter with the same name as an existing name, or repeated.
@@ -234,7 +235,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 **`extern`, `foreign` and `@default`**
 
 - `extern` or `foreign` written outside the sources registered by the language and hosts.
-- An `extern` whose name is an operator name without `@rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
+- An `extern` whose name is no Rust name (an operator name) without `@rust PATH`: `extern @prefix !: ! is no Rust name: write @rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
 - A type's `@default` written on a type definition that does not have one parameter, or written twice ([Sum types, case and type definitions](sums.md#default) section 7).
 
 <a id="traits"></a>

@@ -907,6 +907,14 @@ impl fmt::Display for Param {
     }
 }
 
+/// How an operator's function is written, as its module's `(infix ...)` or `(prefix ...)`
+/// declares it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operator {
+    Infix,
+    Prefix,
+}
+
 /// The signature of a built-in function.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sig {
@@ -930,6 +938,8 @@ pub struct Sig {
     pub wheres: crate::types::traits::Wheres,
     /// For a `def`'s signature, the constraints its source settles (`traits::WhereCell`).
     pub settles: Settles,
+    /// How it is written where its module declares it an operator.
+    pub op: Option<Operator>,
 }
 
 /// The constraints a `def`'s signature takes from its definition once its source settles them;
@@ -1057,10 +1067,10 @@ impl Sig {
         self.params.iter().chain(&self.last).map(|p| p.ty.var_count()).chain([self.result.var_count()]).max().unwrap_or(0)
     }
 
-    /// Whether it is named by an operator's symbol, so a call writes it infix (`a + b`) or
-    /// prefix (`!a`), not by name.
+    /// Whether it is an operator's function, written infix (`a + b`) or prefix (`!a`), not by
+    /// name.
     pub fn is_op(&self) -> bool {
-        crate::parse::lexer::is_operator_name(&self.name)
+        self.op.is_some()
     }
 
     /// Whether it gives no value, so a step of it passes on the value it is given.
@@ -1111,12 +1121,12 @@ impl Sig {
 
     /// The declaration with the full name.
     pub(crate) fn decl_full(&self) -> String {
-        self.decl_as(&self.full())
+        self.decl_as(&self.full_name().written())
     }
 
     /// `(MODULE.NAME PARAM:TYPE ...) RESULT`.
     pub(crate) fn full_written(&self) -> String {
-        self.written(&self.full())
+        self.written(&self.full_name().written())
     }
 
     /// The declaration named `name`, its types written as its installed source sees them, else
@@ -1155,7 +1165,7 @@ impl Sig {
             }
         }
         let names = &mut Vec::new();
-        let at = if crate::parse::lexer::is_prefix(&self.name) { PREFIX } else { "" };
+        let at = if self.op == Some(Operator::Prefix) { PREFIX } else { "" };
         let mut s = format!("{at}({}", crate::parse::lexer::written_name(name));
         for p in self.params.iter().chain(&self.last) {
             if tails && p.tail {
@@ -1181,7 +1191,7 @@ impl Sig {
 }
 
 /// What a declaration of a function written before its operand starts with.
-const PREFIX: &str = "@prefix ";
+use crate::parse::lexer::PREFIX;
 
 /// ` where a: s + t, b: u` for the constraints `ws`, the variables named by `names`; nothing
 /// without constraints.
@@ -1207,7 +1217,7 @@ pub(crate) fn where_text(ws: &crate::types::traits::Wheres, names: &mut Vec<u32>
 /// `(NAME PARAM:TYPE ... LAST:TYPE) RESULT`, the name as the parse under way writes it.
 impl fmt::Display for Sig {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let name = if self.module.is_empty() { self.name.to_string() } else { crate::parse::names::shown(self.module, self.name) };
+        let name = if self.module.is_empty() { crate::parse::lexer::written_name(&self.name).to_string() } else { crate::parse::names::shown(self.module, self.name) };
         f.write_str(&self.written(&name))
     }
 }

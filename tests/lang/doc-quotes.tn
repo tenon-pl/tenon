@@ -145,9 +145,8 @@ x = 1
 # syntax.md: an operator with no infix declaration.
 (import imports.flow)
 (def (~~ a b) a - b)
-(print 1 ~~ 2)
 
-# expect error: ~~ is no infix operator here: no visible (infix ...) declares it
+# expect error: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
 
 # ---
 # syntax.md: a declaration but no function.

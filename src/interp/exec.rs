@@ -211,7 +211,7 @@ fn call_method(env: &Run, t: &Arc<Table>, target: &Target, vals: &[Value], last:
         if let Some(at) = code.input {
             put(own, cells, at, last);
         }
-        after(env.deeper(|| short_name(&code.name), || code.run(env, t, own, cells, &mut fns)))
+        after(env.deeper(|| ir::short_name(code.name), || code.run(env, t, own, cells, &mut fns)))
     })
 }
 
@@ -1027,7 +1027,7 @@ impl ConvCode {
                         Some(at) => put(own, cells, at, v),
                         None => drop_value(v),
                     }
-                    cx.env.deeper(|| short_name(&code.name), || code.run(cx.env, table, own, cells, &mut []))
+                    cx.env.deeper(|| ir::short_name(code.name), || code.run(cx.env, table, own, cells, &mut []))
                 })
             }
             ConvCode::Tag(t) => Ok(Value::Sum(*t, Some(Rc::new(v.into())))),
@@ -1316,11 +1316,6 @@ fn store(at: At, ex: Ex) -> S {
 #[inline]
 fn set(cx: &mut Ctx, at: At, v: Value) {
     put(cx.own, cx.cells, at, v);
-}
-
-fn short_name(full: &str) -> String {
-    let full = full.trim_end_matches(" (role)");
-    crate::parse::names::split(full).1.to_string()
 }
 
 // Making the code of a function.
@@ -2512,7 +2507,7 @@ impl CallCode {
         if code.loops || code.scope {
             return match self.depth {
                 0 => code.run(env, table, own, cells, &mut fns),
-                1 => env.deeper(|| short_name(&code.name), || code.run(env, table, own, cells, &mut fns)),
+                1 => env.deeper(|| ir::short_name(code.name), || code.run(env, table, own, cells, &mut fns)),
                 k => {
                     let mut once = Some(move || code.run(env, table, own, cells, &mut fns));
                     deeper_by(env, code.name, k, &mut || once.take().expect("one call")())
@@ -2522,7 +2517,7 @@ impl CallCode {
         let view = View { env, table, plain: &[], cells, fns: &fns, next: None };
         match self.depth {
             0 => code.body.run(&mut Ctx { own, v: &view }),
-            1 => env.deeper(|| short_name(&code.name), || code.body.run(&mut Ctx { own, v: &view })),
+            1 => env.deeper(|| ir::short_name(code.name), || code.body.run(&mut Ctx { own, v: &view })),
             k => {
                 let mut once = Some(move || code.body.run(&mut Ctx { own, v: &view }));
                 deeper_by(env, code.name, k, &mut || once.take().expect("one call")())
@@ -2691,7 +2686,7 @@ impl Touch {
 fn deeper_by(env: &Run, name: crate::sym::Sym, k: u8, f: &mut dyn FnMut() -> Result<Value, Error>) -> Result<Value, Error> {
     match k {
         0 => f(),
-        k => env.deeper(|| short_name(&name), || deeper_by(env, name, k - 1, f)),
+        k => env.deeper(|| ir::short_name(name), || deeper_by(env, name, k - 1, f)),
     }
 }
 

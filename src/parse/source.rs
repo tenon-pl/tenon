@@ -1,5 +1,5 @@
 //! Reading programs: the caller's source text and the files it imports, their top-level items
-//! `(def ...)`, `(import NAME "PATH")`, `NAME = VALUE` and statements, each after the items it uses
+//! `(def ...)`, `(import MODULE)`, `NAME = VALUE` and statements, each after the items it uses
 //! (`order`).
 
 use crate::sema::ast::{Pipe, Slot};
@@ -115,14 +115,9 @@ impl Program {
         let used: rustc_hash::FxHashSet<&str> = lets.used.iter().flat_map(|n| [n.as_str(), split(n).1]).collect();
         let unused = lets.defined.iter().filter(|(_, _, name)| !used.contains(name.as_str()));
         let mut notes: Vec<String> = unused
-            .map(|(n, k, name)| {
-                let attrs = match (k, super::lexer::is_prefix(name)) {
-                    (DefKind::Inline, true) => "@inline @prefix ",
-                    (DefKind::Inline, false) => "@inline ",
-                    (DefKind::Run, true) => "@prefix ",
-                    (DefKind::Run, false) => "",
-                };
-                format!("(def {attrs}({n}) ...) is never used: it runs only where a later item calls it")
+            .map(|(n, k, _)| {
+                let inline = if *k == DefKind::Inline { "@inline " } else { "" };
+                format!("(def {inline}{n} ...) is never used: it runs only where a later item calls it")
             })
             .collect();
         notes.extend(lets.notes);
@@ -146,7 +141,7 @@ impl Compiled {
         lets.notes.extend(d.notes.iter().cloned());
         let obs = std::mem::take(&mut d.obs);
         let before = d.before.take();
-        let head = std::iter::once(super::lexer::written_name(&d.name)).chain(d.params.iter().map(|p| p.name.as_str())).chain(d.last.map(Sym::as_str)).collect::<Vec<_>>().join(" ");
+        let head = super::lexer::shown_head(&d.name, d.params.iter().map(|p| p.name.as_str()).chain(d.last.map(Sym::as_str)));
         let owner = (!obs.is_empty() || before.is_some()).then(|| head.clone());
         let inline = d.kind == DefKind::Inline;
         let name = Full::new(d.module, d.name);
@@ -163,11 +158,11 @@ impl Compiled {
         let def = std::sync::Arc::new(Def::of(&d, body, Some(slot.unwrap_or(self.defs.len()))));
         if let Some(head) = owner {
             let before = before.map(|(w, s)| (w, s, def.sig.clone()));
-            lets.owe(crate::types::traits::Owner { what: format!("def ({head})"), wheres: d.wheres.clone(), obs, before });
+            lets.owe(crate::types::traits::Owner { what: format!("def {head}"), wheres: d.wheres.clone(), obs, before });
         }
         if let Some(r) = d.role.as_ref().filter(|_| !d.role_obs.is_empty()) {
             let obs = std::mem::take(&mut d.role_obs);
-            let what = format!("def {} ({head})", r.role.attr());
+            let what = format!("def {} {head}", r.role.attr());
             let wheres = r.wheres.clone();
             lets.owe(crate::types::traits::Owner { what, wheres, obs, before: None });
         }

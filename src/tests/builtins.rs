@@ -47,6 +47,8 @@ fn declarations() {
     assert!(e.contains("unknown type (table key elem)"), "a foreign type of a module the source does not open is no type: {e}");
     let tuples = parse("# A tuple.\n(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))", "").unwrap();
     assert_eq!(tuples[0].decl(), "(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))");
+    let infix = parse("(infix left 5 +)\n# a\n(extern (+ a:num b:num) num)", "m").unwrap();
+    assert!(infix[0].is_op() && infix[0].last.is_none());
     for (bad, msg) in [
         ("(extern (x g:[text]) [text])", "no description"),
         ("# a\n(extern (x g:[text]) [text])\n# b\n(extern (x g:[text]) [text])", "declared twice"),
@@ -58,16 +60,20 @@ fn declarations() {
         ("# a\n(extern @uncounted (x g:[text]) [text])", "unknown attribute @uncounted"),
         ("# a\n(extern @switch (x g:[text]) [text])", "unknown attribute @switch"),
         ("# a\n(extern (x g:[text]) [text]", "unclosed"),
-        ("# a
-(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @pure"),
+        ("(infix left 5 +)\n# a\n(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @pure"),
         ("# a\n(extern @pipe (x g:[text]) [text])", "unknown attribute"),
         ("# a\n(extern (x f:text->num))", "a function without a result takes values and a last x:a..."),
-        ("# a
-(extern (+ a:num b:num...) num)", "+: an operator declared extern takes values, each written once"),
-        ("# a
-(extern (&& a:num b:a->num) num)", "an operator declared extern takes values"),
+        ("(infix left 5 +)\n# a\n(extern (+ a:num b:num...) num)", "+: an operator declared extern takes values, each written once"),
+        ("(infix left 2 &&)\n# a\n(extern (&& a:num b:a->num) num)", "an operator declared extern takes values"),
+        ("# a\n(extern (+ a:num b:num) num)", "+: no (infix ...) of module m declares + before it; a function with an operator name needs one"),
+        ("# a\n(extern (+ a:num b:num) num)\n(infix left 5 +)", "+: no (infix ...) of module m declares + before it"),
+        ("(prefix 7 -)\n# a\n(extern (- a:num) num)", "-: no (infix ...) of module m declares - before it; a function with an operator name needs one; it is declared prefix: write @prefix"),
+        ("(infix left 5 -)\n# a\n(extern @prefix (- a:num) num)", "@prefix -: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
+        ("(infix left 5 -)\n# a\n(extern (- a:num) num)", "-: an infix operator takes two operands; one written before its operand is @prefix"),
+        ("(prefix 7 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: a prefix operator takes one operand"),
+        ("(prefix 7 -)\n# a\n(extern @prefix @pure (- @literal a) num)", "a function with a @literal parameter is @pure, takes that one parameter and gives a value"),
     ] {
-        let e = parse(bad, "").unwrap_err();
+        let e = parse(bad, "m").unwrap_err();
         assert!(e.contains(msg), "{bad}: {e}");
     }
 }
@@ -180,28 +186,32 @@ fn install_reports_a_name_given_twice() {
 
 #[test]
 fn install_checks_the_code_of_an_operator_as_any_other() {
-    const NOT: &str = "(rust crate::tests::builtins)\n# not.\n(extern @prefix @pure @rust crate::tests::builtins::word (! a:num) num)";
+    const NOT: &str = "(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure @rust crate::tests::builtins::word (~ a:num) num)";
     super::install();
     crate::check(&[lib(NOT, |l| {
-        l.typed("@prefix t1.!", typed!(word));
+        l.typed("@prefix t1.~", typed!(word));
     })])
     .unwrap();
     let e = error(&[lib(NOT, |l| {
-        l.typed("@prefix t1.!", typed!(text_of));
+        l.typed("@prefix t1.~", typed!(text_of));
     })]);
     assert!(e.ends_with("text_of (fn(&str) -> u64) takes a text as parameter 1"), "{e}");
     let e = error(&[lib(NOT, |l| {
-        l.typed("t1.!", typed!(word));
+        l.typed("t1.~", typed!(word));
     })]);
-    assert_eq!(e, "library t: the code of t1.! is registered, and its sources declare no extern t1.!");
-    let e = error(&[lib("(rust crate::tests::builtins)\n# not.\n(extern @prefix @pure (! a:num) num)", |l| {
-        l.typed("@prefix t1.!", typed!(word));
+    assert_eq!(e, "library t: the code of t1.~ is registered, and its sources declare no extern t1.~");
+    let e = error(&[lib("(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure (~ a:num) num)", |l| {
+        l.typed("@prefix t1.~", typed!(word));
     })]);
-    assert!(e.ends_with("extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name"), "{e}");
-    let e = error(&[lib("(rust crate::tests::builtins)\n# not.\n(extern @pure @rust crate::tests::builtins::word (! a:num) num)", |l| {
-        l.typed("t1.!", typed!(word));
+    assert!(e.ends_with("extern @prefix ~: ~ is no Rust name: write @rust PATH"), "{e}");
+    let e = error(&[lib("(rust crate::tests::builtins)\n(infix left 5 ~)\n# not.\n(extern @pure @rust crate::tests::builtins::word (~ a:num) num)", |l| {
+        l.typed("t1.~", typed!(word));
     })]);
-    assert!(e.ends_with("!: an infix operator takes two operands; one written before its operand is @prefix"), "{e}");
+    assert!(e.ends_with("~: an infix operator takes two operands; one written before its operand is @prefix"), "{e}");
+    let e = error(&[lib("(rust crate::tests::builtins)\n# not.\n(extern @pure @rust crate::tests::builtins::word (~ a:num b:num) num)", |l| {
+        l.typed("t1.~", typed!(two_words));
+    })]);
+    assert!(e.ends_with("~: no (infix ...) of module t1 declares ~ before it; a function with an operator name needs one"), "{e}");
 }
 
 fn r#match(x: u64) -> u64 {

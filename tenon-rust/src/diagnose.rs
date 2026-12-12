@@ -245,10 +245,13 @@ fn written(sig: &tenon_lang::Sig) -> String {
             format!("{at}{rust}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
         })
         .collect();
-    let head = std::iter::once(sig.name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
+    // A prefix operator's name is printed `@prefix SYM`; its attribute stands before the head.
+    let name = sig.name.to_string();
+    let (at, name) = name.strip_prefix("@prefix ").map_or(("", &*name), |n| ("@prefix ", n));
+    let head = std::iter::once(name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
     match sig.result {
-        tenon_lang::Ty::Nothing => format!("({head})"),
-        ref r => format!("({head}) {r}"),
+        tenon_lang::Ty::Nothing => format!("{at}({head})"),
+        ref r => format!("{at}({head}) {r}"),
     }
 }
 

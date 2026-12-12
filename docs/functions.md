@@ -28,12 +28,12 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 (def @inline (NAME PARAM ...) BODY)            # opens no run; executes in the run at the call site (section 4)
 (def @junction (NAME step x) BODY)             # junction definition: the next step step and the value x that flows in (section 10)
 (def @convert (NAME x) BODY)                   # conversion definition: converts x to another type (section 10)
-(def (OP a b) BODY)                            # a function with an operator name: written infix a OP b
-(def @prefix (OP a) BODY)                      # written before its operand: OP a
+(def (OP a b) BODY)                            # an operator's function, after (infix ... OP): written infix a OP b
+(def @prefix (OP a) BODY)                      # after (prefix ... OP): written before its operand, OP a
 ```
 
 - `def` is a top-level item of the source text ([Programs](program.md#program) section 1), not a step in a pipeline; later items can use the name it defines. Attributes are written before `(NAME ...)`, in any order.
-- A `def` whose name is an operator name is written infix, `a OP b`, and takes exactly two parameters; one marked `@prefix` is written before its operand, `OP a`, and takes exactly one parameter ([Lexical structure and syntax](syntax.md#lexical) section 1).
+- A `def` whose name is an operator name defines an operator, and its module's declaration says which: without `@prefix` it needs an `(infix ...)` of the operator, is written infix, `a OP b`, and takes exactly two parameters; with `@prefix` it needs a `(prefix ...)`, is written before its operand, `OP a`, and takes exactly one parameter. The declaration is written before the `def` in its module ([Lexical structure and syntax](syntax.md#fixity) section 7); without it the `def` is an error.
 - There is only one kind of `BODY`: a pipeline. The type its last step gives is the function's return type (section 5), inferred by the check, not from how it is written: a list, an element, `X?`, a number, text...
 - The parameters are what the head writes. The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
 - When the body starts with the last parameter alone (with or without a type), a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value ([Evaluation](evaluation.md#missing-args) section 1).
@@ -58,8 +58,9 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 
 **Functions with an operator name**
 
-- One module can have an infix function and a `@prefix` function with the same name; they are two functions: `(def (~~ a b) a - b)` and `(def @prefix (~~ a) a + 100)`.
+- One module can have an infix function and a `@prefix` function with the same name; they are two functions: after `(infix left 5 ~~)` and `(prefix 7 ~~)`, `(def (~~ a b) a - b)` and `(def @prefix (~~ a) a + 100)`.
 - `@prefix` is written only on a `def` with an operator name. It can go with `@inline`, not with `@junction` or `@convert`. `extern` and trait methods also write `@prefix`.
+- The declaration a `def` needs is one of the module of the function it defines: `(def (m.+. a b) ...)`, which redefines module `m`'s `+.`, follows `m`'s declaration; a declaration of another module seen here declares that module's operators only. Every `def` with an operator name needs it, `@inline` and `@junction` ones too (a `@convert` def has one parameter and is never `@prefix`, which no declaration fits, so its name is no operator name); the `def`s of an `impl` take their shape from the trait's method instead ([Traits and impls](traits.md#impl) section 2).
 - Using it needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). The signature carries `@prefix` as written: `@prefix (~~ a:num) num`.
 
 **Functions with no result**
@@ -123,6 +124,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 **Errors**
 
 - `unknown attribute`: an attribute other than those above.
+- `def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one` (`(prefix ...)` for `@prefix`); where only the other kind is declared, it ends `; it is declared prefix: write @prefix` or `; it is declared infix: write it without @prefix`
 - `def (^^ a): an infix operator takes two operands; one written before its operand is @prefix`; `a prefix operator takes one operand`
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `say gives no value, where id takes x:a`: a function with no result written where a value is wanted.

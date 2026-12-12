@@ -59,7 +59,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 **Reading**
 
 - Whether it is infix or prefix depends on position and whitespace.
-- Registered sources and programs can both define functions with operator names and write such declarations.
+- Registered sources and programs can both define functions with operator names and write such declarations; each such function needs its module's declaration, written before it ([Lexical structure and syntax](syntax.md#fixity) section 7).
 
 **std's operators**
 

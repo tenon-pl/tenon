@@ -66,13 +66,14 @@ impl Compiled {
     /// The signature of the latest `def` named `name` (short or full), else the type of the global variable a top-level item of that name defines or of the
     /// function variable a top-level step binds.
     pub fn signature(&self, name: &str) -> Option<String> {
-        let full = crate::sym::Full::find(name);
+        let full = crate::sym::Full::of_text(&crate::parse::lexer::name_of_shown(name));
+        let is = |n: crate::sym::Full| n == full || full.module().is_empty() && n.name() == full.name();
         self.in_names(|| {
-            if let Some(d) = self.defs.iter().rev().find(|d| !d.method && (d.name == name || Some(d.full()) == full)) {
+            if let Some(d) = self.defs.iter().rev().find(|d| !d.method && is(d.full())) {
                 return Some(super::defs::sig_comment(d, false));
             }
             self.program.iter().rev().find_map(|t| match &*t.pipe {
-                Pipe::Bind(Slot::Global(i), _, _) if t.defines && (var(*i).name == name || Some(var(*i).full()) == full) => crate::interp::vars::type_of(*i).map(|t| t.to_string()),
+                Pipe::Bind(Slot::Global(i), _, _) if t.defines && is(var(*i).full()) => crate::interp::vars::type_of(*i).map(|t| t.to_string()),
                 Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), _, _) if n == name => Some(t.to_string()),
                 _ => None,
             })

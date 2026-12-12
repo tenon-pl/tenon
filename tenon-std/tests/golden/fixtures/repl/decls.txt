@@ -5,3 +5,10 @@
 :browse
 (print 3u8 12w)
 (print 256u8)
+(def @prefix (~~ a:num) 100 + a)
+(def @inline @prefix (~~~ a:num) a)
+(prefix 7 ~~~)
+(def @inline @prefix (~~~ a:num) a)
+:show
+:i @prefix ~~
+:i @prefix ~~~~

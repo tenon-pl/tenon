@@ -18,10 +18,10 @@ enum Callee<'a> {
 }
 
 impl<'a> Callee<'a> {
-    fn name(self) -> &'a str {
+    fn name(self) -> Sym {
         match self {
-            Callee::Builtin(b) => b.name.as_str(),
-            Callee::Def(c) => &c.def.name,
+            Callee::Builtin(b) => b.name,
+            Callee::Def(c) => c.def.name,
         }
     }
 
@@ -1175,7 +1175,7 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// What a call of the `def` `c` with `args`, `at` as written, gives on `previous`; `value` where
 /// it is an expression.
 fn def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, at: &'a Pipe) -> Result<Ty, String> {
-    if c.def.inline && crate::parse::lexer::is_operator_name(&c.def.name) {
+    if c.def.inline && c.def.sig.is_op() {
         let f = |cx: &mut Infer<'a>, on: &Ty| infix_def_call(cx, c, args, on, at);
         return expression(cx, previous, at, &args.cell, f);
     }
@@ -1338,7 +1338,7 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
         types.push(on.clone());
         names.push(g.into());
     }
-    let infix = crate::parse::lexer::is_operator_name(&d.name);
+    let infix = d.sig.is_op();
     let mut own: &'a Pipe = &c.own;
     let mut key = None;
     if let (true, Pipe::App(_, args)) = (infix, at) {

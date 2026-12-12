@@ -151,13 +151,13 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A @prefix def is used where it is written before its operand.
 (import imports.flow)
-(prefix 8 ~~)
+(prefix 8 ~~ ---)
 (def @prefix (~~ a:num) a + 100)
 (def @prefix (--- a:num) a)
 (print (~~1))
 
 # expect stderr: 101
-# expect signature ~~': @prefix (~~ a:num) num
+# expect signature @prefix ~~: @prefix (~~ a:num) num
 # expect warning: (def @prefix (--- a) ...) is never used: it runs only where a later item calls it
 
 # ---

@@ -247,12 +247,36 @@ pub(crate) fn written_name(name: &str) -> &str {
     name.strip_suffix(PREFIX_MARK).unwrap_or(name)
 }
 
-/// The full name `f` as a host writes it: `@prefix M.SYM` for a prefix operator's key.
-pub(crate) fn host_name(f: &str) -> String {
+/// The attribute that marks an operator written before its operand, as messages write it.
+pub(crate) const PREFIX: &str = "@prefix ";
+
+/// The name `f` as messages and hosts write it, which `Sym` and `Full` print: `@prefix SYM` or
+/// `@prefix M.SYM` for a prefix operator's key.
+pub(crate) fn shown_name(f: &str) -> std::borrow::Cow<'_, str> {
     match is_prefix(f) {
-        true => format!("@prefix {}", written_name(f)),
-        false => f.to_string(),
+        true => format!("{PREFIX}{}", written_name(f)).into(),
+        false => f.into(),
     }
+}
+
+/// The name `shown_name` writes as `s`.
+pub(crate) fn name_of_shown(s: &str) -> crate::sym::Sym {
+    let name = crate::sym::Sym::of(s.strip_prefix(PREFIX).unwrap_or(s));
+    if s.starts_with(PREFIX) { prefix_sym(name) } else { name }
+}
+
+/// The head of a definition of the name `f` with the parameters `params`: `(f a b)`, or
+/// `@prefix (SYM a)` for a prefix operator's key.
+pub(crate) fn shown_head(f: &str, params: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    let mut s = String::from(if is_prefix(f) { PREFIX } else { "" });
+    s.push('(');
+    s.push_str(written_name(f));
+    for p in params {
+        s.push(' ');
+        s.push_str(p.as_ref());
+    }
+    s.push(')');
+    s
 }
 
 #[inline]

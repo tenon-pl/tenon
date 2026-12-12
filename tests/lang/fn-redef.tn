@@ -243,3 +243,22 @@ cap = 0
 (print (s (some 5000)))
 
 # expect stderr: 0
+
+# ---
+# A function of a module of more than one part is named by its own name, an operator with '.' too.
+(import imports.deep)
+(loop 1)
+
+# expect error: recursion deeper than 2000 calls in loop, the run's limit
+
+# ---
+(import imports.deep)
+(1 +. 2)
+
+# expect error: recursion deeper than 2000 calls in +., the run's limit
+
+# ---
+(import @qualified imports.deep)
+(imports.deep.down (id + imports.deep.one) 1)
+
+# expect error: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit

@@ -650,7 +650,7 @@ pub(crate) fn step_kind_in(p: &Pipe, found: &mut crate::sema::ast::Facts<StepKin
 /// Whether `d` is an `@inline` function named by an operator, whose call is an expression: the
 /// junction at its cell hands the value its operands read, not its last operand.
 pub(crate) fn infix(d: &crate::sema::defs::Def) -> bool {
-    d.inline && crate::parse::lexer::is_operator_name(&d.name)
+    d.inline && d.sig.is_op()
 }
 
 /// The position of the last parameter written in the arguments `args` of a call of `d`; a

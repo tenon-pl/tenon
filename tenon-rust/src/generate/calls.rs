@@ -75,7 +75,7 @@ impl<'f> Fc<'f> {
             });
         }
         let mut e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
-        let short = short_name(&h.name);
+        let short = tenon_lang::ir::short_name(h.name);
         for _ in 0..c.depth {
             let cx = self.cx();
             e = format!("rt::deeper({cx}, {short:?}, || {e})");
@@ -518,10 +518,4 @@ pub(super) fn host_path(full: Full) -> R<Sym> {
 /// The declaration of the built-in `c` calls.
 pub(super) fn declared(c: &Callee) -> Option<&'static tenon_lang::Sig> {
     c.id.map(|i| &tenon_lang::installed().builtins()[i].sig)
-}
-
-/// The name of a function as the depth error writes it: its definition's own name.
-pub(super) fn short_name(full: &str) -> &str {
-    let full = full.trim_end_matches(" (role)");
-    tenon_lang::Full::of_text(full).name().as_str()
 }

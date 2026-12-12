@@ -221,7 +221,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **属性**
 
 - `def`：`@inline`、`@junction`、`@convert` 只写一个（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。`@prefix` 只写在名字是运算符名的 `def` 上，可以和 `@inline` 同写（《[函数定义](functions_cn.md#def)》 第 1 节）。
-- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字是运算符名时必须写 `@rust PATH`。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节，《[语言的模块（std）](std_cn.md#rust-paths)》）。
+- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字不是 Rust 名字时必须写 `@rust PATH`，运算符名就不是。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节，《[语言的模块（std）](std_cn.md#rust-paths)》）。
 - `foreign` 也可以写 `@rust PATH`，登记的源还可以写一项 `(rust MODULE)`。
 - `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - `foreign`：`@written "PATTERN"`（第 4 节）和 `@clone`。
@@ -449,6 +449,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 ```
 
 - 给运算符名定结合和级别（第 5 节）；登记的源和程序都能写。
+- 它让本模块里这个名字的函数成为运算符：运算符名的函数（`def`、`extern`、trait 的方法）要有它的模块写在它之前的声明，声明的种类决定函数的形状（见下）。
 - 中缀写的运算符要有看得见的中缀声明和看得见的同名中缀函数；前缀同理。
 - 声明作用于写它的模块和打开那个模块的源。
 - 它**写到之后才生效**：本模块的按项在源文本里的位置；打开的模块的声明从 `import` 项起看得见（程序不经 import 就打开的模块从开头起）。
@@ -463,12 +464,12 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 (infix right 5 ^^)
 (def (^^ a b) a - b)
 (print 10 ^^ 3 ^^ 2)     # 9：10 ^^ (3 ^^ 2)
-(def @prefix (~~ a) a + 100)
 (prefix 7 ~~)
+(def @prefix (~~ a) a + 100)
 (print (~~1 ~~ 1))       # 100：(~~1) ~~ 1
 ```
 
-没有声明时，`(def (~~ a b) a - b)` 之后的 `(print 1 ~~ 2)` 是错误 `~~ is no infix operator here: no visible (infix ...) declares it`。
+没有声明时，`(def (~~ a b) a - b)` 是错误 `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`。
 
 </details>
 
@@ -477,7 +478,10 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **声明做什么**
 
-- 一个名字是运算符名的函数（`def`、`extern`、trait 的方法）恰好取两个操作数，写 `@prefix` 的恰好取一个（《[函数定义](functions_cn.md#def)》 第 1 节）。
+- 一个名字是运算符名的函数（`def`、`extern`、trait 的方法）靠它的模块的声明成为运算符：不写 `@prefix` 的靠 `(infix ...)`，恰好取两个操作数；写 `@prefix` 的靠 `(prefix ...)`，恰好取一个（《[函数定义](functions_cn.md#def)》 第 1 节）。没有这个声明，定义是错误。
+- 这个声明是它的模块自己的、在定义处起作用的：在本模块里，写在定义之前；定义别的模块的函数时（`(def (m.+. a b) ...)`），是那个模块的。这里看得见的别的模块的声明只声明那个模块的运算符。
+- 所以看得见 `num` 的 `+` 的模块不能定义自己的 `+`：它的声明会是第二个看得见的（见下）。不带模块的运算符名不会有歧义。
+- `impl` 里的 `def` 按 trait 的方法定形状，不要自己的声明。
 
 **作用于哪里**
 
@@ -499,8 +503,10 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **报错**
 
-- `+. is no infix operator here: no visible (infix ...) declares it`（前缀的写 `prefix`）：没有声明
+- `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`（`@prefix` 的是 `(prefix ...)`）：运算符名的定义没有声明；只声明了另一种时，结尾是 `; it is declared prefix: write @prefix` 或 `; it is declared infix: write it without @prefix`
+- `+. is no infix operator here: no visible (infix ...) declares it`（前缀的写 `prefix`）：写它的地方没有声明
 - `unknown name +.`：有声明没有函数，照一般的名字查找报
+- 报错把前缀运算符的函数写成 `@prefix SYM`，带模块时 `@prefix M.SYM`：`unknown name @prefix ~~`、`ops has no @prefix <+>: ...`；`tenon repl` 里的 `:i @prefix ~~` 也这样写
 - `num.!: a declaration names the operators of its own module, without one`
 - `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
 - `~~ is written twice in one declaration`：一项里同一个符号写两次

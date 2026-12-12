@@ -28,12 +28,12 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 (def @inline (NAME PARAM ...) BODY)            # 不开运行，在调用处的运行里执行（第 4 节）
 (def @junction (NAME step x) BODY)             # 接点定义：下一步 step 和流过来的值 x（第 10 节）
 (def @convert (NAME x) BODY)                   # 转换定义：把 x 转成另一种类型（第 10 节）
-(def (OP a b) BODY)                            # 运算符名的函数：写成中缀 a OP b
-(def @prefix (OP a) BODY)                      # 写在操作数前：OP a
+(def (OP a b) BODY)                            # 运算符的函数，在 (infix ... OP) 之后：写成中缀 a OP b
+(def @prefix (OP a) BODY)                      # 在 (prefix ... OP) 之后：写在操作数前，OP a
 ```
 
 - `def` 是源文本的顶层项（《[程序](program_cn.md#program)》 第 1 节），不是管线里的步骤；之后的项里能用它定义的名字。属性写在 `(NAME ...)` 前，顺序随意。
-- 名字是运算符名的 `def` 写成中缀 `a OP b`，恰好两个参数；写 `@prefix` 的写在操作数前 `OP a`，恰好一个参数（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
+- 名字是运算符名的 `def` 定义一个运算符，是哪种由它的模块的声明决定：不写 `@prefix` 的要有这个运算符的 `(infix ...)`，写成中缀 `a OP b`，恰好两个参数；写 `@prefix` 的要有 `(prefix ...)`，写在操作数前 `OP a`，恰好一个参数。声明写在它的模块里、这个 `def` 之前（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）；没有声明，这个 `def` 是错误。
 - `BODY` 只有一种：一条管线。它最后一步给出的类型就是函数的返回类型（第 5 节），由检查推出，不看写法：列表、一个元素、`X?`、数、文本……
 - 参数就是头里写的。函数体开头没有上一步的输出，除非函数体从一个参数开始。从上一步的输出开始的函数把它写成最后一个参数：`(def (twice g) g |> grow |> grow)`。
 - 最后一个参数单独写在函数体开头时（没写类型，或写了类型），调用少写它时绑定上一步的输出：`(f x)` 在 `a |> (f x)` 里即 `(f x a)`；写全时就是写出的值（《[求值](evaluation_cn.md#missing-args)》 第 1 节）。
@@ -58,8 +58,9 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 **运算符名的函数**
 
-- 同一个模块可以有同名的一个中缀函数和一个 `@prefix` 函数，它们是两个函数：`(def (~~ a b) a - b)` 和 `(def @prefix (~~ a) a + 100)`。
+- 同一个模块可以有同名的一个中缀函数和一个 `@prefix` 函数，它们是两个函数：在 `(infix left 5 ~~)` 和 `(prefix 7 ~~)` 之后，`(def (~~ a b) a - b)` 和 `(def @prefix (~~ a) a + 100)`。
 - `@prefix` 只写在运算符名的 `def` 上。可以和 `@inline` 同写，不和 `@junction`、`@convert` 同写。`extern` 和 trait 的方法同样写 `@prefix`。
+- `def` 要的声明是它定义的函数所在模块的：`(def (m.+. a b) ...)` 重新定义模块 `m` 的 `+.`，按 `m` 的声明；这里看得见的别的模块的声明只声明那个模块的运算符。每个运算符名的 `def` 都要它，`@inline`、`@junction` 的也一样（`@convert` 的 `def` 只有一个参数，又不能写 `@prefix`，哪种声明都不合，所以它的名字不能是运算符名）；`impl` 里的 `def` 则按 trait 的方法定形状（《[trait 和实现](traits_cn.md#impl)》 第 2 节）。
 - 写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。签名照写的样子带 `@prefix`：`@prefix (~~ a:num) num`。
 
 **没有结果的函数**
@@ -123,6 +124,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 **报错**
 
 - `unknown attribute`：上面这些以外的属性。
+- `def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one`（`@prefix` 的是 `(prefix ...)`）；只声明了另一种时，结尾是 `; it is declared prefix: write @prefix` 或 `; it is declared infix: write it without @prefix`
 - `def (^^ a): an infix operator takes two operands; one written before its operand is @prefix`；`a prefix operator takes one operand`
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `say gives no value, where id takes x:a`：没有结果的函数写在要值的地方。

@@ -661,8 +661,8 @@ impl<'c> Lowering<'c> {
             return *f;
         }
         let name = match d.slot {
-            Some(_) => Sym::of_fmt(format_args!("{}.{}", d.module, d.name)),
-            None => Sym::of_fmt(format_args!("{}.{} (role)", d.module, d.name)),
+            Some(_) => Sym::of_fmt(format_args!("{}.{}", d.module, d.name.as_str())),
+            None => Sym::of_fmt(format_args!("{}.{} (role)", d.module, d.name.as_str())),
         };
         self.fn_named(d, name)
     }
@@ -741,7 +741,7 @@ impl<'c> Lowering<'c> {
             methods.push(match m {
                 Method::Def { def, call, .. } => {
                     let Pipe::App(_, args) = call else { unreachable!("a method's call") };
-                    let name = Sym::of_fmt(format_args!("({tr} {}).{}", super::dump::ty_text(&imp.head), def.name));
+                    let name = Sym::of_fmt(format_args!("({tr} {}).{}", super::dump::ty_text(&imp.head), def.name.as_str()));
                     let f = self.fn_named(def, name);
                     MethodImpl::Def { f, dicts: self.dicts(&args.cell) }
                 }

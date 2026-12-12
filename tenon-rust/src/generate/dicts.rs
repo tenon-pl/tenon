@@ -4,7 +4,7 @@ use tenon_lang::Full;
 use tenon_lang::ir::*;
 use super::{R, Gen, Pass, pass_of, CX_ARG};
 use super::types::{head_matches, matches_ty, sum_of, unfold, word};
-use super::calls::{host_path, short_name};
+use super::calls::host_path;
 
 impl<'p> Gen<'p> {
     // Dictionaries: eq, ord and show of a type, each a function.
@@ -226,7 +226,7 @@ impl<'p> Gen<'p> {
                 }
                 let f = f.ok_or_else(|| format!("no instance of {tr} for {}", ty_text(t)))?;
                 let g = self.p.function(f);
-                let short = short_name(&g.name);
+                let short = tenon_lang::ir::short_name(g.name);
                 let args: Vec<&str> = match m {
                     Dm::Show => vec!["x"],
                     _ => vec!["a", "b"],

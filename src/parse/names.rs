@@ -239,6 +239,12 @@ impl Space {
         }
     }
 
+    /// Whether the module `m` declares the operator `sym` (prefix where `prefix`) for the item
+    /// read: by an item before it in its own module, by any item in another module.
+    pub(crate) fn declares(&self, m: Sym, sym: Sym, prefix: bool) -> bool {
+        self.declared.iter().any(|d| d.module == m && d.sym == sym && (d.fixity.assoc == Assoc::Prefix) == prefix && (m != self.own || d.at < self.at))
+    }
+
     /// The grouping and level of the operator `n` of the module `m`, as printing writes its
     /// calls: the declaration of its symbol seen here, else its module's.
     pub(crate) fn fixity(&self, m: Sym, n: &str, prefix: bool) -> Option<Fixity> {
@@ -482,9 +488,9 @@ impl Space {
         }
         if !self.has(m, n) {
             let members = self.members(m);
-            let near = crate::sema::warn::unknown(String::new(), &n, members.iter().map(|s| s.as_str()));
-            return Err(match near.strip_prefix("; did you mean ") {
-                Some(g) => format!("{m} has no {n}; did you mean {m}.{g}"),
+            let near = crate::sema::warn::nearest(&n, members.iter().map(|s| s.as_str())).filter(|_| self.hint(&n).is_none());
+            return Err(match near {
+                Some(g) => format!("{m} has no {n}; did you mean {}?", Full::new(m, Sym::of(g))),
                 None => format!("{m} has no {n}"),
             });
         }
@@ -518,10 +524,11 @@ impl Space {
         if let Some(s) = Sym::find(n)
             && let Some(m) = self.modules().find(|m| self.has(*m, s) && !self.visible().any(|v| v == *m))
         {
-            return Some(format!("{n} is not opened: write {m}.{n}"));
+            return Some(format!("{s} is not opened: write {}", Full::new(m, s)));
         }
-        let m = crate::host::builtins::modules_of(Sym::find(n)?).iter().find(|m| !self.is_loaded(**m))?;
-        Some(format!("{n} is {m}.{n}, which this program does not import: (import {m})"))
+        let s = Sym::find(n)?;
+        let m = crate::host::builtins::modules_of(s).iter().find(|m| !self.is_loaded(**m))?;
+        Some(format!("{s} is {}, which this program does not import: (import {m})", Full::new(*m, s)))
     }
 }
 

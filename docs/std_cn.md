@@ -305,6 +305,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `!` 和前缀的 `-` 写在前面（`@prefix`）。
 - 不能按名字调用：`(+ 1 2)` 报错。它们和别的函数一样按名字查找。
 - std 的都是模块 `num` 的（第 5 节），级别和结合由 `num` 的声明项给出。
+- 运算符名的 `extern` 或 trait 方法靠它的源里写在它之前的 `(infix ...)` 声明成为运算符，写 `@prefix` 的靠 `(prefix ...)`；没有就是错误，由 `install` 报告（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - 它没有最后一个参数，调用写出全部操作数：中缀的恰好两个，前缀的恰好一个。
 - `extern` 的运算符的每个操作数是值参数、写一次，并且这个 `extern` 写 `@rust PATH`。
 
@@ -328,6 +329,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **报错**
 
 - `+: an operator declared extern takes values, each written once`
+- `+: no (infix ...) of module m declares + before it; a function with an operator name needs one`
 
 </details>
 

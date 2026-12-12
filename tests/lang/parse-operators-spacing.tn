@@ -52,11 +52,13 @@ k=-1
 # expect error: a name is letters, digits and _, an operator name only symbols: add+
 
 # ---
+(infix left 5 ^^)
 (def (^^ a:num) a)
 
 # expect error: def (^^ a): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
+(prefix 7 ^^)
 (def @prefix (^^ a:num b:num) a)
 
 # expect error: def @prefix (^^ a b): a prefix operator takes one operand
@@ -72,11 +74,169 @@ k=-1
 # expect error: def @prefix: a @junction or @convert def is called by no name
 
 # ---
-# A program defines an operator without declaring it: it is no operator to write.
+# A function with an operator name is one only by its module's declaration, made before it.
 (def (^^ a:num b:num) a)
-1 ^^ 2
 
-# expect error: ^^ is no infix operator here: no visible (infix ...) declares it
+# expect error: def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+(def @prefix (^^ a:num) a)
+
+# expect error: def @prefix (^^ a): no (prefix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+(def (^^ a:num b:num) a)
+(infix left 5 ^^)
+
+# expect error: def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+(prefix 7 ^^)
+(def (^^ a:num) a)
+
+# expect error: def (^^ a): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+
+# ---
+(infix left 5 ^^)
+(def @prefix (^^ a:num) a)
+
+# expect error: def @prefix (^^ a): no (prefix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared infix: write it without @prefix
+
+# ---
+# Another module's declaration seen here declares that module's operator, not this one's.
+(import imports.ops)
+(def (<+> a:num b:num) a)
+
+# expect error: def (<+> a b): no (infix ...) of module program declares <+> before it; a function with an operator name needs one
+
+# ---
+# Redefining another module's operator follows that module's declaration.
+(import imports.ops)
+(def (imports.ops.<+> a:num b:num) a - b)
+(print 5 <+> 2)
+
+# expect stderr: 3
+
+# ---
+(import @qualified imports.ops)
+(def (imports.ops.<+> a:num) a)
+
+# expect error: def (imports.ops.<+> a): an infix operator takes two operands; one written before its operand is @prefix
+
+# ---
+# A definition of another module's function needs that function: one there carries its
+# module's declaration of its kind already.
+(import @qualified imports.ops)
+(def @prefix (imports.ops.<+> a:num) a)
+
+# expect error: def @prefix (imports.ops.<+> a): imports.ops has no @prefix <+>: a program defines new names only in its own module
+
+# ---
+# An @inline function is an operator by its declaration as well.
+(infix left 5 ^^)
+(def @inline (^^ a b) a * b)
+(print 3 ^^ 4)
+
+# expect stderr: 12
+
+# ---
+# A @junction or @convert def with an operator name needs its declaration as well.
+(import imports.flow)
+(def @junction (^^ f x) (f x))
+
+# expect error: def @junction (^^ f x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+# Declared, it is the junction, which is called by no name.
+(infix left 5 ^^)
+(def @junction (^^ f x) (f x))
+(def (dbl n:num) n * 2)
+(print (3 |> dbl))
+
+# expect stderr: 6
+
+# ---
+(def @convert (^^ x:num) (list.one x))
+
+# expect error: def @convert (^^ x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+# A @convert def takes one parameter and is never @prefix, so no declaration fits it.
+(infix left 5 ^^)
+(def @convert (^^ x:num) (list.one x))
+
+# expect error: def @convert (^^ x): an infix operator takes two operands; one written before its operand is @prefix
+
+# ---
+(infix left 5 ^^)
+(def @convert (^^ a b) a)
+
+# expect error: def @convert (^^ a b): a @convert def takes one parameter, the value it converts: (NAME x)
+
+# ---
+(prefix 7 ^^)
+(def @convert (^^ x:num) (list.one x))
+
+# expect error: def @convert (^^ x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+
+# ---
+(prefix 7 ^^)
+(def @prefix @convert (^^ x:num) (list.one x))
+
+# expect error: def @prefix: a @junction or @convert def is called by no name
+
+# ---
+# A prefix operator's function is named @prefix SYM in messages.
+(import @qualified imports.prefixop)
+(print (imports.prefixop.~~!1))
+
+# expect error: imports.prefixop has no @prefix ~~!; did you mean @prefix imports.prefixop.~~~?
+
+# ---
+(import @qualified imports.prefixop)
+(prefix 7 ~~~)
+(print (~~~1))
+
+# expect error: unknown name @prefix ~~~
+
+# ---
+(prefix 7 ^^)
+(print (^^1))
+
+# expect error: unknown name @prefix ^^
+
+# ---
+(prefix 7 ^^)
+(def @prefix (^^ a:num) 0 + a)
+(def @prefix @inline (^^ a:num) 0 + a)
+
+# expect error: def @inline @prefix (^^ a): @prefix ^^ is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+
+# ---
+(prefix 7 ^^)
+(def @prefix (^^ ^^) 1)
+
+# expect error: expected a parameter name or ) in (def @prefix (^^ ...), found ^^
+
+# ---
+(prefix 7 ^^)
+(def @prefix (^^ a:num) ^^(a + 1) + 1)
+(print (^^1))
+
+# expect error: recursion deeper than 2000 calls in @prefix ^^, the run's limit
+
+# ---
+# An operator with a dot in its name is named whole.
+(infix left 5 +.)
+(def (+. a:num b:num) 1 + ((a + 1) +. b))
+(print (1 +. 2))
+
+# expect error: recursion deeper than 2000 calls in +., the run's limit
+
+# ---
+(def @prefix (num.! a:num) a)
+
+# expect error: def @prefix (num.! a): @prefix num.! is a built-in function
 
 # ---
 # infix, prefix and literal are words of the language.

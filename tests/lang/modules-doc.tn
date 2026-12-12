@@ -194,10 +194,11 @@ imports.quoted.m.keep = "a"
 # expect error: 1 + "a" has operands of two types: num and text
 
 # ---
-(def (+ a:num b:num) a)
-(print (1 num.+ "a"))
+# One read in but not opened prints with its module.
+(import @qualified imports.ops)
+(print (1 imports.ops.<+> 2 == "a"))
 
-# expect error: 1 num.+ "a" has operands of two types: num and text
+# expect error: 1 imports.ops.<+> 2 == "a" compares num and text
 
 # ---
 # modules.md section 7: an operator of another module is redefined by its full name; its
