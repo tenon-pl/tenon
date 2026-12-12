@@ -131,7 +131,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 - `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的参数：`num`、`text`、外部类型 `(table k v)`（测试登记的），类型定义 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的参数、函数类型或元组。里面是看得见的类型的名字就是那个类型：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是参数；别的不带模块的名字是参数，怎么拼都行（`(impl (eq [elem]) ...)`）。
 - trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
-- 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。函数体要给出方法的结果类型。
+- 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。给参数写的类型就是这个类型，任何一部分可以写 `_`（`(def (pretty x:_?) ...)`，《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。函数体要给出方法的结果类型。
 - 实现可以要它的参数有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
 - `impl` 只能写在 trait 所在的模块，或类型所在的模块；一个 trait 对一个类型只有一个实现。
 

@@ -10,7 +10,7 @@ See also: [Names and modules](modules.md) for how names are looked up; [Values, 
 Source text is made of names, symbol strings, numbers, floats, strings and a few other tokens.
 
 - Whitespace only separates. From `#` to the end of the line is a comment. Newlines separate top-level items (section 2).
-- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`, `_x`. `_` alone is no name: it is a word of the language that a pattern writes where it binds nothing (section 6). A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
+- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`, `_x`. `_` alone is no name: it is a word of the language that a pattern writes where it binds nothing (section 6) and a type where the check infers a part (section 4). A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
 - The **symbol characters** are `! $ % & * + , - . / : < = > ? @ ^ | ~`. A run of symbol characters is read as one whole token; it is never split. A run that is exactly one of these is a syntax token:
 
   | Token | Use |
@@ -209,7 +209,7 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a fu
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)
 param   := NAME | NAME ':' TYPE            # for TYPE see the types below ([Function definitions](functions.md#function-values) section 8)
 body    := program                         # there is only one kind of function body; its result type is given by the check
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' a part the check infers (section 4), only in the types of `param`, of the function variable of a `step` and of `BIND`
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # a type's notation as its source declares it (section 4): closed, [X], or postfix, X?
 SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types, only as the right side of a typedef ([Sum types, case and type definitions](sums.md#sum-types) section 1)
 ATYPE   := TYPE                            # type parameters of a foreign type ([Values, types and pipelines](pipeline.md#foreign) section 4): not a type A->B; function types are written in parentheses
@@ -247,9 +247,28 @@ Each kind of type has one written form; type variables are written only in a few
 | `[X]` | a list: std's notation of the foreign type `array` of module `list`; `(array X)` can also be written ([Values, types and pipelines](pipeline.md#foreign) section 4) |
 | `X?` | `X` or none: std's notation of the type definition `(opt X)` of module `opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
 | `A->B->C` | a function of two parameters; a function result needs parentheses: `A->(B->C)` |
+| `_` | a part the check infers, in the type of a name a program binds (below) |
 
 - A parameter annotation can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
 - A program writes no type variables except in the head of a type definition, the head and method signatures of a trait, and the head of an `impl`: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
+
+<a id="inferred-parts"></a>
+**A part the check infers: `_`**
+
+In the type of a name a program binds, `_` stands for a part that is not written: the check infers it, as it infers a type that is not written at all.
+
+- The places are the parameters of a `def` (`g:_->_`), function variables (`f:_->num = inc`), and the names of `(h:_->_, k) = fs` and of a branch of `case` (`(cons (x, next:_->_))`). Each takes the types it takes otherwise: a parameter any type, the others a function type.
+- `_` can stand for any part: `_->num`, `_->_->_`, `[_]`, `(num, _)`, `(list _)`, `_?`; and in a parameter for the whole type, `x:_`.
+- Each `_` is a part of its own: `_->_` ties its two parts no more than `a->b` does. In a polymorphic `def` a part may come out as a type variable, which a program cannot write: `_` is how a name that holds a function of such a type is bound.
+- **How a name is read depends only on what is written**, never on what is inferred: `f:_->_` is a function of one parameter, `x:_` a value.
+
+```
+(def (ap g:_->_ x:_) (g x))                                    # (ap g:a->b x:a) b
+(def (first_of l:[_]) (index 0 l))                             # (first_of l:[a]) a?
+f:_->num = (id + 1)                                            # f is num->num
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (rest_of l) (case nil nil (cons (_, next:_->_)) (next 0) l))   # (rest_of l:(lz a)) (lz a)
+```
 
 **Notations**
 
@@ -284,8 +303,19 @@ A notation is how a type of a registered source is written besides its name: std
 - Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., skipping the names of the types visible where they are printed, so every printed signature reads back. This is only how the printer picks new names; reading follows the rule above.
 - The parameters written in the head of a type definition, a trait or an `impl` mean something only within that item ([Sum types, case and type definitions](sums.md#type-definitions) section 2, [Traits and impls](traits.md)).
 
+**What `_` comes out as**
+
+- Signatures, `:t` and errors write the type inferred. A printed `def` or binding writes `_` as written, since its body is read by that.
+- A `_` at the result that comes out as a function type makes the type flat, as a type variable there does ([Function definitions](functions.md#function-values) section 8): a name written `f:num->_` may hold a `num->num->num`; `(f 1)` is then the function value of the rest. A `num->(num->num)` is not of that type: write `f:num->(_->_)`.
+- `x:_` that comes out as a function type is an error, as for a parameter with no written type used as a value.
+- An argument for a parameter written with `_` is read by the type inferred, as for a parameter with no written type ([Function definitions](functions.md#function-params) section 2.2).
+- A part nothing decides is reported as the type of a name without a written type is: where that type is needed.
+- A definition that others rely on writes the whole type: `(type ...)`, `(foreign ...)`, `extern`, `trait`, the head of an `impl` and `(literal ...)` take no `_`. The `def`s of an `impl` are `def`s, and take it.
+- In place of a name `_` still binds nothing, and takes no type: `(a, _:_) = t` is an error ([Tuples](tuples.md#binding) section 3).
+
 **Errors**
 
+- `_ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type` (`(type (t a) <x: _>)`)
 - `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`: the foreign types seen there are listed as registered; after std's `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
 - `unknown type {num} of parameter x; known: ...`: delimiters and symbols that no notation writes
 - `expected } after a type, found ]`: a closed notation ends with its own closing delimiter
@@ -405,7 +435,7 @@ An operator expression is first read as a flat run of operands and operators; re
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
 - The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case`, `where` and `_`, are words of the language: they cannot be `def` names, variable names or parameter names.
-- `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, `(TAG _)`, a position of `(TAG (a, _))` and of a destructuring binding `(a, _) = t`.
+- `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, `(TAG _)`, a position of `(TAG (a, _))` and of a destructuring binding `(a, _) = t`. In a type it stands for a part the check infers (section 4).
 - The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 

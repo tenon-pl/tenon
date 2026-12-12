@@ -1,0 +1,28 @@
+(def @junction (apply step x) (step x))
+# `_` in a type is a part the check infers: :t and :i write what it is, a definition prints as written.
+(def (inc n:num) n + 1)
+(def (ap f:_->_ x:_) (f x))
+(def (pos fs) (h:_->_, k) = fs |> (h k))
+(def @inline (apply_to x:_ f:_->_) (f x))
+:t ap
+:t (ap inc)
+:i ap
+:i pos
+:i apply_to
+f:_->num = inc
+:t f
+:i f
+f
+(ap f 1)
+(pos (f, 2))
+(apply_to 3 f)
+f:num->_ = (id + 5)
+(f 1)
+# One variable has one type, and the item that binds it decides it.
+f:_->_ = show
+g:_->_ = id
+1 |> t = empty
+:i g
+(def (ap f:_->_ x:num) (f x))
+(type (box a) <b: _>)
+:show

@@ -583,3 +583,21 @@ g:num->num->num = (hold add)
 (print (passed inc) ((rewrap (some inc)) |> (case (some g:num->num) (g 1) none 0)))
 
 # expect stderr: 6 2
+
+# ---
+# A call of a polymorphic def whose type variables only a later argument or none of its values
+# tells: functions composed, and one given the other.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k * 10)
+(def (cmp f g x) (f (g x)))
+(def (onward f g x) x |> g |> f)
+(def (gen f g x) (cmp f (cmp g f) x))
+h:num->text = (cmp show inc)
+(print (cmp show inc 1) (onward show inc 1) (cmp (cmp inc inc) inc 1) (gen inc (add 1) 2) (h 1))
+(def (give q:(num->num)->num p) (q p))
+(def (at1 p:num->num) (p 1))
+(print (give at1 inc) (list.map (cmp inc (add 2)) (list.one 3)))
+
+# expect stderr: 2 2 4 14 2
+# expect stderr: 2 [24]

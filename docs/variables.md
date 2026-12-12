@@ -137,7 +137,7 @@ Assigning to a name that is not a global variable makes a new **local variable**
   | `s2 = ((index 0) \|> show)` | `text` |
   | `u = (f 3)` (`f` gives a tuple) | a tuple |
 
-- A **function variable** holds a function value and must write its type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)` ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type definitions](sums.md#case) section 4).
+- A **function variable** holds a function value and must write its type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)`; a part of the type can be left to the check with `_`, as in `f:_->_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4) ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type definitions](sums.md#case) section 4).
 - **A variable has only one type**, fixed before the run: binding it again needs a value of the same type.
 - A value variable written alone as a name is its value, wherever it is written; it does not read the previous step's output. The right side is evaluated once when its step runs.
 - Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set. A called `def` cannot see the local variables at the call site.
@@ -172,6 +172,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - `t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type.
 - When the type of the earlier binding is not yet known at the rebinding, it is fixed by the earlier binding and the other uses (order does not matter); the rebinding must still give this type.
 - Value variables and function variables cannot be swapped.
+- A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
 - A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
 **Reading a value variable**
@@ -210,6 +211,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]` (`l |> n = (index 0) |> inc |> n = (union id) |> n`)
 - `r holds num, so it cannot be bound to text: (show (inc g)) gives text` (`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`)
 - `f is a function variable, so it cannot hold the value 3 gives`
+- `h holds num->num, so it cannot be bound to text->num` (`h:num->num = inc |> h:text->num = 3`)
+- `f:num = ...: a function variable takes a function type, as in num->num or text->text` (`f:_ = 3` too)
 - `ns holds [num], not a num` (`ns + 1`)
 - `w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)` (`3 |> w = id |> (w 3)`)
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone` (`(keep 3)`)

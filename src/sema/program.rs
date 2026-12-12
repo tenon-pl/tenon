@@ -74,7 +74,7 @@ impl Compiled {
             }
             self.program.iter().rev().find_map(|t| match &*t.pipe {
                 Pipe::Bind(Slot::Global(i), _, _) if t.defines && is(var(*i).full()) => crate::interp::vars::type_of(*i).map(|t| t.to_string()),
-                Pipe::Bind(Slot::Local(n, Holds::Fn(t, _)), _, _) if n == name => Some(t.to_string()),
+                Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), _, _) if n == name => Some(super::ast::held_ty(t, at).to_string()),
                 _ => None,
             })
         })

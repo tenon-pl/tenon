@@ -1,0 +1,571 @@
+# syntax.md section 4: `_` in the type of a name a program binds is a part the check infers.
+# A generic lazy list: the branch binds the function its rest is, in one polymorphic def.
+(import imports.flow)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (from n:num _k:num) (cons (n, (from (n + 1)))))
+(def (second l) (case nil none (cons (_, next:_->_)) (case nil none (cons (y, _)) (some y) (next 1)) l))
+(def (take k:num l) (if (k == 0) empty (case nil empty (cons (x, next:num->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l) 0))
+(def (lmap f l) (case nil nil (cons (x, next:_->(lz _))) (cons ((f x), (next |> (lmap f)))) l))
+(def (lfilter p l) (case nil nil (cons (x, next:_->_)) (if (p x) (cons (x, (next |> (lfilter p)))) (lfilter p (next 0)) 0) l))
+(print (second (from 3 0)) (second (cons ("a", (cons ("b", nil))))))
+(print (take 4 (from 0 0)) (take 4 (lmap (id * 2) (lfilter (id > 3) (from 0 0)))) (take 2 (lmap show (from 0 0))))
+
+# expect stderr: 4 b
+# expect stderr: [0, 1, 2, 3] [8, 10, 12, 14] [0, 1]
+# expect signature second: (second l:(lz a)) a?
+# expect signature take: (take k:num l:(lz a)) [a]
+# expect signature lmap: (lmap f:a->b l:(lz a)) (lz b)
+# expect signature lfilter: (lfilter p:a->num l:(lz a)) (lz a)
+# expect warning: def (from n _k): parameter _k is never used in the body
+
+# ---
+# Every place that writes the type of a name: a function variable of one or several parameters,
+# positions of (a, b) = t, the branches of case; each `_` a part of its own.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k * 10)
+f:_->num = inc
+g:num->_ = (add 1)
+h:_->_->_ = add
+(def (pos fs) (a:_->_, k) = fs |> (a k))
+(def (tag o) (case (some p:_->text) (p 2) none "none" o))
+(print (f 1) (g 2) (h 3 4) (pos (inc, 5)) (pos (show, 6)) (tag (some show)) (tag none))
+(print ((list.one 1) |> f))
+(list.one 1) |> g
+
+# expect stderr: 2 12 34 6 6 2 none
+# expect stderr: [2]
+# expect signature f: num->num
+# expect signature pos: (pos fs:(a->b, a)) b
+# expect signature tag: (tag o:(num->text)?) text
+# expect value: [11]
+
+# ---
+# The parameters of a def: a function, a list, a tuple, an X?, a type with parameters, and `_`
+# alone, a value.
+(import imports.flow)
+(type (box a) <boxed: a | off>)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (ap g:_->_ x:_) (g x))
+(def (both g:_->_->_ x:_) (g x x))
+(def (hd l:[_]) (index 0 l))
+(def (snd t:(num, _)) (_, b) = t |> b)
+(def (un d:_ o:_?) (case (some v) v none d o))
+(def (get d x:(box _)) (case (boxed v) v off d x))
+(def (low k:_ n) n < k)
+(def (hof f:(_->_)->_) (f inc))
+(def (use g:num->num) (g 4))
+(print (ap inc 1) (ap show 2) (both add 3) (hd (list.one 2)) (snd (2, "a")) (un 0 (some 4)) (get 1 (boxed 2)) (low 3 2) (hof use))
+5 |> (ap inc)
+
+# expect stderr: 2 2 6 2 a 4 2 1 5
+# expect signature ap: (ap g:a->b x:a) b
+# expect signature both: (both g:a->a->b x:a) b
+# expect signature hd: (hd l:[a]) a?
+# expect signature snd: (snd t:(num, a)) a
+# expect signature un: (un d:a o:a?) a
+# expect signature get: (get d:a x:(box a)) a
+# expect signature low: (low k:a n:a) num where a: ord
+# expect signature hof: (hof f:(num->num)->a) a
+# expect value: 6
+
+# ---
+# A library's notation takes `_` in its holes.
+(def (f x:{_ ^ num}) x)
+(def (g x:_!) x)
+
+# expect signature f: (f x:{a ^ num}) {a ^ num}
+# expect signature g: (g x:a!) a!
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Defs that call each other, and a def that calls itself with the parameter passed on.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (even n:_ f:_->_) (if (n == 0) (f 1) (odd (n - 1) f) 0))
+(def (odd n:_ f:_->_) (if (n == 0) (f 0) (even (n - 1) f) 0))
+(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
+(print (even 10 inc) (even 3 inc) (again 1 (id * 2) 5) (again "a" id 3))
+
+# expect stderr: 2 1 32 a
+# expect signature even: (even n:num f:num->a) a
+# expect signature again: (again x:a f:a->a n:num) a
+
+# ---
+# In a group a tuple given for a type with `_` at a position is read by the type inferred there,
+# as outside the group.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (a1 n:num t:(_, num)) (h:num->num, k) = t |> (if (n == 0) (h k) (a2 (n - 1)) 0))
+(def (a2 n:num) (a1 n (inc, 5)))
+(def (b1 t:(_, num) n:num) (h:num->num, k) = t |> (if (n == 0) (h k) (b2 (n - 1)) 0))
+(def (b2 n:num) (b1 (inc, 7) n))
+(def (c1 t:(_, num)) t |> (h:num->num, k) = t |> (if (k == 0) (h k) (c2 (k - 1)) 0))
+(def (c2 n:num) (c1 (inc, n)))
+(print (a1 2 (inc, 3)) (a2 1) (b1 (inc, 3) 2) (b2 1) (c1 (inc, 3)) (c2 1))
+
+# expect stderr: 6 6 8 8 1 1
+# expect warning: c1: (if (k == 0) (h k) (c2 (k - 1)) 0) does not read the previous step's output, which is dropped
+
+# ---
+# A result `_` that comes out as a function type makes the type flat, as a type variable does;
+# the name is read by the one parameter written, and an argument for it by the type inferred, in
+# the group of its def and outside it.
+(import imports.flow)
+(def (add k:num n:num) n + k * 10)
+(def (u1 f:_->_) h:num->num->num = f |> (h 3 4))
+(def (v1 n:num f:_->_) h:num->num->num = f |> (if (n == 0) (h 3 4) (v2 (n - 1)) 0))
+(def (v2 n:num) (v1 n add))
+(def (part f:num->_ x) h:num->num->num = f |> (f 5) |> (case (some g:_->_) (g x) none x))
+(print (u1 add) (v2 1) (part add 6))
+
+# expect stderr: 34 34 56
+# expect signature u1: (u1 f:num->num->num) num
+# expect signature part: (part f:num->num->num x:num) num
+# expect warning: part: function variable h is bound and never read
+
+# ---
+# A step written for a result `_` may give a function value, called on the rest.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k * 10)
+(def (mk n:num) (add n))
+f:num->_ = mk
+g:num->num->num = f
+(def (go c:num) k:num->_ = mk |> (assert c) |> j:num->num->num = k |> (j 1 2))
+(print (g 1 2) (go 1))
+
+# expect stderr: 12 12
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# One that takes a function value giving a function value writes the result in parentheses.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (mk n:num) inc)
+(def (hof f:_->(_->_)) (f 1))
+h:num->(_->_) = mk
+(print (case (some g:_->_) (g 5) none 0 (some (hof h))))
+
+# expect stderr: 6
+# expect signature hof: (hof f:num->(a->b)) a->b
+# expect warning: def (mk n): parameter n is never used in the body
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (mk n:num) inc)
+(print (case (some g:num->_) 1 none 0 (some mk)))
+
+# expect error: g holds num->a; the value it is bound to is num->(num->num)
+
+# ---
+# An @inline def: the types are each call's own.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (ap g:_->_ x:_) (g x))
+(def @inline (twice x:_) x |> f:_->_ = (id |> id) |> (f (f x)))
+(def (both) (print (ap inc 1) (ap show 2) (ap (id + 1) 2) (twice 1) (twice "a")))
+both
+
+# expect stderr: 2 2 3 1 a
+
+# ---
+# An operator, a junction, a conversion, a method of an impl.
+(infix left 5 <+>)
+(def (<+> a:_ b:[_]) (list.concat (list.one a) b))
+(def (add k:num n:num) n + k)
+(def @junction (when step:_->_ o:_?) (case (some v) (opt.some (step v)) none none o))
+(def @convert (one x:_) (list.one x))
+(def (sum2 l:[num]) (case (some v) v none 0 (index 0 l)))
+(trait (sized a) (size_of x:a) num)
+(impl (sized [a]) (def (size_of x:[_]) (case (some _) 1 none 0 (index 0 x))))
+(impl (sized num) (def (size_of x:_) x + 1))
+(print 1 <+> (list.one 2) ((some 3) |> (add 2)) (sum2 7) (size_of (list.one 1)) (size_of 5))
+
+# expect stderr: [1, 2] 5 7 1 6
+
+# ---
+(trait (sized a) (size_of x:a) num)
+(impl (sized [a]) (def (size_of x:_?) 2))
+
+# expect error: def (size_of x) in (impl (sized [a])): parameter x:_? is [a] in (impl (sized [a]))
+
+# ---
+# A later definition: the type `_` is the one its definition before has.
+(import imports.flow)
+(def (f g:[num]) g |> (list.concat g))
+(def (h p:num->num x) (p x))
+(print (f (list.one 1)) (h (id + 1) 1))
+(def (f g:[_]) g)
+(def (h p:_->_ x:_) (p (p x)))
+
+# expect stderr: [1] 3
+
+# ---
+(def (f g:[num]) g |> (list.concat g))
+(def (f g:_?) g)
+
+# expect error: def (f g): the body gives a?, where its definition before gives [num]->[num]
+
+# ---
+(def (f x:[num] n:num) n)
+(def (f x:_? n:num) (case (some _) n none n x))
+
+# expect error: f is defined before as (f x:[num] n:num) num; a later definition replaces it only with the same signature, not (f x:a? n:num) num
+
+# ---
+# A module that uses them, and its def called from the program.
+(import imports.holes)
+(print (take 2 (count 3 0)))
+g:num->(lz _) = (count 5)
+(print (take 1 (g 0)))
+
+# expect stderr: [3, 4]
+# expect stderr: [5]
+# expect warning: def (count n _k): parameter _k is never used in the body
+
+# ---
+# One variable has one type: bound again, its parts are those of the binding before.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f x) h:num->_ = inc |> y = (h x) |> h:_->_ = (id + 5) |> (h y))
+(print (f 1))
+
+# expect stderr: 7
+# expect signature f: (f x:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f x) h:num->_ = inc |> y = (h x) |> h:_->_ = show |> (h y))
+
+# expect error: def (f x): h holds num->num; show gives text, not a num
+
+# ---
+(import imports.flow)
+(def (f x) h:num->num = id |> y = (h x) |> h:text->num = 3 |> (h "a") + y)
+
+# expect error: def (f x): h holds num->num, so it cannot be bound to text->num
+
+# ---
+(import imports.flow)
+f:_->num = (id + 1)
+(print (f 1))
+f:text->num = 3
+
+# expect error: f holds num->num, so it cannot be bound to text->num
+
+# ---
+# A part nothing fixes is an error only where the type is needed, as of a type not written.
+(import imports.flow)
+f:_->_ = id
+(print (f 1) (f "a"))
+
+# expect error: "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(def (f l:[num]) g:_->num = 3 |> l |> g)
+
+# expect error: def (f l): g gets [num] by @junction apply and @junction map alike: write the type it takes
+
+# ---
+# `_` alone is a value.
+(def (f x:_ y) (x y))
+
+# expect error: parameter x is used as _ and as a function
+
+# ---
+(import imports.flow)
+(def (f x:_) 3 |> x |> (id 2))
+(def (g x:_) (list.map x (list.one 1)))
+
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect warning: f: (id 2) does not read the previous step's output, which is dropped
+
+# ---
+(def (f x:_) h:num->num->num = x |> (h 3 4))
+
+# expect error: def (f x): parameter x is used as a function, num->num->num, and as a value
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f x:_) (list.map (if 1 x inc) (list.one 1)))
+(print (f 2))
+
+# expect stderr: [2]
+
+# ---
+# A name that takes a function type takes no other, with `_` or not.
+x:_ = 3
+
+# expect error: x:_ = ...: a function variable takes a function type, as in num->num or text->text
+
+# ---
+x:[_] = 3
+
+# expect error: x:[_] = ...: a function variable takes a function type, as in num->num or text->text
+
+# ---
+(a:_, b) = (1, 2)
+
+# expect error: a:_ in (a:_, b) = ...: a name there takes a type where it holds a function value, as in (h:num->num, k) = ...
+
+# ---
+(def (f o) (case (some v:_) v none 0 o))
+
+# expect error: v:_ in (some v:_): a name there takes a type where it holds a function value, as in (some f:num->num)
+
+# ---
+# `_` in place of a name binds nothing, so no type is written for it.
+(a, _:_) = (1, 2)
+
+# expect error: _:_ in (a, _:_) = ...: _ binds nothing, so no type is written for it
+
+# ---
+(def (f o) (case (some _:_->_) 1 none 0 o))
+
+# expect error: _:_->_ in (some _:_->_): _ binds nothing, so no type is written for it
+
+# ---
+(def (f _:_) 1)
+
+# expect error: def (f _): parameter _ is a word of the language
+
+# ---
+# What it stands for is a type, not the name of one.
+(def (f x:(_ num)) x)
+
+# expect error: type (_ num) of parameter x: unknown type (_ num); known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+(def (f x:(num _)) x)
+
+# expect error: type (num _) of parameter x: num has no type parameters; found (num _)
+
+# ---
+(def (f x:foo->_) x)
+
+# expect error: unknown type foo->_ of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+f:_->foo = 3
+
+# expect error: f:_->foo = ...: unknown type foo; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# A definition others rely on writes the whole type.
+(type (t a) <x: _>)
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(type t <x: num->[_] | y>)
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(trait (sized a) (size_of x:_) num)
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(trait (sized a) (size_of x:a) _)
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(impl (show _) (def (show x) "a"))
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(type (box a) <b: a>)
+(impl (show (box _)) (def (show x) "a"))
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(impl (show [_]) (def (show x) "a"))
+
+# expect error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(literal integer _)
+
+# expect error: (literal integer _): _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+(type (t _) <x: num>)
+
+# expect error: expected a type parameter or ) in (type (t ...), found _, a word of the language, which is no name
+
+# ---
+# A function value bound without its type: the error writes one that can be written, which binds it.
+(import imports.flow)
+(def (held p x:num) (id p))
+(def (f p) q = (held p) |> (q 1))
+
+# expect error: (held p) gives num->a, a function value: a variable holds one where its type is written, as in q:num->_ = ...
+
+# ---
+(import imports.flow)
+(def (held p x:num) (id p))
+(def (f p) q:num->_ = (held p) |> (q 1))
+(print (f "a"))
+
+# expect stderr: a
+# expect warning: def (held p x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(def (held p x:num) (id p))
+(def (f x) (a, b) = ((held x), 1) |> b)
+
+# expect error: def (f x): position 0 of ((held x), 1) gives num->a, a function value: a variable holds one where its type is written, as in (a:num->_, b) = ((held x), 1)
+
+# ---
+(import imports.flow)
+(def (f x) (a, b) = x |> a |> g:num->_ = b |> a)
+(def (pair_of p) (p, 1))
+(def (held p x:num) (id p))
+(def (h x) (a, b) = (pair_of (held x)) |> b)
+
+# expect error: def (h x): position 0 of (pair_of (held x)) gives num->a, a function value: a variable holds one where its type is written, as in (a:num->_, b) = (pair_of (held x))
+
+# ---
+(import imports.flow)
+(def (pair_of p) (p, 1))
+(def (held p x:num) (id p))
+(def (h x) (a:num->_, b) = (pair_of (held x)) |> (a b))
+(print (h "z"))
+
+# expect stderr: z
+# expect warning: def (held p x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (f d o) (case (run q) (d 1) idle 0 o))
+
+# expect error: def (f d o): q holds num->a, a function value: a branch of case binds one where its type is written, as in (TAG q:num->_)
+
+# ---
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (f d o) (case (run q:num->_) (q 2) idle d o))
+(print (f 1 (run (id + 1))) (f "a" idle))
+
+# expect stderr: 3 a
+
+# ---
+(import imports.flow)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (f l) (case nil 0 (cons (x, next)) 1 l))
+
+# expect error: def (f l): position 1 of the previous step's output gives num->(lz a), a function value: a variable holds one where its type is written, as in (x, next:num->(lz _)) = the previous step's output
+
+# ---
+(import imports.flow)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (f l) (case nil 0 (cons (_, next:num->(lz _))) (case nil 1 _ 2 (next 1)) l))
+(print (f (cons (1, nil))))
+
+# expect stderr: 1
+
+# ---
+# Where an instance of a polymorphic def makes a `_` a function type, the name holds it and is
+# called with the one parameter written; a closure and a tuple hold it too.
+(import imports.flow)
+(def (add k:num n:num) n + k * 10)
+(def (inc n:num) n + 1)
+(def (loud x) y = x |> y)
+(def (run p:_->_ x:_) h:_->_ = p |> (h x))
+(def (kept p:_->_ x:_) h:_->_ = p |> k:num->_ = (h x) |> (k 0))
+(def (held p:_->_ x:_) h:_->_ = p |> (g:_->_, y) = (h, x) |> (g y))
+(def (many fs:[_->_] x:_) (case (some f:_->_) (f x) none x (index 0 fs)))
+(def (then3 f:_->_ g:_->_ h:_->_ x:_) a = (f x) |> b = (g a) |> (h b))
+(def (apply2 o) (case (some g:num->num->num) (g 1 2) none 0 o))
+(print (apply2 (some (run loud add))) (apply2 (some (held loud add))) (run loud 3) (held show 4))
+(print (many (list.one (add 1)) 4) (kept inc 1) (apply2 (some (kept loud add))) (then3 inc (add 1) show 2))
+
+# expect stderr: 12 12 3 4
+# expect stderr: 14 2 12 13
+# expect signature kept: (kept p:a->b x:a) b
+# expect signature many: (many fs:[a->a] x:a) a
+# expect signature then3: (then3 f:a->b g:b->c h:c->d x:a) d
+
+# ---
+# An argument for a parameter whose type a `_` leaves open is read by the type inferred, also as a
+# step with several steps or a partial application.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k * 10)
+(def (go n:num f:_->num) (if (n == 0) (f 2) (next (n - 1)) 0))
+(def (next n:num) (go n (inc |> (add 1) |> inc)) + (go n (add 3)))
+(print (go 1 inc) (next 0) (go 0 (inc |> inc)))
+
+# expect stderr: 46 46 4
+
+# ---
+# `_` inside the type of a function's parameter, and a parameter called beside a name that holds it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k * 10)
+(def (give q:(_->num)->_ p) (q p))
+(def (at1 p:num->num) (p 1))
+(def (give_pair q:(_, num)->_ p:_->_) (q (p, 2)))
+(def (run_pair t:(num->num, num)) (h:num->num, k) = t |> (h k))
+(def (beside p) h:num->_ = p |> (p 1 2))
+(def (cmp f:_->_ g:_->_ x:_) (f (g x)))
+(def (loud x) y = x |> y)
+(def (apply2 o) (case (some g:num->num->num) (g 1 2) none 0 o))
+(print (give at1 inc) (give_pair run_pair inc) (beside add) (cmp show inc 1) (apply2 (some (cmp loud loud add))))
+
+# expect stderr: 2 3 12 2 12
+# expect signature give: (give q:(a->num)->b p:a->num) b
+# expect signature give_pair: (give_pair q:(a->b, num)->c p:a->b) c
+# expect signature beside: (beside p:num->num->a) a
+# expect warning: beside: function variable h is bound and never read
+
+# ---
+# A name that starts with _ is a name, no `_`.
+(def (f x:_a) x)
+
+# expect error: unknown type _a of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+(def (f x:[_) x)
+
+# expect error: expected ] after a type, found )
+
+# ---
+(def (f x:_->) x)
+
+# expect error: expected a type after ->, found )
+
+# ---
+# Two `_` are two types: where the body needs them alike they are.
+(def (f x:_ y:_) x + y)
+(print (f 1 2) (f 1.5 2.0))
+(print (f 1 2.0))
+
+# expect error: 1 gives num, not an f64
+
+# ---
+# The right side of a variable of one parameter is a step on the value it takes, also where it gives
+# a function value: h gives (f 2) for any value.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f n:num) inc)
+(def (g x:text) h:_->_ = (f 2) |> j:text->num->num = h |> (j x 3))
+(print (g "any"))
+
+# expect stderr: 4
+# expect warning: def (f n): parameter n is never used in the body

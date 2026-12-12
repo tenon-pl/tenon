@@ -442,3 +442,20 @@ foreign = 3
 (crate 3)
 
 # expect error: Rust packages are only declared by the sources the language and the host register
+
+# ---
+# Section 4: `_` in the type of a name a program binds.
+(import imports.flow)
+(def (ap g:_->_ x:_) (g x))
+(def (first_of l:[_]) (index 0 l))
+f:_->num = (id + 1)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (rest_of l) (case nil nil (cons (_, next:_->_)) (next 0) l))
+(def (hd l) (case nil none (cons (x, _)) (some x) l))
+(print (ap f 1) (first_of (list.one "a")) (hd (rest_of (cons (1, (cons (2, nil)))))))
+
+# expect stderr: 2 a 2
+# expect signature ap: (ap g:a->b x:a) b
+# expect signature first_of: (first_of l:[a]) a?
+# expect signature rest_of: (rest_of l:(lz a)) (lz a)
+# expect signature f: num->num

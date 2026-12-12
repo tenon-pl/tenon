@@ -135,3 +135,13 @@ t = ((mk 1) |> k = 7)
 (print (1, (list.one 2), "a"))
 
 # expect stderr: (1, [2], a)
+
+# ---
+# Section 3: parts of the type of a function variable left to the check.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (run fs) (h:_->_, k) = fs |> (h k))
+(print (run (inc, 1)))
+
+# expect stderr: 2
+# expect signature run: (run fs:(a->b, a)) b

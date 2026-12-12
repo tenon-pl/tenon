@@ -10,7 +10,7 @@
 源文本由名字、符号串、数、浮点数、字符串和几个别的记号组成。
 
 - 空白只用来分隔。`#` 到行尾是注释。换行分开顶层的项（第 2 节）。
-- **名字**以字母或 `_` 开头，只含字母、数字和 `_`：`max_size`、`use_cache`、`x2`、`_x`。单独的 `_` 不是名字：它是语言的词，模式在不绑定的地方写它（第 6 节）。名字可以带上它的模块，写成**全名** `MODULE.NAME`（《[名字和模块](modules_cn.md#modules)》 第 2 节）。
+- **名字**以字母或 `_` 开头，只含字母、数字和 `_`：`max_size`、`use_cache`、`x2`、`_x`。单独的 `_` 不是名字：它是语言的词，模式在不绑定的地方写它（第 6 节），类型在由检查推断的部分写它（第 4 节）。名字可以带上它的模块，写成**全名** `MODULE.NAME`（《[名字和模块](modules_cn.md#modules)》 第 2 节）。
 - **符号字符**是 `! $ % & * + , - . / : < = > ? @ ^ | ~`。连续的符号字符按一整串读成一个记号，不拆开。一串恰好是下面之一时是语法记号：
 
   | 记号 | 用处 |
@@ -209,7 +209,7 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函�
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）
 param   := NAME | NAME ':' TYPE            # TYPE 见下面的类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）
 body    := program                         # 函数体只有一种，结果类型由检查给
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')'
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' 是由检查推断的部分（第 4 节），只写在 `param`、`step` 的函数变量和 `BIND` 的类型里
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # 源声明的类型的写法（第 4 节）：封闭的 [X]，或后缀的 X?
 SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # 和类型，只写在 typedef 的右边（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）
 ATYPE   := TYPE                            # 外部类型的类型参数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：不是 A->B 的类型，函数类型写在括号里
@@ -247,9 +247,28 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 | `[X]` | 列表：std 给模块 `list` 的外部类型 `array` 的写法，`(array X)` 也能写（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
 | `X?` | `X` 或 none：std 给模块 `opt` 的类型定义 `(opt X)` 的写法（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节） |
 | `A->B->C` | 取两个参数的函数；结果是函数时加括号：`A->(B->C)` |
+| `_` | 由检查推断的部分，写在程序绑定的名字的类型里（见下） |
 
 - 参数的注解可以是任何程序能写的类型：`x:text?`、`k:num?`、`f:num->num?`。
 - 程序里除了类型定义的头、trait 的头和方法的签名、`impl` 的头，不写类型变量：多态的签名和它的约束由推断给出（《[函数定义](functions_cn.md#params)》 第 2 节）。
+
+<a id="inferred-parts"></a>
+**由检查推断的部分：`_`**
+
+在程序绑定的名字的类型里，`_` 代表没有写出的一部分：由检查推断它，和整个类型没有写时一样地推断。
+
+- 能写的地方是 `def` 的参数（`g:_->_`）、函数变量（`f:_->num = inc`），以及 `(h:_->_, k) = fs` 和 `case` 的分支（`(cons (x, next:_->_))`）里的名字。每一处能写的类型和平常一样：参数可以是任何类型，其余的要是函数类型。
+- `_` 可以代表任何一部分：`_->num`、`_->_->_`、`[_]`、`(num, _)`、`(list _)`、`_?`；在参数里也可以代表整个类型，`x:_`。
+- 每个 `_` 各是各的：`_->_` 的两部分没有联系，和 `a->b` 一样。在多态的 `def` 里，一部分可以推成类型变量，这是程序写不出来的：存这种类型的函数的名字就靠 `_` 绑定。
+- **名字怎么读只看写了什么**，从不看推断出什么：`f:_->_` 是一个参数的函数，`x:_` 是值。
+
+```
+(def (ap g:_->_ x:_) (g x))                                    # (ap g:a->b x:a) b
+(def (first_of l:[_]) (index 0 l))                             # (first_of l:[a]) a?
+f:_->num = (id + 1)                                            # f 是 num->num
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (rest_of l) (case nil nil (cons (_, next:_->_)) (next 0) l))   # (rest_of l:(lz a)) (lz a)
+```
 
 **类型的写法（notation）**
 
@@ -284,8 +303,19 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - 签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，跳过打印处看得见的类型的名字，所以打印出的签名都读得回来。这只是打印时怎么挑新名字；读的时候照上面的规则。
 - 类型定义、trait、`impl` 的头里写的参数只在那一项里有意义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节、《[trait 和实现](traits_cn.md)》）。
 
+**`_` 推断出来之后**
+
+- 签名、`:t` 和报错写推断出的类型。打印 `def` 和绑定时照原样写 `_`，因为函数体是照它读的。
+- 结果处的 `_` 推成函数类型时，这个类型是平的，和那里是类型变量时一样（《[函数定义](functions_cn.md#function-values)》 第 8 节）：写成 `f:num->_` 的名字可以存 `num->num->num`，`(f 1)` 就是其余参数的函数值。`num->(num->num)` 不是这个类型，要写 `f:num->(_->_)`。
+- `x:_` 推成函数类型是错误，和没写类型、当作值用的参数一样。
+- 给写了 `_` 的参数的实参照推断出的类型读，和没写类型的参数一样（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）。
+- 没有什么能定下的部分，和没写类型的名字一样报错：在需要那个类型的地方。
+- 别处依靠的定义要写出整个类型：`(type ...)`、`(foreign ...)`、`extern`、`trait`、`impl` 的头和 `(literal ...)` 里不能写 `_`。`impl` 里的 `def` 是 `def`，可以写。
+- 在名字的位置 `_` 仍然是不绑定，也不写类型：`(a, _:_) = t` 是错误（《[元组](tuples_cn.md#binding)》 第 3 节）。
+
 **报错**
 
+- `_ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type`（`(type (t a) <x: _>)`）
 - `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`：看得见的外部类型按登记的次序列出，std 的 `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
 - `unknown type {num} of parameter x; known: ...`：没有哪种写法写这些定界符和符号
 - `expected } after a type, found ]`：封闭的写法以它自己的闭定界符结尾
@@ -405,7 +435,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - `(inc t)`、`(index 0 l)` 是调用，`(inc + 1)` 是括号里的管线。
 - 括号里只有一个名字时就是这个名字：`(inc)` 即 `inc`（《[求值](evaluation_cn.md#model)》 第 0 节）。
 - 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case`、`where` 和 `_`，是语言的词，不能用作 `def` 名、变量名和参数名。
-- `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、`(TAG _)`、`(TAG (a, _))` 的位置、解构绑定 `(a, _) = t` 的位置。
+- `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、`(TAG _)`、`(TAG (a, _))` 的位置、解构绑定 `(a, _) = t` 的位置。在类型里它代表由检查推断的部分（第 4 节）。
 - 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，参数和局部变量不能用它。
 - 运算符名的函数只写成中缀或前缀，不按名字写成调用（`(+ 1 2)` 是错误），也不单独作函数值。
 

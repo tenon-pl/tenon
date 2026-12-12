@@ -42,6 +42,15 @@ pub(crate) fn reading_of(t: &Ty) -> usize {
     }
 }
 
+/// Whether `t` leaves a type that decides how an argument for it is read (`reading_of`) to the check.
+pub(crate) fn leaves_reading(t: &Ty) -> bool {
+    match t {
+        Ty::Var(_) => true,
+        Ty::Fn(a, r) => matches!(**a, Ty::Var(_)) || matches!(**r, Ty::Var(_)),
+        _ => false,
+    }
+}
+
 /// The stages of a pipeline: the items of the first one and the stages after it; none where
 /// `first` is empty.
 #[derive(Clone, Copy)]
@@ -332,8 +341,8 @@ pub(crate) struct Elab<'a> {
 #[derive(Clone, Default)]
 pub(crate) struct TopNames {
     values: crate::hash::ListSet<Sym>,
-    /// The types of the value variables by the check of the statements before.
-    pub(crate) types: Vec<(Name, Ty)>,
+    /// The types of the local variables by the check of the statements before.
+    pub(crate) types: Vec<super::flow::TopLocal>,
     /// The type of the value the statements before give; `None` before one gives one.
     pub(crate) previous: Option<Ty>,
     fns: FnVars,
@@ -360,9 +369,9 @@ impl TopNames {
         values.chain(self.fns.iter().map(|(n, _)| (*n, true))).collect()
     }
 
-    /// The type of the function variable `n` of the statements so far.
+    /// The type of the function variable `n` of the statements so far by their check.
     pub(crate) fn fn_type(&self, n: Sym) -> Option<&Ty> {
-        self.fns.latest(n, usize::MAX)
+        self.types.iter().find(|(m, _, function)| *function && *m == Name::from(n)).map(|(_, t, _)| t)
     }
 }
 
@@ -903,7 +912,7 @@ impl<'a> Elab<'a> {
         }
         self.local_name(n)?;
         if let Some(was) = self.fns.latest(n, self.earlier_fns)
-            && *was != ty
+            && !was.fits(&ty)
         {
             return Err(replaced_kind(&n, &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
         }
@@ -1359,7 +1368,7 @@ impl<'a> Elab<'a> {
             if t.no_result() {
                 return Err(format!("{} gives {t}, which is no value, where {shown} is bound", stage(&p)));
             }
-            return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {shown}:{t} = ...", stage(&p)));
+            return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {shown}:{} = ...", stage(&p), t.writable()));
         }
         match global {
             Some(_) => Ok(Pipe::assign(assignable(n)?, p)),
@@ -1476,6 +1485,7 @@ impl<'a> Elab<'a> {
         let q = self.stage(x)?;
         if let Pipe::Var(Slot::Param(i, m, _)) = &q
             && self.params[*i].ty.is_none()
+            && !ty.has_vars()
         {
             self.use_param(m.base, ty.clone())?;
         }
@@ -1559,10 +1569,14 @@ impl<'a> Elab<'a> {
                 continue;
             }
             let whose = || format!("{f} takes {p}: {s}");
-            if open && matches!(p.ty, Ty::Var(_))
+            if open && leaves_reading(&p.ty)
                 && let Some(x) = c.next()
             {
                 args.push(Arg::Pipe(self.open_arg(x, has_previous, &p.ty)?));
+                continue;
+            }
+            if open && let Some(q) = self.open_tuple(c, &p.ty)? {
+                args.push(Arg::Pipe(q));
                 continue;
             }
             if matches!(p.ty, Ty::Fn(..)) && !into_macro {
@@ -1611,6 +1625,17 @@ impl<'a> Elab<'a> {
         let read = r.read.clone();
         self.args_read.entry(key).or_default().push(r);
         read
+    }
+
+    /// The next argument where it is a tuple written out for a parameter of a function of the
+    /// group read together whose written type `ty` leaves positions to the check: each of those
+    /// read in each way the type the check gives may pick; `None`, nothing read, for another.
+    fn open_tuple(&mut self, c: &mut Items, ty: &Ty) -> Result<Option<Pipe>, String> {
+        let Some(x) = c.peek().filter(|x| x.tuple().is_some() && ty.positions().is_some() && ty.has_vars()) else { return Ok(None) };
+        c.k += 1;
+        let (e, t) = self.tuple_literal(x, Wanted::Written(ty))?;
+        self.fill_holes(&e, &t, ty);
+        Ok(Some(e.placed(self.at(x))))
     }
 
     /// `read` from the scope now, with what it adds to `used` and `dropped` and to the scope.
@@ -1959,7 +1984,14 @@ impl<'a> Elab<'a> {
         if args.iter().any(|a| matches!(a, Arg::Hole)) {
             return self.partial(Some(n), sig, args);
         }
-        let last = self.last_arg(sig.last.as_ref().map(|l| &l.ty), c, !d.params.is_empty() || takes_previous)?;
+        let open = match &sig.last {
+            Some(l) if d.def.as_ref().is_some_and(|d| d.open) => self.open_tuple(c, &l.ty)?,
+            _ => None,
+        };
+        let last = match open {
+            Some(q) => Some(q),
+            None => self.last_arg(sig.last.as_ref().map(|l| &l.ty), c, !d.params.is_empty() || takes_previous)?,
+        };
         if last.is_none() && !self.has_previous && d.def.as_ref().is_some_and(|d| d.step()) && !args.is_empty() {
             return self.partial(Some(n), sig, args);
         }

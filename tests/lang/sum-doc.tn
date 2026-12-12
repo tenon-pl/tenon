@@ -371,3 +371,38 @@ o = (some inc)
 1 |> (else inc o)
 
 # expect error: in @inline (else inc o): the branches of case give num->num and num
+
+# ---
+# Section 3: a lazy list of any type, the function of its rest bound with `_` in its type.
+(import imports.flow)
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (from n:num) (cons (n, (id + n |> (id + 1) |> from))))
+(def (take k:num l)
+  (if (k == 0)
+    empty
+    (case nil empty (cons (x, next:num->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l)
+    0))
+(def (each f l) (case nil nil (cons (x, next:_->_)) (cons ((f x), (next |> (each f)))) l))
+(def (keep p l)
+  (case
+    nil nil
+    (cons (x, next:_->_)) (if (p x) (cons (x, (next |> (keep p)))) (keep p (next 0)) 0)
+    l))
+(print (take 3 (from 0)))
+(take 3 (each show (keep (id > 4) (from 0))))
+
+# expect stderr: [0, 1, 2]
+# expect signature take: (take k:num l:(lz a)) [a]
+# expect signature each: (each f:a->b l:(lz a)) (lz b)
+# expect signature keep: (keep p:a->num l:(lz a)) (lz a)
+# expect value: [5, 6, 7]
+
+# ---
+# Section 4: a carried function whose type has a type variable.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (run_at n d o) (case (run f:num->_) (f n) idle d o))
+(print (run_at 2 0 (run (id * 3))) (run_at 2 "a" idle))
+
+# expect stderr: 6 a
+# expect signature run_at: (run_at n:num d:a o:(op a)) a
