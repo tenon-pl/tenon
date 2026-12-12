@@ -81,6 +81,10 @@ fn parse_type(t: Sym, vars: &mut Vec<Sym>, types: &mut ReadTypes) -> Result<Ty, 
     Ok(ty.map_vars(&mut |k| Ty::Var(at[k as usize])))
 }
 
+/// The most parameters and dictionaries a host function takes after its context
+/// (`rep::natives`, `rt::hosts`).
+const MAX_PARAMS: usize = 20;
+
 /// The declaration `e` of the module `module`, as the language's reader read it, its types with
 /// the type variables of the declaration (`a`, `b`, ...), its constraints naming the traits the
 /// registered sources declare.
@@ -117,6 +121,10 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         }
     }
     let wheres = crate::types::traits::sorted(wheres);
+    let takes = params.len() + wheres.len();
+    if takes > MAX_PARAMS {
+        return Err(format!("{name}: an extern takes at most {MAX_PARAMS} parameters, its constraints counted; found {takes}"));
+    }
     if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
     }

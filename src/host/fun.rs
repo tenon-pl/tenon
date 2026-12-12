@@ -73,11 +73,11 @@ impl<'a> Fun<'a> {
 }
 
 impl Compiled {
-    /// The function of full name `full` the program defines without parameters besides its
-    /// last, as a function argument handle; `None` where it defines none.
+    /// The function of full name `full` the program defines whose one parameter is its last, as
+    /// a function argument handle; `None` where it defines none.
     pub fn function(&self, full: &str) -> Option<Fun<'_>> {
         let full = crate::sym::Full::find(full)?;
-        let d = self.defs.iter().find(|d| d.full() == full && d.params.is_empty())?;
+        let d = self.defs.iter().find(|d| d.full() == full && d.sig.params.is_empty() && d.sig.last.is_some())?;
         crate::interp::exec::function_of(self, d).ok()
     }
 }

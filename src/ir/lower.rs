@@ -245,8 +245,8 @@ impl Compiled {
     }
 
     /// `k` on a function without parameters whose value is the function value of the function
-    /// `d` without parameters, as an argument naming it is, made monomorphic, then on it as
-    /// lowered, and what lowering has made so far.
+    /// `d` whose one parameter is its last, as an argument naming it is, made monomorphic, then
+    /// on it as lowered, and what lowering has made so far.
     pub(crate) fn with_value_of<T>(&self, d: &Arc<Def>, k: impl FnOnce(&FnDef, &FnDef, &State) -> T) -> Result<T, Error> {
         self.with_lowering(|lw| {
             let fd = lw.value_of(d)?;
@@ -581,13 +581,25 @@ impl<'c> Lowering<'c> {
         Ok((fb.finish(params, None, ty, false, body), after))
     }
 
-    /// The function value of the function `d` without parameters, as an argument naming it is.
+    /// The function value of the function `d` whose one parameter is its last, as an argument
+    /// naming it is.
     fn value_of(&mut self, d: &Arc<Def>) -> R<FnDef> {
+        use crate::sema::defs::Call;
         let mut fb = Fb::new(self, Sym::MAIN, 0, Span::default());
-        let p = crate::sema::defs::Call::bare(d);
-        let ty = Ty::function(&[d.in_ty().clone()], d.sig.result.clone());
-        let v = fb.captured(&p, Some(ty.clone()), None)?;
-        let id = fb.id_rule(&p, 0, 0);
+        let p = Call::bare(d);
+        let last = d.sig.last.clone().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
+        let ty = Ty::function(&[last.ty.clone()], d.sig.result.clone());
+        let v = match d.step() {
+            true => fb.captured(&p, Some(ty.clone()), None)?,
+            false => {
+                let given = [Pipe::Var(Slot::Given(0))];
+                let call = Pipe::App(Fun::Def(Arc::new(Call::new(d, &given)?)), given.to_vec().into());
+                let head = Head::Call { call, written: p.clone(), arity: 1, on_set: false };
+                let a = ast::Apply { head, holes: vec![last], takes_previous: false, result: d.sig.result.clone(), feed: Default::default(), at: Default::default() };
+                fb.lambda(&Arc::new(a), Some(&ty), None)?
+            }
+        };
+        let id = IdRule::Fixed(fb.lw.key(fb.lw.target(d).serial.0));
         if let Some(Stmt { kind: StmtKind::Let(_, Rhs::Closure(c)), .. }) = fb.blocks.last_mut().and_then(|b| b.last_mut()) {
             c.id = id;
         }
@@ -1814,7 +1826,12 @@ impl<'a, 'c> Fb<'a, 'c> {
             return IdRule::Same(self.access(l));
         }
         match q {
-            Pipe::Apply(_) => IdRule::None,
+            Pipe::Apply(a) => match &a.head {
+                Head::Call { written: Pipe::App(Fun::Def(c), _), arity, .. } if *arity == a.holes.len() && c.def.late() && a.feed.joint().is_none_or(|j| j.plain) => {
+                    IdRule::Fixed(self.lw.key(self.lw.target(&c.def).serial.0))
+                }
+                _ => IdRule::None,
+            },
             Pipe::App(Fun::Def(c), args) if c.def.late() => {
                 let d = self.lw.target(&c.def);
                 if d.bare() {
