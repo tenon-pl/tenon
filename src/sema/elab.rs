@@ -1301,7 +1301,7 @@ impl<'a> Elab<'a> {
         let shown = global.map_or_else(|| n.to_string(), |i| crate::interp::vars::var(i).shown());
         let had = global.and_then(crate::interp::vars::type_of);
         if let (Some(had), Some(t)) = (&had, &ty)
-            && !super::flow::unifiable(had, t)
+            && !super::solve::unifiable(had, t)
         {
             return Err(holds_other(&shown, had, t));
         }

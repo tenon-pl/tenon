@@ -5,6 +5,8 @@ pub(crate) mod defs;
 pub(crate) mod elab;
 pub(crate) mod flow;
 pub(crate) mod infer;
+#[cfg(debug_assertions)]
+pub(crate) mod judge;
 pub(crate) mod overlap;
 pub(crate) mod program;
 pub(crate) mod select;

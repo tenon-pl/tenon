@@ -1,0 +1,157 @@
+//! What is written, without types: for each node whether it reads the value before it and whether
+//! it gives one. Nodes are numbered in the order of the text; those inside a node follow it, up to
+//! its `end`.
+
+use super::{DefCheck, Own, deep, written_for};
+use crate::sema::ast::{Args, Fun, Head, Pipe, Slot};
+use crate::types::{Rep, Sig, Ty};
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Mark {
+    /// It reads the value before it: a call in it, not in a place that takes a function, lacks a
+    /// parameter. A place whose type only the check tells counts as one that takes a value.
+    pub(super) reads: bool,
+    /// So does one of its arguments, a step of it; where none does, a call is the same function
+    /// whether it is read as a value or where a function is taken.
+    pub(super) inner: bool,
+    /// It gives a value of its own; else the one before it passes on.
+    pub(super) gives: bool,
+    pub(super) end: u32,
+}
+
+/// The reading the walks take of one written in several: they differ only in what the value before
+/// is, which the walks know themselves. Where the check picked one its cells say how.
+pub(super) fn only(p: &Pipe) -> &Pipe {
+    match p {
+        Pipe::Choice(c) if let Some(Ok(r)) = c.pick().map(|k| &c.readings[k]) => only(r),
+        Pipe::Choice(c) => c.readings.iter().find_map(|r| r.as_ref().ok()).map_or(p, only),
+        p => p,
+    }
+}
+
+/// The arguments written of the call of `f` with `args`: the others are those a function value of it
+/// takes (`Slot::Given`).
+pub(super) fn written(args: &Args) -> &[Pipe] {
+    let n = args.iter().position(|a| matches!(a, Pipe::Var(Slot::Given(_)))).unwrap_or(args.len());
+    &args[..n]
+}
+
+pub(super) fn sig(f: &Fun) -> &Sig {
+    match f {
+        Fun::Builtin(b) => &b.sig,
+        Fun::Def(c) => &c.def.sig,
+    }
+}
+
+/// How many parameters a call of the signature `s` with `n` arguments lacks.
+pub(super) fn lacks(s: &Sig, n: usize) -> usize {
+    let all = s.params.len() + usize::from(s.last.is_some());
+    match s.params.last().is_some_and(|p| p.rep == Rep::Many) {
+        true if s.last.is_some() => 1,
+        true if s.gives_nothing() && n == 0 => all,
+        true => 0,
+        false => all.saturating_sub(n),
+    }
+}
+
+pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
+    match f {
+        Fun::Builtin(b) => crate::types::sums::cases(b),
+        Fun::Def(_) => None,
+    }
+}
+
+pub(super) struct Marks<'o> {
+    own: &'o [Own<'o>],
+    def: Option<&'o DefCheck<'o>>,
+    pub(super) all: Vec<Mark>,
+}
+
+impl<'o> Marks<'o> {
+    /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
+    /// each giving a value; `def`, the one whose body `p` is.
+    pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
+        let mut m = Marks { own, def, all };
+        let r = m.mark(p);
+        (r, m.all)
+    }
+
+    fn mark(&mut self, p: &Pipe) -> Mark {
+        deep(|| {
+            let i = self.all.len();
+            self.all.push(Mark::default());
+            let (reads, inner, gives) = self.node(only(p));
+            let m = Mark { reads, inner, gives, end: self.all.len() as u32 };
+            self.all[i] = m;
+            m
+        })
+    }
+
+    /// Whether the value `p` gives where one is taken depends on the one before.
+    fn value(&mut self, p: &Pipe) -> bool {
+        let m = self.mark(p);
+        m.reads || !m.gives
+    }
+
+    fn node(&mut self, p: &Pipe) -> (bool, bool, bool) {
+        match p {
+            Pipe::Seq(ps) => {
+                let (mut reads, mut inner, mut gives) = (false, false, false);
+                for q in ps.iter() {
+                    let m = self.mark(q);
+                    // A parameter without a type written as a step is a function called on the value.
+                    let called = matches!(only(q), Pipe::Var(x) if written_for(self.def, x) == Some(None));
+                    reads |= !gives && (m.reads || called);
+                    inner |= !gives && m.reads;
+                    gives |= m.gives;
+                }
+                (reads, inner, gives)
+            }
+            Pipe::Tuple(ps, _) => {
+                let reads = ps.iter().fold(false, |r, (q, _)| self.value(q) | r);
+                (reads, reads, true)
+            }
+            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => {
+                let reads = self.value(q);
+                (reads, reads, false)
+            }
+            Pipe::App(f, args) => self.call(f, args),
+            Pipe::Apply(a) => match &a.head {
+                Head::Call { call: Pipe::App(f, args), .. } => self.call(f, args),
+                Head::Call { call, .. } => {
+                    let m = self.mark(call);
+                    (m.reads, m.inner, m.gives)
+                }
+                Head::Value(_, args) => {
+                    let reads = args.iter().fold(false, |r, (q, t)| self.value(q) && !matches!(t, Ty::Fn(..)) | r);
+                    (reads || !a.holes.is_empty() || args.is_empty(), reads, a.result != Ty::Nothing)
+                }
+            },
+            Pipe::Name(_) => (true, true, false),
+            Pipe::Var(x) => (super::typed_fn(self.def, x), false, true),
+            Pipe::Lit(_) | Pipe::FnValue(_) | Pipe::Choice(_) => (false, false, true),
+        }
+    }
+
+    fn call(&mut self, f: &Fun, args: &Args) -> (bool, bool, bool) {
+        let s = sig(f);
+        let args = written(args);
+        let branches = cases(f).map_or(0, |c| c.branches.len());
+        let operands = matches!(f, Fun::Def(c) if crate::interp::eval::infix(&c.def));
+        let mut reads = false;
+        for (k, a) in args.iter().enumerate() {
+            let value = self.value(a);
+            let takes = match s.param(k) {
+                Some(_) if branches > 0 => k >= branches,
+                Some(p) => operands || !matches!(p.ty, Ty::Fn(..)),
+                None => true,
+            };
+            reads |= value && takes;
+        }
+        let own = match f {
+            Fun::Def(c) if c.def.open => self.own.iter().find(|o| c.def.is_full(o.full)),
+            _ => None,
+        };
+        (reads || lacks(s, args.len()) > 0, reads, own.map_or(!s.gives_nothing(), |o| o.gives))
+    }
+}

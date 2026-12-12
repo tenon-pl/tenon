@@ -2,7 +2,7 @@
 //! types where two of them match and neither is more specific (`docs/functions.md` 10).
 
 use super::defs::{Def, Role, same_up_to_vars};
-use super::flow::meet;
+use super::solve::meet;
 use crate::types::Ty;
 use std::sync::Arc;
 

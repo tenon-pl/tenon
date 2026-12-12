@@ -577,9 +577,9 @@ impl Ty {
     }
 
     /// Whether a value of this type can be given where `want` is wanted, converted as a junction
-    /// converts (`flow::fits`).
+    /// converts (`solve::fits`).
     pub(crate) fn fits(&self, want: &Ty) -> bool {
-        self == want || crate::sema::flow::fits(self, want)
+        self == want || crate::sema::solve::fits(self, want)
     }
 
     /// The types of the positions of a tuple type.

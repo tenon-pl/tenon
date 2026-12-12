@@ -111,6 +111,19 @@ impl Compiled {
     /// steps; each module's are checked where it is read (`check_module`), each function's body
     /// where it is defined.
     fn check_flow(&self) -> Result<(), String> {
+        let r = self.top_flow();
+        #[cfg(debug_assertions)]
+        super::judge::tops(&[], None, self.steps(0, 0), r.as_ref().err());
+        r
+    }
+
+    /// The steps of the sequence `seq` from `from` on that run, but a function variable alone.
+    #[cfg(debug_assertions)]
+    fn steps(&self, seq: usize, from: usize) -> Vec<&Pipe> {
+        self.program[from..].iter().filter(|t| t.run && t.seq == seq && t.gives != Gives::Fn).map(|t| &*t.pipe).collect()
+    }
+
+    fn top_flow(&self) -> Result<(), String> {
         use crate::types::Ty;
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
@@ -147,7 +160,7 @@ impl Compiled {
     /// it is read, with the junctions that apply in it (`select::scope`).
     pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
         use crate::types::Ty;
-        super::select::scope(defs.roles(), || {
+        let check = || {
             let cx = &mut super::infer::Infer::none();
             cx.record = true;
             cx.module = Some(self.seqs[seq - 1]);
@@ -164,6 +177,12 @@ impl Compiled {
             let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
             cx.write_checked();
             crate::types::traits::solve(&[top], &[])
+        };
+        super::select::scope(defs.roles(), || {
+            let r = check();
+            #[cfg(debug_assertions)]
+            super::judge::tops(&[], None, self.steps(seq, 0), r.as_ref().err());
+            r
         })
     }
 
@@ -182,7 +201,12 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
+            let r = self.check_flow_from(from, top, write);
+            #[cfg(debug_assertions)]
+            super::judge::tops(&top.types, top.previous.as_ref(), self.steps(0, from), r.as_ref().err());
+            r
+        })?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);
         Ok(Checked { warnings, value, shows, by_type })
     }

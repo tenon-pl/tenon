@@ -2,7 +2,7 @@
 //! no type still unknown can change, each of which may make others such; when none is left, those
 //! that are stuck (`stuck.rs`), and again.
 
-use super::roles::{Site, one_param};
+use super::roles::{Site, one_param, wraps};
 use super::stuck::Rank;
 use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T, Untold};
 use std::cmp::Reverse;
@@ -59,7 +59,7 @@ impl Solver {
             Kind::Equal { have, want } => self.equals(*have, *want, *have, *want),
             Kind::Put { from, to } => self.look_put(*from, *to),
             Kind::Give { from, to, equal, alone } => self.look_give(id, *from, *to, *equal, *alone),
-            Kind::Join { from, readers, gives, out } => self.look_join(id, *from, readers, *gives, *out),
+            Kind::Join { from, readers, gives, fills, out } => self.look_join(id, *from, readers, *gives, *fills, *out),
             Kind::Read { on, untold } => match self.types.is_open(*on) {
                 false => Look::Done(Outcome::Read(Reading::Told)),
                 true => {
@@ -94,6 +94,7 @@ impl Solver {
             (true, true) => Rank::Same,
             (true, false) => Rank::Wanted,
             (false, true) => Rank::Given,
+            (false, false) if wraps(&self.types, from, to) => return self.wrap(from, to),
             (false, false) if self.types.alike(from, to) => return self.equals(from, to, from, to),
             (false, false) => {
                 let roles = self.roles.clone();
@@ -113,7 +114,7 @@ impl Solver {
     }
 
     fn look_give(&mut self, id: Id, from: T, to: T, equal: bool, alone: bool) -> Look {
-        let Some((a, r)) = one_param(&self.types, to) else { return self.look_put(from, to) };
+        let Some((_, r)) = one_param(&self.types, to) else { return self.look_put(from, to) };
         if self.types.is_wrong(from) {
             return Look::Done(Outcome::Failed);
         }
@@ -121,12 +122,16 @@ impl Solver {
             let rank = if alone { Rank::Wanted } else { Rank::Constant };
             return Look::Wait { rank, on: vec![from], gives: vec![r] };
         }
-        let Some((params, result)) = self.types.function(from) else {
-            return Look::Done(self.constant(id, from, r, equal));
-        };
-        if params.len() == 1 {
-            return self.equals(from, to, from, to);
+        match self.types.function(from) {
+            None => Look::Done(self.constant(id, from, r, equal)),
+            Some(([_], _)) => self.equals(from, to, from, to),
+            Some(_) => self.wrap(from, to),
         }
+    }
+
+    /// The function `from` of several parameters where `to`, of one, is taken.
+    fn wrap(&mut self, from: T, to: T) -> Look {
+        let ((a, r), (params, result)) = (one_param(&self.types, to).expect("one parameter"), self.types.function(from).expect("a function"));
         let params = params.to_vec();
         let all = self.types.tuple(&params);
         let tupled = self.types.func(&[all], result);
@@ -170,48 +175,53 @@ impl Solver {
         }
     }
 
-    fn look_join(&mut self, id: Id, from: T, readers: &[Reader], gives: T, out: T) -> Look {
+    fn look_join(&mut self, id: Id, from: T, readers: &[Reader], gives: T, fills: T, out: T) -> Look {
         if self.types.is_wrong(from) || self.types.is_wrong(gives) || readers.iter().any(|r| self.types.is_wrong(r.takes)) {
             let wrong = self.types.made(super::Head::Wrong, &[]);
-            let _ = self.types.unify(out, wrong);
+            for t in [out, fills] {
+                let _ = self.types.unify(t, wrong);
+            }
             return Look::Done(Outcome::Failed);
         }
         let s = Site { from, readers, gives };
         let found = self.roles.clone().junctions(&mut self.types, &s, false);
         match found[..] {
             [] => Look::Fail(Fault::NoJunction { from, readers: readers.iter().map(|r| r.takes).collect() }),
-            [c] => self.join_by(id, c.def, &s, out),
+            [c] => self.join_by(id, c.def, &s, fills, out),
             _ => {
                 let (rank, mut on) = match self.types.is_open(from) {
                     true if readers.iter().any(|r| !self.types.is_open(r.takes)) => (Rank::Wanted, vec![from]),
                     true if readers.iter().any(|r| self.types.root(r.takes) != self.types.root(from)) => (Rank::Same, vec![from]),
+                    false if readers.iter().all(|r| self.types.both_unknown(from, r.takes)) => (Rank::Same, vec![from]),
                     _ => (Rank::Free, vec![from, gives]),
                 };
                 if rank != Rank::Wanted {
                     on.extend(readers.iter().map(|r| r.takes));
                 }
-                Look::Wait { rank, on, gives: vec![out] }
+                Look::Wait { rank, on, gives: vec![out, fills] }
             }
         }
     }
 
-    /// The junction `def` at `s`, `out` what it gives.
-    pub(super) fn join_by(&mut self, id: Id, def: usize, s: &Site, out: T) -> Look {
+    /// The junction `def` at `s`, `fills` what it hands the step, `out` what it gives.
+    pub(super) fn join_by(&mut self, id: Id, def: usize, s: &Site, fills: T, out: T) -> Look {
         let at = self.at(id);
         let none = |s: &Site| Look::Fail(Fault::NoJunction { from: s.from, readers: s.readers.iter().map(|r| r.takes).collect() });
         let Some((by, takes, given)) = self.roles.clone().join(&mut self.types, def, s) else { return none(s) };
         let mut puts = Vec::new();
         for r in s.readers {
-            let same = r.equal || self.types.alike(takes, r.takes);
+            let same = r.equal || self.types.alike(takes, r.takes) && !wraps(&self.types, takes, r.takes);
             if same && self.types.unify(takes, r.takes).is_err() {
                 return none(s);
             }
             puts.push((!same).then_some(r.takes));
         }
-        let m = self.types.mark();
-        if self.types.unify(given, out).is_err() {
-            self.types.unlink(m);
-            self.equal(at, given, out);
+        for (known, t) in [(takes, fills), (given, out)] {
+            let m = self.types.mark();
+            if self.types.unify(known, t).is_err() {
+                self.types.unlink(m);
+                self.equal(at, known, t);
+            }
         }
         let puts: Rc<[Option<Id>]> = puts.into_iter().map(|p| p.map(|to| self.put(at, takes, to))).collect();
         Look::Done(Outcome::Join(by, puts))
@@ -221,8 +231,8 @@ impl Solver {
     fn wait(&mut self, id: Id, rank: Rank, on: &[T], gives: &[T]) {
         let (kind, mut open) = (self.all[id.0 as usize].kind.clone(), Vec::new());
         match &kind {
-            Kind::Join { from, readers, gives, out } => {
-                let all: Vec<T> = [*from, *gives, *out].into_iter().chain(readers.iter().map(|r| r.takes)).collect();
+            Kind::Join { from, readers, gives, fills, out } => {
+                let all: Vec<T> = [*from, *gives, *fills, *out].into_iter().chain(readers.iter().map(|r| r.takes)).collect();
                 self.types.unknowns(&all, &mut open);
             }
             _ if rank < Rank::Free => open.extend(on.iter().map(|t| self.types.root(*t))),
@@ -265,7 +275,7 @@ impl Solver {
     /// The type only `id` would tell.
     fn gives(&self, id: Id) -> Vec<T> {
         match &self.all[id.0 as usize].kind {
-            Kind::Join { out, .. } => vec![*out],
+            Kind::Join { fills, out, .. } => vec![*out, *fills],
             Kind::Give { to, .. } | Kind::Lacks { to, .. } => one_param(&self.types, *to).map(|(_, r)| r).into_iter().collect(),
             _ => Vec::new(),
         }

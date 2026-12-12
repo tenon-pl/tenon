@@ -64,6 +64,8 @@ pub(crate) struct Reader {
 /// What a value goes through to a place.
 enum Way {
     Equal,
+    /// A function of several parameters as the function of their tuple or of the first one.
+    Wrapped,
     Convert(usize),
     /// Several of them still may be.
     Open,
@@ -97,6 +99,10 @@ impl Pattern {
     fn of(d: &Def) -> Option<(Role, Pattern)> {
         let r = d.role.as_ref()?;
         let (from, to) = r.pattern();
+        // One whose definition is an error may take no step.
+        if r.role == Role::Junction && to.one_param().is_none() {
+            return None;
+        }
         Some((r.role, Pattern { from, to, gives: r.sig.result.clone() }))
     }
 
@@ -196,6 +202,9 @@ impl Roles {
 
     /// How a value of type `from` gets to the reader `r`; none where nothing hands it over.
     fn way(&self, types: &mut Types, from: T, r: &Reader) -> Option<Way> {
+        if !r.equal && wraps(types, from, r.takes) {
+            return Some(Way::Wrapped);
+        }
         if r.equal || types.alike(from, r.takes) {
             return Some(Way::Equal);
         }
@@ -239,6 +248,10 @@ impl Roles {
         s.readers.iter().all(|r| match self.way(types, takes, r) {
             None => false,
             Some(Way::Equal) => types.unify(takes, r.takes).is_ok(),
+            Some(Way::Wrapped) => {
+                converts = true;
+                true
+            }
             Some(Way::Convert(c)) => {
                 converts = true;
                 self.convert(types, c, takes, r.takes).is_some()
@@ -280,6 +293,11 @@ pub(super) fn hold_all(types: &mut Types, ts: &[T]) {
             let _ = types.unify(*t, own);
         }
     }
+}
+
+/// Whether `from` is a function of several parameters and `to` one of a single one.
+pub(super) fn wraps(types: &Types, from: T, to: T) -> bool {
+    types.function(from).is_some_and(|(ps, _)| ps.len() > 1) && one_param(types, to).is_some()
 }
 
 /// Whether `t` is a function type of one parameter: its parameter and its result.

@@ -33,7 +33,8 @@ fn pipeline(s: &mut Solver, n: usize, from: T, at: impl Fn(usize) -> usize, step
     let mut v = from;
     for i in 0..n {
         let ((reader, gives), out) = (step(s, i), s.types.unknown());
-        s.join(at(i) as u32, v, &[reader], gives, out);
+        let fills = s.types.unknown();
+        s.join(at(i) as u32, v, &[reader], gives, fills, out);
         v = out;
     }
     v
