@@ -551,7 +551,7 @@ h:text->num = (mk 2)
 (def (mk n:num) (add n))
 (num.if 1 (mk 2) "a" 5)
 
-# expect error: if takes p:num->text; (mk 2) gives num->num
+# expect error: if takes p:num->text here, for p:a->b; (mk 2) gives num->num
 
 # ---
 # No @convert goes from one function type to another, as for a function name.

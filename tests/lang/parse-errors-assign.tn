@@ -164,7 +164,7 @@
 (import toy)
 (sym "x") |> main |> (if (same (main use_upper)) id id)
 
-# expect error: same takes r:a?; (main use_upper) gives num?
+# expect error: same takes r:sym? here, for r:a?; (main use_upper) gives num?
 
 # ---
 (import toy)

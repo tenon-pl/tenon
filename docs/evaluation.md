@@ -421,6 +421,8 @@ When a value is put into a place whose type is known and the types do not fit, i
   - values given by a step in a function-type position, tuple positions too (a bare function name is given as it is and does not count, section 4);
   - the result of a `def` function body, where the result type is known before the body is checked: a redefinition keeps the signature of the definition before it, and `def`s that call each other take the result type their calls give it ([Function definitions](functions.md#redefinition-recursion) section 6); otherwise the result type is the body's type and nothing is converted.
 - A conversion is looked for only when the types do not fit; this is the condition for converting, not an order.
+- **A place declared a type variable takes the value as it is**, whatever type the call makes the variable: the `x` and the `y` of `(def (s2 x y) (x == y))`, `x:a` and `y:a`, get values of one type, and so does what the functions given to a parameter `p:a->b` give. So it does not count which argument is checked first: `(s2 1 (some 1))` and `(s2 (some 1) 1)` are both errors.
+- **No conversion is between types of one outermost constructor**, whatever is inside: `num?` is not made `num??`, nor `[num]` a `[num?]`, nor one tuple another of as many positions. Write it: `(opt.some o)`, `(list.map opt.some l)`. A `@convert` defined between two such types is an error.
 - Conversions are not chained: `num` to `[num?]` does not go through two.
 - `X?` given where `X` is needed has no conversion and is a check error. When a `num` is needed, `(else D X)` (module `opt`, used as `(else d:a x:a?) a`, [Expressions](expressions.md#numeric-functions) section 3) gives it: `((else 0 o) < 3)`.
 
@@ -449,6 +451,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 **Errors**
 
 - `@convert A, B all make G P: keep one`: several equally specific conversions.
+- `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`: a place declared a type variable, which the rest of the call makes `num?`.
 - `o gives num?, where a num is needed: write (else D o)`: `X?` given where `X` is needed.
 - `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`, or `its calls in itself take U` for one that calls only itself: a body's result that fits the result type known before neither as it is nor through one `@convert`.
 

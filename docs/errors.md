@@ -144,6 +144,7 @@ Types are checked against signatures, and the signature is attached to the error
 
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
+- A value of another type at a place declared a type variable, which takes no `@convert` ([Evaluation](evaluation.md#convert) section 3.3): `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
 - The arguments of a step read another type than the value it is handed, where no type is written: after `(def @inline (ia g x) (g x))`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **A step that does not take the value it is handed**: the error is at that step, whatever follows it, and names the step and the value. The rule is one for every kind of function and every place: the top level, bodies, arguments, right sides, what is written where a function is taken:
@@ -236,6 +237,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - The wrong number of parameters; no body.
 - Written together with `@inline`, or with each other.
 - The next step is not inferred as a function.
+- A `@convert` between two types of one outermost constructor, as `[num]` and `[text]` ([Evaluation](evaluation.md#convert) section 3.3).
 - Called by name, calling itself included: `unknown name j`
 - After the program is read: two definitions whose types overlap, with neither more specific than the other and no third definition exactly at the overlap; or two with the same type.
 

@@ -202,8 +202,8 @@ h:num->num->num = (sel_id add2)
 # expect stderr: 12 34 56
 
 # ---
-# A step whose result a @convert makes the function value a built-in's parameter a->b gives: it
-# is converted before it is called on the rest.
+# What a parameter a->b gives is declared a type variable, so a step's result goes there only as it
+# is, also where b is a function type.
 (import imports.flow)
 (def @convert (fst t) (x, y) = t |> x)
 (def (tag k:num x) (x, k))
@@ -212,12 +212,10 @@ h:num->num->num = (sel_id add2)
 f:num->num->num = (num.if c id (tag 0) add2)
 (print (f 1 2))
 
-# expect stderr: 12
-# expect warning: def (c f): parameter f is never used in the body
+# expect error: if takes q:(num->num->num)->num->num->num here, for q:a->b; (tag 0) gives (num->num->num, num): write a value of type num->num->num
 
 # ---
-# In a polymorphic def a step's result converted to a type variable of it, which the instance
-# makes a function type: it is converted before it is called on the rest.
+# So in a polymorphic def, whose b is a type variable of its own.
 (import imports.flow)
 (def @convert (fst t) (x, y) = t |> x)
 (def (first_of t) (a, b) = t |> a)
@@ -230,9 +228,7 @@ o = (opt.some add2)
 f:num->num->num = (pick 1 o add2)
 (print (pick 1 (opt.some 5) 7) (f 1 2))
 
-# expect stderr: 5 12
-# expect warning: def (c f): parameter f is never used in the body
-# expect warning: first_of: variable b is bound and never read
+# expect error: def (pick s o d): if takes q:a->b; (pairy v) gives (a, num)
 
 # ---
 # A call with parameters left in a polymorphic def whose arguments read the value it is handed,

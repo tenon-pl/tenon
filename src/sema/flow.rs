@@ -64,6 +64,21 @@ impl Owner<'_> {
             Owner::Apply(a, t) => format!("{} takes {}", a.name(), cx.zonk(t)),
         }
     }
+
+    /// `show` where the argument is taken as a `t`: for a parameter declared with type variables,
+    /// what the call makes it.
+    fn show_as(&self, cx: &Infer, t: &Ty) -> String {
+        let (n, p) = match self {
+            Owner::Param(c, i) => (c.name(), c.params(cx).get(*i).cloned()),
+            Owner::Last(c) => (c.def.name, def_sig(cx, c).0.last.clone()),
+            Owner::Apply(..) => return self.show(cx),
+        };
+        let t = cx.zonk(t);
+        match p {
+            Some(p) if p.ty.has_vars() && !t.has_vars() => format!("{n} takes {} here, for {p}", crate::types::Param { ty: t, ..p.clone() }),
+            _ => self.show(cx),
+        }
+    }
 }
 
 /// The error where `g`, the function value of a call with no previous step's output to fill
@@ -96,9 +111,13 @@ fn not_what(cx: &Infer, t: &Ty) -> String {
     }
 }
 
-/// `a gives g` where `w` is taken.
-fn step_gives(cx: &Infer, a: &Pipe, g: &Ty, w: &Ty) -> String {
-    format!("{} gives {}{}{}", super::ast::stage(a), cx.zonk(g), not_what(cx, w), write_suffix(cx, a, w))
+/// `a gives g` where `w` is taken, the place declared a type variable where `equal`.
+fn step_gives(cx: &Infer, a: &Pipe, g: &Ty, w: &Ty, equal: bool) -> String {
+    let write = match write_suffix(cx, a, w) {
+        s if equal && s.is_empty() && !cx.zonk(w).has_vars() => format!(": write a value of type {}", cx.zonk(w)),
+        s => s,
+    };
+    format!("{} gives {}{}{write}", super::ast::stage(a), cx.zonk(g), not_what(cx, w))
 }
 
 /// `start` (`no_output_note`) where `a` gives the function value `g` because it is a call with no
@@ -192,7 +211,7 @@ pub(crate) fn fits(have: &Ty, want: &Ty) -> bool {
     let want = fresh_vars(&mut cx, want);
     match (&have, &want) {
         (Ty::Fn(..), Ty::Fn(..)) => cx.fn_fits(&have, &want),
-        _ => cx.fits(&have, &want),
+        _ => cx.fits(&have, &want, false),
     }
 }
 
@@ -1254,9 +1273,9 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
             }
         }
         Ty::Fn(w, v) if t.reads_given() => {
-            fn_arg(cx, a, w, v, at, move |cx, t| match (callee.params(cx).get(i), t) {
-                (Some(p), Some(t)) => format!("{} takes {}", callee.name(), param_at(cx, p, t)),
-                _ => format!("{} takes {}", callee.name(), callee.param(cx, i)),
+            fn_arg(cx, a, w, v, at, move |cx, t| {
+                let owner = Owner::Param(callee, i);
+                t.map_or_else(|| owner.show(cx), |t| owner.show_as(cx, t))
             })?;
         }
         t => arg(cx, t, a, previous, Owner::Param(callee, i), at)?,
@@ -1564,7 +1583,7 @@ fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose
             cx.site(if as_is { Kind::AsIs } else { Kind::Result }, None, named)
         }
     }
-    let takes = w.clone();
+    let (takes, equal) = (w.clone(), cx.declared_var(v));
     cx.junction(Rule::Arg, &gives, v, v, at, Allow::Any, None, move |cx, f, g, w| Some(match f {
         Fault::Default => opt_needed(cx, &super::ast::stage(a), g),
         _ if let Some(m) = mapped(cx, a, g, w) => m,
@@ -1573,9 +1592,9 @@ fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose
             _ if as_is => format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
             _ if evaluated => format!("{}; {} gives {}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))), super::ast::stage(a), cx.zonk(g)),
             _ if matches!(a, Pipe::Apply(_)) && super::elab::gives_fn(a).is_some() => mismatch(&super::elab::says_fn(a), &whose(cx, None)),
-            _ => format!("{}; on the {} it is given, {}", whose(cx, None), cx.zonk(&takes), step_gives(cx, a, g, w)),
+            _ => format!("{}; on the {} it is given, {}", whose(cx, None), cx.zonk(&takes), step_gives(cx, a, g, w, equal)),
         },
-        _ => format!("{}; {}", whose(cx, None), step_gives(cx, a, g, w)),
+        _ => format!("{}; {}", whose(cx, equal.then(|| Ty::func(takes.clone(), w.clone())).as_ref()), step_gives(cx, a, g, w, equal)),
     }))?;
     Ok(())
 }
@@ -1600,7 +1619,7 @@ fn def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, 
     }
     if c.def.inline {
         let sig = expanded_sig(&c.def);
-        let inst = cx.instance(&sig);
+        let inst = cx.unknowns_of(&sig);
         let result = if c.def.sig.gives_nothing() { Ty::Nothing } else { cx.fresh() };
         let (gives, on) = def_call_on(cx, c, &inst, &result, args, previous, None)?;
         let unfilled = cx.unfilled_name(&gives).is_some();
@@ -1914,6 +1933,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         _ => None,
     };
     let inst = match &sig {
+        Some((s, false)) if matches!(&a.head, Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline) => Some(cx.unknowns_of(s)),
         Some((s, false)) => Some(cx.instance(s)),
         Some((s, true)) => Some(Inst::plain(s)),
         None => None,
@@ -2038,7 +2058,7 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: &Ty, inst: O
     match (&a.head, inst) {
         (Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }, Some(inst)) => {
             let want = inst.last().map_or_else(|| previous.clone(), |t| t.into_owned());
-            cx.fits(previous, &want);
+            cx.fits(previous, &want, false);
             if let Some(c) = crate::types::sums::cases(b) {
                 return case_branches(cx, b, c, args, inst, &inst.result());
             }
@@ -2175,16 +2195,17 @@ fn position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, want: Option<&Ty>, prev
 /// gives by a `@convert` written at `at` where it is another, a function written alone given as
 /// it is; else a function value.
 fn fn_position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, at: At) -> Result<(), String> {
-    let takes = format!("a position of the tuple takes {}", cx.zonk(t));
+    let takes = |cx: &Infer, t: &Ty| format!("a position of the tuple takes {}", cx.zonk(t));
     match t {
         Ty::Fn(a, r) if t.reads_given() => {
-            fn_arg(cx, q, a, r, at, move |_, _| takes.clone())
+            let t = t.clone();
+            fn_arg(cx, q, a, r, at, move |cx, as_| takes(cx, as_.unwrap_or(&t)))
         }
         _ => {
             let g = fn_value(cx, q, &at)?;
             match cx.fn_runs_as(&g, t) {
                 true => Ok(()),
-                false => Err(format!("{takes}; {} is {}", super::ast::stage(q), cx.zonk(&g))),
+                false => Err(format!("{}; {} is {}", takes(cx, t), super::ast::stage(q), cx.zonk(&g))),
             }
         }
     }
@@ -2197,7 +2218,7 @@ fn fn_position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, at: At) -> Result<()
 fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<'a>, at: At) -> Result<(), String> {
     let gives = match t {
         Ty::Fn(w, v) if t.reads_given() => {
-            return fn_arg(cx, a, w, v, at, move |cx, _| owner.show(cx));
+            return fn_arg(cx, a, w, v, at, move |cx, t| t.map_or_else(|| owner.show(cx), |t| owner.show_as(cx, t)));
         }
         Ty::Fn(..) => {
             if let Pipe::Var(Slot::Param(i, ..)) = a {
@@ -2224,7 +2245,7 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
         },
         _ => return Ok(()),
     };
-    let base = cx.base;
+    let (base, equal) = (cx.base, cx.declared_var(t));
     let op = operand_of(cx, a);
     cx.site(Kind::Value, None, || super::ast::stage(a));
     cx.junction(Rule::Arg, &gives, t, t, at, Allow::Any, None, move |cx, f, g, w| {
@@ -2235,7 +2256,7 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
             a if noun(cx, w) => value_error(cx, f, g, w, a, &owner.show(cx)),
             _ if let Some(m) = mapped(cx, a, g, w) => m,
             Pipe::Var(Slot::Param(i, ..)) => format!("{}; parameter {} is {}", owner.show(cx), cx.names[base + *i], cx.zonk(g)),
-            a => format!("{}; {}", owner.show(cx), step_gives(cx, a, g, w)),
+            a => format!("{}; {}", owner.show_as(cx, w), step_gives(cx, a, g, w, equal)),
         })
     })?;
     Ok(())

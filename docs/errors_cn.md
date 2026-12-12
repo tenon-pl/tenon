@@ -144,6 +144,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
+- 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
 - 没写类型时，一步的参数读的类型和交给它的值不同：`(def @inline (ia g x) (g x))` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
@@ -236,6 +237,7 @@ o = (list.index 5 l)                            # num?，none
 - 参数个数不对；没有函数体。
 - 和 `@inline` 或彼此同写。
 - 下一步推出的不是函数。
+- `@convert` 的两个类型最外层的构造相同，比如 `[num]` 和 `[text]`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 按名字调用，也包括调用自己：`unknown name j`
 - 读完程序后：两个定义的类型相交而谁也不比谁具体、也没有第三个定义正好是交；或两个的类型一样。
 

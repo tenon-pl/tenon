@@ -98,10 +98,19 @@ ll |> (union id id)
 # expect error: union gets [[sym]] by @junction apply and @junction each and @junction map alike: write the type it takes
 
 # ---
-# A list given to a step taking a list of lists: @convert one makes it the list of it.
+# A list given to a step taking a list of lists: no @convert is between two lists, so the list
+# of it is written.
 (import toy)
 (def (pairs l:[[sym]]) l)
 (sym "x") |> (union id) |> pairs
+
+# expect error: pairs takes l:[[sym]]; here it gets [sym]: (pairs l:[[sym]]) [[sym]]
+
+# ---
+(import toy)
+(def (pairs l:[[sym]]) l)
+l = ((sym "x") |> (union id))
+(pairs (list.one l))
 
 # expect value: [[x]]
 

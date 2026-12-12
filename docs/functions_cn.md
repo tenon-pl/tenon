@@ -994,6 +994,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `def @junction: a @junction def is @inline already; write @junction alone, without @inline`
 - `a def is @junction or @convert, not both`
 - `a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)`；`a @convert def takes one parameter, the value it converts: (NAME x)`
+- `def @convert (f l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）
 - `a @junction def has a body, the value it gives`
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
 - `unknown name apply`：按名字调用接点 `(apply inc 4)`，或在函数体里调用自己。

@@ -224,7 +224,7 @@ l |> (id != 1) |> print
 (import imports.flow)
 1 |> (if 1 "a" 2)
 
-# expect error: if takes q:a->b; 2 gives num, not a text
+# expect error: if takes q:num->text here, for q:a->b; 2 gives num, not a text: write a value of type text
 
 # ---
 # 5. Conversions.

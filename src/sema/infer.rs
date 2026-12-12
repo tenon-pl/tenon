@@ -328,6 +328,8 @@ struct Junction<'a> {
     readers: std::cell::RefCell<Vec<Junction<'a>>>,
     /// When it was last made to wait (`Classes::clock`): the marks of then are its own.
     since: u64,
+    /// The place is declared a type variable of the signature called: it takes the value as it is.
+    equal: bool,
     /// The variables its choice reads, whether it waits on each, and the class root it was
     /// marked at.
     read: Vec<(u32, bool, u32)>,
@@ -393,6 +395,8 @@ pub(crate) struct Infer<'a> {
     /// For each variable `wake` found bound to another, a variable bound to one further along
     /// the same chain, the walks moving it on (`far`).
     renames: Vec<std::cell::Cell<u32>>,
+    /// The variables that stand for those of signatures (`instance`), in ranges in order.
+    declared: Vec<std::ops::Range<u32>>,
     trail: Vec<Undo>,
     /// The junctions that wait, by a number in the order they are tried in.
     waiting: std::collections::BTreeMap<u64, Junction<'a>>,
@@ -495,7 +499,7 @@ pub(crate) struct Infer<'a> {
 impl<'a> Infer<'a> {
     pub(crate) fn none() -> Infer<'a> {
         Infer {
-            vars: Vec::new(), renames: Vec::new(), trail: Vec::new(), waiting: Default::default(), next_waiting: 0,
+            vars: Vec::new(), renames: Vec::new(), declared: Vec::new(), trail: Vec::new(), waiting: Default::default(), next_waiting: 0,
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
@@ -661,10 +665,13 @@ impl<'a> Infer<'a> {
     }
 
     /// Whether a value of type `g` goes where `p` is taken: the same type, or one a `@convert`
-    /// makes it.
-    pub(crate) fn fits(&mut self, g: &Ty, p: &Ty) -> bool {
+    /// makes it, which a place declared a type variable (`equal`) takes none by.
+    pub(crate) fn fits(&mut self, g: &Ty, p: &Ty, equal: bool) -> bool {
         if self.same_type(g, p) {
             return true;
+        }
+        if equal {
+            return false;
         }
         let roles = super::select::roles();
         match super::select::convert(&roles, &self.zonk(g), &self.zonk(p)) {
@@ -741,13 +748,17 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// The value as it is, or made the type taken by a `@convert`.
+    /// The value as it is, or made the type taken by a `@convert`, which none does for a place
+    /// declared a type variable or a type of the same constructor.
     fn convert_only(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
-        if !forced && !matches!(s.p, Ty::Var(_)) && matches!(self.resolve(&s.g), Ty::Var(_)) {
+        if !forced && !s.equal && !matches!(s.p, Ty::Var(_)) && matches!(self.resolve(&s.g), Ty::Var(_)) {
             return Outcome::Wait;
         }
         if self.same_type(&s.g, &s.p) {
             return Outcome::Fed(s.r.clone(), s.p.clone(), None);
+        }
+        if s.equal || super::select::same_constructor(self.top(&s.g), self.top(&s.p)) {
+            return Outcome::Fail;
         }
         let roles = super::select::roles();
         let open = !forced && self.unbound_in(&[&s.g, &s.p]);
@@ -788,7 +799,7 @@ impl<'a> Infer<'a> {
         let roles = super::select::roles();
         let (g, p, r) = (self.zonk(&s.g), self.zonk(&s.p), self.zonk(&s.r));
         let open = !forced && (g.has_vars() || p.has_vars());
-        match super::select::junction(&roles, &g, &p, &r, s.kind != Kind::Expression) {
+        match super::select::junction(&roles, &g, &p, &r, s.kind != Kind::Expression && !s.equal) {
             Pick::One(c) => {
                 let at = self.snapshot();
                 match self.joined(&c, s) {
@@ -817,6 +828,13 @@ impl<'a> Infer<'a> {
     /// (`generic`): a type the check gives from elsewhere.
     fn own_unknown(&self, p: &Ty, generic: &std::ops::Range<u32>) -> bool {
         matches!(self.resolve(p), Ty::Var(k) if !generic.contains(&k))
+    }
+
+    /// Whether `t` is a variable that stands for one of a signature.
+    pub(crate) fn declared_var(&self, t: &Ty) -> bool {
+        let Ty::Var(k) = t else { return false };
+        let i = self.declared.partition_point(|r| r.end <= *k);
+        self.declared.get(i).is_some_and(|r| r.contains(k))
     }
 
     /// Whether any of `ts` holds a variable not bound yet.
@@ -889,7 +907,7 @@ impl<'a> Infer<'a> {
             generic: next.generic, whole: next.whole, body: self.body, inside: self.expanding.clone(),
             from: self.expanding_at.last().copied().unwrap_or(0),
             readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
-            since: 0, read: Vec::new(), dirty: false,
+            since: 0, equal: self.declared_var(p), read: Vec::new(), dirty: false,
         }
     }
 
@@ -920,7 +938,7 @@ impl<'a> Infer<'a> {
         self.chosen = [None, None];
         let s = Site {
             kind: j.kind, g: j.g.clone(), p: j.p.clone(), r: j.r.clone(),
-            generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(),
+            generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(), equal: j.equal,
         };
         // A function without a result is no value, so it goes to no parameter of one.
         if matches!(self.resolve(&j.g), Ty::Fn(..)) && self.zonk(&j.g).no_result() {
@@ -939,7 +957,7 @@ impl<'a> Infer<'a> {
             return "";
         }
         let at = self.snapshot();
-        let none = !super::select::roles().iter().any(|d| d.role.as_ref().is_some_and(|r| r.role == super::defs::Role::Junction)) || self.fits(&j.g, &j.p);
+        let none = !super::select::roles().iter().any(|d| d.role.as_ref().is_some_and(|r| r.role == super::defs::Role::Junction)) || self.fits(&j.g, &j.p, j.equal);
         self.rollback(at);
         if none { " (no @junction here hands it the value it reads)" } else { "" }
     }
@@ -1033,7 +1051,7 @@ impl<'a> Infer<'a> {
         for (r, rp) in reads.iter().zip(ps) {
             let s = Site {
                 kind: Kind::Value, g: j.p.clone(), p: rp, r: r.r.clone(), generic: 0..0,
-                what: r.what.clone(), whole: None,
+                what: r.what.clone(), whole: None, equal: r.equal,
             };
             self.chosen = [None, None];
             let o = self.convert_only(&s, true);
@@ -1080,7 +1098,7 @@ impl<'a> Infer<'a> {
         let mut found: Vec<Ty> = Vec::new();
         for c in tried {
             let at = self.snapshot();
-            if self.unify(p, &c) && reads.iter().all(|j| self.fits(p, &j.p)) {
+            if self.unify(p, &c) && reads.iter().all(|j| self.fits(p, &j.p, j.equal)) {
                 let t = self.zonk(p);
                 if !found.contains(&t) {
                     found.push(t);
@@ -1297,7 +1315,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn rebind(&mut self, had: &Ty, g: &Ty, at: At, why: impl Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a) -> Result<(), String> {
         self.settle_new()?;
         let p = self.resolve(had);
-        let j = self.made(Rule::Arg, g, &p, &p, at, Allow::Whole, None, Box::new(why));
+        let j = Junction { equal: false, ..self.made(Rule::Arg, g, &p, &p, at, Allow::Whole, None, Box::new(why)) };
         let Ty::Var(v) = p else { return self.start(j).map(|_| ()) };
         let k = self.next_waiting;
         self.next_waiting += 1;
@@ -1904,6 +1922,14 @@ impl<'a> Infer<'a> {
 
     /// The signature `s` with fresh variables for its type variables; `s` itself without any.
     pub(crate) fn instance<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
+        let inst = self.unknowns_of(s);
+        self.declared.extend(inst.base.map(|b| b..b + s.vars()));
+        inst
+    }
+
+    /// `instance` for a signature whose variables are types not known yet, not type variables:
+    /// those an `@inline` call starts from (`flow::expanded_sig`).
+    pub(crate) fn unknowns_of<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
         let n = s.vars();
         if n == 0 {
             return Inst { sig: s, base: None };
@@ -2711,6 +2737,7 @@ struct Site<'a> {
     generic: std::ops::Range<u32>,
     what: What<'a>,
     whole: Option<Ty>,
+    equal: bool,
 }
 
 /// The error that the `@convert`s `ns` are equally specific from `g` to `p`.
