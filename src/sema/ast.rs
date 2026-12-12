@@ -522,15 +522,12 @@ pub struct CellData {
     bits: AtomicU64,
     dicts: Owned<CallDicts>,
     structural: AtomicBool,
-    reads_handed: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
     /// The arguments for function parameters that are evaluated once and give the function.
     evaluated: Owned<Vec<usize>>,
     /// The application the check reads the node as (`Pipe::as_read`).
     read: Owned<Pipe>,
-    /// What the variables of the signature of a built-in called are (`Infer::record_builtin`).
-    instance: Owned<Ty>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
@@ -681,12 +678,10 @@ impl Cell {
             bits: AtomicU64::new(0),
             dicts: Owned::none(),
             structural: AtomicBool::new(false),
-            reads_handed: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
             evaluated: Owned::none(),
             read: Owned::none(),
-            instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
             told: Default::default(),
@@ -725,14 +720,6 @@ impl Cell {
         if p.is_some() || self.read().is_some() {
             self.0.read.set(p.map(Arc::new));
         }
-    }
-
-    pub fn set_reads_handed(&self) {
-        self.0.reads_handed.store(true, Ordering::Relaxed);
-    }
-
-    pub(crate) fn set_instance(&self, t: Ty) {
-        self.0.instance.set(Some(Arc::new(t)));
     }
 
     /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
