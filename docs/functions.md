@@ -37,6 +37,7 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 - There is only one kind of `BODY`: a pipeline. The type its last step gives is the function's return type (section 5), inferred by the check, not from how it is written: a list, an element, `X?`, a number, text...
 - The parameters are what the head writes. The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
 - When the body starts with the last parameter alone (with or without a type), a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value ([Evaluation](evaluation.md#missing-args) section 1).
+- An operator has no last parameter, whatever its body is: its declaration alone decides that, and a call writes every operand. Where its body starts with one of its operands alone, written of no type or of a value type, that operand is a value and the body starts from it: after `(infix left 5 ~~)` and `(def (~~ a b) b)`, `1 ~~ 2` gives `2`.
 - A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
 
 <details>

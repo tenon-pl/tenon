@@ -265,6 +265,19 @@ fn list_assignments() {
 }
 
 #[test]
+fn operators_have_no_last_parameter() {
+    let c = compiled(
+        "(infix left 5 ~~ ^^)\n(prefix 7 ~~ ^^)\n(def (~~ a b) b)\n(def @prefix (~~ a) a)\n\
+         (def @inline (^^ a b) b)\n(def @inline @prefix (^^ a) a)",
+    ).unwrap();
+    let ops: Vec<_> = c.defs.iter().filter(|d| d.module.as_str() == "program").collect();
+    assert_eq!(ops.len(), 4);
+    for d in ops {
+        assert!(d.sig.is_op() && d.sig.last.is_none() && d.last.is_none() && d.sig.params.len() == d.params.len() && !d.step(), "{}", d.sig);
+    }
+}
+
+#[test]
 fn nested_assignments_bind_once() {
     let (mut list, mut number) = ("distinct".to_string(), "k = 1".to_string());
     for i in 0..24 {

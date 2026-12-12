@@ -694,7 +694,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
 **Errors**
 
 ```
-xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
+xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a num
 ```
 
 - The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.

@@ -1,0 +1,7 @@
+# Operators whose bodies start with an operand alone.
+(infix left 6 <|>)
+(prefix 8 <|>)
+(def (<|> a b) b)
+(def @prefix (<|> a) a)
+(infix left 6 <||>)
+(def @inline (<||> a b) b |> id + a)

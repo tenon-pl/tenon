@@ -887,7 +887,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> (if (inc > 1) empty id)
 
-# expect error: > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
+# expect error: if takes c:a->num; inc > 1 gives [num], not a num
 
 # ---
 # The same through a junction of a type of the program's: what the junction is given is named.

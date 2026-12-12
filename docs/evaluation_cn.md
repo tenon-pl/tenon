@@ -694,7 +694,7 @@ t = (list.concat (list.one 1) (list.one 2))
 **报错**
 
 ```
-xs |> (if (inc > 1) empty id)    # > takes y:a and gives num; here it gets [a]: write (> X), X one value of it
+xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a num
 ```
 
 - `def` 的函数体开头没有上一步的输出，`(def (under k) inc <= k)` 是类型错误，见《[函数定义](functions_cn.md#def)》 第 1 节。

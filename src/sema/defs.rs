@@ -8,7 +8,7 @@ use crate::parse::names::{get, step as resolve};
 use super::infer::ParamUse;
 use crate::parse::lexer::{Token, lex};
 use crate::sym::{Full, Name, Sym};
-use crate::parse::syntax::{DefItem, Head, Node};
+use crate::parse::syntax::{DefItem, Head, Node, Syn};
 use crate::types::tuples::fill;
 use crate::types::{Param, Rep, Sig, Ty};
 use crate::interp::vars::var_index;
@@ -43,6 +43,9 @@ pub struct Def {
     pub out: Option<Arc<super::ast::RoleCall>>,
     /// The signature, which the rest of what a call needs follows from.
     pub sig: Sig,
+    /// The type of the step's value a call takes, by no parameter written; `None` for none. An
+    /// operator's signature has no last parameter, while an `@inline` one's body may read it.
+    pub(crate) takes: Option<Ty>,
     /// The position in `Compiled::defs`, which a later definition of the name takes over; a call
     /// of one that is not `inline` runs the definition there when it runs.
     pub slot: Option<usize>,
@@ -156,10 +159,15 @@ impl Def {
     pub fn of(d: &Definition, body: Arc<Pipe>, slot: Option<usize>) -> Def {
         let inline = d.kind == DefKind::Inline;
         let pipeline = without_last(d.last, &body).unwrap_or_else(|| body.clone());
+        let sig = make_sig(d);
+        let takes = match d.op {
+            None => sig.last.as_ref().filter(|_| sig.params.len() == d.params.len()).map(|p| p.ty.clone()),
+            Some(_) => Some(&d.in_ty).filter(|t| d.step && **t != Ty::Nothing).cloned(),
+        };
         Def {
             name: d.name, module: d.module, params: d.params.clone(), body,
             pipeline, inline, flat: inline, last: d.last, expr: d.expr, out: d.out.clone(),
-            sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..make_sig(d) }, slot, written: if inline { d.written.clone() } else { Vec::new() },
+            sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: if inline { d.written.clone() } else { Vec::new() },
             open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
             frame: Default::default(),
@@ -174,7 +182,7 @@ impl Def {
         Def {
             name, module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, flat: false, last: None, expr: false,
-            out: None, sig, slot: None, written: Vec::new(), open: false,
+            out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
             wheres: Default::default(), method: false, role: None, recorded: Default::default(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
             frame: Default::default(),
@@ -188,7 +196,7 @@ impl Def {
         Ok(Def {
             name: self.name, module: self.module, params: self.params.clone(), body,
             pipeline, inline: self.inline, flat: self.flat, last: self.last,
-            expr: self.expr, out: self.out.clone(), sig: self.sig.clone(), slot: self.slot,
+            expr: self.expr, out: self.out.clone(), sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),
             method: self.method, role: self.role.clone(), recorded: self.recorded.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
@@ -217,17 +225,15 @@ impl Def {
         crate::parse::names::shown(self.module, self.name)
     }
 
-    /// Whether a call takes the step's value: its signature's last parameter is no parameter
-    /// written.
+    /// Whether a call takes the step's value, by no parameter written.
     pub fn step(&self) -> bool {
-        self.sig.last.is_some() && self.sig.params.len() == self.params.len()
+        self.takes.is_some()
     }
 
     /// The type of the step's value the body of a function that gives a number, a text, a
     /// tuple or a function value reads where a call leaves it out (`(def (under k) size <= k)`).
     pub fn implicit(&self) -> Option<&Ty> {
-        let reads = (self.expr || self.gives().is_some()) && self.step();
-        self.sig.last.as_ref().filter(|_| reads).map(|i| &i.ty)
+        self.takes.as_ref().filter(|_| self.expr || self.gives().is_some())
     }
 
     /// The type of the tuple or the function value the body gives; `None` for a function that
@@ -244,10 +250,7 @@ impl Def {
 
     /// The type of the step's value a call takes (`Ty::Nothing` for none).
     pub fn in_ty(&self) -> &Ty {
-        match &self.sig.last {
-            Some(i) if self.step() => &i.ty,
-            _ => &crate::types::NOTHING,
-        }
+        self.takes.as_ref().unwrap_or(&crate::types::NOTHING)
     }
 
     /// The type of what a call gives.
@@ -403,7 +406,6 @@ impl Named {
         let sig = sig_of(&def);
         let mut reading = def_sig(def.name, &params);
         reading.module = def.module;
-        reading.op = def.sig.op;
         Named { flat: false, run, params, def: Some(def), last, sig, reading }
     }
 
@@ -536,7 +538,8 @@ pub struct Definition {
     pub(crate) role_obs: Vec<crate::types::traits::Ob>,
     /// The types the check records on its body.
     pub(crate) recorded: super::infer::Recorded,
-    /// How it is written where its module declares it an operator.
+    /// How it is written where its module declares it an operator; `None` for a `@junction` one,
+    /// which no program writes.
     pub op: Option<crate::types::Operator>,
 }
 
@@ -608,6 +611,11 @@ fn make_sig(d: &Definition) -> Sig {
     let mut sig = def_sig(d.name, &d.params);
     sig.module = d.module;
     sig.op = d.op;
+    if d.op.is_some() {
+        sig.last = None;
+        sig.result = d.result.clone();
+        return sig;
+    }
     if d.result == Ty::Nothing {
         match d.kind == DefKind::Inline && d.step && d.last.is_none() {
             true => sig.last = Some(Param { name: Sym::X, ty: d.in_ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }),
@@ -678,14 +686,16 @@ fn reads_past_binds(p: &Pipe, reads: impl Fn(&Pipe) -> bool) -> bool {
     false
 }
 
-/// Whether the last parameter of the function the `def` item `item` defines is the value its
-/// body starts from, which a call that leaves it out takes from the previous step's output:
-/// the body starts with it alone and it is written of no type or of a value type. It is read
-/// from how the head and the body are written, so every call is read alike.
-pub(crate) fn starts_from_last(item: &DefItem) -> bool {
+/// The parameter of the function the `def` item `item` defines that is the value its body starts
+/// from: the body starts with it alone and it is written of no type or of a value type. It is the
+/// last parameter, which a call that leaves it out takes from the previous step's output, or for an
+/// operator (`op`) either operand. It is read from how the head and the body are written, so every
+/// call is read alike.
+fn starts_from(item: &DefItem, op: bool) -> Option<Sym> {
     let h = &item.head;
-    let Some(body) = &item.body else { return false };
-    matches!(&body.stages[0].items[..], [x] if matches!((&x.node, h.params.last(), h.types.last()), (Node::Name(m), Some(g), Some(t)) if m == g && t.as_ref().is_none_or(Ty::is_argument)))
+    let [Syn { node: Node::Name(n), .. }] = &item.body.as_ref()?.stages[0].items[..] else { return None };
+    let i = h.params.iter().position(|p| p == n)?;
+    ((op || i + 1 == h.params.len()) && h.types[i].as_ref().is_none_or(Ty::is_argument)).then_some(*n)
 }
 
 /// The function the `def` item `item` of a group of functions that call each other declares
@@ -694,7 +704,7 @@ pub(crate) fn starts_from_last(item: &DefItem) -> bool {
 /// gives a type; what it gives a type variable too, none where it has no body. Its last
 /// parameter is what the body starts from where the body starts with it alone; the definition
 /// read takes it so too.
-pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
+pub(crate) fn declared(item: &DefItem, slot: usize) -> Result<Def, String> {
     let h = &item.head;
     let mut next = 0;
     let mut unknown = || {
@@ -703,8 +713,9 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
     };
     let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: t.clone().unwrap_or_else(&mut unknown), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
     let (module, name) = crate::parse::names::split_sym(h.name).unwrap_or((crate::parse::names::own(), h.name));
+    let op = operator(Full::new(module, name), h.params.len()).map_err(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params)))?;
     let silent = item.body.is_none();
-    let last = params.pop_if(|_| starts_from_last(item));
+    let last = params.pop_if(|_| op.is_none() && starts_from(item, false).is_some());
     let in_ty = last.as_ref().map_or_else(|| params.last().map_or(Ty::Nothing, |p| p.ty.clone()), |p| p.ty.clone());
     let result = if silent { Ty::Nothing } else { unknown() };
     let d = Definition {
@@ -713,9 +724,9 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Def {
         in_ty: if silent { Ty::Nothing } else { in_ty }, result, out: None,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
         before: None, role: None, role_obs: Vec::new(), recorded: Default::default(),
-        op: operator(Full::new(module, name), h.params.len()).ok().flatten(),
+        op,
     };
-    Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) }
+    Ok(Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) })
 }
 
 /// How the function `full`, defined with `n` parameters, is written as an operator: as its
@@ -829,10 +840,9 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             }
         }
         item.head.types = want.iter().cloned().map(Some).collect();
-        let mut r = read_as(&item, &toks, s, defs, false, true).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
+        let mut r = read_as(&item, &toks, s, defs, false, Some(sig)).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
         r.what = what.clone();
         r.link = true;
-        r.op = sig.op;
         if sig.result != Ty::Nothing {
             r.result = Some(sig.result.clone());
         }
@@ -911,12 +921,12 @@ pub(crate) struct Read<'a> {
 
 /// Reads the definition item `item` lexed as `toks` (`definition`), up to the check of its types.
 pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool) -> Result<Read<'a>, String> {
-    read_as(item, toks, s, defs, redefines, false)
+    read_as(item, toks, s, defs, redefines, None)
 }
 
-/// `read`; for the `def` of a method of an implementation (`method`), which is no name of its
+/// `read`; for the `def` of the method `method` of an implementation, which is no name of its
 /// module, without the checks of its name.
-fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: bool) -> Result<Read<'a>, String> {
+fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: Option<&Sig>) -> Result<Read<'a>, String> {
     let Head { kind, name, params, types, .. } = &item.head;
     let (kind, name) = (*kind, *name);
     let head = crate::parse::lexer::shown_head(&name, params);
@@ -927,11 +937,11 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         (None, DefKind::Run) => format!("def {head}"),
     };
     let full = match method {
-        true => Full::new(crate::parse::names::own(), name),
-        false => role_defined(name, role.is_some(), defs).map_err(|e| format!("{what}: {e}"))?,
+        Some(_) => Full::new(crate::parse::names::own(), name),
+        None => role_defined(name, role.is_some(), defs).map_err(|e| format!("{what}: {e}"))?,
     };
     // A @junction or @convert def is under no name a program writes, so no other name is taken.
-    let named = !method && role.is_none();
+    let named = method.is_none() && role.is_none();
     let function = crate::host::builtins::get(full).filter(|_| named);
     if let Some(b) = crate::types::traits::method(full).filter(|_| named) {
         let tr = b.sig.wheres.first().map(|(_, t)| t.name).unwrap_or_default();
@@ -942,8 +952,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module));
     }
     let op = match method {
-        true => None,
-        false => operator(full, params.len()).map_err(|e| format!("{what}: {e}"))?,
+        Some(m) => m.op,
+        // A @junction def needs the declaration but is called by no name, so it is no operator.
+        None => operator(full, params.len()).map_err(|e| format!("{what}: {e}"))?.filter(|_| role.is_none()),
     };
     if reserved(&name) {
         return Err(format!("{what}: {name} is a word of the language"));
@@ -1021,16 +1032,15 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         // An `@inline` body that is a value written out reads the previous step's output only where
         // a call in it lacks its last parameter.
         let expr = inline && single && p.value_step(x);
-        let lead = !expr && ss.at(0).len() == 1 && matches!((&x.node, p.params.last()), (Node::Name(n), Some(u)) if *n == u.name && u.ty.as_ref().is_none_or(Ty::is_argument));
-        let (pipe, lead) = match () {
-            _ if lead => {
-                let g = x.name().unwrap();
+        let lead = starts_from(item, op.is_some());
+        let pipe = match lead {
+            Some(g) => {
                 p.count_param(g);
                 let first = vec![list(g.into())];
                 let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
-                (seq(stages), Some(g))
+                seq(stages)
             }
-            _ => (seq(p.stages(ss, Vec::new())?), None),
+            None => seq(p.stages(ss, Vec::new())?),
         };
         let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
@@ -1052,13 +1062,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         None if inline && !expr && starts && lead.is_none() => reads_past_binds(&pipe, |q| p.reads_previous(q)).then(super::elab::some_value),
         None => implicit,
     };
-    let last = match (inline, p.params.last()) {
-        (false, Some(u)) if starts_from_last(item) => Some(u.name),
-        (true, Some(u)) if lead.is_some() => Some(u.name),
-        _ => None,
-    };
+    let last = lead.filter(|_| op.is_none());
     let implicit = match p.params.last().and_then(|u| u.ty.clone()) {
-        Some(t) if lead.is_some() && t.is_argument() => Some(t),
+        Some(t) if last.is_some() && t.is_argument() => Some(t),
         _ => implicit.filter(|_| last.is_none()),
     };
     let step = (!silent || inline) && (last.is_some() || inline && (!expr && tuple.is_none() && !starts || implicit.is_some()));
