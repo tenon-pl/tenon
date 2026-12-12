@@ -226,6 +226,18 @@ impl Types {
         }
     }
 
+    /// Whether `t` is known to be no instance of `pattern` by their outermost constructors.
+    pub(super) fn unlike(&self, t: T, pattern: &Ty) -> bool {
+        match (self.head(t), pattern) {
+            (None | Some(Head::Wrong), _) | (_, Ty::Var(_)) => false,
+            (Some(Head::Foreign(a)), Ty::Foreign(b, _)) => a != b,
+            (Some(Head::Sum(a)), Ty::Sum(b)) | (Some(Head::Rec(a)), Ty::Rec(b)) => !a.same_def(b),
+            (Some(Head::Tuple), Ty::Tuple(ts)) => ts.len() != self.parts(t).len(),
+            (Some(Head::Fn), Ty::Fn(ps, _)) => ps.len() + 1 != self.parts(t).len(),
+            _ => true,
+        }
+    }
+
     /// Whether `a` and `b` differ, and only where both are unknown.
     pub(super) fn both_unknown(&self, a: T, b: T) -> bool {
         let (mut left, mut differ) = (vec![(a, b)], false);
@@ -246,6 +258,40 @@ impl Types {
     /// The unknowns in `ts`, each once, added to `out`.
     pub(super) fn unknowns(&mut self, ts: &[T], out: &mut Vec<T>) {
         self.walk(ts, &mut |t| out.push(t));
+    }
+
+    /// `unknowns`, in the order `Written` meets them.
+    pub(crate) fn variables(&self, ts: &[T], out: &mut Vec<T>) {
+        let mut left: Vec<T> = ts.iter().rev().copied().collect();
+        let mut seen = rustc_hash::FxHashSet::default();
+        while let Some(t) = left.pop() {
+            let r = self.root(t);
+            if self.nodes[r.0 as usize].closed || !seen.insert(r) {
+                continue;
+            }
+            match self.is_open(r) {
+                true => out.push(r),
+                false => left.extend(self.own_parts(r).iter().rev()),
+            }
+        }
+    }
+
+    /// `t` with an unknown of its own for each of it, which `vars` gives.
+    pub(super) fn copied(&mut self, t: T, vars: &mut FastMap<T, T>) -> T {
+        if stack_low() {
+            return on_new_stack(|| self.copied(t, vars));
+        }
+        let r = self.root(t);
+        if self.nodes[r.0 as usize].closed {
+            return r;
+        }
+        match self.nodes[r.0 as usize].head.clone() {
+            None => *vars.entry(r).or_insert_with(|| self.unknown()),
+            Some(head) => {
+                let parts: Vec<T> = self.own_parts(r).to_vec().into_iter().map(|t| self.copied(t, vars)).collect();
+                self.made(head, &parts)
+            }
+        }
     }
 
     /// `f` on each unknown in `ts`; notes the types found without any.

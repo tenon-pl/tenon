@@ -8,6 +8,7 @@
 
 use super::types::{T, Types};
 use crate::sema::defs::{Def, Role};
+use crate::sema::select::instance_of;
 use crate::types::{Ty, Tys};
 use std::sync::Arc;
 
@@ -33,7 +34,7 @@ impl Set {
     fn new(all: Vec<Pattern>) -> Set {
         let pair = |p: &Pattern| Ty::Tuple(Tys::from([p.from.clone(), p.to.clone()]));
         let pairs: Vec<Ty> = all.iter().map(pair).collect();
-        let above = |i: usize| (0..pairs.len()).map(|j| i != j && crate::sema::select::instance_of(&pairs[i], &pairs[j])).collect();
+        let above = |i: usize| (0..pairs.len()).map(|j| i != j && instance_of(&pairs[i], &pairs[j]) && !instance_of(&pairs[j], &pairs[i])).collect();
         Set { above: (0..pairs.len()).map(above).collect(), all }
     }
 }
@@ -95,6 +96,17 @@ struct Open {
 }
 
 impl Pattern {
+    /// Whether, by the outermost constructors known, it matches no step from `from` that gives
+    /// `gives`.
+    fn out_of_step(&self, types: &Types, from: T, gives: T) -> bool {
+        types.unlike(from, &self.from) || self.to.one_param().is_some_and(|(_, r)| types.unlike(gives, r))
+    }
+
+    /// Whether it makes no `from` a `to`.
+    fn out_of_convert(&self, types: &Types, from: T, to: T) -> bool {
+        types.unlike(from, &self.from) || types.unlike(to, &self.to)
+    }
+
     /// The role of `d`, where it has one, and its types.
     fn of(d: &Def) -> Option<(Role, Pattern)> {
         let r = d.role.as_ref()?;
@@ -148,6 +160,9 @@ impl Roles {
     /// Whether the junction `def` matches `s` whatever the unknowns of `s` are, with no
     /// `@convert` where `plain`.
     fn always(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
+        if self.junctions.all[def].out_of_step(types, s.from, s.gives) {
+            return false;
+        }
         types.trial(|types| {
             types.hold();
             let o = self.junctions.all[def].open(types);
@@ -169,6 +184,9 @@ impl Roles {
     }
 
     fn always_by(&self, types: &mut Types, c: usize, from: T, to: T) -> bool {
+        if self.converts.all[c].out_of_convert(types, from, to) {
+            return false;
+        }
         types.trial(|types| {
             types.hold();
             let o = self.converts.all[c].open(types);
@@ -191,7 +209,7 @@ impl Roles {
                 fits && !all.clone().any(|d| self.converts.above[d][c] && self.always_by(types, d, from, to))
             })
         };
-        all.clone().filter(|c| may(types, *c)).collect()
+        all.clone().filter(|c| !self.converts.all[*c].out_of_convert(types, from, to) && may(types, *c)).collect()
     }
 
     /// Makes the types of the `@convert` `c` those of `from` and `to`.
@@ -222,6 +240,9 @@ impl Roles {
     pub(super) fn junctions(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
         let mut out = Vec::new();
         for def in 0..self.junctions.all.len() {
+            if self.junctions.all[def].out_of_step(types, s.from, s.gives) {
+                continue;
+            }
             types.trial(|types| {
                 let o = self.junctions.all[def].open(types);
                 let (takes, gives) = step(types, o.to);
@@ -298,6 +319,15 @@ pub(super) fn hold_all(types: &mut Types, ts: &[T]) {
 /// Whether `from` is a function of several parameters and `to` one of a single one.
 pub(super) fn wraps(types: &Types, from: T, to: T) -> bool {
     types.function(from).is_some_and(|(ps, _)| ps.len() > 1) && one_param(types, to).is_some()
+}
+
+/// The function `from` of several parameters as the function of the tuple of them, and as that of the
+/// first one which gives the function of the others.
+pub(super) fn ways(types: &mut Types, from: T) -> [T; 2] {
+    let (params, result) = types.function(from).map(|(ps, r)| (ps.to_vec(), r)).expect("a function");
+    let all = types.tuple(&params);
+    let rest = types.func(&params[1..], result);
+    [types.func(&[all], result), types.func(&[params[0]], rest)]
 }
 
 /// Whether `t` is a function type of one parameter: its parameter and its result.

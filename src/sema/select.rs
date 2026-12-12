@@ -363,7 +363,7 @@ fn choose(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, converts: bool) -
 
 /// Whether the body of the junction `d` is its step applied to the value that flows: a run
 /// applies the step itself.
-fn applies(d: &Def) -> bool {
+pub(crate) fn applies(d: &Def) -> bool {
     use super::ast::{Pipe, Slot};
     let (Some(step), Some(x)) = (d.params.first(), d.params.get(1)) else { return false };
     let named = |p: &Pipe, n: &str| matches!(p, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _)) if m == n);

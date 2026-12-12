@@ -2,7 +2,7 @@
 //! no type still unknown can change, each of which may make others such; when none is left, those
 //! that are stuck (`stuck.rs`), and again.
 
-use super::roles::{Site, one_param, wraps};
+use super::roles::{Site, one_param, ways, wraps};
 use super::stuck::Rank;
 use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T, Untold};
 use std::cmp::Reverse;
@@ -131,12 +131,8 @@ impl Solver {
 
     /// The function `from` of several parameters where `to`, of one, is taken.
     fn wrap(&mut self, from: T, to: T) -> Look {
-        let ((a, r), (params, result)) = (one_param(&self.types, to).expect("one parameter"), self.types.function(from).expect("a function"));
-        let params = params.to_vec();
-        let all = self.types.tuple(&params);
-        let tupled = self.types.func(&[all], result);
-        let rest = self.types.func(&params[1..], result);
-        let curried = self.types.func(&[params[0]], rest);
+        let (a, r) = one_param(&self.types, to).expect("one parameter");
+        let [tupled, curried] = ways(&mut self.types, from);
         let may = |s: &mut Solver, t: T| s.types.trial(|types| types.unify(t, to).is_ok());
         match (may(self, tupled), may(self, curried)) {
             (true, false) => {
@@ -148,7 +144,21 @@ impl Solver {
                 Look::Done(Outcome::Curried)
             }
             (false, false) => self.equals(tupled, to, from, to),
-            (true, true) => Look::Wait { rank: Rank::Untold, on: vec![a], gives: vec![r] },
+            (true, true) => {
+                // The value given is a tuple of as many, its parts not all known.
+                let tuple = one_param(&self.types, tupled).is_some_and(|(all, _)| self.types.alike(a, all));
+                let rank = if tuple { Rank::Free } else { Rank::Untold };
+                Look::Wait { rank, on: vec![a], gives: vec![r] }
+            }
+        }
+    }
+
+    /// The function `from` of several parameters as that of their tuple, where `to` is taken.
+    pub(super) fn tupled(&mut self, from: T, to: T) -> Look {
+        let [tupled, _] = ways(&mut self.types, from);
+        match self.types.unify(tupled, to) {
+            Ok(()) => Look::Done(Outcome::Tupled),
+            Err(clash) => Look::Fail(Fault::Differ { have: from, want: to, clash }),
         }
     }
 

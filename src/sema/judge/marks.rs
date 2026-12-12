@@ -3,7 +3,7 @@
 //! its `end`.
 
 use super::{DefCheck, Own, deep, written_for};
-use crate::sema::ast::{Args, Fun, Head, Pipe, Slot};
+use crate::sema::ast::{Args, Fun, Head, Holds, Pipe, Slot};
 use crate::types::{Rep, Sig, Ty};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -61,44 +61,62 @@ pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
     }
 }
 
+/// Whether the operand `p` in the body of an operator is one of its own, given on as it is.
+pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
+    def.is_some_and(|d| d.infix) && matches!(only(p), Pipe::Var(x) if written_for(def, x).is_some())
+}
+
+pub(super) type Tell<'o> = dyn FnMut(&Pipe, Mark) + 'o;
+
 pub(super) struct Marks<'o> {
     own: &'o [Own<'o>],
     def: Option<&'o DefCheck<'o>>,
     pub(super) all: Vec<Mark>,
+    /// Told each node marked.
+    tell: Option<&'o mut Tell<'o>>,
 }
 
 impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
     pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
-        let mut m = Marks { own, def, all };
-        let r = m.mark(p);
+        let mut m = Marks { own, def, all, tell: None };
+        let r = m.mark(p, None);
         (r, m.all)
     }
 
-    fn mark(&mut self, p: &Pipe) -> Mark {
+    /// `tell` each node of `p` with its marks.
+    pub(super) fn each(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, p: &Pipe, tell: &'o mut Tell<'o>) {
+        Marks { own, def, all: Vec::new(), tell: Some(tell) }.mark(p, None);
+    }
+
+    /// The marks of `p`, at a place of type `to` where that is told.
+    fn mark(&mut self, p: &Pipe, to: Option<&Ty>) -> Mark {
         deep(|| {
             let i = self.all.len();
             self.all.push(Mark::default());
-            let (reads, inner, gives) = self.node(only(p));
+            let (reads, inner, gives) = self.node(only(p), to);
             let m = Mark { reads, inner, gives, end: self.all.len() as u32 };
             self.all[i] = m;
+            if let Some(tell) = &mut self.tell {
+                tell(only(p), m);
+            }
             m
         })
     }
 
-    /// Whether the value `p` gives where one is taken depends on the one before.
-    fn value(&mut self, p: &Pipe) -> bool {
-        let m = self.mark(p);
+    /// Whether the value `p` gives where one of type `to` is taken depends on the one before.
+    fn value(&mut self, p: &Pipe, to: Option<&Ty>) -> bool {
+        let m = self.mark(p, to);
         m.reads || !m.gives
     }
 
-    fn node(&mut self, p: &Pipe) -> (bool, bool, bool) {
+    fn node(&mut self, p: &Pipe, to: Option<&Ty>) -> (bool, bool, bool) {
         match p {
             Pipe::Seq(ps) => {
                 let (mut reads, mut inner, mut gives) = (false, false, false);
-                for q in ps.iter() {
-                    let m = self.mark(q);
+                for (n, q) in ps.iter().enumerate() {
+                    let m = self.mark(q, to.filter(|_| n + 1 == ps.len()));
                     // A parameter without a type written as a step is a function called on the value.
                     let called = matches!(only(q), Pipe::Var(x) if written_for(self.def, x) == Some(None));
                     reads |= !gives && (m.reads || called);
@@ -108,22 +126,46 @@ impl<'o> Marks<'o> {
                 (reads, inner, gives)
             }
             Pipe::Tuple(ps, _) => {
-                let reads = ps.iter().fold(false, |r, (q, _)| self.value(q) | r);
+                let to = to.and_then(Ty::positions).filter(|ts| ts.len() == ps.len());
+                let mut reads = false;
+                for (n, (q, _)) in ps.iter().enumerate() {
+                    let t = to.map(|ts| &ts[n]);
+                    reads |= self.value(q, t) && !matches!(t, Some(Ty::Fn(..))) && !matches!(only(q), Pipe::Var(_));
+                }
                 (reads, reads, true)
             }
-            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => {
-                let reads = self.value(q);
+            Pipe::Bind(Slot::Local(_, Holds::Fn(..)), q, ..) if !crate::sema::ast::is_given(q) => {
+                self.mark(q, None);
+                (false, false, false)
+            }
+            Pipe::Bind(Slot::Global(k), q, _, w) => {
+                let reads = match crate::interp::vars::type_of(*k) {
+                    Some(t) => self.value(q, Some(&t)),
+                    None => self.value(q, w.as_deref()),
+                };
+                (reads, reads, false)
+            }
+            Pipe::Bind(_, q, _, w) | Pipe::Unpack(_, q, w) => {
+                let reads = self.value(q, w.as_deref());
                 (reads, reads, false)
             }
             Pipe::App(f, args) => self.call(f, args),
             Pipe::Apply(a) => match &a.head {
                 Head::Call { call: Pipe::App(f, args), .. } => self.call(f, args),
                 Head::Call { call, .. } => {
-                    let m = self.mark(call);
+                    let m = self.mark(call, None);
                     (m.reads, m.inner, m.gives)
                 }
-                Head::Value(_, args) => {
-                    let reads = args.iter().fold(false, |r, (q, t)| self.value(q) && !matches!(t, Ty::Fn(..)) | r);
+                Head::Value(f, args) => {
+                    let typed = match f {
+                        Pipe::Var(x) => written_for(self.def, x).flatten().map(Ty::params_of),
+                        _ => None,
+                    };
+                    let mut reads = false;
+                    for (n, (q, t)) in args.iter().enumerate() {
+                        let t = typed.and_then(|(ps, _)| ps.get(n)).unwrap_or(t);
+                        reads |= self.value(q, Some(t)) && !matches!(t, Ty::Fn(..));
+                    }
                     (reads || !a.holes.is_empty() || args.is_empty(), reads, a.result != Ty::Nothing)
                 }
             },
@@ -140,10 +182,10 @@ impl<'o> Marks<'o> {
         let operands = matches!(f, Fun::Def(c) if crate::interp::eval::infix(&c.def));
         let mut reads = false;
         for (k, a) in args.iter().enumerate() {
-            let value = self.value(a);
+            let value = self.value(a, s.param(k).map(|p| &p.ty).filter(|_| branches == 0));
             let takes = match s.param(k) {
                 Some(_) if branches > 0 => k >= branches,
-                Some(p) => operands || !matches!(p.ty, Ty::Fn(..)),
+                Some(p) => !matches!(p.ty, Ty::Fn(..)) || operands && !handed_on(self.def, a),
                 None => true,
             };
             reads |= value && takes;

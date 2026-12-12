@@ -5,9 +5,11 @@
 //! - `mod.rs`: places, and what a function of a group is checked as.
 //! - `step.rs`: what each way of writing gives.
 //! - `marks.rs`: the walk before.
+//! - `end.rs`: what is wrong, the signatures and what is needed, once solved.
 //! - `compare.rs`: the answers against those of the check in charge (`flow`).
 
 mod compare;
+mod end;
 mod marks;
 mod step;
 
@@ -23,7 +25,7 @@ use crate::types::{Rep, Ty};
 use marks::{Mark, Marks, lacks, only, written};
 use std::sync::Arc;
 
-pub(crate) use compare::{defs, tops};
+pub(crate) use compare::{Last, defs, tops};
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {
     if stack_low() { on_new_stack(f) } else { f() }
@@ -77,6 +79,7 @@ struct Later<'a> {
     to: Place<'a>,
     scope: usize,
     body: usize,
+    unread: bool,
     /// For a call that lacks several parameters where a function is taken.
     several: Option<Several>,
 }
@@ -98,10 +101,14 @@ struct Scope {
 }
 
 /// What is needed of the implementations, looked up once the types are known.
-#[allow(dead_code)]
 enum Need<'a> {
-    Trait(Arc<Trait>, T),
+    /// By a call of the function named.
+    Trait(Arc<Trait>, T, Full),
+    /// `==`, which compares values of this type.
+    Compare(T, Full),
     Def(&'a Call, Vec<T>),
+    /// What the function at this place in the group needs.
+    Own(usize),
 }
 
 #[derive(Default)]
@@ -120,6 +127,12 @@ struct Judge<'a> {
     needs: Vec<(usize, &'a Cell, Need<'a>)>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
+    /// Those of parameters read as values where one with a function type written would be called.
+    names: Vec<(u32, T)>,
+    /// A value stands before what is read, though nothing written in it reads that.
+    unread: bool,
+    /// The value the steps read leave.
+    left: Option<Before>,
     /// What is wrong whatever the types are.
     wrong: Vec<(u32, &'static str)>,
 }
@@ -154,7 +167,7 @@ impl Place<'_> {
 impl<'a> Reads for Judge<'a> {
     fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
         let Some(l) = self.later.get(&id).copied() else { return };
-        (self.scope, self.body) = (l.scope, l.body);
+        (self.scope, self.body, self.unread) = (l.scope, l.body, l.unread);
         match (l.several, how) {
             (None, Reading::Told) => self.place(s, l.p, l.i, l.v, l.to),
             (None, _) => {
@@ -265,7 +278,7 @@ impl<'a> Judge<'a> {
             Some(Con::Fn) => match one_param(&s.types, to.ty) {
                 Some((a, r)) => self.place_function(s, p, i, to, a, r),
                 None => {
-                    let t = self.value(s, p, i, None);
+                    let t = self.itself(s, p, i);
                     self.goes(s, i, t, to, self.alone(p));
                 }
             },
@@ -282,13 +295,16 @@ impl<'a> Judge<'a> {
         let m = self.mark(i);
         let reads = m.reads || !m.gives;
         if !reads && !ends_in_tuple(p) {
-            let t = self.value_at(s, p, i, v, to.body);
+            let t = match only(p) {
+                Pipe::Var(_) => self.itself(s, only(p), i),
+                _ => self.value_at(s, p, i, v, to.body),
+            };
             return self.goes(s, i, t, to, self.alone(p));
         }
         let untold = if !reads || to.body || v.is_none() && !m.inner { Untold::Value } else { Untold::Error };
         self.foresee(s, p);
         let id = s.read(i, to.ty, untold);
-        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, several: None });
+        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, unread: self.unread, several: None });
     }
 
     /// Binds the variables `p`, read later, binds, for what follows it.
@@ -325,16 +341,16 @@ impl<'a> Judge<'a> {
         // A function's name is that function.
         let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_) | Slot::Given(_)));
         if name || matches!(s.types.head(a), Some(Con::Fn)) {
-            let t = self.value(s, p, i, None);
+            let t = self.itself(s, p, i);
             return self.given(s, i, t, to, self.alone(p));
         }
         if self.lacks_several(p) && !m.inner {
-            let t = self.value(s, p, i, None);
+            let t = self.beside(|j| j.value(s, p, i, None));
             let Some((ps, gives)) = s.types.function(t).map(|(ps, r)| (ps.to_vec(), r)) else { return self.given(s, i, t, to, false) };
             let takes = s.types.tuple(&ps);
             let id = s.lacks(i, &ps, gives, to.ty);
             let several = Some(Several { whole: t, takes, gives });
-            self.later.insert(id, Later { p, i, v: None, to, scope: self.scope, body: self.body, several });
+            self.later.insert(id, Later { p, i, v: None, to, scope: self.scope, body: self.body, unread: self.unread, several });
             return;
         }
         let body = Place { ty: r, decl: to.decl.and_then(|t| t.one_param()).map(|(_, r)| r), at: to.at, body: true };
@@ -342,10 +358,26 @@ impl<'a> Judge<'a> {
             return self.body(s, p, i, Before::of(a), body);
         }
         if ends_in_tuple(p) {
-            return self.place(s, p, i, None, body);
+            return self.beside(|j| j.place(s, p, i, None, body));
         }
-        let t = self.value(s, p, i, None);
+        let t = self.beside(|j| j.value(s, p, i, None));
         self.given(s, i, t, to, false);
+    }
+
+    /// The type of `p` where the function it is is taken.
+    pub(super) fn itself(&mut self, s: &mut Solver, p: &'a Pipe, i: u32) -> T {
+        match p {
+            Pipe::Var(x) => self.slot(s, x),
+            _ => self.value(s, p, i, None),
+        }
+    }
+
+    /// `f`, what it reads beside a value that it does not take.
+    pub(super) fn beside<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let unread = std::mem::replace(&mut self.unread, true);
+        let r = f(self);
+        self.unread = unread;
+        r
     }
 
     /// What `p`, the body of a function, gives on `v` goes to `to`: it is no body once more where that
@@ -369,17 +401,17 @@ impl<'a> Judge<'a> {
             _ => return false,
         };
         let (sig, n) = (marks::sig(f), written(args).len());
-        let left = match self.own_of(f) {
+        let left = match self.own_at(f).map(|k| &self.own[k]) {
             Some(o) => (o.params.len() + usize::from(o.last.is_some())).saturating_sub(n),
             None => lacks(sig, n),
         };
         left > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
     }
 
-    /// The function of the group `f` is.
-    fn own_of(&self, f: &Fun) -> Option<&Own<'a>> {
+    /// The place in the group of the function `f` is.
+    fn own_at(&self, f: &Fun) -> Option<usize> {
         match f {
-            Fun::Def(c) if !self.own.is_empty() => self.own.iter().find(|o| c.def.is_full(o.full)),
+            Fun::Def(c) if !self.own.is_empty() => self.own.iter().position(|o| c.def.is_full(o.full)),
             _ => None,
         }
     }
@@ -428,7 +460,7 @@ fn typed_fn<'a>(def: Option<&'a DefCheck<'a>>, x: &Slot) -> bool {
 }
 
 /// `t` written in the text, its type variables and each `_` unknowns.
-fn read_ty(s: &mut Solver, t: &Ty) -> T {
+pub(super) fn read_ty(s: &mut Solver, t: &Ty) -> T {
     let mut vars: FastMap<u32, T> = FastMap::default();
     s.types.of(t, &mut |types, k| *vars.entry(k).or_insert_with(|| types.unknown()))
 }
@@ -447,6 +479,7 @@ fn steps<'a>(s: &mut Solver, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&
             v = Before::of(t);
         }
     }
+    j.left = v;
     j
 }
 
@@ -509,6 +542,9 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
         if d.result.is_some() && j.own[k].gives {
             j.place(s, d.body, i, v, Place::of(result));
         } else if let Some(t) = j.step(s, d.body, i, v) {
+            if !j.own[k].gives && !d.silent && !j.mark(i).gives {
+                j.wrong(s, i, "a function without a result given");
+            }
             match d.result == Some(&Ty::Nothing) && !d.silent {
                 true => _ = j.wrong(s, i, "a value where the definition before gives none"),
                 false if j.own[k].gives => _ = s.equal(i, result, t),

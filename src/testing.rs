@@ -84,9 +84,10 @@ fn signature_names(block: &str) -> Vec<&str> {
 }
 
 /// The expectation block of program `section` of the file `path`, from a run of it in a child
-/// process.
-fn expectations(path: &Path, section: usize) -> String {
+/// process, which adds what its two checks say differently to the file `judged`.
+fn expectations(path: &Path, section: usize, judged: &Path) -> String {
     let out = Command::new(std::env::current_exe().unwrap())
+        .env("TENON_JUDGE", judged)
         .arg("--run-file")
         .arg(path)
         .arg(section.to_string())
@@ -179,9 +180,13 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
     let jobs: Vec<(usize, usize)> = texts.iter().enumerate().flat_map(|(f, t)| (0..sections(t).len()).map(move |s| (f, s))).collect();
     let update = updating();
     println!("\nrunning {} programs in {} language files", jobs.len(), paths.len());
+    let judged = match std::env::var_os("TENON_JUDGE") {
+        Some(f) => PathBuf::from(f),
+        None => std::env::temp_dir().join(format!("tenon-judge-{}-{}", std::process::id(), files.dir.file_name().unwrap().to_string_lossy())),
+    };
     let mut results = run_all(jobs.len(), threads(&args), |i| {
         let (path, section) = (&paths[jobs[i].0], jobs[i].1);
-        expectations(path, section)
+        expectations(path, section, &judged)
     })
     .into_iter();
     let (mut failed, mut count) = (Vec::new(), 0);
@@ -214,6 +219,12 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
             println!("test {name} ... updated");
         }
     }
+    if !update && cfg!(debug_assertions) {
+        failed.extend(undecided(&files.dir, &judged, filters.is_empty()));
+    }
+    if std::env::var_os("TENON_JUDGE").is_none() {
+        let _ = std::fs::remove_file(&judged);
+    }
     if failed.is_empty() {
         println!("\ntest result: ok. {count} passed");
         ExitCode::SUCCESS
@@ -223,6 +234,27 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
         println!("test result: FAILED. {} passed; {} failed", count - failed.len(), failed.len());
         ExitCode::FAILURE
     }
+}
+
+/// What the file `judged` says differs between the two checks and `DIR/judged.txt` does not list, and,
+/// where `all` programs ran, what is listed and does not differ: lines of a kind, a tab and the
+/// statements or functions read.
+fn undecided(dir: &Path, judged: &Path, all: bool) -> Vec<String> {
+    let read = |f: &Path| std::fs::read_to_string(f).unwrap_or_default().replace("\r\n", "\n");
+    let (listed, found) = (read(&dir.join("judged.txt")), read(judged));
+    let listed: std::collections::BTreeSet<&str> = listed.lines().filter(|l| l.contains('\t')).collect();
+    let mut met = std::collections::BTreeMap::new();
+    for l in found.lines() {
+        let mut parts = l.splitn(3, '\t');
+        if let (Some(kind), Some(what), Some(how)) = (parts.next(), parts.next(), parts.next())
+            && !matches!(kind, "same" | "refused")
+        {
+            met.insert(format!("{kind}\t{what}"), how);
+        }
+    }
+    let new = met.iter().filter(|(k, _)| !listed.contains(k.as_str())).map(|(k, how)| format!("the two checks differ: {k}\n    {how}"));
+    let gone = listed.iter().filter(|k| all && !met.contains_key(**k)).map(|k| format!("the two checks do not differ any more: {k}"));
+    new.chain(gone).collect()
 }
 
 fn indent(block: &str) -> String {
