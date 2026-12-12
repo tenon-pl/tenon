@@ -1711,6 +1711,8 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
     let mut s = Subst { owned: Vec::new(), pipes: vec![None; args.len()], values: Vec::new(), runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
     for (i, (p, a)) in def.params.iter().zip(args).enumerate() {
         match (ty(i), a) {
+            // Written for `a->b` with a function for `b`, it is read as a step on `a` alone.
+            (t @ Ty::Fn(..), _) if t.params_of().0.len() > p.ty.params_of().0.len() => return None,
             (t, Pipe::Lit(_)) if !matches!(t, Ty::Fn(..)) => s.values.push((p.name.into(), a)),
             (t, Pipe::Var(Slot::Global(j))) if !matches!(t, Ty::Fn(..)) && !assigned(*j) => s.values.push((p.name.into(), a)),
             // An operator's function argument reads the step's value, not what the body gives it.

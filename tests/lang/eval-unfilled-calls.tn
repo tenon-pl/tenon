@@ -410,3 +410,18 @@ ox = (opt.some 4)
 
 # expect stderr: [5, 5] [5, 2] [7, 6] [5]
 # expect warning: z: (ia (if 5 5 id) x) does not read the previous step's output, which is dropped
+
+# ---
+# What is given for an untyped function parameter that the body of an @inline function passes on as a
+# function of two parameters: the constant function of the function of one parameter it gives.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (mk2 n:num) (add3 n))
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(def @inline (z y) (t2 y))
+(def @inline (w y:_->_) (t2 y))
+(print (z (mk 1)) (w (mk 1)) (z (mk2 1)) (w (mk2 1)))
+
+# expect stderr: 8 8 246 246
