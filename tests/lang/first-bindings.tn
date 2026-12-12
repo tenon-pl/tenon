@@ -1,0 +1,165 @@
+# The type of a local variable is that of its first binding in the text; a later value goes to it
+# as it is or through one @convert.
+(import imports.flow)
+(def (f n:num) y = (some 1) |> y = n |> y)
+(f 2)
+
+# expect warning: f: variable y is bound again before its value is read
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (f n:num) y = n |> y = (some 1) |> y)
+
+# expect error: def (f n): y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))
+
+# ---
+# Where the first binding does not tell it, the uses do.
+(import imports.flow)
+(def (takes_opt o:num?) o)
+(def (f r) t = r |> t = 3 |> (takes_opt t))
+(f (some 1))
+
+# expect warning: f: variable t is bound again before its value is read
+# expect value: 3
+
+# ---
+(import imports.flow)
+(def (takes_opt o:num?) o)
+(def (f r) t = 3 |> t = r |> (takes_opt t))
+(f 1)
+
+# expect warning: f: variable t is bound again before its value is read
+# expect value: 1
+
+# ---
+# Else the values assigned later do, all of one type, whichever is first.
+(import imports.flow)
+(def (f r) t = r |> t = 3 |> t)
+(f 1)
+
+# expect warning: f: variable t is bound again before its value is read
+# expect value: 3
+
+# ---
+(import imports.flow)
+(def (f r) t = r |> t = 3 |> t = (some 4) |> t)
+
+# expect error: def (f r): t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there
+
+# ---
+(import imports.flow)
+(def (f r) t = r |> t = (some 4) |> t = 3 |> t)
+
+# expect error: def (f r): t is bound to num? and to num, and its first binding does not tell its type: write t:TYPE there
+
+# ---
+(import imports.flow)
+(def (f r:_?) t = r |> t = 3 |> t = (some 4) |> t)
+(f (some 1))
+
+# expect warning: f: variable t is bound again before its value is read
+# expect value: 4
+
+# ---
+(import imports.flow)
+(def (f r) t = r |> (if 1 (t = 3 |> 1) (t = (some 3) |> 2) 5) |> t)
+
+# expect error: def (f r): t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there
+
+# ---
+# A position of a tuple taken apart is a first binding too.
+(import imports.flow)
+(def (f r) (a, b) = r |> a = 1 |> b = (some 1) |> (a, b))
+(f (1, (some 2)))
+
+# expect warning: f: variable a is bound again before its value is read
+# expect warning: f: variable b is bound again before its value is read
+# expect value: (1, 1)
+
+# ---
+(import imports.flow)
+(def (f r) (a, b) = r |> a = 1 |> a = (some 1) |> (a, b))
+
+# expect error: def (f r): a is bound to num and to num?, and its first binding does not tell its type: write a:TYPE there
+
+# ---
+# A binding inside the right side of another is before it.
+(import imports.flow)
+(def (f n:num) t = (t = (some 3) |> n) |> t)
+(f 5)
+
+# expect warning: f: variable t is bound again before its value is read
+# expect value: 5
+
+# ---
+(import imports.flow)
+(def (f n:num) t = (t = n |> (some 3)) |> t)
+
+# expect error: def (f n): t holds num, so it cannot be bound to num?: (t = n |> (some 3)) gives num?; write (else D (t = n |> (some 3)))
+
+# ---
+# The first in the text is first also where what it is written in waits for the types of the group.
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) (h (t = n |> t + 1) 1) |> t = (some 2) |> 3)
+
+# expect error: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?; write (else D (some 2))
+
+# ---
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) (h (t = (some n) |> 1) 1) |> t = 2 |> (else 0 t))
+(f 1)
+
+# expect warning: f: variable t is bound again before its value is read
+# expect warning: f: t = 2 |> (else 0 t) does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) (h (t = n |> t + 1) 1) + (h (t = (some 2) |> (else 0 t)) 1))
+
+# expect error: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?; write (else D (some 2))
+
+# ---
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) ((h 1 1) |> t = n) |> (a, t) = (1, (some n)) |> t)
+
+# expect error: def (f n): t holds num, so it cannot be bound to num?: position 1 of (1, (some n)) gives num?
+
+# ---
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) (h (t = n |> t + 1) 1) |> t:num? = none |> 3)
+
+# expect error: def (f n): t holds num, so it cannot be bound to num?
+
+# ---
+(import imports.flow)
+(def (h p x) (if (x > 3) (f x) (p + 0) x))
+(def (f n:num) (h (t:num? = n |> t = 1 |> 3) 1) |> t = n |> (else 0 t))
+(f 1)
+
+# expect warning: f: variable t is bound again before its value is read
+# expect warning: f: t = n |> (else 0 t) does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# Functions that call each other have variables of their own.
+(import imports.flow)
+(def (g n) t = (some n) |> (if (n > 5) (f n) (else 0 t) n))
+(def (f n:num) t = 2 |> (g n) + t)
+(f 1)
+
+# expect value: 3
+
+# ---
+(import imports.flow)
+(def (g n) t:num->num = (id + 1) |> (if (n > 5) (f n) (t n) n))
+(def (f n:num) t = 2 |> (g n) + t)
+(f 1)
+
+# expect value: 4

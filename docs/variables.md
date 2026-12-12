@@ -172,7 +172,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 
 - `t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type.
 - With `(def @convert (some x) (opt.some x))`, `y = (some 1) |> y = 2` converts 2, as `y:num? = none |> y = 2` does; `y = 2 |> y = (some 1)` is an error, since the first binding makes `y` a `num`.
-- The type of a variable is the one its first binding and the other uses fix (order does not matter), and a later assignment converts to it also where only a use after it tells it: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`. Only where nothing else fixes it is it the type of the values assigned, the first in the text first.
+- The type of a variable is that of its **first binding** in the text, a binding inside the right side of another being before it. A later value goes to the variable as an argument goes to a parameter of that type: as it is, or through one `@convert`.
+- Where the first binding does not tell the type (a parameter with no type written, `empty`), the uses do, also ones after a later binding: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`, and 3 is converted. Where no use does either, the values bound later are to be of one type, which it is: `(def (f r) t = r |> t = 3 |> t)` is `(f r:num) num`, and with `t = (some 4)` added after `t = 3` it is an error.
 - A value whose own type only its uses tell (a parameter with no type written) takes the variable's type; where its uses need two types, its type is to be written, as for two arguments.
 - A tuple is one value, so its positions are not converted: where `y` holds `num?`, `(y, k) = (2, 1)` is an error, as is `(2, 1)` for a parameter or a variable of type `(num?, num)`.
 - Each expansion of an `@inline` body chooses its own conversion.
@@ -215,7 +216,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - `... gives num->num, a function value: a variable holds one where a function type is written for it` (a function value with no function type on the left)
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]` (`l |> n = (index 0) |> inc |> n = (union id) |> n`)
 - `y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))` (`y = 2 |> y = (some 1)`)
-- `r holds num, so it cannot be bound to text: (show (inc g)) gives text` (`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`)
+- `r is bound to num and to text, and its first binding does not tell its type: write r:TYPE there` (`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`)
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num` (`h:num->num = inc |> h:text->num = 3`)
 - `ns holds [num], not a num` (`ns + 1`)

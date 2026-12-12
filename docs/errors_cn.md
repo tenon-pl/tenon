@@ -201,7 +201,7 @@ o = (list.index 5 l)                            # num?，none
   - `s = 8` 报 `s holds text, so it cannot be bound to num: 8 gives num`
   - `keep = ns` 报 `keep holds num, so it cannot be bound to [num]: ns gives [num]`
 - 局部变量再绑定时：
-  - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。前一个绑定的类型在那里还不知道时也是这条（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
+  - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。第一次绑定和用法都说不出类型、后面绑定的是两种类型时：`t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there`（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
   - 给它写了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`，`x:num = 3 |> x:text = "a"` 报 `x holds num, so it cannot be bound to text`；全局变量也一样（`keep:text = "a"`）
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
 - 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `a holds num; position 0 of ("a", 1) gives text`，对 `text?` 的分支 `(some v:num)` 报 `v holds num, so it cannot be bound to text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`

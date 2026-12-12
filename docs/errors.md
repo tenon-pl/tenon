@@ -201,7 +201,7 @@ What may be assigned, and what type the right side of an assignment must give ([
   - `s = 8` reports `s holds text, so it cannot be bound to num: 8 gives num`
   - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`
 - When a local variable is bound again:
-  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
+  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. Where neither the first binding nor a use tells the type, two types bound later: `t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there` ([Variables and scope](variables.md#locals) section 5).
   - another type is written for it: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`, and `x:num = 3 |> x:text = "a"` `x holds num, so it cannot be bound to text`; so for a global variable (`keep:text = "a"`)
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
 - The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `a holds num; position 0 of ("a", 1) gives text`, the branch `(some v:num)` on a `text?` `v holds num, so it cannot be bound to text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`

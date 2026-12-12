@@ -311,14 +311,16 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
                         let want = want.as_ref().and_then(|w| w.positions()?.get(i)).expect("a type written").clone();
                         takes.push((i, Take::Typed(*n, bind_typed(cx, x, &want)?)));
                     }
-                    Slot::Local(n, Holds::Value) => match cx.local(*n) {
-                        None => {
-                            let v = cx.fresh();
-                            cx.bind_local(*n, v.clone());
-                            takes.push((i, Take::New(v)));
+                    Slot::Local(n, Holds::Value) => {
+                        let v = cx.fresh();
+                        match cx.bound_before(*n, &v)? {
+                            None => {
+                                cx.bind_local(*n, v.clone());
+                                takes.push((i, Take::New(v)));
+                            }
+                            Some(had) => takes.push((i, Take::Again(*n, had))),
                         }
-                        Some(had) => takes.push((i, Take::Again(*n, had))),
-                    },
+                    }
                     _ => {}
                 }
             }
@@ -356,7 +358,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         }
         Pipe::Bind(Slot::Local(n, Holds::Value), q, cell, _) => {
             let t = value_step(cx, q, previous, |_| format!("{} is bound", n.written()))?;
-            if let Some(had) = cx.local(*n) {
+            if let Some(had) = cx.bound_before(*n, &t)? {
                 let n = n.written().to_string();
                 let shown = n.clone();
                 cx.site(Kind::Value, None, move || shown.clone());
@@ -496,6 +498,9 @@ fn previous_choice<'a>(cx: &mut Infer<'a>, c: &'a Choice, previous: &Ty) -> Resu
         c.picked.set_pick(k);
         return step(cx, c.reading(k)?, previous);
     }
+    if cx.reader == 0 {
+        c.readings.iter().flatten().for_each(|q| cx.binds_first(q));
+    }
     let out = cx.fresh();
     let (on, gives) = (previous.clone(), out.clone());
     cx.wait(previous.clone(), previous_reading, |_, _| Left::Last(Choice::PREVIOUS), Box::new(move |cx, k| {
@@ -618,7 +623,7 @@ fn bound_error<'a>(n: String, q: &'a Pipe) -> impl Fn(&Infer<'a>, Fault, &Ty, &T
 /// An error where the local variable `n` is bound before to a type other than `t`, the one
 /// written for it now; the two made one.
 fn holds_written(cx: &mut Infer, n: Name, t: &Ty) -> Result<(), String> {
-    match cx.local(n) {
+    match cx.bound_before(n, t)? {
         Some(had) if !cx.same_type(&had, t) => Err(super::elab::holds_other(&n.written(), &cx.zonk(&had), &cx.zonk(t))),
         _ => Ok(()),
     }
@@ -632,7 +637,7 @@ fn bind_typed(cx: &mut Infer, x: &Slot, t: &Ty) -> Result<Ty, String> {
         holds_written(cx, *n, t)?;
         if cx.local(*n).is_none() {
             if matches!(holds, Holds::Fn(..)) {
-                cx.fns.insert(*n);
+                cx.fns.insert((cx.body, *n));
             }
             cx.bind_local(*n, t.clone());
         }
@@ -1241,6 +1246,7 @@ fn chosen<'a>(cx: &mut Infer<'a>, c: &'a Choice, decl: Ty, run: impl FnOnce(&mut
     if let Some(k) = arg_reading(cx, &decl) {
         return pick(cx, k, &decl);
     }
+    c.readings.iter().flatten().for_each(|q| cx.binds_first(q));
     cx.wait(decl.clone(), arg_reading, arg_reading_left, Box::new(move |cx, k| pick(cx, k, &decl)));
     Ok(())
 }
@@ -1308,6 +1314,7 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
     match decide(cx, &on) {
         Some(k) => run(cx, k),
         None => {
+            cx.binds_first(a);
             cx.wait(on, decide, if bare(a) { name_left } else { several_left }, Box::new(run));
             Ok(())
         }
@@ -1369,6 +1376,7 @@ fn held_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, cell: &'a Cell, given: usize, w
     match decide(cx, &on) {
         Some(k) => run(cx, k),
         None => {
+            cx.binds_first(a);
             cx.wait(on, decide, left, Box::new(run));
             Ok(())
         }
@@ -1723,6 +1731,7 @@ fn open_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty)
         (Some(Pipe::Choice(k)), Some(l)) => {
             let out = cx.fresh();
             let (gives, previous) = (out.clone(), previous.clone());
+            args.iter().for_each(|a| cx.binds_first(a));
             chosen(cx, k, l.ty.clone(), move |cx, j, _| {
                 let t = on(cx, &previous, Some(k.reading(j)?))?;
                 match cx.unify(&gives, &t) {
@@ -2335,6 +2344,9 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     }
     let mut gives = Vec::with_capacity(group.len());
     for (k, (d, (base, ..))) in group.iter().zip(&parts).enumerate() {
+        if k > 0 {
+            cx.start_body();
+        }
         (cx.base, cx.span, cx.body) = (*base, d.names.len(), k);
         let t = step(cx, d.body, &parts[gives.len()].2)
         .and_then(|t| cx.settle().map(|_| t))
@@ -2482,7 +2494,7 @@ pub(crate) fn top_types(locals: &mut Vec<TopLocal>, previous: &mut Ty, tops: &[c
         }
     }
     ok = ok && cx.finish().is_ok();
-    *locals = cx.locals.iter().into_iter().map(|(n, t)| (n, cx.zonk(&t), cx.fns.contains(&n))).collect();
+    *locals = cx.locals.iter().into_iter().map(|(n, t)| (n, cx.zonk(&t), cx.fns.contains(&(0, n)))).collect();
     *previous = if ok { cx.zonk(&t) } else { Ty::Var(0) };
 }
 

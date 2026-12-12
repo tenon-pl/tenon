@@ -357,6 +357,7 @@ struct Pending<'a> {
     inside: Vec<Expanding<'a>>,
     /// The body it is in, by its place in the group (`Infer::body`).
     body: usize,
+    reader: u64,
 }
 
 pub(crate) type Decide = fn(&Infer<'_>, &Ty) -> Option<usize>;
@@ -420,8 +421,15 @@ pub(crate) struct Infer<'a> {
     pub(crate) span: usize,
     /// The local variables that hold a value a step gives, and its type, the latest last.
     pub(crate) locals: Locals,
-    /// The names of `locals` that are function variables.
-    pub(crate) fns: rustc_hash::FxHashSet<Name>,
+    /// Those of the bodies of the group checked before.
+    earlier: Vec<Locals>,
+    /// The variables, by body, first bound, in the text, in a waiting reading, whose later
+    /// bindings may be checked before it: the `reader` that reading is checked under.
+    first_in: crate::hash::FastMap<(usize, Name), u64>,
+    /// The waiting reading under check, 0 for none; the steps after a call in it are part of it.
+    pub(crate) reader: u64,
+    /// The local variables, by body, that are function variables.
+    pub(crate) fns: rustc_hash::FxHashSet<(usize, Name)>,
     pub(crate) own: Vec<Own>,
     /// What each body of `own` whose result its calls do not know gives, and that result.
     pub(crate) bodies: Vec<(Ty, Ty)>,
@@ -508,7 +516,7 @@ impl<'a> Infer<'a> {
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
             wanted: Vec::new(), wanted_last: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
-            bare: false, readers: Vec::new(),
+            bare: false, readers: Vec::new(), earlier: Vec::new(), first_in: Default::default(), reader: 0,
         }
     }
 
@@ -1335,16 +1343,32 @@ impl<'a> Infer<'a> {
                 continue;
             }
             let j = self.rebinds.remove(&k).expect("a rebind");
-            self.rebound(k, j, false)?;
+            self.rebound(k, j)?;
         }
     }
 
     /// Decides the junction `j` of `rebinds`, numbered `k`, or makes it wait as any other.
-    fn rebound(&mut self, k: u64, mut j: Junction<'a>, forced: bool) -> Result<(), String> {
+    fn rebound(&mut self, k: u64, mut j: Junction<'a>) -> Result<(), String> {
         j.p = self.resolve(&j.p);
         j.r = j.p.clone();
-        if !self.take(&j, forced)? {
+        if !self.take(&j, false)? {
             self.wait_for(k, j);
+        }
+        Ok(())
+    }
+
+    /// Gives each variable of `rebinds`, whose type neither its first binding nor its uses tell,
+    /// the one type of the values assigned to it later.
+    fn rebinds_tell(&mut self) -> Result<(), String> {
+        for j in std::mem::take(&mut self.rebinds).into_values() {
+            if !self.same_type(&j.p, &j.g) {
+                self.failed = Some(j.body);
+                let (n, w, g) = ((j.what)(), self.zonk(&j.p), self.zonk(&j.g));
+                let e = format!("{n} is bound to {w} and to {g}, and its first binding does not tell its type: write {n}:TYPE there");
+                return Err(within(&j.inside, &self.expanding, e));
+            }
+            let fed = Outcome::Fed(j.r.clone(), j.p.clone(), None);
+            self.taken(&j, fed)?;
         }
         Ok(())
     }
@@ -1401,7 +1425,7 @@ impl<'a> Infer<'a> {
     /// its type written holds.
     fn no_fn_values(&self) -> Result<(), String> {
         let mut memo = Default::default();
-        for (n, held) in self.locals.iter().into_iter().filter(|(n, _)| !self.fns.contains(n) && !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
+        for (n, held) in self.earlier.iter().chain([&self.locals]).enumerate().flat_map(|(k, ls)| ls.iter().into_iter().filter(move |(n, _)| !self.fns.contains(&(k, *n)))).filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
             if let t @ Ty::Fn(..) = self.zonk_memo(&held, &mut memo) {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
@@ -1414,10 +1438,55 @@ impl<'a> Infer<'a> {
         Ok(())
     }
 
+    /// Starts the next body of the group, whose local variables are its own.
+    pub(crate) fn start_body(&mut self) {
+        let done = std::mem::take(&mut self.locals);
+        self.earlier.push(done);
+    }
+
+    /// Says that the argument `a`, whose reading is to wait, binds the variables in it not bound
+    /// before: the value it gives each is the first in the text.
+    pub(crate) fn binds_first(&mut self, a: &super::ast::Pipe) {
+        if self.reader != 0 && !self.first_in.values().any(|r| *r == self.reader) {
+            return;
+        }
+        let reader = self.next_pending + 1;
+        let mut names = Vec::new();
+        super::ast::bound_in(a, &Default::default(), &mut names);
+        for n in names {
+            match self.local(n) {
+                None => {
+                    let t = self.fresh();
+                    self.bind_local(n, t);
+                }
+                Some(_) if self.first_in.get(&(self.body, n)).is_some_and(|r| *r == self.reader) => {}
+                Some(_) => continue,
+            }
+            self.first_in.insert((self.body, n), reader);
+        }
+    }
+
+    /// The type the local variable `n`, now bound to a value of type `t`, holds where it is bound
+    /// before in the text. Where this is its first binding and a later one was met before, `n` is
+    /// made to hold `t`, an error where it holds another type.
+    pub(crate) fn bound_before(&mut self, n: Name, t: &Ty) -> Result<Option<Ty>, String> {
+        let Some(had) = self.local(n) else { return Ok(None) };
+        if self.reader == 0 || self.first_in.get(&(self.body, n)) != Some(&self.reader) {
+            return Ok(Some(had));
+        }
+        self.first_in.remove(&(self.body, n));
+        match self.same_type(&had, t) {
+            true => Ok(None),
+            false => Err(super::elab::holds_other(&n.written(), &self.zonk(t), &self.zonk(&had))),
+        }
+    }
+
     /// Waits with the reading `run` checks until `decide` tells which from `on`, or the end of
     /// the group's bodies, where `default` is taken.
     pub(crate) fn wait(&mut self, on: Ty, decide: Decide, default: Fallback, run: Run<'a>) {
-        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), inside: self.expanding.clone(), body: self.body };
+        let rest = self.reader != 0 && !self.first_in.values().any(|r| *r == self.next_pending + 1);
+        let reader = if rest { self.reader } else { self.next_pending + 1 };
+        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), inside: self.expanding.clone(), body: self.body, reader };
         let n = self.next_pending;
         self.next_pending += 1;
         self.pending.insert(n, p);
@@ -1472,8 +1541,10 @@ impl<'a> Infer<'a> {
             for (p, k) in picks {
                 let outer = (self.base, self.span, std::mem::replace(&mut self.locals, p.locals.child()), std::mem::replace(&mut self.expanding, p.inside.clone()), self.body);
                 (self.base, self.span, self.body) = (p.base, p.span, p.body);
+                let reader = std::mem::replace(&mut self.reader, p.reader);
                 let r = (p.run)(self, k);
                 (self.base, self.span, self.locals, self.expanding, self.body) = outer;
+                self.reader = reader;
                 r.map_err(|e| (p.body, within(&p.inside, &self.expanding, e)))?;
             }
         }
@@ -1710,8 +1781,10 @@ impl<'a> Infer<'a> {
         loop {
             self.settle()?;
             if self.waiting.is_empty() {
-                let Some((k, j)) = self.rebinds.pop_first() else { return self.no_fn_values() };
-                self.rebound(k, j, true)?;
+                if self.rebinds.is_empty() {
+                    return self.no_fn_values();
+                }
+                self.rebinds_tell()?;
                 continue;
             }
             // A step whose parameter's type is still unknown is decided last (16-J): the sites
@@ -2081,7 +2154,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn fn_held(&mut self, n: Name, t: &Ty) -> Ty {
         self.local(n).unwrap_or_else(|| {
             let t = super::flow::fresh_vars(self, t);
-            self.fns.insert(n);
+            self.fns.insert((self.body, n));
             self.bind_local(n, t.clone());
             t
         })

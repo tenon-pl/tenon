@@ -223,7 +223,7 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 (def (f g) g |> r = id |> r = (show (inc g)) |> r)
 (f 1)
 
-# expect error: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
+# expect error: def (f g): r is bound to num and to text, and its first binding does not tell its type: write r:TYPE there
 
 # ---
 (import imports.flow)
