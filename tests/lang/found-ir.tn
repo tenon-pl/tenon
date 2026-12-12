@@ -1,0 +1,245 @@
+# Programs with a wrong IR, or a wrong value when interpreted.
+# An @inline call given its last parameter by the step before: its other arguments and its body read it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def @inline (z x y) (add x 1))
+(def @inline (w x:num) (ap 2))
+1 |> (print (z inc) (z 5) (w 5))
+
+# expect stderr: 3 6 2
+# expect warning: def @inline (z x y): parameter y is never used in the body
+# expect warning: def @inline (w x): parameter x is never used in the body
+# expect value: 1
+
+# ---
+# An argument of an @inline call made the type its parameter takes by a @convert.
+(import imports.flow)
+(def @inline (z x:[num] y) y |> x)
+5 |> (z 0) |> (print (z 1 2))
+
+# expect stderr: [1]
+# expect value: [0]
+
+# ---
+# A function parameter of an @inline call read as the value it holds.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+ox = (opt.some 4)
+(def @inline (z y:num->num) (1 && (case (some v:num) (mk 2) none y ox)))
+(print (z id) (z inc))
+
+# expect stderr: 1 1
+# expect warning: variable v is bound and never read
+
+# ---
+# A constant function given what it does not read: the types nothing tells.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (mk2 a:num) (add3 a))
+(def (fn_of g:_->_) g)
+(def @inline (ia g x) (g x))
+(def (kk g) g)
+ox = (opt.some 4)
+(def @inline (z y) (y mk2))
+(def @inline (w y) (y (ia)))
+(def @inline (u y) (y fn_of))
+(def @inline (v y) (y (kk kk)))
+(print (z ox) (w 2) (u 2) (v ox))
+(def (s x:_->_) 1)
+(print (s if) (s list.map) (s (case (some _) id none kk)))
+
+# expect stderr: 4 2 2 4
+# expect stderr: 1 1 1
+# expect warning: def (s x): parameter x is never used in the body
+
+# ---
+# A function value of a->b at b a function type, applied to one value.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (nop x) (print "nop") |> x)
+(def (z x) (x inc))
+(print (tk (z kk)) (tk (z nop)))
+
+# expect stderr: nop
+# expect stderr: 2 2
+
+# ---
+# A function value made by an @inline call written alone, and a variable of two parameters given one.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def @inline (iw v w) v |> w)
+(def (ap f x) (f x))
+(iw mk id)
+1
+h:num->num->num = add
+k:num->num = (ap h 1)
+(print (k 2) 5)
+
+# expect stderr: 3 5
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# A position of a tuple that a @convert or a @junction feeds.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (each_of f l) (list.map f l))
+(def @inline (ia g x) (g x))
+xs = (list.concat (list.one 1) (list.one 2))
+(print (ia (1, (each_of 5)) 2) (xs |> (1, (add 2))))
+(ia (1, (each_of 5)) inc)
+
+# expect stderr: (1, [5]) (1, [3, 4])
+# expect value: (1, [5])
+
+# ---
+# A value moved into a tuple beside a call that reads it.
+(import imports.flow)
+(def @inline (ip p) p)
+(def (z x) x |> (ip, id))
+(def (w x) x |> (ip, (list.one)))
+(print (z "a") (w "a"))
+
+# expect stderr: (a, a) (a, [a])
+
+# ---
+# A function the step before gives for the last parameter, which the other arguments read.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (kk g) g)
+(def @inline (iv v) v)
+(def (z x g:_->_) 2)
+(mk 1) |> (print (z kk) (z iv)) |> 1
+
+# expect stderr: 2 2
+# expect warning: def (z x g): parameter x is never used in the body
+# expect warning: def (z x g): parameter g is never used in the body
+# expect value: 1
+
+# ---
+# The element type of a list no branch gives, where the value is made a list first.
+(import imports.flow)
+ox = (opt.some 4)
+xs = (list.concat (list.one 1) (list.one 2))
+(case (some _) union none xs ox)
+
+# expect value: []
+
+# ---
+# A last parameter that is a function, read and called.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (z x) x |> (x 0))
+(def (w y) y |> (list.one ((fn_of y) |> ox)))
+(def (fn_of g:_->_) g)
+ox = (opt.some 4)
+(print (z inc) (w inc))
+
+# expect stderr: 1 [4]
+# expect warning: z: (x 0) does not read the previous step's output, which is dropped
+# expect warning: w: (one ((fn_of y) |> (...))) does not read the previous step's output, which is dropped
+# expect warning: w: ox does not read the previous step's output, which is dropped
+
+# ---
+# A call with a TYPE... parameter, which takes every argument written, lacking its last parameter.
+(import imports.flow)
+(def (inc n) n + 1)
+(def (ap f x) (f x))
+(def (seed n:num) n |> list.one |> (union (list.map inc) (list.map (id * 3))))
+(def (go f:[num]->[num]) (f (seed 3)))
+(def @inline (z x) (x (union empty)))
+(def @inline (y x) (x (union (list.map inc) (filter (id > 4)))))
+(def @inline (v x) (x (union (list.map inc) (union (list.map inc) (filter (id > 4))))))
+(print (z 2) (z (ap 2 1)) (z (ap 2 empty)) (y 3))
+(print (seed 3))
+(print (y go))
+(print (v go))
+
+# expect stderr: 2 2 2 3
+# expect stderr: [4, 9]
+# expect stderr: [5, 10, 9]
+# expect stderr: [5, 10, 5, 10, 9]
+
+# ---
+# An @inline body that ends in a tuple: each step takes the value of the step before it.
+(import imports.flow)
+(def (inc n) n + 1)
+(def (sm t:(num, num)) (a, b) = t |> a + b)
+(def @inline (z x) (1 |> (2, inc)))
+(def @inline (y x:num) 1 |> inc |> (inc, inc))
+(def @inline (w x) (x, inc))
+(print (z 5) (z inc) (y 5))
+7 |> z |> print
+7 |> (y 5) |> print
+7 |> (w 5) |> print
+
+# expect stderr: (2, 2) (2, 2) (3, 3)
+# expect stderr: (2, 2)
+# expect stderr: (3, 3)
+# expect stderr: (5, 8)
+# expect warning: (def (sm t) ...) is never used: it runs only where a later item calls it
+# expect warning: def @inline (z x): parameter x is never used in the body
+# expect warning: def @inline (y x): parameter x is never used in the body
+# expect warning: 7 does not read the previous step's output, which is dropped
+# expect warning: (y 5) does not read the previous step's output, which is dropped
+# expect warning: 7 does not read the previous step's output, which is dropped
+# expect value: (5, 8)
+
+# ---
+# An untyped @inline parameter that holds a function, bound to a variable and called, passed on and captured.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(def (tw g:num->num n:num) (g (g n)))
+(def (fp t:(num->num, num)) (g:num->num, n) = t |> (g n))
+(def @inline (a x) (q = x |> (tk x)))
+(def @inline (b x y) (q = x |> (tw x y)))
+(def @inline (c x) (q = x |> (x 1)))
+(def @inline (d x) (q = x |> (fp (x, 1))))
+(def @inline (e x g) (q:_ = x |> (tk x) + g))
+(def @inline (f x) (q = x |> h:num->num = x |> (h 3)))
+(def @inline (s x y) (q = x |> (x 1) + (x y)))
+(print (a inc) (b inc 5) (c inc) (d inc) (e inc 3) (f inc))
+(print (a ((print "once") |> inc)) (b ((print "once") |> (add 2)) 1) (s ((print "once") |> inc) 4))
+
+# expect stderr: 2 7 2 2 5 4
+# expect stderr: once
+# expect stderr: once
+# expect stderr: once
+# expect stderr: 2 5 7
+# expect warning: variable q is bound and never read
+
+# ---
+# A step run on each element by a junction, where the function type it is written for is of the list.
+(import imports.flow)
+(def (u g:[num]->[num]) (g (list.concat (list.one 1) (list.one 2))))
+(def @inline (ia g x) (g x))
+(def (z x:[num]) (x |> (ia (if 5 5 id) x)))
+(print (u (if 5 5 id)) (u (if (id > 1) id 5)) (u (if (id > 1) (if 5 6 id) 7)) (z (list.one 2)))
+
+# expect stderr: [5, 5] [5, 2] [7, 6] [5]
+# expect warning: z: (ia (if 5 5 id) x) does not read the previous step's output, which is dropped
+
+# ---
+# A function of one parameter for an untyped @inline parameter passed on as a function of two.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (mk2 n:num) (add3 n))
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(def @inline (z y) (t2 y))
+(def @inline (w y:_->_) (t2 y))
+(print (z (mk 1)) (w (mk 1)) (z (mk2 1)) (w (mk2 1)))
+
+# expect stderr: 8 8 246 246

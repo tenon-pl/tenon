@@ -196,3 +196,47 @@ g = (x = 3)
 (def (g n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
 # expect error: def (g n): the body gives text, where its calls in the functions it calls each other with take num
+
+# ---
+# A function without a result is no value, however it is given.
+(import imports.flow)
+(print)
+2
+
+# expect error: print needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(kk (assert 0))
+1
+
+# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(assert 0) |> kk
+1
+
+# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+((assert 1), 2)
+2
+
+# expect error: (assert 1) gives a function without a result, which is no value
+
+# ---
+(import imports.flow)
+(def (f) (assert 1))
+2
+
+# expect error: def (f): the body gives a function without a result (the body starts with no previous output), which is no value
+
+# ---
+(import imports.flow)
+1 |> (1 || print)
+
+# expect error: print gives no value, where || needs a value

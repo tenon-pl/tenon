@@ -1,0 +1,47 @@
+# Programs whose Rust rustc refused, that had none, or that gave another value than the interpreter.
+# A function variable bound again where a condition is evaluated, then called, passed on and captured.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(def (z p:num->num n) h:num->num = inc |> r = (if (h:num->num = p |> (h n)) (h 5) 2 0) |> r + (h 1) + (tk h))
+(def (w n) h:num->num = inc |> r = (if (h:num->num = (add n) |> 1) 1 2 0) |> g:num->num = (id |> h) |> h:num->num = inc |> r + (g 1) + (h 1))
+(def (v n) h:num->num->num = add |> r = (if (k:num->num = (h 1) |> (k n)) 1 2 0) |> r + (h 1 n))
+(print (z (add 5) 1) (w 3) (v 2))
+
+# expect stderr: 22 7 4
+
+# ---
+# A function without a result of two parameters written alone where no value comes before.
+(import imports.flow)
+(def (check c:num m:text) (assert c m))
+(def (f) (assert) |> 1)
+assert
+(check)
+(f)
+
+# expect warning: check does not read the previous step's output, which is dropped
+# expect warning: f does not read the previous step's output, which is dropped
+# expect warning: f: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# A variable first bound in a function argument, then around it, then in another argument.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (sel c p q x) (if c p q x))
+(def (t3 g:num->num n:num h:num->num) (g 1) + n + (h 2))
+(def (f n:num) (if (q:num = n |> q) 1 id 1) |> q:num = 1 |> (sel 1 (q:num = inc |> q) 1 (q + 4)) |> (add2 q))
+(def (add2 a:num b:num) a * 10 + b)
+(if (q:_ = 1 |> q) 1 id 1)
+(sel 1 (q:num = inc) 1 (q:num = 1))
+(print (f 3))
+(def (h k:num) (if (v:num = k |> v) 1 id 1) |> v:num = 1 |> (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = (id * 3) |> v)) |> (add2 v))
+(print (h 4))
+
+# expect stderr: 66
+# expect stderr: 82
+# expect warning: (sel 1 (q:num = inc) 1 q:num = 1) does not read the previous step's output, which is dropped
+# expect warning: f: (sel 1 (q:num = inc |> q) 1 (q + 4)) does not read the previous step's output, which is dropped
+# expect warning: h: (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = id * 3 |> v)) does not read the previous step's output, which is dropped
+# expect value: 1

@@ -328,3 +328,25 @@ xs = (list.concat (list.one 2) (list.one 5))
 (show2 7)
 
 # expect error: the program writes its value (show2 7) (the program starts with no previous output): a function without a result has no show: function values have no impls
+
+# ---
+# An @inline body that starts with an expression or a tuple that reads nothing starts with a value, in
+# parentheses and inside a call too.
+(import imports.flow)
+(def (kk g) g)
+(def (sm t:(num, num)) (a, b) = t |> a + b)
+(def (inc n:num) n + 1)
+(def @inline (a1 x:num) (x + 1))
+(def @inline (b1 x:num) x + 1 |> inc)
+(def @inline (c1 x:num) ((x, 2) |> sm))
+(def @inline (d1 x:num) (kk (!x)))
+(def @inline (e1 x:num) (opt.some (x + 1)) |> (else 0))
+(def @inline (g1 x:num) (kk (q = x |> (inc q))))
+(def @inline (h1 x:num) (kk (q:num->num = (id + x) |> (q 1))))
+(print (a1 7) (b1 7) (c1 7) (d1 7) (e1 7) (g1 7) (h1 7))
+(def @inline (f1 x:num) (inc + x))
+3 |> (print (f1 7))
+
+# expect stderr: 8 9 9 0 8 8 8
+# expect stderr: 11
+# expect value: 3
