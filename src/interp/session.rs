@@ -210,8 +210,18 @@ impl Session {
             let (sig, def) = p.in_names(|| (crate::sema::defs::sig_comment(d, false), crate::sema::defs::pretty_def(d)));
             return Ok(format!("{name} is a function of module {m}\n{}# {sig}\n{def}\n", comment("(def")));
         }
-        if let Some(b) = crate::parse::names::builtin_of(full) {
-            return Ok(format!("{name} is a built-in function of module {m}\n# {}\n{}\n", b.sig.doc, b.sig.decl_full()));
+        let builtin = p.in_names(|| {
+            let kind = match () {
+                _ if crate::types::sums::ctor_of(full).is_some() => "tag",
+                _ if crate::parse::names::with(|s| s.methods.contains_key(&full)) => "method",
+                _ => "built-in function",
+            };
+            let b = crate::parse::names::builtin_of(full)?;
+            let decl = if kind == "built-in function" { b.sig.decl_full() } else { format!("# {}", b.sig.full_written()) };
+            Some(format!("{name} is a {kind} of module {m}\n# {}\n{decl}\n", b.sig.doc))
+        });
+        if let Some(b) = builtin {
+            return Ok(b);
         }
         let text = full.to_string();
         if p.global(&text).is_some() {
@@ -260,7 +270,7 @@ impl Session {
     }
 
     /// The functions, types and variables of the module `m` (the program's own where `None`), as
-    /// `--show-builtins` lists a module.
+    /// `:browse` lists them.
     pub fn browse(&self, m: Option<&str>) -> Result<String, Error> {
         let p = &self.prog.passes;
         let m = m.unwrap_or(p.globals.space.own.as_str());
