@@ -310,3 +310,20 @@ r = (list.one 9)
 (print (f 1) (g 2 2))
 
 # expect stderr: 2 1
+
+# ---
+# An @inline function without a result written alone is no function value either.
+(import imports.flow)
+(def @inline (g c m) (assert c m))
+g
+"a"
+
+# expect error: g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
+
+# ---
+(import imports.flow)
+(def @inline (g m) (print m))
+(def (f) (g) |> 1)
+(f)
+
+# expect error: g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline

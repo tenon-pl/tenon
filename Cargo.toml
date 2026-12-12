@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "tenon-std", "tenon-py", "tenon-rust", "tenon-rust/toy-build"]
+members = [".", "tenon-std", "tenon-py", "tenon-rust", "tenon-rust/toy-build", "scripts/random-tests"]
 default-members = [".", "tenon-std"]
 
 [profile.release]

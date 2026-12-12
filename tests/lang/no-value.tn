@@ -197,6 +197,50 @@ g = (x = 3)
 # expect error: def (g n): the body gives text, where its calls in the functions it calls each other with take num
 
 # ---
+# A function without a result is no value, however it is given.
+(import imports.flow)
+(print)
+2
+
+# expect error: print needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(kk (assert 0))
+1
+
+# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(assert 0) |> kk
+1
+
+# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+((assert 1), 2)
+2
+
+# expect error: (assert 1) gives a function without a result, which is no value
+
+# ---
+(import imports.flow)
+(def (f) (assert 1))
+2
+
+# expect error: def (f): the body gives a function without a result (the body starts with no previous output), which is no value
+
+# ---
+(import imports.flow)
+1 |> (1 || print)
+
+# expect error: print gives no value, where || needs a value
+
+# ---
 # A step that prints the value before it, or hands it on as an argument by an assignment, reads it.
 (import imports.flow)
 (def (inc n:num) n + 1)
@@ -209,3 +253,11 @@ g = (x = 3)
 # expect warning: variable x is bound and never read
 # expect warning: variable x is bound again before its value is read
 # expect value: 2
+
+# ---
+(import imports.flow)
+(def (kk g) g)
+(print |> kk)
+2
+
+# expect error: kk takes g:a; here it gets a function without a result, which is no value: (kk g:a) a

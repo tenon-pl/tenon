@@ -1,0 +1,78 @@
+# Programs the check let pass, or told wrong.
+# A name whose type is written, bound to another type in its own right side.
+(import imports.flow)
+(q:(num, num) = (q = 7 |> (1, 2))) |> 1
+
+# expect error: q holds num, so it cannot be bound to (num, num)
+
+# ---
+# The same with the name a position of a tuple.
+(import imports.flow)
+((q:num, r) = (q = "a" |> (1, 2))) |> 1
+
+# expect error: q holds text, so it cannot be bound to num
+
+# ---
+# Each argument of a TYPE... parameter where no value comes before.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(union id add)
+2
+
+# expect error: add takes (k:num, n:num); here it gets [a]: (add k:num n:num) num
+
+# ---
+# The branches of a case where no value comes before.
+(import imports.flow)
+(case (some v) empty none 0)
+5
+
+# expect error: the branches of case give [a] and num
+
+# ---
+# An argument that reads another type than the value its step is handed, with no type written.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (ia g x) (g x))
+(def (z y) y |> (list.index (ia inc)))
+(print (z 1))
+
+# expect error: def (z y): index is handed [a], where its arguments read num: write the type of the value it is given
+
+# ---
+# The same with the type written, where the step takes the value.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (ia g x) (g x))
+(def (z y:num) y |> (list.index (ia inc)))
+(print (z 1))
+
+# expect stderr: none
+
+# ---
+# Two parameters of one type a given two numbers and two functions.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of 1 2) (one_of inc inc))
+
+# expect stderr: 1 1
+# expect warning: one_of: 1 does not read the previous step's output, which is dropped
+
+# ---
+# A number given first and a function last.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of 1 inc))
+
+# expect error: one_of takes x:a; 1 gives num
+
+# ---
+# A function given first and a number last.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of inc 1))
+
+# expect error: inc gives num->num here, where one_of takes x:a (the program starts with no previous output)
