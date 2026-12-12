@@ -687,6 +687,7 @@ pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: b
     let key = (maker, if by_sig { sig_hash(&sig) } else { 0 });
     if let Some(entries) = made.get_mut(&key) {
         let mut written = None;
+        entries.retain(|e| e.made.strong_count() > 0);
         for e in entries.iter_mut() {
             let Some(m) = e.made.upgrade() else { continue };
             if !by_sig {

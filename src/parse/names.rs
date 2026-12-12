@@ -345,6 +345,19 @@ impl Space {
         self.defined.get(&n).is_some_and(|ms| ms.contains(&m)) || self.is_loaded(m) && crate::host::builtins::modules_of(n).contains(&m)
     }
 
+    /// Whether this is the space of a program that has imported, defined and declared nothing yet,
+    /// `o` the prelude's.
+    pub(crate) fn starts(&self, o: &Space) -> bool {
+        use std::sync::Arc;
+        self.loaded.len() == o.loaded.len() + 1
+            && Arc::ptr_eq(&self.defined, &o.defined)
+            && Arc::ptr_eq(&self.types, &o.types)
+            && Arc::ptr_eq(&self.traits, &o.traits)
+            && Arc::ptr_eq(&self.impls, &o.impls)
+            && Arc::ptr_eq(&self.declared, &o.declared)
+            && Arc::ptr_eq(&self.literals, &o.literals)
+    }
+
     /// Records that the module `m` defines `n`.
     pub(crate) fn define(&mut self, m: Sym, n: Sym) {
         RESOLVED.with(|r| r.borrow_mut().forget(m, n));
