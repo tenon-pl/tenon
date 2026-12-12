@@ -123,8 +123,8 @@ pub fn execute_then<R>(
 
 /// `value` as the dictionary of `show` the check wrote into `shows` writes it.
 pub(crate) fn written(env: &Run, value: Option<&Value>, shows: crate::sema::ast::Cell) -> Result<Option<String>, Error> {
-    Ok(match (value, env.call_dicts(&crate::sema::ast::Args::with_cell(Vec::new(), shows))) {
-        (Some(v), Some(ds)) => Some(ds[0].show(env, v)?),
+    Ok(match (value, shows.dicts()) {
+        (Some(v), Some(ds)) => Some(ds.srcs[0].get(None).show(env, v)?),
         (Some(v), None) => Some(crate::host::builtins::shown(v)),
         (None, _) => None,
     })

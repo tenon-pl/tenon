@@ -527,7 +527,7 @@ pub struct CellData {
     /// The application the check reads the node as (`Pipe::as_read`).
     read: Owned<Pipe>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
-    serial: AtomicU64,
+    serial: u64,
     /// How each argument written for a function is read (`Cell::reads`, `Cell::evaluated`), three
     /// bits each, those of the value fed to the node first; the rest in `Told::more`.
     args: AtomicU64,
@@ -722,11 +722,9 @@ impl<T> Owned<T> {
     }
 }
 
-/// The dictionaries a call passes: how each is got, and all of them where none reads the run's
-/// own, made once.
+/// The dictionaries a call passes: how each is got.
 pub struct CallDicts {
     pub srcs: Arc<[crate::types::traits::DictSrc]>,
-    pub built: Option<Arc<[crate::types::traits::Dict]>>,
 }
 
 /// The arguments whose `@convert` a cell holds; the check reports a conversion past them
@@ -743,7 +741,7 @@ impl Cell {
             joint: Owned::none(),
             wraps: Owned::none(),
             read: Owned::none(),
-            serial: AtomicU64::new(crate::host::fun::serial()),
+            serial: crate::host::fun::serial(),
             args: AtomicU64::new(0),
             told: Default::default(),
         }))
@@ -762,7 +760,7 @@ impl Cell {
     /// The number no other node made in the process has (`fun::serial`).
     #[inline]
     pub(crate) fn serial(&self) -> u64 {
-        self.0.serial.load(Ordering::Relaxed)
+        self.0.serial
     }
 
     /// How the node is fed the value that flows to it; `None`: as it is.
@@ -898,9 +896,8 @@ impl Cell {
     /// Writes the dictionaries the check gives the call, once.
     pub fn set_dicts(&self, srcs: Arc<[crate::types::traits::DictSrc]>) {
         if self.dicts().is_none() {
-            let built = (!srcs.iter().any(crate::types::traits::DictSrc::reads_run)).then(|| srcs.iter().map(|s| s.get(None)).collect());
             crate::interp::live::made(crate::interp::live::Kind::CallDicts);
-            self.0.dicts.set_once(Arc::new(CallDicts { srcs, built }));
+            self.0.dicts.set_once(Arc::new(CallDicts { srcs }));
         }
     }
 
