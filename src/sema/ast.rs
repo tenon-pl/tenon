@@ -528,33 +528,67 @@ pub struct CellData {
     read: Owned<Pipe>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: AtomicU64,
-    told: std::sync::Mutex<Option<Box<Told>>>,
+    /// How each argument written for a function is read (`Cell::reads`, `Cell::evaluated`), three
+    /// bits each, those of the value fed to the node first; the rest in `Told::more`.
+    args: AtomicU64,
+    told: std::sync::Mutex<Told>,
 }
 
 /// What the check decided at a node beside what a run reads of it, which the core is written
 /// from (`sema::core`).
 #[derive(Default)]
 pub(crate) struct Told {
-    /// What the variables of the signature called are, as a tuple; for a tuple or a function
-    /// variable, the type it is of.
-    pub(crate) types: Option<Ty>,
-    /// What the variables of the `@junction` that feeds the node are.
-    pub(crate) junction: Option<Ty>,
-    /// Whether that one was chosen while the type its step gives was not known.
-    pub(crate) early: bool,
-    /// The arguments something is said of, `Told::FEED` for the value fed to the node.
-    args: Vec<ToldArg>,
+    /// What the variables of the signature called are; for a tuple or a function variable, the
+    /// type it is of.
+    pub(crate) types: Types,
+    fed: Option<Box<ToldFed>>,
 }
 
-/// What the check decided of an argument of a node.
-pub(crate) struct ToldArg {
-    i: usize,
-    /// How what is written for a function is read.
-    pub(crate) reads: Option<Reads>,
-    /// What is written for a function is evaluated once and gives it.
-    pub(crate) once: bool,
-    /// What the variables of the `@convert` chosen are.
-    pub(crate) convert: Option<Ty>,
+/// `Told` of how values are fed to a node.
+#[derive(Default)]
+pub(crate) struct ToldFed {
+    /// What the variables of the `@junction` that feeds the node are.
+    pub(crate) junction: Types,
+    /// Whether that one was chosen while the type its step gives was not known; said in debug
+    /// builds.
+    pub(crate) early: bool,
+    /// By argument, `Told::FEED` for the value fed to the node, what the variables of its
+    /// `@convert` are.
+    converts: Vec<(usize, Types)>,
+    /// What `CellData::args` has no room for, by argument.
+    more: Vec<(usize, u64)>,
+}
+
+/// Types said of a node, most often one.
+#[derive(Clone, Default)]
+pub(crate) enum Types {
+    #[default]
+    None,
+    One(Ty),
+    Many(Arc<[Ty]>),
+}
+
+impl std::ops::Deref for Types {
+    type Target = [Ty];
+
+    fn deref(&self) -> &[Ty] {
+        match self {
+            Types::None => &[],
+            Types::One(t) => std::slice::from_ref(t),
+            Types::Many(ts) => ts,
+        }
+    }
+}
+
+impl FromIterator<Ty> for Types {
+    fn from_iter<I: IntoIterator<Item = Ty>>(it: I) -> Types {
+        let mut it = it.into_iter();
+        match (it.next(), it.next()) {
+            (None, _) => Types::None,
+            (Some(t), None) => Types::One(t),
+            (Some(t), Some(u)) => Types::Many([t, u].into_iter().chain(it).collect()),
+        }
+    }
 }
 
 /// How what is written where a function is taken is read.
@@ -569,21 +603,31 @@ pub(crate) enum Reads {
 impl Told {
     pub(crate) const FEED: usize = usize::MAX;
 
-    /// What is said of the argument `i`.
-    pub(crate) fn arg(&mut self, i: usize) -> &mut ToldArg {
-        let k = self.args.iter().position(|a| a.i == i).unwrap_or_else(|| {
-            self.args.push(ToldArg { i, reads: None, once: false, convert: None });
-            self.args.len() - 1
-        });
-        &mut self.args[k]
+    pub(crate) fn fed(&mut self) -> &mut ToldFed {
+        self.fed.get_or_insert_default()
     }
 
-    pub(crate) fn reads(&self, i: usize) -> Option<Reads> {
-        self.args.iter().find(|a| a.i == i)?.reads
+    pub(crate) fn junction(&self) -> Types {
+        self.fed.as_ref().map(|f| f.junction.clone()).unwrap_or_default()
     }
 
-    pub(crate) fn convert(&self, i: usize) -> Option<&Ty> {
-        self.args.iter().find(|a| a.i == i)?.convert.as_ref()
+    pub(crate) fn early(&self) -> bool {
+        self.fed.as_ref().is_some_and(|f| f.early)
+    }
+
+    pub(crate) fn convert(&self, i: usize) -> Types {
+        self.fed.iter().flat_map(|f| &f.converts).find(|(j, _)| *j == i).map(|(_, ts)| ts.clone()).unwrap_or_default()
+    }
+}
+
+impl ToldFed {
+    /// Says what the variables of the `@convert` of the argument `i` are.
+    pub(crate) fn set_convert(&mut self, i: usize, ts: Types) {
+        match self.converts.iter_mut().find(|(j, _)| *j == i) {
+            Some((_, old)) => *old = ts,
+            None if ts.is_empty() => {}
+            None => self.converts.push((i, ts)),
+        }
     }
 }
 
@@ -700,18 +744,19 @@ impl Cell {
             wraps: Owned::none(),
             read: Owned::none(),
             serial: AtomicU64::new(crate::host::fun::serial()),
+            args: AtomicU64::new(0),
             told: Default::default(),
         }))
     }
 
     /// `f` writes what the check decided here.
     pub(crate) fn tell(&self, f: impl FnOnce(&mut Told)) {
-        f(self.0.told.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default());
+        f(&mut self.0.told.lock().unwrap_or_else(|e| e.into_inner()));
     }
 
-    /// `f` of what the check decided here; none where it decided nothing.
-    pub(crate) fn told<T: Default>(&self, f: impl FnOnce(&Told) -> T) -> T {
-        self.0.told.lock().unwrap_or_else(|e| e.into_inner()).as_deref().map(f).unwrap_or_default()
+    /// `f` of what the check decided here.
+    pub(crate) fn told<T>(&self, f: impl FnOnce(&Told) -> T) -> T {
+        f(&self.0.told.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The number no other node made in the process has (`fun::serial`).
@@ -743,10 +788,62 @@ impl Cell {
         }
     }
 
+    const READ: u64 = 0b011;
+    const ONCE: u64 = 0b100;
+
+    /// Where `args` holds what is said of the argument `i`, `Told::FEED` for the value fed.
+    fn arg_at(i: usize) -> Option<u32> {
+        let k = i.wrapping_add(1);
+        (k < 21).then_some(3 * k as u32)
+    }
+
+    fn arg_bits(&self, i: usize) -> u64 {
+        match Cell::arg_at(i) {
+            Some(at) => self.0.args.load(Ordering::Relaxed) >> at & (Cell::READ | Cell::ONCE),
+            None => self.told(|t| t.fed.iter().flat_map(|f| &f.more).find(|(j, _)| *j == i).map_or(0, |(_, b)| *b)),
+        }
+    }
+
+    /// Writes `bits`, of those `of`, for the argument `i`.
+    fn set_arg_bits(&self, i: usize, of: u64, bits: u64) {
+        match Cell::arg_at(i) {
+            Some(at) => {
+                let old = self.0.args.load(Ordering::Relaxed);
+                self.0.args.store(old & !(of << at) | bits << at, Ordering::Relaxed);
+            }
+            None => self.tell(|t| {
+                let t = t.fed();
+                let k = t.more.iter().position(|(j, _)| *j == i).unwrap_or_else(|| {
+                    t.more.push((i, 0));
+                    t.more.len() - 1
+                });
+                t.more[k].1 = t.more[k].1 & !of | bits;
+            }),
+        }
+    }
+
+    /// How the argument `i` is read, where it is written for a function.
+    pub(crate) fn reads(&self, i: usize) -> Option<Reads> {
+        match self.arg_bits(i) & Cell::READ {
+            0 => None,
+            1 => Some(Reads::Body),
+            _ => Some(Reads::Itself),
+        }
+    }
+
+    pub(crate) fn set_reads(&self, i: usize, r: Reads) {
+        let r = if r == Reads::Body { 1 } else { 2 };
+        self.set_arg_bits(i, Cell::READ, r);
+    }
+
     /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
     /// the function; else it is the body of one.
     pub(crate) fn evaluated(&self, i: usize) -> bool {
-        self.told(|t| t.args.iter().any(|a| a.i == i && a.once))
+        self.arg_bits(i) & Cell::ONCE != 0
+    }
+
+    pub(crate) fn set_evaluated(&self, i: usize, b: bool) {
+        self.set_arg_bits(i, Cell::ONCE, if b { Cell::ONCE } else { 0 });
     }
 
     /// The reading of a `Choice` the check picked.
@@ -998,7 +1095,7 @@ pub enum Holds {
 /// The type a function variable bound as `Holds::Fn(t, at)` holds: `t`, or what the check gives
 /// where `t` leaves it a part.
 pub(crate) fn held_ty(t: &Ty, at: &Cell) -> Ty {
-    at.told(|t| t.types.clone()).filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
+    at.told(|t| t.types.first().cloned()).filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
 }
 
 impl Holds {

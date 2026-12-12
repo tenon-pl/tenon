@@ -216,7 +216,7 @@ impl At {
     /// Writes whether the argument is evaluated once and gives the function taken.
     pub(crate) fn evaluated(&self, b: bool) {
         if let Some((c, i)) = self.arg() {
-            c.tell(|t| t.arg(i).once = b);
+            c.set_evaluated(i, b);
         }
     }
 }
@@ -826,7 +826,9 @@ impl<'a> Infer<'a> {
 
     /// Whether any of `ts` holds a variable not bound yet.
     fn unbound_in(&self, ts: &[&Ty]) -> bool {
-        ts.iter().any(|t| self.zonk(t).has_vars())
+        let mut any = false;
+        ts.iter().for_each(|t| self.each_var(t, &mut |_| any = true));
+        any
     }
 
     /// The junction `c` made at the site `s`: the value its pattern's, the step's parameter
@@ -834,7 +836,7 @@ impl<'a> Infer<'a> {
     /// fills the step with, and how a run calls them.
     fn joined(&mut self, c: &super::select::Chosen, s: &Site<'a>) -> Option<(Ty, Ty, Option<std::sync::Arc<Joint>>)> {
         let r = c.junction.role.as_ref()?;
-        let open = self.record && self.zonk(&s.r).has_vars();
+        let open = cfg!(debug_assertions) && self.record && self.unbound_in(&[&s.r]);
         let inst = self.instance(&r.sig);
         let flow = inst.last()?.into_owned();
         let (takes, gives) = match &*inst.ty(&r.sig.params.first()?.ty) {
@@ -1066,6 +1068,13 @@ impl<'a> Infer<'a> {
         let direct = reads.iter().all(|j| self.unify(p, &j.p)).then(|| self.zonk(p));
         self.rollback(at);
         let roles = super::select::roles();
+        let (g, r) = (self.zonk(previous), self.zonk(t));
+        let known = !matches!(g, Ty::Var(_));
+        let handed = |c: &Ty| !matches!(super::select::junction(&roles, &g, c, &r, false), Pick::Zero);
+        if let Some(d) = direct.as_ref().filter(|d| !known || handed(d)) {
+            self.unify(p, d);
+            return Ok(());
+        }
         let mut tried: Vec<Ty> = reads.iter().map(|j| self.zonk(&j.p)).collect();
         let converts = |d: &&std::sync::Arc<super::defs::Def>| {
             d.role.as_ref().is_some_and(|r| r.role == super::defs::Role::Convert)
@@ -1093,20 +1102,12 @@ impl<'a> Infer<'a> {
             }
             self.rollback(at);
         }
-        let wants = reads.iter().map(|j| format!("{} takes {}", (j.what)(), self.zonk(&j.p)));
-        let wants = wants.collect::<Vec<_>>().join(", ");
-        let all_go = |ts: &[Ty]| {
+        let wants = |cx: &Infer| reads.iter().map(|j| format!("{} takes {}", (j.what)(), cx.zonk(&j.p))).collect::<Vec<_>>().join(", ");
+        let all_go = |cx: &Infer, ts: &[Ty]| {
             let ts = ts.iter().map(Ty::to_string).collect::<Vec<_>>().join(", ");
-            Err(format!("in {}: {wants}; {ts} all go to them: write the type", shown()))
+            Err(format!("in {}: {}; {ts} all go to them: write the type", shown(), wants(cx)))
         };
-        let g = self.zonk(previous);
-        if !matches!(g, Ty::Var(_)) {
-            let r = self.zonk(t);
-            let handed = |c: &Ty| !matches!(super::select::junction(&roles, &g, c, &r, false), Pick::Zero);
-            if let Some(d) = direct.as_ref().filter(|d| handed(d)) {
-                self.unify(p, d);
-                return Ok(());
-            }
+        if known {
             let hits: Vec<Ty> = found.iter().filter(|c| Some(*c) != direct.as_ref() && handed(c)).cloned().collect();
             match &hits[..] {
                 [c] => {
@@ -1114,7 +1115,7 @@ impl<'a> Infer<'a> {
                     return Ok(());
                 }
                 [] => {}
-                ts => return all_go(ts),
+                ts => return all_go(self, ts),
             }
         }
         if let Some(d) = &direct {
@@ -1128,9 +1129,9 @@ impl<'a> Infer<'a> {
             }
             [] => {
                 let e = "no one type goes to all of them as it is or by one @convert";
-                Err(format!("in {}: {wants}; {e}", shown()))
+                Err(format!("in {}: {}; {e}", shown(), wants(self)))
             }
-            ts => all_go(ts),
+            ts => all_go(self, ts),
         }
     }
 
@@ -1212,17 +1213,13 @@ impl<'a> Infer<'a> {
         }
         let convert = joint.as_ref().and_then(|j| j.convert.clone());
         let chosen = std::mem::take(&mut self.chosen);
-        if self.record {
-            match at {
-                At::Feed(c) => {
-                    if chosen[0].is_some() && self.chosen_early {
-                        self.early.push(c.clone());
-                    }
-                    self.sites.push((c.clone(), super::ast::Told::FEED, chosen, self.body));
-                }
-                At::Wrap(c, i) => self.sites.push((c.clone(), *i, chosen, self.body)),
-                At::Out(_) | At::Nowhere => {}
+        if chosen.iter().flatten().any(|v| v.n > 0)
+            && let Some((c, i)) = at.arg()
+        {
+            if chosen[0].is_some() && self.chosen_early {
+                self.early.push(c.clone());
             }
+            self.sites.push((c.clone(), i, chosen, self.body));
         }
         match at {
             At::Feed(c) => c.set_joint(joint),
@@ -1777,6 +1774,7 @@ impl<'a> Infer<'a> {
         }
         match self.top(t) {
             Ty::Var(k) => f(*k),
+            t if !t.has_vars() => {}
             Ty::Returned(t) => self.each_var(t, f),
             Ty::Fn(a, b) => {
                 self.each_var(a, f);
@@ -1857,15 +1855,16 @@ impl<'a> Infer<'a> {
 
     /// The variables of the check that those of the signature of `inst` are.
     fn vars_of(&self, inst: &Inst) -> Option<Vars> {
-        self.record.then(|| Vars { base: inst.base.unwrap_or(0), n: inst.sig.vars() })
+        self.record.then(|| match inst.base {
+            Some((base, n)) => Vars { base, n },
+            None => Vars { base: 0, n: inst.sig.vars() },
+        })
     }
 
     /// Says what the variables of the signature `inst` of the call `cell` are; `own` the place in
     /// the group checked of the function called, where it is one.
     pub(crate) fn tell_call(&mut self, cell: &Cell, inst: &Inst, own: Option<usize>) {
-        if inst.sig.vars() > 0
-            && let Some(vs) = self.vars_of(inst)
-        {
+        if let Some(vs) = self.vars_of(inst).filter(|vs| vs.n > 0) {
             self.said.push((cell.clone(), own.map_or(Said::Vars(vs), Said::Own), self.body));
         }
     }
@@ -1882,32 +1881,45 @@ impl<'a> Infer<'a> {
         if self.record
             && let Some((c, i)) = at.arg()
         {
-            c.tell(|t| t.arg(i).reads = Some(r));
+            c.set_reads(i, r);
         }
     }
 
     /// Writes what `said` and `sites` hold, `orders` as in `write_checked_in`.
     fn write_told(&mut self, orders: &[Vec<u32>]) {
-        let mut memo: Vec<Option<Ty>> = vec![None; self.vars.len()];
-        let mut here = |cx: &Infer, t: &Ty, body: usize| named_as_signature(zonk_in(&cx.vars, &cx.renames, t, &mut memo), orders.get(body));
-        let mut vars = |cx: &Infer, v: Vars, body: usize| (v.n > 0).then(|| Ty::Tuple((v.base..v.base + v.n).map(|k| here(cx, &Ty::Var(k), body)).collect()));
-        for (c, said, body) in &self.said {
-            let t = match said {
-                Said::Vars(v) => vars(self, *v, *body),
-                Said::Own(j) => Some(Ty::Tuple(orders[*j].iter().map(|k| named_as_signature(self.zonk(&Ty::Var(*k)), orders.get(*body))).collect())),
-                Said::Type(t) => Some(named_as_signature(self.zonk(t), orders.get(*body))),
-            };
-            c.tell(|d| d.types = t);
-        }
-        self.early.iter().for_each(|c| c.tell(|d| d.early = true));
+        use super::ast::{Told, Types};
+        let mut memo: Vec<Option<Ty>> = Vec::new();
+        let mut here = |t: &Ty, body: usize| {
+            let t = self.top(t);
+            if !t.has_vars() {
+                return t.clone();
+            }
+            if memo.is_empty() {
+                memo.resize(self.vars.len(), None);
+            }
+            named_as_signature(zonk_in(&self.vars, &self.renames, t, &mut memo), orders.get(body))
+        };
+        let mut vars = |v: Vars, body: usize| (v.base..v.base + v.n).map(|k| here(&Ty::Var(k), body)).collect::<Types>();
         for (c, i, vs, body) in &self.sites {
-            let [junction, convert] = vs.map(|v| v.and_then(|v| vars(self, v, *body)));
-            if *i == super::ast::Told::FEED {
-                c.tell(|d| d.junction = junction);
-            }
-            if convert.is_some() || c.told(|d| d.convert(*i).is_some()) {
-                c.tell(|d| d.arg(*i).convert = convert);
-            }
+            let [junction, convert] = vs.map(|v| v.map_or(Types::None, |v| vars(v, *body)));
+            c.tell(|d| {
+                let d = d.fed();
+                if *i == Told::FEED {
+                    d.junction = junction;
+                }
+                d.set_convert(*i, convert);
+            });
+        }
+        for (c, said, body) in &self.said {
+            let ts = match said {
+                Said::Vars(v) => vars(*v, *body),
+                Said::Own(j) => orders[*j].iter().map(|k| named_as_signature(self.zonk(&Ty::Var(*k)), orders.get(*body))).collect(),
+                Said::Type(t) => Types::One(named_as_signature(self.zonk(t), orders.get(*body))),
+            };
+            c.tell(|d| d.types = ts);
+        }
+        for c in &self.early {
+            c.tell(|d| d.fed().early = true);
         }
     }
 
@@ -1921,7 +1933,7 @@ impl<'a> Infer<'a> {
         for _ in 0..n {
             self.fresh();
         }
-        Inst { sig: s, base: Some(base) }
+        Inst { sig: s, base: Some((base, n)) }
     }
 
     /// Records what the call `cell` of `f`, of the signature `inst`, needs of the
@@ -2492,7 +2504,8 @@ fn named_as_signature(t: Ty, order: Option<&Vec<u32>>) -> Ty {
 /// A signature at a call: its type variables made fresh variables of the check.
 pub(crate) struct Inst<'s> {
     pub(crate) sig: &'s Sig,
-    base: Option<u32>,
+    /// The first of those variables, and how many; none for those of the signature itself.
+    base: Option<(u32, u32)>,
 }
 
 impl<'s> Inst<'s> {
@@ -2503,14 +2516,14 @@ impl<'s> Inst<'s> {
 
     /// The variables of the check that stand for those of the signature.
     pub(crate) fn vars(&self) -> std::ops::Range<u32> {
-        self.base.map_or(0..0, |b| b..b + self.sig.vars())
+        self.base.map_or(0..0, |(b, n)| b..b + n)
     }
 
     /// The type `t` of the signature at the call.
     pub(crate) fn ty<'t>(&self, t: &'t Ty) -> Cow<'t, Ty> {
         match self.base {
             None => Cow::Borrowed(t),
-            Some(b) => Cow::Owned(t.map_vars(&mut |k| Ty::Var(b + k))),
+            Some((b, _)) => Cow::Owned(t.map_vars(&mut |k| Ty::Var(b + k))),
         }
     }
 

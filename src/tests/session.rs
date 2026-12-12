@@ -154,14 +154,14 @@ fn the_check_says_what_calls_and_tuples_are_of() {
     let mut p = Program::new();
     p.read("(def (pair x y) (x, y))\n(def (first2 t:(num, text)) 1)\n(first2 (pair 1 \"t\"))").unwrap();
     let (c, _) = p.finish().unwrap();
-    let said = |c: &crate::sema::ast::Cell| c.told(|t| t.types.as_ref().map(|t| t.to_string()));
+    let said = |c: &crate::sema::ast::Cell| c.told(|t| t.types.iter().map(|t| t.to_string()).collect::<Vec<_>>());
     let body = c.defs.iter().find(|d| d.name == "pair").unwrap().body.clone();
     let Pipe::Tuple(_, cell) = &*body else { panic!("a tuple") };
-    assert_eq!(said(cell).as_deref(), Some("(a, b)"), "in the variables of the signature");
+    assert_eq!(said(cell), ["(a, b)"], "in the variables of the signature");
     let args = |p: &Pipe| -> Args { if let Pipe::App(_, args) = p { args.clone() } else { panic!("a call") } };
     let last = args(&c.program.last().unwrap().pipe);
-    assert_eq!(said(&last.cell), None, "a signature without variables");
-    assert_eq!(said(&args(&last[0]).cell).as_deref(), Some("(num, text)"), "concrete where the call is");
+    assert_eq!(said(&last.cell).len(), 0, "a signature without variables");
+    assert_eq!(said(&args(&last[0]).cell), ["num", "text"], "concrete where the call is");
 }
 
 #[test]
