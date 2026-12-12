@@ -417,7 +417,7 @@ When a value is put into a place whose type is known and the types do not fit, i
   - values filled in by a junction;
   - written arguments, the last one too;
   - operands of operators;
-  - assignments to global variables;
+  - an assignment to a variable that has a type: a global one, a local one whose type is written there or that is bound before ([Variables and scope](variables.md#locals) section 5);
   - values given by a step in a function-type position, tuple positions too (a bare function name is given as it is and does not count, section 4);
   - the result of a `def` function body, where the result type is known before the body is checked: a redefinition keeps the signature of the definition before it, and `def`s that call each other take the result type their calls give it ([Function definitions](functions.md#redefinition-recursion) section 6); otherwise the result type is the body's type and nothing is converted.
 - A conversion is looked for only when the types do not fit; this is the condition for converting, not an order.
@@ -443,14 +443,14 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 **`X?` given where `X` is needed**
 
-- When the type definition carries `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) section 2), the error suggests writing `F`. This holds for an argument (the written last argument too), an operand, or the right side of a global variable.
+- When the type definition carries `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) section 2), the error suggests writing `F`. This holds for an argument (the written last argument too), an operand, or the right side of a variable that has a type.
 - The type definition for `X?` is written `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`, so the hint is `else`.
 
 **Errors**
 
 - `@convert A, B all make G P: keep one`: several equally specific conversions.
 - `o gives num?, where a num is needed: write (else D o)`: `X?` given where `X` is needed.
-- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`: a body's result that fits the result type known before neither as it is nor through one `@convert`.
+- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`, or `its calls in itself take U` for one that calls only itself: a body's result that fits the result type known before neither as it is nor through one `@convert`.
 
 </details>
 

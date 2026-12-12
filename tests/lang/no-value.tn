@@ -1,0 +1,198 @@
+# A step that gives no value where one is taken: the error names the step and the place.
+(def (f a:num) (x = a))
+(print (f 1))
+
+# expect error: f gives no value, where print takes x:a...
+
+# ---
+(print (x = 3))
+
+# expect error: x = 3 gives no value, where print takes x:a...
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(inc (x = 3))
+
+# expect error: x = 3 gives no value, where inc takes n:num
+
+# ---
+((x = 3) + 1)
+
+# expect error: x = 3 gives no value, where + takes x:a
+
+# ---
+(1 == (x = 3))
+
+# expect error: x = 3 gives no value, where == takes a value
+
+# ---
+(print (1, (x = 3)))
+
+# expect error: x = 3 gives no value, where a position of the tuple takes a value
+
+# ---
+(print (1, (print 3)))
+
+# expect error: print gives no value, where a position of the tuple takes a value
+
+# ---
+(y = (x = 3) |> y)
+
+# expect error: x = 3 gives no value, where y is bound
+
+# ---
+(y = 1 |> y = (x = 3) |> y)
+
+# expect error: x = 3 gives no value, where y is bound
+
+# ---
+(y:num = (x = 3) |> y)
+
+# expect error: x = 3 gives no value, where y is bound
+
+# ---
+g = (x = 3)
+
+# expect error: g = (x = 3): x = 3 gives no value, where g is bound
+
+# ---
+((a, b) = (x = 3) |> a)
+
+# expect error: x = 3 gives no value, where (a, b) is bound
+
+# ---
+(h:num->num->num = (x = 3) |> 1)
+
+# expect error: h holds num->num->num; x = 3 gives no value
+
+# ---
+(def (twice f:num->num->num) (f 1 2))
+(print (twice (x = 3)))
+
+# expect error: twice takes f:num->num->num; x = 3 is no value
+
+# ---
+# With a value before it, an assignment passes that value on.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(5 |> y = (x = 3) |> (print (inc (x = 4)) ((x = 5), 1) ((x = 6) == 5)) |> y + x)
+
+# expect stderr: 6 (5, 1) 1
+# expect warning: y + x does not read the previous step's output, which is dropped
+# expect warning: variable x is bound again before its value is read
+# expect value: 11
+
+# ---
+# Steps in parentheses, and a case whose branches give no value, give none: the def has no result.
+(import imports.flow)
+(def (bind a:num) (x = a))
+(def (both a:num) (x = a |> (print x)) |> (y = x))
+(def (say o:num?) (case (some v) (print v) none (print "none") o))
+(def @inline (bound a) (x = a))
+(1 |> (bind 2) |> (both 3) |> (say (some 4)) |> (say none) |> (bound 5))
+
+# expect stderr: 3
+# expect stderr: 4
+# expect stderr: none
+# expect warning: variable x is bound and never read
+# expect warning: bind: variable x is bound and never read
+# expect warning: both: variable y is bound and never read
+# expect value: 1
+
+# ---
+(def (say o:num?) (case (some v) (print v) none (print "none") o))
+(print (say none))
+
+# expect error: say gives no value, where print takes x:a...
+
+# ---
+# A case that gives no value on one whose type only the branches tell, with and without a value
+# before it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (a o) (case (some v) (y = v) none (y = 0) o) |> 3)
+(def (b o) 1 |> (case (some v) (print v) none (print 0) o) |> inc)
+(print (a none) (b (some 5)))
+
+# expect stderr: 5
+# expect stderr: 3 2
+# expect warning: a: variable y is bound and never read
+# expect warning: a: variable y is bound again before its value is read
+
+# ---
+# Functions that call each other: one whose only steps are calls of one without a result has none,
+# in either order.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (a n:num) (b n) |> (print "a" n))
+(def (b n:num) (x = (if (n > 0) (5 |> (a (n - 1)) |> inc) 7 1)) |> (print "b" x))
+(1 |> (a 1))
+
+# expect stderr: b 7
+# expect stderr: a 0
+# expect stderr: b 6
+# expect stderr: a 1
+# expect value: 1
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (b n:num) (x = (if (n > 0) (5 |> (a (n - 1)) |> inc) 7 1)) |> (print "b" x))
+(def (a n:num) (b n) |> (print "a" n))
+(1 |> (a 1))
+
+# expect stderr: b 7
+# expect stderr: a 0
+# expect stderr: b 6
+# expect stderr: a 1
+# expect value: 1
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (b n:num) (x = (inc (a (n - 1)))) |> (print "b" x))
+(def (a n:num) (b n) |> (print "a" n))
+(1 |> (a 1))
+
+# expect error: def (b n): a gives no value, where inc takes n:num
+
+# ---
+(import imports.flow)
+(def (b n:num) (x = (a (n - 1))) |> (print "b" x))
+(def (a n:num) (b n) |> (print "a" n))
+(1 |> (a 1))
+
+# expect error: def (b n): a gives no value, where x is bound
+
+# ---
+# A definition again gives a value where the one before gives one, and none where it gives none.
+(def (g n:num) (print n))
+(def (g n:num) n)
+
+# expect error: def (g n): the body gives num, where its definition before gives no value
+
+# ---
+(def (g n) (print n))
+(def (g n) (g n))
+1
+
+# expect value: 1
+
+# ---
+(def (g n:num) n)
+(def (g n:num) (x = n))
+
+# expect error: g is defined before as (g n:num) num; a later definition replaces it only with the same signature, not (g n:num)
+
+# ---
+# What the calls of a def take its result as: in its own body, or in the group it is in.
+(def (f n:num) (y = ((f (n - 1)) + 1)) |> "a")
+
+# expect error: def (f n): the body gives text, where its calls in itself take num
+
+# ---
+(def (f n:num) (y = ((g (n - 1)) + 1)) |> 1)
+(def (g n:num) (y = ((f (n - 1)) + 1)) |> "a")
+
+# expect error: def (g n): the body gives text, where its calls in the functions it calls each other with take num

@@ -1007,16 +1007,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         b.assigned(&mut p.assigned);
     }
     p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), uses: 0, function: false }).collect();
-    // A body whose steps give no value, or none, makes a function without a result. At the
-    // start of a body with no previous step's output, a call of an `@inline` one that reads it
-    // is a function value.
-    let silent = match &item.body {
-        Some(b) => {
-            let ss = Stages::of(b);
-            (0..ss.len()).all(|i| p.no_value(&ss.at(i)[0]) && !(i == 0 && kind != DefKind::Inline && p.reads_silently(&ss.at(i)[0])))
-        }
-        None => true,
-    };
     // The body of a function that runs on its own starts with no previous step's output; an
     // `@inline` one runs in the caller's sequence on its output.
     let inline = kind == DefKind::Inline;
@@ -1045,6 +1035,8 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
     })();
     let (pipe, lead, expr, implicit) = read?;
+    // A body whose steps give no value, or none, makes a function without a result.
+    let silent = crate::interp::eval::step_kind(&pipe) == crate::interp::eval::StepKind::Nothing;
     let holes = std::mem::take(&mut p.holes);
     let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
     let starts = starts_past_binds(&pipe, |r| match r {

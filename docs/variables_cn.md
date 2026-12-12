@@ -139,7 +139,7 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
   | `u = (f 3)`（`f` 给出元组） | 元组 |
 
 - **函数变量**存函数值，要写类型，是函数类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`；类型的一部分可以用 `_` 留给检查，如 `f:_->_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
-- **一个变量只有一种类型**，运行前就定下：再绑定时右边要给出同一类型的值。
+- **一个变量只有一种类型**，运行前就定下。给已有类型的变量赋值时，值到那个类型，同写出的实参到它的参数：原样，或者经一个 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。这是同一条规则，全局变量和局部变量、写没写类型都一样。
 - 值变量单独写成一个名字时就是它的值，写在哪里都一样；不读上一步的输出。右边在执行到它那一步时求一次值。
 - 局部变量**按词法**查找：每次运行（顶层的程序、`def` 的调用……）有自己的一套。被调用的 `def` 看不到调用处的局部变量。
 - 局部变量读之前**一定**要绑定过，在运行前检查。写在某个调用的参数里（比如 `if` 的分支里）的绑定只在那个参数自己后面的各步里算数。
@@ -171,7 +171,11 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 **一个变量一种类型**
 
 - `t = empty |> ... |> t = (union id)` 可以：`[a]` 和 `[num]` 是同一类型。
-- 前一个绑定的类型在再绑定处还不知道时，它由前一个绑定和别的用法定下（和先后无关）；再绑定照样要给出这个类型。
+- 有 `(def @convert (some x) (opt.some x))` 时，`y = (some 1) |> y = 2` 转换 2，和 `y:num? = none |> y = 2` 一样；`y = 2 |> y = (some 1)` 是错误，因为第一次绑定把 `y` 定成 `num`。
+- 变量的类型由第一次绑定和别的用法定下（和先后无关），只有后面的用法才说出它时，前面的赋值也照它转换：`takes_opt` 接一个 `num?` 时，`(def (f r) t = r |> t = 3 |> (takes_opt t))` 是 `(f r:num?)`。没有别的来定时才是赋给它的值的类型，按文本里的先后。
+- 值自己的类型要由用法说出时（没写类型的参数），它取变量的类型；它的用法要两种类型时，要写出它的类型，同两个实参时一样。
+- 元组是一个值，所以它的位置不转换：`y` 存 `num?` 时 `(y, k) = (2, 1)` 是错误，把 `(2, 1)` 给类型是 `(num?, num)` 的参数或变量也是。
+- `@inline` 函数体的每次展开各自选转换。
 - 值变量和函数变量之间不能互换。
 - 再绑定的函数变量类型不变：`h:num->num = inc` 之后，`h:_->_ = (id + 1)` 是同一个类型，`h:text->num = ...` 是错误。
 - 局部变量不能和全局变量、函数、`def` 名或参数同名，所以遮不住全局变量。也不能用语言的词作名字：`_ = 3` 报错，`(a, _) = t` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
@@ -210,6 +214,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 - `... gives num->num, a function value: a variable holds one where a function type is written for it`（左边没写函数类型的函数值）
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
+- `y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))`（`y = 2 |> y = (some 1)`）
 - `r holds num, so it cannot be bound to text: (show (inc g)) gives text`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
@@ -229,7 +234,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - **左边是全局变量**：右边是一项，是那个变量的类型的值参数的实参（《[函数定义](functions_cn.md#value-params)》 第 2.1 节），读到 `|>`、`)` 或项尾为止：`keep = (else 0 (index 0)) * 2 |> inc` 是 `(keep = ...) |> inc`。给出的值要是变量的类型。
 - **左边是局部变量**：右边是**一个步骤**，同写在 `... |>` 后面的一步，读到 `|>` 或 `)` 为止：`t = inc |> (union id)` 是 `(t = inc) |> (union id)`。
 - 含 `|>` 的管线要加括号：`ns = (l |> inc)`。
-- 没写类型的局部变量，类型就是这一步给出的值的类型；写了时，值到写出的类型（第 8 节）。单独写的函数在列表上经接点逐个取（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ns = inc` 在列表上是 `[num]`。
+- 第一次绑定、没写类型的局部变量，类型就是这一步给出的值的类型；否则值到它已有的类型（第 5 节）。单独写的函数在列表上经接点逐个取（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ns = inc` 在列表上是 `[num]`。
 
 <details>
 <summary>细节</summary>
@@ -335,7 +340,7 @@ n = 3
 - 这些地方是每个赋值的左边，给全局变量和局部变量都一样（`n:num = 3`）、`(a:num, b) = t` 里的名字（《[元组](tuples_cn.md#binding)》 第 3 节）、`case` 的分支绑定的名字（`(some v:num)`，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；文件、模块和会话里都一样。
 - 类型是 `def` 的参数能写的任何类型（《[词法和语法](syntax_cn.md#types)》 第 4 节）：函数类型给出函数变量（第 5 节），其余的给出存值的变量。`_` 代表由检查推断的部分；`x:_ = 3` 就是 `x = 3`。
 - **值到写出的类型，同实参到那个类型的参数**（《[函数定义](functions_cn.md#params)》 第 2 节）：原样，或者经一个 `@convert`。写出的元组按它逐个位置读，所以函数类型的位置可以写函数。
-- 所以写出的类型定下值没有定下的：`xs:[num] = empty`、`o:num? = none`。它不给字面量别的类型：`3` 是 `num`，作实参时也是，`x:u8` 要 `3u8`。
+- 所以写出的类型定下值没有定下的：`xs:[num] = empty`、`o:num? = none`。它不给字面量别的类型：字面量的类型就是它自己的写法给的，所以 `3` 写在哪里都是 `num`，作实参时也是，`x:u8` 要 `3u8`；报错说出要写的后缀。
 - 一个变量一种类型：再绑定变量、给全局变量赋值时写的类型，要是它已有的类型。
 
 ```
@@ -352,14 +357,14 @@ n:num = 1 |> (print n)                        # 写 1：一条语句，同新名
 
 - 顶层的 `NAME:TYPE = VALUE` 同 `NAME = VALUE` 一样定义全局变量（第 7 节）：在前一个定义的位置替换它，别的模块的变量写全名（`m.keep:num = 3`），名字是新的、后面还有 `|>` 时是一条语句。写函数类型时是一条语句，绑定一个顶层的函数变量。
 - **名字怎么读只看写了什么**（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。写成 `x:_` 的变量存值：它的类型推成函数类型时，是没写类型的变量的那条错误（第 5 节）；多态的 `def` 的实例可以把它定成函数类型。
-- 从元组取的名字，不管是 `(a, b) = t` 还是 `case` 的分支，类型就是它的位置的类型：那里不做转换。分支 `(TAG NAME:TYPE)` 绑定的值同实参一样转换。
+- 从元组取的名字，不管是 `(a, b) = t` 还是 `case` 的分支，类型就是它的位置的类型：那里不做转换，名字前面绑定过时也是（第 5 节）。分支 `(TAG NAME:TYPE)` 绑定的值同实参一样转换。
 - 右边的读法同没写类型时一样（第 6 节），只是写出的类型用来读写出的元组的各个位置，也给右边单独一个参数定下类型。
 - 打印的程序和 `:show` 照写的样子写类型；`:t`、`:i`、签名和报错写推断出的类型。
 
 **报错**
 
 - `x:foo = 3: unknown type foo; known: ...`、`a:foo in (a:foo, b) = ...: unknown type foo; known: ...`、`v:foo in (some v:foo): unknown type foo; known: ...`
-- `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num`（`x:u8 = 3`）
+- `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`（`x:u8 = 3`）
 - `x holds num, so it cannot be bound to text`（`x:num = 3 |> x:text = "a"`，`x` 是全局变量时也一样）
 - `a holds num; position 0 of ("a", 1) gives text`（`(a:num, b) = ("a", 1)`）
 - `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）

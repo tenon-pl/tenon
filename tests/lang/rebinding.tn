@@ -1,0 +1,270 @@
+# variables.md section 5: a value given to a variable that holds a type already goes to that
+# type as an argument does, as it is or through one @convert.
+(import imports.flow)
+o:num? = 1
+(def (written) y:num? = none |> y = 2 |> y)
+(def (inferred) y = (some 1) |> y = 2 |> y)
+(def (listed) l = (list.one 1) |> l = 2 |> l)
+o = 4
+y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred listed y z)
+
+# expect stderr: 4 2 2 [2] 5 [6]
+# expect warning: variable y is bound again before its value is read
+# expect warning: variable z is bound again before its value is read
+# expect warning: written: variable y is bound again before its value is read
+# expect warning: inferred: variable y is bound again before its value is read
+# expect warning: listed: variable l is bound again before its value is read
+
+# ---
+# In a pipeline, the value the step reads; in an argument, a branch of if or of case.
+(import imports.flow)
+(def (f n:num) y = (some 0) |> n |> y = id |> y)
+(def (g n:num) n |> y = none |> (if (id > 1) (y = id) (y = 7)) |> y)
+(def (h o:num?) y = (some 0) |> (case (some v) (y = v) none (y = 8) o) |> y)
+(def (w c:num) (1, (y = (some 0) |> c |> (if c (y = 3) (y = none)) |> y)))
+(print (f 1) (g 2) (g 1) (h 3) (h none) (w 1) (w 0))
+
+# expect stderr: 1 2 7 3 8 (1, 3) (1, none)
+# expect warning: f: variable y is bound again before its value is read
+# expect warning: g: y does not read the previous step's output, which is dropped
+# expect warning: h: variable y is bound again before its value is read
+# expect warning: w: y does not read the previous step's output, which is dropped
+
+# ---
+# In a loop and a recursion each round converts.
+(import imports.flow)
+(def (last_of l:[num]) y = none |> l |> (list.filter (y = id |> id > 1)) |> (print y))
+(def (down n:num) y = (some n) |> (if (n > 0) (y = (else 9 (down (n - 1)))) id 1) |> y)
+(print (last_of (list.concat (list.one 1) (list.one 5))) (down 3))
+
+# expect stderr: 5
+# expect stderr: [5] 0
+# expect warning: down: y does not read the previous step's output, which is dropped
+
+# ---
+# The type a variable holds may be told by a later use, in either order, and by a call of the
+# group: the assignment converts all the same.
+(import imports.flow)
+(def (opt_of x:num?) x)
+(def (after r) t = r |> t = 3 |> (opt_of t))
+(def (before r) t = r |> (print (opt_of t)) |> t = 3 |> t)
+(def (one_type r) t = r |> t = 3 |> t)
+(def (down n:num r) t = r |> t = 3 |> (if (n > 0) (down (n - 1) (opt_of t)) t 1))
+(print (after none) (before none) (one_type 4) (down 1 none))
+
+# expect stderr: none
+# expect stderr: 3 3 3 3
+# expect signature after: (after r:num?) num?
+# expect signature one_type: (one_type r:num) num
+# expect signature down: (down n:num r:num?) num?
+# expect warning: after: variable t is bound again before its value is read
+# expect warning: one_type: variable t is bound again before its value is read
+# expect warning: down: variable t is bound again before its value is read
+
+# ---
+# What is told in part is the type in part: none and empty take what the next value decides.
+(import imports.flow)
+(print (y = none |> y = 3 |> y = (some 4) |> y) (l = empty |> l = 3 |> l = (list.one 4) |> l))
+
+# expect stderr: 4 [4]
+# expect warning: variable y is bound again before its value is read
+# expect warning: variable l is bound again before its value is read
+
+# ---
+# Each call of an @inline body makes its own choice; a def has one, in its type variables.
+(import imports.flow)
+(def @inline (last d v) y = d |> y = v |> y)
+(def (one_of d v) y = (some (list.one d)) |> y = v |> y = (list.one d) |> y)
+(print (last (some 1) 2) (last 1 2) (last (list.one 1) 2) (last (some "a") "b"))
+(print (one_of 1 (some (list.one 2))) (one_of "a" none))
+
+# expect stderr: 2 2 [2] b
+# expect stderr: [1] [a]
+# expect warning: variable y is bound again before its value is read
+# expect warning: one_of: variable y is bound again before its value is read
+
+# ---
+# A value of a type left open takes the type of its place, as an argument does.
+(import imports.flow)
+(def (f d) y = (some d) |> y = d |> y)
+(print (f 3))
+
+# expect error: def (f d): parameter d goes where y holds a?; the types written do not tell which it is: write d:TYPE
+
+# ---
+(import imports.flow)
+(def (f d) (list.concat d (list.one d)))
+(print (f 3))
+
+# expect error: def (f d): parameter d goes where concat takes x:[a]; the types written do not tell which it is: write d:TYPE
+
+# ---
+# A conversion is found for the type given, the most specific.
+(import imports.flow)
+(def @convert (next x:num) (opt.some (x + 1)))
+(print (y = (some 1) |> y = 2 |> y) (z = (some "a") |> z = "b" |> z))
+
+# expect stderr: 3 b
+# expect warning: variable y is bound again before its value is read
+# expect warning: variable z is bound again before its value is read
+
+# ---
+(import imports.flow)
+(def @convert (wrap x) (opt.some x))
+(print (y = (some 2) |> y = 3 |> y))
+
+# expect error: @convert imports.flow.some and wrap both convert a to a?; keep one
+
+# ---
+# At most one conversion.
+(import imports.flow)
+(print (y = (some (some 1)) |> y = 3 |> y))
+
+# expect error: y holds num??, so it cannot be bound to num: 3 gives num
+
+# ---
+(import imports.flow)
+(print (y = 3 |> y = (some 4) |> y))
+
+# expect error: y holds num, so it cannot be bound to num?: (some 4) gives num?; write (else D (some 4))
+
+# ---
+(import imports.flow)
+(def (f r) t = r |> t = (some 3) |> t + 1)
+(print (f 1))
+
+# expect error: def (f r): t holds num, so it cannot be bound to num?: (some 3) gives num?; write (else D (some 3))
+
+# ---
+(import imports.flow)
+(print (y = (some 3) |> y = "a" |> y))
+
+# expect error: y holds num?, so it cannot be bound to text: "a" gives text
+
+# ---
+# A parameter whose type only this assignment and another use tell, as with two arguments.
+(import imports.flow)
+(def (opt_of x:num?) x)
+(def (f r) y = 1 |> y = r |> (print (opt_of r)) |> y)
+(print (f 1))
+
+# expect error: def (f r): parameter r goes where opt_of takes x:num? and where y holds num; the types written do not tell which it is: write r:TYPE
+
+# ---
+(import imports.flow)
+(def (opt_of x:num?) x)
+(def (f r:num) y = 1 |> y = r |> (print (opt_of r)) |> y)
+(print (f 2))
+
+# expect stderr: 2
+# expect stderr: 2
+# expect warning: f: variable y is bound again before its value is read
+
+# ---
+# A tuple is one value: what its positions hold is not converted, whether it goes to a parameter,
+# to a variable or is taken apart into names bound before.
+(import imports.flow)
+(def (f t:(num?, num)) t)
+(print (f (2, 1)))
+
+# expect error: f takes t:(num?, num); here it gets (num, num): (f t:(num?, num)) (num?, num)
+
+# ---
+(import imports.flow)
+(print (t = ((some 1), 1) |> t = (2, 1) |> t))
+
+# expect error: t holds (num?, num), so it cannot be bound to (num, num): (2, 1) gives (num, num)
+
+# ---
+(import imports.flow)
+(print (y = (some 1) |> (y, k) = (2, 1) |> (y, k)))
+
+# expect error: y holds num?, so it cannot be bound to num: position 0 of (2, 1) gives num
+
+# ---
+(import imports.flow)
+(def (f r) y = r |> (y, k) = (2, 1) |> (case (some v) v none k y))
+(print (f none))
+
+# expect error: def (f r): y holds num?, so it cannot be bound to num: position 0 of (2, 1) gives num
+
+# ---
+(import imports.flow)
+(print (y = (some 1) |> (y, k) = ((some 2), 1) |> y = k |> y))
+(print (t = (list.one (1, 1)) |> t = (2, 1) |> t))
+
+# expect stderr: 1
+# expect stderr: [(2, 1)]
+# expect warning: variable y is bound again before its value is read
+# expect warning: variable t is bound again before its value is read
+
+# ---
+# A branch of case binds names of its own, also one written as a variable bound before.
+(import imports.flow)
+(print (y = (some 1) |> (case (some y) y none 0 (some 4)) |> (y, id)))
+
+# expect stderr: (1, 4)
+
+# ---
+# What a function variable gives is converted where its type is known, at each assignment.
+(import imports.flow)
+(print (h:num->num? = (id + 1) |> a = (h 1) |> h:num->num? = (id + 2) |> (a, (h 1))))
+
+# expect stderr: (2, 3)
+
+# ---
+(import imports.flow)
+(print (h:num->num = (id + 1) |> h = (id + 2) |> (h 1)))
+
+# expect error: h is a function variable, so it cannot hold the value id + 2 gives
+
+# ---
+# A variable of another module.
+(import imports.flow)
+(import imports.rebinding)
+(print imports.rebinding.now (imports.rebinding.maybe = 3 |> imports.rebinding.now))
+imports.rebinding.maybe = 4
+(def (f) imports.rebinding.maybe = 5 |> imports.rebinding.now)
+(print imports.rebinding.now f)
+
+# expect stderr: 4 3
+# expect stderr: 4 5
+
+# ---
+# A number keeps the type its own spelling gives, also where the variable's type is known.
+(print (x = 3u8 |> x = 4 |> x))
+
+# expect error: x holds u8, so it cannot be bound to num: 4 gives num; write 4u8
+
+# ---
+(print (x = 3u8 |> x = 4u8 |> x))
+
+# expect stderr: 4
+# expect warning: variable x is bound again before its value is read
+
+# ---
+x:f32 = 1.5
+
+# expect error: x:f32 = 1.5: x holds f32, so it cannot be bound to f64: 1.5 gives f64; write 1.5_f32
+
+# ---
+# No suffix where its type cannot hold the number, or none gives the type.
+x:u8 = 300
+
+# expect error: x:u8 = 300: x holds u8, so it cannot be bound to num: 300 gives num
+
+# ---
+x:f64 = 3
+
+# expect error: x:f64 = 3: x holds f64, so it cannot be bound to num: 3 gives num
+
+# ---
+(print (4 == 3u8))
+
+# expect error: 4 == 3u8 compares num and u8; write 4u8
+
+# ---
+(def (ap f:num->u8) (f 1))
+(print (ap 3))
+
+# expect error: ap takes f:num->u8; 3 gives num, not a u8; write 3u8

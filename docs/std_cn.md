@@ -805,7 +805,7 @@ l |> (id != 1)                                   # [0, 1]
 
 - `1 + 1.5 has operands of two types: num and f64`（检查错误）
 - `1.5 == 1 compares f64 and num`
-- `1i32 + 1 has operands of two types: i32 and num`
+- `1i32 + 1 has operands of two types: i32 and num; write 1i32`
 - `256u8: number too large; u8 literals are at most 255`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`

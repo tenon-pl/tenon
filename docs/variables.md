@@ -139,7 +139,7 @@ Assigning to a name that is not a global variable makes a new **local variable**
   | `u = (f 3)` (`f` gives a tuple) | a tuple |
 
 - A **function variable** holds a function value and must write its type, a function type: `f:num->num = inc`, `(h:num->num, k) = fs`, the `case` branch `(some f:num->num)`; a part of the type can be left to the check with `_`, as in `f:_->_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4) ([Function definitions](functions.md#function-values) section 8, [Tuples](tuples.md#binding) section 3, [Sum types, case and type definitions](sums.md#case) section 4).
-- **A variable has only one type**, fixed before the run: binding it again needs a value of the same type.
+- **A variable has only one type**, fixed before the run. A value assigned to a variable that has a type already goes to that type as a written argument goes to its parameter: as it is, or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3). This is one rule for global and local variables, their type written or not.
 - A value variable written alone as a name is its value, wherever it is written; it does not read the previous step's output. The right side is evaluated once when its step runs.
 - Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set. A called `def` cannot see the local variables at the call site.
 - A local variable **must** be bound before it is read, checked before the run. A binding written in an argument of a call (such as a branch of `if`) counts only in the later steps of that argument.
@@ -171,7 +171,11 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 **One type per variable**
 
 - `t = empty |> ... |> t = (union id)` is fine: `[a]` and `[num]` are the same type.
-- When the type of the earlier binding is not yet known at the rebinding, it is fixed by the earlier binding and the other uses (order does not matter); the rebinding must still give this type.
+- With `(def @convert (some x) (opt.some x))`, `y = (some 1) |> y = 2` converts 2, as `y:num? = none |> y = 2` does; `y = 2 |> y = (some 1)` is an error, since the first binding makes `y` a `num`.
+- The type of a variable is the one its first binding and the other uses fix (order does not matter), and a later assignment converts to it also where only a use after it tells it: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`. Only where nothing else fixes it is it the type of the values assigned, the first in the text first.
+- A value whose own type only its uses tell (a parameter with no type written) takes the variable's type; where its uses need two types, its type is to be written, as for two arguments.
+- A tuple is one value, so its positions are not converted: where `y` holds `num?`, `(y, k) = (2, 1)` is an error, as is `(2, 1)` for a parameter or a variable of type `(num?, num)`.
+- Each expansion of an `@inline` body chooses its own conversion.
 - Value variables and function variables cannot be swapped.
 - A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
 - A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
@@ -210,6 +214,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 
 - `... gives num->num, a function value: a variable holds one where a function type is written for it` (a function value with no function type on the left)
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]` (`l |> n = (index 0) |> inc |> n = (union id) |> n`)
+- `y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))` (`y = 2 |> y = (some 1)`)
 - `r holds num, so it cannot be bound to text: (show (inc g)) gives text` (`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`)
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num` (`h:num->num = inc |> h:text->num = 3`)
@@ -229,7 +234,7 @@ The right side of an assignment is read once, in a way decided by whether the le
 - **The left side is a global variable**: the right side is one item, the argument of a value parameter of that variable's type ([Function definitions](functions.md#value-params) section 2.1), read up to `|>`, `)` or the end of the item: `keep = (else 0 (index 0)) * 2 |> inc` is `(keep = ...) |> inc`. The value given must be of the variable's type.
 - **The left side is a local variable**: the right side is **one step**, the same as a step written after `... |>`, read up to `|>` or `)`: `t = inc |> (union id)` is `(t = inc) |> (union id)`.
 - A pipeline with `|>` needs parentheses: `ns = (l |> inc)`.
-- A local variable with no type written has the type of the value this step gives; with one, the value goes to that type (section 8). A function written alone takes a list element by element through a junction ([Evaluation](evaluation.md#junctions) section 3): `ns = inc` on a list is `[num]`.
+- A local variable bound for the first time with no type written has the type of the value this step gives; else the value goes to the type it has (section 5). A function written alone takes a list element by element through a junction ([Evaluation](evaluation.md#junctions) section 3): `ns = inc` on a list is `[num]`.
 
 <details>
 <summary>Details</summary>
@@ -335,7 +340,7 @@ Wherever a program binds a name, its type may be written after it, as after a pa
 - The places are the left side of every assignment, to a global or a local variable (`n:num = 3`), the names of `(a:num, b) = t` ([Tuples](tuples.md#binding) section 3) and those a branch of `case` binds (`(some v:num)`, [Sum types, case and type definitions](sums.md#case) section 4), in a file, a module and a session alike.
 - The type is any type a parameter of a `def` takes ([Lexical structure and syntax](syntax.md#types) section 4): a function type makes a function variable (section 5), any other a variable that holds a value. `_` stands for a part the check infers; `x:_ = 3` is `x = 3`.
 - **The value goes to the type written as an argument goes to a parameter of that type** ([Function definitions](functions.md#params) section 2): as it is, or through one `@convert`. A tuple written out is read by it position by position, so a function may be written at a position of function type.
-- So a type written settles what the value leaves open: `xs:[num] = empty`, `o:num? = none`. It gives no literal another type: `3` is a `num`, also as an argument, and `x:u8` takes `3u8`.
+- So a type written settles what the value leaves open: `xs:[num] = empty`, `o:num? = none`. It gives no literal another type: a literal has the type its own spelling gives, so `3` is a `num` wherever it is written, also as an argument, and `x:u8` takes `3u8`; the error says the suffix to write.
 - A variable has one type: a type written where it is bound again, or where a global variable is assigned, must be the type it has.
 
 ```
@@ -352,14 +357,14 @@ n:num = 1 |> (print n)                        # writes 1: a statement, as n = 1 
 
 - At the top level `NAME:TYPE = VALUE` defines a global variable as `NAME = VALUE` does (section 7): in the place of an earlier definition, with the full name for a variable of another module (`m.keep:num = 3`), and as a statement where the name is new and the item goes on with `|>`. With a function type it is a statement that binds a top-level function variable.
 - **How a name is read depends only on what is written** ([Lexical structure and syntax](syntax.md#inferred-parts) section 4). A variable written `x:_` holds a value: where its type comes out as a function type it is the error of a variable with no type (section 5), and in a polymorphic `def` an instance may make it one.
-- A name taken from a tuple, by `(a, b) = t` or a branch of `case`, has the type of its position: nothing is converted there. The value a branch `(TAG NAME:TYPE)` binds is converted as an argument is.
+- A name taken from a tuple, by `(a, b) = t` or a branch of `case`, has the type of its position: nothing is converted there, also where the name is bound before (section 5). The value a branch `(TAG NAME:TYPE)` binds is converted as an argument is.
 - The right side is read as without a type (section 6), except that the type written reads the positions of a tuple written out and gives a parameter alone on the right side its type.
 - A printed program and `:show` write the type as it was written; `:t`, `:i`, signatures and errors write the type inferred.
 
 **Errors**
 
 - `x:foo = 3: unknown type foo; known: ...`, `a:foo in (a:foo, b) = ...: unknown type foo; known: ...`, `v:foo in (some v:foo): unknown type foo; known: ...`
-- `x holds num, so it cannot be bound to text: "a" gives text` (`x:num = "a"`); `x holds u8, so it cannot be bound to num: 3 gives num` (`x:u8 = 3`)
+- `x holds num, so it cannot be bound to text: "a" gives text` (`x:num = "a"`); `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8` (`x:u8 = 3`)
 - `x holds num, so it cannot be bound to text` (`x:num = 3 |> x:text = "a"`, also where `x` is a global variable)
 - `a holds num; position 0 of ("a", 1) gives text` (`(a:num, b) = ("a", 1)`)
 - `v holds num, so it cannot be bound to text` (`(some v:num)` on a `text?`)

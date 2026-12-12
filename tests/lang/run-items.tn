@@ -54,7 +54,7 @@ n = 3
 r = (sym "x")
 r = 5
 
-# expect error: r = 5: r holds sym, so it cannot be bound to num: 5 gives num
+# expect error: r = 5: r holds sym, so it cannot be bound to num: 5 gives num; write 5s
 
 # ---
 # toy's time_limit holds a deadline in the ms of clock.

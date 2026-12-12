@@ -1086,33 +1086,6 @@ impl<'a> Elab<'a> {
         matches!(&x.node, Node::Num(_) | Node::Str(_) | Node::Ops(_) | Node::Applied { .. })
     }
 
-    /// Whether the step `x` gives no value: an assignment, or a call of a function without a
-    /// result (`print`, `assert`, a `def` whose body gives none).
-    pub(crate) fn no_value(&self, x: &Syn) -> bool {
-        let silent = |n: Sym| self.param(n).is_none() && !self.value_var(n) && self.fn_var(n).is_none() && get(n).map(|s| s.gives_nothing()).or_else(|| self.defs.get(n).map(|d| d.sig.gives_nothing())).unwrap_or(false);
-        match &x.node {
-            Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) => self.param(*n).is_none(),
-            Node::Assign(Lhs::Names(_), _) => true,
-            Node::Name(n) => silent(*n),
-            Node::Paren(_) => x.head_name().is_some_and(silent),
-            _ => false,
-        }
-    }
-
-    /// Whether the step `x` calls an `@inline` function without a result that reads the previous
-    /// step's output, leaving out what it reads.
-    pub(crate) fn reads_silently(&self, x: &Syn) -> bool {
-        let reads = |n: Sym, written: usize| {
-            self.param(n).is_none() && !self.value_var(n) && self.fn_var(n).is_none() && get(n).is_none()
-                && self.defs.get(n).and_then(|d| d.def.as_ref()).is_some_and(|d| d.inline && d.step() && d.sig.gives_nothing() && written <= d.params.len())
-        };
-        match &x.node {
-            Node::Name(n) => reads(*n, 0),
-            Node::Paren(_) => x.head_stage().zip(x.head_name()).is_some_and(|(s, n)| reads(n, s.items.len() - 1)),
-            _ => false,
-        }
-    }
-
     /// One step.
     pub(crate) fn stage(&mut self, x: &Syn) -> Result<Pipe, String> {
         Ok(self.stage_in(x)?.placed(self.at(x)))
@@ -2055,6 +2028,17 @@ fn number(n: &crate::parse::lexer::Number<'_>) -> Result<Lit, String> {
         (_, None, None) => Err(format!("unknown literal suffix {} in {}", n.suffix().unwrap_or_default(), n.written)),
         _ => Err(format!("no (literal {} ...) is visible: {} has no type", form.word(), n.written)),
     }
+}
+
+/// The number `l`, written without a suffix, with the suffix that gives it the type `t`; `None`
+/// where none does or the function of that suffix refuses it.
+pub(crate) fn suffixed(l: &Lit, t: &Ty) -> Option<String> {
+    let (Lit::Word(_, _, w) | Lit::Float(_, _, w)) = l else { return None };
+    let w = w.as_str();
+    let form = if matches!(l, Lit::Word(..)) { crate::parse::lexer::NumForm::Integer } else { crate::parse::lexer::NumForm::Float };
+    let (s, f) = crate::parse::names::with(|n| n.suffix_of(form, t))?;
+    let apart = if s.starts_with(|c: char| matches!(c, 'a'..='f')) { "_" } else { "" };
+    (!matches!(crate::interp::exec::convert_now(f, w), Some(Err(_)))).then(|| format!("{w}{apart}{s}"))
 }
 
 /// The literal the string written `w` (quotes included) is, as the `(literal string ...)` item

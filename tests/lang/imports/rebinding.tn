@@ -1,0 +1,3 @@
+# A variable tests/lang/rebinding.tn assigns from another module.
+maybe:num? = none
+(def (now) maybe)
