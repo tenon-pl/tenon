@@ -46,7 +46,6 @@ keep = 2
 
 # expect warning: f: variable t is bound and never read
 # expect warning: f: variable keep is bound and never read
-# expect warning: f: get does not read the previous step's output, which is dropped
 # expect value: 2
 
 # ---

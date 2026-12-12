@@ -18,7 +18,6 @@ l |> print
 
 # expect stderr: 1
 # expect stderr: [1, 2]
-# expect warning: l does not read the previous step's output, which is dropped
 # expect value: [1, 2]
 
 # ---
@@ -67,7 +66,6 @@ l = (list.concat (list.one 1) (list.one 2))
 "no" |> (assert 0)
 
 # expect stderr: no
-# expect warning: "no" does not read the previous step's output, which is dropped
 # expect error: no
 
 # ---
@@ -210,7 +208,6 @@ l |> (id != 1) |> print
 # expect stderr: [2, 3]
 # expect stderr: [0, 1]
 # expect stderr: yes no
-# expect warning: l does not read the previous step's output, which is dropped
 # expect value: [0, 1]
 
 # ---

@@ -981,7 +981,13 @@ impl Previous {
 
     /// `reads_beside`.
     pub(crate) fn beside(&mut self, args: &[Pipe], params: &[crate::types::Param]) -> bool {
-        args.iter().zip(params).any(|(a, p)| !matches!(p.ty, crate::types::Ty::Fn(..)) && self.uses(a))
+        args.iter().zip(params).any(|(a, p)| !matches!(p.ty, crate::types::Ty::Fn(..)) && self.gives(a))
+    }
+
+    /// Whether the value `p` gives where one is taken reads the value the step is given: `p` reads it, or
+    /// gives none of its own and passes it on.
+    fn gives(&mut self, p: &Pipe) -> bool {
+        self.kind(p) == crate::interp::eval::StepKind::Nothing || self.uses(p)
     }
 
     /// Whether the step `p` reads the value it is given.
@@ -996,8 +1002,8 @@ impl Previous {
             Pipe::Name(n) => n == super::ast::GIVEN,
             Pipe::Lit(_) | Pipe::FnValue(_) => false,
             Pipe::Var(Slot::Global(_) | Slot::Local(_, Holds::Value)) => false,
-            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| !t.is_function() && self.uses(q)),
-            Pipe::Unpack(_, t, _) => self.uses(t),
+            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| !t.is_function() && self.gives(q)),
+            Pipe::Unpack(_, t, _) => self.gives(t),
             Pipe::Seq(ps) => {
                 let mut b = false;
                 for q in ps.iter() {
@@ -1012,24 +1018,24 @@ impl Previous {
                 b
             }
             Pipe::Bind(Slot::Local(_, Holds::Fn(..)), e, ..) => super::ast::is_given(e),
-            Pipe::Bind(_, e, ..) => self.uses(e),
-            Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => args.get(c.branches.len()).is_none_or(|x| self.uses(x)),
-            Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() => args.iter().any(|a| self.uses(a)),
+            Pipe::Bind(_, e, ..) => self.gives(e),
+            Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => args.get(c.branches.len()).is_none_or(|x| self.gives(x)),
+            Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() => args.len() < b.sig.params.len() || args.iter().any(|a| self.gives(a)),
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
-                Some(k) => self.uses(&args[k]) || self.beside(&args[..k], &b.sig.params),
-                None => b.takes_previous(args) || args.iter().enumerate().any(|(i, a)| b.sig.param(i).is_none_or(|p| !p.ty.is_step()) && self.uses(a)),
+                Some(k) => self.gives(&args[k]) || self.beside(&args[..k], &b.sig.params),
+                None => b.takes_previous(args) || args.iter().enumerate().any(|(i, a)| b.sig.param(i).is_none_or(|p| !p.ty.is_step()) && self.gives(a)),
             },
             Pipe::App(Fun::Def(c), args) if c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, crate::types::Ty::Fn(..))) && args.len() > c.def.sig.params.len() => {
                 let k = c.def.sig.params.len();
-                self.uses(&args[k]) || self.beside(&args[..k], &c.def.sig.params)
+                self.gives(&args[k]) || self.beside(&args[..k], &c.def.sig.params)
             }
             Pipe::App(Fun::Def(c), args) => match args.get(c.def.params.len()) {
                 Some(_) => self.beside(&args[..c.def.params.len()], &c.def.sig.params),
                 None if args.len() < c.def.params.len() => true,
-                None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| (crate::interp::eval::infix(&c.def) || !matches!(q.ty, crate::types::Ty::Fn(..))) && self.uses(a)),
+                None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| (crate::interp::eval::infix(&c.def) || !matches!(q.ty, crate::types::Ty::Fn(..))) && self.gives(a)),
             },
             Pipe::Apply(a) if !a.takes_previous && a.holes.is_empty() && let super::ast::Head::Value(_, args) = &a.head => {
-                args.iter().any(|(q, t)| !matches!(t, crate::types::Ty::Fn(..)) && self.uses(q))
+                args.iter().any(|(q, t)| !matches!(t, crate::types::Ty::Fn(..)) && self.gives(q))
             }
             _ => true,
         };
