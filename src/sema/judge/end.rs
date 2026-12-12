@@ -5,6 +5,7 @@ use super::*;
 use crate::sema::infer::Who;
 use crate::sema::solve::{Fault, Roles, Written};
 use crate::types::traits::{FREE, Ob, Want};
+use std::rc::Rc;
 
 /// What is wrong, at a node of the text.
 pub(super) type Wrong = (u32, String);
@@ -14,14 +15,22 @@ pub(super) struct Scope {
     pub(super) defs: Arc<[Arc<crate::sema::defs::Def>]>,
     pub(super) junctions: Vec<usize>,
     pub(super) converts: Vec<usize>,
-    pub(super) roles: std::rc::Rc<Roles>,
+    pub(super) roles: Rc<Roles>,
 }
 
 impl Scope {
-    pub(super) fn now() -> Scope {
+    /// Those the check under way chooses from, the last ones asked for kept.
+    pub(super) fn now() -> Rc<Scope> {
+        thread_local!(static LAST: std::cell::RefCell<Option<Rc<Scope>>> = const { std::cell::RefCell::new(None) });
         let defs = crate::sema::select::roles();
+        let same = |s: &Rc<Scope>| s.defs.len() == defs.len() && s.defs.iter().zip(defs.iter()).all(|(a, b)| Arc::ptr_eq(a, b));
+        if let Some(s) = LAST.with_borrow(|l| l.as_ref().filter(|s| same(s)).cloned()) {
+            return s;
+        }
         let (roles, junctions, converts) = Roles::of(&defs);
-        Scope { defs, junctions, converts, roles: std::rc::Rc::new(roles) }
+        let s = Rc::new(Scope { defs, junctions, converts, roles: Rc::new(roles) });
+        LAST.set(Some(s.clone()));
+        s
     }
 }
 

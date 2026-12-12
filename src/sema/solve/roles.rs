@@ -96,6 +96,17 @@ struct Open {
 }
 
 impl Pattern {
+    /// Whether, by the outermost constructors known, it matches no step from `from` that gives
+    /// `gives`.
+    fn out_of_step(&self, types: &Types, from: T, gives: T) -> bool {
+        types.unlike(from, &self.from) || self.to.one_param().is_some_and(|(_, r)| types.unlike(gives, r))
+    }
+
+    /// Whether it makes no `from` a `to`.
+    fn out_of_convert(&self, types: &Types, from: T, to: T) -> bool {
+        types.unlike(from, &self.from) || types.unlike(to, &self.to)
+    }
+
     /// The role of `d`, where it has one, and its types.
     fn of(d: &Def) -> Option<(Role, Pattern)> {
         let r = d.role.as_ref()?;
@@ -149,6 +160,9 @@ impl Roles {
     /// Whether the junction `def` matches `s` whatever the unknowns of `s` are, with no
     /// `@convert` where `plain`.
     fn always(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
+        if self.junctions.all[def].out_of_step(types, s.from, s.gives) {
+            return false;
+        }
         types.trial(|types| {
             types.hold();
             let o = self.junctions.all[def].open(types);
@@ -170,6 +184,9 @@ impl Roles {
     }
 
     fn always_by(&self, types: &mut Types, c: usize, from: T, to: T) -> bool {
+        if self.converts.all[c].out_of_convert(types, from, to) {
+            return false;
+        }
         types.trial(|types| {
             types.hold();
             let o = self.converts.all[c].open(types);
@@ -192,7 +209,7 @@ impl Roles {
                 fits && !all.clone().any(|d| self.converts.above[d][c] && self.always_by(types, d, from, to))
             })
         };
-        all.clone().filter(|c| may(types, *c)).collect()
+        all.clone().filter(|c| !self.converts.all[*c].out_of_convert(types, from, to) && may(types, *c)).collect()
     }
 
     /// Makes the types of the `@convert` `c` those of `from` and `to`.
@@ -223,6 +240,9 @@ impl Roles {
     pub(super) fn junctions(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
         let mut out = Vec::new();
         for def in 0..self.junctions.all.len() {
+            if self.junctions.all[def].out_of_step(types, s.from, s.gives) {
+                continue;
+            }
             types.trial(|types| {
                 let o = self.junctions.all[def].open(types);
                 let (takes, gives) = step(types, o.to);

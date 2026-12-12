@@ -226,6 +226,18 @@ impl Types {
         }
     }
 
+    /// Whether `t` is known to be no instance of `pattern` by their outermost constructors.
+    pub(super) fn unlike(&self, t: T, pattern: &Ty) -> bool {
+        match (self.head(t), pattern) {
+            (None | Some(Head::Wrong), _) | (_, Ty::Var(_)) => false,
+            (Some(Head::Foreign(a)), Ty::Foreign(b, _)) => a != b,
+            (Some(Head::Sum(a)), Ty::Sum(b)) | (Some(Head::Rec(a)), Ty::Rec(b)) => !a.same_def(b),
+            (Some(Head::Tuple), Ty::Tuple(ts)) => ts.len() != self.parts(t).len(),
+            (Some(Head::Fn), Ty::Fn(ps, _)) => ps.len() + 1 != self.parts(t).len(),
+            _ => true,
+        }
+    }
+
     /// Whether `a` and `b` differ, and only where both are unknown.
     pub(super) fn both_unknown(&self, a: T, b: T) -> bool {
         let (mut left, mut differ) = (vec![(a, b)], false);
