@@ -200,6 +200,14 @@ impl Types {
         self.nodes[self.root(t).0 as usize].head.as_ref()
     }
 
+    /// The type `t` where it is one without arguments, written out.
+    pub(crate) fn only(&self, t: T) -> Option<Ty> {
+        match self.head(t) {
+            Some(Head::Foreign(e)) if self.parts(t).is_empty() => Some(Ty::Foreign(*e, Tys::default())),
+            _ => None,
+        }
+    }
+
     /// The arguments of `t`: what a type holds, the positions of a tuple, the parameters of a
     /// function and then its result.
     pub(crate) fn parts(&self, t: T) -> &[T] {

@@ -325,6 +325,10 @@ impl<'a> Judge<'a> {
     fn goes(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &'a Pipe) -> Term {
         let mut t = if to.scope { scope(t) } else { t };
         let have = type_of(&t);
+        // The same type, not only one found equal later: nothing to ask.
+        if have == to.ty && !matches!(s.types.head(have), None | Some(Con::Fn)) {
+            return t;
+        }
         if to.equal() {
             let id = s.equal(i, have, to.ty);
             self.made.extend(to.at.map(|(c, k)| (id, For::Arg(c, k))));

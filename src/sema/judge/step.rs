@@ -454,7 +454,9 @@ impl<'a> Judge<'a> {
             Fun::Def(c) => Callee::Def(c.def.clone()),
         };
         let gives = if inst.nothing { Ty::Nothing } else { ty(inst.result) };
-        write::called(callee, types, std::mem::take(&mut inst.needs).into(), args, arms, gives).from(p)
+        let needs = std::mem::take(&mut inst.needs);
+        let needs = if needs.is_empty() { Arc::default() } else { needs.into() };
+        write::called(callee, types, needs, args, arms, gives).from(p)
     }
 
     /// The function value of the call `p` of `f`, its last `left` parameters those of the function.

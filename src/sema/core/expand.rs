@@ -163,7 +163,7 @@ impl Put<'_, '_, '_> {
             Kind::Call(c) => Kind::Call(Call {
                 callee: c.callee.clone(),
                 types: c.types.iter().map(|t| self.ty(t)).collect(),
-                dicts: c.dicts.iter().map(|d| d.with(self.dicts)).collect(),
+                dicts: if c.dicts.is_empty() { c.dicts.clone() } else { c.dicts.iter().map(|d| d.with(self.dicts)).collect() },
                 args: self.terms(&c.args),
             }),
             Kind::Apply(f, args) => Kind::Apply(Box::new(self.term(f)), self.terms(args)),

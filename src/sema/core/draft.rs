@@ -259,6 +259,9 @@ struct Finish<'d, 'c> {
 impl Finish<'_, '_> {
     /// `t` with the statements it runs before its value in it.
     fn value(&mut self, t: &mut Term) -> R<()> {
+        if matches!(t.kind, Kind::Var(_) | Kind::Global(_) | Kind::Lit(_)) {
+            return Ok(());
+        }
         let mut out = Vec::new();
         let x = self.step(take(t), &mut out)?;
         *t = close(out, x);
@@ -335,7 +338,9 @@ impl Finish<'_, '_> {
                     Callee::Builtin(b) if same => c.callee = Callee::Same(b.clone()),
                     _ => {}
                 }
-                c.dicts = dicts.into();
+                if !c.dicts.is_empty() {
+                    c.dicts = dicts.into();
+                }
             }
             Kind::Apply(f, args) => {
                 self.tr.binds += 1;

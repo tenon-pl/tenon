@@ -114,6 +114,9 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     }
 
     fn known(&mut self, t: T) -> Ty {
+        if let Some(t) = self.s.types.only(t) {
+            return t;
+        }
         let t = self.w.ty(t);
         let tys = self.tys;
         match t.has_vars() {
@@ -323,17 +326,17 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let (r, applies) = self.roles.call(at);
         let sig = &r.def.role.as_ref().expect("a role definition").sig;
         let ty = put(&sig.result, &types);
-        let mut dicts = Vec::new();
+        let mut dicts: Arc<[DictSrc]> = Arc::default();
         if !r.def.role.as_ref().expect("a role definition").wheres.get().is_empty() || r.def.role.as_ref().is_some_and(|r| r.needs) {
             let k = self.j.needs.len();
             self.j.needs.push((self.body, None, Need::Role(r.def.clone(), u.vars.clone())));
-            dicts.push(DictSrc::Slot(self.need(k)));
+            dicts = Arc::from([DictSrc::Slot(self.need(k))]);
         }
         let callee = match joins {
             true => Callee::Join(r, Joins { early: false, applies }),
             false => Callee::Convert(r),
         };
-        Term::new(Kind::Call(CoreCall { callee, types, dicts: dicts.into(), args }), ty)
+        Term::new(Kind::Call(CoreCall { callee, types, dicts, args }), ty)
     }
 
     /// `t`, filled, of the type `have`, as the constraint `id` took it to the type `to`.
