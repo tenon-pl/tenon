@@ -22,7 +22,7 @@ class Program:
 
     def __init__(self, source):
         self.source = source
-        self.status, self.outcome, self.items = "", "", []
+        self.status, self.outcome, self.items, self.signatures = "", "", [], []
 
     def keys(self):
         return {key for key, _, _ in self.items}
@@ -73,6 +73,7 @@ def examine(tool, programs, workers):
                 if line.endswith("}"):
                     r = json.loads(line)
                     part[at].status, part[at].outcome, part[at].items = r["status"], r["outcome"], r.get("items", [])
+                    part[at].signatures = r.get("signatures", [])
                     at += 1
             if at < len(part):
                 part[at].status, part[at].outcome = ended_early(code), err[-2000:]

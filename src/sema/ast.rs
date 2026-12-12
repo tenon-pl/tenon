@@ -1042,19 +1042,6 @@ impl Fun {
 }
 
 impl Pipe {
-    /// The same node with a cell of its own, for a use of it that the check feeds apart; an
-    /// `@inline` call with a copy of the body of its own.
-    pub fn with_fresh_cell(&self) -> Pipe {
-        match self {
-            Pipe::App(Fun::Def(c), args) if c.def.inline => {
-                let c = Call::new(&c.def, args).unwrap_or_else(|e| unreachable!("the arguments of a call read before take the same names: {e}"));
-                Pipe::App(Fun::Def(std::sync::Arc::new(c)), Args::from(&args[..]).placed(args.at.clone()))
-            }
-            Pipe::App(f, args) => Pipe::App(f.clone(), Args::from(&args[..]).placed(args.at.clone())),
-            p => p.clone(),
-        }
-    }
-
     /// Where a function variable or parameter, alone or called with arguments, is read as by its
     /// type (`Cell::read`).
     pub(crate) fn read_cell(&self) -> Option<&Cell> {
@@ -1093,14 +1080,6 @@ impl Pipe {
             Pipe::Var(Slot::Param(i, n, _)) => Pipe::Var(Slot::Param(*i, *n, Cell::new())),
             Pipe::Var(Slot::Local(n, Holds::Fn(t, _))) => Pipe::Var(Slot::Local(*n, Holds::Fn(t.clone(), Cell::new()))),
             p => p.clone(),
-        }
-    }
-
-    /// The `Def` this calls, and the arguments.
-    pub fn call(&self) -> Option<(&std::sync::Arc<Call>, &[Pipe])> {
-        match self {
-            Pipe::App(Fun::Def(c), args) => Some((c, args)),
-            _ => None,
         }
     }
 
@@ -1327,22 +1306,6 @@ pub fn starts_with_value(p: &Pipe) -> bool {
     }
 }
 
-/// The type of the value `p` gives where it is a tuple by how it is written: a tuple, a call
-/// of a function that gives a tuple, or a sequence that ends in one; `None` for anything else,
-/// whose type the check gives.
-pub fn value_ty(p: &Pipe) -> Option<Ty> {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| value_ty(p));
-    }
-    match p {
-        Pipe::Tuple(ps, _) => Some(Ty::Tuple(ps.iter().map(|(_, t)| t.clone()).collect())),
-        Pipe::App(Fun::Def(c), _) => c.def.gives().cloned(),
-        Pipe::App(Fun::Builtin(b), _) => b.sig.result.positions().map(|_| b.sig.result.clone()),
-        Pipe::Seq(ps) => ps.iter().rev().find(|q| !passes_on(q)).and_then(value_ty),
-        _ => None,
-    }
-}
-
 /// The name of the value a step is given, which the arms of `case` bind: no name of the
 /// language.
 pub(crate) const GIVEN: &str = "#given";
@@ -1404,57 +1367,6 @@ pub fn show_assigned(e: &Pipe) -> String {
 /// Above every level an operator is declared at: what a name, a literal or a call in
 /// parentheses binds at.
 pub(crate) const ATOM: u8 = 10;
-
-/// The parameters and operands of each call `Operands` was made for, by its number.
-type OperandTable = crate::hash::FastMap<u32, Vec<(Sym, Pipe)>>;
-
-fn operand_table() -> std::sync::MutexGuard<'static, OperandTable> {
-    static TABLE: std::sync::LazyLock<std::sync::Mutex<OperandTable>> = std::sync::LazyLock::new(Default::default);
-    TABLE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// For a call of an `@inline` function written with an operator: its body with each parameter
-/// renamed to a `Fresh::Operand` name of the call, which is written as the operand it is given,
-/// so that errors of the check of the body name the operands.
-#[derive(Debug)]
-pub(crate) struct Operands {
-    pub(crate) body: Pipe,
-    pub(crate) names: Vec<Name>,
-    key: u32,
-}
-
-impl Operands {
-    pub(crate) fn new(own: &Pipe, params: &[Sym], args: &[Pipe]) -> Result<Operands, String> {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let key = NEXT.fetch_add(1, Ordering::Relaxed);
-        let given: Vec<(Sym, Pipe)> = params.iter().copied().zip(args.iter().cloned()).collect();
-        let names: Vec<Name> = given.iter().map(|(p, _)| Name::new(*p, crate::sym::Fresh::Operand(key))).collect();
-        let body = super::defs::renamed(own, given.iter().zip(&names).map(|((p, _), n)| ((*p).into(), *n)).collect())?;
-        operand_table().insert(key, given);
-        Ok(Operands { body, names, key })
-    }
-
-    pub(crate) fn key(&self) -> u32 {
-        self.key
-    }
-}
-
-impl Drop for Operands {
-    fn drop(&mut self) {
-        // Dropped once the lock is let go: the operands may hold calls with operands of their own.
-        let gone = operand_table().remove(&self.key);
-        drop(gone);
-    }
-}
-
-/// The position of the parameter the name `n` of an `Operands` body stands for and the operand
-/// it is given.
-pub(crate) fn operand(n: Name) -> Option<(usize, Pipe)> {
-    let crate::sym::Fresh::Operand(k) = n.fresh else { return None };
-    let table = operand_table();
-    let (i, (_, o)) = table.get(&k)?.iter().enumerate().find(|(_, (p, _))| *p == n.base)?;
-    Some((i, o.clone()))
-}
 
 /// Steps with a warning of their own, which the warning of a step they are in writes `(...)`.
 /// Each is found by the list its sequence or call holds, or else by its address, which the
@@ -1581,7 +1493,6 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
         (Pipe::Var(Slot::Param(_, n, _)), _) => {
             let _ = write!(o.s, "{n}");
         }
-        (Pipe::Seq(ps), _) if inline_last(ps).is_some() => w_inline_last(o, ps),
         (Pipe::Seq(ps), _) => match &ps[..] {
             [g, f] if let Some(r) = value_name(g)
                 && (matches!(f, Pipe::App(Fun::Builtin(b), _) if b.sig.last.as_ref().is_some_and(|i| i.ty.is_value())) || matches!(f, Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))))) =>
@@ -1617,9 +1528,6 @@ fn w_piped(o: &mut Out, ps: &[Pipe]) {
 
 /// The steps `ps` as `show` writes a sequence of them.
 fn w_steps(o: &mut Out, ps: &[Pipe]) {
-    if inline_last(ps).is_some() {
-        return w_inline_last(o, ps);
-    }
     if ps.len() <= 1 {
         o.s.push('(');
     }
@@ -1651,36 +1559,6 @@ fn w_arg(o: &mut Out, e: &Pipe) {
     }
 }
 
-/// The value a call of an `@inline` function with its last parameter written, `(main r)`, is
-/// given, where the steps `ps` are one.
-enum Given<'p> {
-    Name(String),
-    Stage(&'p Pipe),
-}
-
-fn inline_last(ps: &[Pipe]) -> Option<Given<'_>> {
-    let [g, Pipe::App(Fun::Def(c), _)] = ps else { return None };
-    let g = match g {
-        g if let Some(n) = value_name(g) => Given::Name(n),
-        g if c.last_written => Given::Stage(g),
-        _ => return None,
-    };
-    (c.def.inline && c.def.last.is_some()).then_some(g)
-}
-
-/// A call of an `@inline` function with its last parameter written, as written (`inline_last`).
-fn w_inline_last(o: &mut Out, ps: &[Pipe]) {
-    let Some(g) = inline_last(ps) else { unreachable!("a call with its last parameter written") };
-    let at = o.s.len();
-    w_show(o, &ps[1]);
-    open_call(o, at);
-    match g {
-        Given::Name(n) => o.s.push_str(&n),
-        Given::Stage(g) => w_stage(o, g),
-    }
-    o.s.push(')');
-}
-
 pub(crate) fn stage(p: &Pipe) -> String {
     text(|o| w_stage(o, p))
 }
@@ -1690,7 +1568,6 @@ fn w_stage(o: &mut Out, p: &Pipe) {
         return;
     }
     match p {
-        Pipe::Seq(ps) if inline_last(ps).is_some() => w_inline_last(o, ps),
         Pipe::Seq(ps) if ps.len() > 1 => {
             o.s.push('(');
             w_show(o, p);
@@ -1704,7 +1581,6 @@ fn w_stage(o: &mut Out, p: &Pipe) {
 fn w_stage_steps(o: &mut Out, ps: &[Pipe]) {
     match ps {
         [p] => w_stage(o, p),
-        ps if inline_last(ps).is_some() => w_inline_last(o, ps),
         ps if ps.len() > 1 => {
             o.s.push('(');
             w_steps(o, ps);
@@ -1852,7 +1728,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
             w_tuple_taken(o, q);
         }
         Pipe::App(Fun::Def(c), args) => {
-            let params = c.params();
+            let params = &c.def.params;
             let n = args.len().min(params.len());
             let last = args.get(c.def.params.len());
             if n == 0 && last.is_none() {
@@ -2047,7 +1923,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
             nested(&b.shown(), fixed, args[first..].iter().collect())
         }
         Pipe::App(Fun::Def(c), args) if !args.is_empty() && args.len() <= c.def.params.len() => {
-            let params = &*c.params();
+            let params = &c.def.params;
             let names = args.iter().zip(params).take_while(|(a, p)| !p.ty.is_step() && (written_value(a) || matches!(a, Pipe::Var(Slot::Global(_))))).count();
             let pipes: Vec<&Pipe> = args.iter().zip(params).skip(names).filter(|(_, p)| nests(&p.ty)).map(|(q, _)| q).collect();
             if names + pipes.len() < args.len() {

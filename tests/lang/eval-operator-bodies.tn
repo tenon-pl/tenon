@@ -85,7 +85,7 @@
 (def @inline (~~ a b) inc * a + b)
 (print (10 ~~ 2))
 
-# expect error: inc gives num->num here, where ~~ needs a num (the program starts with no previous output)
+# expect error: print writes 10 ~~ 2: num->num has no show: function values have no impls
 
 # ---
 # A step before a call fills no operand.

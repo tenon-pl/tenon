@@ -410,7 +410,7 @@ type = 3
 (def @inline (pick d) d)
 (type @default pick (maybe a) <nothing | just: a>)
 
-# expect error: maybe: @default pick is (def @inline (pick d)); @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
+# expect error: maybe: @default pick is (pick d:a) a; @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
 
 # ---
 (type @default pick (maybe a) <nothing | just: a>)

@@ -10,6 +10,7 @@
 
 #[cfg(debug_assertions)]
 mod check;
+mod expand;
 #[cfg(debug_assertions)]
 mod show;
 mod translate;
@@ -23,6 +24,7 @@ use crate::types::Ty;
 use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
+pub(crate) use expand::Inlines;
 pub(crate) use translate::{Ends, Left, Tops, def, tops, value_of};
 
 /// A variable of a `Code`, by its place in `Code::vars`.
@@ -51,6 +53,8 @@ pub(crate) struct Code {
     /// `Ty::Nothing` for no result, whatever the body gives.
     pub(crate) result: Ty,
     pub(crate) body: Term,
+    /// It may assign a global variable no scope in it ends.
+    pub(crate) binds: bool,
 }
 
 /// A term, its type, and the node it is written from, which names it in messages.
@@ -237,15 +241,16 @@ fn known(t: &Ty, tys: u32) -> Ty {
 /// from `from` on after `before`: the first thing wrong, with where it is. The names of `c` are
 /// those read.
 pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
+    let inlines = Inlines::default();
     for i in defs {
         let d = &c.defs[i];
         let run = d.role.as_ref().map(|r| &r.run);
-        for d in run.into_iter().chain(Some(d).filter(|d| !d.inline)) {
-            let code = def(&c.defs, d).map_err(|e| format!("{}: {e}", d.full()))?;
+        for d in run.into_iter().chain(Some(d).filter(|d| d.role.is_none())) {
+            let code = def(&c.defs, d, &inlines).map_err(|e| format!("{}: {e}", d.full()))?;
             check::code(&c.defs, &code).map_err(|e| format!("{}: {e}", d.full()))?;
         }
     }
-    check::tops(&c.defs, &tops(c, from, before)?)
+    check::tops(&c.defs, &tops(c, from, before, &inlines)?)
 }
 
 #[cfg(debug_assertions)]

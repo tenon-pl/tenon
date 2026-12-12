@@ -337,7 +337,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - Other branches are not evaluated.
 - A branch is neither a scope nor a run. Assignments and bindings in a branch count only in that branch (like bindings written in a call's arguments, [Checks and warnings](errors.md)), so they cannot be read after the `case`.
 - The names each branch binds are its own; several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
-- A `case` in an `@inline` function body is expanded once at each call site, each binding apart, so `else` may be used several times in one function body on different types.
+- A `case` in an `@inline` function body is expanded once at each call site, each binding apart.
 - A name bound but never read is warned about as usual.
 - When printing the program, function bodies and errors, names bound by branches are written as written, without the renaming that tells branches and expansions apart (`(case (some v) (k v 1) none 0)`, `v holds num, not a text`).
 
@@ -452,7 +452,7 @@ A value of a sum type is a tag and the value it carries.
 **The function `F`**
 
 - `F` must be a function once the whole program is read.
-- An `@inline` `def` has no signature; only its two parameters are checked.
+- An `@inline` `def` has a signature as any other, which is checked so.
 - `@default` is written only on a type definition with one parameter, and once.
 
 **When `X` is a function type**

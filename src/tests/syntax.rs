@@ -84,10 +84,10 @@ fn a_def_call_is_an_application() {
     let (c, p) = probe(defs, "[num]", "(if (f 2) (g (filter id)) id)").unwrap();
     let Pipe::App(Fun::Builtin(b), args) = &p else { panic!("{p:?}") };
     assert_eq!(b.name, "if");
-    let Some((f, [two])) = args[0].call() else { panic!("{:?}", args[0]) };
-    assert_eq!((f.def.name.as_str(), two), ("f", &word(2)));
-    let Some((g, [filter])) = args[1].call() else { panic!("{:?}", args[1]) };
-    assert_eq!((g.def.name.as_str(), show(filter).as_str()), ("g", "(filter id)"));
+    let Pipe::App(Fun::Def(f), two) = &args[0] else { panic!("{:?}", args[0]) };
+    assert_eq!((f.def.name.as_str(), &two[0]), ("f", &word(2)));
+    let Pipe::App(Fun::Def(g), filter) = &args[1] else { panic!("{:?}", args[1]) };
+    assert_eq!((g.def.name.as_str(), show(&filter[0]).as_str()), ("g", "(filter id)"));
     assert_eq!(c.in_names(|| show(&p)), "(if (f 2) (g (filter id)) id)");
 }
 

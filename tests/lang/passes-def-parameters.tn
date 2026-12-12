@@ -287,11 +287,9 @@
 (def @inline (f n) (s = all_of) |> (repeat n id))
 (def (toy.steps g) g |> (f 2) |> rewrite)
 
-# expect warning: steps: variable s is bound and never read
+# expect warning: f: variable s is bound and never read
 
 # ---
 (import toy)
 (def @inline (f n) limit = n)
 (def (toy.steps g) g |> rewrite |> (f 2))
-
-# expect warning: steps: variable limit is bound and never read

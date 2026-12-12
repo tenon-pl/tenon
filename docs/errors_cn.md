@@ -148,13 +148,12 @@ o = (list.index 5 l)                            # num?，none
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
 - 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
-- 没写类型时，一步的参数读的类型和交给它的值不同：`(def @inline (ia g x) (g x))` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
+- 没写类型时，一步的参数读的类型和交给它的值不同：`(def (ia g) g)` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` 报 `add takes n:num; here it gets a text: (add k:num n:num) num`；运算符报 `id + 1 takes num; here it gets a text`；函数变量报 `f takes num; here it gets a text`；剩下几个参数时报 `add takes (k:num, n:num); here it gets a text: ...`
   - 签名里类型没定的参数，写它在这个调用里的类型：`if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - 报第一个这样的步骤：`"a" |> inc |> inc`；后面一步不读值也不改变它：`"a" |> inc |> 2`
-  - 在 `@inline` 函数的体里时写出那个调用：`in @inline bad: inc takes n:num; here it gets a text: ...`
 - **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错以 `(no @junction here hands it the value it reads)` 结尾。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`，`3 |> id + 1` 报 `id + 1 takes num; here it gets a num (...)`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; here it gets a num (...)`。
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -231,8 +230,8 @@ o = (list.index 5 l)                            # num?，none
 
 **`@inline`**（《[函数定义](functions_cn.md#inline)》 第 4 节）
 
-- `@inline` 函数的定义只查名字和语法。
-- 它的类型在每个调用处按展开后的样子查；错误前面写出那个调用：`in @inline (inc "a"): ...`
+- `@inline` 函数和别的 `def` 一样在定义处检查，调用按它的签名检查。
+- 展开调用不报错。
 
 **`@junction` 和 `@convert`**（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）
 
@@ -295,7 +294,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`
 - `(list.one (a 1)) |> distinct` 报 `distinct: t has no eq: write (impl (eq t) ...)`
-- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`；`(a 1) > (a 1)` 同样报 `(a 1) > (a 1)`，不带 `in @inline` 的前缀
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`；`(a 1) > (a 1)` 同样报 `(a 1) > (a 1)`
 - `print writes inc: num->num has no show: function values have no impls`
 - `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`
 

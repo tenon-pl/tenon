@@ -47,7 +47,7 @@ g is a function of module program
 @junction (program.apply step:a->b x:a) b
 (program.inc n:num) num
 (program.g t:(num, [a])) [a]
-@inline (program.m x)
+@inline (program.m x:num)
 # variables:
 program.n:num
 program.xs:[num]
@@ -94,7 +94,7 @@ o:num? = none
 f:_->num = inc
 # (g t:(num, [a])) [a]
 (def (g t) (x:num, y) = t |> z:_ = y |> (case (some w:[_]) w none z (some z)))
-# @inline (m x)
+# @inline (m x:num)
 (def @inline (m x) v:num = x |> (print v))
 (v:num = 4) |> inc
 n:num = 5

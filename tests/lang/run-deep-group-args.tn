@@ -6,7 +6,8 @@
 # expect value: 0
 
 # ---
-# The readings shared in the body of an @inline function of the group, copied for each call.
+# The readings shared in the body of an @inline function of the group, which is read once.
+(import imports.flow)
 (def @inline (h n) (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (f (n + 0))))))))))))))))))))))))))
 (def (f n) (if (n < 1) 0 (h (n - 1)) 0))
 (f 3)

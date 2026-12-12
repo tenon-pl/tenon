@@ -16,6 +16,7 @@ f:[sym]->[sym] = h
 
 # ---
 # Nor printed as a value.
+(import imports.flow)
 (def @inline (h) id)
 (print h)
 
@@ -30,11 +31,12 @@ f:[sym]->[sym] = h
 # expect value: X + 0
 
 # ---
-# An @inline function's function parameter takes one: the body puts it in place.
+# An @inline function's function parameter takes none either: a def that calls one is a function value.
 (import toy)
 (def @inline (h) rewrite |> rewrite)
+(def (hf g:[sym]) (h g))
 (def @inline (twice p:[sym]->[sym]) p |> p)
-(sym "x + 0") |> (twice h) |> main |> show
+(sym "x + 0") |> (twice hf) |> main |> show
 
 # expect value: X + 0
 
@@ -95,14 +97,14 @@ f:[sym]->[sym] = h
 (print (inc 2))
 (print (inc "a"))
 
-# expect error: in @inline (inc "a"): n + 1 has operands of two types: text and num
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # Also inside a function's body, which the error names first.
 (def @inline (inc n) n + 1)
 (def (f s:text) (inc s))
 
-# expect error: def (f s): in @inline (inc s): n + 1 has operands of two types: text and num
+# expect error: def (f s): inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # Its definition is read for names when defined, before any call.
@@ -118,7 +120,7 @@ f:[sym]->[sym] = h
 (def @inline (twice p) p |> p)
 (twice inc)
 
-# expect error: in @inline twice: parameter p is used as num->num and as a step on a function
+# expect error: def @inline (twice p): parameter p is used as a->b and as a step on a function
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.
@@ -143,6 +145,7 @@ f:[sym]->[sym] = h
 
 # ---
 # They are not readable after the call.
+(import imports.flow)
 (def @inline (f t) t |> x = id |> x)
 (def (g n:num) (f n) |> x)
 (g 1)
@@ -151,6 +154,7 @@ f:[sym]->[sym] = h
 
 # ---
 # Nor are its function variables.
+(import imports.flow)
 (def (add k:num n:num) n + k)
 (def @inline (k n:num) n |> (h:num->num = (add 1)) |> h)
 (def (g n:num) (k n) |> (h 2))
@@ -180,7 +184,7 @@ f:[sym]->[sym] = h
 (f 2)
 
 # expect stderr: 1 3
-# expect warning: variable b is bound and never read
+# expect warning: h: variable b is bound and never read
 # expect value: 2
 
 # ---
@@ -209,7 +213,7 @@ f:[sym]->[sym] = h
 (def @inline (second t) (a, b) = t |> b)
 (second 3)
 
-# expect error: in @inline (second 3): (a, b) = ... takes a tuple, as in (a, b) = (1, t), a variable that holds one or a call of a function that gives one; t is num
+# expect error: second takes t:(a, b); here it gets a num: (second t:(a, b)) b
 
 # ---
 # An @inline body that binds its parameters and then gives a tuple of the names it bound reads no
@@ -304,7 +308,8 @@ xs = (list.concat (list.one 2) (list.one 5))
 (def @inline (show2 k) (print dbl k))
 (list.concat (list.one 2) (list.one 5)) |> (show2 7) |> (list.map (show2 0))
 
-# expect stderr: [4, 10] 7
+# expect stderr: 4 7
+# expect stderr: 10 7
 # expect stderr: 4 0
 # expect stderr: 10 0
 # expect value: [2, 5]

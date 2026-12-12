@@ -22,6 +22,7 @@
 
 # ---
 # Through an @inline def: its body after expansion, the argument of its function parameter there.
+(import imports.flow)
 (def @inline (when c:num p:num->num x:num) (if c p id x))
 (def (go n:num) n |> (when (n > 0) (go (n - 1))))
 (go 1000000)
@@ -30,6 +31,7 @@
 
 # ---
 # An @inline body run in a frame of its call (its condition read twice).
+(import imports.flow)
 (def @inline (when c:num p:num->num x:num) (if (c * c) p id x))
 (def (go n:num) n |> (when (n > 0) (go (n - 1))))
 (go 1000000)

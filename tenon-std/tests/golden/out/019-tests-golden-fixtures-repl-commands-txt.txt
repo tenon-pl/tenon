@@ -61,7 +61,7 @@ num is a module
 > :i !=
 != is a function of module num
 # 1 when x does not equal y.
-# @inline (num.!= x y)
+# @inline (!= x:a y:a) num where a: eq
 (def @inline (num.!= x y) !(x == y))
 > :i text
 text is a type of module io

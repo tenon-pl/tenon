@@ -6,7 +6,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 > :browse opt
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 # defined by def:
-@inline (opt.else d x)
+@inline (opt.else d:a x:a?) a
 > :browse list
 # Lists of values of a, the first first, repeats kept; [a] is written for (array a) and printed so.
 (foreign @written "[_]" (array a) obj)
@@ -271,11 +271,11 @@ tenon repl < tests/golden/fixtures/repl/std.txt
   (extern @pure (kind x:f32) num))
 # a rule: a tuple has eq and ord where the type of each position has them, compared position by position, ordered by the first position that differs
 # defined by def:
-@inline (num.!= x y)
-@inline (num.&& a b)
-@inline (num.|| a b)
-@inline (num.> x y)
-@inline (num.>= x y)
+@inline (num.!= x:a y:a) num where a: eq
+@inline (num.&& a:num b:num->num) num
+@inline (num.|| a:num b:num->num) num
+@inline (num.> x:a y:a) num where a: ord
+@inline (num.>= x:a y:a) num where a: ord
 > :browse io
 # Texts.
 (foreign text str)
