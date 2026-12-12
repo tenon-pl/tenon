@@ -45,3 +45,48 @@ assert
 # expect warning: f: (sel 1 (q:num = inc |> q) 1 (q + 4)) does not read the previous step's output, which is dropped
 # expect warning: h: (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = id * 3 |> v)) does not read the previous step's output, which is dropped
 # expect value: 1
+
+# ---
+# A function parameter that borrows a function value: called and given on.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(def (sel c p q x) (if c p q x))
+xs = (list.one 1)
+(def (call x) x |> (x xs))
+(def (give x:num->num) x |> (tk x))
+(def (both f:num->num) (sel 1 (f 2) (id |> f) 3) + (tk f))
+(print (call 1) (give inc) (both (add 4)))
+
+# ---
+# The same parameter captured by a function that is not called where it is made.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (sel c p q x) (if c p q x))
+(def (capture x y) y |> (sel 1 1 (y |> inc) 1))
+(print (capture 1 1))
+
+# ---
+# A function variable bound in an operand, then in a condition and in the branch beside it.
+(import imports.flow)
+(infix left 5 ^^)
+(def @inline (^^ g n) (if g 1 n 0))
+(print (1 ^^ (h:num->num = id |> 1), (if (h:num->num = 1) 1 1 (h:num->num = 1 |> 1))))
+
+# expect stderr: (1, 1)
+# expect warning: function variable h is bound and never read
+
+# ---
+# A function variable bound for one parameter, then twice in the argument for another.
+(import imports.flow)
+(def (say g:num->num) (print "say" (g 1)))
+(def (pk c f g) (case (some v) f none g c))
+ox = (opt.some 4)
+(say (h:num->num = 7))
+(pk ox (h:num->num = id) (h:num->num = 1 |> 1))
+
+# expect stderr: say 1
+# expect warning: function variable h is bound and never read
+# expect warning: pk: variable v is bound and never read
+# expect value: 4

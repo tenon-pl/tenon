@@ -537,3 +537,18 @@ x:num = ("a" |> inc)
 (print (case (some f:num->num) ("a" |> f) none 0 (opt.some id)))
 
 # expect error: f takes num; here it gets a text
+
+# ---
+# A name an @inline body binds is written as the body writes it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (z x) (h:num->num = inc |> (x |> h)))
+(print (z "a"))
+
+# expect error: in @inline (z "a"): h takes num; here it gets a text
+
+# ---
+# A name a branch binds, read as an argument where a function is not taken.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(case (some v:num->num) (else 1 v) none (inc, 5))

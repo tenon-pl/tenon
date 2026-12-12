@@ -243,3 +243,13 @@ ox = (opt.some 4)
 (print (z (mk 1)) (w (mk 1)) (z (mk2 1)) (w (mk2 1)))
 
 # expect stderr: 8 8 246 246
+
+# ---
+# A call in parentheses that lacks its last parameter, in a tuple given to a function in an @inline body.
+(import imports.flow)
+(def @inline (iw v w) v |> w)
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(def @inline (tp x y) ((x, y)))
+ox = (opt.some 4)
+(def @inline (z x) (x ((t2), iw)))
+(print (z (tp 5 ox)))

@@ -3,6 +3,7 @@ half without, so that errors and odd readings are met.
 
 A template is the text of an expression with places to fill: <num> an expression of that type (of
 TYPES), <it> of the type asked for, <f>, <f2> what is written for a parameter of one or two numbers,
+<apply> a function that applies one of two to what it is given,
 <any> an expression of no known type. After the type, ^ says that a value comes from the step before
 it, - that none does, and NAME:TYPE a variable the expression may read.
 """
@@ -22,7 +23,7 @@ PRELUDE = """\
 (def (kk g) g)
 (def (chk c:num m:text) (print "chk" c m))
 (def (chk3 a:num c:num m:text) (print "chk3" a c m))
-(def (k g) g |> tk)
+(def (tk_of g) g |> tk)
 (def (add3 a:num b:num c:num) a + b + c)
 (def (mk2 a:num) (add3 a))
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
@@ -58,6 +59,17 @@ PRELUDE = """\
 (type (bx a) <bx: num->num | nobx>)
 (def (bv b) (case (bx f:num->num) (f 1) nobx 0 b))
 (def (tk3 g) (print (g 4)))
+(def @inline (isay x:num) (print "isay" x))
+(def @inline (ichk c:num m:text) (print "ichk" c m))
+(def @inline (ich3 a:num c m) (print "ich3" a c) |> (w = c |> (assert 1 m)))
+(def (hp f x) (ap f x))
+(def (hq f:num->num->num x) (ap f x))
+(def (hr f a b) (ap f (a, b)) + (f a b))
+(def (hs f a b) (f a b) + (ap f (a, b)))
+(def (hu f a) (t2 f) |> (ap f a))
+(def (hv f a b) (ap (f a) b))
+(def @inline (hw f x) (ap f x))
+(def @inline (hx f a b) (f a b) + (ap f (a, b)))
 (def (sm t:(num, num)) (a, b) = t |> a + b)
 xs = (list.concat (list.one 1) (list.one 2))
 ox = (opt.some 4)
@@ -121,6 +133,17 @@ ANY_TYPE = """
 BY_TYPE = {
     "num": """
 (ap add <pair>)
+(<apply> <f2> <pair>)
+(<apply> <f2> <pair>)
+(<pair> |> (<apply> <f2>))
+(hr <f2> <num> <num>)
+(hs <f2> <num> <num>)
+(hx <f2> <num> <num>)
+(h3:num->num->num = <f2> |> (<apply> h3 <pair>))
+(<num> |> isay |> <num^>)
+((<num>, "m") |> ichk |> <num>)
+((<num>, "m") |> (ich3 <num>) |> <num>)
+(<num> |> (isay <num>) |> <num^>)
 (<pair> |> (ap (add3 <num>)))
 ((<num>, "m") |> chk |> <num^>)
 ((<num>, "m") |> (chk3 <num>) |> <num>)
@@ -132,7 +155,7 @@ BY_TYPE = {
 (<num> |> (dm <num^>))
 (sm (tp <num> <num>))
 (tk <f>)
-(k <f>)
+(tk_of <f>)
 (t2 <f2>)
 (ap <f> <num>)
 (tw <f> <num>)
@@ -168,6 +191,9 @@ BY_TYPE = {
 ((a:num, b) = <pair> |> a + b)
 """,
     "fn": """
+(hu <f2> <num>)
+(h3:num->num->num = <f2> |> (<apply> h3 <num>))
+(h4:num->num->num->num = add3 |> (<apply> (h4 <num>) <num>))
 (ap add <num>)
 (ap (add3 <num>) <num>)
 (<num> |> (ap add))
@@ -185,6 +211,8 @@ BY_TYPE = {
 (kk (fn_of add))
 """,
     "list": """
+(list.map <f2> (list.one <pair>))
+((list.one <pair>) |> (list.map <f2>))
 (list.map <f> <list>)
 (each_of <f> <list>)
 (filter <f> <list>)
@@ -205,20 +233,21 @@ BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
 
 FOR_PARAMETER = {
     "f": ["inc", "id", "(add <num^>)", "<num^>", "<fn->", "<fn->", "(<num^> |> inc)", "(<num^> |> (add 2))"],
+    "apply": ["hp", "hq", "hw", "ap"],
     "f2": ["add", "(add3 <num->)", "<fn2->"],
 }
 
 FUNCTIONS = {
-    1: "inc mk tk kk k mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct",
-    2: "add ap tw each_of il ia is iw else list.map filter list.index tp dm assert union",
-    3: "add3 ic",
+    1: "inc mk tk kk tk_of mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct isay",
+    2: "add ap tw each_of il ia is iw else list.map filter list.index tp dm assert union ichk hp hq hu hw",
+    3: "add3 ic hr hs hv hx",
     4: "sel if",
 }
 FUNCTIONS = [(f, n) for n, names in FUNCTIONS.items() for f in names.split()]
 OPERATORS = "+ - * ~~ ^^ <+> && || == != < >=".split()
 ATOMS = '1 2 5 0 xs ox id "a" fo none empty inc add mk kk add3 (inc) (id)'.split()
 
-PLACE = re.compile(r"<(any|it|f2|f|num|fn2|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
+PLACE = re.compile(r"<(any|it|apply|f2|f|num|fn2|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
 
 
 class Maker:
