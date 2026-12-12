@@ -23,7 +23,7 @@ use crate::types::Ty;
 use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
-pub(crate) use translate::{Left, Tops, def, tops, value_of};
+pub(crate) use translate::{Ends, Left, Tops, def, tops, value_of};
 
 /// A variable of a `Code`, by its place in `Code::vars`.
 pub(crate) type VarId = u32;
@@ -114,6 +114,7 @@ pub(crate) enum Callee {
 #[derive(Clone, Copy)]
 pub(crate) struct Joins {
     /// It was chosen while the type its step gives was not known.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub(crate) early: bool,
     /// It gives what the step gives on the value, and does nothing else.
     pub(crate) applies: bool,

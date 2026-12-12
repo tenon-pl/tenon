@@ -81,7 +81,7 @@ pub(super) fn tops(lw: &mut Lowering, t: &Tops, left: bool) -> R<(FnDef, Vec<Lef
     super::lower::bound_in(b.blocks.last().expect("the steps"), &mut bound);
     let mut out = Vec::new();
     let mut after = Vec::with_capacity(t.left.len());
-    for (value, names) in &t.left {
+    for core::Ends { value, vars: names } in &t.left {
         let value = value.map(|v| b.var(v).map(|a| b.held(a))).transpose()?;
         out.extend(value.clone());
         let mut vars = Vec::new();

@@ -71,9 +71,14 @@ pub(crate) struct Tops {
     pub(crate) code: Code,
     /// From which place in the body on its statements are of which module.
     pub(crate) modules: Vec<(usize, Sym)>,
-    /// What each sequence leaves: its value, and its variables by name, those bound nowhere but in a
-    /// function value too.
-    pub(crate) left: Vec<(Option<VarId>, Vec<(Name, VarId)>)>,
+    pub(crate) left: Vec<Ends>,
+}
+
+/// What a sequence leaves: its value, and its variables by name, those bound nowhere but in a
+/// function value too.
+pub(crate) struct Ends {
+    pub(crate) value: Option<VarId>,
+    pub(crate) vars: Vec<(Name, VarId)>,
 }
 
 /// The function `d`, whose program defines `defs`.
@@ -140,7 +145,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left]) -> R<Tops> {
     let left = seqs.into_iter().map(|(x, names)| {
         let mut vars: Vec<(Name, VarId)> = names.into_iter().collect();
         vars.sort_by_key(|(_, v)| *v);
-        (x, vars)
+        Ends { value: x, vars }
     });
     let left = left.collect();
     Ok(Tops { code: tr.finish(module(0), Vec::new(), params, result, body), modules, left })
