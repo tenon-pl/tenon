@@ -177,9 +177,13 @@ toy.time_limit = 0
 # expect value: x + 0
 
 # ---
-# A program defines a function named by an operator's symbol as any other: num's > and its own
-# are both visible, so a call of > is ambiguous.
+# A program's own > needs its own declaration, which num's visible one excludes: an operator
+# name is never ambiguous.
 (def (> x y) y < x)
-1 > 2
 
-# expect error: > is ambiguous: program.> and num.> are both visible; write one of them
+# expect error: def (> x y): no (infix ...) of module program declares > before it; a function with an operator name needs one
+
+# ---
+(infix none 4 >)
+
+# expect error: > is declared infix twice here: num (infix none 4) and program (infix none 4)

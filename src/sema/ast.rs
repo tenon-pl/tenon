@@ -1189,7 +1189,7 @@ impl Pipe {
 pub(crate) fn op_of(p: &Pipe) -> Option<(Sym, Sym, &[Pipe])> {
     match p {
         Pipe::App(Fun::Builtin(b), args) if b.sig.is_op() => Some((b.module, b.name, args)),
-        Pipe::App(Fun::Def(c), args) if crate::parse::lexer::is_operator_name(&c.def.name) => Some((c.def.module, c.def.name, args)),
+        Pipe::App(Fun::Def(c), args) if c.def.sig.is_op() => Some((c.def.module, c.def.name, args)),
         _ => None,
     }
 }
@@ -1198,7 +1198,7 @@ pub(crate) fn op_of(p: &Pipe) -> Option<(Sym, Sym, &[Pipe])> {
 pub(crate) fn is_op(p: &Pipe) -> bool {
     match p {
         Pipe::App(Fun::Builtin(b), _) => b.sig.is_op(),
-        Pipe::App(Fun::Def(c), _) => crate::parse::lexer::is_operator_name(&c.def.name),
+        Pipe::App(Fun::Def(c), _) => c.def.sig.is_op(),
         _ => false,
     }
 }

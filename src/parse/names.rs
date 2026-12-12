@@ -239,6 +239,12 @@ impl Space {
         }
     }
 
+    /// Whether the module `m` declares the operator `sym` (prefix where `prefix`) for the item
+    /// read: by an item before it in its own module, by any item in another module.
+    pub(crate) fn declares(&self, m: Sym, sym: Sym, prefix: bool) -> bool {
+        self.declared.iter().any(|d| d.module == m && d.sym == sym && (d.fixity.assoc == Assoc::Prefix) == prefix && (m != self.own || d.at < self.at))
+    }
+
     /// The grouping and level of the operator `n` of the module `m`, as printing writes its
     /// calls: the declaration of its symbol seen here, else its module's.
     pub(crate) fn fixity(&self, m: Sym, n: &str, prefix: bool) -> Option<Fixity> {

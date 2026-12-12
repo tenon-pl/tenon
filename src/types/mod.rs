@@ -1057,8 +1057,8 @@ impl Sig {
         self.params.iter().chain(&self.last).map(|p| p.ty.var_count()).chain([self.result.var_count()]).max().unwrap_or(0)
     }
 
-    /// Whether it is named by an operator's symbol, so a call writes it infix (`a + b`) or
-    /// prefix (`!a`), not by name.
+    /// Whether it is an operator's function, written infix (`a + b`) or prefix (`!a`), not by
+    /// name; a definition takes an operator's name only with its module's declaration of it.
     pub fn is_op(&self) -> bool {
         crate::parse::lexer::is_operator_name(&self.name)
     }

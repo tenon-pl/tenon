@@ -304,6 +304,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 - `!` and prefix `-` are written in front (`@prefix`).
 - It cannot be called by name: `(+ 1 2)` is an error. It is looked up by name like other functions.
 - The ones in std are all in module `num` (section 5), and their precedence and associativity are given by `num`'s declaration items.
+- An `extern` or trait method with an operator name is an operator by its source's `(infix ...)` declaration of it, or `(prefix ...)` with `@prefix`, written before it; without one it is an error, reported by `install` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - It has no last parameter, since a call writes all operands: exactly two for infix, exactly one for prefix.
 - Each operand of an `extern` operator is a value parameter written once, and the `extern` writes `@rust PATH`.
 
@@ -327,6 +328,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 **Errors**
 
 - `+: an operator declared extern takes values, each written once`
+- `+: no (infix ...) of module m declares + before it; a function with an operator name needs one`
 
 </details>
 

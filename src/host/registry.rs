@@ -225,6 +225,10 @@ pub(crate) struct Items {
     pub(crate) types: Vec<Item>,
     pub(crate) externs: Vec<Item>,
     pub(crate) impls: Vec<Item>,
+    /// Its `(infix ...)` and `(prefix ...)` items.
+    pub(crate) fixities: Vec<Item>,
+    /// Each of `fixities` read: its line, whether it is `prefix`, its symbols.
+    fixities_read: std::sync::OnceLock<Vec<(usize, bool, Vec<Sym>)>>,
     /// The source's `(rust MODULE)`, one at most.
     pub(crate) rust: Vec<Item>,
     /// The source's `(crate ...)` items, and each read (`read_names`).
@@ -360,6 +364,19 @@ impl Items {
         Ok(())
     }
 
+    /// Whether an `(infix ...)` item, or `(prefix ...)` where `prefix`, before the line `line`
+    /// declares the operator `sym`.
+    pub(crate) fn declares(&self, sym: &str, prefix: bool, line: usize) -> bool {
+        let read = self.fixities_read.get_or_init(|| {
+            let read = |(n, _, code): &Item| {
+                let (f, syms) = crate::parse::lexer::lex(code).and_then(|t| crate::parse::reader::fixity_item(&t)).ok()?;
+                Some((*n, f.assoc == crate::parse::names::Assoc::Prefix, syms))
+            };
+            self.fixities.iter().filter_map(read).collect()
+        });
+        read.iter().any(|(n, p, syms)| *n < line && *p == prefix && syms.iter().any(|s| *s == sym))
+    }
+
     /// The list an item starting with `code` goes to, by its head, and the list of its text's
     /// place where it is kept apart from `impl_spans`.
     fn bucket(code: &str) -> Option<(Bucket, Spans)> {
@@ -371,6 +388,7 @@ impl Items {
             "type" => (|i| &mut i.types, |_| None),
             "extern" => (|i| &mut i.externs, |i| Some(&mut i.extern_spans)),
             "impl" => (|i| &mut i.impls, |_| None),
+            "infix" | "prefix" => (|i| &mut i.fixities, |_| None),
             "rust" => (|i| &mut i.rust, |i| Some(&mut i.rust_spans)),
             "crate" => (|i| &mut i.crates, |i| Some(&mut i.crate_spans)),
             _ => return None,
@@ -1043,11 +1061,15 @@ fn read_names(
     }
     let mut own = ModulePaths { module: module_path, externs: FastMap::default(), foreign: FastMap::default() };
     items.read_externs(text)?;
-    let symbol = |name: &str| format!("extern {}: an operator's extern writes @rust PATH, since its symbol is no Rust name", crate::parse::lexer::written_name(name));
+    let unnamed = |name: &str| matches!(rust_ident(crate::parse::lexer::written_name(name)), Ok(None));
+    let symbol = |name: &str| {
+        let name = crate::parse::lexer::written_name(name);
+        format!("extern {name}: {name} is no Rust name: write @rust PATH")
+    };
     let keyword = |name: &str, e: String| format!("extern {name}: {e}: write @rust PATH");
     for e in &mut items.read {
         declared.push(Full::new(module, e.name));
-        if e.path.is_none() && crate::parse::lexer::is_operator_name(&e.name) {
+        if e.path.is_none() && unnamed(&e.name) {
             return Err(symbol(&e.name));
         }
         if e.path.is_none() && own.module.is_some() {
@@ -1094,7 +1116,7 @@ fn read_names(
                 }
             }
             .map_err(at(*n))?;
-            if e.path.is_none() && crate::parse::lexer::is_operator_name(&e.name) {
+            if e.path.is_none() && unnamed(&e.name) {
                 return Err(at(*n)(symbol(&e.name)));
             }
             if e.path.is_none() && own.module.is_some() {

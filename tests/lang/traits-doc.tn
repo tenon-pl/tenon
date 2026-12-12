@@ -35,17 +35,40 @@
 # ---
 # traits.md section 1: @prefix marks a method written before its one operand.
 (import flow "imports/flow.tn")
-(trait (neg a) @prefix (~ x:a) a)
 (prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a)
 (impl (neg num) (def @prefix (~ x) 10 - x))
 (print ~3)
 
 # expect stderr: 7
 
 # ---
+(prefix 7 ~)
 (trait (neg a) @prefix (~ x:a y:a) a)
 
 # expect error: ~: a prefix operator takes one operand
+
+# ---
+# A method with an operator name needs its module's declaration, made before the trait.
+(trait (neg a) @prefix (~ x:a) a)
+
+# expect error: ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one
+
+# ---
+(prefix 7 ~)
+(trait (neg a) (~ x:a y:a) a)
+
+# expect error: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+
+# ---
+# An impl's def of an operator method needs no declaration of its own: num, the module of eq,
+# declares ==.
+(import flow "imports/flow.tn")
+(type t <a: num>)
+(impl (eq t) (def (== x y) 1))
+(print (a 1) == (a 2))
+
+# expect stderr: 1
 
 # ---
 # traits.md section 1: a method's result can be a function type.
@@ -140,6 +163,7 @@ k:num->num->num = (mk 1)
 # expect error: def @prefix (m ...): only an operator's name is written before its operand
 
 # ---
+(prefix 7 ~)
 (trait (neg a) @prefix (~ x:a) a)
 (impl (neg num) (def (~ x) 0 - x))
 

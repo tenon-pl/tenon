@@ -44,7 +44,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 - `(NAME a)` 写 trait 的名字和它的**参数**：不带模块的名字，怎么拼都行（`a`、`elem`）。在这个 trait 里它就是参数，它的名字在别处是看得见的类型时也一样；它和程序别处写的名字无关。
 - 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
-- 方法名是名字（`pretty`、`size_of`），不能重复。
+- 方法名是名字（`pretty`、`size_of`）或运算符名，不能重复。运算符名的方法靠 trait 所在模块写在 trait 之前的声明成为运算符，和 `def` 一样（《[函数定义](functions_cn.md#def)》 第 1 节）：`(infix ...)`，两个参数；写 `@prefix` 的，`(prefix ...)`，一个参数。
 - 方法的属性是 `@pure`（第 5 节）和写在唯一的操作数之前的运算符的 `@prefix`（第 7 节），写在签名前。
 - `@ROLE` 和 `@rust` 只写在登记的源里（第 7 节和下面）。
 
@@ -76,6 +76,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
+- `~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one`（没有声明的 `@prefix (~ x:a)`）；`~: a prefix operator takes one operand`
 - `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`；`trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
@@ -409,7 +410,8 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 **运算符是方法**
 
-- 程序的 trait 也能用运算符名作方法名，写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。写在操作数前的方法标 `@prefix`。
+- 程序的 trait 也能用运算符名作方法名，写在程序对它们的声明之后；写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。写在操作数前的方法标 `@prefix`。
+- 有运算符方法的 trait 的 `impl` 不要自己的声明：它的 `def` 按 trait 的方法定形状（程序里的 `(impl (eq t) (def (== x y) ...))`）。
 - `ord` 没有超类：有 `ord` 不要求有 `eq`。
 
 **`eq`**

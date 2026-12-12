@@ -309,7 +309,7 @@ m.keep = 5
 
 - 名字的模块看得见、别的看得见的模块又没有这个名字时写短名，否则写全名。所以写 `index`，程序定义了自己的 `index` 时写 `list.index`、`program.index`。
 - 类型定义的名字同样：只有类型定义的模块看得见（本模块或打开的模块）、别的看得见的模块又没有同名的类型定义时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字也照这条规则，类型定义、trait 和外部类型一起算：`tally`，toy 由 `@qualified` 读入时写 `toy.tally`，程序定义了自己的 `num` 时写 `program.num`、`num.num`。不在任何程序里时（不读程序的工具的消息），类型名都写短名。
-- 运算符名同样：`a + b`，有歧义时 `a num.+ b`。
+- 运算符名同样：`a + b`，`ops` 是用 `@qualified` 读入的时候 `a ops.<+> b`。
 - 运算符的调用照打印处看得见的声明加括号（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - 定义的头部照定义的规则：不是本模块的写全名（`(def (m.step n) ...)`）。
 
@@ -320,7 +320,7 @@ m.keep = 5
 
 - `extern` 只能写在语言和宿主登记的源里（库的源登记之后也是，第 3 节）。
 - 接点和转换是普通的 `def`（`@junction`、`@convert`），任何源都能写（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
-- 运算符名（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）是普通的名字：登记的源和程序都能用它作 `extern` 的名字、trait 的方法名、`def` 名（`(def @inline (> x y) y < x)`、`(def (+. a b) ...)`）。照一般的规则查找、定义和重新定义（第 4、5 节）。
+- 运算符名（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）是名字：登记的源和程序都能用它作 `extern` 的名字、trait 的方法名、`def` 名（`(def @inline (> x y) y < x)`、`(def (+. a b) ...)`），各自写在它的模块对它的声明之后（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。照一般的规则查找、定义和重新定义（第 4、5 节）。
 - 这些函数只写成中缀或前缀（《[词法和语法](syntax_cn.md#precedence)》 第 5 节）。它们没有最后一个参数：调用写出全部操作数。
 - `(infix ...)`、`(prefix ...)` 登记的源和程序都能写。作用于写它的模块和打开那个模块的源，写到之后才生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 
@@ -329,7 +329,7 @@ m.keep = 5
 
 **`extern`**
 
-- 名字是运算符名的 `extern` 必须写 `@rust PATH`：符号不是 Rust 名字，`(rust MODULE)` 给不出默认的路径。
+- 名字不是 Rust 名字的 `extern`（比如运算符名）必须写 `@rust PATH`：`(rust MODULE)` 给不出默认的路径。
 - 名字是 Rust 关键字时，默认路径里写成原始标识符：`(rust crate::toy)` 下的 `(extern (yield s:sym) sym)` 在 `crate::toy::r#yield`；`impl` 的方法、`foreign` 类型、写了 `@rust PATH` 的 trait 的方法也一样。`self`、`Self`、`super`、`crate` 没有原始形式，这样的项要写 `@rust`。
 
 **运算符名**
@@ -337,7 +337,7 @@ m.keep = 5
 - 照一般的规则：
   - 带模块写 `num.+`；
   - 重新定义别的模块的运算符写 `(def (m.+. a b) ...)`；
-  - 程序在自己的模块里定义 `>` 之后，不带模块写 `>` 有歧义（`> is ambiguous: ...`）。
+  - 程序不能定义自己的 `>`：那要有程序对 `>` 的声明，而 `num` 的也看得见，就是错误 `> is declared infix twice here: ...`。所以不带模块的运算符名不会有歧义。
 - 同一个模块可以有同名的一个中缀函数和一个前缀函数（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）。它们是两个函数；宿主登记前缀的那个的代码时写 `@prefix M.SYM`。
 
 **声明项**
@@ -347,7 +347,7 @@ m.keep = 5
 **报错**
 
 - `extern declarations are only read from the sources the language and the host register`
-- `extern !: an operator's extern writes @rust PATH, since its symbol is no Rust name`
+- `extern !: ! is no Rust name: write @rust PATH`
 - `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH`（外部类型是 `foreign Self: ...`）
 
 </details>

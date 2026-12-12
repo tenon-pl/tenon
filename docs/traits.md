@@ -44,7 +44,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 - `(NAME a)` writes the trait's name and its **parameter**: a name without a module, of any spelling (`a`, `elem`). Within the trait it is the parameter, also where its name names a visible type elsewhere; it has nothing to do with names written elsewhere in the program.
 - At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
-- Method names are names (`pretty`, `size_of`) and do not repeat.
+- Method names are names (`pretty`, `size_of`) or operator names, and do not repeat. A method with an operator name is an operator by a declaration of the trait's module written before the trait, as for a `def` ([Function definitions](functions.md#def) section 1): `(infix ...)`, and two parameters; with `@prefix`, `(prefix ...)`, and one.
 - The method attributes are `@pure` (section 5) and `@prefix`, for an operator written before its one operand (section 7), written before the signature.
 - `@ROLE` and `@rust` are written only in registered sources (section 7 and below).
 
@@ -76,6 +76,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
+- `~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one` (for `@prefix (~ x:a)` with no declaration); `~: a prefix operator takes one operand`
 - `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`; `trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
@@ -409,7 +410,8 @@ The sources also write `@rust` for each (section 1):
 
 **Operators are methods**
 
-- A program's traits can also use operator names as method names; using them needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). Methods written before their operand are marked `@prefix`.
+- A program's traits can also use operator names as method names, after the program's declarations of them; using them needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). Methods written before their operand are marked `@prefix`.
+- An `impl` of a trait with operator methods needs no declaration of its own: its `def`s take the shape of the trait's methods (`(impl (eq t) (def (== x y) ...))` in a program).
 - `ord` has no superclass: having `ord` does not need `eq`.
 
 **`eq`**

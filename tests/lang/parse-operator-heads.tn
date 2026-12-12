@@ -35,11 +35,11 @@
 # expect error: write num.-1: a prefix operator stands right before its operand
 
 # ---
-# An operator no declaration seen here makes one.
-(def (~~ a:num b:num) a)
-(print (~~ 1 2))
+# An operator no declaration seen here makes one: ops is read in, not opened.
+(import @qualified ops "imports/ops.tn")
+(print (<+> 1 2))
 
-# expect error: ~~ is no operator here: no visible (infix ...) or (prefix ...) declares it
+# expect error: <+> is no operator here: no visible (infix ...) or (prefix ...) declares it
 
 # ---
 (print (nosuch.== 1 2))

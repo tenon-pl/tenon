@@ -644,7 +644,7 @@ fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool, expr: impl Fn(&Pip
 fn operator_call(p: &Pipe) -> bool {
     match p {
         Pipe::App(Fun::Builtin(b), _) => b.sig.is_op(),
-        Pipe::App(Fun::Def(c), _) => crate::parse::lexer::is_operator_name(c.def.name.as_str()),
+        Pipe::App(Fun::Def(c), _) => c.def.sig.is_op(),
         _ => false,
     }
 }
@@ -919,8 +919,10 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, _)| a.name.as_str())).unwrap_or_default();
         return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module));
     }
-    if crate::parse::lexer::is_operator_name(&name) {
-        crate::host::builtins::operands(&name, params.len()).map_err(|e| format!("{what}: {e}"))?;
+    if !method {
+        let sym = Sym::of(crate::parse::lexer::written_name(&full.name));
+        let declared = |prefix| crate::parse::names::with(|s| s.declares(full.module, sym, prefix));
+        crate::host::builtins::operator(&name, params.len(), full.module, declared).map_err(|e| format!("{what}: {e}"))?;
     }
     if reserved(&name) {
         return Err(format!("{what}: {name} is a word of the language"));

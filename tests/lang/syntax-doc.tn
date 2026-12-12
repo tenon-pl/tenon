@@ -283,8 +283,8 @@ if = 3
 (infix right 5 ^^)
 (def (^^ a b) a - b)
 (print 10 ^^ 3 ^^ 2)
-(def @prefix (~~ a) a + 100)
 (prefix 7 ~~)
+(def @prefix (~~ a) a + 100)
 (print (~~1 ~~ 1))
 
 # expect stderr: 5

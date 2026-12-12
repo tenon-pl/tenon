@@ -38,12 +38,16 @@ const WIDE: &str = "# A type of many parameters.
 
 const CASES: &[Case] = &[
     case("trait_attribute", &[("w", "# Eg.\n(trait @hash (eg a) (m x:a) num)\n")], "the source of w: line 2: unknown attribute @hash; known: @equality @order @display"),
-    case("trait_rust_name", &[("w", "(rust host)\n# Equality.\n(trait @rust host::Eq (eq a) @pure (== x:a y:a) num)\n")], "the source of w: line 3: trait eq: == is no Rust name: write @rust NAME before the method"),
+    case("trait_rust_name", &[("w", "(rust host)\n(infix none 4 ==)\n# Equality.\n(trait @rust host::Eq (eq a) @pure (== x:a y:a) num)\n")], "the source of w: line 4: trait eq: == is no Rust name: write @rust NAME before the method"),
     case("trait_rust_keyword", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (super x:a) num)\n")], "the source of w: line 3: trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method"),
     case("trait_no_rust", &[("t1", "(rust host)\n# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)\n")], "(extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
-    case("trait_two_roles", &[("w", "(rust host)\n# Eg.\n(trait @equality @order @rust host::Eg (eg a) @pure @rust eq (== x:a y:a) num)\n")], "the source of w: line 3: trait eg has one role; found @equality and @order"),
-    case("trait_role_twice", &[("w", "(rust host)\n# Eg.\n(trait @equality @rust host::Eg (eq2 a) @pure @rust eq (=== x:a y:a) num)\n")], "the source of w: line 3: @equality is declared on eq and on eq2: one trait has it"),
+    case("trait_two_roles", &[("w", "(rust host)\n(infix none 4 ==)\n# Eg.\n(trait @equality @order @rust host::Eg (eg a) @pure @rust eq (== x:a y:a) num)\n")], "the source of w: line 4: trait eg has one role; found @equality and @order"),
+    case("trait_role_twice", &[("w", "(rust host)\n(infix none 4 ===)\n# Eg.\n(trait @equality @rust host::Eg (eq2 a) @pure @rust eq (=== x:a y:a) num)\n")], "the source of w: line 4: @equality is declared on eq and on eq2: one trait has it"),
     case("trait_role_methods", &[("w", "(rust host)\n# Eg.\n(trait @order @rust host::Eg (eg a) @pure (lt x:a y:a) num)\n")], "the source of w: line 3: trait eg: @order is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str"),
+    case("trait_operator_undeclared", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n")], "the source of w: line 3: ~: no (infix ...) of module w declares ~ before it; a function with an operator name needs one"),
+    case("trait_operator_declared_after", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n(infix left 5 ~)\n")], "the source of w: line 3: ~: no (infix ...) of module w declares ~ before it; a function with an operator name needs one"),
+    case("trait_operator_other_kind", &[("w", "(rust host)\n(infix left 5 ~)\n# Eg.\n(trait @rust host::Eg (eg a) @prefix @pure @rust m (~ x:a) a)\n")], "the source of w: line 4: ~: no (prefix ...) of module w declares ~ before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
+    case("trait_operator_operands", &[("w", "(rust host)\n(prefix 7 ~)\n# Eg.\n(trait @rust host::Eg (eg a) @prefix @pure @rust m (~ x:a y:a) a)\n")], "the source of w: line 4: ~: a prefix operator takes one operand"),
     case("trait_rust_name_alone", &[("w", "# Eg.\n(trait (eg a) @pure @rust m (m x:a) num)\n")], "the source of w: line 2: trait eg: m has a Rust name, and the trait no @rust PATH"),
     Case {
         name: "where_names_another_source",
