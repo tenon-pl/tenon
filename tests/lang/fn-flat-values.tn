@@ -268,3 +268,15 @@ g:num->num->num = (ap loud add2)
 # expect stderr: ran
 # expect stderr: 12 34
 # expect warning: def (c f): parameter f is never used in the body
+
+# ---
+# A function that calls itself in tail position, its result a function where it is called.
+(import imports.flow)
+(def (mk n:num) (add n))
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 5))
+(def (hh f x n) (if (n > 0) (hh f x (n - 1)) (f x) n))
+(print (tk (hh mk 3 10000)) (hh mk2 4 10000))
+(def (mk2 n:num) n * 2)
+
+# expect stderr: 8 8

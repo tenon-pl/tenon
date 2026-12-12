@@ -404,8 +404,8 @@ fn flat_arity(b: &mut Block, locals: &mut Vec<Local>, lowered: &[usize], read: &
     }
 }
 
-/// Marks in `read` each local `b` reads other than as the function of an application giving it
-/// each parameter it was lowered with (`lowered`).
+/// Marks in `read` each local `b` reads other than as a function called on the parameters it was
+/// lowered with (`lowered`): by an application, or by a built-in it is given to.
 fn read_as_values(b: &Block, lowered: &[usize], read: &mut [bool]) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| read_as_values(b, lowered, read));
@@ -419,6 +419,16 @@ fn read_as_values(b: &Block, lowered: &[usize], read: &mut [bool]) {
         match &s.kind {
             StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if matches!(a.f, Atom::Local(f) if lowered.get(f as usize) == Some(&(a.args.len() + usize::from(a.last.is_some())))) => {
                 a.args.iter().chain(&a.last).chain(&a.handed).for_each(|a| mark(read, a));
+            }
+            StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => {
+                let sig = c.callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig);
+                for (k, a) in c.args.iter().enumerate() {
+                    let calls = sig.and_then(|s| s.param(k)).map_or(0, |p| p.ty.params_of().0.len());
+                    if !matches!(a, Atom::Local(l) if calls > 0 && lowered.get(*l as usize) == Some(&calls)) {
+                        mark(read, a);
+                    }
+                }
+                c.last.iter().for_each(|a| mark(read, a));
             }
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
                 super::walk::atoms(r, &mut |a| mark(read, a));
