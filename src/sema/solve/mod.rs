@@ -9,10 +9,12 @@
 //! - `stuck.rs`: what is decided where they do not.
 //! - `roles.rs`: which `@junction` and `@convert` may be the one.
 //! - `types.rs`: types, unification.
+//! - `pairs.rs`: questions about two types alone.
 //!
 //! The implementations a call needs decide no type: the check keeps them and looks them up once
 //! this is done.
 
+mod pairs;
 mod roles;
 mod run;
 mod stuck;
@@ -25,6 +27,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::rc::Rc;
 
+pub(crate) use pairs::{fits, meet, unifiable};
 pub(crate) use roles::{Reader, Roles, Use};
 pub(crate) use types::{Clash, Head, T, Types, Written};
 

@@ -868,7 +868,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     {
         seeds[i] = match &seeds[i] {
             None => Some(t.clone()),
-            Some(s) if s.has_holes() => super::flow::meet(s, t).or_else(|| seeds[i].clone()),
+            Some(s) if s.has_holes() => super::solve::meet(s, t).or_else(|| seeds[i].clone()),
             s => s.clone(),
         };
     }

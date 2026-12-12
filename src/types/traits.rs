@@ -1001,7 +1001,7 @@ fn overlaps(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         (Ty::Foreign(e, _), Ty::Foreign(f, _)) if e != f => false,
         (Ty::Foreign(..), Ty::Sum(_) | Ty::Rec(_)) | (Ty::Sum(_) | Ty::Rec(_), Ty::Foreign(..)) => false,
-        _ => crate::sema::flow::unifiable(a, b),
+        _ => crate::sema::solve::unifiable(a, b),
     }
 }
 

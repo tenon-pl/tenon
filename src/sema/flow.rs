@@ -3,6 +3,7 @@
 //! for the run (`ast::Joint`). The same walk infers the types of a function's parameters: a
 //! junction whose rule depends on a type not known yet waits until a later use fixes it.
 
+use super::solve::unifiable;
 use super::ast::{Apply, Args, Cell, Choice, Fun, Head, Holds, On, Pipe, Reads, Slot, show_expr};
 use crate::host::builtins::{Builtin, BuiltinRef};
 use super::defs::Call;
@@ -183,35 +184,6 @@ pub(crate) fn fresh_vars(cx: &mut Infer, t: &Ty) -> Ty {
     match t.has_vars() {
         true => seed(cx, t),
         false => t.clone(),
-    }
-}
-
-/// Whether the types `a` and `b`, their variables apart, can be the same type.
-pub(crate) fn unifiable(a: &Ty, b: &Ty) -> bool {
-    let mut cx = Infer::none();
-    let a = fresh_vars(&mut cx, a);
-    let b = fresh_vars(&mut cx, b);
-    cx.unify(&a, &b)
-}
-
-/// The most general type both `a` and `b` are instances of, their variables apart; `None`
-/// where they do not unify.
-pub(crate) fn meet(a: &Ty, b: &Ty) -> Option<Ty> {
-    let mut cx = Infer::none();
-    let a = fresh_vars(&mut cx, a);
-    let b = fresh_vars(&mut cx, b);
-    cx.unify(&a, &b).then(|| cx.zonk(&a))
-}
-
-/// Whether a value of type `have` goes where `want` is taken, the type variables of either
-/// taken as unknown types.
-pub(crate) fn fits(have: &Ty, want: &Ty) -> bool {
-    let mut cx = Infer::none();
-    let have = fresh_vars(&mut cx, have);
-    let want = fresh_vars(&mut cx, want);
-    match (&have, &want) {
-        (Ty::Fn(..), Ty::Fn(..)) => cx.fn_goes(&have, &want),
-        _ => cx.fits(&have, &want, false),
     }
 }
 
