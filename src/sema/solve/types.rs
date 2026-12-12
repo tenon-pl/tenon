@@ -226,6 +226,23 @@ impl Types {
         }
     }
 
+    /// Whether `a` and `b` differ, and only where both are unknown.
+    pub(super) fn both_unknown(&self, a: T, b: T) -> bool {
+        let (mut left, mut differ) = (vec![(a, b)], false);
+        while let Some((a, b)) = left.pop() {
+            let (a, b) = (self.root(a), self.root(b));
+            if a == b || self.is_open(a) && self.is_open(b) {
+                differ |= a != b;
+                continue;
+            }
+            if self.is_open(a) || self.is_open(b) || !self.alike(a, b) || self.own_parts(a).len() != self.own_parts(b).len() {
+                return false;
+            }
+            left.extend(self.own_parts(a).iter().copied().zip(self.own_parts(b).iter().copied()));
+        }
+        differ
+    }
+
     /// The unknowns in `ts`, each once, added to `out`.
     pub(super) fn unknowns(&mut self, ts: &[T], out: &mut Vec<T>) {
         self.walk(ts, &mut |t| out.push(t));
@@ -415,13 +432,13 @@ impl<'s> Written<'s> {
 
     /// The sum `whole`, read with the arguments `args`, given the arguments `parts`.
     fn sum(&mut self, whole: &Ty, args: &[Ty], parts: &[T]) -> Ty {
-        let mut vars = Vec::new();
+        let mut vars: Vec<(u32, Ty)> = Vec::new();
         args.iter().zip(parts).for_each(|(a, t)| self.vars_of(a, *t, &mut vars));
-        crate::types::sums::subst(whole, &vars)
+        whole.map_vars(&mut |k| vars.iter().find(|(j, _)| *j == k).map_or(Ty::Nothing, |(_, t)| t.clone()))
     }
 
     /// Puts in `vars` what each variable of `pattern` is where the whole is `t`.
-    fn vars_of(&mut self, pattern: &Ty, t: T, vars: &mut Vec<Ty>) {
+    fn vars_of(&mut self, pattern: &Ty, t: T, vars: &mut Vec<(u32, Ty)>) {
         if !pattern.has_vars() {
             return;
         }
@@ -431,11 +448,9 @@ impl<'s> Written<'s> {
         let types = self.types;
         let each: Vec<&Ty> = match pattern {
             Ty::Var(k) => {
-                let k = *k as usize;
-                if vars.len() <= k {
-                    vars.resize(k + 1, Ty::Nothing);
+                if vars.iter().all(|(j, _)| j != k) {
+                    vars.push((*k, self.ty(t)));
                 }
-                vars[k] = self.ty(t);
                 return;
             }
             Ty::Fn(ps, r) => ps.iter().chain([&**r]).collect(),

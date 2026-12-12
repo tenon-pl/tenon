@@ -40,7 +40,7 @@ pub(super) enum Kind {
     Equal { have: T, want: T },
     Put { from: T, to: T },
     Give { from: T, to: T, equal: bool, alone: bool },
-    Join { from: T, readers: Rc<[Reader]>, gives: T, out: T },
+    Join { from: T, readers: Rc<[Reader]>, gives: T, fills: T, out: T },
     Read { on: T, untold: Untold },
     Lacks { lacks: T, first: T, gives: T, to: T },
 }
@@ -208,9 +208,10 @@ impl Solver {
     }
 
     /// The value of type `from` goes by a junction to the step whose parts `readers` read it and
-    /// which gives `gives` (`Types::own` for a step without a value); `out` is what comes of it.
-    pub(crate) fn join(&mut self, at: u32, from: T, readers: &[Reader], gives: T, out: T) -> Id {
-        self.add(at, Kind::Join { from, readers: readers.into(), gives, out })
+    /// which gives `gives` (`Types::own` for a step without a value); `fills` is the value the
+    /// junction hands the step, `out` what comes of it.
+    pub(crate) fn join(&mut self, at: u32, from: T, readers: &[Reader], gives: T, fills: T, out: T) -> Id {
+        self.add(at, Kind::Join { from, readers: readers.into(), gives, fills, out })
     }
 
     /// Asks how what is written at a place of type `on` is read.

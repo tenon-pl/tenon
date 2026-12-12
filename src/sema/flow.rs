@@ -2094,6 +2094,13 @@ pub(crate) struct DefCheck<'a> {
 /// the callee has there, and generalized after the whole group; a type no body fixes is a type
 /// variable of the signature.
 pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
+    let r = group_types(group);
+    #[cfg(debug_assertions)]
+    super::judge::defs(group, &r);
+    r
+}
+
+fn group_types(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let names: Vec<Name> = group.iter().flat_map(|d| d.names.iter().map(|n| Name::from(*n))).collect();
     let cx = &mut Infer::none();
     cx.record = true;

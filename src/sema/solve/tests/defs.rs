@@ -32,7 +32,8 @@ fn as_select_chooses() {
                 let mut s = Solver::new(roles.clone());
                 let [from, takes, gives] = [g, p, r].map(|t| s.types.of(t, &mut |_, _| unreachable!("a known type")));
                 let out = s.types.unknown();
-                let id = s.join(0, from, &[Reader { takes, equal: false }], gives, out);
+                let fills = s.types.unknown();
+                let id = s.join(0, from, &[Reader { takes, equal: false }], gives, fills, out);
                 let got = match s.solve(&mut |_: &mut Solver, _: Id, _: Reading| {}) {
                     Ok(()) => {
                         let Outcome::Join(by, puts) = s.outcome(id) else { panic!("a junction") };

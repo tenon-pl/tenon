@@ -125,7 +125,8 @@ impl Run<'_> {
             C::Join { from, readers, gives, out } => {
                 let readers: Vec<Reader> = readers.iter().map(|(t, equal)| Reader { takes: self.ty(s, t), equal: *equal }).collect();
                 let (from, gives, out) = (self.ty(s, from), self.ty(s, gives), self.ty(s, out));
-                s.join(at, from, &readers, gives, out)
+                let fills = s.types.unknown();
+                s.join(at, from, &readers, gives, fills, out)
             }
             C::Read { on, untold, .. } => {
                 let on = self.ty(s, on);

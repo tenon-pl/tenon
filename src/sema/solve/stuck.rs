@@ -17,7 +17,7 @@ pub(super) enum Rank {
     Given,
     /// An argument that is the same function whether it is read as a value or where one is taken.
     Value,
-    /// Both unknown: they are one type.
+    /// Both unknown, or alike but for parts unknown in both: they are one type.
     Same,
     /// A value of known type and a step or a place of one known in part: the unknown parts are
     /// free, so one junction must be left.
@@ -160,7 +160,7 @@ impl Solver {
                 for (id, f) in found {
                     let m = self.types.mark();
                     let look = match (f, self.all[id.0 as usize].kind.clone()) {
-                        (Ok(def), Kind::Join { from, readers, gives, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, out),
+                        (Ok(def), Kind::Join { from, readers, gives, fills, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, fills, out),
                         (Err(f), _) => Look::Fail(f),
                         _ => unreachable!("a junction or an error"),
                     };
@@ -211,6 +211,13 @@ impl Solver {
                 }
                 _ => unreachable!("a constraint with a value"),
             }
+        }
+        // A place that takes a function of several parameters says more than one that takes a function
+        // of one, which that function goes to too.
+        let count = |s: &Solver, t: T| s.types.function(t).map_or(0, |(ps, _)| ps.len());
+        let several: Vec<T> = uses.iter().filter(|(_, _, t)| count(self, *t) > 1).map(|(_, u, _)| self.types.root(*u)).collect();
+        if !several.is_empty() {
+            uses.retain(|(_, u, t)| count(self, *t) != 1 || !several.contains(&self.types.root(*u)));
         }
         let mut by: FastMap<T, Vec<(Id, T)>> = FastMap::default();
         for (id, u, t) in &uses {
