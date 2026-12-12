@@ -79,7 +79,7 @@ limit
 # The types are apart: an operator takes two of one type.
 1i32 + 1
 
-# expect error: 1i32 + 1 has operands of two types: i32 and num
+# expect error: 1i32 + 1 has operands of two types: i32 and num; write 1i32
 
 # ---
 (1u8 == 1u16)
@@ -90,7 +90,7 @@ limit
 (def (f x:i64) x)
 (f 3)
 
-# expect error: f takes x:i64; here it gets a num: (f x:i64) i64
+# expect error: f takes x:i64; here it gets a num: (f x:i64) i64; write 3i64
 
 # ---
 (def (f x:num) x)

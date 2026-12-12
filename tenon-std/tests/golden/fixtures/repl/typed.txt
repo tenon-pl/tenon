@@ -33,6 +33,13 @@ l:[num] = empty
 1 |> l:[num] = (list.one 4) |> (print l)
 1 |> l:text = "a"
 1 |> t:[_] = empty
+# A variable that holds a type takes a later value as an argument does, also from another item.
+(def @convert (some x) (opt.some x))
+1 |> w:num? = none |> w = id |> (print w)
+5 |> w = id |> (print w)
+5 |> w = "a"
+o = 6
+o
 u:num
 u:[num
 :show

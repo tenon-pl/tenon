@@ -202,6 +202,15 @@ impl Space {
         }
     }
 
+    /// The suffix and the function of the `(literal ...)` item seen where the item read stands that
+    /// gives numbers of the form `f` the type `t`.
+    pub(crate) fn suffix_of(&self, f: NumForm, t: &crate::types::Ty) -> Option<(Sym, Full)> {
+        self.literals.iter().find_map(|b| match &b.binds {
+            Binds::Suffix(g, s, by, u) if *g == f && u == t && self.literal_binding(LitKind::Suffix(f, s), s).is_ok_and(|x| x == Some(b)) => Some((*s, *by)),
+            _ => None,
+        })
+    }
+
     /// Records the `(literal ...)` item read, which binds `binds` and is written `written`.
     pub(crate) fn bind_literals(&mut self, binds: Binds, written: super::source::Written) {
         let item = self.next_item();
