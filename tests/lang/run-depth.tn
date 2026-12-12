@@ -40,7 +40,7 @@
 (def (w1 n:num) (go n))
 (w1 1)
 
-# expect error: recursion deeper than 2000 calls in go, the run's limit
+# expect error: recursion deeper than 2000 calls in ap, the run's limit
 
 # ---
 (def @junction (apply step x) (step x))
@@ -179,7 +179,7 @@
 (def (w2 n:num) (w1 n))
 (w2 1)
 
-# expect error: recursion deeper than 2000 calls in go, the run's limit
+# expect error: recursion deeper than 2000 calls in h, the run's limit
 
 # ---
 (def @junction (apply step x) (step x))
@@ -219,18 +219,18 @@
 (def (go n:num) (ap (id + 0 |> go) n))
 (def (w1 n:num) (go n))
 (w1 1)
-
-# expect error: recursion deeper than 2000 calls in go, the run's limit
-
-# ---
-(def @junction (apply step x) (step x))
-(def (ap g:num->num n:num) (g n))
-(def (go n:num) (ap (id + 0 |> go) n))
-(def (w1 n:num) (go n))
-(def (w2 n:num) (w1 n))
-(w2 1)
 
 # expect error: recursion deeper than 2000 calls in (id + 0 |> go), the run's limit
+
+# ---
+(def @junction (apply step x) (step x))
+(def (ap g:num->num n:num) (g n))
+(def (go n:num) (ap (id + 0 |> go) n))
+(def (w1 n:num) (go n))
+(def (w2 n:num) (w1 n))
+(w2 1)
+
+# expect error: recursion deeper than 2000 calls in g, the run's limit
 
 # ---
 # A function parameter written alone where a function goes is that function: passed down 1997

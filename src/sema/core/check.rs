@@ -9,8 +9,17 @@ use crate::types::traits::{Dict, ImplDef, Trait};
 
 type R<T> = Result<T, String>;
 
+/// Checks `t`, whose program defines `defs`.
+pub(crate) fn tops(defs: &[Arc<Def>], t: &Tops) -> R<()> {
+    checked(defs, &t.code, &t.modules)
+}
+
 /// Checks `c`, whose program defines `defs`.
 pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
+    checked(defs, c, &[])
+}
+
+fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
     let cx = &mut Check { c, roles: select::applying(defs, c.module), owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
     for v in &c.vars {
         if known(&v.ty, c.tys) != v.ty {
@@ -20,7 +29,18 @@ pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
     for p in &c.params {
         cx.own(*p)?;
     }
-    cx.term(&c.body)?;
+    match &c.body.kind {
+        Kind::Block(ss, t) if !modules.is_empty() => {
+            for (i, s) in ss.iter().enumerate() {
+                if let Some((_, m)) = modules.iter().rfind(|(k, _)| *k == i) {
+                    cx.roles = select::applying(defs, *m);
+                }
+                cx.stmt(s)?;
+            }
+            t.iter().try_for_each(|t| cx.term(t))?;
+        }
+        _ => cx.term(&c.body)?,
+    }
     match c.result {
         Ty::Nothing => Ok(()),
         _ => cx.same(&c.body, &c.result, "its result"),
@@ -245,7 +265,7 @@ impl<'c> Check<'c> {
             self.source(d, tr, ty).map_err(|e| format!("{}: {e}", who()))?;
         }
         match &c.callee {
-            Callee::Join(r, early) => self.joins(r, c).or_else(|e| if *early { Ok(()) } else { Err(e) }).map_err(|e| format!("{}: {e}", at(t)))?,
+            Callee::Join(r, j) => self.joins(r, c).or_else(|e| if j.early { Ok(()) } else { Err(e) }).map_err(|e| format!("{}: {e}", at(t)))?,
             Callee::Convert(r) => {
                 let [x] = &c.args[..] else { return Err(format!("{} takes one value", who())) };
                 if matches!(&x.kind, Kind::Call(c) if matches!(c.callee, Callee::Convert(_))) {

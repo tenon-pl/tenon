@@ -1008,7 +1008,6 @@ fn builtin_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previ
         _ => previous.clone(),
     };
     let own = &args[..written.unwrap_or(args.len())];
-    cx.record_builtin(&b.sig, &inst, &args.cell);
     cx.tell_call(&args.cell, &inst, None);
     if b.constrained {
         cx.wants(&inst, args.cell.clone(), || who.unwrap_or_else(|| Who::Named(crate::sym::Full::new(b.module, b.name))));
@@ -1928,8 +1927,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         }
         _ => {}
     }
-    if let (Some(i), Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }) = (&inst, &a.head) {
-        cx.record_builtin(&b.sig, i, &args.cell);
+    if let (Some(i), Head::Call { call: Pipe::App(Fun::Builtin(_), args), .. }) = (&inst, &a.head) {
         cx.tell_call(&args.cell, i, None);
     }
     // The holes and the result in the variables of the call's instance, or fresh ones alike.
@@ -1975,9 +1973,6 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         }
         // Its arguments read the value the junction hands it, before a `@convert` (16-X).
         let reads = cx.fresh();
-        if let Head::Call { call: Pipe::App(_, args), .. } = &a.head {
-            args.cell.set_reads_handed();
-        }
         let allow = if whole { Allow::AsIs } else { Allow::Any };
         let (at, r) = (At::Feed(a.feed.clone()), &result);
         let t = cx.junction(Rule::Last, previous, &want, r, at, allow, Some(&reads), move |cx, _, g, w| {

@@ -19,7 +19,7 @@ struct Table {
 }
 
 /// The names every table starts with, so their numbers are constants (`Sym::EMPTY`, ...).
-const CONSTS: [&str; 14] = ["", "x", "g", "_", "case", "main", "v", "rust", "#value", "#input", "#x", "#y", "#whole", "#handed"];
+const CONSTS: [&str; 13] = ["", "x", "g", "_", "case", "main", "v", "rust", "#value", "#input", "#x", "#y", "#whole"];
 
 static TABLE: Table = Table { texts: [const { OnceLock::new() }; 24], numbers: Mutex::new(None) };
 
@@ -72,7 +72,6 @@ impl Sym {
     pub(crate) const X_LOCAL: Sym = Sym(10);
     pub(crate) const Y_LOCAL: Sym = Sym(11);
     pub(crate) const WHOLE_LOCAL: Sym = Sym(12);
-    pub(crate) const HANDED_LOCAL: Sym = Sym(13);
 
     /// The name `s`, a text that lives for the process, which is held without a copy.
     pub fn of_static(s: &'static str) -> Sym {

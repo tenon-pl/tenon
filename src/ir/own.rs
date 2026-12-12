@@ -60,6 +60,8 @@ pub fn ownership(p: &Program) -> Program {
     }
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         let mut borrowed: BTreeSet<LocalId> = lent(f).collect();
+        let (mut reads, mut captured) = (vec![0u32; f.locals.len()], vec![false; f.locals.len()]);
+        count_reads(&f.body, &mut reads, &mut captured);
         let mut closures = Default::default();
         collect_closures(&f.body, &mut closures);
         borrowed.extend(closures.values().filter(|c| c.own == Own::Borrow).flat_map(|c| c.params.iter().copied()));
@@ -68,6 +70,13 @@ pub fn ownership(p: &Program) -> Program {
                 borrowed.extend(c.arms.iter().filter(|a| a.own == Own::Borrow).filter_map(|a| a.bind));
             }
             borrowed.extend(s.lends.iter().copied());
+            // What is lent is a part of the tuple, which another read may then not move.
+            if let StmtKind::Unpack(_, Atom::Local(t)) = &s.kind
+                && !s.lends.is_empty()
+                && reads[*t as usize] > 1
+            {
+                borrowed.insert(*t);
+            }
         });
         moves(f, &borrowed, &takes);
         shared_moves(f);

@@ -423,15 +423,6 @@ impl Apply {
         }
     }
 
-    /// The function parameter it applies to the one value its type takes, no function value:
-    /// its argument then runs as a step does, in the run it is written in.
-    pub fn applied_param(&self) -> Option<usize> {
-        let Head::Value(Pipe::Var(Slot::Param(i, ..)), written) = &self.head else { return None };
-        let ts: Vec<&Ty> = written.iter().map(|(_, t)| t).chain(self.holes.iter().map(|p| &p.ty)).collect();
-        let given = written.len() == 1 || self.takes_previous;
-        (given && ts.len() == 1 && !matches!(ts[0], Ty::Fn(..))).then_some(*i)
-    }
-
     /// Whether it is a call with no argument written and no previous step's output to fill its
     /// last parameter: the start of a program.
     pub fn unfilled(&self) -> bool {
@@ -531,25 +522,21 @@ pub struct CellData {
     bits: AtomicU64,
     dicts: Owned<CallDicts>,
     structural: AtomicBool,
-    reads_handed: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
     /// The arguments for function parameters that are evaluated once and give the function.
     evaluated: Owned<Vec<usize>>,
     /// The application the check reads the node as (`Pipe::as_read`).
     read: Owned<Pipe>,
-    /// What the variables of the signature of a built-in called are (`Infer::record_builtin`).
-    instance: Owned<Ty>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: AtomicU64,
-    #[cfg(debug_assertions)]
     told: std::sync::Mutex<Told>,
 }
 
 /// What the check decided at a node beside what a run reads of it, which the core is written
-/// from (`sema::core`): kept in debug builds only.
+/// from (`sema::core`).
 #[derive(Default)]
 pub(crate) struct Told {
     /// What the variables of the signature called are.
@@ -691,25 +678,19 @@ impl Cell {
             bits: AtomicU64::new(0),
             dicts: Owned::none(),
             structural: AtomicBool::new(false),
-            reads_handed: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
             evaluated: Owned::none(),
             read: Owned::none(),
-            instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
-            #[cfg(debug_assertions)]
             told: Default::default(),
         }))
     }
 
-    /// `f` on what the check decided here (`Told`); nothing in a release build.
+    /// `f` on what the check decided here (`Told`).
     pub(crate) fn tell(&self, f: impl FnOnce(&mut Told)) {
-        #[cfg(debug_assertions)]
         f(&mut self.0.told.lock().unwrap_or_else(|e| e.into_inner()));
-        #[cfg(not(debug_assertions))]
-        let _ = f;
     }
 
     /// The number no other node made in the process has (`fun::serial`).
@@ -739,44 +720,6 @@ impl Cell {
         if p.is_some() || self.read().is_some() {
             self.0.read.set(p.map(Arc::new));
         }
-    }
-
-    /// Whether the arguments of the call read a value the run records apart from the one it
-    /// takes (`eval::reading`): the call of an application whose step is handed a value.
-    #[inline]
-    pub fn reads_handed(&self) -> bool {
-        self.0.reads_handed.load(Ordering::Relaxed)
-    }
-
-    pub fn set_reads_handed(&self) {
-        self.0.reads_handed.store(true, Ordering::Relaxed);
-    }
-
-    /// A cell for the call with every parameter the function value of this node makes: what the
-    /// check wrote of its arguments, its dictionaries and its variables, not how the node is fed
-    /// nor the type it gives.
-    pub(crate) fn of_call(&self) -> Cell {
-        let c = Cell::new();
-        c.0.wraps.set(self.0.wraps.arc());
-        c.0.evaluated.set(self.0.evaluated.arc());
-        c.0.instance.set(self.0.instance.arc());
-        if let Some(ds) = self.dicts() {
-            c.set_dicts(ds.srcs.clone());
-        }
-        if self.compares_structurally() {
-            c.set_compares_structurally();
-        }
-        c
-    }
-
-    /// What the variables of the signature of the built-in called are here, where the check
-    /// records them; none else.
-    pub(crate) fn instance(&self) -> Vec<Ty> {
-        self.0.instance.get().and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
-    }
-
-    pub(crate) fn set_instance(&self, t: Ty) {
-        self.0.instance.set(Some(Arc::new(t)));
     }
 
     /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
@@ -851,11 +794,6 @@ impl Cell {
     /// what it records.
     pub(crate) fn set_ty(&self, was: u64, at: u64) -> Result<u64, u64> {
         self.0.ty.compare_exchange(was, at, Ordering::AcqRel, Ordering::Acquire)
-    }
-
-    /// Whether `o` is this cell.
-    pub fn same(&self, o: &Cell) -> bool {
-        Arc::ptr_eq(&self.0, &o.0)
     }
 
     /// A number no other cell has while this one lives.
@@ -1438,11 +1376,6 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
         Pipe::Seq(ps) if !ps.is_empty() && ps.iter().all(passes_on) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }
-}
-
-/// Whether `p` gives a tuple.
-pub fn gives_tuple(p: &Pipe) -> bool {
-    value_ty(p).is_some_and(|t| t.positions().is_some())
 }
 
 /// The right side of an assignment.

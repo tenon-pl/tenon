@@ -7,12 +7,12 @@
 //! checks the invariants of each stage; `dump` writes it as text; `walk` holds the walks over it
 //! that the passes and both backends share.
 
+mod body;
 mod dump;
 mod lint;
 mod lower;
 mod mono;
 pub(crate) mod own;
-pub(crate) mod rules;
 mod text;
 pub mod walk;
 
@@ -20,8 +20,8 @@ pub use crate::host::rep::Shape;
 pub use crate::types::{Elem, Rep as ParamRep, Sum, Ty};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
-pub(crate) use lower::{Left, Lowered, State};
-#[cfg(debug_assertions)]
+pub(crate) use crate::sema::core::Left;
+pub(crate) use lower::{Lowered, State};
 pub(crate) use lower::{match_ty, unfold};
 pub(crate) use mono::InstKey;
 pub use lower::{DeclaredType, callee, declared_type, extern_decl, extern_methods, extern_path, extern_sig, foreign_path, holds_rc, in_rc, lower, module_externs, module_types, opt_def, opt_tags, role_of, role_trait, rust_trait};

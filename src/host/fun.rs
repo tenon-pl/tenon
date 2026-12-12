@@ -153,7 +153,3 @@ impl PartialEq for Ids {
     }
 }
 
-/// Whether `p` reads no local variable or parameter of the run it is written in.
-pub(crate) fn closed(p: &Pipe, found: &mut crate::sema::ast::Facts<()>) -> bool {
-    crate::interp::eval::reads_none(p, &mut Vec::new(), found)
-}

@@ -436,8 +436,6 @@ pub(crate) struct Infer<'a> {
     /// The cells fed by a `@junction` chosen while the type its step gives was not known.
     early: Vec<super::ast::Cell>,
     chosen_early: bool,
-    /// The calls of built-ins whose instances the run reads (`record_builtin`).
-    instances: Vec<(super::ast::Cell, Ty, usize)>,
     /// Whether the check records the type of each node (`nodes`): the checks of a program's
     /// steps and of definitions, not the ones the reader makes on the way.
     pub(crate) record: bool,
@@ -501,7 +499,7 @@ impl<'a> Infer<'a> {
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
-            locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), calls: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, instances: Vec::new(), record: false, nodes: Vec::new(),
+            locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), calls: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, record: false, nodes: Vec::new(),
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
@@ -1854,7 +1852,7 @@ impl<'a> Infer<'a> {
 
     /// Whether the check says what it decides for the core (`ast::Told`).
     pub(crate) fn tells(&self) -> bool {
-        cfg!(debug_assertions) && self.record
+        self.record
     }
 
     /// What the variables of the signature of `inst` are, as a tuple, where the check says it.
@@ -1865,7 +1863,9 @@ impl<'a> Infer<'a> {
     /// Says what the variables of the signature `inst` of the call `cell` are; `own` the place in
     /// the group checked of the function called, where it is one.
     pub(crate) fn tell_call(&mut self, cell: &Cell, inst: &Inst, own: Option<usize>) {
-        if let Some(t) = self.types_of(inst) {
+        if inst.sig.vars() > 0
+            && let Some(t) = self.types_of(inst)
+        {
             self.calls.push((cell.clone(), own.map_or(Called::Types(t), Called::Own), self.body));
         }
     }
@@ -1895,7 +1895,10 @@ impl<'a> Infer<'a> {
         self.early.iter().for_each(|c| c.tell(|d| d.early = true));
         for (c, i, ts, body) in &self.sites {
             let ts = ts.each_ref().map(|t| t.as_ref().map(|t| here(self, t, *body)));
-            c.tell(|d| super::ast::Told::put(&mut d.roles, *i, ts));
+            c.tell(|d| match ts {
+                [None, None] if d.roles.is_empty() => {}
+                ts => super::ast::Told::put(&mut d.roles, *i, ts),
+            });
         }
     }
 
@@ -2008,9 +2011,6 @@ impl<'a> Infer<'a> {
         for (c, t, body) in &self.checked {
             c.set(named_as_signature(self.zonk(t), orders.get(*body)));
         }
-        for (c, t, body) in &self.instances {
-            c.set_instance(named_as_signature(self.zonk(t), orders.get(*body)));
-        }
         if self.nodes.is_empty() {
             return Recorded::default();
         }
@@ -2070,16 +2070,6 @@ impl<'a> Infer<'a> {
             let ts = (0..n).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
             self.checked.push((c.types.clone(), Ty::Tuple(ts), self.body));
         }
-    }
-
-    /// Records in the cell of a call of the built-in of the signature `sig`, `inst` there, what its
-    /// variables are, where one its function parameters take is told by no value argument.
-    pub(crate) fn record_builtin(&mut self, sig: &Sig, inst: &Inst, cell: &Cell) {
-        if !self.record || !sig.vars_untold() {
-            return;
-        }
-        let ts = (0..sig.vars()).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
-        self.instances.push((cell.clone(), Ty::Tuple(ts), self.body));
     }
 
     /// Records in `cell` the type `t` a function variable bound there holds, where a part of it

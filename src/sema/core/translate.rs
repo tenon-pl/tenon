@@ -48,6 +48,8 @@ struct Translate<'c> {
     /// the ones read here.
     frames: Vec<Vec<Param>>,
     frame: usize,
+    /// How many functions written as arguments were put in the body of each of `frames`.
+    placed: Vec<usize>,
     /// What `Slot::Given(k)` reads.
     givens: Vec<VarId>,
     /// How many assignments to global variables, and calls of function values, which may hold
@@ -55,11 +57,28 @@ struct Translate<'c> {
     binds: usize,
 }
 
-/// The variables and the value the program's own top-level statements so far leave.
-#[derive(Default)]
-pub(crate) struct Tops {
+/// What the top-level statements of one sequence leave: their local variables, and the type of the
+/// value the last to give one gave.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Left {
     pub(crate) vars: Vec<(Name, Ty)>,
     pub(crate) value: Option<Ty>,
+}
+
+/// Top-level statements. The parameters of `code` are, sequence by sequence, the value and the
+/// variables the statements before left; its body a `Block` of them, the value of the program's own.
+pub(crate) struct Tops {
+    pub(crate) code: Code,
+    /// From which place in the body on its statements are of which module.
+    pub(crate) modules: Vec<(usize, Sym)>,
+    pub(crate) left: Vec<Ends>,
+}
+
+/// What a sequence leaves: its value, and its variables by name, those bound nowhere but in a
+/// function value too.
+pub(crate) struct Ends {
+    pub(crate) value: Option<VarId>,
+    pub(crate) vars: Vec<(Name, VarId)>,
 }
 
 /// The function `d`, whose program defines `defs`.
@@ -85,46 +104,64 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
     if let Some(r) = &d.out {
         body = tr.out(r, body, &d.sig.result)?;
     }
-    Ok(tr.finish(d.name, d.text, d.wheres.get(), params, d.sig.result.clone(), body))
+    Ok(tr.finish(d.text, d.wheres.get(), params, d.sig.result.clone(), body))
 }
 
-/// The top-level statements of `c` from `from` on that run, one `Code` for each sequence; the
-/// parameters of the program's own are the variables of `before`, then its value.
-pub(crate) fn tops(c: &Compiled, from: usize, before: &Tops) -> R<Vec<Code>> {
-    let mut all = Vec::new();
+/// The top-level statements of `c` from `from` on that run, after those that left `before` in each
+/// sequence.
+pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left]) -> R<Tops> {
+    let mut tr = Translate::new(&c.defs, 0);
+    let mut params = Vec::new();
+    let mut seqs: Vec<(Option<VarId>, FastMap<Name, VarId>)> = Vec::new();
     for seq in 0..=c.seqs.len() {
-        let steps: Vec<_> = c.program[from..].iter().filter(|t| t.run && t.seq == seq).collect();
-        if steps.is_empty() {
-            continue;
-        }
-        let mut tr = Translate::new(&c.defs, 0);
-        let mut params = Vec::new();
-        let mut x = None;
-        if seq == 0 {
-            for (n, t) in &before.vars {
-                let v = tr.var(*n, known(t, 0));
-                tr.names[0].insert(*n, v);
-                params.push(v);
-            }
-            x = before.value.as_ref().map(|t| tr.made(known(t, 0)));
-            params.extend(x);
-        }
-        let mut out = Vec::new();
-        for t in steps {
-            let r = match t.gives {
-                crate::interp::run::Gives::Fn => tr.value(&t.pipe, None).map(Gives::Value),
-                _ => tr.step(&t.pipe, x, &mut out),
-            };
-            if let Gives::Value(v) = r.map_err(|e| format!("{}: {}: {e}", c.seq_name(seq), ast::show(&t.pipe)))? {
-                x = Some(tr.hold(v, &mut out));
-            }
-        }
-        let body = tr.close(out, Gives::Passed, x);
-        let module = if seq == 0 { c.globals.space.own } else { c.seqs[seq - 1] };
-        let result = body.ty.clone();
-        all.push(tr.finish(Sym::MAIN, module, Vec::new(), params, result, body));
+        let left = before.get(seq);
+        let value = left.and_then(|l| l.value.as_ref()).map(|t| tr.made(known(t, 0)));
+        let vars: Vec<(Name, VarId)> = left.map_or(&[][..], |l| &l.vars).iter().map(|(n, t)| (*n, tr.var(*n, known(t, 0)))).collect();
+        params.extend(value.into_iter().chain(vars.iter().map(|(_, v)| *v)));
+        seqs.push((value, vars.into_iter().collect()));
     }
-    Ok(all)
+    let module = |seq: usize| if seq == 0 { c.globals.space.own } else { c.seqs[seq - 1] };
+    let mut modules: Vec<(usize, Sym)> = Vec::new();
+    let mut out = Vec::new();
+    for t in c.program[from..].iter().filter(|t| t.run) {
+        let (x, names) = std::mem::take(&mut seqs[t.seq]);
+        tr.names[0] = names;
+        if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
+            modules.push((out.len(), module(t.seq)));
+        }
+        let r = match t.gives {
+            crate::interp::run::Gives::Fn => tr.value(&t.pipe, None).map(Gives::Value),
+            _ => tr.step(&t.pipe, x, &mut out),
+        };
+        let x = match r.map_err(|e| format!("{}: {}: {e}", c.seq_name(t.seq), ast::show(&t.pipe)))? {
+            Gives::Value(v) => Some(tr.hold(v, &mut out)),
+            Gives::Passed => x,
+        };
+        seqs[t.seq] = (x, std::mem::take(&mut tr.names[0]));
+    }
+    let value = seqs[0].0.map(|x| Box::new(tr.read(x)));
+    let result = value.as_ref().map_or(Ty::Nothing, |t| t.ty.clone());
+    let body = Term::new(Kind::Block(out, value), result.clone());
+    let left = seqs.into_iter().map(|(x, names)| {
+        let mut vars: Vec<(Name, VarId)> = names.into_iter().collect();
+        vars.sort_by_key(|(_, v)| *v);
+        Ends { value: x, vars }
+    });
+    let left = left.collect();
+    Ok(Tops { code: tr.finish(module(0), Vec::new(), params, result, body), modules, left })
+}
+
+/// The function value of `d`, whose one parameter is its last, as an argument naming it is.
+pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
+    let mut tr = Translate::new(defs, 0);
+    let last = d.sig.last.as_ref().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
+    let x = tr.var(last.name.into(), known(&last.ty, 0));
+    let types = vec![UNTOLD; d.sig.vars() as usize];
+    let call = Call { callee: Callee::Def(tr.latest(d)), types, dicts: Arc::from([]), args: vec![tr.read(x)] };
+    let name = DefCall::bare(d);
+    let body = Term::new(Kind::Call(call), known(&d.sig.result, 0)).from(&name);
+    let f = tr.function_of(Holds::Copies, vec![x], body).from(&name);
+    Ok(tr.finish(d.text, Vec::new(), Vec::new(), f.ty.clone(), f))
 }
 
 /// What a node does with the value fed to it: given the value handed on before its `@convert`,
@@ -133,12 +170,12 @@ type Fill<'f, 'c> = dyn FnMut(&mut Translate<'c>, Option<VarId>, Option<VarId>, 
 
 impl<'c> Translate<'c> {
     fn new(defs: &'c [Arc<Def>], tys: u32) -> Translate<'c> {
-        Translate { defs, tys, vars: Vec::new(), names: vec![Default::default()], frames: vec![Vec::new()], frame: 0, givens: Vec::new(), binds: 0 }
+        Translate { defs, tys, vars: Vec::new(), names: vec![Default::default()], frames: vec![Vec::new()], frame: 0, placed: vec![0], givens: Vec::new(), binds: 0 }
     }
 
-    fn finish(self, name: Sym, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
+    fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
         uses(&mut body, self.vars.len(), &params);
-        Code { name, module, tys: self.tys, wheres, vars: self.vars, params, result, body }
+        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body }
     }
 
     // Variables.
@@ -222,7 +259,7 @@ impl<'c> Translate<'c> {
         }
         let read = p.as_read();
         let p = &*read;
-        if x.is_none() && crate::ir::rules::lacks_last(p) {
+        if x.is_none() && lacks_last(p) {
             return self.lacking(p).map(Gives::Value);
         }
         let t = match p {
@@ -345,6 +382,7 @@ impl<'c> Translate<'c> {
         match self.frames[self.frame].get(i).cloned() {
             Some(Param::Var(v)) => Ok(self.read(v)),
             Some(Param::Place(p)) => {
+                self.placed[self.frame] += 1;
                 let here = (std::mem::replace(&mut self.frame, p.frame), std::mem::replace(&mut self.givens, p.givens.clone()));
                 let f = self.fn_arg(&p.args, p.i, &p.ty, Holds::Shares, false, p.operand);
                 (self.frame, self.givens) = here;
@@ -379,7 +417,7 @@ impl<'c> Translate<'c> {
         let mut filled = |tr: &mut Self, v: VarId, out: &mut Vec<Stmt>| match &j.convert {
             None => fill(tr, None, Some(v), out).map(|g| (g, v)),
             Some(c) => {
-                let made = tr.role(c, convert.clone(), false, vec![tr.read(v)])?;
+                let made = tr.role(c, convert.clone(), Joins { early: false, applies: false }, vec![tr.read(v)])?;
                 let y = tr.hold(made, out);
                 fill(tr, Some(v), Some(y), out).map(|g| (g, y))
             }
@@ -401,18 +439,19 @@ impl<'c> Translate<'c> {
         }
         let mut early = false;
         cell.tell(|t| early = t.early);
+        let joins = Joins { early, applies: j.applies };
         let f = as_flat(self.function_of(Holds::Shares, vec![p], body), &put(&Ty::func((**takes).clone(), (**gives).clone()), &types));
-        let t = self.role(r, Some(Ty::Tuple(types.into())), early, vec![f, self.read(v)])?;
+        let t = self.role(r, Some(Ty::Tuple(types.into())), joins, vec![f, self.read(v)])?;
         Ok(give(t, passed, out))
     }
 
-    /// The call of the `@junction` or `@convert` `r` with `args`, its variables `types`; `early` as
-    /// in `Callee::Join`.
-    fn role(&mut self, r: &Arc<RoleCall>, types: Option<Ty>, early: bool, args: Vec<Term>) -> R<Term> {
+    /// The call of the `@junction` or `@convert` `r` with `args`, its variables `types`; `joins` for
+    /// a `@junction`.
+    fn role(&mut self, r: &Arc<RoleCall>, types: Option<Ty>, joins: Joins, args: Vec<Term>) -> R<Term> {
         let d = role_sig(r);
         let types = self.told(types, d.sig.vars(), &|| r.def.full().to_string())?;
         let callee = match d.role {
-            Role::Junction => Callee::Join(r.clone(), early),
+            Role::Junction => Callee::Join(r.clone(), joins),
             Role::Convert => Callee::Convert(r.clone()),
         };
         let ty = put(&d.sig.result, &types);
@@ -425,7 +464,7 @@ impl<'c> Translate<'c> {
             None => Ok(t),
             Some(r) => {
                 let [_, types] = roles(cell, i);
-                self.role(r, types, false, vec![t])
+                self.role(r, types, Joins { early: false, applies: false }, vec![t])
             }
         }
     }
@@ -438,7 +477,7 @@ impl<'c> Translate<'c> {
         crate::ir::match_ty(&sig.last.as_ref().ok_or("a conversion takes a value")?.ty, &body.ty, &mut got);
         crate::ir::match_ty(&sig.result, result, &mut got);
         let types = Ty::Tuple(got.into_iter().map(|t| t.unwrap_or(UNTOLD)).collect());
-        self.role(r, Some(types), false, vec![body])
+        self.role(r, Some(types), Joins { early: false, applies: false }, vec![body])
     }
 
     /// The types `t` the check says of the `n` variables of a signature.
@@ -455,7 +494,7 @@ impl<'c> Translate<'c> {
     fn function_of(&self, holds: Holds, params: Vec<VarId>, body: Term) -> Term {
         let ps: Vec<Ty> = params.iter().map(|p| self.vars[*p as usize].ty.clone()).collect();
         let ty = Ty::function(&ps, body.ty.clone());
-        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body })), ty)
+        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None })), ty)
     }
 
     /// The argument `i` of the call `args` for a function parameter of type `t`; `operand` as
@@ -475,16 +514,18 @@ impl<'c> Translate<'c> {
         if params.is_empty() {
             return Err(format!("{} is written for a function where {t} is taken", ast::show(q)));
         }
+        let placed = self.placed[self.frame];
         let body = self.scoped(q, on)?;
         let body = self.converted(body, cell, i, cell.wrap_arc(i).as_ref())?;
         let body = self.rest(body, &params[1..])?;
-        Ok(self.function_of(holds, params, body).from(q))
+        Ok(self.numbered(self.function_of(holds, params, body).from(q), q, cell, i, placed))
     }
 
     /// The function of type `t` that `q`, written for one, is: argument `i` of `cell`, its result
     /// made by `convert`. `tail`: what gives it is evaluated where it is called.
     #[allow(clippy::too_many_arguments)]
     fn function(&mut self, q: &Pipe, cell: &Cell, i: usize, convert: Option<Arc<RoleCall>>, t: &Ty, holds: Holds, tail: bool) -> R<Term> {
+        let placed = self.placed[self.frame];
         let as_it_is = |c: &Cell| convert.is_none() && c.read().is_none() && c.joint().is_none_or(|j| j.plain);
         let given = match q {
             Pipe::Var(Slot::Given(_)) => true,
@@ -493,7 +534,8 @@ impl<'c> Translate<'c> {
         };
         let body = reads(cell, i) == Some(Reads::Body) && !once(cell, i);
         if given || !body && !(tail && once(cell, i)) {
-            return Ok(as_flat(self.value(q, None)?, t));
+            let f = self.value(q, None)?;
+            return Ok(as_flat(self.numbered(f, q, cell, i, placed), t));
         }
         let params: Vec<VarId> = params_of(t).into_iter().map(|t| self.made(t)).collect();
         if params.is_empty() {
@@ -503,13 +545,33 @@ impl<'c> Translate<'c> {
             self.names.push(Default::default());
         }
         let made = match body {
-            true => self.scoped(q, params.first().copied()).and_then(|b| self.converted(b, cell, i, convert.as_ref())).and_then(|b| self.rest(b, &params[1..])),
+            true => self.body_of(q, params.first().copied(), holds).and_then(|b| self.converted(b, cell, i, convert.as_ref())).and_then(|b| self.rest(b, &params[1..])),
             false => self.value(q, None).and_then(|f| self.rest(f, &params)),
         };
         if holds == Holds::Copies {
             self.names.pop();
         }
-        Ok(self.function_of(holds, params, made?).from(q))
+        Ok(self.numbered(self.function_of(holds, params, made?).from(q), q, cell, i, placed))
+    }
+
+    /// The body `q` of a function on `x`: what it assigns to a global variable holds in the scope it is
+    /// called in, unless it is a sequence, or a call that lacks several parameters in a value.
+    fn body_of(&mut self, q: &Pipe, x: Option<VarId>, holds: Holds) -> R<Term> {
+        match &*q.as_read() {
+            Pipe::Apply(a) if holds == Holds::Copies && a.takes_previous => self.scoped(q, x),
+            _ => self.value(q, x),
+        }
+    }
+
+    /// `f` with the number of the node it is written as, `q` for the argument `i` of `cell`, where no
+    /// function of the call around is put in it since there were `placed`.
+    fn numbered(&self, mut f: Term, q: &Pipe, cell: &Cell, i: usize, placed: usize) -> Term {
+        if let Kind::Fn(g) = &mut f.kind
+            && self.placed[self.frame] == placed
+        {
+            g.node = crate::host::fun::node(&q.as_read(), Some((cell.serial(), i)));
+        }
+        f
     }
 
     /// The function `f` called on the parameters `rest`; `f` without any.
@@ -631,13 +693,18 @@ impl<'c> Translate<'c> {
             Fun::Builtin(b) => (b.last_at(args), b.last_at(args).or(b.last_fn(args)), b.takes_previous(args)),
             Fun::Def(c) => (written_at(&self.latest(&c.def), args), (args.len() > n).then_some(n), sig.last.is_some() && args.len() <= n),
         };
+        // The place of a parameter that holds a function as a value, not one of the run of the call.
+        let kept = match f {
+            Fun::Builtin(_) => last,
+            Fun::Def(c) => Some(self.latest(&c.def).params.len()),
+        };
         let many = sig.params.last().is_some_and(|p| p.rep == Rep::Many);
         // Only a built-in without a result has the parameter fed among `params`.
         let fed = fed || sig.last.is_none() && nothing && (args.is_empty() && n > 0 || !many && args.len() < n);
         let Some(k) = written else {
             return self.feed(&args.cell, x, out, &mut |tr, before, y, out| {
                 let on = read.unwrap_or(before.or(y));
-                let mut all = (0..args.len()).map(|i| tr.arg(&sig, &types, args, i, last, on)).collect::<R<Vec<_>>>()?;
+                let mut all = (0..args.len()).map(|i| tr.arg(&sig, &types, args, i, (last, kept), on)).collect::<R<Vec<_>>>()?;
                 if fed {
                     all.push(tr.read(y.ok_or_else(|| format!("{} is fed no value", sig.full_name()))?));
                 }
@@ -646,13 +713,13 @@ impl<'c> Translate<'c> {
         };
         let on = read.unwrap_or(x);
         if args.cell.joint().is_none() {
-            let all = (0..args.len()).map(|i| self.arg(&sig, &types, args, i, last, on)).collect::<R<_>>()?;
+            let all = (0..args.len()).map(|i| self.arg(&sig, &types, args, i, (last, kept), on)).collect::<R<_>>()?;
             return Ok(give(self.made_call(f, args, types, all, p), nothing, out));
         }
         // The arguments before are evaluated once, before the value fed.
         let mut vals = Vec::new();
         for i in 0..k {
-            let t = self.arg(&sig, &types, args, i, last, on)?;
+            let t = self.arg(&sig, &types, args, i, (last, kept), on)?;
             vals.push(match &t.kind {
                 Kind::Fn(_) => Some(t),
                 _ => Some(self.hold(t, out)).map(|v| self.read(v)),
@@ -668,16 +735,16 @@ impl<'c> Translate<'c> {
     }
 
     /// The argument `i` of the call `args` of the signature `sig`, `types` there, on `x`; `last` the
-    /// place of the one written for the last parameter.
+    /// place of the one written for the last parameter, `kept` of one that is a value.
     #[allow(clippy::too_many_arguments)]
-    fn arg(&mut self, sig: &Sig, types: &[Ty], args: &Args, i: usize, last: Option<usize>, x: Option<VarId>) -> R<Term> {
+    fn arg(&mut self, sig: &Sig, types: &[Ty], args: &Args, i: usize, (last, kept): (Option<usize>, Option<usize>), x: Option<VarId>) -> R<Term> {
         let last = sig.last.as_ref().filter(|_| last == Some(i));
         let p = last.or(sig.param(i)).ok_or_else(|| format!("{} takes no argument {i}", sig.full_name()))?;
         if last.is_none() && sig.each().is_some() && i + 1 >= sig.params.len() {
             return self.value(&args[i], x.filter(|_| !args[i].is_function_value()));
         }
         if reads(&args.cell, i).is_some() {
-            let holds = if last.is_some() { Holds::Copies } else { Holds::Shares };
+            let holds = if kept == Some(i) { Holds::Copies } else { Holds::Shares };
             return self.fn_arg(args, i, &put(&p.ty, types), holds, p.tail, None);
         }
         let t = self.value(&args[i], x.filter(|_| !matches!(p.ty, Ty::Fn(..))))?;
@@ -889,6 +956,7 @@ impl<'c> Translate<'c> {
             frame.extend(on.map(Param::Var));
         }
         self.frames.push(frame);
+        self.placed.push(0);
         let outer = std::mem::replace(&mut self.frame, self.frames.len() - 1);
         let g = match (d.expr || d.gives().is_some(), &*c.body) {
             (true, b) => self.scoped(b, on).map(Gives::Value),
@@ -901,6 +969,23 @@ impl<'c> Translate<'c> {
             (Gives::Passed, false) => on.map_or(Gives::Passed, |v| Gives::Value(self.read(v))),
             (g, _) => g,
         })
+    }
+}
+
+/// Whether the step `p` is a call that leaves its last parameter to the previous step's output:
+/// where there is none the check makes it its function value (`flow`).
+fn lacks_last(p: &Pipe) -> bool {
+    match p {
+        Pipe::Apply(a) => a.takes_previous,
+        Pipe::App(Fun::Builtin(b), args) => match crate::types::sums::cases(b) {
+            Some(c) => args.len() == c.branches.len(),
+            None => !b.sig.is_op() && b.takes_previous(args),
+        },
+        Pipe::App(Fun::Def(c), args) => {
+            let (d, n) = (&c.def, c.def.sig.params.len());
+            !d.sig.is_op() && d.sig.last.is_some() && args.len() <= n && (d.step() || args.len() == n && d.params.len() == n + 1)
+        }
+        _ => false,
     }
 }
 

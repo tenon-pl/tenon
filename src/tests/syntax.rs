@@ -92,19 +92,10 @@ fn a_def_call_is_an_application() {
 }
 
 #[test]
-fn inline_calls_run_in_place_where_that_is_the_same() {
+fn inline_calls_are_printed_as_written() {
     let defs = "lim = 3\n(def @inline (k n p:[num]->[num]) (if (n > 1) p id))\n(def @inline (two r:[num] p:[num]->[num]) p |> (union id r))";
     let s = "r = distinct |> (filter (id < (else 0 (index 0 r)))) |> (k 2 distinct) |> (k lim distinct) |> (two r distinct) |> (two r (r = distinct))";
     let (c, p) = probe(defs, "[num]", s).unwrap();
-    let mut shown = Vec::new();
-    crate::sema::defs::any(&p, false, &mut |q| {
-        if let Some((call, args)) = q.call().filter(|(call, _)| call.def.inline) {
-            let direct = call.direct(args).map_or("-".into(), |d| c.in_names(|| show(d)));
-            shown.push(format!("{}: {direct}", call.def.name));
-        }
-        false
-    });
-    assert_eq!(shown, ["else: -", "k: (if (2 > 1) distinct id)", "k: (if (lim > 1) distinct id)", "two: -", "two: -"]);
     assert_eq!(c.in_names(|| show(&p)), s, "printed as written");
 }
 

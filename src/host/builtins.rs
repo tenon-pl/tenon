@@ -552,12 +552,6 @@ impl Builtin {
         self.sig.last.as_ref().filter(|l| l.ty.is_step() && args.len() > self.sig.params.len()).map(|_| self.sig.params.len())
     }
 
-    /// Whether the call evaluates its argument at position `i` before running it.
-    #[inline]
-    pub(crate) fn is_value(&self, i: usize) -> bool {
-        self.values >> i.min(31) & 1 != 0
-    }
-
     /// The number of the first of `n` arguments up to the last that a call evaluates.
     #[inline]
     pub(crate) fn values_end(&self, n: usize) -> usize {
