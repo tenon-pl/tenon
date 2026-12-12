@@ -515,7 +515,8 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 - Its value parameters hold what their arguments give, function values too, so a parameter of the caller written as the argument gets its type from the expanded body: after `(def @inline (k g) g |> tk)`, `(def (u h) (k h))` is `(u h:num->num) num`, as it is without `@inline`.
 - Since `g` has no type before the expansion, a function name or a call given for it is read as for any value parameter: `5 |> (k inc)` fills `inc` with `5`, where `k` without `@inline` takes the function `inc`.
 - When the body starts with a value, an expression or another call, the last parameter is like the other parameters, whatever its type.
-- When the right side of an assignment at the start is a value (`x = t`, `(a, b) = (t, t)`), look at the first step after it: `(def @inline (f t) x = t |> x)` starts with a value, and `(f 1)` written where there is no previous step's output gives 1, like `x = 1 |> x` written there.
+- When the right side of an assignment at the start is a value (`x = t`, `(a, b) = (t, t)`), look at the first step after it: `(def @inline (f t) x = t |> x)` starts with a value, and `(f 1)` written where there is no previous step's output gives 1, like `x = 1 |> x` written there. A step with no value that reads nothing is passed over too: `(def @inline (log x:num) (print x) |> x)`.
+- An expression, a tuple or a call is a value where nothing in it reads the previous step's output, in parentheses or not: `(def @inline (up x:num) (x + 1))` and `(def @inline (up x:num) x + 1)` are the same, and `(up 7)` is 8 at the start of a program too.
 - So after `(def @inline (first_of l) l |> (index 0))`:
   - `(first_of r)` is the first element of `r`;
   - written alone where an element is wanted, it is the first element of the previous step's output: `xs |> first_of` is 3;

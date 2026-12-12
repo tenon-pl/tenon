@@ -319,7 +319,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 (def (f k:num) (show2 k))
 (f 1)
 
-# expect error: the program writes its value (f 1) (the program starts with no previous output): a function without a result has no show: function values have no impls
+# expect error: def (f k): the body gives a function without a result (the body starts with no previous output), which is no value
 
 # ---
 (import imports.flow)

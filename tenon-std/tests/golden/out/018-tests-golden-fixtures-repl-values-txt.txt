@@ -6,17 +6,19 @@ tenon repl < tests/golden/fixtures/repl/values.txt
 > (def @junction (apply step x) (step x))
 > # Values are written by their show, a text in quotes, one that holds a function as its type.
 > (def (inc n:num) n + 1)
+> inc
+num->num
 > ("a", 1)
 (a, 1)
 > (list.one "a")
 [a]
 > (some "a")
 a
+> # After a value a function reads it; :t writes the type.
 > inc
-num->num
-> (inc, 1)
+> :t (inc, 1)
 (num->num, num)
-> (list.one inc)
+> :t (list.one inc)
 [num->num]
 > (type sw <on: num->num | off>)
 > (on inc)
@@ -60,6 +62,7 @@ on
 > (def (g x:num) (y = 1 |> x))
 > (def (unused x:num) x)
 ==== stderr
+error: inc takes n:num; here it gets text?: (inc n:num) num
 error: the session writes its value: color has no show: write (impl (show color) ...)
 1
 error: stop

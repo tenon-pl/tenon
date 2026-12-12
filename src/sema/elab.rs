@@ -2155,13 +2155,18 @@ pub(crate) fn explicit(value: Pipe, p: Pipe) -> Pipe {
 
 /// The call `p` with its last parameter written as `last`, as an argument after the others,
 /// which read the previous step's output, never `last`; `last |> p` where the function takes
-/// no last parameter after a fixed number of others. An `@inline` call keeps `last |> p` where
-/// no other argument reads the previous step's output, which its body is put in place on.
+/// no last parameter after a fixed number of others. An `@inline` call keeps `last |> p`, which its
+/// body is put in place on, where no other argument reads the previous step's output and the
+/// order they are evaluated in cannot be told.
 pub(crate) fn written_last(last: Pipe, p: Pipe) -> Pipe {
     let Pipe::App(f, args) = &p else { return explicit(last, p) };
     let fits = match f {
         Fun::Builtin(b) => b.takes_previous(args) && b.sig.params.iter().all(|q| q.rep == Rep::One) && args.len() == b.sig.params.len(),
-        Fun::Def(c) if c.def.inline => super::check::reads_beside(args, &c.def.sig.params) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
+        Fun::Def(c) if c.def.inline => {
+            let quiet = |(a, q): (&Pipe, &Param)| super::defs::settled(a) || matches!(q.ty, Ty::Fn(..)) && super::check::fn_body(a);
+            let in_place = super::defs::settled(&last) || args.iter().zip(&c.def.sig.params).all(quiet);
+            (!in_place || super::check::reads_beside(args, &c.def.sig.params)) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len()
+        }
         Fun::Def(c) => c.def.sig.last.is_some() && args.len() == c.def.sig.params.len(),
     };
     match (fits, f) {

@@ -145,6 +145,7 @@ o = (list.index 5 l)                            # num?，none
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
+- 没写类型时，一步的参数读的类型和交给它的值不同：`(def @inline (ia g x) (g x))` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` 报 `add takes n:num; here it gets a text: (add k:num n:num) num`；运算符报 `id + 1 takes num; here it gets a text`；函数变量报 `f takes num; here it gets a text`；剩下几个参数时报 `add takes (k:num, n:num); here it gets a text: ...`
@@ -170,7 +171,7 @@ o = (list.index 5 l)                            # num?，none
   - `(print (say 1))` 报 `say gives no value, where print takes x:a...`
   - 变量的右边：`print gives no value, where y is bound`
 - 没有结果的函数的函数值交给参数：`print has no result, and a function without a result is no value, where id takes x:a`
-- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；拆开的元组的位置：`position 1 of (1, (tell 1)) gives a function without a result, which is no value`
+- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value`；值参数：`(id (assert 1))` 报 `assert gives a function without a result here, where id takes x:a (...)`
 
 **操作数**
 

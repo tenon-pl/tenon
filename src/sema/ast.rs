@@ -683,6 +683,23 @@ impl Cell {
         self.0.reads_handed.store(true, Ordering::Relaxed);
     }
 
+    /// A cell for the call with every parameter the function value of this node makes: what the
+    /// check wrote of its arguments, its dictionaries and its variables, not how the node is fed
+    /// nor the type it gives.
+    pub(crate) fn of_call(&self) -> Cell {
+        let c = Cell::new();
+        c.0.wraps.set(self.0.wraps.arc());
+        c.0.evaluated.set(self.0.evaluated.arc());
+        c.0.instance.set(self.0.instance.arc());
+        if let Some(ds) = self.dicts() {
+            c.set_dicts(ds.srcs.clone());
+        }
+        if self.compares_structurally() {
+            c.set_compares_structurally();
+        }
+        c
+    }
+
     /// What the variables of the signature of the built-in called are here, where the check
     /// records them; none else.
     pub(crate) fn instance(&self) -> Vec<Ty> {
@@ -1221,6 +1238,10 @@ pub fn starts_with_value(p: &Pipe) -> bool {
         p if value_name(p).is_some() => true,
         Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
         Pipe::Seq(ps) => ps.first().is_some_and(starts_with_value),
+        // A tuple or an operator expression is a value where nothing in it reads the one it is given.
+        Pipe::Tuple(..) => !super::check::uses_previous(p),
+        Pipe::App(Fun::Builtin(b), _) if b.sig.is_op() => !super::check::uses_previous(p),
+        Pipe::App(Fun::Def(c), _) if c.def.sig.is_op() => !super::check::uses_previous(p),
         Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
         Pipe::App(Fun::Def(c), _) => !c.def.step(),
         Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),

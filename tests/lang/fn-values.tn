@@ -475,7 +475,7 @@ t = (tell 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
 
-# expect error: position 1 of (1, (tell 1)) gives a function without a result, which is no value
+# expect error: (tell 1) gives a function without a result, which is no value
 
 # ---
 # A function without a result as an operand.
@@ -490,7 +490,7 @@ x = 3
 (def (f a:num b:text) (print a b))
 (print (1, f))
 
-# expect error: print writes (1, f): a function without a result has no show: function values have no impls
+# expect error: f gives a function without a result, which is no value
 
 # ---
 # A function without a result given to a parameter of a function type.

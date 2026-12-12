@@ -450,6 +450,8 @@ pub(crate) struct Infer<'a> {
     pub(crate) failed: Option<usize>,
     /// What the calls checked need of the implementations.
     pub(crate) wanted: Vec<Wanted>,
+    /// Those told only where none of `wanted` is an error.
+    wanted_last: Vec<Wanted>,
     /// The call written with an operator whose `@inline` body is under check, as written,
     /// which errors in that body name, outside the operators its body calls.
     pub(crate) infix: Option<(&'a super::ast::Pipe, &'a str)>,
@@ -478,7 +480,7 @@ impl<'a> Infer<'a> {
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
-            wanted: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
+            wanted: Vec::new(), wanted_last: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
             bare: false, readers: Vec::new(),
         }
     }
@@ -870,6 +872,10 @@ impl<'a> Infer<'a> {
             kind: j.kind, g: j.g.clone(), p: j.p.clone(), r: j.r.clone(),
             generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(),
         };
+        // A function without a result is no value, so it goes to no parameter of one.
+        if matches!(self.resolve(&j.g), Ty::Fn(..)) && self.zonk(&j.g).no_result() {
+            return Outcome::Fail;
+        }
         if let Some(o) = self.expression_outcome(j, &s, forced) {
             return o;
         }
@@ -879,7 +885,7 @@ impl<'a> Infer<'a> {
     /// What the error of the step at `j` adds where the type of the value is not why no junction
     /// hands it on: the step takes it, or there is no junction at all.
     fn no_junction(&mut self, j: &Junction<'a>) -> &'static str {
-        if !matches!(j.kind, Kind::Filled | Kind::Expression | Kind::NoResult) {
+        if !matches!(j.kind, Kind::Filled | Kind::Expression | Kind::NoResult) || self.zonk(&j.g).no_result() {
             return "";
         }
         let at = self.snapshot();
@@ -912,7 +918,7 @@ impl<'a> Infer<'a> {
             Outcome::Fail => fail(self),
             Outcome::Error(e) => Err(e),
             Outcome::Fed(t, fills, joint) => {
-                self.fed(joint, &j.at, j.allow, &j.g, &j.p, j.reads.as_ref(), &fills, &*j.why)?;
+                self.fed(joint, &j.at, j.allow, &j.g, &j.p, j.reads.as_ref(), &fills, &*j.why, &*j.what)?;
                 Ok(Some(if j.kind == Kind::NoResult { j.g.clone() } else { t }))
             }
         }
@@ -1139,7 +1145,7 @@ impl<'a> Infer<'a> {
     #[allow(clippy::too_many_arguments)]
     fn fed(
         &mut self, joint: Option<std::sync::Arc<Joint>>, at: &At, allow: Allow, g: &Ty, p: &Ty, reads: Option<&Ty>, fills: &Ty,
-        why: &dyn Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String>,
+        why: &dyn Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String>, what: &dyn Fn() -> String,
     ) -> Result<(), String> {
         if !allow.takes(joint.as_deref())
             && let Some(e) = why(self, Fault::Feed, g, p)
@@ -1157,8 +1163,10 @@ impl<'a> Infer<'a> {
             At::Out(i) => self.out[*i] = convert,
             At::Nowhere => {}
         }
-        if let Some(a) = reads {
-            self.unify(a, fills);
+        if let Some(a) = reads
+            && !self.unify(a, fills)
+        {
+            return Err(format!("{} is handed {}, where its arguments read {}: write the type of the value it is given", what(), self.zonk(fills), self.zonk(a)));
         }
         Ok(())
     }
@@ -1238,7 +1246,7 @@ impl<'a> Infer<'a> {
             true => Ok(()),
             false => {
                 let (had, t) = (self.zonk(had), self.zonk(t));
-                Err(format!("{n} holds {had}, so it cannot be bound to {t}: {} gives {t}", from()))
+                Err(format!("{} holds {had}, so it cannot be bound to {t}: {} gives {t}", n.written(), from()))
             }
         }
     }
@@ -1792,6 +1800,18 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// `wants_each` for a function value, whose other errors say more.
+    pub(crate) fn wants_each_last(&mut self, s: &Sig, t: &Ty, cell: Cell, who: impl FnOnce() -> String) {
+        let who = Who::Text(who().into());
+        let needs = s.wheres.iter().filter(|(k, _)| Some(*k) == s.each());
+        self.wanted_last.extend(needs.map(|(_, tr)| Wanted { need: Need::Trait(tr.clone()), args: vec![t.clone()], cell: cell.clone(), who: who.clone(), body: self.body }));
+    }
+
+    /// Every need recorded.
+    pub(crate) fn needs(&self) -> impl Iterator<Item = &Wanted> {
+        self.wanted.iter().chain(&self.wanted_last)
+    }
+
     /// Records the need `n` of the call `cell` of `f`.
     pub(crate) fn want(&mut self, need: Need, args: Vec<Ty>, cell: Cell, who: Who) {
         self.wanted.push(Wanted { need, args, cell, who, body: self.body });
@@ -1819,8 +1839,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn top_needs(&self) -> Vec<crate::types::traits::Ob> {
         use crate::types::traits::{FREE, Ob, Want};
         let free = |t: &Ty| self.zonk(t).map_vars(&mut |k| Ty::Var(FREE + k));
-        self.wanted
-            .iter()
+        self.needs()
             .filter_map(|w| {
                 let want = match &w.need {
                     Need::Trait(t) => Want::Trait(t.clone()),

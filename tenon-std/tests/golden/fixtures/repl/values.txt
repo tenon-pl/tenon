@@ -1,12 +1,14 @@
 (def @junction (apply step x) (step x))
 # Values are written by their show, a text in quotes, one that holds a function as its type.
 (def (inc n:num) n + 1)
+inc
 ("a", 1)
 (list.one "a")
 (some "a")
+# After a value a function reads it; :t writes the type.
 inc
-(inc, 1)
-(list.one inc)
+:t (inc, 1)
+:t (list.one inc)
 (type sw <on: num->num | off>)
 (on inc)
 (impl (show sw) (def (show s:sw) (case on "on" off "off" s)))

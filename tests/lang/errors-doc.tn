@@ -228,7 +228,7 @@ t = (tell 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
 
-# expect error: position 1 of (1, (tell 1)) gives a function without a result, which is no value
+# expect error: (tell 1) gives a function without a result, which is no value
 
 # ---
 (import imports.flow)

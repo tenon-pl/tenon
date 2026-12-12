@@ -925,6 +925,11 @@ pub(crate) fn reads_beside(args: &[Pipe], params: &[crate::types::Param]) -> boo
     Previous::default().beside(args, params)
 }
 
+/// Whether the step `p` reads the value it is given.
+pub(crate) fn uses_previous(p: &Pipe) -> bool {
+    Previous::default().uses(p)
+}
+
 /// Whether `p`, written where a function is taken, is the body of one: a call in it lacks a
 /// parameter, which the value the function is given fills, or it passes that value on. Else it is
 /// evaluated once.
