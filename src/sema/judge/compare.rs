@@ -95,6 +95,7 @@ pub(crate) fn judges() -> bool {
 static SAYS: AtomicBool = AtomicBool::new(false);
 
 /// From now on the errors are those of the judgement, and nothing is noted.
+#[cfg(feature = "testing")]
 pub(crate) fn say_errors() {
     SAYS.store(true, Relaxed);
 }

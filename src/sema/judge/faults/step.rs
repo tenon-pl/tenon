@@ -46,15 +46,19 @@ impl<'a> Faults<'_, 'a> {
         if let Some(itself) = itself {
             return format!("{takes}; here it gets {}{itself}", what(&g));
         }
-        let as_is = readers.iter().all(|r| {
-            let t = self.w.ty(r.takes);
-            if r.equal { unifiable(&g, &t) } else { fits(&g, &t) }
-        });
+        let (mut as_is, mut write) = (true, String::new());
+        for r in readers {
+            let t = self.ty(r.takes);
+            if r.equal && !unifiable(&g, &t) && fits(&g, &t) {
+                write = format!("; write a value of type {t}");
+            }
+            as_is &= if r.equal { unifiable(&g, &t) } else { fits(&g, &t) };
+        }
         let none = match !g.no_result() && (self.roles.junctions.is_empty() || as_is) {
             true => " (no @junction here hands it the value it reads)",
             false => "",
         };
         let step = self.untyped(n.i, n.p).filter(|x| self.text.read(x)).map_or_else(String::new, |x| self.as_step(x));
-        format!("{takes}; here it gets {}{sig}{none}{step}", what(&g))
+        format!("{takes}; here it gets {}{sig}{none}{write}{step}", what(&g))
     }
 }

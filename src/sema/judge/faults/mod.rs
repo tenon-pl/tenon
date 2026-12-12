@@ -238,17 +238,27 @@ impl<'t, 'a> Faults<'t, 'a> {
     /// What lacks several parameters goes where a function of one is taken, and nothing tells what that
     /// is `given`.
     fn untold(&mut self, n: &Node<'a>, asks: &Asks, given: T) -> String {
-        let (all, to) = match asks {
-            Asks::Lacks { lacks, to, .. } => (self.s.types.parts(*lacks).to_vec(), *to),
-            Asks::Give { from, to, .. } | Asks::Put { from, to } => (self.s.types.function(*from).map_or_else(Vec::new, |(ps, _)| ps.to_vec()), *to),
-            _ => (Vec::new(), given),
+        let params = |t: T| self.s.types.function(t).map_or_else(Vec::new, |(ps, _)| ps.to_vec());
+        let (all, what, takes) = match asks {
+            Asks::Join { from, readers, .. } => {
+                let q = self.text.previous(n).map_or_else(|_| "what it is given".into(), |q| self.text.shown(&q));
+                (params(*from), q, self.step_takes(n, readers, false).0)
+            }
+            Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. } | Asks::Read { on: to, .. } => {
+                let all = match asks {
+                    Asks::Lacks { lacks, .. } => self.s.types.parts(*lacks).to_vec(),
+                    Asks::Give { from, .. } | Asks::Put { from, .. } => params(*from),
+                    _ => Vec::new(),
+                };
+                let (at, e) = self.text.place(n);
+                let to = self.ty(*to);
+                (all, stage(e.p), self.takes(at, Some(&to)))
+            }
         };
-        let (at, e) = self.text.place(n);
-        let to = self.ty(to);
         let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
-        let (takes, write) = (self.takes(at, Some(&to)), self.write_type(n.i, given));
+        let write = self.write_type(n.i, given);
         let one = all.first().cloned().unwrap_or(Ty::Nothing);
-        format!("{takes}; {} lacks {} parameters, and nothing tells whether it is given {} or {one}: {write}", stage(e.p), all.len(), Ty::Tuple(all.iter().cloned().collect()))
+        format!("{takes}; {} lacks {} parameters, and nothing tells whether it is given {} or {one}: {write}", what, all.len(), Ty::Tuple(all.iter().cloned().collect()))
     }
 
     /// The type `of` is told differently by `uses`.

@@ -14,11 +14,11 @@ convert-places.tn [4]
 
 convert-places.tn [5]
 - (some 1) gives num?, where a num is needed: write (else D (some 1))
-+ s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq
++ s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq; write a value of type num?
 
 convert-places.tn [6]
 - (s2 id (some 1)) + 1 takes num?; here it gets a num (no @junction here hands it the value it reads)
-+ (s2 id (some 1)) + 1 takes num?; here it gets a num
++ (s2 id (some 1)) + 1 takes num?; here it gets a num; write a value of type num?
 
 convert-places.tn [8]
 - id gives num?, where a num is needed: write (else D id)

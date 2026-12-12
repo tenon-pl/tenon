@@ -35,7 +35,9 @@ use std::sync::Arc;
 use text::Origin;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
-pub(crate) use compare::{Last, defs, dropped, judges, note, say_errors, tops};
+pub(crate) use compare::{Last, defs, dropped, judges, note, tops};
+#[cfg(feature = "testing")]
+pub(crate) use compare::say_errors;
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {
     if stack_low() { on_new_stack(f) } else { f() }
