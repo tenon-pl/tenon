@@ -1,0 +1,33 @@
+:i num
+:i num.num
+:i [_]
+:i opt
+:i eq
+:i show
+:i list
+:i program
+(import tests.golden.fixtures.repl.uses)
+:i tests.golden.fixtures.repl.uses
+:i tests.golden.fixtures.repl.lib
+:i color
+:i tests.golden.fixtures.repl.uses.color
+(import @qualified tests.golden.fixtures.repl.lib)
+:i tests.golden.fixtures.repl.lib
+(import tests.golden.fixtures.repl.lib)
+:i tests.golden.fixtures.repl.lib
+:{
+# My colours.
+(type @derive eq color <blue>)
+# What has a size.
+(trait (size a) (size x:a) num)
+:}
+:i color
+:i program.color
+:i size
+:i blue
+(def (index l:[num]) 1)
+:i index
+:i num.nosuch
+:i no.such
+(import f64)
+:i f64

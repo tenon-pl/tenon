@@ -184,28 +184,58 @@ impl Session {
         Ok(c.in_names(|| ty.to_string()))
     }
 
-    /// What the name `name` is: for a function its module, the comment above it in its source,
-    /// its signature and its definition; for a variable its type and value.
+    /// What the name `name` is, each of its meanings here: for a function its module, the comment
+    /// above it in its source, its signature and its definition; for a variable its type and value;
+    /// for a type or a trait its module, its comment and the item that declares it; for a module
+    /// the comment its source starts with, where it was read from and how the program reads it.
     pub fn info(&self, name: &str) -> Result<String, Error> {
-        let top = self.prog.top();
         let w = crate::parse::lexer::name_of_shown(name);
-        if crate::parse::names::qualified(name).is_none() {
-            if let Some(t) = top.fn_type(w) {
-                return Ok(format!("{name} is a function variable of the statements so far\n{name}:{t}\n"));
-            }
-            if top.has_value(w) {
-                let (t, v) = self.peek(name)?;
-                return Ok(format!("{name} is a variable of the statements so far\n{name}:{t} = {v}\n"));
-            }
-        }
         let p = &self.prog.passes;
-        let full = p.in_names(|| crate::parse::names::with(|s| s.resolve(w))).map_err(Error::new)?;
-        let Some(full) = full else { return Err(Error::new(p.did_you_mean(format!("unknown name {name}"), name, []))) };
+        let mut out = self.local(name, w)?;
+        let (fulls, types) = p.in_names(|| crate::parse::names::with(|s| (s.named(w), s.types_named(w))));
+        for full in fulls {
+            out += &self.function_or_variable(name, full)?;
+        }
+        for full in types {
+            let (kind, item) = p.in_names(|| declared(full));
+            out += &format!("{name} is a {kind} of module {}\n{}{item}\n", full.module, self.comment(full, Defines::Type));
+        }
+        if p.globals.space.is_loaded_text(&w) {
+            out += &self.module(name, w);
+        }
+        if !out.is_empty() {
+            return Ok(out);
+        }
+        if crate::host::registry::installed().source(name).is_some() {
+            return Err(Error::new(format!("unknown name {name}; {name} is a module this program does not import: (import {name})")));
+        }
+        p.in_names(|| crate::parse::names::with(|s| s.resolve(w))).map_err(Error::new)?;
+        Err(Error::new(p.did_you_mean(format!("unknown name {name}"), name, [])))
+    }
+
+    /// `info` of the variable of the statements so far `name`; empty where it is none.
+    fn local(&self, name: &str, w: crate::Sym) -> Result<String, Error> {
+        let top = self.prog.top();
+        if crate::parse::names::qualified(name).is_some() {
+            return Ok(String::new());
+        }
+        if let Some(t) = top.fn_type(w) {
+            return Ok(format!("{name} is a function variable of the statements so far\n{name}:{t}\n"));
+        }
+        if top.has_value(w) {
+            let (t, v) = self.peek(name)?;
+            return Ok(format!("{name} is a variable of the statements so far\n{name}:{t} = {v}\n"));
+        }
+        Ok(String::new())
+    }
+
+    /// `info` of the function, tag, method or global variable `full`.
+    fn function_or_variable(&self, name: &str, full: crate::sym::Full) -> Result<String, Error> {
+        let p = &self.prog.passes;
         let m = full.module.as_str();
-        let comment = |def: bool| self.comment(full, def).iter().map(|l| format!("{l}\n")).collect::<String>();
         if let Some(d) = p.defs.iter().rev().find(|d| !d.method && d.full() == full) {
             let (sig, def) = p.in_names(|| (crate::sema::defs::sig_comment(d, false), crate::sema::defs::pretty_def(d)));
-            return Ok(format!("{name} is a function of module {m}\n{}# {sig}\n{def}\n", comment(true)));
+            return Ok(format!("{name} is a function of module {m}\n{}# {sig}\n{def}\n", self.comment(full, Defines::Def)));
         }
         let builtin = p.in_names(|| {
             let kind = match () {
@@ -220,12 +250,29 @@ impl Session {
         if let Some(b) = builtin {
             return Ok(b);
         }
-        let text = full.to_string();
-        if p.global(&text).is_some() {
-            let (t, v) = self.peek(&text)?;
-            return Ok(format!("{name} is a variable of module {m}\n{}{name}:{t} = {v}\n", comment(false)));
-        }
-        Err(Error::new(format!("{name} is neither a function nor a variable")))
+        let (t, v) = self.peek(&full.to_string())?;
+        Ok(format!("{name} is a variable of module {m}\n{}{name}:{t} = {v}\n", self.comment(full, Defines::Variable)))
+    }
+
+    /// `info` of the module `m`, read in.
+    fn module(&self, name: &str, m: crate::Sym) -> String {
+        let space = &self.prog.passes.globals.space;
+        let about = comment_lines(&header(&self.source_text(m)));
+        let from = match crate::host::registry::installed().source(m.as_str()) {
+            _ if m == space.own => return format!("{name} is a module\n{about}# the program's own module\n"),
+            Some(s) if s.about.is_empty() => format!("the registered source {m}"),
+            Some(s) => format!("the registered source {m}: {}", s.about),
+            None => format!("the file {}", space.loaded.iter().rev().find(|(l, ..)| *l == m).map_or("", |(_, _, from)| from)),
+        };
+        let how = match () {
+            _ if crate::parse::names::core().contains(&m) => "# every program opens it".to_string(),
+            _ if space.reads.contains(&(space.own, m)) => crate::parse::source::import_text(m, !space.opened.contains(&m)),
+            _ => {
+                let by: Vec<String> = space.reads.iter().filter(|(_, r)| *r == m).map(|(b, _)| b.to_string()).collect();
+                format!("# imported by {}", by.join(", "))
+            }
+        };
+        format!("{name} is a module\n{about}# read from {from}\n{how}\n")
     }
 
     /// The type and value of the variable `name`, read by a copy of the session.
@@ -237,22 +284,29 @@ impl Session {
         Ok((t, shown))
     }
 
-    /// The comment lines right above the item that defines `full`: the function it names where
-    /// `def`, defined last by the program, else by its module's source; else the variable, which
-    /// its module defines first and later items assign.
-    fn comment(&self, full: crate::sym::Full, def: bool) -> Vec<String> {
+    /// The comment lines right above the item that defines `full`, as `info` writes them: a function
+    /// as the program defined it last, else by its module's source; a variable as its module defines
+    /// it first, which later items assign; a type or a trait by its module's source.
+    fn comment(&self, full: crate::sym::Full, what: Defines) -> String {
+        let own = self.prog.passes.globals.space.own;
+        let here = (what == Defines::Def || full.module == own).then(|| comment_in(&self.source_text(own), own, full, what)).flatten();
+        let lines = here.or_else(|| comment_in(&self.source_text(full.module), full.module, full, what));
+        comment_lines(&lines.unwrap_or_default())
+    }
+
+    /// The source of the module `m`: the items fed for the program's own, the registered source, or
+    /// the file it was read from as it is now.
+    fn source_text(&self, m: crate::Sym) -> String {
         let space = &self.prog.passes.globals.space;
-        // The commands `history` writes between the items are no items.
-        let items = self.history.lines().map(|l| if l.starts_with(':') { "" } else { l }).collect::<Vec<_>>().join("\n");
-        let source = || match crate::host::registry::installed().source(full.module.as_str()) {
-            Some(s) => s.text.to_string(),
-            None => {
-                let file = space.loaded.iter().rev().find(|(l, ..)| *l == full.module).map(|(_, key, _)| key);
-                file.and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default()
-            }
-        };
-        let own = || (def || full.module == space.own).then(|| comment_in(&items, space.own, full, def)).flatten();
-        own().or_else(|| comment_in(&source(), full.module, full, def)).unwrap_or_default()
+        if m == space.own {
+            // The commands `history` writes between the items are no items.
+            return self.history.lines().map(|l| if l.starts_with(':') { "" } else { l }).collect::<Vec<_>>().join("\n");
+        }
+        if let Some(s) = crate::host::registry::installed().source(m.as_str()) {
+            return s.text.to_string();
+        }
+        let file = space.loaded.iter().rev().find(|(l, ..)| *l == m).map(|(_, key, _)| key);
+        file.and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default()
     }
 
     /// The functions, types and variables of the module `m` (the program's own where `None`), as
@@ -312,23 +366,60 @@ impl Session {
     }
 }
 
+/// What an item defines, for the comment above it.
+#[derive(Clone, Copy, PartialEq)]
+enum Defines {
+    Def,
+    Variable,
+    /// A type definition, a foreign type or a trait.
+    Type,
+}
+
+/// Whether `full` names a type or a trait, and the item that declares it.
+fn declared(full: crate::sym::Full) -> (&'static str, String) {
+    if let Some(e) = crate::types::Elem::of(full.module, full.name) {
+        return ("type", e.ty().decl());
+    }
+    crate::parse::names::with(|s| match (s.aliases.get(&full), s.traits.get(&full)) {
+        (Some(a), _) => ("type", a.decl()),
+        (_, Some(t)) => ("trait", t.decl()),
+        _ => unreachable!("{full} names a type or a trait"),
+    })
+}
+
+/// The comment lines at the start of the source `text` where a blank line or the end comes after
+/// them, so that they are no item's comment.
+fn header(text: &str) -> Vec<String> {
+    let comment: Vec<String> = text.lines().map(str::trim).take_while(|l| l.starts_with('#')).map(String::from).collect();
+    match text.lines().nth(comment.len()).is_none_or(|l| l.trim().is_empty()) {
+        true => comment,
+        false => Vec::new(),
+    }
+}
+
+fn comment_lines(lines: &[String]) -> String {
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
 /// The comment lines right above the item of `text`, a source of the module `module`, that defines
 /// `full` (`Session::comment`); none where no item does.
-fn comment_in(text: &str, module: crate::Sym, full: crate::sym::Full, def: bool) -> Option<Vec<String>> {
+fn comment_in(text: &str, module: crate::Sym, full: crate::sym::Full, what: Defines) -> Option<Vec<String>> {
+    use crate::parse::{lexer::lex, reader, source::{ItemWord, item_word}};
     let defines = |item: &str| {
-        let name = match def {
-            true if matches!(crate::parse::source::item_word(item), Some(crate::parse::source::ItemWord::Def)) => {
-                crate::parse::reader::head_at(&crate::parse::lexer::lex(item).ok()?, item)?.0.name
-            }
-            true => return None,
-            false => crate::Sym::of(top_assignment(item)?.0),
+        let name = match (what, item_word(item)) {
+            (Defines::Def, Some(ItemWord::Def)) => reader::head_at(&lex(item).ok()?, item)?.0.name,
+            (Defines::Type, Some(ItemWord::Type)) => reader::type_item(&lex(item).ok()?, item).ok()?.name,
+            (Defines::Type, Some(ItemWord::Trait)) => reader::trait_item(&lex(item).ok()?, item).ok()?.name,
+            (Defines::Type, Some(ItemWord::Foreign)) => reader::foreign_item(&lex(item).ok()?, item).ok()?.name,
+            (Defines::Variable, _) => crate::Sym::of(top_assignment(item)?.0),
+            _ => return None,
         };
         let (m, n) = crate::parse::names::split(name.as_str());
         Some(full.name == n && full.module == if m.is_empty() { module.as_str() } else { m })
     };
     let items = items_of(text).ok()?;
     let mut found = items.iter().filter(|(_, i)| defines(i) == Some(true));
-    let (line, _) = if def { found.next_back() } else { found.next() }?;
+    let (line, _) = if what == Defines::Def { found.next_back() } else { found.next() }?;
     let lines: Vec<&str> = text.lines().take(line - 1).collect();
     let start = lines.iter().rposition(|l| !l.trim_start().starts_with('#')).map_or(0, |k| k + 1);
     Some(lines[start..].iter().map(|l| l.trim().to_string()).collect())

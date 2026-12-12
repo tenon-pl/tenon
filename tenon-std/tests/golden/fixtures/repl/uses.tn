@@ -1,0 +1,6 @@
+# A module that reads another, which the program importing this one does not.
+
+(import @qualified tests.golden.fixtures.repl.lib)
+
+# A colour.
+(type color <red | green: num>)

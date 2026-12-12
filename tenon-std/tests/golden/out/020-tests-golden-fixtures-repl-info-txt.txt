@@ -1,0 +1,150 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/info.txt
+==== exit
+0
+==== stdout
+> :i num
+num is a built-in function of module num
+# The number x as a num.
+(extern @pure (num.num x:a) num where a: number)
+num is a type of module num
+# Integers from 0 to 2^64 - 1.
+(foreign num word)
+num is a module
+# The module num: the number types num, u8 u16 u32 i8 i16 i32 i64, f64 and f32, the floats inf
+# and nan, the traits eq, ord and arith, whose methods are the operators == < <= + - * / and the
+# prefix -, the operators != > >= written by them, the condition !, the conditions && and ||
+# written by if, the trait number, and the conversions between the number types, each named by
+# the type it gives. An operator is a function written infix as in a + b (! and the prefix -
+# before their operand), never by name. Integer arithmetic wraps in the type's width, and / rounds
+# toward 0 and gives all ones for a 0 divisor: the largest number, or -1 for a type with a sign.
+# A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
+# their precision: a comparison with NaN is 0 (so != is 1), 0.0 == -0.0, and a 0 divisor gives an
+# infinity or NaN. Every program opens it; the module f64 has the rounding of floats.
+# read from the registered source num: the language
+# every program opens it
+> :i num.num
+num.num is a built-in function of module num
+# The number x as a num.
+(extern @pure (num.num x:a) num where a: number)
+num.num is a type of module num
+# Integers from 0 to 2^64 - 1.
+(foreign num word)
+> :i [_]
+> :i opt
+opt is a type of module opt
+# A value of a, some v, or none; where an a is needed, (else D X) gives one.
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)
+opt is a module
+# The module opt: values that may be missing. X? is written for (opt X) and printed so. Every
+# program opens it.
+# read from the registered source opt: the language
+# every program opens it
+> :i eq
+eq is a trait of module num
+# Values that compare: a == b is 1 when a equals b, a != b is !(a == b). A tuple has it where
+# the type of each position has it, compared position by position.
+(trait @equality (eq a) @pure (== x:a y:a) num)
+> :i show
+show is a method of module io
+# A method of show.
+# (io.show x:a) text where a: show
+show is a trait of module io
+# Values that print writes: show x is the text of x. A tuple has it where the type of each
+# position has it, written (a, b, ...).
+(trait @display (show a) @pure (show x:a) text)
+> :i list
+list is a module
+# The module list: the language's lists, ordered sequences of values of one type, and their
+# functions (docs/std.md). Every program opens it.
+# read from the registered source list: the language
+# every program opens it
+> :i program
+program is a module
+# the program's own module
+> (import tests.golden.fixtures.repl.uses)
+> :i tests.golden.fixtures.repl.uses
+tests.golden.fixtures.repl.uses is a module
+# A module that reads another, which the program importing this one does not.
+# read from the file tests/golden/fixtures/repl/uses.tn
+(import tests.golden.fixtures.repl.uses)
+> :i tests.golden.fixtures.repl.lib
+tests.golden.fixtures.repl.lib is a module
+# read from the file tests/golden/fixtures/repl/lib.tn
+# imported by tests.golden.fixtures.repl.uses
+> :i color
+color is a type of module tests.golden.fixtures.repl.uses
+# A colour.
+(type color <red | green: num>)
+> :i tests.golden.fixtures.repl.uses.color
+tests.golden.fixtures.repl.uses.color is a type of module tests.golden.fixtures.repl.uses
+# A colour.
+(type color <red | green: num>)
+> (import @qualified tests.golden.fixtures.repl.lib)
+> :i tests.golden.fixtures.repl.lib
+tests.golden.fixtures.repl.lib is a module
+# read from the file tests/golden/fixtures/repl/lib.tn
+(import @qualified tests.golden.fixtures.repl.lib)
+> (import tests.golden.fixtures.repl.lib)
+> :i tests.golden.fixtures.repl.lib
+tests.golden.fixtures.repl.lib is a module
+# read from the file tests/golden/fixtures/repl/lib.tn
+(import tests.golden.fixtures.repl.lib)
+> :{
+  .. # My colours.
+  .. (type @derive eq color <blue>)
+  .. # What has a size.
+  .. (trait (size a) (size x:a) num)
+  .. :}
+> :i color
+color is a type of module program
+# My colours.
+(type @derive eq color <blue>)
+color is a type of module tests.golden.fixtures.repl.uses
+# A colour.
+(type color <red | green: num>)
+> :i program.color
+program.color is a type of module program
+# My colours.
+(type @derive eq color <blue>)
+> :i size
+size is a method of module program
+# A method of size.
+# (program.size x:a) num where a: size
+size is a trait of module program
+# What has a size.
+(trait (size a) (size x:a) num)
+> :i blue
+blue is a tag of module program
+# The tag blue of color.
+# (program.blue) program.color
+> (def (index l:[num]) 1)
+> :i index
+index is a function of module program
+# (program.index l:[num]) num
+(def (index l:[num]) 1)
+index is a built-in function of module list
+# The element at position i, from 0; none past the last.
+(extern @pure (list.index i:num l:[a]) a?)
+> :i num.nosuch
+> :i no.such
+> (import f64)
+> :i f64
+f64 is a built-in function of module num
+# The number x as an f64.
+(extern @pure (num.f64 x:a) f64 where a: number)
+f64 is a type of module num
+# IEEE 754 doubles.
+(foreign f64 float)
+f64 is a module
+# The module f64: the rounding of floats to integral values. A program reads it with
+# (import f64) or (import @qualified f64); the type f64, its literals, its operators, inf, nan
+# and the conversions are num's and io's, which every program opens.
+# read from the registered source f64: the language
+(import f64)
+==== stderr
+error: unknown name [_]
+lib runs
+warning: def (index l): parameter l is never used in the body
+error: num has no nosuch
+error: no module no

@@ -883,7 +883,7 @@ let closure = run(|o| {
 | 查询 | 给出 |
 |---|---|
 | `type_of(expr)` | 类型的文本（不执行） |
-| `info(name)` | 函数、内置函数、变量的说明，多行文本 |
+| `info(name)` | 名字是什么，同 `:i` 写的（《[交互会话](repl_cn.md#commands)》 第 2 节），多行文本 |
 | `browse(m)` | 模块 `m` 的列表，`None` 是程序自己的模块 |
 | `show()` | 到现在的程序，一项一行，供阅读 |
 | `history()` | 读入成功的项，照 `tenon repl` 读的写法，`:save` 写出的 |

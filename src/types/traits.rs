@@ -102,6 +102,11 @@ impl Trait {
     pub fn shown(&self) -> String {
         crate::parse::names::with(|s| s.shown_trait(self.full_name()))
     }
+
+    /// The item that declares it, as listings write it, without its Rust details (`without_rust`).
+    pub(crate) fn decl(&self) -> String {
+        without_rust(&shown(self.item.as_str()))
+    }
 }
 
 impl std::fmt::Debug for Trait {
@@ -1012,7 +1017,7 @@ pub fn lookup(w: Sym) -> Result<Option<Arc<Trait>>, String> {
 /// implementations `@derive` makes are written by the alias.
 pub fn items_of(m: &str) -> Vec<String> {
     let mut all: Vec<(u64, String)> = crate::parse::names::with(|s| {
-        let traits = s.traits.values().filter(|t| t.module == m).map(|t| (t.seq, without_rust(&shown(t.item.as_str()))));
+        let traits = s.traits.values().filter(|t| t.module == m).map(|t| (t.seq, t.decl()));
         traits.chain(s.impls.iter().filter(|i| i.module == m && !i.derived).map(|i| (i.seq, without_rust(&shown(i.item.as_str()))))).collect()
     });
     all.sort();

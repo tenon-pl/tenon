@@ -32,6 +32,8 @@ tests/golden/fixtures/repl/decls.txt
 tests/golden/fixtures/repl/example.txt
 tests/golden/fixtures/repl/values.txt
 tests/golden/fixtures/repl/commands.txt
+# :i of types, traits and modules, and of names that mean several things.
+tests/golden/fixtures/repl/info.txt
 # The declarations of std, as std.md writes them.
 tests/golden/fixtures/repl/std.txt
 

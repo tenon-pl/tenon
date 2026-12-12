@@ -453,6 +453,26 @@ impl Space {
         self.having(n).map(|m| Full::new(m, n)).collect()
     }
 
+    /// The full names of the functions and variables `w` stands for here: each of `candidates`, or
+    /// the one written in full.
+    pub(crate) fn named(&self, w: Sym) -> Vec<Full> {
+        match split_sym(w) {
+            None => self.candidates(w),
+            Some((m, n)) => (self.is_loaded(m) && self.has(m, n)).then(|| Full::new(m, n)).into_iter().collect(),
+        }
+    }
+
+    /// The full names of the types and traits `w` stands for here, as `named`.
+    pub(crate) fn types_named(&self, w: Sym) -> Vec<Full> {
+        let (m, n) = split_sym(w).map_or((None, w), |(m, n)| (Some(m), n));
+        let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
+        let has = |m: &Sym| having.contains(m) || crate::types::Elem::of(*m, n).is_some();
+        match m {
+            None => self.visible().filter(has).map(|m| Full::new(m, n)).collect(),
+            Some(m) => (self.is_loaded(m) && has(&m)).then(|| Full::new(m, n)).into_iter().collect(),
+        }
+    }
+
     /// Every module read, by name.
     fn modules(&self) -> impl Iterator<Item = Sym> + '_ {
         self.loaded.iter().map(|(m, ..)| *m)

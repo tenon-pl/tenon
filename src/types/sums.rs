@@ -63,6 +63,11 @@ impl Alias {
     pub fn shown(&self) -> String {
         self.ty.to_string()
     }
+
+    /// The item that defines it, as listings write it.
+    pub(crate) fn decl(&self) -> String {
+        crate::parse::source::shown(self.item.as_str())
+    }
 }
 
 /// `t` with each type variable `k` replaced by `args[k]`, moved past the `Rec`s around it.
@@ -129,7 +134,7 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
 
 /// The items of the aliases the module `m` defines, in the order they were read.
 pub fn items_of(m: Sym) -> Vec<String> {
-    let mut all: Vec<(u64, String)> = crate::parse::names::with(|s| s.aliases.values().filter(|a| a.module == m).map(|a| (a.seq, crate::parse::source::shown(a.item.as_str()))).collect());
+    let mut all: Vec<(u64, String)> = crate::parse::names::with(|s| s.aliases.values().filter(|a| a.module == m).map(|a| (a.seq, a.decl())).collect());
     all.sort();
     all.into_iter().map(|(_, i)| i).collect()
 }

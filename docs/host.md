@@ -883,7 +883,7 @@ Queries that do not change the session:
 | Query | Gives |
 |---|---|
 | `type_of(expr)` | the text of the type (not run) |
-| `info(name)` | description of a function, builtin function or variable, multi-line text |
+| `info(name)` | what the name is, as `:i` writes it ([Interactive sessions](repl.md#commands) section 2), multi-line text |
 | `browse(m)` | the listing of module `m`; `None` is the program's own module |
 | `show()` | the program so far, one item per line, for reading |
 | `history()` | the items read successfully, in the form `tenon repl` reads, which `:save` writes |
