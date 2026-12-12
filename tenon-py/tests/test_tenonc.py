@@ -86,8 +86,8 @@ def test_values_of_the_library(plain, monkeypatch):
     assert s.feed('(shout "hi")') == "HI"
     with pytest.raises(TypeError, match="unhashable"):
         hash(p)
-    s.feed("(def (inc n:num) n + 1)")
-    _, t = s.feed("(inc, (tally 1))")
+    s.feed("(def (inc n:num) n + 1)\n(def (fn_of g:_->_) g)")
+    _, t = s.feed("((fn_of inc), (tally 1))")
     assert (t.type_name, str(t), repr(t)) == ("tally", "tally", "<tally tally>"), "tally has no show"
 
 
