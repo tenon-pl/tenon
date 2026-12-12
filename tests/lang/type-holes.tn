@@ -139,6 +139,7 @@ g:num->num->num = f
 
 # expect stderr: 12 12
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: go: (j 1 2) does not read the previous step's output, which is dropped
 
 # ---
 # One that takes a function value giving a function value writes the result in parentheses.
@@ -273,7 +274,7 @@ f:_->_ = id
 # expect error: def (f l): g gets [num] by @junction apply and @junction map alike: write the type it takes
 
 # ---
-# `_` alone is a value.
+# `_` alone is a value, not called itself.
 (def (f x:_ y) (x y))
 
 # expect error: parameter x is used as _ and as a function
@@ -289,9 +290,10 @@ f:_->_ = id
 # expect warning: f: (id 2) does not read the previous step's output, which is dropped
 
 # ---
+# It holds a function value where its type comes out as a function type.
 (def (f x:_) h:num->num->num = x |> (h 3 4))
 
-# expect error: def (f x): parameter x is used as a function, num->num->num, and as a value
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import imports.flow)
@@ -559,8 +561,8 @@ f:_->foo = 3
 # expect error: 1 gives num, not an f64
 
 # ---
-# The right side of a variable of one parameter is a step on the value it takes, also where it gives
-# a function value: h gives (f 2) for any value.
+# The right side of a variable of one parameter that lacks none is the function it gives, unless
+# another use makes the variable a function of two: h gives (f 2) for any value.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (f n:num) inc)

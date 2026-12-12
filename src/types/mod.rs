@@ -514,6 +514,19 @@ impl Ty {
         matches!(self, Ty::Fn(a, b) if a.is_argument() && !matches!(**b, Ty::Fn(..) | Ty::Returned(_)))
     }
 
+    /// The parameter and the result of a function type of one parameter, a result that is a
+    /// function as that function.
+    pub(crate) fn one_param(&self) -> Option<(&Ty, &Ty)> {
+        match self {
+            Ty::Fn(a, b) => match &**b {
+                Ty::Fn(..) => None,
+                Ty::Returned(f) => Some((a, f)),
+                b => Some((a, b)),
+            },
+            _ => None,
+        }
+    }
+
     /// Whether a function of this type is called on a list or an element written as one
     /// item (`(p g)`), as a step is: one parameter of such a type, and a result that is no
     /// function.
@@ -1115,6 +1128,13 @@ impl Sig {
     /// How many type variables it holds.
     pub(crate) fn vars(&self) -> u32 {
         self.params.iter().chain(&self.last).map(|p| p.ty.var_count()).chain([self.result.var_count()]).max().unwrap_or(0)
+    }
+
+    /// Whether what a function parameter takes holds a type variable no value parameter has.
+    pub(crate) fn vars_untold(&self) -> bool {
+        let all = || self.params.iter().chain(&self.last).map(|p| &p.ty);
+        let untold = |k: u32| !all().any(|t| !t.is_step() && t.holds_var(k));
+        all().filter(|t| t.is_step()).any(|t| t.params_of().0.iter().any(|a| (0..a.var_count()).any(|k| a.holds_var(k) && untold(k))))
     }
 
     /// Whether it is an operator's function, written infix (`a + b`) or prefix (`!a`), not by

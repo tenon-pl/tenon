@@ -121,11 +121,6 @@ impl<'s> Items<'s> {
     pub(crate) fn at_close(&self) -> bool {
         self.k >= self.items.len()
     }
-
-    /// Whether the next item is the last one before the `)`.
-    pub(crate) fn before_close(&self) -> bool {
-        self.k + 1 == self.items.len()
-    }
 }
 
 /// The application of the built-in function `f` to the arguments read by its parameters:
@@ -174,6 +169,11 @@ pub(crate) fn name_read(n: Sym) -> Pipe {
 
 fn param_var(i: usize, n: Sym) -> Pipe {
     Pipe::Var(Slot::Param(i, n.into(), super::ast::Cell::new()))
+}
+
+/// The function value the function parameter `n` at `i` holds, given no value.
+pub(crate) fn param_fn_value(i: usize, n: Sym) -> Pipe {
+    Pipe::Apply(Arc::new(Apply { head: Head::Value(param_var(i, n), Vec::new()), holes: Vec::new(), takes_previous: false, result: some_value(), feed: Default::default(), at: Default::default() }))
 }
 
 fn unimplemented(s: &Sig) -> String {
@@ -311,6 +311,8 @@ pub(crate) struct Elab<'a> {
     /// Reading the body of a function that runs on its own, which starts with no previous
     /// step's output.
     pub(crate) body: bool,
+    /// Reading the body of a function named by an operator.
+    pub(crate) operator: bool,
     /// The arguments of the call read next may leave parameters to the function value it
     /// gives (`Arg::Hole`).
     pub(crate) open_args: bool,
@@ -391,6 +393,7 @@ impl<'a> Elab<'a> {
             separate: false,
             top: false,
             body: false,
+            operator: false,
             open_args: false,
             assigned: Vec::new(),
             dropped: Vec::new(),
@@ -545,17 +548,34 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// The last parameter, of type `ty`, written next in `c`: a value argument (`value_item`);
-    /// a name that names nothing only with `loose`, read as a local variable where an assignment
-    /// of the item binds it. `None` (nothing read) where nothing is written.
-    fn last_arg(&mut self, ty: Option<&Ty>, c: &mut Items, loose: bool) -> Result<Option<Pipe>, String> {
-        let (Some(ty), Some(x)) = (ty, c.peek()) else { return Ok(None) };
+    /// The last parameter of `s` written next in `c`, read as its type reads an argument
+    /// (`reading_of`); a name that names nothing only with `loose`, read as a local variable
+    /// where an assignment of the item binds it. `None` (nothing read) where nothing is written.
+    fn last_arg(&mut self, s: &Sig, c: &mut Items, loose: bool) -> Result<Option<Pipe>, String> {
+        let (Some(p), Some(x)) = (&s.last, c.peek()) else { return Ok(None) };
+        let open = self.defs.get_full(s.full_name()).and_then(|d| d.def.as_ref()).is_some_and(|d| d.open);
         match &x.node {
+            _ if open && leaves_reading(&p.ty) => {
+                c.k += 1;
+                let outer = self.has_previous;
+                let q = self.open_arg(x, outer, &p.ty);
+                self.has_previous = outer;
+                q.map(Some)
+            }
+            _ if p.ty.is_step() => {
+                c.k += 1;
+                let whose = || format!("{} takes {p}: {s}", s.name);
+                self.no_macro_value(x, whose)?;
+                let outer = self.has_previous;
+                let f = self.arg_read(x, outer, &p.ty, reading_of(&p.ty), &whose);
+                self.has_previous = outer;
+                f.map(Some)
+            }
             Node::Name(n) if self.param(*n).is_none() && self.takes_only_last(*n) => self.explicit_arg_of(c, loose),
             Node::Name(n) if self.param(*n).is_none() && self.unknown(*n) && !(loose && self.local_kind(*n).is_none()) && !self.value_var(*n) && self.fn_var(*n).is_none() => Ok(None),
             _ => {
                 c.k += 1;
-                self.value_item(x, ty).map(Some)
+                self.value_item(x, &p.ty).map(Some)
             }
         }
     }
@@ -596,9 +616,9 @@ impl<'a> Elab<'a> {
         let Some(n) = x.name() else { return Ok(None) };
         if let Some(i) = self.param(n) {
             match &self.params[i].ty {
-                Some(t) if !matches!(t, Ty::Fn(..)) => return Ok(None),
-                Some(_) => self.use_param(n, want.clone())?,
-                None => self.step_param(n)?,
+                _ if self.params[i].untyped() => self.step_param(n)?,
+                Some(Ty::Fn(..)) => self.use_param(n, want.clone())?,
+                _ => return Ok(None),
             }
             return Ok(Some(param_var(i, n)));
         }
@@ -609,12 +629,12 @@ impl<'a> Elab<'a> {
         Ok(Some(Pipe::Var(Slot::Local(n.into(), Holds::Fn(t, Cell::new())))))
     }
 
-    /// The parameter `n` at `i` read: its value where its type is known to be no function,
-    /// else its argument.
+    /// The parameter `n` at `i` read where a value is taken: a step where its type is known to
+    /// be a function type, else its value.
     pub(crate) fn param_read(&self, i: usize, n: Sym) -> Pipe {
         match &self.params[i].ty {
-            Some(t) if !matches!(t, Ty::Fn(..)) => name_read(n),
-            _ => param_var(i, n),
+            Some(Ty::Fn(..)) => param_var(i, n),
+            _ => name_read(n),
         }
     }
 
@@ -814,13 +834,20 @@ impl<'a> Elab<'a> {
             Pipe::Seq(_) => !starts_with_value(e),
             Pipe::App(Fun::Def(c), args) => {
                 let own = match args.get(c.def.params.len()) {
+                    Some(_) if matches!(c.def.in_ty(), Ty::Fn(..)) => false,
                     Some(p) => !starts_with_value(p),
                     None => c.def.step(),
                 };
-                own || args.iter().zip(&c.def.params).any(|(a, p)| !matches!(p.ty, Ty::Fn(..)) && self.reads_previous(a))
+                let reads = |(a, p): (&Pipe, &Param)| match p.ty {
+                    // An operator's function operand reads the step's value; one the body of
+                    // another is given was read where that one's call is.
+                    Ty::Fn(..) => crate::interp::eval::infix(&c.def) && !(self.operator && matches!(a, Pipe::Var(Slot::Param(..)))) && self.reads_previous(a),
+                    _ => self.reads_previous(a),
+                };
+                own || args.iter().zip(&c.def.params).any(reads)
             }
             Pipe::Apply(a) => a.takes_previous,
-            Pipe::Var(Slot::Param(i, _, _)) => self.params.get(*i).and_then(|p| p.ty.as_ref()).is_some_and(|t| matches!(t, Ty::Fn(..))),
+            Pipe::Var(Slot::Param(i, _, _)) => self.params.get(*i).is_some_and(|p| p.function || matches!(p.ty, Some(Ty::Fn(..)))),
             Pipe::Var(Slot::Local(_, Holds::Fn(..))) => true,
             _ => false,
         }
@@ -1146,6 +1173,11 @@ impl<'a> Elab<'a> {
                 self.use_param(n, t.clone())?;
                 return Ok(self.value_alone(param_var(i, n), &t));
             }
+            // With no previous step's output to read it is what it holds.
+            if !self.has_previous && self.params[i].untyped() {
+                self.count_param(n);
+                return Ok(name_read(n));
+            }
             self.step_param(n)?;
             return Ok(param_var(i, n));
         }
@@ -1275,7 +1307,7 @@ impl<'a> Elab<'a> {
                 self.use_param(n, t.clone())?;
                 self.value_call(param_var(i, n), Some(t), &mut c)?
             }
-            _ if self.param(n).is_some_and(|i| self.params[i].ty.is_none()) && !(st.items.len() == 2 && self.explicit_next(&c, false)) => {
+            _ if self.param(n).is_some_and(|i| self.params[i].untyped()) && !(st.items.len() == 2 && self.explicit_next(&c, false)) => {
                 self.count_param(n);
                 self.called_param(n);
                 let i = self.param(n).unwrap();
@@ -1521,17 +1553,7 @@ impl<'a> Elab<'a> {
         if args.iter().any(|a| matches!(a, Arg::Hole)) {
             return self.partial(None, s, args);
         }
-        let last = match &s.last {
-            Some(p) if p.ty.is_step() && let Some(x) = c.next() => {
-                let whose = || format!("{} takes {p}: {s}", s.name);
-                self.no_macro_value(x, whose)?;
-                let outer = self.has_previous;
-                let f = self.arg_read(x, outer, &p.ty, reading_of(&p.ty), &whose);
-                self.has_previous = outer;
-                Some(f?)
-            }
-            l => self.last_arg(l.as_ref().map(|l| &l.ty), c, true)?,
-        };
+        let last = self.last_arg(s, c, true)?;
         if last.is_none() && !self.has_previous && !s.gives_nothing() && s.last.is_some() {
             return self.partial(None, s, args);
         }
@@ -1758,6 +1780,7 @@ impl<'a> Elab<'a> {
             Choice::VALUE => self.value_item(x, ty),
             Choice::STEP if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
             Choice::STEP => self.inside(|e| e.item_steps(x)),
+            _ if self.value_step(x) => self.expr(x),
             _ => self.stage(x),
         }
     }
@@ -1899,6 +1922,11 @@ impl<'a> Elab<'a> {
             for (x, p) in xs.iter().zip(&d.params) {
                 let a = match reading_of(&p.ty) {
                     Choice::VALUE => self.operand(x, &Ty::Var(ELEM)),
+                    // A step operand of an `@inline` operator reads the value of the step it is in.
+                    k @ Choice::STEP if d.def.as_ref().is_some_and(|d| d.inline) => match self.function_name(x, &p.ty, &|| format!("{o} takes {p}: {s}")) {
+                        Ok(None) => self.reading(x, &p.ty, k),
+                        q => q.map(|q| q.expect("a function read")),
+                    },
                     k => self.arg_read(x, outer, &p.ty, k, &|| format!("{o} takes {p}: {s}")),
                 };
                 self.has_previous = outer;
@@ -1951,18 +1979,6 @@ impl<'a> Elab<'a> {
             }).collect();
             return self.no_result(Some(n), sig, args);
         }
-        // `(main NAME)` reads NAME as a value variable, also one bound only after it, for the
-        // checks to report.
-        if let (Some(_), true, Some(Syn { node: Node::Name(g), .. })) = (&d.last, d.params.is_empty(), c.peek())
-            && c.before_close()
-            && !self.defs.contains_key(*g)
-        {
-            c.k += 1;
-            self.known_local(*g)?;
-            self.value_use(*g)?;
-            self.used.push(n);
-            return self.call_of(n, Vec::new(), Some(name_read(*g)));
-        }
         let takes_previous = d.last.is_some() || d.def.as_ref().is_some_and(|d| d.last.is_some());
         if d.params.is_empty() && !self.last_next(c, takes_previous) {
             return Err(format!("{n} takes {}: {shown}", sig.arity()));
@@ -1990,7 +2006,7 @@ impl<'a> Elab<'a> {
         };
         let last = match open {
             Some(q) => Some(q),
-            None => self.last_arg(sig.last.as_ref().map(|l| &l.ty), c, !d.params.is_empty() || takes_previous)?,
+            None => self.last_arg(sig, c, !d.params.is_empty() || takes_previous)?,
         };
         if last.is_none() && !self.has_previous && d.def.as_ref().is_some_and(|d| d.step()) && !args.is_empty() {
             return self.partial(Some(n), sig, args);
@@ -2133,7 +2149,7 @@ pub(crate) fn written_last(last: Pipe, p: Pipe) -> Pipe {
     let fits = match f {
         Fun::Builtin(b) => b.takes_previous(args) && b.sig.params.iter().all(|q| q.rep == Rep::One) && args.len() == b.sig.params.len(),
         Fun::Def(c) if c.def.inline => super::check::reads_beside(args, &c.def.sig.params) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
-        Fun::Def(c) => c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
+        Fun::Def(c) => c.def.sig.last.is_some() && args.len() == c.def.sig.params.len(),
     };
     match (fits, f) {
         (true, _) => Pipe::App(f.clone(), args.iter().cloned().chain([last]).collect::<Vec<_>>().into()),

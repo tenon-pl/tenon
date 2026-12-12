@@ -532,6 +532,10 @@ pub struct CellData {
     reads_handed: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
+    /// The arguments for function parameters that are evaluated once and give the function.
+    evaluated: Owned<Vec<usize>>,
+    /// What the variables of the signature of a built-in called are (`Infer::record_builtin`).
+    instance: Owned<Ty>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
@@ -651,6 +655,8 @@ impl Cell {
             reads_handed: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
+            evaluated: Owned::none(),
+            instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
         }))
@@ -701,6 +707,7 @@ impl Cell {
     /// `o` holds; the node is fed as it is.
     pub fn copy_whole(&self, o: &Cell) {
         self.copy_wraps(o);
+        self.0.instance.set(o.0.instance.arc());
         if let Some(ds) = o.dicts() {
             self.set_dicts(ds.srcs.clone());
         }
@@ -712,6 +719,33 @@ impl Cell {
     /// Takes the conversions of the arguments `o` holds.
     pub fn copy_wraps(&self, o: &Cell) {
         self.0.wraps.set(o.0.wraps.arc());
+        self.0.evaluated.set(o.0.evaluated.arc());
+    }
+
+    /// What the variables of the signature of the built-in called are here, where the check
+    /// records them; none else.
+    pub(crate) fn instance(&self) -> Vec<Ty> {
+        self.0.instance.get().and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
+    }
+
+    pub(crate) fn set_instance(&self, t: Ty) {
+        self.0.instance.set(Some(Arc::new(t)));
+    }
+
+    /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
+    /// the function; else it is the body of one.
+    #[inline]
+    pub fn evaluated(&self, i: usize) -> bool {
+        self.0.evaluated.get().is_some_and(|e| e.contains(&i))
+    }
+
+    pub fn set_evaluated(&self, i: usize, b: bool) {
+        if self.evaluated(i) == b {
+            return;
+        }
+        let others = self.0.evaluated.get().into_iter().flatten().copied().filter(|j| *j != i);
+        let all = others.chain(b.then_some(i)).collect();
+        self.0.evaluated.set(Some(Arc::new(all)));
     }
 
     /// The reading of a `Choice` the check picked.
@@ -1227,13 +1261,15 @@ pub fn starts_with_value(p: &Pipe) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| starts_with_value(p));
     }
+    // A function written for the last parameter is no step run on the previous step's output.
+    let last = |sig: &crate::types::Sig, q: &Pipe| sig.last.as_ref().is_some_and(|l| l.ty.is_step()) || starts_with_value(q);
     match p {
         p if value_name(p).is_some() => true,
         Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
         Pipe::Seq(ps) => ps.first().is_some_and(starts_with_value),
-        Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => starts_with_value(&args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
+        Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
         Pipe::App(Fun::Def(c), _) => !c.def.step(),
-        Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => starts_with_value(&args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
+        Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
         Pipe::App(Fun::Builtin(b), args) => !b.takes_previous(args) && b.sig.params.is_empty() && !b.sig.gives_nothing(),
         Pipe::Apply(a) => !a.takes_previous,
         _ => false,
@@ -1566,11 +1602,6 @@ fn w_arg(o: &mut Out, e: &Pipe) {
         }
         _ => w_expr(o, e, ATOM),
     }
-}
-
-/// `p` written as a stage: a sequence in parentheses.
-pub fn show_stage(p: &Pipe) -> String {
-    stage(p)
 }
 
 /// The value a call of an `@inline` function with its last parameter written, `(main r)`, is

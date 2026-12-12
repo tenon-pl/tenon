@@ -111,11 +111,14 @@ f:[sym]->[sym] = h
 # expect error: unknown name nope; did you mean none?
 
 # ---
-# The kinds of its parameters come from the uses in its body, so a conflict is an error where
-# it is defined: the body starts from p, a value, and runs it as a step.
+# The body starts from p, a value, and runs it as a step: where it is put in place, p is to be a
+# function that takes itself.
+(import imports.flow)
+(def (inc n:num) n + 1)
 (def @inline (twice p) p |> p)
+(twice inc)
 
-# expect error: def @inline (twice p): parameter p is used as a value and as a function
+# expect error: in @inline twice: parameter p is used as num->num and as a step on a function
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.

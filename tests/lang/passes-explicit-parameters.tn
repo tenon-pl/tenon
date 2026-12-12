@@ -70,7 +70,7 @@
 (import toy)
 (def (f p:[sym]->[sym]) (repeat p id))
 
-# expect error: def (f p): p gives [sym], not a num
+# expect error: def (f p): p gives [sym]->[sym] here, where repeat takes n:num (the body starts with no previous output)
 
 # ---
 (import toy)

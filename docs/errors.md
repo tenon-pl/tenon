@@ -154,10 +154,10 @@ Types are checked against signatures, and the signature is attached to the error
   - when the function value is handed on through more steps, the first step whose value did not fit is reported: `"a" |> inc |> inc`
   - in the body of an `@inline` function the call is named: `in @inline bad: inc takes n:num; here it gets a text: ...`
 - **No junction for a value that fits**: when an error writes a step and no junction handed that step (or the last step of a pipeline) the value it reads, `(no @junction here hands it the value it reads)` follows what the error says of it. This is decided once the junctions are chosen, the same in every position. With no junction definitions, after `(def (g n:num) n)`:
-  - an argument or a condition: `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`; `(g (3 |> g))` reports `g takes n:num; (3 |> g) gives num->num, not a num (...)`
+  - an argument or a condition: `(list.filter (id == 2) xs)` reports `filter takes c:a->num; on the num it is given, id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`; `(g (3 |> g))` reports `g takes n:num; (3 |> g) gives num->num, not a num (...)`
   - an operand: `(3 |> g) + 1` reports `(3 |> g) gives num->num, where + needs a num (...)`, and the same for `==`, `!=` and the other operators
   - a value printed and the program's value: `print writes (3 |> g) (...): num->num has no show: ...`, `the program writes its value 3 |> g (...): ...`
-  - the right side of a variable and a position taken apart: `x = (3 |> g): (3 |> g) gives num->num (...): ...`, `p holds num->num; (3 |> g) gives num->num, not a num (...)`, `position 0 of ((3 |> g), 1) gives num->num (...), ...`
+  - the right side of a variable and a position taken apart: `x = (3 |> g): (3 |> g) gives num->num (...): ...`, `p holds text->num; (3 |> g) gives num->num (...)`, `position 0 of ((3 |> g), 1) gives num->num (...), ...`
   - An error that writes a larger expression holding the step, not the step (`print writes ((3 |> g), 1)`, `(3 |> g) + (3 |> g): num->num has no arith: ...`), has no note.
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -205,7 +205,7 @@ What may be assigned, and what type the right side of an assignment must give ([
   - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
   - a function variable is given another type: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
-- The step bound to a function variable does not give the function's result: `h:num->num = (f 2)` after `(def (f n:num) inc)` reports `h holds num->num; (f 2) gives num->num, not a num`
+- What is bound to a function variable is no function of its type: after `(def (mk n:num) (add n))`, `h:num->num = (mk id)` reports `h holds num->num; on the num it is given, (mk id) gives num->num, not a num` (a call in it lacks a parameter, so it is the body of `h`), and `h:text->num = (mk 2)` reports `h holds text->num; (mk 2) is num->num`
 - The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`. A type variable in the type is written `_`, so that what the error writes can be written: `as in q:num->_ = ...` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4)
 - A type that is no function type written for a name of these places, `x:num = 3`, `x:_ = 3`: `x:_ = ...: a function variable takes a function type, as in num->num or text->text`
@@ -226,7 +226,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
 - A `@convert` def with an operator name: `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _` ([Function definitions](functions.md#def) section 1).
 - A parameter with the same name as an existing name, or repeated.
-- A parameter used in conflicting ways: both as a value and as a function, or as two types.
+- A parameter used as two types, as a number and as a function for example.
 
 **`@inline`** ([Function definitions](functions.md#inline) section 4)
 

@@ -307,7 +307,7 @@ A notation is how a type of a registered source is written besides its name: std
 
 - Signatures, `:t` and errors write the type inferred. A printed `def` or binding writes `_` as written, since its body is read by that.
 - A `_` at the result that comes out as a function type makes the type flat, as a type variable there does ([Function definitions](functions.md#function-values) section 8): a name written `f:num->_` may hold a `num->num->num`; `(f 1)` is then the function value of the rest. A `num->(num->num)` is not of that type: write `f:num->(_->_)`.
-- `x:_` that comes out as a function type is an error, as for a parameter with no written type used as a value.
+- `x:_` is the value the argument gives, as a parameter with no written type used as a value is: it holds a function value where its type comes out as a function type (`(def (f x:_) h:num->num->num = x |> (h 3 4))` is `(f x:num->num->num) num`), and is not called itself: `(x 1)` is an error.
 - An argument for a parameter written with `_` is read by the type inferred, as for a parameter with no written type ([Function definitions](functions.md#function-params) section 2.2).
 - A part nothing decides is reported as the type of a name without a written type is: where that type is needed.
 - A definition that others rely on writes the whole type: `(type ...)`, `(foreign ...)`, `extern`, `trait`, the head of an `impl` and `(literal ...)` take no `_`. The `def`s of an `impl` are `def`s, and take it.

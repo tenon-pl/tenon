@@ -682,7 +682,7 @@ impl<'f> Fc<'f> {
                     args.push(match pass_of(q) {
                         Pass::Ref => format!("&{v}"),
                         Pass::Value => v.to_string(),
-                        Pass::Fn => return Err("a conversion of a function".into()),
+                        Pass::Fn => format!("&{v}"),
                     });
                 }
                 if h.input.is_some() {

@@ -154,7 +154,7 @@ fn binds_in(p: &Pipe, inside: &Inside, holes: &Holes, found: &mut Facts<bool>) -
             Head::Value(..) => true,
         },
         Pipe::FnValue(q) => binds_in(q, inside, holes, found),
-        Pipe::Var(Slot::Param(i, ..)) => inside.0.is_none_or(|args| args.get(*i).is_some_and(|b| *b)),
+        Pipe::Var(Slot::Param(i, ..)) => inside.0.is_none_or(|args| args.get(*i).is_none_or(|b| *b)),
         Pipe::Var(Slot::Given(k)) => holes.function(*k),
         Pipe::Var(Slot::Local(_, Holds::Fn(..))) => true,
         Pipe::App(Fun::Def(c), args) if c.def.inline => {
