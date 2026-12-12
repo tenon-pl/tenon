@@ -143,9 +143,9 @@ impl<'f> Fc<'f> {
         let mut repr = vec![Repr::Plain; f.locals.len()];
         for (i, l) in f.locals.iter().enumerate() {
             repr[i] = match (&l.ty, l.shared) {
-                (Ty::Fn(..), _) => Repr::FnVal,
                 (t, true) if copy(t) => Repr::Cell,
                 (_, true) => Repr::RefCell,
+                (Ty::Fn(..), _) => Repr::FnVal,
                 _ => Repr::Plain,
             };
         }
@@ -405,6 +405,16 @@ impl<'f> Fc<'f> {
         })
     }
 
+    /// The function value the local `l` holds, of its own.
+    pub(super) fn frozen(&self, l: LocalId) -> String {
+        let n = self.name(l);
+        match self.repr[l as usize] {
+            Repr::FnVal => format!("{n}.clone()"),
+            Repr::RefCell => format!("{n}.borrow().clone()"),
+            _ => format!("{n}.freeze()"),
+        }
+    }
+
     /// The call of the function `a` on `x`.
     pub(super) fn call_fn(&mut self, a: &Atom, x: &str) -> R<String> {
         let Atom::Local(l) = a else { return Err("a call of no function".into()) };
@@ -414,6 +424,8 @@ impl<'f> Fc<'f> {
             Repr::ByRef if self.lends_param(*l) => format!("{n}({cx}, &{x})"),
             Repr::ByRef => format!("{n}({cx}, {x})"),
             Repr::FnRef | Repr::Frozen | Repr::FnVal | Repr::FnArg => format!("{n}.call({cx}, {x})"),
+            // The call may bind it again.
+            Repr::RefCell => format!("{{ let f = {n}.borrow().clone(); f.call({cx}, {x}) }}"),
             r => return Err(format!("a call of {n} held as {r:?}")),
         })
     }
@@ -426,6 +438,7 @@ impl<'f> Fc<'f> {
         Ok(match self.repr[*l as usize] {
             Repr::FnRef => n,
             Repr::FnVal => format!("&{n}"),
+            Repr::RefCell => format!("&{n}.borrow().clone()"),
             Repr::Frozen | Repr::FnArg if erase => {
                 let (pa, pr) = g.fn_parts(&self.f.local(*l).ty)?;
                 format!("&{n} as &dyn rt::Func<{pa}, {pr}>")
@@ -607,10 +620,7 @@ impl<'f> Fc<'f> {
     fn rhs(&mut self, g: &mut Gen, r: &'f Rhs, ty: &Ty) -> R<String> {
         Ok(match r {
             Rhs::Atom(a) => match a {
-                Atom::Local(l) if matches!(self.f.local(*l).ty, Ty::Fn(..)) => match self.repr[*l as usize] {
-                    Repr::FnVal => format!("{}.clone()", self.name(*l)),
-                    _ => format!("{}.freeze()", self.name(*l)),
-                },
+                Atom::Local(l) if matches!(self.f.local(*l).ty, Ty::Fn(..)) => self.frozen(*l),
                 a => self.read(g, a)?,
             },
             Rhs::Global(i) => format!("g{i}()"),
@@ -652,14 +662,12 @@ impl<'f> Fc<'f> {
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
             Rhs::Apply(a) => self.apply(g, a, ty)?,
             Rhs::Freeze(a) => match a {
-                Atom::Local(l) if self.repr[*l as usize] == Repr::FnVal => format!("{}.clone()", self.name(*l)),
-                Atom::Local(l) => format!("{}.freeze()", self.name(*l)),
+                Atom::Local(l) => self.frozen(*l),
                 _ => return Err("a freeze of no local".into()),
             },
             Rhs::Then(a, c) => {
                 let f = match a {
-                    Atom::Local(l) if self.repr[*l as usize] == Repr::FnVal => format!("{}.clone()", self.name(*l)),
-                    Atom::Local(l) => format!("{}.freeze()", self.name(*l)),
+                    Atom::Local(l) => self.frozen(*l),
                     _ => return Err("a conversion of no function".into()),
                 };
                 let (pa, _) = g.fn_parts(&self.f.local(local(a)?).ty)?;
