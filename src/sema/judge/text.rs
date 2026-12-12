@@ -97,7 +97,7 @@ impl<'t, 'a> Text<'t, 'a> {
     }
 
     /// The parts of the node `i`, `p`, with their numbers.
-    fn parts(&self, i: u32, p: &'a Pipe) -> Vec<(u32, &'a Pipe)> {
+    pub(super) fn parts(&self, i: u32, p: &'a Pipe) -> Vec<(u32, &'a Pipe)> {
         let mut k = i + 1;
         let mut next = || {
             let i = k;
@@ -140,6 +140,15 @@ impl<'t, 'a> Text<'t, 'a> {
             n = q;
         }
         n
+    }
+
+    /// `f` on each node of `texts`.
+    pub(super) fn each(&self, texts: &[(u32, &'a Pipe)], f: &mut dyn FnMut(u32, &'a Pipe)) {
+        let mut left: Vec<(u32, &'a Pipe)> = texts.iter().map(|(i, p)| (*i, only(p))).collect();
+        while let Some((i, p)) = left.pop() {
+            f(i, p);
+            left.extend(self.parts(i, p));
+        }
     }
 
     /// The first node `f` holds for.

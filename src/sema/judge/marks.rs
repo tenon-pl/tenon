@@ -74,20 +74,29 @@ pub(super) struct Marks<'o> {
     pub(super) all: Vec<Mark>,
     /// Told each node marked.
     tell: Option<&'o mut Tell<'o>>,
+    /// The nodes found to be where a function is taken.
+    functions: &'o [u32],
 }
 
 impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
     pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
-        let mut m = Marks { own, def, all, tell: None };
+        let mut m = Marks { own, def, all, tell: None, functions: &[] };
         let r = m.mark(p, None);
         (r, m.all)
     }
 
     /// `tell` each node of `p` with its marks.
     pub(super) fn each(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, p: &Pipe, tell: &'o mut Tell<'o>) {
-        Marks { own, def, all: Vec::new(), tell: Some(tell) }.mark(p, None);
+        Marks { own, def, all: Vec::new(), tell: Some(tell), functions: &[] }.mark(p, None);
+    }
+
+    /// Those of `p`, after the nodes `all`, once it is known which nodes are `functions`.
+    pub(super) fn solved(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, functions: &'o [u32], all: Vec<Mark>, p: &Pipe) -> Vec<Mark> {
+        let mut m = Marks { own, def, all, tell: None, functions };
+        m.mark(p, None);
+        m.all
     }
 
     /// The marks of `p`, at a place of type `to` where that is told.
@@ -107,8 +116,9 @@ impl<'o> Marks<'o> {
 
     /// Whether the value `p` gives where one of type `to` is taken depends on the one before.
     fn value(&mut self, p: &Pipe, to: Option<&Ty>) -> bool {
+        let i = self.all.len() as u32;
         let m = self.mark(p, to);
-        m.reads || !m.gives
+        (m.reads || !m.gives) && !self.functions.contains(&i)
     }
 
     fn node(&mut self, p: &Pipe, to: Option<&Ty>) -> (bool, bool, bool) {

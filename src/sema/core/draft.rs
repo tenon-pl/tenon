@@ -44,6 +44,8 @@ pub(crate) struct Draft {
     pub(crate) body: Term,
     /// What its calls need of the implementations: in it `Call::dicts` are the places here.
     pub(crate) needs: Vec<Need>,
+    /// The steps that drop the value before them.
+    pub(crate) drops: Vec<String>,
 }
 
 /// Steps of one sequence.
@@ -55,6 +57,7 @@ pub(crate) struct TopDraft {
     pub(crate) before: Vec<(Name, VarId)>,
     pub(crate) items: Vec<Item>,
     pub(crate) after: Vec<(Name, VarId)>,
+    pub(crate) drops: Vec<String>,
 }
 
 pub(crate) struct Item {
@@ -70,7 +73,7 @@ pub(crate) struct Item {
 pub(crate) struct Drafts(Mutex<Vec<Arc<TopDraft>>>);
 
 impl Drafts {
-    fn all(&self) -> Vec<Arc<TopDraft>> {
+    pub(crate) fn all(&self) -> Vec<Arc<TopDraft>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -104,7 +107,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Optio
 }
 
 pub(crate) fn finished(defs: &[Arc<Def>], d: &Arc<Def>, draft: Draft, inlines: &Inlines) -> R<Code> {
-    let Draft { mut vars, params, mut body, needs } = draft;
+    let Draft { mut vars, params, mut body, needs, .. } = draft;
     for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
         vars[*v as usize].name = n.into();
     }

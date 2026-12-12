@@ -16,6 +16,11 @@ impl Compiled {
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
         super::select::scope(self.defs.iter(), || self.check_flow())?;
+        #[cfg(debug_assertions)]
+        if let drafts @ [_, ..] = &self.drafts.all()[..] {
+            let now = drafts.iter().flat_map(|t| t.drops.clone()).collect();
+            super::judge::dropped(&format!("top {}", self.steps(0, 0).iter().map(|p| show(p)).collect::<Vec<_>>().join(" ;; ")), all[..tops].iter().flat_map(|(_, uses)| uses.steps_dropped()).collect(), now);
+        }
         unsaved_in_defs(&all[tops..])
     }
 
@@ -280,7 +285,15 @@ impl Compiled {
     /// name, with what it uses.
     pub(crate) fn uses(&self) -> Vec<(String, Uses)> {
         let defs = self.defs.iter().filter(|d| d.role.is_none());
-        self.top_uses().into_iter().chain(defs.map(|d| (d.name.to_string(), body_uses(d)))).collect()
+        let defs = defs.map(|d| {
+            let uses = body_uses(d);
+            #[cfg(debug_assertions)]
+            if let Some(super::core::draft::Judged::Written(w)) = d.wheres.2.get() {
+                super::judge::dropped(&super::defs::show_def(d), uses.steps_dropped(), w.drops.clone());
+            }
+            (d.name.to_string(), uses)
+        });
+        self.top_uses().into_iter().chain(defs).collect()
     }
 }
 
@@ -476,6 +489,11 @@ const VALUE: &str = "variable";
 const FUNCTION: &str = "function variable";
 
 impl Uses {
+    #[cfg(debug_assertions)]
+    fn steps_dropped(&self) -> Vec<String> {
+        self.dropping.iter().map(|d| show(&d.step)).collect()
+    }
+
     /// The steps of `dropping` as warnings write them: one that has a warning of its own written
     /// `(...)` in a step it is in.
     pub(crate) fn dropped_steps(&self) -> Vec<String> {
@@ -856,7 +874,7 @@ pub(crate) struct Previous {
 impl Previous {
     /// Whether `p` reads a local variable a rename made (`Name::is_fresh`), not inside the bodies
     /// of the `@inline` calls: `defs::any` of it, found once for each node.
-    fn reads_fresh(&mut self, p: &Pipe) -> bool {
+    pub(crate) fn reads_fresh(&mut self, p: &Pipe) -> bool {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.reads_fresh(p));
         }

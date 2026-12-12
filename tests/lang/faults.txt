@@ -14,7 +14,11 @@ convert-places.tn [4]
 
 convert-places.tn [5]
 - (some 1) gives num?, where a num is needed: write (else D (some 1))
-+ s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq (no @junction here hands it the value it reads)
++ s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq
+
+convert-places.tn [6]
+- (s2 id (some 1)) + 1 takes num?; here it gets a num (no @junction here hands it the value it reads)
++ (s2 id (some 1)) + 1 takes num?; here it gets a num
 
 convert-places.tn [8]
 - id gives num?, where a num is needed: write (else D id)
@@ -86,7 +90,7 @@ errors-doc.tn [69]
 
 errors-misfed.tn [7]
 - id gives text, not a num
-+ ~~ needs a num; id is text
++ ~~ needs a num; id gives text
 
 errors-misfed.tn [8]
 - 1 gives num, not a text
@@ -126,11 +130,11 @@ errors-misfed.tn [70]
 
 eval-bare-and-parens.tn [34]
 - inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
-+ add takes k:num; inc is [num], not a num: write (inc X), X one num of [num]
++ add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 eval-bare-and-parens.tn [35]
 - inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
-+ add takes k:num; inc is [num], not a num: write (inc X), X one num of [num]
++ add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 eval-bare-and-parens.tn [52]
 - def (p3 n): inc gives num->num here, where + needs a num (the body starts with no previous output)
@@ -142,7 +146,7 @@ eval-bare-and-parens.tn [53]
 
 eval-bare-and-parens.tn [60]
 - add takes b:num; here it gets [num]: (add a:num b:num) num
-+ add takes b:num; dbl is [num], not a num: write (dbl X), X one num of [num]
++ add takes b:num; dbl gives [num], not a num: write (dbl X), X one num of [num]
 
 eval-closures.tn
 - def (c1 g): rewrite takes g:[sym]; here it gets a?: (rewrite g:[sym]) [sym]
@@ -168,10 +172,6 @@ eval-function-values.tn [5]
 - def (toy.steps g): rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
 + def (toy.steps g): union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
-eval-function-values.tn [9]
-- def (toy.steps g): f holds num, so it cannot be bound to sym: id gives sym
-+ def (toy.steps g): f holds num, so it cannot be bound to sym: id is sym
-
 eval-function-values.tn [14]
 - def (f p g): filter takes c:a->num; p gives [sym], not a num
 + def (f p g): p goes where filter takes c:a->num and where best takes p:[sym]->[sym]...
@@ -186,7 +186,7 @@ eval-function-values.tn [23]
 
 eval-globals.tn [2]
 - t holds sym, so it cannot be bound to sym?: id gives sym?; write (else D id)
-+ t holds sym, so it cannot be bound to sym?: id is sym?: write (else D id)
++ t holds sym, so it cannot be bound to sym?: id gives sym?: write (else D id)
 
 eval-globals.tn [12]
 - def (toy.steps g): limit holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]
@@ -218,15 +218,15 @@ eval-inline-calls.tn [1]
 
 eval-inline-calls.tn [4]
 - main gives sym?, where a sym is needed: write (else D main)
-+ h takes t:sym; main is sym?, not a sym: write (else D main)
++ h takes t:sym; main gives sym?, not a sym: write (else D main)
 
 eval-inline-calls.tn [6]
 - main gives sym?, where a sym is needed: write (else D main)
-+ h takes t:sym; main is sym?, not a sym: write (else D main)
++ h takes t:sym; main gives sym?, not a sym: write (else D main)
 
 eval-inline-calls.tn [9]
 - main gives sym?, where a sym is needed: write (else D main)
-+ sz takes t:sym; main is sym?, not a sym: write (else D main)
++ sz takes t:sym; main gives sym?, not a sym: write (else D main)
 
 eval-inline-calls.tn [10]
 - def (sz t): (main t) gives sym?, where a sym is needed: write (else D (main t))
@@ -293,15 +293,15 @@ eval-junctions.tn [29]
 
 eval-last-parameters.tn [1]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-last-parameters.tn [2]
 - def (below t g): main gives sym?, where a sym is needed: write (else D main)
-+ def (below t g): size takes s:sym; main is sym?, not a sym: write (else D main)
++ def (below t g): size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-last-parameters.tn [3]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-list-functions.tn [1]
 - one gets [num] by @junction apply and @junction each and @junction map alike: write the type it takes
@@ -329,23 +329,23 @@ eval-main-index.tn [3]
 
 eval-numbers.tn [2]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-numbers.tn [3]
 - same takes r:sym?? here, for r:a?; (main e) gives sym?
-+ same takes x:sym? here, for x:a?; main is sym??: write (else D main)
++ same takes x:sym? here, for x:a?; main gives sym??: write (else D main)
 
 eval-numbers.tn [9]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-numbers.tn [10]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-numbers.tn [11]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-operator-bodies.tn [19]
 - "x" gives text, not a num
@@ -377,7 +377,7 @@ eval-opt.tn [16]
 
 eval-ord-arith.tn [11]
 - main gives sym?, where a sym is needed: write (else D main)
-+ size takes s:sym; main is sym?, not a sym: write (else D main)
++ size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-ord-arith.tn [12]
 - (main x) gives sym?, where a sym is needed: write (else D (main x))
@@ -401,7 +401,7 @@ eval-params.tn [9]
 
 eval-params.tn [11]
 - main gives sym?, where a sym is needed: write (else D main)
-+ g2 takes t:sym; main is sym?, not a sym: write (else D main)
++ g2 takes t:sym; main gives sym?, not a sym: write (else D main)
 
 eval-partial.tn [11]
 - print has no result, and a function without a result is no value, where id takes x:a
@@ -457,7 +457,7 @@ eval-print.tn [8]
 
 eval-sequence-examples.tn [23]
 - inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
-+ add takes k:num; inc is [num], not a num: write (inc X), X one num of [num]
++ add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 eval-sequence-examples.tn [28]
 - ap takes f:num->[num]; inc gives num
@@ -471,17 +471,13 @@ eval-sum.tn [17]
 - get takes x:(maybe num); here it gets (imports.opt2.maybe num): (get x:(maybe num)) num
 + get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)
 
-eval-texts.tn [4]
-- s holds text, so it cannot be bound to sym: id gives sym
-+ s holds text, so it cannot be bound to sym: id is sym
-
 eval-texts.tn [7]
 - main gives sym?, where a sym is needed: write (else D main)
-+ shown takes t:sym; main is sym?, not a sym: write (else D main)
++ shown takes t:sym; main gives sym?, not a sym: write (else D main)
 
 eval-texts.tn [10]
 - main gives sym?, where a sym is needed: write (else D main)
-+ f takes sym; main is sym?, not a sym: write (else D main)
++ f takes sym; main gives sym?, not a sym: write (else D main)
 
 eval-value-steps.tn [8]
 - size gives sym->num here, where double takes n:num (the program starts with no previous output)
@@ -501,7 +497,7 @@ eval-value-variables.tn [2]
 
 eval-value-variables.tn [4]
 - def (f g): main gives sym?, where a sym is needed: write (else D main)
-+ def (f g): size takes s:sym; main is sym?, not a sym: write (else D main)
++ def (f g): size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 eval-value-variables.tn [5]
 - def (f g): ns holds [num], not a num
@@ -577,11 +573,11 @@ evaluation.tn [98]
 
 evaluation.tn [99]
 - inc takes n:num and gives num; here it gets (box num): write (inc X), X one num of it
-+ add takes k:num; inc is (box num), not a num: write (inc X), X one num of (box num)
++ add takes k:num; inc gives (box num), not a num: write (inc X), X one num of (box num)
 
 evaluation.tn [100]
 - size takes s:sym and gives num; here it gets (box sym): write (size X), X one sym of it
-+ add takes k:num; size is (box num), not a num: write (size X), X one sym of (box sym)
++ add takes k:num; size gives (box num), not a num: write (size X), X one sym of (box sym)
 
 evaluation.tn [101]
 - inc takes n:num and gives num; here it gets (box num): write (inc X), X one num of it
@@ -870,7 +866,7 @@ fn-params.tn [39]
 
 fn-params.tn [41]
 - grow gives [num], not a num
-+ f takes n:num; grow is [num], not a num
++ f takes n:num; grow gives [num], not a num
 
 fn-results.tn [4]
 - (l1 3) gives [num], not a num
@@ -1029,7 +1025,7 @@ infer-junction-defs.tn [7]
 
 infer-signatures.tn [4]
 - def (f g): parameter g goes where clip takes s:sym and where main takes l:[a]; the types written do not tell which it is: write g:TYPE
-+ def (f g): size takes s:sym; main is a?, not a sym: write (else D main)
++ def (f g): size takes s:sym; main gives a?, not a sym: write (else D main)
 
 infer-sum.tn [4]
 - g takes x:num?; here it gets (imports.back.back num): (g x:num?) num
@@ -1127,10 +1123,6 @@ parse-errors-assign.tn [10]
 - same takes (r:a?, x:a?); here it gets sym?: (same r:a? x:a?) num where a: eq
 + if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
-parse-errors-assign.tn [27]
-- keep holds num, so it cannot be bound to sym?: id gives sym?
-+ keep holds num, so it cannot be bound to sym?: id is sym?
-
 parse-errors-calls.tn [6]
 - vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
 + retry takes c:[sym]->num; vowels is sym->num
@@ -1224,11 +1216,11 @@ passes-explicit-parameters.tn [17]
 
 passes-list-variables.tn [29]
 - def (toy.steps g): main gives sym?, where a sym is needed: write (else D main)
-+ def (toy.steps g): vowels takes s:sym; main is sym?, not a sym: write (else D main)
++ def (toy.steps g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 passes-list-variables.tn [30]
 - def (toy.steps g): main gives sym?, where a sym is needed: write (else D main)
-+ def (toy.steps g): vowels takes s:sym; main is sym?, not a sym: write (else D main)
++ def (toy.steps g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 passes-number-pipelines.tn [2]
 - def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
@@ -1248,7 +1240,7 @@ passes-number-pipelines.tn [19]
 
 passes-pipelines.tn [1]
 - def (toy.pipeline g): main gives sym?, where a sym is needed: write (else D main)
-+ def (toy.pipeline g): vowels takes s:sym; main is sym?, not a sym: write (else D main)
++ def (toy.pipeline g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 passes-pipelines.tn [33]
 - def (toy.pipeline g): vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
@@ -1256,7 +1248,7 @@ passes-pipelines.tn [33]
 
 passes-top-level.tn [1]
 - main gives sym?, where a sym is needed: write (else D main)
-+ vowels takes s:sym; main is sym?, not a sym: write (else D main)
++ vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 pipeline-doc.tn [3]
 - f takes x:num?; here it gets a text: (f x:num?) num?
@@ -1296,7 +1288,7 @@ run-imports.tn [12]
 
 run-long-group-chain.tn
 - def (f n): id + "x" takes text; here it gets a num
-+ def (f n): g takes n:num; id is text, not a num
++ def (f n): g takes n:num; id gives text, not a num
 
 run-top-level-errors.tn [5]
 - show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE

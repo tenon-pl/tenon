@@ -92,6 +92,44 @@ impl Judge<'_> {
         }).collect()
     }
 
+    /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
+    /// which none read.
+    pub(super) fn drops(&self, s: &Solver, k: usize) -> Vec<String> {
+        let function = |l: &Later| l.several.is_none() && matches!(s.types.head(l.to.ty), Some(Con::Fn));
+        let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
+        let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
+        let def = self.own.get(k).map(|o| o.def);
+        let mut marks = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
+        for (_, p) in texts {
+            marks = Marks::solved(&self.own, def, &functions, marks, p);
+        }
+        let (mut out, mut fresh) = (Vec::new(), crate::sema::check::Previous::default());
+        let text = text::Text::of(self);
+        let mut steps = |ps: Vec<(u32, &'_ Pipe)>| {
+            let (mut unread, mut first) = (false, true);
+            for (i, p) in ps {
+                let m = marks[i as usize];
+                // A call without a result that nothing stands before is a function value.
+                let gives = m.gives || first && m.reads && !text.unfilled(&text.node(i)).is_empty();
+                first &= !m.gives && !m.reads;
+                let reads = m.reads || matches!(p, Pipe::Var(x) if written_for(def, x) == Some(None));
+                if gives && unread && !reads && !fresh.reads_fresh(p) {
+                    out.push(crate::sema::ast::show(p));
+                }
+                unread = gives || unread && !reads;
+            }
+        };
+        if self.own.is_empty() {
+            steps(texts.iter().map(|(i, p)| (*i, only(p))).collect());
+        }
+        text.each(texts, &mut |i, p| {
+            if let Pipe::Seq(_) = p {
+                steps(text.parts(i, p));
+            }
+        });
+        out
+    }
+
     /// The parameters of the function `k` of the group, the types found for them written.
     pub(super) fn written(&self, s: &Solver, k: usize) -> Vec<Option<Ty>> {
         let (o, mut w) = (&self.own[k], s.written(0));

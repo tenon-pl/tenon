@@ -6,7 +6,7 @@ use super::faults::Faults;
 use super::write::Fill;
 use super::*;
 use crate::sema::ast::{Told, stage};
-use crate::sema::core::draft::{Item, Judged, TopDraft, runs};
+use crate::sema::core::draft::{Draft, Item, Judged, TopDraft, runs};
 use crate::sema::flow::{DefTypes, TopLocal};
 use crate::sema::solve::Outcome;
 use std::io::Write as _;
@@ -146,6 +146,7 @@ pub(crate) fn tops<'a>(to: &crate::sema::core::draft::Drafts, module: Option<cra
         note("one by one", &text, &e);
     }
     ps.iter().for_each(|p| marked(&[], None, p, &text));
+    let drops = j.drops(&solver, 0);
     let sites = Found { scope: &scope, solver: &solver }.sites(&j);
     match sites.is_empty() {
         true => note("same", "", &j.made.len().to_string()),
@@ -160,7 +161,7 @@ pub(crate) fn tops<'a>(to: &crate::sema::core::draft::Drafts, module: Option<cra
     }
     let (vars, needs) = fill.done();
     let after = j.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();
-    to.push(TopDraft { vars, needs, value: steps.value, before: steps.before, items, after });
+    to.push(TopDraft { vars, needs, value: steps.value, before: steps.before, items, after, drops });
     None
 }
 
@@ -255,7 +256,8 @@ pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) -> Op
         let sites = Found { scope: &scope, solver: s }.sites(j);
         for (k, (d, body)) in read.iter().zip(std::mem::take(&mut j.bodies)).enumerate() {
             let params = (0..(d.params.len() + usize::from(d.lead.is_none() && j.own[k].last.is_some())) as VarId).collect();
-            let draft = Fill::new(j, s, &scope, k).draft(body, params);
+            let drops = j.drops(s, k);
+            let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, params) };
             let _ = d.wheres.2.set(Judged::Written(Box::new(draft)));
         }
         match sites.is_empty() {
@@ -282,6 +284,15 @@ fn marked(own: &[Own], def: Option<&DefCheck>, p: &Pipe, names: &str) {
         }
     };
     Marks::each(own, def, p, &mut tell);
+}
+
+/// Compares the steps that drop a value by the check in charge, `was`, and by the judgement.
+pub(crate) fn dropped(what: &str, mut was: Vec<String>, mut now: Vec<String>) {
+    was.sort_unstable();
+    now.sort_unstable();
+    if was != now {
+        note("dropped", what, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
+    }
 }
 
 /// Reads `read` once more with the types found written for its parameters, which is to find the same.
