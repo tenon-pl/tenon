@@ -7,6 +7,10 @@
 inc
 (inc, 1)
 (list.one inc)
+(type sw <on: num->num | off>)
+(on inc)
+(impl (show sw) (def (show s:sw) (case on "on" off "off" s)))
+(on inc)
 (type color <red | green: num>)
 red
 (type @derive show shade <dark | light: num>)

@@ -23,7 +23,7 @@ A session is one program in module `program`; each item you enter is its next it
 |---|---|
 | most values | by the `show` of their type, like the program's value ([Values, types and pipelines](pipeline.md#equality-printing) section 5) |
 | text | with quotes: `"a"` (text inside lists, tuples and `X?` gets none) |
-| function values, and values that hold one | as their type: `num->num`, `(num->num, num)` (not an error, unlike a file's program value) |
+| function values, and values whose type holds one and has no `show` | as their type: `num->num`, `(num->num, num)` (not an error, unlike a file's program value) |
 | items with no value (definitions, imports, assignments, statements whose steps give no value) | nothing |
 
 <details>

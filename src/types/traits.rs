@@ -932,6 +932,11 @@ fn letter<'t>(args: &'t [Option<Ty>], j: u32, t: &Trait, who: &(impl std::fmt::D
     args[j as usize].as_ref().ok_or_else(|| ambiguous(t, who))
 }
 
+/// Whether a value of type `ty` has an implementation of `t`.
+pub(crate) fn has(t: &Arc<Trait>, ty: &Ty) -> bool {
+    need(t, ty, &mut Vec::new(), "").is_ok()
+}
+
 /// The trait `0` derived for the type `1`, as the errors of deriving it write it.
 struct Deriving<'a>(&'a Trait, &'a Ty);
 

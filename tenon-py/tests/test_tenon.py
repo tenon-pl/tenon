@@ -234,6 +234,21 @@ def test_functions():
         f()
 
 
+def test_sums_that_carry_functions():
+    s = tenon.Session()
+    s.feed("(type sw <on: num->num | off>)\n(def (inc n:num) n + 1)")
+    on = s.feed("(on inc)")
+    assert (type(on), on.tag, type(on.value), s.shown) == (tenon.Tagged, "on", tenon.Function, "sw")
+    assert repr(on) == 'Tagged("on", <tenon function>)'
+    assert s.feed("off") == tenon.Tagged("off") and s.shown == "sw"
+    pair = s.feed("((on inc), 1)")
+    assert pair[0].tag == "on" and pair[1] == 1 and s.shown == "(sw, num)"
+    s.feed("(impl (show sw) (def (show s:sw) (case on \"on\" off \"off\" s)))")
+    assert s.feed("(on inc)").tag == "on" and s.shown == "on"
+    p = tenon.Program("(type sw <on: num->num | off>)\n(impl (show sw) (def (show s:sw) (case on \"on\" off \"off\" s)))\n(on id)")
+    assert p.value_type == "sw" and isinstance(p.run().value, tenon.Function)
+
+
 def raised_in_a_thread(f):
     raised = []
 

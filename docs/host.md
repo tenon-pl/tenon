@@ -787,7 +787,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 - `Session::new(libs)` installs `libs` (as `install`) and starts a program in module `program`.
 - `feed(text)` (`text` as for `Program::read`, `impl Into<Text>`) reads the items of `text` as the next items of the program, checks only the new ones, runs them, and gives `Reply { value, shown, ty, warnings }`:
   - `value`: the value its statement gives; none for definitions, imports and assignments;
-  - `shown`: the text written by the type's `show`, with text in quotes; function values and values containing function values are written as their type;
+  - `shown`: the text written by the type's `show`, with text in quotes; function values, and values whose type holds one and has no `show`, are written as their type;
   - `ty`: the type of the value (a `Ty`);
   - `warnings`: leaves out two kinds that mean nothing in interactive use.
 

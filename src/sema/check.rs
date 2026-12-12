@@ -191,15 +191,15 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, recorded) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let (value, shows, by_type, recorded) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);
-        Ok(Checked { warnings, value, shows, recorded })
+        Ok(Checked { warnings, value, shows, by_type, recorded })
     }
 
     /// The flow of the top-level steps from `from` on (`check_new`): the type of the value the
     /// program's own steps among them give last, and the cell of its dictionary of `show`,
-    /// where `write` and that value is no function and holds none.
-    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, super::infer::Recorded), String> {
+    /// where `write` and that value has one, or holds no function value.
+    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool, super::infer::Recorded), String> {
         use crate::types::Ty;
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
@@ -227,16 +227,20 @@ impl Compiled {
         cx.finish()?;
         let value = value.map(|t| cx.zonk(&t));
         let shows = super::ast::Cell::new();
-        if let Some(t) = value.as_ref().filter(|t| write && !holds_fn(t)) {
+        let mut by_type = false;
+        if let Some(t) = value.as_ref().filter(|_| write) {
             let who = "the session writes its value";
-            let show = crate::types::traits::core_for(crate::types::traits::Core::Show, who)?;
-            cx.want(super::infer::Need::Trait(show), vec![t.clone()], shows.clone(), super::infer::Who::Text(who.into()));
-            cx.finish()?;
+            let show = crate::types::traits::core_for(crate::types::traits::Core::Show, who);
+            by_type = holds_fn(t) && !show.as_ref().is_ok_and(|s| crate::types::traits::has(s, t));
+            if !by_type {
+                cx.want(super::infer::Need::Trait(show?), vec![t.clone()], shows.clone(), super::infer::Who::Text(who.into()));
+                cx.finish()?;
+            }
         }
         let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
         let recorded = cx.write_checked();
         crate::types::traits::solve(&[top], &[])?;
-        Ok((value, shows, recorded))
+        Ok((value, shows, by_type, recorded))
     }
 
     /// What the top-level steps use, named by the empty name, then each function's body by
@@ -295,11 +299,13 @@ pub(crate) struct Checked {
     pub(crate) warnings: Vec<String>,
     pub(crate) value: Option<crate::types::Ty>,
     pub(crate) shows: super::ast::Cell,
+    /// Whether the value is written as its type: it holds a function value and has no `show`.
+    pub(crate) by_type: bool,
     pub(crate) recorded: super::infer::Recorded,
 }
 
 /// Whether a value of type `t` is or holds a function value, which has no `show`.
-pub(crate) fn holds_fn(t: &crate::types::Ty) -> bool {
+fn holds_fn(t: &crate::types::Ty) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| holds_fn(t));
     }
