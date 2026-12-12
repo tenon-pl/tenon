@@ -1817,10 +1817,13 @@ fn positions<'a>(cx: &mut Infer<'a>, ps: &'a [(Pipe, Ty)], cell: Cell, previous:
             Pipe::Choice(c) => {
                 let v = cx.fresh();
                 let (previous, out) = (previous.clone(), v.clone());
-                chosen(cx, c, v.clone(), move |cx, k, w| {
+                chosen(cx, c, v.clone(), move |cx, k, _| {
                     let q = c.reading(k)?;
                     if k != Choice::VALUE {
-                        return fn_position(cx, q, &w, at);
+                        // The type written out, as outside a group: what the position gives is
+                        // converted to it.
+                        let t = cx.zonk(&out);
+                        return fn_position(cx, q, &t, at);
                     }
                     let g = position(cx, q, t, None, &previous, at)?;
                     match cx.unify(&out, &g) {

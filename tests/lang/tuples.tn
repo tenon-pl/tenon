@@ -563,3 +563,16 @@ t = (3, dbl)
 # expect stderr: a
 # expect signature f: (f step:(num, text)->a t:(num, text)) a
 # expect value: 1
+
+# ---
+# A step in a position that takes a function is converted alike in a call from outside the functions
+# that call each other, from inside, where the type is written and where the check finds it.
+(import imports.flow)
+(def (f t:(num->num?, num)) (g:num->num?, k) = t |> (if (k > 0) (f ((id * 3), 0)) (else 0 (g 7)) k))
+(def (u t) (g:num->num?, k) = t |> (if (k > 0) (u ((id * 3), 0)) (else 0 (g 7)) k))
+(def (h n) (v 0 ((id * 3), n)))
+(def (v m t) (g:num->[num], k) = t |> (if (k > 0) (h 0) (else 0 (index 0 (g 7))) k))
+(print (f ((id * 3), 1)) (u ((id * 3), 1)) (v 0 ((id * 3), 1)) (h 1))
+
+# expect stderr: 21 21 21 21
+# expect warning: def (v m t): parameter m is never used in the body
