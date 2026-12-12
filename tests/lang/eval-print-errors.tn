@@ -3,7 +3,7 @@
 x3 = (sym "x + 253")
 x3 |> main |> (assert ((else 0 size) > 3) "not \"big\" \\ (#)") |> rewrite
 
-# expect error: (else 0 size) > 3 gives sym->num, not a num (no @junction here hands it the value it reads)
+# expect error: (else 0 size) > 3 takes sym; here it gets sym?
 
 # ---
 (import toy)
@@ -16,7 +16,7 @@ x3 |> main |> time_limit = 0 |> (assert 0 "past the limit too")
 (import toy)
 (sym "x") |> main |> (assert 1)
 
-# expect error: the program writes its value (assert 1) (no @junction here hands it the value it reads): a function without a result has no show: function values have no impls
+# expect error: assert takes msg:text; here it gets sym?: (assert c:num msg:text)
 
 # ---
 (import toy)

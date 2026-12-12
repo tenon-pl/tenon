@@ -264,13 +264,13 @@ t |> show                         # 7
 
 **When no junction fits**
 
-- Later errors are reported as ordinary type errors, for example when it is the program's value: `"x" |> (add 1)` (below).
+- When that function value is used where it does not fit, for example as the program's value, the error names the value that did not fit the step: `"x" |> (add 1)` (below; [Checks and warnings](errors.md) section 1.4).
 - When a written argument does not fit, a type error is reported, naming both sides (section 1).
 
 **Warnings and errors**
 
 - Warning `... does not read the previous step's output, which is dropped`, as in `(inc 2) does not read the previous step's output, which is dropped`.
-- `the program writes its value (add 1) (no @junction here hands it the value it reads): num->num has no show: function values have no impls`: `"x" |> (add 1)` as the program's value.
+- `add takes n:num; here it gets a text: (add k:num n:num) num`: `"x" |> (add 1)` as the program's value.
 
 </details>
 
@@ -602,7 +602,7 @@ xs |> (filter (sq < 3))    # rule 2: applied to each element in the condition, g
 ```
 (def (under k:num n:num) n <= k)
 (print inc)               # rule 2, no previous step's output: inc is a function value, print writes inc: num->num has no show: function values have no impls
-3 |> (print under)         # rule 2, under still lacks k: function value, print writes under: num->num->num has no show: ...
+3 |> (print under)         # rule 2, under still lacks k: function value: under takes (k:num, n:num); here it gets a num: ...
 ```
 
 ```
@@ -612,7 +612,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
 
 ```
 1 |> print         # same as 1 |> (print): writes 1, passes on 1
-1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: function value; as the program's value it reports the program writes its value assert (no @junction here hands it the value it reads): a function without a result has no show: ...
+1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: function value; as the program's value it reports assert takes (c:num, msg:text); here it gets a num: ...
 1 |> (id print)    # print is filled by 1 and evaluated, no result: print gives no value, where id takes x:a
 ```
 
@@ -905,12 +905,12 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 
 **When it does not fit**
 
-- A function value is handed to the next step; when no junction fits the next step, that is a function value too, and wrong uses are reported as ordinary type errors.
+- A function value is handed to the next step; when no junction fits the next step, that is a function value too, and a wrong use reports the first value that did not fit its step ([Checks and warnings](errors.md) section 1.4).
 - When a written argument does not fit, the error names the types:
 
 ```
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # the function value of f2: the program writes its value f2 (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+(list.one 1) |> (f1 3) |> f2     # [num] does not fit what f1 lacks: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
 w:num->([num]->[num])->[num]->[num] = h   # w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
 ```
 

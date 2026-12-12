@@ -115,11 +115,12 @@ fs = (f, 1)
 
 # ---
 # A tuple fits only a step that takes a tuple of its type.
+(import toy)
 (def (pair n:num g:[sym]) (g, n))
 (def (fst t:(num, num)) (a, b) = t |> a)
-(sym "x") |> (pair 3) |> fst
+(list.one (sym "x")) |> (pair 3) |> fst
 
-# expect error: the program writes its value fst (no @junction here hands it the value it reads): (num, num)->num has no show: function values have no impls
+# expect error: fst takes t:(num, num); here it gets ([sym], num): (fst t:(num, num)) num
 
 # ---
 (import imports.flow)
@@ -222,16 +223,18 @@ keep
 
 # ---
 # A step that passes a tuple on gives it to the calls in its arguments that leave out their last parameter, which take a sym or a list.
+(import toy)
 (def (pair n:num g:[sym]) (g, n))
-(sym "x") |> (pair 2) |> (print size)
+(list.one (sym "x")) |> (pair 2) |> (print size)
 
-# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
+# expect error: size takes s:sym; here it gets ([sym], num): (size s:sym) num
 
 # ---
+(import toy)
 (def (pair n:num g:[sym]) (g, n))
-(sym "x") |> (pair 2) |> n = (size * 2)
+(list.one (sym "x")) |> (pair 2) |> n = (size * 2)
 
-# expect error: n holds sym->num, a function value: a variable holds one where its type is written, as in n:sym->num = ...
+# expect error: size * 2 takes sym; here it gets ([sym], num)
 
 # ---
 (import imports.flow)
@@ -268,7 +271,7 @@ t |> (size, (vowels, show))
 (sym "x") |> (index 0) |> f
 
 # expect signature f: (none)
-# expect error: def (f g): in @inline (else 0 size): case takes x:a?; here it gets a function: (case some:a->b none:b x:a?) b
+# expect error: def (f g): in @inline (else 0 size): case takes x:num?; here it gets a function: (case some:a->b none:b x:a?) b
 
 # ---
 # A variable holds the tuple a polymorphic function gives, of the type the check gives it:

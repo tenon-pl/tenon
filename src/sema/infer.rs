@@ -343,6 +343,15 @@ enum Outcome {
     Error(String),
 }
 
+/// A step no junction fills, which is its function value.
+struct Unfed<'a> {
+    /// The error that the value handed to the step is not of the type it takes; `None` where it is
+    /// and no `@junction` hands it on.
+    error: Option<String>,
+    /// The `@inline` calls whose bodies put in place it is in (`Infer::expanding`).
+    inside: Vec<Expanding<'a>>,
+}
+
 /// The types of one check: the variables of the inference, the junctions that wait, the
 /// parameters of the function whose body it is, and the local variables bound so far.
 pub(crate) struct Infer<'a> {
@@ -401,6 +410,11 @@ pub(crate) struct Infer<'a> {
     /// The variables that stand for the function values of calls the previous step's output
     /// would fill where there is none (the start of a program), and the functions' names.
     unfilled: crate::hash::FastMap<u32, String>,
+    /// The variables that stand for the function values of steps no junction fills.
+    unfed: crate::hash::FastMap<u32, Unfed<'a>>,
+    /// The variables bound to a type that holds one of `unfed`, and that type with it, since a
+    /// binding writes its variables out (`Infer::origin`).
+    traced: crate::hash::FastMap<u32, Ty>,
     /// The `@inline` calls whose bodies put in place are being checked, outermost first.
     pub(crate) expanding: Vec<Expanding<'a>>,
     /// The number of `@inline` calls whose bodies were put in place, and the one of each of
@@ -443,7 +457,7 @@ impl<'a> Infer<'a> {
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0, values: Default::default(),
             locals: Locals::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), record: false, nodes: Vec::new(),
-            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
+            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), unfed: Default::default(), traced: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0,
             wanted: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
@@ -534,6 +548,108 @@ impl<'a> Infer<'a> {
         true
     }
 
+    /// Records that the variable `k` was bound to `t`, where `t` holds one of `unfed`; true.
+    fn trace(&mut self, k: u32, t: &Ty) -> bool {
+        if self.unfed.is_empty() {
+            return true;
+        }
+        let mut t = t;
+        while let Ty::Var(w) = t
+            && !self.unfed.contains_key(w)
+            && let Some(u) = self.bound(*w)
+        {
+            t = u;
+        }
+        if self.origin(t, None).is_some() {
+            let t = t.clone();
+            self.traced.insert(k, t);
+        }
+        true
+    }
+
+    /// The type the variable `k` is bound to, with those of `unfed` it holds.
+    fn bound(&self, k: u32) -> Option<&Ty> {
+        self.traced.get(&k).or(self.vars[k as usize].as_ref())
+    }
+
+    /// `top`, with those of `unfed` the type holds.
+    fn held<'t>(&'t self, mut t: &'t Ty) -> &'t Ty {
+        while let Ty::Var(k) = t {
+            match self.bound(*k) {
+                Some(u) => t = u,
+                None => break,
+            }
+        }
+        t
+    }
+
+    /// The step no junction fills whose function value `t` is or holds; where `t` is given for a
+    /// `want`, held where the two differ.
+    fn origin(&self, t: &Ty, want: Option<&Ty>) -> Option<&Unfed<'a>> {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.origin(t, want));
+        }
+        let mut t = t;
+        while let Ty::Var(k) = t {
+            if let Some(u) = self.unfed.get(k) {
+                return Some(u);
+            }
+            t = self.bound(*k)?;
+        }
+        let want = want.map(|w| self.resolve(w));
+        let parts = |ts: &[Ty], ws: Option<&[Ty]>| {
+            let ws = ws.filter(|ws| ws.len() == ts.len());
+            let differ = |i: usize| ws.is_none_or(|ws| !super::flow::unifiable(&self.zonk(&ts[i]), &self.zonk(&ws[i])));
+            ts.iter().enumerate().filter(|(i, _)| differ(*i)).find_map(|(i, t)| self.origin(t, ws.map(|ws| &ws[i])))
+        };
+        match (t, &want) {
+            (Ty::Tuple(ts), Some(Ty::Tuple(ws))) => parts(ts, Some(ws)),
+            (Ty::Foreign(e, ts), Some(Ty::Foreign(f, ws))) if e == f => parts(ts, Some(ws)),
+            (Ty::Sum(s) | Ty::Rec(s), Some(Ty::Sum(w) | Ty::Rec(w))) if s.same_def(w) => parts(&s.args, Some(&w.args)),
+            (Ty::Tuple(ts) | Ty::Foreign(_, ts), _) => parts(ts, None),
+            (Ty::Sum(s) | Ty::Rec(s), _) => parts(&s.args, None),
+            _ => None,
+        }
+    }
+
+    /// The error that takes the place of one about a value of type `t`, where `want` is taken if
+    /// given: `t` is or holds the function value of a step that got a value of a type it does not
+    /// take, and the error is that of this value. `inside`, the `@inline` calls the error is told
+    /// in already.
+    pub(crate) fn misfed_in(&self, t: &Ty, want: Option<&Ty>, inside: &[Expanding<'a>]) -> Option<String> {
+        if self.unfed.is_empty() {
+            return None;
+        }
+        let u = self.origin(t, want)?;
+        Some(within(&u.inside, inside, u.error.clone()?))
+    }
+
+    /// `misfed_in` the bodies under check.
+    pub(crate) fn misfed(&self, t: &Ty) -> Option<String> {
+        self.misfed_in(t, None, &self.expanding)
+    }
+
+    /// A variable of the function value `t` of the step at the site `j`, which no junction fills.
+    fn unfed(&mut self, j: &Junction<'a>, t: Ty) -> Ty {
+        let u = match self.origin(&j.g, Some(&j.p)) {
+            Some(u) => Unfed { error: u.error.clone(), inside: u.inside.clone() },
+            None => {
+                let at = self.snapshot();
+                let fits = self.fits(&j.g, &j.p);
+                self.rollback(at);
+                let error = if fits { None } else { (j.why)(self, Fault::NoRule, &j.g, &j.p) };
+                Unfed { error, inside: j.inside.clone() }
+            }
+        };
+        let v = self.fresh();
+        if !self.unify(&v, &t) {
+            return t;
+        }
+        let Ty::Var(k) = v else { unreachable!("a fresh variable") };
+        self.unfed.insert(k, u);
+        v
+    }
+
     /// Makes `a` and `b` the same type; false where they cannot be, some variables maybe bound.
     pub(crate) fn unify(&mut self, a: &Ty, b: &Ty) -> bool {
         let (ra, rb) = (self.resolve(a), self.resolve(b));
@@ -543,14 +659,18 @@ impl<'a> Infer<'a> {
             return true;
         }
         if let Ty::Var(x) = ra {
-            return self.bind(x, rb);
+            return self.bind(x, rb) && self.trace(x, b);
         }
         if let Ty::Var(y) = rb {
-            return self.bind(y, ra);
+            return self.bind(y, ra) && self.trace(y, a);
         }
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.unify(a, b));
         }
+        let (ra, rb) = match self.traced.is_empty() {
+            true => (ra, rb),
+            false => (self.held(a).clone(), self.held(b).clone()),
+        };
         match (&ra, &rb) {
             (Ty::Returned(x), Ty::Returned(y)) => self.unify(x, y),
             (Ty::Fn(a, b), Ty::Fn(c, d)) => self.unify(a, c) && self.unify(b, d),
@@ -570,7 +690,12 @@ impl<'a> Infer<'a> {
         debug_assert!(at >= self.scanned, "a rollback past the bindings the classes have joined");
         while self.trail.len() > at {
             match self.trail.pop().unwrap() {
-                Undo::Bound(k) => self.vars[k as usize] = None,
+                Undo::Bound(k) => {
+                    self.vars[k as usize] = None;
+                    if !self.traced.is_empty() {
+                        self.traced.remove(&k);
+                    }
+                }
                 Undo::Wanted => {
                     self.wanted.pop();
                 }
@@ -839,6 +964,9 @@ impl<'a> Infer<'a> {
     /// failed with no error.
     fn taken(&mut self, j: &Junction<'a>, o: Outcome) -> Result<Option<Ty>, String> {
         let fail = |cx: &mut Infer<'a>| {
+            if let Some(e) = cx.misfed_in(&j.g, Some(&j.p), &j.inside).or_else(|| cx.misfed_in(&j.p, Some(&j.g), &j.inside)) {
+                return Err(e);
+            }
             let f = cx.fault(j.kind, &j.g, &j.p);
             match (j.why)(cx, f, &j.g, &j.p) {
                 Some(e) => Err(e),
@@ -857,7 +985,7 @@ impl<'a> Infer<'a> {
                         let last = (*last).clone();
                         self.unify(r, &last);
                     }
-                    Ok(Some(t))
+                    Ok(Some(self.unfed(j, t)))
                 }
                 _ => fail(self),
             },
@@ -1150,8 +1278,13 @@ impl<'a> Infer<'a> {
                 None => return Ok(true),
             },
         };
-        if !self.unify(&j.gives, &t)
-            && let Some(e) = (j.why)(self, Fault::NoRule, &j.g, &j.p)
+        if self.unify(&j.gives, &t) {
+            return Ok(true);
+        }
+        if let Some(e) = self.misfed_in(&t, Some(&j.gives), &j.inside) {
+            return Err(e);
+        }
+        if let Some(e) = (j.why)(self, Fault::NoRule, &j.g, &j.p)
         {
             return Err(match e.split_once(" takes ") {
                 Some((f, _)) if f == (j.what)() => format!("{f} gives {} here, where {} is taken", self.zonk(&t), self.zonk(&j.gives)),
@@ -1179,6 +1312,7 @@ impl<'a> Infer<'a> {
     fn rebound(&mut self, n: &Name, had: &Ty, t: &Ty, from: &dyn Fn() -> String) -> Result<(), String> {
         match self.same_type(had, t) {
             true => Ok(()),
+            false if let Some(e) = self.misfed(t) => Err(e),
             false => {
                 let (had, t) = (self.zonk(had), self.zonk(t));
                 Err(format!("{n} holds {had}, so it cannot be bound to {t}: {} gives {t}", from()))
@@ -1219,6 +1353,9 @@ impl<'a> Infer<'a> {
         }
         let t = self.resolve(&u.ty);
         let Some(ts) = t.positions().map(<[Ty]>::to_vec) else {
+            if let Some(e) = self.misfed(&u.ty) {
+                return Err(e);
+            }
             let lhs = u.shown(None);
             return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; {} is {}", u.of_shown(), self.zonk(&t)));
         };
@@ -1232,6 +1369,9 @@ impl<'a> Infer<'a> {
             match take {
                 Take::New(v) => {
                     if let Ty::Fn(..) = self.resolve(p) {
+                        if let Some(e) = self.misfed(p) {
+                            return Err(e);
+                        }
                         let t = self.zonk(p);
                         if t.no_result() {
                             return Err(format!("{} gives {t}, which is no value", from()));
@@ -1247,7 +1387,7 @@ impl<'a> Infer<'a> {
                 Take::Again(n, had) => self.rebind(*n, had, p, &from)?,
                 Take::Fn(n, f) => {
                     if !self.fn_runs_as(p, f) {
-                        return Err(format!("{n} holds {f}; {} gives {}", from(), self.zonk(p)));
+                        return Err(self.misfed(p).unwrap_or_else(|| format!("{n} holds {f}; {} gives {}", from(), self.zonk(p))));
                     }
                 }
             }
@@ -1259,8 +1399,11 @@ impl<'a> Infer<'a> {
     /// its type written holds.
     fn no_fn_values(&self) -> Result<(), String> {
         let mut memo = Default::default();
-        for (n, t) in self.locals.iter().into_iter().filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
-            if let t @ Ty::Fn(..) = self.zonk_memo(&t, &mut memo) {
+        for (n, held) in self.locals.iter().into_iter().filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
+            if let t @ Ty::Fn(..) = self.zonk_memo(&held, &mut memo) {
+                if let Some(e) = self.misfed(&held) {
+                    return Err(e);
+                }
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
                     _ if t.no_result() => format!("{n} holds {t}, which is no value"),
@@ -1349,9 +1492,12 @@ impl<'a> Infer<'a> {
             match self.take(&j, false)? {
                 true => from = 0,
                 false => {
-                    (j.g, j.p, j.r) = (self.zonk(&j.g), self.zonk(&j.p), self.zonk(&j.r));
+                    let keep = !self.unfed.is_empty() && [&j.g, &j.p, &j.r].into_iter().any(|t| self.origin(t, None).is_some());
+                    if !keep {
+                        (j.g, j.p, j.r) = (self.zonk(&j.g), self.zonk(&j.p), self.zonk(&j.r));
+                    }
                     j.on = self.unknowns(&j.g, &j.p);
-                    self.enlist(n, &mut j, false);
+                    self.enlist(n, &mut j, keep);
                     self.waiting.insert(n, j);
                     from = n + 1;
                 }
@@ -1738,16 +1884,28 @@ impl<'a> Infer<'a> {
     /// The needs of the calls checked, their types with every variable not of a signature: the
     /// top level of a program.
     pub(crate) fn top_needs(&self) -> Vec<crate::types::traits::Ob> {
-        let free = |t: &Ty| self.zonk(t).map_vars(&mut |k| Ty::Var(crate::types::traits::FREE + k));
+        use crate::types::traits::{FREE, Ob, Want};
+        let free = |t: &Ty| self.zonk(t).map_vars(&mut |k| Ty::Var(FREE + k));
         self.wanted
             .iter()
-            .filter_map(|w| match &w.need {
-                Need::Trait(t) => Some(crate::types::traits::Ob { want: crate::types::traits::Want::Trait(t.clone()), args: w.args.iter().map(free).collect(), cell: w.cell.clone(), who: w.who.clone() }),
-                Need::Compare => Some(crate::types::traits::Ob { want: crate::types::traits::Want::Compare, args: w.args.iter().map(free).collect(), cell: w.cell.clone(), who: w.who.clone() }),
-                Need::Def(c) => Some(crate::types::traits::Ob { want: crate::types::traits::Want::Def(c.clone()), args: w.args.iter().map(free).collect(), cell: w.cell.clone(), who: w.who.clone() }),
-                Need::Own(_) => None,
+            .filter_map(|w| {
+                let want = match &w.need {
+                    Need::Trait(t) => Want::Trait(t.clone()),
+                    Need::Compare => Want::Compare,
+                    Need::Def(c) => Want::Def(c.clone()),
+                    Need::Own(_) => return None,
+                };
+                Some(Ob { want, args: w.args.iter().map(free).collect(), misfed: self.misfed_args(&w.args), cell: w.cell.clone(), who: w.who.clone() })
             })
             .collect()
+    }
+
+    /// `misfed` of each of `args`; empty where no step was left without a value.
+    pub(crate) fn misfed_args(&self, args: &[Ty]) -> Vec<Option<String>> {
+        match self.unfed.is_empty() {
+            true => Vec::new(),
+            false => args.iter().map(|t| self.misfed_in(t, None, &[])).collect(),
+        }
     }
 
     /// Writes the types the check gives into the cells of `checked` and `nodes`; the last use of

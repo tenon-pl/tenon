@@ -57,7 +57,7 @@ two |> size
 (print ((sym "x") |> (union id (clip cap))) ((sym "x") |> (best 1 id)))
 (sym "x") |> empty |> main |> (union id (clip cap))
 
-# expect error: union takes p:[a]->[b]...; (clip cap) gives sym->sym (no @junction here hands it the value it reads)
+# expect error: clip takes s:sym; here it gets [a?]: (clip t:tally s:sym) sym
 
 # ---
 # id gives what it is given: an element stays one.
@@ -72,20 +72,20 @@ two |> size
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
-# expect error: print writes ((sym "x") |> empty |> main |> (clip cap)) (no @junction here hands it the value it reads): sym->sym has no show: function values have no impls
+# expect error: clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.
 (import toy)
 3 |> (filter (size < 2))
 
-# expect error: filter takes c:a->num; size < 2 gives sym->num, not a num (no @junction here hands it the value it reads)
+# expect error: size < 2 takes sym; here it gets a num
 
 # ---
 (import toy)
 ((sym "x + y") |> (union id (sym "x"))) |> size |> (filter (size < 2))
 
-# expect error: filter takes c:a->num; size < 2 gives sym->num, not a num (no @junction here hands it the value it reads)
+# expect error: size < 2 takes sym; here it gets a num
 
 # ---
 # A number list is filtered by a condition that reads no element.

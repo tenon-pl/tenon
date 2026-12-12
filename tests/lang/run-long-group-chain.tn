@@ -4,4 +4,4 @@
 (def (g n) (if (n < 1) 0 (f (n - 1)) 0))
 (f 1)
 
-# expect error: def (f n): the body gives text->text, where its calls in the functions it calls each other with take num
+# expect error: def (f n): id + "x" takes text; here it gets a num

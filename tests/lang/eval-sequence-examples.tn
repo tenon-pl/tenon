@@ -403,7 +403,7 @@ l = (list.concat (list.one 1) (list.one 2))
 l = (list.concat (list.one 1) (list.one 2))
 3 |> pair
 
-# expect error: the program writes its value pair (no @junction here hands it the value it reads): num->num->num has no show: function values have no impls
+# expect error: pair takes (a:num, b:num); here it gets a num: (pair a:num b:num) num
 
 # ---
 # Steps without a value pass on what they received.

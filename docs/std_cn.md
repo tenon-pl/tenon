@@ -209,7 +209,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
   - `(extern @pure (one x:a) [a])` 在 `3 |> one` 里收 3，给出 `[3]`。
 - 不写返回类型的声明：
   - 同没有函数体的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）：头后面什么也没有，`extern` 在那里写结果类型，`def` 写函数体。
-  - 它们的最后一个参数同别的函数，没写时由上一步的输出填入。`1 |> print` 写 `1`，`"no" |> (assert 0)` 以错误 `no` 结束运行。`1 |> (assert 1)` 是检查错误：`msg` 收文本，没有接点把数交给它。
+  - 它们的最后一个参数同别的函数，没写时由上一步的输出填入。`1 |> print` 写 `1`，`"no" |> (assert 0)` 以错误 `no` 结束运行。`1 |> (assert 1)` 是检查错误：`assert takes msg:text; here it gets a num: (assert c:num msg:text)`。
 - 检查时不跑没有参数的声明的宿主代码。
 
 **报错**

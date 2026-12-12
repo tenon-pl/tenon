@@ -44,7 +44,7 @@ show
 (import toy)
 (sym "x") |> main |> show |> rewrite
 
-# expect error: the program writes its value rewrite (no @junction here hands it the value it reads): [sym]->[sym] has no show: function values have no impls
+# expect error: rewrite takes g:[sym]; here it gets a text: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)

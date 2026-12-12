@@ -152,7 +152,7 @@
 (import toy)
 (sym "x") |> main |> keep = rewrite
 
-# expect error: keep holds num, so it cannot be bound to [sym]->[sym]: rewrite gives [sym]->[sym]
+# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)

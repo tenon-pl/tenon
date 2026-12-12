@@ -47,7 +47,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # expect signature under: (none)
 # expect signature each: (none)
 # expect signature keep_if: (none)
-# expect error: def (c3 g): filter takes c:a->num; f < 5 gives sym->num, not a num (no @junction here hands it the value it reads)
+# expect error: def (c3 g): union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 # ---
 (import toy)
@@ -122,7 +122,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (toy.steps g) g |> main |> f = id |> f = size)
 
-# expect error: def (toy.steps g): f holds sym?, so it cannot be bound to sym->num: size gives sym->num
+# expect error: def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -138,7 +138,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (k rewrite)
 
 # expect signature k: (none)
-# expect error: k holds ([sym]->[sym])->[sym]; ((sym "x + 0") |> (union id) |> (repeat 2)) gives ([sym]->[sym])->[sym]->[sym]
+# expect error: repeat takes (p:[sym]->[sym], g:[sym]); here it gets [sym]: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 # A function that may give none is no function of a type without none.

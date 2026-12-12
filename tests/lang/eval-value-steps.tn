@@ -4,7 +4,7 @@
 t = (sym "x + y")
 t |> main |> size |> double
 
-# expect error: the program writes its value double (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -30,7 +30,7 @@ t |> main |> size |> double
 t = (sym "x + y")
 t |> main |> show |> sym |> main |> (print size)
 
-# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
+# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -46,7 +46,7 @@ t |> main |> show |> sym |> main |> (print size)
 x = ((sym "x + y") |> main |> size |> double)
 x
 
-# expect error: x = ((sym "x + y") |> main |> size |> double): ((sym "x + y") |> main |> size |> double) gives num->num (no @junction here hands it the value it reads): a variable holds a value of one type, which its definition decides
+# expect error: x = ((sym "x + y") |> main |> size |> double): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 # Only a type that does not fit is an error.
@@ -77,7 +77,7 @@ f |> double
 (import toy)
 (sym "x") |> 1 |> (clip cap)
 
-# expect error: the program writes its value (clip cap) (no @junction here hands it the value it reads): sym->sym has no show: function values have no impls
+# expect error: clip takes s:sym; here it gets a num: (clip t:tally s:sym) sym
 
 # ---
 # The top level starts with no previous step's output: a call that reads it is an error there.

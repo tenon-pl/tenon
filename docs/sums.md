@@ -192,7 +192,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
 
 - Junctions work as usual ([Evaluation](evaluation.md#junctions) section 3): the parameter of `ok` is `num`, so `[num] |> ok` calls it on each element through `map`, giving `[result]`.
 - The parameter of `some` is a type variable, so `[num] |> some` cannot choose between `apply`, `map` and `keep_some`; write `(some l)`.
-- When no junction fits (`"a" |> ok`), it is the constructor's function value.
+- When no junction fits (`"a" |> ok`), it is the constructor's function value; used as a value it reports `ok takes v:num; here it gets a text: ...`.
 - A written parameter of the wrong type is an error, as for an ordinary call.
 
 **Limits**

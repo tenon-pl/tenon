@@ -52,4 +52,4 @@ d |> main |> limit = unlimited
 d |> main |> (tag "x" (budget = (tally 3 budget) |> rewrite))
 (print "a pipeline argument is a scope:" budget)
 
-# expect error: limit holds num, so it cannot be bound to sym->num: (else 0 vowels) * 3 gives sym->num
+# expect error: (else 0 vowels) * 3 takes sym; here it gets sym?

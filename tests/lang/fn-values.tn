@@ -252,7 +252,7 @@ f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (if (head > 1))
 
-# expect error: the program writes its value (if (head > 1)) (no @junction here hands it the value it reads): ([num]->a)->([num]->a)->[num]->a has no show: function values have no impls
+# expect error: if takes (p:a->b, q:a->b, x:a); here it gets [num]: (if c:a->num p:a->b q:a->b x:a) b
 
 # ---
 # A function variable: one parameter and a result that is no function, the right side is a step;

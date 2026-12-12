@@ -132,8 +132,8 @@ Types are checked against signatures, and the signature is attached to the error
   - also when what it gives would fit only after a conversion: `a position of the tuple takes num->[num]; id gives num`
 - A step in a position of function type does not fit after filling: `l |> (filter under)`, where `under` takes two numbers, reports `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`
 - A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
-- A function value that does not fit: `l |> (f2 (f1 3))` reports `f1 got 1 of its 3 arguments, so it gives ([num]->[num])->[num]->[num]; f2 takes g:[num]`
-- A function name written alone still lacks parameters after filling, and the function value it gives does not fit its position ([Evaluation](evaluation.md#bare-names) section 4): `3 |> (two add)` reports `add got 0 of its 2 arguments, so it gives num->num->num; two takes k:num`
+- A function value that does not fit: `l |> (f2 (f1 3))` reports `f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...` (the rule of a value that does not fit its step, below)
+- A function name written alone still lacks parameters after filling, and the function value it gives does not fit its position ([Evaluation](evaluation.md#bare-names) section 4): `3 |> (two add)` reports `add takes (k:num, n:num); here it gets a num: ...`; where the value fits the parameters left and no junction hands it on, `add3 got 1 of its 3 arguments, so it gives num->num->num; filter takes c:a->num`
 - The type a pipeline gives does not fit its position:
   - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`
   - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
@@ -147,7 +147,13 @@ Types are checked against signatures, and the signature is attached to the error
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- When an error writes a step and no junction handed that step (or the last step of a pipeline) the value it reads, `(no @junction here hands it the value it reads)` follows what the error says of it. This is decided once the junctions are chosen, the same in every position. With no junction definitions, after `(def (g n:num) n)`:
+- **A value that does not fit its step**: a step handed a value of a type it does not take is a function value, which is no error in itself. When that function value then goes where it does not fit (printed, the program's value, an operand, an argument, bound, the result of a `def`), the error is that of the value handed to the step, as for a written argument. The rule is one for every kind of function and every place:
+  - `1 |> (assert 1)` reports `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
+  - `"a" |> (add 1)` reports `add takes n:num; here it gets a text: (add k:num n:num) num`; an operator `id + 1 takes num; here it gets a text`; a function variable `f takes num; here it gets a text`; with several parameters left `add takes (k:num, n:num); here it gets a text: ...`
+  - a parameter whose type the signature leaves open is written with its type at the call: `if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
+  - when the function value is handed on through more steps, the first step whose value did not fit is reported: `"a" |> inc |> inc`
+  - in the body of an `@inline` function the call is named: `in @inline bad: inc takes n:num; here it gets a text: ...`
+- **No junction for a value that fits**: when an error writes a step and no junction handed that step (or the last step of a pipeline) the value it reads, `(no @junction here hands it the value it reads)` follows what the error says of it. This is decided once the junctions are chosen, the same in every position. With no junction definitions, after `(def (g n:num) n)`:
   - an argument or a condition: `(list.filter (id == 2) xs)` reports `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`; `(g (3 |> g))` reports `g takes n:num; (3 |> g) gives num->num, not a num (...)`
   - an operand: `(3 |> g) + 1` reports `(3 |> g) gives num->num, where + needs a num (...)`, and the same for `==`, `!=` and the other operators
   - a value printed and the program's value: `print writes (3 |> g) (...): num->num has no show: ...`, `the program writes its value 3 |> g (...): ...`

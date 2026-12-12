@@ -65,7 +65,7 @@ sub |> c22 |> r = id |> (print "an explicit input:" r)
 (def (c23 g) g |> main |> rewrite |> u = id |> empty |> k23 |> u)
 sub |> c23 |> r = id |> (print "its list variables are its own, the caller's u is unchanged:" r)
 
-# expect error: def (c2 g): f takes g:[sym]; here it gets a function: (f p:[sym]->[sym] g:[sym]) [sym]
+# expect error: def (c2 g): rewrite takes g:[sym]; here it gets a?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)

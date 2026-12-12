@@ -192,7 +192,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (print ((index 0 xs) |> sq))
 
-# expect error: print writes ((index 0 xs) |> sq) (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+# expect error: sq takes n:num; here it gets num?: (sq n:num) num
 
 # ---
 # A name that is not a variable, parameter, function or definition is a local variable when an

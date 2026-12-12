@@ -56,7 +56,7 @@ ts
 n = ((sym "x") |> (filter 0) |> (index 0) |> size)
 n
 
-# expect error: n = ((sym "x") |> (filter 0) |> (index 0) |> size): ((sym "x") |> (filter 0) |> (index 0) |> size) gives sym->num (no @junction here hands it the value it reads): a variable holds a value of one type, which its definition decides
+# expect error: n = ((sym "x") |> (filter 0) |> (index 0) |> size): filter takes l:[a]; here it gets a sym: (filter c:a->num l:[a]) [a]
 
 # ---
 # A local of the same right side.
