@@ -44,7 +44,7 @@ impl Solver {
         }
     }
 
-    pub(super) fn at(&self, id: Id) -> u32 {
+    pub(super) fn at(&self, id: Id) -> super::At {
         self.all[id.0 as usize].at
     }
 
@@ -165,7 +165,9 @@ impl Solver {
     /// A value of type `from` as the constant function whose result is `r`.
     pub(super) fn constant(&mut self, id: Id, from: T, r: T, equal: bool) -> Outcome {
         let at = self.at(id);
-        Outcome::Constant(if equal { self.equal(at, from, r) } else { self.put(at, from, r) })
+        let gives = if equal { self.equal(at, from, r) } else { self.put(at, from, r) };
+        self.all[gives.0 as usize].by = Some(id);
+        Outcome::Constant(gives)
     }
 
     fn look_lacks(&mut self, lacks: T, first: T, gives: T, to: T) -> Look {
@@ -230,10 +232,15 @@ impl Solver {
             let m = self.types.mark();
             if self.types.unify(known, t).is_err() {
                 self.types.unlink(m);
-                self.equal(at, known, t);
+                let same = self.equal(at, known, t);
+                self.all[same.0 as usize].by = Some(id);
             }
         }
-        let puts: Rc<[Option<Id>]> = puts.into_iter().map(|p| p.map(|to| self.put(at, takes, to))).collect();
+        let puts: Rc<[Option<Id>]> = puts.into_iter().map(|p| p.map(|to| {
+            let put = self.put(at, takes, to);
+            self.all[put.0 as usize].by = Some(id);
+            put
+        })).collect();
         Look::Done(Outcome::Join(by, puts))
     }
 

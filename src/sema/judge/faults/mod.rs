@@ -1,0 +1,309 @@
+//! What an error of the judgement says, made from the constraint that cannot hold and the place it
+//! was asked for, only where there is one. It names a place, what is there and how to write it:
+//!
+//! - a value at a place: `inc takes n:num; "a" gives text, not a num`;
+//! - the value before a step: `inc takes n:num; here it gets a text`;
+//! - no value: `print gives no value, where inc takes n:num`;
+//! - a type its uses tell in two ways: `x goes where ... and where ...: write x:TYPE`.
+//!
+//! Here what is wrong is found and the forms of no value and of types not told are written.
+//!
+//! - `goes.rs`: a value that does not go to its place; `step.rs`: one no junction hands to a step.
+//! - `held.rs`: a function where a value is held or read; `needs.rs`: implementations there are none of.
+//! - `words.rs`: the parts of them all.
+
+mod goes;
+mod held;
+mod needs;
+mod step;
+mod words;
+
+use super::end::Scope as Roles;
+use super::marks::{cases, sig, written};
+use super::text::{Node, Where, Text, call, operator, slot};
+use super::*;
+use words::{listed, name};
+use crate::sema::ast::{self, ATOM, is_given, no_value_of, show_expr, shown_names, stage, written_at};
+use crate::sema::elab::{holds_other, suffixed};
+use crate::sema::solve::{Error, Fault, Kind as Asks, Outcome, Written, fits, unifiable};
+use crate::types::traits::{Core, Ob, Want, core, find, missing};
+use crate::types::{Param, Sig, sums, with_article};
+
+/// What is wrong whatever the types of the rest are.
+#[derive(Clone, Copy)]
+pub(super) enum Wrong<'a> {
+    /// What stands where a value is taken gives none.
+    Nothing,
+    /// It gives a function without a result, which is no value.
+    NoResult,
+    /// It reads a value, and none stands before it.
+    Reads,
+    /// A value of this type given where the definition before gives none.
+    Gives(T),
+    /// The body gives a function without a result.
+    Body,
+    /// So does the step before this one, which reads it so.
+    Before(Reader),
+    /// The last value is this function variable, of this type.
+    Shown(&'a Pipe, T),
+    /// The reading of the text lets no such thing through.
+    Never(&'static str),
+}
+
+/// What is found wrong, first where several are at one place.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Found {
+    Wrong(usize),
+    /// An operand is a function.
+    Operand(usize),
+    Fault(usize),
+    /// A variable holds a function.
+    Bound(usize),
+    /// A parameter read as a value is a function.
+    Called(usize),
+    /// The body gives a function without a result.
+    Body,
+}
+
+const NO_VALUE: &str = "a function without a result, which is no value";
+
+pub(super) struct Faults<'t, 'a> {
+    j: &'t Judge<'a>,
+    text: Text<'t, 'a>,
+    s: &'t Solver,
+    roles: &'t Roles,
+    w: Written<'t>,
+}
+
+impl<'t, 'a> Faults<'t, 'a> {
+    pub(super) fn new(j: &'t Judge<'a>, s: &'t Solver, roles: &'t Roles) -> Faults<'t, 'a> {
+        Faults { j, text: Text::of(j), s, roles, w: s.written(0) }
+    }
+
+    /// The message of the first of what is wrong in the text, `all` found by the solver, with the
+    /// function it is in.
+    pub(super) fn first(&mut self, all: &[Error]) -> Option<String> {
+        let function = |t: T| matches!(self.s.types.head(t), Some(Con::Fn));
+        let nothing = |t: T| self.s.types.function(t).is_some_and(|(_, r)| matches!(self.s.types.head(r), Some(Con::Nothing)));
+        let j = self.j;
+        let mut found: Vec<(At, Found)> = Vec::new();
+        found.extend(j.wrong.iter().enumerate().map(|(k, (i, w))| (if matches!(w, Wrong::Before(_)) { at(*i) } else { j.after(*i) }, Found::Wrong(k))));
+        let held = j.values.iter().enumerate().filter(|(_, (_, t))| function(*t));
+        found.extend(held.map(|(k, (i, _))| {
+            let bound = matches!(self.text.node(*i).p, Pipe::Bind(..) | Pipe::Unpack(..));
+            (j.after(*i), if bound { Found::Bound(k) } else { Found::Operand(k) })
+        }));
+        found.extend(all.iter().enumerate().map(|(k, e)| (e.at, Found::Fault(k))));
+        found.extend(j.names.iter().enumerate().filter(|(_, (_, t))| function(*t)).map(|(k, (i, _))| (j.after(*i), Found::Called(k))));
+        found.extend(j.own.iter().enumerate().filter(|(_, o)| nothing(o.result)).map(|(k, _)| (j.after(j.texts[k].0), Found::Body)));
+        let (at, what) = found.into_iter().min()?;
+        let i = node_at(at);
+        let e = match what {
+            Found::Wrong(k) => self.wrong(i, j.wrong[k].1),
+            Found::Operand(k) | Found::Bound(k) => self.held(k, all),
+            Found::Fault(k) => self.fault(&all[k]),
+            Found::Called(k) => self.called(i, j.names[k].1),
+            Found::Body => self.wrong(i, Wrong::Body),
+        };
+        Some(match self.text.own(i) {
+            Some(o) => format!("{}: {e}", o.def.what),
+            None => e,
+        })
+    }
+
+    fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {
+        let n = self.text.node(i);
+        let (at, e) = self.text.place(&n);
+        match w {
+            Wrong::Nothing => {
+                let who = match call(self.text.last(&n).p) {
+                    Some((f, _)) => name(f),
+                    None => no_value_of(n.p).unwrap_or_else(|| self.text.shown(&n)),
+                };
+                format!("{who} gives no value, where {}", self.takes(at, None))
+            }
+            Wrong::NoResult => {
+                let verb = if alone(e.p) { "is" } else { "gives" };
+                let start = if alone(e.p) { String::new() } else { self.text.unfilled(&e) };
+                format!("{} {verb} {NO_VALUE}{start}, where {}", self.text.shown(&e), self.takes(at, None))
+            }
+            Wrong::Before(r) => {
+                let takes = self.step_takes(&n, &[r], false).0;
+                match self.text.previous(&n) {
+                    Ok(q) => format!("{takes}; {} {} {NO_VALUE}{}", self.text.shown(&q), if alone(q.p) { "is" } else { "gives" }, self.text.unfilled(&q)),
+                    Err(_) => format!("{takes}; here it gets {NO_VALUE}"),
+                }
+            }
+            Wrong::Reads => {
+                let found = self.text.lacking(&n).and_then(|q| Some((self.left(&q)?, q)));
+                let Some((t, q)) = found else {
+                    return format!("{}; {} reads one before it, and none is there{}", self.takes(at, None), self.text.shown(&n), self.text.start(&n));
+                };
+                let at = self.text.place(&q).0;
+                format!("{}; {}{}", self.takes(at, None), self.gives(&q, &t), self.text.unfilled(&q))
+            }
+            Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
+            Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
+            Wrong::Shown(p, t) => format!("the program writes its value {}: {} has no show: function values have no impls", stage(p), self.ty(t)),
+            Wrong::Never(e) => format!("internal error: {e}: {}", stage(n.p)),
+        }
+    }
+
+    /// The function of the parameters that the call or the function variable at `n` lacks.
+    fn left(&mut self, n: &Node<'a>) -> Option<Ty> {
+        let (f, args) = match (n.p, call(n.p)) {
+            (_, Some((f, args))) => {
+                let s = self.sig(f);
+                let left: Vec<Ty> = self.lacked(&s, f, args).into_iter().map(|p| p.ty.clone()).collect();
+                return Some(Ty::function(&left, s.result.clone()));
+            }
+            (Pipe::Apply(a), _) if let Head::Value(f, args) = &a.head => (f, args.len()),
+            (p, _) => (p, 0),
+        };
+        let Pipe::Var(Slot::Local(x, _) | Slot::Param(_, x, _)) = f else { return None };
+        let (_, t) = *self.j.scopes.iter().find_map(|s| s.vars.get(x))?;
+        let t = self.ty(t);
+        let (ps, r) = t.params_of();
+        Some(Ty::function(ps.get(args..)?, r.clone()))
+    }
+
+    /// `the program writes its value E`, `n` being what gives it.
+    fn value_of(&self, n: &Node<'a>) -> String {
+        match self.j.origin.session {
+            true => "the session writes its value".into(),
+            false => format!("the program writes its value {}{}", ast::show(n.p), self.text.unfilled(n)),
+        }
+    }
+
+    fn fault(&mut self, e: &Error) -> String {
+        let (id, at, asks) = self.s.source(e.id);
+        let n = self.text.node(node_at(at));
+        match &e.fault {
+            Fault::Uses { of, uses } => return self.uses(*of, uses),
+            Fault::UntoldPlace { place } => {
+                let (at, e) = self.text.place(&n);
+                let who = match at {
+                    Where::Param(f, _) => name(f),
+                    Where::Given(f) => stage(f),
+                    _ => "the place".into(),
+                };
+                let write = self.write_type(n.i, *place);
+                return format!("nothing tells whether {who} takes a value or a function, and {} is read in another way for each: {write}", stage(e.p));
+            }
+            Fault::Later { of } => {
+                let t = self.ty(*of);
+                let gives = match asks {
+                    Asks::Join { .. } => format!("{} gives {t}", stage(n.p)),
+                    _ => self.gives(&n, &t),
+                };
+                return format!("{gives}, which only what follows tells: write the type it takes");
+            }
+            Fault::Untold { given } => return self.untold(&n, asks, *given),
+            Fault::Junctions { from, defs, .. } => {
+                let mut by: Vec<String> = defs.iter().map(|d| self.roles.defs[self.roles.junctions[*d]].name.to_string()).collect();
+                by.sort_unstable();
+                return format!("{} gets {} by @junction {} alike: write the type it takes", self.step_name(&n), self.ty(*from), by.join(" and @junction "));
+            }
+            Fault::Converts { have, want, defs } => {
+                let mut by: Vec<String> = defs.iter().map(|d| self.roles.defs[self.roles.converts[*d]].name.to_string()).collect();
+                by.sort_unstable();
+                return format!("@convert {} all make {} {}: keep one", by.join(", "), self.ty(*have), self.ty(*want));
+            }
+            Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
+        }
+        match asks {
+            Asks::Join { from, readers, fills, out, .. } => {
+                let last = self.s.asks(e.id);
+                if let Asks::Equal { have: g, want } = last
+                    && e.id != id
+                {
+                    let (have, to) = (self.ty(*g), self.ty(*want));
+                    if want == fills {
+                        return format!("{} is handed {have}, where its arguments read {to}: write the type of the value it is given", self.step_name(&n));
+                    }
+                    if want == out {
+                        return match self.text.place(&n).0 {
+                            Where::Step => format!("{} gives {have} here, where {to} is taken", self.step_name(&n)),
+                            _ => self.goes(&n, last, last, *g, *want),
+                        };
+                    }
+                }
+                self.step(&n, *from, readers)
+            }
+            Asks::Equal { have, want } | Asks::Put { from: have, to: want } | Asks::Give { from: have, to: want, .. } => self.goes(&n, asks, self.s.asks(e.id), *have, *want),
+            Asks::Read { .. } | Asks::Lacks { .. } => format!("internal error: {} has no reading", stage(n.p)),
+        }
+    }
+
+    /// What lacks several parameters goes where a function of one is taken, and nothing tells what that
+    /// is `given`.
+    fn untold(&mut self, n: &Node<'a>, asks: &Asks, given: T) -> String {
+        let params = |t: T| self.s.types.function(t).map_or_else(Vec::new, |(ps, _)| ps.to_vec());
+        let (all, what, takes) = match asks {
+            Asks::Join { from, readers, .. } => {
+                let q = self.text.previous(n).map_or_else(|_| "what it is given".into(), |q| self.text.shown(&q));
+                (params(*from), q, self.step_takes(n, readers, false).0)
+            }
+            Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. } | Asks::Read { on: to, .. } => {
+                let all = match asks {
+                    Asks::Lacks { lacks, .. } => self.s.types.parts(*lacks).to_vec(),
+                    Asks::Give { from, .. } | Asks::Put { from, .. } => params(*from),
+                    _ => Vec::new(),
+                };
+                let (at, e) = self.text.place(n);
+                let to = self.ty(*to);
+                (all, stage(e.p), self.takes(at, Some(&to)))
+            }
+        };
+        let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
+        let write = self.write_type(n.i, given);
+        let one = all.first().cloned().unwrap_or(Ty::Nothing);
+        format!("{takes}; {} lacks {} parameters, and nothing tells whether it is given {} or {one}: {write}", what, all.len(), Ty::Tuple(all.iter().cloned().collect()))
+    }
+
+    /// The type `of` is told differently by `uses`.
+    fn uses(&mut self, of: T, uses: &[(Id, T)]) -> String {
+        // It may be one of the types told by now, so the variable is the one that the uses name.
+        let side = |id: &Id| match self.s.asks(*id) {
+            Asks::Put { from, to } | Asks::Give { from, to, .. } => vec![*from, *to],
+            Asks::Join { from, .. } => vec![*from],
+            _ => Vec::new(),
+        };
+        let named: Vec<T> = [of].into_iter().chain(uses.iter().flat_map(|(id, _)| side(id))).collect();
+        let name = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, ..)| n).or_else(|| self.holder(of).map(|(n, _)| n)).map(|n| n.written().to_string());
+        let mut at: Vec<(At, u32, Id, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *id, *t)).map(|(at, id, t)| (at, node_at(at), id, t)).collect();
+        at.sort_unstable_by_key(|(at, _, id, _)| (*at, *id));
+        let ts: Vec<Ty> = at.iter().map(|(.., t)| self.ty(*t)).collect();
+        let mut places = Vec::with_capacity(at.len());
+        for ((_, i, id, _), t) in at.iter().zip(&ts) {
+            let (n, (.., asks)) = (self.text.node(*i), self.s.source(*id));
+            places.push(match (asks, n.p) {
+                (Asks::Join { readers, .. }, _) if let [_] = readers[..] => self.step_takes(&n, readers, false).0,
+                (Asks::Join { readers, .. }, _) => {
+                    let whose = self.text.readers(&n);
+                    let k = readers.iter().position(|r| self.ty(r.takes) == *t).unwrap_or(0);
+                    format!("{} takes {t}", whose.get(k).map_or_else(|| self.step_name(&n), |q| self.step_name(q)))
+                }
+                (_, Pipe::Bind(x, ..)) => format!("{} holds {t}", slot(x)),
+                _ => self.takes(self.text.place(&n).0, Some(t)),
+            });
+        }
+        if let (Some(n), true) = (&name, at.iter().all(|(_, i, ..)| matches!(self.text.node(*i).p, Pipe::Bind(..) | Pipe::Unpack(..)))) {
+            return format!("{n} is bound to {}: write {n}:TYPE where it is bound first", listed(ts.iter().map(Ty::to_string).collect(), " and to "));
+        }
+        if places.iter().all(|p| *p == places[0]) {
+            places = ts.iter().map(|t| format!("{} for {t}", places[0])).collect();
+        }
+        if name.is_none()
+            && let Some((n, ..)) = self.names().into_iter().find(|(.., t)| self.s.types.mentions(*t, of))
+        {
+            let n = n.written();
+            return format!("the type of {n} is told in two ways: {}: write {n}:TYPE", listed(places, " and "));
+        }
+        let write = match &name {
+            Some(n) if ts.iter().any(|t| ts.iter().all(|u| fits(t, u))) => format!(": write {n}:TYPE"),
+            _ => String::new(),
+        };
+        format!("{} goes where {}{write}", name.unwrap_or_else(|| "a value".into()), listed(places, " and where "))
+    }
+}

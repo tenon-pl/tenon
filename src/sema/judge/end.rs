@@ -1,15 +1,13 @@
-//! What is left once every constraint was read: to solve them, and to say what is wrong, what the
-//! signatures are and what the calls need of the implementations.
+//! What is left once every constraint was read: to solve them, and to say what the signatures are and
+//! what the calls need of the implementations.
 
+use super::faults::Faults;
 use super::*;
 use crate::sema::core::draft::Need as Needed;
 use crate::sema::infer::Who;
-use crate::sema::solve::{Fault, Roles, Written};
+use crate::sema::solve::{Roles, Written};
 use crate::types::traits::{FREE, Ob, Want};
 use std::rc::Rc;
-
-/// What is wrong, at a node of the text.
-pub(super) type Wrong = (u32, String);
 
 type Called = (Arc<crate::sema::ast::RoleCall>, bool);
 
@@ -51,26 +49,10 @@ impl Scope {
 }
 
 impl Judge<'_> {
-    /// Solves the constraints `s` read: what is wrong, by its place in the text.
-    pub(super) fn solved(&mut self, s: &mut Solver) -> Result<(), Vec<Wrong>> {
-        let solved = s.solve(self);
-        let mut w = s.written(0);
-        let mut wrong: Vec<Wrong> = self.wrong.iter().map(|(i, e)| (*i, e.to_string())).collect();
-        let function = |t: T| matches!(s.types.head(t), Some(Con::Fn));
-        wrong.extend(self.values.iter().filter(|(_, t)| function(*t)).map(|(i, t)| (*i, format!("holds the function {}", w.ty(*t)))));
-        wrong.extend(self.names.iter().filter(|(_, t)| function(*t)).map(|(i, t)| (*i, format!("is the function {}, which the value before it would be given to: write its type", w.ty(*t)))));
-        let nothing = |t: T| s.types.function(t).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing)));
-        wrong.extend(self.own.iter().filter(|o| nothing(o.result)).map(|_| (u32::MAX, "a function without a result given".to_string())));
-        if let Err(all) = solved {
-            wrong.extend(all.iter().map(|e| (e.at, fault(&mut w, &e.fault))));
-        }
-        match wrong.is_empty() {
-            true => Ok(()),
-            false => {
-                wrong.sort_by_key(|(i, _)| *i);
-                Err(wrong)
-            }
-        }
+    /// Solves the constraints `s` read: the first thing wrong in the text.
+    pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), String> {
+        let all = s.solve(self).err().unwrap_or_default();
+        Faults::new(self, s, roles).first(&all).map_or(Ok(()), Err)
     }
 
     /// The type variables of the signature of the function `k` of the group, as `Written` numbers
@@ -110,6 +92,44 @@ impl Judge<'_> {
         }).collect()
     }
 
+    /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
+    /// which none read.
+    pub(super) fn drops(&self, s: &Solver, k: usize) -> Vec<String> {
+        let function = |l: &Later| l.several.is_none() && matches!(s.types.head(l.to.ty), Some(Con::Fn));
+        let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
+        let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
+        let def = self.own.get(k).map(|o| o.def);
+        let mut marks = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
+        for (_, p) in texts {
+            marks = Marks::solved(&self.own, def, &functions, marks, p);
+        }
+        let (mut out, mut fresh) = (Vec::new(), crate::sema::check::Previous::default());
+        let text = text::Text::of(self);
+        let mut steps = |ps: Vec<(u32, &'_ Pipe)>| {
+            let (mut unread, mut first) = (false, true);
+            for (i, p) in ps {
+                let m = marks[i as usize];
+                // A call without a result that nothing stands before is a function value.
+                let gives = m.gives || first && m.reads && !text.unfilled(&text.node(i)).is_empty();
+                first &= !m.gives && !m.reads;
+                let reads = m.reads || matches!(p, Pipe::Var(x) if written_for(def, x) == Some(None));
+                if gives && unread && !reads && !fresh.reads_fresh(p) {
+                    out.push(crate::sema::ast::show(p));
+                }
+                unread = gives || unread && !reads;
+            }
+        };
+        if self.own.is_empty() {
+            steps(texts.iter().map(|(i, p)| (*i, only(p))).collect());
+        }
+        text.each(texts, &mut |i, p| {
+            if let Pipe::Seq(_) = p {
+                steps(text.parts(i, p));
+            }
+        });
+        out
+    }
+
     /// The parameters of the function `k` of the group, the types found for them written.
     pub(super) fn written(&self, s: &Solver, k: usize) -> Vec<Option<Ty>> {
         let (o, mut w) = (&self.own[k], s.written(0));
@@ -123,34 +143,19 @@ impl Judge<'_> {
 
 /// Reads and solves `read`, once more with the types found written where a choice hangs on their
 /// not being so; `f` with the one that says what is wrong, or with the first.
-pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), Vec<Wrong>>) -> R) -> R {
+pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), String>) -> R) -> R {
     let mut s = Solver::new(scope.roles.clone());
     let mut j = group(&mut s, read);
-    let r = j.solved(&mut s);
+    let r = j.solved(&mut s, scope);
     if r.is_ok() && s.hangs_on_order() {
         let params: Vec<_> = (0..read.len()).map(|k| j.written(&s, k)).collect();
         let typed: Vec<DefCheck> = read.iter().zip(&params).map(|(d, params)| DefCheck { params, link: true, ..*d }).collect();
         let mut t = Solver::new(scope.roles.clone());
         let mut k = group(&mut t, &typed);
-        let r = k.solved(&mut t);
+        let r = k.solved(&mut t, scope);
         if r.is_err() {
             return f(&t, &mut k, r);
         }
     }
     f(&s, &mut j, r)
-}
-
-fn fault(w: &mut Written, f: &Fault) -> String {
-    let all = |w: &mut Written, ts: &[T]| ts.iter().map(|t| w.ty(*t).to_string()).collect::<Vec<_>>().join(" and ");
-    match f {
-        Fault::Differ { have, want, .. } => format!("{} is not {}", w.ty(*have), w.ty(*want)),
-        Fault::NoConvert { have, want } => format!("{} to {}", w.ty(*have), w.ty(*want)),
-        Fault::Converts { have, want, .. } => format!("{} to {} by several", w.ty(*have), w.ty(*want)),
-        Fault::NoJunction { from, readers } => format!("nothing hands {} to {}", w.ty(*from), all(w, readers)),
-        Fault::Junctions { from, readers, .. } => format!("several hand {} to {}", w.ty(*from), all(w, readers)),
-        Fault::Uses { uses, .. } => format!("used as {}", all(w, &uses.iter().map(|(_, t)| *t).collect::<Vec<_>>())),
-        Fault::Later { of } => format!("{} told too late", w.ty(*of)),
-        Fault::Untold { given } => format!("nothing tells whether {} is a tuple", w.ty(*given)),
-        Fault::UntoldPlace { .. } => "nothing tells whether a function is taken".into(),
-    }
 }

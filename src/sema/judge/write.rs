@@ -103,7 +103,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
         self.term(&mut body);
         let (vars, needs) = self.done();
-        Draft { vars, params, body, needs }
+        Draft { vars, params, body, needs, drops: Vec::new() }
     }
 
     /// The variables and what is needed, once every term is filled.

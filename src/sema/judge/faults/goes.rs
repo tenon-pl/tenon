@@ -1,0 +1,168 @@
+//! A value that does not go to the place it is written at.
+
+use super::words::*;
+use super::*;
+
+impl<'a> Faults<'_, 'a> {
+    /// A value of type `have` does not go where `want` is taken, as `asks` says at `n`; `last` fails,
+    /// for a value taken as a constant function what that gives.
+    pub(super) fn goes(&mut self, n: &Node<'a>, asks: &Asks, last: &Asks, have: T, want: T) -> String {
+        let equal = matches!(asks, Asks::Equal { .. });
+        match n.p {
+            Pipe::Bind(x, q, _, w) => return self.bound(n, asks, x, (q, w), have, want),
+            Pipe::Unpack(xs, q, w) => return self.unpacked(equal, xs, q, w, have, want),
+            _ => {}
+        }
+        if equal && let Some(e) = self.called_as(n, have, want) {
+            return e;
+        }
+        let (g, w) = (self.ty(have), self.ty(want));
+        let (at, e) = self.text.place(n);
+        if let Some(text) = self.arity(&e, &g, &w) {
+            return text;
+        }
+        // The function a place takes, where what is written there is the body of one.
+        let (inner, to) = match last {
+            Asks::Equal { want, .. } | Asks::Put { to: want, .. } | Asks::Give { to: want, .. } => (matches!(last, Asks::Equal { .. }), self.ty(*want)),
+            _ => (equal, w.clone()),
+        };
+        let whole = self.j.places.iter().rev().find(|(i, _)| *i == n.i).map(|(_, t)| *t).filter(|t| *t != want).map(|t| self.ty(t));
+        match at {
+            Where::Param(f, k) if equal && operator(f) && alike(sig(f)) => return self.operands(&e, f, k, &g, &w),
+            Where::Branch => {
+                let (a, b) = if e.up.last().is_some_and(|(.., k)| *k == 0) { (&g, &w) } else { (&w, &g) };
+                return format!("the branches of case give {a} and {b}");
+            }
+            Where::Body => {
+                let before = self.text.own(n.i).is_some_and(|o| o.def.result.is_some());
+                let (g, w) = if before { (g, w) } else { (w, g) };
+                let start = if matches!(g, Ty::Fn(..)) { self.text.unfilled(&e) } else { String::new() };
+                return format!("the body gives {g}{start}, where {} {w}", if before { "its definition before gives" } else { "its calls take" });
+            }
+            Where::Bound(x) if is_given(e.p) => return format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
+            Where::Bound(x) if !matches!(w, Ty::Fn(..)) && whole.is_none() => return self.holds(x, &e, have, want),
+            _ => {}
+        }
+        let taken = match at {
+            Where::Param(f, _) if operator(f) && !matches!(g, Ty::Fn(..)) => &to,
+            _ => whole.as_ref().unwrap_or(&w),
+        };
+        let takes = self.takes(at, Some(taken));
+        if let (Where::Names(xs, w), Asks::Put { .. } | Asks::Give { .. }) = (at, asks) {
+            return self.unpacked(true, xs, e.p, w, have, want);
+        }
+        let given = match &whole {
+            Some(Ty::Fn(ps, _)) if matches!(g, Ty::Fn(..)) => format!("on the {} it is given, ", ps[0]),
+            _ => String::new(),
+        };
+        let not = match (at, &to) {
+            (Where::Param(f, _), _) if operator(f) => String::new(),
+            (_, Ty::Foreign(_, ts)) if ts.is_empty() && (!given.is_empty() || !matches!(g, Ty::Fn(..))) => format!(", not {}", what(&to)),
+            _ => String::new(),
+        };
+        let start = if matches!(g, Ty::Fn(..)) && !matches!(taken, Ty::Fn(..)) { self.text.unfilled(&e) } else { String::new() };
+        let declared = |f: &Fun| self.j.own_at(f).is_none();
+        let write = self.holds_itself(n.i, have, want).or_else(|| self.hint(&e, &g, &to)).or_else(|| self.write_function(at, &e, &g, taken)).or_else(|| match (self.untyped(e.i, e.p), &g, taken) {
+            (Some(x), Ty::Fn(..), w) if !matches!(w, Ty::Fn(..)) && self.text.calls(x, None).contains(&1) => Some(self.as_step(x)),
+            (Some(x), Ty::Fn(ps, _), Ty::Fn(qs, _)) if ps.len() != qs.len() => Some(format!(": write {}:TYPE", slot(x))),
+            _ => None,
+        }).or_else(|| match at {
+            Where::Param(f, _) if inner && !to.has_vars() && declared(f) => Some(format!(": write a value of type {to}")),
+            _ => None,
+        });
+        format!("{takes}; {given}{}{not}{start}{}", self.gives(&e, &g), write.unwrap_or_default())
+    }
+
+    /// The operand `k` of the operator `f`, which takes two of one type, is a `g` and the other a `w`.
+    pub(super) fn operands(&mut self, e: &Node<'a>, f: &'a Fun, k: usize, g: &Ty, w: &Ty) -> String {
+        let other = self.text.beside(e, 1 - k).expect("the other operand");
+        let (a, b, x, y) = if k == 0 { (e, &other, g, w) } else { (&other, e, w, g) };
+        for (e, g, w) in [(a, x, y), (b, y, x)] {
+            if matches!(g, Ty::Fn(..)) && !matches!(w, Ty::Fn(..)) {
+                return format!("{}; {}{}", self.takes(Where::Param(f, k), Some(w)), self.gives(e, g), self.text.unfilled(e));
+            }
+        }
+        let hint = self.hint(a, x, y).or_else(|| self.hint(b, y, x)).unwrap_or_default();
+        let shown = show_expr(e.up.last().expect("the call").1, 0);
+        let eq = core(Core::Eq);
+        match self.sig(f).wheres.iter().any(|(_, t)| eq.as_ref() == Some(t)) {
+            true => format!("{shown} compares {x} and {y}{hint}"),
+            false => format!("{shown} has operands of two types: {x} and {y}{hint}"),
+        }
+    }
+
+    /// `x`, which holds a `want`, is bound to what `e` gives, a `have`.
+    pub(super) fn holds(&mut self, x: &Slot, e: &Node<'a>, have: T, want: T) -> String {
+        let (g, w) = (&self.ty(have), &self.ty(want));
+        let hint = self.holds_itself(e.i, have, want).or_else(|| self.hint(e, g, w)).unwrap_or_default();
+        format!("{}: {}{hint}", holds_other(&slot(x), w, g), self.gives(e, g))
+    }
+
+    /// The binding `n` of `x` to `q` asks for what cannot be.
+    pub(super) fn bound(&mut self, n: &Node<'a>, asks: &Asks, x: &'a Slot, (q, written): (&'a Pipe, &ast::Written), have: T, want: T) -> String {
+        let (g, w) = (self.ty(have), self.ty(want));
+        let typed = written.as_ref().is_some_and(|w| !w.is_hole()) || matches!(x, Slot::Local(_, Holds::Fn(..)));
+        match asks {
+            _ if is_given(q) => format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
+            Asks::Equal { .. } if typed => holds_other(&slot(x), &w, &g),
+            _ => self.holds(x, &self.text.node(n.i + 1), have, want),
+        }
+    }
+
+    /// So does `(a, b) = q`.
+    pub(super) fn unpacked(&mut self, equal: bool, xs: &'a [Slot], q: &'a Pipe, w: &ast::Written, have: T, want: T) -> String {
+        let of = if is_given(q) { "the value".to_string() } else { stage(q) };
+        let (g, t) = (self.ty(have), self.ty(want));
+        let names = shown_names(xs, w);
+        match (&g, &t) {
+            (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && gs.len() == ts.len() && ts.len() == xs.len() => {
+                let k = gs.iter().zip(ts.iter()).position(|(g, t)| !unifiable(g, t)).unwrap_or(0);
+                format!("{} holds {}; position {k} of {of} gives {}", slot(&xs[k]), ts[k], gs[k])
+            }
+            (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && ts.len() == xs.len() => {
+                format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len())
+            }
+            (_, Ty::Tuple(ts)) if equal && ts.len() == xs.len() => {
+                format!("{names} = ... takes a tuple, as in {names} = (1, t), a variable that holds one or a call of a function that gives one; {of} is {g}")
+            }
+            _ => {
+                let here = |x: &Slot| matches!(x, Slot::Local(n, _) if self.j.scopes.iter().any(|s| s.vars.get(n).is_some_and(|(_, t)| *t == want)));
+                let k = xs.iter().position(here).unwrap_or(0);
+                let holds = holds_other(&slot(&xs[k]), &t, &g);
+                if equal { holds } else { format!("{holds}: position {k} of {of} gives {g}") }
+            }
+        }
+    }
+
+    /// The function variable or parameter called at `n`, of type `have`, is not the function `want`.
+    pub(super) fn called_as(&mut self, n: &Node<'a>, have: T, want: T) -> Option<String> {
+        let (f, args) = match n.p {
+            Pipe::Var(_) => (n.p, 1),
+            Pipe::Apply(a) if let Head::Value(f, args) = &a.head => (f, args.len().max(1)),
+            _ => return None,
+        };
+        let Pipe::Var(x @ (Slot::Local(m, _) | Slot::Param(_, m, _))) = f else { return None };
+        let its = self.j.scopes.iter().any(|s| s.vars.get(m).is_some_and(|(_, t)| *t == have));
+        if !its || !self.s.types.is_function_made(want) {
+            return None;
+        }
+        let (f, t, w) = (stage(f), self.ty(have), self.ty(want));
+        let all = t.params_of().0.len();
+        Some(match all {
+            _ if all == 0 || all == args => format!("{f} is {t}, and here it is called as {w}"),
+            _ if self.text.calls(x, Some(n.p)).contains(&all) => format!("{f} is called with {} and with {args}: write {f}:TYPE", arguments(all)),
+            _ => format!("{f} is called with {} here and goes where {t} is taken: write {f}:TYPE", arguments(args)),
+        })
+    }
+
+    /// The parameter without a type `e` is called with another number of arguments than the function
+    /// `w` taken there has.
+    pub(super) fn arity(&mut self, e: &Node<'a>, g: &Ty, w: &Ty) -> Option<String> {
+        let (Pipe::Var(x), Ty::Fn(ps, _), Ty::Fn(ws, _)) = (e.p, g, w) else { return None };
+        if self.untyped(e.i, e.p).is_none() || ps.len() == ws.len() || !self.text.calls(x, None).contains(&ps.len()) {
+            return None;
+        }
+        let f = stage(e.p);
+        Some(format!("{f} is called with {} and goes where {w} is taken: write {f}:TYPE", arguments(ps.len())))
+    }
+}

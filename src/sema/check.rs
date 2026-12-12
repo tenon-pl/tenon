@@ -16,6 +16,11 @@ impl Compiled {
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
         super::select::scope(self.defs.iter(), || self.check_flow())?;
+        #[cfg(debug_assertions)]
+        if let drafts @ [_, ..] = &self.drafts.all()[..] {
+            let now = drafts.iter().flat_map(|t| t.drops.clone()).collect();
+            super::judge::dropped(&format!("top {}", self.steps(0, 0).iter().map(|p| show(p)).collect::<Vec<_>>().join(" ;; ")), all[..tops].iter().flat_map(|(_, uses)| uses.steps_dropped()).collect(), now);
+        }
         unsaved_in_defs(&all[tops..])
     }
 
@@ -113,7 +118,9 @@ impl Compiled {
     fn check_flow(&self) -> Result<(), String> {
         let r = self.top_flow();
         #[cfg(debug_assertions)]
-        super::judge::tops(&self.drafts, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err());
+        if let Some(e) = super::judge::tops(&self.drafts, None, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err()) {
+            return Err(e);
+        }
         r
     }
 
@@ -125,9 +132,9 @@ impl Compiled {
 
     /// What the value of the program's last statement is for.
     #[cfg(debug_assertions)]
-    fn shown(&self) -> super::judge::Last {
-        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| t.gives) {
-            Some(Gives::Fn) => super::judge::Last::Function,
+    fn shown(&self) -> super::judge::Last<'_> {
+        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (t.gives, &*t.pipe)) {
+            Some((Gives::Fn, f)) => super::judge::Last::Function(f),
             _ => super::judge::Last::Shown,
         }
     }
@@ -190,7 +197,9 @@ impl Compiled {
         super::select::scope(defs.roles(), || {
             let r = check();
             #[cfg(debug_assertions)]
-            super::judge::tops(&self.drafts, &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err());
+            if let Some(e) = super::judge::tops(&self.drafts, Some(self.seqs[seq - 1]), &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err()) {
+                return Err(e);
+            }
             r
         })
     }
@@ -213,7 +222,11 @@ impl Compiled {
         let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
             let r = self.check_flow_from(from, top, write);
             #[cfg(debug_assertions)]
-            super::judge::tops(&self.drafts, &top.types, top.previous.as_ref(), self.steps(0, from), if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped }, r.as_ref().err());
+            let last = if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped };
+            #[cfg(debug_assertions)]
+            if let Some(e) = super::judge::tops(&self.drafts, None, &top.types, top.previous.as_ref(), self.steps(0, from), last, r.as_ref().err()) {
+                return Err(e);
+            }
             r
         })?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);
@@ -272,7 +285,15 @@ impl Compiled {
     /// name, with what it uses.
     pub(crate) fn uses(&self) -> Vec<(String, Uses)> {
         let defs = self.defs.iter().filter(|d| d.role.is_none());
-        self.top_uses().into_iter().chain(defs.map(|d| (d.name.to_string(), body_uses(d)))).collect()
+        let defs = defs.map(|d| {
+            let uses = body_uses(d);
+            #[cfg(debug_assertions)]
+            if let Some(super::core::draft::Judged::Written(w)) = d.wheres.2.get() {
+                super::judge::dropped(&super::defs::show_def(d), uses.steps_dropped(), w.drops.clone());
+            }
+            (d.name.to_string(), uses)
+        });
+        self.top_uses().into_iter().chain(defs).collect()
     }
 }
 
@@ -468,6 +489,11 @@ const VALUE: &str = "variable";
 const FUNCTION: &str = "function variable";
 
 impl Uses {
+    #[cfg(debug_assertions)]
+    fn steps_dropped(&self) -> Vec<String> {
+        self.dropping.iter().map(|d| show(&d.step)).collect()
+    }
+
     /// The steps of `dropping` as warnings write them: one that has a warning of its own written
     /// `(...)` in a step it is in.
     pub(crate) fn dropped_steps(&self) -> Vec<String> {
@@ -848,7 +874,7 @@ pub(crate) struct Previous {
 impl Previous {
     /// Whether `p` reads a local variable a rename made (`Name::is_fresh`), not inside the bodies
     /// of the `@inline` calls: `defs::any` of it, found once for each node.
-    fn reads_fresh(&mut self, p: &Pipe) -> bool {
+    pub(crate) fn reads_fresh(&mut self, p: &Pipe) -> bool {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.reads_fresh(p));
         }

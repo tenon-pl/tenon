@@ -1,0 +1,86 @@
+//! An implementation that is needed and there is none of.
+
+use super::words::*;
+use super::*;
+
+impl<'a> Faults<'_, 'a> {
+    /// The first implementation that what is read needs and there is none of.
+    pub(in crate::sema::judge) fn unmet(&mut self) -> Option<String> {
+        let mut open = None;
+        for k in 0..self.j.own.len().max(1) {
+            let at = (0..self.j.needs.len()).filter(|n| self.j.needs[*n].0 == k);
+            for (mut ob, n) in self.j.obligations(self.s, k).into_iter().zip(at) {
+                if missing(&ob).is_ok() {
+                    continue;
+                }
+                let (i, who) = self.who(n);
+                ob.who = crate::sema::infer::Who::Text(who.into());
+                let e = missing(&ob).err()?;
+                let e = match i.and_then(|i| self.part_has(i, &ob)) {
+                    Some(hint) => format!("{}{hint}", e.split(": write ").next().unwrap_or_default()),
+                    None => e,
+                };
+                let e = self.j.own.get(k).map_or(e.clone(), |o| format!("{}: {e}", o.def.what));
+                // A type that has no implementation says more than one nothing tells.
+                if !ob.args.iter().any(|t| t.has_vars() && !matches!(t, Ty::Fn(..))) {
+                    return Some(e);
+                }
+                open.get_or_insert(e);
+            }
+        }
+        open
+    }
+
+    /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
+    pub(super) fn who(&self, n: usize) -> (Option<u32>, String) {
+        let (_, cell, need) = &self.j.needs[n];
+        let Some(cell) = cell else {
+            return (None, self.text.value().map_or_else(String::new, |n| self.value_of(&n)));
+        };
+        let full = |f: &Full| crate::parse::names::shown(f.module, f.name);
+        let named = match need {
+            Need::Trait(_, _, f) | Need::Compare(_, f) => full(f),
+            Need::Def(c, _) => c.def.shown(),
+            Need::Own(k) => full(&self.j.own[*k].full),
+            Need::Role(d, _) => d.shown(),
+        };
+        let its = |p: &Pipe| call(p).is_some_and(|(_, args)| std::ptr::eq(&args.cell, *cell));
+        let Some(i) = self.text.search(&mut |p| its(p)) else { return (None, named) };
+        let p = self.text.node(i).p;
+        let (f, args) = call(p).expect("a call");
+        let each = match f {
+            f if operator(f) => return (Some(i), show_expr(p, 0)),
+            Fun::Builtin(b) if let Some(each) = b.sig.each() => b.sig.wheres.iter().filter(|(k, _)| *k == each).count(),
+            _ => return (Some(i), named),
+        };
+        // Those for the arguments that each have a type of their own come last, in their order.
+        let s = sig(f);
+        let before = self.j.needs[..n].iter().filter(|(_, c, _)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
+        let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named) };
+        let of = written(args).get(k / each + s.params.len() - 1).map_or_else(|| "the previous step's output".into(), stage);
+        (Some(i), format!("{named} writes {of}"))
+    }
+
+    /// Where the operands of the operator at `i` are of a type that has not what it needs, `ob`, and the
+    /// one type in that has.
+    pub(super) fn part_has(&mut self, i: u32, ob: &Ob) -> Option<String> {
+        let n = self.text.node(i);
+        call(n.p).filter(|(f, _)| operator(f) && alike(sig(f)))?;
+        let tr = match &ob.want {
+            Want::Trait(t) => t.clone(),
+            Want::Compare => core(Core::Eq)?,
+            Want::Def(w) => w.get().first()?.1.clone(),
+        };
+        let t = ob.args.first()?;
+        let x = match t {
+            Ty::Foreign(_, ts) if ts.len() == 1 => &ts[0],
+            Ty::Sum(s) | Ty::Rec(s) if s.args.len() == 1 => &s.args[0],
+            _ => return None,
+        };
+        if find(&tr, t).is_some() || find(&tr, x).is_none() {
+            return None;
+        }
+        let hint = self.hint(&self.text.part(&n, 0)?, t, x).unwrap_or_default();
+        Some(format!(", and {x} has{hint}"))
+    }
+}

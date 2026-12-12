@@ -2096,7 +2096,9 @@ pub(crate) struct DefCheck<'a> {
 pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let r = group_types(group);
     #[cfg(debug_assertions)]
-    super::judge::defs(group, &r);
+    if let Some(e) = super::judge::defs(group, &r) {
+        return Err(e);
+    }
     r
 }
 

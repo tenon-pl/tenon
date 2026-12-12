@@ -102,7 +102,7 @@ impl<'a> Judge<'a> {
     fn bound_as(&mut self, s: &mut Solver, n: Name, ty: T, i: u32) -> VarId {
         match self.held_here(n) {
             Some((v, had)) => {
-                s.equal(i, ty, had);
+                s.equal(self.after(i), ty, had);
                 v
             }
             None => self.new_here(n, ty).0,
@@ -114,9 +114,9 @@ impl<'a> Judge<'a> {
     fn first(&mut self, s: &mut Solver, n: Name, t: T, i: u32) -> (VarId, Option<(Id, T)>) {
         self.values.push((i, t));
         match self.bound(s, n) {
-            ((v, had), true) => (v, Some((s.put(i, t, had), had))),
+            ((v, had), true) => (v, Some((s.put(self.after(i), t, had), had))),
             ((v, had), false) => {
-                s.equal(i, t, had);
+                s.equal(self.after(i), t, had);
                 (v, None)
             }
         }
@@ -169,10 +169,10 @@ impl<'a> Judge<'a> {
         }
         let mut out = Vec::new();
         let t = match (self.step(s, p, i, v, &mut out), v) {
-            (Some(t), _) if s.types.function(type_of(&t)).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, "a function without a result"),
+            (Some(t), _) if s.types.function(type_of(&t)).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, Wrong::NoResult),
             (Some(t), _) => t,
             (None, Some(v)) if !matches!(p, Pipe::App(..) | Pipe::Apply(_)) => read(v.var, v.ty),
-            (None, _) => self.wrong(s, i, "no value"),
+            (None, _) => self.wrong(s, i, Wrong::Nothing),
         };
         close(out, Some(t))
     }
@@ -251,7 +251,7 @@ impl<'a> Judge<'a> {
                     let n = inst.params.len();
                     Some(self.function_of(s, q, f, inst, Vec::new(), None, n))
                 }
-                _ => Some(self.wrong(s, i, "no function")),
+                _ => Some(self.wrong(s, i, Wrong::Never("no function"))),
             },
             Pipe::Tuple(ps, _) => {
                 let mut k = i + 1;
@@ -277,7 +277,7 @@ impl<'a> Judge<'a> {
                 self.unpack(s, xs, q, w.as_deref(), i, v, out);
                 None
             }
-            Pipe::Choice(_) => Some(self.wrong(s, i, "no reading")),
+            Pipe::Choice(_) => Some(self.wrong(s, i, Wrong::Never("no reading"))),
         }
     }
 
@@ -301,7 +301,7 @@ impl<'a> Judge<'a> {
                 let ty = read_ty(s, t);
                 let t = match (crate::sema::ast::is_given(q), v) {
                     (true, Some(v)) => {
-                        s.equal(i, v.ty, ty);
+                        s.equal(at(i), v.ty, ty);
                         read(v.var, v.ty)
                     }
                     _ => scope(self.place(s, q, i + 1, None, Place { scope: false, ..place(ty) })),
@@ -328,7 +328,7 @@ impl<'a> Judge<'a> {
                 };
                 out.push(Stmt::Let(x, t));
             }
-            _ => _ = self.wrong(s, i, "a parameter assigned"),
+            _ => _ = self.wrong(s, i, Wrong::Never("a parameter assigned")),
         }
     }
 
@@ -356,7 +356,7 @@ impl<'a> Judge<'a> {
             true => self.place(s, q, i + 1, v, Place { scope: true, ..Place::of(want) }),
             false => {
                 let t = scope(self.value(s, q, i + 1, v));
-                s.equal(i, type_of(&t), want);
+                s.equal(self.after(i), type_of(&t), want);
                 t
             }
         };
@@ -494,7 +494,7 @@ impl<'a> Judge<'a> {
         let t = self.call_on(s, p, f, args, i, Some(Before { ty: fills, var: x, expr, at_call: v.at_call }), &mut inner);
         let all = self.exprs.pop().expect("an expression");
         if all.is_empty() {
-            s.equal(i, fills, v.ty);
+            s.equal(at(i), fills, v.ty);
             self.same.insert((self.body, x), v.var);
             out.append(&mut inner);
             return t;
@@ -502,7 +502,7 @@ impl<'a> Judge<'a> {
         let t = t?;
         let to = s.types.unknown();
         let readers: Vec<Reader> = all.iter().map(|r| r.reader).collect();
-        let id = s.join(i, v.ty, &readers, type_of(&t), fills, to);
+        let id = s.join(at(i), v.ty, &readers, type_of(&t), fills, to);
         for (k, r) in all.iter().enumerate() {
             if let Open::Fed { join, reader, .. } = &mut self.open[r.open as usize] {
                 (*join, *reader) = (id, k);
@@ -629,7 +629,7 @@ impl<'a> Judge<'a> {
         };
         let reader = Reader { takes, equal };
         if s.types.function(v.ty).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) {
-            return Some(self.wrong(s, i, "a function without a result"));
+            return Some(self.wrong(s, i, Wrong::Before(reader)));
         }
         let expr = v.expr.filter(|e| *e < self.exprs.len());
         let on = match (expr, on) {
@@ -659,7 +659,7 @@ impl<'a> Judge<'a> {
             return gives(t, result.1, out);
         }
         let to = s.types.unknown();
-        let id = s.join(i, v.ty, &[reader], result.0, on.ty, to);
+        let id = s.join(at(i), v.ty, &[reader], result.0, on.ty, to);
         self.made.extend(cell.map(|c| (id, For::Feed(c))));
         if let Open::Fed { join, .. } = &mut self.open[open as usize] {
             *join = id;
@@ -700,7 +700,7 @@ impl<'a> Judge<'a> {
             false if matches!(only(p), Pipe::Var(_)) => {
                 let mut out = Vec::new();
                 let t = self.step(s, p, i, v, &mut out).expect("a value");
-                s.equal(i, type_of(&t), inst.result);
+                s.equal(self.after(i), type_of(&t), inst.result);
                 close(out, Some(t))
             }
             false => self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) }),
@@ -720,7 +720,7 @@ impl<'a> Judge<'a> {
         }
         let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
         if v.is_none() && reads || !m.gives {
-            return self.wrong(s, i, if m.gives { "no value before it" } else { "no value" });
+            return self.wrong(s, i, if m.gives { Wrong::Reads } else { Wrong::Nothing });
         }
         if !m.reads {
             let t = self.beside(|j| j.value(s, p, i, None));
@@ -739,7 +739,7 @@ impl<'a> Judge<'a> {
         let (x, f, args) = match &a.head {
             Head::Call { call: Pipe::App(f, args), .. } => return self.call(s, p, f, args, i, v, out),
             Head::Value(f @ Pipe::Var(x), args) => (x, f, args),
-            _ => return Some(self.wrong(s, i, "no function applied")),
+            _ => return Some(self.wrong(s, i, Wrong::Never("no function applied"))),
         };
         let (f, typed) = (self.slot(s, x).from(f), typed_fn(self.def(), x));
         if let Some(v) = v {
@@ -774,7 +774,7 @@ impl<'a> Judge<'a> {
                 let ps: Vec<T> = (0..n).map(|_| s.types.unknown()).collect();
                 let r = s.types.unknown();
                 let t = s.types.func(&ps, r);
-                s.equal(i, f, t);
+                s.equal(at(i), f, t);
                 (ps, r)
             }
         }
@@ -782,7 +782,7 @@ impl<'a> Judge<'a> {
 
     fn arguments(&mut self, s: &mut Solver, a: &'a Apply, args: &'a [(Pipe, Ty)], ps: &[T], i: u32, v: Option<Before>) -> Vec<Term> {
         if args.len() > ps.len() {
-            self.wrong(s, i, "too many arguments");
+            self.wrong(s, i, Wrong::Never("too many arguments"));
             return Vec::new();
         }
         let mut k = i + 1;

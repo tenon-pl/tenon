@@ -1,0 +1,68 @@
+//! A function where a value is held or read.
+
+use super::words::*;
+use super::*;
+
+impl<'a> Faults<'_, 'a> {
+    /// The variable or the operand at `k` in `Judge::values` holds a function.
+    pub(super) fn held(&mut self, k: usize, all: &[Error]) -> String {
+        let (i, t) = self.j.values[k];
+        let (n, t) = (self.text.node(i), self.ty(t));
+        let nth = self.j.values[..k].iter().filter(|(j, _)| *j == i).count();
+        match n.p {
+            Pipe::Bind(x, q, ..) if is_given(q) => match t.no_result() {
+                true => format!("{} holds {NO_VALUE}", slot(x)),
+                false => function_value(&format!("{} holds {t}", slot(x)), "a branch of case binds", &format!("(TAG {}:{})", slot(x), t.writable())),
+            },
+            Pipe::Bind(x, ..) => {
+                let gives = self.gives(&self.text.node(i + 1), &t);
+                match t.no_result() {
+                    true => format!("{gives}, where {} is bound", slot(x)),
+                    false => function_value(&gives, "a variable holds", &format!("{}:{} = ...", slot(x), t.writable())),
+                }
+            }
+            Pipe::Unpack(xs, q, w) => {
+                let untyped = xs.iter().enumerate().filter(|(k, x)| matches!(x, Slot::Local(..)) && written_at(w, *k).is_none_or(Ty::is_hole));
+                let at = untyped.map(|(k, _)| k).nth(nth).unwrap_or(0);
+                self.position_held(at, xs, q, w, &t)
+            }
+            _ => {
+                let (at, e) = self.text.place(&n);
+                if let [.., (_, Pipe::Unpack(xs, q, w), _), (_, Pipe::Tuple(..), at)] = n.up[..] {
+                    return self.position_held(at, xs, q, w, &t);
+                }
+                let parent = |n: &Node| n.up.last().map(|(i, ..)| *i);
+                let want = all.iter().find_map(|e| match &e.fault {
+                    Fault::Differ { have, .. } if node_at(e.at) != i && parent(&self.text.node(node_at(e.at))) == parent(&n) => Some(*have),
+                    _ => None,
+                });
+                let want = want.map(|t| self.ty(t)).filter(|t| !matches!(t, Ty::Fn(..)));
+                let takes = self.takes(at, want.as_ref());
+                format!("{takes}; {}{}", self.gives(&e, &t), self.text.unfilled(&e))
+            }
+        }
+    }
+
+    /// So does the position `at` of `(a, b) = q`, the names `xs`.
+    fn position_held(&self, at: usize, xs: &[Slot], q: &Pipe, w: &ast::Written, t: &Ty) -> String {
+        let (of, all) = if is_given(q) { ("the value".to_string(), "...".to_string()) } else { (stage(q), stage(q)) };
+        let from = format!("position {at} of {of}");
+        if t.no_result() {
+            return format!("{from} gives {NO_VALUE}");
+        }
+        let names = xs.iter().enumerate().map(|(k, x)| match x {
+            Slot::Local(n, _) if k == at => format!("{}:{}", n.written(), t.writable()),
+            Slot::Local(n, _) => ast::typed_name(&n.written(), written_at(w, k)),
+            _ => "_".into(),
+        });
+        let names = names.collect::<Vec<_>>().join(", ");
+        function_value(&format!("{from} gives {t}"), "a variable holds", &format!("({names}) = {all}"))
+    }
+
+    /// The parameter at the node `i`, read as a value, is a function of type `t`.
+    pub(super) fn called(&mut self, i: u32, t: T) -> String {
+        let n = self.text.node(i);
+        let (x, t) = (stage(n.p), self.ty(t));
+        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value before it: write {x}:{}", t.writable())
+    }
+}
