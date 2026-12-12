@@ -151,7 +151,7 @@ f:num->(opt num) = some
 (type @derive show result <ok: num | err: text>)
 "a" |> ok
 
-# expect error: the program writes its value ok (no @junction here hands it the value it reads): num->result has no show: function values have no impls
+# expect error: ok takes v:num; here it gets a text: (ok v:num) result
 
 # ---
 (import imports.flow)

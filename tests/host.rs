@@ -201,7 +201,7 @@ fn nested_assignments_parse_once() {
         written(s).unwrap_or_else(|e| panic!("{s}: {e}"));
     }
     assert!(start.elapsed() < std::time::Duration::from_secs(4), "{:?}", start.elapsed());
-    for (s, msg) in [("keep = (((clip cap) |> size) + 1)", ""), ("t = (((clip cap) |> upper) |> (trim limit))", ""), ("t = (((clip cap) |> size) |> (trim limit))", "t holds sym->sym, a function value"), ("u = all_of |> t = (u)", "")] {
+    for (s, msg) in [("keep = (((clip cap) |> size) + 1)", ""), ("t = (((clip cap) |> upper) |> (trim limit))", ""), ("t = (((clip cap) |> size) |> (trim limit))", "trim takes s:sym; here it gets a num"), ("u = all_of |> t = (u)", "")] {
         match probe_on("sym", s) {
             Ok(_) => assert!(msg.is_empty(), "{s}"),
             Err(e) => assert!(!msg.is_empty() && e.contains(msg), "{s}: {e}"),

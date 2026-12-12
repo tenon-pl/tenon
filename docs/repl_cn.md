@@ -125,9 +125,33 @@ error: no
 | 全局变量 | 模块、紧挨在它的定义上面的注释行和 `NAME:TYPE = VALUE` |
 | 顶层的局部变量 | 类型和值 |
 | 顶层的函数变量 | 类型 |
+| 类型（类型定义或外部类型）、trait | 模块、源里紧挨在它上面的注释行和声明它的那一项；trait 的这一项里有它的方法 |
+| 读入的模块 | 它的源开头的注释（后面空一行的）、从哪里读来、程序怎样读它 |
 
+- 一个名字有几个意思时逐个写出，次序是：程序的变量或函数，类型和 trait，模块。几个可见的模块都有这个名字时也逐个写出，而程序里要写全名（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- 程序怎样读一个模块，写成它的导入（`(import f64)`、`(import @qualified lib.util)`）、`# every program opens it`，或者只由别的模块导入时的 `# imported by a, b`。
 - `NAME` 照程序的写法：`map` 或 `list.map`；写在操作数前的运算符写 `@prefix -`。
-- 类型、trait、模块的名字报错，同别的不是函数也不是变量的名字：`unknown name color`。
+- 名字照程序里的规则找：没打开的模块的名字写全名（`lib.util.color`），模块写它的全名（`lib.util`）。
+- 在这里没有意思的名字报错：`unknown name nosuch`；`unknown name stats; stats is a module this program does not import: (import stats)`。
+
+```
+> # What a lamp shows.
+> (type num <dark | lit>)
+> :i num
+num is a built-in function of module num
+# The number x as a num.
+(extern @pure (num.num x:a) num where a: number)
+num is a type of module program
+# What a lamp shows.
+(type num <dark | lit>)
+num is a type of module num
+# Integers from 0 to 2^64 - 1.
+(foreign num word)
+num is a module
+# The module num: ...
+# read from the registered source num: the language
+# every program opens it
+```
 
 **`:browse [M]`** 写出 `M` 的外部类型、运算符和字面量的声明（按源的次序）、内置函数、类型、trait 和实现，它声明的 trait 对元组的规则（各一行注释），`def` 的签名（`# defined by def:`），后面是它的变量（`# variables:`，每行 `M.NAME:TYPE`）。没读入的模块报错：`no module nosuch`。
 

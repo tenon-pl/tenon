@@ -1,9 +1,11 @@
 import contextlib
+import gc
 import io
 import math
 import subprocess
 import sys
 import threading
+import weakref
 
 import pytest
 import tenon
@@ -246,12 +248,67 @@ def raised_in_a_thread(f):
     return raised
 
 
-def test_threads():
-    p, s = tenon.Program("1"), tenon.Session()
-    for f in (p.run, lambda: p.warnings, lambda: s.feed("1")):
-        [e] = raised_in_a_thread(f)
-        assert type(e).__name__ == "PanicException" and "is unsendable, but sent to another thread" in str(e)
+def assert_bound(x, uses, error=tenon.Error):
+    """Every method and attribute of the class of `x` is used by `uses`, and each raises `error` in another thread."""
+    cls, own = type(x).__name__, set(vars(type(x))) - {"__new__", "__doc__", "__module__", "__hash__"}
+    assert own - set(uses) <= {"__ne__", "__lt__", "__le__", "__gt__", "__ge__"}, "a method or an attribute not tried"
+    for name, use in uses.items():
+        [e] = raised_in_a_thread(lambda: use(x))
+        assert type(e) is error, f"{cls}.{name}: {e!r}"
+        assert str(e) == f"a tenon.{cls} is used only in the thread that made it"
+
+
+def test_threads(capfd):
+    assert_bound(tenon.Program("1"), {
+        "run": lambda p: p.run(), "warnings": lambda p: p.warnings, "value_type": lambda p: p.value_type,
+    })
+    s = tenon.Session()
+    assert_bound(s, {
+        "feed": lambda s: s.feed("1"), "load": lambda s: s.load("f64"), "warnings": lambda s: s.warnings,
+        "shown": lambda s: s.shown, "type_of": lambda s: s.type_of("1"), "info": lambda s: s.info("num"),
+        "browse": lambda s: s.browse(), "show": lambda s: s.show(), "history": lambda s: s.history,
+        "complete": lambda s: s.complete("in"),
+    })
+    assert s.feed("1") == 1 and s.history == "1\n", "its own thread goes on using it"
+    seen = []
+    s.feed("(print 1)", output=lambda text: seen.extend(raised_in_a_thread(lambda: s.shown)))
+    assert [type(e) for e in seen] == [tenon.Error], "also while it runs"
     assert raised_in_a_thread(lambda: tenon.run("1 + 2")) == []
+    assert raised_in_a_thread(lambda: tenon.Session().feed("1")) == []
+    assert capfd.readouterr().err == ""
+
+
+def test_dropped_in_another_thread(capfd):
+    class Out:
+        def write(self, text):
+            pass
+    out = Out()
+    kept, s = weakref.ref(out), [tenon.Session()]
+    s[0].feed("1", output=out.write)
+    del out
+    assert raised_in_a_thread(s.clear) == []
+    assert kept() is not None, "the value is freed in its own thread"
+    tenon.Program("1").run()
+    assert kept() is None
+
+    made = []
+    assert raised_in_a_thread(lambda: made.extend([tenon.Session(), tenon.Program("1")])) == []
+    for x in made:
+        with pytest.raises(tenon.Error, match="only in the thread that made it"):
+            x.warnings
+    made.clear()
+    del x
+    gc.collect()
+    assert capfd.readouterr().err == ""
+
+
+def test_a_session_used_by_its_own_output():
+    s = tenon.Session()
+    uses = [lambda: s.feed("2"), lambda: s.shown, lambda: s.show()]
+    for use in uses:
+        with pytest.raises(RuntimeError, match="^the session is running an item, whose output cannot use it$"):
+            s.feed("(print 1)", output=lambda text: use())
+    assert s.feed("3") == 3
 
 
 def test_session_errors_leave_nothing():
@@ -271,10 +328,18 @@ def test_session_queries(tmp_path, monkeypatch):
     s = tenon.Session()
     s.feed("(def (inc n:num) n + 1)")
     s.feed("k = 5")
+    s.feed("# A lamp.\n(type lamp <dark | lit>)")
+    assert s.info("lamp") == "lamp is a type of module program\n# A lamp.\n(type lamp <dark | lit>)\n"
+    assert s.info("program") == "program is a module\n# the program's own module\n"
+    s = tenon.Session()
+    s.feed("(def (inc n:num) n + 1)")
+    s.feed("k = 5")
     assert s.info("k") == "k is a variable of module program\nk:num = 5\n"
     assert s.browse() == "# defined by def:\n(program.inc n:num) num\n# variables:\nprogram.k:num\n"
     assert s.show() == "# (inc n:num) num\n(def (inc n:num) n + 1)\nk = 5\n"
     assert s.complete("in") == ["inc", "index", "inf"]
+    with pytest.raises(tenon.Error, match="^import list: every program opens list$"):
+        s.load("list")
     assert s.load("f64") is None and s.history.endswith("k = 5\n:load f64\n")
     for f in (lambda: s.info("nosuch"), lambda: s.browse("nosuch"), lambda: s.type_of("k = 5"), lambda: s.load("nosuch")):
         with pytest.raises(tenon.Error):

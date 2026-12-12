@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import tenon
+from test_tenon import assert_bound, raised_in_a_thread
 
 RUST = Path(__file__).resolve().parents[2] / "tenon-rust"
 ROOT = RUST.parent
@@ -88,6 +89,23 @@ def test_values_of_the_library(plain, monkeypatch):
     s.feed("(def (inc n:num) n + 1)")
     _, t = s.feed("(inc, (tally 1))")
     assert (t.type_name, str(t), repr(t)) == ("tally", "tally", "<tally tally>"), "tally has no show"
+
+
+def test_a_foreign_value_stays_in_its_thread(plain, monkeypatch):
+    monkeypatch.chdir(PLAIN)
+    point = "(import plain)\n(point 1i64 2i64)"
+    p, made = plain.run(point), []
+    assert_bound(p, {
+        "type_name": lambda p: p.type_name, "__str__": str, "__repr__": repr, "__eq__": lambda p: p == p,
+    }, plain.Error)
+    assert raised_in_a_thread(lambda: made.append(plain.run(point))) == []
+    for use in (lambda q: p == q, lambda q: q == p, lambda q: p != q, lambda q: q != p, lambda q: repr(plain.Tagged("t", q))):
+        with pytest.raises(plain.Error, match="^a tenon.Foreign is used only in the thread that made it$"):
+            use(made[0])
+    made.clear()
+    many = plain.run("(import plain)\n(list.map (point 1i64 2i64) (upto 1000))")
+    assert raised_in_a_thread(many.clear) == []
+    assert p == plain.run(point)
 
 
 def test_the_module_stands_beside_tenon(plain):

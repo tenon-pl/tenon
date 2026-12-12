@@ -230,7 +230,7 @@ x |> (k (size))
 x = ((sym "x + 0") |> (union id))
 x |> main |> (add inc 10)
 
-# expect error: inc got 0 of its 1 argument, so it gives num->num; add takes k:num
+# expect error: inc takes n:num; here it gets sym?: (inc n:num) num
 
 # ---
 (import toy)
@@ -239,7 +239,7 @@ x |> main |> (add inc 10)
 x = ((sym "x + 0") |> (union id))
 x |> main |> (add (inc) 10)
 
-# expect error: inc got 0 of its 1 argument, so it gives num->num; add takes k:num
+# expect error: inc takes n:num; here it gets sym?: (inc n:num) num
 
 # ---
 (import toy)

@@ -16,7 +16,7 @@ f:num->num->num = (add3 1)
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 "x" |> (add3 1)
 
-# expect error: the program writes its value (add3 1) (no @junction here hands it the value it reads): num->num->num has no show: function values have no impls
+# expect error: add3 takes (b:num, c:num); here it gets a text: (add3 a:num b:num c:num) num
 
 # ---
 # A TYPE... that is not the last parameter, with no argument written: no branches.
@@ -41,7 +41,7 @@ xs |> (union)
 a = (list.one 1)
 a |> (f1 3)
 
-# expect error: the program writes its value (f1 3) (no @junction here hands it the value it reads): ([num]->[num])->[num]->[num] has no show: function values have no impls
+# expect error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: (f1 x:num p:[num]->[num] g:[num]) [num]
 
 # ---
 (import imports.flow)
@@ -49,7 +49,7 @@ a |> (f1 3)
 a = (list.one 1)
 a |> f1
 
-# expect error: the program writes its value f1 (no @junction here hands it the value it reads): num->([num]->[num])->[num]->[num] has no show: function values have no impls
+# expect error: f1 takes (x:num, p:[num]->[num], g:[num]); here it gets [num]: (f1 x:num p:[num]->[num] g:[num]) [num]
 
 # ---
 # Built-ins alike: (times 2) leaves p and x, (if (id > 1)) p, q and x.
@@ -57,7 +57,7 @@ a |> f1
 (def (times n:num p:num->num x:num) (p x) * n)
 "x" |> (times 2)
 
-# expect error: the program writes its value (times 2) (no @junction here hands it the value it reads): (num->num)->num->num has no show: function values have no impls
+# expect error: times takes (p:num->num, x:num); here it gets a text: (times n:num p:num->num x:num) num
 
 # ---
 (import imports.flow)
@@ -196,7 +196,7 @@ k:([num]->[num])->[num]->[num] = (3 |> h)
 (def (f2 g:[num]) g)
 (list.one 1) |> (f1 3) |> f2
 
-# expect error: the program writes its value f2 (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+# expect error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: (f1 x:num p:[num]->[num] g:[num]) [num]
 
 # ---
 (import imports.flow)
@@ -249,7 +249,7 @@ inc |> (mix 1 (2, 3))
 (def (times n:num p:num->num x:num) (p x) * n)
 x = ("x" |> (times 2))
 
-# expect error: x = ("x" |> (times 2)): ("x" |> (times 2)) gives (num->num)->num->num (no @junction here hands it the value it reads): a variable holds a value of one type, which its definition decides
+# expect error: x = ("x" |> (times 2)): times takes (p:num->num, x:num); here it gets a text: (times n:num p:num->num x:num) num
 
 # ---
 # A function written alone as an argument of a parameter called with arguments is a step, a

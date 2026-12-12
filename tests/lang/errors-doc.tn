@@ -119,7 +119,7 @@ l = (list.concat (list.one 1) (list.one 2))
 l = (list.concat (list.one 1) (list.one 2))
 l |> (f2 (f1 3))
 
-# expect error: f1 got 1 of its 3 arguments, so it gives ([num]->[num])->[num]->[num]; f2 takes g:[num]
+# expect error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: (f1 x:num p:[num]->[num] g:[num]) [num]
 
 # ---
 (import imports.flow)

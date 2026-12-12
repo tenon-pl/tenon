@@ -102,7 +102,7 @@
 (def (mix a:num b:num t:(num, num)) a)
 (1, 2) |> (mix 5)
 
-# expect error: the program writes its value (mix 5) (no @junction here hands it the value it reads): num->(num, num)->num has no show: function values have no impls
+# expect error: mix takes (b:num, t:(num, num)); here it gets (num, num): (mix a:num b:num t:(num, num)) num
 
 # ---
 # A call in an argument of a step that passes the tuple on gets the tuple; when it does not fit,
@@ -112,7 +112,7 @@
 (def (pair n:num g:[num]) (g, n))
 (list.one 7) |> (pair 3) |> (print inc)
 
-# expect error: print writes inc (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+# expect error: inc takes n:num; here it gets ([num], num): (inc n:num) num
 
 # ---
 # A pipeline in parentheses that gives a tuple is a tuple wherever it is written.

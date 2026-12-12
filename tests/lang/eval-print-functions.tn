@@ -19,7 +19,7 @@
 (sym "x + y") |> main
 (print size h)
 
-# expect error: print writes size (no @junction here hands it the value it reads): sym->num has no show: function values have no impls
+# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 # In a def body the step has a previous step's output.
@@ -28,7 +28,7 @@
 (def (p g) g |> main |> (print size h))
 (sym "x + y") |> p
 
-# expect error: def (p g): print writes size: sym->num has no show: function values have no impls
+# expect error: def (p g): size takes s:sym; here it gets a?: (size s:sym) num
 
 # ---
 # Where a function type is wanted, a function value: at the top level too.
@@ -117,11 +117,11 @@ f:sym->num = size
 # expect error: print writes f: sym->num has no show: function values have no impls
 
 # ---
-# The previous step's output print writes may not be a function.
+# print is given the function value of a step its own value does not fit.
 (import toy)
 (sym "x") |> (repeat 2) |> print
 
-# expect error: print writes the previous step's output: ([sym]->[sym])->[sym]->[sym] has no show: function values have no impls
+# expect error: repeat takes (p:[sym]->[sym], g:[sym]); here it gets a sym: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 # The program's value may not hold a function: a sum that carries one.

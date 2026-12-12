@@ -198,7 +198,7 @@
 **在步骤之间传递**
 
 - 少写了别的参数时给出函数值：`(def (mix a:num b:num t:(num, num)) a)` 之后的 `(1, 2) |> (mix 5)` 是 `num->(num, num)->num`。
-- 原样传下元组的步骤（`print`、`assert`、赋值）的参数和右边里，没写最后一个参数的调用拿到这个元组，照接点的规则接。接不上时是函数值，照常报错：`p |> (pair 3) |> (print inc)` 报 `print writes inc (no @junction here hands it the value it reads): num->num has no show: function values have no impls`。
+- 原样传下元组的步骤（`print`、`assert`、赋值）的参数和右边里，没写最后一个参数的调用拿到这个元组，照接点的规则接。接不上时是函数值，报错写出接不上的值：`p |> (pair 3) |> (print inc)` 报 `inc takes n:num; here it gets ([num], num): (inc n:num) num`。
 - 括号不特殊：括号里给出元组的管线也是元组，写在哪里都一样：`(a, b) = ((mk 8) |> (print "x"))`、`t = ((mk 1) |> k = 7)`、`((1, 2) |> (print "a"))`。
 - 打印程序时这样的管线照写下的样子：`(mk a) |> (print a) |> swap`。
 

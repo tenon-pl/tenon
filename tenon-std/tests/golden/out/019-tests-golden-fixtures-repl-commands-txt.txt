@@ -30,10 +30,30 @@ some is a tag of module opt
 show is a method of module io
 # A method of show.
 # (io.show x:a) text where a: show
+show is a trait of module io
+# Values that print writes: show x is the text of x. A tuple has it where the type of each
+# position has it, written (a, b, ...).
+(trait @display (show a) @pure (show x:a) text)
 > :i num
 num is a built-in function of module num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
+num is a type of module num
+# Integers from 0 to 2^64 - 1.
+(foreign num word)
+num is a module
+# The module num: the number types num, u8 u16 u32 i8 i16 i32 i64, f64 and f32, the floats inf
+# and nan, the traits eq, ord and arith, whose methods are the operators == < <= + - * / and the
+# prefix -, the operators != > >= written by them, the condition !, the conditions && and ||
+# written by if, the trait number, and the conversions between the number types, each named by
+# the type it gives. An operator is a function written infix as in a + b (! and the prefix -
+# before their operand), never by name. Integer arithmetic wraps in the type's width, and / rounds
+# toward 0 and gives all ones for a 0 divisor: the largest number, or -1 for a type with a sign.
+# A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
+# their precision: a comparison with NaN is 0 (so != is 1), 0.0 == -0.0, and a 0 divisor gives an
+# infinity or NaN. Every program opens it; the module f64 has the rounding of floats.
+# read from the registered source num: the language
+# every program opens it
 > :i @prefix !
 @prefix ! is a built-in function of module num
 # 1 when a is 0.
@@ -44,6 +64,9 @@ num is a built-in function of module num
 # @inline (num.!= x y)
 (def @inline (num.!= x y) !(x == y))
 > :i text
+text is a type of module io
+# Texts.
+(foreign text str)
 > (type color <red | green: num>)
 > (trait (area a) (area x:a) num)
 > (impl (area color) (def (area c) 1))
@@ -55,7 +78,11 @@ green is a tag of module program
 area is a method of module program
 # A method of area.
 # (program.area x:a) num where a: area
+area is a trait of module program
+(trait (area a) (area x:a) num)
 > :i color
+color is a type of module program
+(type color <red | green: num>)
 > (infix left 5 ~~)
 > (def (~~ m:num n:num) m - n)
 > (literal integer w num.u8_literal)
@@ -95,8 +122,6 @@ error: (print 1) gives no value
 error: unexpected 2 after the pipeline
 error: unexpected character ';' in pipeline
 error: expected one expression: # nothing
-error: unknown name text
-error: unknown name color
 error: unknown command or missing argument: :i; :help lists the commands
 error: unknown command or missing argument: :reload x; :help lists the commands
 error: unknown command or missing argument: :save; :help lists the commands

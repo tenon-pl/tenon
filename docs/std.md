@@ -209,7 +209,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
   - `(extern @pure (one x:a) [a])` takes 3 in `3 |> one` and gives `[3]`.
 - A declaration without a return type:
   - It is like a `def` with no body ([Function definitions](functions.md#def) section 1): nothing follows the head, where an `extern` writes the result type and a `def` writes the body.
-  - Its last parameter is like other functions': when not written, the previous step's output fills it in. `1 |> print` writes `1`, and `"no" |> (assert 0)` ends the run with the error `no`. `1 |> (assert 1)` is a check error: `msg` takes a text, so no junction hands it the number.
+  - Its last parameter is like other functions': when not written, the previous step's output fills it in. `1 |> print` writes `1`, and `"no" |> (assert 0)` ends the run with the error `no`. `1 |> (assert 1)` is a check error: `assert takes msg:text; here it gets a num: (assert c:num msg:text)`.
 - The host's code of a declaration with no parameters is not run at check time.
 
 **Errors**

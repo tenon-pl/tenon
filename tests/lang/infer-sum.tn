@@ -96,7 +96,7 @@ f3:text->result = err
 (type result <ok: num | err: text>)
 3 |> (case (ok v) v (err e) 0)
 
-# expect error: the program writes its value (case (ok v) v (err e) 0) (no @junction here hands it the value it reads): result->num has no show: function values have no impls
+# expect error: case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a
 
 # ---
 # The branches give one type.

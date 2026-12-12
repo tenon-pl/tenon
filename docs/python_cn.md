@@ -125,7 +125,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 - `Tagged`：`tag` 是标签名；`value` 是带的值转成的值，没有值的标签是 `None`。`==` 比较标签和值；Python 里也能做出来比较：`Tagged("red")`。不能哈希。
 - `Foreign`：`str(x)` 是它的 `show`；`repr(x)` 是 `<TYPE SHOW>`；`x == y` 是它的 `eq`（`Foreign::same`）；`type_name` 是类型名。
-- `Program`、`Session`、`Foreign` 只能在做出它们的 Python 线程里用。
+- `Program`、`Session`、`Foreign` 只在做出它们的 Python 线程里用；别的线程用时得到 `Error`，但可以丢弃它们。
 
 <details>
 <summary>细节</summary>
@@ -150,8 +150,11 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 **线程**
 
-- 值里有 `Rc`，不跨线程。
-- `Program`、`Session`、`Foreign` 是 pyo3 的 `unsendable` 类：别的线程用时得到 pyo3 的 `PanicException`（是 `BaseException`，不是 `Exception`）：`tenon_py::Program is unsendable, but sent to another thread`。
+- 值里有 `Rc`，不跨线程：`Program`、`Session`、`Foreign` 的 Python 对象只记着它的值在做出它的线程的一张表里的位置。
+- 它们的每个方法和属性，包括 `str`、`repr` 和 `==`，在别的线程里都报 `Error`，同别的线程做出的 `Foreign` 比较时也是：`a tenon.Session is used only in the thread that made it`。
+- 在别的线程里丢弃它不是错误。它的值在它自己的线程下一次做出或使用这样的对象时释放；那个线程先结束时，它的内存留到进程结束。
+- `Function` 和 `Tagged` 可以交给任何线程；`Tagged` 带着的 `Foreign` 仍只在它自己的线程里用。
+- `output=` 的可调用对象不能用它正为之写输出的那个会话：`RuntimeError`，`the session is running an item, whose output cannot use it`。
 - 每个线程的程序有自己的全局变量的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。
 
 </details>

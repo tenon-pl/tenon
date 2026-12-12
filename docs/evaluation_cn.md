@@ -264,13 +264,13 @@ t |> show                         # 7
 
 **没有接点接得上时**
 
-- 之后照普通的类型错误报，如作程序的值：`"x" |> (add 1)`（见下）。
+- 这个函数值用在接不上的地方时，如作程序的值，报的是和这一步接不上的那个值：`"x" |> (add 1)`（见下；《[检查与警告](errors_cn.md)》 第 1.4 节）。
 - 写出的参数接不上时报类型错误，写出两边（第 1 节）。
 
 **警告和报错**
 
 - 警告 `... does not read the previous step's output, which is dropped`，如 `(inc 2) does not read the previous step's output, which is dropped`。
-- `the program writes its value (add 1) (no @junction here hands it the value it reads): num->num has no show: function values have no impls`：`"x" |> (add 1)` 作程序的值。
+- `add takes n:num; here it gets a text: (add k:num n:num) num`：`"x" |> (add 1)` 作程序的值。
 
 </details>
 
@@ -602,7 +602,7 @@ xs |> (filter (sq < 3))    # 规则 2：条件里用在每个元素上，给出 
 ```
 (def (under k:num n:num) n <= k)
 (print inc)               # 规则 2，没有上一步的输出：inc 是函数值，print writes inc: num->num has no show: function values have no impls
-3 |> (print under)         # 规则 2，under 还少 k：函数值，print writes under: num->num->num has no show: ...
+3 |> (print under)         # 规则 2，under 还少 k：函数值，under takes (k:num, n:num); here it gets a num: ...
 ```
 
 ```
@@ -612,7 +612,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
 
 ```
 1 |> print         # 同 1 |> (print)：写 1，传下 1
-1 |> assert        # assert 缺 c、msg，要 (num, text)，1 接不上：函数值，作程序的值报 the program writes its value assert (no @junction here hands it the value it reads): a function without a result has no show: ...
+1 |> assert        # assert 缺 c、msg，要 (num, text)，1 接不上：函数值，作程序的值报 assert takes (c:num, msg:text); here it gets a num: ...
 1 |> (id print)    # print 由 1 填入、求值，没有结果：print gives no value, where id takes x:a
 ```
 
@@ -905,12 +905,12 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 
 **接不上时**
 
-- 函数值交给下一步，下一步没有接点接得上时也是函数值，用错时照普通的类型错误报。
+- 函数值交给下一步，下一步没有接点接得上时也是函数值，用错时报第一个和它的步骤接不上的值（《[检查与警告](errors_cn.md)》 第 1.4 节）。
 - 写出的参数接不上时报错写明类型：
 
 ```
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # f2 的函数值：the program writes its value f2 (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+(list.one 1) |> (f1 3) |> f2     # [num] 和 f1 缺的参数接不上：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
 w:num->([num]->[num])->[num]->[num] = h   # w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
 ```
 

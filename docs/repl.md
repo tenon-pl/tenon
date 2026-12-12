@@ -125,9 +125,33 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 | a global variable | its module, the comment lines just above its definition and `NAME:TYPE = VALUE` |
 | a top-level local variable | its type and value |
 | a top-level function variable | its type |
+| a type (a type definition or a foreign type), a trait | its module, the comment lines just above it in the source and the item that declares it; a trait's item has its methods |
+| a module read in | the comment its source starts with (with a blank line after it), where it was read from and how the program reads it |
 
+- A name that means several things writes each of them, in this order: the program's variable or function, then types and traits, then the module. A name in several visible modules writes each, where a program must write the full name ([Names and modules](modules.md#lookup) section 4).
+- How the program reads a module is its import (`(import f64)`, `(import @qualified lib.util)`), `# every program opens it`, or `# imported by a, b` for one only other modules import.
 - `NAME` is written as the program writes it: `map` or `list.map`, and `@prefix -` for an operator written before its operand.
-- A name of a type, a trait or a module is an error, as any other name of no function or variable: `unknown name color`.
+- Names are found as in the program: a name of a module not opened is written in full (`lib.util.color`), and a module by its full name (`lib.util`).
+- A name that means nothing here is an error: `unknown name nosuch`; `unknown name stats; stats is a module this program does not import: (import stats)`.
+
+```
+> # What a lamp shows.
+> (type num <dark | lit>)
+> :i num
+num is a built-in function of module num
+# The number x as a num.
+(extern @pure (num.num x:a) num where a: number)
+num is a type of module program
+# What a lamp shows.
+(type num <dark | lit>)
+num is a type of module num
+# Integers from 0 to 2^64 - 1.
+(foreign num word)
+num is a module
+# The module num: ...
+# read from the registered source num: the language
+# every program opens it
+```
 
 **`:browse [M]`** writes the foreign types, the operator and literal declarations (in source order), builtin functions, types, traits and impls of `M`, the rules of tuples for the traits it declares (a comment line each), the signatures of its `def`s (`# defined by def:`), then its variables (`# variables:`, one `M.NAME:TYPE` per line). A module not read in is an error: `no module nosuch`.
 

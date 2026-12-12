@@ -125,7 +125,7 @@ The program's value and a session's values are converted to Python values by the
 
 - `Tagged`: `tag` is the tag name; `value` is the converted value it carries, and `None` for a tag with no value. `==` compares the tag and the value; one can also be made in Python for comparison: `Tagged("red")`. It is not hashable.
 - `Foreign`: `str(x)` is its `show`; `repr(x)` is `<TYPE SHOW>`; `x == y` is its `eq` (`Foreign::same`); `type_name` is the type name.
-- `Program`, `Session` and `Foreign` can only be used in the Python thread that made them.
+- `Program`, `Session` and `Foreign` are used only in the Python thread that made them; another thread gets `Error`, and may drop them.
 
 <details>
 <summary>Details</summary>
@@ -150,8 +150,11 @@ The program's value and a session's values are converted to Python values by the
 
 **Threads**
 
-- Values contain `Rc` and do not cross threads.
-- `Program`, `Session` and `Foreign` are pyo3 `unsendable` classes: another thread that uses them gets pyo3's `PanicException` (a `BaseException`, not an `Exception`): `tenon_py::Program is unsendable, but sent to another thread`.
+- Values contain `Rc` and do not cross threads: a Python object of `Program`, `Session` or `Foreign` holds the place of its value in a table of the thread that made it.
+- Every method and attribute of them, `str`, `repr` and `==` included, raises `Error` in another thread, and so does comparing with a `Foreign` another thread made: `a tenon.Session is used only in the thread that made it`.
+- Dropping one in another thread is no error. Its value is freed when its own thread next makes or uses such an object; when that thread ends first, its memory is kept until the process ends.
+- `Function` and `Tagged` go to any thread; a `Foreign` a `Tagged` carries stays in its own.
+- The callable `output=` cannot use the session whose item it writes for: `RuntimeError`, `the session is running an item, whose output cannot use it`.
 - Each thread's programs have their own global variable values ([How a host registers](host.md) section 7).
 
 </details>

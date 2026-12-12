@@ -2,19 +2,19 @@
 (import toy)
 (sym "x") |> main |> (filter (size vowels))
 
-# expect error: size takes s:sym; vowels gives sym->num, not a sym (no @junction here hands it the value it reads)
+# expect error: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (memo "round" budget rewrite) id id)
 
-# expect error: if takes c:a->num; (memo "round" budget rewrite) gives [sym]->[sym], not a num (no @junction here hands it the value it reads)
+# expect error: memo takes g:[sym]; here it gets sym?: (memo k:text t:tally p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (best 1 id) id id)
 
-# expect error: if takes c:a->num; (best 1 id) gives [sym]->[sym], not a num (no @junction here hands it the value it reads)
+# expect error: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -60,7 +60,7 @@
 (import toy)
 (sym "x") |> main |> (best 1)
 
-# expect error: the program writes its value (best 1) (no @junction here hands it the value it reads): [sym]->[sym] has no show: function values have no impls
+# expect error: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -72,7 +72,7 @@
 (import toy)
 (sym "x") |> main |> (trim)
 
-# expect error: the program writes its value trim (no @junction here hands it the value it reads): num->sym->sym has no show: function values have no impls
+# expect error: trim takes (n:num, s:sym); here it gets sym?: (trim n:num s:sym) sym
 
 # ---
 (import toy)
@@ -105,7 +105,7 @@
 (import toy)
 (sym "x") |> main |> rewrite |> size |> rewrite
 
-# expect error: the program writes its value rewrite (no @junction here hands it the value it reads): [sym]->[sym] has no show: function values have no impls
+# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -148,7 +148,7 @@
 (import toy)
 (sym "x") |> main |> (if (size (rewrite)) id id)
 
-# expect error: size takes s:sym; rewrite gives [sym]->[sym], not a sym (no @junction here hands it the value it reads)
+# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)

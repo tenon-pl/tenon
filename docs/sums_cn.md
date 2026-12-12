@@ -192,7 +192,7 @@
 
 - 接点照常（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ok` 的参数是 `num`，所以 `[num] |> ok` 经 `map` 对每个元素调用，给出 `[result]`。
 - `some` 的参数是类型变量，所以 `[num] |> some` 在 `apply`、`map`、`keep_some` 之间分不出；写 `(some l)`。
-- 没有接点接得上时（`"a" |> ok`）是构造子的函数值。
+- 没有接点接得上时（`"a" |> ok`）是构造子的函数值；当值用时报 `ok takes v:num; here it gets a text: ...`。
 - 写出的参数类型不对时同一般的调用报错。
 
 **限制**

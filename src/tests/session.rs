@@ -165,6 +165,45 @@ fn names_and_listings() {
 }
 
 #[test]
+fn a_name_is_all_it_means() {
+    let mut s = session();
+    let message = |s: &Session, n: &str| s.info(n).unwrap_err().to_string();
+    assert_eq!(message(&s, "table"), "unknown name table; table is a module this program does not import: (import table)");
+    s.feed("(import @qualified table)").unwrap();
+    let module = "table is a module
+# The module table, which the unit tests register: a foreign type with parameters and its
+# functions.
+# read from the registered source table: a table for tests
+";
+    let foreign = "is a type of module table
+# A table from keys of type k to values of type v.
+(foreign (table k v) obj)
+";
+    assert_eq!(s.info("table").unwrap(), format!("{module}(import @qualified table)\n"), "a type of a module not opened has its full name alone");
+    assert_eq!(s.info("table.table").unwrap(), format!("table.table {foreign}"));
+    s.feed("(import table)").unwrap();
+    assert_eq!(s.info("table").unwrap(), format!("table {foreign}{module}(import table)\n"));
+    assert_eq!(s.info("program").unwrap(), "program is a module\n# the program's own module\n");
+
+    // A name of each kind at once, read line by line.
+    s.feed("# A wide one.").unwrap();
+    s.feed("(type wide <flat>)").unwrap();
+    s.feed("(wide = 3)").unwrap();
+    assert_eq!(s.info("wide").unwrap(), "wide is a variable of the statements so far\nwide:num = 3\nwide is a type of module program\n# A wide one.\n(type wide <flat>)\n");
+    s.feed("(trait (tall a) (tall x:a) num)").unwrap();
+    assert!(s.info("tall").unwrap().ends_with("tall is a trait of module program\n(trait (tall a) (tall x:a) num)\n"), "no comment above it");
+    s.feed("num = 5").unwrap();
+    let num = s.info("num").unwrap();
+    let kinds: Vec<&str> = num.lines().filter(|l| l.starts_with("num is ")).collect();
+    assert_eq!(kinds, ["num is a variable of module program", "num is a built-in function of module num", "num is a type of module num", "num is a module"]);
+    s.feed("(type num <mine>)").unwrap();
+    assert_eq!(s.info("num").unwrap().lines().filter(|l| l.starts_with("num is a type ")).count(), 2, "two types that a program tells apart by their full names");
+    assert_eq!(s.info("program.num").unwrap().lines().filter(|l| l.starts_with("program.num is ")).count(), 2);
+    assert!(message(&s, "num.nosuch").starts_with("num has no nosuch"));
+    assert_eq!(message(&s, "no.such"), "no module no");
+}
+
+#[test]
 fn the_comment_of_a_name_is_the_one_above_its_definition() {
     let mut s = session();
     s.feed("(infix left 5 ~~)\n(prefix 7 ~~)\n# The gap.\n(def (~~ a:num b:num) a - b)\n# One more.\n(def @prefix (~~ a:num) a + 1)").unwrap();

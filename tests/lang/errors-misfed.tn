@@ -1,0 +1,372 @@
+# The value handed to a step is not of the type it takes: every kind of function says so alike.
+# A built-in function without a result.
+1 |> (assert 1)
+
+# expect error: assert takes msg:text; here it gets a num: (assert c:num msg:text)
+
+# ---
+# A built-in function.
+1 |> (list.index 1)
+
+# expect error: index takes l:[a]; here it gets a num: (index i:num l:[a]) a?
+
+# ---
+# A def, a def without a result and an @inline one.
+(def (inc n:num) n + 1)
+"a" |> inc
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (say n:num) (print n))
+"a" |> say
+
+# expect error: say takes n:num; here it gets a text: (say n:num)
+
+# ---
+(def @inline (twice x:num) x + x)
+"a" |> twice
+
+# expect error: twice takes x:num; here it gets a text: (twice x:num) a
+
+# ---
+# An operator.
+"a" |> id + 1
+
+# expect error: id + 1 takes num; here it gets a text
+
+# ---
+(def @junction (apply step x) (step x))
+(infix left 5 ~~)
+(def (~~ a:num b:num) a * b)
+"a" |> id ~~ 2
+
+# expect error: id gives text, not a num
+
+# ---
+# A trait's method whose implementation's type is known by another argument.
+(trait (near a) (near_to x:a y:a) num)
+(impl (near num) (def (near_to x y) x == y))
+"a" |> (near_to 1)
+
+# expect error: near_to takes y:num; here it gets a text: (near_to x:a y:a) num where a: near
+
+# ---
+# A tag and a case.
+(type color <red | green: num>)
+"a" |> green
+
+# expect error: green takes v:num; here it gets a text: (green v:num) color
+
+# ---
+(type color <red | green: num>)
+"a" |> (case red 0 (green n) n)
+
+# expect error: case takes x:color; here it gets a text: (case red:a green:num->a x:color) a
+
+# ---
+# A function variable, a call of one and a call that gives a function.
+(def (inc n:num) n + 1)
+g:num->num = inc
+"a" |> g
+
+# expect error: g takes num; here it gets a text
+
+# ---
+(def (add k:num n:num) n + k)
+g:num->num->num = add
+"a" |> (g 1)
+
+# expect error: g takes num; here it gets a text
+
+# ---
+# A parameter that holds a function.
+(def (ap f:num->num x:text) (print (x |> f)))
+(ap id "a")
+
+# expect error: def (ap f x): parameter f is used as num->num and as a step on a text
+
+# ---
+# Several parameters are left: what they take together.
+(def (add k:num n:num) n + k)
+"a" |> add
+
+# expect error: add takes (k:num, n:num); here it gets a text: (add k:num n:num) num
+
+# ---
+# The type a parameter has at the call, where the signature leaves it open.
+(import toy)
+(def (inc n:num) n + 1)
+(list.one "a") |> (if inc id id)
+
+# expect error: if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b
+
+# ---
+# So it does where the value fits by a @convert.
+(def @convert (one x) (list.one x))
+(def (len l:[num]) 1)
+3 |> len
+
+# expect error: the program writes its value len (no @junction here hands it the value it reads): [num]->num has no show: function values have no impls
+
+# ---
+# Where the value fits and no @junction hands it on, the step says that.
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect error: the program writes its value inc (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+
+# ---
+# The first step left without its value is told, however far its function value goes.
+(def (inc n:num) n + 1)
+"a" |> inc |> inc |> inc
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def @junction (apply step x) (step x))
+(def (inc n:num) n + 1)
+"a" |> inc |> id |> id
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(def (pass x) x)
+(print (pass ("a" |> inc)))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# Where its function value is used as a value: printed, in a tuple, in a list.
+(def (inc n:num) n + 1)
+(print (("a" |> inc), 1))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(("a" |> inc), 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(print (list.one ("a" |> inc)))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# As an operand of either side.
+(def (inc n:num) n + 1)
+("a" |> inc) + 1
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+1 + ("a" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+("a" |> inc) == ("b" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+("a" |> inc) + ("b" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+2 != ("a" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# As an argument, a condition and a written last argument.
+(def (inc n:num) n + 1)
+(list.index ("a" |> inc) (list.one 1))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(if ("a" |> inc) 1 2 3)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(inc ("a" |> inc))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(list.map (inc) ("a" |> inc))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# Where a function value of another type is taken.
+(def (inc n:num) n + 1)
+(def (ap f:text->num) (f "a"))
+(ap ("a" |> inc))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# Where a function value of its type is taken, it is one.
+(def (inc n:num) n + 1)
+(def (ap f:(num->num)->num) 3)
+f:num->num = ("a" |> inc)
+(f 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# Bound to a variable: a new one, one of a type, a function variable, a local variable, again, a position.
+(def (inc n:num) n + 1)
+x = ("a" |> inc)
+
+# expect error: x = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+x = 1
+x = ("a" |> inc)
+
+# expect error: x = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+f:text->num = ("a" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(x = ("a" |> inc)) |> 1
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(x = 1) |> x = ("a" |> inc) |> 2
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(x, y) = (("a" |> inc), 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(f:text->num, y) = (("a" |> inc), 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(def (inc n:num) n + 1)
+(x, y) = ("a" |> inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# In a branch of case.
+(def (inc n:num) n + 1)
+(some 1) |> x = id |> (print (case (some v) v none ("a" |> inc) (some 1)))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# In the body of a def: the def is named.
+(def (inc n:num) n + 1)
+(def (f t:text) (print (t |> inc)))
+
+# expect error: def (f t): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# In a later definition of a def.
+(def (inc n:num) n + 1)
+(def (f t:text) 1)
+(def (f t:text) t |> inc)
+
+# expect error: def (f t): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# In the body of an @inline def: the call is named.
+(def (inc n:num) n + 1)
+(def @inline (bad x) x |> inc)
+(print (bad "a"))
+
+# expect error: in @inline bad: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# A position of another type beside one is told by itself.
+(def (inc n:num) n + 1)
+(def @junction (apply step x) (step x))
+(def (g t:(num->num, text)) 1)
+(("a" |> inc), 2) |> g
+
+# expect error: g takes t:(num->num, text); here it gets (num->num, num): (g t:(num->num, text)) num
+
+# ---
+# With junctions: none hands a [text] to a step of a num, as it is or each element.
+(import toy)
+(def (inc n:num) n + 1)
+(list.one "a") |> inc
+
+# expect error: inc takes n:num; here it gets [text]: (inc n:num) num
+
+# ---
+(import toy)
+(def (inc n:num) n + 1)
+(list.one "a") |> inc |> (list.map id) |> (index 0)
+
+# expect error: inc takes n:num; here it gets [text]: (inc n:num) num
+
+# ---
+# A program that drops the function value is accepted.
+1 |> (assert 1)
+2
+
+# expect warning: (assert 1) does not read the previous step's output, which is dropped
+# expect warning: 2 does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+# A step without its value where no value is wrong: what it lacks is said as before.
+(def (inc n:num) n + 1)
+(def (f n:num) 3)
+(def (f n:num) n |> inc)
+
+# expect error: def (f n): the body gives num->num (no @junction here hands it the value it reads), where its definition before gives num
+
+# ---
+(def (add3 a:num b:num c:num) a)
+(list.filter (add3 1) (list.one (1, 2)))
+
+# expect error: add3 got 1 of its 3 arguments, so it gives num->num->num; filter takes c:a->num
+
+# ---
+(def (add k:num n:num) n + k)
+keep = 1
+keep = add
+
+# expect error: keep = add: add gives num->num->num, a function value: a variable holds one where its type is written, as in keep:num->num->num = ...
+
+# ---
+# Out of a list that holds it.
+(import toy)
+(def (inc n:num) n + 1)
+(list.one ("a" |> inc)) |> (index 0) |> (print id)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
