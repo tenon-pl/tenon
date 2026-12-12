@@ -501,7 +501,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `trait eq has one role; found @equality and @order`
 - `@equality is declared on eq and on eq2: one trait has it`
 - `trait NAME: @order is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str`（三个角色同一段话）
-- `unknown attribute @hash; known: @equality @order @display`
+- `unknown attribute @hash; known: @equality @order @display @rust`
 - `trait same2: @equality is written only in the sources the language and the host register`（程序的 trait 写角色）
 - `"x" == 3 compares text and num`；`o == 3 compares num? and num: write (else D o)`；`(some (some 1)) == (some 1)` 报两边的类型不同
 - `show gets [num] by @junction apply and @junction map alike: write the type it takes`（`[num] |> show`）

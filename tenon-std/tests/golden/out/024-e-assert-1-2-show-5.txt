@@ -1,0 +1,7 @@
+==== command
+tenon -e "(assert (1 == 2) (show 5))"
+==== exit
+1
+==== stdout
+==== stderr
+error: 5

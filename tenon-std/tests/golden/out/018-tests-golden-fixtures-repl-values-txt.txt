@@ -1,0 +1,66 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/values.txt
+==== exit
+0
+==== stdout
+> (def @junction (apply step x) (step x))
+> # Values are written by their show, a text in quotes, one that holds a function as its type.
+> (def (inc n:num) n + 1)
+> ("a", 1)
+(a, 1)
+> (list.one "a")
+[a]
+> (some "a")
+a
+> inc
+num->num
+> (inc, 1)
+(num->num, num)
+> (list.one inc)
+[num->num]
+> (type color <red | green: num>)
+> red
+> (type @derive show shade <dark | light: num>)
+> (light 3)
+(light 3)
+> (print 1)
+> (some 1.5)
+1.5
+> # An error leaves nothing behind but what was written.
+> k = 5
+> 7
+7
+> :{
+  .. k = 6
+  .. (assert 0 "stop")
+  .. :}
+> (print "kept") |> (assert 0 "no")
+> (def (deep n:num) (deep (n + 1)) + 1)
+> (deep 0)
+> id
+7
+> k
+5
+> # Assignments to a variable of another module; warnings of its statements.
+> :load tests.golden.fixtures.repl.drops
+> limit
+2
+> limit = 3
+> tests.golden.fixtures.repl.drops.limit = 4
+> tests.golden.fixtures.repl.drops.limit
+4
+> program.limit
+3
+> (def (g x:num) (y = 1 |> x))
+> (def (unused x:num) x)
+==== stderr
+error: the session writes its value: color has no show: write (impl (show color) ...)
+1
+error: stop
+kept
+error: no
+error: recursion deeper than 2000 calls in deep, the run's limit
+warning: module tests.golden.fixtures.repl.drops: 2 does not read the previous step's output, which is dropped
+warning: module tests.golden.fixtures.repl.drops: 2 gives a value nobody reads
+warning: bound: variable y is bound and never read
+warning: g: variable y is bound and never read

@@ -60,7 +60,7 @@ impl Core {
         for a in attrs {
             let Some((c, _)) = Core::NAMES.iter().find(|(_, n)| *a == *n) else {
                 let known: Vec<String> = Core::NAMES.iter().map(|(_, n)| format!("@{n}")).collect();
-                return Err(format!("unknown attribute @{a}; known: {}", known.join(" ")));
+                return Err(format!("unknown attribute @{a}; known: {} @rust", known.join(" ")));
             };
             if let Some(o) = out.replace(*c) {
                 return Err(format!("trait {name} has one role; found @{} and @{a}", o.name()));

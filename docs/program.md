@@ -15,6 +15,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 | `(type ...)` | a type definition and its tags ([Sum types, case and type definitions](sums.md#type-definitions) section 2); later items are read after it |
 | `(trait ...)`, `(impl ...)` | a trait and its methods, and impls ([Traits and impls](traits.md)); items after the trait are read after it |
 | `(def @junction ...)`, `(def @convert ...)` | how a step's value is given to the next step; the core comes with no such definitions ([Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junctions) section 3) |
+| `(infix ...)`, `(prefix ...)`, `(literal ...)` | how an operator groups, the type of literals; in effect from there on ([Lexical structure and syntax](syntax.md#fixity) section 7, [Lexical structure and syntax](syntax.md#literals) section 8) |
 | `NAME = VALUE` | **defines** the global variable `NAME` ([Variables and scope](variables.md#top-level-definitions) section 7) |
 | `(import MODULE)` | reads in and opens a module ([Names and modules](modules.md#import) section 3) |
 | a statement | any step or pipeline: `(print "hello world")`, `1 + 2`, `(1, 2) \|> (print "a")` |
@@ -43,7 +44,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 Before its own items, a program reads its libraries and the prelude; both come from the libraries the host installs.
 
 - Every program first reads in the modules that installed libraries register as open in every program, and opens them ([Names and modules](modules.md#import) section 3). This is the **prelude**.
-- With std installed these are the language's modules `tenon-std/src/{opt,list,pipe,num,io,time}.tn`. They declare the builtin functions and also define `else` and `!= > >=` ([Expressions](expressions.md#numeric-functions) sections 3 and 1); they define no junctions or conversions ([Evaluation](evaluation.md#junctions) section 3).
+- With std installed these are the language's modules `tenon-std/src/{opt,list,pipe,num,io,time}.tn`. They declare the builtin functions and also define `else` and `!= > >= && ||` ([Expressions](expressions.md#numeric-functions) sections 3 and 1); they define no junctions or conversions ([Evaluation](evaluation.md#junctions) section 3).
 - The imports at the start of a program, with nothing read before them, are this program's libraries.
 - The host is the program that uses this language. It:
   - registers its own **libraries**: modules in source text, `extern` declarations, foreign types, and the Rust code that implements them;
@@ -99,5 +100,38 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 - A program compiled to Rust ([How a host registers](host.md) section 6) is read in and checked at compile time, and its source no longer changes at run time. Instead the generated `Settings` gives a value to global variables whose type's carrier is `word` or `str` (`set_word`, `set_str`):
   - the value takes the place of the right side at that variable's definition, and the right side is not evaluated;
   - the result is the same as writing `NAME = literal` in the source.
+
+</details>
+
+<a id="command"></a>
+## 4. The command `tenon`
+
+`tenon` runs one program with std installed, or starts an interactive session.
+
+| Command line | The program |
+|---|---|
+| `tenon FILE.tn` | the text of the file |
+| `tenon -e SOURCE` | `SOURCE` |
+| `tenon -` | the text read from stdin, to its end |
+| `tenon repl` | one that grows item by item ([Interactive sessions](repl.md)) |
+
+- The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
+- Warnings (`warning: ...`), the error (`error: ...`) and what `print` writes go to stderr.
+
+| Exit status | When |
+|---|---|
+| 0 | the program ran to its end, with warnings or not; a session ended |
+| 1 | the program could not be read, a check error, a runtime failure |
+| 2 | any other command line |
+
+<details>
+<summary>Details</summary>
+
+- A host's command takes the same arguments with its own libraries installed ([How a host registers](host.md) section 6).
+
+**Errors**
+
+- `cannot read no-such.tn: entity not found`, `cannot read stdin: invalid data`: the source cannot be read, or is no UTF-8 text
+- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`: any other command line, written without `error: `
 
 </details>

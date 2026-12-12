@@ -1,0 +1,7 @@
+==== command
+tenon -e "x = 3"
+==== exit
+0
+==== stdout
+==== stderr
+warning: x is defined and never read

@@ -20,6 +20,10 @@ tenon repl < tests/golden/fixtures/repl/decls.txt
 > (prefix 7 ~~~)
 > (def @inline @prefix (~~~ a:num) a)
 > :show
+(literal integer w num.u8_literal)
+(infix left 5 ~~)
+(prefix 7 ~~)
+(prefix 7 ~~~)
 # (~~ a:num b:num) num
 (def (~~ a:num b:num) a - b)
 (print 3u8 12w)

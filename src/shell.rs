@@ -38,11 +38,8 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
                     return ExitCode::from(1);
                 }
             };
-            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
-                && let Err(e) = std::env::set_current_dir(dir)
-            {
-                eprintln!("error: cannot enter {}: {}", dir.display(), e.kind());
-                return ExitCode::from(1);
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                prog = Program::in_dir(dir);
             }
             t
         }
@@ -90,7 +87,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
   :replay FILE   read the lines of FILE as if typed, then go on
   :set time on   the time of each item (off: no times)
   :{ ... :}      the lines between as one block of items
-  :q             end; :help this text
+  :q, :quit      end; :help this text
 ";
 
 /// A line read, or why none was.
@@ -134,10 +131,12 @@ impl Lines for Plain {
     fn read(&mut self, _: &str) -> Input {
         let mut line = String::new();
         match std::io::BufRead::read_line(&mut self.0, &mut line) {
-            Ok(0) | Err(_) => Input::End,
-            Ok(_) => {
-                Input::Line(line.trim_end_matches(['\n', '\r']).to_string())
+            Ok(0) => Input::End,
+            Err(e) => {
+                eprintln!("error: cannot read stdin: {}", e.kind());
+                Input::End
             }
+            Ok(_) => Input::Line(line.trim_end_matches(['\n', '\r']).to_string()),
         }
     }
 
@@ -185,7 +184,7 @@ pub(crate) mod editor {
         history: Option<std::path::PathBuf>,
     }
 
-    const COMMANDS: [&str; 13] = [":t", ":i", ":browse", ":load", ":reload", ":show", ":save", ":replay", ":set", ":{", ":}", ":q", ":help"];
+    const COMMANDS: [&str; 14] = [":t", ":i", ":browse", ":load", ":reload", ":show", ":save", ":replay", ":set", ":{", ":}", ":q", ":quit", ":help"];
 
     impl Editor {
         pub(super) fn new() -> Option<Editor> {

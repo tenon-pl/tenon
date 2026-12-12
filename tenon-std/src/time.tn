@@ -4,5 +4,5 @@
 
 (rust tenon_std::time)
 
-# The time in ms since the process started.
+# The time in ms since the process first read the clock.
 (extern (clock) num)

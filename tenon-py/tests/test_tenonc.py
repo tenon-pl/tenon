@@ -83,6 +83,11 @@ def test_values_of_the_library(plain, monkeypatch):
     s = plain.Session()
     s.feed('(import plain)')
     assert s.feed('(shout "hi")') == "HI"
+    with pytest.raises(TypeError, match="unhashable"):
+        hash(p)
+    s.feed("(def (inc n:num) n + 1)")
+    _, t = s.feed("(inc, (tally 1))")
+    assert (t.type_name, str(t), repr(t)) == ("tally", "tally", "<tally tally>"), "tally has no show"
 
 
 def test_the_module_stands_beside_tenon(plain):

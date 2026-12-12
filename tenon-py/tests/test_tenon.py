@@ -1,6 +1,9 @@
 import contextlib
 import io
 import math
+import subprocess
+import sys
+import threading
 
 import pytest
 import tenon
@@ -154,3 +157,145 @@ def test_output_callback_error():
         raise KeyError(text)
     with pytest.raises(KeyError):
         tenon.run('(print "a")\n1', output=fail)
+
+
+def test_names():
+    names = ["Error", "Foreign", "Function", "Program", "Session", "Tagged", "check", "run"]
+    assert [n for n in sorted(vars(tenon)) if n in names] == names
+    assert {getattr(tenon, n).__module__ for n in names[:6]} == {"tenon"}
+    assert issubclass(tenon.Error, Exception)
+
+
+def test_programs_run_many_times():
+    p = tenon.Program('(print "a" 1)\n5')
+    out = []
+    assert (p.run(output=out.append), p.run(None, out.append)) == (5, 5)
+    assert out == ["a 1\n", "a 1\n"]
+    assert p.value_type == "num" and p.warnings == []
+    assert tenon.Program("((index 0 (one 1)), (one 1), 2)").value_type == "(num?, [num], num)"
+    nothing = tenon.Program("x = 3")
+    assert (nothing.value_type, nothing.run(), nothing.warnings) == (None, None, ["x is defined and never read"])
+
+
+def test_check_does_not_run():
+    assert tenon.check('(assert 0 "run")') == []
+    with pytest.raises(tenon.Error, match="^unknown name nosuch$"):
+        tenon.check("(nosuch 1)")
+
+
+def test_run_drops_warnings():
+    script = 'import tenon; tenon.run("x = 3"); tenon.run("(print 1)"); tenon.Session().feed("(def (g x:num) (y = 1 |> x))")'
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+    assert (out.returncode, out.stdout, out.stderr) == (0, "", "1\n")
+
+
+def test_errors_are_those_of_the_command():
+    with pytest.raises(tenon.Error) as e:
+        tenon.run('(assert 0 "no")')
+    assert str(e.value) == "no"
+    with pytest.raises(tenon.Error, match="^256u8: number too large; u8 literals are at most 255$"):
+        tenon.run("256u8")
+    with pytest.raises(tenon.Error, match="^the program writes its value red: color has no show: "):
+        tenon.run("(type color <red | blue>)\nred")
+    with pytest.raises(tenon.Error, match="num->num has no show: function values have no impls$"):
+        tenon.run("(def (inc x:num) x + 1)\ninc")
+
+
+def test_imports_are_counted_from_the_current_directory(tmp_path, monkeypatch):
+    (tmp_path / "lib.tn").write_text("limit = 2\n")
+    monkeypatch.chdir(tmp_path)
+    assert tenon.run("(import lib)\nlib.limit = 3\nlib.limit") == 3
+
+
+def test_tagged():
+    t = tenon.Tagged("red")
+    assert (t.tag, t.value) == ("red", None) and t == tenon.Tagged("red", None)
+    assert t != tenon.Tagged("blue") and t != tenon.Tagged("red", 1) and t != "red"
+    assert tenon.Tagged("red", [1]) == tenon.Tagged("red", [1]) != tenon.Tagged("red", [2])
+    assert repr(t) == 'Tagged("red")'
+    with pytest.raises(TypeError, match="unhashable"):
+        hash(t)
+
+
+def test_options_in_options():
+    p = tenon.Program("((some (index 0 (one 1))), (some (index 5 (one 1))))")
+    assert p.value_type == "(num??, num??)" and p.run() == (1, None)
+
+
+def test_functions():
+    s = tenon.Session()
+    s.feed("(def (inc n:num) n + 1)")
+    f, n = s.feed("(inc, 1)")
+    assert isinstance(f, tenon.Function) and repr(f) == "<tenon function>" and n == 1
+    assert s.shown == "(num->num, num)"
+    with pytest.raises(TypeError, match="not callable"):
+        f()
+
+
+def raised_in_a_thread(f):
+    raised = []
+
+    def call():
+        try:
+            f()
+        except BaseException as e:
+            raised.append(e)
+    t = threading.Thread(target=call)
+    t.start()
+    t.join(60)
+    return raised
+
+
+def test_threads():
+    p, s = tenon.Program("1"), tenon.Session()
+    for f in (p.run, lambda: p.warnings, lambda: s.feed("1")):
+        [e] = raised_in_a_thread(f)
+        assert type(e).__name__ == "PanicException" and "is unsendable, but sent to another thread" in str(e)
+    assert raised_in_a_thread(lambda: tenon.run("1 + 2")) == []
+
+
+def test_session_errors_leave_nothing():
+    s = tenon.Session()
+    s.feed("k = 5\n7")
+    with pytest.raises(tenon.Error, match="^no$"):
+        s.feed('k = 6\n(assert 0 "no")')
+    assert (s.warnings, s.shown) == ([], None)
+    assert s.feed("k") == 5
+    assert s.history == ":{\nk = 5\n7\n:}\nk\n"
+    assert s.feed("(def (g x:num) (y = 1 |> x))") is None
+    assert s.warnings == ["g: variable y is bound and never read"]
+    assert s.feed("1") == 1 and s.warnings == []
+
+
+def test_session_queries(tmp_path, monkeypatch):
+    s = tenon.Session()
+    s.feed("(def (inc n:num) n + 1)")
+    s.feed("k = 5")
+    assert s.info("k") == "k is a variable of module program\nk:num = 5\n"
+    assert s.browse() == "# defined by def:\n(program.inc n:num) num\n# variables:\nprogram.k:num\n"
+    assert s.show() == "# (inc n:num) num\n(def (inc n:num) n + 1)\nk = 5\n"
+    assert s.complete("in") == ["inc", "index", "inf"]
+    assert s.load("f64") is None and s.history.endswith("k = 5\n:load f64\n")
+    for f in (lambda: s.info("nosuch"), lambda: s.browse("nosuch"), lambda: s.type_of("k = 5"), lambda: s.load("nosuch")):
+        with pytest.raises(tenon.Error):
+            f()
+
+
+def test_an_item_whose_output_raised_stays():
+    def fail(text):
+        raise KeyError(text)
+    s = tenon.Session()
+    with pytest.raises(KeyError, match="a 5"):
+        s.feed('k = 5\n(print "a" k)\n(print "b")\n7', output=fail)
+    assert s.shown == "7" and s.feed("k") == 5
+
+
+def test_output_error_comes_before_the_error_of_the_run():
+    out = []
+
+    def fail(text):
+        out.append(text)
+        raise KeyError(text)
+    with pytest.raises(KeyError, match="a"):
+        tenon.run('(print "a")\n(print "b")\n(assert 0 "bad")', output=fail)
+    assert out == ["a\n", "b\n"], "the run goes on"

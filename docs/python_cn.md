@@ -94,7 +94,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 - std 的 `print` 每次给出写的一行连同换行：`"a 1\n"`。
 - 不给 `output=` 时取写的那一刻的 `sys.stderr`（`sys.stderr.write`），所以 `contextlib.redirect_stderr`、pytest 的 `capsys` 截得住。
-- 可调用对象或 `sys.stderr.write` 抛出的第一个异常在这次运行结束后抛出；运行不因它停下。
+- 可调用对象或 `sys.stderr.write` 抛出的第一个异常在这次运行结束后抛出，代替运行的值或错误；运行不因它停下，会话执行过的那一项留着。
 - 写的时候重新取得 GIL，所以释放了 GIL 的运行也能写（eggy1 的 `simplify` 的程序不 `print`）。
 
 **报错**
@@ -119,9 +119,11 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 | `X?` | none 是 `None`，`some v` 是 `v` 转成的值 |
 | 别的和类型的值 | `Tagged(tag, value)` |
 | 外部值（宿主的外部类型，载体 `obj`） | `Foreign`：不透明 |
-| 函数值 | `Function`：不透明，不能调用 |
+| 函数值 | `Function`：不透明，不能调用；`repr(x)` 是 `<tenon function>` |
 
-- `Tagged`：`tag` 是标签名；`value` 是带的值转成的值，没有值的标签是 `None`。`==` 比较标签和值；Python 里也能做出来比较：`Tagged("red")`。
+- 值的类型要有 `show`，同命令 `tenon`：没有时是 `Error`（`the program writes its value red: color has no show: ...`）。
+
+- `Tagged`：`tag` 是标签名；`value` 是带的值转成的值，没有值的标签是 `None`。`==` 比较标签和值；Python 里也能做出来比较：`Tagged("red")`。不能哈希。
 - `Foreign`：`str(x)` 是它的 `show`；`repr(x)` 是 `<TYPE SHOW>`；`x == y` 是它的 `eq`（`Foreign::same`）；`type_name` 是类型名。
 - `Program`、`Session`、`Foreign` 只能在做出它们的 Python 线程里用。
 
@@ -149,7 +151,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 **线程**
 
 - 值里有 `Rc`，不跨线程。
-- `Program`、`Session`、`Foreign` 是 pyo3 的 `unsendable` 类：别的线程用时 pyo3 报错。
+- `Program`、`Session`、`Foreign` 是 pyo3 的 `unsendable` 类：别的线程用时得到 pyo3 的 `PanicException`（是 `BaseException`，不是 `Exception`）：`tenon_py::Program is unsendable, but sent to another thread`。
 - 每个线程的程序有自己的全局变量的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。
 
 </details>
@@ -163,7 +165,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 |---|---|
 | `feed(text, output=None)` | 把 `text` 的项作为下一项读入、检查、执行，给出它的语句给出的值（第 3 节）；定义、导入、赋值给出 `None`。出错时 `Error`，会话回到这一项之前；`output` 同 `run` 的（第 2 节），只管这一次 |
 | `load(module, output=None)` | 同 `:load`：`feed` 一个 `(import MODULE)`，读过的文件再读一遍 |
-| `warnings`、`shown` | 上一次 `feed`、`load` 的警告（不含交互时没有意义的两种）和值照类型的 `show` 写出的文本（文本加引号，函数值是它的类型；没有值时 `None`） |
+| `warnings`、`shown` | 上一次 `feed`、`load` 的警告（不含交互时没有意义的两种）和值照类型的 `show` 写出的文本（文本加引号，函数值是它的类型；没有值时 `None`）；出错后是空列表和 `None` |
 | `type_of(expr)` | 同 `:t`，类型的文本 |
 | `info(name)` | 同 `:i` |
 | `browse(module=None)` | 同 `:browse` |

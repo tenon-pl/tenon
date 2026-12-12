@@ -9,14 +9,16 @@ use crate::parse::source::top_assignment;
 use crate::types::traits::Core;
 use crate::interp::vars::var;
 
-/// An item of a program past the steps of the library it starts with: the types and traits of
-/// its own module, then the statements, imports and functions it defines in the order read.
+/// An item of a program past the steps of the library it starts with: the operator and literal
+/// declarations of its own module, its types and traits, then the statements, imports and
+/// functions it defines in the order read.
 pub(crate) enum Item {
     /// `NAME = VALUE`: the variable's name as the program writes it there, and the value.
     Assign { shown: String, value: String },
     Import { module: crate::sym::Sym, qualified: bool },
     Statement(String),
-    Type(String),
+    /// An operator or literal declaration, a type, a trait or an impl.
+    Declaration(String),
     /// A `def`: its signature comment and the item over several lines.
     Def { comment: String, pretty: String },
 }
@@ -51,7 +53,8 @@ impl Compiled {
         let steps = &self.program[from..];
         let own = &self.globals.space.own;
         let types = crate::types::sums::items_of(*own).into_iter().chain(crate::types::traits::items_of(own.as_str()));
-        let mut out: Vec<Item> = types.map(Item::Type).collect();
+        let declared = crate::parse::names::with(|s| s.declarations_of(*own));
+        let mut out: Vec<Item> = declared.into_iter().chain(types).map(Item::Declaration).collect();
         let gave = |m: &Import, j: usize| {
             j >= m.defs_from && m.defs.get(j - m.defs_from) == Some(&self.defs[j])
         };
@@ -140,7 +143,7 @@ impl Compiled {
         self.in_names(|| super::warn::unknown(said, n, known))
     }
 
-    /// The comment `--show-builtins` writes for each function this program defines in a module
+    /// The comment `:browse` writes for each function this program defines in a module
     /// `keep` accepts, with its full name.
     pub fn def_signatures(&self, keep: impl Fn(&str) -> bool) -> Vec<String> {
         let defs = self.defs.iter().filter(|d| keep(&d.module) && !d.method);

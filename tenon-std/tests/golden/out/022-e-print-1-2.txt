@@ -1,0 +1,8 @@
+==== command
+tenon -e "(print 1) |> 2"
+==== exit
+0
+==== stdout
+2
+==== stderr
+1

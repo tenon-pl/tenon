@@ -164,6 +164,27 @@ fn names_and_listings() {
     assert!(s.browse(Some("nosuch")).is_err());
 }
 
+#[test]
+fn the_comment_of_a_name_is_the_one_above_its_definition() {
+    let mut s = session();
+    s.feed("(infix left 5 ~~)\n(prefix 7 ~~)\n# The gap.\n(def (~~ a:num b:num) a - b)\n# One more.\n(def @prefix (~~ a:num) a + 1)").unwrap();
+    let mut comment = |fed: &'static str, name: &str| {
+        s.feed(fed).unwrap_or_else(|e| panic!("{fed}: {e}"));
+        let info = s.info(name).unwrap();
+        info.lines().skip(1).take_while(|l| l.starts_with('#') && !l.contains('(')).map(String::from).collect::<Vec<_>>().join("\n")
+    };
+    assert_eq!(comment("1", "~~"), "# The gap.");
+    assert_eq!(comment("1", "@prefix ~~"), "# One more.");
+    assert_eq!(comment("# Two\n# lines.\n(def\n  (f x:num) x)", "f"), "# Two\n# lines.");
+    assert_eq!(comment("# Five.\nk = 5", "k"), "# Five.");
+    assert_eq!(comment("k == 3", "k"), "# Five.", "a statement defines nothing");
+    assert_eq!(comment("k = 6", "k"), "# Five.", "an assignment is no definition");
+    assert_eq!(comment("# Again.\n(def (f x:num) x + 1)", "f"), "# Again.");
+    assert_eq!(comment("(def (f x:num) x + 2)", "f"), "", "the definition now has none");
+    assert_eq!(comment("1", ">"), "# 1 when x comes after y.", "in the source of num");
+    assert_eq!(comment("# Mine.\n(def @inline (opt.else d x) (case (some v) v none d x))", "else"), "# Mine.", "the program defines it last");
+}
+
 /// What `s` gives for each of `items`, its program, its own module's listing and the names it
 /// sees.
 fn transcript(s: &mut Session, items: &[&'static str]) -> Vec<String> {
@@ -247,6 +268,19 @@ fn a_failed_type_trait_or_impl_item_leaves_no_trace() {
     again.truncate(GOOD.len() - 4);
     fresh_again.truncate(GOOD.len() - 4);
     assert_eq!(again, fresh_again, "failed items after good ones");
+}
+
+#[test]
+fn a_program_shown_writes_its_operator_and_literal_declarations_first() {
+    let mut s = session();
+    s.feed("(literal integer w num.u8_literal)").unwrap();
+    s.feed("(infix left 5 ~~)\n(prefix 7 ~~)\n(trait (gap a) (~~ x:a y:a) a)\n(impl (gap num) (def (~~ x y) x - y))\n(def @prefix (~~ x:num) x + 1)").unwrap();
+    assert_eq!(shown(&mut s, "(5 ~~ 3, ~~1, 7w)"), "(2, 2, 7)");
+    let text = s.show();
+    assert!(text.starts_with("(literal integer w num.u8_literal)\n(infix left 5 ~~)\n(prefix 7 ~~)\n(trait (gap a) "), "{text}");
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(text.clone()).unwrap();
+    assert_eq!(again.show(), text, "the program shown reads back to itself");
 }
 
 #[test]

@@ -26,7 +26,7 @@ Each file covers one topic.
 
 | File | Contents |
 |---|---|
-| [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings |
+| [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings; the command `tenon`, its arguments and exit status |
 | [Lexical structure and syntax](syntax.md) | lexical structure (names, symbol strings, numbers, strings, comments, tokens); one item per line; grammar; how types are written; the three levels and operator expressions; call or group, reserved words, argument counts; operator declarations |
 | [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |
 | [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@written`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
@@ -83,11 +83,14 @@ The file and section where each topic is written.
 | programs, top-level items, statements | [program.md #program](program.md#program) |
 | the program's libraries, prelude, host | [program.md #library](program.md#library) |
 | running, run settings, recursion depth | [program.md #run-api](program.md#run-api) |
+| the command `tenon`: arguments, output, exit status | [program.md #command](program.md#command) |
 | interactive session `tenon repl`, growing item by item, rollback on error | [repl.md #session](repl.md#session) |
-| session commands `:t :i :browse :load :reload :show :set :{ :} :q :help` | [repl.md #commands](repl.md#commands) |
+| session commands `:t :i :browse :load :reload :show :save :replay :set :{ :} :q :quit :help` | [repl.md #commands](repl.md#commands) |
 | session input, line continuation, line editing, Ctrl-C | [repl.md #input](repl.md#input) |
-| Python bindings: module `tenon`, `run`, `Program`, `Session` | [python.md #api](python.md#api) |
-| conversion between values and Python values | [python.md #values](python.md#values) |
+| Python bindings: module `tenon`, `run`, `check`, `Program`, `Error` | [python.md #api](python.md#api) |
+| conversion between values and Python values, `Tagged`, `Foreign`, `Function` | [python.md #values](python.md#values) |
+| `Session` in Python | [python.md #session](python.md#session) |
+| a host's own Python module | [python.md #host-module](python.md#host-module) |
 | the program's value, the top-level sequence, no previous output at the start | [evaluation.md #top-level](evaluation.md#top-level) |
 | lexical structure: names, how full names are written, symbol strings and operator names, numbers, strings, comments, tokens | [syntax.md #lexical](syntax.md#lexical) |
 | one item per line, spanning lines, `;` | [syntax.md #lines](syntax.md#lines) |
@@ -122,7 +125,7 @@ The file and section where each topic is written.
 | expressions that read values | [evaluation.md #reading-expressions](evaluation.md#reading-expressions) |
 | waiting for types not yet decided | [evaluation.md #pending-types](evaluation.md#pending-types) |
 | function names written alone: function value or call, arguments of `print` | [evaluation.md #bare-names](evaluation.md#bare-names) |
-| a step in a parameter of function type, `&&` and `||` short-circuit | [evaluation.md #operator-reading](evaluation.md#operator-reading) |
+| a step in a parameter of function type, `&&` and `\|\|` short-circuit | [evaluation.md #operator-reading](evaluation.md#operator-reading) |
 | tuples between steps | [evaluation.md #tuples](evaluation.md#tuples) |
 | partial application, `TYPE...` | [evaluation.md #partial](evaluation.md#partial) |
 | global variables, scope, dynamic scope | [variables.md #global-scope](variables.md#global-scope) |
@@ -144,7 +147,7 @@ The file and section where each topic is written.
 | defining `@junction` and `@convert`, and their overlap | [functions.md #junction-defs](functions.md#junction-defs) |
 | how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
 | destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
-| sum types `(type NAME <a | b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
+| sum types `(type NAME <a \| b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
 | type definitions `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #type-definitions](sums.md#type-definitions) |
 | tags, constructors | [sums.md #tags](sums.md#tags) |
 | `case` | [sums.md #case](sums.md#case) |
@@ -164,14 +167,18 @@ The file and section where each topic is written.
 | runtime failures | [errors.md #runtime](errors.md#runtime) |
 | warnings | [errors.md #warnings](errors.md#warnings) |
 | how `extern` is written, `@pure`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
+| Rust paths `@rust PATH`, `(rust ...)` | [std.md #rust-paths](std.md#rust-paths) |
+| Rust packages `(crate ...)` | [std.md #crates](std.md#crates) |
 | parameter attributes `@tail`, `@closure`, `@mut`, `@rust RTYPE` | [std.md #declarations](std.md#declarations) |
 | how `foreign` is written, carriers, `@written` | [std.md #foreign-declarations](std.md#foreign-declarations) |
+| std's Rust functions `tenon_std` | [std.md #rt](std.md#rt) |
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
 | `pipe`: `id`, `union`, `first`, `same` | [std.md #pipe](std.md#pipe) |
-| `num`: `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `arith` and impls | [std.md #num](std.md#num) |
+| `num`: the number types and their literals, `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `arith`, `number` and impls, conversions between numbers | [std.md #num](std.md#num) |
 | `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |
 | `time`: `clock` | [std.md #time](std.md#time) |
+| `f64`: `round`, `floor`, `ceil` | [std.md #f64](std.md#f64) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |
 | Rust parameters and results that Tenon types fit | [tenonc.md #types](tenonc.md#types) |
 | Rust parameters: nested values, `&dyn Display`, `&dyn Debug`, `@closure` callbacks, `@mut`, `@rust TYPE` | [tenonc.md #params](tenonc.md#params) |

@@ -101,7 +101,7 @@ A global variable holds a value of the type of the right side that defines it; n
 
 The language has no time limit: the core does not check the time between steps and does not skip steps.
 
-- `(clock)` in module `time` gives the milliseconds since the process started.
+- `(clock)` in module `time` gives the milliseconds since the process first read the clock.
 - It is compared and computed like any other number, so a deadline can be kept in an ordinary global variable (`deadline = clock + 2000`) and checked by the library's own functions.
 
 <a id="switches"></a>

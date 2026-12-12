@@ -90,7 +90,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
   :replay FILE   read the lines of FILE as if typed, then go on
   :set time on   the time of each item (off: no times)
   :{ ... :}      the lines between as one block of items
-  :q             end; :help this text
+  :q, :quit      end; :help this text
 > :q
 ==== stderr
 error: k = "five": k holds num, so it cannot be bound to text: "five" gives text

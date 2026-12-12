@@ -15,6 +15,7 @@
 | `(type ...)` | 类型定义和它的标签（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节），之后的项读在它后面 |
 | `(trait ...)`、`(impl ...)` | trait 和它的方法、实现（《[trait 和实现](traits_cn.md)》），trait 之后的项读在它后面 |
 | `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
+| `(infix ...)`、`(prefix ...)`、`(literal ...)` | 运算符怎样结合、字面量的类型，从写到处起生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节、《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
 | `NAME = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |
 | `(import MODULE)` | 读入并打开一个模块（《[名字和模块](modules_cn.md#import)》 第 3 节） |
 | 语句 | 任何步骤或管线：`(print "hello world")`、`1 + 2`、`(1, 2) \|> (print "a")` |
@@ -43,7 +44,7 @@
 程序在自己的项之前先读它的库和序言，两者都来自宿主装上的库。
 
 - 每个程序先读入装好的库登记成每个程序都打开的模块，并打开它们（《[名字和模块](modules_cn.md#import)》 第 3 节）。这就是**序言**。
-- 装了 std 时是语言的模块 `tenon-std/src/{opt,list,pipe,num,io,time}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >=`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；不定义接点和转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 装了 std 时是语言的模块 `tenon-std/src/{opt,list,pipe,num,io,time}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >= && ||`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；不定义接点和转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - 程序开头的导入（在它之前什么也没读）是这个程序的库。
 - 宿主是用这门语言的程序。它：
   - 登记自己的**库**：源文本里的模块、`extern` 声明、外部类型，和实现它们的 Rust 代码；
@@ -99,5 +100,38 @@
 - 编译成 Rust 的程序（《[宿主怎样登记](host_cn.md)》 第 6 节）在编译时就读入、检查完，运行时不再改它的源。生成的 `Settings` 给类型的载体是 `word` 或 `str` 的全局变量一个值（`set_word`、`set_str`）：
   - 这个值在那个变量的定义处代替右边，右边不求值；
   - 结果和在源里写同样的 `NAME = 字面量` 替换它相同。
+
+</details>
+
+<a id="command"></a>
+## 4. 命令 `tenon`
+
+`tenon` 装上 std 运行一个程序，或开始一个交互式会话。
+
+| 命令行 | 程序 |
+|---|---|
+| `tenon FILE.tn` | 文件的文本 |
+| `tenon -e SOURCE` | `SOURCE` |
+| `tenon -` | 从 stdin 读到结尾的文本 |
+| `tenon repl` | 逐项增长的程序（《[交互式会话](repl_cn.md)》） |
+
+- 程序的值写到 stdout，文本照原样写；没有值的程序在那里什么也不写。
+- 警告（`warning: ...`）、错误（`error: ...`）和 `print` 写出的写到 stderr。
+
+| 退出状态 | 什么时候 |
+|---|---|
+| 0 | 程序执行到结尾，有没有警告都一样；会话结束 |
+| 1 | 程序读不到，检查错误，运行时失败 |
+| 2 | 别的命令行 |
+
+<details>
+<summary>细节</summary>
+
+- 宿主的命令装上自己的库，参数相同（《[宿主怎样登记](host_cn.md)》 第 6 节）。
+
+**报错**
+
+- `cannot read no-such.tn: entity not found`、`cannot read stdin: invalid data`：源读不到，或不是 UTF-8 文本
+- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`：别的命令行；前面不写 `error: `
 
 </details>

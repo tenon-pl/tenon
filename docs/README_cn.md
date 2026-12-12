@@ -26,7 +26,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 
 | 文件 | 内容 |
 |---|---|
-| [程序](program_cn.md) | 程序和顶层项；程序的库、序言和宿主；运行和运行的设定 |
+| [程序](program_cn.md) | 程序和顶层项；程序的库、序言和宿主；运行和运行的设定；命令 `tenon`、它的参数和退出状态 |
 | [词法和语法](syntax_cn.md) | 词法（名字、符号串、数、字符串、注释、记号）；一行一项；文法；类型的写法；三层和运算符表达式；调用还是分组、保留字、参数个数；运算符的声明 |
 | [名字和模块](modules_cn.md) | 名字的种类（变量和函数）；模块和全名；`import`、`@qualified` 和打开；导入的模块里的语句；名字解析和歧义；重新定义别的模块的名字；名字的打印；只有登记的源能写的项，运算符名和声明 |
 | [值、类型和管线](pipeline_cn.md) | 值和类型；列表 `[X]`；`X?`；外部类型（`@written`、类型参数）；字面量的类型；相等和打印；管线和赋值的语义 |
@@ -83,11 +83,14 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 程序、顶层项、语句 | [program_cn.md #program](program_cn.md#program) |
 | 程序的库、序言、宿主 | [program_cn.md #library](program_cn.md#library) |
 | 运行、运行的设定、递归层数 | [program_cn.md #run-api](program_cn.md#run-api) |
+| 命令 `tenon`：参数、输出、退出状态 | [program_cn.md #command](program_cn.md#command) |
 | 交互式会话 `tenon repl`、逐项增长、出错回退 | [repl_cn.md #session](repl_cn.md#session) |
-| 会话的命令 `:t :i :browse :load :reload :show :set :{ :} :q :help` | [repl_cn.md #commands](repl_cn.md#commands) |
+| 会话的命令 `:t :i :browse :load :reload :show :save :replay :set :{ :} :q :quit :help` | [repl_cn.md #commands](repl_cn.md#commands) |
 | 会话的输入、续行、行编辑、Ctrl-C | [repl_cn.md #input](repl_cn.md#input) |
-| Python 绑定：模块 `tenon`、`run`、`Program`、`Session` | [python_cn.md #api](python_cn.md#api) |
-| 值和 Python 的值的转换 | [python_cn.md #values](python_cn.md#values) |
+| Python 绑定：模块 `tenon`、`run`、`check`、`Program`、`Error` | [python_cn.md #api](python_cn.md#api) |
+| 值和 Python 的值的转换、`Tagged`、`Foreign`、`Function` | [python_cn.md #values](python_cn.md#values) |
+| Python 里的 `Session` | [python_cn.md #session](python_cn.md#session) |
+| 宿主自己的 Python 模块 | [python_cn.md #host-module](python_cn.md#host-module) |
 | 程序的值、顶层的序列、开头没有上一步的输出 | [evaluation_cn.md #top-level](evaluation_cn.md#top-level) |
 | 词法：名字、全名的写法、符号串和运算符名、数、字符串、注释、记号 | [syntax_cn.md #lexical](syntax_cn.md#lexical) |
 | 一行一项、跨行、`;` | [syntax_cn.md #lines](syntax_cn.md#lines) |
@@ -122,7 +125,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 读值的表达式 | [evaluation_cn.md #reading-expressions](evaluation_cn.md#reading-expressions) |
 | 等还没定的类型 | [evaluation_cn.md #pending-types](evaluation_cn.md#pending-types) |
 | 单独写的函数名：函数值还是调用、`print` 的参数 | [evaluation_cn.md #bare-names](evaluation_cn.md#bare-names) |
-| 函数类型参数里的一步、`&&`、`||` 短路 | [evaluation_cn.md #operator-reading](evaluation_cn.md#operator-reading) |
+| 函数类型参数里的一步、`&&`、`\|\|` 短路 | [evaluation_cn.md #operator-reading](evaluation_cn.md#operator-reading) |
 | 元组在步骤之间 | [evaluation_cn.md #tuples](evaluation_cn.md#tuples) |
 | 部分应用、`TYPE...` | [evaluation_cn.md #partial](evaluation_cn.md#partial) |
 | 全局变量、作用域、动态作用域 | [variables_cn.md #global-scope](variables_cn.md#global-scope) |
@@ -144,7 +147,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `@junction`、`@convert` 的定义和重叠 | [functions_cn.md #junction-defs](functions_cn.md#junction-defs) |
 | 元组的写法和类型 | [tuples_cn.md #syntax](tuples_cn.md#syntax) |
 | 拆开绑定 `(a, b) = t` | [tuples_cn.md #binding](tuples_cn.md#binding) |
-| 和类型 `(type NAME <a | b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
+| 和类型 `(type NAME <a \| b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
 | 类型定义 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #type-definitions](sums_cn.md#type-definitions) |
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
 | `case` | [sums_cn.md #case](sums_cn.md#case) |
@@ -164,14 +167,18 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 运行时失败 | [errors_cn.md #runtime](errors_cn.md#runtime) |
 | 警告 | [errors_cn.md #warnings](errors_cn.md#warnings) |
 | `extern` 的写法、`@pure`、运算符的声明、实现的分派 | [std_cn.md #declarations](std_cn.md#declarations) |
+| Rust 路径 `@rust PATH`、`(rust ...)` | [std_cn.md #rust-paths](std_cn.md#rust-paths) |
+| Rust 包 `(crate ...)` | [std_cn.md #crates](std_cn.md#crates) |
 | 参数的属性 `@tail`、`@closure`、`@mut`、`@rust RTYPE` | [std_cn.md #declarations](std_cn.md#declarations) |
 | `foreign` 的写法、载体、`@written` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
+| std 的 Rust 函数 `tenon_std` | [std_cn.md #rt](std_cn.md#rt) |
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
 | `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
-| `num`：`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`arith` 和实现 | [std_cn.md #num](std_cn.md#num) |
+| `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |
 | `time`：`clock` | [std_cn.md #time](std_cn.md#time) |
+| `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |
 | Tenon 类型接得上的 Rust 参数、结果 | [tenonc_cn.md #types](tenonc_cn.md#types) |
 | Rust 参数：嵌套的值、`&dyn Display`、`&dyn Debug`、`@closure` 回调、`@mut`、`@rust TYPE` | [tenonc_cn.md #params](tenonc_cn.md#params) |
