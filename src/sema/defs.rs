@@ -20,6 +20,9 @@ pub struct Def {
     pub name: Sym,
     /// The module it is defined in.
     pub module: Sym,
+    /// The module of the text it is read in, which may define a function of another again: the one
+    /// whose `@junction` and `@convert` definitions its sites choose from.
+    pub(crate) text: Sym,
     /// The parameters written, the last parameter the body starts from aside, their types inferred
     /// from the body or written.
     pub params: Vec<crate::types::Param>,
@@ -165,7 +168,7 @@ impl Def {
             Some(_) => Some(&d.in_ty).filter(|t| d.step && **t != Ty::Nothing).cloned(),
         };
         Def {
-            name: d.name, module: d.module, params: d.params.clone(), body,
+            name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, flat: inline, last: d.last, expr: d.expr, out: d.out.clone(),
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
@@ -180,7 +183,7 @@ impl Def {
         let body = Arc::new(super::ast::given_value());
         let sig = Sig { name, module, params: Vec::new(), last: None, result: Ty::Nothing, pure: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         Def {
-            name, module, params: Vec::new(), body: body.clone(),
+            name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, flat: false, last: None, expr: false,
             out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
             wheres: Default::default(), method: false, role: None, recorded: Default::default(),
@@ -194,7 +197,7 @@ impl Def {
         let body = Arc::new(settled.pipe(&self.body)?);
         let pipeline = without_last(self.last, &body).unwrap_or_else(|| body.clone());
         Ok(Def {
-            name: self.name, module: self.module, params: self.params.clone(), body,
+            name: self.name, module: self.module, text: self.text, params: self.params.clone(), body,
             pipeline, inline: self.inline, flat: self.flat, last: self.last,
             expr: self.expr, out: self.out.clone(), sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),

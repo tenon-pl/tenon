@@ -3,7 +3,7 @@
 //! for the run (`ast::Joint`). The same walk infers the types of a function's parameters: a
 //! junction whose rule depends on a type not known yet waits until a later use fixes it.
 
-use super::ast::{Apply, Args, Cell, Choice, Fun, Head, Holds, On, Pipe, Slot, show_expr};
+use super::ast::{Apply, Args, Cell, Choice, Fun, Head, Holds, On, Pipe, Reads, Slot, show_expr};
 use crate::host::builtins::{Builtin, BuiltinRef};
 use super::defs::Call;
 use super::infer::{Allow, At, Fault, Infer, Inst, Kind, Left, Own, Rule, Take, TupleUse, Who};
@@ -400,6 +400,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         Pipe::FnValue(f) => match &**f {
             Pipe::App(Fun::Builtin(b), args) => {
                 let inst = cx.instance(&b.sig);
+                cx.tell_call(&args.cell, &inst, None);
                 if b.constrained {
                     cx.wants(&inst, args.cell.clone(), || Who::Named(crate::sym::Full::new(b.module, b.name)));
                 }
@@ -415,6 +416,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
                 }
                 (s, false) => {
                     let inst = cx.instance(&s);
+                    cx.tell_call(&args.cell, &inst, None);
                     if !c.def.inline {
                         wants_call(cx, c, &inst, false, args.cell.clone());
                     }
@@ -763,6 +765,11 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
             true => compares(cx, &show_expr(written, 0), args, &ops, g, w),
             false => compares(cx, &show_expr(written, 0), args, &ops, w, g),
         }))?;
+        if cx.tells() {
+            let inst = cx.instance(&b.sig);
+            cx.unify(&inst.ty(&b.sig.params[0].ty), &x);
+            cx.tell_call(&args.cell, &inst, None);
+        }
         cx.want(super::infer::Need::Compare, vec![x], args.cell.clone(), who);
         return Ok(b.sig.result.clone());
     }
@@ -799,6 +806,7 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
         return Err(err);
     }
     let inst = cx.instance(&b.sig);
+    cx.tell_call(&args.cell, &inst, None);
     cx.wants(&inst, args.cell.clone(), || who);
     let a = inst.ty(&p.ty).into_owned();
     cx.unify(&a, &g0);
@@ -1001,6 +1009,7 @@ fn builtin_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previ
     };
     let own = &args[..written.unwrap_or(args.len())];
     cx.record_builtin(&b.sig, &inst, &args.cell);
+    cx.tell_call(&args.cell, &inst, None);
     if b.constrained {
         cx.wants(&inst, args.cell.clone(), || who.unwrap_or_else(|| Who::Named(crate::sym::Full::new(b.module, b.name))));
     }
@@ -1052,6 +1061,7 @@ fn case_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, c: &'a crate::types::sum
     let x = b.sig.last.as_ref().unwrap_or_else(|| &b.sig.params[n]);
     let inst = cx.instance(&b.sig);
     let sum = inst.ty(&x.ty).into_owned();
+    cx.tell_call(&args.cell, &inst, None);
     let written = if c.nothing { args.get(n) } else { written_last_at(b, args).map(|k| &args[k]) };
     let given = match written {
         Some(a) => value_step(cx, a, previous, |_| format!("case takes {x}"))?,
@@ -1521,6 +1531,7 @@ fn may_be(a: &Ty, b: &Ty) -> bool {
 /// `fn_arg` where what is written is the function itself, whose arguments written read no value.
 fn fn_itself<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
     let g = step(cx, a, &Ty::Nothing)?;
+    cx.tell_read(&at, Reads::Itself);
     at.evaluated(true);
     match cx.fn_runs_as(&g, &Ty::func(w.clone(), v.clone())) {
         true => Ok(()),
@@ -1531,6 +1542,7 @@ fn fn_itself<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose:
 /// `fn_arg` where what is written is read as a step on the value given.
 fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
     let alone = bare(a);
+    cx.tell_read(&at, Reads::Body);
     if alone {
         cx.bare_next();
     }
@@ -1574,6 +1586,7 @@ fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose
 /// applied. It is given no value, so no call in it reads one.
 fn fn_value<'a>(cx: &mut Infer<'a>, a: &'a Pipe, at: &At) -> Result<Ty, String> {
     let g = step(cx, a, &Ty::Nothing)?;
+    cx.tell_read(at, Reads::Itself);
     let partial = matches!(a, Pipe::FnValue(_)) || matches!(a, Pipe::Apply(x) if !x.holes.is_empty());
     at.evaluated(!bare(a) && !partial);
     Ok(g)
@@ -1630,6 +1643,7 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
                     return Err(no_output(cx, &gives, &format!("{} needs a value", c.def.name)));
                 }
                 let at = At::Wrap(args.cell.clone(), i);
+                cx.tell_read(&at, Reads::Body);
                 match matches!(cx.resolve(&gives), Ty::Fn(..) | Ty::Var(_)) && !super::check::fn_body(a) {
                     true => {
                         let (w, v) = (cx.fresh(), cx.fresh());
@@ -1658,6 +1672,10 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
 
 /// Records what the call `cell` of `c`, of the signature `inst`, needs of the implementations.
 fn wants_call(cx: &mut Infer, c: &Call, inst: &Inst, own: bool, cell: super::ast::Cell) {
+    if cx.tells() {
+        let group = cx.own.iter().position(|o| c.def.is_full(o.full)).filter(|_| own);
+        cx.tell_call(&cell, inst, group);
+    }
     match own {
         true => {
             if let Some(j) = cx.own.iter().position(|o| c.def.is_full(o.full)) {
@@ -1673,6 +1691,7 @@ fn wants_call(cx: &mut Infer, c: &Call, inst: &Inst, own: bool, cell: super::ast
 /// picks (`chosen`); `previous` where the function turns out to give no value.
 fn open_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty) -> Result<Ty, String> {
     if let Some(j) = cx.own.iter().position(|o| c.def.is_full(o.full)) {
+        cx.tell_call(&args.cell, &Inst::plain(&c.def.sig), Some(j));
         cx.wants_own(j, args.cell.clone(), c.def.full());
     }
     let on = move |cx: &mut Infer<'a>, previous: &Ty, last: Option<&'a Pipe>| {
@@ -1911,6 +1930,7 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
     }
     if let (Some(i), Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }) = (&inst, &a.head) {
         cx.record_builtin(&b.sig, i, &args.cell);
+        cx.tell_call(&args.cell, i, None);
     }
     // The holes and the result in the variables of the call's instance, or fresh ones alike.
     let all = Ty::Tuple(a.holes.iter().map(|p| p.ty.clone()).chain([a.result.clone()]).collect());

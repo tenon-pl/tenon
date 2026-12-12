@@ -1,5 +1,7 @@
 pub(crate) mod ast;
 pub(crate) mod check;
+#[cfg(debug_assertions)]
+pub(crate) mod core;
 pub(crate) mod defs;
 pub(crate) mod elab;
 pub(crate) mod flow;
