@@ -445,7 +445,7 @@ A value of a sum type is a tag and the value it carries.
 
 **The hint**
 
-- The places are: a parameter, including a written last parameter; an operand of an operator; the right side of a global variable ([Evaluation](evaluation.md#convert) section 3.3).
+- The places are: a parameter, including a written last parameter; an operand of an operator; the right side of a variable that has a type ([Evaluation](evaluation.md#convert) section 3.3).
 - The hint names the `@default` of the type definition of the value's type: a program's `(type (maybe a) <none | some: a>)` without `@default` gives no hint, though `X?` has one.
 - The core does not know the name `else`.
 

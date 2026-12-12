@@ -155,8 +155,9 @@ pub(crate) struct Own {
 /// lacks its last parameter or reads the value it is given (`Filled`, by a `@junction`), a last
 /// parameter written (`Written`), the last parameter of an `@inline` call, which its body put in
 /// place reads (`Inline`), a step that gives no value (`NoResult`, by a `@junction`, the value
-/// it was given passing on), a function written alone where a function is taken (`FnValue`, as
-/// it is), an argument, an operand or the value of a global variable (`Value`), what a step
+/// it was given passing on), a function written alone where a function is taken or a position of
+/// a tuple a variable bound before takes (`AsIs`), an argument, an operand or the value a
+/// variable of known type is bound to (`Value`), what a step
 /// where a function is taken gives or a `def`'s body (`Result`); the last four and `Inline` by a
 /// `@convert` where the type is not the one taken. An argument for a function parameter that
 /// lacks no parameter (`Evaluated`) is the function taken where it gives one, else goes as a
@@ -169,7 +170,7 @@ pub(crate) enum Kind {
     Written,
     Inline,
     NoResult,
-    FnValue,
+    AsIs,
     Value,
     Result,
     Evaluated,
@@ -430,11 +431,10 @@ pub(crate) struct Infer<'a> {
     pub(crate) record: bool,
     /// The cell of each node checked, what it gives and the body it is in (`body`).
     pub(crate) nodes: Vec<(super::ast::Cell, Ty, usize)>,
-    /// The local variables bound again while the type they hold is unknown: the name, the
-    /// type held, the new one and the step that gives it. The new type must be the one held
-    /// once that is known, by the binding before and the uses, as where it is known already.
-    /// They are numbered as `waiting` is.
-    rebinds: std::collections::BTreeMap<u64, (Name, Ty, Ty, String)>,
+    /// The junctions of the values local variables are bound to again while the type they hold
+    /// (`Junction::p`) is unknown: each is decided once that is known, by the binding before and
+    /// the uses. They are numbered as `waiting` is.
+    rebinds: std::collections::BTreeMap<u64, Junction<'a>>,
     /// The rebinds that wait on each variable, by number; some no longer do.
     rebind_watch: Vec<Vec<u64>>,
     /// The rebinds a variable they wait on was bound for.
@@ -803,7 +803,7 @@ impl<'a> Infer<'a> {
     /// (`docs/archive/core-design.md` 16-J).
     fn decide(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
         match s.kind {
-            Kind::FnValue => match self.same_type(&s.g, &s.p) {
+            Kind::AsIs => match self.same_type(&s.g, &s.p) {
                 true => Outcome::Fed(s.r.clone(), s.p.clone(), None),
                 false => Outcome::Fail,
             },
@@ -955,23 +955,8 @@ impl<'a> Infer<'a> {
     /// with, before a `@convert`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn junction(&mut self, rule: Rule, g: &Ty, p: &Ty, r: &Ty, at: At, allow: Allow, reads: Option<&Ty>, why: impl Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a) -> Result<Ty, String> {
-        if (!self.waiting.is_empty() || !self.rebinds.is_empty()) && self.trail.len() != self.settled {
-            self.settle()?;
-        }
-        let kind = if rule == Rule::Last { Kind::Filled } else { Kind::Value };
-        let named = || std::rc::Rc::new(String::new) as What<'a>;
-        let next = self.next.take();
-        let next =
-            next.unwrap_or_else(|| Next { kind, what: named(), generic: 0..0, lacking: None, whole: None });
-        let kind = if std::mem::take(&mut self.bare) { Kind::FnValue } else { next.kind };
-        let j = Junction {
-            kind, g: g.clone(), p: p.clone(), r: r.clone(), gives: Ty::Nothing, at, allow,
-            reads: reads.cloned(), on: Vec::new(), why: Box::new(why), what: next.what,
-            generic: next.generic, lacking: next.lacking, whole: next.whole, inside: self.expanding.clone(),
-            from: self.expanding_at.last().copied().unwrap_or(0),
-            readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
-            since: 0, read: Vec::new(), dirty: false,
-        };
+        self.settle_new()?;
+        let j = self.made(rule, g, p, r, at, allow, reads, Box::new(why));
         if matches!(j.kind, Kind::Filled | Kind::Inline)
             && let Some((v, _)) = self.exprs.last()
             && matches!(self.resolve(&j.g), Ty::Var(k) if k == *v)
@@ -980,21 +965,48 @@ impl<'a> Infer<'a> {
             self.exprs.last_mut().expect("an expression").1.push(j);
             return Ok(r);
         }
+        self.start(j)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn made(&mut self, rule: Rule, g: &Ty, p: &Ty, r: &Ty, at: At, allow: Allow, reads: Option<&Ty>, why: Why<'a>) -> Junction<'a> {
+        let kind = if rule == Rule::Last { Kind::Filled } else { Kind::Value };
+        let named = || std::rc::Rc::new(String::new) as What<'a>;
+        let next = self.next.take();
+        let next =
+            next.unwrap_or_else(|| Next { kind, what: named(), generic: 0..0, lacking: None, whole: None });
+        let kind = if std::mem::take(&mut self.bare) { Kind::AsIs } else { next.kind };
+        Junction {
+            kind, g: g.clone(), p: p.clone(), r: r.clone(), gives: Ty::Nothing, at, allow,
+            reads: reads.cloned(), on: Vec::new(), why, what: next.what,
+            generic: next.generic, lacking: next.lacking, whole: next.whole, inside: self.expanding.clone(),
+            from: self.expanding_at.last().copied().unwrap_or(0),
+            readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
+            since: 0, read: Vec::new(), dirty: false,
+        }
+    }
+
+    /// Decides the junction `j`, now or later; what the step gives.
+    fn start(&mut self, j: Junction<'a>) -> Result<Ty, String> {
         match self.outcome(&j, false) {
             Outcome::Wait => {
                 let gives = self.fresh();
-                let on = self.unknowns(&j.g, &j.p);
                 let n = self.next_waiting;
                 self.next_waiting += 1;
-                // Later tries read `g`, `p`, `r` as stored, written out by a try that waits: until then it wakes as before.
-                let raw = !(self.written_out(&j.g) && self.written_out(&j.p) && self.written_out(&j.r));
-                let mut j = Junction { gives: gives.clone(), on, ..j };
-                self.enlist(n, &mut j, raw);
-                self.waiting.insert(n, j);
+                self.wait_for(n, Junction { gives: gives.clone(), ..j });
                 Ok(gives)
             }
             o => self.taken(&j, o).map(|t| t.unwrap_or_else(|| j.r.clone())),
         }
+    }
+
+    /// Keeps the junction `j`, to be decided later, as number `n`.
+    fn wait_for(&mut self, n: u64, mut j: Junction<'a>) {
+        j.on = self.unknowns(&j.g, &j.p);
+        // Later tries read `g`, `p`, `r` as stored, written out by a try that waits: until then it wakes as before.
+        let raw = !(self.written_out(&j.g) && self.written_out(&j.p) && self.written_out(&j.r));
+        self.enlist(n, &mut j, raw);
+        self.waiting.insert(n, j);
     }
 
     fn outcome(&mut self, j: &Junction<'a>, forced: bool) -> Outcome {
@@ -1358,54 +1370,43 @@ impl<'a> Infer<'a> {
         Ok(true)
     }
 
-    /// Records that the local variable `n` of type `had` is bound again to a value of type
-    /// `t`, which `from` gives: an error where the two cannot be one type.
-    pub(crate) fn rebind(&mut self, n: Name, had: &Ty, t: &Ty, from: &dyn Fn() -> String) -> Result<(), String> {
-        match self.top(had) {
-            Ty::Var(v) => {
-                let (v, k) = (*v, self.next_waiting);
-                self.next_waiting += 1;
-                watch(&mut self.rebind_watch, v, k);
-                self.rebinds.insert(k, (n, had.clone(), t.clone(), from()));
-                Ok(())
-            }
-            _ => self.rebound(&n, had, t, from),
-        }
+    /// The value of type `g` given to a local variable that holds the type `had` already, as the
+    /// kind of the site `site` said last takes it, once that type is known.
+    pub(crate) fn rebind(&mut self, had: &Ty, g: &Ty, at: At, why: impl Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a) -> Result<(), String> {
+        self.settle_new()?;
+        let p = self.resolve(had);
+        let j = self.made(Rule::Arg, g, &p, &p, at, Allow::Whole, None, Box::new(why));
+        let Ty::Var(v) = p else { return self.start(j).map(|_| ()) };
+        let k = self.next_waiting;
+        self.next_waiting += 1;
+        watch(&mut self.rebind_watch, v, k);
+        self.rebinds.insert(k, Junction { gives: p, ..j });
+        Ok(())
     }
 
-    fn rebound(&mut self, n: &Name, had: &Ty, t: &Ty, from: &dyn Fn() -> String) -> Result<(), String> {
-        match self.same_type(had, t) {
-            true => Ok(()),
-            false if let Some(e) = self.misfed(t) => Err(e),
-            false => {
-                let (had, t) = (self.zonk(had), self.zonk(t));
-                Err(format!("{n} holds {had}, so it cannot be bound to {t}: {} gives {t}", from()))
-            }
-        }
-    }
-
-    /// Makes the types of the variables bound again one where the type held is known, or,
-    /// with `all`, every one.
-    /// The first in order each time.
-    fn rebind_known(&mut self, all: bool) -> Result<(), String> {
-        if all {
-            for (n, had, t, from) in std::mem::take(&mut self.rebinds).into_values() {
-                self.rebound(&n, &had, &t, &|| from.clone())?;
-            }
-            return Ok(());
-        }
+    /// Decides each of `rebinds` whose variable's type is known, the first in order each time.
+    fn rebind_known(&mut self) -> Result<(), String> {
         loop {
             self.wake();
             let Some(k) = self.rebind_woken.pop_first() else { return Ok(()) };
-            let Some((_, had, _, _)) = self.rebinds.get(&k) else { continue };
-            if let Ty::Var(v) = self.top(had) {
-                let v = *v;
+            let Some(j) = self.rebinds.get(&k) else { continue };
+            if let Ty::Var(v) = self.resolve(&j.p) {
                 watch(&mut self.rebind_watch, v, k);
                 continue;
             }
-            let (n, had, t, from) = self.rebinds.remove(&k).expect("a rebind");
-            self.rebound(&n, &had, &t, &|| from.clone())?;
+            let j = self.rebinds.remove(&k).expect("a rebind");
+            self.rebound(k, j, false)?;
         }
+    }
+
+    /// Decides the junction `j` of `rebinds`, numbered `k`, or makes it wait as any other.
+    fn rebound(&mut self, k: u64, mut j: Junction<'a>, forced: bool) -> Result<(), String> {
+        j.p = self.resolve(&j.p);
+        j.r = j.p.clone();
+        if !self.take(&j, forced)? {
+            self.wait_for(k, j);
+        }
+        Ok(())
     }
 
     /// `(a, b) = t`: the value made a tuple of as many positions as names where its type is
@@ -1448,7 +1449,14 @@ impl<'a> Infer<'a> {
                     }
                     self.unify(v, p);
                 }
-                Take::Again(n, had) => self.rebind(*n, had, p, &from)?,
+                Take::Again(n, had) => {
+                    let (n, i, of) = (*n, *i, u.of_shown());
+                    self.site(Kind::AsIs, None, move || n.written().to_string());
+                    self.rebind(had, p, At::Nowhere, move |cx, _, g, w| {
+                        let g = cx.zonk(g);
+                        Some(format!("{}: position {i} of {of} gives {g}", super::elab::holds_other(&n.written(), &cx.zonk(w), &g)))
+                    })?;
+                }
                 Take::Typed(n, f) => {
                     if !self.fn_runs_as(p, f) {
                         return Err(self.misfed(p).unwrap_or_else(|| format!("{} holds {}; {} gives {}", n.written(), self.zonk(f), from(), self.zonk(p))));
@@ -1546,6 +1554,14 @@ impl<'a> Infer<'a> {
         takes.iter().fold(false, |any, (g, p)| self.attempt(|cx| cx.unify(g, p)) || any)
     }
 
+    /// `settle` where a variable was bound since.
+    fn settle_new(&mut self) -> Result<(), String> {
+        match (!self.waiting.is_empty() || !self.rebinds.is_empty()) && self.trail.len() != self.settled {
+            true => self.settle(),
+            false => Ok(()),
+        }
+    }
+
     /// Decides the waiting junctions whose variables are now bound, until none is.
     /// Each one is tried in order from the one after the last tried, or from the first after
     /// one was decided.
@@ -1553,7 +1569,7 @@ impl<'a> Infer<'a> {
         self.settling = self.trail.len();
         self.classes.began = self.classes.tick();
         self.classes.tried.clear();
-        self.rebind_known(false)?;
+        self.rebind_known()?;
         let mut from = 0;
         loop {
             self.wake();
@@ -1746,10 +1762,8 @@ impl<'a> Infer<'a> {
         loop {
             self.settle()?;
             if self.waiting.is_empty() {
-                if self.rebinds.is_empty() {
-                    return self.no_fn_values();
-                }
-                self.rebind_known(true)?;
+                let Some((k, j)) = self.rebinds.pop_first() else { return self.no_fn_values() };
+                self.rebound(k, j, true)?;
                 continue;
             }
             // A step whose parameter's type is still unknown is decided last (16-J): the sites

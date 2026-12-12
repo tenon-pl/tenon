@@ -117,7 +117,7 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 A tuple can be bound to one name, or taken apart into one name per position.
 
 - `t = (1, u)` binds a value variable like any other ([Variables and scope](variables.md#locals) section 5): it stores the tuple, and the check settles its type, however the right side is written. `t = (wrap 3)` and `t = ((wrap 3) |> id)` are both variables of the tuple `(num, num)`.
-- A variable has one type.
+- A variable has one type, and a tuple assigned to one that has a type goes there as one value: its positions are not converted ([Variables and scope](variables.md#locals) section 5).
 - **Destructuring binding** `(r, n) = t` gives a name to each position at once; each name is a value variable of that position's type.
 - The type of any of the names may be written, and is checked against its position: `(a:num, b) = t` ([Variables and scope](variables.md#typed-names) section 8). It also reads the position where `t` is a tuple written out: `(h:num->num, k) = ((id * 2), 3)`.
 - A position that is a function needs its function type written and is bound as a function variable: `(h:num->num, k) = fs`. Parts of it can be left to the check: `(h:_->_, k) = fs` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).

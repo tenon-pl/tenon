@@ -2061,6 +2061,17 @@ fn number(n: &crate::parse::lexer::Number<'_>) -> Result<Lit, String> {
     }
 }
 
+/// The number `l`, written without a suffix, with the suffix that gives it the type `t`; `None`
+/// where none does or the function of that suffix refuses it.
+pub(crate) fn suffixed(l: &Lit, t: &Ty) -> Option<String> {
+    let (Lit::Word(_, _, w) | Lit::Float(_, _, w)) = l else { return None };
+    let w = w.as_str();
+    let form = if matches!(l, Lit::Word(..)) { crate::parse::lexer::NumForm::Integer } else { crate::parse::lexer::NumForm::Float };
+    let (s, f) = crate::parse::names::with(|n| n.suffix_of(form, t))?;
+    let apart = if s.starts_with(|c: char| matches!(c, 'a'..='f')) { "_" } else { "" };
+    (!matches!(crate::interp::exec::convert_now(f, w), Some(Err(_)))).then(|| format!("{w}{apart}{s}"))
+}
+
 /// The literal the string written `w` (quotes included) is, as the `(literal string ...)` item
 /// seen here binds it.
 fn string(w: &str) -> Result<Lit, String> {

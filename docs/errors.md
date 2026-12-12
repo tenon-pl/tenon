@@ -166,7 +166,7 @@ Types are checked against signatures, and the signature is attached to the error
 
 - A list given where a number is needed: `(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`
 - An `X?` given where `X` is needed (an operand of an operator, a condition, another argument; [Evaluation](evaluation.md#convert) section 3.3): `o gives num?, where a num is needed: write (else D o)`
-  - on the right side of a global variable: `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
+  - on the right side of a variable that has a type: `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
 
 **Function values and functions without a result**
 
@@ -184,6 +184,7 @@ Types are checked against signatures, and the signature is attached to the error
 - The two sides of `==` or `!=` have different types: `"x" == 3 compares text and num`
   - When one side is `X?` and the other `X`, the hint says to write out `X`: `o == 3 compares num? and num: write (else D o)`
 - The two operands of another operator have different types: `1 + "x" has operands of two types: num and text`
+- Where a number without a suffix is given and a suffix gives it the type needed, every one of these errors says it: `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`, `f takes v:u8; here it gets a num: (f v:u8) u8; write 3u8`, `1i32 + 1 has operands of two types: i32 and num; write 1i32`
 
 **Type parameters of foreign types** ([Values, types and pipelines](pipeline.md#foreign) section 4)
 

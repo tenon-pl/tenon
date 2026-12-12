@@ -69,6 +69,16 @@ program.o:num?
 1
 > 1 |> l:text = "a"
 > 1 |> t:[_] = empty
+> # A variable that holds a type takes a later value as an argument does, also from another item.
+> (def @convert (some x) (opt.some x))
+> 1 |> w:num? = none |> w = id |> (print w)
+1
+> 5 |> w = id |> (print w)
+5
+> 5 |> w = "a"
+> o = 6
+> o
+6
 > u:num
 > u:[num
 > :show
@@ -93,6 +103,12 @@ n
 1 |> n:num = 7 |> n
 n
 1 |> l:[num] = (one 4) |> (print l)
+# @convert (program.some x:a) a?
+(def @convert (some x) (opt.some x))
+1 |> w:num? = none |> w = id |> (print w)
+5 |> w = id |> (print w)
+o = 6
+o
 ==== stderr
 warning: g: variable x is bound and never read
 error: x:num = 3 is an item, not an expression
@@ -102,5 +118,9 @@ error: l:[num] = empty: l is a local variable of the statements before; NAME = V
 [4]
 error: l holds [num], so it cannot be bound to text
 error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+1
+warning: variable w is bound again before its value is read
+5
+error: w holds num?, so it cannot be bound to text: "a" gives text
 error: expected = after u:num, found the end
 error: expected ] after a type, found the end

@@ -445,7 +445,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **提示**
 
-- 这些地方是：参数，写出的最后一个参数也是；运算符的操作数；全局变量的右边（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
+- 这些地方是：参数，写出的最后一个参数也是；运算符的操作数；有类型的变量的右边（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 提示用值的类型的类型定义的 `@default`：程序的 `(type (maybe a) <none | some: a>)` 没写 `@default` 就不提示，虽然 `X?` 有。
 - 核心不认 `else` 这个名字。
 
