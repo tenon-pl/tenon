@@ -2716,7 +2716,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                     };
                     let x = match (self.ty(&x), a.feed.wrap(k)) {
                         (_, None) => x,
-                        (Ty::Fn(..), Some(w)) => {
+                        // Where no function is taken the `@convert` takes the function itself, not what it gives.
+                        (Ty::Fn(..), Some(w)) if fps.get(k).is_none_or(|p| matches!(p, Ty::Fn(..))) => {
                             let ft = self.ty(&x);
                             let (ps, r) = ft.params_of();
                             let (ps, r): (Vec<Ty>, Ty) = (ps.into_iter().cloned().collect(), r.clone());
