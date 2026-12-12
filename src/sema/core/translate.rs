@@ -254,7 +254,7 @@ impl<'c> Translate<'c> {
         }
         let read = p.as_read();
         let p = &*read;
-        if x.is_none() && crate::ir::rules::lacks_last(p) {
+        if x.is_none() && lacks_last(p) {
             return self.lacking(p).map(Gives::Value);
         }
         let t = match p {
@@ -964,6 +964,23 @@ impl<'c> Translate<'c> {
             (Gives::Passed, false) => on.map_or(Gives::Passed, |v| Gives::Value(self.read(v))),
             (g, _) => g,
         })
+    }
+}
+
+/// Whether the step `p` is a call that leaves its last parameter to the previous step's output:
+/// where there is none the check makes it its function value (`flow`).
+fn lacks_last(p: &Pipe) -> bool {
+    match p {
+        Pipe::Apply(a) => a.takes_previous,
+        Pipe::App(Fun::Builtin(b), args) => match crate::types::sums::cases(b) {
+            Some(c) => args.len() == c.branches.len(),
+            None => !b.sig.is_op() && b.takes_previous(args),
+        },
+        Pipe::App(Fun::Def(c), args) => {
+            let (d, n) = (&c.def, c.def.sig.params.len());
+            !d.sig.is_op() && d.sig.last.is_some() && args.len() <= n && (d.step() || args.len() == n && d.params.len() == n + 1)
+        }
+        _ => false,
     }
 }
 

@@ -612,17 +612,6 @@ pub(crate) fn written_at(d: &crate::sema::defs::Def, args: &Args) -> Option<usiz
     (d.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() > k).then_some(k)
 }
 
-/// The type of the value parameter of `params` argument `i` is for; `None` for a function.
-pub(crate) fn value_param(params: &[crate::types::Param], i: usize) -> Option<&Ty> {
-    params.get(i).or_else(|| params.last().filter(|p| p.rep == crate::types::Rep::Many)).map(|p| &p.ty).filter(|t| !matches!(t, Ty::Fn(..)))
-}
-
-/// Whether each argument of `args` for a value parameter of `params` is a value already.
-pub(crate) fn values_done(params: &[crate::types::Param], args: &[Pipe]) -> bool {
-    let done = |a: &Pipe| matches!(a, Pipe::Lit(_) | Pipe::Var(Slot::Given(_)));
-    args.iter().enumerate().all(|(i, a)| done(a) || value_param(params, i).is_none())
-}
-
 /// The names `p` may read as variables of the run, not those a sequence in it binds before, and
 /// the parameters it reads, by position; inside the body of an `@inline` call too, which shares
 /// the run.
@@ -717,58 +706,6 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut Seen, params: &mut Vec<u
     }
 }
 
-/// Whether `p` reads no name `reads` gives that is not in `bound`, and no parameter; `found` the
-/// nodes found so before with nothing bound, which read none with any names bound.
-pub(crate) fn reads_none(p: &Pipe, bound: &mut Vec<Name>, found: &mut crate::sema::ast::Facts<()>) -> bool {
-    if stack_low() {
-        return on_new_stack(|| reads_none(p, bound, found));
-    }
-    if found.get(p).is_some() {
-        return true;
-    }
-    let none = match p {
-        Pipe::Name(n) if *n == crate::sema::ast::given() => true,
-        Pipe::Name(n) | Pipe::Var(Slot::Local(n, _)) => bound.contains(n),
-        Pipe::Var(Slot::Param(..)) => false,
-        Pipe::App(f, ps) => {
-            ps.iter().all(|q| reads_none(q, bound, found))
-                && match f {
-                    Fun::Def(c) if c.def.inline => {
-                        let mut own = Vec::new();
-                        reads(&c.body, &mut own, &mut Vec::new());
-                        own.iter().all(|n| bound.contains(n) || binds(&c.body, *n) || c.def.params.iter().any(|q| *n == q.name))
-                    }
-                    _ => true,
-                }
-        }
-        Pipe::Seq(ps) => {
-            let mark = bound.len();
-            let mut none = true;
-            for q in ps.iter() {
-                if !reads_none(q, bound, found) {
-                    none = false;
-                    break;
-                }
-                bound.extend(bound_locals(q));
-            }
-            bound.truncate(mark);
-            none
-        }
-        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_none(q, bound, found),
-        Pipe::Tuple(ps, _) => ps.iter().all(|(q, _)| reads_none(q, bound, found)),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { call, .. } => reads_none(call, bound, found),
-            Head::Value(f, args) => reads_none(f, bound, found) && args.iter().all(|(q, _)| reads_none(q, bound, found)),
-        },
-        Pipe::Choice(c) => c.readings.iter().flatten().all(|q| reads_none(q, bound, found)),
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_) | Slot::Blank) | Pipe::FnValue(_) => true,
-    };
-    if none && bound.is_empty() {
-        found.put(p, ());
-    }
-    none
-}
-
 /// The local variables the step `q` of a sequence binds for the steps after it.
 pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
     match q {
@@ -785,13 +722,6 @@ fn binds(p: &Pipe, n: Name) -> bool {
         Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if *m == n)),
         _ => false,
     })
-}
-
-/// Whether the call of `b` with `args`, fed as it is, is a comparison `==` the check made
-/// structural, which needs no steps of a call (`Rhs::Same`).
-#[inline]
-pub(crate) fn same_call(b: &Builtin, args: &Args) -> bool {
-    args.cell.joint().is_none_or(|j| j.plain) && compares_structurally(b, args)
 }
 
 /// Whether the call `args` of `b`, on the value a junction handed it too, is a comparison `==`

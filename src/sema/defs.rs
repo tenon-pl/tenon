@@ -68,8 +68,6 @@ pub struct Def {
     /// What a function argument that is a call of it alone tells itself apart by (`fun::serial`).
     pub(crate) serial: crate::host::fun::Serial,
     pub(crate) count: crate::interp::live::Counted,
-    /// What a call is given, found where it is first needed.
-    pub(crate) frame: Lazy<crate::ir::rules::DefFrame>,
 }
 
 /// The role of an `@inline` def written `@junction` or `@convert`.
@@ -173,7 +171,6 @@ impl Def {
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
-            frame: Default::default(),
         }
     }
 
@@ -188,7 +185,6 @@ impl Def {
             out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
             wheres: Default::default(), method: false, role: None, recorded: Default::default(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
-            frame: Default::default(),
         }
     }
 
@@ -203,14 +199,7 @@ impl Def {
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),
             method: self.method, role: self.role.clone(), recorded: self.recorded.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
-            frame: Default::default(),
         })
-    }
-
-    /// What a call is given.
-    #[inline]
-    pub(crate) fn frame(&self) -> &crate::ir::rules::DefFrame {
-        self.frame.0.get_or_init(|| crate::ir::rules::DefFrame::of(self))
     }
 
     /// `MODULE.NAME`.
@@ -260,12 +249,6 @@ impl Def {
         self.slot.is_some() && !self.inline
     }
 
-    /// Whether a run of `pipeline` alone is a call: no parameters, a last parameter only the start
-    /// of the body reads.
-    pub fn bare(&self) -> bool {
-        self.params.is_empty() && !self.expr && self.gives().is_none() && (self.last.is_none() || !Arc::ptr_eq(&self.pipeline, &self.body))
-    }
-
     /// Whether a call has its own copy of the body: an `inline` one with a value parameter
     /// or a last parameter, which it binds under names of its own in the caller's run.
     pub fn has_names(&self) -> bool {
@@ -293,10 +276,6 @@ pub struct Call {
     /// the value its body starts on and its result, as a tuple; for one of a polymorphic function
     /// that runs on its own, what the variables of its signature are there.
     pub types: super::ast::TyCell,
-    /// For an `@inline` call whose run is the same with its arguments put in place of its
-    /// parameters (`direct`): that body, which runs in the caller's run without a frame; made
-    /// once the check has written the cells it reads.
-    direct: std::sync::OnceLock<Option<std::sync::Arc<Pipe>>>,
     /// For a call of an `@inline` function named by an operator: `own` with its parameters
     /// named by its operands, which the check reads.
     pub(crate) operands: std::sync::OnceLock<std::sync::Arc<super::ast::Operands>>,
@@ -324,23 +303,17 @@ impl Call {
             true => Arc::new(Subst::fresh().pipe(&def.body)?),
             false => def.body.clone(),
         };
-        Ok(Call { def: def.clone(), body: instance(def, &own, args)?, own, types: Default::default(), direct: Default::default(), operands: Default::default(), last_written: false })
+        Ok(Call { def: def.clone(), body: instance(def, &own, args)?, own, types: Default::default(), operands: Default::default(), last_written: false })
     }
 
     /// The same call, its last parameter written as its last argument.
     pub fn last_written(&self) -> Call {
-        Call { def: self.def.clone(), own: self.own.clone(), body: self.body.clone(), types: self.types.clone(), direct: Default::default(), operands: Default::default(), last_written: true }
+        Call { def: self.def.clone(), own: self.own.clone(), body: self.body.clone(), types: self.types.clone(), operands: Default::default(), last_written: true }
     }
 
     /// The same call, checked, with the arguments `args` read at the run.
     pub fn with_args(&self, args: &[Pipe]) -> Result<Call, String> {
-        Ok(Call { def: self.def.clone(), own: self.own.clone(), body: instance(&self.def, &self.own, args)?, types: self.types.clone(), direct: Default::default(), operands: Default::default(), last_written: self.last_written })
-    }
-
-    /// What the variables of the signature are at the call of a function that runs on its own,
-    /// where the check records them; none else.
-    pub(crate) fn instance_types(&self) -> Vec<Ty> {
-        self.types.get().filter(|_| !self.def.inline).and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
+        Ok(Call { def: self.def.clone(), own: self.own.clone(), body: instance(&self.def, &self.own, args)?, types: self.types.clone(), operands: Default::default(), last_written: self.last_written })
     }
 
     /// The definition the call runs: the one at its place in `defs`.
@@ -355,12 +328,6 @@ impl Call {
     pub fn bare(def: &std::sync::Arc<Def>) -> Pipe {
         let c = Call::new(def, &[]).unwrap_or_else(|e| unreachable!("a call without arguments puts no name in place: {e}"));
         Pipe::App(Fun::Def(std::sync::Arc::new(c)), Vec::new().into())
-    }
-
-    /// For an `@inline` call with `args`, its body with the arguments in place where that runs
-    /// as the call (`direct`).
-    pub fn direct(&self, args: &[Pipe]) -> Option<&Arc<Pipe>> {
-        self.direct.get_or_init(|| direct(self, args)).as_ref()
     }
 
     /// The types the check of an `@inline` call gives its parameters (the last one among them
@@ -1233,28 +1200,6 @@ fn reads_fn_param(def: &Def, own: &Pipe) -> bool {
     any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Local(n, Holds::Value)) if named(n)))
 }
 
-/// Whether the body `own` reads a function parameter as the value it holds, where no value is fed
-/// to it, other than given for a function parameter: an argument in its place would lose its type.
-fn reads_held(own: &Pipe) -> bool {
-    let unfed = |q: &Pipe| matches!(q, Pipe::Var(Slot::Param(_, _, cell)) if cell.joint().is_none());
-    let (mut all, mut given) = (0, 0);
-    any(own, false, &mut |q| {
-        all += usize::from(unfed(q));
-        given += match q {
-            Pipe::App(f, args) => args.iter().enumerate().filter(|(i, a)| unfed(a) && f.param_ty(args, *i).is_some_and(|t| matches!(t, Ty::Fn(..)))).count(),
-            Pipe::Tuple(ps, _) => ps.iter().filter(|(a, t)| unfed(a) && matches!(t, Ty::Fn(..))).count(),
-            Pipe::Bind(Slot::Local(_, Holds::Fn(..)), a, ..) => usize::from(unfed(a)),
-            Pipe::Apply(a) => match &a.head {
-                super::ast::Head::Value(h, args) => usize::from(unfed(h)) + args.iter().filter(|(a, t)| unfed(a) && matches!(t, Ty::Fn(..))).count(),
-                _ => 0,
-            },
-            _ => 0,
-        };
-        false
-    });
-    all > given
-}
-
 /// Whether the local name `n` is one an `@inline` call binds its last or a value argument to
 /// (`instance`), which holds whatever the argument gives.
 pub(crate) fn param_local(n: Name) -> bool {
@@ -1459,7 +1404,7 @@ impl<'s> Subst<'s> {
         let call = match self.fresh {
             true => Call { last_written: c.last_written, ..Call::new(&c.def, &args)? },
             false if c.def.inline => c.with_args(&args)?,
-            false => Call { def: c.def.clone(), own: c.own.clone(), body: c.body.clone(), types: c.types.clone(), direct: Default::default(), operands: Default::default(), last_written: c.last_written },
+            false => Call { def: c.def.clone(), own: c.own.clone(), body: c.body.clone(), types: c.types.clone(), operands: Default::default(), last_written: c.last_written },
         };
         Ok(Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, self.cell(&given.cell)).placed(given.at.clone())))
     }
@@ -1545,8 +1490,8 @@ impl Settled<'_> {
                 };
                 let call = match real {
                     Some(d) if !d.inline => Call::new(d, &args)?,
-                    d if c.def.inline => Call { def: d.unwrap_or(&c.def).clone(), own: Arc::new(self.pipe(&c.own)?), body: Arc::new(self.pipe(&c.body)?), types: c.types.clone(), direct: Default::default(), operands: Default::default(), last_written: c.last_written },
-                    _ => Call { def: c.def.clone(), own: c.own.clone(), body: c.body.clone(), types: c.types.clone(), direct: Default::default(), operands: Default::default(), last_written: c.last_written },
+                    d if c.def.inline => Call { def: d.unwrap_or(&c.def).clone(), own: Arc::new(self.pipe(&c.own)?), body: Arc::new(self.pipe(&c.body)?), types: c.types.clone(), operands: Default::default(), last_written: c.last_written },
+                    _ => Call { def: c.def.clone(), own: c.own.clone(), body: c.body.clone(), types: c.types.clone(), operands: Default::default(), last_written: c.last_written },
                 };
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }
@@ -1609,110 +1554,6 @@ fn args_cell(p: &Pipe) -> super::ast::Cell {
         Pipe::App(_, args) => args.cell.clone(),
         _ => unreachable!("an application"),
     }
-}
-
-/// The body of the `@inline` call `c` with `args` with each argument in place of its
-/// parameter, where running it in the caller's run is the same as the call: numbers and texts
-/// written as literals, variables that only assignments change and none in the body or an
-/// argument does, value variables that neither the body nor an argument binds or names,
-/// pipelines that are not function values or arguments given to one, and the last parameter only
-/// where the body starts from it and reads it nowhere else. `None` otherwise.
-fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
-    let def = &c.def;
-    if !def.inline || args.len() != def.params.len() {
-        return None;
-    }
-    let own = &c.own;
-    let types = c.checked().map(|(ts, ..)| ts);
-    let ty = |i: usize| types.as_ref().and_then(|ts| ts.get(i).cloned()).unwrap_or_else(|| def.params[i].ty.clone());
-    let assigned = |i: usize| std::iter::once(&**own).chain(args).any(|q| any(q, true, &mut |b| matches!(b, Pipe::Bind(Slot::Global(j), ..) if *j == i)));
-    let mut s = Subst { owned: Vec::new(), pipes: vec![None; args.len()], values: Vec::new(), runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
-    for (i, (p, a)) in def.params.iter().zip(args).enumerate() {
-        match (ty(i), a) {
-            // Written for `a->b` with a function for `b`, it is read as a step on `a` alone.
-            (t @ Ty::Fn(..), _) if t.params_of().0.len() > p.ty.params_of().0.len() => return None,
-            (t, Pipe::Lit(_)) if !matches!(t, Ty::Fn(..)) => s.values.push((p.name.into(), a)),
-            (t, Pipe::Var(Slot::Global(j))) if !matches!(t, Ty::Fn(..)) && !assigned(*j) => s.values.push((p.name.into(), a)),
-            // An operator's function argument reads the step's value, not what the body gives it.
-            (t, a) if matches!(t, Ty::Fn(..)) && !crate::interp::eval::infix(def) && !matches!(a, Pipe::Apply(_) | Pipe::FnValue(_)) && !any(a, true, &mut |q| matches!(q, Pipe::Var(Slot::Given(_)))) => s.pipes[i] = Some(a),
-            // A value the body reads once, where it is evaluated once, that does nothing but give
-            // the same value wherever it is evaluated in the call: in place, the order of the reads
-            // cannot be told.
-            (t, a) if !matches!(t, Ty::Fn(..)) && reads_once(own, p.name.into()) == Some(1) && settled(a) && !any(own, true, &mut |b| matches!(b, Pipe::Bind(..))) => s.values.push((p.name.into(), a)),
-            _ => return None,
-        }
-    }
-    if reads_fn_param(def, own) || reads_held(own) {
-        return None;
-    }
-    // A step put in place where it is called on arguments would lose the types it takes.
-    if any(own, false, &mut |q| matches!(q, Pipe::Apply(a) if matches!(&a.head, super::ast::Head::Value(Pipe::Var(Slot::Param(i, ..)), _) if !matches!(s.pipes.get(*i), Some(Some(Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))))))))) {
-        return None;
-    }
-    // A parameter put in place would lose how it is fed where that is not as it is.
-    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.read().is_some() || cell.joint().is_some_and(|j| !j.plain))) {
-        return None;
-    }
-    let body = match &def.last {
-        None => (**own).clone(),
-        Some(g) => {
-            // A call with the last parameter written last runs on that value as it is.
-            if let Pipe::App(f @ Fun::Builtin(b), xs) = &**own
-                && let Some(k) = b.last_at(xs)
-                && matches!(&xs[k], Pipe::Var(Slot::Local(n, Holds::Value)) if n == g)
-                && !xs[..k].iter().any(|q| names(q, (*g).into(), true))
-                && !super::check::reads_beside(&xs[..k], &b.sig.params)
-            {
-                return s.pipe(&Pipe::App(f.clone(), xs.with_list(xs[..k].to_vec()))).ok().map(Arc::new);
-            }
-            let ps = match &**own {
-                Pipe::Seq(ps) => &ps[..],
-                step => std::slice::from_ref(step),
-            };
-            let rest = match ps.split_first() {
-                Some((Pipe::Var(Slot::Local(n, Holds::Value)), rest)) if n == g && !rest.iter().any(|q| names(q, (*g).into(), true)) => rest,
-                _ => return None,
-            };
-            match rest {
-                [q] if !matches!(q, Pipe::Seq(_)) => q.clone(),
-                rest => Pipe::Seq(super::ast::Placed::new(rest.into(), own.place())),
-            }
-        }
-    };
-    s.pipe(&body).ok().map(Arc::new)
-}
-
-/// How many times `p` reads the value variable `n`, each read evaluated once where `p` is;
-/// `None` where one is inside an argument a function may evaluate any number of times.
-fn reads_once(p: &Pipe, n: Name) -> Option<usize> {
-    let mut count = 0;
-    let mut once = true;
-    fn walk(p: &Pipe, n: Name, in_fn: bool, count: &mut usize, once: &mut bool) {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| walk(p, n, in_fn, count, once));
-        }
-        match p {
-            Pipe::Var(Slot::Local(m, Holds::Value)) if *m == n => {
-                *count += 1;
-                *once &= !in_fn;
-            }
-            Pipe::App(f, args) => {
-                for (i, a) in args.iter().enumerate() {
-                    let fun = f.param_ty(args, i).is_none_or(|t| matches!(t, Ty::Fn(..)));
-                    walk(a, n, in_fn || fun, count, once);
-                }
-            }
-            Pipe::Seq(ps) => ps.iter().for_each(|q| walk(q, n, in_fn, count, once)),
-            Pipe::Lit(_) | Pipe::Var(_) => {}
-            p => {
-                if names(p, n, true) {
-                    *once = false;
-                }
-            }
-        }
-    }
-    walk(p, n, false, &mut count, &mut once);
-    once.then_some(count)
 }
 
 /// Whether the value `a` gives the same value wherever a call evaluates it and does nothing
@@ -1806,33 +1647,5 @@ pub fn has_steps(e: &Pipe) -> bool {
             _ => !list(a),
         }),
         _ => false,
-    }
-}
-
-/// A value an object finds once, where it is first needed; copies and comparisons of the object
-/// do not look at it.
-pub(crate) struct Lazy<T>(std::sync::OnceLock<T>);
-
-impl<T> Default for Lazy<T> {
-    fn default() -> Lazy<T> {
-        Lazy(std::sync::OnceLock::new())
-    }
-}
-
-impl<T> Clone for Lazy<T> {
-    fn clone(&self) -> Lazy<T> {
-        Lazy::default()
-    }
-}
-
-impl<T> PartialEq for Lazy<T> {
-    fn eq(&self, _: &Lazy<T>) -> bool {
-        true
-    }
-}
-
-impl<T> std::fmt::Debug for Lazy<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("Lazy")
     }
 }

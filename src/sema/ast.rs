@@ -423,15 +423,6 @@ impl Apply {
         }
     }
 
-    /// The function parameter it applies to the one value its type takes, no function value:
-    /// its argument then runs as a step does, in the run it is written in.
-    pub fn applied_param(&self) -> Option<usize> {
-        let Head::Value(Pipe::Var(Slot::Param(i, ..)), written) = &self.head else { return None };
-        let ts: Vec<&Ty> = written.iter().map(|(_, t)| t).chain(self.holes.iter().map(|p| &p.ty)).collect();
-        let given = written.len() == 1 || self.takes_previous;
-        (given && ts.len() == 1 && !matches!(ts[0], Ty::Fn(..))).then_some(*i)
-    }
-
     /// Whether it is a call with no argument written and no previous step's output to fill its
     /// last parameter: the start of a program.
     pub fn unfilled(&self) -> bool {
@@ -736,38 +727,8 @@ impl Cell {
         }
     }
 
-    /// Whether the arguments of the call read a value the run records apart from the one it
-    /// takes (`eval::reading`): the call of an application whose step is handed a value.
-    #[inline]
-    pub fn reads_handed(&self) -> bool {
-        self.0.reads_handed.load(Ordering::Relaxed)
-    }
-
     pub fn set_reads_handed(&self) {
         self.0.reads_handed.store(true, Ordering::Relaxed);
-    }
-
-    /// A cell for the call with every parameter the function value of this node makes: what the
-    /// check wrote of its arguments, its dictionaries and its variables, not how the node is fed
-    /// nor the type it gives.
-    pub(crate) fn of_call(&self) -> Cell {
-        let c = Cell::new();
-        c.0.wraps.set(self.0.wraps.arc());
-        c.0.evaluated.set(self.0.evaluated.arc());
-        c.0.instance.set(self.0.instance.arc());
-        if let Some(ds) = self.dicts() {
-            c.set_dicts(ds.srcs.clone());
-        }
-        if self.compares_structurally() {
-            c.set_compares_structurally();
-        }
-        c
-    }
-
-    /// What the variables of the signature of the built-in called are here, where the check
-    /// records them; none else.
-    pub(crate) fn instance(&self) -> Vec<Ty> {
-        self.0.instance.get().and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
     }
 
     pub(crate) fn set_instance(&self, t: Ty) {
@@ -846,11 +807,6 @@ impl Cell {
     /// what it records.
     pub(crate) fn set_ty(&self, was: u64, at: u64) -> Result<u64, u64> {
         self.0.ty.compare_exchange(was, at, Ordering::AcqRel, Ordering::Acquire)
-    }
-
-    /// Whether `o` is this cell.
-    pub fn same(&self, o: &Cell) -> bool {
-        Arc::ptr_eq(&self.0, &o.0)
     }
 
     /// A number no other cell has while this one lives.
@@ -1433,11 +1389,6 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
         Pipe::Seq(ps) if !ps.is_empty() && ps.iter().all(passes_on) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }
-}
-
-/// Whether `p` gives a tuple.
-pub fn gives_tuple(p: &Pipe) -> bool {
-    value_ty(p).is_some_and(|t| t.positions().is_some())
 }
 
 /// The right side of an assignment.
