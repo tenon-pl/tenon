@@ -501,7 +501,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 
 ```
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
-@inline (opt.else d x)
+@inline (opt.else d:a x:a?) a
 ```
 
 - `(opt a)`：`a` 的一个值（`some v`）或 none；`case` 拆开它。
@@ -658,11 +658,11 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 i8 i16 i32 i64 f64 f32
 (extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
-@inline (num.!= x y)
-@inline (num.&& a b)
-@inline (num.|| a b)
-@inline (num.> x y)
-@inline (num.>= x y)
+@inline (num.!= x:a y:a) num where a: eq
+@inline (num.&& a:num b:num->num) num
+@inline (num.|| a:num b:num->num) num
+@inline (num.> x:a y:a) num where a: ord
+@inline (num.>= x:a y:a) num where a: ord
 ```
 
 **数的类型**

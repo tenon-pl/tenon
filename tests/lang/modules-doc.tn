@@ -93,13 +93,13 @@ list = 3
 # expect stderr: [3]
 
 # ---
-# modules.md section 3: an @inline body takes the junctions of the module of its call; the
-# same body in a def that runs takes those of its own module, which has none.
+# modules.md section 3: an @inline body takes the junctions of its own module, as that of any
+# def; the program's other ones change nothing.
 (import imports.flow)
 (import imports.md_inline)
-(print (md_bump (list.one 1)))
+(print (md_bump 1) (1 |> md_inc))
 
-# expect stderr: [2]
+# expect stderr: 3 3
 
 # ---
 (import imports.flow)

@@ -32,7 +32,7 @@
 (def @inline (twice x:num) x + x)
 "a" |> twice
 
-# expect error: twice takes x:num; here it gets a text: (twice x:num) a
+# expect error: twice takes x:num; here it gets a text: (twice x:num) num
 
 # ---
 # An operator.
@@ -455,7 +455,7 @@ o = (opt.some inc)
 (def @inline (bad x) x |> inc)
 (print (bad "a"))
 
-# expect error: in @inline bad: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: bad takes x:num; here it gets a text: (bad x:num) num
 
 # ---
 # Where the value fits by a @convert alone, no @junction hands it on.
@@ -545,7 +545,7 @@ x:num = ("a" |> inc)
 (def @inline (z x) (h:num->num = inc |> (x |> h)))
 (print (z "a"))
 
-# expect error: in @inline (z "a"): h takes num; here it gets a text
+# expect error: z takes x:num; here it gets a text: (z x:num) num
 
 # ---
 # A name a branch binds, read as an argument where a function is not taken.

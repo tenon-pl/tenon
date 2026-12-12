@@ -45,11 +45,12 @@ def batch(report, groups, choice, share, tool, seen, workers):
     report.timed("interpret", running.examine, tool, ps, workers)
     report.counts.update(p.status for p in ps)
     report.failures += filter(None, map(reduce.of_run, ps))
-    at = 0
+    at, pairs = 0, []
     for g in groups:
         if len(g) == 2:
-            report.failures += filter(None, [reduce.of_twins(ps[at], ps[at + 1])])
+            pairs.append((ps[at], ps[at + 1]))
         at += len(g)
+    report.failures += reduce.twins(pairs, tool, workers).values()
     checked, refused = report.timed("check", rust.check_new, ps, seen, workers)
     good = {k for k, p in enumerate(ps) if p.items} - refused.keys()
     sample = [k for k in sorted(good) if choice.random() < (share if k in checked else share / 5)]

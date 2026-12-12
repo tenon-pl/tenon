@@ -23,7 +23,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 (def (at_size_inline g:[sym]) (sym "a + b") |> (pick_inline ((else 0 (size main)) - 2) g))
 (sym "a + b") |> (print (below (else (sym "0") main) r) (below_inline (else (sym "0") main) r) (at_size r) (at_size_inline r))
 
-# expect error: def (below t g): main gives a?, where an a is needed: write (else D main)
+# expect error: def (below t g): main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 # A position of function type takes a call whose last parameter is not written as a
@@ -32,7 +32,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 (sym "a + b") |> (print (filter ((else 0 (size main)) > 1) r) (list.all ((else 0 (size main)) > 1) r))
 
-# expect error: main gives a?, where an a is needed: write (else D main)
+# expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 # A step with no call whose last parameter is not written gives its own value; the value

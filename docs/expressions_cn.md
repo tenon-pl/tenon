@@ -66,7 +66,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - trait 的方法：两个操作数是同一类型的值，类型由检查给，调用要那个类型的实现。
 - `!= > >=` 是 `(def @inline (!= x y) !(x == y))`、`(def @inline (> x y) y < x)`、`(def @inline (>= x y) y <= x)`：`a != b` 是 `!(a == b)`，`a > b` 是 `b < a`，`a >= b` 是 `b <= a`。
   - 操作数仍按写下的先后求值，照写下的样子打印。
-  - 报错说写下的调用和操作数，不带 `in @inline` 的前缀。
+  - 报错说写下的调用和操作数。
 - `!` 是 `(extern @prefix @rust ... @pure (! a:num) num)`：条件是数。
 - `&&`、`||` 是 `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`，`a` 是数，`b` 是函数参数。
   - 短路来自 `if` 只运行选中的分支，核心没有短路的规则。

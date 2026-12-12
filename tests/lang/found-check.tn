@@ -37,7 +37,7 @@
 (def (z y) y |> (list.index (ia inc)))
 (print (z 1))
 
-# expect error: def (z y): index is handed [a], where its arguments read num: write the type of the value it is given
+# expect error: def (z y): ia takes x:num; here it gets [a]: (ia g:a->b x:a) b
 
 # ---
 # The same with the type written, where the step takes the value.

@@ -41,7 +41,7 @@ fn examine(source: &str) -> Value {
         Ok(Err(e)) => bad("uncompiled", e.message().to_string()),
         Ok(Ok(module)) => {
             let items: Vec<Value> = items::items(&module).into_iter().map(|i| json!([i.key, i.text, i.bare])).collect();
-            json!({ "status": "ok", "outcome": out, "items": items })
+            json!({ "status": "ok", "outcome": out, "items": items, "signatures": c.def_signatures(|m| m == "program") })
         }
     }
 }

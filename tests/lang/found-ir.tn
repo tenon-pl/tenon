@@ -20,6 +20,7 @@
 5 |> (z 0) |> (print (z 1 2))
 
 # expect stderr: [1]
+# expect warning: z: x does not read the previous step's output, which is dropped
 # expect value: [0]
 
 # ---
@@ -33,7 +34,7 @@ ox = (opt.some 4)
 (print (z id) (z inc))
 
 # expect stderr: 1 1
-# expect warning: variable v is bound and never read
+# expect warning: z: variable v is bound and never read
 
 # ---
 # Nothing tells how a constant function's argument that lacks several parameters is read.
@@ -42,25 +43,16 @@ ox = (opt.some 4)
 (def @inline (w y) (y (ia)))
 (print (w 2))
 
-# expect error: in @inline (w 2): y takes a->b; ia lacks 2 parameters, and nothing tells whether it is given (a->b, c) or a->b: write y:TYPE
+# expect error: def @inline (w y): y takes a->b; ia lacks 2 parameters, and nothing tells whether it is given (a->b, a) or a->b: write y:TYPE
 
 # ---
 # A constant function given what it does not read: the types nothing tells.
 (import imports.flow)
-(def (add3 a:num b:num c:num) a + b + c)
-(def (mk2 a:num) (add3 a))
-(def (fn_of g:_->_) g)
 (def (kk g) g)
-ox = (opt.some 4)
-(def @inline (z y) (y mk2))
-(def @inline (u y) (y fn_of))
-(def @inline (v y) (y (kk kk)))
-(print (z ox) (u 2) (v ox))
 (def (s x:_->_) 1)
 (def (s2 x:(num->num, [num])->_) 1)
 (print (s id) (s2 list.map) (s (case (some _) id none kk)))
 
-# expect stderr: 4 2 4
 # expect stderr: 1 1 1
 # expect warning: def (s x): parameter x is never used in the body
 # expect warning: def (s2 x): parameter x is never used in the body
@@ -168,15 +160,18 @@ ox = (opt.some 4)
 (def @inline (z x) (x (union empty)))
 (def @inline (y x) (x (union (list.map inc) (filter (id > 4)))))
 (def @inline (v x) (x (union (list.map inc) (union (list.map inc) (filter (id > 4))))))
-(print (z 2) (z (ap 2 1)) (z (ap 2 empty)) (y 3))
+(def (two f:[num]->[num]) 2)
+(print (z two) (y two) (y (two |> id)))
 (print (seed 3))
 (print (y go))
 (print (v go))
 
-# expect stderr: 2 2 2 3
+# expect stderr: 2 2 2
 # expect stderr: [4, 9]
 # expect stderr: [5, 10, 9]
 # expect stderr: [5, 10, 5, 10, 9]
+# expect warning: (def (ap f x) ...) is never used: it runs only where a later item calls it
+# expect warning: def (two f): parameter f is never used in the body
 
 # ---
 # An @inline body that ends in a tuple: each step takes the value of the step before it.
@@ -202,20 +197,20 @@ ox = (opt.some 4)
 # expect value: (5, 8)
 
 # ---
-# An untyped @inline parameter that holds a function, bound to a variable and called, passed on and captured.
+# An @inline parameter that holds a function, bound to a variable and called, passed on and captured.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (tk g:num->num) (g 1))
 (def (tw g:num->num n:num) (g (g n)))
 (def (fp t:(num->num, num)) (g:num->num, n) = t |> (g n))
-(def @inline (a x) (q = x |> (tk x)))
-(def @inline (b x y) (q = x |> (tw x y)))
-(def @inline (c x) (q = x |> (x 1)))
-(def @inline (d x) (q = x |> (fp (x, 1))))
-(def @inline (e x g) (q:_ = x |> (tk x) + g))
-(def @inline (f x) (q = x |> h:num->num = x |> (h 3)))
-(def @inline (s x y) (q = x |> (x 1) + (x y)))
+(def @inline (a x) (q:num->num = x |> (tk x)))
+(def @inline (b x y) (q:num->num = x |> (tw x y)))
+(def @inline (c x) (q:num->num = x |> (x 1)))
+(def @inline (d x) (q:num->num = x |> (fp (x, 1))))
+(def @inline (e x g) (q:num->num = x |> (tk x) + g))
+(def @inline (f x) (q:num->num = x |> h:num->num = x |> (h 3)))
+(def @inline (s x y) (q:num->num = x |> (x 1) + (x y)))
 (print (a inc) (b inc 5) (c inc) (d inc) (e inc 3) (f inc))
 (print (a ((print "once") |> inc)) (b ((print "once") |> (add 2)) 1) (s ((print "once") |> inc) 4))
 
@@ -223,8 +218,16 @@ ox = (opt.some 4)
 # expect stderr: once
 # expect stderr: once
 # expect stderr: once
+# expect stderr: once
+# expect stderr: once
 # expect stderr: 2 5 7
-# expect warning: variable q is bound and never read
+# expect warning: a: function variable q is bound and never read
+# expect warning: b: function variable q is bound and never read
+# expect warning: c: function variable q is bound and never read
+# expect warning: d: function variable q is bound and never read
+# expect warning: e: function variable q is bound and never read
+# expect warning: f: function variable q is bound and never read
+# expect warning: s: function variable q is bound and never read
 
 # ---
 # A step run on each element by a junction, where the function type it is written for is of the list.
@@ -259,7 +262,7 @@ ox = (opt.some 4)
 (def @inline (w y:_->_->_) (t2 y))
 (print (w (mk 1)))
 
-# expect error: w takes y:a->b->c; (mk 1) is num->num
+# expect error: w takes y:num->num->num; (mk 1) is num->num
 
 # ---
 # A call in parentheses that lacks its last parameter, in a tuple given to a function in an @inline body.
@@ -298,9 +301,10 @@ h:(num->num->num)->num->num = one_and
 (print (1 |> (z id)) (1 |> (zi id)))
 
 # expect stderr: 1 1
-# expect warning: 2 does not read the previous step's output, which is dropped
 # expect warning: z: 2 does not read the previous step's output, which is dropped
 # expect warning: z: x does not read the previous step's output, which is dropped
+# expect warning: zi: 2 does not read the previous step's output, which is dropped
+# expect warning: zi: x does not read the previous step's output, which is dropped
 
 # ---
 # An @inline call written for a function parameter whose result is a function of more parameters.

@@ -308,7 +308,7 @@ A **junction site** is a place where the previous step's output is handed to a c
 **Not junctions**
 
 - Assignment, `print`, `assert` and calls with no result pass the received value on; the core does this as part of the sequence, and it is not a junction.
-- An `@inline` call is expanded first ([Function definitions](functions.md#inline) section 4): its last parameter receives the previous step's output as it is or through one `@convert`, and junctions are chosen in the expanded function body.
+- An `@inline` call is fed as a call of any `def` is; the junctions in its body are chosen once, at the definition ([Function definitions](functions.md#inline) section 4).
 - A bare function name in a function-type position is a function value, not a junction site (section 4).
 
 **One value per step**
@@ -518,7 +518,7 @@ When the choice of junction depends on a type not yet decided (the incoming valu
 
 - Each round first decides the junction sites whose next-step parameter type is known; those whose parameter type is an undecided variable are decided last.
 - When only they remain, they are decided when the definitions give a unique choice; otherwise an error is reported by principle 2, asking for the type to be written.
-- Undecided variables in the type of the incoming value are always taken as fixed when choosing a junction, and are not bound by the choice when the check ends. To get another type, write the type. So a value that takes any type, such as `empty`, is written as an argument: with `(def (len l:[num]) 1)`, `(len empty)` is 1 and `empty |> len` is an error.
+- Where the type of the incoming value is known only in part and several junctions could hand it on, it is taken as fixed, which is an error: write the type. So a value that takes any type, such as `empty`, is written as an argument: with `(def (len l:[num]) 1)`, `(len empty)` is 1 and `empty |> len` is an error, since `apply` and `map` both could. Where only one junction could hand it on, the unknown parts are what that one needs: `(def (first_of l) l |> (index 0) |> (else 0))` is `(first_of l:[num]) num`.
 - A function value going to a step that takes a function is the exception: no conversion is between function types, so a function type known only in part is made the one the step takes. `(def (a h) (h 3) + (h |> tk))`, `tk` taking `g:num->num`, is `(a h:num->num) num`.
 - When a parameter with no written type is used as different types by two junctions and writing the type would resolve it, an error is reported.
 
@@ -653,7 +653,7 @@ t = (list.concat (list.one 1) (list.one 2))
 
 - Inside a parameter of function type there always is one: the value given to that function.
 - At the start of the function body of a `def` without `@inline` there is none, unless the function body starts from a parameter (`(def (f g) g |> ...)`, [Function definitions](functions.md#def) section 1).
-- A `def` with `@inline` is expanded where it is written, and the start of its function body reads the previous step's output at the call site ([Function definitions](functions.md#inline) section 4).
+- The start of the function body of a `def` with `@inline` reads the previous step's output at the call site ([Function definitions](functions.md#inline) section 4).
 - `(add 1)` and `(h)` written with parentheses are calls. Like bare names, their missing parameters are filled from the previous step's output through a junction, and when there is none they are function values.
 
 **Errors**

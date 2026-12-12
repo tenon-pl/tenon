@@ -455,6 +455,7 @@ h:num->num = (f 2)
 
 # ---
 # Errors write the type of a function without a result as such: a variable bound to one.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 t = (tell 1)
@@ -463,6 +464,7 @@ t = (tell 1)
 
 # ---
 # A local variable bound to a function without a result.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 (def (g x) t = (tell 1) |> x)
@@ -472,6 +474,7 @@ t = (tell 1)
 
 # ---
 # A position of a tuple taken apart that gives a function without a result.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))

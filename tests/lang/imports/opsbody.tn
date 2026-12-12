@@ -1,3 +1,4 @@
+(import imports.flow)
 # Operators whose bodies start with an operand alone.
 (infix left 6 <|>)
 (prefix 8 <|>)

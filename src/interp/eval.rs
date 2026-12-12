@@ -3,7 +3,7 @@
 //! function value), and the run it is in (`Run`: the program, the libraries' states, the nesting
 //! of calls, the values of pure arguments kept).
 
-use crate::sema::ast::{Args, Fun, Head, Pipe, Slot};
+use crate::sema::ast::{Args, Head, Pipe, Slot};
 use crate::host::builtins::{Builtin, Impl};
 use crate::error::Error;
 use crate::sema::program::Compiled;
@@ -603,8 +603,7 @@ pub(crate) fn written_at(d: &crate::sema::defs::Def, args: &Args) -> Option<usiz
 }
 
 /// The names `p` may read as variables of the run, not those a sequence in it binds before, and
-/// the parameters it reads, by position; inside the body of an `@inline` call too, which shares
-/// the run.
+/// the parameters it reads, by position.
 pub(crate) fn reads(p: &Pipe, names: &mut Vec<Name>, params: &mut Vec<usize>) {
     reads_with(p, names, params, &mut Default::default());
 }
@@ -649,20 +648,8 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut Seen, params: &mut Vec<u
         Pipe::Name(n) | Pipe::Var(Slot::Local(n, _)) if seen.names.insert(*n) => names.push(*n),
         Pipe::Var(Slot::Param(i, _, _)) if !params.contains(i) => params.push(*i),
         Pipe::Name(_) | Pipe::Var(Slot::Local(..) | Slot::Param(..)) => {}
-        Pipe::App(f, ps) => {
+        Pipe::App(_, ps) => {
             ps.iter().for_each(|q| reads_in(q, names, seen, params, steps));
-            if let Fun::Def(c) = f
-                && c.def.inline
-            {
-                // The body's parameters are the call's own, those it leaves to the value it is
-                // fed too, and so are the locals it binds, which each copy of the body binds
-                // under names of its own.
-                let mut own = Vec::new();
-                reads_with(&c.body, &mut own, &mut Vec::new(), steps);
-                own.retain(|n| !binds(&c.body, *n) && !c.def.params.iter().any(|q| *n == q.name) && !seen.names.contains(n));
-                seen.names.extend(own.iter().copied());
-                names.append(&mut own);
-            }
         }
         Pipe::Seq(ps) => {
             let mut bound: rustc_hash::FxHashSet<Name> = Default::default();
@@ -703,15 +690,6 @@ pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
         Pipe::Unpack(slots, _, _) => slots.iter().filter_map(|x| if let Slot::Local(n, _) = x { Some(*n) } else { None }).collect(),
         _ => Vec::new(),
     }
-}
-
-/// Whether `p` binds the local variable `n`, in the bodies of its `@inline` calls too.
-fn binds(p: &Pipe, n: Name) -> bool {
-    crate::sema::defs::any(p, true, &mut |q| match q {
-        Pipe::Bind(Slot::Local(m, _), ..) => *m == n,
-        Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if *m == n)),
-        _ => false,
-    })
 }
 
 /// Whether the call `args` of `b`, on the value a junction handed it too, is a comparison `==`

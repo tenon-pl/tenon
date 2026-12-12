@@ -26,12 +26,46 @@ def of_run(p):
 
 
 def of_twins(a, b):
-    """The failure of two programs that differ in @inline alone and give different outcomes."""
-    head = re.search(r"^\(def \(z ([^)]*)\)", a.source, re.M)
-    typed = head and all(":" in name for name in head[1].split())
-    if not typed or a.status != "ok" or b.status != "ok" or a.outcome == b.outcome:
+    """The failure of two programs that differ in @inline alone and give different outcomes. A
+    program that takes the @inline one for a function value is refused, as it is meant to be."""
+    if a.status not in ("ok", "refused") or b.status not in ("ok", "refused"):
         return None
-    return Failure(a, "twins", "the twins differ", f"def:\n{a.outcome}@inline:\n{b.outcome}")
+    if a.status == b.status and (a.status == "refused" or a.outcome == b.outcome) or "is @inline, a macro" in b.outcome:
+        return None
+    kind = "the twins differ"
+    if a.status != b.status:
+        only, refused = ("def", b) if a.status == "ok" else ("@inline def", a)
+        message = re.sub(r"\d+|program\.\S+", "#", refused.outcome)
+        kind = f"only the {only} is accepted: {message[:60]}"
+    return Failure(a, "twins", kind, f"def:\n{a.outcome}@inline:\n{b.outcome}")
+
+
+def twins(pairs, tool, workers):
+    """The failures of the pairs of programs that differ in @inline alone, by number; none for one
+    whose body reads the value at the call, which only the @inline one has: its definition is then
+    as that of a def with one more last parameter the body starts with."""
+    found = {i: f for i, (a, b) in enumerate(pairs) if (f := of_twins(a, b))}
+    alone = {i: running.Program("\n".join(pairs[i][1].source.rstrip().split("\n")[:-1])) for i in found}
+    given = {i: running.Program(re.sub(r"^\(def @inline \(z([^)]*(?:\([^)]*\))*[^)]*)\) ", r"(def (z\1 gv) gv |> ", p.source, flags=re.M)) for i, p in alone.items()}
+    running.examine(tool, [*alone.values(), *given.values()], workers)
+    for i, p in alone.items():
+        head = re.search(r"^\(def @inline \(z([^)]*)\)", p.source, re.M)
+        of = next((s for s in p.signatures if s.startswith("@inline (program.z")), None)
+        if head and of and len(names(of)) > len(names(head[0] + ")")) or p.status == given[i].status == "refused":
+            del found[i]
+    return found
+
+
+def names(head):
+    """The parameters of the first function written in `head` with its types."""
+    depth, at, out = 0, head.index("(z" if "(z" in head else "(program.z"), []
+    for word in head[at:].split():
+        if depth == 1:
+            out.append(word)
+        depth += word.count("(") - word.count(")")
+        if depth <= 0:
+            break
+    return out
 
 
 def of_rust(p, error):
@@ -53,9 +87,9 @@ def failures(sources, stage, tool, seen, workers):
     if stage == "run":
         found = {i: of_run(p) for i, p in enumerate(ps)}
     elif stage == "twins":
-        twins = [running.Program(inlined(s)) for s in sources]
-        running.examine(tool, twins, workers)
-        found = {i: of_twins(p, q) for i, (p, q) in enumerate(zip(ps, twins))}
+        inline = [running.Program(inlined(s)) for s in sources]
+        running.examine(tool, inline, workers)
+        found = twins(list(zip(ps, inline)), tool, workers)
     elif stage == "rustc":
         found = {i: of_rust(ps[i], e) for i, e in rust.check_all(ps, seen, workers).items()}
     else:

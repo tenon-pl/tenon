@@ -66,7 +66,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - Trait methods: the two operands are values of the same type, the check gives the type, and the call needs an impl for that type.
 - `!= > >=` are `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)` and `(def @inline (>= x y) y <= x)`: `a != b` is `!(a == b)`, `a > b` is `b < a`, and `a >= b` is `b <= a`.
   - The operands are still evaluated in the order written and printed as written.
-  - Errors name the call and operands as written, without the `in @inline` prefix.
+  - Errors name the call and operands as written.
 - `!` is `(extern @prefix @rust ... @pure (! a:num) num)`: the condition is a number.
 - `&&` and `||` are `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` and `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`, where `a` is a number and `b` is a function parameter.
   - Short-circuiting comes from `if` running only the chosen branch; the core has no rule for short-circuiting.

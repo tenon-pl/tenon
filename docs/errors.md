@@ -149,13 +149,12 @@ Types are checked against signatures, and the signature is attached to the error
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
 - A value of another type at a place declared a type variable, which takes no `@convert` ([Evaluation](evaluation.md#convert) section 3.3): `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- The arguments of a step read another type than the value it is handed, where no type is written: after `(def @inline (ia g x) (g x))`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
+- The arguments of a step read another type than the value it is handed, where no type is written: after `(def (ia g) g)`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **A step that does not take the value it is handed**: the error is at that step, whatever follows it, and names the step and the value. The rule is one for every kind of function and every place: the top level, bodies, arguments, right sides, what is written where a function is taken:
   - `1 |> (assert 1)` reports `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` reports `add takes n:num; here it gets a text: (add k:num n:num) num`; an operator `id + 1 takes num; here it gets a text`; a function variable `f takes num; here it gets a text`; with several parameters left `add takes (k:num, n:num); here it gets a text: ...`
   - a parameter whose type the signature leaves open is written with its type at the call: `if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - the first such step is reported: `"a" |> inc |> inc`; a step after it that reads nothing changes nothing: `"a" |> inc |> 2`
-  - in the body of an `@inline` function the call is named: `in @inline bad: inc takes n:num; here it gets a text: ...`
 - **No junction for a value that fits**: where the value is of the type the step takes, or no `@junction` is in view at all, the error ends with `(no @junction here hands it the value it reads)`. With no junction definitions, after `(def (g n:num) n)`, `3 |> g` reports `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`, `3 |> id + 1` reports `id + 1 takes num; here it gets a num (...)`, and `(list.filter (id == 2) xs)` reports `id == 2 takes num; here it gets a num (...)`.
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -232,8 +231,8 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 
 **`@inline`** ([Function definitions](functions.md#inline) section 4)
 
-- The definition of an `@inline` function is checked only for names and syntax.
-- Its types are checked at each call site as expanded; the error is preceded by that call: `in @inline (inc "a"): ...`
+- An `@inline` function is checked at its definition, as any `def`, and a call by its signature.
+- Expanding a call gives no errors.
 
 **`@junction` and `@convert`** ([Function definitions](functions.md#junction-defs) section 10)
 
@@ -296,7 +295,7 @@ Messages:
 
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`
 - `(list.one (a 1)) |> distinct` reports `distinct: t has no eq: write (impl (eq t) ...)`
-- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`; `(a 1) > (a 1)` likewise reports `(a 1) > (a 1)`, without the `in @inline` prefix
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`; `(a 1) > (a 1)` likewise reports `(a 1) > (a 1)`
 - `print writes inc: num->num has no show: function values have no impls`
 - `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`
 

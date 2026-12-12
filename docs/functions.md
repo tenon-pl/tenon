@@ -1,6 +1,6 @@
 # Function definitions
 
-How `def` defines functions: parameters and their kinds, calls and closures, `@inline` macros, return types, redefinition and recursion, function values, and `@junction` and `@convert` definitions.
+How `def` defines functions: parameters and their kinds, calls and closures, `@inline`, return types, redefinition and recursion, function values, and `@junction` and `@convert` definitions.
 
 See also: [Evaluation](evaluation.md) for how calls get values from the previous step; [Variables and scope](variables.md); [Traits and impls](traits.md); [Tuples](tuples.md).
 
@@ -92,7 +92,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 
 - The body is not exposed to the caller or the pipeline, and parameters are not inferred from what the body lacks.
 - A call at the start of the body that leaves out its last parameter is a function value ([Evaluation](evaluation.md#bare-names) section 4); if it does not fit where it stands, that is a type error. `(def (under k) sq <= k)` is one; write `(def (under k t) (sq t) <= k)` or `(def (under k t) t |> sq <= k)`.
-- This rule is about functions (`def` without `@inline`). An `@inline` `def` is a macro, expanded where it is written, and is the only place where the body is exposed (section 4).
+- This rule is about functions (`def` without `@inline`). The body of an `@inline` `def` is put where it is called, and is the only place where a body is exposed (section 4).
 
 **The last parameter**
 
@@ -121,7 +121,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 
 - When a program is printed, a `def` is written as written, and the comment line before it is its signature: `# (twice p:a->a g:a) a`.
 - Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. A type the head writes with `_` is written as it is there. So reading it back changes nothing.
-- An `@inline` `def` is a macro and has no inferred signature of its own; its comment prints the head as written, with no types: `# @inline (lim n p:[num]->[num])`.
+- An `@inline` `def` has a signature inferred as that of any other `def`, which its comment prints after the attribute, with the value at the call as a last parameter `g` where its body reads it (section 4): `# @inline (lim n:num p:[num]->[num] g:[num]) [num]`.
 - A function argument written as an operator expression or a pipeline is printed in parentheses, for builtin functions and `def`s alike: after `(def (on p:num->num n:num) n |> p)`, `(filter id > 2)` and `(on id + 1)` are printed `(filter (id > 2))` and `(on (id + 1))`; `(on (sq |> sq))` stays as written.
 
 **Errors**
@@ -455,15 +455,15 @@ xs |> (f 2)                  # [3, 5]
 </details>
 
 <a id="inline"></a>
-## 4. A run and `@inline` (macros)
+## 4. A run and `@inline`
 
-A call without `@inline` opens a run of its own; an `@inline` `def` is a macro, expanded at the call site in the caller's run.
+A call without `@inline` opens a run of its own; an `@inline` `def` is a function with a signature whose calls are always expanded: its body runs in the caller's run.
 
 - **A call without `@inline` is a run**, whatever type the body gives. It is a scope: assignments in the body are undone on return; the body can read the bindings at the call site (dynamic scope). It has its own local variables: the call site's local variables are not visible (except through value parameters), and those bound in the body are not visible after return.
-- **An `@inline` `def` is a macro, not a function**: it is expanded where it is written, opens no new run, shares the call site's scope, and keeps its local variables separate.
+- **A call of an `@inline` `def` is expanded**: it opens no new run, shares the call site's scope, and keeps its local variables separate. Its signature, how a call reads and converts its arguments and how the step before fills it are those of the same `def` without `@inline`.
 - The body's steps join the sequence at the call site. Assignments to global variables inside it last to the end of that sequence: with a global variable `cap = 0`, after `(def @inline (lim n p:[num]->[num]) cap = n |> p)`, `xs |> (lim 2 grow) |> (print cap)` writes 2.
 - Parameters are passed as in section 2. Value parameters (including the last parameter) are evaluated once at the call and passed by value; each call keeps its own, so nested calls do not overwrite each other. Function parameters are closures.
-- A macro is not a function value: its name written alone cannot be passed to a parameter of function type, cannot be stored in a function variable, and cannot be printed. It cannot call itself, directly or through another `@inline`.
+- An `@inline` function is not a function value: its name written alone cannot be passed to a parameter of function type (one of an `@inline` function too), cannot be stored in a function variable, and cannot be printed. It cannot call itself, directly or through another `@inline`.
 
 **Which to use**: to have assignments to global variables affect later steps at the call site, use `@inline`; to keep them apart, use `def` without attributes. Neither kind shares local variables with the call site.
 
@@ -475,7 +475,7 @@ cap = 0
 (def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
 xs |> (lim2 2 grow) |> (print cap)   # writes 0: the run of lim2 undoes its assignment on return
-xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to the end of the sequence
+xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts to the end of the sequence
 ```
 
 </details>
@@ -491,7 +491,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
   - readable only in this expansion of the body, not after the call;
   - not clashing with variables of the same name at the call site;
   - several calls in one sequence can bind values of different types: after `(def @inline (f t) t |> x = id |> x)`, `(f 1)` and `(f "x")` can be written together.
-- **An `@inline` function takes the value at the call, the output of the step before it, by one more last parameter exactly where its body reads that value.** This parameter is not written in the head; errors write it `g`: after `(def @inline (say k) (print sq k))`, `3 |> say` reports `say takes (k:a, g:a); here it gets a num: (say k:a g:b)`. The rule is the same for a body with a result and one without.
+- **An `@inline` function takes the value at the call, the output of the step before it, by one more last parameter exactly where its body reads that value.** This parameter is not written in the head; errors write it `g`: after `(def @inline (say k) (print sq k))`, `3 |> say` reports `say takes (k:a, g:num); here it gets a num: (say k:a g:num) where a: show`. The rule is the same for a body with a result and one without.
 - The body reads the value at the call where a call in it that leaves out its last parameter is filled by it, as that call would be where the `@inline` call is written: at the start of the body, in an operand, an argument, a position of a tuple, the value given to `if` or `case`, the right side of an assignment, in parentheses or in another `@inline` call that reads it, whether it calls a builtin, a `def` or a function parameter. A step after an assignment or another step with no value still reads the value at the call; one after a step that gives a value reads that value instead.
   - `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
   - `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10; after `(def @inline (from k) (add k))`, `3 |> (from 1)` gives 4.
@@ -507,40 +507,37 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
   (isay 5)               # writes 5, gives no value
   (1, "a") |> check      # writes 1 a, passes (1, a) on
   (1, "a", 9) |> check   # error: check takes (c:num, m:text); here it gets (num, text, num)
-  isay                   # error at the start of a program: a macro is no function value
+  isay                   # error at the start of a program: an `@inline` function is no function value
   ```
 
-- An argument of a function parameter with no written type that is a call, a step or a tuple does not by itself make the body read the value at the call, since it may be a function: after `(def (kk g) g)`, `(def (tk g:num->num) (g 1))` and `(def @inline (app f k) (print (f (kk inc)) k))`, `(app tk 5)` at the start of a program writes `2 5`, where `(kk inc)` is the function `inc`. Where the call has a value before it, the argument reads it: `3 |> (app sq 5)` writes `16 5`. With the type written, `f:num->num`, the body reads the value.
+- A parameter with no written type written alone as the first step of the body is its value, as in a `def` without `@inline`, and does not read the value at the call: `(def @inline (k x y) x |> (print y))`. One written with a function type, `x:num->num`, is called there on the value at the call. So is an argument of a function parameter with no written type that is a call, a step or a tuple no reading of that value by itself, since it may be a function: after `(def (kk g) g)`, `(def (tk g:num->num) (g 1))` and `(def @inline (app f k) (print (f (kk inc)) k))`, `(app tk 5)` writes `2 5`, where `(kk inc)` is the function `inc`.
 - This is the only place where the body is exposed. Its parameters are still only what the head writes, and the comment before its definition follows the head.
 
 **Checking**
 
-- The body is checked at the call site in its expanded form: types, the checks of local variables and assignments, warnings.
-- The body is written over type variables: its value parameters and the value variables it binds store the values the call gives them, also function values (`else` on `o:(num->num)?` gives a function value, [Sum types, case and type definitions](sums.md#default) section 7), as with a polymorphic `def` without `@inline`. "Value variables do not store function values" is checked only for variables the call site writes itself.
-- At definition time only names and syntax are read; unknown names are reported at the definition.
-- Types are checked once at each call site, each with that call's types: `(def @inline (pair_of x) (x, x))` gives `(num, num)` in `(pair_of 1)` and `(text, text)` in `(pair_of "a")`. Each call decides its junctions on its own; a macro with no call has no type check.
-- Printed definitions and errors at the expansion use the names the body writes, not the renamed names of each expansion.
-- Errors at the expansion are written in the item containing the call, prefixed with the call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `in @inline (inc "a"): n + 1 has operands of two types: text and num`.
-- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix. Their errors carry no prefix and name the call and operands as written: with `x` a text, `x > 3 has operands of two types: text and num`; `o gives num?, where a num is needed: write (else D o)`.
-  - An operand whose type does not fit a type the body itself fixes is reported alone, as an argument of a builtin is: `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does. Where the types of two operands do not fit each other, the error names the call.
-  - An operator called in the body of another is checked as part of the call written: its errors name that call and its operands, not the call in the body.
-  - The check treats the operands as the parameters' arguments at the call site: for value parameters they are values; for function parameters they are a step that reads the value of the step they are in, whatever the body gives them ([Evaluation](evaluation.md#operator-reading) section 5).
-  - Parameters in the body are named as the operands are written.
+- The body is checked once, at the definition, as that of a `def` whose last parameter is the value at the call where it reads that value. A wrong body is an error there, also where nothing calls the function.
+- Junctions, conversions and readings in the body are chosen there, by the definitions its module sees, and not again at a call: after `(def @inline (m x) x |> inc)`, `(m (list.one 1))` is an error, as it is without `@inline`, and `(list.one 1) |> m` gives `[2]`.
+- `@inline` functions in a group of functions that call each other (section 6) are checked with the group.
+- The signature is generalized, and each call has its own types: `(def @inline (pair_of x) (x, x))` gives `(num, num)` in `(pair_of 1)` and `(text, text)` in `(pair_of "a")`. Expanding a call changes no types and gives no errors.
+- Value arguments are evaluated once, in the order written; a function argument is put where the body reads it, or kept where the body reads it more than once.
+- Errors of a call are those of any call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `inc takes n:num; here it gets a text: (inc n:num) num`.
+- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix, and their errors name the call and operands as written, as those of a builtin do: with `x` a text, `x > 3 has operands of two types: text and num`; `o gives num?, where a num is needed: write (else D o)`.
+  - An operand whose type does not fit the type the signature writes is reported alone: `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does.
+  - Value operands are values. An operand for a function parameter is a step that reads the value of the step it is in, whatever the body gives it ([Evaluation](evaluation.md#operator-reading) section 5); this is the one exception to how arguments are read.
 
 **Not a function value**
 
-- A name written alone here means a macro that wants parameters or the previous step's output; `(h)` with no parameters is the same as `h` ([Evaluation](evaluation.md#model) section 0).
+- A name written alone here means an `@inline` function that wants parameters or the previous step's output; `(h)` with no parameters is the same as `h` ([Evaluation](evaluation.md#model) section 0).
 - A call `(h ...)`, or a pipeline containing it `(h |> grow)`, written in a function-type position is expanded there and can be written: `xs |> (union id (lim 2 grow))`, `xs |> (union id ((lim 2 grow) |> grow))`.
-- A macro with no parameters that only gives a value (`(def @inline (two) 2)`) is that value.
+- An `@inline` function with no parameters that only gives a value (`(def @inline (two) 2)`) is that value.
 - It is expanded when read: redefining it later does not change places already read (no late binding, section 6).
 
 **Parameters**
 
 - Parameters of any type are allowed.
-- The kind of a parameter is decided by its use in the body (2.3), and the call site reads arguments by kind: function parameters as in 2.2; arguments of value parameters with no written type are read as written (2.1), and their types are checked at the expansion. What gives a function value for a function parameter is evaluated once at the call, as the value arguments are; a body is put in place.
+- The kind of a parameter and how a call reads its arguments follow from the signature, as for any `def` (2.1 to 2.3). What gives a function value for a function parameter is evaluated once at the call, as the value arguments are; a body is put in place.
 - When the body starts with the last parameter alone (with no written type, or a written type that is not a function type, as in section 2), a call that leaves it out makes it the previous step's output at the call site, and a call that writes it makes it the written value.
-- Its value parameters hold what their arguments give, function values too, so a parameter of the caller written as the argument gets its type from the expanded body: after `(def @inline (k g) g |> tk)`, `(def (u h) (k h))` is `(u h:num->num) num`, as it is without `@inline`.
-- Since `g` has no type before the expansion, a function name or a call given for it is read as for any value parameter: `5 |> (k inc)` fills `inc` with `5`, where `k` without `@inline` takes the function `inc`.
+- Its value parameters hold what their arguments give, function values too: after `(def @inline (k g) g |> tk)`, `(def (u h) (k h))` is `(u h:num->num) num`, and `5 |> (k inc)` gives `k` the function `inc`, as without `@inline`.
 - When the body starts with a value, an expression or another call, the last parameter is like the other parameters, whatever its type.
 - When the right side of an assignment at the start is a value (`x = t`, `(a, b) = (t, t)`), look at the first step after it: `(def @inline (f t) x = t |> x)` starts with a value, and `(f 1)` written where there is no previous step's output gives 1, like `x = 1 |> x` written there. A step with no value that reads nothing is passed over too: `(def @inline (log x:num) (print x) |> x)`.
 - An expression, a tuple or a call is a value where nothing in it reads the previous step's output, in parentheses or not: `(def @inline (up x:num) (x + 1))` and `(def @inline (up x:num) x + 1)` are the same, and `(up 7)` is 8 at the start of a program too.
@@ -553,7 +550,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
 **Errors**
 
 - `unknown name x`: `(f 1) |> x`, reading a variable the body bound after the call.
-- `in @inline (inc "a"): ...`: an error at the expansion.
+- `def @inline (never x): x + "a" + 1 has operands of two types: text and num`: an error in the body, at the definition.
 - `h is @inline, a macro put in place where it is written, which is no function value: ...`: `(list.map h xs)`.
 
 </details>
@@ -891,7 +888,7 @@ xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # 
 
 (def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # the last step gives a number: (first_after g:[num]) num
 (def (h g:[num]) g |> sq |> head > 3)
-(def @inline (k p g:[num]) g |> p |> (union id g))
+(def @inline (k p:[num]->[num] g:[num]) g |> p |> (union id g))
 xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))   # [3, 5]
 ```
 
@@ -961,7 +958,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **Signature**
 
 - Type variables are not written in the head (programs cannot write them). The signature is inferred from the body and generalized, as with a `def` without `@inline` (sections 2 and 5): the body is checked once as "the body of a run", and the inferred signature is the definition's signature.
-- So these two kinds of `@inline` definition have signatures, while a plain `@inline` still has none.
+- So these two kinds of `@inline` definition have signatures as every `@inline` one has.
 - When calls in the body need impls, the signature carries constraints: `(def @convert (self_eq x) x == x)` is `@convert (self_eq x:a) num where a: eq`.
 - The first parameter of `@junction` must be inferred as a function type.
 - The next step at a junction site always has one parameter (when several parameters are missing, it is their tuple, [Evaluation](evaluation.md#junction-site) section 3.1). So to fill several values the body hands `step` a tuple, `(step (st, e))`; a definition where `step` is inferred with two parameters does not fit at junction sites.

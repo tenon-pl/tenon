@@ -94,9 +94,9 @@ g = (x = 3)
 # expect stderr: 3
 # expect stderr: 4
 # expect stderr: none
-# expect warning: variable x is bound and never read
 # expect warning: bind: variable x is bound and never read
 # expect warning: both: variable y is bound and never read
+# expect warning: bound: variable x is bound and never read
 # expect value: 1
 
 # ---

@@ -97,7 +97,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (first_after g:[num]) g |> grow |> (else 0 (index 0)))
 (def (h g:[num]) g |> sq |> head > 3)
 (def (head l:[num]) (else 0 (index 0 l)))
-(def @inline (k p g:[num]) g |> p |> (union id g))
+(def @inline (k p:[num]->[num] g:[num]) g |> p |> (union id g))
 xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))
 
 # expect signature first_after: (first_after g:[num]) num

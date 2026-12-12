@@ -141,7 +141,7 @@ The file and section where each topic is written.
 | function parameters | [functions.md #function-params](functions.md#function-params) |
 | parameters without a written type, inference, generalization, polymorphism | [functions.md #untyped-params](functions.md#untyped-params) |
 | calls, closures | [functions.md #calls-closures](functions.md#calls-closures) |
-| `@inline`, macros | [functions.md #inline](functions.md#inline) |
+| `@inline` | [functions.md #inline](functions.md#inline) |
 | result types | [functions.md #result-type](functions.md#result-type) |
 | redefining `def`, calling before defining, recursion, recursion depth, self tail calls | [functions.md #redefinition-recursion](functions.md#redefinition-recursion) |
 | function types, function values, function variables | [functions.md #function-values](functions.md#function-values) |

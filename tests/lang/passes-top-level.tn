@@ -7,7 +7,7 @@ more = keep + 1
 (sym "x - y") |> limit = (else 0 (vowels main)) * 3
 (print "evaluated on the list a statement gives:" limit)
 
-# expect error: main gives a?, where an a is needed: write (else D main)
+# expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 (import toy)

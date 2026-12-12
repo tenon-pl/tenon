@@ -327,8 +327,8 @@ g:num->num->num = add
 (def (t2 g:num->num->num) (g 5 6))
 (def (tt g:(num, num)->num) (g (3, 4)))
 (def @inline (i1 f x) (ap f x))
-(def @inline (i2 f:num->num->num) (t2 f) |> x = id |> (ap f (1, 2)) + x)
-(def @inline (i3 f:num->num->num) (ap f (1, 2)) |> x = id |> (t2 f) + x)
+(def @inline (i2 f) (t2 f) |> x = id |> (ap f (1, 2)) + x)
+(def @inline (i3 f) (ap f (1, 2)) |> x = id |> (t2 f) + x)
 (def @inline (i4 f:num->num->num->num) (ap (f 1) (2, 3)) + (tt (f 1)))
 g:num->num->num = add
 (print (i1 g (1, 2)) (tk (i1 g 1)) (i2 g) (i3 g) (i2 add) (i3 add) (i4 add3))

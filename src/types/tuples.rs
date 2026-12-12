@@ -134,7 +134,7 @@ impl<'a> Elab<'a> {
                 (f?, w.clone())
             }
             _ if matches!(want, Wanted::Open) && self.may_be_function(x) => {
-                let (has_previous, mut value) = (self.has_previous, some_value());
+                let mut value = some_value();
                 let p = self.readings(On::Arg, 3, &mut |e: &mut Self, k| match k {
                     Choice::VALUE => {
                         let (p, t) = match x.name() {
@@ -152,9 +152,8 @@ impl<'a> Elab<'a> {
                     }
                     k => {
                         e.has_previous = k == Choice::STEP;
-                        let r = e.reading(x, &Ty::Var(0), k);
-                        e.has_previous = has_previous;
-                        r
+                        e.at_call &= k != Choice::STEP;
+                        e.reading(x, &Ty::Var(0), k)
                     }
                 })?;
                 (p, value)

@@ -71,16 +71,16 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 # expect warning: variable l is bound again before its value is read
 
 # ---
-# Each call of an @inline body makes its own choice; a def has one, in its type variables.
+# A body makes one choice, in its type variables, an @inline one too.
 (import imports.flow)
 (def @inline (last d v) y = d |> y = v |> y)
 (def (one_of d v) y = (some (list.one d)) |> y = v |> y = (list.one d) |> y)
-(print (last (some 1) 2) (last 1 2) (last (list.one 1) 2) (last (some "a") "b"))
+(print (last 1 2) (last (some "a") none))
 (print (one_of 1 (some (list.one 2))) (one_of "a" none))
 
-# expect stderr: 2 2 [2] b
+# expect stderr: 2 none
 # expect stderr: [1] [a]
-# expect warning: variable y is bound again before its value is read
+# expect warning: last: variable y is bound again before its value is read
 # expect warning: one_of: variable y is bound again before its value is read
 
 # ---

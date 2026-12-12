@@ -160,7 +160,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
   - those of the modules `M` reads in (by `import`, `@qualified` included, together with what they read in in turn).
 - The definitions of the modules that read in `M` are not used. So a module's junctions are chosen when it is read in, and nothing the program that reads it in writes about junctions changes them.
 - The program's junction definitions act only in the program's own statements and function bodies.
-- The body of an `@inline` function is expanded at the call site, and its junctions are chosen by the module of the call.
+- The body of an `@inline` function takes the junctions and conversions of the module that defines it, as any body does; the module of the call changes nothing.
 - When a function of another module is redefined by its full name (section 5), the new body chooses by the module that wrote it ([Evaluation](evaluation.md#junctions) section 3).
 
 **Errors**

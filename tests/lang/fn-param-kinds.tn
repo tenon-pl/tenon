@@ -92,7 +92,10 @@ h:num->num = inc
 n = 3
 (k n)
 
-# expect error: in @inline k: tk takes g:num->num; here it gets a num: (tk g:num->num) num
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect value: 3
 
 # ---
 (import imports.flow)
@@ -104,7 +107,10 @@ n = 3
 (def (f x:num) (k x))
 (f 1)
 
-# expect error: def (f x): in @inline k: tk takes g:num->num; here it gets a num: (tk g:num->num) num
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect value: 1
 
 # ---
 # Several parameters.
@@ -529,12 +535,15 @@ inc ~~ 3
 (def (add k:num n:num) n + k)
 (def (kk g) g)
 (infix left 5 ~~)
-(def @inline (~~ n g) ((kk g) |> tk) + n)
-(def (u h) 3 ~~ h)
+(def (second n g) g)
+(def @inline (~~ n g) (second n g))
+(def (u h:num->num) (tk (3 ~~ h)))
 (u inc)
 
 # expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
-# expect value: 5
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect warning: def (second n g): parameter n is never used in the body
+# expect value: 2
 
 # ---
 # One operator gives its function operand on to another.

@@ -176,7 +176,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - Where the first binding does not tell the type (a parameter with no type written, `empty`), the uses do, also ones after a later binding: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`, and 3 is converted. Where no use does either, the values bound later are to be of one type, which it is: `(def (f r) t = r |> t = 3 |> t)` is `(f r:num) num`, and with `t = (some 4)` added after `t = 3` it is an error.
 - A value whose own type only its uses tell (a parameter with no type written) takes the variable's type; where its uses need two types, its type is to be written, as for two arguments.
 - A tuple written out where the variable takes one has each position converted on its own, as for a parameter: where `y` holds `num?`, `(y, k) = (2, 1)` converts 2, and so does `t = (2, 1)` where `t` holds `(num?, num)`. Any other tuple is one value, whose positions are not converted ([Tuples](tuples.md#syntax) section 1).
-- Each expansion of an `@inline` body chooses its own conversion.
+- The conversions in an `@inline` body are chosen once, at the definition.
 - Value variables and function variables cannot be swapped.
 - A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
 - A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
@@ -203,12 +203,12 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - The check is done by structure, like Java's definite assignment.
 - A binding in one step of a sequence counts for the steps after it, including when that step is a grouped sequence or the right side of an assignment.
 - The rule for arguments is the same for every argument of every call, looking only at the signature, not at which function it is: a function parameter may not run, or may run several times; the argument of a value parameter is evaluated once at the call, but the call itself may not happen (when the previous step gives `none`).
-- An `@inline` call is counted as it looks after expansion.
+- The body of an `@inline` function is counted at its definition; what it assigns to a global variable counts as read at the calls.
 - A value that exists only in some branch must first get a value: `n = empty |> ... (if c (... |> n = id) ...) ... |> n` (the type of `n` is the type both bindings share).
 - So `l |> (if (any 1) (t = (union id)) id) |> t`, `l |> (union (d = (union id)) d)`, and reading a binding from the previous round in a loop body are all errors.
 - `R = p` computes the right side first, so `t = (filter (same (index 0 t)))` and `t = t` are errors; `t = u` reads `u`.
 - A name that is bound nowhere in this item and is no other name is unknown wherever it is written ([Function definitions](functions.md#calls-closures) section 3).
-- The body of each `def` is checked on its own (it has its own local variables, and parameters count as bound). An `@inline` function is checked at the call site as written. A function parameter reads and writes the local variables at the call site and is checked there.
+- The body of each `def` is checked on its own (it has its own local variables, and parameters count as bound). An `@inline` one too. A function parameter reads and writes the local variables at the call site and is checked there.
 - In a program that passes the check, every local variable read at run time is bound.
 
 **Errors**

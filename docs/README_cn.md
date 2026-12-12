@@ -141,7 +141,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 函数参数 | [functions_cn.md #function-params](functions_cn.md#function-params) |
 | 没写类型的参数、推断、推广、多态 | [functions_cn.md #untyped-params](functions_cn.md#untyped-params) |
 | 调用、闭包 | [functions_cn.md #calls-closures](functions_cn.md#calls-closures) |
-| `@inline`、宏 | [functions_cn.md #inline](functions_cn.md#inline) |
+| `@inline` | [functions_cn.md #inline](functions_cn.md#inline) |
 | 返回类型 | [functions_cn.md #result-type](functions_cn.md#result-type) |
 | 重新定义 `def`、先调用后定义、递归、递归层数、自尾调用 | [functions_cn.md #redefinition-recursion](functions_cn.md#redefinition-recursion) |
 | 函数类型、函数值、函数变量 | [functions_cn.md #function-values](functions_cn.md#function-values) |

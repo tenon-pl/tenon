@@ -178,7 +178,7 @@ fn a_compiled_program_tells_what_it_defines() {
     assert_eq!(c.signature("a").as_deref(), Some("num"));
     assert_eq!(c.signature("g"), None);
     assert_eq!(c.def_signatures(|m| m == "program"), ["(program.f x:num) (num, num)"]);
-    assert_eq!(c.def_signatures(|m| m == "more"), ["@inline (more.twice n:num)", "(more.up n:num) num"]);
+    assert_eq!(c.def_signatures(|m| m == "more"), ["@inline (more.twice n:num) num", "(more.up n:num) num"]);
     assert_eq!(c.value_type().map(|t| c.shown_type(&t)).as_deref(), Some("(num, num)"));
     assert_eq!(c.def_body("program.f").unwrap().text(), "(x, (twice x))");
     assert!(c.def_body("program.g").is_none() && c.global("program.c").is_none());
