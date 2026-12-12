@@ -5,7 +5,7 @@ The crate `tenon-py` makes the language a Python module: read, check and run pro
 See also: [Interactive sessions](repl.md); [How a host registers](host.md) for the Rust side; [Using Rust libraries: tenonc](tenonc.md).
 
 - It builds the module `tenon`, which installs only std (section 2).
-- It provides the Rust function `tenon_py::module(m, libs)`: a host calls it in its own `#[pymodule]` to make a module with its own libraries installed (eggy1's `eggy1`, section 5).
+- It provides the Rust function `tenon_py::module(m, libs)`: a host calls it in its own `#[pymodule]` to make a module with its own libraries installed (section 5).
 
 <a id="build"></a>
 ## 1. Building and installing
@@ -32,7 +32,7 @@ Each Python module is built with maturin into one extension module that works wi
 
 **Two modules in one process**
 
-- The two extension modules each link the language statically and each have their own process-wide registry ([How a host registers](host.md) section 5): `tenon` has only std, and `eggy1` has std and mba.
+- The two extension modules each link the language statically and each have their own process-wide registry ([How a host registers](host.md) section 5): `tenon` has only std, and a host's module has std and the host's libraries.
 - One Python process can import both at once.
 - A value from one module cannot be given to a program of the other (section 3).
 - The two cannot be merged into one at run time.
@@ -60,7 +60,7 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `Error` | An error from reading, checking or running (`tenon_lang::Error`); the message is the same as what the command `tenon` writes after `error: ` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
-- No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`mba.time_limit = 0`).
+- No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`toy.time_limit = 0`).
 - A source is given as text, so the files it imports are counted from the current directory ([Names and modules](modules.md#import) section 3).
 - `max_depth` is the largest number of nested calls, 2000 by default ([Programs](program.md#run-api) section 3).
 - Warnings are not written to stderr: `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
@@ -95,7 +95,7 @@ tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is 'no'
 - std's `print` gives each line it writes together with the newline: `"a 1\n"`.
 - When `output=` is not given, `sys.stderr` is taken as it is at the moment of writing (`sys.stderr.write`), so `contextlib.redirect_stderr` and pytest's `capsys` capture it.
 - The first exception raised by the callable or by `sys.stderr.write` is raised after this run ends, in place of the run's value or error; the run does not stop for it, and an item a session ran stays.
-- Writing takes the GIL again, so a run that released the GIL can also write (the programs of eggy1's `simplify` do not `print`).
+- Writing takes the GIL again, so a run that released the GIL can also write.
 
 **Errors**
 
@@ -188,10 +188,10 @@ A host builds its own extension module, which installs the host's libraries and 
 
 ```rust
 #[pymodule]
-#[pyo3(name = "eggy1")]
-fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    tenon_py::module(m, || vec![tenon_std::library(), eggy1::builtin_passes::library()])?;
-    m.add_function(wrap_pyfunction!(simplify, m)?)?;
+#[pyo3(name = "toy")]
+fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    tenon_py::module(m, || vec![tenon_std::library(), toy::library()])?;
+    m.add_function(wrap_pyfunction!(memo_hits, m)?)?;
     Ok(())
 }
 ```

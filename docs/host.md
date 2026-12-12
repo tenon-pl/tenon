@@ -198,7 +198,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 
 **Time limits** are not the language's concern: a host that wants one checks it in its own functions.
 
-- The toy host's `upper`, `best`, `memo`, ..., and mba's passes and combinators start with `if past() { return ...; }`.
+- The toy host's `upper`, `best`, `memo`, ... start with `if past() { return ...; }`.
 - They give the value of the last parameter made into a value of the result type: as is, its `some`, or a list holding only it.
 
 **Errors**
@@ -237,13 +237,13 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 **Macros**
 
 - `rust_path!`:
-  - When `p` starts with `crate::`, it is this crate's name followed by the rest: mba's `rust_path!(crate::counter::Counter::new)` gives `eggy1::counter::Counter::new`.
-  - Written in module `toy` of the test `lang_files`, `rust_path!(Sym)` gives `lang_files::toy::Sym`.
+  - When `p` starts with `crate::`, it is this crate's name followed by the rest: in the test `lang_files`, `rust_path!(crate::toy::Sym)` gives `lang_files::toy::Sym`.
+  - Otherwise it is the module's path followed by `p`: `rust_path!(Sym)` written in module `toy` there gives the same.
 
 **Errors**
 
 - `NAME is declared without code, which a program read to be lowered does not run`: a run reaches such an `extern`.
-- `library mba is declared without code, and the code of mba.f is registered`; `... and a Rust type is registered for term`.
+- `library t is declared without code, and the code of t.f is registered`; `... and a Rust type is registered for thing`.
 
 </details>
 
@@ -583,13 +583,13 @@ pub fn scopes(cx: &Cx) -> u64 {
 - `Fun::call` is its own run and starts from an empty state stack (`call_with` puts one in).
 - `failed()`: an error recorded by a run nested in the current run that could not be returned (section 6, `Error::fail`).
 
-Run numbers are not part of the language: a host that needs to keep records per run numbers them itself (mba's `regions` records which `best` it is waiting for).
+Run numbers are not part of the language: a host that needs to keep records per run numbers them itself.
 
 **`Step`, `Cond`**
 
-- `&S` is also a `Step` (and `&C` a `Cond`), so `&dyn Step<A, B>` can be a type argument. A host erases types in its own code as it needs: mba's `Sub` takes `&S` and stores it as `&dyn Step`, so the algorithm modules need not be generic.
+- `&S` is also a `Step` (and `&C` a `Cond`), so `&dyn Step<A, B>` can be a type argument. A host erases types in its own code as it needs: a function taking `&S` may hand it on as `&dyn Step`, so the code it calls need not be generic.
 - In process the derived code gives `RunStep<A, B>` and `RunCond<A>`: the call's `i`th parameter, run in the call's run through the call `cx` recorded (`Call::run`).
-- `id` and `name` make a `Fun` from this call each time they are used. A host that uses them repeatedly keeps the result itself (mba's `Sub` keeps the number on first use).
+- `id` and `name` make a `Fun` from this call each time they are used. A host that uses them repeatedly keeps the result itself.
 
 **`Fun`**
 
@@ -846,7 +846,7 @@ let closure = run(|o| {
 
 **Setting global variables**
 
-- A host that wants to set global variables writes `NAME = VALUE` into the program's source ([Programs](program.md#run-api) section 3). eggy1's command line writes `mba.num_type = "u8"` this way when it takes the closure path.
+- A host that wants to set global variables writes `NAME = VALUE` into the program's source ([Programs](program.md#run-api) section 3). `tenon-rust/toy-build/programs/limit.tn` sets `toy.time_limit = 0` this way.
 - Programs compiled to Rust use the generated `Settings` (section 10.2).
 
 **Programs compiled to Rust**
@@ -1093,7 +1093,7 @@ fn past() -> bool {
 - When the process has not called `install`, `on_start` is not called, and the host does before running what `on_start` would do:
   - the generated module's `global(full)` (`full` is a `Full`) gives the same `Global`;
   - `GLOBALS` is all of them, an `rt::Globals`: written by module and name, interned as `Full` on the first start when some library has `on_start`, looked up by number after that, and compared by text when not interned;
-  - eggy1's `compiled::run` finds `mba.time_limit` this way.
+  - the test `uninstalled` of `tenon-rust/toy-build` finds `toy.time_limit` this way.
 - `Global` is read the same way on both paths.
 
 **Clock and time limits**
@@ -1322,13 +1322,13 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Items that take functions, have type variables in their types, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
   - The generated code does not register them; the host registers them itself before calling `register`.
   - The same holds for foreign types with type parameters, and for items with a `@mut` or `@rust TYPE` parameter, which call a Rust function that does not know the language.
-- A function generic only over types can write its instantiation on the declared path (`@rust eggy1::builtin_passes::show::<eggy1::cand::Cand>`), and compiled code calls it by this path too.
-- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. eggy1's mba does this (`build.rs`, `builtin_passes::library`).
+- A function generic only over types can write its instantiation on the declared path (`@rust PATH::<crate::toy::Sym>`), and compiled code calls it by this path too.
+- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. 
 - The toy host has no `build.rs`: it is compiled into `tenon-lang`'s own tests, and `tenon-lang` cannot depend on `tenon-rust`. So the generated `tests/toy/registered.rs` is kept in the repository, and the `tenon-rust` test `registered` checks that it is the generated one (`UPDATE_GOLDEN=1` rewrites it).
 
 **The host's crate**
 
-- eggy1's `build.rs` compiles `src/command.tn` into `compiled::command`.
+- `tenon-rust/toy-build` is one: its `build.rs` compiles the programs of `programs/` into the modules `memo`, `limit`, `globals`, ..., each with its `run`.
 
 **The generated module**
 
@@ -1352,7 +1352,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - The output sink is `options.output` (as in `Options`, section 6).
 - It clears the failure recorded last time and makes this run's context with `Cx::new(options.max_depth)`.
-- eggy1's `compiled::run` runs this way (`mba` is not installed, so it finds `mba.time_limit` first itself).
+- A process that has not installed the libraries runs a compiled program the same way; its host first finds the variables it needs, as `on_start` would (section 8).
 
 </details>
 
@@ -1491,7 +1491,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with a Rust keyword written `r#NAME`, [The language's modules (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
 
 - A path starting with `crate::` refers to the crate that registers it: programs using this library can only be compiled into that crate (by its own `build.rs`).
-- A path starting with a crate name (`eggy1::builtin_passes`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.
+- A path starting with a crate name (`aware_lib::Coin`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.
 - When `install` checks paths (section 5), `crate::` in the paths `typed!` and `rust_path!` give has already been replaced by the crate's name (`CARGO_CRATE_NAME`). A declared `crate::` matches any crate name, and everything else must be identical.
 
 <details>
@@ -1579,7 +1579,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **Rust paths and the crate the generated code is in**
 
 - The toy host writes `(rust crate::toy)`, compiled into each crate that puts its code in module `toy` (the tests `lang_files` and `host`, the differential test's crate, `toy-build`).
-- mba writes `eggy1::...`, and eggy1's `lib.rs` has `extern crate self as eggy1;`.
+- A library whose programs are compiled into other crates too writes its crate's name; where its own crate also compiles some, its `lib.rs` has `extern crate self as NAME;`.
 - std writes `tenon_std::...`, which works in any crate that depends on `tenon-std`.
 
 **Errors**
@@ -1591,7 +1591,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 ### 10.7 In process only
 
 - Programs and definitions given only at run time: `run`, `execute`, `Session`, `Compiled::function`, the command `tenon`, and the Python module ([Python bindings](python.md)).
-- A host decides itself when to run the compiled program (eggy1's command line runs the compiled one without `--program`, and runs in process with it).
+- A host decides itself when to run the compiled program (a command line may run a compiled one by default, and in process one it is given).
 
 <details>
 <summary>Details</summary>

@@ -61,7 +61,7 @@ pub(crate) enum Lhs<'t> {
     Name(Sym),
     /// `NAME:TYPE`.
     Typed(Sym, TypeToks<'t>),
-    /// `(a, b, ...)`, each name with the type written for it (`(h:term->num, k)`).
+    /// `(a, b, ...)`, each name with the type written for it (`(h:num->num, k)`).
     Names(Vec<(Sym, Option<TypeToks<'t>>)>),
 }
 

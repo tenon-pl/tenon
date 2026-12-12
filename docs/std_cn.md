@@ -57,7 +57,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 ```
 (extern @rust tenon_std::pipe::if_then (if ...) b)
 (impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
-(foreign @rust eggy1::cand::Cand term obj)
+(foreign @clone @rust crate::toy::Sym sym obj)
 ```
 
 - `PATH` 是 `NAME::NAME...`，以 crate 名开头；`crate::` 开头的是登记它的那个 crate。
@@ -412,7 +412,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - 核心不存值的序列：存它的参数的值的类型是 `obj` 的类型，它的库把值存在自己的 Rust 类型里（std 的列表在 `tenon_std::List` 里）。
 - `@written "PATTERN"` 给类型一种写法（《[词法和语法](syntax_cn.md#types)》 第 4 节）：std 的 `@written "[_]"` 让 `[X]` 是这个类型给参数 `X`。
-- `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：mba 的 `term`、玩具的 `sym`）。
+- `@clone` 只给载体 `obj` 的类型。它说编译成 Rust 的代码直接存它的 Rust 类型、按 `Clone` 复制（宿主自己实现了 `Foreign + Clone` 的类型：玩具宿主的 `sym`）。
 - 外部值只经 trait 比较、写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：登记它的源给它写 `eq`、`show` 的 `extern` 实现。
 
 <details>
