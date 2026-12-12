@@ -307,7 +307,7 @@ fn holds_fn(t: &crate::types::Ty) -> bool {
     }
     use crate::types::Ty;
     match t {
-        Ty::Fn(..) | Ty::Returned(_) => true,
+        Ty::Fn(..) => true,
         Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().any(holds_fn),
         Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, t)| t.as_ref().is_some_and(holds_fn)),
         Ty::Var(_) | Ty::Nothing | Ty::RecVar(_) => false,

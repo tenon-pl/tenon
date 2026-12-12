@@ -100,18 +100,21 @@ h:num->num = (held_in dbl (boxed (dbl)))
 # expect warning: (f inc) does not read the previous step's output, which is dropped
 
 # ---
-# num->a is flat where a is a function type: a value made generically used at the type written out,
-# and back; in a tuple and in an X? too.
+# num->a where a is a function type is of one parameter: a function of two goes there as the one of
+# the first; a value made generically used at the type written out, and back; in a tuple and in an
+# X? too.
 (import imports.flow)
 (def (add a:num b:num) a * 10 + b)
 (def (inc n:num) n + 1)
 (type (op a) <run: num->a | idle>)
 (type (held a) <pair: (num->a, num) | perhaps: (num, (num->a)?) | gone>)
 (type (box a) <b: a | off>)
-(def (use o:(op (num->num))) (case (run g:num->num->num) (g 1 2) idle 0 o))
+(def (both g:num->(num->num) m:num n:num) h:num->num = (g m) |> (h n))
+(def (use o:(op (num->num))) (case (run g:num->(num->num)) (both g 1 2) idle 0 o))
 (def (use1 o:(op num)) (case (run g:num->num) (g 1) idle 0 o))
 (def (useb o:(box (num->num->num))) (case (b g:num->num->num) (g 3 4) off 0 o))
-(def (useh o:(held (num->num))) (case (pair (g:num->num->num, n)) (g n 2) (perhaps (n, q)) (q |> (case (some g:num->num->num) (g n 3) none 0)) gone 0 o))
+(def (usef o:(box (num->(num->num)))) (case (b g:num->(num->num)) (both g 3 4) off 0 o))
+(def (useh o:(held (num->num))) (case (pair (g:num->(num->num), n)) (both g n 2) (perhaps (n, q)) (q |> (case (some g:num->(num->num)) (both g n 3) none 0)) gone 0 o))
 (def (made g:num->num->num) (run g))
 (def (made_by g:num->num->num) g |> run)
 (def (generic p) (run p))
@@ -119,22 +122,22 @@ h:num->num = (held_in dbl (boxed (dbl)))
 (def (to_box o) (case run b idle off o))
 (def (from_box o:(box (num->num->num))) (case (b g:num->num->num) (run g) off idle o))
 (print (use1 (run inc)) (use1 (generic inc)) (use (made add)) (use (made_by add)) (use (add |> run)) (use idle))
-(print (useb (boxed add)) (useb (to_box (made add))) (use (from_box (boxed add))) (use (from_box (to_box (made add)))))
-(print (useh (perhaps (4, (some add)))) (useh gone))
+(print (useb (boxed add)) (usef (to_box (made add))) (use (from_box (boxed add))))
+(def (adds a:num) (add a))
+(print (useh (perhaps (4, (some adds)))) (useh gone))
 
 # expect stderr: 2 2 12 12 12 0
-# expect stderr: 34 34 12 12
+# expect stderr: 34 34 12
 # expect stderr: 43 0
 
 # ---
-# A step for a->a reads the first parameter; where a is a function type the value it gives is
-# called on the rest.
+# A step for a->a where a is a function type gives a function.
 (import imports.flow)
 (type (tr a) <by: a->a | same_as>)
 (def (inc n:num) n + 1)
 (def (add a:num b:num) a * 10 + b)
 (def (run1 x:num o:(tr num)) o |> (case (by g:num->num) (g x) same_as x))
-(def (run2 x:num->num->num o:(tr (num->num->num))) o |> (case (by g:(num->num->num)->num->num->num) (g x 1 2) same_as (x 3 4)))
+(def (run2 x:num->num->num o:(tr (num->num->num))) o |> (case (by g:(num->num->num)->(num->num->num)) (h:num->num->num = (g x) |> (h 1 2)) same_as (x 3 4)))
 (def (kept x) (by id))
 (print (run1 3 (by inc)) (run1 3 (by (inc |> inc))) (run2 add (by id)) (run2 add same_as) (run1 4 (kept 1)) (run2 add (kept 1)))
 
@@ -142,15 +145,16 @@ h:num->num = (held_in dbl (boxed (dbl)))
 # expect warning: def (kept x): parameter x is never used in the body
 
 # ---
-# num->num->a at a = num->num is not the type of a function of two parameters that gives one.
+# num->num->a at a = num->num is the type of a function of two parameters that gives one.
 (import imports.flow)
 (def (add a:num b:num) a * 10 + b)
 (def (mk a:num b:num) (add a))
 (type (op a) <run: num->num->a | idle>)
-(def (use o:(op (num->num))) (case (run g:num->num->num->num) (g 1 2 3) idle 0 o))
+(def (use o:(op (num->num))) (case (run g:num->num->(num->num)) (h:num->num = (g 1 2) |> (h 3)) idle 0 o))
 (print (use (run mk)))
 
-# expect error: run takes v:num->num->a: (run v:num->num->a) (op a); mk is num->num->(num->num)
+# expect stderr: 13
+# expect warning: def (mk a b): parameter b is never used in the body
 
 # ---
 # The same for a def's parameter.
@@ -161,7 +165,8 @@ h:num->num = (held_in dbl (boxed (dbl)))
 (def (rest k:num->num) (k 5))
 (print (rest (tk mk)))
 
-# expect error: tk takes p:num->num->a; mk is num->num->(num->num)
+# expect stderr: 15
+# expect warning: def (mk a b): parameter b is never used in the body
 
 # ---
 # sums.md section 4: a polymorphic def hands a carried function on from its branch.
@@ -575,7 +580,7 @@ off
 (def (inc n:num) n + 1)
 (def (add a:num b:num) a * 10 + b)
 (def (go x:(p num)) (case (pair (f:num->num, n)) (f n) (turned (n, f:num->num)) (f n) (deep (u, n)) (((v, _) = u) |> ((f:num->num, k) = v) |> (f n) + k) x))
-(def (go2 x:(p (num->num->num))) (case (pair (f:(num->num->num)->num->num->num, g:num->num->num)) (f g 1 2) (turned (g:num->num->num, f:(num->num->num)->num->num->num)) (f g 3 4) _ 0 x))
+(def (go2 x:(p (num->num->num))) (case (pair (f:(num->num->num)->(num->num->num), g:num->num->num)) (h:num->num->num = (f g) |> (h 1 2)) (turned (g:num->num->num, f:(num->num->num)->(num->num->num))) (h:num->num->num = (f g) |> (h 3 4)) _ 0 x))
 (def (turn x) (turned (x, id)))
 (def (handed q) (pair q))
 (def (deep_of x) (deep (((id, 3), "a"), x)))
@@ -599,7 +604,7 @@ off
 (def (flat g:num->num->num) (run (g, 1)))
 (def (var o:num->num->num) k:num->num->num = o |> (run (k, 1)))
 (def (go x:(p num)) (case (pair (f:num->num, n)) (f n) gone 0 x))
-(def (go2 x:(op (num->num))) (case (run (f:num->num->num, n)) (f n 2) idle 0 x))
+(def (go2 x:(op (num->num))) (case (run (f:num->(num->num), n)) (h:num->num = (f n) |> (h 2)) idle 0 x))
 (print (go (of inc)) (go (typed inc)) (go2 (flat add)) (go2 (var add)))
 
 # expect stderr: 2 2 12 12

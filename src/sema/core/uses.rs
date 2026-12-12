@@ -118,6 +118,6 @@ fn parts(k: &mut Kind, f: &mut dyn FnMut(&mut Term)) {
                 f(t);
             }
         }
-        Kind::Scope(t) | Kind::Flat(t) => f(t),
+        Kind::Scope(t) => f(t),
     }
 }

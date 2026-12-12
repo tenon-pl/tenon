@@ -159,8 +159,7 @@ fn names_type(sig: &tenon_lang::Sig, full: Full) -> bool {
         match t {
             Ty::Foreign(e, ts) => e.full() == full || ts.iter().any(|t| holds(t, full)),
             Ty::Tuple(ts) => ts.iter().any(|t| holds(t, full)),
-            Ty::Fn(a, b) => holds(a, full) || holds(b, full),
-            Ty::Returned(t) => holds(t, full),
+            Ty::Fn(ps, r) => ps.iter().any(|t| holds(t, full)) || holds(r, full),
             Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, t)| t.as_ref().is_some_and(|t| holds(t, full))),
             Ty::Nothing | Ty::Var(_) | Ty::RecVar(_) => false,
         }

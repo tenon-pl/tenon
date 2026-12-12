@@ -197,16 +197,16 @@ A function parameter gets a function value, which runs each time it is called.
 
 <a id="three-cases"></a>
 
-- Any other form (a call, a pipeline in parentheses, `case`, an expression, a constant) is read by what it lacks and what it gives. For a parameter of type `A->R`, `R` not a function:
+- Any other form (a call, a pipeline in parentheses, `case`, an expression, a constant) is read by what it lacks and what it gives. For a parameter of type `A->R`, of one parameter that is no function, whatever `R` is:
   1. **A call in it lacks its last parameter**: it is the body of a function, and those calls read the `A` value this function is given, whatever type `A` is: `(filter (sq <= 20))`, `(ap (add 1))`. It runs each time the function is called. A step that does not take the value it reads is an error, as everywhere ([Evaluation](evaluation.md#passing) section 2).
-  2. **It lacks nothing and gives a function value**: it is evaluated once where it is written, like any argument, and the function it gives is passed: `(ap (mk 2))` after `(def (mk n:num) (add n))`. That function is to be of type `A->R`. One of another type is an error, also where `R` is the type of that function: a function given is never a constant. For a function that gives `(mk 2)` whatever it is given, write a `def`: `(def (mk2 x) (mk 2))`.
+  2. **It lacks nothing and gives a function value**: it is evaluated once where it is written, like any argument, and the function it gives is passed: `(ap (mk 2))` after `(def (mk n:num) (add n))`. That function is to be of type `A->R`, or one of several parameters that goes there [as below](#several-lacking). One of another type is an error, also where `R` is the type of that function: a function given is never a constant. For a function that gives `(mk 2)` whatever it is given, write a `def`: `(def (mk2 x) (mk 2))`.
   3. **It lacks nothing and gives a value that is no function**: it is the constant function of that value, evaluated each time the function is called, as a body is: `(ap 4)`.
-- For any other function type (several parameters, or a function as result) the first two are the same: a call with parameters left out gives the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8), and what lacks nothing is evaluated once and its function passed. There are no constant functions of these types: anything else is an error.
+- For any other function type (several parameters, or a parameter that is a function) the first two are the same: a call with parameters left out gives the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8), and what lacks nothing is evaluated once and its function passed. There are no constant functions of these types: anything else is an error.
 <a id="several-lacking"></a>
 
-- **A function that lacks several parameters, for `A->R`**: a function alone, or a call with some arguments written (`add`, `(add3 1)`), where the function is named, or a function variable or a function parameter holds it (`g`, `(g 1)`). How it is read is decided by the type `A`:
+- **A function that lacks several parameters, for `A->R`**: a function alone, or a call with some arguments written (`add`, `(add3 1)`), where the function is named, or a function variable or a function parameter holds it (`g`, `(g 1)`); so too the function of several parameters that what lacks nothing gives, such as `(two 1)` after `(def (two a:num) (add3 a))`. How it is read is decided by the type `A`:
   1. The `A` value can fill all the parameters it lacks, as a tuple of them: it does. After `(def (add k:num n:num) n + k)` and `(def (ap f x) (f x))`, `(ap add (1, 2))` is 3. A call with arguments written takes the value through a junction, as any step does: `(ap (add3 1) (list.one (2, 3)))` runs on each element.
-  2. Otherwise, where `A` is the type of the first parameter it lacks and `R` can be a function, it is the function itself, and `R` is the function of its other parameters: `(ap add 1)` is the `num->num` that adds 1. The arguments written read no value, as in any function value: `(ap (add3 inc) 2)` is an error at `inc`.
+  2. Otherwise, where `A` is the type of the first parameter it lacks and `R` can be a function, it is the function itself, by its first parameter: it gives the function of its other parameters, which is `R`. `(ap add 1)` is the `num->num` that adds 1, and `(ap add3 1)` a `num->num->num`. The arguments written read no value, as in any function value: `(ap (add3 inc) 2)` is an error at `inc`.
   3. Otherwise it is an error: `(filter under)` on a `[num]`, where `R` is `num`, and `(ap add "a")`.
   - It waits until the other uses tell `A`, so neither the order of the arguments nor what is checked first counts: `(def (pa x f) (f x))` and `(pa 1 add)` gives the same function. What takes the value elsewhere tells it too: in `(def (f x) (tk (ap add x)) + (inc x))`, `x` is a `num`. Where nothing in the `def` tells `A`, it is an error that asks for it, since the two readings differ: write `(def (f x:(num, num)) (ap add x))` or `(def (f x:num) (ap add x))`.
   - After `g:num->num->num = add`, `(ap g (1, 2))` is 3 and `(ap g 1)` is the function that adds 1; `(def (by f:num->num->num x) (ap f x))` is an error that asks for the type of `x`, as with `add`.
@@ -244,7 +244,7 @@ Whether a position is a value or a function is decided by the called function's 
 | parameter type | the argument is read as |
 |---|---|
 | not a function type (a type variable is not one) | a value (2.1) |
-| a function type with one parameter and a result that is not a function | the body of a function that reads the value given to it, the function it gives, or a constant (the three cases above), whatever the result type |
+| a function type with one parameter that is not a function | the body of a function that reads the value given to it, the function it gives, or a constant (the three cases above), whatever the result type |
 | any other function type | a function value (2.2) |
 
 - A step that reads that value is read as a step whether its result is a number, text, a list or any other type; an operator expression is a step too.
@@ -252,7 +252,7 @@ Whether a position is a value or a function is decided by the called function's 
 - Which of the three cases holds is decided before the run. Whether a call lacks a parameter is read from how it is written. Whether what lacks nothing gives the function taken is told by the types:
   - A type still unknown waits for the other uses to decide it, like a junction ([Evaluation](evaluation.md#pending-types) section 3.5). After `(def (kk g) g)` and `(def (tk g:num->num) (g 1))`, the `x` of `(def (f x) (tk (kk x)) + (x 1))` is `num->num`, so `(kk x)` is the function passed; in `(def (f x) (tk (kk x)) + x)` it is `num` and `(kk x)` a constant.
   - A value whose type is still a type variable at the end is no function: it is a constant.
-  - A function it gives decides a type variable or a `_` in `A->R`: `(list.map (mk 2) xs)` calls `(mk 2)` on each element, and `(if c (mk 2) (mk 3) x)` calls the one chosen on `x`. By the flat rule (section 8) a `num->num->num` is an `A->R` too, its `R` a `num->num`. A `num->(num->num)` is not: a name gives it there, `h:num->(num->num) = (deep 1)` and then `h`.
+  - A function it gives decides a type variable or a `_` in `A->R`: `(list.map (mk 2) xs)` calls `(mk 2)` on each element, and `(if c (mk 2) (mk 3) x)` calls the one chosen on `x`. A `num->(num->num)` is an `A->R` too, its `R` a `num->num`: after `(def (deep a:num) mk)`, `(ap (deep 1) 9)` is the `num->num` that adds 9.
   - Other uses do not change which case it is: in `(if c mk (mk 2) x)`, `mk` makes `R` a `num->num`, and `(mk 2)` is an error there, a `num->num` where a `num->num->num` is taken.
   - There is no conversion between function types. A value that is no function goes to `R` as it is or through one `@convert`.
 - An argument that gives the function passed is evaluated in the order written with the value arguments, its `print` and its assignments where a value argument's would be. For a `@tail` parameter (the branches of `if`) it is evaluated only where the branch runs, once.
@@ -725,7 +725,7 @@ A function value has a function type `A->B`; this section covers how such types 
   - **partial application**, **function parameters** (section 2), and **function variables**, variables with a function type written: `f:num->num = sq`, or `f:_->_ = sq`, whose parts the check infers ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).
 - A function value is called like a function: `(pred t)` or `t |> pred`, like `(p g)`; as an operator's operand, written in parentheses: `((pred t) > 5)`, `(t |> pred)`.
 - The value of a function variable is a closure: when bound, it captures the values at that time of the local variables it reads and the call's parameters. It is the same wherever it is used, and assigning those variables later does not affect it.
-- There is no conversion between function types: a function value goes only to a position of the same function type (type variables unify as usual). To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`.
+- There is no conversion between function types: a function value goes only to a position of the same function type (type variables unify as usual), and one of several parameters also where a function of one is taken that its first parameter or a tuple of them fits ([section 2.2](#several-lacking)). Where several parameters are taken only a function of that many goes: `f:num->num->num = (if c add add)` is an error, since what `if` lacks is one parameter and it gives a `num->num`; write `f:num->(num->num)`. To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`.
 - Function types have no `show`, so `print` and the program's value do not take function values or values that contain them ([Traits and impls](traits.md#builtin-traits) section 7).
 
 <details>
@@ -745,10 +745,10 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 
 - Parameters and results can be of any type: `num->([num]->[num])->[num]`, `text->num`, `(num, num)->num`, `num->num?`, `(text->[num])->[num]`.
 - A parameter that is itself a function type is also written in parentheses: `([num]->[num])->[num]` takes a pipeline.
-- Parameters of a function type with only one parameter and a result that is not a function (`text->num`, `[num]->[num]`, `a->b`, `num->num`, `(num, num)->num`) are read as in section 2.2: a step written there is a function value, and calls that leave out the last parameter read the value that function is given, whatever the parameter type.
-- For other function types (`num->([num]->[num])->[num]`, `[num]->(([num]->[num])->[num])`), what is written is the function value itself: partial application, or what gives such a value, evaluated once ([section 2.2](#three-cases)).
-- A type variable at the result of a function type that stands for a function type makes the type flat: `a->b` at `b = num->num` is `A->num->num`, of two parameters. A step written for a parameter `a->b` reads `A`, and the function value it gives is called on the rest; one that lacks nothing and gives an `A->b` itself is that function (section 2.2). A `_` written at the result is the same.
-- Such a function value called on fewer parameters than it takes gives the function value of the rest, as any function value does: a `def` calling its parameter `(p x)`, or a built-in, which calls a function parameter on the parameters its declaration writes (`p:a->b` of `if` on `x` alone). Nothing runs until the rest are given: after `(def (loud x) y = x |> (print "ran") |> y)`, `f:num->num->num = (num.if c loud loud add2)` prints `ran` at each call of `f`, not where it is bound.
+- Parameters of a function type with only one parameter, which is not a function (`text->num`, `[num]->[num]`, `a->b`, `num->(num->num)`, `(num, num)->num`), are read as in section 2.2: a step written there is a function value, and calls that leave out the last parameter read the value that function is given, whatever the parameter type.
+- For other function types (`num->([num]->[num])->[num]`, `([num]->[num])->[num]`), what is written is the function value itself: partial application, or what gives such a value, evaluated once ([section 2.2](#three-cases)).
+- What a type variable or a `_` stands for never changes the number of parameters: `a->b` at `b = num->num` is `A->(num->num)`, of one parameter, which gives a function. So `f` of `(def (ap f x) (f x))` has one parameter at every call, and `(f x)` is a whole call.
+- A function value is called on all its parameters. A call with fewer of them written is the function value of the others, made there: `(g 1)` of `g:num->num->num` is a `num->num`, its written arguments evaluated once. `(p x)` of a `p:a->b` runs `p`, also where it gives a function: after `(def (loud x) y = x |> (print "ran") |> y)`, `f:num->num->num = (num.if c loud loud add2)` prints `ran` where `f` is bound, not at its calls.
 
 **Where function values come from**
 
@@ -841,7 +841,8 @@ xs |> (small_only 20)                                  # small reads small_only'
 
 **Errors**
 
-- `use takes p:num->num->a; mk is num->num->(num->num)`: `(use mk)` after `(def (mk a:num b:num) sq)` and `(def (use p) (p 1 2))`. `num->num->a` is flat where `a` is a function type, so a function of two parameters that gives a function value is of no such type.
+- `t2 takes g:num->num->num; mk is num->(num->num)`: `(t2 mk)` after `(def (mk n:num) (add n))` and `(def (t2 g:num->num->num) (g 5 6))`; a function of one parameter that gives a function is none of two.
+- `f holds num->num->num; (if 1 add add) gives a->b: write f:num->(num->num)`: `f:num->num->num = (if 1 add add)`.
 - `tk takes g:num->num; on the num it is given, (mk inc) gives num->num, not a num`: `(tk (mk inc))` after `(def (mk n:num) (add n))` and `(def (tk g:num->num) (g 1))`. `inc` lacks its parameter, so `(mk inc)` is the body of `g` and must give a `num`; `h:num->num = (mk inc)` reports `h holds num->num; on the num ...`.
 - `f is a function variable, so it cannot hold the value 3 gives`; `t is a value variable, so it cannot hold a function value`: one name stores one kind.
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`: `(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`.

@@ -2,7 +2,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use tenon_lang::ir::walk::{self, atoms};
 use tenon_lang::ir::*;
 use super::calls::declared;
-use super::types::params_of;
 
 // The structure of the IR.
 
@@ -20,8 +19,8 @@ pub(super) enum Use {
 /// How `b` uses each local; in a closure's body, a local bound outside it is a value read there,
 /// but a by-reference closure's call of another stays a call, the closures it calls so recorded
 /// in `inner`; `f` the function `b` is of.
-pub(super) fn collect_uses(f: &FnDef, b: &Block, out: &mut FxHashMap<LocalId, Vec<Use>>, inner: &mut FxHashMap<LocalId, Vec<LocalId>>) {
-    let mut w = UseWalk { f, at: 0, bound: FxHashMap::default(), out, inner };
+pub(super) fn collect_uses(b: &Block, out: &mut FxHashMap<LocalId, Vec<Use>>, inner: &mut FxHashMap<LocalId, Vec<LocalId>>) {
+    let mut w = UseWalk { at: 0, bound: FxHashMap::default(), out, inner };
     let mut here = FxHashMap::default();
     w.block(b, &mut here);
     for (l, us) in here {
@@ -33,7 +32,6 @@ pub(super) fn collect_uses(f: &FnDef, b: &Block, out: &mut FxHashMap<LocalId, Ve
 /// a local where the local's last binding so far is numbered after the body's start; the uses of
 /// a local a closure binds are final there, the others go on to the closure around it.
 struct UseWalk<'a> {
-    f: &'a FnDef,
     at: u32,
     bound: FxHashMap<LocalId, u32>,
     out: &'a mut FxHashMap<LocalId, Vec<Use>>,
@@ -76,11 +74,7 @@ impl UseWalk<'_> {
                         }
                     }
                     Rhs::Apply(a) => {
-                        let all = match &a.f {
-                            Atom::Local(l) => a.args.len() >= params_of(&self.f.local(*l).ty).0.len(),
-                            _ => true,
-                        };
-                        add(&a.f, if all { Use::Apply } else { Use::Other }, here);
+                        add(&a.f, Use::Apply, here);
                         for x in &a.args {
                             add(x, Use::Other, here);
                         }

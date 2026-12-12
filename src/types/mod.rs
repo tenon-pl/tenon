@@ -325,11 +325,9 @@ pub enum Ty {
     /// A type variable: in a declaration, the names by first appearance (`a` is 0); while a
     /// pipeline is checked, a variable of the inference (`infer::Infer`).
     Var(u32),
-    /// `A->B`; `A->B->C` takes `A` and `B` and gives `C`.
-    Fn(Arc<Ty>, Arc<Ty>),
-    /// The result of a function type that is itself a function, `B->C` in `A->(B->C)`: the
-    /// function takes `A` alone and gives that function value. Only as the result of `Fn`.
-    Returned(Arc<Ty>),
+    /// The parameters, one or more, and the result: `A->B->C` takes `A` and `B` and gives `C`,
+    /// `A->(B->C)` takes `A` alone and gives `B->C`.
+    Fn(Tys, Arc<Ty>),
     /// `(A, B, ...)`: a tuple of two or more values, each position of its own type.
     Tuple(Tys),
     /// The result of a function declared without one (`print`, `assert`): a step that gives it
@@ -353,7 +351,6 @@ impl PartialEq for Ty {
             (Ty::Foreign(e, ts), Ty::Foreign(f, us)) => e == f && ts == us,
             (Ty::RecVar(k), Ty::RecVar(j)) => k == j,
             (Ty::Fn(a, b), Ty::Fn(c, d)) => a == c && b == d,
-            (Ty::Returned(t), Ty::Returned(u)) => t == u,
             (Ty::Tuple(ts), Ty::Tuple(us)) => ts == us,
             (Ty::Nothing, Ty::Nothing) => true,
             (Ty::Sum(s), Ty::Sum(t)) | (Ty::Rec(s), Ty::Rec(t)) => Arc::ptr_eq(s, t) || s == t,
@@ -467,8 +464,9 @@ impl Ty {
         }
     }
 
+    /// `A->B`, of one parameter.
     pub(crate) fn func(a: Ty, b: Ty) -> Ty {
-        Ty::Fn(Arc::new(a), Arc::new(b))
+        Ty::Fn(Tys::one(a), Arc::new(b))
     }
 
     /// `X` where it is the `@rust Option` type given `X`.
@@ -501,27 +499,24 @@ impl Ty {
     /// Whether this is a function value's type: its parameters and its result values, the
     /// result maybe a function value itself.
     pub(crate) fn is_function(&self) -> bool {
-        let value = |t: &Ty| !matches!(t, Ty::Nothing | Ty::Returned(_));
         match self {
-            Ty::Fn(a, b) => value(a) && (value(b) || matches!(&**b, Ty::Returned(f) if f.is_function())),
+            Ty::Fn(ps, r) => ps.iter().all(|t| *t != Ty::Nothing) && **r != Ty::Nothing && (!r.is_step() || r.is_function()),
             _ => false,
         }
     }
 
     /// Whether an argument of this function type is written as a step or an expression on the
-    /// value it is given: one parameter, of a type a step gives, and a result that is no function.
+    /// value it is given: one parameter, of a type a step gives.
     pub(crate) fn reads_given(&self) -> bool {
-        matches!(self, Ty::Fn(a, b) if a.is_argument() && !matches!(**b, Ty::Fn(..) | Ty::Returned(_)))
+        self.one_param().is_some_and(|(a, _)| a.is_argument())
     }
 
-    /// The parameter and the result of a function type of one parameter, a result that is a
-    /// function as that function.
+    /// The parameter and the result of a function type of one parameter.
     pub(crate) fn one_param(&self) -> Option<(&Ty, &Ty)> {
         match self {
-            Ty::Fn(a, b) => match &**b {
-                Ty::Fn(..) => None,
-                Ty::Returned(f) => Some((a, f)),
-                b => Some((a, b)),
+            Ty::Fn(ps, r) => match &ps[..] {
+                [a] => Some((a, r)),
+                _ => None,
             },
             _ => None,
         }
@@ -531,7 +526,7 @@ impl Ty {
     /// item (`(p g)`), as a step is: one parameter of such a type, and a result that is no
     /// function.
     pub(crate) fn on_step_value(&self) -> bool {
-        matches!(self, Ty::Fn(a, b) if a.is_value() && !matches!(**b, Ty::Fn(..) | Ty::Returned(_)))
+        self.one_param().is_some_and(|(a, r)| a.is_value() && !r.is_step())
     }
 
     /// Whether this is the type of a function without a result (`print`'s): errors write it as
@@ -543,31 +538,42 @@ impl Ty {
     /// Whether a value of this type is one an argument of a value parameter gives: no
     /// function or nothing.
     pub(crate) fn is_argument(&self) -> bool {
-        !matches!(self, Ty::Fn(..) | Ty::Nothing | Ty::Returned(_))
+        !matches!(self, Ty::Fn(..) | Ty::Nothing)
     }
 
-    /// The parameter types of a function type, in order, and its result: `A->B->C` takes `A`
-    /// and `B`, `A->(B->C)` takes `A` and gives `B->C`.
-    pub(crate) fn params_of(&self) -> (Vec<&Ty>, &Ty) {
-        let (mut ps, mut t) = (Vec::new(), self);
-        while let Ty::Fn(a, b) = t {
-            ps.push(&**a);
-            t = b;
-        }
-        match t {
-            Ty::Returned(f) => (ps, f),
-            t => (ps, t),
+    /// The parameter types of a function type, in order, and its result; none and itself for
+    /// another type.
+    pub fn params_of(&self) -> (&[Ty], &Ty) {
+        match self {
+            Ty::Fn(ps, r) => (ps, r),
+            t => (&[], t),
         }
     }
 
     /// The function type that takes `params` in order and gives `result`; `result` itself
     /// without parameters.
     pub(crate) fn function(params: &[Ty], result: Ty) -> Ty {
-        let result = match result {
-            f @ Ty::Fn(..) if !params.is_empty() => Ty::Returned(Arc::new(f)),
-            r => r,
-        };
-        params.iter().rev().fold(result, |r, p| Ty::func(p.clone(), r))
+        match params {
+            [] => result,
+            ps => Ty::Fn(ps.iter().cloned().collect(), Arc::new(result)),
+        }
+    }
+
+    /// For a function type of several parameters: that of the first alone, which gives the function
+    /// of the others.
+    pub(crate) fn curried(&self) -> Option<Ty> {
+        match self {
+            Ty::Fn(ps, r) if ps.len() > 1 => Some(Ty::func(ps[0].clone(), Ty::function(&ps[1..], (**r).clone()))),
+            _ => None,
+        }
+    }
+
+    /// For a function type of several parameters: that of a tuple of them.
+    pub(crate) fn tupled(&self) -> Option<Ty> {
+        match self {
+            Ty::Fn(ps, r) if ps.len() > 1 => Some(Ty::func(Ty::Tuple(ps.clone()), (**r).clone())),
+            _ => None,
+        }
     }
 
     /// Whether a value of this type can be given where `want` is wanted, converted as a junction
@@ -591,8 +597,7 @@ impl Ty {
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.has_vars(),
             Ty::Sum(s) | Ty::Rec(s) => s.vars,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.has_vars()),
-            Ty::Returned(t) => t.has_vars(),
-            Ty::Fn(a, b) => a.has_vars() || b.has_vars(),
+            Ty::Fn(ps, r) => ps.has_vars() || r.has_vars(),
             _ => false,
         }
     }
@@ -608,8 +613,7 @@ impl Ty {
             Ty::RecVar(k) => mix(6, *k as u64),
             Ty::Nothing => 7,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.shape_hash()),
-            Ty::Fn(a, b) => mix(mix(8, a.shape_hash()), b.shape_hash()),
-            Ty::Returned(t) => mix(9, t.shape_hash()),
+            Ty::Fn(ps, r) => mix(mix(8, ps.hash()), r.shape_hash()),
         }
     }
 
@@ -640,9 +644,8 @@ impl Ty {
         }
         let all = |ws: &[Ty], ts: &[Ty]| ws.len() == ts.len() && ws.iter().zip(ts).all(|(w, t)| w.written_for(t));
         match (self, t) {
-            (Ty::Var(k), t) if is_hole(*k) => !matches!(t, Ty::Returned(_) | Ty::Nothing),
-            (Ty::Fn(a, b), Ty::Fn(c, d)) => a.written_for(c) && b.written_for(d),
-            (Ty::Returned(a), Ty::Returned(b)) => a.written_for(b),
+            (Ty::Var(k), t) if is_hole(*k) => *t != Ty::Nothing,
+            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => all(ps, qs) && r.written_for(s),
             (Ty::Tuple(ws), Ty::Tuple(ts)) => all(ws, ts),
             (Ty::Foreign(e, ws), Ty::Foreign(f, ts)) => e == f && all(ws, ts),
             (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && all(&a.args, &b.args),
@@ -661,8 +664,7 @@ impl Ty {
             Ty::Var(j) => *j == k,
             Ty::Foreign(_, ts) if ts.is_empty() => false,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.holds_var(k)),
-            Ty::Returned(t) => t.holds_var(k),
-            Ty::Fn(a, b) => a.holds_var(k) || b.holds_var(k),
+            Ty::Fn(ps, r) => ps.iter().any(|t| t.holds_var(k)) || r.holds_var(k),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| t.holds_var(k)),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().any(|t| t.holds_var(k)),
             _ => false,
@@ -675,8 +677,7 @@ impl Ty {
             Ty::Var(k) => k.saturating_add(1),
             Ty::Foreign(_, ts) if ts.is_empty() => 0,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.var_count()),
-            Ty::Returned(t) => t.var_count(),
-            Ty::Fn(a, b) => a.var_count().max(b.var_count()),
+            Ty::Fn(ps, r) => ps.iter().map(Ty::var_count).fold(r.var_count(), u32::max),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().map(Ty::var_count).max().unwrap_or(0),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().map(Ty::var_count).max().unwrap_or(0),
             _ => 0,
@@ -693,8 +694,7 @@ impl Ty {
         }
         match self {
             Ty::Var(k) => f(*k),
-            Ty::Returned(t) => Ty::Returned(Arc::new(t.map_vars(f))),
-            Ty::Fn(a, b) => Ty::func(a.map_vars(f), b.map_vars(f)),
+            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.map_vars(f)).collect(), Arc::new(r.map_vars(f))),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.map_vars(f)).collect()),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.map_vars(f)).collect()),
             Ty::Sum(s) => Ty::Sum(Arc::new(s.map(&mut |t, _| t.map_vars(f)))),
@@ -713,8 +713,7 @@ impl Ty {
             return t;
         }
         match self {
-            Ty::Returned(t) => Ty::Returned(Arc::new(t.walk(depth, f))),
-            Ty::Fn(a, b) => Ty::func(a.walk(depth, f), b.walk(depth, f)),
+            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.walk(depth, f)).collect(), Arc::new(r.walk(depth, f))),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.walk(depth, f)).collect()),
             Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, f)).collect()),
@@ -732,8 +731,7 @@ impl Ty {
             }
             match t {
                 Ty::RecVar(k) => *k >= d,
-                Ty::Returned(t) => free(t, d),
-                Ty::Fn(a, b) => free(a, d) || free(b, d),
+                Ty::Fn(ps, r) => ps.iter().any(|t| free(t, d)) || free(r, d),
                 Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| free(t, d)),
                 Ty::Sum(s) => s.parts().any(|t| free(t, d)),
                 Ty::Rec(s) => s.tags.iter().filter_map(|(_, t)| t.as_ref()).any(|t| free(t, d + 1)) || s.args.iter().any(|t| free(t, d)),
@@ -829,7 +827,7 @@ impl Ty {
 
     /// The tuple type of `ts`.
     pub(crate) fn tuple(ts: Vec<Ty>) -> Result<Ty, String> {
-        if let Some(t) = ts.iter().find(|t| matches!(t, Ty::Nothing | Ty::Returned(_))) {
+        if let Some(t) = ts.iter().find(|t| **t == Ty::Nothing) {
             return Err(format!("a tuple holds values, not {t}"));
         }
         Ok(Ty::Tuple(ts.into()))
@@ -850,15 +848,10 @@ impl Ty {
         };
         match self {
             t if t.no_result() => "a function without a result".to_string(),
-            Ty::Fn(a, b) if matches!(**a, Ty::Fn(..)) => {
-                let a = a.shown(names);
-                format!("({a})->{}", b.shown(names))
+            Ty::Fn(ps, r) => {
+                let parts: Vec<String> = ps.iter().chain([&**r]).map(|t| if t.is_step() { format!("({})", t.shown(names)) } else { t.shown(names) }).collect();
+                parts.join("->")
             }
-            Ty::Fn(a, b) => {
-                let a = a.shown(names);
-                format!("{a}->{}", b.shown(names))
-            }
-            Ty::Returned(r) => format!("({})", r.shown(names)),
             Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| t.shown(names)).collect::<Vec<_>>().join(", ")),
             Ty::Nothing => "no value".to_string(),
             Ty::Foreign(e, ts) if ts.is_empty() && notation::of_foreign(*e).is_none() => e.shown(),
@@ -1329,12 +1322,14 @@ mod tests {
             assert_eq!(t.to_string(), shown, "{s}");
             assert_eq!(Ty::parse(shown).unwrap(), t, "{s}");
         }
-        let curried = Ty::parse("text->[text]->num").unwrap();
+        let two = Ty::parse("text->[text]->num").unwrap();
         let num = Ty::parse("num").unwrap();
-        assert_eq!(curried, Ty::func(Ty::parse("text").unwrap(), Ty::func(Ty::parse("[text]").unwrap(), num.clone())));
+        assert_eq!(two, Ty::function(&[Ty::parse("text").unwrap(), Ty::parse("[text]").unwrap()], num.clone()));
+        assert_eq!(two.curried().unwrap(), Ty::parse("text->([text]->num)").unwrap());
+        assert_eq!(Ty::func(Ty::Var(0), Ty::Var(1)).map_vars(&mut |k| if k == 0 { num.clone() } else { Ty::parse("num->num").unwrap() }), Ty::parse("num->(num->num)").unwrap());
         let returned = Ty::parse("num->(num->num)").unwrap();
         assert_ne!(returned, Ty::parse("num->num->num").unwrap());
-        assert_eq!(returned.params_of(), (vec![&num], &Ty::parse("num->num").unwrap()));
+        assert_eq!(returned.params_of(), (&[num.clone()][..], &Ty::parse("num->num").unwrap()));
         assert_eq!(Ty::function(&[num], Ty::parse("num->num").unwrap()), returned);
         assert!(Ty::parse("pipe").is_err());
         for (bad, msg) in [("int", "unknown type int"), ("group", "unknown type group"), ("a", "unknown type a; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, "), ("any", "unknown type any"), ("text->", "unknown type text->"), ("->num", "unknown type ->num"), ("(num, [text]", "unknown type (num, [text]"), ("(num, int)", "unknown type int")] {

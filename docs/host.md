@@ -656,7 +656,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 | Shape | Matches |
 |---|---|
 | `Value` (any value) | any type |
-| `&RunStep<A, B>` | a function type `X->Y` (`A` against `X`, `B` against `Y`) |
+| `&RunStep<A, B>` | a function type `X->Y` (`A` against `X`, `B` against `Y`); for one of several parameters `A` is a tuple of them |
 | `&RunCond<A>` | a function type `X->Y` whose result's carrier is `word` |
 | `&[RunStep<A, B>]` | a function parameter written with `...` |
 | `TailParam<A>` | a `@tail` function parameter `X->Y` (`A` against `X`) |
@@ -1413,7 +1413,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **Closures and function values**
 
-- Each closure takes every parameter of its instance's type, which a type variable standing for a function type makes flat ([Function definitions](functions.md#function-values) section 8); monomorphization types a closure lowered with fewer by those it takes, and where its local is read as a value puts in its place a closure of all of them that calls it and then the function value it gives on the rest. A function value given to a builtin whose declared parameter takes fewer parameters is given as a closure taking those and giving the function value of the rest: the only adaptation of a function value to where it goes.
+- Each closure takes all the parameters of its type, and each application of a function value gives all of them; no instance changes their number ([Function definitions](functions.md#function-values) section 8). Where a function of several parameters goes where one of one is taken, or a call leaves some out, the program read holds a closure written out that calls it, with the number (`Fun::id`) of the function value it calls where it takes the place of one.
 - A step written in a function parameter position, other than a branch, is a Rust closure that borrows this run's local variables; local variables it assigns, or that are assigned outside it while it is still to be called, are kept in a `Cell` where their Rust type is `Copy` (numbers, `f64`, tuples and `X?` of those), else in a `RefCell` (the IR marks them `shared`). A copy of a `RefCell` local read once by the next builtin or `def` call is borrowed in the cell (`&*lN.borrow()`) where nothing up to and in that call can assign it, a closure it runs included; its last read in the function's own statements, after which nothing reads or assigns it, takes it out (`into_inner`), except in a function that loops. The ownership pass marks both (`in place`, `moves`). Any other local variable, also one assigned in branches, is a plain one.
 - The ownership pass marks a closure of one parameter borrowing it (`&A`) where its body only reads the parameter, counting a closure it applies in place that borrows its own; a step of one given as a host function's `Cond` is passed as `rt::CondFn`, which hands it the element by reference, and an application of a closure borrowing its parameter gives a reference.
 - A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it. A copy of a function value read once, by an application later in the same block, is marked in place, and the application calls the function value itself.

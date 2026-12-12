@@ -911,13 +911,10 @@ pub(crate) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
                 s[*k as usize] = Some(a.clone());
             }
         }
-        (Ty::Fn(p1, p2), Ty::Fn(a1, a2)) => {
-            match_ty(p1, a1, s);
-            match_ty(p2, a2, s);
+        (Ty::Fn(ps, r), Ty::Fn(xs, t)) if ps.len() == xs.len() => {
+            ps.iter().zip(xs.iter()).for_each(|(p, x)| match_ty(p, x, s));
+            match_ty(r, t, s);
         }
-        (Ty::Returned(x), Ty::Returned(y)) => match_ty(x, y, s),
-        (Ty::Returned(x), y) => match_ty(x, y, s),
-        (x, Ty::Returned(y)) => match_ty(x, y, s),
         (Ty::Tuple(ps), Ty::Tuple(xs)) if ps.len() == xs.len() => ps.iter().zip(xs.iter()).for_each(|(p, x)| match_ty(p, x, s)),
         (Ty::Foreign(e, ps), Ty::Foreign(f, xs)) if e == f => ps.iter().zip(xs.iter()).for_each(|(p, x)| match_ty(p, x, s)),
         (Ty::Sum(ps) | Ty::Rec(ps), Ty::Sum(xs) | Ty::Rec(xs)) if ps.same_def(xs) => ps.args.iter().zip(xs.args.iter()).for_each(|(p, x)| match_ty(p, x, s)),

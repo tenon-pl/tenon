@@ -587,8 +587,7 @@ impl<'a> Infer<'a> {
             Ty::Var(k) => self.vars[*k as usize].is_none(),
             _ if !t.has_vars() => true,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.written_out(t)),
-            Ty::Returned(t) => self.written_out(t),
-            Ty::Fn(a, b) => self.written_out(a) && self.written_out(b),
+            Ty::Fn(ps, r) => ps.iter().all(|t| self.written_out(t)) && self.written_out(r),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().all(|t| self.written_out(t)),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().all(|t| self.written_out(t)),
             _ => true,
@@ -604,8 +603,7 @@ impl<'a> Infer<'a> {
             },
             _ if !t.has_vars() => false,
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.occurs(k, t)),
-            Ty::Returned(t) => self.occurs(k, t),
-            Ty::Fn(a, b) => self.occurs(k, a) || self.occurs(k, b),
+            Ty::Fn(ps, r) => ps.iter().any(|t| self.occurs(k, t)) || self.occurs(k, r),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| self.occurs(k, t)),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().any(|t| self.occurs(k, t)),
             _ => false,
@@ -649,8 +647,7 @@ impl<'a> Infer<'a> {
             return crate::interp::eval::on_new_stack(|| self.unify(a, b));
         }
         match (&ra, &rb) {
-            (Ty::Returned(x), Ty::Returned(y)) => self.unify(x, y),
-            (Ty::Fn(a, b), Ty::Fn(c, d)) => self.unify(a, c) && self.unify(b, d),
+            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(x, y)| self.unify(x, y)) && self.unify(r, s),
             (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| self.unify(x, y)),
             (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| self.unify(x, y)),
             (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| self.unify(x, y)),
@@ -762,15 +759,31 @@ impl<'a> Infer<'a> {
     }
 
     /// The argument as the function taken where it gives a function, else its value as the result
-    /// of a constant function, once the type of the value tells which.
+    /// of a constant function, once the type of the value tells which; a function of several
+    /// parameters, once it is known what the one taken is given.
     fn function_or_constant(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
         let whole = s.whole.as_ref().expect("the function type taken");
         match self.resolve(&s.g) {
             Ty::Var(_) if !forced => Outcome::Wait,
-            Ty::Fn(..) if self.fn_runs_as(&s.g, whole) => Outcome::Whole,
-            Ty::Fn(..) => Outcome::Fail,
+            Ty::Fn(..) => self.function_taken(&s.g, whole, forced).unwrap_or(Outcome::Whole),
             _ => self.convert_only(s, forced),
         }
+    }
+
+    /// What keeps the function value of type `g` from where `want`, of one parameter, is taken, none
+    /// where it goes there: one of several parameters waits until it is known what it is given.
+    fn function_taken(&mut self, g: &Ty, want: &Ty, forced: bool) -> Option<Outcome> {
+        let f = self.resolve(g);
+        if let Some(all) = f.tupled()
+            && matches!(self.resolve(&want.params_of().0[0]), Ty::Var(_))
+        {
+            if !forced {
+                return Some(Outcome::Wait);
+            }
+            let (all, first) = (self.zonk(&all.params_of().0[0]), self.zonk(&f.params_of().0[0]));
+            return Some(Outcome::Error(format!("a function {} goes where {} is taken, and nothing tells whether it is given {all} or {first}: write the type of that value", self.zonk(g), self.zonk(want))));
+        }
+        (!self.fn_goes(g, want)).then_some(Outcome::Fail)
     }
 
     /// The value as it is, or made the type taken by a `@convert`, which none does for a place
@@ -877,10 +890,8 @@ impl<'a> Infer<'a> {
         let open = cfg!(debug_assertions) && self.record && self.unbound_in(&[&s.r]);
         let inst = self.instance(&r.sig);
         let flow = inst.last()?.into_owned();
-        let (takes, gives) = match &*inst.ty(&r.sig.params.first()?.ty) {
-            Ty::Fn(a, b) => ((**a).clone(), (**b).clone()),
-            _ => return None,
-        };
+        let step = inst.ty(&r.sig.params.first()?.ty);
+        let (takes, gives) = step.one_param().map(|(a, b)| (a.clone(), b.clone()))?;
         let out = inst.result().into_owned();
         if !self.unify(&flow, &s.g) {
             return None;
@@ -954,7 +965,7 @@ impl<'a> Infer<'a> {
 
     /// Keeps the junction `j`, to be decided later, as number `n`.
     fn wait_for(&mut self, n: u64, mut j: Junction<'a>) {
-        j.on = self.unknowns(&j.g, &j.p);
+        j.on = self.unknowns(&j);
         // Later tries read `g`, `p`, `r` as stored, written out by a try that waits: until then it wakes as before.
         let raw = !(self.written_out(&j.g) && self.written_out(&j.p) && self.written_out(&j.r));
         self.enlist(n, &mut j, raw);
@@ -963,8 +974,20 @@ impl<'a> Infer<'a> {
 
     fn outcome(&mut self, j: &Junction<'a>, forced: bool) -> Outcome {
         self.chosen = [None, None];
+        let mut g = j.g.clone();
+        // A function of several parameters fed where one of one is taken is fed as that one.
+        if j.whole.is_none()
+            && let (Ty::Fn(ps, _), p) = (&self.resolve(&j.g), &self.resolve(&j.p))
+            && ps.len() > 1
+            && p.one_param().is_some()
+        {
+            match self.function_taken(&j.g, p, forced) {
+                None => g = p.clone(),
+                Some(o) => return o,
+            }
+        }
         let s = Site {
-            kind: j.kind, g: j.g.clone(), p: j.p.clone(), r: j.r.clone(),
+            kind: j.kind, g, p: j.p.clone(), r: j.r.clone(),
             generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(), equal: j.equal,
         };
         // A function without a result is no value, so it goes to no parameter of one.
@@ -1431,7 +1454,7 @@ impl<'a> Infer<'a> {
                     })?;
                 }
                 Take::Typed(n, f) => {
-                    if !self.fn_runs_as(p, f) {
+                    if !self.same_type(p, f) {
                         return Err(format!("{} holds {}; {} gives {}", n.written(), self.zonk(f), from(), self.zonk(p)));
                     }
                 }
@@ -1652,7 +1675,7 @@ impl<'a> Infer<'a> {
                 true => from = 0,
                 false => {
                     (j.g, j.p, j.r) = (self.zonk(&j.g), self.zonk(&j.p), self.zonk(&j.r));
-                    j.on = self.unknowns(&j.g, &j.p);
+                    j.on = self.unknowns(&j);
                     self.enlist(n, &mut j, false);
                     self.waiting.insert(n, j);
                     from = n + 1;
@@ -1808,12 +1831,15 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// The unknown variables a junction of the value `g` to a step taking `p` waits on; it is
-    /// tried again once one of them is bound.
-    fn unknowns(&self, g: &Ty, p: &Ty) -> Vec<u32> {
+    /// The unknown variables the junction `j` waits on, those of its value and of what its step
+    /// takes: it is tried again once one of them is bound.
+    fn unknowns(&self, j: &Junction<'a>) -> Vec<u32> {
         let mut on = Vec::new();
-        self.each_var(g, &mut |k| on.push(k));
-        self.each_var(p, &mut |k| on.push(k));
+        self.each_var(&j.g, &mut |k| on.push(k));
+        self.each_var(&j.p, &mut |k| on.push(k));
+        if let Some(t) = j.whole.as_ref().filter(|_| matches!(self.top(&j.g), Ty::Fn(..))) {
+            t.params_of().0.iter().for_each(|t| self.each_var(t, &mut |k| on.push(k)));
+        }
         on
     }
 
@@ -1907,10 +1933,9 @@ impl<'a> Infer<'a> {
         match self.top(t) {
             Ty::Var(k) => f(*k),
             t if !t.has_vars() => {}
-            Ty::Returned(t) => self.each_var(t, f),
-            Ty::Fn(a, b) => {
-                self.each_var(a, f);
-                self.each_var(b, f);
+            Ty::Fn(ps, r) => {
+                ps.iter().for_each(|t| self.each_var(t, f));
+                self.each_var(r, f);
             }
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().for_each(|t| self.each_var(t, f)),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().for_each(|t| self.each_var(t, f)),
@@ -1978,18 +2003,15 @@ impl<'a> Infer<'a> {
         format!("{what} goes where {}; the types written do not tell which it is: {write}", by.join(" and where "))
     }
 
-    /// Whether a function value of type `have` goes where `want` is taken: as it is, no
-    /// junction or `@convert` between function types.
-    pub(crate) fn fn_fits(&mut self, have: &Ty, want: &Ty) -> bool {
-        self.same_type(have, want)
-    }
-
-    /// `fn_fits` for a function value that runs as it is. One that gives a function value
-    /// (`A->(B->C)`) is of no type `A->a`, which is flat where `a` is a function type.
-    pub(crate) fn fn_runs_as(&mut self, have: &Ty, want: &Ty) -> bool {
-        let open = matches!(self.zonk(want).params_of().1, Ty::Var(_));
-        let gives_fn = matches!(self.zonk(have).params_of().1, Ty::Fn(..));
-        !(open && gives_fn) && self.same_type(have, want)
+    /// Whether a function of type `have` goes where the function type `want` is taken: as it is;
+    /// where one of one parameter is taken, also one of several, given a tuple of them, else its
+    /// first one, the function of the others what it gives.
+    pub(crate) fn fn_goes(&mut self, have: &Ty, want: &Ty) -> bool {
+        if self.same_type(have, want) {
+            return true;
+        }
+        let have = self.resolve(have);
+        want.one_param().is_some() && [have.tupled(), have.curried()].iter().flatten().any(|f| self.same_type(f, want))
     }
 
     /// The variables of the check that those of the signature of `inst` are.
@@ -2083,8 +2105,7 @@ impl<'a> Infer<'a> {
         let mut part = |t: &Ty| self.as_told(t, (orders, body), memo);
         let w = match t {
             Ty::Var(k) => orders.get(body).and_then(|o| o.iter().position(|v| v == k)).map_or(super::core::UNTOLD, |i| Ty::Var(i as u32)),
-            Ty::Returned(t) => Ty::Returned(std::sync::Arc::new(part(t))),
-            Ty::Fn(a, b) => Ty::func(part(a), part(b)),
+            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(&mut part).collect(), std::sync::Arc::new(part(r))),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(part).collect()),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(part).collect()),
             Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(s.map(&mut |t, _| part(t)))),
@@ -2646,8 +2667,7 @@ fn zonk_in(vars: &[Option<Ty>], renames: &[std::cell::Cell<u32>], t: &Ty, memo: 
             },
             None => t.clone(),
         },
-        Ty::Returned(t) => Ty::Returned(std::sync::Arc::new(zonk(t))),
-        Ty::Fn(a, b) => Ty::func(zonk(a), zonk(b)),
+        Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(&mut zonk).collect(), std::sync::Arc::new(zonk(r))),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(zonk).collect()),
         Ty::Foreign(_, ts) if ts.is_empty() => t.clone(),
         Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(zonk).collect()),

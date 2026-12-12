@@ -116,8 +116,7 @@ impl M {
         }
         match self.top(t) {
             Ty::Var(j) => *j == k,
-            Ty::Returned(t) => self.occurs(k, t),
-            Ty::Fn(a, b) => self.occurs(k, a) || self.occurs(k, b),
+            Ty::Fn(ps, r) => ps.iter().any(|t| self.occurs(k, t)) || self.occurs(k, r),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| self.occurs(k, t)),
             Ty::Sum(s) | Ty::Rec(s) => s.parts().any(|t| self.occurs(k, t)),
             _ => false,
@@ -142,8 +141,7 @@ impl M {
             (Ty::Var(x), t) if !self.rigid[*x as usize] => self.bind(*x, t),
             (t, Ty::Var(x)) if !self.rigid[*x as usize] => self.bind(*x, t),
             (Ty::Var(_), _) | (_, Ty::Var(_)) => false,
-            (Ty::Returned(x), Ty::Returned(y)) => self.unify(x, y),
-            (Ty::Fn(p, q), Ty::Fn(r, s)) => self.unify(p, r) && self.unify(q, s),
+            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => self.all(ps, qs) && self.unify(r, s),
             (Ty::Tuple(xs), Ty::Tuple(ys)) => self.all(xs, ys),
             (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && self.all(xs, ys),
             (Ty::Sum(x), Ty::Sum(y)) | (Ty::Rec(x), Ty::Rec(y)) => x.same_def(y) && self.all(&x.args, &y.args),
@@ -329,7 +327,7 @@ fn choose(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, converts: bool) -
             let mut map = Vec::new();
             let flow = t.renamed(&flow, &|_| false, &mut map);
             let step = t.renamed(&step, &|_| false, &mut map);
-            let Ty::Fn(takes, gives) = &step else { continue };
+            let Some((takes, gives)) = step.one_param() else { continue };
             if !t.unify(&flow, &g) {
                 continue;
             }

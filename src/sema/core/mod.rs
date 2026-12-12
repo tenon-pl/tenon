@@ -3,10 +3,8 @@
 //! `@inline` calls expanded. `translate` writes it from the checked tree, `check` proves it. A
 //! function keeps the type variables of its signature.
 //!
-//! Four things in it are of the rules of today and go with them: `UNTOLD` and the flag of
-//! `Callee::Join` (a new solver leaves no type open and chooses none early), an `Apply` of fewer arguments than the function takes and the flat type that gives
-//! one its sense, with `Kind::Flat` and `Translate::rest` (once `a->b` with a function for `b` stays a
-//! function of one parameter).
+//! Two things in it are of the rules of today and go with them: `UNTOLD` and the flag of
+//! `Callee::Join` (a new solver leaves no type open and chooses none early).
 
 #[cfg(debug_assertions)]
 mod check;
@@ -67,7 +65,7 @@ pub(crate) enum Kind {
     Global(usize),
     Lit(Lit),
     Call(Call),
-    /// A function value called.
+    /// A function value called on all its parameters.
     Apply(Box<Term>, Vec<Term>),
     Fn(Box<Fn>),
     Tuple(Vec<Term>),
@@ -76,8 +74,6 @@ pub(crate) enum Kind {
     Block(Vec<Stmt>, Option<Box<Term>>),
     /// An assignment to a global variable in it holds until its end.
     Scope(Box<Term>),
-    /// A function value that gives a function, `A->(B->C)`, by the flat type `A->B->C`.
-    Flat(Box<Term>),
 }
 
 pub(crate) enum Stmt {
@@ -138,6 +134,8 @@ pub(crate) struct Fn {
     /// The number of the node it is written as (`host::fun::node`), where that is the same
     /// function wherever it is put.
     pub(crate) node: Option<u64>,
+    /// The variable whose function value it is, taken by other parameters (`Translate::taken`).
+    pub(crate) of: Option<VarId>,
 }
 
 pub(crate) struct Case {
@@ -208,20 +206,6 @@ pub(crate) fn put(t: &Ty, types: &[Ty]) -> Ty {
         true => t.map_vars(&mut |k| types.get(k as usize).cloned().unwrap_or(UNTOLD)),
         false => t.clone(),
     }
-}
-
-/// Whether the functions of type `a` and `b` take the same parameters, in one call or in several.
-fn flat(a: &Ty, b: &Ty) -> bool {
-    let all = |t: &Ty| {
-        let (mut ps, mut r) = (Vec::new(), t.clone());
-        while let Ty::Fn(..) = r {
-            let (more, left) = r.params_of();
-            ps.extend(more.into_iter().cloned());
-            r = left.clone();
-        }
-        (ps, r)
-    };
-    matches!(a, Ty::Fn(..)) && all(a) == all(b)
 }
 
 /// `t` with each variable past the first `tys` one that nothing tells.

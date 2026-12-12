@@ -597,7 +597,7 @@ xs |> (filter small)    # rule 1: [1]
 - Its result does not go through `@convert` either, and neither do function-type positions in a tuple (below).
 - A call with arguments written and other forms that lack a parameter (`(filter (under 3))`, `(union (list.map inc))`, `(filter (id > 1))`, `(inc + 0)`) are a step that reads the value given to that function, through a junction (section 5). The value it gives can go through one `@convert` by section 3.3: after `(def (ap f:num->num?) (f 1))`, `(ap (inc + 0))` goes through `some` and gives 2. What lacks no parameter is the function it gives or a constant ([Function definitions](functions.md#three-cases) section 2.2).
 - A function with no parameters written bare lacks none, so it is the function it gives, or the constant function of its value, which can be converted the same way: after `(def (two) 2)`, `two` in a position that needs `num->[num]` gives `[2]` through `one`.
-- When the position needs another function type (several parameters, or a result that is a function), the bare name is its function value, also for a tuple passed to a parameter `fs:(num->num, num)`, and at the program's top level too.
+- When the position needs another function type (several parameters, or a parameter that is a function), the bare name is its function value, also for a tuple passed to a parameter `fs:(num->num, num)`, and at the program's top level too.
 
 **More examples**
 
@@ -892,7 +892,7 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 
 - A pipeline can end with a function value (top-level statements, pipelines in parentheses, `def` function bodies), but the program's value cannot (section 6).
 - With `f1`: `k:([num]->[num])->[num]->[num] = (f1 2)`.
-- For how **function types** are written and their number of parameters (`A->B->C` and `A->(B->C)` differ; there are no conversions between function types), see [Function definitions](functions.md#function-values) section 8.
+- For how **function types** are written and their number of parameters (`A->B->C` and `A->(B->C)` differ; a function of several parameters goes where one of one is taken, not the other way), see [Function definitions](functions.md#function-values) section 8.
 
 **A `def` that gives a function value**
 
@@ -909,8 +909,8 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
   - Arguments fill from the left; when some are left out, the previous step's output fills the missing ones through a junction; what still remains is a new function value.
   - After `k:([num]->[num])->[num]->[num] = (f1 2)`, `(list.one 5) |> (k twice)` fills `p`, the previous step's output fills `g`, and only then is `f1` called.
 - Pass it to a parameter of function type: `(call2 f1)`, `(call2 (f1))`, where `call2` takes `h:num->([num]->[num])->[num]->[num]`.
-  - What is written in such a parameter position (more than one parameter, or a result that is a function) is that function value, evaluated once where it lacks nothing.
-  - For a function type with only one parameter and a result that is not a function (`[num]->[num]`, `num->text`, `a->b`, `num->num`), whatever the parameter type, what is written is the body of a function (section 5), the function it gives or a constant: the three cases of [Function definitions](functions.md#three-cases) section 2.2.
+  - What is written in such a parameter position (more than one parameter, or a parameter that is a function) is that function value, evaluated once where it lacks nothing.
+  - For a function type with only one parameter, which is not a function (`[num]->[num]`, `num->text`, `a->b`, `num->(num->num)`), whatever its result, what is written is the body of a function (section 5), the function it gives or a constant: the three cases of [Function definitions](functions.md#three-cases) section 2.2.
 - Written bare in a step position, the previous step's output fills the missing parameters through a junction: `x |> h`.
 
 **When it does not fit**

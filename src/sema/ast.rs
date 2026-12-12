@@ -2141,7 +2141,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
 /// Whether an argument for a parameter of type `t` is written on a line of its own where a call
 /// is spread over several: a function that gives no value of a foreign type without parameters.
 fn nests(t: &Ty) -> bool {
-    matches!(t, Ty::Fn(_, r) if !matches!(&**r, Ty::Foreign(_, ts) if ts.is_empty()))
+    matches!(t, Ty::Fn(ps, r) if ps.len() > 1 || !matches!(&**r, Ty::Foreign(_, ts) if ts.is_empty()))
 }
 
 /// A stage of a sequence: a nested sequence in parentheses.

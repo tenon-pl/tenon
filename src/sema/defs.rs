@@ -789,8 +789,7 @@ pub(crate) fn same_up_to_vars(want: &Ty, got: &Ty, vars: &mut Vec<Option<u32>>) 
                 }
             }
         }
-        (Ty::Returned(a), Ty::Returned(b)) => same_up_to_vars(a, b, vars),
-        (Ty::Fn(a, b), Ty::Fn(c, d)) => same_up_to_vars(a, c, vars) && same_up_to_vars(b, d, vars),
+        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)) && same_up_to_vars(r, s, vars),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
         (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),

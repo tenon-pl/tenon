@@ -480,9 +480,6 @@ impl Lint<'_> {
                 continue;
             }
             self.same(&self.atom_ty(a), &ty(&p.ty)).map_err(|e| format!("argument {k} of {}: {e}", b.callee.name))?;
-            if self.mono() && matches!(p.ty, Ty::Fn(..)) && self.atom_ty(a).params_of().0.len() != p.ty.params_of().0.len() {
-                return Err(format!("argument {k} of {}: a function value of type {} for a parameter of type {}", b.callee.name, super::dump::ty_text(&self.atom_ty(a)), super::dump::ty_text(&p.ty)));
-            }
         }
         match (&sig.last, &b.last) {
             (Some(p), Some(l)) => self.same(&self.atom_ty(l), &ty(&p.ty)).map_err(|e| format!("the last argument of {}: {e}", b.callee.name))?,
@@ -518,8 +515,7 @@ impl Lint<'_> {
         Ok((m.result != Ty::Nothing).then(|| ty(&m.result)))
     }
 
-    /// Checks a function value's application against its type; gives the result: the function
-    /// of the parameters left where some are, `args` taking the first and `last` the last.
+    /// Checks a function value's application to all its parameters against its type; gives the result.
     fn apply(&self, a: &Apply) -> Result<Option<Ty>, String> {
         let ft = self.atom_ty(&a.f);
         if self.free(&ft) {
@@ -529,14 +525,13 @@ impl Lint<'_> {
             return Err(format!("apply of {}", super::dump::ty_text(&ft)));
         }
         let (ps, r) = ft.params_of();
-        if a.args.len() > ps.len() {
+        if a.args.len() != ps.len() {
             return Err(format!("apply of {} to {} arguments", super::dump::ty_text(&ft), a.args.len()));
         }
-        for (k, (x, p)) in a.args.iter().zip(&ps).enumerate() {
+        for (k, (x, p)) in a.args.iter().zip(ps).enumerate() {
             self.same(&self.atom_ty(x), p).map_err(|e| format!("argument {k} of apply: {e}"))?;
         }
-        let left: Vec<Ty> = ps[a.args.len()..].iter().map(|t| (*t).clone()).collect();
-        Ok(Some(Ty::function(&left, r.clone())))
+        Ok(Some(r.clone()))
     }
 
     /// Checks that the sum `t` has the tag `m` makes, carrying what `m` gives it.
@@ -630,6 +625,9 @@ impl Lint<'_> {
             self.exists(*i)?;
             self.same(&self.f.local(*o).ty, &self.f.local(*i).ty)?;
         }
+        if let IdRule::Same(l) = c.id {
+            self.use_atom(&Atom::Local(l), defined)?;
+        }
         let (mark, floor) = (defined.mark(), defined.floor);
         if c.kind == ClosureKind::Copy {
             defined.floor = mark;
@@ -655,9 +653,6 @@ impl Lint<'_> {
         for p in &c.params {
             self.exists(*p)?;
             defined.insert(*p);
-        }
-        if let IdRule::Same(l) = c.id {
-            self.use_atom(&Atom::Local(l), defined)?;
         }
         let scope = match c.kind {
             ClosureKind::ByRef => Scope::Inner,
@@ -697,8 +692,7 @@ fn agree(a: &Ty, b: &Ty, mono: bool) -> bool {
         (Ty::Var(k), _) | (_, Ty::Var(k)) if !mono && *k >= FREE - 64 => true,
         (Ty::Var(x), Ty::Var(y)) => x == y,
         (Ty::Var(_), _) | (_, Ty::Var(_)) => !mono,
-        (Ty::Returned(x), y) | (y, Ty::Returned(x)) => agree(x, y, mono),
-        (Ty::Fn(a1, a2), Ty::Fn(b1, b2)) => agree(a1, b1, mono) && agree(a2, b2, mono),
+        (Ty::Fn(xs, r), Ty::Fn(ys, s)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| agree(x, y, mono)) && agree(r, s, mono),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| agree(x, y, mono)),
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| agree(x, y, mono)),
         (Ty::Sum(x) | Ty::Rec(x), Ty::Sum(y) | Ty::Rec(y)) => {
@@ -725,8 +719,7 @@ fn contains_rec(t: &Ty) -> bool {
     }
     match t {
         Ty::RecVar(_) | Ty::Rec(_) => true,
-        Ty::Fn(a, b) => contains_rec(a) || contains_rec(b),
-        Ty::Returned(t) => contains_rec(t),
+        Ty::Fn(ps, r) => ps.iter().any(contains_rec) || contains_rec(r),
         Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(contains_rec),
         Ty::Sum(s) => s.parts().any(contains_rec),
         _ => false,

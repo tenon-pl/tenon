@@ -2,7 +2,7 @@ use std::fmt::Write;
 use tenon_lang::{Full, Sym};
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
-use super::types::{has_vars, params_of};
+use super::types::has_vars;
 use super::dicts::Dm;
 use super::body::{Fc, local};
 
@@ -298,7 +298,7 @@ impl<'f> Fc<'f> {
     /// `rt::Given`); where `a` fails, `rt::fail` unwinds to the `rt::caught` around the call.
     fn closure_arg(&mut self, g: &mut Gen, a: &Atom, name: Full) -> R<String> {
         let t = self.atom_ty(a);
-        let (ps, r) = params_of(&t);
+        let (ps, r) = t.params_of();
         let (n, holds) = (ps.len(), holds_rc(r));
         let (pa, _) = g.fn_parts(&t)?;
         let ys: Vec<String> = (0..n).map(|j| format!("y{j}")).collect();
@@ -450,7 +450,6 @@ pub(super) fn pass_expr(t: &Ty, r: &str, name: Full, deep: bool) -> String {
                 .collect();
             format!("({},)", parts.join(", "))
         }
-        Ty::Returned(x) => pass_expr(x, r, name, deep),
         _ if deep && nested(t) => format!("rt::Deep::deep({r}, &mut Default::default())"),
         _ => pass(r),
     }
@@ -459,7 +458,7 @@ pub(super) fn pass_expr(t: &Ty, r: &str, name: Full, deep: bool) -> String {
 /// Whether `t` is an option, or a foreign type with type arguments, of which an argument is a
 /// tuple, an option or such a foreign type.
 fn nested(t: &Ty) -> bool {
-    let shaped = |x: &Ty| matches!(x, Ty::Tuple(_) | Ty::Returned(_)) || matches!(x, Ty::Foreign(_, xs) if !xs.is_empty()) || x.opt_of().is_some();
+    let shaped = |x: &Ty| matches!(x, Ty::Tuple(_)) || matches!(x, Ty::Foreign(_, xs) if !xs.is_empty()) || x.opt_of().is_some();
     match t {
         Ty::Foreign(_, xs) => xs.iter().any(shaped),
         _ => t.opt_of().is_some_and(shaped),
@@ -489,7 +488,6 @@ pub(super) fn back_expr(t: &Ty, e: &str) -> String {
             let parts: Vec<String> = ts.iter().enumerate().map(|(k, x)| back_expr(x, &format!("r.{k}"))).collect();
             format!("{{ let r = {e}; ({},) }}", parts.join(", "))
         }
-        Ty::Returned(x) => back_expr(x, e),
         _ => format!("rt::Back::back({e})"),
     }
 }

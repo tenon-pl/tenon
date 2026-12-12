@@ -59,7 +59,6 @@ impl Display for Term {
                     None => f.write_str("}"),
                 }
             }
-            Kind::Flat(t) => write!(f, "flat {t}"),
             Kind::Scope(t) => write!(f, "scope {{ {t} }}"),
         }
     }

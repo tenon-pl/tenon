@@ -628,8 +628,6 @@ pub(crate) enum FnValue {
     /// The closure of a step, with copies of the locals and function arguments of its frame it
     /// reads (`FnRef::freeze`).
     Frozen { code: Arc<ByRef>, frame: Frozen, fns: Box<[Option<Closure>]>, shared: bool, id: Option<u64>, table: Arc<Table> },
-    /// A function value given its first arguments, `left` more to come.
-    Partial { f: Closure, given: Box<[Value]>, left: usize },
 }
 
 impl FnValue {
@@ -637,15 +635,13 @@ impl FnValue {
         match self {
             FnValue::Copy { code, .. } => code.name.to_string(),
             FnValue::Frozen { code, .. } => code.name.to_string(),
-            FnValue::Partial { f, .. } => f.name(),
         }
     }
 
-    /// The number `Fun::id` gives, none for a partial application.
+    /// The number `Fun::id` gives.
     pub(crate) fn id(&self) -> Option<u64> {
         match self {
             FnValue::Copy { id, .. } | FnValue::Frozen { id, .. } => *id,
-            FnValue::Partial { .. } => None,
         }
     }
 
@@ -666,14 +662,6 @@ impl FnValue {
                     let view = View { env, table, plain: &frame.plain, cells, fns: &fns, next: None };
                     code.call(&view, v)
                 })
-            }
-            FnValue::Partial { f, given, left } => {
-                let mut all = given.to_vec();
-                match v {
-                    Value::Tuple(vs) if *left > 1 => all.extend(Rc::try_unwrap(vs).map_or_else(|vs| vs.to_vec(), super::eval::Inner::take)),
-                    v => all.push(v),
-                }
-                call_closure(env, f, Value::Tuple(Rc::new(all.into())))
             }
         }
     }
@@ -2095,26 +2083,18 @@ impl<'f> Cc<'f> {
 
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
-        let n = self.local(fl).ty.params_of().0.len();
         let inner: E = match self.inline[fl as usize] {
             Some(c) => self.applied(a, c, fused, here)?,
             None => {
                 let f = self.fn_src(&a.f, fused, here)?;
                 let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
-                match n.saturating_sub(a.args.len()) {
-                    0 => Box::new(move |cx| {
-                        let pre = f.pre(cx)?;
-                        let x = pack(cx, &args)?;
-                        let view = cx.view();
-                        let fr = f.get(&view, pre);
-                        view.env.deeper(|| fr.name(), || fr.call(view.env, x))
-                    }),
-                    left => Box::new(move |cx| {
-                        let f = f.value(cx, false)?;
-                        let given = args.iter().map(|e| e(cx)).collect::<Result<_, _>>()?;
-                        Ok(Value::Fn(closure_of(FnValue::Partial { f, given, left })))
-                    }),
-                }
+                Box::new(move |cx| {
+                    let pre = f.pre(cx)?;
+                    let x = pack(cx, &args)?;
+                    let view = cx.view();
+                    let fr = f.get(&view, pre);
+                    view.env.deeper(|| fr.name(), || fr.call(view.env, x))
+                })
             }
         };
         Ok(Ex::V(match a.written.clone() {
@@ -2176,6 +2156,10 @@ impl<'f> Cc<'f> {
         for (o, _) in &c.captures {
             caps.push(self.capture(*o, fused, here)?);
         }
+        let same = match c.id {
+            IdRule::Same(l) => c.captures.iter().position(|(o, _)| *o == l),
+            _ => None,
+        };
         self.sizes.push(Size::default());
         let byref = std::mem::replace(&mut self.byref, false);
         let code = self.copy_code(c);
@@ -2187,7 +2171,10 @@ impl<'f> Cc<'f> {
             for e in &caps {
                 captured.push(e(cx)?);
             }
-            let id = code.id.eval(&cx.view());
+            let id = match same.map(|k| &captured[k]) {
+                Some(Value::Fn(f)) => f.id(),
+                _ => code.id.eval(&cx.view()),
+            };
             Ok(Value::Fn(closure_of(FnValue::Copy { code: code.clone(), captured: captured.into(), id, table: cx.table.clone() })))
         })))
     }

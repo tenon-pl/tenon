@@ -180,7 +180,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     for p in params.iter().filter(|p| p.tail) {
         let n = &p.name;
         match (&p.ty, &result) {
-            (Ty::Fn(_, r), Some(t)) if **r == *t => {}
+            (f @ Ty::Fn(..), Some(t)) if f.params_of().1 == t => {}
             (Ty::Fn(..), _) => return Err(format!("{name}: @tail {n}: a @tail parameter gives what the function gives, and {n} gives another type")),
             _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
         }
@@ -203,9 +203,6 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     let last = params.pop().unwrap();
     if last.rep != Rep::One || matches!(last.ty, Ty::Fn(..)) {
         return Err(format!("{name}: the last parameter {last} is a value, written once"));
-    }
-    if matches!(result, Ty::Returned(_)) {
-        return Err(format!("{name}: a function gives a value"));
     }
     for p in &params {
         match &p.ty {

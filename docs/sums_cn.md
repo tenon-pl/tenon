@@ -246,7 +246,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 **函数值**
 
 - 经类型变量带的函数值是同一个值：`(type (box a) <b: a | off>)` 之后，`(b inc)` 是 `(box (num->num))`。这时 `v` 是值参数，上一步的输出会填入单独写的函数名（`3 |> (b inc)` 带 4），同 `some` 一样。
-- 结果是类型变量的函数类型，在这个变量是函数类型时是平的（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`(type (op a) <run: num->a | idle>)` 之后，`(op (num->num))` 的 `run` 带的是 `num->num->num`。
+- 函数类型的类型变量不管代表什么，参数的个数都不变（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`(type (op a) <run: num->a | idle>)` 之后，`(op (num->num))` 的 `run` 带的是 `num->(num->num)`。`num->num->num` 也能给，成为取它第一个参数的函数：`(run add)`。
 
 **报错**
 
@@ -362,7 +362,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 - `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）；`a holds num; position 0 of the previous step's output gives text`（对 `(text, num)?` 写 `(some (a:num, b))`）
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)`（带的值是函数而名字没写函数类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
-- `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->a; the value it is bound to is num->(num->num)`（`(some g:num->_)`：要写 `g:num->(_->_)`）
+- `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->num->num; the value it is bound to is num->(num->num)`（对 `(op (num->num))` 写 `(run g:num->num->num)`：要写 `g:num->(num->num)`）
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`；`(none _)` 也这样

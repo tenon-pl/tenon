@@ -406,11 +406,10 @@ fn ty_into(t: &Ty, out: &mut String) {
         Ty::Fn(..) => {
             let (ps, r) = t.params_of();
             out.push_str("fn(");
-            list(&mut ps.into_iter(), ", ", out);
+            list(&mut ps.iter(), ", ", out);
             out.push_str(") -> ");
             ty_into(r, out);
         }
-        Ty::Returned(t) => ty_into(t, out),
         Ty::Tuple(ts) => {
             out.push('(');
             list(&mut ts.iter(), ", ", out);

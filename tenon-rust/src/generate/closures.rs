@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 use std::fmt::Write;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr};
-use super::types::{copy, params_of, sum_of, word};
+use super::types::{copy, sum_of, word};
 use super::body::{Fc, borrowed, local};
 
 impl<'f> Fc<'f> {
@@ -293,7 +293,7 @@ impl<'f> Fc<'f> {
         Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body})\n}}"))
     }
 
-    pub(super) fn apply(&mut self, g: &mut Gen, a: &Apply, ty: &Ty) -> R<String> {
+    pub(super) fn apply(&mut self, g: &mut Gen, a: &Apply) -> R<String> {
         let resolved;
         let a = match self.resolve(&a.f) {
             f if f != a.f => {
@@ -303,10 +303,7 @@ impl<'f> Fc<'f> {
             _ => a,
         };
         let fl = local(&a.f)?;
-        let ft = self.f.local(fl).ty.clone();
-        let (ps, _) = params_of(&ft);
-        let n = ps.len();
-        let inner = self.application(g, a, fl, n, ty)?;
+        let inner = self.application(g, a, fl)?;
         Ok(match &a.written {
             Some(w) => {
                 let cx = self.cx();
@@ -317,59 +314,35 @@ impl<'f> Fc<'f> {
         })
     }
 
-    /// The application `a` of the function `fl` of `n` parameters, as a Rust expression giving a
-    /// `Result`: one call deeper where all are given.
-    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId, n: usize, ty: &Ty) -> R<String> {
+    /// The application `a` of the function `fl`, one call deeper, as a Rust expression giving a
+    /// `Result`.
+    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId) -> R<String> {
         if let Some(c) = self.inline_apply.get(&fl).copied() {
             return self.applied(g, a, c);
         }
-        let given = a.args.len();
-        if given >= n {
-            let lent = self.repr[fl as usize] == Repr::ByRef && self.lends_param(fl);
-            let mut xs = Vec::new();
-            for x in &a.args {
-                xs.push(match lent {
-                    true => self.refer(g, x)?,
-                    false => self.read(g, x)?,
-                });
-            }
-            let arg = match xs.len() {
-                1 => xs.pop().unwrap(),
-                _ => format!("({},)", xs.join(", ")),
-            };
-            let cx = self.cx();
-            let call = match lent {
-                true => format!("{}({cx}, {arg})", self.name(fl)),
-                false => self.call_fn(&a.f, &arg)?,
-            };
-            let name = match self.repr[fl as usize] {
-                Repr::ByRef => self.closure_name(g, fl),
-                Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),
-                _ => format!("{}.name()", self.name(fl)),
-            };
-            return Ok(format!("rt::deeper({cx}, {name}, || {call})"));
+        let lent = self.repr[fl as usize] == Repr::ByRef && self.lends_param(fl);
+        let mut xs = Vec::new();
+        for x in &a.args {
+            xs.push(match lent {
+                true => self.refer(g, x)?,
+                false => self.read(g, x)?,
+            });
         }
-        let f = match self.repr[fl as usize] {
-            Repr::FnVal | Repr::RefCell | Repr::FnRef | Repr::Frozen | Repr::FnArg => self.frozen(fl),
-            r => return Err(format!("a partial application of a function held as {r:?}")),
+        let arg = match xs.len() {
+            1 => xs.pop().unwrap(),
+            _ => format!("({},)", xs.join(", ")),
         };
-        let mut pre = format!("let f = {f};\n");
-        for (k, x) in a.args.iter().enumerate() {
-            let v = self.read(g, x)?;
-            writeln!(pre, "let a{k} = {v};").unwrap();
-        }
-        let left: Vec<String> = (given..n).map(|k| format!("r{k}")).collect();
-        let (pa, pr) = g.fn_parts(ty)?;
-        let pat = match &left[..] {
-            [r] => r.clone(),
-            _ => format!("({})", left.join(", ")),
+        let cx = self.cx();
+        let call = match lent {
+            true => format!("{}({cx}, {arg})", self.name(fl)),
+            false => self.call_fn(&a.f, &arg)?,
         };
-        let all: Vec<String> = (0..given).map(|k| format!("a{k}.clone()")).chain(left).collect();
-        let arg = match all.len() {
-            1 => all[0].clone(),
-            _ => format!("({},)", all.join(", ")),
+        let name = match self.repr[fl as usize] {
+            Repr::ByRef => self.closure_name(g, fl),
+            Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),
+            _ => format!("{}.name()", self.name(fl)),
         };
-        Ok(format!("Ok({{\n{pre}rt::FnVal::new(f.name(), None, move |cx: &Cx, {pat}: {pa}| -> Result<{pr}, Error> {{ f.call(cx, {arg}) }})\n}})"))
+        Ok(format!("rt::deeper({cx}, {name}, || {call})"))
     }
 
     /// The function value `c` applied by `a` where it is made: its body in place, one call deeper.

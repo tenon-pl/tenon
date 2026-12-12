@@ -328,7 +328,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     self.apply(f, args, written, self.span(t))
                 }
             },
-            Kind::Fn(f) => self.closure(t, f, ClosureKind::Copy, &[], &t.ty, false)?,
+            Kind::Fn(f) => self.closure(t, f, ClosureKind::Copy, false)?,
             Kind::Tuple(ts) => {
                 let vs = self.values(ts)?;
                 self.let_(t.ty.clone(), Rhs::Tuple(vs), self.span(t))
@@ -345,13 +345,6 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     (a, _) => a,
                 }
             }
-            Kind::Flat(g) => match &g.kind {
-                Kind::Fn(f) => self.flat(t, g, f, ClosureKind::Copy)?,
-                _ => {
-                    let g = self.value(g, false)?;
-                    self.by_type(g, &t.ty)?
-                }
-            },
         })
     }
 
@@ -407,19 +400,17 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     /// its call, or a variable without a name. `tail`: the call is in tail position and calls it at
     /// most once, in its own place.
     fn function(&mut self, t: &'t Term, tail: bool) -> R<Atom> {
-        let Some((of, f)) = self.in_run_of(t) else { return self.term(t, false) };
-        match std::ptr::eq(of, t) {
-            true => self.closure(t, f, ClosureKind::ByRef, &[], &t.ty, tail),
-            false => self.flat(t, of, f, ClosureKind::ByRef),
+        match self.in_run_of(t) {
+            Some(f) => self.closure(t, f, ClosureKind::ByRef, tail),
+            None => self.term(t, false),
         }
     }
 
-    /// The function value `t` writes out, and the term it is, where it may run in the run it is written
-    /// in: it shares that run, or nothing binds again what it copies.
-    fn in_run_of(&self, t: &'t Term) -> Option<(&'t Term, &'t Fn)> {
-        let of = if let Kind::Flat(g) = &t.kind { g } else { t };
-        let Kind::Fn(f) = &of.kind else { return None };
-        (f.holds == Holds::Shares || !f.uses.iter().any(|v| self.again[*v as usize])).then_some((of, f))
+    /// The function value `t` writes out, where it may run in the run it is written in: it shares that
+    /// run, or nothing binds again what it copies.
+    fn in_run_of(&self, t: &'t Term) -> Option<&'t Fn> {
+        let Kind::Fn(f) = &t.kind else { return None };
+        (f.holds == Holds::Shares || !f.uses.iter().any(|v| self.again[*v as usize])).then_some(f)
     }
 
     /// The arguments `args`, those `takes` says a function parameter takes as `function` gives them, with
@@ -442,23 +433,12 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         Ok(out)
     }
 
-    /// The closure of the function value `f`, written as `of`, by the type of `t`, the same flat.
-    fn flat(&mut self, t: &'t Term, of: &'t Term, f: &'t Fn, kind: ClosureKind) -> R<Atom> {
-        let more: Vec<Ty> = t.ty.params_of().0.iter().skip(f.params.len()).map(|t| (*t).clone()).collect();
-        if more.is_empty() {
-            let g = self.value(of, false)?;
-            return self.by_type(g, &t.ty);
-        }
-        self.closure(of, f, kind, &more, &t.ty, false)
-    }
-
-    /// The closure of type `ty` that `f` is, written as `of`, with the parameters `more`, which what
-    /// `f` gives is called on.
-    fn closure(&mut self, of: &'t Term, f: &'t Fn, kind: ClosureKind, more: &[Ty], ty: &Ty, tail: bool) -> R<Atom> {
+    /// The closure the function value `f`, written as `of`, is.
+    fn closure(&mut self, of: &'t Term, f: &'t Fn, kind: ClosureKind, tail: bool) -> R<Atom> {
         if let Kind::Apply(g, args) = &f.body.kind
             && let Kind::Var(v) = g.kind
             && !self.again[v as usize]
-            && g.ty == *ty
+            && g.ty == of.ty
             && on_its_own(f, args)
         {
             return self.var(v);
@@ -486,23 +466,18 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             }
         };
         let name = if of.from.is_none() { Sym::Y_LOCAL } else { Sym::X_LOCAL };
-        let mut params: Vec<LocalId> = f.params.iter().map(|p| self.param(*p, name, LocalKind::ClosureParam)).collect();
-        let rest: Vec<LocalId> = more.iter().map(|t| self.local(Sym::X_LOCAL, t.clone(), LocalKind::ClosureParam)).collect();
+        let params: Vec<LocalId> = f.params.iter().map(|p| self.param(*p, name, LocalKind::ClosureParam)).collect();
         self.around.push(around);
-        let body = self.block(|s| {
-            if rest.is_empty() {
-                return s.result(&f.body, &f.body.ty, tail);
-            }
-            let g = s.term(&f.body, false)?;
-            let g = s.call_on(g, &rest);
-            s.by_type(g, ty.params_of().1)
-        });
+        let body = self.block(|s| s.result(&f.body, &f.body.ty, tail));
         let around = self.around.pop().expect("a function value");
         outer.into_iter().for_each(|(v, l)| self.at[v as usize] = Some(Atom::Local(l)));
-        params.extend(rest);
-        let id = match definition(f).or(f.node).filter(|_| f.uses.is_empty()) {
-            Some(n) => IdRule::Fixed(self.lw.key(n)),
-            None => IdRule::None,
+        let id = match (definition(f).or(f.node).filter(|_| f.uses.is_empty()), f.of) {
+            (Some(n), _) => IdRule::Fixed(self.lw.key(n)),
+            (None, Some(v)) => match self.var(v)? {
+                Atom::Local(l) => IdRule::Same(l),
+                _ => IdRule::None,
+            },
+            (None, None) => IdRule::None,
         };
         let name = of.from.as_ref().map_or_else(|| Text::plain("step"), |p| self.written(p));
         let (captures, binds) = match around {
@@ -511,7 +486,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         };
         let c = Closure { kind, params, captures, id, name, body: body?, branch: false, own: Own::Unknown };
         let span = self.span(of);
-        let a = self.let_(ty.clone(), Rhs::Closure(Box::new(c)), span);
+        let a = self.let_(of.ty.clone(), Rhs::Closure(Box::new(c)), span);
         if let Atom::Local(l) = a {
             self.in_run[l as usize] = kind == ClosureKind::ByRef;
             if !binds.is_empty() {
@@ -529,43 +504,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         self.term(&f.body, tail)
     }
 
-    /// The function value `f` applied to `args`: the function of its parameters left where it takes
-    /// more.
+    /// The function value `f` applied to `args`, all its parameters.
     fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, span: Option<Span>) -> Atom {
-        let ft = self.ty(&f);
-        let (ps, r) = ft.params_of();
-        let left: Vec<Ty> = ps[args.len()..].iter().map(|t| (*t).clone()).collect();
-        self.let_(Ty::function(&left, r.clone()), Rhs::Apply(Apply { f, args, written }), span)
-    }
-
-    /// `f` called on the first of `args`, as many as it takes, then what that gives on the rest.
-    fn call_on(&mut self, mut f: Atom, mut args: &[LocalId]) -> Atom {
-        while !args.is_empty() {
-            let (now, left) = args.split_at(self.ty(&f).params_of().0.len().min(args.len()));
-            f = self.apply(f, now.iter().map(|l| Atom::Local(*l)).collect(), None, None);
-            args = left;
-        }
-        f
-    }
-
-    /// The function value `f` by the type `to`, which takes the same parameters, in one call or in
-    /// several.
-    fn by_type(&mut self, f: Atom, to: &Ty) -> R<Atom> {
-        let ty = self.ty(&f);
-        if ty == *to || !matches!((&ty, to), (Ty::Fn(..), Ty::Fn(..))) {
-            return Ok(f);
-        }
-        let f = self.held(f);
-        let Atom::Local(l) = f else { return Err("a function value that is no local".into()) };
-        let own = self.local(self.locals[l as usize].name, ty, LocalKind::Capture);
-        let (ps, r) = to.params_of();
-        let params: Vec<LocalId> = ps.iter().map(|t| self.local(Sym::X_LOCAL, (*t).clone(), LocalKind::ClosureParam)).collect();
-        let body = self.block(|s| {
-            let g = s.call_on(Atom::Local(own), &params);
-            s.by_type(g, r)
-        })?;
-        let c = Closure { kind: ClosureKind::Copy, params, captures: vec![(l, own)], id: IdRule::None, name: Text::plain("step"), body, branch: false, own: Own::Unknown };
-        Ok(self.let_(to.clone(), Rhs::Closure(Box::new(c)), None))
+        let r = self.ty(&f).params_of().1.clone();
+        self.let_(r, Rhs::Apply(Apply { f, args, written }), span)
     }
 
     // Calls.
@@ -600,12 +542,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     fn join(&mut self, t: &'t Term, c: &'t core::Call, r: &RoleCall, applies: bool, tail: bool) -> R<Atom> {
         let [step, x] = &c.args[..] else { return Err("a junction takes its step and a value".into()) };
         if applies {
-            let of = if let Kind::Flat(g) = &step.kind { g } else { step };
-            let Kind::Fn(f) = &of.kind else { return Err("the step of a junction is no function value written out".into()) };
+            let Kind::Fn(f) = &step.kind else { return Err("the step of a junction is no function value written out".into()) };
             let x = self.function(x, false)?;
-            let tail = tail && std::ptr::eq(of, step) && !converts_first(f);
-            let a = self.put(f, vec![x], tail)?;
-            return self.by_type(a, &t.ty);
+            return self.put(f, vec![x], tail && !converts_first(f));
         }
         let x = self.value(x, false)?;
         let step = self.function(step, false)?;
@@ -680,10 +619,17 @@ fn on_its_own(f: &Fn, args: &[Term]) -> bool {
     args.len() == f.params.len() && args.iter().zip(&f.params).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p))
 }
 
-/// The number of the definition that `f` only calls, on its own parameters.
+/// The number of the definition that `f`, or the function value it gives, only calls, on the
+/// parameters of both.
 fn definition(f: &Fn) -> Option<u64> {
-    let Kind::Call(core::Call { callee: Calls::Def(d), args, .. }) = &f.body.kind else { return None };
-    (d.late() && on_its_own(f, args)).then_some(d.serial.0)
+    let (params, body) = match &f.body.kind {
+        Kind::Fn(g) => (&g.params[..], &g.body),
+        _ => (&[][..], &f.body),
+    };
+    let Kind::Call(core::Call { callee: Calls::Def(d), args, .. }) = &body.kind else { return None };
+    let own = || f.params.iter().chain(params);
+    let calls = args.len() == own().count() && args.iter().zip(own()).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p));
+    (d.late() && calls).then_some(d.serial.0)
 }
 
 /// Finds the variables bound in two places, or in a function value that shares the run they are
@@ -748,7 +694,7 @@ impl<'t> Binds<'t> {
                 }
                 r.iter().for_each(|t| self.term(t));
             }
-            Kind::Scope(t) | Kind::Flat(t) => self.term(t),
+            Kind::Scope(t) => self.term(t),
         }
     }
 }

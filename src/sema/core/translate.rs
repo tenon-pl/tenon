@@ -420,7 +420,8 @@ impl<'c> Translate<'c> {
                 Some(_) => self.function(q, cell, i, cell.wrap_arc(i), &want[i], Holds::Copies, false)?,
                 None => {
                     let t = self.value(q, x.filter(|_| !held))?;
-                    as_flat(self.converted(t, cell, i, cell.wrap_arc(i).as_ref())?, &want[i])
+                    let t = self.converted(t, cell, i, cell.wrap_arc(i).as_ref())?;
+                    self.taken(t, &want[i], Holds::Copies)
                 }
             });
         }
@@ -449,20 +450,20 @@ impl<'c> Translate<'c> {
         let Some(r) = &j.junction else { return filled(self, v, out).map(|(g, _)| g) };
         let sig = &role_sig(r).sig;
         let mut types = self.told(&junction, sig.vars(), &|| r.def.full().to_string())?;
-        let Some(Ty::Fn(takes, gives)) = sig.params.first().map(|p| &p.ty) else { return Err("a junction takes its step, a function, first".into()) };
+        let Some((takes, gives)) = sig.params.first().and_then(|p| p.ty.one_param()) else { return Err("a junction takes its step, a function, first".into()) };
         let p = self.made(put(takes, &types));
         let mut inner = Vec::new();
         let (g, y) = filled(self, p, &mut inner)?;
         let passed = matches!(g, Gives::Passed);
         let body = self.close(inner, g, Some(y));
         // A step without a result gives what it is given, which the check leaves open.
-        if let Ty::Var(k) = **gives
+        if let Ty::Var(k) = *gives
             && passed
         {
             types[k as usize] = body.ty.clone();
         }
         let joins = Joins { early: cell.told(|t| t.early()), applies: j.applies };
-        let f = as_flat(self.function_of(Holds::Shares, vec![p], body), &put(&Ty::func((**takes).clone(), (**gives).clone()), &types));
+        let f = self.function_of(Holds::Shares, vec![p], body);
         let t = self.role(r, types.into_iter().collect(), joins, vec![f, self.read(v)])?;
         Ok(give(t, passed, out))
     }
@@ -515,7 +516,7 @@ impl<'c> Translate<'c> {
     fn function_of(&self, holds: Holds, params: Vec<VarId>, body: Term) -> Term {
         let ps: Vec<Ty> = params.iter().map(|p| self.vars[*p as usize].ty.clone()).collect();
         let ty = Ty::function(&ps, body.ty.clone());
-        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None })), ty)
+        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None, of: None })), ty)
     }
 
     /// The argument `i` of the call `args` for a function parameter of type `t`; `operand` as
@@ -538,7 +539,6 @@ impl<'c> Translate<'c> {
         let placed = self.placed[self.frame];
         let body = self.scoped(q, on)?;
         let body = self.converted(body, cell, i, cell.wrap_arc(i).as_ref())?;
-        let body = self.rest(body, &params[1..])?;
         Ok(self.numbered(self.function_of(holds, params, body).from(q), q, cell, i, placed))
     }
 
@@ -556,7 +556,8 @@ impl<'c> Translate<'c> {
         let body = reads(cell, i) == Some(Reads::Body) && !once(cell, i);
         if given || !body && !(tail && once(cell, i)) {
             let f = self.value(q, None)?;
-            return Ok(as_flat(self.numbered(f, q, cell, i, placed), t));
+            let f = self.numbered(f, q, cell, i, placed);
+            return Ok(self.taken(f, t, holds));
         }
         let params: Vec<VarId> = params_of(t).into_iter().map(|t| self.made(t)).collect();
         if params.is_empty() {
@@ -566,8 +567,12 @@ impl<'c> Translate<'c> {
             self.names.push(Default::default());
         }
         let made = match body {
-            true => self.body_of(q, params.first().copied(), holds).and_then(|b| self.converted(b, cell, i, convert.as_ref())).and_then(|b| self.rest(b, &params[1..])),
-            false => self.value(q, None).and_then(|f| self.rest(f, &params)),
+            true => self.body_of(q, params.first().copied(), holds).and_then(|b| self.converted(b, cell, i, convert.as_ref())),
+            false => self.value(q, None).and_then(|f| {
+                let f = self.taken(f, t, holds);
+                self.binds += 1;
+                apply(f, params.iter().map(|v| self.read(*v)).collect())
+            }),
         };
         if holds == Holds::Copies {
             self.names.pop();
@@ -595,19 +600,51 @@ impl<'c> Translate<'c> {
         f
     }
 
-    /// The function `f` called on the parameters `rest`; `f` without any.
-    fn rest(&mut self, f: Term, rest: &[VarId]) -> R<Term> {
-        if rest.is_empty() {
-            return Ok(f);
+    /// The function value `f` where one of type `want` is taken: where that is of one parameter and
+    /// `f` of several, the function that calls `f` on the tuple of them it is given, or that gives the
+    /// function of the others for the first one it is given.
+    fn taken(&mut self, f: Term, want: &Ty, holds: Holds) -> Term {
+        let (ps, _) = f.ty.params_of();
+        let Some((a, _)) = want.one_param().filter(|_| ps.len() > 1) else { return f };
+        let (a, whole) = (a.clone(), a.positions() == Some(ps));
+        let (ps, from) = (ps.to_vec(), f.from.clone());
+        let mut out = Vec::new();
+        let (holds, params, body, node, of) = match f.kind {
+            Kind::Fn(_) => {
+                let mut f = f;
+                let Kind::Fn(g) = &mut f.kind else { unreachable!("a function value written out") };
+                let body = std::mem::replace(&mut g.body, Term::new(Kind::Global(0), Ty::Nothing));
+                (g.holds, std::mem::take(&mut g.params), body, g.node, None)
+            }
+            _ => {
+                let v = match f.kind {
+                    Kind::Var(v) => v,
+                    _ => self.hold(f, &mut out),
+                };
+                let params: Vec<VarId> = ps.iter().map(|t| self.made(t.clone())).collect();
+                let body = apply(self.read(v), params.iter().map(|p| self.read(*p)).collect()).expect("a call with every parameter");
+                self.binds += 1;
+                (holds, params, body, None, Some(v))
+            }
+        };
+        let (first, body) = match whole {
+            true => {
+                let x = self.made(a);
+                let (ty, unpack) = (body.ty.clone(), Stmt::Unpack(params.iter().map(|v| Some(*v)).collect(), self.read(x)));
+                (x, Term::new(Kind::Block(vec![unpack], Some(Box::new(body))), ty))
+            }
+            false => (params[0], self.function_of(Holds::Copies, params[1..].to_vec(), body)),
+        };
+        let mut f = self.function_of(holds, vec![first], body);
+        if let Kind::Fn(g) = &mut f.kind {
+            (g.node, g.of) = (node, of);
         }
-        self.binds += 1;
-        apply(f, rest.iter().map(|v| self.read(*v)).collect())
+        f.from = from;
+        self.close(out, Gives::Value(f), None)
     }
 
-    /// The function value with the parameters `holes`, the result `result`, whose body `f` writes,
-    /// given them.
-    fn lambda(&mut self, holes: Vec<(Name, Ty)>, result: &Ty, f: impl FnOnce(&mut Self, &[VarId], &mut Vec<Stmt>) -> R<Gives>) -> R<Term> {
-        let want = holes.iter().rev().fold(result.clone(), |r, (_, t)| Ty::func(t.clone(), r));
+    /// The function value with the parameters `holes` whose body `f` writes, given them.
+    fn lambda(&mut self, holes: Vec<(Name, Ty)>, f: impl FnOnce(&mut Self, &[VarId], &mut Vec<Stmt>) -> R<Gives>) -> R<Term> {
         let params: Vec<VarId> = holes.into_iter().map(|(n, t)| self.var(n, t)).collect();
         self.names.push(Default::default());
         let givens = std::mem::replace(&mut self.givens, params.clone());
@@ -616,7 +653,7 @@ impl<'c> Translate<'c> {
         self.givens = givens;
         self.names.pop();
         let body = self.close(out, g?, None);
-        Ok(as_flat(self.function_of(Holds::Copies, params, body), &want))
+        Ok(self.function_of(Holds::Copies, params, body))
     }
 
     /// The function value of the call `p`, which has no value to take its last parameter from.
@@ -626,20 +663,20 @@ impl<'c> Translate<'c> {
             Pipe::App(f, args) => (f, args),
             _ => unreachable!("a call that lacks its last parameter"),
         };
-        let (name, last, result) = match f {
+        let (name, last) = match f {
             Fun::Def(c) if c.def.inline => {
-                let (ps, on, result) = self.expansion(c)?;
+                let (ps, on, _) = self.expansion(c)?;
                 let t = if c.def.step() { on } else { ps[c.def.sig.params.len()].clone() };
-                (c.def.sig.last.as_ref().map_or(Sym::EMPTY, |p| p.name), t, result)
+                (c.def.sig.last.as_ref().map_or(Sym::EMPTY, |p| p.name), t)
             }
             f => {
                 let (sig, types) = self.instance(f, args)?;
                 // A `case` without a result has the value it takes apart last of `params`.
                 let p = sig.last.as_ref().or(sig.params.last()).ok_or("a call that lacks no parameter")?;
-                (p.name, put(&p.ty, &types), put(&declared(&sig.result), &types))
+                (p.name, put(&p.ty, &types))
             }
         };
-        let t = self.lambda(vec![(name.into(), last)], &result, |tr, ps, out| match f {
+        let t = self.lambda(vec![(name.into(), last)], |tr, ps, out| match f {
             Fun::Def(c) if c.def.inline => tr.inline(c, args, Some(ps[0]), Some(None), out),
             f => tr.call(f, args, Some(ps[0]), Some(None), out, p),
         })?;
@@ -651,8 +688,7 @@ impl<'c> Translate<'c> {
         let Pipe::App(f, args) = q else { return self.value(q, None) };
         let (sig, types) = self.instance(f, args)?;
         let holes = sig.params.iter().chain(&sig.last).map(|p| (p.name.into(), put(&p.ty, &types))).collect();
-        let result = put(&declared(&sig.result), &types);
-        let t = self.lambda(holes, &result, |tr, ps, out| match f {
+        let t = self.lambda(holes, |tr, ps, out| match f {
             Fun::Def(c) if c.def.inline => {
                 let on = ps.last().copied().filter(|_| c.def.step());
                 tr.body(&with_all(c)?, ps.iter().take(c.def.params.len()).map(|v| Param::Var(*v)).collect(), on, out)
@@ -720,6 +756,13 @@ impl<'c> Translate<'c> {
         let many = sig.params.last().is_some_and(|p| p.rep == Rep::Many);
         // Only a built-in without a result has the parameter fed among `params`.
         let fed = fed || sig.last.is_none() && nothing && (args.is_empty() && n > 0 || !many && args.len() < n);
+        let x = match (x, sig.last.as_ref().or(sig.params.last())) {
+            (Some(v), Some(p)) if fed => {
+                let t = self.taken(self.read(v), &put(&p.ty, &types), Holds::Copies);
+                Some(if matches!(t.kind, Kind::Var(_)) { v } else { self.hold(t, out) })
+            }
+            _ => x,
+        };
         let Some(k) = written else {
             return self.feed(&args.cell, x, out, &mut |tr, before, y, out| {
                 let on = read.unwrap_or(before.or(y));
@@ -768,7 +811,7 @@ impl<'c> Translate<'c> {
         }
         let t = self.value(&args[i], x.filter(|_| !matches!(p.ty, Ty::Fn(..))))?;
         let t = self.converted(t, &args.cell, i, args.cell.wrap_arc(i).as_ref())?;
-        Ok(as_flat(t, &put(&p.ty, types)))
+        Ok(self.taken(t, &put(&p.ty, types), if kept == Some(i) { Holds::Copies } else { Holds::Shares }))
     }
 
     /// The `case` `c`, the call of `f` with `args`.
@@ -866,7 +909,22 @@ impl<'c> Translate<'c> {
             });
         }
         all.extend(more);
-        Ok(apply(f, all)?.from(p))
+        if ps.len() <= all.len() {
+            return Ok(apply(f, all)?.from(p));
+        }
+        // The arguments written are evaluated here, once.
+        let mut out = Vec::new();
+        for t in &mut all {
+            if !matches!(t.kind, Kind::Var(_) | Kind::Lit(_)) {
+                let v = self.hold(std::mem::replace(t, Term::new(Kind::Global(0), Ty::Nothing)), &mut out);
+                *t = self.read(v);
+            }
+        }
+        let params: Vec<VarId> = ps[all.len()..].iter().map(|t| self.made(t.clone())).collect();
+        all.extend(params.iter().map(|v| self.read(*v)));
+        let body = apply(f, all)?;
+        let f = self.function_of(Holds::Copies, params, body).from(p);
+        Ok(self.close(out, Gives::Value(f), None))
     }
 
     /// The call of the application `a` with its parameters left given, its arguments reading `on`.
@@ -888,19 +946,19 @@ impl<'c> Translate<'c> {
         };
         let given = |j: usize| args.iter().position(|q| matches!(q, Pipe::Var(Slot::Given(k)) if *k == j));
         let n = a.holes.len();
-        let (tys, result): (Vec<Ty>, Ty) = match f {
+        let tys: Vec<Ty> = match f {
             Fun::Def(c) if c.def.inline => {
-                let (ps, on, result) = self.expansion(c)?;
-                ((0..n).map(|j| given(j).and_then(|i| ps.get(i).cloned()).unwrap_or_else(|| on.clone())).collect(), result)
+                let (ps, on, _) = self.expansion(c)?;
+                (0..n).map(|j| given(j).and_then(|i| ps.get(i).cloned()).unwrap_or_else(|| on.clone())).collect()
             }
             f => {
                 let (sig, types) = self.instance(f, args)?;
                 let last = sig.last.as_ref().or(sig.params.last());
-                ((0..n).map(|j| given(j).and_then(|i| sig.param(i)).or(last).map_or(UNTOLD, |p| put(&p.ty, &types))).collect(), put(&declared(&sig.result), &types))
+                (0..n).map(|j| given(j).and_then(|i| sig.param(i)).or(last).map_or(UNTOLD, |p| put(&p.ty, &types))).collect()
             }
         };
         let holes = a.holes.iter().zip(tys).map(|(h, t)| (h.name.into(), t)).collect();
-        let t = self.lambda(holes, &result, |tr, _, out| tr.filled(a, None, out, p))?;
+        let t = self.lambda(holes, |tr, _, out| tr.filled(a, None, out, p))?;
         Ok(t.from(p))
     }
 
@@ -1017,35 +1075,17 @@ fn give(t: Term, nothing: bool, out: &mut Vec<Stmt>) -> Gives {
     Gives::Value(t)
 }
 
-/// The result `t` a signature declares as that of a type of its function: a function it writes out
-/// stays apart from its parameters.
-fn declared(t: &Ty) -> Ty {
-    match t {
-        Ty::Fn(..) => Ty::Returned(Arc::new(t.clone())),
-        t => t.clone(),
-    }
-}
-
-/// The function value `f` by the type `want`, the same or flat.
-fn as_flat(f: Term, want: &Ty) -> Term {
-    if f.ty == *want || !flat(&f.ty, want) {
-        return f;
-    }
-    Term::new(Kind::Flat(Box::new(f)), want.clone())
-}
-
 fn apply(f: Term, args: Vec<Term>) -> R<Term> {
     let (ps, r) = f.ty.params_of();
-    if args.len() > ps.len() {
+    if args.len() != ps.len() {
         return Err(format!("{} called with {} arguments", f.ty, args.len()));
     }
-    let left: Vec<Ty> = ps[args.len()..].iter().map(|p| (*p).clone()).collect();
-    let ty = Ty::function(&left, r.clone());
+    let ty = r.clone();
     Ok(Term::new(Kind::Apply(Box::new(f), args), ty))
 }
 
 fn params_of(t: &Ty) -> Vec<Ty> {
-    t.params_of().0.into_iter().cloned().collect()
+    t.params_of().0.to_vec()
 }
 
 fn global_ty(i: usize) -> Ty {

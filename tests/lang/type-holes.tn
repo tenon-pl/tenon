@@ -110,15 +110,14 @@ h:_->_->_ = add
 # expect warning: c1: (if (k == 0) (h k) (c2 (k - 1)) 0) does not read the previous step's output, which is dropped
 
 # ---
-# A result `_` that comes out as a function type makes the type flat, as a type variable does;
-# the name is read by the one parameter written, and an argument for it by the type inferred, in
-# the group of its def and outside it.
+# Each `_` a part of a type with as many parameters as are written; an argument is read by the type
+# inferred, in the group of its def and outside it.
 (import imports.flow)
 (def (add k:num n:num) n + k * 10)
-(def (u1 f:_->_) h:num->num->num = f |> (h 3 4))
-(def (v1 n:num f:_->_) h:num->num->num = f |> (if (n == 0) (h 3 4) (v2 (n - 1)) 0))
+(def (u1 f:_->_->_) h:num->num->num = f |> (h 3 4))
+(def (v1 n:num f:_->_->_) h:num->num->num = f |> (if (n == 0) (h 3 4) (v2 (n - 1)) 0))
 (def (v2 n:num) (v1 n add))
-(def (part f:num->_ x) h:num->num->num = f |> (f 5) |> (case (some g:_->_) (g x) none x))
+(def (part f:num->_->_ x) h:num->num->num = f |> (f 5) |> (case (some g:_->_) (g x) none x))
 (print (u1 add) (v2 1) (part add 6))
 
 # expect stderr: 34 34 56
@@ -127,19 +126,20 @@ h:_->_->_ = add
 # expect warning: part: function variable h is bound and never read
 
 # ---
-# A step written for a result `_` may give a function value, called on the rest.
+# A step written for a result `_` may give a function value.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k * 10)
 (def (mk n:num) (add n))
 f:num->_ = mk
-g:num->num->num = f
-(def (go c:num) k:num->_ = mk |> (assert c) |> j:num->num->num = k |> (j 1 2))
-(print (g 1 2) (go 1))
+g:num->(num->num) = f
+(def (go c:num) k:num->_ = mk |> (assert c) |> j:num->num = (k 1) |> (j 2))
+h:num->num = (g 1)
+(print (h 2) (go 1))
 
 # expect stderr: 12 12
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
-# expect warning: go: (j 1 2) does not read the previous step's output, which is dropped
+# expect warning: go: (j 2) does not read the previous step's output, which is dropped
 
 # ---
 # One that takes a function value giving a function value writes the result in parentheses.
@@ -160,7 +160,9 @@ h:num->(_->_) = mk
 (def (mk n:num) inc)
 (print (case (some g:num->_) 1 none 0 (some mk)))
 
-# expect error: g holds num->a; the value it is bound to is num->(num->num)
+# expect stderr: 1
+# expect warning: def (mk n): parameter n is never used in the body
+# expect warning: function variable g is bound and never read
 
 # ---
 # An @inline def: the types are each call's own.
