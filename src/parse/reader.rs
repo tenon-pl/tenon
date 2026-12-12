@@ -1276,7 +1276,7 @@ impl<'t> Reader<'t> {
 
     /// A type: a name, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign type or an alias with
     /// its arguments `(NAME A ...)`, a notation (`[X]`, `X?`), or `A->B`; and whether it is a
-    /// function in parentheses, which as a result is a function given whole. Without `cx` it is
+    /// function in parentheses, which a postfix notation may follow. Without `cx` it is
     /// only read past, the type given a `Ty::Fn` where it is a function type, else
     /// `Ty::Nothing`, an error naming what was expected (`what` for its first part); with it,
     /// its names are read by `cx` and an error names the type, `src`.
@@ -1285,15 +1285,14 @@ impl<'t> Reader<'t> {
         if !self.type_sym("->") {
             return Ok((first, closed));
         }
-        let Some(cx) = cx else {
-            crate::interp::eval::deep(|| self.ty(None, "a type after ->"))?;
-            return Ok((Ty::func(Ty::Nothing, Ty::Nothing), false));
-        };
-        let result = match crate::interp::eval::deep(|| self.ty(Some(cx), "a type after ->"))? {
-            (f, true) => Ty::Returned(Arc::new(f)),
-            (r, false) => r,
-        };
-        Ok((Ty::func(first, result), false))
+        let mut parts = vec![first];
+        loop {
+            let (t, _) = self.postfix(cx.as_deref_mut(), "a type after ->")?;
+            if !self.type_sym("->") {
+                return Ok((if cx.is_some() { Ty::function(&parts, t) } else { Ty::func(Ty::Nothing, Ty::Nothing) }, false));
+            }
+            parts.push(t);
+        }
     }
 
     /// An atom and the postfix notations after it; only read past, any run of a notation's

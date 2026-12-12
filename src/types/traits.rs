@@ -988,8 +988,7 @@ pub(crate) fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
                 true
             }
         },
-        (Ty::Returned(a), Ty::Returned(b)) => matches(a, b, got),
-        (Ty::Fn(a, b), Ty::Fn(c, d)) => matches(a, c, got) && matches(b, d, got),
+        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(a, b)| matches(a, b, got)) && matches(r, s, got),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
         (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| matches(x, y, got)),

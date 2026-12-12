@@ -32,8 +32,8 @@ pub(crate) enum Arg {
 }
 
 /// How an argument for a parameter of type `t` is read (`Choice`): a value, unless `t` is a
-/// function type: a step on the value it is given where it takes one value and gives no
-/// function, else a function value. A type variable is no function.
+/// function type: a step on the value it is given where it takes one value, else a function
+/// value. A type variable is no function.
 pub(crate) fn reading_of(t: &Ty) -> usize {
     match t {
         t if t.reads_given() => Choice::STEP,
@@ -46,16 +46,13 @@ pub(crate) fn reading_of(t: &Ty) -> usize {
 pub(crate) fn leaves_reading(t: &Ty) -> bool {
     match t {
         Ty::Var(_) => true,
-        Ty::Fn(a, r) => matches!(**a, Ty::Var(_)) || matches!(**r, Ty::Var(_)),
-        _ => false,
+        t => matches!(t.one_param(), Some((Ty::Var(_), _))),
     }
 }
 
-/// Whether a function of type `t` takes several parameters or may where its result turns out to be a
-/// function.
-pub(crate) fn may_lack_several(t: &Ty) -> bool {
-    let (ps, r) = t.params_of();
-    ps.len() > 1 || matches!(r, Ty::Var(_))
+/// Whether a function of type `t` takes several parameters.
+pub(crate) fn lacks_several(t: &Ty) -> bool {
+    t.params_of().0.len() > 1
 }
 
 /// The stages of a pipeline: the items of the first one and the stages after it; none where
@@ -604,15 +601,15 @@ impl<'a> Elab<'a> {
         if let Some(i) = self.param(n) {
             match &self.params[i].ty {
                 _ if self.params[i].untyped() => self.step_param(n)?,
-                // The check tells how one that may lack several parameters goes there.
-                Some(t @ Ty::Fn(..)) if want.reads_given() && may_lack_several(t) => self.count_param(n),
+                // The check tells how one that lacks several parameters goes there.
+                Some(t @ Ty::Fn(..)) if want.reads_given() && lacks_several(t) => self.count_param(n),
                 Some(Ty::Fn(..)) => self.use_param(n, want.clone())?,
                 _ => return Ok(None),
             }
             return Ok(Some(param_var(i, n)));
         }
         let Some(t) = self.fn_var(n) else { return Ok(None) };
-        if !t.fits(want) && !(want.reads_given() && may_lack_several(&t)) {
+        if !t.fits(want) && !(want.reads_given() && lacks_several(&t)) {
             return Err(format!("{}; {n} is {t}", whose()));
         }
         Ok(Some(Pipe::Var(Slot::Local(n.into(), Holds::Fn(t, Cell::new())))))
@@ -661,7 +658,7 @@ impl<'a> Elab<'a> {
             Pipe::App(Fun::Builtin(b), _) => b.sig.last.as_ref().map(|i| Ty::func(i.ty.clone(), b.sig.result.clone())),
             Pipe::Var(Slot::Param(i, _, _)) => self.params[*i].ty.clone(),
             Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) => Some(t.clone()),
-            Pipe::App(Fun::Def(c), _) if c.def.step() && c.def.gives().is_none() => Some(Ty::func(c.def.in_ty().clone(), c.def.result().clone())),
+            Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() <= c.def.sig.params.len() && c.def.gives().is_none() => Some(Ty::func(c.def.in_ty().clone(), c.def.result().clone())),
             Pipe::Apply(a) => Some(a.gives()),
             _ => None,
         }
@@ -1428,8 +1425,7 @@ impl<'a> Elab<'a> {
             if let Some(t) = written_ty(&q) {
                 return Err(format!("{n} holds {ty}; {} gives {t}, not a function value", stage(&q)));
             }
-            let have = self.stage_ty(&q);
-            if !have.fits(ty) {
+            if let Some(have) = self.known_stage_ty(&q).filter(|have| !have.has_vars() && !have.fits(ty)) {
                 return Err(format!("{n} holds {ty}; {} is {have}", stage(&q)));
             }
             return Ok(q);
@@ -1448,9 +1444,11 @@ impl<'a> Elab<'a> {
         }
         let have = match &q {
             Pipe::Apply(a) if a.takes_previous => None,
+            // What the body gives, not the function.
+            q if super::check::fn_body(q) && ty.one_param().is_some_and(|(_, r)| r.is_step()) => None,
             q => self.known_stage_ty(q),
         };
-        if let Some(have) = have.filter(|have| !have.fits(ty) && !(matches!(q, Pipe::Var(_)) && may_lack_several(have))) {
+        if let Some(have) = have.filter(|have| !have.fits(ty) && !(matches!(q, Pipe::Var(_)) && lacks_several(have))) {
             return Err(format!("{n} holds {ty}; {} is {have}", stage(&q)));
         }
         Ok(q)

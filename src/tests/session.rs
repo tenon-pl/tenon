@@ -123,9 +123,9 @@ fn a_variable_bound_in_a_branch_or_an_argument_is_not_left() {
 #[test]
 fn a_def_written_with_parts_to_infer_reads_back_as_printed() {
     let mut s = session();
-    s.feed("(def (add k:num n:num) n + k)\n(def (part f:num->_ x:_) h:num->num->num = f |> (h x 2))\n(def (ap f:_->_ x:_) (f x))").unwrap();
+    s.feed("(def (add k:num n:num) n + k)\n(def (part f:num->_->_ x:_) h:num->num->num = f |> (h x 2))\n(def (ap f:_->_ x:_) (f x))").unwrap();
     let text = s.show();
-    assert!(text.contains("(def (part f:num->_ x:_) h:num->num->num = f |> (h x 2))"), "{text}");
+    assert!(text.contains("(def (part f:num->_->_ x:_) h:num->num->num = f |> (h x 2))"), "{text}");
     let mut t = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
     t.feed(text.clone()).unwrap();
     assert_eq!(t.show(), text);

@@ -1,7 +1,7 @@
 //! The calls of `@inline` functions expanded: the core of the function put at the call, its type
 //! variables and dictionaries those of the call, its variables new ones.
 
-use super::translate::{Translate, as_flat, def};
+use super::translate::{Translate, def};
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -151,13 +151,14 @@ impl Put<'_, '_, '_> {
                 args: self.terms(&c.args),
             }),
             Kind::Apply(f, args) => Kind::Apply(Box::new(self.term(f)), self.terms(args)),
-            Kind::Fn(f) => Kind::Fn(Box::new(Fn {
-                holds: f.holds,
-                uses: Vec::new(),
-                params: f.params.iter().map(|p| self.var(*p)).collect(),
-                body: self.term(&f.body),
-                node: f.node.filter(|_| !self.functions.iter().any(Option::is_some)),
-            })),
+            Kind::Fn(f) => {
+                let (node, of) = match f.of {
+                    Some(v) => self.held(v),
+                    None => (f.node.filter(|_| !self.functions.iter().any(Option::is_some)), None),
+                };
+                let params = f.params.iter().map(|p| self.var(*p)).collect();
+                Kind::Fn(Box::new(Fn { holds: f.holds, uses: Vec::new(), params, body: self.term(&f.body), node, of }))
+            }
             Kind::Tuple(ts) => Kind::Tuple(self.terms(ts)),
             Kind::Case(c) => Kind::Case(Box::new(Case {
                 of: self.term(&c.of),
@@ -168,15 +169,21 @@ impl Put<'_, '_, '_> {
                 Kind::Block(ss, t.as_ref().map(|t| Box::new(self.term(t))))
             }
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
-            Kind::Flat(t) => Kind::Flat(Box::new(self.term(t))),
         };
-        let ty = self.ty(&t.ty);
-        // With a function for the result of a function its type is flat.
-        let own = match &kind {
-            Kind::Fn(f) => Ty::function(&f.params.iter().map(|p| self.tr.vars[*p as usize].ty.clone()).collect::<Vec<_>>(), f.body.ty.clone()),
-            _ => ty.clone(),
-        };
-        as_flat(Term { kind, ty: own, from: t.from.clone() }, &ty)
+        Term { kind, ty: self.ty(&t.ty), from: t.from.clone() }
+    }
+
+    /// The function the variable `v` holds: the number of the node written for it, or the variable of
+    /// the call.
+    fn held(&mut self, v: VarId) -> (Option<u64>, Option<VarId>) {
+        if let Some(Place::Term(i)) = self.places[v as usize] {
+            match &self.functions[i] {
+                Some(Term { kind: Kind::Fn(f), .. }) => return (f.node, f.of),
+                Some(Term { kind: Kind::Var(w), .. }) => return (None, Some(*w)),
+                _ => return (None, None),
+            }
+        }
+        (None, Some(self.var(v)))
     }
 
     fn terms(&mut self, ts: &[Term]) -> Vec<Term> {
@@ -200,11 +207,7 @@ impl Put<'_, '_, '_> {
 }
 
 fn is_fn(t: &Term) -> bool {
-    match &t.kind {
-        Kind::Fn(_) => true,
-        Kind::Flat(t) => is_fn(t),
-        _ => false,
-    }
+    matches!(t.kind, Kind::Fn(_))
 }
 
 /// Adds to `reads` the reads in `t` of the first variables; `copied` as in `Reads`.

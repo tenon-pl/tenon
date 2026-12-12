@@ -1,6 +1,5 @@
-# functions.md section 8: a function type whose result a type variable gives is flat where that
-# variable is a function type: a->b at b = num->num->num is (num->num->num)->num->num->num, and a
-# built-in that calls it on one value is given the function value of the rest.
+# functions.md section 8: a->b at b = num->num->num is X->(num->num->num), of one parameter, which
+# gives a function of two.
 # A step written for a built-in's parameter a->b in a body without type variables.
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
@@ -16,21 +15,22 @@ fs = (map id (list.one add2))
 # A function parameter of a def without type variables passed on to a built-in.
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
-(def (via p:(num->num->num)->num->num->num g:num->num->num) h:num->num->num = (num.if c p p g) |> (h 5 6))
+(def (via p:(num->num->num)->(num->num->num) g:num->num->num) h:num->num->num = (num.if c p p g) |> (h 5 6))
 (via id add2)
 
 # expect warning: def (c f): parameter f is never used in the body
 # expect value: 56
 
 # ---
-# A function written alone for a function value of a flat type: a function variable, a def's
+# A function written alone for a function that gives a function: a function variable, a def's
 # parameter.
 (def (add2 x:num y:num) x * 10 + y)
 (def (keep_it x) x)
-(def (use h:(num->num->num)->num->num->num) (h add2 1 2))
-h:(num->num->num)->num->num->num = keep_it
-k:(num->num->num)->num->num->num = id
-(print (h add2 3 4) (k add2 5 6) (use keep_it) (use id))
+(def (call2 f:num->num->num a:num b:num) (f a b))
+(def (use h:(num->num->num)->(num->num->num)) (call2 (h add2) 1 2))
+h:(num->num->num)->(num->num->num) = keep_it
+k:(num->num->num)->(num->num->num) = id
+(print (call2 (h add2) 3 4) (call2 (k add2) 5 6) (use keep_it) (use id))
 
 # expect stderr: 34 56 12 12
 
@@ -49,8 +49,7 @@ f:num->num->num = (sel add2)
 # expect warning: def (c f): parameter f is never used in the body
 
 # ---
-# A def written alone as the step of a built-in's parameter a->b in a polymorphic def: the call of
-# the step's function value on one value gives the function value of the rest.
+# A def written alone as the step of a built-in's parameter a->b in a polymorphic def.
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
 (def (keep_it x) x)
@@ -212,7 +211,7 @@ h:num->num->num = (sel_id add2)
 f:num->num->num = (num.if c id (tag 0) add2)
 (print (f 1 2))
 
-# expect error: if takes q:(num->num->num)->num->num->num here, for q:a->b; (tag 0) gives (num->num->num, num): write a value of type num->num->num
+# expect error: if takes q:(num->num->num)->(num->num->num) here, for q:a->b; (tag 0) gives (num->num->num, num): write a value of type num->num->num
 
 # ---
 # So in a polymorphic def, whose b is a type variable of its own.
@@ -232,7 +231,7 @@ f:num->num->num = (pick 1 o add2)
 
 # ---
 # A call with parameters left in a polymorphic def whose arguments read the value it is handed,
-# its result a function type in the instance: they read that value, not a parameter of the rest.
+# its result a function type in the instance: they read that value.
 (import imports.flow)
 (def (first_of t) (a, b) = t |> a)
 (def (fst t:(num, num)) (a, b) = t |> a)
@@ -248,8 +247,8 @@ f:num->num->num = (k6 o (3, 4) add2)
 # expect warning: fst: variable b is bound and never read
 
 # ---
-# A step given to a built-in on one value, as to a def calling it on one value, runs each time the
-# function value of the rest is called.
+# A step that gives a function runs where it is called on its one value, not where the function it
+# gives is.
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
 (def (loud x) y = x |> (print "ran") |> y)
@@ -259,9 +258,9 @@ g:num->num->num = (ap loud add2)
 (print "made")
 (print (f 1 2) (g 3 4))
 
+# expect stderr: ran
+# expect stderr: ran
 # expect stderr: made
-# expect stderr: ran
-# expect stderr: ran
 # expect stderr: 12 34
 # expect warning: def (c f): parameter f is never used in the body
 

@@ -62,13 +62,12 @@ impl Types {
             Ok(Some(ks))
         };
         let n = match t {
-            Ty::Returned(x) => self.node(x)?,
             Ty::Nothing => Some(self.add(Key::Nothing, Node::Nothing)),
             Ty::Foreign(e, args) => all(&mut args.iter(), self)?.map(|ks| self.add(Key::Foreign(*e, ks.clone()), Node::Foreign(t.clone(), ks))),
             Ty::Tuple(ts) => all(&mut ts.iter(), self)?.map(|ks| self.add(Key::Tuple(ks.clone()), Node::Tuple(ks))),
             Ty::Fn(..) => {
-                let (ps, r) = params_of(t);
-                match (all(&mut ps.into_iter(), self)?, self.node(r)?) {
+                let (ps, r) = t.params_of();
+                match (all(&mut ps.iter(), self)?, self.node(r)?) {
                     (Some(ks), Some(r)) => Some(self.add(Key::Fn(ks.clone(), r), Node::Fn(ks, r))),
                     _ => None,
                 }
@@ -474,23 +473,9 @@ pub(super) fn has_vars(t: &Ty) -> bool {
     match t {
         Ty::Var(_) => true,
         Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().any(has_vars),
-        Ty::Fn(a, b) => has_vars(a) || has_vars(b),
-        Ty::Returned(x) => has_vars(x),
+        Ty::Fn(ps, r) => ps.iter().any(has_vars) || has_vars(r),
         Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, c)| c.as_ref().is_some_and(has_vars)),
         _ => false,
-    }
-}
-
-/// The parameters of a function type and its result.
-pub(super) fn params_of(t: &Ty) -> (Vec<&Ty>, &Ty) {
-    let (mut ps, mut t) = (Vec::new(), t);
-    while let Ty::Fn(a, b) = t {
-        ps.push(&**a);
-        t = b;
-    }
-    match t {
-        Ty::Returned(f) => (ps, f),
-        t => (ps, t),
     }
 }
 
@@ -534,8 +519,7 @@ fn put_rec(t: &Ty, depth: u32, whole: &Ty) -> Ty {
         Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()))),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
-        Ty::Fn(a, b) => Ty::Fn(std::sync::Arc::new(put_rec(a, depth, whole)), std::sync::Arc::new(put_rec(b, depth, whole))),
-        Ty::Returned(x) => Ty::Returned(std::sync::Arc::new(put_rec(x, depth, whole))),
+        Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|x| put_rec(x, depth, whole)).collect(), std::sync::Arc::new(put_rec(r, depth, whole))),
         t => t.clone(),
     }
 }
@@ -575,7 +559,6 @@ impl Shapes {
             return Ok(self.add(Node::Global(k)));
         }
         Ok(match t {
-            Ty::Returned(x) => self.build(types, x, recs)?,
             Ty::Nothing => self.add(Node::Nothing),
             Ty::Foreign(_, args) => {
                 let mut ks = Vec::new();
@@ -592,7 +575,7 @@ impl Shapes {
                 self.add(Node::Tuple(ks))
             }
             Ty::Fn(..) => {
-                let (ps, r) = params_of(t);
+                let (ps, r) = t.params_of();
                 let mut ks = Vec::new();
                 for x in ps {
                     ks.push(self.build(types, x, recs)?);
@@ -791,7 +774,6 @@ pub(super) fn matches_ty(p: &Ty, t: &Ty, vars: &mut FxHashMap<u32, Ty>) -> bool 
                 true
             }
         },
-        (Ty::Returned(x), y) | (y, Ty::Returned(x)) => matches_ty(y, x, vars),
         (Ty::Foreign(e, ps), Ty::Foreign(f, ts)) => e == f && ps.len() == ts.len() && ps.iter().zip(ts.iter()).all(|(p, t)| matches_ty(p, t, vars)),
         (Ty::Tuple(ps), Ty::Tuple(ts)) => ps.len() == ts.len() && ps.iter().zip(ts.iter()).all(|(p, t)| matches_ty(p, t, vars)),
         (Ty::Sum(a) | Ty::Rec(a), Ty::Sum(b) | Ty::Rec(b)) => {
@@ -806,7 +788,7 @@ pub(super) fn matches_ty(p: &Ty, t: &Ty, vars: &mut FxHashMap<u32, Ty>) -> bool 
                         }
                 })
         }
-        (Ty::Fn(a1, b1), Ty::Fn(a2, b2)) => matches_ty(a1, a2, vars) && matches_ty(b1, b2, vars),
+        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(p, q)| matches_ty(p, q, vars)) && matches_ty(r, s, vars),
         (a, b) => a == b,
     }
 }

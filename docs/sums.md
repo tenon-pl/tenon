@@ -246,7 +246,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 **Function values**
 
 - Carried through a type variable, a function value is the same value: after `(type (box a) <b: a | off>)`, `(b inc)` is a `(box (num->num))`. `v` is then a value parameter, where a previous step's output fills a function name written alone (`3 |> (b inc)` carries 4), as for `some`.
-- A function type whose result is a type variable is flat where that variable is a function type ([Function definitions](functions.md#function-values) section 8): after `(type (op a) <run: num->a | idle>)`, `run` of `(op (num->num))` carries a `num->num->num`.
+- A function type keeps its number of parameters whatever its type variables stand for ([Function definitions](functions.md#function-values) section 8): after `(type (op a) <run: num->a | idle>)`, `run` of `(op (num->num))` carries a `num->(num->num)`. A `num->num->num` goes there too, as the function of its first parameter: `(run add)`.
 
 **Errors**
 
@@ -362,7 +362,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 - `v holds num, so it cannot be bound to text` (`(some v:num)` on a `text?`); `a holds num; position 0 of the previous step's output gives text` (`(some (a:num, b))` on a `(text, num)?`)
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)` (a carried function, no function type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
-- `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->a; the value it is bound to is num->(num->num)` (`(some g:num->_)`: write `g:num->(_->_)`)
+- `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->num->num; the value it is bound to is num->(num->num)` (`(run g:num->num->num)` on an `(op (num->num))`: write `g:num->(num->num)`)
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`; also for `(none _)`

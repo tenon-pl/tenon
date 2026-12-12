@@ -278,8 +278,7 @@ pub enum Rhs {
     Tag(TagMake),
     Tuple(Vec<Atom>),
     Closure(Box<Closure>),
-    /// A function value applied: all parameters given, one call deeper; fewer, the function value
-    /// of the rest.
+    /// A function value applied to all its parameters, one call deeper.
     Apply(Apply),
     /// The function value of a function parameter: a closure copying what its argument reads now.
     Freeze(Atom),
@@ -415,7 +414,6 @@ pub enum IdRule {
 #[derive(Clone, Debug)]
 pub struct Apply {
     pub f: Atom,
-    /// What its first parameters take.
     pub args: Vec<Atom>,
     /// An application written `(f x)`: `f` as written, a call of its own before the function
     /// value's (`Run::deeper`).

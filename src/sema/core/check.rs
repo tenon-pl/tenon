@@ -123,15 +123,14 @@ impl<'c> Check<'c> {
             Kind::Apply(f, args) => {
                 self.term(f)?;
                 let (ps, r) = f.ty.params_of();
-                if args.is_empty() || args.len() > ps.len() {
+                if args.is_empty() || args.len() != ps.len() {
                     return Err(format!("{} is {}, called with {} arguments", at(f), f.ty, args.len()));
                 }
-                for (a, p) in args.iter().zip(&ps) {
+                for (a, p) in args.iter().zip(ps) {
                     self.term(a)?;
                     self.same(a, p, || format!("a parameter of {}: {}", at(f), f.ty))?;
                 }
-                let left: Vec<Ty> = ps[args.len()..].iter().map(|p| (*p).clone()).collect();
-                Ty::function(&left, r.clone())
+                r.clone()
             }
             Kind::Fn(f) => {
                 for v in &f.uses {
@@ -158,13 +157,6 @@ impl<'c> Check<'c> {
                         r.ty.clone()
                     }
                     None => Ty::Nothing,
-                }
-            }
-            Kind::Flat(g) => {
-                self.term(g)?;
-                match flat(&g.ty, &t.ty) {
-                    true => t.ty.clone(),
-                    false => return Err(format!("{} is {}, which is not {}", at(g), g.ty, t.ty)),
                 }
             }
             Kind::Scope(t) => {
@@ -296,7 +288,6 @@ impl<'c> Check<'c> {
     /// The `@junction` chosen for the value and the step of `c` is `r`.
     fn joins(&self, r: &RoleCall, c: &Call) -> R<()> {
         let [step, x] = &c.args[..] else { return Err("a junction takes its step and a value".into()) };
-        let step = if let Kind::Flat(f) = &step.kind { f } else { step };
         let Kind::Fn(f) = &step.kind else { return Err("the step of a junction is no function value written out".into()) };
         let [v] = &f.params[..] else { return Err("the step of a junction takes one value".into()) };
         // The type the step takes is past the `@convert` it starts with.

@@ -121,8 +121,8 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         }
         if let Ty::Fn(..) = &p.ty {
             let run = "&tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>";
-            let (ps, r) = super::types::params_of(&p.ty);
-            let ts: Vec<String> = ps.iter().map(|t| rust_type(t)).collect::<R<_>>()?;
+            let (ps, r) = p.ty.params_of();
+            let ts: Vec<String> = ps.iter().map(&mut rust_type).collect::<R<_>>()?;
             let pa = match ts.len() {
                 1 => ts[0].clone(),
                 _ => format!("({},)", ts.join(", ")),
@@ -226,7 +226,6 @@ fn converts(g: &mut Gen, t: &Ty) -> R<bool> {
             }
             Ok(true)
         }
-        Ty::Returned(x) => converts(g, x),
         _ => Ok(true),
     }
 }

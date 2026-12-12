@@ -241,14 +241,14 @@ ox = (opt.some 4)
 # expect warning: z: (ia (if 5 5 id) x) does not read the previous step's output, which is dropped
 
 # ---
-# A function of one parameter for an untyped @inline parameter passed on as a function of two.
+# A function of two parameters for an untyped @inline parameter passed on as one.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk2 n:num) (add3 n))
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
 (def @inline (z y) (t2 y))
-(def @inline (w y:_->_) (t2 y))
+(def @inline (w y:_->_->_) (t2 y))
 (print (z (mk2 1)) (w (mk2 1)))
 
 # expect stderr: 246 246
@@ -259,7 +259,7 @@ ox = (opt.some 4)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
-(def @inline (w y:_->_) (t2 y))
+(def @inline (w y:_->_->_) (t2 y))
 (print (w (mk 1)))
 
 # expect error: w takes y:num->num->num; (mk 1) is num->num

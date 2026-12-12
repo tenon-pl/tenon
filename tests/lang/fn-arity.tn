@@ -1,0 +1,262 @@
+# functions.md section 8: the number of parameters is part of a function type, whatever its type
+# variables stand for: a->b at b = num->num is num->(num->num).
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (mk n:num) (add n))
+(def (deep a:num) mk)
+(def (tk g:num->num) (g 1))
+(def (t2 g:num->num->num) (g 5 6))
+(def (ap f x) (f x))
+(def (g2 f:_->(_->_)) (tk (f 1)) + 2)
+(def (gives g:num->(num->num)) h:num->num = (g 2) |> (h 3))
+(print (g2 mk) (g2 add) (g2 (deep 1)) (gives mk) (gives add) (gives (deep 1)) (gives (add3 1)))
+(print (tk (ap add 1)) (tk (ap (deep 1) 9)) (t2 (ap add3 1)) (tk (ap (add3 1) 2)))
+
+# expect stderr: 4 4 4 5 5 5 123
+# expect stderr: 2 10 156 121
+# expect signature ap: (ap f:a->b x:a) b
+# expect signature g2: (g2 f:num->(num->num)) num
+# expect warning: def (deep a): parameter a is never used in the body
+
+# ---
+# What a parameter without a type gives is no function where nothing tells that it is.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(def (g2 f) (tk (f 1)) + 2)
+(print (g2 mk))
+
+# expect error: g2 takes f:num->num; mk is num->(num->num)
+
+# ---
+# A function variable or parameter of several parameters goes there as a named function does, and what
+# gives one is evaluated once.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (tk g:num->num) (g 1))
+(def (t2 g:num->num->num) (g 5 6))
+(def (ap f x) (f x))
+(def (two a:num) (print "two") |> (add3 a))
+(def (by g:num->num->num) (tk (ap g 4)) + (ap g (1, 2)))
+g:num->num->num->num = add3
+h:num->(num->num) = add
+k:num->num = (h 7)
+(print (t2 (ap g 1)) (ap g (1, 2, 3)) (k 1) (by add) (by (add3 1)))
+(print (tk (ap (two 1) 2)) (ap (two 1) (2, 3)))
+p:num->(num->num) = (two 1)
+q:num->num = (p 2)
+r:num->num = (p 3)
+(print (q 3) (r 3))
+
+# expect stderr: 156 123 8 8 253
+# expect stderr: two
+# expect stderr: two
+# expect stderr: 121 123
+# expect stderr: two
+# expect stderr: 123 133
+
+# ---
+# So is what a value fed to it gives.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (add k:num n:num) n + k)
+(def (both o:(op (num->num))) (case (run g:num->(num->num)) (h:num->num = (g 1) |> (h 2)) idle 0 o))
+(def (fed g:num->num->num) g |> run)
+(print (both (add |> run)) (both (fed add)) (both (run add)))
+
+# expect stderr: 3 3 3
+
+# ---
+# A step a function of one parameter is taken for reads its value, also where it gives a function.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (inc n:num) n + 1)
+(def (mk n:num) (add n))
+(def (gives g:num->(num->num)) h:num->num = (g 2) |> (h 3))
+f:num->(num->num) = (mk inc)
+h:num->num = (f 1)
+(print (gives (mk inc)) (gives (inc |> mk)) (h 1))
+
+# expect stderr: 6 6 3
+
+# ---
+# A function type of several parameters takes only a function of that many.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+f:num->num->num = (if 1 add add)
+
+# expect error: f holds num->num->num; (if 1 add add) gives a->b: write f:num->(num->num)
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+f:num->(num->num) = (if 1 add add)
+g:num->num = (f 1)
+(print (g 2))
+
+# expect stderr: 3
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (t2 g:num->num->num) (g 5 6))
+(print (t2 mk))
+
+# expect error: t2 takes g:num->num->num; mk is num->(num->num)
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (t2 g:num->num->num) (g 5 6))
+(print (t2 (if 1 add add)))
+
+# expect error: t2 takes g:num->num->num; (if 1 add add) is a->b
+
+# ---
+# Only the function itself goes there, not a list of such functions or an optional one.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (fs l:[num->(num->num)]) 1)
+(print (fs (list.one add)))
+
+# expect error: fs takes l:[num->(num->num)]; here it gets [num->num->num]: (fs l:[num->(num->num)]) num
+
+# ---
+# The name a case branch binds has the type the tag carries.
+(import imports.flow)
+(type (op a) <run: num->a | idle>)
+(def (use o:(op (num->num))) (case (run g:num->num->num) (g 1 2) idle 0 o))
+
+# expect error: def (use o): g holds num->num->num; the value it is bound to is num->(num->num)
+
+# ---
+# Nothing tells what the function it gives is given.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (two a:num) (add3 a))
+(def (ap f x) (f x))
+(def (f x) (ap (two 1) x))
+
+# expect error: def (f x): a function num->num->num goes where a->b is taken, and nothing tells whether it is given (num, num) or num: write the type of that value
+
+# ---
+# functions.md section 2.3: a parameter without a type has the parameters of its calls, whatever its
+# other uses are.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (t2 g:num->num->num) (g 5 6))
+(def (u f) (f 1) + (t2 f))
+
+# expect error: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (t2 g:num->num->num) (g 5 6))
+(def (u f) (t2 f) + (f 1))
+
+# expect error: def (u f): f is called with 1 argument here and goes where num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (t2 g:num->num->num) (g 5 6))
+(def (u f) (t2 f) + (3 |> f))
+
+# expect error: def (u f): f is called with 1 argument here and goes where num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (t2 g:num->num->num) (g 5 6))
+(def (u f) (3 |> f) + (t2 f))
+
+# expect error: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (u f) (f 1 2) + (f 3))
+
+# expect error: def (u f): f is called with 2 arguments and with 1: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (u f) (f 3) + ((1, 2) |> (f 4 5)))
+
+# expect error: def (u f): f is called with 1 argument and with 2: write f:TYPE
+
+# ---
+# In the positions of a tuple and where a function that gives a function is taken.
+(import imports.flow)
+(def (tp t:(num->num->num, num)) (g:num->num->num, n) = t |> (g n 1))
+(def (u f) (f 1) + (tp (f, 2)))
+
+# expect error: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (gives g:num->(num->num)) h:num->num = (g 2) |> (h 3))
+(def (u f) (f 1 2 3) + (gives f))
+
+# expect error: def (u f): f takes (num, num, num); here it gets a num
+
+# ---
+# Each call lacks nothing, so a tuple before it is dropped, also where the function comes out as one
+# of three parameters elsewhere, which is an error.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (t3 g:num->num->num->num) (g 1 2 3))
+(def (u f) (2, 3) |> (f 1))
+(def (v f:num->num->num->num) (2, 3) |> (f 1))
+(print (u inc) (v add3))
+(def (inc n:num) n + 1)
+(def (w f) ((2, 3) |> (f 1)) + (t3 f))
+
+# expect error: def (w f): f is called with 1 argument and goes where num->num->num->num is taken: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (inc n:num) n + 1)
+(def (u f) (2, 3) |> (f 1))
+(def (v f:num->num->num->num) (2, 3) |> (f 1))
+(print (u inc) (v add3))
+
+# expect stderr: 2 123
+# expect warning: u: (f 1) does not read the previous step's output, which is dropped
+
+# ---
+# One written alone has the parameters its other uses give it; with no call they are told by any.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (t2 g:num->num->num) (g 5 6))
+(def (tk g:num->num) (g 1))
+(def (ap f x) (f x))
+(def (p1 f) (t2 f) + (ap f (1, 2)))
+(def (p2 f) (ap f (1, 2)) + (t2 f))
+(def (p3 f) (f 1 2) + (ap f (1, 2)))
+(def (p4 f) (ap f (1, 2)) + (tk (ap f 1)) + (f 1 2))
+(def (p5 f x) (ap f x))
+(print (p1 add) (p2 add) (p3 add) (p4 add) (p5 add (1, 2)) (tk (p5 add 1)))
+
+# expect stderr: 14 14 6 8 3 2
+
+# ---
+# `_->_` is one parameter as well.
+(import imports.flow)
+(def (t2 g:num->num->num) (g 5 6))
+(def (u f:_->_) (t2 f))
+
+# expect error: parameter f:_->_ is used where num->num->num is wanted
+
+# ---
+# Writing the type the check gives reads the body alike.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (u f x:num) (f x 1) + (f 1 x))
+(def (v f:num->num->num x:num) (f x 1) + (f 1 x))
+(print (u add 2) (v add 2))
+
+# expect stderr: 6 6
+# expect signature u: (u f:num->num->a x:num) a where a: arith

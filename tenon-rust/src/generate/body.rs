@@ -206,7 +206,7 @@ impl<'f> Fc<'f> {
         }
         let mut uses: FxHashMap<LocalId, Vec<Use>> = FxHashMap::default();
         let mut inner: FxHashMap<LocalId, Vec<LocalId>> = FxHashMap::default();
-        collect_uses(self.f, b, &mut uses, &mut inner);
+        collect_uses(b, &mut uses, &mut inner);
         let mut lets: Vec<(LocalId, &'f Closure)> = Vec::new();
         walk_closures(b, &mut lets);
         for (l, c) in lets {
@@ -650,7 +650,7 @@ impl<'f> Fc<'f> {
                 s + ")"
             }
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
-            Rhs::Apply(a) => self.apply(g, a, ty)?,
+            Rhs::Apply(a) => self.apply(g, a)?,
             Rhs::Freeze(a) => match a {
                 Atom::Local(l) => self.frozen(*l),
                 _ => return Err("a freeze of no local".into()),

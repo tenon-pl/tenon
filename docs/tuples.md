@@ -69,7 +69,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 **Tuples given to parameters**
 
 - A position of function type: what is written there (except a function variable, function parameter, text or tuple alone) is read the way a function parameter's argument is read ([Function definitions](functions.md#function-params) section 2.2):
-  - one parameter and a result that is not a function: a step that reads the value that function is given. In `(score ((inc * 2), 3) 5)`, position 0 of `fs:(num->num, num)` is the function `inc * 2`;
+  - one parameter that is not a function: a step that reads the value that function is given. In `(score ((inc * 2), 3) 5)`, position 0 of `fs:(num->num, num)` is the function `inc * 2`;
   - other function types: a function value.
 - A position whose type is a type variable or not a function type: one value, as above.
 - When the called function's signature is known at read time, this applies at once.

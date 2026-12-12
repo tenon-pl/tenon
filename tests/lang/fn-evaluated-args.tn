@@ -181,8 +181,8 @@ xs = (list.concat (list.one 1) (list.one 2))
 # expect stderr: 3 9
 
 # ---
-# A parameter a->b: a function of one parameter decides b; one of two has a function as b, by the
-# flat rule.
+# A parameter a->b: a function of one parameter decides b; one of two has a function as b, that of
+# its second.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
@@ -199,15 +199,17 @@ r:num->num = (giving mk)
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
 
 # ---
-# One that gives a function value is given by a name.
+# One that gives a function value goes there as it is.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
 (def (ap f x) (f x))
 (def (deep a:num) mk)
 m:num->num = (ap (deep 1) 9)
+(print (m 1))
 
-# expect error: ap takes f:a->b; (deep 1) gives num->(num->num): write h:num->(num->num) = (deep 1) and give h
+# expect stderr: 10
+# expect warning: def (deep a): parameter a is never used in the body
 
 # ---
 (import imports.flow)
@@ -246,7 +248,7 @@ m:num->num = (ap h 9)
 (def (mk n:num) (add n))
 h:num->num = (num.if 0 mk (mk 2) 5)
 
-# expect error: if takes q:num->num->num here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))
+# expect error: if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))
 
 # ---
 (import imports.flow)

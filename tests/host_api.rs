@@ -29,6 +29,8 @@ const API: &str = "\
 (extern (level) num)
 # p one level deeper.
 (extern (deeper p:num->num n:num) num)
+# Whether p and q tell themselves apart by the same number.
+(extern (same_fn p:num->a q:num->a n:num) num)
 # The sum of the twenty numbers.
 (extern @pure (sum_of a:num b:num c:num d:num e:num f:num g:num h:num i:num j:num k:num l:num m:num n:num o:num p:num q:num r:num s:num t:num) num)
 ";
@@ -76,6 +78,10 @@ mod lib {
         cx.with_state(Rc::new(Level(level(cx) + 1)), || p.call(cx, n))
     }
 
+    pub fn same_fn<S: Step<u64, Value>>(cx: &Cx, p: &S, q: &S, _: u64) -> bool {
+        p.id(cx).is_some() && p.id(cx) == q.id(cx)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn sum_of(_: &Cx, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> u64 {
         [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t].iter().sum()
@@ -94,6 +100,7 @@ fn library() -> Library {
     l.typed("api.box_of", typed!(lib::box_of));
     l.typed("api.level", typed!(lib::level));
     l.typed("api.deeper", typed!(lib::deeper::<F>));
+    l.typed("api.same_fn", typed!(lib::same_fn::<RunStep<u64, Value>>));
     l.typed("api.sum_of", typed!(lib::sum_of));
     l.on_start(|_| STARTS.set((STARTS.get().0 + 1, STARTS.get().1)));
     l.on_start(|_| STARTS.set((STARTS.get().0, STARTS.get().1 + 1)));
@@ -296,6 +303,15 @@ fn a_program_is_run_from_its_text() {
     assert_eq!(&*text, "x = 1");
     assert!(tenon_lang::run(text, &Options::default()).unwrap().value.is_none(), "the last statement is an assignment");
     assert_eq!(Options::default().max_depth, 2000);
+}
+
+#[test]
+fn a_function_of_two_parameters_taken_by_its_first_keeps_its_number() {
+    let defs = "(def (add k:num n:num) n + k)\n(def (mul k:num n:num) n * k)\n(def (mk n:num) (add n))\ng:num->num->num = add\nh:num->num->num = mul\n(def (by f:num->num->num) (same_fn f f 1))\n";
+    for (call, same) in [("g g", "1"), ("g add", "1"), ("add add", "1"), ("g h", "0"), ("g mul", "0"), ("mk mk", "1"), ("g mk", "0")] {
+        assert_eq!(run(&format!("{defs}(same_fn {call} 1)")).unwrap().as_deref(), Some(same), "{call}");
+    }
+    assert_eq!(run(&format!("{defs}(by add) + (by g)")).unwrap().as_deref(), Some("2"));
 }
 
 #[test]

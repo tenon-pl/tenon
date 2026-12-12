@@ -2,7 +2,8 @@
 half without, so that errors and odd readings are met.
 
 A template is the text of an expression with places to fill: <num> an expression of that type (of
-TYPES), <it> of the type asked for, <f>, <f2> what is written for a parameter of one or two numbers,
+TYPES), <it> of the type asked for, <f>, <f2>, <ff> what is written for a parameter of one number, of
+two, of one that gives a function,
 <apply> a function that applies one of two to what it is given,
 <any> an expression of no known type. After the type, ^ says that a value comes from the step before
 it, - that none does, and NAME:TYPE a variable the expression may read.
@@ -58,6 +59,11 @@ PRELUDE = """\
 (def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n))
 (type (bx a) <bx: num->num | nobx>)
 (def (bv b) (case (bx f:num->num) (f 1) nobx 0 b))
+(type (rp a) <rn: num->a | idl>)
+(def (dp a:num) mk)
+(def (gv g:num->(num->num) a b) h:num->num = (g a) |> (h b))
+(def (ro o:(rp (num->num))) (case (rn g:num->(num->num)) (gv g 1 2) idl 0 o))
+(def @inline (gi g:num->(num->num) a b) h:num->num = (g a) |> (h b))
 (def (tk3 g) (print (g 4)))
 (def @inline (isay x:num) (print "isay" x))
 (def @inline (ichk c:num m:text) (print "ichk" c m))
@@ -87,7 +93,7 @@ NAME = re.compile(r"[A-Za-z_]\w*|~~|\^\^|<\+>|~!")
 def prelude_names(line):
     """The names the prelude line `line` defines or gives a precedence."""
     if line.startswith("(type"):
-        return ["bx", "nobx"]
+        return re.findall(r"(\w+)(?=:| *>\))", line[line.index("<"):])
     if line.startswith("(def"):
         line = re.sub(r"^\(def (@\w+ )*\(", "", line)
     return NAME.findall(re.sub(r"^\((infix \w+|prefix) ", "", line))[:1]
@@ -114,9 +120,9 @@ def whole(source):
             names.update(NAME.findall(PRELUDE[i]))
 
 
-TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "list": "[num]", "opt": "num?", "pair": "(num, num)"}
+TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "ffn": "num->(num->num)", "list": "[num]", "opt": "num?", "pair": "(num, num)"}
 
-LEAVES = {"num": ["1", "2", "7"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "list": ["xs"], "opt": ["ox"], "pair": ["(1, 2)"]}
+LEAVES = {"num": ["1", "2", "7"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs"], "opt": ["ox"], "pair": ["(1, 2)"]}
 
 ANY_TYPE = """
 (kk <it>)
@@ -161,6 +167,12 @@ BY_TYPE = {
 (tk <f>)
 (tk_of <f>)
 (t2 <f2>)
+(gv <ff> <num> <num>)
+(gi <ff> <num> <num>)
+(gv (if <num> <f2> <f2>) <num> <num>)
+(ro (rn <ff>))
+(ro (<ffn-> |> rn))
+(ro (<fn2-> |> rn))
 (ap <f> <num>)
 (tw <f> <num>)
 (sel <f> <f> <f> <num>)
@@ -208,6 +220,9 @@ BY_TYPE = {
 (hu <f2> <num>)
 (h3:num->num->num = <f2> |> (<apply> h3 <num>))
 (h4:num->num->num->num = add3 |> (<apply> (h4 <num>) <num>))
+(ap <ff> <num>)
+(h5:num->(num->num) = <ff> |> (h5 <num>))
+(h6:num->num->num = <f2> |> (h6 <num>))
 (ap add <num>)
 (ap (add3 <num>) <num>)
 (<num> |> (ap add))
@@ -223,6 +238,11 @@ BY_TYPE = {
 (ap add3 <num>)
 (mk2 <num>)
 (kk (fn_of add))
+""",
+    "ffn": """
+(dp <num>)
+(kk (fn_of mk))
+(case (rn w:num->(num->num)) (fn_of w) idl (dp 2) (rn <ff>))
 """,
     "list": """
 (list.map <f2> (list.one <pair>))
@@ -248,20 +268,21 @@ BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
 FOR_PARAMETER = {
     "f": ["inc", "id", "(add <num^>)", "<num^>", "<fn->", "<fn->", "(<num^> |> inc)", "(<num^> |> (add 2))"],
     "apply": ["hp", "hq", "hw", "ap"],
+    "ff": ["mk", "add", "lmk", "(mk <num^>)", "(mk inc)", "(add3 <num->)", "<ffn->", "<fn2->"],
     "f2": ["add", "(add3 <num->)", "<fn2->"],
 }
 
 FUNCTIONS = {
-    1: "inc mk tk kk tk_of mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct isay op og oi oh",
+    1: "inc mk tk kk tk_of mk2 t2 dp ro rn iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct isay op og oi oh",
     2: "add ap tw each_of il ia is iw else list.map filter list.index tp dm assert union ichk hp hq hu hw",
-    3: "add3 ic hr hs hv hx",
+    3: "add3 ic hr hs hv hx gv gi",
     4: "sel if",
 }
 FUNCTIONS = [(f, n) for n, names in FUNCTIONS.items() for f in names.split()]
 OPERATORS = "+ - * ~~ ^^ <+> && || == != < >=".split()
 ATOMS = '1 2 5 0 xs ox id "a" fo none empty inc add mk kk add3 (inc) (id)'.split()
 
-PLACE = re.compile(r"<(any|it|apply|f2|f|num|fn2|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
+PLACE = re.compile(r"<(any|it|apply|f2|ff|f|num|fn2|ffn|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
 
 
 class Maker:
@@ -292,7 +313,7 @@ class Maker:
 
     def typed(self, t, depth, names, fed):
         own = [n for n, u in names if u == t]
-        if fed and t in ("fn", "fn2"):
+        if fed and t in ("fn", "fn2", "ffn"):
             own = [f"(fn_of {n})" for n in own]
         if depth <= 0 or self.chance(0.15):
             return self.one(LEAVES[t] + (["id", "inc"] if fed and t == "num" else []) + own * 3)
@@ -318,7 +339,7 @@ class Maker:
         elif r < 0.92:
             template = "(<any>, <any>)"
         elif r < 0.96:
-            name = self.one(["q", "q:num", "q:num->num", "q:_->_", "q:_", "q:num->num->num"])
+            name = self.one(["q", "q:num", "q:num->num", "q:_->_", "q:_", "q:num->num->num", "q:num->(num->num)"])
             template = f"({name} = <any> |> <any q:any>)"
         else:
             name = self.one(["v", "v:num", "v:num->num", "_", "v:_->_"])
@@ -339,7 +360,7 @@ class Maker:
         if r < 0.4:
             return [self.fill("(print <any>)", 3, [])]
         if r < 0.48:
-            name = self.one(["f:num->num", "f:_->_", "f:num->num->num", "f:num", "f"])
+            name = self.one(["f:num->num", "f:_->_", "f:num->num->num", "f:num->(num->num)", "f:num", "f"])
             return [self.fill(f"{name} = <any>\n(print (f 1))", 3, [])]
         names = self.one([["x"], ["x", "y"], ["x", "g"], ["x", "y", "z"]])
         typed = self.chance(0.45)

@@ -1264,7 +1264,7 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
         return bad(format!("takes {s} as parameter {}", i + 1));
     }
     let gives = match &typed.result {
-        Shape::Tail(a) => sig.params.iter().filter(|p| p.tail).all(|p| matches!(&p.ty, Ty::Fn(x, _) if fits(a, x))),
+        Shape::Tail(a) => sig.params.iter().filter(|p| p.tail).all(|p| p.ty.one_param().is_some_and(|(x, _)| fits(a, x))),
         r => fits(r, &sig.result),
     };
     if !gives {
@@ -1284,7 +1284,7 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
 fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
     match (s, p.rep, &p.ty) {
         _ if p.literal => *s == Shape::Str,
-        (Shape::TailParam(a), _, Ty::Fn(x, _)) => p.tail && fits(a, x),
+        (Shape::TailParam(a), _, t) if let Some((x, _)) = t.one_param() => p.tail && fits(a, x),
         (Shape::TailParam(_), ..) => false,
         _ if p.tail => false,
         (Shape::Many(a), crate::types::Rep::Many, Ty::Var(v)) if Some(*v) == each => matches!(**a, Shape::Apply(_)),
@@ -1302,6 +1302,14 @@ fn has_opt(s: &Shape) -> bool {
         Shape::Step(a, b) => has_opt(a) || has_opt(b),
         Shape::Tuple(ss) | Shape::Obj(_, _, ss) => ss.iter().any(has_opt),
         Shape::Any | Shape::Word | Shape::Float | Shape::Str | Shape::Cx | Shape::Dict | Shape::Nothing => false,
+    }
+}
+
+/// The type of the value a function of the parameters `ps` is given.
+fn given(ps: &crate::types::Tys) -> Ty {
+    match &ps[..] {
+        [p] => p.clone(),
+        _ => Ty::Tuple(ps.clone()),
     }
 }
 
@@ -1323,8 +1331,9 @@ fn fits(s: &Shape, t: &Ty) -> bool {
             let args_fit = ss.is_empty() || ss.len() == args.len() && ss.iter().zip(args.iter()).all(|(s, a)| fits(s, a));
             carried(Carrier::Obj) && rust.is_some_and(|r| r.id == *id) && args_fit
         }
-        (Shape::Step(a, b), Ty::Fn(x, y)) => fits(a, x) && fits(b, y),
-        (Shape::Cond(a), Ty::Fn(x, y)) => fits(a, x) && y.carrier() == Some(Carrier::Word),
+        // One of several parameters is given a tuple of them.
+        (Shape::Step(a, b), Ty::Fn(ps, y)) => fits(a, &given(ps)) && fits(b, y),
+        (Shape::Cond(a), Ty::Fn(ps, y)) => fits(a, &given(ps)) && y.carrier() == Some(Carrier::Word),
         _ => false,
     }
 }

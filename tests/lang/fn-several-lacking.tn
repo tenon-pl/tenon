@@ -272,9 +272,9 @@ h:num->num->num->num = add3
 (def (a2 f) (ap f (1, 2)) |> x = id |> (t2 f) + x)
 (def (a3 f) (tk (ap f 1)) + (t2 f) + (tt f))
 (def (a4 f) (tt f) + (t2 f) + (tk (ap f 1)))
-(def (b1 f) (f 1 2 3) + (ap (f 1) (2, 3)) + (tk (ap (f 1) 2)))
-(def (b2 f) (tt (f 1)) + (ap (f 1) (2, 3)) + (f 1 2 3))
-(def (b3 f x) (ap (f x) 3) + (tk (f x)) + (t2 f))
+(def (b1 f:num->num->num->num) (f 1 2 3) + (ap (f 1) (2, 3)) + (tk (ap (f 1) 2)))
+(def (b2 f:num->num->num->num) (tt (f 1)) + (ap (f 1) (2, 3)) + (f 1 2 3))
+(def (b3 f:num->num->num x) (ap (f x) 3) + (tk (f x)) + (t2 f))
 (print (a1 add) (a2 add) (a3 add) (a4 add) (b1 add3) (b2 add3) (b3 add 1))
 
 # expect stderr: 14 14 24 24 371 380 21
@@ -355,7 +355,7 @@ g:num->num->num = add
 (import imports.flow)
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 (def (t2 g:num->num->num) (g 5 6))
-(def (z x) h:num->num->num = (add3 1) |> 7 |> h:_->_ = (add3 x) |> (t2 h))
+(def (z x) h:num->num->num = (add3 1) |> 7 |> h:_->_->_ = (add3 x) |> (t2 h))
 (print (z 2))
 
 # expect stderr: 256
@@ -402,9 +402,9 @@ g:num->num->num = add
 (import imports.flow)
 (def (ap f x) (f x))
 (def (t2 g:num->num->num) (g 5 6))
-(def (z f) (f 1 2 3) + (t2 (ap (f 1) (2, 3))))
+(def (z f:num->num->num->num) (f 1 2 3) + (t2 (ap (f 1) (2, 3))))
 
-# expect error: def (z f): (f 1 2 3) + (t2 (ap (f 1) (2, 3))) has operands of two types: num->num->num and num
+# expect error: def (z f): t2 takes g:num->num->num; (ap (f 1) (2, 3)) is num
 
 # ---
 (import imports.flow)
