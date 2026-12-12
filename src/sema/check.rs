@@ -122,7 +122,8 @@ impl Compiled {
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
         let (mut t, mut before, mut started) = (Ty::Nothing, None, false);
-        for top in self.program.iter().filter(|t| t.seq == 0) {
+        // One that does not run is checked where it does, the same nodes.
+        for top in self.program.iter().filter(|t| t.run && t.seq == 0) {
             let at_start = matches!(cx.resolve(&t), Ty::Nothing);
             if top.gives != Gives::Fn {
                 t = super::flow::step(cx, &top.pipe, &t).map_err(|e| super::flow::fn_given(cx, before, e))?;
@@ -159,7 +160,7 @@ impl Compiled {
             cx.record = true;
             cx.module = Some(self.seqs[seq - 1]);
             let (mut t, mut before) = (Ty::Nothing, None);
-            for top in self.program.iter().filter(|t| t.seq == seq) {
+            for top in self.program.iter().filter(|t| t.run && t.seq == seq) {
                 if top.gives != Gives::Fn {
                     t = super::flow::step(cx, &top.pipe, &t).map_err(|e| super::flow::fn_given(cx, before, e))?;
                 }
