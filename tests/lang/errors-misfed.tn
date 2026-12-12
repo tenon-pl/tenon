@@ -500,4 +500,33 @@ f:num->num = (add 1)
 keep = 1
 keep = add
 
-# expect error: keep = add: add gives num->num->num, a function value: a variable holds one where its type is written, as in keep:num->num->num = ...
+# expect error: keep = add: keep holds num, so it cannot be bound to num->num->num: add gives num->num->num
+
+# ---
+# Into a name with its type written: a global, a local, a position of a tuple and of a branch.
+(import imports.flow)
+(def (inc n:num) n + 1)
+x:num = ("a" |> inc)
+
+# expect error: x:num = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(x:num = ("a" |> inc)) |> 1
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(a:num, b) = (("a" |> inc), 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (case (some (a:num, b:text)) (b |> inc) none 0 (opt.some (1, "a"))))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num

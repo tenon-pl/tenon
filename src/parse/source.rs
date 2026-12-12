@@ -405,8 +405,8 @@ impl Compiled {
             Some(ItemWord::Impl) => return self.impl_item(item, toks, defs, lets),
             None => {}
         }
-        let Some((name, val)) = top_assignment(item) else { return self.statement(item, toks, defs, lets) };
-        let name = Sym::of(name);
+        let Some(a) = top_assignment(item) else { return self.statement(item, toks, defs, lets) };
+        let name = Sym::of(a.name);
         let f = super::names::defined(name).map_err(|e| format!("{}: {e}", shown(item)))?;
         // A name another module seen here has is defined anew in this one, not assigned there.
         let elsewhere = super::names::qualified(&name).is_some() || super::names::with(|s| s.sees(name));
@@ -438,7 +438,7 @@ impl Compiled {
         if lets.top.has_value(name) && super::names::qualified(&name).is_none() {
             return Err(format!("{}: {name} is a local variable of the statements before; NAME = VALUE defines a global variable", shown(item)));
         }
-        self.assign_top(f, item, val, defs, lets).map_err(|e| format!("{}: {e}", shown(item)))
+        self.assign_top(f, item, &a, defs, lets).map_err(|e| format!("{}: {e}", shown(item)))
     }
 
     /// `(impl ...)`: the implementation, its methods' definitions held in the program.
@@ -648,9 +648,9 @@ impl Compiled {
         Ok(())
     }
 
-    /// `name = val` as the top-level item `item`, `name` a full name: the definition of the variable
+    /// `a` as the top-level item `item`, `name` its full name: the definition of the variable
     /// `name`, in place of an earlier one (`place`), the names it uses added to `lets.used`.
-    pub(crate) fn assign_top(&mut self, name: Full, item: &str, val: &str, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
+    pub(crate) fn assign_top(&mut self, name: Full, item: &str, a: &TopAssignment<'_>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
         let (default, top, used) = (lets.in_library(), &lets.top, &mut lets.used);
         let new = !parsed_defines(name);
         if new {
@@ -669,14 +669,15 @@ impl Compiled {
         if new && !default {
             self.defines.push(self.program.len());
         }
-        let pipe = parse_assign_on(Sym::of_fmt(format_args!("{name}")), val, defs, top, used)?.placed(crate::sema::ast::At::of(written(item)));
-        let Pipe::Bind(Slot::Global(i), e, _) = &pipe else { unreachable!("a definition of a global variable") };
+        let pipe = parse_assign_on(Sym::of_fmt(format_args!("{name}")), a.ty, a.value, defs, top, used)?.placed(crate::sema::ast::At::of(written(item)));
+        let Pipe::Bind(Slot::Global(i), e, ..) = &pipe else { unreachable!("a definition of a global variable") };
         let previous = top.previous.as_ref().unwrap_or(&crate::types::NOTHING);
         let module = (top.seq != 0).then(super::names::own);
         let check = || crate::sema::flow::defined_type(&top.types, previous, &pipe, module);
         if let Some(t) = crate::sema::select::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
-                return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides", crate::sema::ast::stage(e)));
+                let write = if t.has_vars() { format!(": write {}:TYPE = ...", a.name) } else { String::new() };
+                return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides{write}", crate::sema::ast::stage(e)));
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {
@@ -1038,11 +1039,28 @@ pub(crate) fn prelude_names() -> &'static Parsed {
     &prelude_read().0.globals
 }
 
-/// `NAME = VALUE` split into its name and value.
-pub fn top_assignment(item: &str) -> Option<(&str, &str)> {
-    let (name, val) = item.split_once('=')?;
-    let name = name.trim_end();
-    ((super::names::is_name(name) || name == "_") && !val.starts_with(super::lexer::symbol_char)).then_some((name, val.trim()))
+/// A top-level item `NAME = VALUE` or `NAME:TYPE = VALUE`.
+pub(crate) struct TopAssignment<'s> {
+    pub(crate) name: &'s str,
+    /// The type written, no function type: `f:num->num = inc` is a statement.
+    pub(crate) ty: Option<&'s str>,
+    pub(crate) value: &'s str,
+}
+
+pub(crate) fn top_assignment(item: &str) -> Option<TopAssignment<'_>> {
+    let named = |n: &str| super::names::is_name(n) || n == "_";
+    if let Some((name, val)) = item.split_once('=')
+        && named(name.trim_end())
+    {
+        return (!val.starts_with(super::lexer::symbol_char)).then_some(TopAssignment { name: name.trim_end(), ty: None, value: val.trim() });
+    }
+    if !named(item.split_once(':')?.0.trim_end()) {
+        return None;
+    }
+    let toks = lex(item).ok()?;
+    let a = super::reader::typed_value(&toks, item)?;
+    let part = |s: &str| &item[s.as_ptr() as usize - item.as_ptr() as usize..][..s.len()];
+    Some(TopAssignment { name: part(a.name), ty: a.ty.map(part), value: part(a.value) })
 }
 
 /// The word after the `(` an item starts with.
@@ -1235,7 +1253,8 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
     let n = items.len();
     let own = super::names::own();
     let mut kinds = Vec::with_capacity(n);
-    // Where each item's body starts: after the head of a `def`, whose parameters it names.
+    // Where each item's body starts: after the head of a `def`, whose parameters it names, or
+    // the `=` of a variable's definition.
     let mut starts = Vec::with_capacity(n);
     let mut params: Vec<Vec<Sym>> = Vec::with_capacity(n);
     let mut assigned: FastMap<Full, ()> = FastMap::default();
@@ -1262,12 +1281,13 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                 }
                 None => (Defines::Other, 0),
             }
-        } else if let Some(f) = top_assignment(item).map(|(name, _)| Sym::of(name)).and_then(|name| super::names::defined(name).ok().map(|f| (name, f))).filter(|(name, f)| {
+        } else if let Some((_, f, value)) = top_assignment(item).map(|a| (Sym::of(a.name), a.value)).and_then(|(name, v)| super::names::defined(name).ok().map(|f| (name, f, v))).filter(|(name, f, _)| {
             let known = assigned.contains_key(f) || parsed_defines(*f) || super::names::qualified(name).is_some() || super::names::with(|s| s.sees(*name));
             known || !super::reader::statement(toks, item).is_ok_and(|p| p.stages.len() > 1)
         }) {
-            assigned.insert(f.1, ());
-            (Defines::Global(f.1), 0)
+            assigned.insert(f, ());
+            let at = value.as_ptr() as usize - item.as_ptr() as usize;
+            (Defines::Global(f), toks.partition_point(|t| (t.start as usize) < at))
         } else {
             (Defines::Other, 0)
         };
@@ -1319,7 +1339,10 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
             }
             let body = &toks[starts[k].min(toks.len())..];
             let local = |m: &str| params[k].iter().any(|p| *p == m);
-            let mut ns: Vec<Full> = Vec::new();
+            let mut ns: Vec<Full> = match kinds[k] {
+                Defines::Global(f) => vec![f],
+                _ => Vec::new(),
+            };
             let mut prefixed = String::new();
             for t in body {
                 match &t.tok {

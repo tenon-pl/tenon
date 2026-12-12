@@ -390,7 +390,8 @@ pub(crate) fn cases(b: &Builtin) -> Option<&Cases> {
 /// A pattern of a `case` as read.
 struct Pat<'s> {
     tag: Option<(Full, Arc<Alias>, usize)>,
-    /// The names bound, each with the type written for it, which makes it a function variable.
+    /// The names bound, each with the type written for it, a function variable where that is a
+    /// function type.
     binds: Vec<(Sym, Option<&'s TypeToks<'s>>)>,
     tuple: bool,
     text: String,
@@ -491,25 +492,26 @@ impl<'a> crate::sema::elab::Elab<'a> {
         Ok(Pat { tag: Some((full.unwrap(), alias, i)), binds, tuple, text })
     }
 
-    /// The variable a branch of a `case` (written `pat`) binds as `n`: a value variable, or a
-    /// function variable where the function type `t` is written for it.
-    fn branch_slot(&mut self, n: Sym, t: Option<&TypeToks>, pat: &str) -> Result<Slot, String> {
+    /// The type `t` written for `n` in the branch `pat` of a `case`.
+    fn branch_type(&self, n: Sym, t: Option<&TypeToks>, pat: &str) -> Result<Option<Ty>, String> {
+        t.map(|t| Ty::read(t).map_err(|e| format!("{n}:{} in {pat}: {e}", t.text()))).transpose()
+    }
+
+    /// The variable a branch of a `case` binds as `n`: a function variable where the type `t`
+    /// written for it is a function type, else a value variable.
+    fn branch_slot(&mut self, n: Sym, t: Option<&Ty>) -> Result<Slot, String> {
         self.local_name(n)?;
-        let Some(t) = t else {
+        let Some(ty) = t.filter(|t| t.is_function()) else {
             if !self.values.has(&n) {
                 self.values.push(n);
             }
             return Ok(Slot::Local(n.into(), Holds::Value));
         };
-        let ty = match Ty::read(t) {
-            Ok(ty) if ty.is_function() => ty,
-            _ => return Err(format!("{n}:{} in {pat}: a name there takes a type where it holds a function value, as in (some f:num->num)", t.text())),
-        };
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
             return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
         }
         self.fns.push((n, ty.clone()));
-        Ok(Slot::Local(n.into(), Holds::Fn(ty, Default::default())))
+        Ok(Slot::Local(n.into(), Holds::Fn(ty.clone(), Default::default())))
     }
 
     /// `(case PAT BODY ... [X])`, the items after `case` in `x`.
@@ -574,27 +576,30 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 ([(v, Some(t))], false) if *v == Sym::UNDERSCORE => return Err(blank_typed(t, &p.text)),
                 (ns, true) => {
                     let mut slots = Vec::with_capacity(ns.len());
+                    let mut types = Vec::with_capacity(ns.len());
                     for (n, t) in ns {
                         match t {
                             _ if *n != Sym::UNDERSCORE => {}
                             Some(t) => return Err(blank_typed(t, &p.text)),
                             None => {
                                 slots.push(Slot::Blank);
+                                types.push(None);
                                 continue;
                             }
                         }
-                        slots.push(self.branch_slot(*n, *t, &p.text)?);
+                        let t = self.branch_type(*n, *t, &p.text)?;
+                        slots.push(self.branch_slot(*n, t.as_ref())?);
+                        types.push(t);
                         renamed.push(((*n).into(), apart((*n).into())));
                     }
-                    steps.push(Pipe::Unpack(slots.into(), crate::sema::ast::given_value().into()));
+                    steps.push(Pipe::Unpack(slots.into(), crate::sema::ast::given_value().into(), crate::sema::ast::names_written(types)));
                 }
-                ([(v, None)], false) => {
-                    steps.push(self.bind(*v, crate::sema::ast::given_value())?);
-                    renamed.push(((*v).into(), apart((*v).into())));
-                }
-                ([(v, Some(t))], false) => {
-                    let slot = self.branch_slot(*v, Some(t), &p.text)?;
-                    steps.push(Pipe::Bind(slot, crate::sema::ast::given_value().into(), Default::default()));
+                ([(v, t)], false) => {
+                    let given = crate::sema::ast::given_value();
+                    steps.push(match self.branch_type(*v, *t, &p.text)? {
+                        Some(t) if t.is_function() => Pipe::Bind(self.branch_slot(*v, Some(&t))?, given.into(), Default::default(), None),
+                        t => self.bind(*v, t, given)?,
+                    });
                     renamed.push(((*v).into(), apart((*v).into())));
                 }
                 _ => unreachable!("one name or a tuple"),
@@ -617,7 +622,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 let left = &self.values.as_slice()[values..];
                 let dropped = &mut self.dropped;
                 walk(&body, &mut |q| {
-                    if let Pipe::Bind(Slot::Local(n, Holds::Value), _, _) = q
+                    if let Pipe::Bind(Slot::Local(n, Holds::Value), ..) = q
                         && !n.is_fresh()
                         && left.contains(&n.base)
                         && !dropped.contains(&n.base)

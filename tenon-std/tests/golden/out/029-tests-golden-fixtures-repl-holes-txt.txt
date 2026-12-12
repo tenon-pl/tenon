@@ -69,8 +69,8 @@ f:num->_ = id + 5
 (f 1)
 ==== stderr
 error: f holds num->num; show gives text, not a num
-error: g holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides
-error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides
+error: g holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write g:TYPE
+error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
 error: unknown name g
 error: ap is defined before as (ap f:a->b x:a) b; a later definition replaces it only with the same signature, not (ap f:num->a x:num) a
 error: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type

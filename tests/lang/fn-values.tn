@@ -278,7 +278,7 @@ xs |> fi = (index 0) |> tg = grow |> (print (else 0 fi) tg)
 (def (sq n:num) n * n)
 f = sq
 
-# expect error: f = sq: sq gives num->num, a function value: a variable holds one where its type is written, as in f:num->num = ...
+# expect error: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
 
 # ---
 (import imports.flow)
@@ -294,7 +294,7 @@ f = 3
 t = 3
 t:num->num = sq
 
-# expect error: t cannot be assigned
+# expect error: t holds num, so it cannot be bound to num->num
 
 # ---
 # A def whose body gives a function value gives it as its result.
@@ -528,13 +528,13 @@ f:num->num = (hold inc)
 g:num->num->num = (hold add)
 (print (g 1 2))
 
-# expect error: r gives num->num->num, a function value: a variable holds one where its type is written, as in t:num->num->num = ...
+# expect error: r gives num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
 
 # ---
 (def (inc n:num) n + 1)
 (def (hold r:num->num) t = r |> t)
 
-# expect error: def (hold r): r gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...
+# expect error: def (hold r): r gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (def (add k:num n:num) n + k)

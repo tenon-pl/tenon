@@ -305,14 +305,14 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (def (inc n:num) n + 1)
 (def (f) (h = 3 |> h = inc))
 
-# expect error: inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...
+# expect error: def (f): h holds num, so it cannot be bound to num->num: inc gives num->num
 
 # ---
 (import imports.flow)
 (def (f x:num) x)
 (h, k) = (f, 2)
 
-# expect error: position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)
+# expect error: position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)
 
 # ---
 (import imports.flow)
@@ -340,13 +340,13 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (import imports.flow)
 empty |> distinct
 
-# expect error: distinct needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)
 (print none)
 
-# expect error: print writes none needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # Definitions: a trait or type is defined in its own module, without a module in its name.
@@ -505,4 +505,4 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def (f fs:(num->num, num)) (h, k) = fs |> k)
 
-# expect error: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs
+# expect error: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs

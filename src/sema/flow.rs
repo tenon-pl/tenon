@@ -251,11 +251,30 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         Pipe::App(Fun::Builtin(b), args) => builtin_call(cx, b, args, previous, None),
         Pipe::App(Fun::Def(c), args) => def_call(cx, c, args, previous, p),
         Pipe::Tuple(ps, cell) => positions(cx, ps, cell.clone(), previous, None),
-        Pipe::Unpack(slots, e) => {
-            let t = step(cx, e, previous)?;
+        Pipe::Unpack(slots, e, written) => {
+            let want = match written.as_deref() {
+                Some(w) => {
+                    let w = fresh_vars(cx, w);
+                    for (x, t) in slots.iter().zip(w.positions().expect("a tuple type")) {
+                        if let Slot::Local(n, _) = x {
+                            holds_written(cx, *n, t)?;
+                        }
+                    }
+                    Some(w)
+                }
+                None => None,
+            };
+            let t = match &want {
+                Some(w) => value_as(cx, e, w, previous, |_| format!("{} is bound", super::ast::shown_names(slots, written)))?,
+                None => step(cx, e, previous)?,
+            };
             let mut takes = Vec::new();
             for (i, x) in slots.iter().enumerate() {
                 match x {
+                    Slot::Local(n, _) if super::ast::written_at(written, i).is_some_and(|t| !t.is_hole()) => {
+                        let want = want.as_ref().and_then(|w| w.positions()?.get(i)).expect("a type written").clone();
+                        takes.push((i, Take::Typed(*n, bind_typed(cx, x, &want))));
+                    }
                     Slot::Local(n, Holds::Value) => match cx.local(*n) {
                         None => {
                             let v = cx.fresh();
@@ -264,11 +283,10 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
                         }
                         Some(had) => takes.push((i, Take::Again(*n, had))),
                     },
-                    Slot::Local(n, Holds::Fn(f, _)) => takes.push((i, Take::Fn(*n, bind_fn(cx, *n, f)?))),
                     _ => {}
                 }
             }
-            cx.tuple_use(TupleUse { ty: t, takes, slots, of: e })?;
+            cx.tuple_use(TupleUse { ty: t, takes, slots, written, of: e })?;
             Ok(previous.clone())
         }
         Pipe::Var(Slot::Local(n, Holds::Value)) => match param_value(cx, n) {
@@ -293,19 +311,29 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         Pipe::Var(Slot::Global(i)) => Ok(global_type(cx, *i)),
         Pipe::Var(Slot::Given(_)) => Ok(cx.fresh()),
         Pipe::Var(Slot::Blank) => unreachable!("_ is read by no step"),
-        Pipe::Bind(Slot::Local(n, Holds::Value), q, _) => {
+        Pipe::Bind(x @ Slot::Local(n, Holds::Value), q, cell, Some(w)) if !w.is_hole() => {
+            let want = fresh_vars(cx, w);
+            holds_written(cx, *n, &want)?;
+            bind_value(cx, n.written().to_string(), q, &want, previous, cell)?;
+            bind_typed(cx, x, &want);
+            Ok(previous.clone())
+        }
+        Pipe::Bind(Slot::Local(n, Holds::Value), q, ..) => {
             let t = value_step(cx, q, previous, |_| format!("{} is bound", n.written()))?;
             if cx.unfilled_name(&t).is_some() {
                 let f = cx.zonk(&t);
                 if f.no_result() {
                     return Err(format!("{} gives {f}, which is no value, where {} is bound", super::ast::stage(q), n.written()));
                 }
-                return Err(format!("{} gives {f}, a function value: a variable holds one where its type is written, as in {}:{} = ...", super::ast::stage(q), n.written(), f.writable()));
+                if let Some(had) = cx.local(*n).map(|t| cx.zonk(&t)).filter(|t| !matches!(t, Ty::Var(_))) {
+                    return Err(format!("{}: {} gives {f}", super::elab::holds_other(&n.written(), &had, &f), super::ast::stage(q)));
+                }
+                return Err(format!("{} gives {f}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", super::ast::stage(q), n.written(), f.writable()));
             }
             bind_local(cx, *n, &t, &|| super::ast::stage(q))?;
             Ok(previous.clone())
         }
-        Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, _) if super::ast::is_given(q) => {
+        Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, ..) if super::ast::is_given(q) => {
             let t = bind_fn(cx, *n, t)?;
             if !cx.fn_runs_as(previous, &t) {
                 return Err(format!("{} holds {}; the value it is bound to is {}", n.written(), cx.zonk(&t), cx.zonk(previous)));
@@ -313,7 +341,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             cx.record(at, &t);
             Ok(previous.clone())
         }
-        Pipe::Bind(Slot::Local(n, Holds::Fn(written, at)), q, cell) if written.reads_given() => {
+        Pipe::Bind(Slot::Local(n, Holds::Fn(written, at)), q, cell, _) if written.reads_given() => {
             let t = bind_fn(cx, *n, written)?;
             let Ty::Fn(a, r) = &t else { unreachable!("a function type") };
             let held = t.clone();
@@ -321,7 +349,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             cx.record(at, &t);
             Ok(previous.clone())
         }
-        Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, _) => {
+        Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, ..) => {
             let g = step(cx, q, previous)?;
             let t = bind_fn(cx, *n, t)?;
             if !cx.fn_runs_as(&g, &t) {
@@ -330,22 +358,16 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             cx.record(at, &t);
             Ok(previous.clone())
         }
-        Pipe::Bind(Slot::Global(i), e, cell) => {
-            let i = *i;
-            let bound = move |_: &Infer| format!("{} is bound", crate::interp::vars::var(i).shown());
-            match crate::interp::vars::type_of(i) {
-                Some(had) => {
-                    let t = value_step(cx, e, previous, bound)?;
-                    let want = had.clone();
-                    cx.site(Kind::Value, None, move || crate::interp::vars::var(i).shown());
-                    cx.junction(Rule::Arg, &t, &had, &had, At::Feed(cell.clone()), Allow::Whole, None, move |cx, f, g, _| {
-                        let g = cx.zonk(g);
-                        let e = show_expr(e, 0);
-                        let write = if f == Fault::Default { format!("; {}", write_default(cx, &g, &e)) } else { String::new() };
-                        Some(format!("{} holds {want}, so it cannot be bound to {g}: {e} gives {g}{write}", crate::interp::vars::var(i).shown()))
-                    })?;
+        Pipe::Bind(Slot::Global(i), e, cell, w) => {
+            let shown = crate::interp::vars::var(*i).shown();
+            match (crate::interp::vars::type_of(*i), w) {
+                (Some(had), _) => bind_value(cx, shown, e, &had, previous, cell)?,
+                (None, Some(w)) if !w.is_hole() => {
+                    let want = fresh_vars(cx, w);
+                    bind_value(cx, shown, e, &want, previous, cell)?;
+                    cx.defined = Some(want);
                 }
-                None => cx.defined = Some(value_step(cx, e, previous, bound)?),
+                _ => cx.defined = Some(value_step(cx, e, previous, |_| format!("{shown} is bound"))?),
             }
             Ok(previous.clone())
         }
@@ -515,6 +537,48 @@ fn tuple_as<'a>(cx: &mut Infer<'a>, p: &'a Pipe, want: &Ty, previous: &Ty) -> Re
 pub(crate) fn fn_type(s: &Sig) -> Ty {
     let ps: Vec<Ty> = s.params.iter().chain(&s.last).map(|p| p.ty.clone()).collect();
     Ty::function(&ps, s.result.clone())
+}
+
+/// Checks `q`, which gives the variable `n` of type `want` its value, as an argument of a
+/// parameter of that type; the `@convert` it takes is written at `cell`.
+fn bind_value<'a>(cx: &mut Infer<'a>, n: String, q: &'a Pipe, want: &Ty, previous: &Ty, cell: &Cell) -> Result<(), String> {
+    let t = value_as(cx, q, want, previous, |_| format!("{n} is bound"))?;
+    let shown = n.clone();
+    cx.site(Kind::Value, None, move || shown.clone());
+    cx.junction(Rule::Arg, &t, want, want, At::Feed(cell.clone()), Allow::Whole, None, move |cx, f, g, w| {
+        let g = cx.zonk(g);
+        let held = super::elab::holds_other(&n, &cx.zonk(w), &g);
+        if super::ast::is_given(q) {
+            return Some(held);
+        }
+        let e = show_expr(q, 0);
+        let write = if f == Fault::Default { format!("; {}", write_default(cx, &g, &e)) } else { String::new() };
+        Some(format!("{held}: {e} gives {g}{write}"))
+    })?;
+    Ok(())
+}
+
+/// An error where the local variable `n` is bound before to a type other than `t`, the one
+/// written for it now; the two made one.
+fn holds_written(cx: &mut Infer, n: Name, t: &Ty) -> Result<(), String> {
+    match cx.local(n) {
+        Some(had) if !cx.same_type(&had, t) => Err(super::elab::holds_other(&n.written(), &cx.zonk(&had), &cx.zonk(t))),
+        _ => Ok(()),
+    }
+}
+
+/// Binds the local variable `x` to a value of the type `t` written for it (`holds_written`);
+/// `t`.
+fn bind_typed(cx: &mut Infer, x: &Slot, t: &Ty) -> Ty {
+    if let Slot::Local(n, holds) = x
+        && cx.local(*n).is_none()
+    {
+        if matches!(holds, Holds::Fn(..)) {
+            cx.fns.insert(*n);
+        }
+        cx.bind_local(*n, t.clone());
+    }
+    t.clone()
 }
 
 /// Binds the local variable `n` to a value of type `t`, which `q` gives: a variable has one

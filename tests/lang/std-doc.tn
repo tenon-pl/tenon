@@ -33,14 +33,14 @@ l = (list.concat (list.one 1) (list.one 2))
 (import imports.flow)
 (first)
 
-# expect error: first needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union)
 
-# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # 1. first gives a result only where it differs from the list and is not empty.
@@ -173,7 +173,7 @@ e = (l |> (filter 0))
 (import imports.flow)
 (print empty)
 
-# expect error: print writes empty needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: print writes empty needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # 3. concat leaves the list it takes as it was where the program still holds it.

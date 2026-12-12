@@ -305,27 +305,6 @@ f:_->_ = id
 # expect stderr: [2]
 
 # ---
-# A name that takes a function type takes no other, with `_` or not.
-x:_ = 3
-
-# expect error: x:_ = ...: a function variable takes a function type, as in num->num or text->text
-
-# ---
-x:[_] = 3
-
-# expect error: x:[_] = ...: a function variable takes a function type, as in num->num or text->text
-
-# ---
-(a:_, b) = (1, 2)
-
-# expect error: a:_ in (a:_, b) = ...: a name there takes a type where it holds a function value, as in (h:num->num, k) = ...
-
-# ---
-(def (f o) (case (some v:_) v none 0 o))
-
-# expect error: v:_ in (some v:_): a name there takes a type where it holds a function value, as in (some f:num->num)
-
-# ---
 # `_` in place of a name binds nothing, so no type is written for it.
 (a, _:_) = (1, 2)
 
@@ -415,7 +394,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (f p) q = (held p) |> (q 1))
 
-# expect error: (held p) gives num->a, a function value: a variable holds one where its type is written, as in q:num->_ = ...
+# expect error: (held p) gives num->a, a function value: a variable holds one where a function type is written for it, as in q:num->_ = ...
 
 # ---
 (import imports.flow)
@@ -431,7 +410,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (f x) (a, b) = ((held x), 1) |> b)
 
-# expect error: def (f x): position 0 of ((held x), 1) gives num->a, a function value: a variable holds one where its type is written, as in (a:num->_, b) = ((held x), 1)
+# expect error: def (f x): position 0 of ((held x), 1) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = ((held x), 1)
 
 # ---
 (import imports.flow)
@@ -440,7 +419,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (h x) (a, b) = (pair_of (held x)) |> b)
 
-# expect error: def (h x): position 0 of (pair_of (held x)) gives num->a, a function value: a variable holds one where its type is written, as in (a:num->_, b) = (pair_of (held x))
+# expect error: def (h x): position 0 of (pair_of (held x)) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = (pair_of (held x))
 
 # ---
 (import imports.flow)
@@ -457,7 +436,7 @@ f:_->foo = 3
 (type (op a) <run: num->a | idle>)
 (def (f d o) (case (run q) (d 1) idle 0 o))
 
-# expect error: def (f d o): q holds num->a, a function value: a branch of case binds one where its type is written, as in (TAG q:num->_)
+# expect error: def (f d o): q holds num->a, a function value: a branch of case binds one where a function type is written for it, as in (TAG q:num->_)
 
 # ---
 (import imports.flow)
@@ -472,7 +451,7 @@ f:_->foo = 3
 (type (lz a) <nil | cons: (a, num->(lz a))>)
 (def (f l) (case nil 0 (cons (x, next)) 1 l))
 
-# expect error: def (f l): position 1 of the previous step's output gives num->(lz a), a function value: a variable holds one where its type is written, as in (x, next:num->(lz _)) = the previous step's output
+# expect error: def (f l): position 1 of the previous step's output gives num->(lz a), a function value: a variable holds one where a function type is written for it, as in (x, next:num->(lz _)) = the previous step's output
 
 # ---
 (import imports.flow)

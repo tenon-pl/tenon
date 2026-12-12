@@ -627,7 +627,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
   - `inc`, `show` and `dup` written bare at the start of the top level are function values.
   - After a step that gives a value it is never one: `"a" |> times` is an error (missing three parameters, needs `(num, num->num, num)`, text does not fit).
 - The same holds for calls with all arguments written except the last: `(add 1)` and `(times 2 inc)` at the start of the top level are function values of `num->num`.
-- A function value cannot be stored in a variable with no written type: `t = inc` at the start of the top level is an error (below).
+- A function value cannot be stored in a variable with no function type written: `t = inc` at the start of the top level is an error (below).
 - Functions with no result are the same: a program with a single `print` line ends with its function value, which is a check error (sections 6 and 8).
 
 **The arguments of `print`**
@@ -658,7 +658,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`: `(filter under xs)` after `(def (under k:num n:num) n <= k)`.
 - `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`: `1 |> (union times)`.
 - `ap takes f:num->num?; inc gives num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `a position of the tuple takes num->num?; inc gives num`.
-- `inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...`: `t = inc` at the start of the top level.
+- `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`: `t = inc` at the start of the top level.
 - `print writes inc: num->num has no show: function values have no impls`; `print writes (inc, 1): num->num has no show: function values have no impls`.
 
 </details>
@@ -840,7 +840,7 @@ A call with parameters missing, where no value comes from a step before, is a fu
 - Every step is evaluated. Written arguments fill parameters from left to right; the missing parameters are filled together from the previous step's output through a junction (section 3.1).
 - When there is no previous step's output, the value of the step is a **function value** made of the missing parameters, with the parameters kept in their original order. When there is one that no junction can hand over, it is an error (section 2).
 - This value passes on as usual, to a step or a position that takes a function, and an error is reported when it is used wrongly. The program's value cannot be one (section 6).
-- A function value can only be stored in a local variable with a written type (`f:num->num->num = (add3 1)` in the examples below).
+- A function value can only be stored in a local variable with a function type written (`f:num->num->num = (add3 1)` in the examples below).
 - A function value is used like a function: called with arguments (filled from the left, the rest from the previous step's output), passed to a parameter of function type, or written bare in a step position.
 
 <details>

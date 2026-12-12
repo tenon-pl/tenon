@@ -54,7 +54,7 @@ fn op(o: &str, args: Vec<Pipe>) -> Pipe {
 
 /// The value variable `n` bound to `p`.
 fn bind(n: &str, p: Pipe) -> Pipe {
-    Pipe::Bind(Slot::Local(crate::sym::Sym::of(n).into(), Holds::Value), p.into(), Default::default())
+    Pipe::Bind(Slot::Local(crate::sym::Sym::of(n).into(), Holds::Value), p.into(), Default::default(), None)
 }
 
 /// The position of the global variable `program.NAME`.
@@ -113,7 +113,7 @@ fn every_variable_binds_with_one_node() {
     let s = "keep = 2 |> n = (count * 2) |> t = (put 1 2) |> f:(table num num)->num = (count <= n) |> (if f id id) |> t";
     let (c, p) = probe("keep = 0", "(table num num)", s).unwrap();
     let steps = steps(&p);
-    let slots: Vec<&Slot> = steps[..4].iter().map(|s| if let Pipe::Bind(x, _, _) = s { x } else { panic!("{s:?}") }).collect();
+    let slots: Vec<&Slot> = steps[..4].iter().map(|s| if let Pipe::Bind(x, ..) = s { x } else { panic!("{s:?}") }).collect();
     let f = Slot::Local(crate::sym::Sym::of("f").into(), Holds::Fn(c.in_names(|| Ty::parse("(table num num)->num")).unwrap(), Default::default()));
     assert_eq!(slots, [&Slot::Global(global(&c, "keep")), &Slot::Local(crate::sym::Sym::of("n").into(), Holds::Value), &Slot::Local(crate::sym::Sym::of("t").into(), Holds::Value), &f]);
     assert_eq!(args(&steps[4])[0], Pipe::Var(f), "a read has the slot its binding has");
@@ -185,7 +185,7 @@ fn operators_nest_by_precedence() {
 #[test]
 fn numbers_and_hyphens() {
     let (c, p) = probe("k = 0", "(table num num)", "id |> k = count-count").unwrap();
-    assert_eq!(steps(&p)[1], Pipe::assign(global(&c, "k"), op("-", vec![app("count", vec![]), app("count", vec![])])));
+    assert_eq!(steps(&p)[1], Pipe::assign(global(&c, "k"), None, op("-", vec![app("count", vec![]), app("count", vec![])])));
     assert_eq!(probe("k = 0", "(table num num)", "id |> (if (k-1 > count-count) id id)").unwrap().1, probe("k = 0", "(table num num)", "id |> (if (k - 1 > count - count) id id)").unwrap().1);
     let p = read("[num]", "(if 1 empty distinct distinct)");
     let resolve = |n: &str| crate::host::builtins::resolve(crate::sym::Full::of_text(n)).unwrap();
@@ -232,7 +232,7 @@ fn assignments() {
     let at = |s: &str| probe(globals, "num", s).unwrap_or_else(|e| panic!("{s}: {e}"));
     let assign = |s: &str, v: Pipe| {
         let (c, p) = at(s);
-        assert_eq!(p, Pipe::assign(global(&c, "k"), v), "{s}");
+        assert_eq!(p, Pipe::assign(global(&c, "k"), None, v), "{s}");
     };
     assign("k = 4", word(4));
     assign("k = 0xffffffffffffffff", Pipe::Lit(Lit::Word(u64::MAX, Ty::parse("num").unwrap(), "0xffffffffffffffff".into())));
@@ -240,7 +240,7 @@ fn assignments() {
     assign("k = id", app("id", vec![]));
     let (c, p) = at("k = id * 2 + 1 |> id");
     let rhs = op("+", vec![op("*", vec![app("id", vec![]), word(2)]), word(1)]);
-    assert_eq!(p, Pipe::Seq([Pipe::assign(global(&c, "k"), rhs), app("id", vec![])].into()));
+    assert_eq!(p, Pipe::Seq([Pipe::assign(global(&c, "k"), None, rhs), app("id", vec![])].into()));
     let e = probe(globals, "num", "t = 3").unwrap_err();
     assert!(e.contains("t holds (table num num), so it cannot be bound to num: 3 gives num"), "{e}");
 }
@@ -256,7 +256,7 @@ fn list_assignments() {
     assert_eq!(list("t = distinct"), bound("t", "distinct"), "distinct after a list variable is the function");
     assert_eq!(list("t = (distinct |> (filter id))"), bound("t", "distinct |> (filter id)"));
     assert_eq!(list("t = (union id distinct)"), bound("t", "(union id distinct)"));
-    let binds_global = |s: &str| matches!(probe("keep = 0", "[num]", s).unwrap().1, Pipe::Bind(Slot::Global(_), _, _));
+    let binds_global = |s: &str| matches!(probe("keep = 0", "[num]", s).unwrap().1, Pipe::Bind(Slot::Global(_), ..));
     assert!(binds_global("keep = keep + 1"), "a variable that holds a number takes an expression");
     assert!(binds_global("keep = (any (id > 3))"));
     let c = compiled("(def (f p:[num]->[num] g:[num]) g |> p)").unwrap();
@@ -284,8 +284,8 @@ fn nested_assignments_bind_once() {
         list = format!("t{i} = ({list} |> (filter id))");
         number = format!("k = (s = 0 |> ({number}) |> (index 0) |> (else 0)) + 1");
     }
-    assert!(matches!(read("[num]", &list), Pipe::Bind(Slot::Local(_, Holds::Value), _, _)));
-    assert!(matches!(probe("k = 0\ns = 0", "[num]", &number).unwrap().1, Pipe::Bind(Slot::Global(_), _, _)));
+    assert!(matches!(read("[num]", &list), Pipe::Bind(Slot::Local(_, Holds::Value), ..)));
+    assert!(matches!(probe("k = 0\ns = 0", "[num]", &number).unwrap().1, Pipe::Bind(Slot::Global(_), ..)));
 }
 
 #[test]

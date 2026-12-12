@@ -33,7 +33,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 
 A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type definition, and two sum types are the same type when they come from the same type definition with the same arguments.
 
-- `(type color <red | green>)` defines the type `color` and its tags `red` and `green`; everywhere else the type is written by its name: parameter annotations, the types of function variables, the parameters and results of `extern`, the tags of other type definitions.
+- `(type color <red | green>)` defines the type `color` and its tags `red` and `green`; everywhere else the type is written by its name: the types of parameters and variables, the parameters and results of `extern`, the tags of other type definitions.
 - `TAG` is a name (without `.`, not `_`). `: TYPE` is the type of the value this option carries, any type, a function type or a type that holds one too; an option that carries no value writes only the tag.
 - To carry several values, write a tuple: `cons: (a, (list a))`.
 - A sum has at least one tag, and no tag repeats within it. The order of tags does not matter.
@@ -311,8 +311,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 **Patterns**
 
-- Like other local variables, the names are of two kinds, decided by whether a type is written ([Variables and scope](variables.md#locals) section 5):
-  - a name alone is a value variable;
+- Like other local variables, the names are of two kinds, decided by whether a function type is written ([Variables and scope](variables.md#locals) section 5):
+  - a name alone, or with any other type (`(some v:num)`, `(some (a:num, b))`), is a value variable; the type is checked against the carried value ([Variables and scope](variables.md#typed-names) section 8);
   - a name followed by a function type (`(some f:num->num)`, `(some (f:num->num, k))`) is a function variable: it stores the carried function value and is read as a function variable in the branch (`(f 3)`, `3 |> f`).
 - The type written can leave parts to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4), as it must in a polymorphic `def` where the carried function's type has a type variable: after `(type (op a) <run: num->a | idle>)`, `(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` is `(run_at n:num d:a o:(op a)) a`.
 - Patterns have only this one level.
@@ -360,8 +360,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 **Errors**
 
-- `n:num in (some n:num): a name there takes a type where it holds a function value, as in (some f:num->num)` (a type that is not a function type)
-- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)` (a carried function, no type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
+- `v holds num, so it cannot be bound to text` (`(some v:num)` on a `text?`); `a holds num; position 0 of the previous step's output gives text` (`(some (a:num, b))` on a `(text, num)?`)
+- `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)` (a carried function, no function type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->a; the value it is bound to is num->(num->num)` (`(some g:num->_)`: write `g:num->(_->_)`)
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`

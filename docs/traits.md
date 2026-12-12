@@ -284,7 +284,7 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 - **Ambiguity**: a needed impl on a type that nothing fixes is a check error, with no default and no exceptions. In a `def` it is a type variable not in the signature; at the top level it is a type not fixed.
 
   ```
-  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
   (def (f g) g |> (if ((pretty none) == "") id id))    # same as above, in f: the type none holds cannot be fixed
   ```
 
@@ -295,7 +295,7 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 
 **Errors**
 
-- `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE`
+- `pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`
 
 </details>
 
@@ -340,7 +340,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 | function types, tuples | `pretty: num->num has no pretty: function values have no impls`, `pretty: (num, num) has no pretty: a tuple has no impls` (for tuples with `eq`, `ord`, `show` see section 7) |
 | no impl for written values, compared values, operator operands | `print writes (a 1): t has no show: write (impl (show t) ...)`, `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`, `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`, `distinct: t has no eq: write (impl (eq t) ...)` |
 | `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`, `(maybe a) derives eq twice`, `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`, `unknown attribute @derived of a type; known: @derive @written @default @rust` |
-| ambiguity | `pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE` (`(pretty none)`) |
+| ambiguity | `pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE` (`(pretty none)`) |
 | redefinition with extra constraints | `def (f x): f is defined before as (f x:a) text; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty` |
 | program writes constraints | `a program writes no constraints: the check gives them` |
 

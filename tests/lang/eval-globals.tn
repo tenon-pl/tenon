@@ -33,7 +33,7 @@ t = 3
 # The definition decides the type.
 e = ((sym "x") |> empty)
 
-# expect error: e = ((sym "x") |> empty): ((sym "x") |> empty) gives [a]: a variable holds a value of one type, which its definition decides
+# expect error: e = ((sym "x") |> empty): ((sym "x") |> empty) gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...
 
 # ---
 # A number function at the end of the right side maps over a list: the global holds [num].

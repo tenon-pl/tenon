@@ -180,7 +180,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 ```
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
-item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
+item    := def | NAME (':' TYPE)? '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # 运算符的声明（第 7 节）
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）；PARAM 是不带模块的名字，一个头的参数各不相同
@@ -191,11 +191,11 @@ statement := program
 program := step ('|>' step)*               # 一条序列，给出最后一步给出的值，不管是什么类型
 step    := NAME                            # 不带参数的函数（包括 def 定义的），或变量、参数的值（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | expr                            # 写出的值：字面量或运算符表达式（《[表达式](expressions_cn.md#operators)》 第 1 节）
-         | NAME '=' item                   # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）
-         | NAME ':' TYPE '=' item          # 绑定函数变量（《[函数定义](functions_cn.md#function-values)》 第 8 节）
+         | NAME (':' TYPE)? '=' item       # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）；类型和值核对，函数类型绑定函数变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）
+         | '(' BIND (',' BIND)+ ')' '=' item   # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
          | '(' FUNC arg* last? ')'         # 函数调用（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | '(' program ')'                 # 分组：一条嵌套的序列
-         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_'，BIND := NAME | NAME ':' TYPE（函数变量），BODY 和 X 各是一项
+         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，BODY 和 X 各是一项
 last    := NAME | '(' program ')'          # 写出的最后一个参数（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
 expr    := operand (OP operand)*          # 运算符表达式：写成中缀和前缀的调用（《[表达式](expressions_cn.md#operators)》 第 1 节）；先只按字面读成一串，结构由看得见的声明给（第 5、7 节）
 operand := OP* atom                        # 紧挨着操作数的运算符是前缀的
@@ -209,7 +209,7 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函�
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）
 param   := NAME | NAME ':' TYPE            # TYPE 见下面的类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）
 body    := program                         # 函数体只有一种，结果类型由检查给
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' 是由检查推断的部分（第 4 节），只写在 `param`、`step` 的函数变量和 `BIND` 的类型里
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' 是由检查推断的部分（第 4 节），只写在 `param`、绑定名字的 `step` 和 `item`、`BIND` 的类型里
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # 源声明的类型的写法（第 4 节）：封闭的 [X]，或后缀的 X?
 SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # 和类型，只写在 typedef 的右边（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）
 ATYPE   := TYPE                            # 外部类型的类型参数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：不是 A->B 的类型，函数类型写在括号里
@@ -249,7 +249,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 | `A->B->C` | 取两个参数的函数；结果是函数时加括号：`A->(B->C)` |
 | `_` | 由检查推断的部分，写在程序绑定的名字的类型里（见下） |
 
-- 参数的注解可以是任何程序能写的类型：`x:text?`、`k:num?`、`f:num->num?`。
+- 名字的类型，不管是参数还是变量，可以是任何程序能写的类型：`x:text?`、`k:num?`、`f:num->num?`。
 - 程序里除了类型定义的头、trait 的头和方法的签名、`impl` 的头，不写类型变量：多态的签名和它的约束由推断给出（《[函数定义](functions_cn.md#params)》 第 2 节）。
 
 <a id="inferred-parts"></a>
@@ -257,8 +257,8 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 在程序绑定的名字的类型里，`_` 代表没有写出的一部分：由检查推断它，和整个类型没有写时一样地推断。
 
-- 能写的地方是 `def` 的参数（`g:_->_`）、函数变量（`f:_->num = inc`），以及 `(h:_->_, k) = fs` 和 `case` 的分支（`(cons (x, next:_->_))`）里的名字。每一处能写的类型和平常一样：参数可以是任何类型，其余的要是函数类型。
-- `_` 可以代表任何一部分：`_->num`、`_->_->_`、`[_]`、`(num, _)`、`(list _)`、`_?`；在参数里也可以代表整个类型，`x:_`。
+- 能写的地方是 `def` 的参数（`g:_->_`）、变量（`f:_->num = inc`、`l:[_] = xs`），以及 `(h:_->_, k) = fs` 和 `case` 的分支（`(cons (x, next:_->_))`）里的名字（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）。
+- `_` 可以代表任何一部分：`_->num`、`_->_->_`、`[_]`、`(num, _)`、`(list _)`、`_?`；也可以代表整个类型，`x:_`。
 - 每个 `_` 各是各的：`_->_` 的两部分没有联系，和 `a->b` 一样。在多态的 `def` 里，一部分可以推成类型变量，这是程序写不出来的：存这种类型的函数的名字就靠 `_` 绑定。
 - **名字怎么读只看写了什么**，从不看推断出什么：`f:_->_` 是一个参数的函数，`x:_` 是值。
 
@@ -307,7 +307,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 - 签名、`:t` 和报错写推断出的类型。打印 `def` 和绑定时照原样写 `_`，因为函数体是照它读的。
 - 结果处的 `_` 推成函数类型时，这个类型是平的，和那里是类型变量时一样（《[函数定义](functions_cn.md#function-values)》 第 8 节）：写成 `f:num->_` 的名字可以存 `num->num->num`，`(f 1)` 就是其余参数的函数值。`num->(num->num)` 不是这个类型，要写 `f:num->(_->_)`。
-- `x:_` 是实参给出的值，和没写类型、当作值用的参数一样：推成函数类型时它存的是函数值（`(def (f x:_) h:num->num->num = x |> (h 3 4))` 是 `(f x:num->num->num) num`），它本身不能调用：`(x 1)` 是错误。
+- 参数 `x:_` 是实参给出的值，和没写类型、当作值用的参数一样：推成函数类型时它存的是函数值（`(def (f x:_) h:num->num->num = x |> (h 3 4))` 是 `(f x:num->num->num) num`），它本身不能调用：`(x 1)` 是错误。变量 `x:_ = ...` 也和没写类型的变量一样：推成函数类型时是错误（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
 - 给写了 `_` 的参数的实参照推断出的类型读，和没写类型的参数一样（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）。
 - 没有什么能定下的部分，和没写类型的名字一样报错：在需要那个类型的地方。
 - 别处依靠的定义要写出整个类型：`(type ...)`、`(foreign ...)`、`extern`、`trait`、`impl` 的头和 `(literal ...)` 里不能写 `_`。`impl` 里的 `def` 是 `def`，可以写。

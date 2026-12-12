@@ -627,7 +627,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
   - 顶层开头单独写 `inc`、`show`、`dup` 是函数值。
   - 在给出值的一步之后从来不是：`"a" |> times` 是错误（缺三个参数，要 `(num, num->num, num)`，文本接不上）。
 - 参数都写了、只差最后一个参数的调用也一样：顶层开头的 `(add 1)`、`(times 2 inc)` 是 `num->num` 的函数值。
-- 函数值不能存进没写类型的变量：`t = inc` 在顶层开头报错（见下）。
+- 函数值不能存进没写函数类型的变量：`t = inc` 在顶层开头报错（见下）。
 - 没有结果的函数也一样：只有一行 `print` 的程序以它的函数值结束，是检查错误（第 6 节、第 8 节）。
 
 **`print` 的参数**
@@ -658,7 +658,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
 - `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
 - `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `a position of the tuple takes num->num?; inc gives num`。
-- `inc gives num->num, a function value: a variable holds one where its type is written, as in t:num->num = ...`：顶层开头的 `t = inc`。
+- `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`：顶层开头的 `t = inc`。
 - `print writes inc: num->num has no show: function values have no impls`；`print writes (inc, 1): num->num has no show: function values have no impls`。
 
 </details>
@@ -840,7 +840,7 @@ inc                   # 得到 7，给出 8
 - 每一步都求值。写出的参数从左往右填参数；缺的参数由上一步的输出经接点一起填（第 3.1 节）。
 - 没有上一步的输出时，这一步的值是缺的参数组成的**函数值**，参数保持原来的顺序。有上一步的输出、而没有接点交得过去时是错误（第 2 节）。
 - 这个值照常往下传，交给取函数的步骤或位置，用错了才报错。程序的值不能是它（第 6 节）。
-- 函数值只能存进写了类型的局部变量（下面例子里的 `f:num->num->num = (add3 1)`）。
+- 函数值只能存进写了函数类型的局部变量（下面例子里的 `f:num->num->num = (add3 1)`）。
 - 函数值和函数一样用：带参数调用（从左填，剩下的由上一步的输出填）、传给函数类型的参数，或单独写在步骤位置。
 
 <details>

@@ -240,14 +240,14 @@
 # A value variable is read alone; written with arguments it is an error.
 (def (f g) w = 2 |> (w g))
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)
+# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A name a branch of case binds without a type is a value variable too.
 (import toy)
 (case (some w) (w 3) none 0 (some 1))
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)
+# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A global variable holds a value and takes no arguments.

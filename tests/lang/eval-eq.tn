@@ -103,17 +103,17 @@ x = (sym "x + 0")
 # an impl for it.
 (distinct empty)
 
-# expect error: distinct needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (print none)
 
-# expect error: print writes none needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 empty == empty
 
-# expect error: empty == empty needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: empty == empty needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # A type without an impl: a type definition without @derive, a foreign type, a function.

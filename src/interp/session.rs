@@ -407,7 +407,7 @@ fn comment_in(text: &str, module: crate::Sym, full: crate::sym::Full, what: Defi
             (Defines::Type, Some(ItemWord::Type)) => reader::type_item(&lex(item).ok()?, item).ok()?.name,
             (Defines::Type, Some(ItemWord::Trait)) => reader::trait_item(&lex(item).ok()?, item).ok()?.name,
             (Defines::Type, Some(ItemWord::Foreign)) => reader::foreign_item(&lex(item).ok()?, item).ok()?.name,
-            (Defines::Variable, _) => crate::Sym::of(top_assignment(item)?.0),
+            (Defines::Variable, _) => crate::Sym::of(top_assignment(item)?.name),
             _ => return None,
         };
         let (m, n) = crate::parse::names::split(name.as_str());

@@ -26,12 +26,12 @@ impl Compiled {
     /// before the variable's definition, or by that definition.
     fn check_top(&self, tops: &[(String, Uses)], from: usize) -> Result<(), String> {
         let run: Vec<&crate::interp::run::Top> = self.program.iter().filter(|t| t.run).collect();
-        let defined_at = |i: usize| run.iter().position(|t| matches!(*t.pipe, Pipe::Bind(Slot::Global(j), _, _) if t.defines && j == i));
+        let defined_at = |i: usize| run.iter().position(|t| matches!(*t.pipe, Pipe::Bind(Slot::Global(j), ..) if t.defines && j == i));
         let first = self.program[..from].iter().filter(|t| t.run).count();
         for (k, t) in run.iter().enumerate().skip(first) {
             let (mut read, mut bound, mut seen) = (Vec::new(), Vec::new(), Seen::default());
             match &*t.pipe {
-                Pipe::Bind(Slot::Global(_), e, _) if t.defines => globals_read(e, &self.defs, &mut read, &mut bound, &mut seen),
+                Pipe::Bind(Slot::Global(_), e, ..) if t.defines => globals_read(e, &self.defs, &mut read, &mut bound, &mut seen),
                 p => globals_read(p, &self.defs, &mut read, &mut bound, &mut seen),
             }
             let early = read.into_iter().filter(|i| !bound.contains(i)).find(|i| defined_at(*i).is_some_and(|j| j >= k));
@@ -224,7 +224,7 @@ impl Compiled {
         };
         cx.finish()?;
         if write && let Some((n, t)) = cx.locals.iter().into_iter().map(|(n, t)| (n, cx.zonk(&t))).find(|(n, t)| !n.is_fresh() && t.has_vars()) {
-            return Err(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides"));
+            return Err(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
         }
         let value = value.map(|t| cx.zonk(&t));
         let shows = super::ast::Cell::new();
@@ -353,7 +353,7 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut 
     let all = |ps: &[Pipe], read: &mut Vec<usize>, bound: &mut Vec<usize>, seen: &mut Seen| ps.iter().for_each(|q| globals_read(q, defs, read, bound, seen));
     match p {
         Pipe::Var(Slot::Global(i)) => read.push(*i),
-        Pipe::Bind(x, q, _) => {
+        Pipe::Bind(x, q, ..) => {
             globals_read(q, defs, read, bound, seen);
             if let Slot::Global(i) = x {
                 bound.push(*i);
@@ -370,7 +370,7 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut 
             }
         }
         Pipe::Seq(ps) => all(ps, read, bound, seen),
-        Pipe::Unpack(_, q) => globals_read(q, defs, read, bound, seen),
+        Pipe::Unpack(_, q, _) => globals_read(q, defs, read, bound, seen),
         Pipe::FnValue(q) => globals_read(q, defs, read, bound, seen),
         Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| globals_read(q, defs, read, bound, seen)),
         Pipe::Apply(a) => match &a.head {
@@ -400,13 +400,13 @@ fn bind_before(uses: &Uses, r: Name) -> String {
 
 /// Whether `p` only binds a global: an assignment.
 fn binds(p: &Pipe) -> bool {
-    matches!(p, Pipe::Bind(Slot::Global(_), _, _))
+    matches!(p, Pipe::Bind(Slot::Global(_), ..))
 }
 
 /// The global variable the assignment `p` binds, as the program writes it.
 fn bound_name(p: &Pipe) -> String {
     match p {
-        Pipe::Bind(Slot::Global(i), _, _) => crate::interp::vars::var(*i).shown(),
+        Pipe::Bind(Slot::Global(i), ..) => crate::interp::vars::var(*i).shown(),
         p => show(p),
     }
 }
@@ -485,7 +485,7 @@ impl Uses {
         }
         match p {
             Pipe::App(Fun::Builtin(b), args) => self.app(b, args),
-            Pipe::Bind(Slot::Local(r, Holds::Value), p, _) => {
+            Pipe::Bind(Slot::Local(r, Holds::Value), p, ..) => {
                 self.walk(p);
                 self.bound(*r);
                 if binds(p) {
@@ -494,7 +494,7 @@ impl Uses {
             }
             Pipe::Var(Slot::Local(r, Holds::Value)) => self.read(*r),
             Pipe::Var(Slot::Local(r, Holds::Fn(..))) => self.read_as(*r, FUNCTION),
-            Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, cell) => {
+            Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, cell, _) => {
                 let start = self.bound.len();
                 self.walk(p);
                 if t.reads_given() && !super::ast::is_given(p) && !cell.evaluated(0) {
@@ -502,9 +502,9 @@ impl Uses {
                 }
                 self.bound_as(*r, FUNCTION);
             }
-            Pipe::Bind(_, v, _) => self.walk(v),
+            Pipe::Bind(_, v, ..) => self.walk(v),
             Pipe::Tuple(ps, _) => self.positions(ps),
-            Pipe::Unpack(slots, e) => {
+            Pipe::Unpack(slots, e, _) => {
                 self.walk(e);
                 for x in slots.iter() {
                     match x {
@@ -597,7 +597,7 @@ impl Uses {
         let mut pending: Vec<usize> = Vec::new();
         for (p, read) in &ps {
             match p {
-                Pipe::Bind(Slot::Global(i), v, _) if !read => {
+                Pipe::Bind(Slot::Global(i), v, ..) if !read => {
                     if reads_var(v, *i) {
                         pending.retain(|j| j != i);
                     }
@@ -877,13 +877,13 @@ fn flat_stages(p: &Pipe) -> Vec<(Pipe, bool)> {
             let once = c.def.last.is_none() && !c.def.step();
             let num = args.iter().zip(params.iter()).filter(|(_, p)| !matches!(p.ty, crate::types::Ty::Fn(..)));
             let values = num.map(|(e, p)| match once {
-                true => (Pipe::Bind(Slot::Local(Name::new(p.name, crate::sym::Fresh::Once), Holds::Value), e.clone().into(), Default::default()), false),
+                true => (Pipe::Bind(Slot::Local(Name::new(p.name, crate::sym::Fresh::Once), Holds::Value), e.clone().into(), Default::default(), None), false),
                 false => (e.clone(), true),
             });
             let left = c.def.params.iter().skip(args.len()).filter(|p| !p.ty.is_step());
             let given: super::ast::Placed<Pipe> = super::ast::given_value().into();
             let bind = |n: Sym| {
-                Pipe::Bind(Slot::Local(n.into(), Holds::Value), given.clone(), Default::default())
+                Pipe::Bind(Slot::Local(n.into(), Holds::Value), given.clone(), Default::default(), None)
             };
             let left = left.map(|p| (bind(p.name), false));
             let body = expand(c, args);
@@ -957,7 +957,7 @@ impl Previous {
             Pipe::App(_, args) => args.iter().any(|q| self.reads_fresh(q)),
             Pipe::Seq(ps) => ps.iter().any(|q| self.reads_fresh(q)),
             Pipe::Tuple(ps, _) => ps.iter().any(|(q, _)| self.reads_fresh(q)),
-            Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => self.reads_fresh(q),
+            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => self.reads_fresh(q),
             Pipe::FnValue(q) => self.reads_fresh(q),
             Pipe::Apply(a) => match &a.head {
                 super::ast::Head::Call { call, .. } => self.reads_fresh(call),
@@ -992,7 +992,7 @@ impl Previous {
             Pipe::Lit(_) | Pipe::FnValue(_) => false,
             Pipe::Var(Slot::Global(_) | Slot::Local(_, Holds::Value)) => false,
             Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| !t.is_function() && self.uses(q)),
-            Pipe::Unpack(_, t) => self.uses(t),
+            Pipe::Unpack(_, t, _) => self.uses(t),
             Pipe::Seq(ps) => {
                 let mut b = false;
                 for q in ps.iter() {
@@ -1006,8 +1006,8 @@ impl Previous {
                 }
                 b
             }
-            Pipe::Bind(Slot::Local(_, Holds::Fn(..)), e, _) => super::ast::is_given(e),
-            Pipe::Bind(_, e, _) => self.uses(e),
+            Pipe::Bind(Slot::Local(_, Holds::Fn(..)), e, ..) => super::ast::is_given(e),
+            Pipe::Bind(_, e, ..) => self.uses(e),
             Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => args.get(c.branches.len()).is_none_or(|x| self.uses(x)),
             Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() => args.iter().any(|a| self.uses(a)),
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
@@ -1098,8 +1098,8 @@ impl Pure {
                 super::ast::Head::Value(..) => false,
             },
             Pipe::Choice(c) => c.pick().and_then(|k| c.reading(k).ok()).is_some_and(|q| self.pure_in(q, defs, seen, run)),
-            Pipe::Bind(x, q, _) if run && matches!(x, Slot::Local(..)) || own_local(x) => self.pure_in(q, defs, seen, run),
-            Pipe::Unpack(xs, q) if run || xs.iter().all(own_local) => self.pure_in(q, defs, seen, run),
+            Pipe::Bind(x, q, ..) if run && matches!(x, Slot::Local(..)) || own_local(x) => self.pure_in(q, defs, seen, run),
+            Pipe::Unpack(xs, q, _) if run || xs.iter().all(own_local) => self.pure_in(q, defs, seen, run),
             Pipe::Bind(..) | Pipe::Unpack(..) => false,
         };
         if !b || sure {

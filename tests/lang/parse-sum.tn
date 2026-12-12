@@ -19,7 +19,7 @@
 # sum is no type there.
 y:<a | b>= 3
 
-# expect error: y:<a | b> = ...: a sum type is defined by (type NAME <a | b>) and written by its name
+# expect error: y:<a | b>= 3: a sum type is defined by (type NAME <a | b>) and written by its name
 
 # ---
 # The type of a function variable is read as any other: its errors are its own.

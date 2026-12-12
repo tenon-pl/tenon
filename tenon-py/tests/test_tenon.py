@@ -78,6 +78,22 @@ def test_assignments_in_source():
         tenon.Program('x = 3\nx\nx = "s"')
 
 
+def test_names_with_types():
+    p = tenon.Program('x:num = 3\nxs:[num] = empty\no:num? = none\nx:num = 5\n(def (f t) (a:num, b) = t |> b)\n(x, xs, o, (f (1, "b")))')
+    assert p.value_type == "(num, [num], num?, text)"
+    assert p.run() == (5, [], None, "b")
+    with pytest.raises(tenon.Error, match="x holds num, so it cannot be bound to text"):
+        tenon.run('x:num = "a"')
+    with pytest.raises(tenon.Error, match="unknown type foo"):
+        tenon.check("x:foo = 3")
+    s = tenon.Session()
+    assert s.feed("x:[num] = empty") is None and s.feed("x") == []
+    assert "x:[num] = empty" in s.show() and s.history == "x:[num] = empty\nx\n"
+    again = tenon.Session()
+    again.feed(s.show())
+    assert again.show() == s.show() and again.feed("x") == []
+
+
 def test_errors_and_warnings():
     with pytest.raises(tenon.Error, match="has operands of two types"):
         tenon.run('1 + "x"')

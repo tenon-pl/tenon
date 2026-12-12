@@ -3,9 +3,9 @@
 (import toy)
 (import f64)
 rate = 1.5_f32
-ratio = 0.5
+ratio:f64 = 0.5
 (print rate ratio)
 (print mode_seen budget_seen)
-toy.mode = "fancy"
+toy.mode:text = "fancy"
 toy.budget = (new_tally 7)
 (print mode_seen budget_seen)

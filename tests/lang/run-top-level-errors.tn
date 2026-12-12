@@ -27,7 +27,7 @@ t = ((clip cap) |> upper)
 # ---
 show
 
-# expect error: show needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import toy)
