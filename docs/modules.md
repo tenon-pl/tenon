@@ -124,7 +124,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 - A name no source is registered as and no file has is an error.
 - A path is spelled as the file system holds it, upper and lower case included, also where the file system ignores case: `(import Dir.io)` does not find `dir/io.tn`.
-- A registered source imports registered sources only; files are not looked up for it.
+- A registered source imports registered sources only; files are not looked up for it. Installing a library checks this, and that registered sources import each other in no cycle, whether or not a program imports them.
 - The top-level statements of the imported file run as a sequence of their own (section 3.1).
 - The language's modules, and the modules the host registers as open in every program, need no `import` in a program: every program opens them. A registered source imports the ones it uses.
 
@@ -165,7 +165,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **Errors**
 
-- `import cycle: a.tn -> b.tn -> a.tn` (it lists the files on the cycle)
+- `import cycle: a.tn -> b.tn -> a.tn` (it lists the files on the cycle; when a library is installed, `library NAME: import cycle: one -> two -> one`)
 - `import regexp: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a library source imported without being registered
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'` (also `3d starts with a digit`, `case is a word of the language`, `it has an empty part`)

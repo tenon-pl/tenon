@@ -247,6 +247,8 @@ pub(crate) struct Items {
     pub(crate) lexed: crate::parse::source::LexedItems<'static>,
     /// The modules its imports open, which its declarations see.
     pub(crate) opens: Vec<Sym>,
+    /// The module of each of its imports and the import's line.
+    imports: Vec<(usize, Sym)>,
 }
 
 /// What `install` read of an `impl` item of a registered source, which the prelude's reading of
@@ -282,8 +284,12 @@ impl Items {
         let mut items = Items::default();
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
         for &(line, item) in &lexed.items {
-            if let Some(Ok((m, false))) = item.starts_with("(import").then(|| crate::parse::source::import_of(item)) {
-                items.opens.push(m);
+            if item.starts_with("(import") {
+                let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| format!("line {line}: {e}"))?;
+                items.imports.push((line, m));
+                if !qualified {
+                    items.opens.push(m);
+                }
             }
             let Some((bucket, spans)) = Items::bucket(item) else { continue };
             let span = at(item)..at(item) + item.len();
@@ -867,7 +873,48 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String
             return Err(format!("library {name}: the foreign type {t} {none}"));
         }
     }
+    check_imports(libs, &out)?;
     Ok((out, paths, type_modules))
+}
+
+/// Checks that the sources of `libs`, whose items are `items`, import only sources of `libs` or of
+/// the libraries installed, and in no cycle.
+fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), String> {
+    let sources: Vec<(&str, &str, &Items)> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| (l.name, *m))).zip(items).map(|((l, m), i)| (l, m, i)).collect();
+    let place = |m: Sym| sources.iter().position(|(_, s, _)| *s == m.as_str());
+    for (lib, module, items) in &sources {
+        for (line, m) in &items.imports {
+            if place(*m).is_none() && installed_now().is_none_or(|r| r.source(m.as_str()).is_none()) {
+                return Err(format!("library {lib}: the source of {module}: line {line}: import {m}: no source is registered as {m}; a registered source imports only registered sources"));
+            }
+        }
+    }
+    fn visit(at: usize, path: &mut Vec<usize>, done: &mut [bool], next: &dyn Fn(usize) -> Vec<usize>) -> bool {
+        if let Some(i) = path.iter().position(|p| *p == at) {
+            path.drain(..i);
+            path.push(at);
+            return true;
+        }
+        if done[at] {
+            return false;
+        }
+        path.push(at);
+        if next(at).into_iter().any(|n| visit(n, path, done, next)) {
+            return true;
+        }
+        path.pop();
+        done[at] = true;
+        false
+    }
+    let next = |i: usize| sources[i].2.imports.iter().filter_map(|(_, m)| place(*m)).collect();
+    let (mut path, mut done) = (Vec::new(), vec![false; sources.len()]);
+    for i in 0..sources.len() {
+        if visit(i, &mut path, &mut done, &next) {
+            let names: Vec<&str> = path.iter().map(|p| sources[*p].1).collect();
+            return Err(format!("library {}: import cycle: {}", sources[path[0]].0, names.join(" -> ")));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a Rust type registered for the name `n`, a name or a full name, is that of the

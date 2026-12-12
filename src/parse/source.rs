@@ -500,7 +500,6 @@ impl Compiled {
                 }
                 (f.display().to_string(), Text::from(text), false)
             }
-            (None, None) if in_registered => return Err(format!("import {module}: no source is registered as {module}; a registered source imports only registered sources")),
             (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}")),
         };
         let from = match registered {

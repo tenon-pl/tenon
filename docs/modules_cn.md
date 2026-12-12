@@ -124,7 +124,7 @@ keep = 2
 
 - 没有源登记为这个名字、也没有这个文件，报错。
 - 路径照文件系统里的拼写，大小写也算，文件系统不分大小写时也一样：`(import Dir.io)` 找不到 `dir/io.tn`。
-- 登记的源只导入登记的源，不为它找文件。
+- 登记的源只导入登记的源，不为它找文件。安装库时就检查这一点，也检查登记的源之间的导入不成环，不管有没有程序导入它们。
 - 被导入文件的顶层语句自成一条序列（第 3.1 节）。
 - 语言的模块和宿主登记成每个程序都打开的模块，程序里不经 `import`：每个程序都打开。登记的源导入它用到的那些。
 
@@ -165,7 +165,7 @@ keep = 2
 
 **报错**
 
-- `import cycle: a.tn -> b.tn -> a.tn`（列出环上的文件）
+- `import cycle: a.tn -> b.tn -> a.tn`（列出环上的文件；安装库时是 `library NAME: import cycle: one -> two -> one`）
 - `import regexp: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有登记就导入一个库的源
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'`（还有 `3d starts with a digit`、`case is a word of the language`、`it has an empty part`）

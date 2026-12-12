@@ -50,24 +50,6 @@ const SHORT: &str = "\
 (def (go n:num) (inc n))
 ";
 
-const UNREGISTERED: &str = "\
-# The module unregistered: an import of no registered source.
-
-(import nosuch)
-";
-
-const ONE: &str = "\
-# The module one, which imports two.
-
-(import two)
-";
-
-const TWO: &str = "\
-# The module two, which imports one.
-
-(import one)
-";
-
 const SHAPES: &str = "\
 # The module geo.shapes: a registered name with a '.'.
 
@@ -90,7 +72,7 @@ mod lib {
 
 fn install() {
     let mut l = Library::new("opens");
-    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("unregistered", UNREGISTERED), ("one", ONE), ("two", TWO), ("geo.shapes", SHAPES)] {
+    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("geo.shapes", SHAPES)] {
         l.source(m, text, "a test");
     }
     l.opens("j");
@@ -126,12 +108,29 @@ fn a_registered_source_opens_nothing_it_does_not_import() {
     assert!(e.ends_with("num->num has no show: function values have no impls"), "without j's junction, which every program opens, go gives j.inc as a value: {e}");
 }
 
+/// What `check` reports on a library `t` of the sources `sources`, with no code.
+fn declared(sources: &[(&'static str, &'static str)]) -> String {
+    install();
+    let mut l = Library::declared("t");
+    for (m, text) in sources {
+        l.source(m, text, "a test");
+    }
+    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+}
+
 #[test]
-fn a_registered_source_imports_registered_sources_only_and_in_no_cycle() {
-    let e = run("(import unregistered)").unwrap_err();
-    assert_eq!(e, "unregistered: line 3: import nosuch: no source is registered as nosuch; a registered source imports only registered sources");
-    let e = run("(import one)").unwrap_err();
-    assert!(e.ends_with("import cycle: one -> two -> one"), "{e}");
+fn a_registered_source_imports_registered_sources_only() {
+    assert_eq!(declared(&[("a", "(import b)\n(import j)\n"), ("b", "(import num)\n"), ("c", "(import a)\n(import b)\n")]), "fits");
+    let none = "no source is registered as nosuch; a registered source imports only registered sources";
+    assert_eq!(declared(&[("a", "\n(import nosuch)\n")]), format!("library t: the source of a: line 2: import nosuch: {none}"));
+    assert_eq!(declared(&[("a", "(import @qualified nosuch)\n")]), format!("library t: the source of a: line 1: import nosuch: {none}"));
+    assert_eq!(declared(&[("a", "(import \"b.tn\")\n")]), "library t: the source of a: line 1: expected (import MODULE), @qualified after import: (import \"b.tn\")");
+}
+
+#[test]
+fn registered_sources_import_each_other_in_no_cycle() {
+    assert_eq!(declared(&[("a", "(import a)\n")]), "library t: import cycle: a -> a");
+    assert_eq!(declared(&[("z", "(import one)\n"), ("one", "(import two)\n"), ("two", "(import @qualified one)\n")]), "library t: import cycle: one -> two -> one");
 }
 
 #[test]
