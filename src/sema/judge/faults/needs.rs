@@ -13,6 +13,9 @@ impl<'a> Faults<'_, 'a> {
                 if missing(&ob).is_ok() {
                     continue;
                 }
+                if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].1, &ob.args[..], self.text.value()) {
+                    return Some(self.unshown(&v, t));
+                }
                 let (i, who) = self.who(n);
                 ob.who = crate::sema::infer::Who::Text(who.into());
                 let e = missing(&ob).err()?;
@@ -81,6 +84,6 @@ impl<'a> Faults<'_, 'a> {
             return None;
         }
         let hint = self.hint(&self.text.part(&n, 0)?, t, x).unwrap_or_default();
-        Some(format!(", and {x} has{hint}"))
+        Some(format!(", though {x} has{hint}"))
     }
 }

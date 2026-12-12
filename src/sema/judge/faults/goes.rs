@@ -29,6 +29,13 @@ impl<'a> Faults<'_, 'a> {
         let whole = self.j.places.iter().rev().find(|(i, _)| *i == n.i).map(|(_, t)| *t).filter(|t| *t != want).map(|t| self.ty(t));
         match at {
             Where::Param(f, k) if equal && operator(f) && alike(sig(f)) => return self.operands(&e, f, k, &g, &w),
+            Where::Param(f, k) if cases(f).is_some_and(|c| k == c.branches.len())
+                && let Some((_, p, _)) = e.up.last()
+                && let Some((_, args)) = call(p)
+                && let Some(text) = self.branches(f, args, &g, &w) =>
+            {
+                return text;
+            }
             Where::Branch => {
                 let (a, b) = if e.up.last().is_some_and(|(.., k)| *k == 0) { (&g, &w) } else { (&w, &g) };
                 return format!("the branches of case give {a} and {b}");

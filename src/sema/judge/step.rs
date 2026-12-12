@@ -719,7 +719,11 @@ impl<'a> Judge<'a> {
             return self.given(s, i, t, to, self.alone(p), p);
         }
         let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
-        if v.is_none() && reads || !m.gives {
+        let reads = reads && v.is_none() && {
+            let text = text::Text::of(self);
+            text.lacking(&text.node(i)).is_some()
+        };
+        if reads || !m.gives {
             return self.wrong(s, i, if m.gives { Wrong::Reads } else { Wrong::Nothing });
         }
         if !m.reads {

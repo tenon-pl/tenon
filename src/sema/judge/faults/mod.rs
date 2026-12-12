@@ -22,7 +22,7 @@ use super::end::Scope as Roles;
 use super::marks::{cases, sig, written};
 use super::text::{Node, Where, Text, call, operator, slot};
 use super::*;
-use words::{listed, name};
+use words::{listed, name, what};
 use crate::sema::ast::{self, ATOM, is_given, no_value_of, show_expr, shown_names, stage, written_at};
 use crate::sema::elab::{holds_other, suffixed};
 use crate::sema::solve::{Error, Fault, Kind as Asks, Outcome, Written, fits, unifiable};
@@ -144,7 +144,10 @@ impl<'t, 'a> Faults<'t, 'a> {
             }
             Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
             Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
-            Wrong::Shown(p, t) => format!("the program writes its value {}: {} has no show: function values have no impls", stage(p), self.ty(t)),
+            Wrong::Shown(p, t) => {
+                let t = self.ty(t);
+                self.unshown(&Node { p, ..n }, &t)
+            }
             Wrong::Never(e) => format!("internal error: {e}: {}", stage(n.p)),
         }
     }
@@ -173,6 +176,13 @@ impl<'t, 'a> Faults<'t, 'a> {
             true => "the session writes its value".into(),
             false => format!("the program writes its value {}{}", ast::show(n.p), self.text.unfilled(n)),
         }
+    }
+
+    /// The value the program writes is the function of type `t` that `n` gives.
+    fn unshown(&self, n: &Node<'a>, t: &Ty) -> String {
+        let who = if self.j.origin.session { "session" } else { "program" };
+        let no_show = if t.no_result() { "" } else { ": function values have no show" };
+        format!("the {who} writes its value, and {}{}{no_show}", self.gives(n, t), self.text.unfilled(n))
     }
 
     fn fault(&mut self, e: &Error) -> String {
@@ -207,7 +217,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Fault::Converts { have, want, defs } => {
                 let mut by: Vec<String> = defs.iter().map(|d| self.roles.defs[self.roles.converts[*d]].name.to_string()).collect();
                 by.sort_unstable();
-                return format!("@convert {} all make {} {}: keep one", by.join(", "), self.ty(*have), self.ty(*want));
+                return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want));
             }
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
         }
@@ -263,6 +273,11 @@ impl<'t, 'a> Faults<'t, 'a> {
 
     /// The type `of` is told differently by `uses`.
     fn uses(&mut self, of: T, uses: &[(Id, T)]) -> String {
+        let nodes: Vec<Node> = uses.iter().map(|(id, _)| self.text.node(node_at(self.s.source(*id).1))).collect();
+        let bound = match &nodes[..] {
+            [Node { p: Pipe::Bind(x, ..), .. }, rest @ ..] if rest.iter().all(|n| matches!(n.p, Pipe::Bind(y, ..) if y == x)) => Some(slot(x)),
+            _ => None,
+        };
         // It may be one of the types told by now, so the variable is the one that the uses name.
         let side = |id: &Id| match self.s.asks(*id) {
             Asks::Put { from, to } | Asks::Give { from, to, .. } => vec![*from, *to],
@@ -270,7 +285,17 @@ impl<'t, 'a> Faults<'t, 'a> {
             _ => Vec::new(),
         };
         let named: Vec<T> = [of].into_iter().chain(uses.iter().flat_map(|(id, _)| side(id))).collect();
-        let name = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, ..)| n).or_else(|| self.holder(of).map(|(n, _)| n)).map(|n| n.written().to_string());
+        let held = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, k, _)| (n, k)).or_else(|| self.holder(of));
+        if let (None, Some((x, Some(k)))) = (&bound, held)
+            && nodes.iter().all(|n| matches!(self.text.place(n).0, Where::Param(f, _) if self.j.own_at(f) == Some(k)))
+        {
+            let mut at: Vec<(At, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *t)).collect();
+            at.sort_unstable();
+            let ts = at.into_iter().map(|(_, t)| what(&self.ty(t))).collect();
+            let (f, x) = (self.j.own[k].full, x.written());
+            return format!("{x} of {} is given {}: among functions that call each other it has one type", crate::parse::names::shown(f.module, f.name), listed(ts, " and "));
+        }
+        let name = bound.or_else(|| held.map(|(n, _)| n.written().to_string()));
         let mut at: Vec<(At, u32, Id, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *id, *t)).map(|(at, id, t)| (at, node_at(at), id, t)).collect();
         at.sort_unstable_by_key(|(at, _, id, _)| (*at, *id));
         let ts: Vec<Ty> = at.iter().map(|(.., t)| self.ty(*t)).collect();

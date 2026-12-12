@@ -36,6 +36,10 @@ def.tn [1]
 - (main t) gives sym?, where a sym is needed: write (else D (main t))
 + under takes t2:sym; (main t) gives sym?, not a sym: write (else D (main t))
 
+def.tn [4]
+- the program writes its value say: a function without a result has no show: function values have no impls
++ the program writes its value, and say is a function without a result, which is no value
+
 doc-quotes.tn [3]
 - inc takes n:num; here it gets a text: (inc n:num) num
 + inc takes n:num; "a" gives text, not a num
@@ -55,6 +59,18 @@ errors-doc.tn [17]
 errors-doc.tn [19]
 - def (f r): lbl takes n:text; parameter r is num
 + def (f r): r goes where lbl takes n:text and where inc takes n:num
+
+errors-doc.tn [21]
+- id + 1 takes num; here it gets a num (no @junction here hands it the value it reads)
++ id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [22]
+- id == 2 takes num; here it gets a num (no @junction here hands it the value it reads)
++ id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [23]
+- the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
 
 errors-doc.tn [24]
 - o gives num?, where a num is needed: write (else D o)
@@ -76,9 +92,41 @@ errors-doc.tn [42]
 - def (f): h holds num, so it cannot be bound to num->num: inc gives num->num
 + def (f): h holds num, so it cannot be bound to num->num: inc is num->num
 
+errors-doc.tn [59]
+- g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
++ g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [60]
+- g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
++ g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [61]
+- g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
++ g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [62]
+- p takes num; here it gets a num (no @junction here hands it the value it reads)
++ p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [64]
+- h takes m:num; here it gets a num: (h n:num m:num) num (no @junction here hands it the value it reads)
++ h takes m:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [65]
+- say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
++ say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [66]
+- case takes x:t; here it gets t: (case q:a r:a x:t) a (no @junction here hands it the value it reads)
++ case takes x:t; the value before it, t, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
 errors-doc.tn [67]
 - def (ap f x): parameter f is used as a->b and as a step on a (no @junction here hands it the value it reads)
-+ def (ap f x): f takes a; here it gets a (no @junction here hands it the value it reads)
++ def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-doc.tn [68]
+- g takes n:num; here it gets a text: (g n:num) num (no @junction here hands it the value it reads)
++ g takes n:num; here it gets a text: (g n:num) num (no @junction here hands a step the value before it)
 
 errors-doc.tn [69]
 - use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])
@@ -116,6 +164,14 @@ errors-misfed.tn [58]
 - bad takes x:num; here it gets a text: (bad x:num) num
 + bad takes x:num; "a" gives text, not a num
 
+errors-misfed.tn [59]
+- len takes l:[num]; here it gets a num: (len l:[num]) num (no @junction here hands it the value it reads)
++ len takes l:[num]; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+errors-misfed.tn [60]
+- inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
++ inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
 errors-misfed.tn [69]
 - z takes x:num; here it gets a text: (z x:num) num
 + z takes x:num; "a" gives text, not a num
@@ -123,6 +179,14 @@ errors-misfed.tn [69]
 errors-misfed.tn [70]
 - v takes num; here it gets a function
 + v takes num; here it gets the function num->num
+
+eval-bare-and-parens.tn [24]
+- the program writes its value f: sym->num has no show: function values have no impls
++ the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
+
+eval-bare-and-parens.tn [25]
+- the program writes its value f: sym->num has no show: function values have no impls
++ the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
 
 eval-bare-and-parens.tn [34]
 - inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
@@ -212,6 +276,10 @@ eval-inline-calls.tn [6]
 - main gives sym?, where a sym is needed: write (else D main)
 + h takes t:sym; main gives sym?, not a sym: write (else D main)
 
+eval-inline-calls.tn [8]
+- the program writes its value (h 2) (the program starts with no previous output): sym->num has no show: function values have no impls
++ the program writes its value, and (h 2) gives sym->num (the program starts with no previous output): function values have no show
+
 eval-inline-calls.tn [9]
 - main gives sym?, where a sym is needed: write (else D main)
 + sz takes t:sym; main gives sym?, not a sym: write (else D main)
@@ -235,6 +303,14 @@ eval-inline-macros.tn [15]
 eval-inline-macros.tn [24]
 - second takes t:(a, b); here it gets a num: (second t:(a, b)) b
 + second takes t:(a, b); 3 gives num
+
+eval-inline-macros.tn [27]
+- the program writes its value (under 7) (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and (under 7) gives num->num (the program starts with no previous output): function values have no show
+
+eval-inline-macros.tn [33]
+- the program writes its value (show2 7) (the program starts with no previous output): a function without a result has no show: function values have no impls
++ the program writes its value, and (show2 7) gives a function without a result, which is no value (the program starts with no previous output)
 
 eval-int-types.tn [11]
 - f takes x:i64; here it gets a num: (f x:i64) i64; write 3i64
@@ -266,6 +342,14 @@ eval-junctions.tn [9]
 eval-junctions.tn [10]
 - union gets [[sym]] by @junction apply and @junction each and @junction map alike: write the type it takes
 + ll holds [[sym]], so it cannot be bound to [sym]: ((sym "x") |> (union id) |> (ap (union id))) gives [sym]
+
+eval-junctions.tn [18]
+- say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
++ say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+eval-junctions.tn [19]
+- say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
++ say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 eval-junctions.tn [22]
 - say has no result, and a function without a result is no value, where map takes f:a->b
@@ -343,6 +427,14 @@ eval-operator-bodies.tn [20]
 - ~~ takes f:num->num; "x" gives text, not a num
 + ~~ needs a num; "x" gives text
 
+eval-operator-predicates.tn [2]
+- id == 2 takes num; here it gets a num (no @junction here hands it the value it reads)
++ id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+eval-operator-predicates.tn [3]
+- id > 0 takes num; here it gets a num (no @junction here hands it the value it reads)
++ id > 0 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
 eval-opt.tn [10]
 - o gives num?, where a num is needed: write (else D o)
 + f takes n:num; o is num?, not a num: write (else D o)
@@ -391,6 +483,10 @@ eval-params.tn [11]
 - main gives sym?, where a sym is needed: write (else D main)
 + g2 takes t:sym; main gives sym?, not a sym: write (else D main)
 
+eval-partial.tn [8]
+- the program writes its value (if (id > 1)) (the program starts with no previous output): (num->a)->(num->a)->num->a has no show: function values have no impls
++ the program writes its value, and (if (id > 1)) gives (num->a)->(num->a)->num->a (the program starts with no previous output): function values have no show
+
 eval-partial.tn [11]
 - print has no result, and a function without a result is no value, where id takes x:a
 + print is a function without a result, which is no value, where id takes x:a
@@ -401,7 +497,11 @@ eval-partial.tn [12]
 
 eval-partial.tn [16]
 - first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value first (the program starts with no previous output): [a]->[a] has no show: function values have no impls
++ the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
+
+eval-partial.tn [17]
+- the program writes its value union (the program starts with no previous output): [a]->[b] has no show: function values have no impls
++ the program writes its value, and union is [a]->[b] (the program starts with no previous output): function values have no show
 
 eval-partial.tn [25]
 - inc gives num->num here, where mix takes t:(num, num) (the program starts with no previous output)
@@ -442,6 +542,10 @@ eval-print.tn [4]
 eval-print.tn [8]
 - size takes s:sym; here it gets sym??: (size s:sym) num
 + size takes s:sym; (main t) gives sym??, not a sym
+
+eval-sequence-examples.tn [3]
+- inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
++ inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 eval-sequence-examples.tn [23]
 - inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
@@ -515,13 +619,21 @@ evaluation.tn [54]
 - def (setk): keep holds num, so it cannot be bound to num?: (index 0 xs) gives num?; write (else D (index 0 xs))
 + def (setk): keep holds num, so it cannot be bound to num?: (index 0 xs) gives num?: write (else D (index 0 xs))
 
+evaluation.tn [55]
+- @convert none_of, one all make num [num]: keep one
++ @convert none_of and one each turn num into [num]: keep one
+
+evaluation.tn [56]
+- @convert none_of, one all make num [num]: keep one
++ @convert none_of and one each turn num into [num]: keep one
+
 evaluation.tn [58]
 - def (w g): in f + h: f takes num, h takes [num]; num, text all go to them: write the type
 + def (w g): g goes where f takes num and where h takes [num]: write g:TYPE
 
 evaluation.tn [59]
 - in pair + inc: pair takes (num, num), inc takes num; no one type goes to all of them as it is or by one @convert
-+ in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num)
++ in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them
 
 evaluation.tn [61]
 - union gets [[num]] by @junction apply and @junction each and @junction map alike: write the type it takes
@@ -551,9 +663,21 @@ evaluation.tn [72]
 - position 0 of the tuple takes num->num?; inc gives num
 + position 0 of the tuple takes num->num?; inc is num->num
 
+evaluation.tn [78]
+- the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+
 evaluation.tn [79]
 - inc gives num->num here, where + needs a num (the program starts with no previous output)
 + + needs a num; inc is num->num (the program starts with no previous output)
+
+evaluation.tn [86]
+- the program writes its value (times 2 inc) (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and (times 2 inc) gives num->num (the program starts with no previous output): function values have no show
+
+evaluation.tn [87]
+- the program writes its value print: a function without a result has no show: function values have no impls
++ the program writes its value, and print is a function without a result, which is no value
 
 evaluation.tn [98]
 - if takes c:a->num; inc > 1 gives [num], not a num
@@ -577,7 +701,11 @@ evaluation.tn [102]
 
 evaluation.tn [103]
 - two gives (box num), not a num
-+ two < two: (box num) has no ord, and num has
++ two < two: (box num) has no ord, though num has
+
+evaluation.tn [106]
+- the program writes its value (add 1) (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and (add 1) gives num->num (the program starts with no previous output): function values have no show
 
 evaluation.tn [107]
 - add gives num->num here, where inc takes n:num (the program starts with no previous output)
@@ -587,9 +715,17 @@ evaluation.tn [108]
 - inc gives num->num here, where double takes n:num (the program starts with no previous output)
 + double takes n:num; inc is num->num (the program starts with no previous output)
 
+evaluation.tn [111]
+- the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+
+evaluation.tn [114]
+- the program writes its value dup (the program starts with no previous output): num->[num] has no show: function values have no impls
++ the program writes its value, and dup is num->[num] (the program starts with no previous output): function values have no show
+
 expressions-doc.tn [10]
 - l holds [num], not a num
-+ l < l: [num] has no ord, and num has
++ l < l: [num] has no ord, though num has
 
 expressions-doc.tn [11]
 - l holds [num], not a num
@@ -617,15 +753,15 @@ first-bindings.tn [2]
 
 first-bindings.tn [6]
 - def (f r): t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there
-+ def (f r): r is bound to num and to num?: write r:TYPE where it is bound first
++ def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
 
 first-bindings.tn [7]
 - def (f r): t is bound to num? and to num, and its first binding does not tell its type: write t:TYPE there
-+ def (f r): r is bound to num? and to num: write r:TYPE where it is bound first
++ def (f r): t is bound to num? and to num: write t:TYPE where it is bound first
 
 first-bindings.tn [9]
 - def (f r): t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there
-+ def (f r): r is bound to num and to num?: write r:TYPE where it is bound first
++ def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
 
 first-bindings.tn [11]
 - def (f r): a is bound to num and to num?, and its first binding does not tell its type: write a:TYPE there
@@ -714,13 +850,25 @@ fn-evaluated-args.tn [47]
 - add gives num->num here, where ^^ needs a value (the program starts with no previous output)
 + ^^ needs a value; (add 1) gives num->num (the program starts with no previous output)
 
+fn-evaluated-args.tn [48]
+- inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
++ inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
 fn-evaluated-args.tn [49]
 - inc gives num->num here, where ^^ needs a value (the program starts with no previous output)
-+ ^^ needs a value; ((inc, 2) |> fp) reads one before it, and none is there (the program starts with no previous output)
++ ^^ needs a value; inc is num->num (the program starts with no previous output)
 
 fn-giving-functions.tn [17]
 - def (pick s o d): if takes q:a->b; (pairy v) gives (a, num)
 + def (pick s o d): if takes q:num->a here, for q:a->b; (pairy v) gives (a, num), and no type holds itself: write d:TYPE
+
+fn-inline-value.tn [7]
+- isay takes x:a; here it gets a num: (isay x:a) where a: show (no @junction here hands it the value it reads)
++ isay takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+fn-inline-value.tn [18]
+- the program writes its value (say 1) (the program starts with no previous output): a function without a result has no show: function values have no impls
++ the program writes its value, and (say 1) gives a function without a result, which is no value (the program starts with no previous output)
 
 fn-inline-value.tn [22]
 + def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
@@ -787,9 +935,17 @@ fn-inline.tn [40]
 fn-inline.tn [42]
 + def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
 
+fn-junction-defs.tn [7]
+- add takes n:num; here it gets a num: (add k:num n:num) num (no @junction here hands it the value it reads)
++ add takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
 fn-junction-defs.tn [8]
 - def @junction (apply step x): parameter step is used as a->b and as a step on a (no @junction here hands it the value it reads)
-+ def @junction (apply step x): step takes a; here it gets a (no @junction here hands it the value it reads)
++ def @junction (apply step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+
+fn-no-result-tuple.tn [10]
+- assert takes (c:num, msg:text); here it gets (num, text): (assert c:num msg:text) (no @junction here hands it the value it reads)
++ assert takes (c:num, msg:text); the value before it, (num, text), fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 fn-no-result-tuple.tn [11]
 - assert has no result, and a function without a result is no value, where ap takes f:a->b
@@ -831,6 +987,10 @@ fn-param-kinds.tn [30]
 fn-param-kinds.tn [31]
 - def (u h): h gives num->num here, where ~~ needs a value (the body starts with no previous output)
 + def (u h): ~~ needs a value; h is num->num (the body starts with no previous output)
+
+fn-param-kinds.tn [36]
+- the program writes its value (a 3) (the program starts with no previous output): num->num has no show: function values have no impls
++ the program writes its value, and (a 3) gives num->num (the program starts with no previous output): function values have no show
 
 fn-param-kinds.tn [39]
 - inc gives num->num here, where && needs a value (the program starts with no previous output)
@@ -976,7 +1136,7 @@ found-ir.tn [19]
 
 infer-def-order.tn [5]
 - def (g y): f takes x:num; here it gets a text: (f x:num) a
-+ def (g y): x goes where f takes x:num and where f takes x:text here, for x:num
++ def (g y): x of f is given a num and a text: among functions that call each other it has one type
 
 infer-def-order.tn [18]
 + def (use2 h n g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write h:TYPE in def (call2 h n g)
@@ -1006,10 +1166,10 @@ infer-errors.tn [10]
 
 infer-errors.tn [12]
 - the program writes its value (ap any) (the program starts with no previous output): [sym]->num has no show: function values have no impls
-+ the program writes its value (ap any): [sym]->num has no show: function values have no impls
++ the program writes its value, and (ap any) gives [sym]->num: function values have no show
 
 infer-junction-defs.tn [7]
-+ def @junction (keep step x): x takes a; here it gets a (no @junction here hands it the value it reads): x alone as a step is a function where no type is written for it; write x:TYPE
++ def @junction (keep step x): x alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write x:TYPE
 
 infer-signatures.tn [4]
 - def (f g): parameter g goes where clip takes s:sym and where main takes l:[a]; the types written do not tell which it is: write g:TYPE
@@ -1031,10 +1191,6 @@ infer-sum.tn [8]
 - ok takes v:num; here it gets a text: (ok v:num) result
 + ok takes v:num; "x" gives text, not a num
 
-infer-sum.tn [10]
-- the branches of case give num and text
-+ case takes x:text?; here it gets num?: (case some:a->b none:b x:a?) b
-
 infer-sum.tn [15]
 - def (f x): the branches of case give (maybe num) and num
 + def (f x): case takes x:num? here, for x:a?; x is (maybe num)
@@ -1049,19 +1205,23 @@ infer-sum.tn [18]
 
 infer-trait.tn [16]
 - pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value pretty (the program starts with no previous output): a->text has no show: function values have no impls
++ the program writes its value, and pretty is a->text (the program starts with no previous output): function values have no show
 
 infer-written-last.tn [1]
 - def (spin n): (spin (id - 1)) + (spin (id - 2)) takes num; here it gets a num (no @junction here hands it the value it reads)
-+ def (spin n): if takes x:a; here it gets a num: (if c:a->num p:a->b q:a->b x:a) b (no @junction here hands it the value it reads)
++ def (spin n): if takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 infer-written-last.tn [2]
 - if takes x:a; here it gets a num: (if c:a->num p:a->b q:a->b x:a) b (no @junction here hands it the value it reads)
-+ if takes x:num; here it gets a num: (if c:a->num p:a->b q:a->b x:a) b (no @junction here hands it the value it reads)
++ if takes x:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 modules-doc.tn [3]
 - "a" gives text, not a num
 + && needs a num; "a" gives text
+
+modules-doc.tn [14]
+- imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; here it gets a num: (md_inc n:num) num (no @junction here hands it the value it reads)
++ imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 no-value.tn [4]
 - x = 3 gives no value, where + takes x:a
@@ -1129,7 +1289,23 @@ parse-errors-forms.tn [3]
 
 parse-junction-defs.tn [8]
 - def @junction (j step x): parameter step is used as a->b and as a step on a (no @junction here hands it the value it reads)
-+ def @junction (j step x): step takes a; here it gets a (no @junction here hands it the value it reads)
++ def @junction (j step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+
+parse-junction-defs.tn [9]
+- def @junction (j step l): map takes l:[a]; here it gets [a]: (map f:a->b l:[a]) [b] (no @junction here hands it the value it reads)
++ def @junction (j step l): map takes l:[a], but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+
+parse-junction-defs.tn [10]
+- def @convert (c x): one takes x:a; here it gets a: (one x:a) [a] (no @junction here hands it the value it reads)
++ def @convert (c x): one takes x:a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+
+parse-junction-defs.tn [11]
+- def @junction (j step o): case takes x:a?; here it gets a?: (case some:a->b none:b x:a?) b (no @junction here hands it the value it reads)
++ def @junction (j step o): case takes x:a?, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+
+parse-junction-defs.tn [12]
+- def @junction (j step x): id * 2 takes num; here it gets a num (no @junction here hands it the value it reads)
++ def @junction (j step x): id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 parse-modules.tn [1]
 - (index 0 t) gives sym?, where a sym is needed: write (else D (index 0 t))
@@ -1204,7 +1380,7 @@ passes-list-variables.tn [30]
 
 passes-number-pipelines.tn [2]
 - def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
-+ def (toy.steps g): in (else 0 (rewrite |> main |> size)) < (else 0 size): rewrite takes [sym], size takes sym; here it gets sym?
++ def (toy.steps g): in (else 0 (rewrite |> main |> size)) < (else 0 size): rewrite takes [sym], size takes sym; here it gets sym?, which no @junction makes a value that goes to all of them
 
 passes-number-pipelines.tn [4]
 - def (toy.steps g): (main rewrite) gives sym?, where a sym is needed: write (else D (main rewrite))
@@ -1248,7 +1424,7 @@ rebinding.tn [8]
 
 rebinding.tn [10]
 - @convert imports.flow.some and wrap both convert a to a?; keep one
-+ @convert some, wrap all make num num?: keep one
++ @convert some and wrap each turn num into num?: keep one
 
 rebinding.tn [12]
 - y holds num, so it cannot be bound to num?: (some 4) gives num?; write (else D (some 4))
@@ -1270,17 +1446,33 @@ run-long-group-chain.tn
 - def (f n): id + "x" takes text; here it gets a num
 + def (f n): g takes n:num; id gives text, not a num
 
+run-top-level-errors.tn [1]
+- the program writes its value clip (the program starts with no previous output): tally->sym->sym has no show: function values have no impls
++ the program writes its value, and clip is tally->sym->sym (the program starts with no previous output): function values have no show
+
+run-top-level-errors.tn [2]
+- the program writes its value rewrite (the program starts with no previous output): [sym]->[sym] has no show: function values have no impls
++ the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
+
+run-top-level-errors.tn [3]
+- the program writes its value rewrite (the program starts with no previous output): [sym]->[sym] has no show: function values have no impls
++ the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
+
 run-top-level-errors.tn [5]
 - show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value show (the program starts with no previous output): a->text has no show: function values have no impls
++ the program writes its value, and show is a->text (the program starts with no previous output): function values have no show
 
 run-top-level-errors.tn [9]
 - repeat takes p:[sym]->[sym]; show gives text
 + repeat takes p:[sym]->[sym]; show is a->text
 
+run-top-level.tn [7]
+- the program writes its value f: sym->num has no show: function values have no impls
++ the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
+
 std-doc.tn [4]
 - first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value first (the program starts with no previous output): [a]->[a] has no show: function values have no impls
++ the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 std-doc.tn [38]
 - round takes x:f64; here it gets an f32: (round x:f64) f64
@@ -1348,15 +1540,15 @@ sum-functions.tn [54]
 
 traits-doc.tn [46]
 - (one 1) gives [num], not a num
-+ (one 1) < (one 2): [num] has no ord, and num has
++ (one 1) < (one 2): [num] has no ord, though num has
 
 traits-doc.tn [47]
 - (some 1) gives num?, where a num is needed: write (else D (some 1))
-+ (some 1) < (some 2): num? has no ord, and num has: write (else D (some 1))
++ (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
 
 traits-doc.tn [61]
 - (some 1) gives num?, where a num is needed: write (else D (some 1))
-+ (some 1) < (some 2): num? has no ord, and num has: write (else D (some 1))
++ (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
 
 tuple-places.tn [3]
 - g takes t:(num?, num); here it gets (num, num): (g t:(num?, num)) (num?, num)
@@ -1419,7 +1611,7 @@ tuples.tn [32]
 
 tuples.tn [44]
 - def (again n g): position 0 of the tuple takes sym->num; show gives text, not a num
-+ def (score fs n g): filter takes l:[a]; here it gets [a]: (filter c:a->num l:[a]) [a] (no @junction here hands it the value it reads)
++ def (score fs n g): filter takes l:[a]; the value before it, [a], fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 tuples.tn [50]
 - position 0 of the tuple takes num->[num]; id gives num
