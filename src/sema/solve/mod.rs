@@ -164,6 +164,9 @@ pub(crate) struct Solver {
     errors: Vec<Error>,
     /// Those decided with a type taken as one nothing tells, to look at again at the end.
     assumed: Vec<Id>,
+    /// The junctions that took the type of a value from the step it goes to, with what the step took
+    /// and gave then, its unknowns others.
+    loose: Vec<(Id, Vec<Reader>, T)>,
     /// The times a constraint was looked at.
     #[cfg(test)]
     looks: usize,
@@ -186,6 +189,7 @@ impl Solver {
         self.givers.clear();
         self.errors.clear();
         self.assumed.clear();
+        self.loose.clear();
     }
 
     /// `have` is `want`, as at a place declared a type variable.

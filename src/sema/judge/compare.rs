@@ -1,55 +1,34 @@
 //! The answers of the judgement against those of the check in charge. Where they differ a line is
 //! added to the file `TENON_JUDGE` names.
 
+use super::end::{Scope, checked};
 use super::*;
 use crate::sema::ast::{Told, stage};
-use crate::sema::defs::Def;
 use crate::sema::flow::{DefTypes, TopLocal};
-use crate::sema::solve::{Outcome, Roles};
+use crate::sema::solve::Outcome;
 use std::io::Write as _;
 
-struct Found {
-    roles: Arc<[Arc<Def>]>,
-    junctions: Vec<usize>,
-    converts: Vec<usize>,
-    solver: Solver,
+/// What the value of the last top-level statement is for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Last {
+    Dropped,
+    /// It is written by its `show`.
+    Shown,
+    /// It is, or it is written as its type where it holds a function value.
+    ShownOrType,
+    /// It is a function variable, which is written by no `show`.
+    Function,
 }
 
-impl Found {
-    fn new() -> Found {
-        let roles = crate::sema::select::roles();
-        let (r, junctions, converts) = Roles::of(&roles);
-        Found { roles, junctions, converts, solver: Solver::new(std::rc::Rc::new(r)) }
-    }
+struct Found<'a> {
+    scope: &'a Scope,
+    solver: &'a Solver,
+}
 
-    /// The first thing wrong, with its place, and an implementation no function has that is needed.
-    fn solved(&mut self, j: &mut Judge) -> (Option<(u32, String)>, Option<String>) {
-        let solved = self.solver.solve(j);
-        let mut wrong: Vec<(u32, String)> = j.wrong.iter().map(|(i, e)| (*i, e.to_string())).collect();
-        let mut w = self.solver.written(0);
-        let held = j.values.iter().filter(|(_, t)| matches!(self.solver.types.head(*t), Some(Con::Fn)));
-        wrong.extend(held.map(|(i, t)| (*i, format!("holds the function {}", w.ty(*t)))));
-        let mut needs = Vec::new();
-        for (_, _, n) in &j.needs {
-            if let Need::Trait(t, of) = n
-                && let ty @ Ty::Fn(..) = w.ty(*of)
-                && !crate::types::traits::has(t, &ty)
-            {
-                needs.push(format!("no {} of {ty}", t.name));
-            }
-        }
-        for o in &j.own {
-            if w.ty(o.result).no_result() {
-                wrong.push((u32::MAX, "a function without a result given".into()));
-            }
-        }
-        wrong.extend(solved.err().unwrap_or_default().iter().map(|e| (e.at, fault(&mut w, &e.fault))));
-        (wrong.into_iter().min_by_key(|(i, _)| *i), needs.pop())
-    }
-
+impl Found<'_> {
     fn convert(&self, id: Id) -> Option<String> {
         match self.solver.outcome(id) {
-            Outcome::Convert(u) => Some(self.roles[self.converts[u.def]].full().to_string()),
+            Outcome::Convert(u) => Some(self.scope.defs[self.scope.converts[u.def]].full().to_string()),
             Outcome::Constant(id) => self.convert(*id),
             _ => None,
         }
@@ -70,12 +49,17 @@ impl Found {
             match (f, self.solver.outcome(*id)) {
                 (For::Feed(c), Outcome::Join(u, puts)) => {
                     let joint = c.joint();
-                    differ("junction", joint.and_then(|j| role(&j.junction)), Some(self.roles[self.junctions[u.def]].full().to_string()));
+                    let by = &self.scope.defs[self.scope.junctions[u.def]];
+                    let was = joint.and_then(|j| role(&j.junction));
+                    // None, where the step is the function itself, is as one that applies it.
+                    if was.is_some() || !crate::sema::select::applies(by) {
+                        differ("junction", was, Some(by.full().to_string()));
+                    }
                     differ("convert", joint.and_then(|j| role(&j.convert)), puts[0].and_then(|p| self.convert(p)));
                 }
                 (For::Expr(c, cells), Outcome::Join(u, puts)) => {
                     let joint = c.joint();
-                    differ("junction of an expression", joint.and_then(|j| role(&j.junction)), Some(self.roles[self.junctions[u.def]].full().to_string()));
+                    differ("junction of an expression", joint.and_then(|j| role(&j.junction)), Some(self.scope.defs[self.scope.junctions[u.def]].full().to_string()));
                     for (c, p) in cells.iter().zip(puts.iter()) {
                         let was = c.and_then(|c| c.joint()).and_then(|j| role(&j.convert));
                         differ("convert in an expression", was, p.and_then(|p| self.convert(p)));
@@ -97,21 +81,6 @@ impl Found {
     }
 }
 
-fn fault(w: &mut super::super::solve::Written, f: &super::super::solve::Fault) -> String {
-    use super::super::solve::Fault;
-    match f {
-        Fault::Differ { have, want, .. } => format!("{} is not {}", w.ty(*have), w.ty(*want)),
-        Fault::NoConvert { have, want } => format!("{} to {}", w.ty(*have), w.ty(*want)),
-        Fault::Converts { have, want, .. } => format!("{} to {} by several", w.ty(*have), w.ty(*want)),
-        Fault::NoJunction { from, readers } => format!("nothing hands {} to {}", w.ty(*from), readers.iter().map(|t| w.ty(*t).to_string()).collect::<Vec<_>>().join(" and ")),
-        Fault::Junctions { from, readers, .. } => format!("several hand {} to {}", w.ty(*from), readers.iter().map(|t| w.ty(*t).to_string()).collect::<Vec<_>>().join(" and ")),
-        Fault::Uses { uses, .. } => format!("used as {}", uses.iter().map(|(_, t)| w.ty(*t).to_string()).collect::<Vec<_>>().join(" and ")),
-        Fault::Later { of } => format!("{} told too late", w.ty(*of)),
-        Fault::Untold { given } => format!("nothing tells whether {} is a tuple", w.ty(*given)),
-        Fault::UntoldPlace { .. } => "nothing tells whether a function is taken".into(),
-    }
-}
-
 /// Adds a line to the file that takes the differences.
 fn note(kind: &str, what: &str, found: &str) {
     let Some(f) = std::env::var_os("TENON_JUDGE") else { return };
@@ -123,26 +92,67 @@ fn note(kind: &str, what: &str, found: &str) {
 
 /// Reads the top-level steps `ps` again (`steps`) and compares what comes of it with what the check
 /// wrote, or with its error `was`.
-pub(crate) fn tops(locals: &[TopLocal], previous: Option<&Ty>, ps: Vec<&Pipe>, was: Option<&String>) {
+pub(crate) fn tops(locals: &[TopLocal], previous: Option<&Ty>, ps: Vec<&Pipe>, last: Last, was: Option<&String>) {
     if ps.is_empty() || std::env::var_os("TENON_JUDGE").is_none() {
         return;
     }
-    let mut found = Found::new();
-    let mut j = steps(&mut found.solver, locals, previous, &ps);
-    let (wrong, needs) = found.solved(&mut j);
+    let scope = Scope::now();
     let text = format!("top {}", ps.iter().map(|p| stage(p)).collect::<Vec<_>>().join(" ;; "));
+    let mut solver = Solver::new(scope.roles.clone());
+    let mut j = steps(&mut solver, locals, previous, &ps);
+    j.shows(last);
+    let wrong = j.solved(&mut solver).map_err(|w| w[0].1.clone()).and_then(|()| unmet(&j, &solver));
     match (was, wrong) {
-        (Some(_), w) if w.is_some() || needs.is_some() => note("refused", &text, ""),
-        (None, Some((_, e))) => note("only new refuses", &text, &e),
-        (Some(e), None) => note("only old refuses", &text, e),
-        _ => {
-            let sites = found.sites(&j);
-            match sites.is_empty() {
-                true => note("same", "", &j.made.len().to_string()),
-                false => note("choice", &text, &sites.join(", ")),
+        (Some(_), Err(_)) => return note("refused", &text, ""),
+        (None, Err(e)) => return note("only new refuses", &text, &e),
+        (Some(e), Ok(())) => return note("only old refuses", &text, e),
+        (None, Ok(())) => {}
+    }
+    if let Err(e) = one_by_one(&scope, locals, previous, &ps, last) {
+        note("one by one", &text, &e);
+    }
+    let sites = Found { scope: &scope, solver: &solver }.sites(&j);
+    match sites.is_empty() {
+        true => note("same", "", &j.made.len().to_string()),
+        false => note("choice", &text, &sites.join(", ")),
+    }
+}
+
+/// The first thing the needs of the functions read lack.
+fn unmet(j: &Judge, s: &Solver) -> Result<(), String> {
+    (0..j.own.len().max(1)).flat_map(|k| j.obligations(s, k)).try_for_each(|ob| crate::types::traits::missing(&ob))
+}
+
+/// The steps `ps` each read and solved alone, on the variables and the value those before leave,
+/// whose types nothing after them tells.
+fn one_by_one(scope: &Scope, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&Pipe], last: Last) -> Result<(), String> {
+    let mut locals = locals.to_vec();
+    let mut previous = previous.cloned();
+    for (n, p) in ps.iter().enumerate() {
+        let mut s = Solver::new(scope.roles.clone());
+        let mut j = steps(&mut s, &locals, previous.as_ref(), std::slice::from_ref(p));
+        if n + 1 == ps.len() {
+            j.shows(last);
+        }
+        j.solved(&mut s).map_err(|w| w[0].1.clone())?;
+        unmet(&j, &s)?;
+        let mut w = s.written(0);
+        for (x, v) in &j.scopes[0].vars {
+            let t = w.ty(*v);
+            if t.has_vars() {
+                return Err(format!("{x} holds {t}: write {x}:TYPE"));
+            }
+            match locals.iter_mut().find(|(y, ..)| y == x) {
+                Some(l) => l.1 = t,
+                None => locals.push((*x, t, false)),
             }
         }
+        previous = j.left.map(|v| w.ty(v.ty));
+        if previous.as_ref().is_some_and(Ty::has_vars) && ps.get(n + 1).is_some_and(|p| Marks::of(&[], None, Vec::new(), p).0.reads) {
+            return Err(format!("a value of type {} left", previous.expect("a value")));
+        }
     }
+    Ok(())
 }
 
 /// Reads `group` again and compares what comes of it with `was`.
@@ -150,54 +160,53 @@ pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) {
     if std::env::var_os("TENON_JUDGE").is_none() {
         return;
     }
-    let mut found = Found::new();
-    let mut j = group(&mut found.solver, read);
-    let (wrong, needs) = found.solved(&mut j);
-    let names = read.iter().map(|d| format!("{} {:?} = {}", d.what, d.names.iter().zip(d.params).map(|(n, t)| t.as_ref().map_or(n.to_string(), |t| format!("{n}:{t}"))).collect::<Vec<_>>(), stage(d.body))).collect::<Vec<_>>().join(" ;; ");
-    let was = match (was, wrong) {
-        (Ok(was), None) => was,
-        (Err(_), _) if needs.is_some() => return note("refused", &names, ""),
-        (Err(_), Some(_)) => return note("refused", &names, ""),
-        (Ok(was), Some((_, e))) => {
-            let sigs: Vec<String> = was.iter().map(|t| signature(&t.params, &t.last, &t.result)).collect();
-            return note("only new refuses", &names, &format!("{} | {e}", sigs.join(" ;; ")));
-        }
-        (Err(e), None) => return note("only old refuses", &names, &format!("{} | {e}", signatures(&found, &j).join(" ;; "))),
+    let scope = Scope::now();
+    let shown = |d: &DefCheck| {
+        let names: Vec<String> = d.names.iter().zip(d.params).map(|(n, t)| t.as_ref().map_or(n.to_string(), |t| format!("{n}:{t}"))).collect();
+        format!("{} {names:?} = {}", d.what, stage(d.body))
     };
-    let was: Vec<String> = was.iter().map(|t| signature(&t.params, &t.last, &t.result)).collect();
-    let now = signatures(&found, &j);
-    again(read, &found, &j, &names);
-    if was != now {
-        return note("signature", &names, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
-    }
-    let sites = found.sites(&j);
-    match sites.is_empty() {
-        true => note("same", "", &j.made.len().to_string()),
-        false => note("choice", &names, &format!("{} | {}", now.join(" ;; "), sites.join(", "))),
-    }
+    let names = read.iter().map(shown).collect::<Vec<_>>().join(" ;; ");
+    let lacks = |t: &DefTypes| t.obs.iter().find_map(|ob| crate::types::traits::missing(ob).err());
+    let was = match was {
+        Ok(was) => was.iter().find_map(lacks).map_or(Ok(was), Err),
+        Err(e) => Err(e.clone()),
+    };
+    let was = was.map(|was| was.iter().map(|t| signature(&t.params, &t.last, &t.result)).collect::<Vec<_>>());
+    checked(&scope, read, |s, j, r| {
+        let r = r.and_then(|()| unmet(j, s).map_err(|e| vec![(u32::MAX, e)]));
+        let was = match (was, r) {
+            (Ok(was), Ok(())) => was,
+            (Err(_), Err(_)) => return note("refused", &names, ""),
+            (Ok(was), Err(w)) => return note("only new refuses", &names, &format!("{} | {}", was.join(" ;; "), w[0].1)),
+            (Err(e), Ok(())) => return note("only old refuses", &names, &format!("{} | {e}", signatures(s, j).join(" ;; "))),
+        };
+        let now = signatures(s, j);
+        again(&scope, read, s, j, &names);
+        if was != now {
+            return note("signature", &names, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
+        }
+        let sites = Found { scope: &scope, solver: s }.sites(j);
+        match sites.is_empty() {
+            true => note("same", "", &j.made.len().to_string()),
+            false => note("choice", &names, &format!("{} | {}", now.join(" ;; "), sites.join(", "))),
+        }
+    })
 }
 
 /// Reads `read` once more with the types found written for its parameters, which is to find the same.
-fn again(read: &[DefCheck], found: &Found, j: &Judge, names: &str) {
+fn again(scope: &Scope, read: &[DefCheck], s: &Solver, j: &Judge, names: &str) {
     if read.iter().all(|d| d.params.iter().all(Option::is_some)) {
         return;
     }
-    let of = |d: &DefCheck, o: &Own| -> Vec<Option<Ty>> {
-        let mut w = found.solver.written(0);
-        let mut ps: Vec<Option<Ty>> = o.params.iter().map(|t| Some(w.ty(*t))).collect();
-        if let (Some(i), Some(t)) = (d.lead, o.last) {
-            ps.insert(i, Some(w.ty(t)));
-        }
-        ps
-    };
-    let params: Vec<_> = read.iter().zip(&j.own).map(|(d, o)| of(d, o)).collect();
+    let params: Vec<_> = (0..read.len()).map(|k| j.written(s, k)).collect();
     let typed: Vec<DefCheck> = read.iter().zip(&params).map(|(d, params)| DefCheck { params, link: true, ..*d }).collect();
-    let mut other = Found::new();
-    let mut k = group(&mut other.solver, &typed);
-    let (was, now) = (signatures(found, j), match other.solved(&mut k).0 {
-        Some((_, e)) => vec![format!("error: {e}")],
-        None => signatures(&other, &k),
-    });
+    let mut t = Solver::new(scope.roles.clone());
+    let mut k = group(&mut t, &typed);
+    let was = signatures(s, j);
+    let now = match k.solved(&mut t) {
+        Err(w) => vec![format!("error: {}", w[0].1)],
+        Ok(()) => signatures(&t, &k),
+    };
     if was != now {
         note("written out", names, &format!("{} now {}", was.join(" ;; "), now.join(" ;; ")));
     }
@@ -207,12 +216,27 @@ fn signature(params: &[Ty], last: &Ty, result: &Ty) -> String {
     Ty::Tuple(params.iter().chain([last, result]).cloned().collect()).to_string()
 }
 
-fn signatures(found: &Found, j: &Judge) -> Vec<String> {
+fn signatures(s: &Solver, j: &Judge) -> Vec<String> {
     let one = |o: &Own| {
-        let mut w = found.solver.written(0);
+        let mut w = s.written(0);
         let params: Vec<Ty> = o.params.iter().map(|t| w.ty(*t)).collect();
         let last = o.last.map_or(Ty::Nothing, |t| w.ty(t));
         signature(&params, &last, &w.ty(o.result))
     };
     j.own.iter().map(one).collect()
+}
+
+impl Judge<'_> {
+    /// Notes what the value the last statement leaves is to have.
+    fn shows(&mut self, last: Last) {
+        use crate::types::traits::{Core, core};
+        let cell: &'static Cell = Box::leak(Box::default());
+        if let (Last::Shown, Some(v), Some(t)) = (last, self.left, core(Core::Show)) {
+            let full = t.full_name();
+            self.needs.push((0, cell, Need::Trait(t, v.ty, full)));
+        }
+        if last == Last::Function {
+            self.wrong.push((u32::MAX, "a function variable has no show"));
+        }
+    }
 }

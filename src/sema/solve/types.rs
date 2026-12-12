@@ -248,6 +248,40 @@ impl Types {
         self.walk(ts, &mut |t| out.push(t));
     }
 
+    /// `unknowns`, in the order `Written` meets them.
+    pub(crate) fn variables(&self, ts: &[T], out: &mut Vec<T>) {
+        let mut left: Vec<T> = ts.iter().rev().copied().collect();
+        let mut seen = rustc_hash::FxHashSet::default();
+        while let Some(t) = left.pop() {
+            let r = self.root(t);
+            if self.nodes[r.0 as usize].closed || !seen.insert(r) {
+                continue;
+            }
+            match self.is_open(r) {
+                true => out.push(r),
+                false => left.extend(self.own_parts(r).iter().rev()),
+            }
+        }
+    }
+
+    /// `t` with an unknown of its own for each of it, which `vars` gives.
+    pub(super) fn copied(&mut self, t: T, vars: &mut FastMap<T, T>) -> T {
+        if stack_low() {
+            return on_new_stack(|| self.copied(t, vars));
+        }
+        let r = self.root(t);
+        if self.nodes[r.0 as usize].closed {
+            return r;
+        }
+        match self.nodes[r.0 as usize].head.clone() {
+            None => *vars.entry(r).or_insert_with(|| self.unknown()),
+            Some(head) => {
+                let parts: Vec<T> = self.own_parts(r).to_vec().into_iter().map(|t| self.copied(t, vars)).collect();
+                self.made(head, &parts)
+            }
+        }
+    }
+
     /// `f` on each unknown in `ts`; notes the types found without any.
     fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
         self.stamp += 1;

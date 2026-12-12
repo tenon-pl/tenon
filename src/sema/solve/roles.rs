@@ -8,6 +8,7 @@
 
 use super::types::{T, Types};
 use crate::sema::defs::{Def, Role};
+use crate::sema::select::instance_of;
 use crate::types::{Ty, Tys};
 use std::sync::Arc;
 
@@ -33,7 +34,7 @@ impl Set {
     fn new(all: Vec<Pattern>) -> Set {
         let pair = |p: &Pattern| Ty::Tuple(Tys::from([p.from.clone(), p.to.clone()]));
         let pairs: Vec<Ty> = all.iter().map(pair).collect();
-        let above = |i: usize| (0..pairs.len()).map(|j| i != j && crate::sema::select::instance_of(&pairs[i], &pairs[j])).collect();
+        let above = |i: usize| (0..pairs.len()).map(|j| i != j && instance_of(&pairs[i], &pairs[j]) && !instance_of(&pairs[j], &pairs[i])).collect();
         Set { above: (0..pairs.len()).map(above).collect(), all }
     }
 }
@@ -298,6 +299,15 @@ pub(super) fn hold_all(types: &mut Types, ts: &[T]) {
 /// Whether `from` is a function of several parameters and `to` one of a single one.
 pub(super) fn wraps(types: &Types, from: T, to: T) -> bool {
     types.function(from).is_some_and(|(ps, _)| ps.len() > 1) && one_param(types, to).is_some()
+}
+
+/// The function `from` of several parameters as the function of the tuple of them, and as that of the
+/// first one which gives the function of the others.
+pub(super) fn ways(types: &mut Types, from: T) -> [T; 2] {
+    let (params, result) = types.function(from).map(|(ps, r)| (ps.to_vec(), r)).expect("a function");
+    let all = types.tuple(&params);
+    let rest = types.func(&params[1..], result);
+    [types.func(&[all], result), types.func(&[params[0]], rest)]
 }
 
 /// Whether `t` is a function type of one parameter: its parameter and its result.

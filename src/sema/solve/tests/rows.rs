@@ -137,7 +137,12 @@ row!(give_result_tells, p, p.give("num->num->num", "x->num"), "x", "x:(num, num)
 row!(join_waits_for_result, p, p.join("[num]", "num->r", "u").put("num?", "r").equal("r", "[q]?"), "u", "error: num? is not [a]?");
 row!(join_result_told_later, p, p.join("[num]", "num->r", "u").equal("r", "[text]"), "u", "u:[text] | each =, =");
 row!(only_one_junction_tells, p, p.join("x?", "num?->num", "u"), "x u", "x:num u:num | apply =");
-row!(several_junctions_do_not, p, p.join("[x]", "[num]->num", "u"), "", "error: [a] by 2 junctions");
+// Of the type of the step but for what nothing tells: it is that type.
+row!(known_but_for_parts, p, p.join("[x]", "[num]->num", "u"), "x u", "x:num u:num | apply =");
+row!(several_junctions_do_not, p, p.join("[[num]]", "[x]->num", "u"), "", "error: [[num]] by 2 junctions");
+// What the junction hands on is a tuple or the first parameter: only `map` leaves an answer.
+row!(junction_for_the_place, p, p.give("num->num->num", "a->b").join_any("[(num, num)]", "a->b", "u"), "a b u", "a:(num, num) b:num u:[num] | tupled, map =");
+row!(tuple_before_first, p, p.give_any("x->y->num", "(num, num)->b"), "b", "b:num | tupled");
 row!(function_known_in_part, p, p.join("x->y", "(num->num)->num", "u"), "x y", "x:num y:num | apply =");
 
 // What is stuck (`Rank`).

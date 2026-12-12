@@ -2,9 +2,9 @@
 //! or is an error (`Rank`). First come those that wait for a type no other constraint gives, then
 //! those that wait only for each other; all of one rank are decided together, so that no order shows.
 
-use super::roles::{self, Candidate, Site, one_param};
+use super::roles::{self, Candidate, Roles, Site, one_param, ways};
 use super::run::Look;
-use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T};
+use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T, Types};
 use crate::hash::FastMap;
 use std::cmp::Reverse;
 
@@ -157,25 +157,7 @@ impl Solver {
             Rank::Wanted | Rank::Given | Rank::Same => self.assume(&batch),
             Rank::Free => {
                 let found: Vec<(Id, Result<usize, Fault>)> = batch.into_iter().map(|id| (id, self.free(id))).collect();
-                for (id, f) in found {
-                    let m = self.types.mark();
-                    let look = match (f, self.all[id.0 as usize].kind.clone()) {
-                        (Ok(def), Kind::Join { from, readers, gives, fills, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, fills, out),
-                        (Err(f), _) => Look::Fail(f),
-                        _ => unreachable!("a junction or an error"),
-                    };
-                    match look {
-                        Look::Done(o) => {
-                            self.assumed.push(id);
-                            self.done(id, o, reads);
-                        }
-                        Look::Fail(f) => {
-                            self.types.unlink(m);
-                            self.fail(id, f);
-                        }
-                        Look::Wait { .. } => unreachable!("a junction taken"),
-                    }
-                }
+                found.into_iter().for_each(|(id, f)| self.take(id, f, reads));
             }
             Rank::Value => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Value), reads)),
             Rank::Constant => {
@@ -188,6 +170,13 @@ impl Solver {
                 }
             }
             Rank::Untold => {
+                let mut found: Vec<(Id, usize)> = batch.iter().flat_map(|id| self.by_place(*id)).collect();
+                found.sort_unstable();
+                found.dedup();
+                if !found.is_empty() {
+                    found.into_iter().for_each(|(id, def)| self.take(id, Ok(def), reads));
+                    return batch.into_iter().for_each(|id| self.look_at(id));
+                }
                 for id in batch {
                     let on = self.all[id.0 as usize].on[0];
                     let read = matches!(self.all[id.0 as usize].kind, Kind::Read { .. });
@@ -197,9 +186,64 @@ impl Solver {
         }
     }
 
+    /// Decides the stuck `id` by the junction found, or a function given the tuple of its parameters
+    /// by that.
+    fn take(&mut self, id: Id, found: Result<usize, Fault>, reads: &mut dyn Reads) {
+        if self.all[id.0 as usize].outcome.is_some() {
+            return;
+        }
+        let m = self.types.mark();
+        let look = match (found, self.all[id.0 as usize].kind.clone()) {
+            (Ok(def), Kind::Join { from, readers, gives, fills, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, fills, out),
+            (Ok(_), Kind::Give { from, to, .. } | Kind::Put { from, to }) => self.tupled(from, to),
+            (Err(f), _) => Look::Fail(f),
+            _ => unreachable!("a value that goes on"),
+        };
+        match look {
+            Look::Done(o) => {
+                self.assumed.push(id);
+                self.done(id, o, reads);
+            }
+            Look::Fail(f) => {
+                self.types.unlink(m);
+                self.fail(id, f);
+            }
+            Look::Wait { .. } => unreachable!("a way taken"),
+        }
+    }
+
+    /// The junctions that hand on what the stuck `id` waits for, each by the only definition that
+    /// leaves `id` an answer.
+    fn by_place(&mut self, id: Id) -> Vec<(Id, usize)> {
+        let on = self.types.root(self.all[id.0 as usize].on[0]);
+        let waits = self.waits.get(&on).cloned().unwrap_or_default();
+        let (kind, roles) = (self.all[id.0 as usize].kind.clone(), self.roles.clone());
+        let mut out = Vec::new();
+        for j in waits {
+            let c = &self.all[j.0 as usize];
+            let Kind::Join { from, readers, gives, .. } = &c.kind.clone() else { continue };
+            if c.outcome.is_some() || !readers.iter().any(|r| self.types.root(r.takes) == on) {
+                continue;
+            }
+            let s = Site { from: *from, readers, gives: *gives };
+            let mut found = roles.junctions(&mut self.types, &s, false);
+            found.retain(|c| {
+                self.types.trial(|types| match roles.join(types, c.def, &s) {
+                    Some((_, takes, _)) => types.unify(takes, on).is_ok() && possible(types, &roles, &kind),
+                    None => false,
+                })
+            });
+            if let [c] = found[..] {
+                out.push((j, c.def));
+            }
+        }
+        out
+    }
+
     /// Makes the unknown type each of `batch` waits for the one its place, or the value, has.
     fn assume(&mut self, batch: &[Id]) {
         let mut uses: Vec<(Id, T, T)> = Vec::new();
+        let mut joins: Vec<Id> = Vec::new();
         for id in batch {
             let c = &self.all[id.0 as usize];
             match (&c.kind, c.rank) {
@@ -208,9 +252,17 @@ impl Solver {
                 (Kind::Join { from, readers, .. }, rank) => {
                     let known = |r: &&Reader| rank == Rank::Same || !self.types.is_open(r.takes);
                     uses.extend(readers.iter().filter(known).map(|r| (*id, *from, r.takes)));
+                    joins.push(*id);
                 }
                 _ => unreachable!("a constraint with a value"),
             }
+        }
+        for id in joins {
+            let Kind::Join { readers, gives, .. } = self.all[id.0 as usize].kind.clone() else { unreachable!("a junction") };
+            let mut vars = FastMap::default();
+            let readers = readers.iter().map(|r| Reader { takes: self.types.copied(r.takes, &mut vars), ..*r }).collect();
+            let gives = self.types.copied(gives, &mut vars);
+            self.loose.push((id, readers, gives));
         }
         // A place that takes a function of several parameters says more than one that takes a function
         // of one, which that function goes to too.
@@ -245,10 +297,26 @@ impl Solver {
     fn free(&mut self, id: Id) -> Result<usize, Fault> {
         let Kind::Join { from, readers, gives, .. } = self.all[id.0 as usize].kind.clone() else {
             let (Kind::Put { from, to } | Kind::Give { from, to, .. }) = self.all[id.0 as usize].kind else { unreachable!("a value that goes to a place") };
+            if roles::wraps(&self.types, from, to) {
+                return Ok(0);
+            }
             let defs = self.roles.clone().converts(&mut self.types, from, to);
             return Err(Fault::Converts { have: from, want: to, defs });
         };
         let takes: Vec<T> = readers.iter().map(|r| r.takes).collect();
+        // A value of the type the step takes but for parts of it that nothing tells is of that type.
+        let same = self.types.trial(|types| {
+            let mut open = Vec::new();
+            types.unknowns(&takes, &mut open);
+            roles::hold_all(types, &open);
+            match readers.iter().all(|r| types.alike(from, r.takes) && types.unify(from, r.takes).is_ok()) {
+                true => self.roles.junctions(types, &Site { from, readers: &readers, gives }, true),
+                false => Vec::new(),
+            }
+        });
+        if let [c] = same[..] {
+            return Ok(c.def);
+        }
         let (mut own, mut shared) = (Vec::new(), Vec::new());
         self.types.unknowns(&[gives], &mut own);
         self.types.unknowns(&[&[from], &takes[..]].concat(), &mut shared);
@@ -275,11 +343,22 @@ impl Solver {
         Err(Fault::Junctions { from, readers: takes, defs: left.iter().map(|c| c.def).collect() })
     }
 
+    /// Whether a junction that told the type of a value was one of several with that type known from
+    /// the start: what is read may then be an error with the types found written.
+    pub(crate) fn hangs_on_order(&mut self) -> bool {
+        let roles = self.roles.clone();
+        std::mem::take(&mut self.loose).into_iter().any(|(id, readers, gives)| {
+            let Kind::Join { from, .. } = self.all[id.0 as usize].kind else { return false };
+            !self.types.is_open(from) && roles.junctions(&mut self.types, &Site { from, readers: &readers, gives }, false).len() != 1
+        })
+    }
+
     /// An error for each constraint that what is known now decides in another way than it was.
     pub(super) fn look_back(&mut self) {
         for id in std::mem::take(&mut self.assumed) {
             let c = &self.all[id.0 as usize];
             let (of, same) = match (&c.kind.clone(), &c.outcome) {
+                (Kind::Give { .. } | Kind::Put { .. }, Some(Outcome::Tupled)) => continue,
                 (Kind::Give { from, .. }, _) => (*from, self.types.function(*from).is_none()),
                 (Kind::Join { from, readers, gives, .. }, Some(Outcome::Join(by, _))) => {
                     let (def, s) = (by.def, Site { from: *from, readers, gives: *gives });
@@ -292,6 +371,19 @@ impl Solver {
                 self.errors.push(Error { at: self.at(id), id, fault: Fault::Later { of } });
             }
         }
+    }
+}
+
+/// Whether the constraint `kind`, which waits for how a function is given, still has an answer.
+fn possible(types: &mut Types, roles: &Roles, kind: &Kind) -> bool {
+    match kind {
+        Kind::Give { from, to, .. } | Kind::Put { from, to } => ways(types, *from).iter().any(|f| types.trial(|types| types.unify(*f, *to).is_ok())),
+        Kind::Lacks { lacks, first, gives, to } => {
+            let Some((a, _)) = one_param(types, *to) else { return true };
+            let reader = [Reader { takes: *lacks, equal: false }];
+            !roles.junctions(types, &Site { from: a, readers: &reader, gives: *gives }, false).is_empty() || types.trial(|types| types.unify(*first, *to).is_ok())
+        }
+        _ => true,
     }
 }
 

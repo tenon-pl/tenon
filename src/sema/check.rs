@@ -113,7 +113,7 @@ impl Compiled {
     fn check_flow(&self) -> Result<(), String> {
         let r = self.top_flow();
         #[cfg(debug_assertions)]
-        super::judge::tops(&[], None, self.steps(0, 0), r.as_ref().err());
+        super::judge::tops(&[], None, self.steps(0, 0), self.shown(), r.as_ref().err());
         r
     }
 
@@ -121,6 +121,15 @@ impl Compiled {
     #[cfg(debug_assertions)]
     fn steps(&self, seq: usize, from: usize) -> Vec<&Pipe> {
         self.program[from..].iter().filter(|t| t.run && t.seq == seq && t.gives != Gives::Fn).map(|t| &*t.pipe).collect()
+    }
+
+    /// What the value of the program's last statement is for.
+    #[cfg(debug_assertions)]
+    fn shown(&self) -> super::judge::Last {
+        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| t.gives) {
+            Some(Gives::Fn) => super::judge::Last::Function,
+            _ => super::judge::Last::Shown,
+        }
     }
 
     fn top_flow(&self) -> Result<(), String> {
@@ -181,7 +190,7 @@ impl Compiled {
         super::select::scope(defs.roles(), || {
             let r = check();
             #[cfg(debug_assertions)]
-            super::judge::tops(&[], None, self.steps(seq, 0), r.as_ref().err());
+            super::judge::tops(&[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err());
             r
         })
     }
@@ -204,7 +213,7 @@ impl Compiled {
         let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
             let r = self.check_flow_from(from, top, write);
             #[cfg(debug_assertions)]
-            super::judge::tops(&top.types, top.previous.as_ref(), self.steps(0, from), r.as_ref().err());
+            super::judge::tops(&top.types, top.previous.as_ref(), self.steps(0, from), if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped }, r.as_ref().err());
             r
         })?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);

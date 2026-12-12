@@ -18,6 +18,12 @@ struct Inst {
     own: bool,
 }
 
+/// Whether `b` is `==`.
+fn compares(b: &BuiltinRef) -> bool {
+    use crate::types::traits::{Core, core};
+    b.sig.is_op() && core(Core::Eq).is_some_and(|t| *b == t.methods[0])
+}
+
 impl<'a> Judge<'a> {
     // Variables.
 
@@ -87,7 +93,7 @@ impl<'a> Judge<'a> {
         }
     }
 
-    fn slot(&mut self, s: &mut Solver, x: &'a Slot) -> T {
+    pub(super) fn slot(&mut self, s: &mut Solver, x: &'a Slot) -> T {
         match x {
             Slot::Global(k) => match crate::interp::vars::type_of(*k) {
                 Some(t) => read_ty(s, &t),
@@ -106,6 +112,15 @@ impl<'a> Judge<'a> {
         }
     }
 
+    /// Notes the variable `p` of type `t`, read as a value, where it is a parameter without a type.
+    fn untyped(&mut self, p: &Pipe, t: T, i: u32) {
+        if let Pipe::Var(x) = p
+            && written_for(self.def(), x) == Some(None)
+        {
+            self.names.push((i, t));
+        }
+    }
+
     // Steps.
 
     /// The type of the value `p` gives where one is taken, the one before it where it gives none.
@@ -114,7 +129,11 @@ impl<'a> Judge<'a> {
         if let Pipe::Var(x) = p
             && !(v.is_some() && typed_fn(self.def(), x))
         {
-            return self.slot(s, x);
+            let t = self.slot(s, x);
+            if v.is_some() || self.unread {
+                self.untyped(p, t, i);
+            }
+            return t;
         }
         match (self.step(s, p, i, v), v) {
             (Some(t), _) if s.types.function(t).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, "a function without a result"),
@@ -164,12 +183,20 @@ impl<'a> Judge<'a> {
                 let typed = typed_fn(self.def(), x);
                 match v {
                     Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, &[], i, v)),
-                    _ => Some(f),
+                    v => {
+                        if v.is_some() || self.unread {
+                            self.untyped(p, f, i);
+                        }
+                        Some(f)
+                    }
                 }
             }
             Pipe::FnValue(q) => match &**q {
                 Pipe::App(f, args) => {
                     let inst = self.instance(s, f, args);
+                    if let (Fun::Builtin(b), Some(t)) = (f, inst.params.last()) {
+                        self.each(b, args, *t);
+                    }
                     Some(s.types.func(&inst.params, inst.result))
                 }
                 _ => Some(self.wrong(s, i, "no function")),
@@ -178,7 +205,11 @@ impl<'a> Judge<'a> {
                 let mut k = i + 1;
                 let mut ts = Vec::with_capacity(ps.len());
                 for (q, _) in ps.iter() {
-                    ts.push(self.value(s, q, k, v));
+                    // A function's name is that function there.
+                    ts.push(match only(q) {
+                        Pipe::Var(x) => self.slot(s, x),
+                        _ => self.value(s, q, k, v),
+                    });
                     k = self.mark(k).end;
                 }
                 Some(s.types.tuple(&ts))
@@ -271,7 +302,9 @@ impl<'a> Judge<'a> {
     // Calls.
 
     fn instance(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args) -> Inst {
-        if let Some(o) = self.own_of(f) {
+        if let Some(k) = self.own_at(f) {
+            self.needs.push((self.body, &args.cell, Need::Own(k)));
+            let o = &self.own[k];
             return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, nothing: !o.gives, own: true };
         }
         let sig: &'a Sig = sig(f);
@@ -282,9 +315,10 @@ impl<'a> Judge<'a> {
         match f {
             Fun::Def(_) if vars.is_empty() => {}
             Fun::Def(c) => self.needs.push((self.body, &args.cell, Need::Def(c, vars))),
+            Fun::Builtin(b) if compares(b) => self.needs.push((self.body, &args.cell, Need::Compare(vars[0], Full::new(b.module, b.name)))),
             Fun::Builtin(b) => {
                 for (k, t) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) != b.sig.each()) {
-                    self.needs.push((self.body, &args.cell, Need::Trait(t.clone(), vars[*k as usize])));
+                    self.needs.push((self.body, &args.cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name))));
                 }
             }
         }
@@ -338,9 +372,13 @@ impl<'a> Judge<'a> {
                     let many = !inst.own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
                     let ty = inst.params[if many { n.min(sig.params.len() - 1) } else { n }];
                     let place = Place { ty, decl, at: Some((&args.cell, n)), body: false };
-                    match operands && one_param(&s.types, ty).is_some() {
-                        true => self.operand(s, a, k, on, place),
-                        false => self.place(s, a, k, on, place),
+                    if operands && one_param(&s.types, ty).is_some() {
+                        self.operand(s, a, k, on, place);
+                    } else {
+                        if operands || matches!(f, Fun::Builtin(b) if b.sig.is_op()) {
+                            self.values.push((k, ty));
+                        }
+                        self.place(s, a, k, on, place);
                     }
                 }
             }
@@ -350,7 +388,14 @@ impl<'a> Judge<'a> {
             return (!inst.nothing).then_some(inst.result);
         }
         let lacking = &inst.params[inst.params.len() - left..];
-        let Some(v) = v else { return Some(s.types.func(lacking, inst.result)) };
+        let Some(v) = v else {
+            if let Fun::Builtin(b) = f
+                && each.is_some()
+            {
+                self.each(b, args, lacking[0]);
+            }
+            return Some(s.types.func(lacking, inst.result));
+        };
         if let Fun::Builtin(b) = f
             && each.is_some()
         {
@@ -384,6 +429,9 @@ impl<'a> Judge<'a> {
             ts => s.types.tuple(ts),
         };
         let reader = Reader { takes, equal };
+        if s.types.function(v.ty).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) {
+            return self.wrong(s, i, "a function without a result");
+        }
         if let Some(e) = v.expr.filter(|e| *e < self.exprs.len()) {
             self.exprs[e].push((reader, cell));
             return gives;
@@ -397,7 +445,7 @@ impl<'a> Judge<'a> {
     /// A value for a `TYPE...` parameter whose values each have a type of their own.
     fn each(&mut self, b: &'a BuiltinRef, args: &'a Args, t: T) {
         for (_, tr) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) == b.sig.each()) {
-            self.needs.push((self.body, &args.cell, Need::Trait(tr.clone(), t)));
+            self.needs.push((self.body, &args.cell, Need::Trait(tr.clone(), t, Full::new(b.module, b.name))));
         }
     }
 
@@ -409,6 +457,7 @@ impl<'a> Judge<'a> {
             (_, Some((a, _))) => Before::of(a),
             (_, None) => Before::of(inst.params[n]),
         };
+        let unread = std::mem::replace(&mut self.unread, false);
         match c.nothing {
             true => _ = self.step(s, p, i, v),
             false if matches!(only(p), Pipe::Var(_)) => {
@@ -417,15 +466,30 @@ impl<'a> Judge<'a> {
             }
             false => self.place(s, p, i, v, Place { ty: inst.result, decl: Some(&b.sig.result), at: None, body: false }),
         }
+        self.unread = unread;
     }
 
     /// An operand of an `@inline` operator where a function is taken: it reads the value before the
     /// step it is written in, not the one the operator's body gives it.
     fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) {
         let m = self.mark(i);
-        let in_operator = self.own.get(self.body).is_some_and(|o| o.def.infix);
-        if v.is_none() || !m.reads && m.gives || in_operator && matches!(only(p), Pipe::Var(Slot::Param(..))) {
-            return self.place(s, p, i, None, to);
+        let handed_on = marks::handed_on(self.def(), p);
+        let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
+        if !handed_on && (v.is_none() && reads || !m.gives) {
+            self.wrong(s, i, if m.gives { "no value before it" } else { "no value" });
+            return;
+        }
+        if !handed_on && let Pipe::Var(x) = only(p) && !typed_fn(self.def(), x) {
+            let t = self.slot(s, x);
+            self.untyped(only(p), t, i);
+            return self.given(s, i, t, to, self.alone(only(p)));
+        }
+        if v.is_none() || !m.reads || handed_on {
+            let t = match handed_on {
+                true => self.itself(s, only(p), i),
+                false => self.beside(|j| j.value(s, p, i, None)),
+            };
+            return self.given(s, i, t, to, self.alone(p));
         }
         let (_, r) = one_param(&s.types, to.ty).expect("a function taken");
         let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
