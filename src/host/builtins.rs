@@ -86,7 +86,7 @@ fn parse_type(t: Sym, vars: &mut Vec<Sym>, types: &mut ReadTypes) -> Result<Ty, 
 /// registered sources declare.
 fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, declared: impl Fn(bool) -> bool) -> Result<Sig, String> {
     let name = e.name;
-    let op = operator(&name, e.params.len(), module, declared).map_err(|e| format!("{}: {e}", crate::parse::lexer::written_name(&name)))?;
+    let op = operator(&name, e.params.len(), module, declared).map_err(|e| format!("{name}: {e}"))?;
     let mut pure = false;
     for a in &e.attrs {
         match a.as_str() {
@@ -213,7 +213,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
 /// parameter; each operand is a value, written once.
 fn operator_sig(sig: Sig) -> Result<Sig, String> {
     if !sig.params.iter().all(|p| p.ty.is_argument() && p.rep == Rep::One) {
-        return Err(format!("{}: an operator declared extern takes values, each written once", crate::parse::lexer::written_name(&sig.name)));
+        return Err(format!("{}: an operator declared extern takes values, each written once", sig.name));
     }
     Ok(sig)
 }

@@ -60,7 +60,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 
 - One module can have an infix function and a `@prefix` function with the same name; they are two functions: after `(infix left 5 ~~)` and `(prefix 7 ~~)`, `(def (~~ a b) a - b)` and `(def @prefix (~~ a) a + 100)`.
 - `@prefix` is written only on a `def` with an operator name. It can go with `@inline`, not with `@junction` or `@convert`. `extern` and trait methods also write `@prefix`.
-- The declaration a `def` needs is one of the module of the function it defines: `(def (m.+. a b) ...)`, which redefines module `m`'s `+.`, follows `m`'s declaration; a declaration of another module seen here declares that module's operators only. Every `def` with an operator name needs it, `@inline`, `@junction` and `@convert` ones too; the `def`s of an `impl` take their shape from the trait's method instead ([Traits and impls](traits.md#impl) section 2).
+- The declaration a `def` needs is one of the module of the function it defines: `(def (m.+. a b) ...)`, which redefines module `m`'s `+.`, follows `m`'s declaration; a declaration of another module seen here declares that module's operators only. Every `def` with an operator name needs it, `@inline` and `@junction` ones too (a `@convert` def has one parameter and is never `@prefix`, which no declaration fits, so its name is no operator name); the `def`s of an `impl` take their shape from the trait's method instead ([Traits and impls](traits.md#impl) section 2).
 - Using it needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). The signature carries `@prefix` as written: `@prefix (~~ a:num) num`.
 
 **Functions with no result**

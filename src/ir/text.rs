@@ -74,7 +74,7 @@ impl Src {
     fn write(&self) -> Arc<str> {
         match self {
             Src::Step(p) => ast::show(p).into(),
-            Src::Def(d) => format!("(def ({}))", d.full()).into(),
+            Src::Def(d) => format!("(def {})", crate::parse::lexer::shown_head(&crate::parse::names::full_text(&d.module, &d.name), [""; 0])).into(),
             Src::Role(attr, d) => format!("{attr} {}", d.full()).into(),
         }
     }

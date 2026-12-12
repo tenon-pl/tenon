@@ -347,7 +347,7 @@ Only registered sources write `extern`; operator names and their declarations ar
 **Errors**
 
 - `extern declarations are only read from the sources the language and the host register`
-- `extern !: ! is no Rust name: write @rust PATH`
+- `extern @prefix !: ! is no Rust name: write @rust PATH`
 - `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` (`foreign Self: ...` for a foreign type)
 
 </details>

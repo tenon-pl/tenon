@@ -46,13 +46,61 @@
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a y:a) a)
 
-# expect error: ~: a prefix operator takes one operand
+# expect error: @prefix ~: a prefix operator takes one operand
 
 # ---
 # A method with an operator name needs its module's declaration, made before the trait.
 (trait (neg a) @prefix (~ x:a) a)
 
-# expect error: ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one
+# expect error: @prefix ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a @prefix (~ x:a) a)
+
+# expect error: neg has two methods named @prefix ~
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a))
+
+# expect error: @prefix ~: a method gives a value: write its type after @prefix (~ ...)
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a...) a)
+
+# expect error: @prefix ~: a method's parameter is written once, not x:a...
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a)
+(trait (other a) @prefix (~ x:a) a)
+
+# expect error: @prefix ~ is defined in module program as a method of other and as a method of neg
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a)
+(def @prefix (~ x) x)
+
+# expect error: def @prefix (~ x): @prefix ~ is a method of neg; impls give it, not a definition
+
+# ---
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a)
+(impl (neg num) (def @prefix (~ x y) x))
+
+# expect error: def @prefix (~ x y) in (impl (neg num)): @prefix ~ takes 1 argument: @prefix (~ x:num) num
+
+# ---
+# The depth error names the method as a def's.
+(prefix 7 ~)
+(trait (neg a) @prefix (~ x:a) a)
+(impl (neg num) (def @prefix (~ x) ~x))
+(print (~1))
+
+# expect error: recursion deeper than 2000 calls in @prefix ~, the run's limit
 
 # ---
 (prefix 7 ~)

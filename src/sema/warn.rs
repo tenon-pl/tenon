@@ -153,12 +153,16 @@ pub fn unknown<'k>(said: String, n: &str, known: impl IntoIterator<Item = &'k st
     if let Some(h) = crate::parse::names::with(|s| s.hint(n)) {
         return format!("{said}; {h}");
     }
-    let n = Spelled::of(n);
-    let best = known.into_iter().filter_map(|g| typo_distance(n, Spelled::of(g)).map(|d| (d, g))).min();
-    match best {
-        Some((_, g)) => format!("{said}; did you mean {g}?"),
+    match nearest(n, known) {
+        Some(g) => format!("{said}; did you mean {}?", crate::parse::lexer::shown_name(g)),
         None => said,
     }
+}
+
+/// The nearest of `known` the name `n` may be a typo of.
+pub(crate) fn nearest<'k>(n: &str, known: impl IntoIterator<Item = &'k str>) -> Option<&'k str> {
+    let n = Spelled::of(n);
+    known.into_iter().filter_map(|g| typo_distance(n, Spelled::of(g)).map(|d| (d, g))).min().map(|(_, g)| g)
 }
 
 /// The edit distance from `r` to `g` where it makes `r` a likely typo of `g`: 1 for names of 3

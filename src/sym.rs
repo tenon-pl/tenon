@@ -176,9 +176,10 @@ impl PartialEq<&str> for Sym {
     }
 }
 
+/// Its text for a reader (`lexer::shown_name`); `as_str` gives the text that names it.
 impl std::fmt::Display for Sym {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str(self.as_str())
+        f.write_str(&crate::parse::lexer::shown_name(self.as_str()))
     }
 }
 
@@ -306,6 +307,15 @@ impl Full {
         }
     }
 
+    /// `M.n` without the `@prefix` of a prefix operator, for where it is written apart.
+    pub(crate) fn written(self) -> String {
+        let n = crate::parse::lexer::written_name(self.name.as_str());
+        match self.module.is_empty() {
+            true => n.to_string(),
+            false => crate::parse::names::full_text(&self.module, n),
+        }
+    }
+
     /// The order of `M.n` and `o`'s, written so with the module always, by text.
     pub(crate) fn cmp_dotted(self, o: Full) -> std::cmp::Ordering {
         let text = |f: Full| f.module.as_str().bytes().chain(*b".").chain(f.name.as_str().bytes());
@@ -324,11 +334,14 @@ impl Full {
     }
 }
 
+/// Its text for a reader, as `Sym`'s: `@prefix M.SYM` for a prefix operator's key.
 impl std::fmt::Display for Full {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        use crate::parse::lexer::{PREFIX, is_prefix, written_name};
+        let at = if is_prefix(&self.name) { PREFIX } else { "" };
         match self.module.is_empty() {
-            true => f.write_str(&self.name),
-            false => write!(f, "{}.{}", self.module, self.name),
+            true => write!(f, "{at}{}", written_name(&self.name)),
+            false => write!(f, "{at}{}.{}", self.module, written_name(&self.name)),
         }
     }
 }

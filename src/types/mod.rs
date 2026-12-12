@@ -1121,12 +1121,12 @@ impl Sig {
 
     /// The declaration with the full name.
     pub(crate) fn decl_full(&self) -> String {
-        self.decl_as(&self.full())
+        self.decl_as(&self.full_name().written())
     }
 
     /// `(MODULE.NAME PARAM:TYPE ...) RESULT`.
     pub(crate) fn full_written(&self) -> String {
-        self.written(&self.full())
+        self.written(&self.full_name().written())
     }
 
     /// The declaration named `name`, its types written as its source sees them.
@@ -1187,7 +1187,7 @@ impl Sig {
 }
 
 /// What a declaration of a function written before its operand starts with.
-const PREFIX: &str = "@prefix ";
+use crate::parse::lexer::PREFIX;
 
 /// ` where a: s + t, b: u` for the constraints `ws`, the variables named by `names`; nothing
 /// without constraints.
@@ -1213,7 +1213,7 @@ pub(crate) fn where_text(ws: &crate::types::traits::Wheres, names: &mut Vec<u32>
 /// `(NAME PARAM:TYPE ... LAST:TYPE) RESULT`, the name as the parse under way writes it.
 impl fmt::Display for Sig {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let name = if self.module.is_empty() { self.name.to_string() } else { crate::parse::names::shown(self.module, self.name) };
+        let name = if self.module.is_empty() { crate::parse::lexer::written_name(&self.name).to_string() } else { crate::parse::names::shown(self.module, self.name) };
         f.write_str(&self.written(&name))
     }
 }

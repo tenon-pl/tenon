@@ -157,7 +157,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (print (~~1))
 
 # expect stderr: 101
-# expect signature ~~': @prefix (~~ a:num) num
+# expect signature @prefix ~~: @prefix (~~ a:num) num
 # expect warning: (def @prefix (--- a) ...) is never used: it runs only where a later item calls it
 
 # ---

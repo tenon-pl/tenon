@@ -76,7 +76,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
-- `~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one`（没有声明的 `@prefix (~ x:a)`）；`~: a prefix operator takes one operand`
+- `@prefix ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one`（没有声明的 `@prefix (~ x:a)`）；`@prefix ~: a prefix operator takes one operand`
 - `trait eq: == is no Rust name: write @rust NAME before the method`；`trait eq: == has a Rust name, and the trait no @rust PATH`；`trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 

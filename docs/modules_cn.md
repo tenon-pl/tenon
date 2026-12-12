@@ -347,7 +347,7 @@ m.keep = 5
 **报错**
 
 - `extern declarations are only read from the sources the language and the host register`
-- `extern !: ! is no Rust name: write @rust PATH`
+- `extern @prefix !: ! is no Rust name: write @rust PATH`
 - `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH`（外部类型是 `foreign Self: ...`）
 
 </details>

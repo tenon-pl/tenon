@@ -1533,7 +1533,7 @@ impl<'a> Elab<'a> {
 
     fn args_on(&mut self, s: &Sig, has_previous: bool, c: &mut Items) -> Result<Vec<Arg>, String> {
         let holes = std::mem::take(&mut self.open_args);
-        let f = s.name.as_str();
+        let f = s.name;
         // An `@inline` function's function parameter is put in place, not given a value.
         let named = self.defs.get_full(s.full_name());
         let into_macro = named.is_some_and(|d| !d.run);
@@ -1856,18 +1856,17 @@ impl<'a> Elab<'a> {
     /// its parameter's type reads an argument.
     fn infix(&mut self, o: Sym, xs: &[Rc<Syn>]) -> Result<Pipe, String> {
         let defs = self.defs;
-        let w = crate::parse::lexer::written_name(o.as_str());
         if let Some(d) = defs.get(o) {
             let s = &d.reading;
             if xs.len() != d.params.len() {
-                return Err(format!("{w} takes {}: {s}", s.arity()));
+                return Err(format!("{o} takes {}: {s}", s.arity()));
             }
             let outer = self.has_previous;
             let mut args = Vec::with_capacity(xs.len());
             for (x, p) in xs.iter().zip(&d.params) {
                 let a = match reading_of(&p.ty) {
                     Choice::VALUE => self.operand(x, &Ty::Var(ELEM)),
-                    k => self.arg_read(x, outer, &p.ty, k, &|| format!("{w} takes {p}: {s}")),
+                    k => self.arg_read(x, outer, &p.ty, k, &|| format!("{o} takes {p}: {s}")),
                 };
                 self.has_previous = outer;
                 args.push(Arg::Pipe(a?));
@@ -1875,13 +1874,13 @@ impl<'a> Elab<'a> {
             self.used.push(o);
             return self.call_of(o, args, None);
         }
-        let b = crate::parse::names::builtin(o).ok_or_else(|| format!("unknown name {w}"))?;
+        let b = crate::parse::names::builtin(o).ok_or_else(|| format!("unknown name {o}"))?;
         let mut args = Vec::with_capacity(xs.len());
         if xs.len() != b.sig.params.len() {
-            return Err(format!("{w} takes {}: {}", b.sig.arity(), b.sig));
+            return Err(format!("{o} takes {}: {}", b.sig.arity(), b.sig));
         }
         for (i, x) in xs.iter().enumerate() {
-            let p = b.sig.param(i).ok_or_else(|| format!("{w} takes {}: {}", b.sig.arity(), b.sig))?;
+            let p = b.sig.param(i).ok_or_else(|| format!("{o} takes {}: {}", b.sig.arity(), b.sig))?;
             args.push(self.operand(x, &p.ty)?);
         }
         Ok(Pipe::App(Fun::Builtin(b), args.into()))

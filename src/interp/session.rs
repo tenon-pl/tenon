@@ -188,7 +188,7 @@ impl Session {
     /// its signature and its definition; for a variable its type and value.
     pub fn info(&self, name: &str) -> Result<String, Error> {
         let top = self.prog.top();
-        let w = crate::sym::Sym::of(name);
+        let w = crate::parse::lexer::name_of_shown(name);
         if crate::parse::names::qualified(name).is_none() {
             if let Some(t) = top.fn_type(w) {
                 return Ok(format!("{name} is a function variable of the statements so far\n{name}:{t}\n"));

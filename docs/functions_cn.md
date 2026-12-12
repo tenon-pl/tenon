@@ -60,7 +60,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 - 同一个模块可以有同名的一个中缀函数和一个 `@prefix` 函数，它们是两个函数：在 `(infix left 5 ~~)` 和 `(prefix 7 ~~)` 之后，`(def (~~ a b) a - b)` 和 `(def @prefix (~~ a) a + 100)`。
 - `@prefix` 只写在运算符名的 `def` 上。可以和 `@inline` 同写，不和 `@junction`、`@convert` 同写。`extern` 和 trait 的方法同样写 `@prefix`。
-- `def` 要的声明是它定义的函数所在模块的：`(def (m.+. a b) ...)` 重新定义模块 `m` 的 `+.`，按 `m` 的声明；这里看得见的别的模块的声明只声明那个模块的运算符。每个运算符名的 `def` 都要它，`@inline`、`@junction`、`@convert` 的也一样；`impl` 里的 `def` 则按 trait 的方法定形状（《[trait 和实现](traits_cn.md#impl)》 第 2 节）。
+- `def` 要的声明是它定义的函数所在模块的：`(def (m.+. a b) ...)` 重新定义模块 `m` 的 `+.`，按 `m` 的声明；这里看得见的别的模块的声明只声明那个模块的运算符。每个运算符名的 `def` 都要它，`@inline`、`@junction` 的也一样（`@convert` 的 `def` 只有一个参数，又不能写 `@prefix`，哪种声明都不合，所以它的名字不能是运算符名）；`impl` 里的 `def` 则按 trait 的方法定形状（《[trait 和实现](traits_cn.md#impl)》 第 2 节）。
 - 写出来要有看得见的声明（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。签名照写的样子带 `@prefix`：`@prefix (~~ a:num) num`。
 
 **没有结果的函数**

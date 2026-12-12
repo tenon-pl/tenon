@@ -18,10 +18,10 @@ enum Callee<'a> {
 }
 
 impl<'a> Callee<'a> {
-    fn name(self) -> &'a str {
+    fn name(self) -> Sym {
         match self {
-            Callee::Builtin(b) => b.name.as_str(),
-            Callee::Def(c) => &c.def.name,
+            Callee::Builtin(b) => b.name,
+            Callee::Def(c) => c.def.name,
         }
     }
 

@@ -235,7 +235,7 @@ o = (list.index 5 l)                            # num?，none
 **`extern`、`foreign` 和 `@default`**
 
 - `extern`、`foreign` 写在语言和宿主登记的源以外。
-- 名字不是 Rust 名字（运算符名）的 `extern` 没写 `@rust PATH`：`extern !: ! is no Rust name: write @rust PATH`；由 `install` 报（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。
+- 名字不是 Rust 名字（运算符名）的 `extern` 没写 `@rust PATH`：`extern @prefix !: ! is no Rust name: write @rust PATH`；由 `install` 报（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。
 - 类型的 `@default` 写在不是一个参数的类型定义上，或写两次（《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）。
 
 <a id="traits"></a>

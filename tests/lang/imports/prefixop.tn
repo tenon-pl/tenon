@@ -1,0 +1,3 @@
+# Two prefix operators declared, the second without a function.
+(prefix 7 ~~~ ~~!)
+(def @prefix (~~~ a:num) 0 - a)

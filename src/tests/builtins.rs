@@ -60,9 +60,9 @@ fn declarations() {
         ("# a\n(extern (+ a:num b:num) num)", "+: no (infix ...) of module m declares + before it; a function with an operator name needs one"),
         ("# a\n(extern (+ a:num b:num) num)\n(infix left 5 +)", "+: no (infix ...) of module m declares + before it"),
         ("(prefix 7 -)\n# a\n(extern (- a:num) num)", "-: no (infix ...) of module m declares - before it; a function with an operator name needs one; it is declared prefix: write @prefix"),
-        ("(infix left 5 -)\n# a\n(extern @prefix (- a:num) num)", "-: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
+        ("(infix left 5 -)\n# a\n(extern @prefix (- a:num) num)", "@prefix -: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
         ("(infix left 5 -)\n# a\n(extern (- a:num) num)", "-: an infix operator takes two operands; one written before its operand is @prefix"),
-        ("(prefix 7 -)\n# a\n(extern @prefix (- a:num b:num) num)", "-: a prefix operator takes one operand"),
+        ("(prefix 7 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: a prefix operator takes one operand"),
         ("(prefix 7 -)\n# a\n(extern @prefix @pure (- @literal a) num)", "a function with a @literal parameter is @pure, takes that one parameter and gives a value"),
     ] {
         let e = parse(bad, "m").unwrap_err();
@@ -193,7 +193,7 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     let e = error(&[lib("(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure (~ a:num) num)", |l| {
         l.typed("@prefix t1.~", typed!(word));
     })]);
-    assert!(e.ends_with("extern ~: ~ is no Rust name: write @rust PATH"), "{e}");
+    assert!(e.ends_with("extern @prefix ~: ~ is no Rust name: write @rust PATH"), "{e}");
     let e = error(&[lib("(rust crate::tests::builtins)\n(infix left 5 ~)\n# not.\n(extern @pure @rust crate::tests::builtins::word (~ a:num) num)", |l| {
         l.typed("t1.~", typed!(word));
     })]);

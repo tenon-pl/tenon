@@ -508,6 +508,7 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 - `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one` (`(prefix ...)` for `@prefix`): a definition with an operator name and no declaration; where only the other kind is declared, it ends `; it is declared prefix: write @prefix` or `; it is declared infix: write it without @prefix`
 - `+. is no infix operator here: no visible (infix ...) declares it` (`prefix` for prefix): no declaration where it is written
 - `unknown name +.`: a declaration but no function, by the usual name lookup
+- Messages write the function of a prefix operator as `@prefix SYM`, with its module `@prefix M.SYM`: `unknown name @prefix ~~`, `ops has no @prefix <+>: ...`; `:i @prefix ~~` in `tenon repl` names it so too
 - `num.!: a declaration names the operators of its own module, without one`
 - `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
 - `~~ is written twice in one declaration`: the same symbol twice in one item

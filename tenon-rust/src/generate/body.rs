@@ -4,7 +4,7 @@ use tenon_lang::Carrier;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, params_of, sum_of, word};
-use super::calls::{HostLast, short_name};
+use super::calls::HostLast;
 use super::closures::Env;
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
@@ -676,7 +676,7 @@ impl<'f> Fc<'f> {
         match c {
             Conv::Fn { f, .. } => {
                 let h = g.p.function(*f);
-                let short = short_name(&h.name);
+                let short = tenon_lang::ir::short_name(h.name);
                 let mut args = Vec::new();
                 for q in &h.params {
                     args.push(match pass_of(q) {

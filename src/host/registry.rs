@@ -160,7 +160,7 @@ impl Library {
     }
 
     fn push_code(&mut self, full: &'static str, f: NativeFn) -> &mut Library {
-        let (prefix, written) = match full.strip_prefix("@prefix ") {
+        let (prefix, written) = match full.strip_prefix(crate::parse::lexer::PREFIX) {
             Some(f) => (true, f),
             None => (false, full),
         };
@@ -818,11 +818,11 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String
         }
         let mut seen: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(declared.len(), Default::default());
         if let Some(d) = declared.iter().find(|d| seen.insert(**d, ()).is_some()) {
-            return Err(format!("library {name}: {} is declared twice", crate::parse::lexer::host_name(&d.to_string())));
+            return Err(format!("library {name}: {} is declared twice", d));
         }
         let mut coded: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(lib.defs.len(), Default::default());
         for (n, _) in &lib.defs {
-            let shown = || crate::parse::lexer::host_name(&n.to_string());
+            let shown = || n.to_string();
             if coded.insert(*n, ()).is_some() {
                 return Err(format!("library {name}: the code of {} is registered twice", shown()));
             }
@@ -833,13 +833,13 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String
             }
         }
         if lib.declared && let Some((n, _)) = lib.defs.first() {
-            return Err(format!("library {name} is declared without code, and the code of {} is registered", crate::parse::lexer::host_name(&n.to_string())));
+            return Err(format!("library {name} is declared without code, and the code of {} is registered", n));
         }
         if lib.declared && let Some(t) = lib.types.first() {
             return Err(format!("library {name} is declared without code, and a Rust type is registered for {}", t.name));
         }
         if let Some(d) = declared.iter().find(|d| !lib.declared && !coded.contains_key(*d)) {
-            return Err(format!("library {name}: extern {} has no code: register it", crate::parse::lexer::host_name(&d.to_string())));
+            return Err(format!("library {name}: extern {} has no code: register it", d));
         }
         let mut typed: Vec<Full> = Vec::new();
         for t in &lib.types {
@@ -1062,15 +1062,12 @@ fn read_names(
     let mut own = ModulePaths { module: module_path, externs: FastMap::default(), foreign: FastMap::default() };
     items.read_externs(text)?;
     let unnamed = |name: &str| matches!(rust_ident(crate::parse::lexer::written_name(name)), Ok(None));
-    let symbol = |name: &str| {
-        let name = crate::parse::lexer::written_name(name);
-        format!("extern {name}: {name} is no Rust name: write @rust PATH")
-    };
+    let symbol = |name: Sym| format!("extern {name}: {} is no Rust name: write @rust PATH", crate::parse::lexer::written_name(&name));
     let keyword = |name: &str, e: String| format!("extern {name}: {e}: write @rust PATH");
     for e in &mut items.read {
         declared.push(Full::new(module, e.name));
         if e.path.is_none() && unnamed(&e.name) {
-            return Err(symbol(&e.name));
+            return Err(symbol(e.name));
         }
         if e.path.is_none() && own.module.is_some() {
             rust_ident(&e.name).map_err(|r| keyword(&e.name, r))?;
@@ -1117,7 +1114,7 @@ fn read_names(
             }
             .map_err(at(*n))?;
             if e.path.is_none() && unnamed(&e.name) {
-                return Err(at(*n)(symbol(&e.name)));
+                return Err(at(*n)(symbol(e.name)));
             }
             if e.path.is_none() && own.module.is_some() {
                 rust_ident(&e.name).map_err(|r| at(*n)(keyword(&e.name, r)))?;

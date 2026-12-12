@@ -575,7 +575,7 @@ pub fn sig_comment(d: &Def, full: bool) -> String {
         let s = sig_of(d);
         return if full { s.full_written() } else { s.to_string() };
     }
-    let name = if full { d.full().to_string() } else { crate::parse::names::shown_defined(d.module, d.name) };
+    let name = if full { d.full().written() } else { crate::parse::names::shown_defined(d.module, d.name) };
     format!("@inline {}", written_head(d, name))
 }
 
@@ -588,7 +588,15 @@ fn written_head(d: &Def, name: String) -> String {
         None => n.to_string(),
     });
     let head = std::iter::once(name).chain(params).collect::<Vec<_>>().join(" ");
-    format!("({head})")
+    format!("{}({head})", prefix_of(d))
+}
+
+/// `@prefix ` before the head of a function written before its operand.
+fn prefix_of(d: &Def) -> &'static str {
+    match d.sig.op {
+        Some(crate::types::Operator::Prefix) => crate::parse::lexer::PREFIX,
+        _ => "",
+    }
 }
 
 /// `sig_of` without a copy.
@@ -805,8 +813,8 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let toks = lex(s)?;
         let mut item = crate::parse::reader::definition(&toks, s)?;
         let h = &item.head;
-        let head: String = std::iter::once(h.name.as_str()).chain(h.params.iter().map(|p| p.as_str())).collect::<Vec<_>>().join(" ");
-        let what = format!("def ({head}) in {inside}");
+        let head = crate::parse::lexer::shown_head(&h.name, &h.params);
+        let what = format!("def {head} in {inside}");
         if h.kind != DefKind::Run {
             return Err(format!("{what}: the def of a method has no attributes"));
         }
@@ -821,7 +829,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             }
         }
         item.head.types = want.iter().cloned().map(Some).collect();
-        let mut r = read_as(&item, &toks, s, defs, false, true).map_err(|e| e.replacen(&format!("def ({head})"), &what, 1))?;
+        let mut r = read_as(&item, &toks, s, defs, false, true).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
         r.what = what.clone();
         r.link = true;
         r.op = sig.op;
@@ -911,13 +919,12 @@ pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: 
 fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: bool) -> Result<Read<'a>, String> {
     let Head { kind, name, params, types, .. } = &item.head;
     let (kind, name) = (*kind, *name);
-    let head: String = std::iter::once(crate::parse::lexer::written_name(&name)).chain(params.iter().map(|p| p.as_str())).collect::<Vec<_>>().join(" ");
+    let head = crate::parse::lexer::shown_head(&name, params);
     let role = item.head.role;
-    let prefix = if crate::parse::lexer::is_prefix(&name) { "@prefix " } else { "" };
     let what = match (role, kind) {
-        (Some(r), _) => format!("def {} ({head})", r.attr()),
-        (None, DefKind::Inline) => format!("def @inline {prefix}({head})"),
-        (None, DefKind::Run) => format!("def {prefix}({head})"),
+        (Some(r), _) => format!("def {} {head}", r.attr()),
+        (None, DefKind::Inline) => format!("def @inline {head}"),
+        (None, DefKind::Run) => format!("def {head}"),
     };
     let full = match method {
         true => Full::new(crate::parse::names::own(), name),
@@ -1240,7 +1247,7 @@ fn def_head(d: &Def) -> String {
         false => format!("{g}:{}", d.in_ty()),
     });
     let head = std::iter::once(crate::parse::names::shown_defined(d.module, d.name)).chain(params).chain(last).collect::<Vec<_>>().join(" ");
-    format!("({head})")
+    format!("{}({head})", prefix_of(d))
 }
 
 /// `(def (NAME PARAM ...) body)` on one line.

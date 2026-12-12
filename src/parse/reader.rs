@@ -1842,7 +1842,7 @@ impl<'t> Reader<'t> {
                 }
                 attrs.push((params.len(), a));
             }
-            let n = self.name_sym(|| format!("a parameter NAME:TYPE or ) in ({name} ...)"))?;
+            let n = self.name_sym(|| format!("a parameter NAME:TYPE or ) in {}", lexer::shown_head(&name, ["..."])))?;
             if attrs.iter().rev().take_while(|(i, _)| *i == params.len()).any(|(_, a)| *a == "literal") && !self.at_type_sym(":") {
                 params.push((n, Sym::EMPTY, false));
                 continue;
@@ -1914,7 +1914,7 @@ impl<'t> Reader<'t> {
             name = prefixed_sym(name, "def")?;
         }
         while !matches!(self.peek(), Some(Tok::Close)) {
-            let n = self.word_sym(|| format!("a parameter name or ) in (def ({} ...)", lexer::written_name(&name)))?;
+            let n = self.word_sym(|| format!("a parameter name or ) in (def {}", lexer::shown_head(&name, ["..."])))?;
             let ty = match self.type_sym(":") {
                 false => None,
                 true if !typed => {
@@ -2156,7 +2156,7 @@ mod tests {
     }
 
     fn compare_read(what: &str, text: &str, prog: &Program) {
-        let mut last = std::collections::BTreeMap::new();
+        let mut last = std::collections::HashMap::new();
         let mut tops = Vec::new();
         for (_, it) in items_of(text).unwrap() {
             if ["(extern", "(rust", "(foreign", "(type", "(trait", "(impl", "(infix", "(prefix", "(literal"].iter().any(|h| it.starts_with(h)) {
@@ -2167,7 +2167,7 @@ mod tests {
                 let d = definition(&toks, it).unwrap();
                 PARAMS.with(|p| *p.borrow_mut() = d.head.params.iter().map(|p| p.to_string()).collect());
                 let body = d.body.as_ref().map_or_else(|| steps(std::iter::empty()), written);
-                last.insert(crate::parse::names::defined(d.head.name).unwrap().to_string(), body);
+                last.insert(crate::parse::names::defined(d.head.name).unwrap(), body);
                 PARAMS.with(|p| p.borrow_mut().clear());
             } else if !it.starts_with("(import") {
                 let p = statement(&toks, it).unwrap();
@@ -2178,7 +2178,7 @@ mod tests {
             }
         }
         for (name, want) in &last {
-            let name = crate::sym::Full::of_text(name);
+            let name = *name;
             let named = prog.defs().get_full(name).or_else(|| prog.defs().get_role(name)).unwrap();
             let got = match &named.def {
                 Some(d) if built(&d.body) != *want => built(&d.pipeline),

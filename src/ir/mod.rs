@@ -586,6 +586,14 @@ impl FnDef {
     }
 }
 
+/// The name of the function of the program named `full` (`FnDef::name`) as the depth error
+/// writes it: its definition's own name.
+pub fn short_name(full: crate::Sym) -> String {
+    let f = full.trim_end_matches(" (role)");
+    let own = f.rsplit_once(").").or_else(|| f.split_once('.')).map_or(f, |(_, n)| n);
+    crate::parse::lexer::shown_name(own).into_owned()
+}
+
 /// Lowers `c` and makes it monomorphic, then marks ownership, checking the program after each
 /// pass.
 pub fn compile(c: &crate::Compiled) -> Result<Program, crate::Error> {

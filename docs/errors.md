@@ -235,7 +235,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 **`extern`, `foreign` and `@default`**
 
 - `extern` or `foreign` written outside the sources registered by the language and hosts.
-- An `extern` whose name is no Rust name (an operator name) without `@rust PATH`: `extern !: ! is no Rust name: write @rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
+- An `extern` whose name is no Rust name (an operator name) without `@rust PATH`: `extern @prefix !: ! is no Rust name: write @rust PATH`; reported by `install` ([Names and modules](modules.md#registered-only) section 7).
 - A type's `@default` written on a type definition that does not have one parameter, or written twice ([Sum types, case and type definitions](sums.md#default) section 7).
 
 <a id="traits"></a>

@@ -1123,7 +1123,7 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
             return Err(format!("a method takes the attributes @prefix and @pure; found @{a}"));
         }
         let written = crate::parse::lexer::written_name(&m.name);
-        let op = crate::host::builtins::operator(&m.name, m.params.len(), module, |prefix| declared(written, prefix)).map_err(|e| format!("{written}: {e}"))?;
+        let op = crate::host::builtins::operator(&m.name, m.params.len(), module, |prefix| declared(written, prefix)).map_err(|e| format!("{}: {e}", m.name))?;
         let mut vars = vec![param];
         let mut params = Vec::new();
         for (n, t, many) in &m.params {
@@ -1135,7 +1135,7 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
         }
         let result = match &m.result {
             Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| known_in(e, item))?,
-            None => return Err(format!("{}: a method gives a value: write its type after ({} ...)", m.name, m.name)),
+            None => return Err(format!("{}: a method gives a value: write its type after {}", m.name, crate::parse::lexer::shown_head(&m.name, ["..."]))),
         };
         if let Some(c) = vars.get(1) {
             return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()));
@@ -1485,7 +1485,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         };
         let Some(k) = names.iter().position(|n| is(n)) else {
             let name = name();
-            let names: Vec<String> = names.iter().map(|n| crate::parse::lexer::host_name(n)).collect();
+            let names: Vec<_> = names.iter().map(|n| crate::parse::lexer::shown_name(n)).collect();
             return Err(format!("{name} is no method of {}; its methods: {}", tr.shown(), names.join(" ")));
         };
         if written[k].is_some() {
@@ -1529,7 +1529,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         }
         let (d, vars) = crate::sema::defs::method_definition(text(j), defs, &sig, shown(), used)?;
         let body = d.pipe.clone();
-        let what = format!("def ({}) in {}", std::iter::once(d.name.as_str()).chain(d.params.iter().map(|p| p.name.as_str())).chain(d.last.as_deref()).collect::<Vec<_>>().join(" "), shown());
+        let what = format!("def {} in {}", crate::parse::lexer::shown_head(&d.name, d.params.iter().map(|p| p.name.as_str()).chain(d.last.as_deref())), shown());
         let def = Arc::new(crate::sema::defs::Def { method: true, ..crate::sema::defs::Def::of(&d, Arc::new(body), Some(slot + out.len())) });
         if sig.pure && !crate::sema::check::pure_body(&def.body, &[]) {
             return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()));
@@ -1601,7 +1601,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
             wheres.push((k as u32, t));
         }
     }
-    let name = Sym::of_fmt(format_args!("({} {head}).{}", tr.name, e.name));
+    let name = Sym::of_fmt(format_args!("({} {head}).{}", tr.name, e.name.as_str()));
     let full = Full::new(Sym::of(own), name);
     let got = Sig { name, module: full.module, params, last, result, pure: e.attrs.iter().any(|a| *a == "pure"), doc: crate::types::no_doc(), wheres: sorted(wheres), settles: Default::default(), op: trait_sig.op };
     if !got.same_shape_on(trait_sig, std::slice::from_ref(head_ty)) {
