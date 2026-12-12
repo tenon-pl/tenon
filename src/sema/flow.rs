@@ -1597,8 +1597,17 @@ fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose
         _ if let Some(m) = mapped(cx, a, g, w) => m,
         _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
         _ if matches!(cx.resolve(g), Ty::Fn(..)) => match () {
-            _ if as_is => format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
-            _ if evaluated => format!("{}; {} gives {}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))), super::ast::stage(a), cx.zonk(g)),
+            _ if as_is => format!("{}; {} is {}", whose(cx, equal.then(|| Ty::func(takes.clone(), w.clone())).as_ref()), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
+            _ if evaluated => {
+                let (e, t) = (super::ast::stage(a), cx.zonk(g));
+                let write = match cx.zonk(w) {
+                    Ty::Var(_) if matches!(t.params_of().1, Ty::Fn(..)) => format!(": write h:{} = {e} and give h", t.writable()),
+                    Ty::Var(_) => String::new(),
+                    w if unifiable(&t, &w) => format!(": for a function that gives it, write (def (NAME x) {e})"),
+                    _ => String::new(),
+                };
+                format!("{}; {e} gives {t}{write}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))))
+            }
             _ if matches!(a, Pipe::Apply(_)) && super::elab::gives_fn(a).is_some() => mismatch(&super::elab::says_fn(a), &whose(cx, None)),
             _ => format!("{}; on the {} it is given, {}", whose(cx, None), cx.zonk(&takes), step_gives(cx, a, g, w, equal)),
         },
@@ -2107,7 +2116,9 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: &Ty, inst: O
                 let f = ts.iter().rev().fold(r.clone(), |r, t| Ty::func(t.clone(), r));
                 let t = cx.params[i].clone();
                 if !cx.unify(&t, &f) {
-                    return Err(format!("parameter {} is used as {} and as {}", cx.names[i], cx.zonk(&t), cx.zonk(&f)));
+                    let n = cx.names[i];
+                    let n = if super::ast::operand(n).is_some() { n.to_string() } else { format!("parameter {n}") };
+                    return Err(format!("{n} is used as {} and as {}", cx.zonk(&t), cx.zonk(&f)));
                 }
                 if a.holes.is_empty() {
                     cx.unify(&r, result);

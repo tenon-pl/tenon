@@ -131,6 +131,7 @@ o = (list.index 5 l)                            # num?，none
 - 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`a position of the tuple takes num->num; show gives text, not a num`
   - 给出的要作转换才接得上时也是：`a position of the tuple takes num->[num]; id gives num`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`
+- 什么都不缺的写法给出的函数不是要的那个，要的函数的结果是函数时也一样（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`if takes q:num->num->num here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`；`ap takes f:a->b; (deep 1) gives num->(num->num): write h:num->(num->num) = (deep 1) and give h`
 - 写在取一个参数的函数的地方的东西读给那个函数的值，其中不收这个值的一步是错误（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`under`、`add` 取两个数时，`l |> (filter under)`、`3 |> (two add)` 报 `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`、`add takes (k:num, n:num); here it gets a num: ...`
 - 管线给出的类型接不上所在的位置：
   - 值参数 `i:num` 的实参：`(list.index (l |> (union id)) l)` 报 `(union id l) gives [num], not a num`

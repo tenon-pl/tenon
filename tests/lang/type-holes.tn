@@ -541,13 +541,12 @@ f:_->foo = 3
 # expect error: 1 gives num, not an f64
 
 # ---
-# The right side of a variable of one parameter that lacks none is the function it gives, unless
-# another use makes the variable a function of two: h gives (f 2) for any value.
+# The right side of a variable of one parameter that lacks none is the function it gives, so
+# another use does not make the variable a function of two.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (f n:num) inc)
 (def (g x:text) h:_->_ = (f 2) |> j:text->num->num = h |> (j x 3))
 (print (g "any"))
 
-# expect stderr: 4
-# expect warning: def (f n): parameter n is never used in the body
+# expect error: def (g x): j holds text->num->num; h gives num->num

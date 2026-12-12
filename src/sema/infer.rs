@@ -743,15 +743,14 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// The argument as the function taken where it gives one, else its value as the result of a
-    /// constant function. It waits for the type of the value, and where that is a function for the
-    /// result the other uses fix.
+    /// The argument as the function taken where it gives a function, else its value as the result
+    /// of a constant function, once the type of the value tells which.
     fn function_or_constant(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
         let whole = s.whole.as_ref().expect("the function type taken");
         match self.resolve(&s.g) {
             Ty::Var(_) if !forced => Outcome::Wait,
-            Ty::Fn(..) if !forced && matches!(self.resolve(&s.p), Ty::Var(_)) => Outcome::Wait,
             Ty::Fn(..) if self.fn_runs_as(&s.g, whole) => Outcome::Whole,
+            Ty::Fn(..) => Outcome::Fail,
             _ => self.convert_only(s, forced),
         }
     }
