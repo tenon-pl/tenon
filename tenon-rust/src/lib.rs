@@ -3,7 +3,7 @@
 //! which calls the language's run-time support `tenon_lang::rt` and the hosts' Rust functions.
 //! The generated module has `pub fn run(cx: &Cx) -> Result<Option<String>, Error>`: the
 //! program's value as its `show` writes it, none where it has none; `run_with(cx, &settings)`,
-//! the `Settings` giving global variables of a type carried by `word` or `str` values their
+//! the `Settings` giving global variables of a type carried by `word`, `float` or `str` values their
 //! definitions bind in place of their right sides; and `global(full)`, a global variable hosts read. A host's
 //! `build.rs` makes the modules of its programs with `build`.
 
@@ -84,14 +84,17 @@ pub fn declared(name: &'static str, sources: &[(&'static str, &str)], opens: &[&
 }
 
 /// The libraries of the sources of libraries the program in the file `path` imports
-/// (`tenon_lang::library_files`, not `path` itself), each declared by its source alone, named by
-/// its module, in the order they are installed after std.
+/// (`tenon_lang::library_files`), each declared by its source alone, named by
+/// its module, in the order they are installed after std; an error where `path` is such a source
+/// itself.
 pub fn file_libraries(path: &std::path::Path) -> Result<Vec<Library>, Error> {
     let root = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let files = tenon_lang::library_files(&[path])?;
+    if files.iter().any(|f| f.path == root) {
+        return Err(Error::new(format!("{} is a library source (it has (crate ...) or (rust ...)), which a program imports, not a program", path.display())));
+    }
     Ok(files
         .into_iter()
-        .filter(|f| f.path != root)
         .map(|f| {
             let module: &'static str = f.module.leak();
             let text = match f.text.contains('\r') {

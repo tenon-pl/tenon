@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use serde_json::Value;
-use tenon_lang::ir::ParamRep;
+use tenon_lang::ir::{ParamRep, extern_decl, extern_path};
 
 /// What to write to stderr for the messages of `json` (Cargo's output, a JSON value per line) on
 /// the target whose source is the file `src` holding `text`, and the number of errors written.
@@ -63,11 +63,13 @@ fn canonical(p: &Path) -> std::path::PathBuf {
 }
 
 /// A call of a library's Rust function in the generated text: its bytes (with the block declaring
-/// the copies of its `@mut` arguments), its `extern`'s full name, and the bytes of each argument
-/// the Rust function is given.
+/// the copies of its `@mut` arguments), its `extern`'s full name, declaration and Rust path, and
+/// the bytes of each argument the Rust function is given.
 struct Call {
     span: (usize, usize),
     name: String,
+    sig: &'static tenon_lang::Sig,
+    path: tenon_lang::Sym,
     args: Vec<(usize, usize)>,
 }
 
@@ -120,13 +122,15 @@ fn calls(text: &str) -> Vec<Call> {
             },
         };
         let from = text[..start].rfind("{ let mut mut_arg").filter(|&o| close_brace(b, o) > start).unwrap_or(start);
-        out.push(Call { span: (from, end), name, args });
+        let Some((sig, path)) = declared(&name) else { continue };
+        out.push(Call { span: (from, end), name, sig, path, args });
     }
     for (start, _) in text.match_indices("rt::back_of(\"") {
         let o = start + "rt::back_of".len();
         let rest = &text[o + 2..];
         let Some(n) = rest.find('"') else { continue };
-        out.push(Call { span: (start, close[o]), name: rest[..n].to_string(), args: Vec::new() });
+        let Some((sig, path)) = declared(&rest[..n]) else { continue };
+        out.push(Call { span: (start, close[o]), name: rest[..n].to_string(), sig, path, args: Vec::new() });
     }
     out
 }
@@ -213,10 +217,12 @@ fn turbofish_end(b: &[u8], from: usize, to: usize) -> usize {
     to
 }
 
-/// The installed declaration of the `extern` item `name` (`M.NAME`).
-fn declared(name: &str) -> Option<&'static tenon_lang::Builtin> {
+/// The installed declaration of the `extern` item `name` (`M.NAME`), a method of an
+/// implementation too, and the Rust path it declares.
+fn declared(name: &str) -> Option<(&'static tenon_lang::Sig, tenon_lang::Sym)> {
     let full = tenon_lang::Full::find(name)?;
-    tenon_lang::installed().builtins().iter().find(|b| b.module == full.module() && b.name == full.name())
+    let item = tenon_lang::installed().builtins().iter().map(|b| &b.sig).find(|s| s.full_name() == full);
+    Some((item.or_else(|| extern_decl(full))?, extern_path(full)?))
 }
 
 /// The parameter a Rust argument at position `k` is for: the dictionaries of the constraints
@@ -248,6 +254,7 @@ fn written(sig: &tenon_lang::Sig) -> String {
     // A prefix operator's name is printed `@prefix SYM`; its attribute stands before the head.
     let name = sig.name.to_string();
     let (at, name) = name.strip_prefix("@prefix ").map_or(("", &*name), |n| ("@prefix ", n));
+    let name = name.rsplit_once(").").map_or(name, |(_, m)| m);
     let head = std::iter::once(name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
     match sig.result {
         tenon_lang::Ty::Nothing => format!("{at}({head})"),
@@ -260,32 +267,25 @@ fn written(sig: &tenon_lang::Sig) -> String {
 /// inferred as `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds
 /// and no function gives.
 fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
-    let b = declared(&c.name);
-    let sig = b.map(|b| &b.sig);
-    let path = sig.and_then(|s| tenon_lang::installed().rust_path(s));
-    let head = match (sig, &path) {
-        (Some(s), Some(p)) => format!("{}: the Rust function {p} does not fit the declaration {}", c.name, written(s)),
-        _ => format!("{}: its Rust function does not fit its declaration", c.name),
-    };
+    let sig = c.sig;
+    let head = format!("{}: the Rust function {} does not fit the declaration {}", c.name, c.path, written(sig));
     let msg = m["message"].as_str().unwrap_or_default();
     let code = m["code"]["code"].as_str().unwrap_or_default();
     let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
     let shown = |p: &tenon_lang::Param| format!("its parameter for {}:{}", p.name, p.ty);
-    let at_param = match (arg, sig) {
-        (Some(k), Some(s)) => param_of(s, k),
-        _ => None,
-    };
-    let closures: Vec<&tenon_lang::Param> = sig.map(|s| s.params.iter().chain(&s.last).filter(|p| p.closure).collect()).unwrap_or_default();
+    let at_param = arg.and_then(|k| param_of(sig, k));
+    let params = || sig.params.iter().chain(&sig.last);
+    let closures: Vec<&tenon_lang::Param> = params().filter(|p| p.closure).collect();
     let at_param = match (at_param, &closures[..]) {
         (None, [p]) if matches!(code, "E0373" | "E0521" | "E0597" | "E0716") => Some(*p),
         (p, _) => p,
     };
     let closure = at_param.is_some_and(|p| p.closure);
     let mutable = at_param.is_some_and(|p| p.mutable);
-    let mutated: Vec<&tenon_lang::Param> = sig.map(|s| s.params.iter().chain(&s.last).filter(|p| p.mutable).collect()).unwrap_or_default();
+    let mutated: Vec<&tenon_lang::Param> = params().filter(|p| p.mutable).collect();
     let param = at_param.map(shown);
-    let fns = || sig.map(|s| s.params.iter().chain(&s.last).filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect::<Vec<_>>()).unwrap_or_default();
-    let callback = match (&param, &fns()[..]) {
+    let fns: Vec<&tenon_lang::Param> = params().filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect();
+    let callback = match (&param, &fns[..]) {
         (None, [p]) => shown(p),
         (Some(p), _) => p.clone(),
         _ => String::from("a parameter"),
@@ -295,7 +295,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         let r = msg.strip_prefix("the trait bound `")?;
         r.split_once(&format!(": {t}<")).or_else(|| r.split_once(&format!(": tenon_lang::rt::{t}<"))).map(|(ty, _)| ty)
     };
-    let declared = sig.map(|s| s.result.to_string()).unwrap_or_default();
+    let passed = || ["Pass", "Given", "Deep", "Part"].into_iter().find_map(&bound);
+    let declared = &sig.result;
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
     let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
@@ -306,9 +307,12 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
     let named = at_param.and_then(|p| Some((p.rust?, &p.ty)));
     let expected_ty = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `")).map(|(t, _)| t);
-    let why = if let (Some((t, _)), "E0308", Some(ty)) = (named, code, expected_ty) {
+    let missing = matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412");
+    let why = if let (Some((t, _)), true) = (named, missing) {
+        format!("{param} is written @rust {t}, and there is no such Rust type ({msg})")
+    } else if let (Some((t, _)), "E0308", Some(ty)) = (named, code, expected_ty) {
         format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
-    } else if let (Some((t, tenon)), Some(_)) = (named, bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")).or_else(|| bound("Owned"))) {
+    } else if let (Some((t, tenon)), Some(_)) = (named, passed().or_else(|| bound("Owned"))) {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (mutable, not_mut) {
         format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
@@ -329,21 +333,25 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         }
     } else if let (true, Some(ty)) = (closure, expected) {
         format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
+    } else if let (true, Some(ty)) = (closure, given_out) {
+        format!("{param} is a Rust closure taking `{ty}`, which is not taken as the function's parameter (tenonc.md 3.2)")
+    } else if let (true, Some(ty)) = (closure, passed()) {
+        format!("{param} is a Rust closure giving `{ty}`, which the function's result is not passed as (tenonc.md 3.1)")
     } else if closure && matches!(code, "E0373" | "E0521" | "E0597" | "E0716") {
         format!("{param} is a Rust closure the function may keep after the call ('static), which is not supported")
     } else if let (true, "E0308", Some(ty)) = (c.args.is_empty(), code, found) {
         not_taken(ty)
     } else if let Some(ty) = not_iterated {
         not_taken(ty)
-    } else if matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412") {
+    } else if missing {
         format!("there is no such Rust function ({msg})")
     } else if code == "E0061" || label.starts_with("expected a tuple with") {
-        let n = sig.map_or(0, |s| s.params.len() + s.last.is_some() as usize);
+        let n = params().count();
         let what = if code == "E0061" { msg } else { label };
         format!("the number of its parameters is not the declaration's {n} ({what})")
     } else if msg.contains("closure, found `StepFn") || msg.contains("closure, found `&StepFn") {
         format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
-    } else if let Some(ty) = bound("Pass").or_else(|| bound("Given")).or_else(|| bound("Deep")).or_else(|| bound("Part")) {
+    } else if let Some(ty) = passed() {
         if ty.starts_with("&mut ") {
             format!("{param} is `{ty}`: write @mut before it (tenonc.md 3.1)")
         } else if ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
@@ -351,7 +359,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
-    } else if let Some(ty) = given_out.or_else(|| bound("Back")) {
+    } else if let Some(ty) = given_out {
         if ty.contains("dyn ") {
             format!("it gives `{ty}`, which is not taken as {declared}; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)")
         } else {
