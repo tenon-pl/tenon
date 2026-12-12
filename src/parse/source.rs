@@ -112,7 +112,12 @@ impl Program {
         parsing(&mut passes.globals.clone(), overlaps).map_err(Error::new)?;
         parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(Error::new)?;
         #[cfg(debug_assertions)]
-        parsing(&mut passes.globals.clone(), || crate::sema::core::verify_program(&passes));
+        {
+            static PRELUDE_VERIFIED: std::sync::Once = std::sync::Once::new();
+            let pre = &prelude_read().0;
+            PRELUDE_VERIFIED.call_once(|| parsing(&mut pre.globals.clone(), || crate::sema::core::verify_library(pre, &[])));
+            parsing(&mut passes.globals.clone(), || crate::sema::core::verify_program(&passes));
+        }
         let used: rustc_hash::FxHashSet<&str> = lets.used.iter().flat_map(|n| [n.as_str(), split(n).1]).collect();
         let unused = lets.defined.iter().filter(|(_, _, name)| !used.contains(name.as_str()));
         let mut notes: Vec<String> = unused
@@ -554,6 +559,8 @@ impl Compiled {
             self.defaults = self.program.len();
             self.default_defs = self.defs.len();
             self.default_globals = globals.vars.len();
+            #[cfg(debug_assertions)]
+            crate::sema::core::verify_library(self, &prelude_read().0.defs);
             let read = std::sync::Arc::new((cached, self.clone(), defs.clone(), lets.imported.clone(), lets.used.clone(), globals, lets.texts.clone()));
             let mut all = libraries();
             all.retain(|l| l.0 != read.0);
