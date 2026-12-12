@@ -715,7 +715,7 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut Seen, params: &mut Vec<u
                 bound.extend(bound_locals(q));
             }
         }
-        Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => reads_in(q, names, seen, params, steps),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_in(q, names, seen, params, steps),
         Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| reads_in(q, names, seen, params, steps)),
         Pipe::Apply(a) => match &a.head {
             Head::Call { call, .. } => reads_in(call, names, seen, params, steps),
@@ -767,7 +767,7 @@ pub(crate) fn reads_none(p: &Pipe, bound: &mut Vec<Name>, found: &mut crate::sem
             bound.truncate(mark);
             none
         }
-        Pipe::Bind(_, q, _) | Pipe::Unpack(_, q) => reads_none(q, bound, found),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_none(q, bound, found),
         Pipe::Tuple(ps, _) => ps.iter().all(|(q, _)| reads_none(q, bound, found)),
         Pipe::Apply(a) => match &a.head {
             Head::Call { call, .. } => reads_none(call, bound, found),
@@ -785,8 +785,8 @@ pub(crate) fn reads_none(p: &Pipe, bound: &mut Vec<Name>, found: &mut crate::sem
 /// The local variables the step `q` of a sequence binds for the steps after it.
 pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
     match q {
-        Pipe::Bind(Slot::Local(n, _), _, _) => vec![*n],
-        Pipe::Unpack(slots, _) => slots.iter().filter_map(|x| if let Slot::Local(n, _) = x { Some(*n) } else { None }).collect(),
+        Pipe::Bind(Slot::Local(n, _), ..) => vec![*n],
+        Pipe::Unpack(slots, _, _) => slots.iter().filter_map(|x| if let Slot::Local(n, _) = x { Some(*n) } else { None }).collect(),
         _ => Vec::new(),
     }
 }
@@ -794,8 +794,8 @@ pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
 /// Whether `p` binds the local variable `n`, in the bodies of its `@inline` calls too.
 fn binds(p: &Pipe, n: Name) -> bool {
     crate::sema::defs::any(p, true, &mut |q| match q {
-        Pipe::Bind(Slot::Local(m, _), _, _) => *m == n,
-        Pipe::Unpack(slots, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if *m == n)),
+        Pipe::Bind(Slot::Local(m, _), ..) => *m == n,
+        Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if *m == n)),
         _ => false,
     })
 }

@@ -947,7 +947,7 @@ impl std::fmt::Display for Deriving<'_> {
 }
 
 fn ambiguous(t: &Trait, who: &(impl std::fmt::Display + ?Sized)) -> String {
-    format!("{who} needs {} for a type nothing tells: write the type of a parameter, as in x:TYPE", t.shown())
+    format!("{who} needs {} for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE", t.shown())
 }
 
 /// The implementation of `t` for `ty` and the types its letters stand for there; the error

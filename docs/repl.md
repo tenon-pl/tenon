@@ -14,7 +14,7 @@ A session is one program in module `program`; each item you enter is its next it
 - Earlier items are not checked or run again. The functions, global variables and top-level local variables they defined all stay.
 - A statement continues from the value the previous statement gave or passed on, like one top-level sequence in a file ([Evaluation](evaluation.md#top-level) section 6): enter `20`, then `inc`, and you get 21 (when a junction hands the value to `inc`).
 - Redefining a `def` replaces it in place, as in [Function definitions](functions.md#redefinition-recursion) section 6 (the signature must be the same); functions defined earlier call the new definition from then on.
-- `NAME = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
+- `NAME = VALUE` or `NAME:TYPE = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
 - **Errors leave nothing behind**: after an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.
 
 **How values are written**
@@ -59,7 +59,7 @@ error: no
 <summary>Details</summary>
 
 - Only new items are checked: the new `def`s (with the group read together in the same block), the new statements and what they use. Types are inferred further from the types earlier statements were checked to have.
-- An item decides the types of the variables it binds, since it runs before the later ones are read: `1 |> t = empty` and `g:_->_ = id` report `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides`.
+- An item decides the types of the variables it binds, since it runs before the later ones are read: `1 |> t = empty` and `g:_->_ = id` report `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE`; `1 |> t:[num] = empty` writes it.
 - A variable bound only in a branch or an argument is not left for the later items.
 - Each item is one run: each library's `on_start` is called before it, and nested calls use the default depth of 2000 ([Programs](program.md#run-api) section 3).
 
@@ -115,7 +115,7 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 
 - There is no previous step's output at its start, and a function name written alone is its function value: `:t inc` writes `num->num`.
 - It writes the type the check recorded on the node; type variables are written as signatures print them (`a` to `z`, then `a1`, ...): `:t pair` writes `a->b->(a, b)`.
-- `EXPR` is a statement, not a definition, import or `NAME = VALUE` (`x = 3 is an item, not an expression`); one with no value is an error (`(print 1) gives no value`).
+- `EXPR` is a statement, not a definition, import, `NAME = VALUE` or `NAME:TYPE = VALUE` (`x = 3 is an item, not an expression`); one with no value is an error (`(print 1) gives no value`).
 
 **`:i NAME`**
 
@@ -164,6 +164,7 @@ num is a module
 
 **`:show`**
 
+- The types of variables are written as they were entered, or left out where they were.
 - The library imports at the start of the program come first, then operator and literal declarations, then types, traits and impls, then the other items in the order read, one per line; a `def` has its signature comment on the line before it.
 - Each function is listed once, with its last definition, at the position of its first definition.
 - A statement is written on one line, its steps joined in order into one pipeline. A first step that binds a top-level local variable is put in parentheses: `(a = 3)`, since `a = 3` would define a global variable.

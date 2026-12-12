@@ -31,7 +31,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [名字和模块](modules_cn.md) | 名字的种类（变量和函数）；模块和全名；`import`、`@qualified` 和打开；导入的模块里的语句；名字解析和歧义；重新定义别的模块的名字；名字的打印；只有登记的源能写的项，运算符名和声明 |
 | [值、类型和管线](pipeline_cn.md) | 值和类型；列表 `[X]`；`X?`；外部类型（`@written`、类型参数）；字面量的类型；相等和打印；管线和赋值的语义 |
 | [求值](evaluation_cn.md) | 求值的模型；缺的参数；步骤之间传值；接点的规则（`@junction`、`@convert` 的选法）；单独写的函数名；运算符表达式读什么；顶层；元组的传递；部分应用；完整例子 |
-| [变量与作用域](variables_cn.md) | 全局变量的作用域（动态）、值、时间、开关；局部变量（值变量、函数变量、明确赋值）；赋值的右边；顶层定义全局变量 |
+| [变量与作用域](variables_cn.md) | 全局变量的作用域（动态）、值、时间、开关；局部变量（值变量、函数变量、明确赋值）；赋值的右边；顶层定义全局变量；写名字的类型 |
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
 | [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
@@ -135,6 +135,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 局部变量、值变量、函数变量、明确赋值 | [variables_cn.md #locals](variables_cn.md#locals) |
 | 赋值的右边 | [variables_cn.md #assignment-rhs](variables_cn.md#assignment-rhs) |
 | 顶层定义全局变量、替换、定义次序 | [variables_cn.md #top-level-definitions](variables_cn.md#top-level-definitions) |
+| 程序绑定的名字的类型，`NAME:TYPE` | [variables_cn.md #typed-names](variables_cn.md#typed-names) |
 | `def`、函数体、没有结果的函数、最后一个参数 | [functions_cn.md #def](functions_cn.md#def) |
 | 值参数 | [functions_cn.md #value-params](functions_cn.md#value-params) |
 | 函数参数 | [functions_cn.md #function-params](functions_cn.md#function-params) |

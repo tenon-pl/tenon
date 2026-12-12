@@ -1,0 +1,106 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/typed.txt
+==== exit
+0
+==== stdout
+> (def @junction (apply step x) (step x))
+> # The types of the names a program binds, as entered in :show and :save and as inferred elsewhere.
+> (def (inc n:num) n + 1)
+> # How many.
+> n:num = 3
+> xs:[num] = empty
+> p:(_, [_]) = (1, (list.one "a"))
+> o:num?=none
+> 1 |> l:[num] = empty |> (a:num, b:_) = (1, "b") |> (c, _) = (2, 3)
+1
+> f:_->num = inc
+> (def (g t) (x:num, y) = t |> z:_ = y |> (case (some w:[_]) w none z (some z)))
+> (def @inline (m x) v:num = x |> (print v))
+> v:num = 4 |> inc
+2
+> :t n
+num
+> :t p
+(num, [text])
+> :t x:num = 3
+> :t (x:num = 3) |> x
+num
+> :i n
+n is a variable of module program
+# How many.
+n:num = 3
+> :i p
+p is a variable of module program
+p:(num, [text]) = (1, [a])
+> :i l
+l is a variable of the statements so far
+l:[num] = []
+> :i f
+f is a function variable of the statements so far
+f:num->num
+> :i g
+g is a function of module program
+# (g t:(num, [a])) [a]
+(def (g t) (x:num, y) = t |> z:_ = y |> (case (some w:[_]) w none z (some z)))
+> :browse
+# defined by def:
+@junction (program.apply step:a->b x:a) b
+(program.inc n:num) num
+(program.g t:(num, [a])) [a]
+@inline (program.m x)
+# variables:
+program.n:num
+program.xs:[num]
+program.p:(num, [text])
+program.o:num?
+> # A failed item leaves the variable as it was, and one entered again must be of its type.
+> n:text = "a"
+> n:num = (assert 0 "no")
+> n:num = 5
+> n:_ = n + 1
+> n
+6
+> 1 |> n:num = 7 |> n
+7
+> n
+7
+> l:[num] = empty
+> 1 |> l:[num] = (list.one 4) |> (print l)
+1
+> 1 |> l:text = "a"
+> 1 |> t:[_] = empty
+> u:num
+> u:[num
+> :show
+# @junction (apply step:a->b x:a) b
+(def @junction (apply step x) (step x))
+# (inc n:num) num
+(def (inc n:num) n + 1)
+n:num = 3
+xs:[num] = empty
+p:(_, [_]) = (1, (one "a"))
+o:num? = none
+1 |> l:[num] = empty |> (a:num, b:_) = (1, "b") |> (c, _) = (2, 3)
+f:_->num = inc
+# (g t:(num, [a])) [a]
+(def (g t) (x:num, y) = t |> z:_ = y |> (case (some w:[_]) w none z (some z)))
+# @inline (m x)
+(def @inline (m x) v:num = x |> (print v))
+(v:num = 4) |> inc
+n:num = 5
+n:_ = n + 1
+n
+1 |> n:num = 7 |> n
+n
+1 |> l:[num] = (one 4) |> (print l)
+==== stderr
+warning: g: variable x is bound and never read
+error: x:num = 3 is an item, not an expression
+error: n:text = "a": n holds num, so it cannot be bound to text
+error: n:num = (assert 0 "no"): assert gives no value, where n is bound
+error: l:[num] = empty: l is a local variable of the statements before; NAME = VALUE defines a global variable
+[4]
+error: l holds [num], so it cannot be bound to text
+error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+error: expected = after u:num, found the end
+error: expected ] after a type, found the end

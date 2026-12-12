@@ -180,7 +180,7 @@ The grammar of items, steps, expressions and types.
 
 ```
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
-item    := def | NAME '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
+item    := def | NAME (':' TYPE)? '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # operator declarations (section 7)
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type definitions ([Sum types, case and type definitions](sums.md#type-definitions) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1); PARAM is a name without a module, the parameters of a head distinct
@@ -191,11 +191,11 @@ statement := program
 program := step ('|>' step)*               # a sequence, giving the value the last step gives, whatever its type
 step    := NAME                            # a function without parameters (including one defined by def), or the value of a variable or parameter ([Function definitions](functions.md#calls-closures) section 3)
          | expr                            # a written value: a literal or an operator expression ([Expressions](expressions.md#operators) section 1)
-         | NAME '=' item                   # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6)
-         | NAME ':' TYPE '=' item          # bind a function variable ([Function definitions](functions.md#function-values) section 8)
+         | NAME (':' TYPE)? '=' item       # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6); the type is checked against the value, a function type binds a function variable ([Variables and scope](variables.md#typed-names) section 8)
+         | '(' BIND (',' BIND)+ ')' '=' item   # take a tuple apart ([Tuples](tuples.md#binding) section 3)
          | '(' FUNC arg* last? ')'         # a function call ([Function definitions](functions.md#calls-closures) section 3)
          | '(' program ')'                 # a group: a nested sequence
-         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_', BIND := NAME | NAME ':' TYPE (a function variable), BODY and X are each one item
+         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', BODY and X are each one item
 last    := NAME | '(' program ')'          # the last argument written out ([Function definitions](functions.md#calls-closures) section 3)
 expr    := operand (OP operand)*          # an operator expression: calls written infix and prefix ([Expressions](expressions.md#operators) section 1); first read only literally as a flat run, its structure given by the visible declarations (sections 5 and 7)
 operand := OP* atom                        # an operator right next to its operand is prefix
@@ -209,7 +209,7 @@ def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a fu
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)
 param   := NAME | NAME ':' TYPE            # for TYPE see the types below ([Function definitions](functions.md#function-values) section 8)
 body    := program                         # there is only one kind of function body; its result type is given by the check
-TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' a part the check infers (section 4), only in the types of `param`, of the function variable of a `step` and of `BIND`
+TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' a part the check infers (section 4), only in the types of `param`, of a `step` and an `item` that bind a name, and of `BIND`
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # a type's notation as its source declares it (section 4): closed, [X], or postfix, X?
 SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types, only as the right side of a typedef ([Sum types, case and type definitions](sums.md#sum-types) section 1)
 ATYPE   := TYPE                            # type parameters of a foreign type ([Values, types and pipelines](pipeline.md#foreign) section 4): not a type A->B; function types are written in parentheses
@@ -249,7 +249,7 @@ Each kind of type has one written form; type variables are written only in a few
 | `A->B->C` | a function of two parameters; a function result needs parentheses: `A->(B->C)` |
 | `_` | a part the check infers, in the type of a name a program binds (below) |
 
-- A parameter annotation can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
+- The type of a name, a parameter or a variable, can be any type a program can write: `x:text?`, `k:num?`, `f:num->num?`.
 - A program writes no type variables except in the head of a type definition, the head and method signatures of a trait, and the head of an `impl`: inference gives polymorphic signatures and their constraints ([Function definitions](functions.md#params) section 2).
 
 <a id="inferred-parts"></a>
@@ -257,8 +257,8 @@ Each kind of type has one written form; type variables are written only in a few
 
 In the type of a name a program binds, `_` stands for a part that is not written: the check infers it, as it infers a type that is not written at all.
 
-- The places are the parameters of a `def` (`g:_->_`), function variables (`f:_->num = inc`), and the names of `(h:_->_, k) = fs` and of a branch of `case` (`(cons (x, next:_->_))`). Each takes the types it takes otherwise: a parameter any type, the others a function type.
-- `_` can stand for any part: `_->num`, `_->_->_`, `[_]`, `(num, _)`, `(list _)`, `_?`; and in a parameter for the whole type, `x:_`.
+- The places are the parameters of a `def` (`g:_->_`), variables (`f:_->num = inc`, `l:[_] = xs`), and the names of `(h:_->_, k) = fs` and of a branch of `case` (`(cons (x, next:_->_))`) ([Variables and scope](variables.md#typed-names) section 8).
+- `_` can stand for any part: `_->num`, `_->_->_`, `[_]`, `(num, _)`, `(list _)`, `_?`; and for the whole type, `x:_`.
 - Each `_` is a part of its own: `_->_` ties its two parts no more than `a->b` does. In a polymorphic `def` a part may come out as a type variable, which a program cannot write: `_` is how a name that holds a function of such a type is bound.
 - **How a name is read depends only on what is written**, never on what is inferred: `f:_->_` is a function of one parameter, `x:_` a value.
 
@@ -307,7 +307,7 @@ A notation is how a type of a registered source is written besides its name: std
 
 - Signatures, `:t` and errors write the type inferred. A printed `def` or binding writes `_` as written, since its body is read by that.
 - A `_` at the result that comes out as a function type makes the type flat, as a type variable there does ([Function definitions](functions.md#function-values) section 8): a name written `f:num->_` may hold a `num->num->num`; `(f 1)` is then the function value of the rest. A `num->(num->num)` is not of that type: write `f:num->(_->_)`.
-- `x:_` is the value the argument gives, as a parameter with no written type used as a value is: it holds a function value where its type comes out as a function type (`(def (f x:_) h:num->num->num = x |> (h 3 4))` is `(f x:num->num->num) num`), and is not called itself: `(x 1)` is an error.
+- The parameter `x:_` is the value the argument gives, as a parameter with no written type used as a value is: it holds a function value where its type comes out as a function type (`(def (f x:_) h:num->num->num = x |> (h 3 4))` is `(f x:num->num->num) num`), and is not called itself: `(x 1)` is an error. The variable `x:_ = ...` is likewise as a variable with no type written: where its type comes out as a function type it is an error ([Variables and scope](variables.md#locals) section 5).
 - An argument for a parameter written with `_` is read by the type inferred, as for a parameter with no written type ([Function definitions](functions.md#function-params) section 2.2).
 - A part nothing decides is reported as the type of a name without a written type is: where that type is needed.
 - A definition that others rely on writes the whole type: `(type ...)`, `(foreign ...)`, `extern`, `trait`, the head of an `impl` and `(literal ...)` take no `_`. The `def`s of an `impl` are `def`s, and take it.

@@ -230,7 +230,7 @@ f:text->text = show
 f = 3
 f:num->num = inc
 
-# expect error: f cannot be assigned
+# expect error: f holds num, so it cannot be bound to num->num
 
 # ---
 (import imports.flow)
@@ -242,12 +242,6 @@ f:num->num = (add 5)
 
 # expect warning: function variable f is bound again before its value is read
 # expect value: 6
-
-# ---
-# The type a function variable takes is a function type.
-f:num = 3
-
-# expect error: f:num = ...: a function variable takes a function type, as in num->num or text->text
 
 # ---
 y = (assert 1 "no")

@@ -180,7 +180,7 @@ h:num->num = (held_in dbl (boxed (dbl)))
 (type (op a) <run: num->a | idle>)
 (def (run_at n d o) o |> (case (run f) (f n) idle d))
 
-# expect error: f is a value variable, which takes no arguments: write f alone; a variable holds a function where its type is written (f:TYPE)
+# expect error: f is a value variable, which takes no arguments: write f alone; a variable holds a function where a function type is written for it (f:A->B)
 
 # ---
 # sums.md section 3: a list of rules each carrying its function, and a lazy stream.
@@ -368,14 +368,14 @@ v = (mk 4)
 (type sw <on: num->num | off>)
 (def (f s:sw) (case (on g) g off id s))
 
-# expect error: def (f s): g holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG g:num->num)
+# expect error: def (f s): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG g:num->num)
 
 # ---
 (import imports.flow)
 (type sw <on: (num->num, num) | off>)
 (def (f s:sw) (case (on (g, n)) (g n) off 0 s))
 
-# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where its type is written (g:TYPE)
+# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (import imports.flow)

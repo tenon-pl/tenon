@@ -32,7 +32,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> (union)
 
-# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
@@ -117,7 +117,7 @@ xs |> (first)
 (import imports.flow)
 (first)
 
-# expect error: first needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)

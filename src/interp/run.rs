@@ -58,7 +58,7 @@ impl Top {
     /// The variable a whole top-level item `NAME = VALUE` defines.
     pub(crate) fn defined_slot(&self) -> Option<&Slot> {
         match &*self.pipe {
-            Pipe::Bind(x @ (Slot::Global(_) | Slot::Local(..)), _, _) if self.defines => Some(x),
+            Pipe::Bind(x @ (Slot::Global(_) | Slot::Local(..)), ..) if self.defines => Some(x),
             _ => None,
         }
     }

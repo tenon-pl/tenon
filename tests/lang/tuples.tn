@@ -412,7 +412,7 @@ fs = (f, 2)
 f:sym->num = size
 (h, k) = (f, 2)
 
-# expect error: position 0 of (f, 2) gives sym->num, a function value: a variable holds one where its type is written, as in (h:sym->num, k) = (f, 2)
+# expect error: position 0 of (f, 2) gives sym->num, a function value: a variable holds one where a function type is written for it, as in (h:sym->num, k) = (f, 2)
 
 # ---
 # A variable holds one type: a tuple variable cannot hold a sym.
@@ -559,9 +559,3 @@ t = (3, dbl)
 # expect stderr: a
 # expect signature f: (f step:(num, text)->a t:(num, text)) a
 # expect value: 1
-
-# ---
-# A name of a tuple bound apart takes a type only where it holds a function value.
-(h:num, k) = (1, 2)
-
-# expect error: h:num in (h:num, k) = ...: a name there takes a type where it holds a function value, as in (h:num->num, k) = ...

@@ -618,6 +618,11 @@ impl Ty {
         Ty::Var(HOLE + at as u32)
     }
 
+    /// Whether it is a `_` written.
+    pub(crate) fn is_hole(&self) -> bool {
+        matches!(self, Ty::Var(k) if is_hole(*k))
+    }
+
     /// Whether it holds a `_` written.
     pub(crate) fn has_holes(&self) -> bool {
         let mut any = false;

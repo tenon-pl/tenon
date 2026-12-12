@@ -51,3 +51,5 @@ a.tn b.tn
 [repl]
 # `_` in types.
 tests/golden/fixtures/repl/holes.txt
+# Names with their types written.
+tests/golden/fixtures/repl/typed.txt

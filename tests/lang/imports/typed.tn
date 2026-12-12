@@ -1,0 +1,4 @@
+# Variables with types, which tests/lang/typed-names.tn reads.
+level:num = 2
+names:[text] = empty
+(def (double n:num) m:num = n * level |> m)

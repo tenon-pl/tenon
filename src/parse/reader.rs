@@ -151,6 +151,24 @@ pub(crate) fn value<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<Syn<'t>, 
     Ok(e)
 }
 
+/// The item `NAME:TYPE = VALUE` `toks` hold, lexed from `src`; `None` for any other, and for one
+/// whose type is a function type.
+pub(crate) fn typed_value<'t>(toks: &'t [Token<'t>], src: &'t str) -> Option<super::source::TopAssignment<'t>> {
+    let mut r = Reader::new(toks, src);
+    let Some(Tok::Name(name)) = r.tok(0) else { return None };
+    r.bump();
+    if !(r.typed_at(1) && r.type_sym(":")) {
+        return None;
+    }
+    let start = r.pos();
+    if let (Ty::Fn(..), _) = r.ty(None, "a type").ok()? {
+        return None;
+    }
+    let ty = &src[start..r.end_pos()];
+    r.expect(Tok::Assign, "=").ok()?;
+    Some(super::source::TopAssignment { name, ty: Some(ty), value: src[r.end_pos()..].trim() })
+}
+
 /// Where `parts` start with a prefix operator written after an operand of the same step with
 /// white space before it only, and the operator is also infix here: the error that asks for the
 /// infix call or parentheses, `a -b: write a - b or a (-b)`; `before` writes the item at a token.
@@ -1259,7 +1277,8 @@ impl<'t> Reader<'t> {
     /// A type: a name, a sum `<...>`, a tuple type `(A, B, ...)`, a foreign type or an alias with
     /// its arguments `(NAME A ...)`, a notation (`[X]`, `X?`), or `A->B`; and whether it is a
     /// function in parentheses, which as a result is a function given whole. Without `cx` it is
-    /// only read past, an error naming what was expected (`what` for its first part); with it,
+    /// only read past, the type given a `Ty::Fn` where it is a function type, else
+    /// `Ty::Nothing`, an error naming what was expected (`what` for its first part); with it,
     /// its names are read by `cx` and an error names the type, `src`.
     fn ty(&mut self, mut cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), String> {
         let (first, closed) = self.postfix(cx.as_deref_mut(), what)?;
@@ -1268,7 +1287,7 @@ impl<'t> Reader<'t> {
         }
         let Some(cx) = cx else {
             crate::interp::eval::deep(|| self.ty(None, "a type after ->"))?;
-            return Ok((Ty::Nothing, false));
+            return Ok((Ty::func(Ty::Nothing, Ty::Nothing), false));
         };
         let result = match crate::interp::eval::deep(|| self.ty(Some(cx), "a type after ->"))? {
             (f, true) => Ty::Returned(Arc::new(f)),
@@ -1298,9 +1317,10 @@ impl<'t> Reader<'t> {
                 break;
             }
             self.type_sym(&run[..len]);
-            if let Some(n) = n {
-                t = n.instance(vec![t])?;
-            }
+            t = match n {
+                Some(n) => n.instance(vec![t])?,
+                None => Ty::Nothing,
+            };
             closed = false;
         }
         Ok((t, closed))
@@ -1393,7 +1413,7 @@ impl<'t> Reader<'t> {
         }
         self.bump();
         if cx.is_none() {
-            return Ok((Ty::Nothing, false));
+            return Ok((if ts.len() == 1 { ts.swap_remove(0) } else { Ty::Nothing }, false));
         }
         match ts.len() {
             1 => {
@@ -2127,11 +2147,11 @@ mod tests {
             Pipe::App(Fun::Builtin(b), args) => applied(&b.sig.full(), args),
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
             Pipe::Seq(ps) => steps(seq_shapes(&ps[..])),
-            Pipe::Bind(s, rhs, _) => Shape::Assign(slot(s), Box::new(built(rhs))),
+            Pipe::Bind(s, rhs, ..) => Shape::Assign(slot(s), Box::new(built(rhs))),
             Pipe::FnValue(q) => built(q),
             Pipe::Choice(c) => c.shown().map_or_else(|| leaf("?"), built),
             Pipe::Tuple(ps, _) => Shape::Tuple(ps.iter().map(|(q, _)| built(q)).collect()),
-            Pipe::Unpack(ss, q) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
+            Pipe::Unpack(ss, q, _) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
             Pipe::Apply(a) => match &a.head {
                 Applied::Call { written, .. } => built(written),
                 Applied::Value(f, args) => call(std::iter::once(built(f)).chain(args.iter().map(|(q, _)| built(q))).collect()),

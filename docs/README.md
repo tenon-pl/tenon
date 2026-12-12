@@ -31,7 +31,7 @@ Each file covers one topic.
 | [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |
 | [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@written`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
 | [Evaluation](evaluation.md) | the evaluation model; missing parameters; passing values between steps; junction rules (how `@junction` and `@convert` are chosen); function names written alone; what operator expressions read; the top level; passing tuples; partial application; full examples |
-| [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level |
+| [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level; writing the type of a name |
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
 | [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
@@ -135,6 +135,7 @@ The file and section where each topic is written.
 | local variables, value variables, function variables, definite assignment | [variables.md #locals](variables.md#locals) |
 | the right side of an assignment | [variables.md #assignment-rhs](variables.md#assignment-rhs) |
 | defining global variables at the top level, replacement, definition order | [variables.md #top-level-definitions](variables.md#top-level-definitions) |
+| the type of a name a program binds, `NAME:TYPE` | [variables.md #typed-names](variables.md#typed-names) |
 | `def`, function bodies, functions without a result, the last parameter | [functions.md #def](functions.md#def) |
 | value parameters | [functions.md #value-params](functions.md#value-params) |
 | function parameters | [functions.md #function-params](functions.md#function-params) |

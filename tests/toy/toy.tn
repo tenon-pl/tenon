@@ -38,7 +38,7 @@ limit = 16
 use_upper = 1
 mode = "plain"
 budget = (new_tally unlimited)
-time_limit = unlimited
+time_limit:num = unlimited
 
 # a +. b: the characters of a and b, counted; it groups as + does.
 (infix left 5 +.)

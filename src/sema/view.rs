@@ -13,7 +13,8 @@ use crate::interp::vars::var;
 /// declarations of its own module, its types and traits, then the statements, imports and
 /// functions it defines in the order read.
 pub(crate) enum Item {
-    /// `NAME = VALUE`: the variable's name as the program writes it there, and the value.
+    /// `NAME = VALUE`: the variable's name as the program writes it there, with the type written
+    /// for it, and the value.
     Assign { shown: String, value: String },
     Import { module: crate::sym::Sym, qualified: bool },
     Statement(String),
@@ -80,13 +81,13 @@ impl Compiled {
                 continue;
             }
             out.push(match &*steps[i].pipe {
-                Pipe::Bind(Slot::Global(v), val, _) => {
+                Pipe::Bind(Slot::Global(v), val, _, t) => {
                     let (v, defines) = (var(*v), self.defines.contains(&(from + i)));
                     let shown = match defines {
                         true => crate::parse::names::shown_defined(v.module, v.name),
                         false => v.shown(),
                     };
-                    Item::Assign { shown, value: show_assigned(val) }
+                    Item::Assign { shown: crate::sema::ast::typed_name(&shown, t.as_deref()), value: show_assigned(val) }
                 }
                 p => Item::Statement(lead(p, true)),
             });

@@ -119,8 +119,9 @@
 - `t = (1, u)` 绑定一个值变量，同别的值变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：它存元组，类型由检查定，和右边的写法无关。`t = (wrap 3)`、`t = ((wrap 3) |> id)` 都是元组 `(num, num)` 的变量。
 - 一个变量一种类型。
 - **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
-- 位置是函数时要写出类型，绑定成函数变量：`(h:num->num, k) = fs`。其中的部分可以留给检查：`(h:_->_, k) = fs`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。
-- 左边只写名字（和函数变量的类型），不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
+- 每个名字都可以写类型，和它的位置核对：`(a:num, b) = t`（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）。`t` 是写出的元组时，那个位置也按它读：`(h:num->num, k) = ((id * 2), 3)`。
+- 位置是函数时要写出它的函数类型，绑定成函数变量：`(h:num->num, k) = fs`。其中的部分可以留给检查：`(h:_->_, k) = fs`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。
+- 左边只写名字，可以带类型，不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
 - 在名字的位置写 `_` 表示这个位置不绑定，也就不用写类型：`(a, _) = t`、`(n, _) = (1, inc)`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
 <details>
@@ -129,7 +130,7 @@
 **拆开绑定**
 
 - 它说 `t` 是位置个数同名字个数的元组。`t` 的类型还没定下时（没写类型的参数），检查把它定成这么多个位置的元组。
-- 各位置的类型同别的类型一样由写出的函数类型和名字的用法推出，推不出的是类型变量：
+- 各位置的类型同别的类型一样由写出的类型和名字的用法推出，推不出的是类型变量：
 
   ```
   (def (f fs) (h:num->num, k) = fs |> k)     # (f fs:(num->num, a)) a
@@ -140,9 +141,10 @@
 **报错**
 
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`：`t = (1, 2) |> t = 3`。
-- `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`：函数的位置没写类型。类型里是类型变量的部分写成 `_`：`(h:num->_, k)`。
+- `position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs`：函数的位置没写函数类型。类型里是类型变量的部分写成 `_`：`(h:num->_, k)`。
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
+- `a holds num; position 0 of ("a", 1) gives text`：`(a:num, b) = ("a", 1)`。
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

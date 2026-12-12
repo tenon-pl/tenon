@@ -1,0 +1,38 @@
+(def @junction (apply step x) (step x))
+# The types of the names a program binds, as entered in :show and :save and as inferred elsewhere.
+(def (inc n:num) n + 1)
+# How many.
+n:num = 3
+xs:[num] = empty
+p:(_, [_]) = (1, (list.one "a"))
+o:num?=none
+1 |> l:[num] = empty |> (a:num, b:_) = (1, "b") |> (c, _) = (2, 3)
+f:_->num = inc
+(def (g t) (x:num, y) = t |> z:_ = y |> (case (some w:[_]) w none z (some z)))
+(def @inline (m x) v:num = x |> (print v))
+v:num = 4 |> inc
+:t n
+:t p
+:t x:num = 3
+:t (x:num = 3) |> x
+:i n
+:i p
+:i l
+:i f
+:i g
+:browse
+# A failed item leaves the variable as it was, and one entered again must be of its type.
+n:text = "a"
+n:num = (assert 0 "no")
+n:num = 5
+n:_ = n + 1
+n
+1 |> n:num = 7 |> n
+n
+l:[num] = empty
+1 |> l:[num] = (list.one 4) |> (print l)
+1 |> l:text = "a"
+1 |> t:[_] = empty
+u:num
+u:[num
+:show

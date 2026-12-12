@@ -944,11 +944,11 @@ impl<'a> Elab<'a> {
             return Err(replaced_kind(&n, &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
         }
         self.push_fn((n, ty.clone()));
-        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Fn(ty, Cell::new())), f.into(), Cell::new()))
+        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
     }
 
-    /// `n = p`: the value of `p` bound to the value variable `n`.
-    pub(crate) fn bind(&mut self, n: Sym, p: Pipe) -> Result<Pipe, String> {
+    /// `n = p`: the value of `p` bound to the value variable `n`, the type `ty` written for it.
+    pub(crate) fn bind(&mut self, n: Sym, ty: Option<Ty>, p: Pipe) -> Result<Pipe, String> {
         if let Some(k) = self.other_kind(n, "value") {
             return Err(format!("{n} is a {k} variable, so it cannot hold the value {} gives", stage(&p)));
         }
@@ -956,7 +956,7 @@ impl<'a> Elab<'a> {
         if !self.value_var(n) {
             self.push_value(n);
         }
-        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Value), p.into(), Default::default()))
+        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))
     }
 
     /// `n` written where a value variable is: an error for a function or tuple variable or a
@@ -1124,7 +1124,7 @@ impl<'a> Elab<'a> {
 
     fn stage_in(&mut self, x: &Syn) -> Result<Pipe, String> {
         match &x.node {
-            Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, rhs),
+            Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, None, rhs),
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
             Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
             _ => {}
@@ -1144,7 +1144,7 @@ impl<'a> Elab<'a> {
             return Ok(self.tuple_literal(x, Wanted::Nothing)?.0);
         }
         if x.name().is_some_and(|n| self.tuple_var(n).is_some()) {
-            return self.tuple_subject(x);
+            return self.tuple_subject(x, None);
         }
         match &x.node {
             Node::Name(n) => self.name_step(*n),
@@ -1290,7 +1290,7 @@ impl<'a> Elab<'a> {
         let head = &st.items[0];
         let mut c = Items::of(x);
         let n = match &head.node {
-            Node::Assign(Lhs::Name(_), _) => return self.pipe(Stages::of(x.paren().unwrap())),
+            Node::Assign(Lhs::Name(_) | Lhs::Typed(..), _) => return self.pipe(Stages::of(x.paren().unwrap())),
             Node::Name(n) if *n == "case" => return self.case_form(x),
             Node::Name(n) => *n,
             _ => return self.paren_pipe(x.paren().unwrap()),
@@ -1325,7 +1325,7 @@ impl<'a> Elab<'a> {
             _ if n == "import" => return Err(NO_IMPORT.into()),
             _ if var_index(n).is_some() => return Err(format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone")),
             _ if self.param(n).is_none() && self.value_var(n) => {
-                return Err(format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where its type is written ({n}:TYPE)"));
+                return Err(format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)"));
             }
             _ => match get(n) {
                 Some(s) => self.call(&s, &mut c)?,
@@ -1380,10 +1380,11 @@ impl<'a> Elab<'a> {
         self.param(n).is_some() || self.fn_var(n).is_some() || get(n).is_some_and(|s| !s.is_op()) || self.defs.contains_key(n)
     }
 
-    /// The right side of `n = ...`, read once: for a global variable a value argument of the
-    /// variable's type, else a step whose value the variable holds, of the type the check gives
-    /// it. Where a name fits both (a parameter `r`), the kind of variable decides.
-    fn assign(&mut self, n: Sym, rhs: &Syn) -> Result<Pipe, String> {
+    /// `n = ...` or `n:ty = ...`, `ty` no function type. The right side is read once: for a
+    /// variable whose type is known, a global one or one `ty` is written for, as a value argument
+    /// of that type, else as a step, whose type the check gives. Where a name fits both (a
+    /// parameter `r`), this decides. A `ty` that is `_` is as none.
+    pub(crate) fn assign(&mut self, n: Sym, ty: Option<Ty>, rhs: &Syn) -> Result<Pipe, String> {
         if let Some(d) = self.defs.get(n).filter(|d| d.run) {
             return Err(format!("{n} is a function and cannot be assigned: {}", d.sig));
         }
@@ -1392,19 +1393,31 @@ impl<'a> Elab<'a> {
         }
         let global = var_index(n);
         let shown = global.map_or_else(|| n.to_string(), |i| crate::interp::vars::var(i).shown());
-        let p = match global {
-            Some(i) => self.value_item(rhs, &crate::interp::vars::type_of(i).unwrap_or(Ty::Var(ELEM)))?,
+        let had = global.and_then(crate::interp::vars::type_of);
+        if let (Some(had), Some(t)) = (&had, &ty)
+            && !super::flow::unifiable(had, t)
+        {
+            return Err(holds_other(&shown, had, t));
+        }
+        let typed = ty.clone().filter(|t| !t.is_hole());
+        let holds = had.or(typed);
+        let p = match holds.clone().or(global.map(|_| Ty::Var(ELEM))) {
+            Some(want) => self.value_item(rhs, &want)?,
             None => self.rhs(rhs)?,
         };
-        if let Some(t) = gives_fn(&p).filter(|_| matches!(last_step(&p), Pipe::Apply(_))) {
+        let bound = holds.is_none() && global.is_none() && self.value_var(n);
+        if let Some(t) = gives_fn(&p).filter(|_| matches!(last_step(&p), Pipe::Apply(_)) && !bound) {
             if t.no_result() {
                 return Err(format!("{} gives {t}, which is no value, where {shown} is bound", stage(&p)));
             }
-            return Err(format!("{} gives {t}, a function value: a variable holds one where its type is written, as in {shown}:{} = ...", stage(&p), t.writable()));
+            if let Some(had) = holds {
+                return Err(format!("{}: {} gives {t}", holds_other(&shown, &had, &t), stage(&p)));
+            }
+            return Err(format!("{} gives {t}, a function value: a variable holds one where a function type is written for it, as in {shown}:{} = ...", stage(&p), t.writable()));
         }
         match global {
-            Some(_) => Ok(Pipe::assign(assignable(n)?, p)),
-            None => self.bind(n, p),
+            Some(_) => Ok(Pipe::assign(assignable(n)?, ty, p)),
+            None => self.bind(n, ty, p),
         }
     }
 
@@ -1481,11 +1494,15 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// `n:t = f`: the variable `n` bound to the function `f` of that type.
+    /// `n:t = rhs`: a function variable where `t` is a function type, else a value.
     fn typed_bind(&mut self, n: Sym, t: &crate::parse::syntax::TypeToks, rhs: &Syn) -> Result<Pipe, String> {
         let ty = Ty::read(t).map_err(|e| format!("{n}:{} = ...: {e}", t.text()))?;
         if !ty.is_function() {
-            return Err(format!("{n}:{} = ...: a function variable takes a function type, as in num->num or text->text", t.text()));
+            return self.assign(n, Some(ty), rhs);
+        }
+        if let Some(i) = var_index(n) {
+            let had = crate::interp::vars::type_of(i).map_or_else(|| "a value".to_string(), |t| t.to_string());
+            return Err(format!("{} holds {had}, so it cannot be bound to {ty}", crate::interp::vars::var(i).shown()));
         }
         self.no_macro_value(rhs, || format!("the function variable {n}"))?;
         let outer = std::mem::replace(&mut self.has_previous, true);
@@ -1778,7 +1795,7 @@ impl<'a> Elab<'a> {
     pub(crate) fn reading(&mut self, x: &Syn, ty: &Ty, k: usize) -> Result<Pipe, String> {
         match k {
             Choice::VALUE => self.value_item(x, ty),
-            Choice::STEP if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
+            Choice::STEP if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
             Choice::STEP => self.inside(|e| e.item_steps(x)),
             _ if self.value_step(x) => self.expr(x),
             _ => self.stage(x),
@@ -2176,12 +2193,16 @@ fn bare(n: Sym) -> Result<Pipe, String> {
     })
 }
 
-/// The assignment `name = val` as a top-level item of a program: the names of `defs` and the local
+/// The assignment `name = val`, `name:ty = val`, as a top-level item of a program: the names of `defs` and the local
 /// variables of the statements before (`top`) are known, and the step has a previous output
 /// only where one of them gave a value. The names of the functions it calls are added to `used`.
-pub(crate) fn parse_assign_on(name: Sym, val: &str, defs: &Defs, top: &TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
+pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
     let go = || {
         assignable(name)?;
+        let ty = match ty {
+            Some(t) => Some(Ty::read(&crate::parse::syntax::TypeToks::whole(&lex(t)?, t))?),
+            None => None,
+        };
         let toks = lex(val)?;
         let rhs = crate::parse::reader::value(&toks, val)?;
         let mut p = Elab::new(&toks, val, defs);
@@ -2191,7 +2212,7 @@ pub(crate) fn parse_assign_on(name: Sym, val: &str, defs: &Defs, top: &TopNames,
         p.earlier_fns = top.fns.len();
         p.has_previous = top.value;
         p.top = true;
-        let a = p.assign(name, &rhs)?;
+        let a = p.assign(name, ty, &rhs)?;
         Ok::<_, String>((a, p.used))
     };
     let (a, names) = crate::parse::names::checked(go)?;
@@ -2237,6 +2258,11 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
 /// The error where a top-level item defines `n`, which an earlier one defines as `was`, as `now`.
 pub(crate) fn replaced_kind(n: &str, was: &str, now: &str) -> String {
     format!("{n} is defined before as {was}; a later definition replaces it only with the same kind of value, not {now}")
+}
+
+/// The error for the type `now` written for the variable `n`, which holds `had`.
+pub(crate) fn holds_other(n: &str, had: &Ty, now: &Ty) -> String {
+    format!("{n} holds {had}, so it cannot be bound to {now}")
 }
 
 /// The error for the `@inline` function `n` taken as a function value by `place`.

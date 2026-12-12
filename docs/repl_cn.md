@@ -14,7 +14,7 @@
 - 之前的项不再检查、不再执行。它们定义的函数、全局变量和顶层的局部变量都留着。
 - 语句接着上一条语句给出或传下的值走，同文件里顶层的一条序列（《[求值](evaluation_cn.md#top-level)》 第 6 节）：输入 `20`，再输入 `inc`，得到 21（有把值交给 `inc` 的接点时）。
 - `def` 的重新定义照《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节原位替换（签名要相同）；之前定义的函数此后调用新的定义。
-- 新的名字的 `NAME = VALUE` 定义全局变量（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
+- 新的名字的 `NAME = VALUE` 或 `NAME:TYPE = VALUE` 定义全局变量（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
 - **出错的项不留下任何东西**：读、检查出错或运行时失败（`assert`、递归层数、库函数的失败）的项之后，程序、全局变量和顶层局部变量的值、上一条语句的值都回到这一项之前。
 
 **值的写法**
@@ -59,7 +59,7 @@ error: no
 <summary>细节</summary>
 
 - 只检查新的项：新读的 `def`（和同一段里一起读的组）、新的语句和它们用到的东西。类型照之前的语句检查出的类型接着推。
-- 一项绑定的变量的类型由这一项定下，因为它在读后面的项之前就运行：`1 |> t = empty` 和 `g:_->_ = id` 报 `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides`。
+- 一项绑定的变量的类型由这一项定下，因为它在读后面的项之前就运行：`1 |> t = empty` 和 `g:_->_ = id` 报 `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE`；`1 |> t:[num] = empty` 就写了它。
 - 只在分支或实参里绑定的变量不留给后面的项。
 - 每一项是一次运行：执行前调用各个库的 `on_start`，嵌套调用的层数照默认的 2000（《[程序](program_cn.md#run-api)》 第 3 节）。
 
@@ -115,7 +115,7 @@ error: no
 
 - 开头没有上一步的输出，单独写的函数名是它的函数值：`:t inc` 写 `num->num`。
 - 写的是检查记在节点上的类型；类型变量照签名的写法（`a` 到 `z`，再 `a1`……）：`:t pair` 写 `a->b->(a, b)`。
-- `EXPR` 是一条语句，不是定义、导入或 `NAME = VALUE`（`x = 3 is an item, not an expression`）；没有值时报错（`(print 1) gives no value`）。
+- `EXPR` 是一条语句，不是定义、导入、`NAME = VALUE` 或 `NAME:TYPE = VALUE`（`x = 3 is an item, not an expression`）；没有值时报错（`(print 1) gives no value`）。
 
 **`:i NAME`**
 
@@ -164,6 +164,7 @@ num is a module
 
 **`:show`**
 
+- 变量的类型照输入的样子写，没写的就不写。
 - 程序开头的库的导入在最前，然后是运算符和字面量的声明，再是类型、trait 和实现，其余的项按读入的先后，一项一行；`def` 前一行是它的签名注释。
 - 每个函数只列一次，写最后的定义，在第一次定义的位置。
 - 一条语句写一行，它的各步依次连成一条管线。开头绑定顶层局部变量的一步加括号：`(a = 3)`，因为 `a = 3` 是定义全局变量。

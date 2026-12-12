@@ -116,7 +116,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (toy.steps g) g |> main |> keep:sym->num = size)
 
-# expect error: keep cannot be assigned
+# expect error: keep holds num, so it cannot be bound to sym->num
 
 # ---
 (import toy)

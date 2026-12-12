@@ -317,7 +317,7 @@ k:num->num->num = (mk 1)
 (impl (pretty a?) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (def (f g) g |> (if ((pretty none) == "") id id))
 
-# expect error: def (f g): pretty needs pretty for a type nothing tells: write the type of a parameter, as in x:TYPE
+# expect error: def (f g): pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # traits.md section 5: the body of a @pure method's impl calls pure defs and @pure methods only.
