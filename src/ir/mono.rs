@@ -200,18 +200,13 @@ impl Insts {
                         err = Some(e);
                     }
                 }
-                Rhs::Convert(c, _) | Rhs::Then(_, c) => conv(self, src, c, &ty, &dict, &mut err),
-                Rhs::Closure(c) => {
-                    if let Some(o) = &mut c.out {
-                        conv(self, src, o, &ty, &dict, &mut err);
-                    }
-                }
+                Rhs::Convert(c, _) => conv(self, src, c, &ty, &dict, &mut err),
                 _ => {}
             }
         });
         let mut read = vec![false; f.locals.len()];
         read_as_values(&body, &lowered, &mut read);
-        flat_arity(&mut body, &mut f.locals, &lowered, &read);
+        flat_arity(&mut body, &mut f.locals, &read);
         f.body = body;
         err.map_or(Ok(()), Err)
     }
@@ -337,22 +332,20 @@ fn atom_ty(src: &dyn Polys, locals: &[Local], a: &Atom) -> Ty {
 }
 
 /// The function values of `b` read at the parameters of their instance types, which an
-/// instance may make flat (`a->b` at `b = B->C` is `A->B->C`), the locals as lowered taking
-/// `lowered` parameters each. A closure lowered with fewer is typed by those it takes; where its
-/// local is `read` as a value, the closure is kept in a local of its own and the local holds a
-/// closure of all of them calling it and the function value it gives on the rest. An application
-/// made flat gives its arguments the places it gave them, and each function
-/// value given to a built-in whose declared parameter takes fewer is given as a closure taking
-/// those and giving the function value of the rest.
-fn flat_arity(b: &mut Block, locals: &mut Vec<Local>, lowered: &[usize], read: &[bool]) {
+/// instance may make flat (`a->b` at `b = B->C` is `A->B->C`). A closure lowered with fewer is
+/// typed by those it takes; where its local is `read` as a value, the closure is kept in a local of
+/// its own and the local holds a closure of all of them calling it and the function value it gives
+/// on the rest. Each function value given to a built-in whose declared parameter takes fewer is
+/// given as a closure taking those and giving the function value of the rest.
+fn flat_arity(b: &mut Block, locals: &mut Vec<Local>, read: &[bool]) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| flat_arity(b, locals, lowered, read));
+        return crate::interp::eval::on_new_stack(|| flat_arity(b, locals, read));
     }
     let mut i = 0;
     while i < b.stmts.len() {
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut b.stmts[i].kind {
             for b in super::walk::blocks_mut(r) {
-                flat_arity(b, locals, lowered, read);
+                flat_arity(b, locals, read);
             }
         }
         if let StmtKind::Let(l, Rhs::Closure(c)) = &mut b.stmts[i].kind
@@ -375,13 +368,6 @@ fn flat_arity(b: &mut Block, locals: &mut Vec<Local>, lowered: &[usize], read: &
             }
             b.stmts.insert(i + 1, let_stmt(l, Rhs::Closure(Box::new(all.0))));
             i += 1;
-        }
-        if let StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) = &mut b.stmts[i].kind
-            && let Atom::Local(f) = a.f
-            && lowered.get(f as usize).is_some_and(|n| *n == a.args.len() + usize::from(a.last.is_some()))
-            && locals[f as usize].ty.params_of().0.len() > lowered[f as usize]
-        {
-            a.args.extend(a.last.take());
         }
         let adapted = match &b.stmts[i].kind {
             StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => host_args(c, locals),
@@ -417,8 +403,8 @@ fn read_as_values(b: &Block, lowered: &[usize], read: &mut [bool]) {
     }
     for s in &b.stmts {
         match &s.kind {
-            StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if matches!(a.f, Atom::Local(f) if lowered.get(f as usize) == Some(&(a.args.len() + usize::from(a.last.is_some())))) => {
-                a.args.iter().chain(&a.last).chain(&a.handed).for_each(|a| mark(read, a));
+            StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if matches!(a.f, Atom::Local(f) if lowered.get(f as usize) == Some(&a.args.len())) => {
+                a.args.iter().for_each(|a| mark(read, a));
             }
             StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => {
                 let sig = c.callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig);
@@ -432,11 +418,6 @@ fn read_as_values(b: &Block, lowered: &[usize], read: &mut [bool]) {
             }
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
                 super::walk::atoms(r, &mut |a| mark(read, a));
-                if let Rhs::Closure(c) = r
-                    && let IdRule::Same(l) = c.id
-                {
-                    mark(read, &Atom::Local(l));
-                }
             }
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => mark(read, a),
         }
@@ -484,11 +465,11 @@ fn take_all(l: LocalId, c: &mut Closure, locals: &mut Vec<Local>) -> Option<(Clo
     let w = new_local(locals, r.clone(), LocalKind::Temp);
     let args = |ls: &[LocalId]| ls.iter().map(|l| Atom::Local(*l)).collect();
     let stmts = vec![
-        let_stmt(v, Rhs::Apply(Apply { f: Atom::Local(f), args: args(&params[..n]), last: None, handed: None, written: None })),
-        let_stmt(w, Rhs::Apply(Apply { f: Atom::Local(v), args: args(&params[n..]), last: None, handed: None, written: None })),
+        let_stmt(v, Rhs::Apply(Apply { f: Atom::Local(f), args: args(&params[..n]), written: None })),
+        let_stmt(w, Rhs::Apply(Apply { f: Atom::Local(v), args: args(&params[n..]), written: None })),
     ];
     let body = Block { stmts, ret: Atom::Local(w), moves_ret: false };
-    let all = Closure { kind: c.kind, params, handed: None, captures, id: c.id, name: c.name.clone(), body, out: None, branch: std::mem::take(&mut c.branch), own: Own::Unknown };
+    let all = Closure { kind: c.kind, params, captures, id: c.id, name: c.name.clone(), body, branch: std::mem::take(&mut c.branch), own: Own::Unknown };
     Some((all, kept))
 }
 
@@ -518,9 +499,9 @@ fn given_first(f: LocalId, n: usize, name: Text, branch: bool, locals: &mut Vec<
     let params: Vec<LocalId> = first.iter().map(|t| new_local(locals, t.clone(), LocalKind::ClosureParam)).collect();
     let v = new_local(locals, rest.clone(), LocalKind::Temp);
     let args = params.iter().map(|l| Atom::Local(*l)).collect();
-    let apply = Apply { f: Atom::Local(f), args, last: None, handed: None, written: None };
+    let apply = Apply { f: Atom::Local(f), args, written: None };
     let body = Block { stmts: vec![let_stmt(v, Rhs::Apply(apply))], ret: Atom::Local(v), moves_ret: false };
-    let c = Closure { kind: ClosureKind::ByRef, params, handed: None, captures: Vec::new(), id: IdRule::Same(f), name, body, out: None, branch, own: Own::Unknown };
+    let c = Closure { kind: ClosureKind::ByRef, params, captures: Vec::new(), id: IdRule::Same(f), name, body, branch, own: Own::Unknown };
     let w = new_local(locals, Ty::function(&first, rest), LocalKind::Temp);
     (w, let_stmt(w, Rhs::Closure(Box::new(c))))
 }

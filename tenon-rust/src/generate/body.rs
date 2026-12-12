@@ -3,7 +3,7 @@ use std::fmt::Write;
 use tenon_lang::Carrier;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
-use super::types::{copy, params_of, sum_of, word};
+use super::types::{copy, sum_of, word};
 use super::calls::HostLast;
 use super::closures::Env;
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
@@ -32,11 +32,6 @@ pub(super) struct Fc<'f> {
     pub(super) moves: Vec<LocalId>,
     /// Every closure of the function by the local it is bound to.
     pub(super) all: FxHashMap<LocalId, &'f Closure>,
-    /// The code written so far in the run under way has bound a local variable, so a function
-    /// argument written there is not bare (`IdRule::IfBare`).
-    pub(super) bound_var: bool,
-    /// `bound_var` where each closure of a step was made, by its address.
-    pub(super) made_at: FxHashMap<usize, bool>,
     /// What the function of each frozen closure takes of the run, by the local it is bound to.
     pub(super) envs: FxHashMap<LocalId, Vec<Env>>,
     /// What the body of each closure reads and binds, found when first asked.
@@ -180,8 +175,6 @@ impl<'f> Fc<'f> {
             fresh: 0,
             moves: Vec::new(),
             all: FxHashMap::default(),
-            bound_var: false,
-            made_at: FxHashMap::default(),
             envs: FxHashMap::default(),
             bodies: std::cell::OnceCell::new(),
         };
@@ -258,7 +251,7 @@ impl<'f> Fc<'f> {
                     if let StmtKind::Let(_, Rhs::Apply(a)) = &later.kind
                         && a.f == Atom::Local(*l)
                     {
-                        if a.args.len() + usize::from(a.last.is_some()) >= c.params.len() {
+                        if a.args.len() >= c.params.len() {
                             self.inline_apply.insert(*l, c);
                         }
                         break;
@@ -451,9 +444,6 @@ impl<'f> Fc<'f> {
     /// Binds `l` to the value `v` in the current Rust scope: a `let` where it is new, else an
     /// assignment.
     pub(super) fn bind(&mut self, g: &mut Gen, l: LocalId, v: &str, out: &mut String) -> R<()> {
-        if self.f.local(l).kind == LocalKind::Var {
-            self.bound_var = true;
-        }
         let n = self.name(l);
         let ty = self.f.local(l).ty.clone();
         if self.is_declared(l) {
@@ -665,20 +655,6 @@ impl<'f> Fc<'f> {
                 Atom::Local(l) => self.frozen(*l),
                 _ => return Err("a freeze of no local".into()),
             },
-            Rhs::Then(a, c) => {
-                let f = match a {
-                    Atom::Local(l) => self.frozen(*l),
-                    _ => return Err("a conversion of no function".into()),
-                };
-                let (pa, _) = g.fn_parts(&self.f.local(local(a)?).ty)?;
-                let (_, pr) = g.fn_parts(ty)?;
-                self.closure_depth += 1;
-                let rin = params_of(&self.f.local(local(a)?).ty).1.clone();
-                let conv = self.conv_expr(g, c, "r", &rin, params_of(ty).1);
-                self.closure_depth -= 1;
-                let conv = conv?;
-                format!("{{ let f = {f}; rt::FnVal::new(f.name(), f.id(), move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ let r = f.call(cx, x)?; Ok({conv}) }}) }}")
-            }
             Rhs::Convert(c, a) => {
                 let v = self.read(g, a)?;
                 let tmp = self.fresh("c");

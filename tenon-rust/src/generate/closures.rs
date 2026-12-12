@@ -24,21 +24,11 @@ impl<'f> Fc<'f> {
         }
     }
 
-    /// `bound_var` where the closure of a step `c` was made.
-    fn bound_at(&self, c: &Closure) -> bool {
-        self.made_at.get(&(std::ptr::from_ref(c) as usize)).copied().unwrap_or(self.bound_var)
-    }
-
     /// The number of the closure `c` made here (`IdRule`).
     pub(super) fn rule_id(&self, c: &Closure) -> R<String> {
         Ok(match c.id {
             IdRule::None => "None".into(),
             IdRule::Fixed(n) => format!("Some({n})"),
-            IdRule::IfBare(n) => match c.kind {
-                ClosureKind::ByRef if !self.bound_at(c) => format!("Some({n})"),
-                ClosureKind::Copy if c.captures.is_empty() => format!("Some({n})"),
-                _ => "None".into(),
-            },
             IdRule::Same(x) => self.id_of(&Atom::Local(x))?,
         })
     }
@@ -55,10 +45,7 @@ impl<'f> Fc<'f> {
         let s = sum_of(&t).ok_or("case on no sum")?.clone();
         let name = if opt { String::new() } else { g.rty(&t)? };
         let mut arms = String::new();
-        let before = self.bound_var;
-        let mut after = before;
         for a in &c.arms {
-            self.bound_var = before;
             let k = match &a.tag {
                 Some(n) => Some(s.tags.iter().position(|(m, _)| *m == *n).ok_or("a tag the sum lacks")?),
                 None => None,
@@ -115,9 +102,7 @@ impl<'f> Fc<'f> {
             self.declared.pop();
             let (stmts, ret) = r?;
             writeln!(arms, "{pattern} => {{\n{head}{pre}{stmts}{ret}\n}}").unwrap();
-            after |= self.bound_var;
         }
-        self.bound_var = after;
         Ok(format!("match {on} {{\n{arms}#[allow(unreachable_patterns)]\n_ => unreachable!(\"a case without the branch\"),\n}}"))
     }
 
@@ -127,7 +112,6 @@ impl<'f> Fc<'f> {
     /// the maker of its function value where it is `Frozen`. A frozen one's body is written once,
     /// as the function `b{l}` put in `out`, which both call on the variables it reads.
     pub(super) fn by_ref(&mut self, g: &mut Gen, l: LocalId, c: &'f Closure, out: &mut String) -> R<String> {
-        self.made_at.insert(std::ptr::from_ref(c) as usize, self.bound_var);
         let id = self.rule_id(c)?;
         let ty = self.f.local(l).ty.clone();
         let (pa, pr) = g.fn_parts(&ty)?;
@@ -137,7 +121,7 @@ impl<'f> Fc<'f> {
             false => ("", pa.clone()),
         };
         if self.repr[l as usize] != Repr::Frozen {
-            let body = self.closure_body(g, c, &ty, "")?;
+            let body = self.closure_body(g, c, "")?;
             return Ok(format!("|cx: &Cx, {params}: {pt}| -> Result<{pr}, Error> {body}"));
         }
         let env = self.env_of(g, c)?;
@@ -145,7 +129,7 @@ impl<'f> Fc<'f> {
         for e in &env {
             self.repr[e.l as usize] = e.inner();
         }
-        let body = self.closure_body(g, c, &ty, "");
+        let body = self.closure_body(g, c, "");
         for (e, r) in env.iter().zip(outer) {
             self.repr[e.l as usize] = r;
         }
@@ -171,7 +155,7 @@ impl<'f> Fc<'f> {
         let mut ls = self.bodies().reads(c).to_vec();
         let free = ls.len();
         ls.extend_from_slice(self.bodies().binds(c));
-        let mut seen: FxHashSet<LocalId> = c.params.iter().copied().chain(c.handed).collect();
+        let mut seen: FxHashSet<LocalId> = c.params.iter().copied().collect();
         let mut env = Vec::new();
         for (k, l) in ls.into_iter().enumerate() {
             if !self.declared.any(l) || !seen.insert(l) {
@@ -253,30 +237,18 @@ impl<'f> Fc<'f> {
         }
     }
 
-    /// The body of a closure as a Rust block giving `Result`, its result taking its conversion.
-    fn closure_body(&mut self, g: &mut Gen, c: &'f Closure, out: &Ty, prelude: &str) -> R<String> {
+    /// The body of a closure as a Rust block giving `Result`.
+    fn closure_body(&mut self, g: &mut Gen, c: &'f Closure, prelude: &str) -> R<String> {
         self.closure_depth += 1;
-        self.declared.push(c.params.iter().copied().chain(c.handed).chain(c.captures.iter().map(|(_, i)| *i)));
+        self.declared.push(walk::closure_binds(c));
         let guards = std::mem::take(&mut self.guards);
         let r = self.block_parts(g, &c.body);
-        let conv = match (&c.out, &r) {
-            (Some(conv), Ok((_, ret))) => Some(self.conv_expr(g, conv, &format!("{{ {ret} }}"), &self.atom_ty(&c.body.ret), params_of(out).1)),
-            _ => None,
-        };
         self.guards = guards;
         let head = self.declared.take_head();
         self.declared.pop();
         self.closure_depth -= 1;
         let (stmts, ret) = r?;
-        let handed = match (c.handed.filter(|h| self.bodies().reads(c).contains(h)), c.params.last()) {
-            (Some(h), Some(p)) => format!("let {} = {}.clone();\n", self.name(h), self.name(*p)),
-            _ => String::new(),
-        };
-        let ret = match conv {
-            Some(e) => e?,
-            None => ret,
-        };
-        Ok(format!("{{\n{prelude}{handed}{head}{stmts}Ok({ret})\n}}"))
+        Ok(format!("{{\n{prelude}{head}{stmts}Ok({ret})\n}}"))
     }
 
     /// A function value: a closure over copies of what it reads.
@@ -307,17 +279,15 @@ impl<'f> Fc<'f> {
                 _ => Repr::Plain,
             };
         }
-        for p in c.params.iter().chain(&c.handed) {
+        for p in &c.params {
             if !matches!(self.f.local(*p).ty, Ty::Fn(..)) {
                 self.repr[*p as usize] = Repr::Plain;
             }
         }
         let params = self.closure_params(c);
-        let bound = std::mem::replace(&mut self.bound_var, !c.captures.is_empty());
         let hidden = self.hide_own(c);
-        let body = self.closure_body(g, c, ty, &prelude);
+        let body = self.closure_body(g, c, &prelude);
         self.unhide(hidden);
-        self.bound_var = bound;
         let body = body?;
         let name = g.text(&c.name);
         Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body})\n}}"))
@@ -336,15 +306,7 @@ impl<'f> Fc<'f> {
         let ft = self.f.local(fl).ty.clone();
         let (ps, _) = params_of(&ft);
         let n = ps.len();
-        let given = a.args.len() + usize::from(a.last.is_some());
-        if let (Some(h), Some(l)) = (&a.handed, &a.last)
-            && h != l
-            && !self.inline_apply.contains_key(&fl)
-            && self.reads_handed(fl)
-        {
-            return Err("an application handing its function another value than its last argument".into());
-        }
-        let inner = self.application(g, a, fl, &ft, n, given, ty)?;
+        let inner = self.application(g, a, fl, n, ty)?;
         Ok(match &a.written {
             Some(w) => {
                 let cx = self.cx();
@@ -355,17 +317,17 @@ impl<'f> Fc<'f> {
         })
     }
 
-    /// The application `a` of the function `fl` of type `ft`, of `n` parameters and `given`
-    /// arguments, as a Rust expression giving a `Result`: one call deeper where all are given.
-    #[allow(clippy::too_many_arguments)]
-    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId, ft: &Ty, n: usize, given: usize, ty: &Ty) -> R<String> {
+    /// The application `a` of the function `fl` of `n` parameters, as a Rust expression giving a
+    /// `Result`: one call deeper where all are given.
+    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId, n: usize, ty: &Ty) -> R<String> {
         if let Some(c) = self.inline_apply.get(&fl).copied() {
-            return self.applied(g, a, c, ft);
+            return self.applied(g, a, c);
         }
+        let given = a.args.len();
         if given >= n {
             let lent = self.repr[fl as usize] == Repr::ByRef && self.lends_param(fl);
             let mut xs = Vec::new();
-            for x in a.args.iter().chain(&a.last) {
+            for x in &a.args {
                 xs.push(match lent {
                     true => self.refer(g, x)?,
                     false => self.read(g, x)?,
@@ -392,24 +354,17 @@ impl<'f> Fc<'f> {
             r => return Err(format!("a partial application of a function held as {r:?}")),
         };
         let mut pre = format!("let f = {f};\n");
-        let mut slots: Vec<Option<String>> = vec![None; n];
         for (k, x) in a.args.iter().enumerate() {
             let v = self.read(g, x)?;
             writeln!(pre, "let a{k} = {v};").unwrap();
-            slots[k] = Some(format!("a{k}.clone()"));
         }
-        if let Some(x) = &a.last {
-            let v = self.read(g, x)?;
-            writeln!(pre, "let z = {v};").unwrap();
-            slots[n - 1] = Some("z.clone()".into());
-        }
-        let left: Vec<usize> = (0..n).filter(|k| slots[*k].is_none()).collect();
+        let left: Vec<String> = (given..n).map(|k| format!("r{k}")).collect();
         let (pa, pr) = g.fn_parts(ty)?;
-        let pat = match left.len() {
-            1 => format!("r{}", left[0]),
-            _ => format!("({})", left.iter().map(|k| format!("r{k}")).collect::<Vec<_>>().join(", ")),
+        let pat = match &left[..] {
+            [r] => r.clone(),
+            _ => format!("({})", left.join(", ")),
         };
-        let all: Vec<String> = (0..n).map(|k| slots[k].clone().unwrap_or_else(|| format!("r{k}"))).collect();
+        let all: Vec<String> = (0..given).map(|k| format!("a{k}.clone()")).chain(left).collect();
         let arg = match all.len() {
             1 => all[0].clone(),
             _ => format!("({},)", all.join(", ")),
@@ -417,31 +372,17 @@ impl<'f> Fc<'f> {
         Ok(format!("Ok({{\n{pre}rt::FnVal::new(f.name(), None, move |cx: &Cx, {pat}: {pa}| -> Result<{pr}, Error> {{ f.call(cx, {arg}) }})\n}})"))
     }
 
-    /// Whether the function value of `l` may read the value an application hands it: it is not
-    /// a closure of this function whose body leaves that value unread.
-    fn reads_handed(&self, l: LocalId) -> bool {
-        match self.all.get(&l) {
-            Some(c) => c.handed.is_some_and(|h| self.bodies().reads(c).contains(&h)),
-            None => true,
-        }
-    }
-
     /// The function value `c` applied by `a` where it is made: its body in place, one call deeper.
-    fn applied(&mut self, g: &mut Gen, a: &Apply, c: &'f Closure, ft: &Ty) -> R<String> {
+    fn applied(&mut self, g: &mut Gen, a: &Apply, c: &'f Closure) -> R<String> {
         let mut pre = String::new();
-        let given: Vec<&Atom> = a.args.iter().chain(&a.last).collect();
         let lent = c.own == Own::Borrow;
         let mut vals = Vec::new();
-        for x in &given {
+        for x in &a.args {
             vals.push(match lent {
                 true => self.refer(g, x)?,
                 false => self.read(g, x)?,
             });
         }
-        let handed = match (c.handed, &a.handed) {
-            (Some(_), Some(h)) => Some(self.read(g, h)?),
-            _ => None,
-        };
         for (o, i) in &c.captures {
             let src = self.copy_of(*o)?;
             let n = self.name(*i);
@@ -469,30 +410,15 @@ impl<'f> Fc<'f> {
                 self.repr[*p as usize] = Repr::Plain;
             }
         }
-        if let Some(h) = c.handed.filter(|h| self.bodies().reads(c).contains(h)) {
-            let v = match handed {
-                Some(v) => v,
-                None => format!("{}.clone()", self.name(*c.params.last().ok_or("a function value without parameters")?)),
-            };
-            writeln!(pre, "let {} = {v};", self.name(h)).unwrap();
-        }
         let hidden = self.hide_own(c);
-        self.declared.push(c.params.iter().copied().chain(c.handed).chain(c.captures.iter().map(|(_, i)| *i)));
+        self.declared.push(walk::closure_binds(c));
         let guards = std::mem::take(&mut self.guards);
         let r = self.block_parts(g, &c.body);
-        let conv = match (&c.out, &r) {
-            (Some(conv), Ok((_, ret))) => Some(self.conv_expr(g, conv, &format!("{{ {ret} }}"), &self.atom_ty(&c.body.ret), params_of(ft).1)),
-            _ => None,
-        };
         self.guards = guards;
         let head = self.declared.take_head();
         self.declared.pop();
         self.unhide(hidden);
         let (stmts, ret) = r?;
-        let ret = match conv {
-            Some(e) => e?,
-            None => ret,
-        };
         let cx = self.cx();
         let name = g.text(&c.name);
         Ok(format!("rt::deeper({cx}, {name}, || {{\n{pre}{head}{stmts}Ok({ret})\n}})"))

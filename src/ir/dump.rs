@@ -225,28 +225,21 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
             {
                 p.push_str(" borrow");
             }
-            let handed = c.handed.map_or_else(String::new, |h| format!(" handed {}", local(f, h)));
             let caps = match c.captures.is_empty() {
                 true => String::new(),
                 false => format!(" captures [{}]", c.captures.iter().map(|(o, i)| format!("{} as {}", local(f, *o), local(f, *i))).collect::<Vec<_>>().join(", ")),
             };
-            let out_conv = c.out.as_ref().map_or_else(String::new, |o| format!(" out {}", conv(o, p)));
             let kind = if c.branch { format!("{kind} branch") } else { kind.to_string() };
-            let _ = writeln!(out, "closure {kind} id {}({}){handed}{caps}{out_conv} \"{}\"", id_text(c.id, f), params.join(", "), c.name);
+            let _ = writeln!(out, "closure {kind} id {}({}){caps} \"{}\"", id_text(c.id, f), params.join(", "), c.name);
             block(out, &c.body, f, p, depth + 1);
             let _ = write!(out, "{}end", pad(depth));
         }
         Rhs::Apply(a) => {
-            let last = a.last.as_ref().map_or_else(String::new, |l| format!(" on {}", atom(f, l)));
-            let handed = a.handed.as_ref().map_or_else(String::new, |h| format!(" handed {}", atom(f, h)));
             let written = a.written.as_ref().map_or_else(String::new, |w| format!(" written {w:?}"));
-            let _ = write!(out, "apply {}({}){last}{handed}{written}", atom(f, &a.f), atoms(f, &a.args));
+            let _ = write!(out, "apply {}({}){written}", atom(f, &a.f), atoms(f, &a.args));
         }
         Rhs::Freeze(a) => {
             let _ = write!(out, "freeze {}", atom(f, a));
-        }
-        Rhs::Then(a, c) => {
-            let _ = write!(out, "then {} {}", atom(f, a), conv(c, p));
         }
         Rhs::Convert(c, a) => {
             let _ = write!(out, "convert {} {}", conv(c, p), atom(f, a));
@@ -312,7 +305,6 @@ fn id_text(id: IdRule, f: &FnDef) -> String {
     match id {
         IdRule::None => "none".into(),
         IdRule::Fixed(k) => format!("#{k}"),
-        IdRule::IfBare(k) => format!("#{k}?"),
         IdRule::Same(l) => format!("of {}", local(f, l)),
     }
 }
