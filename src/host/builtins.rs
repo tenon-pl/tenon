@@ -91,7 +91,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     for a in &e.attrs {
         match a.as_str() {
             "pure" => pure = true,
-            _ => return Err(format!("unknown attribute @{a}; known: @pure")),
+            _ => return Err(format!("unknown attribute @{a}; known: @pure @prefix @rust")),
         }
     }
     let mut vars = Vec::new();

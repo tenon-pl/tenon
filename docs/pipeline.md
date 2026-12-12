@@ -102,7 +102,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 - `no (literal integer ...) is visible: 3 has no type` (the same for floats and strings)
 - `table has 2 type parameters, as in (table k v); found (table num)` (also `found table`); `num has no type parameters; found (num text)`; in an annotation, `type (table num) of parameter t: table has 2 type parameters, ...`
 - `f takes t:(table num text); here it gets (table num num): (f t:(table num text)) num` when parameters differ
-- `@written "[_]" is declared on array and on vec: one type has it`; `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`; `unknown attribute @integers; known: @written @clone` (all notation errors: [Lexical structure and syntax](syntax.md#types) section 4)
+- `@written "[_]" is declared on array and on vec: one type has it`; `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`; `unknown attribute @integers; known: @written @clone @rust` (all notation errors: [Lexical structure and syntax](syntax.md#types) section 4)
 - `foreign types are only declared by the sources the language and the host register`
 
 </details>

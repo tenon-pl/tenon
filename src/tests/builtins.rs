@@ -56,11 +56,11 @@ fn declarations() {
         ("# a\n(extern (x n:num... g:[text]) [text])", "only function parameters take ..."),
         ("# a\n(extern (x g:[text]) [text] where a: eq)", "x: a in where is no type variable of its signature"),
         ("# a\n(extern (x n:num.int g:[text]) [text])", "unknown type num.int"),
-        ("# a\n(extern @kept (x g:[text]) [text])", "unknown attribute @kept; known: @pure"),
+        ("# a\n(extern @kept (x g:[text]) [text])", "unknown attribute @kept; known: @pure @prefix @rust"),
         ("# a\n(extern @uncounted (x g:[text]) [text])", "unknown attribute @uncounted"),
         ("# a\n(extern @switch (x g:[text]) [text])", "unknown attribute @switch"),
         ("# a\n(extern (x g:[text]) [text]", "unclosed"),
-        ("(infix left 5 +)\n# a\n(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @pure"),
+        ("(infix left 5 +)\n# a\n(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @pure @prefix @rust"),
         ("# a\n(extern @pipe (x g:[text]) [text])", "unknown attribute"),
         ("# a\n(extern (x f:text->num))", "a function without a result takes values and a last x:a..."),
         ("(infix left 5 +)\n# a\n(extern (+ a:num b:num...) num)", "+: an operator declared extern takes values, each written once"),
@@ -93,7 +93,7 @@ fn condition_signatures() {
     assert!(!Ty::parse("text->text").unwrap().fits(&Ty::parse("[text]->[text]").unwrap()) && !Ty::parse("text->num").unwrap().fits(&Ty::parse("[text]->num").unwrap()) && !Ty::parse("[text]->[text]").unwrap().fits(&Ty::parse("text->text").unwrap()));
     for (bad, msg) in [
         ("# a\n(extern (x g:[text]) num.any)", "unknown type num.any"),
-        ("# a\n(extern @eq (x g:[a]) [a])", "unknown attribute @eq; known: @pure"),
+        ("# a\n(extern @eq (x g:[a]) [a])", "unknown attribute @eq; known: @pure @prefix @rust"),
         ("# a\n(extern (x g:[a]) [a] where a: eqq)", "x: unknown trait eqq"),
         ("# a\n(extern (x y:a... n:num))", "a function without a result takes values and a last x:a... of a type of its own"),
     ] {
@@ -328,6 +328,7 @@ fn foreign_declarations_and_literals() {
     assert_eq!(read("(foreign num word)", &[read("(foreign num word)", &[]).unwrap()]).unwrap_err(), "type num is declared twice");
     for (item, msg) in [
         ("(foreign @written \"[_]\" w obj)", "w: @written \"[_]\": it has 1 holes _ for 0 type parameters, one hole each"),
+        ("(foreign @written \"[_]\" (w a b) obj)", "w: @written \"[_]\": it has 1 holes _ for 2 type parameters, one hole each"),
         ("(foreign @written \"[_] \" (w a b) obj)", "w: @written \"[_] \": it has 1 holes _ for 2 type parameters, one hole each"),
         ("(foreign @written \"[_ x _]\" (w a b) obj)", "w: @written \"[_ x _]\": a notation writes holes _ and symbols, no names or digits"),
         ("(foreign @written \"[a]\" (w a) obj)", "w: @written \"[a]\": a notation writes holes _ and symbols, no names or digits"),
@@ -338,8 +339,8 @@ fn foreign_declarations_and_literals() {
         ("(foreign @written \"!_\" (w a) obj)", "w: @written \"!_\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
         ("(foreign @written \"[_}\" (w a) obj)", "w: @written \"[_}\": a notation is closed, between [ ] or { } as in \"[_]\", or postfix, a hole and symbols as in \"_?\""),
         ("(foreign @written \"[_ * _ ]\" @written \"_?\" (w a b) obj)", "a type has @written once"),
-        ("(foreign @integers int word)", "int: unknown attribute @integers; known: @written @clone"),
-        ("(foreign @floats f word)", "f: unknown attribute @floats; known: @written @clone"),
+        ("(foreign @integers int word)", "int: unknown attribute @integers; known: @written @clone @rust"),
+        ("(foreign @floats f word)", "f: unknown attribute @floats; known: @written @clone @rust"),
         ("(foreign @clone int word)", "int: @clone is for a type carried as obj; found word"),
         ("(foreign w seq)", "w: unknown carrier seq; carriers: word float str obj"),
         ("(foreign w words)", "w: unknown carrier words; carriers: word float str obj"),

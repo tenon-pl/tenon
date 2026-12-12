@@ -282,7 +282,7 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
     let mut cloned = false;
     for a in &attrs {
         if *a != "clone" {
-            return Err(format!("{name}: unknown attribute @{a}; known: @written @clone"));
+            return Err(format!("{name}: unknown attribute @{a}; known: @written @clone @rust"));
         }
         if carrier != Carrier::Obj {
             return Err(format!("{name}: @clone is for a type carried as obj; found {}", carrier.name()));
@@ -831,9 +831,11 @@ pub(crate) fn known_types() -> String {
     format!("{}, {}", foreign.join(" "), built.join(", "))
 }
 
-/// `what` after its article: `an` before a, e, i or o, `a` otherwise (`a num`, `an array`, `a u8`).
+/// `what` after its article: `an` before a, e, i or o and before an f read as a letter (`an f64`),
+/// `a` otherwise (`a num`, `an array`, `a u8`).
 pub(crate) fn with_article(what: &str) -> String {
-    match what.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O']) {
+    let letter_f = what.strip_prefix('f').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+    match letter_f || what.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O']) {
         true => format!("an {what}"),
         false => format!("a {what}"),
     }
