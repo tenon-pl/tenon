@@ -119,7 +119,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 **Printing**
 
 - When a program is printed, a `def` is written as written, and the comment line before it is its signature: `# (twice p:a->a g:a) a`.
-- Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. So reading it back changes nothing.
+- Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. A type the head writes with `_` is written as it is there. So reading it back changes nothing.
 - An `@inline` `def` is a macro and has no inferred signature of its own; its comment prints the head as written, with no types: `# @inline (lim n p:[num]->[num])`.
 - A function argument written as an operator expression or a pipeline is printed in parentheses, for builtin functions and `def`s alike: after `(def (on p:num->num n:num) n |> p)`, `(filter id > 2)` and `(on id + 1)` are printed `(filter (id > 2))` and `(on (id + 1))`; `(on (sq |> sq))` stays as written.
 
@@ -258,6 +258,7 @@ A parameter with no written type gets its kind from its uses and its type from t
 - **The kind is decided by use.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter. Any other use makes it a value parameter. When both kinds of use appear, it is an error naming the use found first.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
+- A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
 - Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 
@@ -673,7 +674,7 @@ A function value has a function type `A->B`; this section covers how such types 
 - Function values come from:
   - **a call that leaves out the last parameter**, written in a function-type position: `sq`, `(add 1)` are `num->num`; `grow`, `(union id grow)` are `[num]->[num]`;
   - **an expression or pipeline written in a function-type position**: `(keep_if (sq <= 20))`;
-  - **partial application**, **function parameters** (section 2), and **function variables**, which need a written type: `f:num->num = sq`.
+  - **partial application**, **function parameters** (section 2), and **function variables**, which need a written type: `f:num->num = sq`, or `f:_->_ = sq`, whose parts the check infers ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).
 - A function value is called like a function: `(pred t)` or `t |> pred`, like `(p g)`; as an operator's operand, written in parentheses: `((pred t) > 5)`, `(t |> pred)`.
 - The value of a function variable is a closure: when bound, it captures the values at that time of the local variables it reads and the call's parameters. It is the same wherever it is used, and assigning those variables later does not affect it.
 - There is no conversion between function types: a function value goes only to a position of the same function type (type variables unify as usual). To use a function element by element, write it as a step and let the junction call it on each one: `xs |> (union id (add 1))` gives `[3, 5, 4, 6]`.
@@ -698,7 +699,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 - A parameter that is itself a function type is also written in parentheses: `([num]->[num])->[num]` takes a pipeline.
 - Parameters of a function type with only one parameter and a result that is not a function (`text->num`, `[num]->[num]`, `a->b`, `num->num`, `(num, num)->num`) are read as in section 2.2: a step written there is a function value, and calls that leave out the last parameter read the value that function is given, whatever the parameter type.
 - For other function types (`num->([num]->[num])->[num]`, `[num]->(([num]->[num])->[num])`), what is written is the function value itself, which comes from partial application or a `def` that gives a function value ([Evaluation](evaluation.md#partial) section 8).
-- A type variable at the result of a function type that stands for a function type makes the type flat: `a->b` at `b = num->num` is `A->num->num`, of two parameters. A step written for a parameter `a->b` reads `A`, and the function value it gives is called on the rest.
+- A type variable at the result of a function type that stands for a function type makes the type flat: `a->b` at `b = num->num` is `A->num->num`, of two parameters. A step written for a parameter `a->b` reads `A`, and the function value it gives is called on the rest. A `_` written at the result is the same.
 - Such a function value called on fewer parameters than it takes gives the function value of the rest, as any function value does: a `def` calling its parameter `(p x)`, or a built-in, which calls a function parameter on the parameters its declaration writes (`p:a->b` of `if` on `x` alone). Nothing runs until the rest are given: after `(def (loud x) y = x |> (print "ran") |> y)`, `f:num->num->num = (num.if c loud loud add2)` prints `ran` at each call of `f`, not where it is bound.
 
 **Where function values come from**
@@ -711,6 +712,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 - **Function variables**: a function variable is a local variable that stores a function value ([Variables and scope](variables.md#locals) section 5): `small:num->num = (sq <= 20)`, `f:num->num = (under 20)`, `g:[num]->[num] = (union id grow)`.
   - When the type has only one parameter and a result that is not a function, the right side is a step that reads the value that function is given (an operator expression is a step too), and the value it gives must fit the result type.
   - For other function types, the right side is a function value of that type.
+  - The type written can leave parts to the check: `h:_->_ = p` in a `def` whose `p` is `a->b`. The right side is read by it as by any type with one parameter: with `f:num->(num->num)`, `h:_->_ = (f 2)` holds the function that gives `(f 2)` for any value, a `_->num->num`.
   - Without a written type it is a value variable, of the type of the value the right side gives: when the step before gives `[num]`, `f = (index 0)` is `num?` and `t = grow` is `[num]`; a right side that gives a function value is an error.
     - The rule looks at the type the check gives the right side where the variable is written. In a polymorphic `def` that type may be a type variable, which is no function type, so the variable needs no written type, also where an instance of the `def` makes that variable a function type and the variable holds a function value: `(def (hold r) t = r |> t)` is `(hold r:a) a`, and `g:num->num->num = (hold add)` runs. With `r:num->num->num` written, `t` must be written `t:num->num->num`.
   - One name can store only one kind.
@@ -762,7 +764,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 
 **Polymorphism and loops**
 
-- Core functions and inferred `def`s are polymorphic (section 2), and users do not write type variables.
+- Core functions and inferred `def`s are polymorphic (section 2), and users do not write type variables; `_` stands for a part of a type that may be one.
 - The language has no loop over list elements: work on each element is done by junctions of the library or program (`map`, `each` of the set in [Evaluation](evaluation.md#choosing) section 3.2) or by functions such as `list.map` ([Evaluation](evaluation.md#junctions) section 3).
 
 **Examples** (each part can be read in; after `#` is the signature or the program's value)

@@ -181,7 +181,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
 
   - `v` of `(on v:num->num) sw` is a parameter of function type, and its argument is read like any such parameter ([Function definitions](functions.md#function-params) section 2.2): `(on inc)`, `(on (add 1))`, `(on (id + 1))`. `inc |> on` hands it the function value `inc`.
   - The value holds the function value, which copies the variables it reads when it is made ([Function definitions](functions.md#function-values) section 8).
-  - `case` takes it out by a name with its type written, `(on f:num->num)` (section 4).
+  - `case` takes it out by a name with its type written, `(on f:num->num)`, or `(on f:_->_)` (section 4).
 
 <details>
 <summary>Examples</summary>
@@ -202,6 +202,26 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
     done empty
     s))
 (take 4 (evens 0))                    # [0, 2, 4, 6]
+```
+
+A lazy list of any type. The function its rest is has a type variable in its type, `num->(lz a)`, which a program writes `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4):
+
+```
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (from n:num) (cons (n, (id + n |> (id + 1) |> from))))
+(def (take k:num l)
+  (if (k == 0)
+    empty
+    (case nil empty (cons (x, next:num->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l)
+    0))                                                                                              # (take k:num l:(lz a)) [a]
+(def (each f l) (case nil nil (cons (x, next:_->_)) (cons ((f x), (next |> (each f)))) l))           # (each f:a->b l:(lz a)) (lz b)
+(def (keep p l)
+  (case
+    nil nil
+    (cons (x, next:_->_)) (if (p x) (cons (x, (next |> (keep p)))) (keep p (next 0)) 0)
+    l))                                                                                              # (keep p:a->num l:(lz a)) (lz a)
+(take 3 (from 0))                                     # [0, 1, 2]
+(take 3 (each show (keep (id > 4) (from 0))))         # [5, 6, 7]
 ```
 
 </details>
@@ -294,7 +314,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - Like other local variables, the names are of two kinds, decided by whether a type is written ([Variables and scope](variables.md#locals) section 5):
   - a name alone is a value variable;
   - a name followed by a function type (`(some f:num->num)`, `(some (f:num->num, k))`) is a function variable: it stores the carried function value and is read as a function variable in the branch (`(f 3)`, `3 |> f`).
-- The type written is one a program can write, without type variables. In a polymorphic `def`, a carried function whose type has one (`num->a`) is not bound to a name; the branch hands it on as the value it reads: after `(def (call_at n p) (p n))`, `(def (run_at n d o) o |> (case run (call_at n) idle d))` is `(run_at n:num d:a o:(op a)) a`.
+- The type written can leave parts to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4), as it must in a polymorphic `def` where the carried function's type has a type variable: after `(type (op a) <run: num->a | idle>)`, `(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` is `(run_at n:num d:a o:(op a)) a`.
 - Patterns have only this one level.
 - `TAG` is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
 - Tuples are taken apart with `(a, b) = X` ([Tuples](tuples.md#binding) section 3), not by a branch.
@@ -341,8 +361,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 **Errors**
 
 - `n:num in (some n:num): a name there takes a type where it holds a function value, as in (some f:num->num)` (a type that is not a function type)
-- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)` (a carried function, no type written)
-- `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's)
+- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)` (a carried function, no type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
+- `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->a; the value it is bound to is num->(num->num)` (`(some g:num->_)`: write `g:num->(_->_)`)
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`; also for `(none _)`

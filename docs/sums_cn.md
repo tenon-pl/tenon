@@ -181,7 +181,7 @@
 
   - `(on v:num->num) sw` 的 `v` 是函数类型的参数，它的实参照任何这样的参数读（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）：`(on inc)`、`(on (add 1))`、`(on (id + 1))`。`inc |> on` 把函数值 `inc` 交给它。
   - 值里存的是函数值，造出时复制它读的变量（《[函数定义](functions_cn.md#function-values)》 第 8 节）。
-  - `case` 用写了类型的名字取出它：`(on f:num->num)`（第 4 节）。
+  - `case` 用写了类型的名字取出它：`(on f:num->num)`，或 `(on f:_->_)`（第 4 节）。
 
 <details>
 <summary>例子</summary>
@@ -202,6 +202,26 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
     done empty
     s))
 (take 4 (evens 0))                    # [0, 2, 4, 6]
+```
+
+任何类型的惰性列表。其余部分这个函数的类型 `num->(lz a)` 里有类型变量，程序写成 `_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）：
+
+```
+(type (lz a) <nil | cons: (a, num->(lz a))>)
+(def (from n:num) (cons (n, (id + n |> (id + 1) |> from))))
+(def (take k:num l)
+  (if (k == 0)
+    empty
+    (case nil empty (cons (x, next:num->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l)
+    0))                                                                                              # (take k:num l:(lz a)) [a]
+(def (each f l) (case nil nil (cons (x, next:_->_)) (cons ((f x), (next |> (each f)))) l))           # (each f:a->b l:(lz a)) (lz b)
+(def (keep p l)
+  (case
+    nil nil
+    (cons (x, next:_->_)) (if (p x) (cons (x, (next |> (keep p)))) (keep p (next 0)) 0)
+    l))                                                                                              # (keep p:a->num l:(lz a)) (lz a)
+(take 3 (from 0))                                     # [0, 1, 2]
+(take 3 (each show (keep (id > 4) (from 0))))         # [5, 6, 7]
 ```
 
 </details>
@@ -294,7 +314,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 名字同别的局部变量分两种，由写没写类型定（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：
   - 只写名字是值变量；
   - 名字后面写函数类型（`(some f:num->num)`、`(some (f:num->num, k))`）是函数变量：存带的函数值，在分支里照函数变量读（`(f 3)`、`3 |> f`）。
-- 写的类型是程序写得出的类型，不含类型变量。多态的 `def` 里，类型含类型变量的函数（`num->a`）不能绑定成名字，由分支把它作为读到的值交出去：`(def (call_at n p) (p n))` 之后，`(def (run_at n d o) o |> (case run (call_at n) idle d))` 是 `(run_at n:num d:a o:(op a)) a`。
+- 写的类型可以用 `_` 把一部分留给检查（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）；多态的 `def` 里，带的函数的类型含类型变量时必须这样写：`(type (op a) <run: num->a | idle>)` 之后，`(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` 是 `(run_at n:num d:a o:(op a)) a`。
 - 模式只有这一层。
 - `TAG` 只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签。
 - 元组用 `(a, b) = X` 拆开（《[元组](tuples_cn.md#binding)》 第 3 节），不用分支。
@@ -341,8 +361,8 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 **报错**
 
 - `n:num in (some n:num): a name there takes a type where it holds a function value, as in (some f:num->num)`（写的不是函数类型）
-- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)`（带的值是函数而名字没写类型）
-- `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）
+- `f holds num->num, a function value: a branch of case binds one where its type is written, as in (TAG f:num->num)`（带的值是函数而名字没写类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
+- `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->a; the value it is bound to is num->(num->num)`（`(some g:num->_)`：要写 `g:num->(_->_)`）
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`；`(none _)` 也这样

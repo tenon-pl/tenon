@@ -1,7 +1,7 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`.
 
 use crate::sema::ast::{Choice, Fun, Holds, On, Pipe, Slot, show_tuple_taken, stage, starts_with_value};
-use crate::sema::elab::{ELEM, Elab, name_read, reading_of, some_value};
+use crate::sema::elab::{ELEM, Elab, leaves_reading, name_read, reading_of, some_value};
 use crate::sym::Sym;
 use crate::parse::syntax::{Node, Pipeline, Syn};
 use crate::types::Ty;
@@ -15,6 +15,8 @@ use std::sync::Arc;
 pub(crate) enum Wanted<'t> {
     Nothing,
     Type(&'t Ty),
+    /// The type written for such a parameter, each `_` in it a type the check gives.
+    Written(&'t Ty),
     Open,
 }
 
@@ -70,6 +72,10 @@ impl<'a> Elab<'a> {
         for pl in positions {
             let at = match want {
                 Wanted::Type(t) => t.positions().and_then(|ts| ts.get(ps.len())).map_or(Wanted::Nothing, Wanted::Type),
+                Wanted::Written(t) => match t.positions().and_then(|ts| ts.get(ps.len())) {
+                    Some(t) if leaves_reading(t) => Wanted::Open,
+                    t => t.map_or(Wanted::Nothing, Wanted::Written),
+                },
                 w => w,
             };
             ps.push(self.inside(|e| e.position(pl, at))?);
@@ -104,7 +110,7 @@ impl<'a> Elab<'a> {
                 self.count_param(*n);
                 (Pipe::Var(Slot::Param(i, (*n).into(), Default::default())), self.params[i].ty.clone().unwrap())
             }
-            _ if let Wanted::Type(w) = want
+            _ if let Wanted::Type(w) | Wanted::Written(w) = want
                 && w.is_function() =>
             {
                 self.no_macro_value(x, || format!("a position of the tuple takes {w}"))?;

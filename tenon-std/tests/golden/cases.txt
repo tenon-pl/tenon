@@ -47,3 +47,7 @@ tests/golden/fixtures/repl/std.txt
 -x
 repl now
 a.tn b.tn
+
+[repl]
+# `_` in types.
+tests/golden/fixtures/repl/holes.txt

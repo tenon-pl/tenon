@@ -137,7 +137,7 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
   | `s2 = ((index 0) \|> show)` | `text` |
   | `u = (f 3)`（`f` 给出元组） | 元组 |
 
-- **函数变量**存函数值，要写类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
+- **函数变量**存函数值，要写类型：`f:num->num = inc`、`(h:num->num, k) = fs`、`case` 的分支 `(some f:num->num)`；类型的一部分可以用 `_` 留给检查，如 `f:_->_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）（《[函数定义](functions_cn.md#function-values)》 第 8 节，《[元组](tuples_cn.md#binding)》 第 3 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
 - **一个变量只有一种类型**，运行前就定下：再绑定时右边要给出同一类型的值。
 - 值变量单独写成一个名字时就是它的值，写在哪里都一样；不读上一步的输出。右边在执行到它那一步时求一次值。
 - 局部变量**按词法**查找：每次运行（顶层的程序、`def` 的调用……）有自己的一套。被调用的 `def` 看不到调用处的局部变量。
@@ -172,6 +172,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `t = empty |> ... |> t = (union id)` 可以：`[a]` 和 `[num]` 是同一类型。
 - 前一个绑定的类型在再绑定处还不知道时，它由前一个绑定和别的用法定下（和先后无关）；再绑定照样要给出这个类型。
 - 值变量和函数变量之间不能互换。
+- 再绑定的函数变量类型不变：`h:num->num = inc` 之后，`h:_->_ = (id + 1)` 是同一个类型，`h:text->num = ...` 是错误。
 - 局部变量不能和全局变量、函数、`def` 名或参数同名，所以遮不住全局变量。也不能用语言的词作名字：`_ = 3` 报错，`(a, _) = t` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
 **读值变量**
@@ -210,6 +211,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
 - `r holds num, so it cannot be bound to text: (show (inc g)) gives text`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
+- `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
+- `f:num = ...: a function variable takes a function type, as in num->num or text->text`（`f:_ = 3` 也是）
 - `ns holds [num], not a num`（`ns + 1`）
 - `w is a value variable, which takes no arguments: write w alone; a variable holds a function where its type is written (w:TYPE)`（`3 |> w = id |> (w 3)`）
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone`（`(keep 3)`）

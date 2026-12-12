@@ -1248,14 +1248,14 @@ impl<'a, 'c> Fb<'a, 'c> {
                             }
                         }
                     }
-                    Holds::Fn(t, _) if t.reads_given() && !ast::is_given(e) => {
+                    Holds::Fn(t, at) if t.reads_given() && !ast::is_given(e) => {
                         let out = cell.joint().and_then(|j| j.convert.clone());
-                        self.captured(e, Some(t.clone()), out.as_deref())?
+                        self.held(e, &ast::held_ty(t, at), arity(t), out.as_deref())?
                     }
                     _ => self.scoped_if(e, |fb| fb.step(e, x.clone(), false))?,
                 };
                 let ty = match held {
-                    Holds::Fn(t, _) => t.clone(),
+                    Holds::Fn(t, at) => ast::held_ty(t, at),
                     Holds::Value => self.ty(&v),
                 };
                 let l = self.assign(*n, ty);

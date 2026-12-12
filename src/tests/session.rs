@@ -80,9 +80,33 @@ fn an_item_that_fails_leaves_the_session_as_it_was() {
 }
 
 #[test]
+fn a_function_variable_holds_the_type_inferred_for_its_parts() {
+    let mut s = session();
+    s.feed("f:_->_ = inc").unwrap();
+    assert_eq!(s.type_of("f").unwrap(), "num->num");
+    assert!(s.info("f").unwrap().ends_with("f:num->num\n"));
+    assert_eq!(shown(&mut s, "(f 1)"), "2");
+    assert_eq!(shown(&mut s, "f:_->_ = show"), "error: f holds num->num; show gives text, not a num");
+    s.feed("f:_->_ = (id + 5)").unwrap();
+    assert_eq!(shown(&mut s, "(f 1)"), "6");
+    assert!(shown(&mut s, "(f \"a\")").starts_with("error: "));
+}
+
+#[test]
+fn an_item_decides_the_types_of_the_variables_it_binds() {
+    let mut s = session();
+    let open = |n: &str, t: &str| format!("error: {n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides");
+    assert_eq!(shown(&mut s, "g:_->_ = id"), open("g", "a->a"));
+    assert_eq!(shown(&mut s, "1 |> t = empty"), open("t", "[a]"));
+    assert_eq!(shown(&mut s, "1 |> t = empty |> t |> (list.concat (list.one 1))"), "[1]");
+    assert_eq!(shown(&mut s, "t"), "[]");
+}
+
+#[test]
 fn a_variable_bound_in_a_branch_or_an_argument_is_not_left() {
     let mut s = session();
     s.feed("(def (id2 x) x)").unwrap();
+    assert_eq!(shown(&mut s, "(case (some f:_->_) (f 1) none 0 (some inc))"), "2");
     assert_eq!(shown(&mut s, "(case (some v) 1 none 0 none)"), "0");
     assert_eq!(shown(&mut s, "(case (some v) v none 0 (some 4))"), "4");
     assert_eq!(shown(&mut s, "1 |> (if 1 (u = 3) id2)"), "1");
@@ -90,6 +114,18 @@ fn a_variable_bound_in_a_branch_or_an_argument_is_not_left() {
     assert!(shown(&mut s, "u").starts_with("error: "));
     assert_eq!(shown(&mut s, "2 |> (w = 4 |> inc)"), "3");
     assert_eq!(shown(&mut s, "w"), "4");
+}
+
+#[test]
+fn a_def_written_with_parts_to_infer_reads_back_as_printed() {
+    let mut s = session();
+    s.feed("(def (add k:num n:num) n + k)\n(def (part f:num->_ x:_) h:num->num->num = f |> (h x 2))\n(def (ap f:_->_ x:_) (f x))").unwrap();
+    let text = s.show();
+    assert!(text.contains("(def (part f:num->_ x:_) h:num->num->num = f |> (h x 2))"), "{text}");
+    let mut t = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
+    t.feed(text.clone()).unwrap();
+    assert_eq!(t.show(), text);
+    assert_eq!(shown(&mut t, "(part add 1)"), "3");
 }
 
 #[test]

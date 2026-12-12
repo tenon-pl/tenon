@@ -975,6 +975,12 @@ pub enum Holds {
     Fn(crate::types::Ty, Cell),
 }
 
+/// The type a function variable bound as `Holds::Fn(t, at)` holds: `t`, or what the check gives
+/// where `t` leaves it a part.
+pub(crate) fn held_ty(t: &Ty, at: &Cell) -> Ty {
+    at.ty().filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
+}
+
 impl Holds {
     /// The value it holds, for messages.
     pub fn what(&self) -> String {

@@ -119,7 +119,7 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - `t = (1, u)` binds a value variable like any other ([Variables and scope](variables.md#locals) section 5): it stores the tuple, and the check settles its type, however the right side is written. `t = (wrap 3)` and `t = ((wrap 3) |> id)` are both variables of the tuple `(num, num)`.
 - A variable has one type.
 - **Destructuring binding** `(r, n) = t` gives a name to each position at once; each name is a value variable of that position's type.
-- A position that is a function needs a written type and is bound as a function variable: `(h:num->num, k) = fs`.
+- A position that is a function needs a written type and is bound as a function variable: `(h:num->num, k) = fs`. Parts of it can be left to the check: `(h:_->_, k) = fs` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).
 - The left side writes only names (and the types of function variables), without nesting. To take apart an inner tuple, write `(a, b) = d` again.
 - `_` in place of a name binds nothing for that position, which then needs no type: `(a, _) = t`, `(n, _) = (1, inc)` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
@@ -133,13 +133,14 @@ A tuple can be bound to one name, or taken apart into one name per position.
 
   ```
   (def (f fs) (h:num->num, k) = fs |> k)     # (f fs:(num->num, a)) a
+  (def (run fs) (h:_->_, k) = fs |> (h k))   # (run fs:(a->b, a)) b
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
   ```
 
 **Errors**
 
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`: `t = (1, 2) |> t = 3`.
-- `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`: a function position bound without a written type.
+- `position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs`: a function position bound without a written type. A part of the type that is a type variable is written `_`: `(h:num->_, k)`.
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`: the number of names and positions differ.
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`: a name already holds another type.
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`

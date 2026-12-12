@@ -203,10 +203,12 @@ What may be assigned, and what type the right side of an assignment must give ([
   - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`
 - When a local variable is bound again:
   - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
+  - a function variable is given another type: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
 - The step bound to a function variable does not give the function's result: `h:num->num = (f 2)` after `(def (f n:num) inc)` reports `h holds num->num; (f 2) gives num->num, not a num`
 - The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
-- A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`
+- A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`. A type variable in the type is written `_`, so that what the error writes can be written: `as in q:num->_ = ...` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4)
+- A type that is no function type written for a name of these places, `x:num = 3`, `x:_ = 3`: `x:_ = ...: a function variable takes a function type, as in num->num or text->text`
 - An `=` written in a condition (`(if (id = 3) ...)`): `an assignment is a step; compare with ==`
 
 <a id="definitions"></a>

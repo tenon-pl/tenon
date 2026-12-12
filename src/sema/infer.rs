@@ -384,6 +384,8 @@ pub(crate) struct Infer<'a> {
     pub(crate) values: rustc_hash::FxHashSet<usize>,
     /// The local variables that hold a value a step gives, and its type, the latest last.
     pub(crate) locals: Locals,
+    /// The names of `locals` that are function variables.
+    pub(crate) fns: rustc_hash::FxHashSet<Name>,
     pub(crate) own: Vec<Own>,
     /// The module whose top-level statements are checked, where they are not the program's.
     pub(crate) module: Option<Sym>,
@@ -456,7 +458,7 @@ impl<'a> Infer<'a> {
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0, values: Default::default(),
-            locals: Locals::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), record: false, nodes: Vec::new(),
+            locals: Locals::default(), fns: Default::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), record: false, nodes: Vec::new(),
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), unfed: Default::default(), traced: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0,
@@ -1380,14 +1382,14 @@ impl<'a> Infer<'a> {
                             super::ast::Pipe::Tuple(ps, _) => ps.get(*i).map_or("", |(q, _)| super::flow::no_junction(q)),
                             _ => "",
                         };
-                        return Err(format!("{} gives {t}{note}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t))), u.of_shown()));
+                        return Err(format!("{} gives {t}{note}, a function value: a variable holds one where its type is written, as in {} = {}", from(), u.shown(Some((*i, &t.writable()))), u.of_shown()));
                     }
                     self.unify(v, p);
                 }
                 Take::Again(n, had) => self.rebind(*n, had, p, &from)?,
                 Take::Fn(n, f) => {
                     if !self.fn_runs_as(p, f) {
-                        return Err(self.misfed(p).unwrap_or_else(|| format!("{n} holds {f}; {} gives {}", from(), self.zonk(p))));
+                        return Err(self.misfed(p).unwrap_or_else(|| format!("{} holds {}; {} gives {}", n.written(), self.zonk(f), from(), self.zonk(p))));
                     }
                 }
             }
@@ -1399,7 +1401,7 @@ impl<'a> Infer<'a> {
     /// its type written holds.
     fn no_fn_values(&self) -> Result<(), String> {
         let mut memo = Default::default();
-        for (n, held) in self.locals.iter().into_iter().filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
+        for (n, held) in self.locals.iter().into_iter().filter(|(n, _)| !self.fns.contains(n) && !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
             if let t @ Ty::Fn(..) = self.zonk_memo(&held, &mut memo) {
                 if let Some(e) = self.misfed(&held) {
                     return Err(e);
@@ -1407,8 +1409,8 @@ impl<'a> Infer<'a> {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
                     _ if t.no_result() => format!("{n} holds {t}, which is no value"),
-                    true => format!("{n} holds {t}, a function value: a branch of case binds one where its type is written, as in (TAG {n}:{t})"),
-                    false => format!("{n} holds {t}, a function value: a variable holds one where its type is written, as in {n}:{t} = ..."),
+                    true => format!("{n} holds {t}, a function value: a branch of case binds one where its type is written, as in (TAG {n}:{})", t.writable()),
+                    false => format!("{n} holds {t}, a function value: a variable holds one where its type is written, as in {n}:{} = ...", t.writable()),
                 });
             }
         }
@@ -1954,6 +1956,26 @@ impl<'a> Infer<'a> {
         (out, order)
     }
 
+    /// The type a local variable holds.
+    pub(crate) fn local(&self, n: Name) -> Option<Ty> {
+        self.locals.get(n)
+    }
+
+    pub(crate) fn bind_local(&mut self, n: Name, t: Ty) {
+        self.locals.bind(n, t);
+    }
+
+    /// The type the function variable `n` holds, its type written as `t`: each `_` of it one
+    /// type of the check's, the same at every place that reads `n`.
+    pub(crate) fn fn_held(&mut self, n: Name, t: &Ty) -> Ty {
+        self.local(n).unwrap_or_else(|| {
+            let t = super::flow::fresh_vars(self, t);
+            self.fns.insert(n);
+            self.bind_local(n, t.clone());
+            t
+        })
+    }
+
     /// Records in the call `c` of a `def`, of the signature `inst`, what the variables of its
     /// signature are there; not for a call of a function of the group checked (`own`), whose
     /// variables are the group's.
@@ -1965,13 +1987,12 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// The type a local variable holds.
-    pub(crate) fn local(&self, n: Name) -> Option<Ty> {
-        self.locals.get(n)
-    }
-
-    pub(crate) fn bind_local(&mut self, n: Name, t: Ty) {
-        self.locals.bind(n, t);
+    /// Records in `cell` the type `t` a function variable bound there holds, where a part of it
+    /// is the check's to give.
+    pub(crate) fn record(&mut self, cell: &Cell, t: &Ty) {
+        if self.record && t.has_vars() {
+            self.nodes.push((cell.clone(), t.clone(), self.body));
+        }
     }
 }
 
