@@ -1,0 +1,251 @@
+//! The solver of the check: the types of a group of functions, or of one top-level item, from what
+//! its places ask of them.
+//!
+//! The check adds constraints on types with unknowns, then calls `solve` and reads the types and,
+//! by constraint, what was chosen. What is found depends on the constraints alone, not on the
+//! order they are added in; `at`, their place in the text, only orders the errors.
+//!
+//! - `run.rs`: what the types known decide.
+//! - `stuck.rs`: what is decided where they do not.
+//! - `roles.rs`: which `@junction` and `@convert` may be the one.
+//! - `types.rs`: types, unification.
+//!
+//! The implementations a call needs decide no type: the check keeps them and looks them up once
+//! this is done.
+
+mod roles;
+mod run;
+mod stuck;
+#[cfg(test)]
+mod tests;
+mod types;
+
+use crate::hash::FastMap;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::rc::Rc;
+
+pub(crate) use roles::{Reader, Roles, Use};
+pub(crate) use types::{Clash, Head, T, Types, Written};
+
+/// A constraint of a `Solver`, by its place there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct Id(pub(crate) u32);
+
+#[derive(Clone, Debug)]
+pub(super) enum Kind {
+    Equal { have: T, want: T },
+    Put { from: T, to: T },
+    Give { from: T, to: T, equal: bool, alone: bool },
+    Join { from: T, readers: Rc<[Reader]>, gives: T, out: T },
+    Read { on: T, untold: Untold },
+    Lacks { lacks: T, first: T, gives: T, to: T },
+}
+
+/// How a `read` whose place no other use tells the type of is answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Untold {
+    /// What is written is a value, whichever way it is read.
+    Value,
+    /// The ways to read it differ: an error that asks for the type.
+    Error,
+}
+
+/// How to read what is written at a place (`Reads::read`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reading {
+    /// By the outermost constructor of the type of the place, which is known.
+    Told,
+    /// As a value, nothing telling that type.
+    Value,
+    /// A call that lacks parameters, as a step that the value given fills.
+    Step,
+    /// Such a call, as the function of the parameters it lacks.
+    Function,
+}
+
+/// What a constraint was decided as.
+#[derive(Clone, Debug)]
+pub(crate) enum Outcome {
+    /// The value goes there as it is.
+    Equal,
+    Convert(Use),
+    /// The junction, and for each reader the `put` that takes the value to it, none where it goes
+    /// as it is.
+    Join(Use, Rc<[Option<Id>]>),
+    /// A value as the function that always gives it, its result taken to that of the function type
+    /// by a constraint of its own.
+    Constant(Id),
+    /// A function of several parameters as the function of the tuple of them.
+    Tupled,
+    /// A function of several parameters as the function of its first one, which gives the function
+    /// of the others.
+    Curried,
+    Read(Reading),
+    Failed,
+}
+
+/// Why a constraint cannot hold. The types are those known when it was found.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Fault {
+    /// `have` is not `want`: they differ at the parts of the clash.
+    Differ { have: T, want: T, clash: Clash },
+    /// No `@convert` makes `have` a `want`.
+    NoConvert { have: T, want: T },
+    /// Several do, none more specific (their places in `Roles`).
+    Converts { have: T, want: T, defs: Vec<usize> },
+    /// No `@junction` hands `from` on to a step that takes `readers`.
+    NoJunction { from: T, readers: Vec<T> },
+    /// Several do, none more specific: write the type the step takes.
+    Junctions { from: T, readers: Vec<T>, defs: Vec<usize> },
+    /// A type only its uses tell, where they tell different ones: each constraint with its type.
+    Uses { of: T, uses: Vec<(Id, T)> },
+    /// What was chosen while nothing told the type `of`, the value's or what the step gives, is not
+    /// what that type, told by what followed, asks for: write it.
+    Later { of: T },
+    /// A function that lacks several parameters, where nothing tells whether the value `given` is
+    /// their tuple or the first one.
+    Untold { given: T },
+    /// What is written reads a value before it, and nothing tells whether a function is taken.
+    UntoldPlace { place: T },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Error {
+    pub(crate) at: u32,
+    pub(crate) id: Id,
+    pub(crate) fault: Fault,
+}
+
+/// What reads an argument once the type of its place is known, adding its constraints.
+pub(crate) trait Reads {
+    fn read(&mut self, s: &mut Solver, id: Id, how: Reading);
+}
+
+impl<F: FnMut(&mut Solver, Id, Reading)> Reads for F {
+    fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
+        self(s, id, how)
+    }
+}
+
+struct Constraint {
+    at: u32,
+    kind: Kind,
+    outcome: Option<Outcome>,
+    queued: bool,
+    /// When stuck, how it is decided and the types it waits for.
+    rank: stuck::Rank,
+    on: Vec<T>,
+    /// Waits for a type another constraint gives.
+    blocked: bool,
+    /// Of its places among the stuck ones only the one with this number counts.
+    turn: u32,
+    /// The unknowns it is listed at.
+    listed: Vec<T>,
+}
+
+#[derive(Default)]
+pub(crate) struct Solver {
+    pub(crate) types: Types,
+    roles: Rc<Roles>,
+    all: Vec<Constraint>,
+    /// Constraints to look at: equalities first, then by place in the text.
+    queue: BinaryHeap<Reverse<(bool, u32, Id)>>,
+    /// Constraints nothing known decides, by how they are decided then (`stuck::Rank`).
+    stuck: BinaryHeap<Reverse<(stuck::Rank, u32, Id, u32)>>,
+    /// Those of them that wait for another.
+    blocked: Vec<Id>,
+    /// The constraints that change with an unknown, and those that give it.
+    waits: FastMap<T, Vec<Id>>,
+    givers: FastMap<T, Vec<Id>>,
+    errors: Vec<Error>,
+    /// Those decided with a type taken as one nothing tells, to look at again at the end.
+    assumed: Vec<Id>,
+    /// The times a constraint was looked at.
+    #[cfg(test)]
+    looks: usize,
+}
+
+impl Solver {
+    pub(crate) fn new(roles: Rc<Roles>) -> Solver {
+        Solver { roles, ..Solver::default() }
+    }
+
+    /// Empty, for the next group; what it took of memory stays.
+    pub(crate) fn clear(&mut self, roles: Rc<Roles>) {
+        self.roles = roles;
+        self.types.clear();
+        self.all.clear();
+        self.queue.clear();
+        self.stuck.clear();
+        self.blocked.clear();
+        self.waits.clear();
+        self.givers.clear();
+        self.errors.clear();
+        self.assumed.clear();
+    }
+
+    /// `have` is `want`, as at a place declared a type variable.
+    pub(crate) fn equal(&mut self, at: u32, have: T, want: T) -> Id {
+        self.add(at, Kind::Equal { have, want })
+    }
+
+    /// A value goes to a place: as it is or through one `@convert`.
+    pub(crate) fn put(&mut self, at: u32, from: T, to: T) -> Id {
+        self.add(at, Kind::Put { from, to })
+    }
+
+    /// What is written goes to a place that may take a function: as `put`; a function where one is
+    /// taken as it is, its parameters in a tuple or one by one where it has several; and a value
+    /// where a function of one parameter is taken as the function that always gives it, the result
+    /// of that function type declared a type variable where `equal`. A type nothing tells is that of
+    /// the function taken for a name written `alone`, and of no function for anything else.
+    pub(crate) fn give(&mut self, at: u32, from: T, to: T, equal: bool, alone: bool) -> Id {
+        self.add(at, Kind::Give { from, to, equal, alone })
+    }
+
+    /// The value of type `from` goes by a junction to the step whose parts `readers` read it and
+    /// which gives `gives` (`Types::own` for a step without a value); `out` is what comes of it.
+    pub(crate) fn join(&mut self, at: u32, from: T, readers: &[Reader], gives: T, out: T) -> Id {
+        self.add(at, Kind::Join { from, readers: readers.into(), gives, out })
+    }
+
+    /// Asks how what is written at a place of type `on` is read.
+    pub(crate) fn read(&mut self, at: u32, on: T, untold: Untold) -> Id {
+        self.add(at, Kind::Read { on, untold })
+    }
+
+    /// Asks how a call that lacks the parameters `lacks`, two or more, and then gives `gives` is
+    /// read where the function type `to` of one parameter is taken.
+    pub(crate) fn lacks(&mut self, at: u32, lacks: &[T], gives: T, to: T) -> Id {
+        let rest = self.types.func(&lacks[1..], gives);
+        let first = self.types.func(&[lacks[0]], rest);
+        let lacks = self.types.tuple(lacks);
+        self.add(at, Kind::Lacks { lacks, first, gives, to })
+    }
+
+    fn add(&mut self, at: u32, kind: Kind) -> Id {
+        let id = Id(self.all.len() as u32);
+        self.all.push(Constraint { at, kind, outcome: None, queued: false, rank: stuck::Rank::Untold, on: Vec::new(), blocked: false, turn: 0, listed: Vec::new() });
+        self.look_at(id);
+        id
+    }
+
+    fn look_at(&mut self, id: Id) {
+        let c = &mut self.all[id.0 as usize];
+        if c.outcome.is_none() && !c.queued {
+            c.queued = true;
+            self.queue.push(Reverse((!matches!(c.kind, Kind::Equal { .. }), c.at, id)));
+        }
+    }
+
+    /// What `id` was decided as, once solved.
+    pub(crate) fn outcome(&self, id: Id) -> &Outcome {
+        self.all[id.0 as usize].outcome.as_ref().unwrap_or(&Outcome::Failed)
+    }
+
+    /// The types written out, the first type variable numbered `first`.
+    pub(crate) fn written(&self, first: u32) -> Written<'_> {
+        Written::new(&self.types, first)
+    }
+}

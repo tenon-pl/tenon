@@ -1,0 +1,291 @@
+//! Which `@junction` hands a value to a step and which `@convert` makes it another type, where
+//! the types may still be unknown in part.
+//!
+//! A definition is a candidate while it matches for some types put for the unknowns. One is out
+//! where, whenever it matches, another matches too and goes before it: a junction that needs no
+//! `@convert` before one that does, then the more specific. More known types only take candidates
+//! away, so a single one left is the answer, or the types written are an error.
+
+use super::types::{T, Types};
+use crate::sema::defs::{Def, Role};
+use crate::types::{Ty, Tys};
+use std::sync::Arc;
+
+/// The types of a `@junction` or `@convert` definition, its type variables numbered from 0.
+#[derive(Clone)]
+pub(crate) struct Pattern {
+    /// The value that flows; the type converted from.
+    pub(crate) from: Ty,
+    /// The step, a function of one parameter; the type converted to.
+    pub(crate) to: Ty,
+    /// What a junction gives; as `to` for a `@convert`.
+    pub(crate) gives: Ty,
+}
+
+/// The definitions of one role in view, with which is more specific than which.
+#[derive(Default)]
+struct Set {
+    all: Vec<Pattern>,
+    above: Vec<Vec<bool>>,
+}
+
+impl Set {
+    fn new(all: Vec<Pattern>) -> Set {
+        let pair = |p: &Pattern| Ty::Tuple(Tys::from([p.from.clone(), p.to.clone()]));
+        let pairs: Vec<Ty> = all.iter().map(pair).collect();
+        let above = |i: usize| (0..pairs.len()).map(|j| i != j && crate::sema::select::instance_of(&pairs[i], &pairs[j])).collect();
+        Set { above: (0..pairs.len()).map(above).collect(), all }
+    }
+}
+
+/// The definitions the constraints of one module choose from, each by its place in the list they
+/// were given in.
+#[derive(Default)]
+pub(crate) struct Roles {
+    junctions: Set,
+    converts: Set,
+}
+
+/// A definition of `Roles` at one place: its place in its list and what its type variables are.
+#[derive(Clone, Debug)]
+pub(crate) struct Use {
+    pub(crate) def: usize,
+    pub(crate) vars: Vec<T>,
+}
+
+/// What reads the value a junction hands on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Reader {
+    pub(crate) takes: T,
+    /// Its parameter is declared a type variable, which takes the value as it is.
+    pub(crate) equal: bool,
+}
+
+/// What a value goes through to a place.
+enum Way {
+    Equal,
+    Convert(usize),
+    /// Several of them still may be.
+    Open,
+}
+
+/// A junction that may be the one, and whether one that needs no `@convert`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Candidate {
+    pub(super) def: usize,
+    pub(super) plain: bool,
+}
+
+/// A value of type `from` read by the `readers` of a step that gives `gives`.
+#[derive(Clone, Copy)]
+pub(super) struct Site<'a> {
+    pub(super) from: T,
+    pub(super) readers: &'a [Reader],
+    pub(super) gives: T,
+}
+
+/// A pattern with types for its variables: from, to, gives.
+struct Open {
+    from: T,
+    to: T,
+    gives: T,
+    vars: Vec<T>,
+}
+
+impl Pattern {
+    /// The role of `d`, where it has one, and its types.
+    fn of(d: &Def) -> Option<(Role, Pattern)> {
+        let r = d.role.as_ref()?;
+        let (from, to) = r.pattern();
+        Some((r.role, Pattern { from, to, gives: r.sig.result.clone() }))
+    }
+
+    fn open(&self, types: &mut Types) -> Open {
+        let mut vars: Vec<T> = Vec::new();
+        let mut read = |types: &mut Types, t: &Ty| {
+            types.of(t, &mut |types, k| {
+                while vars.len() <= k as usize {
+                    vars.push(types.unknown());
+                }
+                vars[k as usize]
+            })
+        };
+        let (from, to, gives) = (read(types, &self.from), read(types, &self.to), read(types, &self.gives));
+        Open { from, to, gives, vars }
+    }
+}
+
+/// The parameter and the result of the step `t` of a junction.
+fn step(types: &Types, t: T) -> (T, T) {
+    match types.function(t) {
+        Some(([takes], gives)) => (*takes, gives),
+        _ => unreachable!("the step of a junction has one parameter"),
+    }
+}
+
+impl Roles {
+    /// The definitions `defs`, and the places in it of the junctions and of the converts.
+    pub(crate) fn of(defs: &[Arc<Def>]) -> (Roles, Vec<usize>, Vec<usize>) {
+        let (mut junctions, mut converts) = ((Vec::new(), Vec::new()), (Vec::new(), Vec::new()));
+        for (i, (role, p)) in defs.iter().enumerate().filter_map(|(i, d)| Some((i, Pattern::of(d)?))) {
+            let to = if role == Role::Junction { &mut junctions } else { &mut converts };
+            to.0.push(p);
+            to.1.push(i);
+        }
+        (Roles::new(junctions.0, converts.0), junctions.1, converts.1)
+    }
+
+    pub(crate) fn new(junctions: Vec<Pattern>, converts: Vec<Pattern>) -> Roles {
+        Roles { junctions: Set::new(junctions), converts: Set::new(converts) }
+    }
+
+    /// Whether the junction `def` matches `s` whatever the unknowns of `s` are, with no
+    /// `@convert` where `plain`.
+    fn always(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
+        types.trial(|types| {
+            types.hold();
+            let o = self.junctions.all[def].open(types);
+            let (takes, gives) = step(types, o.to);
+            let fits = |types: &mut Types, r: &Reader| {
+                types.trial(|types| types.unify(takes, r.takes).is_ok()) || !r.equal && self.always_converts(types, takes, r.takes)
+            };
+            let reads = |types: &mut Types, r: &Reader| match plain {
+                true => types.unify(takes, r.takes).is_ok(),
+                false => fits(types, r),
+            };
+            types.unify(o.from, s.from).is_ok() && types.unify(gives, s.gives).is_ok() && s.readers.iter().all(|r| reads(types, r))
+        })
+    }
+
+    /// Whether a `@convert` makes `from` a `to` whatever their unknowns are.
+    fn always_converts(&self, types: &mut Types, from: T, to: T) -> bool {
+        self.apart(types, from, to) && (0..self.converts.all.len()).any(|c| self.always_by(types, c, from, to))
+    }
+
+    fn always_by(&self, types: &mut Types, c: usize, from: T, to: T) -> bool {
+        types.trial(|types| {
+            types.hold();
+            let o = self.converts.all[c].open(types);
+            types.unify(o.from, from).is_ok() && types.unify(o.to, to).is_ok()
+        })
+    }
+
+    /// Whether `from` and `to` are known to be of different outermost constructors.
+    fn apart(&self, types: &Types, from: T, to: T) -> bool {
+        !types.is_open(from) && !types.is_open(to) && !types.alike(from, to)
+    }
+
+    /// The `@convert`s one of which makes `from` a `to`, types known to be apart.
+    pub(super) fn converts(&self, types: &mut Types, from: T, to: T) -> Vec<usize> {
+        let all = 0..self.converts.all.len();
+        let may = |types: &mut Types, c: usize| {
+            types.trial(|types| {
+                let o = self.converts.all[c].open(types);
+                let fits = types.unify(o.from, from).is_ok() && types.unify(o.to, to).is_ok();
+                fits && !all.clone().any(|d| self.converts.above[d][c] && self.always_by(types, d, from, to))
+            })
+        };
+        all.clone().filter(|c| may(types, *c)).collect()
+    }
+
+    /// Makes the types of the `@convert` `c` those of `from` and `to`.
+    pub(super) fn convert(&self, types: &mut Types, c: usize, from: T, to: T) -> Option<Use> {
+        let o = self.converts.all[c].open(types);
+        (types.unify(o.from, from).is_ok() && types.unify(o.to, to).is_ok()).then_some(Use { def: c, vars: o.vars })
+    }
+
+    /// How a value of type `from` gets to the reader `r`; none where nothing hands it over.
+    fn way(&self, types: &mut Types, from: T, r: &Reader) -> Option<Way> {
+        if r.equal || types.alike(from, r.takes) {
+            return Some(Way::Equal);
+        }
+        if types.is_open(from) || types.is_open(r.takes) {
+            return Some(Way::Open);
+        }
+        match self.converts(types, from, r.takes)[..] {
+            [] => None,
+            [c] => Some(Way::Convert(c)),
+            _ => Some(Way::Open),
+        }
+    }
+
+    /// The candidates for `s`; `plain` only those that need no `@convert`.
+    pub(super) fn junctions(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
+        let mut out = Vec::new();
+        for def in 0..self.junctions.all.len() {
+            types.trial(|types| {
+                let o = self.junctions.all[def].open(types);
+                let (takes, gives) = step(types, o.to);
+                if types.unify(o.from, s.from).is_err() || types.unify(gives, s.gives).is_err() {
+                    return;
+                }
+                let found = types.trial(|types| {
+                    s.readers.iter().all(|r| types.unify(takes, r.takes).is_ok()) && !self.beaten(types, def, s, true)
+                });
+                if found {
+                    out.push(Candidate { def, plain: true });
+                } else if !plain && self.by_converts(types, takes, s) && !self.beaten(types, def, s, false) {
+                    out.push(Candidate { def, plain: false });
+                }
+            });
+        }
+        out
+    }
+
+    /// Whether a value of type `takes` gets to every reader of `s`, one of them through a
+    /// `@convert`; what that tells of the types is kept.
+    fn by_converts(&self, types: &mut Types, takes: T, s: &Site) -> bool {
+        let mut converts = false;
+        s.readers.iter().all(|r| match self.way(types, takes, r) {
+            None => false,
+            Some(Way::Equal) => types.unify(takes, r.takes).is_ok(),
+            Some(Way::Convert(c)) => {
+                converts = true;
+                self.convert(types, c, takes, r.takes).is_some()
+            }
+            Some(Way::Open) => {
+                converts = true;
+                true
+            }
+        }) && converts
+    }
+
+    /// Whether another junction goes before `def` whatever the unknowns of `s` are.
+    fn beaten(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
+        let n = self.junctions.all.len();
+        let above = |j: usize| self.junctions.above[j][def];
+        (0..n).any(|j| (above(j) || !plain) && self.always(types, j, s, true)) || !plain && (0..n).any(|j| above(j) && self.always(types, j, s, false))
+    }
+
+    /// Makes the types of the junction `def` those of `s`: its use, what it fills the step with
+    /// and what it gives.
+    pub(super) fn join(&self, types: &mut Types, def: usize, s: &Site) -> Option<(Use, T, T)> {
+        let o = self.junctions.all[def].open(types);
+        let (takes, gives) = step(types, o.to);
+        let fits = types.unify(o.from, s.from).is_ok() && types.unify(gives, s.gives).is_ok();
+        fits.then_some((Use { def, vars: o.vars }, takes, o.gives))
+    }
+
+    /// Whether a junction hands the value of `s` on whatever its unknowns are.
+    pub(super) fn always_joins(&self, types: &mut Types, s: &Site) -> bool {
+        (0..self.junctions.all.len()).any(|j| self.always(types, j, s, false))
+    }
+}
+
+/// Puts a type of its own for each of `ts` still unknown, in a trial.
+pub(super) fn hold_all(types: &mut Types, ts: &[T]) {
+    for t in ts {
+        let own = types.own();
+        if types.is_open(*t) {
+            let _ = types.unify(*t, own);
+        }
+    }
+}
+
+/// Whether `t` is a function type of one parameter: its parameter and its result.
+pub(super) fn one_param(types: &Types, t: T) -> Option<(T, T)> {
+    types.function(t).and_then(|(ps, r)| match ps {
+        [a] => Some((*a, r)),
+        _ => None,
+    })
+}

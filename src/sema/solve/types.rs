@@ -1,0 +1,448 @@
+//! The types of one solving: a store of terms that share their parts, some of them unknown, and
+//! their unification, which can be undone.
+
+use crate::hash::FastMap;
+use crate::interp::eval::{on_new_stack, stack_low};
+use crate::types::{Elem, Sum, Ty, Tys};
+use std::sync::Arc;
+
+/// A type of a `Types`, by its place there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct T(pub(super) u32);
+
+/// The outermost constructor of a type; its parts are the arguments of the node.
+#[derive(Clone, Debug)]
+pub(crate) enum Head {
+    Foreign(Elem),
+    /// The sum read, its arguments maybe others than those of the node.
+    Sum(Arc<Sum>),
+    Rec(Arc<Sum>),
+    Tuple,
+    /// Its parameters, then its result.
+    Fn,
+    /// The type variable `k` of a signature already fixed, or a type of its own.
+    Held(u32),
+    /// What a function without a result gives.
+    Nothing,
+    /// What an error left open: it fits every type.
+    Wrong,
+}
+
+impl Head {
+    fn same(&self, o: &Head) -> bool {
+        match (self, o) {
+            (Head::Foreign(a), Head::Foreign(b)) => a == b,
+            (Head::Sum(a), Head::Sum(b)) | (Head::Rec(a), Head::Rec(b)) => a.same_def(b),
+            (Head::Held(a), Head::Held(b)) => a == b,
+            (Head::Tuple, Head::Tuple) | (Head::Fn, Head::Fn) | (Head::Nothing, Head::Nothing) => true,
+            _ => false,
+        }
+    }
+}
+
+struct Node {
+    /// None for an unknown.
+    head: Option<Head>,
+    /// Its arguments in `Types::args`.
+    args: (u32, u32),
+    /// The type it was made equal to, itself while to none.
+    link: T,
+    /// Whether no unknown is in it.
+    closed: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Types {
+    nodes: Vec<Node>,
+    args: Vec<T>,
+    /// The nodes linked since the last `settled`, or since the mark of a trial.
+    trail: Vec<T>,
+    /// The types without variables read so far.
+    read: FastMap<Ty, T>,
+    /// Unknowns below this are held: a match of a definition does not bind them.
+    floor: u32,
+    /// The trials under way.
+    trials: u32,
+    seen: Vec<u32>,
+    stamp: u32,
+    held: u32,
+}
+
+/// A state of the store to go back to.
+#[derive(Clone, Copy)]
+pub(super) struct Mark {
+    nodes: usize,
+    args: usize,
+    trail: usize,
+    floor: u32,
+}
+
+/// The first two parts of two types that differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Clash(pub(crate) T, pub(crate) T);
+
+impl Types {
+    pub(super) fn clear(&mut self) {
+        self.nodes.clear();
+        self.args.clear();
+        self.trail.clear();
+        self.read.clear();
+        self.held = 0;
+    }
+
+    fn add(&mut self, head: Option<Head>, args: &[T]) -> T {
+        let t = T(self.nodes.len() as u32);
+        let closed = head.is_some() && args.iter().all(|a| self.nodes[self.root(*a).0 as usize].closed);
+        let from = self.args.len() as u32;
+        self.args.extend_from_slice(args);
+        self.nodes.push(Node { head, args: (from, self.args.len() as u32), link: t, closed });
+        t
+    }
+
+    pub(crate) fn unknown(&mut self) -> T {
+        self.add(None, &[])
+    }
+
+    pub(crate) fn made(&mut self, head: Head, args: &[T]) -> T {
+        self.add(Some(head), args)
+    }
+
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// The function type of `params` giving `result`.
+    pub(crate) fn func(&mut self, params: &[T], result: T) -> T {
+        let args: Vec<T> = params.iter().copied().chain([result]).collect();
+        self.made(Head::Fn, &args)
+    }
+
+    pub(crate) fn tuple(&mut self, ts: &[T]) -> T {
+        self.made(Head::Tuple, ts)
+    }
+
+    /// A type equal to no other.
+    pub(crate) fn own(&mut self) -> T {
+        self.held += 1;
+        self.made(Head::Held(u32::MAX - self.held), &[])
+    }
+
+    /// The type `t`, its variable `k` the type `vars` gives it.
+    pub(crate) fn of(&mut self, t: &Ty, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        if stack_low() {
+            return on_new_stack(|| self.of(t, vars));
+        }
+        let closed = !t.has_vars();
+        if closed && let Some(r) = self.read.get(t) {
+            return *r;
+        }
+        let r = match t {
+            Ty::Var(k) => return vars(self, *k),
+            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts, vars),
+            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts, vars),
+            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &s.args, vars),
+            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &s.args, vars),
+            Ty::Fn(ps, r) => {
+                let args: Vec<T> = ps.iter().chain([&**r]).map(|t| self.of(t, vars)).collect();
+                self.made(Head::Fn, &args)
+            }
+            Ty::Nothing => self.made(Head::Nothing, &[]),
+            Ty::RecVar(_) => unreachable!("a type inside a recursive sum"),
+        };
+        if closed && self.trials == 0 {
+            self.read.insert(t.clone(), r);
+        }
+        r
+    }
+
+    fn of_all(&mut self, head: Head, ts: &[Ty], vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        let args: Vec<T> = ts.iter().map(|t| self.of(t, vars)).collect();
+        self.made(head, &args)
+    }
+
+    /// The type `t` was made equal to.
+    pub(super) fn root(&self, mut t: T) -> T {
+        loop {
+            let l = self.nodes[t.0 as usize].link;
+            if l == t {
+                return t;
+            }
+            t = l;
+        }
+    }
+
+    /// `root`, the way there made short for later ones.
+    pub(super) fn short(&mut self, t: T) -> T {
+        let r = self.root(t);
+        if self.trials == 0 && self.trail.is_empty() {
+            let mut t = t;
+            while t != r {
+                t = std::mem::replace(&mut self.nodes[t.0 as usize].link, r);
+            }
+        }
+        r
+    }
+
+    /// The outermost constructor of `t`, none while it is unknown.
+    pub(crate) fn head(&self, t: T) -> Option<&Head> {
+        self.nodes[self.root(t).0 as usize].head.as_ref()
+    }
+
+    /// The arguments of `t`: what a type holds, the positions of a tuple, the parameters of a
+    /// function and then its result.
+    pub(crate) fn parts(&self, t: T) -> &[T] {
+        self.own_parts(self.root(t))
+    }
+
+    fn own_parts(&self, r: T) -> &[T] {
+        let (a, b) = self.nodes[r.0 as usize].args;
+        &self.args[a as usize..b as usize]
+    }
+
+    /// The parameters and the result of the function type `t`.
+    pub(crate) fn function(&self, t: T) -> Option<(&[T], T)> {
+        match self.head(t) {
+            Some(Head::Fn) => self.parts(t).split_last().map(|(r, ps)| (ps, *r)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_open(&self, t: T) -> bool {
+        self.head(t).is_none()
+    }
+
+    pub(super) fn is_wrong(&self, t: T) -> bool {
+        matches!(self.head(t), Some(Head::Wrong))
+    }
+
+    /// Whether `a` and `b` are of one outermost constructor, all functions being so.
+    pub(super) fn alike(&self, a: T, b: T) -> bool {
+        let n = self.parts(a).len() == self.parts(b).len();
+        match (self.head(a), self.head(b)) {
+            (Some(Head::Fn), Some(Head::Fn)) | (Some(Head::Wrong), _) | (_, Some(Head::Wrong)) => true,
+            (Some(x), Some(y)) => n && x.same(y),
+            _ => false,
+        }
+    }
+
+    /// The unknowns in `ts`, each once, added to `out`.
+    pub(super) fn unknowns(&mut self, ts: &[T], out: &mut Vec<T>) {
+        self.walk(ts, &mut |t| out.push(t));
+    }
+
+    /// `f` on each unknown in `ts`; notes the types found without any.
+    fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
+        self.stamp += 1;
+        self.seen.resize(self.nodes.len(), 0);
+        let mut left: Vec<T> = ts.iter().rev().copied().collect();
+        let mut passed = Vec::new();
+        let mut any = false;
+        while let Some(t) = left.pop() {
+            let r = self.root(t);
+            let n = &self.nodes[r.0 as usize];
+            if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) == self.stamp {
+                continue;
+            }
+            match n.head {
+                None => {
+                    any = true;
+                    f(r);
+                }
+                Some(_) => {
+                    passed.push(r);
+                    left.extend(self.own_parts(r).iter().rev());
+                }
+            }
+        }
+        if !any && self.trials == 0 && self.trail.is_empty() {
+            passed.iter().for_each(|r| self.nodes[r.0 as usize].closed = true);
+        }
+    }
+
+    fn occurs(&mut self, u: T, t: T) -> bool {
+        let mut found = false;
+        self.walk(&[t], &mut |v| found |= v == u);
+        found
+    }
+
+    /// Makes `a` and `b` equal as far as they can be; where they cannot, the caller goes back to
+    /// its mark.
+    pub(super) fn unify(&mut self, a: T, b: T) -> Result<(), Clash> {
+        // A pair, or one whose parts were made equal before it is come to again: linked sooner, the
+        // parts of one would be hidden from `occurs`, as they are where one fits by a wrong part.
+        let mut left = vec![(a, b, false)];
+        let mut wrong = false;
+        while let Some((a, b, parts)) = left.pop() {
+            let (a, b) = (self.root(a), self.root(b));
+            if a == b {
+                continue;
+            }
+            let (old, new) = (a.min(b), a.max(b));
+            if parts {
+                if !wrong {
+                    self.link(new, old);
+                }
+                continue;
+            }
+            let clash = Err(Clash(a, b));
+            match (self.is_open(a), self.is_open(b)) {
+                (true, true) if new.0 < self.floor => return clash,
+                (true, true) => self.link(new, old),
+                (false, false) => {
+                    if self.is_wrong(a) || self.is_wrong(b) {
+                        wrong = true;
+                        continue;
+                    }
+                    if !self.alike(a, b) || self.parts(a).len() != self.parts(b).len() {
+                        return clash;
+                    }
+                    left.push((a, b, true));
+                    let pairs = self.own_parts(a).iter().zip(self.own_parts(b));
+                    left.extend(pairs.rev().map(|(x, y)| (*x, *y, false)));
+                }
+                (open, _) => {
+                    let (u, t) = if open { (a, b) } else { (b, a) };
+                    if u.0 < self.floor || matches!(self.head(t), Some(Head::Nothing)) || self.occurs(u, t) {
+                        return clash;
+                    }
+                    self.link(u, t);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn link(&mut self, from: T, to: T) {
+        self.nodes[from.0 as usize].link = to;
+        self.trail.push(from);
+    }
+
+    pub(super) fn mark(&mut self) -> Mark {
+        Mark { nodes: self.nodes.len(), args: self.args.len(), trail: self.trail.len(), floor: self.floor }
+    }
+
+    /// Undoes the links made since `m`; what was made since stays.
+    pub(super) fn unlink(&mut self, m: Mark) {
+        for t in self.trail.drain(m.trail..) {
+            self.nodes[t.0 as usize].link = t;
+        }
+    }
+
+    /// Goes back to `m`, without what was made and linked since.
+    fn back(&mut self, m: Mark) {
+        self.unlink(m);
+        self.nodes.truncate(m.nodes);
+        self.args.truncate(m.args);
+        self.floor = m.floor;
+    }
+
+    /// What `f` finds, the store after it as before.
+    pub(super) fn trial<R>(&mut self, f: impl FnOnce(&mut Types) -> R) -> R {
+        let m = self.mark();
+        self.trials += 1;
+        let r = f(self);
+        self.trials -= 1;
+        self.back(m);
+        r
+    }
+
+    /// From here on only unknowns not made yet are bound, until the trial ends.
+    pub(super) fn hold(&mut self) {
+        self.floor = self.nodes.len() as u32;
+    }
+
+    /// The unknowns bound since the last call, whose links stay.
+    pub(super) fn settled(&mut self) -> Vec<T> {
+        let mut bound = std::mem::take(&mut self.trail);
+        bound.retain(|t| self.nodes[t.0 as usize].head.is_none());
+        bound
+    }
+}
+
+/// Types written out once solved, the unknowns left in them made type variables numbered in
+/// the order met.
+pub(crate) struct Written<'s> {
+    types: &'s Types,
+    /// The number of its first type variable, after those a `Head::Held` stands for.
+    first: u32,
+    vars: FastMap<T, u32>,
+    done: FastMap<T, Ty>,
+}
+
+impl<'s> Written<'s> {
+    pub(super) fn new(types: &'s Types, first: u32) -> Written<'s> {
+        Written { types, first, vars: FastMap::default(), done: FastMap::default() }
+    }
+
+    /// The number of type variables so far: those of a signature where only it was written out.
+    pub(crate) fn vars(&self) -> u32 {
+        self.first + self.vars.len() as u32
+    }
+
+    pub(crate) fn ty(&mut self, t: T) -> Ty {
+        if stack_low() {
+            return on_new_stack(|| self.ty(t));
+        }
+        let r = self.types.root(t);
+        let Some(head) = self.types.head(r) else {
+            let next = self.vars();
+            return Ty::Var(*self.vars.entry(r).or_insert(next));
+        };
+        if let Some(t) = self.done.get(&r) {
+            return t.clone();
+        }
+        let parts = self.types.own_parts(r);
+        let out = match head {
+            Head::Foreign(e) => Ty::Foreign(*e, self.all(parts)),
+            Head::Tuple => Ty::Tuple(self.all(parts)),
+            Head::Sum(s) => self.sum(&Ty::Sum(s.clone()), &s.args, parts),
+            Head::Rec(s) => self.sum(&Ty::Rec(s.clone()), &s.args, parts),
+            Head::Fn => {
+                let (result, params) = parts.split_last().expect("a result");
+                Ty::Fn(self.all(params), Arc::new(self.ty(*result)))
+            }
+            Head::Held(k) => Ty::Var(*k),
+            Head::Nothing | Head::Wrong => Ty::Nothing,
+        };
+        self.done.insert(r, out.clone());
+        out
+    }
+
+    fn all(&mut self, ts: &[T]) -> Tys {
+        ts.iter().map(|t| self.ty(*t)).collect()
+    }
+
+    /// The sum `whole`, read with the arguments `args`, given the arguments `parts`.
+    fn sum(&mut self, whole: &Ty, args: &[Ty], parts: &[T]) -> Ty {
+        let mut vars = Vec::new();
+        args.iter().zip(parts).for_each(|(a, t)| self.vars_of(a, *t, &mut vars));
+        crate::types::sums::subst(whole, &vars)
+    }
+
+    /// Puts in `vars` what each variable of `pattern` is where the whole is `t`.
+    fn vars_of(&mut self, pattern: &Ty, t: T, vars: &mut Vec<Ty>) {
+        if !pattern.has_vars() {
+            return;
+        }
+        if stack_low() {
+            return on_new_stack(|| self.vars_of(pattern, t, vars));
+        }
+        let types = self.types;
+        let each: Vec<&Ty> = match pattern {
+            Ty::Var(k) => {
+                let k = *k as usize;
+                if vars.len() <= k {
+                    vars.resize(k + 1, Ty::Nothing);
+                }
+                vars[k] = self.ty(t);
+                return;
+            }
+            Ty::Fn(ps, r) => ps.iter().chain([&**r]).collect(),
+            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().collect(),
+            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().collect(),
+            Ty::Nothing | Ty::RecVar(_) => return,
+        };
+        each.into_iter().zip(types.parts(t)).for_each(|(p, t)| self.vars_of(p, *t, vars));
+    }
+}

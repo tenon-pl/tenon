@@ -1,0 +1,314 @@
+//! The constraints nothing known decides: what no one tells is taken from the place that wants it,
+//! or is an error (`Rank`). First come those that wait for a type no other constraint gives, then
+//! those that wait only for each other; all of one rank are decided together, so that no order shows.
+
+use super::roles::{self, Candidate, Site, one_param};
+use super::run::Look;
+use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T};
+use crate::hash::FastMap;
+use std::cmp::Reverse;
+
+/// How a stuck constraint is decided, those of the first rank present before all others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Rank {
+    /// A value of unknown type is of the type its place takes.
+    Wanted,
+    /// A place of unknown type takes what it is given.
+    Given,
+    /// An argument that is the same function whether it is read as a value or where one is taken.
+    Value,
+    /// Both unknown: they are one type.
+    Same,
+    /// A value of known type and a step or a place of one known in part: the unknown parts are
+    /// free, so one junction must be left.
+    Free,
+    /// What is written where a function is taken is no function, so the constant one.
+    Constant,
+    /// Nothing tells, and the answers differ.
+    Untold,
+}
+
+impl Solver {
+    /// The stuck constraints to decide next, all of one rank.
+    pub(super) fn next_stuck(&mut self) -> Vec<Id> {
+        for rank in [Rank::Wanted, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant] {
+            let ids = self.of_rank(rank);
+            let (blocked, free): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| self.waits_for_others(*id));
+            for id in blocked {
+                self.all[id.0 as usize].blocked = true;
+                self.blocked.push(id);
+            }
+            if !free.is_empty() {
+                return free;
+            }
+        }
+        let cycles = self.sources();
+        let rank = cycles.iter().map(|id| self.all[id.0 as usize].rank).min();
+        if let Some(rank) = rank.filter(|r| *r != Rank::Untold) {
+            return cycles.into_iter().filter(|id| self.all[id.0 as usize].rank == rank).collect();
+        }
+        let ids = self.of_rank(Rank::Untold);
+        let free: Vec<Id> = ids.iter().copied().filter(|id| !self.waits_for_others(*id)).collect();
+        if free.is_empty() { ids } else { free }
+    }
+
+    /// Takes the stuck constraints of `rank`, which is the first left, in the order of the text.
+    fn of_rank(&mut self, rank: Rank) -> Vec<Id> {
+        let mut out = Vec::new();
+        while let Some(Reverse((r, _, id, turn))) = self.stuck.peek().copied()
+            && r == rank
+        {
+            self.stuck.pop();
+            let c = &self.all[id.0 as usize];
+            if c.outcome.is_none() && c.turn == turn && !c.blocked {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    fn waits_for_others(&mut self, id: Id) -> bool {
+        self.waited(id).into_iter().any(|u| self.given(u, Some(id)))
+    }
+
+    /// The unknowns `id` waits for.
+    fn waited(&mut self, id: Id) -> Vec<T> {
+        let mut open = Vec::new();
+        let on = std::mem::take(&mut self.all[id.0 as usize].on);
+        self.types.unknowns(&on, &mut open);
+        self.all[id.0 as usize].on = on;
+        open
+    }
+
+    /// Of the constraints that wait for others, all that wait only for each other: the members of
+    /// every cycle none of whose members waits for one outside it. Those that wait for nobody count
+    /// as such a cycle where they are waited for.
+    fn sources(&mut self) -> Vec<Id> {
+        let mut blocked = std::mem::take(&mut self.blocked);
+        blocked.retain(|id| self.all[id.0 as usize].blocked && self.all[id.0 as usize].outcome.is_none());
+        blocked.sort_unstable();
+        blocked.dedup();
+        let mut s = Search::default();
+        for id in &blocked {
+            if !s.number.contains_key(id) {
+                self.search(*id, &mut s);
+            }
+        }
+        self.blocked = blocked;
+        s.sources.sort_by_key(|id| (self.at(*id), *id));
+        s.sources
+    }
+
+    /// Those that give what `id` waits for.
+    fn waits_on(&mut self, id: Id) -> Vec<Id> {
+        let mut out = Vec::new();
+        for u in self.waited(id) {
+            let all = &self.all;
+            out.extend(self.givers.get(&u).into_iter().flatten().filter(|g| **g != id && all[g.0 as usize].outcome.is_none()));
+        }
+        out
+    }
+
+    /// Tarjan's search for strongly connected components from `id`, which waits for what it has
+    /// edges to.
+    fn search(&mut self, id: Id, s: &mut Search) {
+        let mut path = vec![(id, self.waits_on(id), false)];
+        s.enter(id);
+        while let Some((id, to, leaves)) = path.last_mut() {
+            let id = *id;
+            match to.pop() {
+                Some(g) => match s.number.get(&g) {
+                    None => {
+                        let to = self.waits_on(g);
+                        s.enter(g);
+                        path.push((g, to, false));
+                    }
+                    Some(n) if s.open.contains(&g) => {
+                        let n = *n;
+                        s.lower(id, n);
+                    }
+                    Some(_) => *leaves = true,
+                },
+                None => {
+                    let (leaves, low, number) = (*leaves, s.low[&id], s.number[&id]);
+                    path.pop();
+                    let root = low == number;
+                    if let Some((p, _, out)) = path.last_mut() {
+                        *out |= root || leaves;
+                        s.lower(*p, low);
+                    }
+                    if root {
+                        let from = s.stack.iter().position(|x| *x == id).expect("on the stack");
+                        let members = s.stack.split_off(from);
+                        members.iter().for_each(|m| {
+                            s.open.remove(m);
+                        });
+                        if !leaves {
+                            s.sources.extend(members);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn decide(&mut self, batch: Vec<Id>, reads: &mut dyn Reads) {
+        match self.all[batch[0].0 as usize].rank {
+            Rank::Wanted | Rank::Given | Rank::Same => self.assume(&batch),
+            Rank::Free => {
+                let found: Vec<(Id, Result<usize, Fault>)> = batch.into_iter().map(|id| (id, self.free(id))).collect();
+                for (id, f) in found {
+                    let m = self.types.mark();
+                    let look = match (f, self.all[id.0 as usize].kind.clone()) {
+                        (Ok(def), Kind::Join { from, readers, gives, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, out),
+                        (Err(f), _) => Look::Fail(f),
+                        _ => unreachable!("a junction or an error"),
+                    };
+                    match look {
+                        Look::Done(o) => {
+                            self.assumed.push(id);
+                            self.done(id, o, reads);
+                        }
+                        Look::Fail(f) => {
+                            self.types.unlink(m);
+                            self.fail(id, f);
+                        }
+                        Look::Wait { .. } => unreachable!("a junction taken"),
+                    }
+                }
+            }
+            Rank::Value => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Value), reads)),
+            Rank::Constant => {
+                for id in batch {
+                    let Kind::Give { from, to, equal, .. } = self.all[id.0 as usize].kind else { unreachable!("a value given") };
+                    let (_, r) = one_param(&self.types, to).expect("a function of one parameter");
+                    let o = self.constant(id, from, r, equal);
+                    self.assumed.push(id);
+                    self.done(id, o, reads);
+                }
+            }
+            Rank::Untold => {
+                for id in batch {
+                    let on = self.all[id.0 as usize].on[0];
+                    let read = matches!(self.all[id.0 as usize].kind, Kind::Read { .. });
+                    self.fail(id, if read { Fault::UntoldPlace { place: on } } else { Fault::Untold { given: on } });
+                }
+            }
+        }
+    }
+
+    /// Makes the unknown type each of `batch` waits for the one its place, or the value, has.
+    fn assume(&mut self, batch: &[Id]) {
+        let mut uses: Vec<(Id, T, T)> = Vec::new();
+        for id in batch {
+            let c = &self.all[id.0 as usize];
+            match (&c.kind, c.rank) {
+                (Kind::Put { from, to } | Kind::Give { from, to, .. }, Rank::Given) => uses.push((*id, *to, *from)),
+                (Kind::Put { from, to } | Kind::Give { from, to, .. }, _) => uses.push((*id, *from, *to)),
+                (Kind::Join { from, readers, .. }, rank) => {
+                    let known = |r: &&Reader| rank == Rank::Same || !self.types.is_open(r.takes);
+                    uses.extend(readers.iter().filter(known).map(|r| (*id, *from, r.takes)));
+                }
+                _ => unreachable!("a constraint with a value"),
+            }
+        }
+        let mut by: FastMap<T, Vec<(Id, T)>> = FastMap::default();
+        for (id, u, t) in &uses {
+            by.entry(self.types.root(*u)).or_default().push((*id, *t));
+        }
+        let of: Vec<T> = uses.iter().map(|(_, u, _)| self.types.root(*u)).collect();
+        for ((id, u, t), of) in uses.into_iter().zip(of) {
+            let m = self.types.mark();
+            if let Err(clash) = self.types.unify(u, t) {
+                self.types.unlink(m);
+                self.all[id.0 as usize].outcome = Some(Outcome::Failed);
+                let fault = match by.get_mut(&of).map(std::mem::take) {
+                    Some(l) if l.len() > 1 => Fault::Uses { of, uses: l },
+                    Some(l) if l.is_empty() => continue,
+                    _ => Fault::Differ { have: u, want: t, clash },
+                };
+                self.errors.push(Error { at: self.at(id), id, fault });
+            }
+        }
+        self.wake();
+    }
+
+    /// The junction of the stuck `id`, the types only its step's result would tell taken as types
+    /// of their own, and no `@convert` where one could do without.
+    fn free(&mut self, id: Id) -> Result<usize, Fault> {
+        let Kind::Join { from, readers, gives, .. } = self.all[id.0 as usize].kind.clone() else {
+            let (Kind::Put { from, to } | Kind::Give { from, to, .. }) = self.all[id.0 as usize].kind else { unreachable!("a value that goes to a place") };
+            let defs = self.roles.clone().converts(&mut self.types, from, to);
+            return Err(Fault::Converts { have: from, want: to, defs });
+        };
+        let takes: Vec<T> = readers.iter().map(|r| r.takes).collect();
+        let (mut own, mut shared) = (Vec::new(), Vec::new());
+        self.types.unknowns(&[gives], &mut own);
+        self.types.unknowns(&[&[from], &takes[..]].concat(), &mut shared);
+        own.retain(|u| !shared.contains(u));
+        let s = Site { from, readers: &readers, gives };
+        let roles = self.roles.clone();
+        let mut left: Vec<Candidate> = Vec::new();
+        for (held, plain) in [(true, false), (true, true), (false, true), (false, false)] {
+            let found = self.types.trial(|types| {
+                if held {
+                    roles::hold_all(types, &own);
+                }
+                roles.junctions(types, &s, plain)
+            });
+            match found[..] {
+                [c] => return Ok(c.def),
+                [] => {}
+                _ => left = found,
+            }
+            if plain && !left.is_empty() {
+                break;
+            }
+        }
+        Err(Fault::Junctions { from, readers: takes, defs: left.iter().map(|c| c.def).collect() })
+    }
+
+    /// An error for each constraint that what is known now decides in another way than it was.
+    pub(super) fn look_back(&mut self) {
+        for id in std::mem::take(&mut self.assumed) {
+            let c = &self.all[id.0 as usize];
+            let (of, same) = match (&c.kind.clone(), &c.outcome) {
+                (Kind::Give { from, .. }, _) => (*from, self.types.function(*from).is_none()),
+                (Kind::Join { from, readers, gives, .. }, Some(Outcome::Join(by, _))) => {
+                    let (def, s) = (by.def, Site { from: *from, readers, gives: *gives });
+                    let found = self.roles.clone().junctions(&mut self.types, &s, false);
+                    (*gives, found.iter().any(|c| c.def == def) && (found.len() == 1 || self.free(id).is_ok_and(|d| d == def)))
+                }
+                _ => continue,
+            };
+            if !same {
+                self.errors.push(Error { at: self.at(id), id, fault: Fault::Later { of } });
+            }
+        }
+    }
+}
+
+/// The state of `Solver::search`.
+#[derive(Default)]
+struct Search {
+    number: FastMap<Id, u32>,
+    low: FastMap<Id, u32>,
+    stack: Vec<Id>,
+    open: rustc_hash::FxHashSet<Id>,
+    sources: Vec<Id>,
+}
+
+impl Search {
+    fn enter(&mut self, id: Id) {
+        let n = self.number.len() as u32;
+        self.number.insert(id, n);
+        self.low.insert(id, n);
+        self.stack.push(id);
+        self.open.insert(id);
+    }
+
+    fn lower(&mut self, id: Id, n: u32) {
+        let l = self.low.get_mut(&id).expect("entered");
+        *l = n.min(*l);
+    }
+}
