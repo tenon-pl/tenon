@@ -346,6 +346,12 @@ t = (tally 1)
 - 编译后的代码把它的值存在 `Rc` 里，进程里存同一个 `Rc`（`rt::Held`）。
 - 存在全局变量里的这种值，宿主读不到（`Global::value`，《[宿主怎样登记](host_cn.md)》 第 8 节）。
 
+**一个 Rust 类型，一个库的类型**
+
+- 在进程里（`tenonc tenon`、`tenonc python`），值的类型名、`show`、`==` 按它的 Rust 类型找，所以没有 `@clone` 的两个库的类型不能是同一个 Rust 类型，写在一个源里还是两个源里都一样。哪些 Rust 类型相同由 rustc 判定：重新导出的名字和类型别名就是它们所指的类型，`Pair<u8,u8>` 和 `Pair<u8,u64>` 是两个类型。
+- 构建时报出后一个：`b.place: its Rust type plain_lib::Point is that of a.point, plain_lib::Point, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used`。
+- 带 `@clone` 的类型不受这条限制：它的值自己给出类型名、`show`、`==`（`Foreign`）。`tenonc build` 编译的程序也不受限制，那里按库的类型找。
+
 **列表和元组**
 
 - `[T]` 交给 `Vec<T>`、`&[T]` 也要取出每个元素（`&[T]` 要连续的 `T`）；`Vec<&T>` 只借。
@@ -542,6 +548,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 的库的类型，以及带类型参数又没有 `@clone` 的 `obj` 库的类型（带 `@clone` 的可以在进程里运行）；
+  - 同一个 Rust 类型的两个没有 `@clone` 的库的类型（第 4 节）；
   - 带约束的函数，带类型变量的类型；
   - 在可选值、列表、元组或和类型里带函数的值（`[(num->num)?]`），以及带存在 `Rc` 里的库的类型的和类型：它们的 Rust 类型换不成进程里运行的值。
 

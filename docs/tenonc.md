@@ -346,6 +346,12 @@ t = (tally 1)
 - Compiled code stores its values in an `Rc`, and in process the same `Rc` is stored (`rt::Held`).
 - Such a value stored in a global variable cannot be read by the host (`Global::value`, [How a host registers](host.md) section 8).
 
+**One Rust type, one library type**
+
+- In process (`tenonc tenon`, `tenonc python`) the name of a value's type, its `show` and its `==` are found by its Rust type, so no two library types without `@clone` may have the same Rust type, in one source or in two. Which Rust types are the same is for rustc to say: a re-export and a type alias are the type they name, and `Pair<u8,u8>` and `Pair<u8,u64>` are two types.
+- The build reports the later one: `b.place: its Rust type plain_lib::Point is that of a.point, plain_lib::Point, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used`.
+- A type with `@clone` is not concerned: its values say their name, `show` and `==` themselves (`Foreign`). Nor is a program compiled by `tenonc build`, where they are found by the library type.
+
 **Lists and tuples**
 
 - Passing `[T]` as `Vec<T>` or `&[T]` also takes out each element (`&[T]` needs contiguous `T`s); `Vec<&T>` only borrows.
@@ -542,6 +548,7 @@ These Rust signatures and declarations cannot be used.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj`, and `obj` ones with type parameters and without `@clone` (those with `@clone` run in process);
+  - two library types without `@clone` of one Rust type (section 4);
   - functions with constraints, and types with type variables;
   - values that hold a function inside an option, a list, a tuple or a sum (`[(num->num)?]`), and sums holding a library type held in an `Rc`: their Rust types do not convert to the values of a run in process.
 

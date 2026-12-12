@@ -337,6 +337,20 @@ fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
 }
 
 #[test]
+fn library_types_of_one_rust_type_do_not_run_in_process() {
+    let same = |name: &str, path: &str, first: &str, first_path: &str| format!("error: same.{name}: its Rust type {path} is that of {first}, {first_path}, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used");
+    assert_eq!(
+        tenonc_errors("tenon", "tests/plain/same.tn", "same"),
+        [
+            same("spot", "plain_lib::kinds::Spot", "same_first.point", "plain_lib::Point"),
+            same("place", "plain_lib::kinds::Place", "same_first.point", "plain_lib::Point"),
+            same("figure", "plain_lib::kinds::Figure", "same_first.figure", "Box<dyn plain_lib::dyns::Figure>"),
+            "error: same.penny: the Rust type aware_lib::Coin does not fit the declaration (foreign @clone penny obj): its values are named `coin` (`Foreign::NAME`)".to_string(),
+        ]
+    );
+}
+
+#[test]
 fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
     let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root().join("tests/plain")));
     assert!(!out.status.success());

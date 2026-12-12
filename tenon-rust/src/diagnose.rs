@@ -39,9 +39,10 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
         let check = at.and_then(|at| checks.iter().find(|c| c.within(at)));
         let call = at.and_then(|at| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0));
         let text = match (check, call) {
-            (Some(c), _) => match unfit.iter().find(|(f, _)| *f == c.full) {
-                Some((_, why)) => format!("error: {why}\n"),
-                None => m["rendered"].as_str().unwrap_or_default().to_string(),
+            (Some(c), _) => match (unfit.iter().find(|(f, _)| *f == c.full), place(m, false).and_then(|at| checks.iter().find(|c| c.within(at)))) {
+                (Some((_, why)), _) => format!("error: {why}\n"),
+                (None, Some(first)) => format!("error: {}\n", one_type(first, c)),
+                (None, None) => m["rendered"].as_str().unwrap_or_default().to_string(),
             },
             (None, Some(c)) if unfit.iter().any(|(f, _)| names_type(c.sig, *f)) => continue,
             (None, Some(c)) => {
@@ -107,10 +108,14 @@ fn checks(text: &str) -> Vec<Check<'_>> {
 }
 
 /// The foreign type whose check the compiler's error `m` at byte `at` is in, and how its Rust
-/// type does not fit its declaration.
+/// type does not fit its declaration; none where it is that the type is another's too
+/// (`one_type`).
 fn unfit_type(checks: &[Check], at: usize, m: &Value) -> Option<(Full, String)> {
     let c = checks.iter().find(|c| c.within(at))?;
     let code = m["code"]["code"].as_str().unwrap_or_default();
+    if code == "E0119" {
+        return None;
+    }
     let t = declared_type(c.full)?;
     let msg = m["message"].as_str().unwrap_or_default();
     let (needs, by): (&[&str], _) = match (t.carrier, t.cloned) {
@@ -133,6 +138,11 @@ fn unfit_type(checks: &[Check], at: usize, m: &Value) -> Option<(Full, String)> 
         _ => msg.to_string(),
     };
     Some((c.full, format!("{}: the Rust type {} does not fit the declaration {}: {why}", c.full, c.path, written_type(&t))))
+}
+
+/// The error that the foreign type `c` checks has the Rust type of `first`.
+fn one_type(first: &Check, c: &Check) -> String {
+    format!("{}: its Rust type {} is that of {}, {}, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used", c.full, c.path, first.full, first.path)
 }
 
 /// `(foreign [@clone] NAME CARRIER)`.

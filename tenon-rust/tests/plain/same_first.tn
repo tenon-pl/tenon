@@ -1,0 +1,15 @@
+# The types same.tn declares again.
+
+(import num)
+
+(crate "plain-lib" @path "../plain-lib")
+(crate "aware-lib" @path "../aware-lib")
+
+# A point.
+(foreign @rust plain_lib::Point point obj)
+# A figure.
+(foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
+# Two numbers.
+(foreign @rust plain_lib::kinds::Pair<u8,u64> pair obj)
+# A coin.
+(foreign @clone @rust aware_lib::Coin coin obj)

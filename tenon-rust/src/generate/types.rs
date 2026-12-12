@@ -168,14 +168,15 @@ pub(super) struct Declared {
 
 impl Declared {
     /// The item checking that the type fits its declaration, on a line of its own, whose errors
-    /// `diagnose` reads; `in_process` for code registering it, where a `@clone` one is named as it
-    /// says itself.
+    /// `diagnose` reads; `in_process` for code registering it, where one Rust type holds the
+    /// values of one foreign type held in an `Rc`, and a `@clone` one is named as it says itself.
     pub(super) fn check(&self, in_process: bool) -> String {
         let Declared { full, path } = self;
         let Some(f) = declared_type(*full) else { return String::new() };
-        let named = match in_process && f.cloned {
-            true => format!(" rt::declared_name::<T>({:?}, {:?});", full.module().as_str(), full.name().as_str()),
-            false => String::new(),
+        let (held, named) = match (in_process, f.cloned) {
+            (true, false) => (" impl OneType for T {}", String::new()),
+            (true, true) => ("", format!(" rt::declared_name::<T>({:?}, {:?});", full.module().as_str(), full.name().as_str())),
+            (false, _) => ("", String::new()),
         };
         let fits = match (f.carrier, f.cloned) {
             (Carrier::Word, _) => "declared_word",
@@ -184,7 +185,7 @@ impl Declared {
             (Carrier::Obj, true) => "declared_clone",
             (Carrier::Obj, false) => "declared_obj",
         };
-        format!("{CHECK}{path};{named} rt::{fits}::<T>({:?}) }};\n", full.to_string())
+        format!("{CHECK}{path};{held}{named} rt::{fits}::<T>({:?}) }};\n", full.to_string())
     }
 }
 

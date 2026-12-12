@@ -87,7 +87,7 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
         out += &lib;
     }
     let checks: String = g.declared.iter().map(|d| d.check(true)).collect();
-    Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\n{checks}\n{}{out}", g.enums.concat()))
+    Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\ntrait OneType {{}}\n{checks}\n{}{out}", g.enums.concat()))
 }
 
 /// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`:
