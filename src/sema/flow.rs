@@ -1161,7 +1161,11 @@ fn call_args<'a>(cx: &mut Infer<'a>, inst: &Inst, callee: Callee<'a>, args: &'a 
                 })?;
             }
             a => {
-                let t = arg_ty(cx, &decl);
+                // A type variable of the signature takes a value, whatever the other arguments make it.
+                let t = match inst.vars().is_empty() || !matches!(decl, Ty::Var(_)) {
+                    true => arg_ty(cx, &decl),
+                    false => decl,
+                };
                 one_arg(cx, &t, a, previous, callee, i, at)?;
             }
         }

@@ -477,3 +477,30 @@ g
 # expect warning: f: (sel 1 (q:num = inc |> q) 1 (q + 4)) does not read the previous step's output, which is dropped
 # expect warning: h: (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = id * 3 |> v)) does not read the previous step's output, which is dropped
 # expect value: 1
+
+# ---
+# Two parameters of one type a, a number and a function given: an error in either order, as the
+# argument for a is a value whatever the other one makes a.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of 1 2) (one_of inc inc))
+
+# expect stderr: 1 1
+# expect warning: one_of: 1 does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of 1 inc))
+
+# expect error: one_of takes x:a; 1 gives num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
+(print (one_of inc 1))
+
+# expect error: inc gives num->num here, where one_of takes x:a (the program starts with no previous output)
