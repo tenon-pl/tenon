@@ -325,7 +325,9 @@ n = 3
 (def (mk x:num) (add x))
 (k (mk 2))
 
-# expect error: (mk 2) gives num->num; k takes g:num->num
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect value: 3
 
 # ---
 (import imports.flow)

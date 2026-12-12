@@ -158,8 +158,10 @@ pub(crate) struct Own {
 /// it was given passing on), a function written alone where a function is taken (`FnValue`, as
 /// it is), an argument, an operand or the value of a global variable (`Value`), what a step
 /// where a function is taken gives or a `def`'s body (`Result`); the last four and `Inline` by a
-/// `@convert` where the type is not the one taken. An expression read as a step (`Expression`)
-/// is handed its value by a `@junction` alone: its calls that read it convert it each.
+/// `@convert` where the type is not the one taken. An argument for a function parameter that
+/// lacks no parameter (`Evaluated`) is the function taken where it gives one, else goes as a
+/// `Result`. An expression read as a step (`Expression`) is handed its value by a `@junction`
+/// alone: its calls that read it convert it each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Kind {
     Filled,
@@ -170,6 +172,7 @@ pub(crate) enum Kind {
     FnValue,
     Value,
     Result,
+    Evaluated,
 }
 
 /// What the next site checked is, as `Infer::site` says it: its kind, what it is named in
@@ -181,6 +184,8 @@ pub(crate) struct Next<'a> {
     /// The function value the step is where no junction fills it, where that is not the
     /// function of its parameter to its result.
     lacking: Option<Ty>,
+    /// The function type an `Evaluated` argument is for.
+    whole: Option<Ty>,
 }
 
 /// Which way a junction's step is read: a value fed to a function's last parameter (`Last`), a
@@ -199,6 +204,24 @@ pub(crate) enum At {
     /// The `@convert` of the result of the `def` at that place in the group checked, `Infer::out`.
     Out(usize),
     Nowhere,
+}
+
+impl At {
+    /// The cell and the position of the argument whose `@convert` is written here.
+    fn arg(&self) -> Option<(&Cell, usize)> {
+        match self {
+            At::Feed(c) => Some((c, 0)),
+            At::Wrap(c, i) => Some((c, *i)),
+            At::Out(_) | At::Nowhere => None,
+        }
+    }
+
+    /// Writes whether the argument is evaluated once and gives the function taken.
+    pub(crate) fn evaluated(&self, b: bool) {
+        if let Some((c, i)) = self.arg() {
+            c.set_evaluated(i, b);
+        }
+    }
 }
 
 /// Why a junction is an error: none fits, the value is of a type with a default (`X?`) where
@@ -296,6 +319,7 @@ struct Junction<'a> {
     what: What<'a>,
     generic: std::ops::Range<u32>,
     lacking: Option<Ty>,
+    whole: Option<Ty>,
     /// The `@inline` calls whose bodies put in place it is in (`Infer::expanding`).
     inside: Vec<Expanding<'a>>,
     /// The innermost of them, by `Infer::expansions`, 0 for none.
@@ -346,6 +370,8 @@ enum Outcome {
     Fed(Ty, Ty, Option<std::sync::Arc<Joint>>),
     /// No junction fits: the step is a function value of this type.
     NoFlow(Ty),
+    /// The argument gives the function taken.
+    Whole,
     Error(String),
 }
 
@@ -780,12 +806,26 @@ impl<'a> Infer<'a> {
             Kind::Value | Kind::Written | Kind::Inline | Kind::Result => {
                 self.convert_only(s, forced)
             }
+            Kind::Evaluated => self.function_or_constant(s, forced),
             Kind::Filled | Kind::Expression => self.choose_junction(s, forced),
             Kind::NoResult => {
                 let lacking = s.lacking.clone().or_else(|| Some(Ty::func(s.p.clone(), Ty::Nothing)));
                 let s = Site { r: self.fresh(), lacking, ..s.clone() };
                 self.choose_junction(&s, forced)
             }
+        }
+    }
+
+    /// The argument as the function taken where it gives one, else its value as the result of a
+    /// constant function. It waits for the type of the value, and where that is a function for the
+    /// result the other uses fix.
+    fn function_or_constant(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
+        let whole = s.whole.as_ref().expect("the function type taken");
+        match self.resolve(&s.g) {
+            Ty::Var(_) if !forced => Outcome::Wait,
+            Ty::Fn(..) if !forced && matches!(self.resolve(&s.p), Ty::Var(_)) => Outcome::Wait,
+            Ty::Fn(..) if self.fn_runs_as(&s.g, whole) => Outcome::Whole,
+            _ => self.convert_only(s, forced),
         }
     }
 
@@ -918,12 +958,12 @@ impl<'a> Infer<'a> {
         let named = || std::rc::Rc::new(String::new) as What<'a>;
         let next = self.next.take();
         let next =
-            next.unwrap_or_else(|| Next { kind, what: named(), generic: 0..0, lacking: None });
+            next.unwrap_or_else(|| Next { kind, what: named(), generic: 0..0, lacking: None, whole: None });
         let kind = if std::mem::take(&mut self.bare) { Kind::FnValue } else { next.kind };
         let j = Junction {
             kind, g: g.clone(), p: p.clone(), r: r.clone(), gives: Ty::Nothing, at, allow,
             reads: reads.cloned(), on: Vec::new(), why: Box::new(why), what: next.what,
-            generic: next.generic, lacking: next.lacking, inside: self.expanding.clone(),
+            generic: next.generic, lacking: next.lacking, whole: next.whole, inside: self.expanding.clone(),
             from: self.expanding_at.last().copied().unwrap_or(0),
             readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
             since: 0, read: Vec::new(), dirty: false,
@@ -956,7 +996,7 @@ impl<'a> Infer<'a> {
     fn outcome(&mut self, j: &Junction<'a>, forced: bool) -> Outcome {
         let s = Site {
             kind: j.kind, g: j.g.clone(), p: j.p.clone(), r: j.r.clone(),
-            generic: j.generic.clone(), what: j.what.clone(), lacking: j.lacking.clone(),
+            generic: j.generic.clone(), what: j.what.clone(), lacking: j.lacking.clone(), whole: j.whole.clone(),
         };
         if let Some(o) = self.expression_outcome(j, &s, forced) {
             return o;
@@ -977,8 +1017,17 @@ impl<'a> Infer<'a> {
                 None => Ok(None),
             }
         };
+        if j.whole.is_some() {
+            j.at.evaluated(matches!(o, Outcome::Whole));
+        }
         match o {
             Outcome::Wait => unreachable!("a junction decided"),
+            Outcome::Whole => {
+                if let At::Wrap(c, i) = &j.at {
+                    c.set_wrap(*i, None);
+                }
+                Ok(Some(j.r.clone()))
+            }
             Outcome::Fail => fail(self),
             Outcome::Error(e) => Err(e),
             Outcome::NoFlow(t) => match &j.at {
@@ -1056,7 +1105,7 @@ impl<'a> Infer<'a> {
         for (r, rp) in reads.iter().zip(ps) {
             let s = Site {
                 kind: Kind::Value, g: j.p.clone(), p: rp, r: r.r.clone(), generic: 0..0,
-                what: r.what.clone(), lacking: None,
+                what: r.what.clone(), lacking: None, whole: None,
             };
             let o = self.convert_only(&s, true);
             if let Err(e) = self.taken(r, o) {
@@ -1154,7 +1203,14 @@ impl<'a> Infer<'a> {
     /// the function called there, whose variables the step may choose.
     pub(crate) fn site(&mut self, kind: Kind, inst: Option<&Inst>, what: impl Fn() -> String + 'a) {
         let generic = inst.map_or(0..0, Inst::vars);
-        self.next = Some(Next { kind, what: std::rc::Rc::new(what), generic, lacking: None });
+        self.next = Some(Next { kind, what: std::rc::Rc::new(what), generic, lacking: None, whole: None });
+    }
+
+    /// Says that the next site is the argument named `what` for a parameter of the function type
+    /// `whole`, which lacks no parameter.
+    pub(crate) fn evaluated_site(&mut self, whole: Ty, what: impl Fn() -> String + 'a) {
+        self.site(Kind::Evaluated, None, what);
+        self.next.as_mut().expect("a site").whole = Some(whole);
     }
 
     /// Says that the next site's step, where no junction fills it, is the function value `t`.
@@ -1531,7 +1587,7 @@ impl<'a> Infer<'a> {
         read.extend(j.on.iter().map(|&k| (k, true, NONE)));
         let mut add = |k| read.push((k, false, NONE));
         self.each_var(&j.r, &mut add);
-        if let Some(t) = &j.lacking {
+        for t in j.lacking.iter().chain(&j.whole) {
             self.each_var(t, &mut add);
         }
         for r in j.readers.borrow().iter() {
@@ -1702,7 +1758,7 @@ impl<'a> Infer<'a> {
             // For each variable a waiting step gives: the first that gives it, and whether another does.
             let mut given: crate::hash::FastMap<u32, (usize, bool)> = Default::default();
             for (i, w) in self.waiting.values().enumerate() {
-                let p = (!open[i]).then_some(&takes[i]);
+                let p = (!open[i] || w.whole.is_some() && matches!(self.resolve(&w.g), Ty::Fn(..))).then_some(&takes[i]);
                 for t in [Some(&w.gives), w.reads.as_ref(), p].into_iter().flatten() {
                     self.each_var(t, &mut |k| {
                         let g = given.entry(k).or_insert((i, false));
@@ -2615,6 +2671,7 @@ struct Site<'a> {
     generic: std::ops::Range<u32>,
     what: What<'a>,
     lacking: Option<Ty>,
+    whole: Option<Ty>,
 }
 
 /// The error that the `@convert`s `ns` are equally specific from `g` to `p`.

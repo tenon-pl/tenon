@@ -532,6 +532,8 @@ pub struct CellData {
     reads_handed: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
+    /// The arguments for function parameters that are evaluated once and give the function.
+    evaluated: Owned<Vec<usize>>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
@@ -651,6 +653,7 @@ impl Cell {
             reads_handed: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
+            evaluated: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
         }))
@@ -712,6 +715,23 @@ impl Cell {
     /// Takes the conversions of the arguments `o` holds.
     pub fn copy_wraps(&self, o: &Cell) {
         self.0.wraps.set(o.0.wraps.arc());
+        self.0.evaluated.set(o.0.evaluated.arc());
+    }
+
+    /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
+    /// the function; else it is the body of one.
+    #[inline]
+    pub fn evaluated(&self, i: usize) -> bool {
+        self.0.evaluated.get().is_some_and(|e| e.contains(&i))
+    }
+
+    pub fn set_evaluated(&self, i: usize, b: bool) {
+        if self.evaluated(i) == b {
+            return;
+        }
+        let others = self.0.evaluated.get().into_iter().flatten().copied().filter(|j| *j != i);
+        let all = others.chain(b.then_some(i)).collect();
+        self.0.evaluated.set(Some(Arc::new(all)));
     }
 
     /// The reading of a `Choice` the check picked.

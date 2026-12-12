@@ -157,6 +157,7 @@ k:num->num->num = (ap_poly id add2)
 (print (ap add2) (k 5 6))
 
 # expect stderr: 34 56
+# expect warning: ap: (h 3 4) does not read the previous step's output, which is dropped
 
 # ---
 # Junctions handing each element of a list of such values to a step: map to a step giving one,

@@ -1164,6 +1164,11 @@ impl<'a> Elab<'a> {
                 self.use_param(n, t.clone())?;
                 return Ok(self.value_alone(param_var(i, n), &t));
             }
+            // With no previous step's output to read it is what it holds.
+            if !self.has_previous && self.params[i].untyped() {
+                self.count_param(n);
+                return Ok(name_read(n));
+            }
             self.step_param(n)?;
             return Ok(param_var(i, n));
         }
@@ -1891,6 +1896,11 @@ impl<'a> Elab<'a> {
             for (x, p) in xs.iter().zip(&d.params) {
                 let a = match reading_of(&p.ty) {
                     Choice::VALUE => self.operand(x, &Ty::Var(ELEM)),
+                    // A step operand of an `@inline` operator reads the value of the step it is in.
+                    k @ Choice::STEP if d.def.as_ref().is_some_and(|d| d.inline) => match self.function_name(x, &p.ty, &|| format!("{o} takes {p}: {s}")) {
+                        Ok(None) => self.reading(x, &p.ty, k),
+                        q => q.map(|q| q.expect("a function read")),
+                    },
                     k => self.arg_read(x, outer, &p.ty, k, &|| format!("{o} takes {p}: {s}")),
                 };
                 self.has_previous = outer;

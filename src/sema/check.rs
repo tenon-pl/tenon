@@ -493,10 +493,10 @@ impl Uses {
             }
             Pipe::Var(Slot::Local(r, Holds::Value)) => self.read(*r),
             Pipe::Var(Slot::Local(r, Holds::Fn(..))) => self.read_as(*r, FUNCTION),
-            Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, _) => {
+            Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, cell) => {
                 let start = self.bound.len();
                 self.walk(p);
-                if t.reads_given() && !super::ast::is_given(p) {
+                if t.reads_given() && !super::ast::is_given(p) && !cell.evaluated(0) {
                     self.closures.push((*r, start..self.bound.len()));
                 }
                 self.bound_as(*r, FUNCTION);
@@ -924,6 +924,14 @@ pub(crate) fn reads_beside(args: &[Pipe], params: &[crate::types::Param]) -> boo
     Previous::default().beside(args, params)
 }
 
+/// Whether `p`, written where a function is taken, is the body of one: a call in it lacks a
+/// parameter, which the value the function is given fills, or it passes that value on. Else it is
+/// evaluated once.
+pub(crate) fn fn_body(p: &Pipe) -> bool {
+    let mut steps = Previous::default();
+    steps.kind(p) == crate::interp::eval::StepKind::Nothing || steps.uses(p)
+}
+
 /// What steps read and give, found once for each node of a pass in which no cell of a call
 /// changes.
 #[derive(Default)]
@@ -999,6 +1007,7 @@ impl Previous {
             }
             Pipe::Bind(Slot::Local(_, Holds::Fn(..)), e, _) => super::ast::is_given(e),
             Pipe::Bind(_, e, _) => self.uses(e),
+            Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => args.get(c.branches.len()).is_none_or(|x| self.uses(x)),
             Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() => args.iter().any(|a| self.uses(a)),
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
                 Some(k) => self.uses(&args[k]) || self.beside(&args[..k], &b.sig.params),
@@ -1013,6 +1022,9 @@ impl Previous {
                 None if args.len() < c.def.params.len() => true,
                 None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| (crate::interp::eval::infix(&c.def) || !matches!(q.ty, crate::types::Ty::Fn(..))) && self.uses(a)),
             },
+            Pipe::Apply(a) if !a.takes_previous && a.holes.is_empty() && let super::ast::Head::Value(_, args) = &a.head => {
+                args.iter().any(|(q, t)| !matches!(t, crate::types::Ty::Fn(..)) && self.uses(q))
+            }
             _ => true,
         };
         self.uses.put(p, b);

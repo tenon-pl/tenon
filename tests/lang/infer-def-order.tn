@@ -177,6 +177,7 @@ x = (f 1)
 # expect stderr: 3
 # expect signature call2: (call2 h:num->([sym]->[sym])->[sym] n:num g:[sym]) [sym]
 # expect signature use2: (use2 h:num->([sym]->[sym])->[sym] n:num g:[sym]) [sym]
+# expect warning: use2: (h 3 rewrite) does not read the previous step's output, which is dropped
 # expect value: Y + 0
 
 # ---

@@ -150,18 +150,19 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (f n:num) sq)
 h:num->num = (f 2)
 
-# expect error: h holds num->num; (f 2) gives num->num, not a num
+# expect warning: def (f n): parameter n is never used in the body
+# expect warning: function variable h is bound and never read
 
 # ---
 # Without junction definitions, a step bound to a function variable is handed no value.
 p:num->num = (id + 1)
 
-# expect error: p holds num->num; id + 1 gives num->num, not a num (no @junction here hands it the value it reads)
+# expect error: p holds num->num; on the num it is given, id + 1 gives num->num, not a num (no @junction here hands it the value it reads)
 
 # ---
 (print (list.filter (id == 2) (list.one 2)))
 
-# expect error: filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)
+# expect error: filter takes c:a->num; on the num it is given, id == 2 gives num->num, not a num (no @junction here hands it the value it reads)
 
 # ---
 (import imports.flow)
@@ -517,7 +518,9 @@ x = (3 |> g)
 (def (h n:num m:num) n)
 (print (list.filter (3 |> g) (list.one 1)))
 
-# expect error: filter takes c:a->num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+# expect stderr: [1]
+# expect warning: (def (h n m) ...) is never used: it runs only where a later item calls it
+# expect warning: def (h n m): parameter m is never used in the body
 
 # ---
 # With no junction definitions, (3 |> g) is a function value; the note follows it as the value case takes apart.
@@ -543,7 +546,9 @@ x = (3 |> g)
 (def (h n:num m:num) n)
 p:num->num = (3 |> g)
 
-# expect error: p holds num->num; (3 |> g) gives num->num, not a num (no @junction here hands it the value it reads)
+# expect warning: (def (h n m) ...) is never used: it runs only where a later item calls it
+# expect warning: def (h n m): parameter m is never used in the body
+# expect warning: function variable p is bound and never read
 
 # ---
 # With no junction definitions, (3 |> g) is a function value; the note follows it as the program's value.

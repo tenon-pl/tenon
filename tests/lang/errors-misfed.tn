@@ -198,7 +198,7 @@ g:num->num->num = add
 (def (inc n:num) n + 1)
 (if ("a" |> inc) 1 2 3)
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect value: 1
 
 # ---
 (def (inc n:num) n + 1)
@@ -227,7 +227,9 @@ g:num->num->num = add
 f:num->num = ("a" |> inc)
 (f 1)
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect warning: (def (ap f) ...) is never used: it runs only where a later item calls it
+# expect warning: def (ap f): parameter f is never used in the body
+# expect value: 2
 
 # ---
 # Bound to a variable: a new one, one of a type, a function variable, a local variable, again, a position.
