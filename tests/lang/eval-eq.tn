@@ -101,7 +101,7 @@ x = (sym "x + 0")
 # ---
 # A type nothing tells is an error, where print, the program's value or a comparison needs
 # an impl for it.
-empty |> distinct
+(distinct empty)
 
 # expect error: distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 

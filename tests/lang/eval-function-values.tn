@@ -47,7 +47,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # expect signature under: (none)
 # expect signature each: (none)
 # expect signature keep_if: (none)
-# expect error: def (c3 g): union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
+# expect error: def (c1 g): union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 # ---
 (import toy)
@@ -59,7 +59,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # ---
 (import toy)
 (def (each f:sym->sym g:[sym]) g |> f)
-(def (toy.steps g) g |> main |> (each (best 1 rewrite)))
+(def (toy.steps g) g |> (each (best 1 rewrite)))
 
 # expect error: def (toy.steps g): each takes f:sym->sym; (best 1 rewrite) gives [sym], not a sym
 
@@ -96,9 +96,9 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 
 # ---
 (import toy)
-(def (toy.steps g) g |> main |> f = size |> f = id)
+(def (toy.steps g:sym) g |> f = size |> f = id)
 
-# expect error: def (toy.steps g): f holds sym->num, so it cannot be bound to sym?: id gives sym?
+# expect error: def (toy.steps g): f holds num, so it cannot be bound to sym: id gives sym
 
 # ---
 (import toy)

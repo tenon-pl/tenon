@@ -411,7 +411,7 @@ impl Apply {
     /// The type of what the step gives: the function of the parameters left, or the result
     /// where the previous step's output fills them all.
     pub fn gives(&self) -> Ty {
-        let left = if self.filled() { 0 } else { self.holes.len() };
+        let left = if self.takes_previous { 0 } else { self.holes.len() };
         Ty::function(&self.holes[..left].iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), self.result.clone())
     }
 
@@ -422,12 +422,6 @@ impl Apply {
         let ts: Vec<&Ty> = written.iter().map(|(_, t)| t).chain(self.holes.iter().map(|p| &p.ty)).collect();
         let given = written.len() == 1 || self.takes_previous;
         (given && ts.len() == 1 && !matches!(ts[0], Ty::Fn(..))).then_some(*i)
-    }
-
-    /// Whether the previous step's output fills the parameters left, by a junction the check
-    /// found.
-    pub fn filled(&self) -> bool {
-        self.takes_previous && !self.feed.unfilled()
     }
 
     /// Whether it is a call with no argument written and no previous step's output to fill its
@@ -466,7 +460,7 @@ impl Apply {
             Head::Call { arity, .. } => *arity,
             Head::Value(_, args) => args.len() + self.holes.len(),
         };
-        let got = if self.filled() { all } else { all - self.holes.len() };
+        let got = if self.takes_previous { all } else { all - self.holes.len() };
         format!("got {got} of its {all} argument{}", if all == 1 { "" } else { "s" })
     }
 }
@@ -529,7 +523,6 @@ pub struct CellData {
     bits: AtomicU64,
     dicts: Owned<CallDicts>,
     structural: AtomicBool,
-    unfilled: AtomicBool,
     reads_handed: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
@@ -652,7 +645,6 @@ impl Cell {
             bits: AtomicU64::new(0),
             dicts: Owned::none(),
             structural: AtomicBool::new(false),
-            unfilled: AtomicBool::new(false),
             reads_handed: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
@@ -663,8 +655,7 @@ impl Cell {
         }))
     }
 
-    /// The number no other node made in the process has (`fun::serial`); a copy fed whole
-    /// (`Pipe::fed_whole`) has its node's, marked.
+    /// The number no other node made in the process has (`fun::serial`).
     #[inline]
     pub(crate) fn serial(&self) -> u64 {
         self.0.serial.load(Ordering::Relaxed)
@@ -679,18 +670,6 @@ impl Cell {
     /// Writes how the node is fed.
     pub fn set_joint(&self, j: Option<Arc<Joint>>) {
         self.0.joint.set(j);
-        self.0.unfilled.store(false, Ordering::Relaxed);
-    }
-
-    /// Whether no junction fills the step, which is then the function value of its call.
-    #[inline]
-    pub fn unfilled(&self) -> bool {
-        self.0.unfilled.load(Ordering::Relaxed)
-    }
-
-    pub fn set_unfilled(&self) {
-        self.0.joint.set(None);
-        self.0.unfilled.store(true, Ordering::Relaxed);
     }
 
     /// Whether the arguments of the call read a value the run records apart from the one it
@@ -704,23 +683,21 @@ impl Cell {
         self.0.reads_handed.store(true, Ordering::Relaxed);
     }
 
-    /// Takes the conversions of the arguments, the dictionaries and the way of running a method
-    /// `o` holds; the node is fed as it is.
-    pub fn copy_whole(&self, o: &Cell) {
-        self.copy_wraps(o);
-        self.0.instance.set(o.0.instance.arc());
-        if let Some(ds) = o.dicts() {
-            self.set_dicts(ds.srcs.clone());
+    /// A cell for the call with every parameter the function value of this node makes: what the
+    /// check wrote of its arguments, its dictionaries and its variables, not how the node is fed
+    /// nor the type it gives.
+    pub(crate) fn of_call(&self) -> Cell {
+        let c = Cell::new();
+        c.0.wraps.set(self.0.wraps.arc());
+        c.0.evaluated.set(self.0.evaluated.arc());
+        c.0.instance.set(self.0.instance.arc());
+        if let Some(ds) = self.dicts() {
+            c.set_dicts(ds.srcs.clone());
         }
-        if o.compares_structurally() {
-            self.set_compares_structurally();
+        if self.compares_structurally() {
+            c.set_compares_structurally();
         }
-    }
-
-    /// Takes the conversions of the arguments `o` holds.
-    pub fn copy_wraps(&self, o: &Cell) {
-        self.0.wraps.set(o.0.wraps.arc());
-        self.0.evaluated.set(o.0.evaluated.arc());
+        c
     }
 
     /// What the variables of the signature of the built-in called are here, where the check
@@ -1058,17 +1035,6 @@ impl Fun {
 }
 
 impl Pipe {
-    /// The same node fed its value as it is: the call the function value of a step no junction
-    /// fills makes, and the step a junction is given.
-    pub fn fed_whole(&self) -> Pipe {
-        let p = self.with_fresh_cell();
-        if let (Pipe::App(_, a), Pipe::App(_, b)) = (self, &p) {
-            b.cell.copy_whole(&a.cell);
-            b.cell.0.serial.store(a.cell.serial() | crate::host::fun::FED, Ordering::Relaxed);
-        }
-        p
-    }
-
     /// The same node with a cell of its own, for a use of it that the check feeds apart; an
     /// `@inline` call with a copy of the body of its own.
     pub fn with_fresh_cell(&self) -> Pipe {
@@ -1261,6 +1227,16 @@ pub(crate) fn value_name(p: &Pipe) -> Option<String> {
     }
 }
 
+/// Whether the step `q` gives no value and reads nothing, so what follows it starts alike without it.
+pub(crate) fn passed_over(q: &Pipe) -> bool {
+    match q {
+        // What is written for a function variable reads what the function is given.
+        Pipe::Bind(Slot::Local(_, Holds::Fn(..)), r, ..) => !is_given(r),
+        Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) => starts_with_value(r),
+        q => passes_on(q) && !super::check::uses_previous(q),
+    }
+}
+
 /// Whether `p` gives what it gives whatever it is given: it starts with a value.
 pub fn starts_with_value(p: &Pipe) -> bool {
     if crate::interp::eval::stack_low() {
@@ -1271,7 +1247,11 @@ pub fn starts_with_value(p: &Pipe) -> bool {
     match p {
         p if value_name(p).is_some() => true,
         Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
-        Pipe::Seq(ps) => ps.first().is_some_and(starts_with_value),
+        Pipe::Seq(ps) => ps.iter().find(|q| !passed_over(q)).is_some_and(starts_with_value),
+        // A tuple or an operator expression is a value where nothing in it reads the one it is given.
+        Pipe::Tuple(..) => !super::check::uses_previous(p),
+        Pipe::App(Fun::Builtin(b), _) if b.sig.is_op() => !super::check::uses_previous(p),
+        Pipe::App(Fun::Def(c), _) if c.def.sig.is_op() => !super::check::uses_previous(p),
         Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
         Pipe::App(Fun::Def(c), _) => !c.def.step(),
         Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
@@ -1318,12 +1298,11 @@ pub(crate) fn is_given(p: &Pipe) -> bool {
 }
 
 /// Whether the step `p` gives no value of its own, passing on the one it is given: an
-/// assignment, or a call of a function without a result (`print`, `assert`, such a `def`) that
-/// the value fills, not its function value where no junction fits.
+/// assignment, or a call of a function without a result (`print`, `assert`, such a `def`).
 pub(crate) fn passes_on(p: &Pipe) -> bool {
     match p {
         Pipe::Bind(..) | Pipe::Unpack(..) => true,
-        Pipe::App(f, args) => gives_nothing(f) && !args.cell.unfilled(),
+        Pipe::App(f, _) => gives_nothing(f),
         _ => false,
     }
 }
@@ -1342,8 +1321,8 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
         return crate::interp::eval::on_new_stack(|| no_value_of(p));
     }
     match p {
-        Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() && !args.cell.unfilled() => Some(b.shown()),
-        Pipe::App(Fun::Def(c), args) if c.def.sig.gives_nothing() && !args.cell.unfilled() => Some(c.def.shown()),
+        Pipe::App(Fun::Builtin(b), _) if b.sig.gives_nothing() => Some(b.shown()),
+        Pipe::App(Fun::Def(c), _) if c.def.sig.gives_nothing() => Some(c.def.shown()),
         Pipe::Seq(ps) if !ps.is_empty() && ps.iter().all(passes_on) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }

@@ -67,12 +67,12 @@ two |> size
 # expect value: x
 
 # ---
-# An element or none (a?): a function of the element runs on it, none stays none.
+# An element or none (a?): no junction of the toy hands what it holds to a function of it.
 (import toy)
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
-# expect error: clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
+# expect error: clip takes s:sym; here it gets sym?: (clip t:tally s:sym) sym
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.

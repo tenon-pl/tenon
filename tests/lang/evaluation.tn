@@ -50,13 +50,12 @@ g:num->num = f
 # expect error: add takes (k:num, n:num); here it gets a num: (add k:num n:num) num
 
 # ---
-# 1. A function value where no junction fits is no error in itself.
+# 1. A step no junction hands the value to is an error, also where the next step reads nothing.
 (import imports.flow)
 (def (add k n:num) n + k)
 "x" |> (add 1) |> 4
 
-# expect warning: 4 does not read the previous step's output, which is dropped
-# expect value: 4
+# expect error: add takes n:num; here it gets a text: (add k:num n:num) num
 
 # ---
 # 1. Each call without its last argument reads the step's value on its own; a written last
@@ -581,13 +580,13 @@ ll |> (union id id)
 # expect error: def (a3 g): parameter g goes where inc takes n:num and where twice takes g:[num]; the types written do not tell which it is: write g:TYPE
 
 # ---
-# 3.5 A variable undecided in the value's type stays as it is: no junction takes [a] to inc.
+# 3.5 A variable undecided in the value's type stays as it is: no junction hands a [a] to inc.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (f g) (list.one g) |> inc)
 (f 3)
 
-# expect error: the program writes its value (f 3) (the program starts with no previous output): num->num has no show: function values have no impls
+# expect error: def (f g): inc takes n:num; here it gets [a]: (inc n:num) num
 
 # ---
 # 4. Rule 1: where a function type is wanted, the function value.
@@ -746,6 +745,7 @@ inc + 1
 # expect value: 1
 
 # ---
+(import imports.flow)
 1 |> assert
 
 # expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)

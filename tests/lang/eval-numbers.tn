@@ -6,7 +6,7 @@ e = ((sym "x") |> (filter 0))
 sub = (sym "(x | y) - (x & y)")
 sub |> main |> (print "a sym:" size (vowels main) !(else 0 (vowels main)))
 
-# expect error: vowels takes s:sym; here it gets sym??: (vowels s:sym) num
+# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)

@@ -384,13 +384,13 @@ j:num->_ = (lmk 3)
 # expect stderr: 56 3
 
 # ---
-# A function value no junction hands its value to is passed as any other.
+# A step that does not take the value it is handed gives no function.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (tk g:num->num) (g 1))
 (print (tk ("a" |> inc)))
 
-# expect stderr: 2
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # A function that gives a function value, given where a->b is taken: called on one value it gives
@@ -588,14 +588,14 @@ h:text->num = (mk 2)
 # expect error: add gives num->num here, where ^^ needs a value (the program starts with no previous output)
 
 # ---
-# With no junction the value is the function; one it does not fit has the note.
+# With no junction a step is handed no value.
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (tk g:num->num) (g 1))
 (tk (3 |> inc)) |> (assert 1 "two")
 (tk (3 |> add))
 
-# expect error: add takes (k:num, n:num); here it gets a num: (add k:num n:num) num
+# expect error: inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
 
 # ---
 # A step operand of an @inline operator and the arguments of a call with parameters left read no value

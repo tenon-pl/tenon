@@ -40,7 +40,7 @@
 (import toy)
 (def (f c:sym->num g) g |> c |> (clip cap))
 
-# expect warning: (def (f c g) ...) is never used: it runs only where a later item calls it
+# expect error: def (f c g): clip takes s:sym; here it gets a num: (clip t:tally s:sym) sym
 
 # ---
 (import toy)

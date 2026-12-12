@@ -3,7 +3,7 @@ use std::fmt::Write;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr};
 use super::types::{copy, params_of, sum_of, word};
-use super::body::{Fc, local};
+use super::body::{Fc, borrowed, local};
 
 impl<'f> Fc<'f> {
     pub(super) fn bodies(&self) -> &walk::Closures {
@@ -16,6 +16,7 @@ impl<'f> Fc<'f> {
         let Atom::Local(l) = a else { return Ok("None".into()) };
         match self.repr[*l as usize] {
             Repr::FnRef | Repr::FnVal | Repr::Frozen | Repr::FnArg => Ok(format!("{}.id()", self.name(*l))),
+            Repr::RefCell => Ok(format!("{}.borrow().id()", self.name(*l))),
             _ => match self.all.get(l) {
                 Some(c) => self.rule_id(c),
                 None => Err(format!("the number of {} held as {:?}", self.name(*l), self.repr[*l as usize])),
@@ -86,7 +87,7 @@ impl<'f> Fc<'f> {
                     };
                     writeln!(pre, "let {} = {v};", self.name(l)).unwrap();
                     self.declared.insert(l);
-                    self.repr[l as usize] = Repr::Borrowed;
+                    self.repr[l as usize] = borrowed(self.f, l);
                     match a.form {
                         Form::Whole => format!("w @ {}", pat("_")),
                         _ => pat("p"),
@@ -183,9 +184,9 @@ impl<'f> Fc<'f> {
                 (Ty::Fn(..), Repr::FnRef) => EnvKind::Generic,
                 (Ty::Fn(..), Repr::FnVal) => EnvKind::FnVal,
                 (Ty::Fn(..), Repr::Frozen | Repr::FnArg) => EnvKind::Dyn,
+                (_, Repr::RefCell) => EnvKind::RefCell,
                 (Ty::Fn(..), r) => return Err(format!("a frozen closure reading {n} held as {r:?}")),
                 (_, Repr::Cell) => EnvKind::Cell,
-                (_, Repr::RefCell) => EnvKind::RefCell,
                 (_, r) if k >= free => return Err(format!("a frozen closure binding {n} held as {r:?}")),
                 (t, _) if word(t) || *t == Ty::Nothing => EnvKind::Word,
                 _ => EnvKind::Ref,
@@ -242,7 +243,7 @@ impl<'f> Fc<'f> {
             }
         }
         let amp = if self.lends_param(l) { "&" } else { "" };
-        Ok(format!("{{\n{pre}rt::FnVal::new({name}, {id}, move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, {amp}x{args})\n}})\n}}"))
+        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, {amp}x{args})\n}})\n}}"))
     }
 
     pub(super) fn closure_params(&self, c: &Closure) -> String {
@@ -290,7 +291,7 @@ impl<'f> Fc<'f> {
             writeln!(pre, "let {n} = {src};").unwrap();
             let local = self.f.local(*i);
             self.repr[*i as usize] = match &local.ty {
-                Ty::Fn(..) => Repr::FnVal,
+                Ty::Fn(..) if !local.shared => Repr::FnVal,
                 t if local.shared && copy(t) => {
                     writeln!(prelude, "let {n} = Cell::new({n});").unwrap();
                     Repr::Cell
@@ -319,7 +320,7 @@ impl<'f> Fc<'f> {
         self.bound_var = bound;
         let body = body?;
         let name = g.text(&c.name);
-        Ok(format!("{{\n{pre}rt::FnVal::new({name}, {id}, move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body})\n}}"))
+        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body})\n}}"))
     }
 
     pub(super) fn apply(&mut self, g: &mut Gen, a: &Apply, ty: &Ty) -> R<String> {
@@ -381,13 +382,13 @@ impl<'f> Fc<'f> {
             };
             let name = match self.repr[fl as usize] {
                 Repr::ByRef => self.closure_name(g, fl),
+                Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),
                 _ => format!("{}.name()", self.name(fl)),
             };
             return Ok(format!("rt::deeper({cx}, {name}, || {call})"));
         }
         let f = match self.repr[fl as usize] {
-            Repr::FnVal => format!("{}.clone()", self.name(fl)),
-            Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{}.freeze()", self.name(fl)),
+            Repr::FnVal | Repr::RefCell | Repr::FnRef | Repr::Frozen | Repr::FnArg => self.frozen(fl),
             r => return Err(format!("a partial application of a function held as {r:?}")),
         };
         let mut pre = format!("let f = {f};\n");
@@ -446,7 +447,7 @@ impl<'f> Fc<'f> {
             let n = self.name(*i);
             let local = self.f.local(*i);
             self.repr[*i as usize] = match &local.ty {
-                Ty::Fn(..) => Repr::FnVal,
+                Ty::Fn(..) if !local.shared => Repr::FnVal,
                 t if local.shared && copy(t) => Repr::Cell,
                 _ if local.shared => Repr::RefCell,
                 _ => Repr::Plain,
@@ -460,7 +461,7 @@ impl<'f> Fc<'f> {
         for (p, v) in c.params.iter().zip(&vals) {
             if lent {
                 writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
-                self.repr[*p as usize] = Repr::Borrowed;
+                self.repr[*p as usize] = borrowed(self.f, *p);
                 continue;
             }
             writeln!(pre, "let mut {} = {v};", self.name(*p)).unwrap();

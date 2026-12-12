@@ -116,9 +116,9 @@ Types are checked against signatures, and the signature is attached to the error
 
 - The signatures are the `extern` declarations of builtin functions; for signatures of `def`, see [Function definitions](functions.md#result-type) section 5.
 - A function call is not read according to what it returns: an error is reported when the type it gives does not fit its position.
-- Missing arguments are not an error: that step gives a function value ([Evaluation](evaluation.md#partial) section 8).
+- Missing arguments are not an error where no value comes from a step before: that step gives a function value ([Evaluation](evaluation.md#partial) section 8).
 - An error in an argument itself is the only error reported, for calls of builtin functions and of `def` alike.
-- No fitting junction is not an error: that step is a function value ([Evaluation](evaluation.md#junctions) section 3, principle 3). When it is misused, another entry here reports it.
+- A step handed a value no junction takes to it is an error at that step (below; [Evaluation](evaluation.md#passing) section 2).
 
 **Arguments**
 
@@ -130,10 +130,8 @@ Types are checked against signatures, and the signature is attached to the error
   - tuples: `f takes t:(num, num); ("a", 1) gives (text, num)`
 - A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `a position of the tuple takes num->num; show gives text, not a num`
   - also when what it gives would fit only after a conversion: `a position of the tuple takes num->[num]; id gives num`
-- A step in a position of function type does not fit after filling: `l |> (filter under)`, where `under` takes two numbers, reports `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`
 - A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
-- A function value that does not fit: `l |> (f2 (f1 3))` reports `f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...` (the rule of a value that does not fit its step, below)
-- A function name written alone still lacks parameters after filling, and the function value it gives does not fit its position ([Evaluation](evaluation.md#bare-names) section 4): `3 |> (two add)` reports `add takes (k:num, n:num); here it gets a num: ...`; where the value fits the parameters left and no junction hands it on, `add3 got 1 of its 3 arguments, so it gives num->num->num; filter takes c:a->num`
+- What is written where a function of one parameter is taken reads the value that function is given, and a step of it that does not take the value is an error ([Function definitions](functions.md#three-cases) section 2.2): `l |> (filter under)` and `3 |> (two add)`, where `under` and `add` take two numbers, report `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` and `add takes (k:num, n:num); here it gets a num: ...`
 - The type a pipeline gives does not fit its position:
   - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`
   - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
@@ -147,18 +145,14 @@ Types are checked against signatures, and the signature is attached to the error
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- **A value that does not fit its step**: a step handed a value of a type it does not take is a function value, which is no error in itself. When that function value then goes where it does not fit (printed, the program's value, an operand, an argument, bound, the result of a `def`), the error is that of the value handed to the step, as for a written argument. The rule is one for every kind of function and every place:
+- The arguments of a step read another type than the value it is handed, where no type is written: after `(def @inline (ia g x) (g x))`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
+- **A step that does not take the value it is handed**: the error is at that step, whatever follows it, and names the step and the value. The rule is one for every kind of function and every place: the top level, bodies, arguments, right sides, what is written where a function is taken:
   - `1 |> (assert 1)` reports `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` reports `add takes n:num; here it gets a text: (add k:num n:num) num`; an operator `id + 1 takes num; here it gets a text`; a function variable `f takes num; here it gets a text`; with several parameters left `add takes (k:num, n:num); here it gets a text: ...`
   - a parameter whose type the signature leaves open is written with its type at the call: `if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
-  - when the function value is handed on through more steps, the first step whose value did not fit is reported: `"a" |> inc |> inc`
+  - the first such step is reported: `"a" |> inc |> inc`; a step after it that reads nothing changes nothing: `"a" |> inc |> 2`
   - in the body of an `@inline` function the call is named: `in @inline bad: inc takes n:num; here it gets a text: ...`
-- **No junction for a value that fits**: when an error writes a step and no junction handed that step (or the last step of a pipeline) the value it reads, `(no @junction here hands it the value it reads)` follows what the error says of it. This is decided once the junctions are chosen, the same in every position. With no junction definitions, after `(def (g n:num) n)`:
-  - an argument or a condition: `(list.filter (id == 2) xs)` reports `filter takes c:a->num; on the num it is given, id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`; `(g (3 |> g))` reports `g takes n:num; (3 |> g) gives num->num, not a num (...)`
-  - an operand: `(3 |> g) + 1` reports `(3 |> g) gives num->num, where + needs a num (...)`, and the same for `==`, `!=` and the other operators
-  - a value printed and the program's value: `print writes (3 |> g) (...): num->num has no show: ...`, `the program writes its value 3 |> g (...): ...`
-  - the right side of a variable and a position taken apart: `x = (3 |> g): (3 |> g) gives num->num (...): ...`, `p holds text->num; (3 |> g) gives num->num (...)`, `position 0 of ((3 |> g), 1) gives num->num (...), ...`
-  - An error that writes a larger expression holding the step, not the step (`print writes ((3 |> g), 1)`, `(3 |> g) + (3 |> g): num->num has no arith: ...`), has no note.
+- **No junction for a value that fits**: where the value is of the type the step takes, or no `@junction` is in view at all, the error ends with `(no @junction here hands it the value it reads)`. With no junction definitions, after `(def (g n:num) n)`, `3 |> g` reports `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`, `3 |> id + 1` reports `id + 1 takes num; here it gets a num (...)`, and `(list.filter (id == 2) xs)` reports `id == 2 takes num; here it gets a num (...)`.
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
 
@@ -177,7 +171,7 @@ Types are checked against signatures, and the signature is attached to the error
   - `(print (say 1))` reports `say gives no value, where print takes x:a...`
   - on the right side of a variable: `print gives no value, where y is bound`
 - A function value of a function without a result given to a parameter: `print has no result, and a function without a result is no value, where id takes x:a`
-- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple taken apart: `position 1 of (1, (tell 1)) gives a function without a result, which is no value`
+- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value`; a value parameter: `(id (assert 1))` reports `assert gives a function without a result here, where id takes x:a (...)`
 
 - A step without a value, such as an assignment with no previous output, written where a value is taken: `(print (x = 3))` reports `x = 3 gives no value, where print takes x:a...`; in a tuple, `x = 3 gives no value, where a position of the tuple takes a value`
 - A body without a value where the definition before gives one or the other way round: `def (g n): the body gives num, where its definition before gives no value`

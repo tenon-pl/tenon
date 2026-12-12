@@ -24,6 +24,23 @@ impl ArgKind {
     }
 }
 
+/// Whether the step `p` is a call that leaves its last parameter to the previous step's output:
+/// where there is none the check makes it its function value (`flow`).
+pub(crate) fn lacks_last(p: &Pipe) -> bool {
+    match p {
+        Pipe::Apply(a) => a.takes_previous,
+        Pipe::App(Fun::Builtin(b), args) => match crate::types::sums::cases(b) {
+            Some(c) => args.len() == c.branches.len(),
+            None => !b.sig.is_op() && b.takes_previous(args),
+        },
+        Pipe::App(Fun::Def(c), args) => {
+            let (d, n) = (&c.def, c.def.sig.params.len());
+            !d.sig.is_op() && d.sig.last.is_some() && args.len() <= n && (d.step() || args.len() == n && d.params.len() == n + 1)
+        }
+        _ => false,
+    }
+}
+
 /// What a call of a `def` that is not `@inline` is given.
 pub(crate) struct DefFrame {
     /// A call has a frame: it has a function parameter, or the body reads a parameter by its

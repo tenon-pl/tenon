@@ -1,15 +1,15 @@
-# A written last argument of a def keeps its parentheses where it is printed; with no junction
-# the steps that read a value are function values, an error where a number is taken.
+# A written last argument of a def keeps its parentheses where it is printed;
+# with no junction the steps that read a value are handed none.
 (def (spin n:num) n |> (if (id < 2) id ((spin (id - 1)) + (spin (id - 2)))))
 (spin 5)
 
-# expect error: def (spin n): (spin (id - 1)) + (spin (id - 2)) gives num->a here, where num is taken
+# expect error: def (spin n): (spin (id - 1)) + (spin (id - 2)) takes num; here it gets a num (no @junction here hands it the value it reads)
 
 # ---
 (def (inc n:num) n + 1)
 5 |> (if (id < 2) id (inc id))
 
-# expect error: id < 2 gives num->num here, where num is taken
+# expect error: if takes x:a; here it gets a num: (if c:a->num p:a->b q:a->b x:a) b (no @junction here hands it the value it reads)
 
 # ---
 (import imports.flow)

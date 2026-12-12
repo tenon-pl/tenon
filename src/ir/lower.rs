@@ -1143,6 +1143,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                 l
             }
         };
+        // One first bound in a closure is of the run around it once that binds it too.
+        self.byref[l as usize] = self.byref[l as usize].min(self.byref_depth);
         for k in self.byref[l as usize]..self.byref_depth {
             self.byref_assigns[k as usize].push(l);
         }
@@ -1177,8 +1179,8 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.step(p, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(p) {
-            return self.unfilled(p);
+        if matches!(x, Atom::Nothing) && rules::lacks_last(p) {
+            return self.unfilled(p, None);
         }
         match p {
             Pipe::Lit(l) => Ok(lit(l)),
@@ -1267,8 +1269,19 @@ impl<'a, 'c> Fb<'a, 'c> {
                     Holds::Fn(t, at) => ast::held_ty(t, at),
                     Holds::Value => self.ty(&v),
                 };
+                let function = matches!(ty, Ty::Fn(..));
                 let l = self.assign(*n, ty);
                 self.emit(StmtKind::Let(l, Rhs::Atom(v)), self.span(p));
+                // A parameter an `@inline` call binds is that binding wherever its body calls it or
+                // passes it on.
+                if let Pipe::Var(Slot::Param(i, ..)) = &**e
+                    && function
+                    && crate::sema::defs::param_local(*n)
+                    && let Some(PFrame::Inline { closures, .. }) = self.params.get_mut(self.active)
+                    && let Some(c) = closures.get_mut(*i)
+                {
+                    *c = Some(l);
+                }
                 Ok(x)
             }
             Pipe::Bind(..) => Err("a parameter is not assigned".into()),
@@ -1329,8 +1342,8 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.expr(e, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(e) {
-            return self.unfilled(e);
+        if matches!(x, Atom::Nothing) && rules::lacks_last(e) {
+            return self.unfilled(e, None);
         }
         match e {
             Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Local(..) | Slot::Given(_)) | Pipe::Name(_) | Pipe::Apply(_) => self.step(e, x, false),
@@ -1353,8 +1366,8 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.tuple(p, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(p) {
-            return self.unfilled(p);
+        if matches!(x, Atom::Nothing) && rules::lacks_last(p) {
+            return self.unfilled(p, None);
         }
         match p {
             Pipe::Tuple(ps, cell) => {
@@ -1382,8 +1395,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::Var(Slot::Given(k)) => self.given(*k),
             Pipe::Apply(a) => self.apply(a, x),
             Pipe::App(Fun::Def(c), args) if c.def.inline => self.inline(c, args, x, None, tail, false),
-            Pipe::App(Fun::Def(c), args) if crate::interp::eval::written_at(&c.def, args).is_some() => self.def_call(c, args, x, None, tail),
-            Pipe::App(Fun::Def(c), args) => self.tuple_def(c, args, x, None, tail),
+            Pipe::App(Fun::Def(c), args) => self.def_call(c, args, x, None, tail),
             Pipe::Seq(_) => self.step(p, x, tail),
             p => self.expr(p, x, tail),
         }
@@ -1453,25 +1465,47 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::Var(Slot::Given(k)) => self.given(*k),
             Pipe::Var(Slot::Param(i, ..)) => self.param_value(*i),
             Pipe::Apply(a) if matches!(a.head, Head::Call { .. }) && !a.takes_previous => self.lambda(a, ty, None),
-            p if crate::sema::elab::gives_fn(p).is_some() => self.tuple(p, Atom::Nothing, false),
+            p if crate::sema::elab::gives_fn(p).is_some() => match rules::lacks_last(p) {
+                true => self.unfilled(p, ty),
+                false => self.tuple(p, Atom::Nothing, false),
+            },
             Pipe::FnValue(q) => {
                 let t = ty.cloned().or_else(|| q.cell().and_then(|c| c.ty()));
-                self.captured(q, t, None)
+                match no_result_apart(q)? {
+                    Some(a) => self.lambda(&a, t.as_ref(), None),
+                    None => self.captured(q, t, None),
+                }
             }
             p => self.captured(p, ty.cloned().or_else(|| p.cell().and_then(|c| c.ty())), None),
         }
     }
 
-    /// The function value of the step `p` no junction fills.
-    fn unfilled(&mut self, p: &Pipe) -> R<Atom> {
-        match p {
-            Pipe::App(..) => {
-                let ty = p.cell().and_then(|c| c.ty());
-                self.captured(&p.fed_whole(), ty, None)
-            }
-            Pipe::Apply(a) => self.lambda(a, None, None),
-            p => self.closure(p, None),
-        }
+    /// The function value of the call `p`, which lacks its last parameter where there is no
+    /// previous step's output (`rules::lacks_last`); of type `ty` where it is given for one.
+    fn unfilled(&mut self, p: &Pipe, ty: Option<&Ty>) -> R<Atom> {
+        let (f, args) = match p {
+            Pipe::Apply(a) => return self.lambda(a, ty, None),
+            Pipe::App(f, args) => (f, args),
+            p => return self.closure(p, None),
+        };
+        // A `TYPE...` parameter takes every argument written, so the value is fed to the call.
+        let fed = matches!(f, Fun::Builtin(b) if b.sig.params.last().is_some_and(|p| p.rep == Rep::Many));
+        let given = (!fed).then_some(Pipe::Var(Slot::Given(0)));
+        let all: Vec<Pipe> = args.iter().cloned().chain(given).collect();
+        let (sig, f) = match f {
+            Fun::Builtin(b) => (&b.sig, f.clone()),
+            Fun::Def(c) => (&c.def.sig, Fun::Def(Arc::new(c.with_args(&all)?))),
+        };
+        let last = sig.last.clone().ok_or_else(|| format!("{} lacks no parameter", ast::show(p)))?;
+        let a = ast::Apply {
+            head: Head::Call { arity: args.len() + 1, call: Pipe::App(f, ast::Args::with_cell(all, args.cell.of_call()).placed(args.at.clone())), written: p.clone(), on_set: fed },
+            holes: vec![last],
+            takes_previous: false,
+            result: sig.result.clone(),
+            feed: Default::default(),
+            at: Default::default(),
+        };
+        self.lambda(&Arc::new(a), ty.cloned().or_else(|| p.cell()?.ty()).as_ref(), None)
     }
 
     /// The argument `q` as the value of a parameter of type `t`.
@@ -1649,9 +1683,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let sig = &b.sig;
         let each = sig.each();
         let mut s = vec![None; sig.vars() as usize];
-        for (v, t) in s.iter_mut().zip(args.cell.instance()) {
-            *v = Some(t).filter(|t| t.var_count() <= self.vars);
-        }
+        self.told(args.cell.instance(), &mut s);
         let mut vals: Vec<Option<Atom>> = Vec::new();
         for i in 0..n {
             let a = &args[i];
@@ -1894,7 +1926,9 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let v = fb.expr(q, on.clone(), false)?;
                 return then_rest(fb, v);
             }
-            if read == 1 && !whole && (!rest.is_empty() || !crate::interp::eval::flows_not(q) && !matches!(q, Pipe::Apply(a) if !a.takes_previous && matches!(a.gives(), Ty::Fn(..)))) {
+            // A call with parameters left that reads no value is the function itself.
+            let itself = matches!(q, Pipe::Apply(a) if !a.takes_previous && (!a.holes.is_empty() || rest.is_empty() && matches!(a.gives(), Ty::Fn(..))));
+            if read == 1 && !whole && !itself {
                 let cell = match q {
                     Pipe::App(_, args) => Some(&args.cell),
                     Pipe::Apply(a) => match &a.head {
@@ -2082,6 +2116,27 @@ impl<'a, 'c> Fb<'a, 'c> {
         self.subst(t, &mut s)
     }
 
+    /// Binds the variables `s` of a signature to the types `ts` the check gives them: one nothing
+    /// tells alone is left unbound, one inside a type is a free one here.
+    fn told(&mut self, ts: Vec<Ty>, s: &mut [Option<Ty>]) {
+        let mut free: Vec<(u32, Ty)> = Vec::new();
+        for (v, t) in s.iter_mut().zip(ts) {
+            if matches!(t, Ty::Var(k) if k >= self.vars) {
+                continue;
+            }
+            let vars = self.vars;
+            *v = Some(t.map_vars(&mut |k| match free.iter().find(|(j, _)| *j == k) {
+                _ if k < vars => Ty::Var(k),
+                Some((_, t)) => t.clone(),
+                None => {
+                    let t = self.fresh_var();
+                    free.push((k, t.clone()));
+                    t
+                }
+            }));
+        }
+    }
+
     fn types(&mut self, s: &mut [Option<Ty>]) -> Vec<Ty> {
         (0..s.len()).map(|k| match &s[k] {
             Some(t) => t.clone(),
@@ -2116,10 +2171,10 @@ impl<'a, 'c> Fb<'a, 'c> {
     }
 
     /// The type the call of `cell` gives: the one the check gives, else the one its function
-    /// argument is to give (`want`).
+    /// argument is to give (`want`), which through a junction is not what the call gives.
     fn wanted(&mut self, cell: &Cell) -> Option<Ty> {
         let want = match &self.want {
-            Some((c, t)) if c.same(cell) => Some(t.clone()),
+            Some((c, t)) if c.same(cell) && cell.joint().is_none_or(|j| j.applies || j.junction.is_none()) => Some(t.clone()),
             _ => None,
         };
         match plain_ty(cell) {
@@ -2182,13 +2237,14 @@ impl<'a, 'c> Fb<'a, 'c> {
         let frame = d.frame();
         let fills = n + 1 == d.params.len() && frame.fills;
         let (x, fed, read) = match fills {
-            true if frame.fns_last => (Atom::Nothing, Some(x), None),
+            true if frame.fns_last => (Atom::Nothing, Some(x.clone()), read.or(Some(x))),
             true => {
+                let read = read.or(Some(x.clone()));
                 let v = match args.cell.wrap(n) {
                     Some(w) => self.convert(w, x)?,
                     None => x,
                 };
-                (Atom::Nothing, Some(v), None)
+                (Atom::Nothing, Some(v), read)
             }
             false => (x, None, read),
         };
@@ -2252,9 +2308,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     fn call_args(&mut self, c: &crate::sema::defs::Call, d: &Def, args: &crate::sema::ast::Args, out: Vec<Option<Atom>>, input: Atom) -> R<(Vec<Atom>, Atom, Vec<Ty>, Ty)> {
         let last = args.get(d.params.len()).filter(|_| matches!(d.in_ty(), Ty::Fn(..)));
         let mut s = vec![None; d.sig.vars() as usize];
-        for (v, t) in s.iter_mut().zip(c.instance_types()) {
-            *v = Some(t).filter(|t| t.var_count() <= self.vars);
-        }
+        self.told(c.instance_types(), &mut s);
         for (p, v) in d.params.iter().zip(&out) {
             if let Some(v) = v {
                 match_ty(&p.ty, &self.ty(v), &mut s);
@@ -2319,54 +2373,6 @@ impl<'a, 'c> Fb<'a, 'c> {
         Some(Atom::Local(at))
     }
 
-    /// A call of a function that gives a tuple or a function value read as a value
-    ///.
-    fn tuple_def(&mut self, c: &Arc<crate::sema::defs::Call>, args: &crate::sema::ast::Args, x: Atom, handed: Option<Atom>, tail: bool) -> R<Atom> {
-        let d = self.lw.target(&c.def);
-        let me = tail && self.is_self(&c.def);
-        let span = self.span(&Pipe::App(Fun::Def(c.clone()), args.clone()));
-        let read = handed.unwrap_or(x.clone());
-        let looping = me && self.is_me(&d);
-        let mut out: Vec<Option<Atom>> = Vec::new();
-        for (i, p) in d.params.iter().enumerate().take(args.len() + 1) {
-            if i == args.len() {
-                if !d.step() && !matches!(p.ty, Ty::Fn(..)) {
-                    out.push(Some(x.clone()));
-                }
-                break;
-            }
-            out.push(match &p.ty {
-                Ty::Fn(..) if args.cell.evaluated(i) => Some(self.evaluated_arg(&d.params, args, i)?),
-                Ty::Fn(..) => None,
-                _ if looping && let Some(a) = self.same_param(args, i) => Some(a),
-                t => {
-                    let a = self.arg(&args[i], t, read.clone())?;
-                    Some(match args.cell.wrap(i) {
-                        Some(w) => self.convert(w, a)?,
-                        None => a,
-                    })
-                }
-            });
-        }
-        if out.len() != d.params.len() {
-            return Err(format!("{} is read as a value without all its parameters", d.full()));
-        }
-        let input = match d.in_ty() {
-            Ty::Nothing => Atom::Nothing,
-            _ => x,
-        };
-        let (out, input, types, result) = self.call_args(c, &d, args, out, input)?;
-        let dicts = self.lw.dicts(&args.cell);
-        let f = self.lw.fn_of(&d);
-        let tail = match looping {
-            true => Tail::Loop { through: false },
-            false => Tail::No,
-        };
-        let depth = if tail == Tail::No { 1 } else { 0 };
-        let call = Call { f, types, dicts, args: out, input, depth, tail };
-        Ok(self.let_(result, Rhs::Call(call), span))
-    }
-
     // Parameters.
 
     /// `Slot::Param(i)` as a step on `x`: a value parameter's value, else its argument run on
@@ -2388,14 +2394,15 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
             }
             PFrame::Inline { def, args, caller, closures, vals, extra, read, tail: frame_tail } => {
-                let fun = def.params.get(i).is_none_or(|p| matches!(p.ty, Ty::Fn(..)));
+                let bound = closures.get(i).is_some_and(Option::is_some);
+                let fun = bound || def.params.get(i).is_none_or(|p| matches!(p.ty, Ty::Fn(..)));
                 if !fun {
                     return self.inline_value(i, &def, &args, caller, vals.as_deref(), extra.as_ref(), read.or(Some(x)).expect("a value"));
                 }
                 if matches!(x, Atom::Nothing) {
                     return self.param_value(i);
                 }
-                if let Some(e) = extra.filter(|_| i == args.len()) {
+                if let Some(e) = extra.filter(|_| i == args.len() && !bound) {
                     return self.feed(cell, x, None, &mut |fb, _, y| fb.call_value(e.clone(), y, None, None));
                 }
                 let plain = cell.joint().is_none_or(|j| j.plain);
@@ -2422,11 +2429,10 @@ impl<'a, 'c> Fb<'a, 'c> {
                 Some(Atom::Local(self.access(l)))
             }
             PFrame::Inline { args, closures, extra, .. } => {
-                if let Some(e) = extra.filter(|_| i == args.len()) {
-                    return Some(e);
+                match closures.get(i).copied().flatten() {
+                    Some(l) => Some(Atom::Local(self.access(l))),
+                    None => extra.filter(|_| i == args.len()),
                 }
-                let l = closures.get(i).copied().flatten()?;
-                Some(Atom::Local(self.access(l)))
             }
             PFrame::None => None,
         }
@@ -2463,7 +2469,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     fn param_value(&mut self, i: usize) -> R<Atom> {
         let frame = self.params.get(self.active).cloned().unwrap_or(PFrame::None);
         let f = match &frame {
-            PFrame::Inline { extra: Some(e), args, .. } if i == args.len() => return Ok(e.clone()),
+            PFrame::Inline { extra: Some(e), args, closures, .. } if i == args.len() && closures.get(i).is_none_or(Option::is_none) => return Ok(e.clone()),
             PFrame::Inline { closures, .. } => closures.get(i).copied().flatten(),
             PFrame::Def(ls) => ls.get(i).copied(),
             PFrame::None => None,
@@ -2484,16 +2490,21 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The function value `f` applied to `x`, one call deeper.
     fn call_value(&mut self, f: Atom, x: Atom, more: Option<Vec<Atom>>, handed: Option<Atom>) -> R<Atom> {
+        self.applied(f, more.unwrap_or_default(), Some(x), handed, None, None)
+    }
+
+    /// The function value `f` applied to `args`, then `last`: its result, or where its type is flat
+    /// past them, the function of its parameters left.
+    fn applied(&mut self, f: Atom, mut args: Vec<Atom>, mut last: Option<Atom>, handed: Option<Atom>, written: Option<Text>, span: Option<Span>) -> R<Atom> {
         let ft = self.ty(&f);
         let (ps, r) = ft.params_of();
         let (ps, r): (Vec<Ty>, Ty) = (ps.into_iter().cloned().collect(), r.clone());
-        let args = more.unwrap_or_default();
-        let given = args.len() + 1;
-        let result = match given >= ps.len() {
-            true => r,
-            false => Ty::function(&ps[args.len()..ps.len() - 1], r),
-        };
-        Ok(self.let_(result, Rhs::Apply(Apply { f, args, last: Some(x), handed, written: None }), None))
+        if args.len() + usize::from(last.is_some()) >= ps.len() {
+            return Ok(self.let_(r, Rhs::Apply(Apply { f, args, last, handed, written }), span));
+        }
+        args.extend(last.take());
+        let result = Ty::function(&ps[args.len()..], r);
+        Ok(self.let_(result, Rhs::Apply(Apply { f, args, last, handed: None, written }), span))
     }
 
     // `@inline` calls.
@@ -2544,10 +2555,10 @@ impl<'a, 'c> Fb<'a, 'c> {
         if n + 1 == d.params.len() && !d.step() {
             let all = vec![ast::given_value(); n + 1];
             let c2 = Arc::new(c.with_args(&all)?);
-            return self.frame_body(&c2, args, n, None, Atom::Nothing, None, vals, Some(x), tail);
+            return self.frame_body(&c2, args, n, None, x.clone(), read, vals, Some(x), tail);
         }
-        let evaluated = (0..n).any(|i| args.cell.evaluated(i));
-        let body = direct.filter(|_| !evaluated).and_then(|a| c.direct(a)).cloned();
+        let made = (0..n).any(|i| args.cell.evaluated(i) || args.cell.wrap(i).is_some());
+        let body = direct.filter(|_| !made).and_then(|a| c.direct(a)).cloned();
         match body {
             Some(b) => self.body_steps(&d, &b, x, true, tail),
             None => self.frame_body(c, args, n, None, x, read, vals, None, tail),
@@ -2608,12 +2619,13 @@ impl<'a, 'c> Fb<'a, 'c> {
                 b => (&[][..], b),
             };
             let run = |fb: &mut Self| -> R<Atom> {
+                let mut v = x.clone();
                 for q in binds {
-                    fb.step(q, x.clone(), false)?;
+                    v = fb.step(q, v, false)?;
                 }
                 match d.expr {
-                    true => fb.expr(last, x.clone(), tail),
-                    false => fb.tuple(last, x.clone(), tail),
+                    true => fb.expr(last, v, tail),
+                    false => fb.tuple(last, v, tail),
                 }
             };
             return self.scoped_if(body, run);
@@ -2677,8 +2689,9 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let fps: Vec<Ty> = self.ty(&fv).params_of().0.into_iter().cloned().collect();
                 let mut vals = Vec::new();
                 for (k, (q, t)) in args.iter().enumerate() {
+                    // Whether it is read as a value or a function is as it was read for the check.
                     let t = match fps.get(k) {
-                        Some(p) if matches!(t, Ty::Nothing) || t.has_vars() && !p.has_vars() => p,
+                        Some(p) if matches!(t, Ty::Nothing | Ty::Fn(..)) && (*t == Ty::Nothing || t.has_vars()) => p,
                         _ => t,
                     };
                     let x = match a.feed.evaluated(k) {
@@ -2706,17 +2719,9 @@ impl<'a, 'c> Fb<'a, 'c> {
                     }
                     false => None,
                 };
-                let ft = self.ty(&fv);
-                let (ps, r) = ft.params_of();
-                let (ps, r): (Vec<Ty>, Ty) = (ps.into_iter().cloned().collect(), r.clone());
-                let given = vals.len() + usize::from(last.is_some());
-                let result = match given >= ps.len() {
-                    true => r,
-                    false => Ty::function(&ps[vals.len()..ps.len() - usize::from(last.is_some())], r),
-                };
                 let Head::Value(written, _) = &a.head else { unreachable!("an application of a function value") };
                 let written = Some(self.written(written));
-                Ok(self.let_(result, Rhs::Apply(Apply { f: fv, args: vals, last, handed: None, written }), span))
+                self.applied(fv, vals, last, None, written, span)
             }
         }
     }
@@ -2774,7 +2779,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let framed = std::mem::replace(&mut self.framed, false);
         let params: Vec<LocalId> = a.holes.iter().zip(&tys).map(|(p, t)| self.local(p.name, t.clone(), LocalKind::ClosureParam)).collect();
         let more: Vec<LocalId> = rest.iter().map(|t| self.local(Sym::X_LOCAL, t.clone(), LocalKind::ClosureParam)).collect();
-        let reads = call.is_some_and(|call| !crate::interp::eval::flows_not(call) && matches!(call, Pipe::App(_, args) if args.cell.reads_handed()));
+        let reads = matches!(call, Some(Pipe::App(_, args)) if args.cell.reads_handed());
         let handed = reads.then(|| {
             let t = handed.unwrap_or_else(|| tys.last().cloned().unwrap_or(Ty::Nothing));
             self.local(Sym::HANDED_LOCAL, t, LocalKind::ClosureParam)
@@ -2793,7 +2798,11 @@ impl<'a, 'c> Fb<'a, 'c> {
                 self.want = Some((args.cell.clone(), r));
             }
         }
-        let h = handed.map(Atom::Local);
+        let h = match call {
+            // What is written in a call fed the value it lacks reads no value.
+            Some(Pipe::App(Fun::Builtin(_), args)) if on_set && !a.takes_previous && !args.is_empty() && handed.is_none() && call.is_some_and(rules::lacks_last) => Some(Atom::Nothing),
+            _ => handed.map(Atom::Local),
+        };
         let body = self.block(|fb| {
             let v = match (call, &params[..]) {
                 (Some(call), _) => fb.handed(call, values, set, h)?,
@@ -2834,7 +2843,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let r = self.def_call(c, args, set.clone(), handed, false)?;
                 Ok(if c.def.sig.gives_nothing() { set } else { r })
             }
-            Pipe::App(Fun::Def(c), args) if reads => self.tuple_def(c, args, set, handed, false),
+            Pipe::App(Fun::Def(c), args) if reads => self.def_call(c, args, set, handed, false),
             call if values => self.tuple(call, set, false),
             call => self.step(call, set, false),
         }
@@ -2844,7 +2853,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// it copies the variables it reads.
     fn captured(&mut self, p: &Pipe, ty: Option<Ty>, out: Option<&RoleCall>) -> R<Atom> {
         if let Pipe::Apply(a) = p
-            && !a.filled()
+            && !a.takes_previous
             && matches!(a.head, Head::Call { .. })
         {
             return self.lambda(a, ty.as_ref(), None);
@@ -2857,7 +2866,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let (params, captures, body) = self.copying(&ins, |fb, params| {
             let x = fb.together(params);
             match p {
-                Pipe::Apply(a) if a.filled() => fb.seq(std::slice::from_ref(p), x, false),
+                Pipe::Apply(a) if a.takes_previous => fb.seq(std::slice::from_ref(p), x, false),
                 p => fb.step(p, x, false),
             }
         })?;
@@ -3073,6 +3082,27 @@ fn complete(q: &Pipe) -> bool {
 /// How many parameters the function type `t` takes before its result.
 fn arity(t: &Ty) -> usize {
     t.params_of().0.len()
+}
+
+/// The call `q` of a function without a result of several parameters, none written, with each of
+/// them given apart: its body takes no tuple of them.
+fn no_result_apart(q: &Pipe) -> R<Option<Arc<ast::Apply>>> {
+    let Pipe::App(f, args) = q else { return Ok(None) };
+    let sig = match f {
+        Fun::Builtin(b) => &b.sig,
+        Fun::Def(c) => &c.def.sig,
+    };
+    let holes: Vec<crate::types::Param> = sig.params.iter().chain(&sig.last).cloned().collect();
+    if !args.is_empty() || !sig.gives_nothing() || holes.len() < 2 || holes.iter().any(|p| p.rep == Rep::Many) {
+        return Ok(None);
+    }
+    let all: Vec<Pipe> = (0..holes.len()).map(|k| Pipe::Var(Slot::Given(k))).collect();
+    let f = match f {
+        Fun::Builtin(_) => f.clone(),
+        Fun::Def(c) => Fun::Def(Arc::new(c.with_args(&all)?)),
+    };
+    let head = Head::Call { arity: all.len(), call: Pipe::App(f, ast::Args::with_cell(all, args.cell.of_call()).placed(args.at.clone())), written: q.clone(), on_set: false };
+    Ok(Some(Arc::new(ast::Apply { head, holes, takes_previous: false, result: sig.result.clone(), feed: Default::default(), at: Default::default() })))
 }
 
 /// The type the check gives the node of `cell` where it is fed as it is: through a junction or

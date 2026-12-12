@@ -327,20 +327,24 @@ f:(num, num)->num = add
 # expect stderr: 1712 3934
 
 # ---
-# A step at a parameter of type a->b that gives a function value, with no junction: b is the
+# A step at a parameter of type a->b that gives a function value: b is the
 # function's type, and the closure passed takes that function's parameter too.
+(def @junction (apply step x) (step x))
 (def (ap p g) g |> p)
 (def (add2 m n) m + n)
-f:num->num->num = (ap (add2 1) 2)
-(print (f 1 2) (f 5 7))
+(def (mk m:num) (add2 m))
+f:num->num = (ap (mk id) 2)
+(print (f 1) (f 5))
 
-# expect stderr: 3 8
+# expect stderr: 3 7
 
 # ---
 # The same with an @inline function.
+(def @junction (apply step x) (step x))
 (def @inline (ap p g) g |> p)
 (def (add2 m n) m + n)
-f:num->num->num = (ap (add2 1) 2)
-(print (f 1 2) (f 5 7))
+(def (mk m:num) (add2 m))
+f:num->num = (ap (mk id) 2)
+(print (f 1) (f 5))
 
-# expect stderr: 3 8
+# expect stderr: 3 7

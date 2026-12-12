@@ -176,7 +176,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
   - in `x |> some` and `x |> (some)` the previous step's output fills it in;
   - `some` alone, with no previous step's output, is the function value `a->a?`, which can be stored in a function variable (`f:num->(opt num) = some`, the type written as `num->num?`) or passed to a parameter of function type;
   - `none` is a value, the same wherever it is written;
-  - one carrying a tuple is written `(cons (1, nil))` or `(1, (cons (2, nil))) |> cons`. `(1, nil) |> cons` is the function value of `cons`: the type variable of `nil` is fixed in the value handed over, and junctions match one way ([Evaluation](evaluation.md#choosing) section 3.2).
+  - one carrying a tuple is written `(cons (1, nil))` or `(1, (cons (2, nil))) |> cons`. `(1, nil) |> cons` is an error: the type variable of `nil` is fixed in the value handed over, and junctions match one way ([Evaluation](evaluation.md#choosing) section 3.2).
 - A tag may carry a function, alone or inside a tuple, an `X?`, a list or another sum:
 
   - `v` of `(on v:num->num) sw` is a parameter of function type, and its argument is read like any such parameter ([Function definitions](functions.md#function-params) section 2.2): `(on inc)`, `(on (add 1))`, `(on (id + 1))`. `inc |> on` hands it the function value `inc`.
@@ -240,7 +240,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 
 - Junctions work as usual ([Evaluation](evaluation.md#junctions) section 3): the parameter of `ok` is `num`, so `[num] |> ok` calls it on each element through `map`, giving `[result]`.
 - The parameter of `some` is a type variable, so `[num] |> some` cannot choose between `apply`, `map` and `keep_some`; write `(some l)`.
-- When no junction fits (`"a" |> ok`), it is the constructor's function value; used as a value it reports `ok takes v:num; here it gets a text: ...`.
+- When no junction fits (`"a" |> ok`), it is an error: `ok takes v:num; here it gets a text: ...`.
 - A written parameter of the wrong type is an error, as for an ordinary call.
 
 **Function values**
@@ -353,7 +353,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
   - a list has each element taken apart through `map`;
   - a value of a sum type is taken apart directly through `apply` (`(list.index 0 l) |> (case (some v) v none 0)`);
   - a `case` that takes apart `X?` and gets an `X` takes apart its `some` through `@convert some` (`3 |> (case (some v) v none 0)` gives 3).
-- When no junction fits, `case` is a function value.
+- When no junction fits, it is an error at `case`.
 - A written `X` is handed to it as is or through one `@convert`; when it does not fit, it is an error (the signature writes the branches as parameters named by their tags).
 - When no branch gives a value, only a single value is taken apart.
 - `case` is a call, the same wherever it is written: a step, a parameter, an expression (`((some 3) |> (case (some v) v none 0)) + 1`), a function-type position (`(filter (case (some v) (v > 2) none 0))` takes apart each element).

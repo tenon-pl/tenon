@@ -372,7 +372,7 @@ fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
     let Pipe::App(Fun::Builtin(b), args) = body else { return None };
     let reads = args.len() == names.len()
         && args.iter().zip(&names).all(|(a, n)| matches!(a, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _)) if m == n));
-    let plain = (0..args.len()).all(|i| args.cell.wrap(i).is_none()) && args.cell.joint().is_none_or(|j| j.plain) && !args.cell.unfilled();
+    let plain = (0..args.len()).all(|i| args.cell.wrap(i).is_none()) && args.cell.joint().is_none_or(|j| j.plain);
     let shape = b.sig.last.is_some() && b.sig.params.len() + 1 == args.len();
     (reads && plain && shape && !b.constrained && args.cell.dicts().is_none()).then(|| b.clone())
 }

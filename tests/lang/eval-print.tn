@@ -12,7 +12,7 @@ x3 = (sym "x + 253")
 r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t))
 (print "print passes the list on:" r)
 
-# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t)): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)

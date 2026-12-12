@@ -19,10 +19,10 @@
 # ---
 # A partial call of a function whose first parameter is a tuple.
 (import toy)
-(def (p g:[sym]) g |> main |> (relate cap))
+(def (p) (relate cap))
 
-# expect signature p: (p g:[sym]) (num, num)->([sym]->[sym])->sym->sym
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) (num, num)->([sym]->[sym])->sym->sym
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -44,10 +44,10 @@
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> (retry (any (vowels > 0)) id))
+(def (p) (retry (any (vowels > 0)) id))
 
-# expect signature p: (p g:[sym]) ([sym]->[sym])->[sym]->[sym]
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) ([sym]->[sym])->[sym]->[sym]
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)

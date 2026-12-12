@@ -129,7 +129,7 @@ f:num->(opt num) = some
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (1, nil) |> cons
 
-# expect error: the program writes its value cons (no @junction here hands it the value it reads): (a, (list a))->(list a) has no show: function values have no impls
+# expect error: cons takes v:(a, (list a)); here it gets (num, (list a)): (cons v:(a, (list a))) (list a) (no @junction here hands it the value it reads)
 
 # ---
 # At a junction: ok takes num, so a list is mapped; some takes a type variable, so it is

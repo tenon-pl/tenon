@@ -232,13 +232,13 @@ struct ArgRead {
 }
 
 /// What reading an argument depends on besides the scope: the item, whether the call has the
-/// previous step's output, and `has_previous`, `separate`, `top`, `body`, `open_args`,
+/// previous step's output, and `has_previous`, `top`, `body`, `open_args`,
 /// `earlier_fns`.
-type ArgKey = (usize, [bool; 6], usize);
+type ArgKey = (usize, [bool; 5], usize);
 
 /// What reading the steps after a call depends on besides the scope: the first of them, how many
-/// there are, and `separate`, `top`, `body`, `open_args`, `earlier_fns`.
-type RestKey = (usize, usize, [bool; 4], usize);
+/// there are, and `top`, `body`, `open_args`, `earlier_fns`.
+type RestKey = (usize, usize, [bool; 3], usize);
 
 impl FnVars {
     pub(crate) fn push(&mut self, f: (Sym, Ty)) {
@@ -303,9 +303,6 @@ pub(crate) struct Elab<'a> {
     /// The step read has a previous output: not at the top level of a program before a step gives a
     /// value. A function that gives a number written alone is applied to it only then.
     pub(crate) has_previous: bool,
-    /// The steps of a `@junction` or `@convert` body read for its signature: an `@inline` call's
-    /// steps stay one step.
-    pub(crate) separate: bool,
     /// Reading the top level of a statement, outside parentheses.
     pub(crate) top: bool,
     /// Reading the body of a function that runs on its own, which starts with no previous
@@ -390,7 +387,6 @@ impl<'a> Elab<'a> {
             earlier_fns: 0,
             holes: Vec::new(),
             has_previous: true,
-            separate: false,
             top: false,
             body: false,
             operator: false,
@@ -1031,7 +1027,7 @@ impl<'a> Elab<'a> {
     }
 
     fn rest_key(&self, ss: Stages) -> RestKey {
-        (ss.first.as_ptr() as usize, ss.len(), [self.separate, self.top, self.body, self.open_args], self.earlier_fns)
+        (ss.first.as_ptr() as usize, ss.len(), [self.top, self.body, self.open_args], self.earlier_fns)
     }
 
     /// The stages `ss` after `stages`; where `shares`, read with the previous step's output, the
@@ -1077,7 +1073,7 @@ impl<'a> Elab<'a> {
                 return Ok(stages);
             }
             match p {
-                p @ Pipe::Seq(_) if flat && !self.separate => stages.extend(p.into_steps()),
+                p @ Pipe::Seq(_) if flat => stages.extend(p.into_steps()),
                 p => stages.push(p),
             }
         }
@@ -1230,6 +1226,9 @@ impl<'a> Elab<'a> {
             return call(self, args);
         }
         if !self.has_previous && args.is_empty() {
+            if let Some(n) = n.filter(|n| builtin.is_none() && self.defs.get(*n).and_then(|d| d.def.as_ref()).is_some_and(|f| f.inline)) {
+                return Err(macro_value(&n, "it is written alone with no previous step's output"));
+            }
             let f = call(self, Vec::new())?;
             return Ok(Pipe::FnValue(Arc::new(f)));
         }
@@ -1628,7 +1627,7 @@ impl<'a> Elab<'a> {
     /// a function is given and a function value (`ast::Choice`), on the previous step's output
     /// where `has_previous`.
     fn open_arg(&mut self, x: &Syn, has_previous: bool, ty: &Ty) -> Result<Pipe, String> {
-        let key = (x as *const Syn as usize, [has_previous, self.has_previous, self.separate, self.top, self.body, self.open_args], self.earlier_fns);
+        let key = (x as *const Syn as usize, [has_previous, self.has_previous, self.top, self.body, self.open_args], self.earlier_fns);
         if let Some(r) = self.args_read.get(&key).and_then(|rs| rs.iter().find(|r| self.in_scope(&r.from))) {
             let r = (r.to.clone(), r.used.clone(), r.dropped.clone(), r.read.clone());
             return self.read_again(r);
@@ -2108,7 +2107,7 @@ pub(crate) fn says_fn(p: &Pipe) -> String {
     match p {
         Pipe::Seq(ps) => ps.iter().rev().find(|q| !super::ast::passes_on(q)).map_or_else(String::new, says_fn),
         Pipe::Apply(a) if a.unfilled() => format!("{} gives {} here", a.name(), a.gives()),
-        Pipe::Apply(a) if a.holes.len() > usize::from(a.filled()) => format!("{} {}, so it gives {}", a.name(), a.got(), a.gives()),
+        Pipe::Apply(a) if a.holes.len() > usize::from(a.takes_previous) => format!("{} {}, so it gives {}", a.name(), a.got(), a.gives()),
         p => format!("{} gives {}", stage(p), gives_fn(p).map_or_else(String::new, |t| t.to_string())),
     }
 }
@@ -2143,13 +2142,18 @@ pub(crate) fn explicit(value: Pipe, p: Pipe) -> Pipe {
 
 /// The call `p` with its last parameter written as `last`, as an argument after the others,
 /// which read the previous step's output, never `last`; `last |> p` where the function takes
-/// no last parameter after a fixed number of others. An `@inline` call keeps `last |> p` where
-/// no other argument reads the previous step's output, which its body is put in place on.
+/// no last parameter after a fixed number of others. An `@inline` call keeps `last |> p`, which its
+/// body is put in place on, where no other argument reads the previous step's output and the
+/// order they are evaluated in cannot be told.
 pub(crate) fn written_last(last: Pipe, p: Pipe) -> Pipe {
     let Pipe::App(f, args) = &p else { return explicit(last, p) };
     let fits = match f {
         Fun::Builtin(b) => b.takes_previous(args) && b.sig.params.iter().all(|q| q.rep == Rep::One) && args.len() == b.sig.params.len(),
-        Fun::Def(c) if c.def.inline => super::check::reads_beside(args, &c.def.sig.params) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
+        Fun::Def(c) if c.def.inline => {
+            let quiet = |(a, q): (&Pipe, &Param)| super::defs::settled(a) || matches!(q.ty, Ty::Fn(..)) && super::check::fn_body(a);
+            let in_place = super::defs::settled(&last) || args.iter().zip(&c.def.sig.params).all(quiet);
+            (!in_place || super::check::reads_beside(args, &c.def.sig.params)) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len()
+        }
         Fun::Def(c) => c.def.sig.last.is_some() && args.len() == c.def.sig.params.len(),
     };
     match (fits, f) {

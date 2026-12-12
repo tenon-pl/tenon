@@ -677,7 +677,7 @@ impl Compiled {
         if let Some(t) = crate::sema::select::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let write = if t.has_vars() { format!(": write {}:TYPE = ...", a.name) } else { String::new() };
-                return Err(format!("{} gives {t}{}: a variable holds a value of one type, which its definition decides{write}", crate::sema::ast::stage(e), crate::sema::flow::no_junction(e)));
+                return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides{write}", crate::sema::ast::stage(e)));
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {

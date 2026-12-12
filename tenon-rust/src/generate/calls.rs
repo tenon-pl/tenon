@@ -322,8 +322,7 @@ impl<'f> Fc<'f> {
         let l = local(a)?;
         let n = self.name(l);
         match self.repr[l as usize] {
-            Repr::FnVal => Ok(format!("{n}.clone()")),
-            Repr::FnRef | Repr::FnArg => Ok(format!("{n}.freeze()")),
+            Repr::FnVal | Repr::RefCell | Repr::FnRef | Repr::FnArg => Ok(self.frozen(l)),
             _ => {
                 let c = *self.all.get(&l).ok_or_else(|| format!("the function argument {n} held as {:?}", self.repr[l as usize]))?;
                 let env = self.envs.get(&l).ok_or_else(|| format!("the function argument {n} held as {:?}", self.repr[l as usize]))?;

@@ -714,18 +714,8 @@ pub(crate) enum Want {
 pub(crate) struct Ob {
     pub(crate) want: Want,
     pub(crate) args: Vec<Ty>,
-    /// For each of `args`, the error that takes the place of one about it (`Infer::misfed_in`);
-    /// empty where there is none.
-    pub(crate) misfed: Vec<Option<String>>,
     pub(crate) cell: Cell,
     pub(crate) who: crate::sema::infer::Who,
-}
-
-impl Ob {
-    /// The error `e` about the argument at `k`.
-    fn error(&self, k: usize, e: String) -> String {
-        self.misfed.get(k).cloned().flatten().unwrap_or(e)
-    }
 }
 
 /// A function whose constraints a source settles: what it is for errors, its constraints, the
@@ -903,9 +893,9 @@ fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, who: &(impl std::fmt::Display +
 /// Adds to `set` the constraints on the signature's variables the obligation `ob` needs.
 fn needs(ob: &Ob, set: &mut Wheres) -> Result<(), String> {
     match &ob.want {
-        Want::Trait(t) => need(t, &ob.args[0], set, &ob.who).map_err(|e| ob.error(0, e)),
-        Want::Compare => need(&core_for(Core::Eq, &ob.who)?, &ob.args[0], set, &ob.who).map_err(|e| ob.error(0, e)),
-        Want::Def(w) => w.get().iter().try_for_each(|(k, t)| need(t, &ob.args[*k as usize], set, &ob.who).map_err(|e| ob.error(*k as usize, e))),
+        Want::Trait(t) => need(t, &ob.args[0], set, &ob.who),
+        Want::Compare => need(&core_for(Core::Eq, &ob.who)?, &ob.args[0], set, &ob.who),
+        Want::Def(w) => w.get().iter().try_for_each(|(k, t)| need(t, &ob.args[*k as usize], set, &ob.who)),
     }
 }
 

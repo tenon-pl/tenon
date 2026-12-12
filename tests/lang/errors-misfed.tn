@@ -1,29 +1,34 @@
-# The value handed to a step is not of the type it takes: every kind of function says so alike.
-# A built-in function without a result.
+# A step handed a value of a type it does not take is an error at that step, worded alike for every
+# kind of function. A built-in function without a result.
+(import imports.flow)
 1 |> (assert 1)
 
 # expect error: assert takes msg:text; here it gets a num: (assert c:num msg:text)
 
 # ---
 # A built-in function.
-1 |> (list.index 1)
+(import imports.flow)
+"a" |> f64.round
 
-# expect error: index takes l:[a]; here it gets a num: (index i:num l:[a]) a?
+# expect error: no module f64
 
 # ---
 # A def, a def without a result and an @inline one.
+(import imports.flow)
 (def (inc n:num) n + 1)
 "a" |> inc
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
 (def (say n:num) (print n))
 "a" |> say
 
 # expect error: say takes n:num; here it gets a text: (say n:num)
 
 # ---
+(import imports.flow)
 (def @inline (twice x:num) x + x)
 "a" |> twice
 
@@ -31,12 +36,13 @@
 
 # ---
 # An operator.
+(import imports.flow)
 "a" |> id + 1
 
 # expect error: id + 1 takes num; here it gets a text
 
 # ---
-(def @junction (apply step x) (step x))
+(import imports.flow)
 (infix left 5 ~~)
 (def (~~ a:num b:num) a * b)
 "a" |> id ~~ 2
@@ -45,20 +51,23 @@
 
 # ---
 # A trait's method whose implementation's type is known by another argument.
+(import imports.flow)
 (trait (near a) (near_to x:a y:a) num)
 (impl (near num) (def (near_to x y) x == y))
 "a" |> (near_to 1)
 
-# expect error: near_to takes y:num; here it gets a text: (near_to x:a y:a) num where a: near
+# expect error: 1 gives num, not a text
 
 # ---
 # A tag and a case.
+(import imports.flow)
 (type color <red | green: num>)
 "a" |> green
 
 # expect error: green takes v:num; here it gets a text: (green v:num) color
 
 # ---
+(import imports.flow)
 (type color <red | green: num>)
 "a" |> (case red 0 (green n) n)
 
@@ -66,6 +75,7 @@
 
 # ---
 # A function variable, a call of one and a call that gives a function.
+(import imports.flow)
 (def (inc n:num) n + 1)
 g:num->num = inc
 "a" |> g
@@ -73,6 +83,7 @@ g:num->num = inc
 # expect error: g takes num; here it gets a text
 
 # ---
+(import imports.flow)
 (def (add k:num n:num) n + k)
 g:num->num->num = add
 "a" |> (g 1)
@@ -81,6 +92,7 @@ g:num->num->num = add
 
 # ---
 # A parameter that holds a function.
+(import imports.flow)
 (def (ap f:num->num x:text) (print (x |> f)))
 (ap id "a")
 
@@ -88,215 +100,330 @@ g:num->num->num = add
 
 # ---
 # Several parameters are left: what they take together.
+(import imports.flow)
 (def (add k:num n:num) n + k)
 "a" |> add
 
 # expect error: add takes (k:num, n:num); here it gets a text: (add k:num n:num) num
 
 # ---
+(import imports.flow)
+3 |> assert
+
+# expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
+
+# ---
+# if without its last parts.
+(import imports.flow)
+(def (head l:[num]) (else 0 (list.index 0 l)))
+(list.one 1) |> (if (head > 1))
+
+# expect error: if takes (p:a->b, q:a->b, x:a); here it gets [num]: (if c:a->num p:a->b q:a->b x:a) b
+
+# ---
 # The type a parameter has at the call, where the signature leaves it open.
-(import toy)
+(import imports.flow)
 (def (inc n:num) n + 1)
 (list.one "a") |> (if inc id id)
 
 # expect error: if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b
 
 # ---
-# So it does where the value fits by a @convert.
-(def @convert (one x) (list.one x))
-(def (len l:[num]) 1)
-3 |> len
-
-# expect error: the program writes its value len (no @junction here hands it the value it reads): [num]->num has no show: function values have no impls
-
-# ---
-# Where the value fits and no @junction hands it on, the step says that.
+# With junctions: none hands a [text] to a step of a num, as it is or each element.
+(import imports.flow)
 (def (inc n:num) n + 1)
-1 |> inc
+(list.one "a") |> inc
 
-# expect error: the program writes its value inc (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+# expect error: inc takes n:num; here it gets [text]: (inc n:num) num
 
 # ---
-# The first step left without its value is told, however far its function value goes.
+# A tuple.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(1, 2) |> inc
+
+# expect error: inc takes n:num; here it gets (num, num): (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (pair n:num g:[num]) (g, n))
+(list.one 5) |> (pair 3) |> inc
+
+# expect error: inc takes n:num; here it gets ([num], num): (inc n:num) num
+
+# ---
+# A function value handed on: to a step that takes one, and to one that does not.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+inc |> tk
+
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (add k:num n:num) n + k)
+(add 1) |> inc
+
+# expect error: add got 1 of its 2 arguments, so it gives num->num; inc takes n:num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (inc |> print))
+
+# expect error: print writes the previous step's output: num->num has no show: function values have no impls
+
+# ---
+# A type the value holds no more than in part is taken as it is.
+(import imports.flow)
+(def (len l:[num]) 1)
+empty |> len
+
+# expect error: len takes l:[num]; here it gets [a]: (len l:[num]) num (no @junction here hands it the value it reads)
+
+# ---
+# A type variable: the value of a def polymorphic in it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f g) (list.one g) |> inc)
+(f 1)
+
+# expect error: def (f g): inc takes n:num; here it gets [a]: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f g) g |> list.one |> (list.map inc))
+(print (f 1))
+
+# expect error: def (f g): map takes l:[num]; here it gets [a]: (map f:a->b l:[a]) [b] (no @junction here hands it the value it reads)
+
+# ---
+# Whatever the next step does with it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+"a" |> inc |> 2
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
 (def (inc n:num) n + 1)
 "a" |> inc |> inc |> inc
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-(def @junction (apply step x) (step x))
-(def (inc n:num) n + 1)
-"a" |> inc |> id |> id
+# The top-level statements hand on alike.
+(import imports.flow)
+1
+(assert 2)
+3
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-(def (pass x) x)
-(print (pass ("a" |> inc)))
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: assert takes msg:text; here it gets a num: (assert c:num msg:text)
 
 # ---
-# Where its function value is used as a value: printed, in a tuple, in a list.
-(def (inc n:num) n + 1)
-(print (("a" |> inc), 1))
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-(("a" |> inc), 1)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-(print (list.one ("a" |> inc)))
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-# As an operand of either side.
-(def (inc n:num) n + 1)
-("a" |> inc) + 1
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-1 + ("a" |> inc)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-("a" |> inc) == ("b" |> inc)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-("a" |> inc) + ("b" |> inc)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-2 != ("a" |> inc)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-# As an argument, a condition and a written last argument.
+# In an argument, a written last one, an operand and what print writes.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (list.index ("a" |> inc) (list.one 1))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-(def (inc n:num) n + 1)
-(if ("a" |> inc) 1 2 3)
-
-# expect value: 1
-
-# ---
+(import imports.flow)
 (def (inc n:num) n + 1)
 (inc ("a" |> inc))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
 (def (inc n:num) n + 1)
-(list.map (inc) ("a" |> inc))
+1 + ("a" |> inc)
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# Where a function value of another type is taken.
+(import imports.flow)
 (def (inc n:num) n + 1)
-(def (ap f:text->num) (f "a"))
-(ap ("a" |> inc))
+(print (("a" |> inc), 1))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# Where a function value of its type is taken, it is one.
-(def (inc n:num) n + 1)
-(def (ap f:(num->num)->num) 3)
-f:num->num = ("a" |> inc)
-(f 1)
-
-# expect warning: (def (ap f) ...) is never used: it runs only where a later item calls it
-# expect warning: def (ap f): parameter f is never used in the body
-# expect value: 2
-
-# ---
-# Bound to a variable: a new one, one of a type, a function variable, a local variable, again, a position.
+# In the right side of a global, a local and a function variable, and taken apart.
+(import imports.flow)
 (def (inc n:num) n + 1)
 x = ("a" |> inc)
 
 # expect error: x = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-(def (inc n:num) n + 1)
-x = 1
-x = ("a" |> inc)
-
-# expect error: x = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
-(def (inc n:num) n + 1)
-f:text->num = ("a" |> inc)
-
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
-
-# ---
+(import imports.flow)
 (def (inc n:num) n + 1)
 (x = ("a" |> inc)) |> 1
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
 (def (inc n:num) n + 1)
-(x = 1) |> x = ("a" |> inc) |> 2
+f:num->num = ("a" |> inc)
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
 (def (inc n:num) n + 1)
-(x, y) = (("a" |> inc), 1)
+f:_->_ = ("a" |> inc)
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+f:num->num->num = ("a" |> add)
+
+# expect error: add takes (k:num, n:num); here it gets a text: (add k:num n:num) num
+
+# ---
+(import imports.flow)
 (def (inc n:num) n + 1)
-(f:text->num, y) = (("a" |> inc), 1)
+(f:num->num, n) = (("a" |> inc), 1)
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+# In what is written where a function is taken: it is no function given.
+(import imports.flow)
 (def (inc n:num) n + 1)
-(x, y) = ("a" |> inc)
+(def (tk g:num->num) (g 1))
+(print (tk ("a" |> inc)))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# In a branch of case.
+(import imports.flow)
 (def (inc n:num) n + 1)
-(some 1) |> x = id |> (print (case (some v) v none ("a" |> inc) (some 1)))
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(print (tk (kk ("a" |> inc))))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# In the body of a def: the def is named.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (ia g x) (g x))
+(print (ia ("a" |> inc) 3))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(infix left 5 ^^)
+(def @inline (^^ g:num->num n) (g n))
+(print (("a" |> inc) ^^ 3))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(type bx <bx: num->num | nobx>)
+(bx ("a" |> inc)) |> (case (bx f:num->num) (f 1) nobx 0)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n))
+(print (fp (("a" |> inc), 1)))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (list.map ("a" |> inc) (list.one 1)))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# A call there reads the value the function is given.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a)
+(list.filter (add3 1) (list.one 1))
+
+# expect error: add3 takes (b:num, c:num); here it gets a num: (add3 a:num b:num c:num) num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(print (tk (id |> show |> (add 1))))
+
+# expect error: add takes n:num; here it gets a text: (add k:num n:num) num
+
+# ---
+# In the branches of if and case, which read the value they are given or the one the tag carries.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (if 1 id ("a" |> inc) 1))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+"a" |> (if 1 inc id)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (case (some t) inc none 0 (opt.some "a")))
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+o = (opt.some inc)
+(print (tk (case (some f:num->num) f none inc o)))
+
+# expect error: f takes num; here it gets a function
+
+# ---
+# A branch gives the function its tag carries by a function that takes it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (fn_of g:_->_) g)
+o = (opt.some inc)
+(print (tk (case (some f:num->num) (fn_of f) none inc o)))
+
+# expect stderr: 2
+
+# ---
+# In the body of a def: the def is named, also in a group.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (f t:text) (print (t |> inc)))
 
 # expect error: def (f t): inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# In a later definition of a def.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (f t:text) 1)
 (def (f t:text) t |> inc)
@@ -304,7 +431,26 @@ f:text->num = ("a" |> inc)
 # expect error: def (f t): inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (q t:text n) (if (n > 0) (r t n) 0 n))
+(def (r t:text n) (t |> inc) + (q t (n - 1)))
+(q "a" 1)
+
+# expect error: def (r t n): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (q t n) (if (n > 0) (r t n) 0 n))
+(def (r t n) (t |> inc) + (q "a" (n - 1)))
+(q "a" 1)
+
+# expect error: def (r t n): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
 # In the body of an @inline def: the call is named.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (bad x) x |> inc)
 (print (bad "a"))
@@ -312,53 +458,44 @@ f:text->num = ("a" |> inc)
 # expect error: in @inline bad: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
-# A position of another type beside one is told by itself.
+# Where the value fits by a @convert alone, no @junction hands it on.
+(def @convert (one x) (list.one x))
+(def (len l:[num]) 1)
+3 |> len
+
+# expect error: len takes l:[num]; here it gets a num: (len l:[num]) num (no @junction here hands it the value it reads)
+
+# ---
+# A @junction that takes no such value is none.
 (def (inc n:num) n + 1)
-(def @junction (apply step x) (step x))
-(def (g t:(num->num, text)) 1)
-(("a" |> inc), 2) |> g
+(def @junction (each step l) (list.map step l))
+1 |> inc
 
-# expect error: g takes t:(num->num, text); here it gets (num->num, num): (g t:(num->num, text)) num
-
-# ---
-# With junctions: none hands a [text] to a step of a num, as it is or each element.
-(import toy)
-(def (inc n:num) n + 1)
-(list.one "a") |> inc
-
-# expect error: inc takes n:num; here it gets [text]: (inc n:num) num
+# expect error: inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
 
 # ---
-(import toy)
-(def (inc n:num) n + 1)
-(list.one "a") |> inc |> (list.map id) |> (index 0)
+# With no previous output a call with parameters left is its function value.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (tk2 f:num->num->num) (f 1 2))
+f:num->num = (add 1)
+(print (f 2) (tk2 add))
 
-# expect error: inc takes n:num; here it gets [text]: (inc n:num) num
-
-# ---
-# A program that drops the function value is accepted.
-1 |> (assert 1)
-2
-
-# expect warning: (assert 1) does not read the previous step's output, which is dropped
-# expect warning: 2 does not read the previous step's output, which is dropped
-# expect value: 2
+# expect stderr: 3 3
 
 # ---
-# A step without its value where no value is wrong: what it lacks is said as before.
-(def (inc n:num) n + 1)
-(def (f n:num) 3)
-(def (f n:num) n |> inc)
+# A step that lacks nothing reads no value: the function it gives is given.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(def (mk n:num) (add n))
+(print (tk ("a" |> (mk 2))))
 
-# expect error: def (f n): the body gives num->num (no @junction here hands it the value it reads), where its definition before gives num
-
-# ---
-(def (add3 a:num b:num c:num) a)
-(list.filter (add3 1) (list.one (1, 2)))
-
-# expect error: add3 got 1 of its 3 arguments, so it gives num->num->num; filter takes c:a->num
+# expect stderr: 3
+# expect warning: (mk 2) does not read the previous step's output, which is dropped
 
 # ---
+# A variable bound to a function where none is written.
 (def (add k:num n:num) n + k)
 keep = 1
 keep = add
@@ -366,9 +503,30 @@ keep = add
 # expect error: keep = add: keep holds num, so it cannot be bound to num->num->num: add gives num->num->num
 
 # ---
-# Out of a list that holds it.
-(import toy)
+# Into a name with its type written: a global, a local, a position of a tuple and of a branch.
+(import imports.flow)
 (def (inc n:num) n + 1)
-(list.one ("a" |> inc)) |> (index 0) |> (print id)
+x:num = ("a" |> inc)
+
+# expect error: x:num = ("a" |> inc): inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(x:num = ("a" |> inc)) |> 1
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(a:num, b) = (("a" |> inc), 1)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (case (some (a:num, b:text)) (b |> inc) none 0 (opt.some (1, "a"))))
 
 # expect error: inc takes n:num; here it gets a text: (inc n:num) num

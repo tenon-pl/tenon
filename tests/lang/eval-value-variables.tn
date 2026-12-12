@@ -55,12 +55,14 @@ n = (ns + 1)
 # A top-level item whose value is a number defines a global variable, which a def reads.
 (import toy)
 t = ((sym "x + y") |> (union id (sym "x")))
-n = (t |> main |> size |> (else 0))
+n = (t |> (list.index 0) |> (case some size none 0))
 (def (f) (n + 1))
 (print f)
 (sym "x") |> f
 
-# expect error: n = (t |> main |> size |> (else 0)): in @inline (else 0): the branches of case give sym->num and num
+# expect stderr: 6
+# expect warning: f does not read the previous step's output, which is dropped
+# expect value: 6
 
 # ---
 # A step that does not read the previous step's output gives its own value, whatever the value before is.

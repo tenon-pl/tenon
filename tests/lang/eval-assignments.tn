@@ -5,7 +5,7 @@ v = (sym "x")
 (print "a list ends its assignment:" use_upper)
 (v |> main |> (budget = (tally 8 budget) |> use_upper = 0))
 (print "a sequence ends its assignment:" use_upper)
-(v |> main |> (scope use_upper = 0))
+(v |> (scope use_upper = 0))
 (print "scope ends its assignment:" use_upper)
 v |> main |> (if 1 use_upper = 0 id)
 (print "a branch that is no sequence does not:" use_upper)
@@ -15,7 +15,7 @@ v |> main |> (if 1 use_upper = 0 id)
 # expect stderr: scope ends its assignment: 1
 # expect stderr: a branch that is no sequence does not: 0
 # expect warning: v |> main |> (budget = (tally 8 budget) |> use_upper = 0) does not read the previous step's output, which is dropped
-# expect warning: v |> main |> (scope (use_upper = 0)) does not read the previous step's output, which is dropped
+# expect warning: v |> (scope (use_upper = 0)) does not read the previous step's output, which is dropped
 # expect warning: v does not read the previous step's output, which is dropped
 # expect warning: variable use_upper is bound and never read
 # expect value: x

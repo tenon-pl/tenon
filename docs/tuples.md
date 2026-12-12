@@ -201,7 +201,7 @@ Tuples are values like any other: parameters, results and the values passed betw
 **Passing between steps**
 
 - When other parameters are left out, it gives a function value: after `(def (mix a:num b:num t:(num, num)) a)`, `(1, 2) |> (mix 5)` is `num->(num, num)->num`.
-- In the arguments and right sides of steps that pass a tuple on unchanged (`print`, `assert`, assignment), a call that does not write its last parameter gets the tuple and takes it by the junction rules. When it does not fit, it is a function value, and an error names the value that did not fit: `p |> (pair 3) |> (print inc)` reports `inc takes n:num; here it gets ([num], num): (inc n:num) num`.
+- In the arguments and right sides of steps that pass a tuple on unchanged (`print`, `assert`, assignment), a call that does not write its last parameter gets the tuple and takes it by the junction rules. When it does not fit, it is an error: `p |> (pair 3) |> (print inc)` reports `inc takes n:num; here it gets ([num], num): (inc n:num) num`.
 - Parentheses are not special: a pipeline in parentheses that gives a tuple is a tuple too, wherever it is written: `(a, b) = ((mk 8) |> (print "x"))`, `t = ((mk 1) |> k = 7)`, `((1, 2) |> (print "a"))`.
 - A printed program writes such pipelines as written: `(mk a) |> (print a) |> swap`.
 

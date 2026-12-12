@@ -19,7 +19,7 @@ t |> main |> size |> double
 # ---
 # A step that does not read the previous step's output gives its own value: the value before is dropped.
 (import toy)
-(def (f g) g |> main |> (union id rewrite) |> (sym "y") |> main)
+(def (f g) g |> (union id rewrite) |> (sym "y") |> main)
 (sym "x") |> f
 
 # expect warning: f: (sym "y") does not read the previous step's output, which is dropped
@@ -35,10 +35,12 @@ t |> main |> show |> sym |> main |> (print size)
 # ---
 (import toy)
 (def (double n:num) n * 2)
-(def (f g) g |> main |> size |> double |> (print "inside a def:") |> double)
+(def (f g) g |> size |> double |> (print "inside a def:") |> double)
 (sym "x + y") |> (print (f))
 
-# expect error: print writes f: num->num has no show: function values have no impls
+# expect stderr: inside a def:
+# expect stderr: 20
+# expect value: x + y
 
 # ---
 (import toy)

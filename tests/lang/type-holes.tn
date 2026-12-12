@@ -206,10 +206,11 @@ both
 # expect stderr: [1] 3
 
 # ---
+(import imports.flow)
 (def (f g:[num]) g |> (list.concat g))
 (def (f g:_?) g)
 
-# expect error: def (f g): the body gives a?, where its definition before gives [num]->[num]
+# expect error: def (f g): the body gives a?, where its definition before gives [num]
 
 # ---
 (def (f x:[num] n:num) n)

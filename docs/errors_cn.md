@@ -116,9 +116,9 @@ o = (list.index 5 l)                            # num?，none
 
 - 签名是内置函数的 `extern` 声明；`def` 的签名见《[函数定义](functions_cn.md#result-type)》 第 5 节。
 - 函数的调用不按它返回什么来读：给出的类型接不上所在的位置时报错。
-- 少写的参数不是错误：这一步给出函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
+- 前面没有步骤给值时，少写参数不是错误：那一步给出函数值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
 - 参数本身的错误只报那个错误，内置函数和 `def` 的调用一样。
-- 没有接点接得上不是错误：那一步是函数值（《[求值](evaluation_cn.md#junctions)》 第 3 节原则 3）。用错时照这里的别的条报。
+- 一步拿到没有接点交得给它的值，是那一步的错误（见下；《[求值](evaluation_cn.md#passing)》 第 2 节）。
 
 **参数**
 
@@ -130,10 +130,8 @@ o = (list.index 5 l)                            # num?，none
   - 元组：`f takes t:(num, num); ("a", 1) gives (text, num)`
 - 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`a position of the tuple takes num->num; show gives text, not a num`
   - 给出的要作转换才接得上时也是：`a position of the tuple takes num->[num]; id gives num`
-- 函数类型的位置上那一步填入后接不上：`l |> (filter under)`，`under` 取两个数，报 `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`
-- 接不上的函数值：`l |> (f2 (f1 3))` 报 `f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...`（见下面“值和步骤接不上”）
-- 单独写的函数名填入后还少参数、给出的函数值接不上所在的位置（《[求值](evaluation_cn.md#bare-names)》 第 4 节）：`3 |> (two add)` 报 `add takes (k:num, n:num); here it gets a num: ...`；值合乎剩下的参数、只是没有接点交过去时报 `add3 got 1 of its 3 arguments, so it gives num->num->num; filter takes c:a->num`
+- 写在取一个参数的函数的地方的东西读给那个函数的值，其中不收这个值的一步是错误（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`under`、`add` 取两个数时，`l |> (filter under)`、`3 |> (two add)` 报 `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`、`add takes (k:num, n:num); here it gets a num: ...`
 - 管线给出的类型接不上所在的位置：
   - 值参数 `i:num` 的实参：`(list.index (l |> (union id)) l)` 报 `(union id l) gives [num], not a num`
   - 重新定义的函数体以数结束而原来的给出文本：`the body gives num, where its definition before gives text`
@@ -147,18 +145,14 @@ o = (list.index 5 l)                            # num?，none
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
 - 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
-- **值和步骤接不上**：一步拿到的值不是它收的类型时，这一步是函数值，这本身不是错误。这个函数值再用在接不上的地方（写出、作程序的值、操作数、参数、绑定、`def` 的结果）时，报的是交给那一步的值的类型错误，写法同写出的参数。对每种函数、每个位置都是这一条规则：
+- 没写类型时，一步的参数读的类型和交给它的值不同：`(def @inline (ia g x) (g x))` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
+- **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` 报 `add takes n:num; here it gets a text: (add k:num n:num) num`；运算符报 `id + 1 takes num; here it gets a text`；函数变量报 `f takes num; here it gets a text`；剩下几个参数时报 `add takes (k:num, n:num); here it gets a text: ...`
   - 签名里类型没定的参数，写它在这个调用里的类型：`if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
-  - 函数值又往后交了几步时，报第一个接不上的步骤：`"a" |> inc |> inc`
+  - 报第一个这样的步骤：`"a" |> inc |> inc`；后面一步不读值也不改变它：`"a" |> inc |> 2`
   - 在 `@inline` 函数的体里时写出那个调用：`in @inline bad: inc takes n:num; here it gets a text: ...`
-- **值接得上、但没有接点**：报错写出一步、而没有接点交给这一步（或管线的最后一步）它读的值时，报错说它的话后面写出 `(no @junction here hands it the value it reads)`。这在接点选定后决定，在哪个位置都一样。没有接点定义时，在 `(def (g n:num) n)` 之后：
-  - 参数或条件：`(list.filter (id == 2) xs)` 报 `filter takes c:a->num; on the num it is given, id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`；`(g (3 |> g))` 报 `g takes n:num; (3 |> g) gives num->num, not a num (...)`
-  - 操作数：`(3 |> g) + 1` 报 `(3 |> g) gives num->num, where + needs a num (...)`，`==`、`!=` 和别的运算符同样
-  - 写出的值和程序的值：`print writes (3 |> g) (...): num->num has no show: ...`、`the program writes its value 3 |> g (...): ...`
-  - 变量的右边和拆开的位置：`x = (3 |> g): (3 |> g) gives num->num (...): ...`、`p holds text->num; (3 |> g) gives num->num (...)`、`position 0 of ((3 |> g), 1) gives num->num (...), ...`
-  - 报错写的是含这一步的更大的表达式、不是这一步本身时（`print writes ((3 |> g), 1)`、`(3 |> g) + (3 |> g): num->num has no arith: ...`）不写。
+- **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错以 `(no @junction here hands it the value it reads)` 结尾。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`，`3 |> id + 1` 报 `id + 1 takes num; here it gets a num (...)`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; here it gets a num (...)`。
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
 
@@ -177,7 +171,7 @@ o = (list.index 5 l)                            # num?，none
   - `(print (say 1))` 报 `say gives no value, where print takes x:a...`
   - 变量的右边：`print gives no value, where y is bound`
 - 没有结果的函数的函数值交给参数：`print has no result, and a function without a result is no value, where id takes x:a`
-- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；拆开的元组的位置：`position 1 of (1, (tell 1)) gives a function without a result, which is no value`
+- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value`；值参数：`(id (assert 1))` 报 `assert gives a function without a result here, where id takes x:a (...)`
 
 - 没有值的步骤（比如没有上一步输出的赋值）写在要值的地方：`(print (x = 3))` 报 `x = 3 gives no value, where print takes x:a...`；在元组里报 `x = 3 gives no value, where a position of the tuple takes a value`
 - 函数体没有值而前一个定义有，或者反过来：`def (g n): the body gives num, where its definition before gives no value`

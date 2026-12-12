@@ -4,7 +4,7 @@
 (def (k g) g |> (r = id) |> (two r rewrite) |> limit = ((two r rewrite) |> (filter !(same (main r))) |> main |> size |> (else 0)))
 (sym "x + 0") |> k
 
-# expect error: def (k g): in @inline (else 0): size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: def (k g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 # The list argument is the list the variable holds at the call, also where an argument

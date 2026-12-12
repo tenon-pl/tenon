@@ -119,9 +119,11 @@ def test_session():
     assert s.feed("0 - 1") == 2**64 - 1 and s.shown == "18446744073709551615"
     assert s.feed("inf") == math.inf and s.shown == "inf"
     assert s.feed("-0.0") == 0.0 and s.shown == "-0.0"
-    assert s.feed("(def (inc x) x + 1)") is None
+    assert s.feed("(def (inc x) x + 1)\n(def (fn_of g:_->_) g)") is None
     assert s.feed("(inc 1)") == 2 and s.shown == "2"
-    f = s.feed("inc")
+    with pytest.raises(tenon.Error, match="inc takes x:num; here it gets a num"):
+        s.feed("inc")
+    f = s.feed("(fn_of inc)")
     assert isinstance(f, tenon.Function) and s.shown == "num->num"
     assert s.type_of("inc") == "num->num"
     assert s.feed('"t"') == "t" and s.shown == '"t"'

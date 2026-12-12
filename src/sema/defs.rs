@@ -656,23 +656,12 @@ fn make_sig(d: &Definition) -> Sig {
     sig
 }
 
-/// Whether `p` starts with a value, past the assignments before it whose right sides `value`;
-/// the step after them, an operator expression, where `expr` takes it as one.
-fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool, expr: impl Fn(&Pipe) -> bool) -> bool {
-    let Pipe::Seq(ps) = p else { return starts_with_value(p) };
-    let binds = |q: &&Pipe| matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if value(r));
-    let mut rest = ps.iter().skip_while(binds);
-    let after = ps.first().is_some_and(|q| binds(&q));
-    rest.next().is_some_and(|q| starts_with_value(q) || after && operator_call(q) && expr(q))
-}
-
-/// Whether `p` is a call of an operator: what an operator expression is read as.
-fn operator_call(p: &Pipe) -> bool {
-    match p {
-        Pipe::App(Fun::Builtin(b), _) => b.sig.is_op(),
-        Pipe::App(Fun::Def(c), _) => c.def.sig.is_op(),
-        _ => false,
-    }
+/// Whether `p` starts with a value (`value`), past the steps without one before it that read
+/// nothing.
+fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
+    let Pipe::Seq(ps) = p else { return value(p) };
+    let passed = |q: &&Pipe| super::ast::passed_over(q) || matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if value(r));
+    ps.iter().find(|q| !passed(q)).is_some_and(value)
 }
 
 /// Whether the start of `p`, which starts with a value, reads the previous step's output in an
@@ -1021,9 +1010,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     p.has_previous = inline;
     p.body = !inline;
     p.operator = op.is_some();
-    p.separate = role.is_some() && !inline;
-    let separate = p.separate;
-    let seq = |stages: Vec<Pipe>| if separate { Pipe::Seq(stages.into()) } else { seq_of(stages) };
     let read = (|| -> Result<_, String> {
         let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None, false, None)) };
         let ss = Stages::of(body);
@@ -1038,9 +1024,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
                 p.count_param(g);
                 let first = vec![list(g.into())];
                 let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
-                seq(stages)
+                seq_of(stages)
             }
-            None => seq(p.stages(ss, Vec::new())?),
+            None => seq_of(p.stages(ss, Vec::new())?),
         };
         let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
@@ -1050,14 +1036,10 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let silent = crate::interp::eval::step_kind(&pipe) == crate::interp::eval::StepKind::Nothing;
     let holes = std::mem::take(&mut p.holes);
     let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
-    let starts = starts_past_binds(
-        &pipe,
-        |r| match r {
-            Pipe::Tuple(..) => !p.tuple_reads(r),
-            r => starts_with_value(r),
-        },
-        |q| !p.reads_previous(q),
-    );
+    let starts = starts_past_binds(&pipe, |r| match r {
+        Pipe::Tuple(..) => !p.tuple_reads(r),
+        r => starts_with_value(r),
+    });
     // The value a tuple's positions read is of the type the check gives it.
     let implicit = match &tuple {
         Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
@@ -1150,7 +1132,6 @@ impl<'a> Read<'a> {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full,
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
-            separate: self.p.separate,
         }
     }
 
@@ -1332,6 +1313,28 @@ pub(crate) fn instance(def: &Def, own: &Arc<Pipe>, args: &[Pipe]) -> Result<Arc<
 fn reads_fn_param(def: &Def, own: &Pipe) -> bool {
     let named = |n: &Name| def.params.iter().any(|p| matches!(p.ty, Ty::Fn(..)) && *n == p.name);
     any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Local(n, Holds::Value)) if named(n)))
+}
+
+/// Whether the body `own` reads a function parameter as the value it holds, where no value is fed
+/// to it, other than given for a function parameter: an argument in its place would lose its type.
+fn reads_held(own: &Pipe) -> bool {
+    let unfed = |q: &Pipe| matches!(q, Pipe::Var(Slot::Param(_, _, cell)) if cell.joint().is_none());
+    let (mut all, mut given) = (0, 0);
+    any(own, false, &mut |q| {
+        all += usize::from(unfed(q));
+        given += match q {
+            Pipe::App(f, args) => args.iter().enumerate().filter(|(i, a)| unfed(a) && f.param_ty(args, *i).is_some_and(|t| matches!(t, Ty::Fn(..)))).count(),
+            Pipe::Tuple(ps, _) => ps.iter().filter(|(a, t)| unfed(a) && matches!(t, Ty::Fn(..))).count(),
+            Pipe::Bind(Slot::Local(_, Holds::Fn(..)), a, ..) => usize::from(unfed(a)),
+            Pipe::Apply(a) => match &a.head {
+                super::ast::Head::Value(h, args) => usize::from(unfed(h)) + args.iter().filter(|(a, t)| unfed(a) && matches!(t, Ty::Fn(..))).count(),
+                _ => 0,
+            },
+            _ => 0,
+        };
+        false
+    });
+    all > given
 }
 
 /// Whether the local name `n` is one an `@inline` call binds its last or a value argument to
@@ -1708,6 +1711,8 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
     let mut s = Subst { owned: Vec::new(), pipes: vec![None; args.len()], values: Vec::new(), runs: true, fresh: false, branches: Default::default(), choices: Default::default() };
     for (i, (p, a)) in def.params.iter().zip(args).enumerate() {
         match (ty(i), a) {
+            // Written for `a->b` with a function for `b`, it is read as a step on `a` alone.
+            (t @ Ty::Fn(..), _) if t.params_of().0.len() > p.ty.params_of().0.len() => return None,
             (t, Pipe::Lit(_)) if !matches!(t, Ty::Fn(..)) => s.values.push((p.name.into(), a)),
             (t, Pipe::Var(Slot::Global(j))) if !matches!(t, Ty::Fn(..)) && !assigned(*j) => s.values.push((p.name.into(), a)),
             // An operator's function argument reads the step's value, not what the body gives it.
@@ -1719,15 +1724,15 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
             _ => return None,
         }
     }
-    if reads_fn_param(def, own) {
+    if reads_fn_param(def, own) || reads_held(own) {
         return None;
     }
     // A step put in place where it is called on arguments would lose the types it takes.
-    if any(own, false, &mut |q| matches!(q, Pipe::Apply(a) if matches!(&a.head, super::ast::Head::Value(Pipe::Var(Slot::Param(i, ..)), _) if !matches!(s.pipes.get(*i), Some(Some(Pipe::Var(_))))))) {
+    if any(own, false, &mut |q| matches!(q, Pipe::Apply(a) if matches!(&a.head, super::ast::Head::Value(Pipe::Var(Slot::Param(i, ..)), _) if !matches!(s.pipes.get(*i), Some(Some(Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))))))))) {
         return None;
     }
     // A parameter put in place would lose how it is fed where that is not as it is.
-    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain) || cell.unfilled())) {
+    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain))) {
         return None;
     }
     let body = match &def.last {
@@ -1795,14 +1800,22 @@ fn reads_once(p: &Pipe, n: Name) -> Option<usize> {
 /// Whether the value `a` gives the same value wherever a call evaluates it and does nothing
 /// else: literals, value variables, global variables, and calls of `@pure` built-ins and
 /// `@inline` functions on such values.
-fn settled(a: &Pipe) -> bool {
+pub(crate) fn settled(a: &Pipe) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| settled(a));
     }
     match a {
         Pipe::Lit(_) | Pipe::Var(Slot::Local(_, Holds::Value)) | Pipe::Var(Slot::Global(_)) => true,
         Pipe::App(Fun::Builtin(b), args) => b.sig.pure && args.iter().all(settled),
-        Pipe::App(Fun::Def(c), args) => c.def.inline && args.iter().all(settled),
+        Pipe::App(Fun::Def(c), args) => {
+            let does = |q: &Pipe| match q {
+                Pipe::App(Fun::Builtin(b), _) => !b.sig.pure && crate::types::sums::cases(b).is_none(),
+                Pipe::App(Fun::Def(c), _) => !c.def.inline,
+                Pipe::Apply(_) | Pipe::Bind(Slot::Global(_), ..) => true,
+                _ => false,
+            };
+            c.def.inline && args.iter().all(settled) && !any(&c.own, true, &mut |q| does(q))
+        }
         _ => false,
     }
 }

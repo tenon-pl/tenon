@@ -137,7 +137,7 @@ impl Compiled {
         if let Some((stage, t)) = value {
             cx.finish()?;
             let start = started.then(|| super::flow::no_output_note(cx));
-            let who = format!("the program writes its value {}{}", show(stage), super::flow::unfed(cx, stage, &t, start.as_deref()));
+            let who = format!("the program writes its value {}{}", show(stage), super::flow::at_start(cx, stage, &t, start.as_deref()));
             cx.checked.push((self.value_ty.clone(), t.clone(), cx.body));
             let show = crate::types::traits::core_for(crate::types::traits::Core::Show, &who)?;
             cx.want(super::infer::Need::Trait(show), vec![t], self.shows.clone(), super::infer::Who::Text(who.into()));
@@ -923,6 +923,11 @@ fn reads_var(e: &Pipe, i: usize) -> bool {
 /// previous step's output where it is evaluated: a value, not a function the call applies.
 pub(crate) fn reads_beside(args: &[Pipe], params: &[crate::types::Param]) -> bool {
     Previous::default().beside(args, params)
+}
+
+/// Whether the step `p` reads the value it is given.
+pub(crate) fn uses_previous(p: &Pipe) -> bool {
+    Previous::default().uses(p)
 }
 
 /// Whether `p`, written where a function is taken, is the body of one: a call in it lacks a

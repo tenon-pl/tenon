@@ -176,7 +176,7 @@
   - `x |> some`、`x |> (some)` 由上一步的输出填入；
   - 单独的 `some` 没有上一步的输出时是函数值 `a->a?`，可以存进函数变量（`f:num->(opt num) = some`，类型写作 `num->num?`）、传给函数类型的参数；
   - `none` 是一个值，写在哪里都一样；
-  - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是 `cons` 的函数值：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
+  - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是错误：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 标签可以带函数，单独带，或放在元组、`X?`、列表、别的和里面：
 
   - `(on v:num->num) sw` 的 `v` 是函数类型的参数，它的实参照任何这样的参数读（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）：`(on inc)`、`(on (add 1))`、`(on (id + 1))`。`inc |> on` 把函数值 `inc` 交给它。
@@ -240,7 +240,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 - 接点照常（《[求值](evaluation_cn.md#junctions)》 第 3 节）：`ok` 的参数是 `num`，所以 `[num] |> ok` 经 `map` 对每个元素调用，给出 `[result]`。
 - `some` 的参数是类型变量，所以 `[num] |> some` 在 `apply`、`map`、`keep_some` 之间分不出；写 `(some l)`。
-- 没有接点接得上时（`"a" |> ok`）是构造子的函数值；当值用时报 `ok takes v:num; here it gets a text: ...`。
+- 没有接点接得上时（`"a" |> ok`）是错误：`ok takes v:num; here it gets a text: ...`。
 - 写出的参数类型不对时同一般的调用报错。
 
 **函数值**
@@ -353,7 +353,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
   - 列表时经 `map` 对每个元素拆；
   - 和类型的值经 `apply` 直接拆（`(list.index 0 l) |> (case (some v) v none 0)`）；
   - 拆 `X?` 的 `case` 收到 `X` 时经 `@convert some` 拆它的 `some`（`3 |> (case (some v) v none 0)` 给出 3）。
-- 没有接点接得上时 `case` 是函数值。
+- 没有接点接得上时是 `case` 处的错误。
 - 写出的 `X` 原样或经一个 `@convert` 交给它，接不上时报错（签名里分支写成以标签为名的参数）。
 - 分支都不给出值时只拆一个值。
 - `case` 是一个调用，写在哪里都一样：步骤、参数、表达式（`((some 3) |> (case (some v) v none 0)) + 1`）、函数类型的位置（`(filter (case (some v) (v > 2) none 0))` 对每个元素拆）。

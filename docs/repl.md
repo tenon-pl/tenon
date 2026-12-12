@@ -12,7 +12,7 @@ See also: [Programs](program.md); [How a host registers](host.md) section 6 for 
 A session is one program in module `program`; each item you enter is its next item, read, checked and run once at that time ([Programs](program.md#program) section 1).
 
 - Earlier items are not checked or run again. The functions, global variables and top-level local variables they defined all stay.
-- A statement continues from the value the previous statement gave or passed on, like one top-level sequence in a file ([Evaluation](evaluation.md#top-level) section 6): enter `20`, then `inc`, and you get 21 (when a junction hands the value to `inc`).
+- A statement continues from the value the previous statement gave or passed on, like one top-level sequence in a file ([Evaluation](evaluation.md#top-level) section 6): enter `20`, then `inc`, and you get 21 (when a junction hands the value to `inc`). After a value `inc` does not take, such as `"a"`, it is an error; `:t inc` writes its type whatever came before (section 2).
 - Redefining a `def` replaces it in place, as in [Function definitions](functions.md#redefinition-recursion) section 6 (the signature must be the same); functions defined earlier call the new definition from then on.
 - `NAME = VALUE` or `NAME:TYPE = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
 - **Errors leave nothing behind**: after an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.

@@ -104,10 +104,11 @@ f
 (def (f p n) (a:num->num, b:num) = ((id * 3), n) |> (c:_->_, d:_) = (p, 2) |> (a b) + (c d))
 t:(num->num, num) = ((id + 1), 3)
 u:(num->num->num, [num]) = (add, empty)
+o = (some add)
 5 |> (g:num->num, k:num) = (inc, 4) |> (print (g k))
 (def (read r) (h:_->_, k) = r |> (h k))
 (print (f (add 1) 1) (read t) (case (some (a:num->num, b:num)) (a b) none 0 (some t)))
-(print (case (some a:num->num->num) (a 1 2) none 0 (some add)))
+(print (case (some a:num->num->num) (a 1 2) none 0 o))
 
 # expect stderr: 5
 # expect stderr: 15 4 4

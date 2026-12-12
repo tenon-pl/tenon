@@ -96,33 +96,14 @@ fn not_what(cx: &Infer, t: &Ty) -> String {
     }
 }
 
-/// `a gives g` where `w` is taken, and why where `a` is the function value of a step no junction
-/// fills.
+/// `a gives g` where `w` is taken.
 fn step_gives(cx: &Infer, a: &Pipe, g: &Ty, w: &Ty) -> String {
-    format!("{} gives {}{}{}{}", super::ast::stage(a), cx.zonk(g), not_what(cx, w), unfed(cx, a, g, None), write_suffix(cx, a, w))
+    format!("{} gives {}{}{}", super::ast::stage(a), cx.zonk(g), not_what(cx, w), write_suffix(cx, a, w))
 }
 
-/// ` (no @junction here hands it the value it reads)` where no junction handed the step `a`, or
-/// the last step of `a`, the value it reads, else nothing: read once the junctions are chosen,
-/// so every error that writes what a step gives says it alike.
-pub(crate) fn no_junction(a: &Pipe) -> &'static str {
-    let last = match a {
-        Pipe::Seq(ps) => ps.last(),
-        a => Some(a),
-    };
-    match last.and_then(|a| a.cell()).is_some_and(|c| c.unfilled()) {
-        true => " (no @junction here hands it the value it reads)",
-        false => "",
-    }
-}
-
-/// Why `a`, or the last step of `a`, gives the function value `g`: no junction fills it, or it is
-/// a call with no previous output, which `start` (`no_output_note`) then says.
-pub(crate) fn unfed(cx: &Infer, a: &Pipe, g: &Ty, start: Option<&str>) -> String {
-    let note = no_junction(a);
-    if !note.is_empty() {
-        return note.into();
-    }
+/// `start` (`no_output_note`) where `a` gives the function value `g` because it is a call with no
+/// previous output.
+pub(crate) fn at_start(cx: &Infer, a: &Pipe, g: &Ty, start: Option<&str>) -> String {
     match (start, a, cx.resolve(g)) {
         (Some(s), Pipe::App(..) | Pipe::Apply(_), Ty::Fn(..)) => format!(" {s}"),
         _ => String::new(),
@@ -132,6 +113,7 @@ pub(crate) fn unfed(cx: &Infer, a: &Pipe, g: &Ty, start: Option<&str>) -> String
 /// A value of type `t`, for messages: `a num`, `[num]`, ...
 fn what(cx: &Infer, t: &Ty) -> String {
     match &cx.resolve(t) {
+        Ty::Fn(..) if cx.zonk(t).no_result() => "a function without a result, which is no value".into(),
         Ty::Fn(..) => "a function".into(),
         Ty::Nothing => "no value".into(),
         Ty::Foreign(e, ts) if ts.is_empty() => crate::types::with_article(&e.shown()),
@@ -308,7 +290,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
                 match x {
                     Slot::Local(n, _) if super::ast::written_at(written, i).is_some_and(|t| !t.is_hole()) => {
                         let want = want.as_ref().and_then(|w| w.positions()?.get(i)).expect("a type written").clone();
-                        takes.push((i, Take::Typed(*n, bind_typed(cx, x, &want))));
+                        takes.push((i, Take::Typed(*n, bind_typed(cx, x, &want)?)));
                     }
                     Slot::Local(n, Holds::Value) => match cx.local(*n) {
                         None => {
@@ -332,11 +314,11 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         Pipe::Var(Slot::Local(n, Holds::Fn(written, cell))) => {
             let t = &cx.fn_held(*n, written);
             match t {
-                _ if matches!(cx.resolve(previous), Ty::Nothing) => Ok(cx.unfilled(&n.to_string(), t)),
+                _ if matches!(cx.resolve(previous), Ty::Nothing) => Ok(cx.unfilled(&n.written(), t)),
                 t if written.one_param().is_some() && let Some((a, r)) = t.one_param() => {
-                    cx.site(Kind::Filled, None, || n.to_string());
+                    cx.site(Kind::Filled, None, || n.written().to_string());
                     let why = move |cx: &Infer, _, g: &Ty, a: &Ty| {
-                        Some(format!("{n} takes {a}; here it gets {}", what(cx, g)))
+                        Some(format!("{} takes {a}; here it gets {}", n.written(), what(cx, g)))
                     };
                     cx.junction(Rule::Last, previous, a, r, At::Feed(cell.clone()), Allow::Any, None, why)
                 }
@@ -350,7 +332,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let want = fresh_vars(cx, w);
             holds_written(cx, *n, &want)?;
             bind_value(cx, n.written().to_string(), q, &want, previous, cell)?;
-            bind_typed(cx, x, &want);
+            bind_typed(cx, x, &want)?;
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Value), q, cell, _) => {
@@ -375,7 +357,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
         Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, ..) if super::ast::is_given(q) => {
             let t = bind_fn(cx, *n, t)?;
             if !cx.fn_runs_as(previous, &t) {
-                return Err(cx.misfed(previous).unwrap_or_else(|| format!("{} holds {}; the value it is bound to is {}", n.written(), cx.zonk(&t), cx.zonk(previous))));
+                return Err(format!("{} holds {}; the value it is bound to is {}", n.written(), cx.zonk(&t), cx.zonk(previous)));
             }
             cx.record(at, &t);
             Ok(previous.clone())
@@ -392,7 +374,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let g = step(cx, q, previous)?;
             let t = bind_fn(cx, *n, t)?;
             if !cx.fn_runs_as(&g, &t) {
-                return Err(cx.misfed(&g).unwrap_or_else(|| format!("{} holds {}; {} gives {}", n.written(), cx.zonk(&t), super::ast::stage(q), cx.zonk(&g))));
+                return Err(format!("{} holds {}; {} gives {}", n.written(), cx.zonk(&t), super::ast::stage(q), cx.zonk(&g)));
             }
             cx.record(at, &t);
             Ok(previous.clone())
@@ -420,6 +402,9 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
                 let inst = cx.instance(&b.sig);
                 if b.constrained {
                     cx.wants(&inst, args.cell.clone(), || Who::Named(crate::sym::Full::new(b.module, b.name)));
+                }
+                if let Some(p) = b.sig.params.last().filter(|_| b.sig.each().is_some()) {
+                    cx.wants_each_last(&b.sig, &inst.ty(&p.ty), args.cell.clone(), || b.shown());
                 }
                 Ok(inst.ty(&fn_type(&b.sig)).into_owned())
             }
@@ -464,28 +449,12 @@ fn expression<'a>(
     cx.end_expression(previous, t, At::Feed(cell.clone()), || show_expr(e, 0), why)
 }
 
-/// The steps `ps` of a `@junction` or `@convert` body on `previous`: each after a step that
-/// gives a value is checked on none, no value flowing between them.
-fn separate_steps<'a>(cx: &mut Infer<'a>, ps: &'a [Pipe], previous: &Ty) -> Result<Ty, String> {
-    let mut t = previous.clone();
-    let mut flows = false;
-    for q in ps {
-        let got = step(cx, q, if flows { &crate::types::NOTHING } else { &t })?;
-        if crate::interp::eval::step_kind(q) != crate::interp::eval::StepKind::Nothing {
-            (t, flows) = (got, true);
-        } else if !flows {
-            t = got;
-        }
-    }
-    Ok(t)
-}
-
 /// The error `e` of a step given a function value by the step `before`, as that step says
 /// what it gives: `f1 got 2 of its 3 arguments, so it gives ...; f2 takes g:[term]`.
 pub(crate) fn fn_given(cx: &Infer, before: Option<&Pipe>, e: String) -> String {
     let Some((takes, _)) = e.split_once("; here it gets a function") else { return e };
     if let Some(Pipe::Var(Slot::Local(n, Holds::Fn(t, _)))) = before {
-        return format!("{n} gives {} here, where {takes} {}", cx.zonk(&cx.local(*n).unwrap_or_else(|| t.clone())), no_output_note(cx));
+        return format!("{} gives {} here, where {takes} {}", n.written(), cx.zonk(&cx.local(*n).unwrap_or_else(|| t.clone())), no_output_note(cx));
     }
     let Some(p) = before.filter(|p| super::elab::gives_fn(p).is_some()) else { return e };
     match p {
@@ -636,16 +605,18 @@ fn holds_written(cx: &mut Infer, n: Name, t: &Ty) -> Result<(), String> {
 
 /// Binds the local variable `x` to a value of the type `t` written for it (`holds_written`);
 /// `t`.
-fn bind_typed(cx: &mut Infer, x: &Slot, t: &Ty) -> Ty {
-    if let Slot::Local(n, holds) = x
-        && cx.local(*n).is_none()
-    {
-        if matches!(holds, Holds::Fn(..)) {
-            cx.fns.insert(*n);
+fn bind_typed(cx: &mut Infer, x: &Slot, t: &Ty) -> Result<Ty, String> {
+    if let Slot::Local(n, holds) = x {
+        // What gives its value may have bound it.
+        holds_written(cx, *n, t)?;
+        if cx.local(*n).is_none() {
+            if matches!(holds, Holds::Fn(..)) {
+                cx.fns.insert(*n);
+            }
+            cx.bind_local(*n, t.clone());
         }
-        cx.bind_local(*n, t.clone());
     }
-    t.clone()
+    Ok(t.clone())
 }
 
 /// Binds the function variable `n`, its type written as `t`; its type: that of its earlier
@@ -674,7 +645,7 @@ fn value_error(cx: &Infer, f: Fault, g: &Ty, w: &Ty, e: &Pipe, wanted: &str) -> 
         Pipe::Apply(_) if matches!(cx.resolve(g), Ty::Fn(..)) => mismatch(&super::elab::says_fn(e), wanted),
         Pipe::Var(Slot::Local(n, _)) => format!("{} holds {}, not {}", n.written(), cx.zonk(g), what(cx, w)),
         Pipe::Var(Slot::Global(i)) => format!("{} holds {}, not {}", crate::interp::vars::var(*i).shown(), cx.zonk(g), what(cx, w)),
-        e => format!("{} gives {}, not {}{}{}", show_expr(e, 0), cx.zonk(g), what(cx, w), no_junction(e), write_suffix(cx, e, w)),
+        e => format!("{} gives {}, not {}{}", show_expr(e, 0), cx.zonk(g), what(cx, w), write_suffix(cx, e, w)),
     }
 }
 
@@ -789,8 +760,8 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
         let ops = [operand_of(cx, &args[0]), operand_of(cx, &args[1])];
         cx.site(Kind::Value, None, move || show_expr(written, 0));
         cx.junction(Rule::Arg, &g, &w, &w, At::Nowhere, Allow::AsIs, None, move |cx, _, g, w| Some(match first {
-            true => compares(cx, name, &show_expr(written, 0), args, &ops, g, w),
-            false => compares(cx, name, &show_expr(written, 0), args, &ops, w, g),
+            true => compares(cx, &show_expr(written, 0), args, &ops, g, w),
+            false => compares(cx, &show_expr(written, 0), args, &ops, w, g),
         }))?;
         cx.want(super::infer::Need::Compare, vec![x], args.cell.clone(), who);
         return Ok(b.sig.result.clone());
@@ -836,13 +807,8 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
 
 /// The error where the sides `args` of the comparison `shown` give `x` and `y`, two types: where
 /// one is the `X?` of the other, how to write them of one type.
-fn compares(cx: &Infer, name: &str, shown: &str, args: &[Pipe], ops: &[Operand<'_>; 2], x: &Ty, y: &Ty) -> String {
+fn compares(cx: &Infer, shown: &str, args: &[Pipe], ops: &[Operand<'_>; 2], x: &Ty, y: &Ty) -> String {
     let (x, y) = (cx.zonk(x), cx.zonk(y));
-    for (a, g, other) in [(written(&args[0]), &x, &y), (written(&args[1]), &y, &x)] {
-        if !no_junction(&a).is_empty() {
-            return format!("{} gives {g}, where {name} needs {}{}", show_expr(&a, 0), what(cx, other), no_junction(&a));
-        }
-    }
     if let Some(e) = one_operand(cx, ops, &x, &y) {
         return e;
     }
@@ -870,7 +836,6 @@ fn operands(cx: &Infer, name: &str, shown: &str, args: &[Pipe], ops: &[Operand<'
             t if crate::types::sums::defaulted(&t).is_some_and(|(x, _)| unifiable(&cx.zonk(&x), &cx.zonk(other))) => return opt_needed(cx, &show_expr(&a, 0), g),
             ref t if one_param(t).is_some_and(|x| unifiable(&cx.zonk(x), &cx.zonk(other))) => return value_error(cx, Fault::NoRule, g, other, &a, &needs(other)),
             _ if cx.unfilled_name(g).is_some() => return no_output(cx, g, &needs(other)),
-            _ if !no_junction(&a).is_empty() => return format!("{} gives {}, where {}{}", show_expr(&a, 0), cx.zonk(g), needs(other), no_junction(&a)),
             _ => {}
         }
     }
@@ -1117,6 +1082,13 @@ fn case_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, c: &'a crate::types::sum
             cx.junction(Rule::Last, &given, &sum, &result, at, Allow::Any, None, why)?
         }
     };
+    case_branches(cx, b, c, args, &inst, &result)?;
+    Ok(gives)
+}
+
+/// Checks the branches of the `case` `b`, whose signature is `inst` there, each on what its tag
+/// carries, against the one type `result` they give.
+fn case_branches<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, c: &'a crate::types::sums::Cases, args: &'a Args, inst: &Inst, result: &Ty) -> Result<(), String> {
     for (i, br) in c.branches.iter().enumerate() {
         let t = inst.ty(&b.sig.params[i].ty).into_owned();
         let on = match (br.form, &t) {
@@ -1125,11 +1097,11 @@ fn case_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, c: &'a crate::types::sum
             _ => t,
         };
         let g = step(cx, &args[i], &on)?;
-        if !c.nothing && !cx.same_type(&g, &result) {
-            return Err(cx.misfed(&g).unwrap_or_else(|| format!("the branches of case give {} and {}", cx.zonk(&result), cx.zonk(&g))));
+        if !c.nothing && !cx.same_type(&g, result) {
+            return Err(format!("the branches of case give {} and {}", cx.zonk(result), cx.zonk(&g)));
         }
     }
-    Ok(gives)
+    Ok(())
 }
 
 /// The parameter `p` as messages write it where a value does not go to it: with its type `t` at the
@@ -1145,11 +1117,6 @@ fn param_at(cx: &Infer, p: &crate::types::Param, t: &Ty) -> String {
 /// not take, its last parameter being of type `want` there.
 fn takes_error(cx: &Infer, n: &str, s: &Sig, given: &Ty, want: &Ty, written: Option<&Pipe>) -> String {
     let i = s.last.as_ref().map_or_else(String::new, |i| param_at(cx, i, want));
-    if let Some(a) = written.filter(|a| !no_junction(a).is_empty())
-        && let Some(last) = &s.last
-    {
-        return format!("{n} takes {i}; {}", step_gives(cx, a, given, &last.ty));
-    }
     let write = written.map_or_else(String::new, |a| write_suffix(cx, a, want));
     format!("{n} takes {i}; here it gets {}: {s}{write}", what(cx, given))
 }
@@ -1194,7 +1161,11 @@ fn call_args<'a>(cx: &mut Infer<'a>, inst: &Inst, callee: Callee<'a>, args: &'a 
                 })?;
             }
             a => {
-                let t = arg_ty(cx, &decl);
+                // A type variable of the signature takes a value, whatever the other arguments make it.
+                let t = match inst.vars().is_empty() || !matches!(decl, Ty::Var(_)) {
+                    true => arg_ty(cx, &decl),
+                    false => decl,
+                };
                 one_arg(cx, &t, a, previous, callee, i, at)?;
             }
         }
@@ -1257,7 +1228,7 @@ fn each_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, previous: &Ty, callee: Callee<'
         a => value_step(cx, a, previous, |cx| format!("{} takes {}", callee.name(), callee.param(cx, i)))?,
     };
     if let Callee::Builtin(b) = callee {
-        cx.wants_each(&b.sig, &g, cell, || format!("{} writes {}{}", b.shown(), super::ast::stage(a), no_junction(a)));
+        cx.wants_each(&b.sig, &g, cell, || format!("{} writes {}", b.shown(), super::ast::stage(a)));
     }
     Ok(())
 }
@@ -1270,7 +1241,7 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
         Ty::Fn(..) if !t.reads_given() && !matches!(a, Pipe::Var(Slot::Param(..))) => {
             let g = fn_value(cx, a, &at)?;
             if !cx.fn_runs_as(&g, t) {
-                return Err(cx.misfed(&g).unwrap_or_else(|| format!("{} takes {}: {}; {} is {}", callee.name(), callee.param(cx, i), callee.sig(cx), super::ast::stage(a), cx.zonk(&g))));
+                return Err(format!("{} takes {}: {}; {} is {}", callee.name(), callee.param(cx, i), callee.sig(cx), super::ast::stage(a), cx.zonk(&g)));
             }
         }
         Ty::Fn(w, v) if t.reads_given() => {
@@ -1289,21 +1260,20 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// in it lacks a parameter, which the value given fills; else the function it gives, or the
 /// constant function of the value it gives (`Infer::evaluated_site`).
 fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
-    let as_is = bare(a);
-    if as_is {
+    let alone = bare(a);
+    if alone {
         cx.bare_next();
     }
     let gives = step(cx, a, w);
-    let as_is = as_is && cx.bare_done();
+    let as_is = alone && cx.bare_done();
     let gives = gives?;
     let known = cx.resolve(&gives);
     if matches!(known, Ty::Nothing) {
         return Err(format!("{} has no result, and a function without a result is no value, where {}", super::ast::stage(a), whose(cx, None)));
     }
-    let evaluated = !as_is && matches!(known, Ty::Fn(..) | Ty::Var(_)) && !super::check::fn_body(a);
-    if !as_is && !evaluated && matches!(known, Ty::Fn(..)) && let Some(e) = cx.misfed(&gives) {
-        return Err(e);
-    }
+    // A function variable of several parameters is its function value where one of them is taken.
+    let whole = alone && !as_is && matches!(a, Pipe::Var(_));
+    let evaluated = !as_is && matches!(known, Ty::Fn(..) | Ty::Var(_)) && (whole || !super::check::fn_body(a));
     let op = operand_of(cx, a);
     let named = || super::ast::stage(a);
     match evaluated {
@@ -1320,7 +1290,7 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
         _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
         _ if matches!(cx.resolve(g), Ty::Fn(..)) => match () {
             _ if as_is => format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
-            _ if evaluated => format!("{}; {} gives {}{}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))), super::ast::stage(a), cx.zonk(g), unfed(cx, a, g, None)),
+            _ if evaluated => format!("{}; {} gives {}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))), super::ast::stage(a), cx.zonk(g)),
             _ if matches!(a, Pipe::Apply(_)) && super::elab::gives_fn(a).is_some() => mismatch(&super::elab::says_fn(a), &whose(cx, None)),
             _ => format!("{}; on the {} it is given, {}", whose(cx, None), cx.zonk(&takes), step_gives(cx, a, g, w)),
         },
@@ -1330,10 +1300,12 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
 }
 
 /// What `a`, written where a function of several parameters or one giving a function is taken,
-/// gives: the function itself, evaluated once where no call in it lacks a parameter.
+/// gives: the function itself, evaluated once where it is no function written alone or partly
+/// applied. It is given no value, so no call in it reads one.
 fn fn_value<'a>(cx: &mut Infer<'a>, a: &'a Pipe, at: &At) -> Result<Ty, String> {
     let g = step(cx, a, &Ty::Nothing)?;
-    at.evaluated(!bare(a) && !super::check::fn_body(a));
+    let partial = matches!(a, Pipe::FnValue(_)) || matches!(a, Pipe::Apply(x) if !x.holes.is_empty());
+    at.evaluated(!bare(a) && !partial);
     Ok(g)
 }
 
@@ -1383,7 +1355,7 @@ fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous:
             // A function operand given on is the step it holds, not that step run on `previous`.
             Ty::Fn(..) if cx.infix.is_some() && let Pipe::Var(Slot::Param(j, ..)) = a => cx.params[cx.base + *j].clone(),
             Ty::Fn(..) => {
-                let gives = step(cx, a, previous)?;
+                let gives = value_step(cx, a, previous, |_| format!("{} needs a value", c.def.name))?;
                 if cx.unfilled_name(&gives).is_some() {
                     return Err(no_output(cx, &gives, &format!("{} needs a value", c.def.name)));
                 }
@@ -1571,7 +1543,7 @@ fn expansion<'a>(cx: &mut Infer<'a>, c: &'a Call, at: &'a Pipe, mut types: Vec<T
     let inside = |e: String| if infix { e } else { super::infer::within(&[Some(at)], &[], e) };
     let gives = gives.map_err(inside)?;
     if *result != Ty::Nothing && !cx.unify(result, &gives) {
-        return Err(cx.misfed(&gives).unwrap_or_else(|| inside(format!("the body gives {}, where {} is taken", cx.zonk(&gives), cx.zonk(result)))));
+        return Err(inside(format!("the body gives {}, where {} is taken", cx.zonk(&gives), cx.zonk(result))));
     }
     if unfilled {
         cx.decide_expansion(k)?;
@@ -1707,7 +1679,6 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
             }
             _ => cx.site(Kind::Filled, inst.as_ref(), || a.name()),
         }
-        cx.lacking(gives.clone());
         // Its arguments read the value the junction hands it, before a `@convert` (16-X).
         let reads = cx.fresh();
         if let Head::Call { call: Pipe::App(_, args), .. } = &a.head {
@@ -1779,7 +1750,13 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: Option<&Ty>,
         (Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }, Some(inst)) => {
             let want = inst.last().map_or_else(|| previous.clone(), |t| t.into_owned());
             cx.fits(previous, &want);
-            let n = b.sig.params.len().min(args.len());
+            if let Some(c) = crate::types::sums::cases(b) {
+                return case_branches(cx, b, c, args, inst, &inst.result());
+            }
+            let n = match b.sig.params.last().is_some_and(|p| p.rep == Rep::Many) {
+                true => args.len(),
+                false => b.sig.params.len().min(args.len()),
+            };
             call_args(cx, inst, Callee::Builtin(b), &args[..n], reads.unwrap_or(&want), &args.cell)
         }
         (Head::Call { call: Pipe::App(Fun::Def(c), args), written, .. }, Some(inst)) => {
@@ -1799,7 +1776,7 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: Option<&Ty>,
                 let f = ts.iter().rev().fold(r.clone(), |r, t| Ty::func(t.clone(), r));
                 let t = cx.fn_held(*n, t);
                 if !cx.unify(&t, &f) {
-                    return Err(format!("{n} holds {}; here it is used as {}", cx.zonk(&t), cx.zonk(&f)));
+                    return Err(format!("{} holds {}; here it is used as {}", n.written(), cx.zonk(&t), cx.zonk(&f)));
                 }
                 if a.holes.is_empty() {
                     cx.unify(&r, result);
@@ -1844,10 +1821,13 @@ fn positions<'a>(cx: &mut Infer<'a>, ps: &'a [(Pipe, Ty)], cell: Cell, previous:
             Pipe::Choice(c) => {
                 let v = cx.fresh();
                 let (previous, out) = (previous.clone(), v.clone());
-                chosen(cx, c, v.clone(), move |cx, k, w| {
+                chosen(cx, c, v.clone(), move |cx, k, _| {
                     let q = c.reading(k)?;
                     if k != Choice::VALUE {
-                        return fn_position(cx, q, &w, at);
+                        // The type written out, as outside a group: what the position gives is
+                        // converted to it.
+                        let t = cx.zonk(&out);
+                        return fn_position(cx, q, &t, at);
                     }
                     let g = position(cx, q, t, None, &previous, at)?;
                     match cx.unify(&out, &g) {
@@ -1882,10 +1862,16 @@ fn position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, want: Option<&Ty>, prev
             fn_position(cx, q, &t, at)?;
             t
         }
-        _ => match want {
-            Some(w) => tuple_as(cx, q, w, previous)?,
-            None => value_step(cx, q, previous, |_| POSITION.into())?,
-        },
+        _ => {
+            let g = match want {
+                Some(w) => tuple_as(cx, q, w, previous)?,
+                None => value_step(cx, q, previous, |_| POSITION.into())?,
+            };
+            if matches!(cx.resolve(&g), Ty::Fn(..)) && cx.zonk(&g).no_result() {
+                return Err(format!("{} gives {}", super::ast::stage(q), what(cx, &g)));
+            }
+            g
+        }
     })
 }
 
@@ -1903,7 +1889,7 @@ fn fn_position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, at: At) -> Result<()
             let g = fn_value(cx, q, &at)?;
             match cx.fn_runs_as(&g, t) {
                 true => Ok(()),
-                false => Err(cx.misfed(&g).unwrap_or_else(|| format!("{takes}; {} is {}", super::ast::stage(q), cx.zonk(&g)))),
+                false => Err(format!("{takes}; {} is {}", super::ast::stage(q), cx.zonk(&g))),
             }
         }
     }
@@ -1933,7 +1919,7 @@ fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<
             }
             let g = fn_value(cx, a, &at)?;
             if !cx.fn_runs_as(&g, t) {
-                return Err(cx.misfed(&g).unwrap_or_else(|| format!("{}; {} is {}", owner.show(cx), super::ast::stage(a), cx.zonk(&g))));
+                return Err(format!("{}; {} is {}", owner.show(cx), super::ast::stage(a), cx.zonk(&g)));
             }
             return Ok(());
         }
@@ -1992,9 +1978,6 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) last: Option<&'a Ty>,
     pub(crate) result: Option<&'a Ty>,
     pub(crate) body: &'a Pipe,
-    /// A `@junction` or `@convert` body, its steps in a `Pipe::Seq` one each: no step takes
-    /// the previous step's output.
-    pub(crate) separate: bool,
 }
 
 /// What the bodies of a group of functions that call each other say of their types
@@ -2037,41 +2020,45 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let mut gives = Vec::with_capacity(group.len());
     for (k, (d, (base, ..))) in group.iter().zip(&parts).enumerate() {
         (cx.base, cx.span, cx.body) = (*base, d.names.len(), k);
-        let t = match (d.separate, d.body) {
-            (true, Pipe::Seq(ps)) => separate_steps(cx, ps, &parts[gives.len()].2),
-            _ => step(cx, d.body, &parts[gives.len()].2),
-        }
+        let t = step(cx, d.body, &parts[gives.len()].2)
         .and_then(|t| cx.settle().map(|_| t))
-        .map_err(|e| format!("{}: {e}", d.what))?;
+        .map_err(|e| format!("{}: {e}", group[cx.failed.unwrap_or(k)].what))?;
         if d.result.is_none() {
             cx.bodies.push((t.clone(), parts[k].3.clone()));
         }
         gives.push(t);
     }
-    let what = |e: String| format!("{}: {e}", group.iter().map(|d| d.what).collect::<Vec<_>>().join(", "));
+    let what = |cx: &Infer, e: String| match cx.failed {
+        Some(k) => format!("{}: {e}", group[k].what),
+        None => format!("{}: {e}", group.iter().map(|d| d.what).collect::<Vec<_>>().join(", ")),
+    };
     cx.choose().map_err(|(k, e)| format!("{}: {e}", group[k].what))?;
-    cx.finish().map_err(what)?;
+    cx.finish().map_err(|e| what(cx, e))?;
     for (k, (d, (_, _, previous, result))) in group.iter().zip(&mut parts).enumerate() {
         // A result only a call of itself gives is what it takes.
         if d.result.is_none() && matches!((cx.resolve(&gives[k]), cx.resolve(result)), (Ty::Var(a), Ty::Var(b)) if a == b) {
             cx.unify(&gives[k], previous);
         }
+        cx.body = k;
         let (body, start) = (d.body, d.lead.is_none().then_some("(the body starts with no previous output)"));
         let wanted = match d.result {
             Some(_) => "its definition before gives",
             None if group.len() > 1 => "its calls in the functions it calls each other with take",
             None => "its calls in itself take",
         };
-        let wrong = move |cx: &Infer, g: &Ty, r: &Ty| format!("the body gives {}{}, where {wanted} {}", cx.zonk(g), unfed(cx, body, g, start), cx.zonk(r));
+        let wrong = move |cx: &Infer, g: &Ty, r: &Ty| format!("the body gives {}{}, where {wanted} {}", cx.zonk(g), at_start(cx, body, g, start), cx.zonk(r));
         let none = |cx: &Infer, t: &Ty| matches!(cx.resolve(t), Ty::Nothing);
         if none(cx, &gives[k]) != none(cx, result) {
             return Err(format!("{}: {}", d.what, wrong(cx, &gives[k], result)));
         }
         cx.site(Kind::Result, None, || d.what.to_string());
-        cx.junction(Rule::Arg, &gives[k], result, result, At::Out(k), Allow::Any, None, move |cx, _, g, r| Some(wrong(cx, g, r)))
-            .map_err(|e| format!("{}: {e}", d.what))?;
+        cx.junction(Rule::Arg, &gives[k], result, result, At::Out(k), Allow::Any, None, move |cx, _, g, r| Some(match cx.zonk(g).no_result() {
+            true => format!("the body gives a function without a result{}, which is no value", at_start(cx, body, g, start)),
+            false => wrong(cx, g, r),
+        }))
+            .map_err(|e| format!("{}: {e}", group[cx.failed.unwrap_or(k)].what))?;
     }
-    cx.finish().map_err(what)?;
+    cx.finish().map_err(|e| what(cx, e))?;
     let general: Vec<(Vec<Ty>, Vec<u32>)> = parts
         .into_iter()
         .map(|(_, others, previous, result)| {
@@ -2103,8 +2090,7 @@ fn obligations(cx: &Infer, k: usize, orders: &[&[u32]], group: &[DefCheck]) -> V
     use crate::types::traits::{FREE, Ob, Want};
     let mut memo = Default::default();
     let mut at = |t: &Ty| cx.zonk_memo(t, &mut memo).map_vars(&mut |v| Ty::Var(orders[k].iter().position(|o| *o == v).map_or(FREE + v, |i| i as u32)));
-    cx.wanted
-        .iter()
+    cx.needs()
         .filter(|w| w.body == k)
         .filter_map(|w| {
             let (want, args) = match &w.need {
@@ -2114,7 +2100,7 @@ fn obligations(cx: &Infer, k: usize, orders: &[&[u32]], group: &[DefCheck]) -> V
                 super::infer::Need::Own(j) if orders[*j].is_empty() => return None,
                 super::infer::Need::Own(j) => (Want::Def(group[*j].wheres.clone()), orders[*j].iter().map(|v| at(&Ty::Var(*v))).collect()),
             };
-            Some(Ob { want, args, misfed: cx.misfed_args(&w.args), cell: w.cell.clone(), who: w.who.clone() })
+            Some(Ob { want, args, cell: w.cell.clone(), who: w.who.clone() })
         })
         .collect()
 }
@@ -2194,8 +2180,5 @@ pub(crate) fn defined_type(locals: &[TopLocal], previous: &Ty, p: &Pipe, module:
     let t = fresh_vars(cx, previous);
     step(cx, p, &t)?;
     cx.finish()?;
-    match cx.defined.take() {
-        Some(g) if matches!(cx.resolve(&g), Ty::Fn(..)) && let Some(e) = cx.misfed(&g) => Err(e),
-        g => Ok(g.map(|g| cx.zonk(&g))),
-    }
+    Ok(cx.defined.take().map(|g| cx.zonk(&g)))
 }
