@@ -84,3 +84,26 @@
 (sym "x") |> (sz main)
 
 # expect error: def (sz t): (main t) gives sym?, where a sym is needed: write (else D (main t))
+
+# ---
+# The arguments of an @inline call whose body starts from the last one are evaluated in the order written.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def @inline (z x:num y:num) y |> (add x))
+(def @inline (w p:num->num y:num) y |> p)
+(def @inline (pr x:num) (print x) |> x)
+(def (lmk n:num) (print "mk") |> (add n))
+(print (z ((print "a") |> 7) ((print "b") |> 8)))
+(print (w (lmk 3) ((print "b") |> 8)))
+(print (z (pr 1) (pr 2)))
+
+# expect stderr: a
+# expect stderr: b
+# expect stderr: 15
+# expect stderr: mk
+# expect stderr: b
+# expect stderr: 11
+# expect stderr: 1
+# expect stderr: 2
+# expect stderr: 3
+# expect warning: (lmk 3) does not read the previous step's output, which is dropped
