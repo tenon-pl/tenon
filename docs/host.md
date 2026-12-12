@@ -1591,7 +1591,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Rust paths and the crate the generated code is in**
 
-- The toy host writes `(rust crate::toy)`, compiled into each crate that puts its code in module `toy` (the tests `lang_files` and `host`, the differential test's crate, `toy-build`).
+- The toy host writes `(rust crate::toy)`, compiled into each crate that puts its code in module `toy` (the tests `lang_files` and `host`, the differential test's crate `toy_host`, `toy-build`).
 - A library whose programs are compiled into other crates too writes its crate's name; where its own crate also compiles some, its `lib.rs` has `extern crate self as NAME;`.
 - std writes `tenon_std::...`, which works in any crate that depends on `tenon-std`.
 

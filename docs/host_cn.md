@@ -1591,7 +1591,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Rust 路径和生成的代码所在的 crate**
 
-- 玩具宿主写 `(rust crate::toy)`，编进每个把它的代码放在模块 `toy` 里的 crate（测试 `lang_files`、`host`、对比测试的 crate、`toy-build`）。
+- 玩具宿主写 `(rust crate::toy)`，编进每个把它的代码放在模块 `toy` 里的 crate（测试 `lang_files`、`host`、对比测试的 crate `toy_host`、`toy-build`）。
 - 程序也编进别的 crate 的库写自己 crate 的名字；它自己的 crate 也编译程序时，它的 `lib.rs` 有 `extern crate self as NAME;`。
 - std 写 `tenon_std::…`，任何依赖 `tenon-std` 的 crate 里都指得到。
 
