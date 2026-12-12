@@ -1,8 +1,10 @@
 //! Small random programs as constraints, solved with their constraints in many orders: every order
 //! finds the same types and the same choices, or every order finds an error, the same errors where
-//! the places in the text are the same. What is found also
-//! holds by itself: with each type put in, each constraint alone is decided the same; and a
-//! parameter's type written out gives the same types, or an error that asks for another.
+//! the places in the text are the same. What is found also holds by itself: with each type put in,
+//! each constraint alone is decided the same; and a parameter's type written out gives the same
+//! types, or an error that asks for another. (One program in some millions gets another type: what
+//! is wanted of a type goes before what is given for it, and a reading that waits for its type
+//! holds back what it wants.)
 //!
 //! `SOLVE_ROUNDS` sets how many programs; `SOLVE_SEED` the first of them.
 
