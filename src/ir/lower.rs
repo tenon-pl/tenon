@@ -1469,7 +1469,10 @@ impl<'a, 'c> Fb<'a, 'c> {
             },
             Pipe::FnValue(q) => {
                 let t = ty.cloned().or_else(|| q.cell().and_then(|c| c.ty()));
-                self.captured(q, t, None)
+                match no_result_apart(q)? {
+                    Some(a) => self.lambda(&a, t.as_ref(), None),
+                    None => self.captured(q, t, None),
+                }
             }
             p => self.captured(p, ty.cloned().or_else(|| p.cell().and_then(|c| c.ty())), None),
         }
@@ -3077,6 +3080,27 @@ fn complete(q: &Pipe) -> bool {
 /// How many parameters the function type `t` takes before its result.
 fn arity(t: &Ty) -> usize {
     t.params_of().0.len()
+}
+
+/// The call `q` of a function without a result of several parameters, none written, with each of
+/// them given apart: its body takes no tuple of them.
+fn no_result_apart(q: &Pipe) -> R<Option<Arc<ast::Apply>>> {
+    let Pipe::App(f, args) = q else { return Ok(None) };
+    let sig = match f {
+        Fun::Builtin(b) => &b.sig,
+        Fun::Def(c) => &c.def.sig,
+    };
+    let holes: Vec<crate::types::Param> = sig.params.iter().chain(&sig.last).cloned().collect();
+    if !args.is_empty() || !sig.gives_nothing() || holes.len() < 2 || holes.iter().any(|p| p.rep == Rep::Many) {
+        return Ok(None);
+    }
+    let all: Vec<Pipe> = (0..holes.len()).map(|k| Pipe::Var(Slot::Given(k))).collect();
+    let f = match f {
+        Fun::Builtin(_) => f.clone(),
+        Fun::Def(c) => Fun::Def(Arc::new(c.with_args(&all)?)),
+    };
+    let head = Head::Call { arity: all.len(), call: Pipe::App(f, ast::Args::with_cell(all, args.cell.of_call()).placed(args.at.clone())), written: q.clone(), on_set: false };
+    Ok(Some(Arc::new(ast::Apply { head, holes, takes_previous: false, result: sig.result.clone(), feed: Default::default(), at: Default::default() })))
 }
 
 /// The type the check gives the node of `cell` where it is fed as it is: through a junction or

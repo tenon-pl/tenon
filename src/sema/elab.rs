@@ -1226,6 +1226,9 @@ impl<'a> Elab<'a> {
             return call(self, args);
         }
         if !self.has_previous && args.is_empty() {
+            if let Some(n) = n.filter(|n| builtin.is_none() && self.defs.get(*n).and_then(|d| d.def.as_ref()).is_some_and(|f| f.inline)) {
+                return Err(macro_value(&n, "it is written alone with no previous step's output"));
+            }
             let f = call(self, Vec::new())?;
             return Ok(Pipe::FnValue(Arc::new(f)));
         }
