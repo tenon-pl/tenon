@@ -67,7 +67,7 @@ pub(crate) struct State {
     closed_args: FastMap<(u64, usize, usize), bool>,
     /// The nodes `fun::closed` found to read no variable of their run.
     alone: crate::sema::ast::Facts<()>,
-    names: Arc<text::Names>,
+    pub(super) names: Arc<text::Names>,
     main: Option<FnDef>,
     /// The position in `vars` of each global, by `GlobalId`.
     global_vars: Vec<usize>,
@@ -176,9 +176,14 @@ fn lower_def(c: &Compiled, st: State, d: &Arc<Def>) -> (State, R<FnId>) {
     (lw.st, r)
 }
 
-struct Lowering<'c> {
-    c: &'c Compiled,
-    st: State,
+pub(super) struct Lowering<'c> {
+    pub(super) c: &'c Compiled,
+    pub(super) st: State,
+}
+
+fn old() -> bool {
+    static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OLD.get_or_init(|| std::env::var_os("TENON_OLD").is_some())
 }
 
 /// What lowering a program has made so far, kept with it; a copy of the program starts afresh.
@@ -524,12 +529,19 @@ impl<'c> Lowering<'c> {
             return Ok(());
         }
         let (d, name) = self.st.named[f as usize].clone();
-        let made = Fb::def(self, &d, name)?;
+        let made = match old() {
+            true => Fb::def(self, &d, name)?,
+            false => super::body::def(self, &d, name, &crate::sema::core::def(&self.c.defs, &d)?)?,
+        };
         self.st.fns[f as usize] = Some(made);
         Ok(())
     }
 
     fn main(&mut self) -> R<FnDef> {
+        if !old() {
+            let t = crate::sema::core::tops(self.c, 0, &[])?;
+            return Ok(super::body::tops(self, &t, false)?.0);
+        }
         let mut fb = Fb::new(self, Sym::MAIN, 0, Span::default());
         let seqs = fb.lw.c.seqs.len() + 1;
         fb.frames.extend((1..seqs).map(|_| Level::default()));
@@ -547,6 +559,10 @@ impl<'c> Lowering<'c> {
     /// their local variables, as `before` lists them, and whose value is the tuple of the same
     /// after its steps, as the `Left` it gives lists them.
     fn items(&mut self, from: usize, before: &[Left]) -> R<(FnDef, Vec<Left>)> {
+        if !old() {
+            let t = crate::sema::core::tops(self.c, from, before)?;
+            return super::body::tops(self, &t, true);
+        }
         let mut fb = Fb::new(self, Sym::MAIN, 0, Span::default());
         let seqs = fb.lw.c.seqs.len() + 1;
         fb.frames.extend((1..seqs).map(|_| Level::default()));
@@ -590,6 +606,11 @@ impl<'c> Lowering<'c> {
     /// naming it is.
     fn value_of(&mut self, d: &Arc<Def>) -> R<FnDef> {
         use crate::sema::defs::Call;
+        if !old() {
+            let code = crate::sema::core::value_of(&self.c.defs, d)?;
+            let id = IdRule::Fixed(self.key(self.target(d).serial.0));
+            return super::body::value_of(self, &code, id);
+        }
         let mut fb = Fb::new(self, Sym::MAIN, 0, Span::default());
         let p = Call::bare(d);
         let last = d.sig.last.clone().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
@@ -616,7 +637,7 @@ impl<'c> Lowering<'c> {
 
 /// Adds to `bound` the locals the statements `ss` bind for those after them: not the ones bound
 /// only in a branch or an argument.
-fn bound_in(ss: &[Stmt], bound: &mut rustc_hash::FxHashSet<LocalId>) {
+pub(super) fn bound_in(ss: &[Stmt], bound: &mut rustc_hash::FxHashSet<LocalId>) {
     for s in ss {
         match &s.kind {
             StmtKind::Let(l, r) => {
@@ -629,15 +650,6 @@ fn bound_in(ss: &[Stmt], bound: &mut rustc_hash::FxHashSet<LocalId>) {
             _ => {}
         }
     }
-}
-
-/// What the top-level steps of a session left in one sequence (`Lowering::items`): its local
-/// variables, by name, and their types, and the type of the value its steps gave last, none
-/// before one gave one.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Left {
-    pub(crate) vars: Vec<(Name, Ty)>,
-    pub(crate) value: Option<Ty>,
 }
 
 impl<'a, 'c> Fb<'a, 'c> {
@@ -677,7 +689,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 }
 
 impl<'c> Lowering<'c> {
-    fn global(&mut self, i: usize) -> GlobalId {
+    pub(super) fn global(&mut self, i: usize) -> GlobalId {
         self.st.global(i)
     }
 
@@ -689,7 +701,7 @@ impl<'c> Lowering<'c> {
         }
     }
 
-    fn fn_of(&mut self, d: &Arc<Def>) -> FnId {
+    pub(super) fn fn_of(&mut self, d: &Arc<Def>) -> FnId {
         let key = Arc::as_ptr(d) as usize;
         if let Some(f) = self.st.ids.get(&key) {
             return *f;
@@ -746,11 +758,11 @@ impl<'c> Lowering<'c> {
     }
 
     /// What a call of the built-in `b` runs, made once per built-in.
-    fn callee(&mut self, b: &crate::host::builtins::Builtin) -> Callee {
+    pub(super) fn callee(&mut self, b: &crate::host::builtins::Builtin) -> Callee {
         self.st.callees.entry(std::ptr::from_ref(b) as usize).or_insert_with(|| callee(b)).clone()
     }
 
-    fn key(&mut self, serial: u64) -> u32 {
+    pub(super) fn key(&mut self, serial: u64) -> u32 {
         let n = self.st.keys.len() as u32;
         let k = *self.st.keys.entry(serial).or_insert(n);
         if k == n {
@@ -806,7 +818,7 @@ impl<'c> Lowering<'c> {
         }
     }
 
-    fn dict_src(&mut self, s: &crate::types::traits::DictSrc) -> DictExpr {
+    pub(super) fn dict_src(&mut self, s: &crate::types::traits::DictSrc) -> DictExpr {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.dict_src(s));
         }
@@ -3083,7 +3095,7 @@ pub fn callee(b: &crate::host::builtins::Builtin) -> Callee {
 }
 
 /// The tag `b` makes a value of, where it is a tag's constructor.
-fn tag_of_ctor(b: &BuiltinRef) -> Option<Sym> {
+pub(super) fn tag_of_ctor(b: &BuiltinRef) -> Option<Sym> {
     let c = crate::types::sums::ctor_of(Full::new(b.module, b.name))?;
     (c == *b).then_some(b.name)
 }
@@ -3156,7 +3168,7 @@ fn lit(l: &ast::Lit) -> Atom {
 
 /// The type of the atom `a` in a function whose locals are `locals`, of a program whose literals
 /// are `literals`.
-fn atom_ty(a: &Atom, locals: &[Local], literals: &[ast::Literal]) -> Ty {
+pub(super) fn atom_ty(a: &Atom, locals: &[Local], literals: &[ast::Literal]) -> Ty {
     match a {
         Atom::Word(_, t) | Atom::Float(_, t) => t.clone(),
         Atom::Lit(i) => literals.get(*i as usize).map_or(Ty::Nothing, |l| l.ty.clone()),
@@ -3210,7 +3222,7 @@ pub(crate) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
 type Fill<'f, S> = dyn FnMut(&mut S, Option<Atom>, Atom) -> R<Atom> + 'f;
 
 /// Marks in `out` the closures of `b` that are branches (`Closure::branch`); `n` locals.
-fn find_branches(b: &Block, n: usize, out: &mut [bool]) {
+pub(super) fn find_branches(b: &Block, n: usize, out: &mut [bool]) {
     let (mut reads, mut named) = (vec![0u32; n], vec![false; n]);
     count_reads(b, &mut reads, &mut named);
     branches_in(b, &reads, &named, out);
@@ -3277,7 +3289,7 @@ fn branches_in(b: &Block, reads: &[u32], named: &[bool], out: &mut [bool]) {
     }
 }
 
-fn put_branches(b: &mut Block, branch: &[bool]) {
+pub(super) fn put_branches(b: &mut Block, branch: &[bool]) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| put_branches(b, branch));
     }

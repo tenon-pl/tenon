@@ -8,7 +8,9 @@
 //! one its sense, with `Kind::Flat` and `Translate::rest` (once `a->b` with a function for `b` stays a
 //! function of one parameter).
 
+#[cfg(debug_assertions)]
 mod check;
+#[cfg(debug_assertions)]
 mod show;
 mod translate;
 mod uses;
@@ -21,7 +23,7 @@ use crate::types::Ty;
 use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
-pub(crate) use translate::{Tops, def, tops};
+pub(crate) use translate::{Left, Tops, def, tops, value_of};
 
 /// A variable of a `Code`, by its place in `Code::vars`.
 pub(crate) type VarId = u32;
@@ -38,7 +40,6 @@ pub(crate) struct Var {
 /// The code of a function, or of top-level statements (`Tops`): its variables are those of all its
 /// function values too, each with one type.
 pub(crate) struct Code {
-    pub(crate) name: Sym,
     /// The module whose `@junction` and `@convert` definitions its sites choose from.
     pub(crate) module: Sym,
     /// The type variables of its signature are those below this.
@@ -105,10 +106,17 @@ pub(crate) enum Callee {
     Builtin(BuiltinRef),
     /// `==` of a type whose values compare by their structure, with no dictionary.
     Same(BuiltinRef),
-    /// A `@junction`, its first argument the step, a function value of one parameter; and whether
-    /// it was chosen while the type that step gives was not known.
-    Join(Arc<RoleCall>, bool),
+    /// A `@junction`, its first argument the step, a function value of one parameter.
+    Join(Arc<RoleCall>, Joins),
     Convert(Arc<RoleCall>),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Joins {
+    /// It was chosen while the type its step gives was not known.
+    pub(crate) early: bool,
+    /// It gives what the step gives on the value, and does nothing else.
+    pub(crate) applies: bool,
 }
 
 /// How a function value holds the variables around it.
@@ -126,6 +134,9 @@ pub(crate) struct Fn {
     pub(crate) uses: Vec<VarId>,
     pub(crate) params: Vec<VarId>,
     pub(crate) body: Term,
+    /// The number of the node it is written as (`host::fun::node`), where that is the same
+    /// function wherever it is put.
+    pub(crate) node: Option<u64>,
 }
 
 pub(crate) struct Case {
@@ -160,6 +171,7 @@ impl Drop for Term {
 }
 
 impl Callee {
+    #[cfg(debug_assertions)]
     pub(crate) fn name(&self) -> String {
         match self {
             Callee::Def(d) => d.full().to_string(),
@@ -178,6 +190,7 @@ impl Callee {
         }
     }
 
+    #[cfg(debug_assertions)]
     pub(crate) fn wheres(&self) -> Wheres {
         match self {
             Callee::Def(d) => d.wheres.get(),
@@ -218,10 +231,11 @@ fn known(t: &Ty, tys: u32) -> Ty {
     }
 }
 
+#[cfg(debug_assertions)]
 /// Translates and checks the functions of `c` at the places `defs`, then its top-level statements
 /// from `from` on after `before`: the first thing wrong, with where it is. The names of `c` are
 /// those read.
-pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &Tops) -> Result<(), String> {
+pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
     for i in defs {
         let d = &c.defs[i];
         let run = d.role.as_ref().map(|r| &r.run);
@@ -230,21 +244,20 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
             check::code(&c.defs, &code).map_err(|e| format!("{}: {e}", d.full()))?;
         }
     }
-    for code in tops(c, from, before)? {
-        check::code(&c.defs, &code).map_err(|e| format!("{}: {e}", code.name))?;
-    }
-    Ok(())
+    check::tops(&c.defs, &tops(c, from, before)?)
 }
 
+#[cfg(debug_assertions)]
 /// `verify` of the functions at `changed` and the top-level statements from `from` on that a session
 /// read last, after those that left `before`.
 pub(crate) fn verify_items(c: &super::program::Compiled, changed: &[usize], from: usize, before: &super::elab::TopNames) {
-    let before = Tops { vars: before.types.iter().map(|(n, t, _)| (*n, t.clone())).collect(), value: before.previous.clone() };
-    if let Err(e) = verify(c, changed.iter().copied(), from, &before) {
+    let before = Left { vars: before.types.iter().map(|(n, t, _)| (*n, t.clone())).collect(), value: before.previous.clone() };
+    if let Err(e) = verify(c, changed.iter().copied(), from, &[before]) {
         panic!("core: {e}");
     }
 }
 
+#[cfg(debug_assertions)]
 /// `verify` of a whole program, all its functions and statements where the process has not yet
 /// verified those of the library it starts with.
 pub(crate) fn verify_program(c: &super::program::Compiled) {
@@ -253,7 +266,7 @@ pub(crate) fn verify_program(c: &super::program::Compiled) {
     let known = LIBRARY.swap(true, Ordering::Relaxed);
     let first = if known { c.default_defs } else { 0 };
     let defs = (first..c.defs.len()).chain(c.redefined.iter().copied().filter(|i| *i < first));
-    if let Err(e) = verify(c, defs, 0, &Tops::default()) {
+    if let Err(e) = verify(c, defs, 0, &[]) {
         panic!("core: {e}");
     }
 }

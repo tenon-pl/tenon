@@ -1854,7 +1854,7 @@ impl<'a> Infer<'a> {
 
     /// Whether the check says what it decides for the core (`ast::Told`).
     pub(crate) fn tells(&self) -> bool {
-        cfg!(debug_assertions) && self.record
+        self.record
     }
 
     /// What the variables of the signature of `inst` are, as a tuple, where the check says it.

@@ -2,182 +2,154 @@ program poly
 literal lit0: text = io.of_literal("n")
 literal lit1: text = io.of_literal(".")
 literal lit2: text = io.of_literal("s")
-impl i0 (io.show text) in io: io.(show text).show
-impl i1 (io.show program.box) in program: f0
-impl i2 (io.show num) in io: io.(show num).show
-impl i3 (program.pretty text) in program: f1
-impl i4 (program.pretty (program.chain a)) in program: f2{d0}
-impl i5 (program.pretty num) in program: f3
-impl i6 (program.mapper num) in program: f4
-impl i7 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i0 (program.pretty text) in program: f0
+impl i1 (program.pretty (program.chain a)) in program: f1{d0}
+impl i2 (program.pretty num) in program: f2
+impl i3 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i4 (program.mapper num) in program: f3
+impl i5 (io.show text) in io: io.(show text).show
+impl i6 (io.show program.box) in program: f4
+impl i7 (io.show num) in io: io.(show num).show
 
-fn f0 (io.show program.box).show(x%0: program.box) -> text
-  let %1: program.box = x%0
-  let %6: text = case %1
-    b b%2 =>
-      let n%3: num = b%2  # n = 
-      let %4: num = n%3
-      let %5: text = method program.pretty.pretty#0[num] by i5() on %4  # (pretty n)
-      ret %5
-  end  # (case (b n) (pretty n) x)
-  ret %6
+fn f0 (program.pretty text).pretty() on x%0: text -> text
+  ret x%0
 
-fn f1 (program.pretty text).pretty() on x%0: text -> text
-  let %1: text = x%0
-  ret %1
-
-fn f2 (program.pretty (program.chain a)).pretty() on l%0: (program.chain a) -> text [vars 1; where a: program.pretty]
-  let %1: (program.chain a) = l%0
-  let %8: text = case %1
+fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain a) -> text [vars 1; where a: program.pretty]
+  let %5: text = case l%0
     stop bare =>
       ret lit1
-    link link%2 =>
-      unpack (h%3, t%4) = link%2  # (h, t) = 
-      let %5: a = h%3
-      let %6: (program.chain a) = t%4
-      let %7: text = call f5 program.joined[a, a]{d0, d0}(%5) on %6 depth 1  # (joined h t)
-      ret %7
+    link link%1 =>
+      unpack (h%2, t%3) = link%1
+      let %4: text = call f5 program.joined[a, a]{d0, d0}(h%2) on t%3 depth 1  # (joined h t)
+      ret %4
   end  # (case stop "." (link (h, t)) (joined h t))
-  ret %8
+  ret %5
 
-fn f3 (program.pretty num).pretty(x%0: num) -> text
+fn f2 (program.pretty num).pretty(x%0: num) -> text
   ret lit0
 
-fn f4 (program.mapper num).apply_to(f%0: fn(num) -> num fn, k%1: num, x%2: num) -> num [scope]
-  let %3: num = x%2
-  let %4: num = apply f%0(%3) written "f"  # (f x)
-  let %5: num = k%1
-  let %6: num = method num.arith.+#0[num] by i7(%4) on %5  # (f x) + k
-  ret %6
+fn f3 (program.mapper num).apply_to(f%0: fn(num) -> num fn, k%1: num, x%2: num) -> num [scope]
+  let %3: num = apply f%0() on x%2 written "f"  # (f x)
+  let %4: num = method num.arith.+#0[num] by i3(%3) on k%1  # (f x) + k
+  ret %4
+
+fn f4 (io.show program.box).show(x%0: program.box) -> text
+  let %4: text = case x%0
+    b b%1 =>
+      let n%2: num = b%1
+      let %3: text = method program.pretty.pretty#0[num] by i2() on n%2  # (pretty n)
+      ret %3
+  end  # (case (b n) (pretty n) x)
+  ret %4
 
 fn f5 program.joined(h%0: a) on t%1: (program.chain b) -> text [vars 2; where a: program.pretty, b: program.pretty]
-  let %2: (program.chain b) = t%1
-  let %8: text = case %2
+  let %5: text = case t%1
     stop bare =>
-      let %3: a = h%0
-      let %4: text = method program.pretty.pretty#0[a] by d0() on %3  # (pretty h)
+      let %2: text = method program.pretty.pretty#0[a] by d0() on h%0  # (pretty h)
+      ret %2
+    link link%3 =>
+      let %4: text = method program.pretty.pretty#0[(program.chain b)] by i1(d1)() on t%1  # (pretty t)
       ret %4
-    link link%5 =>
-      let %6: (program.chain b) = t%1
-      let %7: text = method program.pretty.pretty#0[(program.chain b)] by i4(d1)() on %6  # (pretty t)
-      ret %7
   end  # (case stop (pretty h) link (pretty t))
-  ret %8
+  ret %5
 
 fn main main() -> nothing [scope]
   let %0: (program.chain text) = tag stop  # stop
   let %1: (text, (program.chain text)) = tuple(lit2, %0)  # ("s", stop)
   let %2: (program.chain text) = tag link(%1)  # (link ("s", stop))
-  let %3: text = method program.pretty.pretty#0[(program.chain text)] by i4(i3)() on %2  # (pretty (link ("s", stop)))
+  let %3: text = method program.pretty.pretty#0[(program.chain text)] by i1(i0)() on %2  # (pretty (link ("s", stop)))
   let %4: (program.chain num) = tag stop  # stop
   let %5: (num, (program.chain num)) = tuple(2, %4)  # (2, stop)
   let %6: (program.chain num) = tag link(%5)  # (link (2, stop))
   let %7: (num, (program.chain num)) = tuple(1, %6)  # (1, (link (2, stop)))
   let %8: (program.chain num) = tag link(%7)  # (link (1, (link (2, stop))))
-  let %9: text = method program.pretty.pretty#0[(program.chain num)] by i4(i5)() on %8  # (pretty (link (1, (link (2, stop)))))
+  let %9: text = method program.pretty.pretty#0[(program.chain num)] by i1(i2)() on %8  # (pretty (link (1, (link (2, stop)))))
   let %10: program.box = tag b(3)  # (b 3)
   let %14: fn(num) -> num = closure by_ref id #0(x%11) "(id * 2)"
     let %12: num = builtin pipe.id <id(any) -> any>[num]() on x%11  # id
-    let %13: num = method num.arith.*#2[num] by i7(%12) on 2  # (id * 2)
+    let %13: num = method num.arith.*#2[num] by i3(%12) on 2  # (id * 2)
     ret %13
   end  # (id * 2)
-  let %15: num = method program.mapper.apply_to#0[num] by i6(%14, 1) on 5  # (apply_to (id * 2) 1 5)
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?1]{i0, i0, i1, i2}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
+  let %15: num = method program.mapper.apply_to#0[num] by i4(%14, 1) on 5  # (apply_to (id * 2) 1 5)
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
   ret nothing
 
 program owned
 literal lit0: text = io.of_literal("n")
 literal lit1: text = io.of_literal(".")
 literal lit2: text = io.of_literal("s")
-impl i0 (io.show text) in io: io.(show text).show
-impl i1 (io.show program.box) in program: [f3]
-impl i2 (io.show num) in io: io.(show num).show
-impl i3 (program.pretty text) in program: [f4]
-impl i4 (program.pretty (program.chain a)) in program: [f0 f1]
-impl i5 (program.pretty num) in program: [f5]
-impl i6 (program.mapper num) in program: [f2]
-impl i7 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i0 (program.pretty text) in program: [f4]
+impl i1 (program.pretty (program.chain a)) in program: [f0 f1]
+impl i2 (program.pretty num) in program: [f5]
+impl i3 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i4 (program.mapper num) in program: [f2]
+impl i5 (io.show text) in io: io.(show text).show
+impl i6 (io.show program.box) in program: [f3]
+impl i7 (io.show num) in io: io.(show num).show
 
 fn f0 (program.pretty (program.chain a)).pretty() on l%0: (program.chain text) borrow -> text [of [text]]
-  let %1: (program.chain text) = l%0  ; in place
-  let %8: text = case %1
+  let %5: text = case l%0
     stop bare =>
       ret lit1
-    link link%2 =>
-      unpack (h%3, t%4) = link%2  ; moves link%2  ; lends t%4  # (h, t) = 
-      let %5: text = h%3  ; moves h%3
-      let %6: (program.chain text) = t%4  ; in place
-      let %7: text = call f6 program.joined(%5) on %6 depth 1  ; moves %5  # (joined h t)
-      ret %7  ; moves it
-  end  ; moves %1  # (case stop "." (link (h, t)) (joined h t))
-  ret %8  ; moves it
+    link link%1 =>
+      unpack (h%2, t%3) = link%1  ; moves link%1  ; lends t%3
+      let %4: text = call f6 program.joined(h%2) on t%3 depth 1  ; moves h%2  # (joined h t)
+      ret %4  ; moves it
+  end  # (case stop "." (link (h, t)) (joined h t))
+  ret %5  ; moves it
 
 fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) borrow -> text [of [num]]
-  let %1: (program.chain num) = l%0  ; in place
-  let %8: text = case %1
+  let %5: text = case l%0
     stop bare =>
       ret lit1
-    link link%2 borrow =>
-      unpack (h%3, t%4) = link%2  ; lends t%4  # (h, t) = 
-      let %5: num = h%3
-      let %6: (program.chain num) = t%4  ; in place
-      let %7: text = call f7 program.joined(%5) on %6 depth 1  # (joined h t)
-      ret %7  ; moves it
+    link link%1 borrow =>
+      unpack (h%2, t%3) = link%1  ; lends t%3
+      let %4: text = call f7 program.joined(h%2) on t%3 depth 1  # (joined h t)
+      ret %4  ; moves it
   end  # (case stop "." (link (h, t)) (joined h t))
-  ret %8  ; moves it
+  ret %5  ; moves it
 
 fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num
-  let %3: num = x%2
-  let %4: num = apply f%0(%3) written "f"  # (f x)
-  let %5: num = k%1
-  let %6: num = method num.arith.+#0[num] by i7(%4) on %5  # (f x) + k
-  ret %6
+  let %3: num = apply f%0() on x%2 written "f"  # (f x)
+  let %4: num = method num.arith.+#0[num] by i3(%3) on k%1  # (f x) + k
+  ret %4
 
 fn f3 (io.show program.box).show(x%0: program.box borrow) -> text
-  let %1: program.box = x%0  ; in place
-  let %6: text = case %1
-    b b%2 =>
-      let n%3: num = b%2  # n = 
-      let %4: num = n%3
-      let %5: text = call f5 (program.pretty num).pretty(%4) on nothing depth 1  # (pretty n)
-      ret %5  ; moves it
-  end  ; moves %1  # (case (b n) (pretty n) x)
-  ret %6  ; moves it
+  let %4: text = case x%0
+    b b%1 =>
+      let n%2: num = b%1
+      let %3: text = call f5 (program.pretty num).pretty(n%2) on nothing depth 1  # (pretty n)
+      ret %3  ; moves it
+  end  # (case (b n) (pretty n) x)
+  ret %4  ; moves it
 
 fn f4 (program.pretty text).pretty() on x%0: text take -> text
-  let %1: text = x%0  ; moves x%0
-  ret %1  ; moves it
+  ret x%0  ; moves it
 
 fn f5 (program.pretty num).pretty(x%0: num take) -> text
   ret lit0
 
 fn f6 program.joined(h%0: text take) on t%1: (program.chain text) borrow -> text [of [text, text]]
-  let %2: (program.chain text) = t%1  ; in place
-  let %8: text = case %2
+  let %5: text = case t%1
     stop bare =>
-      let %3: text = h%0  ; moves h%0
-      let %4: text = call f4 (program.pretty text).pretty() on %3 depth 1  ; moves %3  # (pretty h)
+      let %2: text = call f4 (program.pretty text).pretty() on h%0 depth 1  ; moves h%0  # (pretty h)
+      ret %2  ; moves it
+    link link%3 borrow =>
+      let %4: text = call f0 (program.pretty (program.chain a)).pretty() on t%1 depth 1  # (pretty t)
       ret %4  ; moves it
-    link link%5 borrow =>
-      let %6: (program.chain text) = t%1  ; in place
-      let %7: text = call f0 (program.pretty (program.chain a)).pretty() on %6 depth 1  # (pretty t)
-      ret %7  ; moves it
   end  # (case stop (pretty h) link (pretty t))
-  ret %8  ; moves it
+  ret %5  ; moves it
 
 fn f7 program.joined(h%0: num take) on t%1: (program.chain num) borrow -> text [of [num, num]]
-  let %2: (program.chain num) = t%1  ; in place
-  let %8: text = case %2
+  let %5: text = case t%1
     stop bare =>
-      let %3: num = h%0
-      let %4: text = call f5 (program.pretty num).pretty(%3) on nothing depth 1  # (pretty h)
+      let %2: text = call f5 (program.pretty num).pretty(h%0) on nothing depth 1  # (pretty h)
+      ret %2  ; moves it
+    link link%3 borrow =>
+      let %4: text = call f1 (program.pretty (program.chain a)).pretty() on t%1 depth 1  # (pretty t)
       ret %4  ; moves it
-    link link%5 borrow =>
-      let %6: (program.chain num) = t%1  ; in place
-      let %7: text = call f1 (program.pretty (program.chain a)).pretty() on %6 depth 1  # (pretty t)
-      ret %7  ; moves it
   end  # (case stop (pretty h) link (pretty t))
-  ret %8  ; moves it
+  ret %5  ; moves it
 
 fn main main() -> nothing
   let %0: (program.chain text) = tag stop  # stop
@@ -193,9 +165,9 @@ fn main main() -> nothing
   let %10: program.box = tag b(3)  # (b 3)
   let %14: fn(num) -> num = closure by_ref id #0(x%11) "(id * 2)"
     let %12: num = builtin pipe.id <id(any) -> any>[num]() on x%11  # id
-    let %13: num = method num.arith.*#2[num] by i7(%12) on 2  # (id * 2)
+    let %13: num = method num.arith.*#2[num] by i3(%12) on 2  # (id * 2)
     ret %13
   end  # (id * 2)
   let %15: num = call f2 (program.mapper num).apply_to(%14, 1, 5) on nothing depth 1  # (apply_to (id * 2) 1 5)
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0, i1, i2}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
   ret nothing

@@ -544,12 +544,11 @@ pub struct CellData {
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: AtomicU64,
-    #[cfg(debug_assertions)]
     told: std::sync::Mutex<Told>,
 }
 
 /// What the check decided at a node beside what a run reads of it, which the core is written
-/// from (`sema::core`): kept in debug builds only.
+/// from (`sema::core`).
 #[derive(Default)]
 pub(crate) struct Told {
     /// What the variables of the signature called are.
@@ -699,17 +698,13 @@ impl Cell {
             instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
-            #[cfg(debug_assertions)]
             told: Default::default(),
         }))
     }
 
-    /// `f` on what the check decided here (`Told`); nothing in a release build.
+    /// `f` on what the check decided here (`Told`).
     pub(crate) fn tell(&self, f: impl FnOnce(&mut Told)) {
-        #[cfg(debug_assertions)]
         f(&mut self.0.told.lock().unwrap_or_else(|e| e.into_inner()));
-        #[cfg(not(debug_assertions))]
-        let _ = f;
     }
 
     /// The number no other node made in the process has (`fun::serial`).
