@@ -1267,8 +1267,19 @@ impl<'a, 'c> Fb<'a, 'c> {
                     Holds::Fn(t, at) => ast::held_ty(t, at),
                     Holds::Value => self.ty(&v),
                 };
+                let function = matches!(ty, Ty::Fn(..));
                 let l = self.assign(*n, ty);
                 self.emit(StmtKind::Let(l, Rhs::Atom(v)), self.span(p));
+                // A parameter an `@inline` call binds is that binding wherever its body calls it or
+                // passes it on.
+                if let Pipe::Var(Slot::Param(i, ..)) = &**e
+                    && function
+                    && crate::sema::defs::param_local(*n)
+                    && let Some(PFrame::Inline { closures, .. }) = self.params.get_mut(self.active)
+                    && let Some(c) = closures.get_mut(*i)
+                {
+                    *c = Some(l);
+                }
                 Ok(x)
             }
             Pipe::Bind(..) => Err("a parameter is not assigned".into()),
@@ -2378,14 +2389,15 @@ impl<'a, 'c> Fb<'a, 'c> {
                 }
             }
             PFrame::Inline { def, args, caller, closures, vals, extra, read, tail: frame_tail } => {
-                let fun = def.params.get(i).is_none_or(|p| matches!(p.ty, Ty::Fn(..)));
+                let bound = closures.get(i).is_some_and(Option::is_some);
+                let fun = bound || def.params.get(i).is_none_or(|p| matches!(p.ty, Ty::Fn(..)));
                 if !fun {
                     return self.inline_value(i, &def, &args, caller, vals.as_deref(), extra.as_ref(), read.or(Some(x)).expect("a value"));
                 }
                 if matches!(x, Atom::Nothing) {
                     return self.param_value(i);
                 }
-                if let Some(e) = extra.filter(|_| i == args.len()) {
+                if let Some(e) = extra.filter(|_| i == args.len() && !bound) {
                     return self.feed(cell, x, None, &mut |fb, _, y| fb.call_value(e.clone(), y, None, None));
                 }
                 let plain = cell.joint().is_none_or(|j| j.plain);
@@ -2412,11 +2424,10 @@ impl<'a, 'c> Fb<'a, 'c> {
                 Some(Atom::Local(self.access(l)))
             }
             PFrame::Inline { args, closures, extra, .. } => {
-                if let Some(e) = extra.filter(|_| i == args.len()) {
-                    return Some(e);
+                match closures.get(i).copied().flatten() {
+                    Some(l) => Some(Atom::Local(self.access(l))),
+                    None => extra.filter(|_| i == args.len()),
                 }
-                let l = closures.get(i).copied().flatten()?;
-                Some(Atom::Local(self.access(l)))
             }
             PFrame::None => None,
         }
@@ -2453,7 +2464,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     fn param_value(&mut self, i: usize) -> R<Atom> {
         let frame = self.params.get(self.active).cloned().unwrap_or(PFrame::None);
         let f = match &frame {
-            PFrame::Inline { extra: Some(e), args, .. } if i == args.len() => return Ok(e.clone()),
+            PFrame::Inline { extra: Some(e), args, closures, .. } if i == args.len() && closures.get(i).is_none_or(Option::is_none) => return Ok(e.clone()),
             PFrame::Inline { closures, .. } => closures.get(i).copied().flatten(),
             PFrame::Def(ls) => ls.get(i).copied(),
             PFrame::None => None,
