@@ -2,19 +2,19 @@
 (import toy)
 (def (toy.steps g) g |> (repeat (else 0 (rewrite |> main |> size)) id))
 
-# expect error: def (toy.steps g): in @inline (else 0 (rewrite |> main |> size)): the branches of case give sym->num and num
+# expect error: def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> (if ((else 0 (rewrite |> main |> size)) < (else 0 size)) id id))
 
-# expect error: def (toy.steps g): in @inline (else 0 (rewrite |> main |> size)): the branches of case give sym->num and num
+# expect error: def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (if (any (else 0 (rewrite |> main |> size)) < 3) id id))
 
-# expect error: def (toy.steps g): in @inline (else 0 (rewrite |> main |> size)): the branches of case give sym->num and num
+# expect error: def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -26,7 +26,7 @@
 (import toy)
 (def (toy.pipeline g) g |> keep = ((on_chars rewrite) |> main |> size |> (else 0)) |> id)
 
-# expect error: def (toy.pipeline g): in @inline (else 0): the branches of case give sym->num and num
+# expect error: def (toy.pipeline g): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)

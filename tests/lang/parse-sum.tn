@@ -388,10 +388,11 @@ type = 3
 
 # ---
 # A pattern names a tag: a @convert some of the program does not hide the tag some.
+(def @junction (apply step x) (step x))
 (def @convert (some x) (opt.some x))
 (list.index 0 (list.one 5)) |> (case (some v) v none 0)
 
-# expect error: the program writes its value (case (some v) v none 0) (no @junction here hands it the value it reads): num?->num has no show: function values have no impls
+# expect value: 5
 
 # ---
 # @default names a function of a default and a value of the type.

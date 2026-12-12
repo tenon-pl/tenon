@@ -8,9 +8,9 @@ f2:(num, (list num))->(list num) = cons
 f3:text->result = err
 (def (o x:(maybe num)) x)
 (def (l x:(list num)) x)
-(print (3 |> f1) (o nothing) ((1, nil) |> f2) (l nil) ((sym "x") |> (index 0) |> ok) ("e" |> f3))
+(print (3 |> f1) (o nothing) (f2 (1, nil)) (l nil) ((sym "x") |> ok) ("e" |> f3))
 
-# expect error: print writes ((1, nil) |> f2) (no @junction here hands it the value it reads): (num, (list num))->(list num) has no show: function values have no impls
+# expect stderr: (just 3) nothing (cons (1, nil)) nil (ok x) (err e)
 
 # ---
 # A def's signature is inferred from case and generalized.
@@ -93,6 +93,7 @@ f3:text->result = err
 
 # ---
 # case on a value of no sum, or of another sum.
+(import imports.flow)
 (type result <ok: num | err: text>)
 3 |> (case (ok v) v (err e) 0)
 

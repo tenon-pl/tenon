@@ -40,7 +40,11 @@ fn a_value_that_holds_a_function_is_written_by_a_show_it_has_else_as_its_type() 
     assert_eq!(shown(&mut s, "(on inc)"), "on");
     assert_eq!(shown(&mut s, "((on inc), 1)"), "(on, 1)");
     assert_eq!(shown(&mut s, "(b (on inc))"), "(b on)");
+    let mut s = session();
+    s.feed("(type sw <on: num->num | off>)\n(impl (show sw) (def (show s:sw) \"on\"))").unwrap();
     assert_eq!(shown(&mut s, "((on inc), inc)"), "(sw, num->num)");
+    assert_eq!(shown(&mut s, "\"a\""), "\"a\"");
+    assert_eq!(shown(&mut s, "inc"), "error: inc takes n:num; here it gets a text: (inc n:num) num", "an item reads the value before it");
 }
 
 #[test]
@@ -469,10 +473,10 @@ fn the_history_replayed_gives_the_same_session() {
 #[test]
 fn a_step_given_where_a_function_value_is_wanted_takes_its_parameters_too() {
     let mut s = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
-    s.feed("(def (ap p g) g |> p)\n(def (add2 m n) m + n)").unwrap();
-    assert_eq!(shown(&mut s, "(ap (add2 1) 2)"), "num->num->num");
-    s.feed("f:num->num->num = (ap (add2 1) 2)").unwrap();
-    assert_eq!(shown(&mut s, "(f 5 7)"), "8");
+    s.feed("(def @junction (apply step x) (step x))\n(def (ap p g) g |> p)\n(def (add2 m n) m + n)\n(def (mk m:num) (add2 m))").unwrap();
+    assert_eq!(shown(&mut s, "(ap (mk id) 2)"), "num->num");
+    s.feed("f:num->num = (ap (mk id) 2)").unwrap();
+    assert_eq!(shown(&mut s, "(f 7)"), "9");
 }
 
 #[test]

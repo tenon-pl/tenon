@@ -232,13 +232,13 @@ struct ArgRead {
 }
 
 /// What reading an argument depends on besides the scope: the item, whether the call has the
-/// previous step's output, and `has_previous`, `separate`, `top`, `body`, `open_args`,
+/// previous step's output, and `has_previous`, `top`, `body`, `open_args`,
 /// `earlier_fns`.
-type ArgKey = (usize, [bool; 6], usize);
+type ArgKey = (usize, [bool; 5], usize);
 
 /// What reading the steps after a call depends on besides the scope: the first of them, how many
-/// there are, and `separate`, `top`, `body`, `open_args`, `earlier_fns`.
-type RestKey = (usize, usize, [bool; 4], usize);
+/// there are, and `top`, `body`, `open_args`, `earlier_fns`.
+type RestKey = (usize, usize, [bool; 3], usize);
 
 impl FnVars {
     pub(crate) fn push(&mut self, f: (Sym, Ty)) {
@@ -303,9 +303,6 @@ pub(crate) struct Elab<'a> {
     /// The step read has a previous output: not at the top level of a program before a step gives a
     /// value. A function that gives a number written alone is applied to it only then.
     pub(crate) has_previous: bool,
-    /// The steps of a `@junction` or `@convert` body read for its signature: an `@inline` call's
-    /// steps stay one step.
-    pub(crate) separate: bool,
     /// Reading the top level of a statement, outside parentheses.
     pub(crate) top: bool,
     /// Reading the body of a function that runs on its own, which starts with no previous
@@ -390,7 +387,6 @@ impl<'a> Elab<'a> {
             earlier_fns: 0,
             holes: Vec::new(),
             has_previous: true,
-            separate: false,
             top: false,
             body: false,
             operator: false,
@@ -1031,7 +1027,7 @@ impl<'a> Elab<'a> {
     }
 
     fn rest_key(&self, ss: Stages) -> RestKey {
-        (ss.first.as_ptr() as usize, ss.len(), [self.separate, self.top, self.body, self.open_args], self.earlier_fns)
+        (ss.first.as_ptr() as usize, ss.len(), [self.top, self.body, self.open_args], self.earlier_fns)
     }
 
     /// The stages `ss` after `stages`; where `shares`, read with the previous step's output, the
@@ -1077,7 +1073,7 @@ impl<'a> Elab<'a> {
                 return Ok(stages);
             }
             match p {
-                p @ Pipe::Seq(_) if flat && !self.separate => stages.extend(p.into_steps()),
+                p @ Pipe::Seq(_) if flat => stages.extend(p.into_steps()),
                 p => stages.push(p),
             }
         }
@@ -1638,7 +1634,7 @@ impl<'a> Elab<'a> {
     /// a function is given and a function value (`ast::Choice`), on the previous step's output
     /// where `has_previous`.
     fn open_arg(&mut self, x: &Syn, has_previous: bool, ty: &Ty) -> Result<Pipe, String> {
-        let key = (x as *const Syn as usize, [has_previous, self.has_previous, self.separate, self.top, self.body, self.open_args], self.earlier_fns);
+        let key = (x as *const Syn as usize, [has_previous, self.has_previous, self.top, self.body, self.open_args], self.earlier_fns);
         if let Some(r) = self.args_read.get(&key).and_then(|rs| rs.iter().find(|r| self.in_scope(&r.from))) {
             let r = (r.to.clone(), r.used.clone(), r.dropped.clone(), r.read.clone());
             return self.read_again(r);
@@ -2107,7 +2103,7 @@ pub(crate) fn says_fn(p: &Pipe) -> String {
     match p {
         Pipe::Seq(ps) => ps.iter().rev().find(|q| !super::ast::passes_on(q)).map_or_else(String::new, says_fn),
         Pipe::Apply(a) if a.unfilled() => format!("{} gives {} here", a.name(), a.gives()),
-        Pipe::Apply(a) if a.holes.len() > usize::from(a.filled()) => format!("{} {}, so it gives {}", a.name(), a.got(), a.gives()),
+        Pipe::Apply(a) if a.holes.len() > usize::from(a.takes_previous) => format!("{} {}, so it gives {}", a.name(), a.got(), a.gives()),
         p => format!("{} gives {}", stage(p), gives_fn(p).map_or_else(String::new, |t| t.to_string())),
     }
 }

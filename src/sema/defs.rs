@@ -1031,9 +1031,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     p.has_previous = inline;
     p.body = !inline;
     p.operator = op.is_some();
-    p.separate = role.is_some() && !inline;
-    let separate = p.separate;
-    let seq = |stages: Vec<Pipe>| if separate { Pipe::Seq(stages.into()) } else { seq_of(stages) };
     let read = (|| -> Result<_, String> {
         let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None, false, None)) };
         let ss = Stages::of(body);
@@ -1048,9 +1045,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
                 p.count_param(g);
                 let first = vec![list(g.into())];
                 let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
-                seq(stages)
+                seq_of(stages)
             }
-            None => seq(p.stages(ss, Vec::new())?),
+            None => seq_of(p.stages(ss, Vec::new())?),
         };
         let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
         Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
@@ -1158,7 +1155,6 @@ impl<'a> Read<'a> {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full,
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
-            separate: self.p.separate,
         }
     }
 
@@ -1735,7 +1731,7 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
         return None;
     }
     // A parameter put in place would lose how it is fed where that is not as it is.
-    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain) || cell.unfilled())) {
+    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain))) {
         return None;
     }
     let body = match &def.last {

@@ -69,15 +69,15 @@ xs = (list.concat (list.one 1) (list.one 2))
 (def (add k:num n:num) n + k)
 3 |> (add 1)
 
-# expect error: the program writes its value (add 1) (no @junction here hands it the value it reads): num->num has no show: function values have no impls
+# expect error: add takes n:num; here it gets a num: (add k:num n:num) num (no @junction here hands it the value it reads)
 
 # ---
-# The value of x |> step in a body is step: no junction is chosen there.
+# No junction is chosen in a body: x |> step is an error there.
 (def @junction (apply step x) x |> step)
 1
 
-# expect signature apply: @junction (apply step:a->b x:c) a->b
-# expect value: 1
+# expect signature apply: (none)
+# expect error: def @junction (apply step x): parameter step is used as a->b and as a step on a (no @junction here hands it the value it reads)
 
 # ---
 # The body can call an ordinary def, not itself.

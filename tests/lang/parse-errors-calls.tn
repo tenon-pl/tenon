@@ -18,37 +18,37 @@
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> (if (else 0 vowels)))
+(def (p) (if (else 0 vowels)))
 
-# expect signature p: (p g:[sym]) (sym->a)->(sym->a)->sym->a
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) (sym->a)->(sym->a)->sym->a
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (else 0 vowels) id id id)
 
-# expect error: in @inline (else 0 vowels): the branches of case give sym->num and num
+# expect error: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
 
 # ---
 # A function value given where a function of a list is taken.
 (import toy)
-(sym "x") |> main |> (retry vowels id)
+(sym "x") |> (retry vowels id id)
 
 # expect error: vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> (repeat 3))
+(def (p) (repeat 3))
 
-# expect signature p: (p g:[sym]) ([sym]->[sym])->[sym]->[sym]
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) ([sym]->[sym])->[sym]->[sym]
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> (repeat))
+(def (p) (repeat))
 
-# expect signature p: (p g:[sym]) num->([sym]->[sym])->[sym]->[sym]
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) num->([sym]->[sym])->[sym]->[sym]
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -76,10 +76,10 @@
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> (tag))
+(def (p) (tag))
 
-# expect signature p: (p g:[sym]) text->([sym]->[sym])->[sym]->[sym]
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) text->([sym]->[sym])->[sym]->[sym]
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -115,10 +115,10 @@
 
 # ---
 (import toy)
-(def (p g:[sym]) g |> main |> repeat)
+(def (p) repeat)
 
-# expect signature p: (p g:[sym]) num->([sym]->[sym])->[sym]->[sym]
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) num->([sym]->[sym])->[sym]->[sym]
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -213,10 +213,10 @@
 # ---
 # A partial call of a function whose first parameter is a tuple.
 (import toy)
-(def (p g:[sym]) g |> main |> (relate cap))
+(def (p) (relate cap))
 
-# expect signature p: (p g:[sym]) (num, num)->([sym]->[sym])->sym->sym
-# expect warning: (def (p g) ...) is never used: it runs only where a later item calls it
+# expect signature p: (p) (num, num)->([sym]->[sym])->sym->sym
+# expect warning: (def (p) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)
@@ -281,10 +281,10 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: f takes 1 argument; |> gives the last: (f n:num) num
 
 # ---
-(def (g n:num) n |> (list.one))
+(def (g n:num) (list.one n))
 (g 1 2)
 
-# expect error: g takes 1 argument; |> gives the last: (g n:num) a->[a]
+# expect error: g takes 1 argument; |> gives the last: (g n:num) [num]
 
 # ---
 (def (two) 2)

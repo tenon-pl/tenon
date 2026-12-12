@@ -34,12 +34,12 @@
 # expect warning: (def (f n p t) ...) is never used: it runs only where a later item calls it
 
 # ---
-# A function value goes to no step that takes a list: the body gives that step.
+# A function value goes to no step that takes a list.
 (import toy)
 (def (f g) g |> (best 1 g))
 
-# expect signature f: (f g:[sym]->[sym]) [sym]->[sym]
-# expect warning: (def (f g) ...) is never used: it runs only where a later item calls it
+# expect signature f: (none)
+# expect error: def (f g): best takes g:[sym]; here it gets a function: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -51,13 +51,13 @@
 (import toy)
 (def (f p g) g |> id |> p |> (filter (same (main p))))
 
-# expect error: def (f p g): a value goes where same takes x:a?; the types written do not tell which it is: write the type
+# expect error: def (f p g): filter takes l:[a]; here it gets a: (filter c:a->num l:[a]) [a]
 
 # ---
 (import toy)
 (def (f r) r |> (tag r id))
 
-# expect error: def (f r): parameter r goes where tag takes g:[sym] and where tag takes n:text; the types written do not tell which it is: write r:TYPE
+# expect error: def (f r): tag takes n:text; parameter r is [sym]
 
 # ---
 (import toy)

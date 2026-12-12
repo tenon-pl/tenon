@@ -104,7 +104,7 @@ n = 3
 (def (f x:num) (k x))
 (f 1)
 
-# expect error: the program writes its value (f 1) (the program starts with no previous output): (num->num)->num has no show: function values have no impls
+# expect error: def (f x): in @inline k: tk takes g:num->num; here it gets a num: (tk g:num->num) num
 
 # ---
 # Several parameters.
@@ -283,7 +283,7 @@ n = 3
 (def (f h) ((kk h) |> tk) |> (add h))
 (f inc)
 
-# expect error: def (f h): parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE
+# expect error: def (f h): add takes k:num; parameter h is num->num
 
 # ---
 # The last parameter of an inferred function type reads its argument as one of a written type.
@@ -436,7 +436,7 @@ n = 3
 (def (kk g) g)
 (def (a h) (h 3) + (h |> tk))
 (def (b h) (h |> tk))
-(def (c h) (list.one h) |> (list.index 0) |> (case (some f:num->num) (f |> tk) none 0) |> h)
+(def (c h) (list.one h) |> (list.index 0) |> (case (some f:num->num) (tk f) none 0) |> h)
 (print (a inc) (b inc) (c inc))
 
 # expect stderr: 6 2 3

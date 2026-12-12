@@ -74,11 +74,9 @@ impl Compiled {
 /// The numbers `Fun::id` gives are multiples of this, the bits below it telling apart the
 /// functions of one node.
 const STEP: u64 = 64;
-/// The bit of the copy of a node fed whole (`Pipe::fed_whole`).
-pub(crate) const FED: u64 = 1;
-/// The bits below `STEP` past those of the node itself: an argument with no cell of its own is
+/// The bits below `STEP` past that of the node itself: an argument with no cell of its own is
 /// told apart by its position in its call, the first `STEP - FIRST_PLACE` positions.
-const FIRST_PLACE: u64 = 2;
+const FIRST_PLACE: u64 = 1;
 
 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(STEP);
 

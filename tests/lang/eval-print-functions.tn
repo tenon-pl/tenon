@@ -91,7 +91,7 @@ u = (sym "x") |> (print size h)
 (def (p1) (repeat 2 rewrite))
 (def (p2) (h 4))
 (def (p3) (if vowels))
-(def (p4) (sym "x") |> (repeat 2))
+(def (p4) (repeat 2))
 
 # expect signature p1: (p1) [sym]->[sym]
 # expect signature p2: (p2) [sym]->[sym]

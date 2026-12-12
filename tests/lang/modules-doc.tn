@@ -103,10 +103,10 @@ list = 3
 
 # ---
 (import imports.flow)
-(import imports.md_inline)
+(import imports.md_plain)
 (print (md_plain (list.one 1)))
 
-# expect error: md_plain takes x:num; here it gets [num]: (md_plain x:num) num->num
+# expect error: imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; here it gets a num: (md_inc n:num) num (no @junction here hands it the value it reads)
 
 # ---
 # modules.md section 3: a function of another module redefined by its full name takes the

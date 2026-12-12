@@ -3,7 +3,7 @@
 //! function value), and the run it is in (`Run`: the program, the libraries' states, the nesting
 //! of calls, the values of pure arguments kept).
 
-use crate::sema::ast::{Args, Fun, Head, Holds, Pipe, Slot};
+use crate::sema::ast::{Args, Fun, Head, Pipe, Slot};
 use crate::host::builtins::{Builtin, Impl};
 use crate::error::Error;
 use crate::sema::program::Compiled;
@@ -373,19 +373,6 @@ impl Last<'_> {
             Last::Ref(v) => v.clone(),
         }
     }
-}
-
-/// Whether the check found no junction for the step `p`, which is then the function value of
-/// its call.
-#[inline]
-pub(crate) fn flows_not(p: &Pipe) -> bool {
-    let c = match p {
-        Pipe::App(_, args) => &args.cell,
-        Pipe::Apply(a) => &a.feed,
-        Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => c,
-        _ => return false,
-    };
-    c.unfilled()
 }
 
 pub(crate) fn kind_of(v: &Value) -> String {

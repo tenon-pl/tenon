@@ -35,10 +35,10 @@
 
 # ---
 (import toy)
-(def (f g) g |> rewrite |> main |> size)
-(def (h g:[sym]) g |> (clip cap) |> main |> size |> (else 0) > 3)
+(def (f g) g |> rewrite |> main |> (case some size none 0))
+(def (h g:[sym]) g |> (clip cap) |> main |> (case some size none 0) > 3)
 
-# expect signature f: (f g:[sym]) sym->num
-# expect signature h: (h g:[sym]) num?->num
+# expect signature f: (f g:[sym]) num
+# expect signature h: (h g:[sym]) num
 # expect warning: (def (f g) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (h g) ...) is never used: it runs only where a later item calls it

@@ -863,7 +863,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
   - other names are read as expressions; a name that is not a variable or function is an unknown name.
 - A function name written alone follows the rule of [Evaluation](evaluation.md#bare-names) section 4:
   - when only the last parameter is missing and there is a previous step's output, it is evaluated and the result written; on a list, `l |> (print inc)` maps by the junction rules and writes `[2, 3]`;
-  - otherwise it is a function value (at the start of the program's top level there is no previous step's output, or other parameters are also missing). Function types have no `show`, and the check reports an error; the same for function variables and for forms that give a function value or a value containing one.
+  - otherwise it is a function value (at the start of the program's top level there is no previous step's output). Function types have no `show`, and the check reports an error; the same for function variables and for forms that give a function value or a value containing one.
 
 **`show`**
 

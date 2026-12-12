@@ -450,7 +450,7 @@ An operator expression is first read as a flat run of operands and operators; re
 
 **Argument counts**
 
-- When a function is written alone in step position, or with parameters left out, a junction fills in the missing parameters; when no junction fits, it is a function value of the remaining parameters ([Evaluation](evaluation.md#bare-names) section 4, section 8).
+- When a function is written alone in step position, or with parameters left out, a junction fills in the missing parameters; with no previous step's output it is a function value of the remaining parameters, and when no junction fits it is an error ([Evaluation](evaluation.md#bare-names) section 4, section 8).
 - Too many arguments are reported by count, and the message says the last argument may be given by `|>`:
   ```
   (def (inc n:num) n + 1)

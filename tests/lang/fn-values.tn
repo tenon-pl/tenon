@@ -511,14 +511,15 @@ g:num->num->num = (hold add)
 # expect stderr: 3
 
 # ---
-# A function variable of one parameter reads the step's value, so (hold inc) is no right side
-# of it, whatever hold binds.
+# A function variable of one parameter reads the step's value, so (hold inc) holds what inc
+# gives of it, whatever hold binds.
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (hold r) t = r |> t)
 f:num->num = (hold inc)
 (print (f 3))
 
-# expect error: f holds num->num; on the num it is given, (hold inc) gives num->num, not a num
+# expect stderr: 4
 
 # ---
 # With the parameter's type written, the check gives t a function type, which t must write.
@@ -544,18 +545,18 @@ g:num->num->num = (hold add)
 # expect stderr: 3
 
 # ---
-# A function variable or parameter of several parameters written alone after a value that does not
-# fit it, with some of its parameters written too: its function value, an argument that reads the
+# A function variable or parameter of several parameters written alone where there is no previous
+# output, with some of its parameters written too: its function value, an argument that reads the
 # previous step's output reading the last parameter given later.
 (import imports.flow)
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 (def (tk g) (g 1 2))
 (def (tk1 g) (g 1))
-(def (whole o:num->num->num) ("x" |> g:num->num->num = o |> g |> tk))
-(def (param o:num->num->num) ("x" |> o |> tk))
-(def (one_given o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g 7) |> tk))
-(def (both o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g 7 8) |> tk1))
-(def (reads o:num->num->num->num) ("x" |> g:num->num->num->num = o |> (g id 8) |> tk1))
+(def (whole o:num->num->num) (g:num->num->num = o |> g |> tk))
+(def (param o:num->num->num) (o |> tk))
+(def (one_given o:num->num->num->num) (g:num->num->num->num = o |> (g 7) |> tk))
+(def (both o:num->num->num->num) (g:num->num->num->num = o |> (g 7 8) |> tk1))
+(def (reads o:num->num->num->num) (g:num->num->num->num = o |> (tk1 (g id 8))))
 (print (whole (add3 5)) (param (add3 5)) (one_given add3) (both add3) (reads add3))
 
 # expect stderr: 512 512 712 781 181
@@ -575,11 +576,13 @@ g:num->num->num = (hold add)
 # expect stderr: 2 3 2 2 2
 
 # ---
-# A function variable written as the argument of a parameter of any type.
+# A function variable written as the argument of a parameter of any type; where a value is at hand
+# to read, a function that takes it gives it as it is.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (same_one x) x)
-(def (rewrap s:(num->num)?) (case (some g:num->num) (some g) none none s))
+(def (fn_of g:_->_) g)
+(def (rewrap s:(num->num)?) (case (some g:num->num) (some (fn_of g)) none none s))
 (def (passed g:num->num) h:num->num = g |> k:num->num = (same_one h) |> (k 5))
 (print (passed inc) ((rewrap (some inc)) |> (case (some g:num->num) (g 1) none 0)))
 

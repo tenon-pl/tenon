@@ -3,9 +3,11 @@
 (import imports.flow)
 (def (f x:[num]) x)
 (print (list.concat (list.one 2) (list.concat (list.one 1) (list.one 2))) (f empty))
-empty |> f |> (print "passed")
+(f empty) |> (print "passed")
 
-# expect error: the program writes its value f (no @junction here hands it the value it reads): [num]->[num] has no show: function values have no impls
+# expect stderr: [2, 1, 2] []
+# expect stderr: passed
+# expect value: []
 
 # ---
 # [X] is (array X) and X? is (opt X): the same types, printed by the notation.

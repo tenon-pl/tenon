@@ -267,11 +267,12 @@ t |> (size, (vowels, show))
 
 # ---
 # A tuple step reads the previous step's output when a position does.
-(def (f g) g |> (index 0) |> ((else 0 size), 1))
-(sym "x") |> (index 0) |> f
+(import toy)
+(def (f g) g |> (index 0) |> ((case some size none 0), 1))
+(sym "x") |> f
 
-# expect signature f: (none)
-# expect error: def (f g): in @inline (else 0 size): case takes x:num?; here it gets a function: (case some:a->b none:b x:a?) b
+# expect signature f: (f g:[sym]) (num, num)
+# expect value: (1, 1)
 
 # ---
 # A variable holds the tuple a polymorphic function gives, of the type the check gives it:
@@ -354,7 +355,7 @@ s |> snd
 (def (g2 n:num) (a, b) = (f2 n) |> a)
 (g2 1)
 
-# expect error: def (f2 n), def (g2 n): the body gives a->(num, num) (the body starts with no previous output), where its calls in the functions it calls each other with take (num, a)
+# expect error: def (f2 n): the body gives a->(num, num) (the body starts with no previous output), where its calls in the functions it calls each other with take (num, a)
 
 # ---
 # (a, b) = t makes t a tuple of as many positions as names; the types written and the uses tell
@@ -440,7 +441,7 @@ t = (sym "x")
 # On a list, a function written alone in a position runs on each element, as a step does.
 (import imports.flow)
 (print ((sym "x + y") |> (union id (sym "x")) |> (size, show)))
-(sym "x + y") |> (index 0) |> (size, 1)
+(sym "x + y") |> (size, 1)
 
 # expect error: show gets [sym] by @junction apply and @junction map alike: write the type it takes
 
@@ -471,6 +472,7 @@ t = (sym "x")
 
 # ---
 # A tuple goes only to a parameter that takes a tuple of its type.
+(import imports.flow)
 (def (f t:(num, num) g:[sym]) g)
 (sym "x") |> (f ("a", 1))
 
@@ -509,6 +511,7 @@ u = (3, (add 2))
 # expect value: 5
 
 # ---
+(import imports.flow)
 (def @inline (dbl n:num) n * 2)
 (def (g fs:(num, num->num)) (a, h:num->num) = fs |> a |> h)
 (g (3, dbl))
@@ -523,6 +526,7 @@ t = (3, dbl)
 
 # ---
 # A position of a tuple that holds a function gives the type it holds, as it is.
+(import imports.flow)
 (def (h p:(num->[num], num)) (f:num->[num], n) = p |> 5 |> f)
 (h (pipe.id, 1))
 

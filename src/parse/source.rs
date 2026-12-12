@@ -676,7 +676,7 @@ impl Compiled {
         let check = || crate::sema::flow::defined_type(&top.types, previous, &pipe, module);
         if let Some(t) = crate::sema::select::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
-                return Err(format!("{} gives {t}{}: a variable holds a value of one type, which its definition decides", crate::sema::ast::stage(e), crate::sema::flow::no_junction(e)));
+                return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides", crate::sema::ast::stage(e)));
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {

@@ -1177,9 +1177,6 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.step(p, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(p) {
-            return self.unfilled(p);
-        }
         match p {
             Pipe::Lit(l) => Ok(lit(l)),
             Pipe::Var(Slot::Global(i)) => Ok(self.global_read(*i)),
@@ -1328,9 +1325,6 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.expr(e, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(e) {
-            return self.unfilled(e);
-        }
         match e {
             Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Local(..) | Slot::Given(_)) | Pipe::Name(_) | Pipe::Apply(_) => self.step(e, x, false),
             Pipe::Tuple(..) => self.tuple(e, x, false),
@@ -1352,9 +1346,6 @@ impl<'a, 'c> Fb<'a, 'c> {
             return crate::interp::eval::on_new_stack(|| self.tuple(p, x, tail));
         }
         let tail = tail && self.tail.is_some();
-        if crate::interp::eval::flows_not(p) {
-            return self.unfilled(p);
-        }
         match p {
             Pipe::Tuple(ps, cell) => {
                 let mut vs = Vec::new();
@@ -1458,18 +1449,6 @@ impl<'a, 'c> Fb<'a, 'c> {
                 self.captured(q, t, None)
             }
             p => self.captured(p, ty.cloned().or_else(|| p.cell().and_then(|c| c.ty())), None),
-        }
-    }
-
-    /// The function value of the step `p` no junction fills.
-    fn unfilled(&mut self, p: &Pipe) -> R<Atom> {
-        match p {
-            Pipe::App(..) => {
-                let ty = p.cell().and_then(|c| c.ty());
-                self.captured(&p.fed_whole(), ty, None)
-            }
-            Pipe::Apply(a) => self.lambda(a, None, None),
-            p => self.closure(p, None),
         }
     }
 
@@ -1893,7 +1872,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let v = fb.expr(q, on.clone(), false)?;
                 return then_rest(fb, v);
             }
-            if read == 1 && !whole && (!rest.is_empty() || !crate::interp::eval::flows_not(q) && !matches!(q, Pipe::Apply(a) if !a.takes_previous && matches!(a.gives(), Ty::Fn(..)))) {
+            if read == 1 && !whole && (!rest.is_empty() || !matches!(q, Pipe::Apply(a) if !a.takes_previous && matches!(a.gives(), Ty::Fn(..)))) {
                 let cell = match q {
                     Pipe::App(_, args) => Some(&args.cell),
                     Pipe::Apply(a) => match &a.head {
@@ -2773,7 +2752,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let framed = std::mem::replace(&mut self.framed, false);
         let params: Vec<LocalId> = a.holes.iter().zip(&tys).map(|(p, t)| self.local(p.name, t.clone(), LocalKind::ClosureParam)).collect();
         let more: Vec<LocalId> = rest.iter().map(|t| self.local(Sym::X_LOCAL, t.clone(), LocalKind::ClosureParam)).collect();
-        let reads = call.is_some_and(|call| !crate::interp::eval::flows_not(call) && matches!(call, Pipe::App(_, args) if args.cell.reads_handed()));
+        let reads = matches!(call, Some(Pipe::App(_, args)) if args.cell.reads_handed());
         let handed = reads.then(|| {
             let t = handed.unwrap_or_else(|| tys.last().cloned().unwrap_or(Ty::Nothing));
             self.local(Sym::HANDED_LOCAL, t, LocalKind::ClosureParam)
@@ -2843,7 +2822,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// it copies the variables it reads.
     fn captured(&mut self, p: &Pipe, ty: Option<Ty>, out: Option<&RoleCall>) -> R<Atom> {
         if let Pipe::Apply(a) = p
-            && !a.filled()
+            && !a.takes_previous
             && matches!(a.head, Head::Call { .. })
         {
             return self.lambda(a, ty.as_ref(), None);
@@ -2856,7 +2835,7 @@ impl<'a, 'c> Fb<'a, 'c> {
         let (params, captures, body) = self.copying(&ins, |fb, params| {
             let x = fb.together(params);
             match p {
-                Pipe::Apply(a) if a.filled() => fb.seq(std::slice::from_ref(p), x, false),
+                Pipe::Apply(a) if a.takes_previous => fb.seq(std::slice::from_ref(p), x, false),
                 p => fb.step(p, x, false),
             }
         })?;

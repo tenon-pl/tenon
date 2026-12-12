@@ -20,7 +20,7 @@ x_global * 2
 # expect stderr: hello world
 
 # ---
-(def (f t) t |> id)
+(def (f t) t)
 
 # expect warning: (def (f t) ...) is never used: it runs only where a later item calls it
 

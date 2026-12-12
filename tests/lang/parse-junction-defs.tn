@@ -36,22 +36,30 @@
 # expect error: def @junction (j n x): its first parameter n is the step, a function; here a
 
 # ---
-# The steps of a @junction or @convert body take no previous step's output.
+# No step of a @junction or @convert body is handed the value before it.
 (def @junction (j step x) x |> step)
+
+# expect error: def @junction (j step x): parameter step is used as a->b and as a step on a (no @junction here hands it the value it reads)
 
 # ---
 (def @junction (j step l) l |> (list.map step))
 
+# expect error: def @junction (j step l): map takes l:[a]; here it gets [a]: (map f:a->b l:[a]) [b] (no @junction here hands it the value it reads)
+
 # ---
 (def @convert (c x) x |> list.one)
+
+# expect error: def @convert (c x): one takes x:a; here it gets a: (one x:a) [a] (no @junction here hands it the value it reads)
 
 # ---
 (def @junction (j step o) o |> (case (some v) (step v) none none))
 
+# expect error: def @junction (j step o): case takes x:a?; here it gets a?: (case some:a->b none:b x:a?) b (no @junction here hands it the value it reads)
+
 # ---
 (def @junction (j step x) (step x) |> id * 2)
 
-# expect error: def @junction (j step x): id gives a->a here, where * needs a num (the body starts with no previous output)
+# expect error: def @junction (j step x): id * 2 takes num; here it gets a num (no @junction here hands it the value it reads)
 
 # ---
 (def @junction (j step x) (j step x))

@@ -198,10 +198,11 @@ A function parameter gets a function value, which runs each time it is called.
 <a id="three-cases"></a>
 
 - Any other form (a call, a pipeline in parentheses, `case`, an expression, a constant) is read by what it lacks and what it gives. For a parameter of type `A->R`, `R` not a function:
-  1. **A call in it lacks its last parameter**: it is the body of a function, and those calls read the `A` value this function is given, whatever type `A` is: `(filter (sq <= 20))`, `(ap (add 1))`. It runs each time the function is called.
+  1. **A call in it lacks its last parameter**: it is the body of a function, and those calls read the `A` value this function is given, whatever type `A` is: `(filter (sq <= 20))`, `(ap (add 1))`. It runs each time the function is called. A step that does not take the value it reads is an error, as everywhere ([Evaluation](evaluation.md#passing) section 2).
   2. **It lacks nothing and gives a function value of type `A->R`**: it is evaluated once where it is written, like any argument, and the function it gives is passed: `(ap (mk 2))` after `(def (mk n:num) (add n))`.
   3. **It lacks nothing and gives any other value**: it is the constant function of that value, evaluated each time the function is called, as a body is: `(ap 4)`.
 - For any other function type (several parameters, or a function as result) the first two are the same: a call with parameters left out gives the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8), and what lacks nothing is evaluated once and its function passed. There are no constant functions of these types: anything else is an error.
+- So `(ap ("a" |> inc))` passes no function `inc`: `inc` gets a text, which is an error. To give a function after a value, write it where a function is taken: `5 |> (ap inc)`. `(def (fn_of g:_->_) g)` gives any function as it is, as in a branch that gives the one its tag carries: `(case (some f:num->num) (fn_of f) none inc o)`, where `f` alone would read what the tag carries.
 - These are the rules of every place where a function is taken: parameters of every called function, function variables (`f:num->num = (mk 2)`), positions of tuples, values of tags, operands.
 - Calls are `(f x)` or `x |> f`, the same in expressions and steps. The written arguments go to `f`'s parameter types as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`. It is a closure: see section 3.
 
@@ -724,8 +725,8 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 **Where function values come from**
 
 - **A call that leaves out the last parameter** is a function value of type "last parameter -> return": `(big 20)` is `[num]->num`. When the top level starts with no previous step's output, a call missing only its last parameter is such a function value wherever it is written ([Evaluation](evaluation.md#bare-names) section 4).
-- **Partial application**: a call whose missing parameters are not filled by the previous step's output gives the function value of the missing parameters ([Evaluation](evaluation.md#partial) section 8).
-  - `xs |> (if (head > 1))` is the function value `([num]->a)->([num]->a)->[num]->a` of the remaining `p`, `q`, `x`: missing parameters must be filled together, and the list does not fit.
+- **Partial application**: a call with parameters missing, where no value comes from a step before, gives the function value of the missing parameters ([Evaluation](evaluation.md#partial) section 8).
+  - `(if (head > 1))` at the start of a program is the function value `([num]->a)->([num]->a)->[num]->a` of the remaining `p`, `q`, `x`. `xs |> (if (head > 1))` is an error: missing parameters must be filled together, and the list does not fit.
   - `f1` of [Evaluation](evaluation.md#partial) section 8, written in a parameter position that takes its whole type, is its whole function value.
 - **An expression or pipeline written in a function-type position**: calls inside it that leave out the last parameter read the value this function is given ([Evaluation](evaluation.md#operator-reading) section 5).
 - **Function variables**: a function variable is a local variable that stores a function value ([Variables and scope](variables.md#locals) section 5): `small:num->num = (sq <= 20)`, `f:num->num = (under 20)`, `g:[num]->[num] = (union id grow)`.
@@ -874,7 +875,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - Both are `@inline` `def`s (section 4) with one extra role; `@inline` is not written again. `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert. Both need a body.
 - A junction is not called by name; the core calls it at each junction site with a closure made from the next step and the value of the step before. When `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
-- No junction is chosen in the body: `|>` only separates steps, and the value a step gives is not handed to the next. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
+- No junction is chosen in the body: a step after `|>` that reads the value before it is an error, as with no junction definitions. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
 
 ```
 (def @junction (apply step x) (step x))                  # @junction (apply step:a->b x:a) b
@@ -941,8 +942,8 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 - Besides calls with written arguments (`(step x)`, `(list.map step l)`), the body uses `(a, b) = t`, assignments with a written right side, and `case` with the value it takes apart written out.
 - `(step x)` is a call with a written argument, not a junction.
-- A call without written arguments is a function value as in section 8: the value of `x |> step` is `step`.
-- An `(add 1)` in a function-type position is a function value from partial application.
+- `x |> step` is an error, since `step` reads `x` and no junction hands it over.
+- So is an `(add 1)` written where a function of one parameter is taken, which reads the value that function is given: name the function, `(def (add1 n:num) n + 1)`.
 
 **No recursion**: as with `@inline`, its name cannot be called either.
 
