@@ -11,7 +11,7 @@ impl<'a> Faults<'_, 'a> {
         let ts: Vec<Ty> = readers.iter().map(|r| self.ty(r.takes)).collect();
         if let ([t], Some((f, args))) = (&ts[..], call(n.p).filter(|(f, _)| !operator(f))) {
             let s = self.sig(f);
-            let left: Vec<&Param> = s.params.iter().chain(&s.last).skip(written(args).len()).collect();
+            let left = self.lacked(&s, f, args);
             let shown = |p: &Param, t: &Ty| if open && p.ty.has_vars() { Param { ty: t.clone(), ..p.clone() } } else { param_at(p, t) }.to_string();
             let takes = match (&left[..], t) {
                 ([p], t) => shown(p, t),

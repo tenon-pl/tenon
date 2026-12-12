@@ -76,10 +76,6 @@ errors-doc.tn [42]
 - def (f): h holds num, so it cannot be bound to num->num: inc gives num->num
 + def (f): h holds num, so it cannot be bound to num->num: inc is num->num
 
-errors-doc.tn [47]
-- distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value distinct needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-
 errors-doc.tn [67]
 - def (ap f x): parameter f is used as a->b and as a step on a (no @junction here hands it the value it reads)
 + def (ap f x): f takes a; here it gets a (no @junction here hands it the value it reads)
@@ -155,14 +151,6 @@ eval-closures.tn
 eval-eq.tn [2]
 - (main x) gives sym?, where a sym is needed: write (else D (main x))
 + size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
-
-eval-eq.tn [9]
-- distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-+ the program writes its value (distinct empty) needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-
-eval-function-values.tn [1]
-- def (c1 g): union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
-+ def (c1 g): union takes [sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 eval-function-values.tn [2]
 - def (toy.steps g): size takes s:sym; here it gets [sym]: (size s:sym) num
@@ -309,7 +297,7 @@ eval-list-functions.tn [1]
 
 eval-list-types.tn [7]
 - clip takes s:sym; here it gets [a?]: (clip t:tally s:sym) sym
-+ union takes [sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
++ union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 eval-list-variables.tn
 - def (c1 g): clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
@@ -1127,10 +1115,6 @@ parse-errors-calls.tn [6]
 - vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
 + retry takes c:[sym]->num; vowels is sym->num
 
-parse-errors-calls.tn [10]
-- best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
-+ best takes [sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
-
 parse-errors-calls.tn [20]
 - any takes (c:a->num, l:[a]); here it gets sym?: (any c:a->num l:[a]) num
 + if takes c:sym?->num here, for c:a->num; any is (a->num)->[a]->num
@@ -1150,10 +1134,6 @@ parse-junction-defs.tn [8]
 parse-modules.tn [1]
 - (index 0 t) gives sym?, where a sym is needed: write (else D (index 0 t))
 + size takes s:sym; (index 0 t) gives sym?, not a sym: write (else D (index 0 t))
-
-parse-operator-arguments.tn [1]
-- def (c1 g): union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
-+ def (c1 g): union takes [sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 parse-operator-arguments.tn [2]
 - def (k g): size > 0 && !vowels takes sym; here it gets a?

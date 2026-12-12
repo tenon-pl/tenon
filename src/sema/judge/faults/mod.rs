@@ -154,7 +154,7 @@ impl<'t, 'a> Faults<'t, 'a> {
         let (f, args) = match (n.p, call(n.p)) {
             (_, Some((f, args))) => {
                 let s = self.sig(f);
-                let left: Vec<Ty> = s.params.iter().chain(&s.last).skip(written(args).len()).map(|p| p.ty.clone()).collect();
+                let left: Vec<Ty> = self.lacked(&s, f, args).into_iter().map(|p| p.ty.clone()).collect();
                 return Some(Ty::function(&left, s.result.clone()));
             }
             (Pipe::Apply(a), _) if let Head::Value(f, args) = &a.head => (f, args.len()),

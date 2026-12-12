@@ -21,8 +21,8 @@ impl<'a> Faults<'_, 'a> {
                     None => e,
                 };
                 let e = self.j.own.get(k).map_or(e.clone(), |o| format!("{}: {e}", o.def.what));
-                // A known type without an implementation says more than one nothing tells.
-                if !ob.args.iter().any(|t| matches!(t, Ty::Var(_))) {
+                // A type that has no implementation says more than one nothing tells.
+                if !ob.args.iter().any(|t| t.has_vars() && !matches!(t, Ty::Fn(..))) {
                     return Some(e);
                 }
                 open.get_or_insert(e);

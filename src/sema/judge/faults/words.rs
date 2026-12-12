@@ -105,6 +105,13 @@ impl<'a> Faults<'_, 'a> {
         s
     }
 
+    /// The parameters of `s`, the signature of `f`, that a call of it with `args` lacks.
+    pub(super) fn lacked<'s>(&self, s: &'s Sig, f: &Fun, args: &Args) -> Vec<&'s Param> {
+        let all: Vec<&Param> = s.params.iter().chain(&s.last).collect();
+        let n = all.len().saturating_sub(self.j.lacking(f, written(args).len()));
+        all[n..].to_vec()
+    }
+
     /// The parameter, else the variable, whose type is the unknown `t`, or holds it, and the function
     /// of the group it is a parameter of.
     pub(super) fn holder(&mut self, t: T) -> Option<(Name, Option<usize>)> {
