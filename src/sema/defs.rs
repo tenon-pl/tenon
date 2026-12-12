@@ -1,5 +1,5 @@
 //! Definitions: `(def ...)`, the functions they define, the types of their
-//! parameters inferred from the body, and their calls with the arguments put in place.
+//! parameters inferred from the body, and their calls.
 
 use super::ast::{Fun, Holds, Pipe, Slot, WIDTH, pretty_at, show};
 use super::elab::{Elab, Stages, list, seq_of};
@@ -1267,7 +1267,7 @@ fn args_cell(p: &Pipe) -> super::ast::Cell {
 /// Whether `p` names the local variable `n`: reads it (`reads`), or else only binds it.
 fn names(p: &Pipe, n: Name, reads: bool) -> bool {
     let named = |m: &Name| *m == n;
-    any(p, false, &mut |q| match q {
+    any(p, &mut |q| match q {
         Pipe::Bind(Slot::Local(m, _), ..) => named(m),
         Pipe::Name(m) => n == *m,
         Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if named(m))),
@@ -1276,16 +1276,15 @@ fn names(p: &Pipe, n: Name, reads: bool) -> bool {
     })
 }
 
-/// Whether `f` holds for `p` or a term inside it; with `bodies` also inside the bodies of the
-/// `@inline` calls, which run in the same run.
-pub(crate) fn any(p: &Pipe, bodies: bool, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
-    any_in(p, bodies, f, &mut Default::default())
+/// Whether `f` holds for `p` or a term inside it.
+fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
+    any_in(p, f, &mut Default::default())
 }
 
 /// `any`, `seen` the shared nodes walked (`Pipe::shared`): one walked found nothing.
-fn any_in(p: &Pipe, bodies: bool, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
+fn any_in(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| any_in(p, bodies, f, seen));
+        return crate::interp::eval::on_new_stack(|| any_in(p, f, seen));
     }
     if p.shared().is_some_and(|k| !seen.insert(k)) {
         return false;
@@ -1294,26 +1293,20 @@ fn any_in(p: &Pipe, bodies: bool, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut r
         return true;
     }
     match p {
-        Pipe::App(fun, args) => {
-            any_of(args.iter(), bodies, f, seen)
-                || match fun {
-                    Fun::Def(c) if bodies && c.def.inline => any_in(&c.def.body, bodies, f, seen),
-                    _ => false,
-                }
-        }
-        Pipe::Seq(ps) => any_of(ps.iter(), bodies, f, seen),
-        Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), bodies, f, seen),
-        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any_in(q, bodies, f, seen),
-        Pipe::FnValue(q) => any_in(q, bodies, f, seen),
+        Pipe::App(_, args) => any_of(args.iter(), f, seen),
+        Pipe::Seq(ps) => any_of(ps.iter(), f, seen),
+        Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), f, seen),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any_in(q, f, seen),
+        Pipe::FnValue(q) => any_in(q, f, seen),
         Pipe::Apply(a) => match &a.head {
-            super::ast::Head::Call { call, .. } => any_in(call, bodies, f, seen),
-            super::ast::Head::Value(h, args) => any_of(std::iter::once(h).chain(args.iter().map(|(q, _)| q)), bodies, f, seen),
+            super::ast::Head::Call { call, .. } => any_in(call, f, seen),
+            super::ast::Head::Value(h, args) => any_of(std::iter::once(h).chain(args.iter().map(|(q, _)| q)), f, seen),
         },
-        Pipe::Choice(c) => any_of(c.readings.iter().flatten(), bodies, f, seen),
+        Pipe::Choice(c) => any_of(c.readings.iter().flatten(), f, seen),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
     }
 }
 
-fn any_of<'p>(mut ps: impl Iterator<Item = &'p Pipe>, bodies: bool, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
-    ps.any(|q| any_in(q, bodies, f, seen))
+fn any_of<'p>(mut ps: impl Iterator<Item = &'p Pipe>, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
+    ps.any(|q| any_in(q, f, seen))
 }
