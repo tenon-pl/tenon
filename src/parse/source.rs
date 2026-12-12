@@ -474,35 +474,11 @@ impl Compiled {
     /// program is its library: what it gives is kept per file and text, which later programs
     /// start from.
     pub(crate) fn import(&mut self, module: Sym, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
-        let r = crate::host::registry::installed();
         let in_registered = lets.registered();
-        let path = module_path(module.as_str());
-        let found = (!in_registered).then(|| module_file(lets.root.as_deref(), &path)).flatten();
-        let (key, text, registered) = match (r.source(module.as_str()), found) {
-            (Some(s), Some(f)) if s.file.as_deref() != Some(&f) => {
-                return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}"));
-            }
-            (Some(s), _) => {
-                if !in_registered && r.opened().contains(&module) {
-                    return Err(format!("import {module}: every program opens {module}"));
-                }
-                (source_key(s), Text::from(s.text), true)
-            }
-            (None, Some(f)) => {
-                if let Some(s) = r.source_of_file(&f) {
-                    return Err(format!("import {module}: the file {path} is the source registered as {}", s.module));
-                }
-                let text = std::fs::read_to_string(&f).map_err(|e| format!("import {module}: {e}"))?;
-                if library_source(&text) {
-                    return Err(format!("import {module}: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
-                }
-                (f.display().to_string(), Text::from(text), false)
-            }
-            (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}")),
-        };
+        let (key, text, registered) = source_of(module, lets.root.as_deref(), in_registered)?;
         let from = match registered {
             true => module.to_string(),
-            false => path,
+            false => module_path(module.as_str()),
         };
         if let Some(i) = lets.importing.iter().position(|i| i.key == key) {
             let cycle: Vec<&str> = lets.importing[i..].iter().map(|i| i.key.as_str()).chain([key.as_str()]).collect();
@@ -529,6 +505,9 @@ impl Compiled {
             Ok::<bool, String>(opens)
         };
         let own_text = lets.importing.is_empty();
+        if !in_registered {
+            lets.texts.push((module, key.clone(), text.clone()));
+        }
         let record = |p: &mut Compiled, steps: usize, defs_from: usize| {
             if own_text {
                 let defs = p.defs[defs_from..].to_vec();
@@ -544,15 +523,20 @@ impl Compiled {
         let own = super::names::own();
         let library = own_text && {
             let (pre, pre_defs) = prelude_read();
-            self.program.len() == pre.program.len() && self.defs.len() == pre.defs.len() && defs.len() == pre_defs.len() && PARSED.with(|g| g.borrow().as_ref().is_none_or(|g| g.vars.len() == pre.globals.vars.len()))
+            self.program.len() == pre.program.len() && self.defs.len() == pre.defs.len() && defs.len() == pre_defs.len() && PARSED.with(|g| g.borrow().as_ref().is_none_or(|g| g.vars.len() == pre.globals.vars.len() && g.space.starts(&pre.globals.space)))
         };
         let cached = (key.clone(), text.clone(), own, module, qualified);
         if library {
-            let mut all = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(i) = all.iter().position(|l| l.0 == cached) {
-                let l = all.remove(i);
-                all.push(l);
-                let l = all.last().expect("the library just kept");
+            let kept = {
+                let mut all = libraries();
+                all.iter().position(|l| l.0 == cached).map(|i| {
+                    let l = all.remove(i);
+                    all.push(l.clone());
+                    l
+                })
+            };
+            let same = |(m, key, text): &(Sym, String, Text)| *m == module || source_of(*m, lets.root.as_deref(), false).is_ok_and(|(k, t, _)| k == *key && t == *text);
+            if let Some(l) = kept.filter(|l| l.6.iter().all(same)) {
                 (*self, *defs) = (l.1.clone(), l.2.clone());
                 lets.imported.extend(l.3.iter().cloned());
                 lets.used.extend(l.4.iter().cloned());
@@ -571,11 +555,13 @@ impl Compiled {
             self.defaults = self.program.len();
             self.default_defs = self.defs.len();
             self.default_globals = globals.vars.len();
-            let mut all = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());
+            let read = std::sync::Arc::new((cached, self.clone(), defs.clone(), lets.imported.clone(), lets.used.clone(), globals, lets.texts.clone()));
+            let mut all = libraries();
+            all.retain(|l| l.0 != read.0);
             if all.len() == LIBRARIES_KEPT {
                 all.remove(0);
             }
-            all.push((cached, self.clone(), defs.clone(), lets.imported.clone(), lets.used.clone(), globals));
+            all.push(read);
         } else {
             record(self, steps, defs_from);
         }
@@ -693,15 +679,19 @@ impl Compiled {
 }
 
 /// What each library a program started with gave (`Compiled::import`): the file and its
-/// text, the passes, names, imports, names used and globals.
-type Library = ((String, Text, Sym, Sym, bool), Compiled, Defs, Vec<String>, Vec<Sym>, Parsed);
+/// text, the passes, names, imports, names used and globals, and the texts it read (`Lets::texts`).
+type Library = ((String, Text, Sym, Sym, bool), Compiled, Defs, Vec<String>, Vec<Sym>, Parsed, Vec<(Sym, String, Text)>);
 /// The ones used last, the last last.
-static LIBRARIES: std::sync::Mutex<Vec<Library>> = std::sync::Mutex::new(Vec::new());
+static LIBRARIES: std::sync::Mutex<Vec<std::sync::Arc<Library>>> = std::sync::Mutex::new(Vec::new());
 pub(crate) const LIBRARIES_KEPT: usize = 8;
+
+fn libraries() -> std::sync::MutexGuard<'static, Vec<std::sync::Arc<Library>>> {
+    LIBRARIES.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[cfg(test)]
 pub(crate) fn libraries_kept() -> usize {
-    LIBRARIES.lock().unwrap_or_else(|e| e.into_inner()).len()
+    libraries().len()
 }
 
 /// What the prelude (the sources of the modules the installed libraries open, in their order)
@@ -744,6 +734,36 @@ pub(crate) fn prelude_names_read() -> Option<&'static Parsed> {
 
 fn prelude_read() -> &'static (Compiled, Defs) {
     PRELUDE.get().as_ref().expect("install reads the prelude")
+}
+
+/// The source the module `module` names: its key, its text, and whether the host registers it, for
+/// a text that is itself registered where `in_registered`; files are counted from `root`.
+fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -> Result<(String, Text, bool), String> {
+    let r = crate::host::registry::installed();
+    let path = module_path(module.as_str());
+    let found = (!in_registered).then(|| module_file(root, &path)).flatten();
+    Ok(match (r.source(module.as_str()), found) {
+        (Some(s), Some(f)) if s.file.as_deref() != Some(&f) => {
+            return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}"));
+        }
+        (Some(s), _) => {
+            if !in_registered && r.opened().contains(&module) {
+                return Err(format!("import {module}: every program opens {module}"));
+            }
+            (source_key(s), Text::from(s.text), true)
+        }
+        (None, Some(f)) => {
+            if let Some(s) = r.source_of_file(&f) {
+                return Err(format!("import {module}: the file {path} is the source registered as {}", s.module));
+            }
+            let text = std::fs::read_to_string(&f).map_err(|e| format!("import {module}: {e}"))?;
+            if library_source(&text) {
+                return Err(format!("import {module}: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
+            }
+            (f.display().to_string(), Text::from(text), false)
+        }
+        (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}")),
+    })
 }
 
 /// The key a registered source is imported by: its file where it was read from one, else its
@@ -1607,6 +1627,8 @@ pub(crate) struct Lets {
     /// The files being imported, innermost last.
     pub(crate) importing: Vec<Importing>,
     pub(crate) imported: Vec<String>,
+    /// What each import in a text not registered found: the module, the key of its source, its text.
+    pub(crate) texts: Vec<(Sym, String, Text)>,
     /// The directory the paths of imported files are counted from; the current one where none.
     pub(crate) root: Option<std::path::PathBuf>,
     /// The places in the program kept for the functions the source read defines, by full name.
