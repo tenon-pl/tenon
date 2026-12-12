@@ -1,14 +1,14 @@
 # A name that names a visible type is that type in every type position, one letter or not;
 # only a name that names no visible type is a type variable, where they are written. The hint
 # for a missing impl is written as it reads.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <a: num>)
 (print ((a 1) == (a 1)))
 
 # expect error: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <a: num>)
 (impl (eq t) (def (== x y) x |> (case (a m) (y |> (case (a n) m == n)))))
 (print ((a 1) == (a 1)) ((a 1) == (a 2)))
@@ -17,7 +17,7 @@
 
 # ---
 # In a trait's method signature.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <q: num>)
 (trait (eg a) (m x:a y:t) num)
 (impl (eg num) (def (m x y) y |> (case (q n) x + n)))
@@ -43,16 +43,16 @@
 
 # ---
 # In a def's signature, and by the full name of a module read without opening it.
-(import @qualified td_t "imports/td_t.tn")
+(import @qualified imports.td_t)
 (type t <q: num>)
-(def (f x:t y:td_t.t) y)
-(print ((f (q 1) (td_t.tq 2)) == (td_t.tq 2)))
+(def (f x:t y:imports.td_t.t) y)
+(print ((f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2)))
 
-# expect error: (f (q 1) (td_t.tq 2)) == (td_t.tq 2): td_t.t has no eq: write (impl (eq td_t.t) ...)
+# expect error: (f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2): imports.td_t.t has no eq: write (impl (eq imports.td_t.t) ...)
 
 # ---
 # A module's t that the source does not open is no type there: t stays a type variable.
-(import @qualified td_t "imports/td_t.tn")
+(import @qualified imports.td_t)
 (trait (eg a) (m x:a) num)
 (type (two a b) <l: a | r: b>)
 (impl (eg (two t u)) (def (m x) 4))
@@ -62,7 +62,7 @@
 
 # ---
 # Opened, the module's t is that type.
-(import td_t "imports/td_t.tn")
+(import imports.td_t)
 (trait (eg a) (m x:a) num)
 (type (two a b) <l: a | r: b>)
 (impl (eg (two t u)) (def (m x) 4))
@@ -79,12 +79,12 @@
 # expect stderr: 5
 
 # ---
-(import @qualified td_t "imports/td_t.tn")
+(import @qualified imports.td_t)
 (type t <q: num>)
-(def (f x:t y:td_t.t) y)
-(f (td_t.tq 1) (td_t.tq 2))
+(def (f x:t y:imports.td_t.t) y)
+(f (imports.td_t.tq 1) (imports.td_t.tq 2))
 
-# expect error: f takes x:t; (td_t.tq 1) gives td_t.t
+# expect error: f takes x:t; (imports.td_t.tq 1) gives imports.td_t.t
 
 # ---
 # A type variable prints as a letter that names no visible type, so that it reads back.

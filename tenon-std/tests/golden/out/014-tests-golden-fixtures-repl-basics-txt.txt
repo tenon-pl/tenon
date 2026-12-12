@@ -84,7 +84,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
   :t EXPR        the type of EXPR on its own, not run
   :i NAME        what NAME is: signature, module, comment and definition, or type and value
   :browse [M]    the functions, types and variables of module M (the program's own by default)
-  :load M FILE   read FILE as module M, an import from its directory; :reload reads the files loaded again
+  :load M        read module M as (import M) does, again where read before; :reload reads them again
   :show          the program so far, each name once with its latest definition
   :save FILE     write the items read so far to FILE
   :replay FILE   read the lines of FILE as if typed, then go on

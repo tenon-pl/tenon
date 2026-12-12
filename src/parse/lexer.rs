@@ -408,21 +408,18 @@ fn generic_len(cs: &[u8]) -> Option<usize> {
     None
 }
 
-/// The length of the name at the start of `s`: a part, or `MODULE.NAME`, two parts joined by
-/// a `.`.
+/// The length of the name at the start of `s`: parts joined by `.`, `MODULE.NAME` where the
+/// module's name has parts of its own.
 fn name_len(s: &str) -> Result<usize, String> {
     let cs = s.as_bytes();
     let part = |at: usize| cs[at..].iter().take_while(|c| name_char(**c as char)).count();
-    let first = part(0);
-    if cs.get(first) != Some(&b'.') || !cs.get(first + 1).is_some_and(|c| name_char(*c as char)) {
-        return Ok(first);
-    }
-    let len = first + 1 + part(first + 1);
-    if !name_start(cs[first + 1] as char) {
-        return Err(format!("a name part starts with a letter or _: {}", &s[..len]));
-    }
-    if cs.get(len) == Some(&b'.') && cs.get(len + 1).is_some_and(|c| name_char(*c as char)) {
-        return Err("a name has one '.' at most: MODULE.NAME".into());
+    let mut len = part(0);
+    while cs.get(len) == Some(&b'.') && cs.get(len + 1).is_some_and(|c| name_char(*c as char)) {
+        let next = len + 1 + part(len + 1);
+        if !name_start(cs[len + 1] as char) {
+            return Err(format!("a name part starts with a letter or _: {}", &s[..next]));
+        }
+        len = next;
     }
     Ok(len)
 }

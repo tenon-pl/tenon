@@ -37,7 +37,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 # ---
 # A step with no call whose last parameter is not written gives its own value; the value
 # before is dropped.
-(import flow "imports/flow.tn")
+(import imports.flow)
 r = ((sym "x") |> (union id (sym "y + z")))
 (sym "a + b") |> (list.index 1 r)
 

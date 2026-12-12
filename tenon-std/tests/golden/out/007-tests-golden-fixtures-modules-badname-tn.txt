@@ -1,7 +1,7 @@
 ==== command
 tenon tests/golden/fixtures/modules/badname.tn
 ==== exit
-0
+1
 ==== stdout
-3
 ==== stderr
+error: import my-lib: a module's name is names joined by '.', and my-lib has '-'

@@ -1,6 +1,6 @@
 # modules.md section 1: a name in the wrong position is an error of the parse, reported before
 # the errors the check finds in earlier items.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (print ("a" + 1))
 inc = 3
@@ -10,7 +10,7 @@ inc = 3
 # ---
 # modules.md section 1: a function parameter given to a value parameter of an operator has its
 # last parameter filled by the previous step's output.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (f g:num->num x:num) x |> (g + 1))
 (print (f inc 4))
@@ -19,7 +19,7 @@ inc = 3
 
 # ---
 # modules.md section 1: the operands of && need num.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print ("a" && 1))
 
 # expect error: "a" gives text, not a num
@@ -27,7 +27,7 @@ inc = 3
 # ---
 # modules.md section 2: module names are apart from the names of variables; the tags of a
 # type definition are functions of its module.
-(import flow "imports/flow.tn")
+(import imports.flow)
 list = 3
 (print list (list.one list) (else 0 (opt.some 5)))
 
@@ -41,23 +41,23 @@ list = 3
 
 # ---
 # modules.md section 3: the examples with m.tn. A file is read once; importing it again opens it.
-(import m "imports/quoted/m.tn")
-(import m "imports/quoted/m.tn")
+(import imports.quoted.m)
+(import imports.quoted.m)
 (print (twice 3))
 
 # expect stderr: m runs
 # expect stderr: 6
 
 # ---
-(import m "imports/quoted/m.tn")
-(print (m.twice 3))
+(import imports.quoted.m)
+(print (imports.quoted.m.twice 3))
 
 # expect stderr: m runs
 # expect stderr: 6
 
 # ---
-(import @qualified m "imports/quoted/m.tn")
-(import m "imports/quoted/m.tn")
+(import @qualified imports.quoted.m)
+(import imports.quoted.m)
 (print (twice 3))
 
 # expect stderr: m runs
@@ -65,27 +65,29 @@ list = 3
 
 # ---
 # modules.md section 3: opening applies only to the source that writes the import.
-(import a "imports/a.tn")
+(import imports.a)
 (print imported_b)
 
-# expect error: unknown name imported_b; imported_b is not opened: write b.imported_b
+# expect error: unknown name imported_b; imported_b is not opened: write imports.sub.b.imported_b
 
 # ---
-(import a "imports/a.tn")
-(print b.imported_b imported_a)
+(import imports.a)
+(print imports.sub.b.imported_b imported_a)
 
 # expect stderr: a.tn runs
 # expect stderr: 1 2
 
 # ---
-# modules.md section 3: a file whose module name is that of a registered source.
-(import f64 "imports/md/f64.tn")
+# modules.md section 3: a file's module is its whole path, so imports/md/f64.tn is no second f64.
+(import imports.md.f64)
+(import @qualified f64)
+(print imports.md.f64.zz (f64.round 2.5))
 
-# expect error: module f64 is read from f64 and from imports/md/f64.tn
+# expect stderr: 7 3.0
 
 # ---
 # modules.md section 3: a module's junctions come from what it reads in, @qualified included.
-(import md_reads "imports/md_reads.tn")
+(import imports.md_reads)
 (print (md_once (list.one 1)))
 
 # expect stderr: [3]
@@ -93,15 +95,15 @@ list = 3
 # ---
 # modules.md section 3: an @inline body takes the junctions of the module of its call; the
 # same body in a def that runs takes those of its own module, which has none.
-(import flow "imports/flow.tn")
-(import md_inline "imports/md_inline.tn")
+(import imports.flow)
+(import imports.md_inline)
 (print (md_bump (list.one 1)))
 
 # expect stderr: [2]
 
 # ---
-(import flow "imports/flow.tn")
-(import md_inline "imports/md_inline.tn")
+(import imports.flow)
+(import imports.md_inline)
 (print (md_plain (list.one 1)))
 
 # expect error: md_plain takes x:num; here it gets [num]: (md_plain x:num) num->num
@@ -109,9 +111,9 @@ list = 3
 # ---
 # modules.md section 3: a function of another module redefined by its full name takes the
 # junctions of the module that wrote it.
-(import flow "imports/flow.tn")
-(import md_inline "imports/md_inline.tn")
-(def (md_inline.md_keep l:[num]) l |> md_inc)
+(import imports.flow)
+(import imports.md_inline)
+(def (imports.md_inline.md_keep l:[num]) l |> md_inc)
 (print (md_keep (list.one 1)))
 
 # expect stderr: [2]
@@ -119,7 +121,7 @@ list = 3
 # ---
 # modules.md section 3.1: an assert of a module's statements checks at the import.
 (print "program starts")
-(import md_assert "imports/md_assert.tn")
+(import imports.md_assert)
 (print "not reached either")
 
 # expect stderr: program starts
@@ -128,38 +130,38 @@ list = 3
 
 # ---
 # modules.md section 4: opening two modules with a name each is no error until it is used.
-(import md_shared1 "imports/md_shared1.tn")
-(import md_shared2 "imports/md_shared2.tn")
-(print md_shared1.shared md_shared2.shared)
+(import imports.md_shared1)
+(import imports.md_shared2)
+(print imports.md_shared1.shared imports.md_shared2.shared)
 
 # expect stderr: 1 2
 
 # ---
-(import md_shared1 "imports/md_shared1.tn")
-(import md_shared2 "imports/md_shared2.tn")
+(import imports.md_shared1)
+(import imports.md_shared2)
 (print shared)
 
-# expect error: shared is ambiguous: md_shared1.shared and md_shared2.shared are both visible; write one of them
+# expect error: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
 
 # ---
 # modules.md section 4: a local name is not the name of a visible global name.
-(import m "imports/quoted/m.tn")
+(import imports.quoted.m)
 (def (f keep) keep)
 
 # expect error: def (f keep): parameter keep is the name of a variable, function or definition
 
 # ---
-(import flow "imports/flow.tn")
-(import m "imports/quoted/m.tn")
+(import imports.flow)
+(import imports.quoted.m)
 (def (f x) x |> (union (twice = id |> twice)))
 
 # expect error: twice is a function and cannot be assigned: (twice n:num) num
 
 # ---
-# modules.md section 5: the example; twice, in m, calls the new m.step, which reads the new m.keep.
-(import m "imports/quoted/m.tn")
-(def (m.step n:num) n * m.keep + 1)
-m.keep = 5
+# modules.md section 5: the example; twice, in m, calls the new imports.quoted.m.step, which reads the new imports.quoted.m.keep.
+(import imports.quoted.m)
+(def (imports.quoted.m.step n:num) n * imports.quoted.m.keep + 1)
+imports.quoted.m.keep = 5
 (print (twice 3))
 
 # expect stderr: m runs
@@ -168,16 +170,16 @@ m.keep = 5
 # ---
 # modules.md section 5: a redefinition by the full name keeps the signature and the kind of
 # value; the head of a definition writes a name of another module in full.
-(import m "imports/quoted/m.tn")
-(def (m.step n:num) "a")
+(import imports.quoted.m)
+(def (imports.quoted.m.step n:num) "a")
 
-# expect error: def (m.step n): the body gives text, where its definition before gives num
+# expect error: def (imports.quoted.m.step n): the body gives text, where its definition before gives num
 
 # ---
-(import m "imports/quoted/m.tn")
-m.keep = "a"
+(import imports.quoted.m)
+imports.quoted.m.keep = "a"
 
-# expect error: m.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
+# expect error: imports.quoted.m.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 # modules.md section 5: builtin functions cannot be redefined.
@@ -200,21 +202,21 @@ m.keep = "a"
 # ---
 # modules.md section 7: an operator of another module is redefined by its full name; its
 # declaration is seen only where the module is opened.
-(import ops "imports/ops.tn")
-(def (ops.<+> a:num b:num) a - b)
+(import imports.ops)
+(def (imports.ops.<+> a:num b:num) a - b)
 (print (5 <+> 2))
 
 # expect stderr: 3
 
 # ---
-(import @qualified ops "imports/ops.tn")
+(import @qualified imports.ops)
 (print (1 <+> 2))
 
 # expect error: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # modules.md section 7: an operator's function has no last parameter: a call writes all operands.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (3 |> (2 +)))
 
 # expect error: expected an expression, found )

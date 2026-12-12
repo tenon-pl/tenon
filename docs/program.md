@@ -16,7 +16,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 | `(trait ...)`, `(impl ...)` | a trait and its methods, and impls ([Traits and impls](traits.md)); items after the trait are read after it |
 | `(def @junction ...)`, `(def @convert ...)` | how a step's value is given to the next step; the core comes with no such definitions ([Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junctions) section 3) |
 | `NAME = VALUE` | **defines** the global variable `NAME` ([Variables and scope](variables.md#top-level-definitions) section 7) |
-| `(import NAME "PATH")`, `(import NAME)` | reads in and opens a module ([Names and modules](modules.md#import) section 3) |
+| `(import MODULE)` | reads in and opens a module ([Names and modules](modules.md#import) section 3) |
 | a statement | any step or pipeline: `(print "hello world")`, `1 + 2`, `(1, 2) \|> (print "a")` |
 
 - `import` can only be written at the top level; the module's own statements run there, as a sequence of their own ([Names and modules](modules.md#module-statements) section 3.1).
@@ -61,7 +61,7 @@ Before its own items, a program reads its libraries and the prelude; both come f
 
 **The prelude**
 
-- Its modules are read in the order of libraries and registration, each in its own module.
+- Its modules are read in the order of libraries and registration, each in its own module; a module another one imports is read at that import at the latest.
 
 **The host**
 
@@ -77,6 +77,7 @@ A program is read in and checked; after the check passes it runs once from top t
 - Check errors and runtime failures both end this run ([Checks and warnings](errors.md)); warnings do not.
 - The program's value is written by its type's `show`, and `print` writes as usual.
 - A program is read in module `program`, whether the caller gives it or it is read from a file, whatever the file's name ([Names and modules](modules.md#import) section 3).
+- The files it imports are named by their paths from the directory of its file (`tenon FILE`, `Program::in_dir`), or from the current directory for text the caller gives (`tenon -e`, `tenon -`, `Program::new`).
 
 **Run settings** are given by the run entry point (Rust's `Options`, [How a host registers](host.md) section 6):
 

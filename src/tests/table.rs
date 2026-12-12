@@ -124,7 +124,7 @@ fn value(source: &str) -> Result<String, String> {
 }
 
 fn value_with(source: &str, options: &Options) -> Result<String, String> {
-    let flow = "(import flow \"tests/lang/imports/flow.tn\")";
+    let flow = "(import tests.lang.imports.flow)";
     let ran = run(format!("(import table)\n{flow}\n{source}"), options);
     let v = ran.map_err(|e| e.to_string())?.value;
     Ok(v.map_or_else(|| "nothing".into(), |v| written(&v)))
@@ -211,7 +211,7 @@ fn inference_through_polymorphic_defs() {
     assert_eq!(value(&format!("{src}new_table |> (twice 1 \"x\") |> size_of")).unwrap(), "1");
     assert_eq!(value(&format!("{src}new_table |> (twice \"k\" (1, 2)) |> (get \"k\") |> (else (0, 0))")).unwrap(), "(1, 2)");
     let mut prog = crate::Program::new();
-    prog.read(format!("(import table)\n(import flow \"tests/lang/imports/flow.tn\")\n{src}")).unwrap();
+    prog.read(format!("(import table)\n(import tests.lang.imports.flow)\n{src}")).unwrap();
     let (c, _) = prog.finish().unwrap();
     assert_eq!(c.signature("twice").unwrap(), "(twice k:a v:b t:(table a b)) (table a b) where a: eq");
     assert_eq!(c.signature("size_of").unwrap(), "(size_of t:(table a b)) num");

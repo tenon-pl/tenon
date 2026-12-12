@@ -342,7 +342,7 @@ fn counted(_: &toy::Tally) -> u64 {
 fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     install();
     let mut l = Library::new("t");
-    l.source("t1", "# f.\n(extern (f t:sym) num)", "a test");
+    l.source("t1", format!("# f.\n(extern (f t:sym) num){OPENS}").leak(), "a test");
     l.typed("t1.f", typed!(counted));
     let e = tenon_lang::check(&[l]).unwrap_err().to_string();
     assert!(e.starts_with("(extern (t1.f t:sym) num): host::counted ("), "{e}");
@@ -361,11 +361,15 @@ fn context_second(_: u64, _: &tenon_lang::Cx, t: &toy::Sym) -> u64 {
     toy::size(t) as u64
 }
 
+/// The imports of the sources of these tests, after their items so that the lines of their
+/// errors are those of `source`: declarations see what every import of their source opens.
+const OPENS: &str = "\n(import num)\n(import io)\n(import sym)\n(import toy)\n";
+
 /// What `check` reports on a library whose source `t1` is `source` and whose code is `code`.
 fn checked(source: &'static str, code: impl FnOnce(&mut Library)) -> String {
     install();
     let mut l = Library::new("t");
-    l.source("t1", source, "a test");
+    l.source("t1", format!("{source}{OPENS}").leak(), "a test");
     code(&mut l);
     tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
 }
@@ -616,10 +620,9 @@ fn a_shared_node_is_another_memo_key_where_a_program_redefines_what_it_calls() {
     std::fs::create_dir_all(&dir).unwrap();
     let lib = dir.join("ml.tn");
     std::fs::write(&lib, "(import toy)\n(def (step g:[sym]) g |> upper)\n(def (run g:[sym]) g |> (memo \"ml\" budget (best 1 step)))\n").unwrap();
-    let path = lib.display().to_string().replace('\\', "/");
     let run = |own: &str| {
-        let mut p = Program::new();
-        p.read(format!("(import ml \"{path}\")\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
+        let mut p = Program::in_dir(&dir);
+        p.read(format!("(import ml)\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
         let (c, _) = p.finish().unwrap_or_else(|e| panic!("{e}"));
         execute(&c, &Options::default()).unwrap_or_else(|e| panic!("{e}")).written.unwrap()
     };

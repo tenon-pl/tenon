@@ -7,14 +7,14 @@
 # ---
 # The pipeline argument of tag, after its value parameters, is checked like any other.
 (import @qualified toy)
-(def (f g:[sym]) g |> (pipe.if 0 (r = id) id) |> (toy.tag "x" (r |> id)))
+(def (f g:[sym]) g |> (num.if 0 (r = id) id) |> (toy.tag "x" (r |> id)))
 (sym "x") |> f
 
 # expect error: def (f g): if gets [sym] by @junction apply and @junction map alike: write the type it takes
 
 # ---
 # A binding in a branch of case counts in that branch only.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (c n:num) (some n) |> (case (some v) (w = v) none (w = 0)) |> w)
 (c 1)
 
@@ -23,7 +23,7 @@
 # ---
 # A binding in a branch of case is a local variable of the run in the later top-level steps too,
 # read where it may be unbound.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (some 2) |> (case (some v) (w = v) none (w = 0))
 w
 

@@ -62,15 +62,15 @@ impl Session {
         self.output = out;
     }
 
-    /// `feed` of `(import MODULE "PATH")`, the file read again where it was read before.
-    pub fn load(&mut self, module: &str, path: &str) -> Result<Reply, Error> {
+    /// `feed` of `(import MODULE)`, the module read again where it was read before.
+    pub fn load(&mut self, module: &str) -> Result<Reply, Error> {
         let before = self.prog.snapshot();
-        self.prog.forget_file(std::path::Path::new(path));
-        let text = format!("(import {module} {})", crate::quoted(path));
-        self.feed_after(before, text.into(), Some(&format!("{module} {path}")))
+        self.prog.forget_module(crate::Sym::of(module));
+        let text = format!("(import {module})");
+        self.feed_after(before, text.into(), Some(module))
     }
 
-    /// `text` read after `before`; `history` writes it as fed, or as `:load MODULE PATH` for `load`.
+    /// `text` read after `before`; `history` writes it as fed, or as `:load MODULE` for `load`.
     fn feed_after(&mut self, before: Program, text: Text, load: Option<&str>) -> Result<Reply, Error> {
         let r = self.prog.read(text.clone()).and_then(|_| self.advance(&before, before.passes.program.len()));
         match r {
@@ -79,7 +79,7 @@ impl Session {
                     self.library = items_of(&text).ok().and_then(|is| is.into_iter().map(|(_, i)| i).find(|i| i.starts_with("(import")).map(shown));
                 }
                 match load {
-                    Some(path) => self.history += &format!(":load {path}\n"),
+                    Some(module) => self.history += &format!(":load {module}\n"),
                     None => replayed(&text, &mut self.history),
                 }
                 Ok(reply)
@@ -288,7 +288,7 @@ impl Session {
         for item in self.prog.passes.items() {
             out += &match item {
                 Item::Assign { shown, value } => format!("{shown} = {value}\n"),
-                Item::Import { module, path, qualified } => crate::parse::source::import_text(module, path, qualified) + "\n",
+                Item::Import { module, qualified } => crate::parse::source::import_text(module, qualified) + "\n",
                 Item::Statement(s) | Item::Type(s) => format!("{s}\n"),
                 Item::Def { comment, pretty } => format!("# {comment}\n{pretty}\n"),
             };
@@ -298,7 +298,7 @@ impl Session {
 
     /// The items fed that were read, in order, as `tenon repl` reads them: a text fed is
     /// written as it is where its lines read as one item, else between `:{` and `:}`; a `load`
-    /// is `:load MODULE PATH`.
+    /// is `:load MODULE`.
     pub fn history(&self) -> &str {
         &self.history
     }

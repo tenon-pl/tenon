@@ -1,5 +1,5 @@
 # A maybe of the tags of other modules' maybe, and its size.
-(import flow "flow.tn")
-(import sized "sized.tn")
+(import imports.flow)
+(import imports.sized)
 (type (maybe a) <nothing | just: a>)
 (impl (sized (maybe a)) (def (size_of x) x |> (case (just v) (size_of v) + 1 nothing 0)))

@@ -7,6 +7,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - The modules are `opt`, `list`, `pipe`, `num`, `io`, `time` and `f64`, together called **std**.
 - Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
+- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` imports nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
 - Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 8).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each declaration.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
@@ -37,7 +38,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 
 - The full signatures are those in these sources; `:browse M` of `tenon repl` lists those of module `M`, with full names.
 - The comment line just before a declaration is its description.
-- The types of a declaration may name the type definitions the registered sources declare: one of its own module or of a module every program opens by its name, any by its full name (`lights.light`). The type definitions are read before the `extern` declarations, so a declaration may name one written after it.
+- The types of a declaration may name the type definitions the registered sources declare: one of its own module or of a module its source imports by its name, any by its full name (`lights.light`). The type definitions are read before the `extern` declarations, so a declaration may name one written after it.
   - Two visible modules with a type definition of the written name: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name).
   - Type definitions whose bodies name each other: `ring: its body names a type whose body names ring`.
 - Assignment is not a function and has no declaration.
@@ -180,7 +181,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 - An `impl` `extern` method may carry them too: `(extern @pure (== x:[a] y:[a]) num where a: eq)`.
 - Traits are declared by registered sources (the language's `eq`, `ord`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
-- Write a trait name of this module or of a module every program opens, or a full name.
+- Write a trait name of this module or of a module the source imports, or a full name.
 - A call passes impls according to the constraints. The Rust implementation takes the dictionaries of these impls as generic type parameters: one `&E` for each, in the order the signature writes the constraints; a trait's `@rust` gives the Rust trait `E` must implement ([How a host registers](host.md#dictionaries) section 3).
 
 **`TYPE...`**
@@ -338,7 +339,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 <details>
 <summary>Details</summary>
 
-- std's are registered by the library `std` of the crate `tenon-std` (`list.index`, `pipe.if`, `num.(ord num).<`, ...), which also gives whether a condition is 0, and the names of `num` and `text`. A host's are registered by the host's library ([How a host registers](host.md)).
+- std's are registered by the library `std` of the crate `tenon-std` (`list.index`, `num.if`, `num.(ord num).<`, ...), which also gives whether a condition is 0, and the names of `num` and `text`. A host's are registered by the host's library ([How a host registers](host.md)).
 - The core reads code only through the registry and does not use the names `num` and `text`.
 - std marks `(eq num)`, `(eq f64)`, the other `eq`s of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)` `@structural`.
 - A literal is written out by the `show` impl of its type; the core finds this impl through the trait, not by name.
@@ -393,7 +394,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 ```
 
 - The parameters are distinct names without a module, of any spelling; their count is the number of parameters to give when writing the type ([Values, types and pipelines](pipeline.md#foreign) section 4).
-- The type belongs to the module of its source. Another source's declarations see it by its name only where that source opens the module (its library, or one installed before it, opens it; [Names and modules](modules.md#import) section 3), else by its full name (`toy.tally`); a name they do not see is a type variable there.
+- The type belongs to the module of its source. Another source's declarations see it by its name only where that source imports the module ([Names and modules](modules.md#import) section 3), else by its full name (`toy.tally`); a name they do not see is a type variable there.
 - **Carriers**: `CARRIER` says how the core stores and passes this type's values, without knowing what the values mean.
 
 | Carrier | Holds | In the process |
@@ -570,7 +571,6 @@ Pipeline combinators.
 (extern @pure (pipe.id x:a) a)
 (extern @pure (pipe.union p:[a]->[b]... l:[a]) [b])
 (extern (pipe.first p:[a]->[a]... l:[a]) [a] where a: eq)
-(extern (pipe.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 (extern @pure (pipe.same r:a? x:a?) num where a: eq)
 ```
 
@@ -579,7 +579,6 @@ Pipeline combinators.
 | `id` | Gives the value it got unchanged | — |
 | `(union a b ...)` | Each runs on the same value it got; the outputs are joined in branch order, no dedup | A branch giving an empty list just adds nothing; `(union)` with no branches, given a previous step's output, gives an empty list (section 1) |
 | `(first a b ...)` | Runs them in turn and returns the first result that is not empty and differs from the value it got; if there is none, returns the value it got. "Differs" is by the elements' `eq` | `(first)` with no branches, given a previous step's output, gives an empty list (section 1) |
-| `(if C a b)` | Evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position | — |
 | `(same r)` | A numeric function: 1 when `r` and `x` both have values and are equal, 0 when either is none (an element is taken as `some` through `@convert some`, [Expressions](expressions.md#numeric-functions) section 3) | Comparing the first elements of two empty lists gives 0 |
 
 - `a |> b` is not a function: it runs in order, hands the previous step's value to the next step, and is a scope.
@@ -589,7 +588,6 @@ Pipeline combinators.
 ```
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
-l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 ```
 
 <a id="num"></a>
@@ -633,12 +631,10 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
-(impl @structural (eq text) (extern @pure (== x:text y:text) num))
 (impl @structural (eq [a]) (extern @pure (== x:[a] y:[a]) num where a: eq))
 (impl @structural (eq a?) (extern @pure (== x:a? y:a?) num where a: eq))
 (impl (ord num) (extern @pure (< x:num y:num) num) (extern @pure (<= x:num y:num) num))
 (impl (ord f64) (extern @pure (< x:f64 y:f64) num) (extern @pure (<= x:f64 y:f64) num))
-(impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl (arith num)
   (extern @pure (+ x:num y:num) num)
   (extern @pure (- x:num y:num) num)
@@ -655,6 +651,7 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T is each of the ten number types
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 i8 i16 i32 i64 f64 f32
+(extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 @inline (num.!= x y)
 @inline (num.&& a b)
 @inline (num.|| a b)
@@ -706,10 +703,12 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 - Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* /` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - `inf` and `nan` are `extern`s with no parameters: `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞; `nan` is NaN, equal to nothing, not even itself.
 - `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
+- `(if C a b)` evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position. It is num's, as the conditions `&&` and `||` written by it are.
 - For what each operation gives (wrapping, dividing by 0) see [Expressions](expressions.md#arithmetic) section 2; for how operator expressions are read, see section 1 of the same file.
 
 ```
 (print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
 
@@ -788,7 +787,7 @@ l |> (id != 1)                                   # [0, 1]
 
 **Operators**
 
-- A source that opens `num` (every program) sees the precedence declarations from its start; another visible declaration for the same symbol (both infix or both prefix) is an error.
+- A program sees these precedence declarations from its start, a registered source that imports `num` from the import on; another visible declaration for the same symbol (both infix or both prefix) is an error.
 - `inf` and `nan` are `tenon_std::float::inf` and `nan`; `0.0 / 0.0` is also `nan`.
 - The code of `!` and of the `num` and `text` impls of `eq`, `ord` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
 - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`. `b` reads the value of the step it is in, not the `a` that `if` gives it ([Evaluation](evaluation.md#operator-reading) section 5).
@@ -822,6 +821,8 @@ Text, and what a program writes out and checks.
 (impl @structural (show num) (extern @pure (show x:num) text))
 (impl (show f64) (extern @pure (show x:f64) text))
 (impl (show T) (extern @pure (show x:T) text))   # T is u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq text) (extern @pure (== x:text y:text) num))
+(impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl @structural (show text) (extern @pure (show x:text) text))
 (impl (show [a]) (extern @pure (show x:[a]) text where a: show))
 (impl (show a?) (extern @pure (show x:a?) text where a: show))

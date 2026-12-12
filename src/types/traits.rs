@@ -1236,15 +1236,17 @@ fn registered_trait(full: Full) -> Option<Arc<Trait>> {
     registered().iter().find(|t| t.full_name() == full).cloned()
 }
 
-/// The trait a `where` of a declaration of the registered source of module `module` names
-/// `w`: by its full name, or by its name in that module or a module every program opens.
-pub(crate) fn registered_named(w: &str, module: &str) -> Option<Arc<Trait>> {
-    match w.contains('.') {
-        true => registered_trait(Full::find(w)?),
-        false => {
-            let visible = |m: &str| m == module || crate::parse::names::core().iter().any(|c| *c == m);
-            registered().iter().find(|t| t.name == w && visible(&t.module)).cloned()
-        }
+/// The trait a `where` of a declaration read (`declared::reading`) names `w`: by its full name,
+/// or by its name in the source's module or a module it imports.
+pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
+    if crate::parse::names::qualified(w).is_some() {
+        return Ok(Full::find(w).and_then(registered_trait));
+    }
+    let seen: Vec<&Arc<Trait>> = registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect();
+    match seen[..] {
+        [] => Ok(None),
+        [t] => Ok(Some(t.clone())),
+        [a, b, ..] => Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", a.full_name(), b.full_name())),
     }
 }
 

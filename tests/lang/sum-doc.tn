@@ -1,5 +1,5 @@
 # sums.md: the first example block.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (type (list a) <nil | cons: (a, (list a))>)
 (type result <ok: num | err: text>)
@@ -13,7 +13,7 @@
 
 # ---
 # (opt num) and num? are one type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x:(opt num)) x)
 (def (h x:num?) x)
 (print (f (opt.some 3)) (h (index 0 (list.one 4))) ((f opt.none) == opt.none))
@@ -23,7 +23,7 @@
 # ---
 # A type definition with the tags of X? is another type: X?'s values do not go where it is
 # needed, and its values have no eq or show of X?.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (maybe a) <none | some: a>)
 (def (g x:(maybe num)) x)
 (g (opt.some 3))
@@ -39,7 +39,7 @@
 # ---
 # A sum is written as the right side of a type definition; its tags carry other types by name,
 # X? of them too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type yz <y | z>)
 (type nest <x: yz | w>)
 (type ab <a | b>)
@@ -63,17 +63,17 @@ c:result->num = (case (ok v) v (err e) 0)
 # ---
 # Tags belong to the type definition that declares them: another module's definition of the
 # same tags is another type.
-(import flow "imports/flow.tn")
-(import @qualified opt2 "imports/opt2.tn")
+(import imports.flow)
+(import @qualified imports.opt2)
 (type (maybe a) <nothing | just: a>)
 (def (f x:(maybe num)) x |> (case (just v) v nothing 0))
-(f (opt2.just 3))
+(f (imports.opt2.just 3))
 
-# expect error: f takes x:(maybe num); here it gets (opt2.maybe num): (f x:(maybe num)) num
+# expect error: f takes x:(maybe num); here it gets (imports.opt2.maybe num): (f x:(maybe num)) num
 
 # ---
 # Printing: by the type definition, by its notation.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (list a) <nil | cons: (a, (list a))>)
 (def (f a:(list num) b:(list text?) c:(num->num)?) 1)
 
@@ -85,7 +85,7 @@ c:result->num = (case (ok v) v (err e) 0)
 
 # ---
 # A type definition is used like a foreign type: in a list, with a tuple parameter, as a name.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (list a) <nil | cons: (a, (list a))>)
 (type result <ok: num | err: text>)
 (def (f a:[(list text)] b:(list (num, text)) c:result) 1)
@@ -98,7 +98,7 @@ c:result->num = (case (ok v) v (err e) 0)
 
 # ---
 # A type definition named as a tag does not clash with the tag.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (type @derive show cons <c: num>)
 (print (cons (1, nil)) (c 2))
@@ -107,7 +107,7 @@ c:result->num = (case (ok v) v (err e) 0)
 
 # ---
 # A program's own opt makes opt without a module ambiguous.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (opt a) <nothing | just: a>)
 (def (f x:(opt num)) x)
 
@@ -116,7 +116,7 @@ c:result->num = (case (ok v) v (err e) 0)
 # ---
 # A constructor: written in full, filled by the previous step's output, alone a function value;
 # none is a value; a tuple carried is written (cons (1, nil)) or (1, (cons (2, nil))) |> cons.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 f:num->(opt num) = some
 (print (some 3) (3 |> some) (3 |> (some)) (f 4) (cons (1, nil)) ((1, (cons (2, nil))) |> cons))
@@ -125,7 +125,7 @@ f:num->(opt num) = some
 
 # ---
 # A tuple holding nil, whose type the site does not fix, does not fit cons at a junction.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (1, nil) |> cons
 
@@ -134,27 +134,27 @@ f:num->(opt num) = some
 # ---
 # At a junction: ok takes num, so a list is mapped; some takes a type variable, so it is
 # ambiguous; where no junction fits, the constructor's function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show result <ok: num | err: text>)
 (print ((list.one 1) |> ok))
 
 # expect stderr: [(ok 1)]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (list.one 1) |> some
 
 # expect error: some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show result <ok: num | err: text>)
 "a" |> ok
 
 # expect error: the program writes its value ok (no @junction here hands it the value it reads): num->result has no show: function values have no impls
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show result <ok: num | err: text>)
 (ok "a")
 
@@ -162,7 +162,7 @@ f:num->(opt num) = some
 
 # ---
 # sums.md section 4: the examples.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (type result <ok: num | err: text>)
 (print ((ok 3) |> (case (ok v) v (err e) 0)) (case (ok v) v (err e) 0 (err "x")) ((some 3) |> (case some inc none 0)) ((ok 3) |> (case ok inc _ 0)))
@@ -178,7 +178,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # A branch with a value reads it: a call missing its last parameter is filled by it.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (3 |> some |> (case some show none "none")) ((some 3) |> (case (some v) (v |> (id + 1)) none 0)))
 
 # expect stderr: 3 4
@@ -186,7 +186,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 # The branch of a tag that carries no value is like a value parameter: inc alone there is a
 # function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 f:num?->num = (case some inc none inc)
 
@@ -194,7 +194,7 @@ f:num?->num = (case some inc none inc)
 
 # ---
 # A typed name in a pattern binds a function variable.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 o = (some inc)
 (print (o |> (case (some f:num->num) (f 3) none 0)) (o |> (case (some f:num->num) (3 |> f) none 0)))
@@ -202,7 +202,7 @@ o = (some inc)
 # expect stderr: 4 4
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 o = (some inc)
 o |> (case (some f:text->num) 1 none 0)
@@ -211,14 +211,14 @@ o |> (case (some f:text->num) 1 none 0)
 
 # ---
 # A pattern names a tag by its full name too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print ((some 3) |> (case (opt.some v) v opt.none 0)))
 
 # expect stderr: 3
 
 # ---
 # A case whose branches give no value passes on what it got; only a single value is taken apart.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print ((some 3) |> (case (some v) (print "got" v) none (print "none"))))
 
 # expect stderr: got 3
@@ -226,7 +226,7 @@ o |> (case (some f:text->num) 1 none 0)
 
 # ---
 # Branches bind their own names; the same name in two branches with different types.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type result <ok: num | err: text>)
 (print ((err "e") |> (case (ok v) v (err v) (v == "e"))))
 
@@ -234,7 +234,7 @@ o |> (case (some f:text->num) 1 none 0)
 
 # ---
 # A case in an @inline body is expanded at each call site: else on different types in one body.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f a:num? b:text?) ((else 0 a), (else "" b)))
 (print (f (some 1) none))
 
@@ -242,7 +242,7 @@ o |> (case (some f:text->num) 1 none 0)
 
 # ---
 # case is a call anywhere: in an expression, in a function-type position.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one (some 1)) (list.one (some 3)))
 (print (((some 3) |> (case (some v) v none 0)) + 1) (l |> (filter (case (some v) (v > 2) none 0))))
 
@@ -251,14 +251,14 @@ l = (list.concat (list.one (some 1)) (list.one (some 3)))
 # ---
 # A written X goes as it is or through one @convert; when it does not fit, the signature writes
 # the branches as parameters named by their tags.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type result <ok: num | err: text>)
 (print (case (some v) v none 0 3))
 
 # expect stderr: 3
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type result <ok: num | err: text>)
 (case ok 1 err 2 3)
 
@@ -267,7 +267,7 @@ l = (list.concat (list.one (some 1)) (list.one (some 3)))
 # ---
 # A value of a sum is taken apart through apply; an X given where X? is taken apart through
 # @convert some.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.one 5)
 (print ((list.index 0 l) |> (case (some v) v none 0)) (3 |> (case (some v) v none 0)))
 
@@ -275,7 +275,7 @@ l = (list.one 5)
 
 # ---
 # A def's signature through case; a parameter of a sum type takes a value of the same structure.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (list a) <nil | cons: (a, (list a))>)
 (def (head l) l |> (case nil none (cons (h, t)) (some h)))
 
@@ -286,7 +286,7 @@ l = (list.one 5)
 # ---
 # A recursive type's inside is no type variable: (list twice) does not go where (list num) is
 # needed.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (list a) <nil | cons: (a, (list a))>)
 (type (twice a) <two: (a, a)>)
 (def (f l:(list num)) l)
@@ -296,7 +296,7 @@ l = (list.one 5)
 
 # ---
 # Sums compare through eq; a sum carrying no impl has none.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (some inc) == (some inc)
 
@@ -305,7 +305,7 @@ l = (list.one 5)
 # ---
 # Values of one type compare by tag; @derive show writes the form of
 # construction, tags without the module.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (type @derive show shape <rect: (num, num) | dot>)
@@ -317,7 +317,7 @@ l = (list.one 5)
 # ---
 # sums.md section 7: the hint of @default at a parameter, an operand and a global variable's
 # right side; a type definition without @default gives none.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 o = (index 0 (list.one 1))
 (inc o)
@@ -325,21 +325,21 @@ o = (index 0 (list.one 1))
 # expect error: o gives num?, where a num is needed: write (else D o)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 o = (index 0 (list.one 1))
 o + 1
 
 # expect error: o gives num?, where a num is needed: write (else D o)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 n = 0
 (def (f) n = (index 0 (list.one 1)) |> n)
 
 # expect error: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?; write (else D (index 0 (one 1)))
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (maybe a) <nothing | just: a>)
 (def (inc n:num) n + 1)
 (inc (just 1))
@@ -347,14 +347,14 @@ n = 0
 # expect error: inc takes n:num; here it gets (maybe num): (inc n:num) num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @default pick (two a b) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
 # expect error: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @default pick @default pick (two a) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
@@ -363,7 +363,7 @@ n = 0
 # ---
 # else on a function value: a function name alone as its default is its function value where
 # there is no previous output, filled by it where there is.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (ap x f:num->num) (f x))
 o = (some inc)

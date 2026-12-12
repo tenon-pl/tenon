@@ -110,7 +110,7 @@ u = (sym "x") |> (print size h)
 
 # ---
 # A function variable is a function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 f:sym->num = size
 (print f)
 

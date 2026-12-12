@@ -12,14 +12,14 @@
 # expect error: id < 2 gives num->num here, where num is taken
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (spin n:num) n |> (if (id < 2) id ((spin (id - 1)) + (spin (id - 2)))))
 (spin 10)
 
 # expect value: 55
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (spin n:num) n |> (if (id < 2) id ((spin (id - 1)) + (spin (id - 2)))))
 (def (f m:num) m |> (spin (m + 1)) |> (spin (2 + 1)))
 (f 3)

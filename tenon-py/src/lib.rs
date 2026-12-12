@@ -209,12 +209,12 @@ impl Session {
         after(self.reply(py, r), &failed)
     }
 
-    /// Reads the file `path` as `(import MODULE "PATH")`, again where it was read before.
-    #[pyo3(signature = (module, path, output = None))]
-    fn load(&mut self, py: Python<'_>, module: &str, path: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    /// Reads the module `module` as `(import MODULE)`, again where it was read before.
+    #[pyo3(signature = (module, output = None))]
+    fn load(&mut self, py: Python<'_>, module: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         let failed = Rc::default();
         self.session.set_output(Some(channel(output, &failed)));
-        let r = self.session.load(module, path);
+        let r = self.session.load(module);
         after(self.reply(py, r), &failed)
     }
 

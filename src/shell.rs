@@ -84,7 +84,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
   :t EXPR        the type of EXPR on its own, not run
   :i NAME        what NAME is: signature, module, comment and definition, or type and value
   :browse [M]    the functions, types and variables of module M (the program's own by default)
-  :load M FILE   read FILE as module M, an import from its directory; :reload reads the files loaded again
+  :load M        read module M as (import M) does, again where read before; :reload reads them again
   :show          the program so far, each name once with its latest definition
   :save FILE     write the items read so far to FILE
   :replay FILE   read the lines of FILE as if typed, then go on
@@ -271,11 +271,11 @@ pub(crate) fn session_loop(session: &mut Session, input: &mut dyn Lines, out: &m
     run_lines(session, input, out, err, &mut State::default());
 }
 
-/// What the loop keeps across the files `:replay` reads: the files `:load` read, whether times
+/// What the loop keeps across the files `:replay` reads: the modules `:load` read, whether times
 /// are written, and the files being replayed.
 #[derive(Default)]
 struct State {
-    loaded: Vec<(String, String)>,
+    loaded: Vec<String>,
     time: bool,
     replaying: Vec<std::path::PathBuf>,
 }
@@ -324,18 +324,17 @@ fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, 
                     st.time = arg.ends_with("on");
                     Ok(String::new())
                 }
-                (":load", a) if a.contains(char::is_whitespace) => {
-                    let (m, f) = a.split_once(char::is_whitespace).map(|(m, f)| (m.to_string(), f.trim().to_string())).expect("a space");
-                    let r = timed(st.time, out, err, || session.load(&m, &f));
-                    if r && !st.loaded.contains(&(m.clone(), f.clone())) {
-                        st.loaded.push((m, f));
+                (":load", m) if !m.is_empty() => {
+                    let r = timed(st.time, out, err, || session.load(m));
+                    if r && !st.loaded.iter().any(|l| l == m) {
+                        st.loaded.push(m.to_string());
                     }
                     input.names(&|| session.complete(""));
                     continue;
                 }
                 (":reload", "") => {
-                    for (m, f) in &st.loaded {
-                        timed(st.time, out, err, || session.load(m, f));
+                    for m in &st.loaded {
+                        timed(st.time, out, err, || session.load(m));
                     }
                     input.names(&|| session.complete(""));
                     continue;

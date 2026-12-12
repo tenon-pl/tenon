@@ -1,10 +1,10 @@
-:load lib tests/golden/fixtures/repl/lib.tn
+:load tests.golden.fixtures.repl.lib
 4 |> dbl
 rounds
 :i dbl
 :i rounds
-:i lib.rounds
-:browse lib
+:i tests.golden.fixtures.repl.lib.rounds
+:browse tests.golden.fixtures.repl.lib
 :browse
 :browse nosuch
 :t dbl
@@ -15,5 +15,9 @@ x = x + 1
 :show
 :reload
 5 |> dbl
-:load gone tests/golden/fixtures/repl/no-such.tn
+:load tests.golden.fixtures.repl.nosuch
 :load tests/golden/fixtures/repl/lib.tn
+:load
+:load f64
+(round 2.5)
+:load list

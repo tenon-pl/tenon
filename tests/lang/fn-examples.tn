@@ -1,5 +1,5 @@
 # functions.md section 9: the examples, each part on its own.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def (grow g:[num]) g |> (union id id))
@@ -11,7 +11,7 @@ xs |> lb |> twice
 # expect value: [10, 26, 10, 26, 10, 26, 10, 26]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 xs = (list.concat (list.one 3) (list.one 5))
 cap = 1
 (def (scaled g:[num]) g |> (add cap))
@@ -23,7 +23,7 @@ xs |> (try_without scaled)
 # expect value: [4, 6, 3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 (def (hold r:[num] p g) g |> p |> (union id r))
@@ -33,7 +33,7 @@ xs |> t = (union id) |> (hold t grow)
 # expect value: [3, 5, 3, 5, 3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 (def (f p:[num]->[num] g) g |> t = (union id) |> p |> t)
@@ -43,7 +43,7 @@ xs |> t = (union id) |> (f (t |> grow))
 # expect value: [3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
 xs = (list.concat (list.one 3) (list.one 5))
@@ -54,7 +54,7 @@ xs |> (f head)
 # expect value: [3, 3]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
 xs = (list.concat (list.one 3) (list.one 5))
@@ -66,7 +66,7 @@ xs |> (lim (head - 1) grow) |> (print cap)
 # expect value: [3, 5, 3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 (def (tagged n p:[num]->[num] g) g |> (assert 1 n) |> p)
@@ -76,7 +76,7 @@ xs |> (tagged "first" grow)
 # expect value: [3, 5, 3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
 xs = (list.concat (list.one 3) (list.one 5))
@@ -90,7 +90,7 @@ xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)
 # expect value: [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))

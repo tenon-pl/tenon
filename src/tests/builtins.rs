@@ -3,6 +3,14 @@ use crate::host::builtins::*;
 use crate::typed;
 use crate::types::Ty;
 
+/// The imports the sources of these tests start with.
+const OPENS: &str = "(import num)\n(import io)\n";
+
+/// The declarations of `text` after `OPENS` (`builtins::parse`).
+fn parse(text: &str, module: &'static str) -> Result<Vec<crate::Sig>, String> {
+    crate::host::builtins::parse(format!("{OPENS}{text}").leak(), module)
+}
+
 fn get(name: &str) -> Option<SigOf> {
     crate::host::builtins::get(crate::sym::Full::of_text(name))
 }
@@ -34,7 +42,7 @@ fn declarations() {
     let pure = parse("# Pure.\n(extern @pure (z l:[a]) [a] where a: eq)", "").unwrap();
     assert_eq!(pure[0].decl(), "(extern @pure (z l:[a]) [a] where a: eq)");
     let named = parse("# Any names.\n(extern @pure (z n:key m:(table.table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
-    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table.table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable");
+    assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable; outside a program every type name is short");
     let e = parse("# Not seen.\n(extern (z m:(table key elem)) num)", "").unwrap_err();
     assert!(e.contains("unknown type (table key elem)"), "a foreign type of a module the source does not open is no type: {e}");
     let tuples = parse("# A tuple.\n(extern (z lims:(num, (num, [text]->[text])) g:[text]) ([text], num))", "").unwrap();
@@ -97,8 +105,10 @@ fn the_installed_libraries_pass_the_checks_and_install_once() {
     assert_eq!(e, "the libraries std table are installed; std cannot be installed too");
 }
 
-/// The library `t` of the source `text` of module `t1`, given to `f`.
+/// The library `t` of the source of module `t1`, `text` after imports of num and io, given to
+/// `f`.
 fn lib(text: &'static str, f: impl FnOnce(&mut Library)) -> Library {
+    let text: &'static str = format!("{OPENS}{text}").leak();
     let mut l = Library::new("t");
     l.source("t1", text, "a test");
     f(&mut l);
@@ -387,5 +397,5 @@ fn install_reports_a_rust_type_registered_twice_and_an_unknown_carrier() {
     })]);
     assert_eq!(e, "library t: the Rust type of table is registered twice");
     let e = error(&[lib("# A thing.\n(foreign thing words)", |_| {})]);
-    assert_eq!(e, "library t: the source of t1: line 2: thing: unknown carrier words");
+    assert_eq!(e, "library t: the source of t1: line 4: thing: unknown carrier words");
 }

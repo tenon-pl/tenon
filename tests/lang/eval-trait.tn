@@ -1,6 +1,6 @@
 # Methods called in every way a function is: written out, on the previous step's output, in an
 # expression, in a function-typed position, as a function variable.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (sized a) @pure (size_of x:a) num)
 (impl (sized num) (def (size_of x) x + 100))
 (impl (sized text) (def (size_of x) 2))
@@ -17,7 +17,7 @@ f:num->num = size_of
 # ---
 # Implementations for sums by their type definitions, for recursive sums, and a context from the
 # method's body.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type (list a) <nil | cons: (a, (list a))>)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n"))
@@ -43,7 +43,7 @@ f:num->num = size_of
 
 # ---
 # A method with a function parameter, and more parameters than the type's.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (mapper a) (apply_to f:num->num k:num x:a) num)
 (impl (mapper num) (def (apply_to f k x) (f x) + k))
 (impl (mapper text) (def (apply_to f k x) (f k)))
@@ -54,7 +54,7 @@ f:num->num = size_of
 # ---
 # Dictionaries go with closures, function variables and partial applications into other
 # functions.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (sized a) (size_of x:a) num)
 (impl (sized num) (def (size_of x) 1))
 (impl (sized text) (def (size_of x) 2))
@@ -77,44 +77,44 @@ f:num->num = size_of
 
 # ---
 # Two modules: an implementation from an imported module is used though not opened.
-(import flow "imports/flow.tn")
-(import @qualified sized "imports/sized.tn")
-(sized.size_of 5)
+(import imports.flow)
+(import @qualified imports.sized)
+(imports.sized.size_of 5)
 
 # expect value: 50
 
 # ---
 # An impl in a module of neither the trait nor the type.
-(import sized "imports/sized.tn")
+(import imports.sized)
 (impl (sized text) (def (size_of x) 3))
 
-# expect error: (impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)
+# expect error: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (io)
 
 # ---
 # Two modules' type definitions of one structure are two types, each with its own impl.
-(import sized "imports/sized.tn")
-(import @qualified optsized "imports/optsized.tn")
+(import imports.sized)
+(import @qualified imports.optsized)
 (type (maybe a) <nothing | just: a>)
 (impl (sized (maybe a)) (def (size_of x) 2))
-(print (size_of (just 1)) (size_of (optsized.just 4)))
+(print (size_of (just 1)) (size_of (imports.optsized.just 4)))
 
 # expect stderr: 2 41
 
 # ---
 # An impl from a module read holds for its own type: the program's type of the same tags has
 # none.
-(import sized "imports/sized.tn")
-(import @qualified optsized "imports/optsized.tn")
+(import imports.sized)
+(import @qualified imports.optsized)
 (type (perhaps a) <nothing | just: a>)
 (def (m x:(perhaps num)) (size_of x))
-(print (m (optsized.just 4)) (sized.doubled 3) (sized.doubled (optsized.just 1)))
+(print (m (imports.optsized.just 4)) (imports.sized.doubled 3) (imports.sized.doubled (imports.optsized.just 1)))
 
 # expect error: def (m x): size_of: (perhaps num) has no sized: write (impl (sized (perhaps a)) ...)
 
 # ---
 # Functions that call each other, and an impl whose method calls a def that uses the impl.
-(import flow "imports/flow.tn")
-(import traitdefs "imports/traitdefs.tn")
+(import imports.flow)
+(import imports.traitdefs)
 (print (even 3 (cons (4, nil))) (sum_of 1 (cons (2, nil))))
 
 # expect stderr: 40 30

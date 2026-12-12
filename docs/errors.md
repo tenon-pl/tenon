@@ -37,7 +37,7 @@ The check runs after the program is read; on an error it rejects the whole progr
 **Top level**
 
 - The top level reads a local variable that may not be bound: `the program reads variable t where it may be unbound: ...`
-- `import` written outside the top level; a file not found; an import cycle.
+- `import` written outside the top level; no registered source or file of the module; an import cycle.
 - A later definition of the same variable holds another kind of value ([Variables and scope](variables.md#top-level-definitions) section 7):
   - a global variable and a top-level function variable swapped: `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
   - a global variable changing type: `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
@@ -86,7 +86,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 - A full name whose module is not read in, or has no such name.
 - Creating a new name in another module.
 - A local name with `.`.
-- An import without a module name, or with one that is not a name; one module name for two sources, or one file under two names.
+- An import without a module name, or with one whose parts are not all names; a registered source and a file, or a file and the program, under one module name; a registered source's file under another name.
 
 <a id="wording"></a>
 ### 1.3 How errors speak of values

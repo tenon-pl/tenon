@@ -1119,10 +1119,14 @@ impl Sig {
         self.written(&self.full())
     }
 
-    /// The declaration named `name`, its types written as its source sees them.
+    /// The declaration named `name`, its types written as its installed source sees them, else
+    /// as outside any program.
     fn decl_as(&self, name: &str) -> String {
         let attrs = if self.pure { "@pure " } else { "" };
-        let w = declared::reading(self.module, None, || self.written_as(name, true));
+        let w = match crate::host::registry::installed_now().and_then(|r| r.opens_of(self.module)) {
+            Some(_) => declared::reading(self.module, None, || self.written_as(name, true)),
+            None => self.written_as(name, true),
+        };
         match w.strip_prefix(PREFIX) {
             Some(w) => format!("(extern {PREFIX}{attrs}{w})"),
             None => format!("(extern {attrs}{w})"),

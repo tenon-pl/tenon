@@ -368,7 +368,7 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 
 **Definitions in view**
 
-- A junction site looks only at the definitions in effect in its own module: those of the module itself, of the modules every program opens, and of the modules it reads in.
+- A junction site looks only at the definitions in effect in its own module: those of the module itself, of the modules every program opens (not for a registered source, which opens only what it imports), and of the modules it reads in.
 - Not those of the modules that read it in ([Names and modules](modules.md#import) section 3).
 
 **Matching**
@@ -735,7 +735,7 @@ show                # the program's value: 3
 
 ```
 7
-(import m "m.tn")     # the statements of m.tn run here; the values they give are not passed on
+(import m)     # the statements of m.tn run here; the values they give are not passed on
 inc                   # gets 7, gives 8
 ```
 
@@ -769,7 +769,7 @@ inc                   # gets 7, gives 8
 **The program's value**
 
 - When the last step is a step with no value (`print`, `assert`, assignment, a function with no result, `import`), it is the value that step passes on.
-- When no step ever gave a value, the program has no value. A program with only `(import m "m.tn")` has no value either, whatever the statements of `m.tn` give.
+- When no step ever gave a value, the program has no value. A program with only `(import m)` has no value either, whatever the statements of `m.tn` give.
 - Signatures and types of functions are shown by the host's tools that print programs and list declarations.
 
   ```

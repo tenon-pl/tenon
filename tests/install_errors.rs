@@ -55,7 +55,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "one_letter_type_in_extern",
-        sources: &[("w", "# A type of one letter.\n(type t <tq: num>)\n# g.\n(extern @pure (g x:t y:a) a)\n")],
+        sources: &[("w", "(import num)\n# A type of one letter.\n(type t <tq: num>)\n# g.\n(extern @pure (g x:t y:a) a)\n")],
         opens: &[],
         first: false,
         program: "(import w)\n(def (f x) (w.g x 1))",
@@ -165,13 +165,22 @@ const CASES: &[Case] = &[
         sources: &[
             ("w1", "# A light.\n(type light <red | green>)\n"),
             ("w2", "# A light too.\n(type light <amber | blue>)\n"),
-            ("w3", "# The first.\n(extern (first t:light) num)\n"),
+            ("w3", "# The first.\n(extern (first t:light) num)\n(import w1)\n(import w2)\n"),
         ],
         opens: &["w1", "w2"],
         first: false,
         program: "",
         error: "the source of w3: line 2: first: light is ambiguous: w1.light and w2.light are both visible; write one of them, in t:light",
     },
+    case(
+        "trait_ambiguous",
+        &[
+            ("w1", "# An eg.\n(trait (eg a) (m x:a) num)\n"),
+            ("w2", "# Another eg.\n(trait (eg a) (m x:a) num)\n"),
+            ("w3", "# The first.\n(extern (first l:[a]) a where a: eg)\n(import w1)\n(import w2)\n"),
+        ],
+        "the source of w3: line 2: first: eg is ambiguous: w1.eg and w2.eg are both visible; write one of them",
+    ),
     case("rust_path_mark", &[("w", "# A cell.\n(foreign @rust m::Cell<$b> (cell a) obj)\n")], "library lib: the source of w: line 2: cell: $b in its Rust path names no type parameter of cell"),
     case("option_path", &[("w", "# Maybe a value.\n(type @rust Vec (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec"),
     case("option_twice", &[("w", "# Maybe a value.\n(type @rust Option (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: @rust Option is declared on opt and on maybe: one type has it"),
@@ -189,12 +198,13 @@ const CASES: &[Case] = &[
     },
 ];
 
-/// Installs std and the library of `c`; writes the error, or the signature of `f` in its
-/// program, after `INSTALL: `.
+/// Installs std and the library of `c`, each source importing num after its items, which keeps
+/// the lines of its errors; writes the error, or the signature of `f` in its program, after
+/// `INSTALL: `.
 fn install(c: &Case) {
     let mut l = Library::declared("lib");
     for (m, text) in c.sources {
-        l.source(m, text, "a test");
+        l.source(m, format!("{text}\n(import num)\n").leak(), "a test");
     }
     for m in c.opens {
         l.opens(m);

@@ -1,6 +1,9 @@
 # The library plain-lib (tests/plain-lib), which knows nothing of Tenon, declared for programs
 # compiled by tenonc build.
 
+(import num)
+(import io)
+
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
 

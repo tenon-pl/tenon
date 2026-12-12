@@ -7,32 +7,56 @@ fn session() -> Session {
     Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// The library sources `tenonc` registers are named by the imports that read them; a library
-/// given as a file by its file name.
+/// The library sources `tenonc` registers are named by their paths: from the directory of the
+/// program that imports them, or of the current one for a library given as a file.
 #[test]
-fn library_files_are_the_modules_their_imports_name() {
-    let dir = std::env::temp_dir().join(format!("tenon-library-files-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn library_files_are_the_modules_their_paths_name() {
+    let name = format!("tenon_library_files_{}", std::process::id());
+    let dir = std::env::current_dir().unwrap().join(&name);
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
     let file = |name: &str, text: &str| {
         let f = dir.join(name);
         std::fs::write(&f, text).unwrap();
         f
     };
-    let lib = file("lib.tn", "(crate \"regex\" \"1\")\n(rust regex)\n# Whether p matches s.\n(extern (matches p:text s:text) num)\n");
-    let a = file("a.tn", "(import re \"lib.tn\")\n");
-    let b = file("b.tn", "(import rx \"lib.tn\")\n");
-    let c = file("c.tn", "(import re \"lib.tn\")\n(import re \"a.tn\")\n");
+    let lib = file("sub/lib.tn", "(crate \"regex\" \"1\")\n(rust regex)\n# Whether p matches s.\n(extern (matches p:text s:text) num)\n");
+    let a = file("a.tn", "(import sub.lib)\n");
     let bad = file("my-lib.tn", "(rust regex)\n");
     let files = |paths: &[&std::path::Path]| crate::parse::source::library_files(paths).map(|fs| fs.into_iter().map(|f| f.module).collect::<Vec<_>>()).map_err(|e| e.to_string());
-    assert_eq!(files(&[&a]), Ok(vec!["re".to_string()]));
-    assert_eq!(files(&[&a, &a, &lib.with_file_name("a.tn")]), Ok(vec!["re".to_string()]));
-    assert_eq!(files(&[&lib]), Ok(vec!["lib".to_string()]));
-    assert_eq!(files(&[&a, &b]), Err("module rx is read from lib.tn, which is module re".to_string()));
-    assert_eq!(files(&[&c]), Err("module re is read from lib.tn and from a.tn".to_string()));
-    assert_eq!(files(&[&a, &lib]), Err("module lib is read from lib.tn, which is module re".to_string()));
+    assert_eq!(files(&[&a]), Ok(vec!["sub.lib".to_string()]));
+    assert_eq!(files(&[&a, &a]), Ok(vec!["sub.lib".to_string()]));
+    let relative = std::path::PathBuf::from(&name).join("sub/lib.tn");
+    assert_eq!(files(&[&relative]), Ok(vec![format!("{name}.sub.lib")]));
+    assert_eq!(files(&[&lib]), Ok(vec![format!("{name}.sub.lib")]));
+    assert_eq!(files(&[&a, &lib]), Err(format!("module {name}.sub.lib is read from sub/lib.tn, which is module sub.lib")));
     let e = files(&[&bad]).unwrap_err();
-    assert!(e.ends_with("a library given as a file is the module its name without .tn names, and my-lib is not a name: rename the file"), "{e}");
+    assert!(e.ends_with("my-lib.tn: a module's name is names joined by '.', and my-lib has '-'"), "{e}");
+    let outside = std::env::temp_dir().join(format!("tenon-outside-{}.tn", std::process::id()));
+    std::fs::write(&outside, "(rust regex)\n").unwrap();
+    let e = files(&[&outside]).unwrap_err();
+    assert!(e.ends_with(": a file outside the current directory has no module name"), "{e}");
+    std::fs::remove_file(&outside).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file's module is its path, each part a name.
+#[test]
+fn a_file_module_is_its_path() {
+    let module = |p: &str| crate::parse::source::file_module(std::path::Path::new(p));
+    assert_eq!(module("a/b.tn"), Ok("a.b".to_string()));
+    assert_eq!(module("./a/b.tn"), Ok("a.b".to_string()));
+    let fails = [
+        ("../x.tn", "../x.tn: a file outside the directory its name is counted from has no module name"),
+        ("a/x.txt", "a/x.txt: a module's file is named NAME.tn"),
+        ("a.b/c.tn", "a.b/c.tn: a module's name is names joined by '.', and a.b has '.'"),
+        ("a/x.y.tn", "a/x.y.tn: a module's name is names joined by '.', and x.y has '.'"),
+        ("3d.tn", "3d.tn: a module's name is names joined by '.', and 3d starts with a digit"),
+        ("case/x.tn", "case/x.tn: a module's name is names joined by '.', and case is a word of the language"),
+        ("a b.tn", "a b.tn: a module's name is names joined by '.', and a b has ' '"),
+    ];
+    for (p, e) in fails {
+        assert_eq!(module(p), Err(e.to_string()), "{p}");
+    }
 }
 
 #[test]
@@ -70,11 +94,11 @@ fn a_listing_writes_no_rust_paths() {
 fn a_definition_of_another_module_shows_in_full_where_it_is_written() {
     for before in ["", "1\n"] {
         let mut s = session();
-        s.feed(format!("{before}(import m \"tests/lang/imports/quoted/m.tn\")\n(def (m.step n:num) n * 3)\n2")).unwrap();
+        s.feed(format!("{before}(import tests.lang.imports.quoted.m)\n(def (tests.lang.imports.quoted.m.step n:num) n * 3)\n2")).unwrap();
         let shown = s.show();
         let lines: Vec<&str> = shown.lines().collect();
         let at = |l: &str| lines.iter().position(|x| *x == l).unwrap_or_else(|| panic!("{l} in\n{shown}"));
-        assert!(at("(import m \"tests/lang/imports/quoted/m.tn\")") < at("(def (m.step n:num) n * 3)") && at("(def (m.step n:num) n * 3)") < at("2"), "{shown}");
+        assert!(at("(import tests.lang.imports.quoted.m)") < at("(def (tests.lang.imports.quoted.m.step n:num) n * 3)") && at("(def (tests.lang.imports.quoted.m.step n:num) n * 3)") < at("2"), "{shown}");
         let mut again = session();
         again.feed(shown.clone()).unwrap_or_else(|e| panic!("{e} in\n{shown}"));
         assert_eq!(again.show(), shown, "it reads back");

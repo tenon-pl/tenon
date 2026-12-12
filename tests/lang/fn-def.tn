@@ -1,6 +1,6 @@
 # functions.md section 1: the preamble and the examples; a last parameter g is filled by the
 # previous step's output or written; a function with no result passes the value on.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def (grow g:[num]) g |> (union id id))
@@ -23,7 +23,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A def with no body has no result and does not gain a parameter; a top-level call writes and
 # gives no value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (nothing x))
 (def (say x:num) (print "v" x))
 (def (check n:num) (assert (n > 0) "n is 0"))
@@ -36,7 +36,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A body whose last step is print gives the value of the step before.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (f g) g |> grow |> (print "a"))
 (print (f (list.one 1)))
@@ -47,7 +47,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # The return type is the type of the body's last step; a one-step pipeline is an operator
 # expression, a literal or a call.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
@@ -69,14 +69,14 @@ q |> (assert 1)
 
 # ---
 # A call at the start of the body that leaves out its last parameter is a function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (under k) sq <= k)
 
 # expect error: def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (under k t) (sq t) <= k)
 (def (under2 k t) t |> sq <= k)
@@ -88,7 +88,7 @@ q |> (assert 1)
 # The type of a last parameter with no written type is the one the step that receives it wants;
 # a num last parameter given a list runs on each element; the last parameter is inferred from
 # use in an expression too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 (def (f p:[num]->[num] g) g |> p |> grow)
@@ -106,7 +106,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A body that does not start with the last parameter alone: the last parameter is filled by the
 # call as usual.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (double n:num) n * 2)
 xs = (list.concat (list.one 3) (list.one 5))
@@ -118,7 +118,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # Names are resolved when the definition is read: an @inline function is used only after its
 # definition, and redefining it later leaves bodies read before as they are; a def without
 # @inline is called before its definition and takes its last definition.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def @inline (one_more n) n + 1)
 (def (use n:num) (one_more n))
 (def @inline (one_more n) n + 100)
@@ -129,7 +129,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect stderr: 2 101 8
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (use n:num) (one_more n))
 (def @inline (one_more n) n + 1)
 
@@ -137,7 +137,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # An @inline def may be @prefix; the signature of a @prefix def carries @prefix.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (infix left 5 ~~)
 (prefix 8 ~~)
 (prefix 8 !!)
@@ -150,7 +150,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A @prefix def is used where it is written before its operand.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (prefix 8 ~~)
 (def @prefix (~~ a:num) a + 100)
 (def @prefix (--- a:num) a)
@@ -161,20 +161,20 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect warning: (def @prefix (--- a) ...) is never used: it runs only where a later item calls it
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def @prefix @convert (~~ x) (list.one x))
 
 # expect error: def @prefix: a @junction or @convert def is called by no name
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def @nope (f a:num) a)
 
 # expect error: unknown attribute @nope of def; known: @inline @prefix @junction @convert
 
 # ---
 # A function with no result is no value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (say x:num) (print "v" x))
 (id say)
 

@@ -25,7 +25,7 @@ fn f0 program.fib(n%0: num) -> num
     let %16: num = method num.arith.+#0[num] by i1(%12) on %15  # ((fib (n - 1)) + (fib (n - 2)))
     ret %16
   end  # ((fib (n - 1)) + (fib (n - 2)))
-  let %18: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on %1  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
+  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on %1  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
   ret %18
 
 fn main main() -> num [scope]
@@ -64,7 +64,7 @@ fn f0 program.fib(n%0: num take) -> num
     let %16: num = method num.arith.+#0[num] by i1(%12) on %15  # ((fib (n - 1)) + (fib (n - 2)))
     ret %16
   end  # ((fib (n - 1)) + (fib (n - 2)))
-  let %18: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on %1  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
+  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on %1  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
   ret %18
 
 fn main main() -> num [scope]

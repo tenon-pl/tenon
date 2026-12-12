@@ -152,12 +152,12 @@ pub fn library() -> Library {
     l.typed("f64.round", named!(float::round));
     l.typed("f64.floor", named!(float::floor));
     l.typed("f64.ceil", named!(float::ceil));
-    l.typed("pipe.if", named!(pipe::if_then::<Value, RunCond<Value>>));
-    l.typed("num.(eq text).==", named!(num::eq_text));
+    l.typed("num.if", named!(pipe::if_then::<Value, RunCond<Value>>));
+    l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));
     l.typed("num.(eq a?).==", named!(num::eq_opt::<Value, RunDict>));
-    l.typed("num.(ord text).<", named!(num::less_text));
-    l.typed("num.(ord text).<=", named!(num::le_text));
+    l.typed("io.(ord text).<", named!(num::less_text));
+    l.typed("io.(ord text).<=", named!(num::le_text));
     l.typed("io.(show num).show", named!(io::show_num));
     l.typed("io.(show text).show", named!(io::show_text));
     l.typed("io.(show [a]).show", named!(io::show_list::<Value, RunDict>));

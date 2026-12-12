@@ -57,9 +57,9 @@ fn installed() -> &'static [Declared] {
     }
 }
 
-/// The module whose declarations are read, and the aliases of its items where they are not
-/// those of an installed source.
-type Scope = (Sym, Option<Rc<[Declared]>>);
+/// The module whose declarations are read, the aliases of its items where they are not those of
+/// an installed source, and the modules its imports open.
+type Scope = (Sym, Option<Rc<[Declared]>>, Rc<[Sym]>);
 
 thread_local! {
     static SCOPES: std::cell::RefCell<Vec<Scope>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -69,14 +69,36 @@ thread_local! {
 /// `f` with the names of types read as the declarations of the module `module` name them, its
 /// own aliases `own` where given, else those of its installed source.
 pub(crate) fn reading<R>(module: Sym, own: Option<Rc<[Declared]>>, f: impl FnOnce() -> R) -> R {
+    reading_opens(module, own, installed_opens(module), f)
+}
+
+/// The modules the installed source of `module` opens; none where it is not installed.
+fn installed_opens(module: Sym) -> Rc<[Sym]> {
+    crate::host::registry::installed_now().and_then(|r| r.opens_of(module)).unwrap_or(&[]).into()
+}
+
+/// `reading`, the declarations seeing the modules `opens`.
+pub(crate) fn reading_opens<R>(module: Sym, own: Option<Rc<[Declared]>>, opens: Rc<[Sym]>, f: impl FnOnce() -> R) -> R {
     struct Pop;
     impl Drop for Pop {
         fn drop(&mut self) {
             SCOPES.with_borrow_mut(|s| s.pop());
         }
     }
-    SCOPES.with_borrow_mut(|s| s.push((module, own)));
+    SCOPES.with_borrow_mut(|s| s.push((module, own, opens)));
     let _pop = Pop;
+    f()
+}
+
+/// `f` read outside the declarations being read, as a source's items are.
+pub(crate) fn outside<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(Vec<Scope>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SCOPES.with_borrow_mut(|s| *s = std::mem::take(&mut self.0));
+        }
+    }
+    let _back = Back(SCOPES.with_borrow_mut(std::mem::take));
     f()
 }
 
@@ -85,32 +107,32 @@ fn scope() -> Option<Scope> {
 }
 
 /// The alias of full name `f` as the scope `(module, own)` sees it.
-fn find<'a>(f: Full, (module, own): &'a Scope) -> Option<&'a Declared> {
+fn find<'a>(f: Full, (module, own, _): &'a Scope) -> Option<&'a Declared> {
     match own {
         Some(own) if f.module == *module => own.iter().find(|d| d.full == f),
         _ => installed().iter().find(|d| d.full == f),
     }
 }
 
-/// The modules whose names a declaration of `module` writes without a module: its own and
-/// those its source opens.
-fn visible(module: Sym) -> impl Iterator<Item = Sym> {
-    let opened = crate::host::registry::installed_now().map_or(&[][..], |r| r.opens_of(module));
-    std::iter::once(module).chain(opened.iter().copied().filter(move |m| *m != module))
+/// The modules whose names the declarations of the scope `s` write without a module: its own and
+/// those its imports open.
+fn visible(s: &Scope) -> impl Iterator<Item = Sym> + '_ {
+    let module = s.0;
+    std::iter::once(module).chain(s.2.iter().copied().filter(move |m| *m != module))
 }
 
 /// Where declarations are read, whether they see the module `m`, its names written without a
 /// module; `None` elsewhere.
 pub(crate) fn sees(m: Sym) -> Option<bool> {
     let s = scope()?;
-    Some(visible(s.0).any(|v| v == m))
+    Some(visible(&s).any(|v| v == m))
 }
 
 /// Where declarations are read, whether they see an alias named `n` of a module other than `m`;
 /// `None` elsewhere.
 pub(crate) fn seen_elsewhere(m: Sym, n: Sym) -> Option<bool> {
     let s = scope()?;
-    Some(visible(s.0).any(|v| v != m && find(Full::new(v, n), &s).is_some()))
+    Some(visible(&s).any(|v| v != m && find(Full::new(v, n), &s).is_some()))
 }
 
 /// Where declarations are read, the alias the written name `w` names: its full name, the
@@ -119,7 +141,7 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<Sym>, Ty)>, Str
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
         Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],
-        None => visible(s.0).map(|m| Full::new(m, Sym::of(w))).collect(),
+        None => visible(&s).map(|m| Full::new(m, Sym::of(w))).collect(),
     };
     let found: Vec<&Declared> = found.into_iter().filter_map(|f| find(f, &s)).collect();
     Some(match found[..] {
@@ -137,12 +159,12 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<Sym>, Ty)>, Str
 /// `None` elsewhere.
 pub(crate) fn names(w: Sym) -> Option<bool> {
     let s = scope()?;
-    Some(visible(s.0).any(|m| find(Full::new(m, w), &s).is_some()))
+    Some(visible(&s).any(|m| find(Full::new(m, w), &s).is_some()))
 }
 
 /// How the alias `f` is written where declarations are read.
 pub(crate) fn shown(f: Full) -> String {
-    match scope().is_some_and(|s| visible(s.0).any(|m| m == f.module)) && !crate::types::foreign_seen(f.name) {
+    match scope().is_some_and(|s| visible(&s).any(|m| m == f.module)) && !crate::types::foreign_seen(f.name) {
         true => f.name.to_string(),
         false => f.to_string(),
     }
@@ -152,7 +174,7 @@ pub(crate) fn shown(f: Full) -> String {
 /// parameters, but those with a notation, which are written by it.
 pub(crate) fn seen() -> Option<Vec<String>> {
     let s = scope()?;
-    let modules: Vec<Sym> = visible(s.0).collect();
+    let modules: Vec<Sym> = visible(&s).collect();
     let own = s.1.as_deref().unwrap_or(&[]);
     let all = own.iter().chain(installed().iter().filter(|d| s.1.is_none() || d.full.module != s.0));
     let shown = |d: &Declared| match d.params.is_empty() {
@@ -165,7 +187,7 @@ pub(crate) fn seen() -> Option<Vec<String>> {
 /// The type of the alias of full name `f` of an installed source, its parameters the variables
 /// in order.
 pub(crate) fn ty_of(f: Full) -> Result<Ty, String> {
-    let s: Scope = (f.module, None);
+    let s: Scope = (f.module, None, installed_opens(f.module));
     let d = find(f, &s).ok_or_else(|| format!("unknown type {f}"))?;
     ty(d, &s)
 }
@@ -183,8 +205,10 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
         });
     }
     READING.with_borrow_mut(|r| r.push(d.full));
-    let own = s.1.clone().filter(|_| d.full.module == s.0);
-    let read = reading(d.full.module, own, || read_body(d));
+    let read = match s.1.clone().filter(|_| d.full.module == s.0) {
+        Some(own) => reading_opens(s.0, Some(own), s.2.clone(), || read_body(d)),
+        None => reading(d.full.module, None, || read_body(d)),
+    };
     READING.with_borrow_mut(|r| r.retain(|f| *f != d.full));
     let _ = d.ty.set(read);
     d.ty.get().expect("set").clone()

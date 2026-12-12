@@ -9,6 +9,8 @@ use tenon_lang::{Library, Program};
 const LIGHTS: &str = "\
 # The module lights: traffic lights, opened by every program.
 
+(import num)
+
 # A traffic light, green for some seconds.
 (type light <red | green: num>)
 
@@ -20,6 +22,8 @@ const LIGHTS: &str = "\
 
 const SIGNS: &str = "\
 # The module signs: signs beside the lights, read where a program imports it.
+
+(import lights)
 
 # A sign: a light, or a stop.
 (type sign <stop | lit: lights.light>)

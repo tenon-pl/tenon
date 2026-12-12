@@ -87,7 +87,7 @@
 
 # ---
 # An unused parameter is a warning, annotated or not, also without a body.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f p q:num) p + 1)
 (def (g x:sym))
 1 |> (f 2) |> (g (sym "x"))

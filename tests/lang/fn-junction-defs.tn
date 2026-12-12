@@ -22,7 +22,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 # ---
 # A junction's first parameter is the next step, a closure still missing its last parameter; a
 # @convert picked with it converts the value filled into step's parameter.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add k:num n:num) n + k)
 (def (twice g:[num]) (list.concat g g))
 (print (5 |> (add 2)) (3 |> twice))
@@ -58,7 +58,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # An imported @junction apply and the program's own of the same type.
-(import junction_apply "imports/junction_apply.tn")
+(import imports.junction_apply)
 (def @junction (apply step x) (step x))
 
 # expect error: @junction apply and apply both take a step a->b on a; keep one

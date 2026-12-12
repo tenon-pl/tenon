@@ -301,9 +301,11 @@ impl Space {
     }
 
     /// The modules whose `@junction` and `@convert` definitions apply at the sites of `m`:
-    /// `m`, those every program opens, and those `m` reads, directly or through others.
+    /// `m`, those every program opens unless `m` is a registered source, which opens only what
+    /// it imports, and those `m` reads, directly or through others.
     pub(crate) fn read_by(&self, m: Sym) -> Vec<Sym> {
-        let mut out: Vec<Sym> = std::iter::once(m).chain(core().iter().copied()).collect();
+        let opens = crate::host::registry::installed().source(m.as_str()).is_none();
+        let mut out: Vec<Sym> = std::iter::once(m).chain(core().iter().copied().filter(|_| opens)).collect();
         let mut i = 0;
         while i < out.len() {
             let by = out[i];
@@ -540,11 +542,27 @@ fn twice(sym: &str, a: &Declared, b: &Declared) -> String {
     format!("{sym} is declared {kind} twice here: {} and {}", shown(a), shown(b))
 }
 
-/// The module and name of `w` written `M.n`: `M` starts with a letter or `_`, so an operator's
-/// symbol that holds a `.` (`+.`) has no module.
+/// The module and name of `w` written `M.n`: `M` is one or more parts joined by `.`, each
+/// starting with a letter or `_`, and `n` the rest, a name without `.`, an operator's symbol
+/// (which may hold a `.`: `+.`, `m.+.`) or an implementation's method (`(eq text).==`).
 #[inline]
 pub fn qualified(w: &str) -> Option<(&str, &str)> {
-    w.split_once('.').filter(|(m, n)| m.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && !n.is_empty())
+    let part = |s: &str| s.bytes().take_while(|c| c.is_ascii_alphanumeric() || *c == b'_').count();
+    let starts = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+    let mut at = 0;
+    loop {
+        let rest = &w[at..];
+        let len = part(rest);
+        if !starts(rest) {
+            return None;
+        }
+        let name = rest[len..].strip_prefix('.').filter(|n| !n.is_empty())?;
+        let next = part(name);
+        if !starts(name) || name.as_bytes().get(next) != Some(&b'.') {
+            return Some((&w[..at + len], name));
+        }
+        at += len + 1;
+    }
 }
 
 /// The module and name of the name `w` written `M.n` (`qualified`).
@@ -809,10 +827,15 @@ pub fn is_part(s: &str) -> bool {
     s != "_" && s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Whether `s` is a name: a part, or two parts joined by `.`.
+/// Whether `s` is a name: a part, or a module name and a part joined by `.`.
 pub fn is_name(s: &str) -> bool {
     match qualified(s) {
-        Some((m, n)) => is_part(m) && is_part(n),
+        Some((m, n)) => is_module(m) && is_part(n),
         None => is_part(s),
     }
+}
+
+/// Whether `s` is a module's name: parts joined by `.`.
+pub fn is_module(s: &str) -> bool {
+    s.split('.').all(is_part)
 }

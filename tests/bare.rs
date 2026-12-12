@@ -31,6 +31,8 @@ const BARE: &str = "\
 const LITS: &str = "\
 # The module lits: the integer literals are words.
 
+(import bare)
+
 (literal integer w)
 ";
 
@@ -162,7 +164,7 @@ fn operators_are_those_the_library_declares() {
 /// of `m.maybe` the typed function `lib::maybe`.
 fn maybe(decl: &'static str) -> String {
     install();
-    let text: &'static str = Box::leak(format!("# The module m.\n\n(rust crate::lib)\n\n# x where it is not 0.\n{decl}\n").into_boxed_str());
+    let text: &'static str = Box::leak(format!("# The module m.\n\n(import bare)\n\n(rust crate::lib)\n\n# x where it is not 0.\n{decl}\n").into_boxed_str());
     let mut l = Library::new("m");
     l.source("m", text, "a test");
     l.typed("m.maybe", typed!(lib::maybe));

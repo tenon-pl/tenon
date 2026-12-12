@@ -297,10 +297,10 @@ impl Full {
         self.name
     }
 
-    /// The full name written `f`, `M.n`, its module the text before the first `.`; a text
-    /// without one is a name in no module.
+    /// The full name written `f`, `M.n` (`names::qualified`); a text without a module is a name
+    /// in no module.
     pub fn of_text(f: &str) -> Full {
-        match f.split_once('.') {
+        match crate::parse::names::qualified(f) {
             Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
             None => Full::new(Sym::EMPTY, Sym::of(f)),
         }
@@ -317,7 +317,7 @@ impl Full {
 
     /// `of_text` where both its parts are interned.
     pub fn find(f: &str) -> Option<Full> {
-        match f.split_once('.') {
+        match crate::parse::names::qualified(f) {
             Some((m, n)) => Some(Full::new(Sym::find(m)?, Sym::find(n)?)),
             None => Some(Full::new(Sym::find("")?, Sym::find(f)?)),
         }

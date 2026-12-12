@@ -117,12 +117,17 @@ def test_session():
     assert s.warnings == []
 
 
-def test_session_load(tmp_path):
-    f = tmp_path / "m.tn"
+def test_session_load(tmp_path, monkeypatch):
+    (tmp_path / "lib").mkdir()
+    f = tmp_path / "lib" / "m.tn"
     f.write_text("(def (twice x) x * 2)\n")
+    monkeypatch.chdir(tmp_path)
     s = tenon.Session()
-    assert s.load("lib", str(f)) is None
-    assert s.feed("(lib.twice 4)") == 8
+    assert s.load("lib.m") is None
+    assert s.feed("(lib.m.twice 4)") == 8
+    f.write_text("(def (twice x) x * 3)\n")
+    assert s.load("lib.m") is None
+    assert s.feed("(lib.m.twice 4)") == 12
 
 
 def test_print_to_sys_stderr(capsys):

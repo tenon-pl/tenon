@@ -1,6 +1,6 @@
 # Functions with constraints, which programs import to see their signatures.
-(import flow "flow.tn")
-(import sized "sized.tn")
+(import imports.flow)
+(import imports.sized)
 (type (list a) <nil | cons: (a, (list a))>)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (list a)) (def (pretty l) l |> (case nil "." (cons (h, t)) (pretty h))))

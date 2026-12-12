@@ -21,7 +21,7 @@
 
 # ---
 # A polymorphic function called before its definition is polymorphic at the call too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (a x) x |> b)
 (def (b y) y)
 (print ((sym "x") |> a |> (index 0) |> show) (3 |> a))
@@ -64,7 +64,7 @@
 
 # ---
 # A function's body reads a global variable defined later; its type is the one its definition gives.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f t) t |> (filter (size <= lim)))
 lim = 2
 (sym "x + y") |> (union id (sym "x")) |> f
@@ -81,7 +81,7 @@ k = 5
 
 # ---
 # A global variable defined by a call of a function that reads it: the two use each other.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f n:num) n + x)
 x = (f 1)
 
@@ -89,7 +89,7 @@ x = (f 1)
 
 # ---
 # A function that calls itself with a parameter it was given keeps the parameter's type open.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (keep n:num x g) g |> (if (n > 0) (keep (n - 1) x) id))
 (sym "y") |> (keep 3 "unused") |> (index 0) |> show
 
@@ -126,7 +126,7 @@ x = (f 1)
 
 # ---
 # A body that gives only what a call of itself gives gives what it takes.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f t) t |> f)
 
 # expect signature f: (f t:a) a

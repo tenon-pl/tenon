@@ -1,4 +1,4 @@
-(import aware "aware.tn")
+(import aware)
 
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)

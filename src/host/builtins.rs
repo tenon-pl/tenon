@@ -30,7 +30,7 @@ pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, Strin
 /// `module` (`parse`), each with its full name; `install` checks that no name is declared twice.
 pub(crate) fn sigs_of(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
     let own = crate::types::declared::of_items(items, module)?;
-    crate::types::declared::reading(module, Some(own.into()), || sigs_read(items, module))
+    crate::types::declared::reading_opens(module, Some(own.into()), items.opens.as_slice().into(), || sigs_read(items, module))
 }
 
 fn sigs_read(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
@@ -110,7 +110,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes) -> 
     for (v, ts) in &e.wheres {
         let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{name}: {v} in where is no type variable of its signature")) };
         for t in ts {
-            let t = crate::types::traits::registered_named(t, &module).ok_or_else(|| format!("{name}: unknown trait {t}"))?;
+            let t = crate::types::traits::registered_named(t).map_err(|e| format!("{name}: {e}"))?.ok_or_else(|| format!("{name}: unknown trait {t}"))?;
             wheres.push((k as u32, t));
         }
     }

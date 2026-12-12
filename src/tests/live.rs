@@ -48,7 +48,10 @@ fn on_own_thread(f: impl FnOnce() + Send + 'static) {
 }
 
 fn compile_and_run(text: &str) -> String {
-    let mut p = Program::new();
+    compile_and_run_in(Program::new(), text)
+}
+
+fn compile_and_run_in(mut p: Program, text: &str) -> String {
     p.read(text.to_string()).unwrap_or_else(|e| panic!("{e}"));
     let (c, _) = p.finish().unwrap_or_else(|e| panic!("{e}"));
     let r = execute(&c, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
@@ -138,10 +141,9 @@ fn libraries_of_other_texts_are_kept_a_few_at_a_time() {
     let dir = std::env::temp_dir().join(format!("tenon-live-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let lib = dir.join("lib.tn");
-    let path = lib.display().to_string().replace('\\', "/");
     for i in 0..3 * crate::parse::source::LIBRARIES_KEPT {
         std::fs::write(&lib, format!("(def (plus x) x + {i})\n")).unwrap();
-        assert_eq!(compile_and_run(&format!("(import lib \"{path}\")\n(plus 1)")), (i + 1).to_string());
+        assert_eq!(compile_and_run_in(Program::in_dir(&dir), "(import lib)\n(plus 1)"), (i + 1).to_string());
         assert!(crate::parse::source::libraries_kept() <= crate::parse::source::LIBRARIES_KEPT);
     }
     std::fs::remove_dir_all(&dir).unwrap();
@@ -154,8 +156,7 @@ fn a_library_keeps_its_own_junctions_whatever_the_programs_reading_it_define() {
     std::fs::create_dir_all(&dir).unwrap();
     let lib = dir.join("lib.tn");
     std::fs::write(&lib, "(def @junction (apply step x) (step x))\n(def (lib_inc n:num) n + 1)\n(def (lib_bump n:num) n |> lib_inc)\nlib_seen = (3 |> lib_inc)\n").unwrap();
-    let path = lib.display().to_string().replace('\\', "/");
-    let run = |own: &str| compile_and_run(&format!("(import lib \"{path}\")\n{own}\nmine = (3 |> lib_inc)\n((lib_bump 3), lib.lib_seen, mine)"));
+    let run = |own: &str| compile_and_run_in(Program::in_dir(&dir), &format!("(import lib)\n{own}\nmine = (3 |> lib_inc)\n((lib_bump 3), lib.lib_seen, mine)"));
     let twice = "(def @junction (twice step x) (step (step x)))";
     let thrice = "(def @junction (thrice step x) (step (step (step x))))";
     for _ in 0..2 {

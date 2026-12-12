@@ -150,7 +150,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # A function variable passed as a function argument is applied where the parameter is used.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (ap f:[sym]->[sym] g) g |> f |> f)
 (def @inline (ap_inline f:[sym]->[sym]) f |> f)
 (def (ap_on f:[sym]->[sym] g) g |> (ap f))
@@ -164,7 +164,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 # ---
 # A function variable holds a copy of the variables it reads: assigning a variable of the run
 # it is bound in is an error.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (t3 g2) g2 |> c = empty |> g:[sym]->[sym] = (c = (union c id) |> id) |> g |> g |> c)
 (sym "x") |> (t3) |> show
 
@@ -177,7 +177,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # A function variable bound inside another's value: the variable of the outer run.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (t4 g2) g2 |> c = empty |> g:[sym]->[sym] = (h:[sym]->[sym] = (c = (union c id) |> id) |> h) |> g |> c)
 (sym "x") |> (t4) |> show
 
@@ -185,7 +185,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # And the variable of the run of the outer function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (t5 g2) g2 |> g:[sym]->[sym] = (c = empty |> h:[sym]->[sym] = (c = (union c id) |> id) |> h |> c) |> g)
 (sym "x") |> (t5) |> show
 
@@ -193,7 +193,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 
 # ---
 # Variables bound only inside a function value, also of the same name in two of them, are its own.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (t6 g2) g2 |> g:[sym]->[sym] = (t = id |> (union t id)) |> h:[sym]->[sym] = (t = id |> t) |> g |> h)
 (def (t7 g2) g2 |> c = empty |> g:[sym]->[sym] = (c2 = (union c id) |> c2) |> g |> g)
 (sym "x") |> (t6) |> s6 = show |> (print "t6:" s6)

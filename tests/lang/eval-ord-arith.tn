@@ -26,7 +26,7 @@
 # ---
 # A sum of a program implements arith, so + - * / and the prefix - work on it, and ord, so
 # > >= work too: they are calls of the language's @inline defs, which call its < and <=.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive show money <cents: num>)
 (impl (arith money)
   (def (+ x y) x |> (case (cents a) (y |> (case (cents b) (cents (a + b))))))
@@ -45,7 +45,7 @@
 
 # ---
 # An implementation of ord writes both its methods, of arith all five.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type money <cents: num>)
 (impl (ord money) (def (< x y) x |> (case (cents a) (y |> (case (cents b) a < b)))))
 

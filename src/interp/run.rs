@@ -131,9 +131,3 @@ pub(crate) fn written(env: &Run, value: Option<&Value>, shows: crate::sema::ast:
         (None, _) => None,
     })
 }
-
-/// The value the program `source` gives.
-#[cfg(test)]
-pub(crate) fn value(source: &str) -> Result<Option<Value>, Error> {
-    run(source.to_string(), &Options::default()).map(|o| o.value)
-}

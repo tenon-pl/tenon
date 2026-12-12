@@ -98,7 +98,7 @@ The file and section where each topic is written.
 | call or group, reserved words, errors on argument counts | [syntax.md #call-or-group](syntax.md#call-or-group) |
 | kinds of names (variables, functions), names do not repeat | [modules.md #names](modules.md#names) |
 | modules, full names, members of each module | [modules.md #modules](modules.md#modules) |
-| `import`, `@qualified`, opening, module names | [modules.md #import](modules.md#import) |
+| `import`, `@qualified`, opening, module names and file paths | [modules.md #import](modules.md#import) |
 | statements in imported modules | [modules.md #module-statements](modules.md#module-statements) |
 | name lookup, ambiguity (`is ambiguous`) | [modules.md #lookup](modules.md#lookup) |
 | redefining names of other modules (`M.NAME`) | [modules.md #define-in-module](modules.md#define-in-module) |
@@ -168,8 +168,8 @@ The file and section where each topic is written.
 | how `foreign` is written, carriers, `@written` | [std.md #foreign-declarations](std.md#foreign-declarations) |
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
-| `pipe`: `id`, `union`, `first`, `if`, `same` | [std.md #pipe](std.md#pipe) |
-| `num`: `inf`, `nan`, `! && \|\|`, `eq`, `ord`, `arith` and impls | [std.md #num](std.md#num) |
+| `pipe`: `id`, `union`, `first`, `same` | [std.md #pipe](std.md#pipe) |
+| `num`: `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `arith` and impls | [std.md #num](std.md#num) |
 | `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |
 | `time`: `clock` | [std.md #time](std.md#time) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |

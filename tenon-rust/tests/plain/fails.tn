@@ -1,4 +1,4 @@
-(import plain "plain.tn")
+(import plain)
 
 # A function value that fails inside a Rust closure ends the call with its error.
 (def (inc n) (add n 1))
