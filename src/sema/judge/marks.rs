@@ -87,11 +87,6 @@ impl<'o> Marks<'o> {
         (r, m.all)
     }
 
-    /// `tell` each node of `p` with its marks.
-    pub(super) fn each(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, p: &Pipe, tell: &'o mut Tell<'o>) {
-        Marks { own, def, all: Vec::new(), tell: Some(tell), functions: &[] }.mark(p, None);
-    }
-
     /// Those of `p`, after the nodes `all`, once it is known which nodes are `functions`.
     pub(super) fn solved(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, functions: &'o [u32], all: Vec<Mark>, p: &Pipe) -> Vec<Mark> {
         let mut m = Marks { own, def, all, tell: None, functions };

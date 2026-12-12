@@ -9,6 +9,7 @@ use crate::hash::FastMap;
 use crate::interp::eval::{on_new_stack, stack_low};
 use crate::interp::run::Gives;
 use crate::sema::ast::Slot;
+use crate::sema::check::Dropped;
 use crate::sema::program::Compiled;
 use crate::types::traits::{Want, sources};
 use std::sync::Mutex;
@@ -23,19 +24,6 @@ pub(crate) struct Need {
     pub(crate) who: crate::sym::Full,
 }
 
-/// Whether programs run the core the judgement writes.
-pub(crate) fn runs() -> bool {
-    static RUNS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *RUNS.get_or_init(|| std::env::var_os("TENON_JUDGE_RUN").is_some())
-}
-
-/// What the judgement says of a function.
-pub(crate) enum Judged {
-    /// An error, or another signature than that of the check in charge.
-    Refused,
-    Written(Box<Draft>),
-}
-
 /// A function; the variable `k` of its types is that of its signature.
 #[derive(Clone)]
 pub(crate) struct Draft {
@@ -45,7 +33,7 @@ pub(crate) struct Draft {
     /// What its calls need of the implementations: in it `Call::dicts` are the places here.
     pub(crate) needs: Vec<Need>,
     /// The steps that drop the value before them.
-    pub(crate) drops: Vec<String>,
+    pub(crate) drops: Vec<Dropped>,
 }
 
 /// Steps of one sequence.
@@ -57,7 +45,7 @@ pub(crate) struct TopDraft {
     pub(crate) before: Vec<(Name, VarId)>,
     pub(crate) items: Vec<Item>,
     pub(crate) after: Vec<(Name, VarId)>,
-    pub(crate) drops: Vec<String>,
+    pub(crate) drops: Vec<Dropped>,
 }
 
 pub(crate) struct Item {
@@ -100,14 +88,11 @@ impl std::fmt::Debug for Drafts {
     }
 }
 
-/// The function `d` as the judgement writes it; none where it refuses it or did not read it.
-pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Option<Code>> {
-    let Some(Judged::Written(draft)) = d.wheres.2.get() else { return Ok(None) };
-    finished(defs, d, (**draft).clone(), inlines).map(Some)
-}
-
-pub(crate) fn finished(defs: &[Arc<Def>], d: &Arc<Def>, draft: Draft, inlines: &Inlines) -> R<Code> {
-    let Draft { mut vars, params, mut body, needs, .. } = draft;
+/// The core of the function `d`, whose program defines `defs`, its calls of `@inline` functions
+/// expanded by those of `inlines`; the body of an `@inline` one in no scope.
+pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+    let draft = d.wheres.2.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
+    let Draft { mut vars, params, mut body, needs, .. } = (**draft).clone();
     for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
         vars[*v as usize].name = n.into();
     }
@@ -130,9 +115,9 @@ pub(crate) fn finished(defs: &[Arc<Def>], d: &Arc<Def>, draft: Draft, inlines: &
     Ok(f.tr.finish(d.text, d.wheres.get(), params, d.sig.result.clone(), body))
 }
 
-/// The top-level statements of `c` from `from` on as the judgement writes them, after those that left
-/// `before`; none where it refuses some.
-pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Option<Tops>> {
+/// The top-level statements of `c` from `from` on that run, after those that left `before` in each
+/// sequence.
+pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Tops> {
     let drafts = c.drafts.all();
     let items: FastMap<usize, (&TopDraft, usize)> = drafts.iter().flat_map(|d| d.items.iter().enumerate().map(|(i, t)| (t.at, (&**d, i)))).collect();
     let mut tr = Translate::new(&c.defs, 0, inlines);
@@ -156,12 +141,12 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         }
         let (x, names) = &mut seqs[t.seq];
         if t.gives == Gives::Fn {
-            let Pipe::Var(Slot::Local(n, _)) = &*t.pipe else { return Ok(None) };
+            let Pipe::Var(Slot::Local(n, _)) = &*t.pipe else { return Err(format!("{} is no function variable", crate::sema::ast::stage(&t.pipe))) };
             let v = names.get(n).ok_or_else(|| format!("{n} is read before it is bound"))?;
             *x = Some(f.tr.hold(f.tr.read(*v), &mut out));
             continue;
         }
-        let Some((d, i)) = items.get(&(Arc::as_ptr(&t.pipe) as usize)).copied() else { return Ok(None) };
+        let Some((d, i)) = items.get(&(Arc::as_ptr(&t.pipe) as usize)).copied() else { return Err(format!("{}: a statement not checked", crate::sema::ast::stage(&t.pipe))) };
         if now[t.seq].as_ref().is_none_or(|(p, _)| !std::ptr::eq(*p, d)) {
             let mut at: Vec<VarId> = (0..d.vars.len() as VarId).map(|k| k + f.tr.vars.len() as VarId).collect();
             f.tr.vars.extend(d.vars.iter().cloned());
@@ -196,7 +181,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         Ends { value: x, vars }
     });
     let left = left.collect();
-    Ok(Some(Tops { code: tr.finish(module(0), Vec::new(), params, result, body), modules, left }))
+    Ok(Tops { code: tr.finish(module(0), Vec::new(), params, result, body), modules, left })
 }
 
 fn renumber_stmt(s: &mut Stmt, at: &[VarId]) {

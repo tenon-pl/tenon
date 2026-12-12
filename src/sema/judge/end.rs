@@ -4,9 +4,9 @@
 use super::faults::Faults;
 use super::*;
 use crate::sema::core::draft::Need as Needed;
-use crate::sema::infer::Who;
+use crate::sema::check::Dropped;
 use crate::sema::solve::{Roles, Written};
-use crate::types::traits::{FREE, Ob, Want};
+use crate::types::traits::{FREE, Ob, Want, Who};
 use std::rc::Rc;
 
 type Called = (Arc<crate::sema::ast::RoleCall>, bool);
@@ -93,8 +93,8 @@ impl Judge<'_> {
     }
 
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
-    /// which none read.
-    pub(super) fn drops(&self, s: &Solver, k: usize) -> Vec<String> {
+    /// which none read; `at`, what those of a top level before them leave.
+    pub(super) fn drops(&self, s: &Solver, k: usize, at: &mut super::check::Dropping) -> Vec<Dropped> {
         let function = |l: &Later| l.several.is_none() && matches!(s.types.head(l.to.ty), Some(Con::Fn));
         let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
@@ -105,29 +105,30 @@ impl Judge<'_> {
         }
         let (mut out, mut fresh) = (Vec::new(), crate::sema::check::Previous::default());
         let text = text::Text::of(self);
-        let mut steps = |ps: Vec<(u32, &'_ Pipe)>| {
-            let (mut unread, mut first) = (false, true);
+        let mut steps = |ps: Vec<(u32, &'_ Pipe)>, at: &mut super::check::Dropping| {
+            let super::check::Dropping { unread, first } = at;
             for (i, p) in ps {
                 let m = marks[i as usize];
                 // A call without a result that nothing stands before is a function value.
-                let gives = m.gives || first && m.reads && !text.unfilled(&text.node(i)).is_empty();
-                first &= !m.gives && !m.reads;
+                let gives = m.gives || *first && m.reads && !text.unfilled(&text.node(i)).is_empty();
+                *first &= !m.gives && !m.reads;
                 let reads = m.reads || matches!(p, Pipe::Var(x) if written_for(def, x) == Some(None));
-                if gives && unread && !reads && !fresh.reads_fresh(p) {
-                    out.push(crate::sema::ast::show(p));
+                if gives && *unread && !reads && !fresh.reads_fresh(p) {
+                    out.push((i, Dropped::of(p)));
                 }
-                unread = gives || unread && !reads;
+                *unread = gives || *unread && !reads;
             }
         };
         if self.own.is_empty() {
-            steps(texts.iter().map(|(i, p)| (*i, only(p))).collect());
+            steps(texts.iter().map(|(i, p)| (*i, only(p))).collect(), at);
         }
         text.each(texts, &mut |i, p| {
             if let Pipe::Seq(_) = p {
-                steps(text.parts(i, p));
+                steps(text.parts(i, p), &mut super::check::Dropping::default());
             }
         });
-        out
+        out.sort_by_key(|(i, _)| *i);
+        out.into_iter().map(|(_, d)| d).collect()
     }
 
     /// The parameters of the function `k` of the group, the types found for them written.

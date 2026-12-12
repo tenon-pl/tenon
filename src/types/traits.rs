@@ -135,7 +135,7 @@ pub fn sorted(mut ws: Wheres) -> Wheres {
 /// The constraints of a `def`, which a source settles once it is read; shared by the copies of
 /// the definition.
 #[derive(Clone, Default)]
-pub struct WhereCell(Arc<RwLock<Wheres>>, Arc<std::sync::atomic::AtomicBool>, #[cfg(debug_assertions)] pub(crate) Arc<std::sync::OnceLock<crate::sema::core::draft::Judged>>);
+pub struct WhereCell(Arc<RwLock<Wheres>>, Arc<std::sync::atomic::AtomicBool>, pub(crate) Arc<std::sync::OnceLock<Box<crate::sema::core::draft::Draft>>>);
 
 impl WhereCell {
     pub fn get(&self) -> Wheres {
@@ -149,7 +149,6 @@ impl WhereCell {
     }
 
     /// The same constraints, without what the judgement says of the definition, which may hold this.
-    #[cfg(debug_assertions)]
     pub(crate) fn alone(&self) -> WhereCell {
         WhereCell(self.0.clone(), self.1.clone(), Default::default())
     }
@@ -724,6 +723,23 @@ pub(crate) enum Want {
     Def(WhereCell),
 }
 
+/// What a need is of, as its errors write it: a text, or a function.
+#[derive(Clone)]
+pub(crate) enum Who {
+    Text(std::rc::Rc<str>),
+    /// A function by its full name, written as the parse writes it when an error needs it.
+    Named(crate::sym::Full),
+}
+
+impl std::fmt::Display for Who {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Who::Text(t) => f.write_str(t),
+            Who::Named(n) => f.write_str(&crate::parse::names::shown(n.module, n.name)),
+        }
+    }
+}
+
 /// A need of a call (`cell`, of the function `who`), its types in the variables of the signature
 /// of the function it is in (past `FREE` those of no variable of it).
 #[derive(Clone)]
@@ -731,7 +747,7 @@ pub(crate) struct Ob {
     pub(crate) want: Want,
     pub(crate) args: Vec<Ty>,
     pub(crate) cell: Cell,
-    pub(crate) who: crate::sema::infer::Who,
+    pub(crate) who: Who,
 }
 
 /// A function whose constraints a source settles: what it is for errors, its constraints, the

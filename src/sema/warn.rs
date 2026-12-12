@@ -1,5 +1,6 @@
 //! Warnings about parts of the pipelines that do nothing.
 
+use super::check::Dropped;
 use super::ast::{Pipe, Slot, show};
 use super::defs::show_def;
 use super::program::Compiled;
@@ -17,24 +18,29 @@ impl Compiled {
 
     /// The warnings of the steps and functions a session read last (`Compiled::check_new`):
     /// `tops` by sequence, `defs` by name; no variable is reported as never read.
-    pub(crate) fn warnings_new(&self, tops: &[(String, super::check::Uses)], defs: &[(String, super::check::Uses)]) -> Vec<String> {
+    pub(crate) fn warnings_new(&self, from: usize, tops: &[(String, super::check::Uses)], defs: &[(String, super::check::Uses)]) -> Vec<String> {
         let mut out = Vec::new();
         parsing(&mut self.globals.clone(), || {
             let globals = var_names();
-            self.seq_warnings(tops, &mut out);
+            let mut drops = self.top_drops(from);
+            drops[0].clear();
+            seq_warnings(tops, &drops, &mut out);
             out.extend(locals(&tops[0].1, &[], false, &std::cell::OnceCell::new(), &globals, &|w| w).concat());
             self.def_warnings(defs, &globals, &mut out);
         });
         out
     }
 
-    fn seq_warnings(&self, tops: &[(String, super::check::Uses)], out: &mut Vec<String>) {
-        for (name, top) in tops {
-            let at = |w: String| if name.is_empty() { w } else { format!("{name}: {w}") };
-            out.extend(top.dropped_steps().iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
-            out.extend(top.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
-            out.extend(top.idle_value.iter().map(|v| at(format!("{v} gives a value nobody reads"))));
+    /// The top-level steps from `from` on that drop the value before them, by sequence.
+    fn top_drops(&self, from: usize) -> Vec<Vec<Dropped>> {
+        let seqs: crate::hash::FastMap<usize, usize> = self.program[from..].iter().map(|t| (std::sync::Arc::as_ptr(&t.pipe) as usize, t.seq)).collect();
+        let mut out: Vec<Vec<Dropped>> = vec![Vec::new(); self.seqs.len() + 1];
+        for d in self.drafts.all() {
+            if let Some(seq) = d.items.first().and_then(|i| seqs.get(&i.at)) {
+                out[*seq].extend_from_slice(&d.drops);
+            }
         }
+        out
     }
 
     fn def_warnings(&self, defs: &[(String, super::check::Uses)], globals: &[&str], out: &mut Vec<String>) {
@@ -52,7 +58,8 @@ impl Compiled {
             out.extend(unread);
             out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
             out.extend(again);
-            out.extend(uses.dropped_steps().iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
+            let drops = uses.draft.as_ref().and_then(|w| w.2.get()).map_or(&[][..], |d| &d.drops);
+            out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
             out.extend(named);
         }
     }
@@ -61,7 +68,7 @@ impl Compiled {
         let mut out = Vec::new();
         let globals = var_names();
         let tops = self.seqs.len() + 1;
-        self.seq_warnings(&all[..tops], &mut out);
+        seq_warnings(&all[..tops], &self.top_drops(0), &mut out);
         out.extend(locals(&all[0].1, &[], true, &std::cell::OnceCell::new(), &globals, &|w| w).concat());
         self.def_warnings(&all[tops..], &globals, &mut out);
         let unread = self.unread_globals();
@@ -87,6 +94,15 @@ impl Compiled {
         text.extend(self.defs.iter().filter(|d| d.module == *own).map(|d| show_def(d)));
         let words: rustc_hash::FxHashSet<&str> = text.iter().flat_map(|t| t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))).collect();
         defined.into_iter().map(|i| var(i).shown()).filter(|n| !words.contains(n.as_str())).collect()
+    }
+}
+
+fn seq_warnings(tops: &[(String, super::check::Uses)], drops: &[Vec<Dropped>], out: &mut Vec<String>) {
+    for ((name, top), drops) in tops.iter().zip(drops) {
+        let at = |w: String| if name.is_empty() { w } else { format!("{name}: {w}") };
+        out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
+        out.extend(top.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
+        out.extend(top.idle_value.iter().map(|v| at(format!("{v} gives a value nobody reads"))));
     }
 }
 

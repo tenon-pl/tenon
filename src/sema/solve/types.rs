@@ -93,14 +93,6 @@ pub(super) struct Mark {
 pub(crate) struct Clash(pub(crate) T, pub(crate) T);
 
 impl Types {
-    pub(super) fn clear(&mut self) {
-        self.nodes.clear();
-        self.args.clear();
-        self.trail.clear();
-        self.read.clear();
-        self.held = 0;
-    }
-
     fn add(&mut self, head: Option<Head>, args: &[T]) -> T {
         let t = T(self.nodes.len() as u32);
         let closed = head.is_some() && args.iter().all(|a| self.nodes[self.root(*a).0 as usize].closed);

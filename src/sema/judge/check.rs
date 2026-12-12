@@ -1,0 +1,256 @@
+//! The check of a group of functions and of the items of a top level: what they are read as, solved, is
+//! written for those who called.
+
+use super::end::{Scope, checked};
+use super::faults::Faults;
+use super::write::Fill;
+use super::*;
+use crate::interp::run::{Gives, Top};
+use crate::sema::check::Dropped;
+use crate::sema::core::draft::{Draft, Drafts, Item, TopDraft};
+use crate::sym::Sym;
+use crate::types::traits::{Ob, Who};
+
+/// A function's body to check (`check_defs`): `what` names it in errors, `full` is its full
+/// name; `names` and `params` are its parameters, their types written or given by their uses
+/// (`None` for one to infer), `lead` the one that is its last parameter; `last`, that parameter's
+/// type where it is known (the value an expression reads implicitly, the earlier definition's),
+/// else what the body takes; `result`, the earlier definition's result, which the body must give.
+/// `body` is checked on a value of that type.
+pub(crate) struct DefCheck<'a> {
+    /// Its constraints, which the calls of it in the group need, and its body as written (`Draft`).
+    pub(crate) wheres: &'a crate::types::traits::WhereCell,
+    /// The type variables of the types written are shared by all of them (a method's).
+    pub(crate) link: bool,
+    pub(crate) what: &'a str,
+    pub(crate) full: Full,
+    /// It is an `@inline` one named by an operator.
+    pub(crate) infix: bool,
+    /// Its body gives no value, whatever value it is given.
+    pub(crate) silent: bool,
+    pub(crate) names: &'a [Sym],
+    pub(crate) params: &'a [Option<Ty>],
+    pub(crate) lead: Option<usize>,
+    pub(crate) last: Option<&'a Ty>,
+    pub(crate) result: Option<&'a Ty>,
+    pub(crate) body: &'a Pipe,
+}
+
+/// The types found for a function, its type variables those of its signature.
+pub(crate) struct DefTypes {
+    pub(crate) params: Vec<Ty>,
+    pub(crate) last: Ty,
+    pub(crate) result: Ty,
+    /// What its calls need of the implementations.
+    pub(crate) obs: Vec<Ob>,
+}
+
+/// A local variable of the top-level statements so far, its type by their check.
+pub(crate) type TopLocal = (Name, Ty);
+
+/// What the value of the last top-level statement is for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Last<'a> {
+    Dropped,
+    /// It is written by its `show`.
+    Shown,
+    /// It is a function variable, which is written by no `show`.
+    Function(&'a Pipe),
+}
+
+/// The types of the functions `read`, which call each other, checked together: a call inside the group
+/// with the types the callee has there; a type no body tells is a type variable of the signature. The
+/// body of each is left in its `DefCheck::wheres`.
+pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
+    let scope = Scope::now();
+    checked(&scope, read, |s, j, r| {
+        r?;
+        let mut out = Vec::with_capacity(read.len());
+        for (k, (d, body)) in read.iter().zip(std::mem::take(&mut j.bodies)).enumerate() {
+            let o = &j.own[k];
+            let mut w = s.written(0);
+            let params: Vec<Ty> = o.params.iter().map(|t| w.ty(*t)).collect();
+            let last = o.last.map_or(Ty::Nothing, |t| w.ty(t));
+            let result = w.ty(o.result);
+            let vars = (0..(d.params.len() + usize::from(d.lead.is_none() && o.last.is_some())) as VarId).collect();
+            let mut obs = j.obligations(s, k);
+            let at = (0..j.needs.len()).filter(|n| j.needs[*n].0 == k);
+            for (ob, n) in obs.iter_mut().zip(at) {
+                if crate::types::traits::missing(ob).is_err() {
+                    ob.who = Who::Text(Faults::new(j, s, &scope).who(n).1.into());
+                }
+            }
+            let drops = j.drops(s, k, &mut Dropping::default());
+            let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, vars) };
+            let _ = d.wheres.2.set(Box::new(draft));
+            out.push(DefTypes { params, last, result, obs });
+        }
+        Ok(out)
+    })
+}
+
+/// Whether a step before gave a value that none read, and whether none gave or read one yet.
+#[derive(Clone, Copy)]
+pub(super) struct Dropping {
+    pub(super) unread: bool,
+    pub(super) first: bool,
+}
+
+impl Default for Dropping {
+    fn default() -> Dropping {
+        Dropping { unread: false, first: true }
+    }
+}
+
+/// The items of a top level, each read and solved alone on the variables and the value that those before
+/// leave, whose types nothing after them tells.
+pub(crate) struct Items<'a> {
+    origin: Origin,
+    pub(crate) locals: Vec<TopLocal>,
+    pub(crate) previous: Option<Ty>,
+    /// One of the items gave a value.
+    pub(crate) gave: bool,
+    read: Vec<&'a Pipe>,
+    dropping: Dropping,
+}
+
+impl<'a> Items<'a> {
+    pub(crate) fn new(origin: Origin, locals: Vec<TopLocal>, previous: Option<Ty>) -> Items<'a> {
+        Items { origin, locals, previous, gave: false, read: Vec::new(), dropping: Dropping::default() }
+    }
+
+    /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
+    /// of each in `to`.
+    pub(crate) fn tops(&mut self, tops: &mut dyn Iterator<Item = &'a Top>, last: Last<'a>, to: &Drafts) -> Result<(), String> {
+        let mut items: Vec<Vec<&'a Pipe>> = Vec::new();
+        for t in tops.filter(|t| t.run && t.gives != Gives::Fn) {
+            match items.last_mut() {
+                Some(i) if t.joins => i.push(&t.pipe),
+                _ => items.push(vec![&t.pipe]),
+            }
+        }
+        let n = items.len();
+        for (k, ps) in items.iter().enumerate() {
+            self.item(ps, if k + 1 == n && last == Last::Shown { last } else { Last::Dropped }, Some(to))?;
+        }
+        match last {
+            Last::Function(_) => self.item(&[], last, None).map(|_| ()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Checks the item of the steps `ps`; the type it gives the global variable it defines, where none is
+    /// recorded.
+    fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>) -> Result<Option<Ty>, String> {
+        let scope = Scope::now();
+        Scope::forget();
+        let reads = || ps.first().is_some_and(|p| Marks::of(&[], None, Vec::new(), p).0.reads);
+        if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && !matches!(t, Ty::Var(_)))
+            && reads()
+        {
+            return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])));
+        }
+        let mut names: Vec<Name> = Vec::new();
+        ps.iter().for_each(|p| text::names(p, &mut names));
+        if let Last::Function(p) = last {
+            text::names(p, &mut names);
+        }
+        let locals: Vec<TopLocal> = self.locals.iter().filter(|(n, _)| names.contains(n)).cloned().collect();
+        let mut s = Solver::new(scope.roles.clone());
+        let before = if ps.is_empty() { &self.read[..] } else { &[] };
+        let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), before, ps);
+        j.shows(last);
+        let mut r = judged(&mut j, &mut s, &scope);
+        if r.is_err() && !self.read.is_empty() {
+            let mut s = Solver::new(scope.roles.clone());
+            let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), &self.read, ps);
+            j.shows(last);
+            r = judged(&mut j, &mut s, &scope).and(r);
+        }
+        let mut w = s.written(0);
+        let mut open = None;
+        let mut bound: Vec<(VarId, Name, T)> = j.scopes[0].vars.iter().map(|(n, (v, t))| (*v, *n, *t)).collect();
+        bound.sort_unstable_by_key(|(v, ..)| *v);
+        for (_, n, t) in bound {
+            let t = w.ty(t);
+            if t.has_vars() && !n.is_fresh() && open.is_none() {
+                open = Some(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
+            }
+            match self.locals.iter_mut().find(|(m, _)| *m == n) {
+                Some(l) => l.1 = t,
+                None => self.locals.push((n, t)),
+            }
+        }
+        r?;
+        if let Some(e) = open {
+            return Err(e);
+        }
+        let defined = j.steps.items.iter().flat_map(|(ss, _)| ss).find_map(|s| match s {
+            Stmt::Global(k, t) if crate::interp::vars::type_of(*k).is_none() => Some(w.ty(type_of(t))),
+            _ => None,
+        });
+        self.gave |= j.left.map(|v| v.var) != j.steps.value;
+        self.previous = j.left.map(|v| w.ty(v.ty));
+        self.read.extend(ps);
+        if let Some(to) = to {
+            let drops = j.drops(&s, 0, &mut self.dropping);
+            to.push(j.draft(&s, &scope, ps, drops));
+        }
+        Ok(defined)
+    }
+}
+
+fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope) -> Result<(), String> {
+    j.solved(s, scope)?;
+    Faults::new(j, s, scope).unmet().map_or(Ok(()), Err)
+}
+
+/// The types of the top-level local variables `locals` and of the value `previous` the steps before give,
+/// after the statement `tops`; after an error the value's type is a variable.
+pub(crate) fn top_types(locals: &mut Vec<TopLocal>, previous: &mut Option<Ty>, tops: &[Top]) {
+    let ps: Vec<&Pipe> = tops.iter().filter(|t| t.gives != Gives::Fn).map(|t| &*t.pipe).collect();
+    if ps.is_empty() {
+        return;
+    }
+    let mut all = Items::new(Origin::default(), std::mem::take(locals), previous.take());
+    let r = all.item(&ps, Last::Dropped, None);
+    *locals = all.locals;
+    *previous = if r.is_ok() { all.previous } else { Some(Ty::Var(0)) };
+}
+
+/// The type the top-level definition `p` of a global variable gives it where none is recorded yet; else
+/// `p` is checked against the type recorded, and `None`.
+pub(crate) fn defined_type(locals: &[TopLocal], previous: Option<&Ty>, p: &Pipe, module: Option<Sym>) -> Result<Option<Ty>, String> {
+    Items::new(Origin { module, session: false }, locals.to_vec(), previous.cloned()).item(&[p], Last::Dropped, None)
+}
+
+impl<'a> Judge<'a> {
+    /// Notes what the value the last statement leaves is to have.
+    fn shows(&mut self, last: Last<'a>) {
+        use crate::types::traits::{Core, core};
+        if let (Last::Shown, Some(v), Some(t)) = (last, self.left, core(Core::Show)) {
+            let full = t.full_name();
+            self.needs.push((0, None, Need::Trait(t, v.ty, full)));
+        }
+        if let Last::Function(p @ Pipe::Var(Slot::Local(n, _))) = last
+            && let Some((_, t)) = self.scopes[0].vars.get(n)
+        {
+            let (i, _) = *self.texts.last().expect("a statement");
+            self.wrong.push((i, Wrong::Shown(p, *t)));
+        }
+    }
+
+    /// The core of the steps `ps`, solved.
+    fn draft(mut self, s: &Solver, scope: &Scope, ps: &[&'a Pipe], drops: Vec<Dropped>) -> TopDraft {
+        let steps = std::mem::take(&mut self.steps);
+        let mut fill = Fill::new(&mut self, s, scope, 0);
+        let mut items = Vec::with_capacity(ps.len());
+        for (p, (mut stmts, value)) in ps.iter().zip(steps.items) {
+            stmts.iter_mut().for_each(|s| fill.stmt(s));
+            items.push(Item { at: std::ptr::from_ref(*p) as usize, stmts, value });
+        }
+        let (vars, needs) = fill.done();
+        let after = self.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();
+        TopDraft { vars, needs, value: steps.value, before: steps.before, items, after, drops }
+    }
+}

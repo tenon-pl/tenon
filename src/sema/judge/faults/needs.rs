@@ -17,7 +17,7 @@ impl<'a> Faults<'_, 'a> {
                     return Some(self.unshown(&v, t));
                 }
                 let (i, who) = self.who(n);
-                ob.who = crate::sema::infer::Who::Text(who.into());
+                ob.who = crate::types::traits::Who::Text(who.into());
                 let e = missing(&ob).err()?;
                 let e = match i.and_then(|i| self.part_has(i, &ob)) {
                     Some(hint) => format!("{}{hint}", e.split(": write ").next().unwrap_or_default()),
@@ -35,7 +35,7 @@ impl<'a> Faults<'_, 'a> {
     }
 
     /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
-    pub(super) fn who(&self, n: usize) -> (Option<u32>, String) {
+    pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String) {
         let (_, cell, need) = &self.j.needs[n];
         let Some(cell) = cell else {
             return (None, self.text.value().map_or_else(String::new, |n| self.value_of(&n)));

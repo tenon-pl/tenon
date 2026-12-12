@@ -5,9 +5,7 @@
 pub(crate) enum Kind {
     Cell,
     CallDicts,
-    Wraps,
     TyCell,
-    Joint,
     RoleCall,
     Builtin,
     Def,
@@ -16,8 +14,8 @@ pub(crate) enum Kind {
 
 impl Kind {
     #[cfg(test)]
-    pub(crate) const ALL: [Kind; 9] = [
-        Kind::Cell, Kind::CallDicts, Kind::Wraps, Kind::TyCell, Kind::Joint, Kind::RoleCall,
+    pub(crate) const ALL: [Kind; 7] = [
+        Kind::Cell, Kind::CallDicts, Kind::TyCell, Kind::RoleCall,
         Kind::Builtin, Kind::Def, Kind::ImplDef,
     ];
 }

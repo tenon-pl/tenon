@@ -297,7 +297,7 @@ impl<'a> Judge<'a> {
                 };
                 out.push(Stmt::Global(*k, t));
             }
-            Slot::Local(n, Holds::Fn(t, _)) => {
+            Slot::Local(n, Holds::Fn(t, held)) => {
                 let ty = read_ty(s, t);
                 let t = match (crate::sema::ast::is_given(q), v) {
                     (true, Some(v)) => {
@@ -306,7 +306,9 @@ impl<'a> Judge<'a> {
                     }
                     _ => scope(self.place(s, q, i + 1, None, Place { scope: false, ..place(ty) })),
                 };
-                out.push(Stmt::Let(self.bound_as(s, *n, ty, i), t));
+                let v = self.bound_as(s, *n, ty, i);
+                self.functions.entry((self.body, v)).or_default().push((cell, held));
+                out.push(Stmt::Let(v, t));
             }
             Slot::Local(n, _) => {
                 let (x, t) = match w {
@@ -508,7 +510,7 @@ impl<'a> Judge<'a> {
                 (*join, *reader) = (id, k);
             }
         }
-        self.made.push((id, For::Expr(&args.cell, all.into_iter().map(|r| r.cell).collect())));
+        self.made.push((&args.cell, all.into_iter().map(|r| r.cell).collect()));
         let step = function(Kept::Shares, vec![x], close(inner, Some(t)), ty(fills));
         Some(self.later(Open::Join { id, of: v.var, step, passes: false }, to))
     }
@@ -660,7 +662,6 @@ impl<'a> Judge<'a> {
         }
         let to = s.types.unknown();
         let id = s.join(at(i), v.ty, &[reader], result.0, on.ty, to);
-        self.made.extend(cell.map(|c| (id, For::Feed(c))));
         if let Open::Fed { join, .. } = &mut self.open[open as usize] {
             *join = id;
         }

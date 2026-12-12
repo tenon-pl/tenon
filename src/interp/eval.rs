@@ -3,11 +3,9 @@
 //! function value), and the run it is in (`Run`: the program, the libraries' states, the nesting
 //! of calls, the values of pure arguments kept).
 
-use crate::sema::ast::{Args, Head, Pipe, Slot};
-use crate::host::builtins::{Builtin, Impl};
+use crate::sema::ast::{Head, Pipe, Slot};
 use crate::error::Error;
 use crate::sema::program::Compiled;
-use crate::types::Ty;
 use crate::host::value::Obj;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
@@ -595,13 +593,6 @@ pub(crate) fn infix(d: &crate::sema::defs::Def) -> bool {
     d.inline && d.sig.is_op()
 }
 
-/// The position of the last parameter written in the arguments `args` of a call of `d`; a
-/// function there is an argument the body applies.
-pub(crate) fn written_at(d: &crate::sema::defs::Def, args: &Args) -> Option<usize> {
-    let k = d.sig.params.len();
-    (d.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() > k).then_some(k)
-}
-
 /// The names `p` may read as variables of the run, not those a sequence in it binds before, and
 /// the parameters it reads, by position.
 pub(crate) fn reads(p: &Pipe, names: &mut Vec<Name>, params: &mut Vec<usize>) {
@@ -690,12 +681,5 @@ pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
         Pipe::Unpack(slots, _, _) => slots.iter().filter_map(|x| if let Slot::Local(n, _) = x { Some(*n) } else { None }).collect(),
         _ => Vec::new(),
     }
-}
-
-/// Whether the call `args` of `b`, on the value a junction handed it too, is a comparison `==`
-/// the check made structural.
-#[inline]
-pub(crate) fn compares_structurally(b: &Builtin, args: &Args) -> bool {
-    matches!(b.imp, Impl::Method(_)) && args.cell.compares_structurally()
 }
 

@@ -14,11 +14,6 @@ pub(crate) fn tops(defs: &[Arc<Def>], t: &Tops) -> R<()> {
     checked(defs, &t.code, &t.modules)
 }
 
-/// Checks `c`, the code of statements of `modules`, as `tops`.
-pub(crate) fn statements(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
-    checked(defs, c, modules)
-}
-
 /// Checks `c`, whose program defines `defs`.
 pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
     checked(defs, c, &[])
@@ -267,7 +262,7 @@ impl<'c> Check<'c> {
             self.source(d, tr, ty).map_err(|e| format!("{}: {e}", who()))?;
         }
         match &c.callee {
-            Callee::Join(r, j) => self.joins(r, c).or_else(|e| if j.early { Ok(()) } else { Err(e) }).map_err(|e| format!("{}: {e}", at(t)))?,
+            Callee::Join(r, _) => self.joins(r, c).map_err(|e| format!("{}: {e}", at(t)))?,
             Callee::Convert(r) => {
                 let [x] = &c.args[..] else { return Err(format!("{} takes one value", who())) };
                 if matches!(&x.kind, Kind::Call(c) if matches!(c.callee, Callee::Convert(_))) {

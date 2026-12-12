@@ -8,9 +8,9 @@
 //! - `write.rs`: the core of it.
 //! - `end.rs`: the signatures and what is needed, once solved.
 //! - `faults.rs`: what is wrong; `text.rs`: the text it names.
-//! - `compare.rs`: the answers against those of the check in charge (`flow`).
+//! - `check.rs`: what is checked, a group of functions or an item of a top level.
 
-mod compare;
+mod check;
 mod end;
 mod faults;
 mod marks;
@@ -22,7 +22,6 @@ use super::ast::{Args, Cell, Fun, Head, Holds, Pipe, Slot};
 use super::core::draft::{close, take};
 use super::core::{Holds as Kept, Kind, Stmt, Term, Var, VarId};
 use super::defs::{Call, Def};
-use super::flow::{DefCheck, TopLocal};
 use super::solve::{At, Head as Con, Id, Reader, Reading, Reads, Solver, T, Types, Untold};
 use crate::hash::FastMap;
 use crate::interp::eval::{on_new_stack, stack_low};
@@ -32,12 +31,10 @@ use crate::types::{Rep, Ty};
 use faults::Wrong;
 use marks::{Mark, Marks, lacks, only, written};
 use std::sync::Arc;
-use text::Origin;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
-pub(crate) use compare::{Last, defs, dropped, judges, note, tops};
-#[cfg(feature = "testing")]
-pub(crate) use compare::say_errors;
+pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, check_defs, defined_type, top_types};
+pub(crate) use text::Origin;
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {
     if stack_low() { on_new_stack(f) } else { f() }
@@ -71,16 +68,6 @@ impl Before {
     fn of(var: VarId, ty: T) -> Option<Before> {
         Some(Before { ty, var, expr: None, at_call: false })
     }
-}
-
-/// What a constraint was made for, to read its answer by.
-enum For<'a> {
-    /// The value before goes to the node of the cell.
-    Feed(&'a Cell),
-    /// It goes to the expression of the first cell, its readers the nodes of the others.
-    Expr(&'a Cell, Vec<Option<&'a Cell>>),
-    /// The argument of the cell.
-    Arg(&'a Cell, usize),
 }
 
 /// What is read once the type of its place is known.
@@ -153,7 +140,8 @@ struct Judge<'a> {
     /// The readers of each expression under way, with the cell of each.
     exprs: Vec<Vec<Read<'a>>>,
     later: FastMap<Id, Later<'a>>,
-    made: Vec<(Id, For<'a>)>,
+    /// The expressions that take one value before them, each with the nodes of its readers.
+    made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
     /// Each with the function whose body needs it and the cell of the call.
     needs: Vec<(usize, Option<&'a Cell>, Need<'a>)>,
     /// The variables of each body, of the types of the solver.
@@ -176,6 +164,9 @@ struct Judge<'a> {
     names: Vec<(u32, T)>,
     /// A value stands before what is read, though nothing written in it reads that.
     unread: bool,
+    /// The bindings of the function variables, by body and variable, in the order of the text: the node
+    /// and the type it is bound with.
+    functions: FastMap<(usize, VarId), Vec<(&'a Cell, &'a Cell)>>,
     /// The value the steps read leave.
     left: Option<Before>,
     /// What is wrong whatever the types are.
@@ -357,8 +348,7 @@ impl<'a> Judge<'a> {
             return t;
         }
         if to.equal() {
-            let id = s.equal(self.after(i), have, to.ty);
-            self.made.extend(to.at.map(|(c, k)| (id, For::Arg(c, k))));
+            s.equal(self.after(i), have, to.ty);
             if let Kind::Fn(f) = &mut t.kind {
                 f.node = self.how(p, &to).node;
             }
@@ -376,7 +366,6 @@ impl<'a> Judge<'a> {
     }
 
     fn gone(&mut self, id: Id, term: Term, to: Place<'a>, p: &'a Pipe) -> Term {
-        self.made.extend(to.at.map(|(c, k)| (id, For::Arg(c, k))));
         let how = self.how(p, &to);
         self.later(Open::Goes(Goes { id, term, to: to.ty, how }), to.ty)
     }
@@ -514,7 +503,6 @@ impl<'a> Judge<'a> {
         let Some((a, r)) = one_param(&s.types, l.to.ty) else { return whole };
         let (out, fills) = (s.types.unknown(), s.types.unknown());
         let id = s.join(at(l.i), a, &[Reader { takes: c.takes, equal: false }], c.gives, fills, out);
-        self.made.extend(feed_cell(l.p).map(|c| (id, For::Feed(c))));
         let (x, p) = (self.made(self.body, a), self.made(self.body, fills));
         let mut stmts = Vec::new();
         let y = self.later(Open::Fed { join: id, reader: 0, of: p, have: fills, takes: c.takes }, c.takes);
@@ -654,10 +642,10 @@ pub(super) fn read_ty(s: &mut Solver, t: &Ty) -> T {
 }
 
 /// The steps `ps` read after those that bound the variables `locals` and gave a value of type
-/// `previous`.
-fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&'a Pipe]) -> Judge<'a> {
+/// `previous`; `before`, steps read and solved already, which messages name.
+fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Option<&Ty>, before: &[&'a Pipe], ps: &[&'a Pipe]) -> Judge<'a> {
     let mut j = Judge { origin, codes: vec![Vec::new()], scopes: vec![Scope::default()], ..Judge::default() };
-    for (n, t, _) in locals {
+    for (n, t) in locals {
         let t = read_ty(s, t);
         let v = j.variable(0, *n, t);
         j.scopes[0].vars.insert(*n, (v, t));
@@ -668,6 +656,10 @@ fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Opti
         Before::of(j.made(0, t), t)
     });
     j.steps.value = v.map(|v| v.var);
+    for p in before {
+        j.texts.push((j.marks.len() as u32, *p));
+        j.marks = Marks::of(&j.own, None, std::mem::take(&mut j.marks), p).1;
+    }
     for p in ps {
         let i = j.marks.len() as u32;
         j.texts.push((i, *p));

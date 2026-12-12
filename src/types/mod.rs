@@ -368,7 +368,7 @@ impl std::hash::Hash for Ty {
 }
 
 /// The first of the variables that stand for the `_`s of a type a program writes, each the place
-/// of its token past it: the check gives each of them a type of its own (`flow::fresh_vars`).
+/// of its token past it: the check gives each of them a type of its own (`judge::read_ty`).
 const HOLE: u32 = 1 << 31;
 
 /// Whether the variable `k` stands for a `_` written.
@@ -721,24 +721,6 @@ impl Ty {
             Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, f)))),
             t => t.clone(),
         }
-    }
-
-    /// Whether it refers to a recursive sum outside it.
-    pub(crate) fn has_free_rec(&self) -> bool {
-        fn free(t: &Ty, d: u32) -> bool {
-            if crate::interp::eval::stack_low() {
-                return crate::interp::eval::on_new_stack(|| free(t, d));
-            }
-            match t {
-                Ty::RecVar(k) => *k >= d,
-                Ty::Fn(ps, r) => ps.iter().any(|t| free(t, d)) || free(r, d),
-                Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| free(t, d)),
-                Ty::Sum(s) => s.parts().any(|t| free(t, d)),
-                Ty::Rec(s) => s.tags.iter().filter_map(|(_, t)| t.as_ref()).any(|t| free(t, d + 1)) || s.args.iter().any(|t| free(t, d)),
-                _ => false,
-            }
-        }
-        free(self, 0)
     }
 
     /// The type the tag `n` of this sum carries, the sum put for a recursive one's references to
@@ -1346,9 +1328,8 @@ mod tests {
         }
         let list_def = Full::new(Sym::of("m"), Sym::of("list"));
         let (body, recursive) = Ty::parse_alias("<nil | cons: (a, (list a))>", list_def, &[Sym::of("a")]).unwrap();
-        assert!(recursive && body.has_free_rec());
+        assert!(recursive);
         let list = Ty::Rec(Arc::new(body.sum().unwrap().clone()));
-        assert!(!list.has_free_rec());
         for (bad, msg) in [("<>", "a sum has one or more tags: <>"), ("<a | a>", "tag a appears twice in <a | a>"), ("<x: <y>>", "a sum type is defined by (type NAME <y>)")] {
             let e = Ty::parse_alias(bad, list_def, &[]).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
@@ -1365,7 +1346,6 @@ mod tests {
         let Some(Ty::Tuple(cons)) = &inner.tags[0].1 else { unreachable!() };
         assert_eq!(cons[0], Ty::RecVar(1), "the rose's reference moves past the list's Rec");
         assert_eq!(cons[1], Ty::RecVar(0));
-        assert!(rose_body.has_free_rec() && !Ty::Rec(Arc::new(s.as_ref().clone())).has_free_rec());
         let mut vars = Vec::new();
         let t = Ty::parse_in("(b->num)->[a]->[b]", Some(&mut vars)).unwrap();
         assert_eq!((t.to_string(), vars), ("(a->num)->[b]->[a]".to_string(), vec![Sym::of("b"), Sym::of("a")]));

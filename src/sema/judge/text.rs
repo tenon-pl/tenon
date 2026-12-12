@@ -52,6 +52,21 @@ fn parts(p: &Pipe) -> Vec<&Pipe> {
     }
 }
 
+/// Adds the local variables `p` names to `out`.
+pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
+    let mut left = vec![only(p)];
+    while let Some(p) = left.pop() {
+        let mut add = |x: &Slot| if let Slot::Local(n, _) = x && !out.contains(n) { out.push(*n) };
+        match p {
+            Pipe::Var(x) | Pipe::Bind(x, ..) => add(x),
+            Pipe::Unpack(xs, ..) => xs.iter().for_each(add),
+            Pipe::Apply(a) if let Head::Value(Pipe::Var(x), _) = &a.head => add(x),
+            _ => {}
+        }
+        left.extend(parts(p).into_iter().map(only));
+    }
+}
+
 /// The call `p` is.
 pub(super) fn call(p: &Pipe) -> Option<(&Fun, &Args)> {
     match p {
@@ -224,6 +239,9 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// Why nothing stands before `n`, where nothing does.
     pub(super) fn start(&self, n: &Node<'a>) -> String {
+        if self.j.steps.value.is_some() {
+            return String::new();
+        }
         match (self.previous(n), self.j.own.is_empty(), self.j.origin.module) {
             (Ok(_) | Err(true), ..) => String::new(),
             (_, false, _) => " (the body starts with no previous output)".into(),
@@ -317,10 +335,7 @@ impl<'t, 'a> Text<'t, 'a> {
     /// The calls in the expression `n` that read the value before it.
     pub(super) fn readers(&self, n: &Node<'a>) -> Vec<Node<'a>> {
         let Some((_, args)) = call(n.p) else { return Vec::new() };
-        let cells = self.j.made.iter().find_map(|(_, f)| match f {
-            For::Expr(c, all) if std::ptr::eq(*c, &args.cell) => Some(all),
-            _ => None,
-        });
+        let cells = self.j.made.iter().find(|(c, _)| std::ptr::eq(*c, &args.cell)).map(|(_, all)| all);
         let at = |c: &&'a Cell| self.search(&mut |p| feed_cell(p).is_some_and(|d| std::ptr::eq(*c, d)));
         cells.into_iter().flatten().flatten().filter_map(at).map(|i| self.node(i)).collect()
     }

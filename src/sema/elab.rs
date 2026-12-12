@@ -8,7 +8,7 @@ use super::ast::{Apply, Cell, Choice, Fun, Head, Holds, On, Pipe, Slot, stage, s
 use crate::host::builtins::names;
 use crate::parse::names::{get, step as resolve};
 use super::defs::{Call, Defs, Named, def_sig};
-use super::infer::ParamUse;
+use super::params::ParamUse;
 use crate::parse::lexer::{NO_EXTERN, Token, lex, show_tok};
 use crate::parse::reader::NO_ASSIGN;
 use crate::sym::{Full, Name, Sym};
@@ -341,7 +341,7 @@ pub(crate) struct Elab<'a> {
 pub(crate) struct TopNames {
     values: crate::hash::ListSet<Sym>,
     /// The types of the local variables by the check of the statements before.
-    pub(crate) types: Vec<super::flow::TopLocal>,
+    pub(crate) types: Vec<super::judge::TopLocal>,
     /// The type of the value the statements before give; `None` before one gives one.
     pub(crate) previous: Option<Ty>,
     fns: FnVars,
@@ -370,7 +370,7 @@ impl TopNames {
 
     /// The type of the function variable `n` of the statements so far by their check.
     pub(crate) fn fn_type(&self, n: Sym) -> Option<&Ty> {
-        self.types.iter().find(|(m, _, function)| *function && *m == Name::from(n)).map(|(_, t, _)| t)
+        self.types.iter().find(|(m, t)| matches!(t, Ty::Fn(..)) && *m == Name::from(n)).map(|(_, t)| t)
     }
 }
 
@@ -2033,20 +2033,6 @@ pub(crate) fn gives_fn(p: &Pipe) -> Option<Ty> {
     matches!(t, Ty::Fn(..)).then_some(t)
 }
 
-/// What the step `p`, which gives a function value, gives, for errors: `f1 got 2 of its 3
-/// arguments, so it gives pipe->[term]`, `(mk 3) gives num->num`.
-pub(crate) fn says_fn(p: &Pipe) -> String {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| says_fn(p));
-    }
-    match p {
-        Pipe::Seq(ps) => ps.iter().rev().find(|q| !super::ast::passes_on(q)).map_or_else(String::new, says_fn),
-        Pipe::Apply(a) if a.unfilled() => format!("{} gives {} here", a.name(), a.gives()),
-        Pipe::Apply(a) if a.holes.len() > usize::from(a.takes_previous) => format!("{} {}, so it gives {}", a.name(), a.got(), a.gives()),
-        p => format!("{} gives {}", stage(p), gives_fn(p).map_or_else(String::new, |t| t.to_string())),
-    }
-}
-
 /// The variable `n` names, where an assignment to it is allowed.
 fn assignable(n: Sym) -> Result<usize, String> {
     if let Some(i) = var_index(n) {
@@ -2163,9 +2149,8 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
     tops.iter_mut().for_each(|t| t.seq = top.seq);
     used.extend(names);
     let value = top.value || tops.iter().any(|t| matches!(t.gives, Gives::Value) && starts_with_value(&t.pipe));
-    let (mut types, mut previous) = (std::mem::take(&mut top.types), top.previous.take().unwrap_or(Ty::Nothing));
-    super::select::scope(defs.roles(), || super::flow::top_types(&mut types, &mut previous, &tops));
-    let previous = (previous != Ty::Nothing).then_some(previous);
+    let (mut types, mut previous) = (std::mem::take(&mut top.types), top.previous.take());
+    super::select::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
     *top = TopNames { values, types, previous, fns, value, seq: top.seq };
     Ok(tops)
 }
