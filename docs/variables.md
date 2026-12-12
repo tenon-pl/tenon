@@ -50,7 +50,7 @@ Global variables follow one scope rule:
 **Which variables**
 
 - Global variables include those a library defines. The host's Rust code can also read some of them.
-- A global variable holds a value of any type except a function value (a tuple or list it holds may hold function values); its type is the type of the right side that defines it.
+- A global variable holds a value of any type except a function value (a tuple, list or sum it holds may hold function values); its type is the type of the right side that defines it.
 - A local variable can hold a value of any type or a function value, is looked up lexically, and has one set per run.
 - A top-level `NAME = VALUE` is the **definition** of a variable: a binding in the outermost scope of the program. Defining the same name again replaces the earlier one (section 7). It is undone when the program ends.
 

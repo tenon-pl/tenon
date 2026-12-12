@@ -34,7 +34,7 @@
 和类型 `<TAG | TAG: TYPE | ...>` 只写在类型定义的右边；两个和类型来自同一个类型定义、参数也相同时，才是同一个类型。
 
 - `(type color <red | green>)` 定义类型 `color` 和它的标签 `red`、`green`；别的地方都用名字写这个类型：参数的注解、函数变量的类型、`extern` 的参数和结果、别的类型定义的标签。
-- `TAG` 是一个名字（不带 `.`，不是 `_`）。`: TYPE` 是这个选项带的值的类型；不带值的选项只写标签。
+- `TAG` 是一个名字（不带 `.`，不是 `_`）。`: TYPE` 是这个选项带的值的类型，可以是任何类型，函数类型和含函数类型的也行；不带值的选项只写标签。
 - 带几个值时写元组：`cons: (a, (list a))`。
 - 一个和至少一个标签，标签不重复。标签的顺序无关。
 - 标签属于声明它的类型定义。两个类型定义是两个类型，标签写得一样也是，不论在一个模块还是两个模块：一个的值不能给要另一个的地方，`case` 拆一个时也不接受另一个的标签。
@@ -130,7 +130,7 @@
 
 - 递归类型是同构递归。
 - 引用要写成它自己的参数原样：`(list a)`，不能是 `(tree (a, a))`。
-- 函数、`num`、`text`、外部类型、列表、`X?` 都算有值；元组要每个位置有值，和要有一个标签有值。
+- 函数、`num`、`text`、外部类型、列表、`X?` 都算有值；元组要每个位置有值，和要有一个标签有值。所以函数可以取或给出这个类型自己：`(type s <a: num->s>)`、`(type t <k: t->num>)`。
 - 递归类型和它展开一层的样子不是同一个类型，但程序写不出展开的样子，也看不出折叠和展开：构造子的参数是展开一层的类型、结果是递归类型，`case` 给分支的也是展开一层的类型。
 - 另一个类型定义可以带着它：`(type (rose a) <rose: (a, (list (rose a)))>)`。
 
@@ -177,6 +177,34 @@
   - 单独的 `some` 没有上一步的输出时是函数值 `a->a?`，可以存进函数变量（`f:num->(opt num) = some`，类型写作 `num->num?`）、传给函数类型的参数；
   - `none` 是一个值，写在哪里都一样；
   - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是 `cons` 的函数值：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
+- 标签可以带函数，单独带，或放在元组、`X?`、列表、别的和里面：
+
+  - `(on v:num->num) sw` 的 `v` 是函数类型的参数，它的实参照任何这样的参数读（《[函数定义](functions_cn.md#function-params)》 第 2.2 节）：`(on inc)`、`(on (add 1))`、`(on (id + 1))`。`inc |> on` 把函数值 `inc` 交给它。
+  - 值里存的是函数值，造出时复制它读的变量（《[函数定义](functions_cn.md#function-values)》 第 8 节）。
+  - `case` 用写了类型的名字取出它：`(on f:num->num)`（第 4 节）。
+
+<details>
+<summary>例子</summary>
+
+各带自己的函数的规则，和读到才算出其余部分的流：
+
+```
+(type rule <rule: (text, num->num)>)
+rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
+(def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
+rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
+
+(type stream <done | more: (num, num->stream)>)
+(def (evens n:num) (more (n, (id + 2 |> evens))))
+(def (take k:num s:stream)
+  (case
+    (more (n, next:num->stream)) (if (k > 0) (list.concat (list.one n) (take (k - 1) (next n))) empty 0)
+    done empty
+    s))
+(take 4 (evens 0))                    # [0, 2, 4, 6]
+```
+
+</details>
 
 <details>
 <summary>细节</summary>
@@ -195,9 +223,10 @@
 - 没有接点接得上时（`"a" |> ok`）是构造子的函数值；当值用时报 `ok takes v:num; here it gets a text: ...`。
 - 写出的参数类型不对时同一般的调用报错。
 
-**限制**
+**函数值**
 
-- 标签不能带函数。
+- 经类型变量带的函数值是同一个值：`(type (box a) <b: a | off>)` 之后，`(b inc)` 是 `(box (num->num))`。这时 `v` 是值参数，上一步的输出会填入单独写的函数名（`3 |> (b inc)` 带 4），同 `some` 一样。
+- 结果是类型变量的函数类型，在这个变量是函数类型时是平的（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`(type (op a) <run: num->a | idle>)` 之后，`(op (num->num))` 的 `run` 带的是 `num->num->num`。
 
 **报错**
 
@@ -205,7 +234,9 @@
 - `just is defined in module program as a tag of other and as a tag of maybe`；`... as a tag of maybe and as a def`
 - `some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes`
 - `ok takes v:num; here it gets a text: (ok v:num) result`
-- `tag f carries a function, which a tag does not carry yet: ...`（`(type sw <f: num->num | off>)`）
+- `on takes v:num->num; "a" gives text, not a num`（有 `(type sw <on: num->num | off>)` 时的 `(on "a")`）
+- `on takes v:num->num; here it gets a num: (on v:num->num) sw`（`3 |> on`）
+- `m is @inline, a macro put in place where it is written, which is no function value: on takes v:num->num: (on v:num->num) sw; ...`（`(on m)`）
 
 </details>
 
@@ -263,6 +294,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 名字同别的局部变量分两种，由写没写类型定（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：
   - 只写名字是值变量；
   - 名字后面写函数类型（`(some f:num->num)`、`(some (f:num->num, k))`）是函数变量：存带的函数值，在分支里照函数变量读（`(f 3)`、`3 |> f`）。
+- 写的类型是程序写得出的类型，不含类型变量。多态的 `def` 里，类型含类型变量的函数（`num->a`）不能绑定成名字，由分支把它作为读到的值交出去：`(def (call_at n p) (p n))` 之后，`(def (run_at n d o) o |> (case run (call_at n) idle d))` 是 `(run_at n:num d:a o:(op a)) a`。
 - 模式只有这一层。
 - `TAG` 只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签。
 - 元组用 `(a, b) = X` 拆开（《[元组](tuples_cn.md#binding)》 第 3 节），不用分支。
@@ -353,7 +385,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **相等和写出**
 
-- 带的值没有实现时，和也没有。
+- `@derive` 生成的实现要每个带的类型都有实现：带函数的和生成不了（`cannot derive show for sw: num->num has no show: function values have no impls`），带类型变量的和在参数有实现的地方有。程序可以自己写一个：`(impl (show sw) (def (show s:sw) (case on "on" off "off" s)))`。
 - 两边的类型不同时照常报错。
 - `X?` 的 `eq`、`show` 是语言写出的实现（`num`、`io` 两个模块里的 `(impl (eq a?) ...)`、`(impl (show a?) ...)`，《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。它们只对 `X?` 成立：标签相同的别的类型定义有它自己的实现，或者没有。
 

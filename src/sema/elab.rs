@@ -543,7 +543,7 @@ impl<'a> Elab<'a> {
         let (Some(ty), Some(x)) = (ty, c.peek()) else { return Ok(None) };
         match &x.node {
             Node::Name(n) if self.param(*n).is_none() && self.takes_only_last(*n) => self.explicit_arg_of(c, loose),
-            Node::Name(n) if self.param(*n).is_none() && self.unknown(*n) && !(loose && self.local_kind(*n).is_none()) && !self.value_var(*n) => Ok(None),
+            Node::Name(n) if self.param(*n).is_none() && self.unknown(*n) && !(loose && self.local_kind(*n).is_none()) && !self.value_var(*n) && self.fn_var(*n).is_none() => Ok(None),
             _ => {
                 c.k += 1;
                 self.value_item(x, ty).map(Some)
@@ -555,7 +555,7 @@ impl<'a> Elab<'a> {
     fn last_next(&self, c: &Items, loose: bool) -> bool {
         match c.peek().map(|x| &x.node) {
             None => false,
-            Some(Node::Name(n)) => self.param(*n).is_some() || self.value_var(*n) || !self.unknown(*n) || loose && self.local_kind(*n).is_none(),
+            Some(Node::Name(n)) => self.param(*n).is_some() || self.value_var(*n) || self.fn_var(*n).is_some() || !self.unknown(*n) || loose && self.local_kind(*n).is_none(),
             Some(_) => true,
         }
     }
@@ -639,7 +639,7 @@ impl<'a> Elab<'a> {
             return Some(t);
         }
         match p {
-            Pipe::App(Fun::Builtin(b), args) if b.last_at(args).is_some() => Some(b.sig.result.clone()),
+            Pipe::App(Fun::Builtin(b), args) if b.sig.last.is_some() && !b.takes_previous(args) => Some(b.sig.result.clone()),
             Pipe::App(Fun::Builtin(b), _) => b.sig.last.as_ref().map(|i| Ty::func(i.ty.clone(), b.sig.result.clone())),
             Pipe::Var(Slot::Param(i, _, _)) => self.params[*i].ty.clone(),
             Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) => Some(t.clone()),
@@ -800,7 +800,7 @@ impl<'a> Elab<'a> {
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
                 Some(k) if matches!(&args[k], Pipe::Seq(_)) => !starts_with_value(&args[k]),
                 Some(k) => self.reads_previous(&args[k]),
-                None => b.sig.last.is_some() || args.iter().any(|a| self.reads_previous(a)),
+                None => b.takes_previous(args) || args.iter().enumerate().any(|(i, a)| b.sig.param(i).is_none_or(|p| !p.ty.is_step()) && self.reads_previous(a)),
             },
             Pipe::Seq(_) => !starts_with_value(e),
             Pipe::App(Fun::Def(c), args) => {
@@ -1511,7 +1511,17 @@ impl<'a> Elab<'a> {
         if args.iter().any(|a| matches!(a, Arg::Hole)) {
             return self.partial(None, s, args);
         }
-        let last = self.last_arg(s.last.as_ref().map(|l| &l.ty), c, true)?;
+        let last = match &s.last {
+            Some(p) if p.ty.is_step() && let Some(x) = c.next() => {
+                let whose = || format!("{} takes {p}: {s}", s.name);
+                self.no_macro_value(x, whose)?;
+                let outer = self.has_previous;
+                let f = self.arg_read(x, outer, &p.ty, reading_of(&p.ty), &whose);
+                self.has_previous = outer;
+                Some(f?)
+            }
+            l => self.last_arg(l.as_ref().map(|l| &l.ty), c, true)?,
+        };
         if last.is_none() && !self.has_previous && !s.gives_nothing() && s.last.is_some() {
             return self.partial(None, s, args);
         }
@@ -2089,7 +2099,7 @@ pub(crate) fn explicit(value: Pipe, p: Pipe) -> Pipe {
 pub(crate) fn written_last(last: Pipe, p: Pipe) -> Pipe {
     let Pipe::App(f, args) = &p else { return explicit(last, p) };
     let fits = match f {
-        Fun::Builtin(b) => b.last_at(args).is_none() && b.sig.last.is_some() && b.sig.params.iter().all(|q| q.rep == Rep::One) && args.len() == b.sig.params.len(),
+        Fun::Builtin(b) => b.takes_previous(args) && b.sig.params.iter().all(|q| q.rep == Rep::One) && args.len() == b.sig.params.len(),
         Fun::Def(c) if c.def.inline => super::check::reads_beside(args, &c.def.sig.params) && c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
         Fun::Def(c) => c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, Ty::Fn(..))) && args.len() == c.def.sig.params.len(),
     };

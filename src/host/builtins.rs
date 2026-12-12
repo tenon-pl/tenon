@@ -511,7 +511,8 @@ pub struct Builtin {
     pub(crate) constrained: bool,
     /// For a function with a last parameter after a fixed number of others (not an operator,
     /// not `parse`), that number: an argument past them is the last parameter written
-    /// (`(size (main r))`, `(list.index i r)`).
+    /// (`(size (main r))`, `(list.index i r)`). `None` where the last parameter is a function, as a
+    /// tag's may be: one written is a function argument like any other.
     last_at: Option<usize>,
     /// The arguments a call evaluates before running it, by position (`Sig::param`): those of
     /// its value parameters, not of function parameters or of one whose arguments each have a
@@ -538,6 +539,17 @@ impl Builtin {
     /// left to the previous step's output.
     pub(crate) fn last_at(&self, args: &[Pipe]) -> Option<usize> {
         self.last_at.filter(|n| args.len() > *n)
+    }
+
+    /// Whether the call with the arguments `args` takes the previous step's output as its last
+    /// parameter.
+    pub(crate) fn takes_previous(&self, args: &[Pipe]) -> bool {
+        self.sig.last.is_some() && self.last_at(args).is_none() && self.last_fn(args).is_none()
+    }
+
+    /// The position of the function written in `args` for the last parameter, where that is one.
+    pub(crate) fn last_fn(&self, args: &[Pipe]) -> Option<usize> {
+        self.sig.last.as_ref().filter(|l| l.ty.is_step() && args.len() > self.sig.params.len()).map(|_| self.sig.params.len())
     }
 
     /// Whether the call evaluates its argument at position `i` before running it.
@@ -700,7 +712,7 @@ pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: b
         id: usize::MAX,
         imp: imp(),
         constrained: !sig.wheres.is_empty(),
-        last_at: sig.last.as_ref().map(|_| sig.params.len()),
+        last_at: sig.last.as_ref().filter(|l| !matches!(l.ty, Ty::Fn(..))).map(|_| sig.params.len()),
         values: (0..32).filter(|i| value(*i)).fold(0, |m, i| m | 1 << i),
         sig,
     };

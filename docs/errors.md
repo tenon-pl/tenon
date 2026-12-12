@@ -317,7 +317,6 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 - Unknown types on the right side; the wrong number of parameters.
 - The same name as a foreign type; defined twice in one module; a name written with a module.
 - Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
-- A tag carrying a function.
 
 **Tags**
 

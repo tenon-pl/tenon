@@ -34,7 +34,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type definition, and two sum types are the same type when they come from the same type definition with the same arguments.
 
 - `(type color <red | green>)` defines the type `color` and its tags `red` and `green`; everywhere else the type is written by its name: parameter annotations, the types of function variables, the parameters and results of `extern`, the tags of other type definitions.
-- `TAG` is a name (without `.`, not `_`). `: TYPE` is the type of the value this option carries; an option that carries no value writes only the tag.
+- `TAG` is a name (without `.`, not `_`). `: TYPE` is the type of the value this option carries, any type, a function type or a type that holds one too; an option that carries no value writes only the tag.
 - To carry several values, write a tuple: `cons: (a, (list a))`.
 - A sum has at least one tag, and no tag repeats within it. The order of tags does not matter.
 - A tag belongs to the type definition that declares it. Two type definitions are two types, also when their tags are written alike, in one module or in two: a value of one does not go where the other is needed, and `case` on one takes no tag of the other.
@@ -130,7 +130,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 
 - A recursive type is iso-recursive.
 - The reference must write its own parameters as written: `(list a)`, not `(tree (a, a))`.
-- Functions, `num`, `text`, foreign types, lists and `X?` all count as having values; a tuple needs every position to have a value, and a sum needs one tag to have a value.
+- Functions, `num`, `text`, foreign types, lists and `X?` all count as having values; a tuple needs every position to have a value, and a sum needs one tag to have a value. So a function may take or give the type itself: `(type s <a: num->s>)`, `(type t <k: t->num>)`.
 - A recursive type and its one-level unfolding are not the same type, but a program cannot write the unfolding and does not see folding and unfolding: a constructor's parameter is the unfolded type and its result the recursive type, and `case` also gives a branch the unfolded type.
 - Another type definition may carry it: `(type (rose a) <rose: (a, (list (rose a)))>)`.
 
@@ -177,6 +177,34 @@ Each tag of a type definition is a constructor: a function of the type definitio
   - `some` alone, with no previous step's output, is the function value `a->a?`, which can be stored in a function variable (`f:num->(opt num) = some`, the type written as `num->num?`) or passed to a parameter of function type;
   - `none` is a value, the same wherever it is written;
   - one carrying a tuple is written `(cons (1, nil))` or `(1, (cons (2, nil))) |> cons`. `(1, nil) |> cons` is the function value of `cons`: the type variable of `nil` is fixed in the value handed over, and junctions match one way ([Evaluation](evaluation.md#choosing) section 3.2).
+- A tag may carry a function, alone or inside a tuple, an `X?`, a list or another sum:
+
+  - `v` of `(on v:num->num) sw` is a parameter of function type, and its argument is read like any such parameter ([Function definitions](functions.md#function-params) section 2.2): `(on inc)`, `(on (add 1))`, `(on (id + 1))`. `inc |> on` hands it the function value `inc`.
+  - The value holds the function value, which copies the variables it reads when it is made ([Function definitions](functions.md#function-values) section 8).
+  - `case` takes it out by a name with its type written, `(on f:num->num)` (section 4).
+
+<details>
+<summary>Examples</summary>
+
+Rules that each carry their function, and a stream whose rest is computed only where it is read:
+
+```
+(type rule <rule: (text, num->num)>)
+rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
+(def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
+rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
+
+(type stream <done | more: (num, num->stream)>)
+(def (evens n:num) (more (n, (id + 2 |> evens))))
+(def (take k:num s:stream)
+  (case
+    (more (n, next:num->stream)) (if (k > 0) (list.concat (list.one n) (take (k - 1) (next n))) empty 0)
+    done empty
+    s))
+(take 4 (evens 0))                    # [0, 2, 4, 6]
+```
+
+</details>
 
 <details>
 <summary>Details</summary>
@@ -195,9 +223,10 @@ Each tag of a type definition is a constructor: a function of the type definitio
 - When no junction fits (`"a" |> ok`), it is the constructor's function value; used as a value it reports `ok takes v:num; here it gets a text: ...`.
 - A written parameter of the wrong type is an error, as for an ordinary call.
 
-**Limits**
+**Function values**
 
-- Tags cannot carry functions.
+- Carried through a type variable, a function value is the same value: after `(type (box a) <b: a | off>)`, `(b inc)` is a `(box (num->num))`. `v` is then a value parameter, where a previous step's output fills a function name written alone (`3 |> (b inc)` carries 4), as for `some`.
+- A function type whose result is a type variable is flat where that variable is a function type ([Function definitions](functions.md#function-values) section 8): after `(type (op a) <run: num->a | idle>)`, `run` of `(op (num->num))` carries a `num->num->num`.
 
 **Errors**
 
@@ -205,7 +234,9 @@ Each tag of a type definition is a constructor: a function of the type definitio
 - `just is defined in module program as a tag of other and as a tag of maybe`; `... as a tag of maybe and as a def`
 - `some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes`
 - `ok takes v:num; here it gets a text: (ok v:num) result`
-- `tag f carries a function, which a tag does not carry yet: ...` (`(type sw <f: num->num | off>)`)
+- `on takes v:num->num; "a" gives text, not a num` (`(on "a")` with `(type sw <on: num->num | off>)`)
+- `on takes v:num->num; here it gets a num: (on v:num->num) sw` (`3 |> on`)
+- `m is @inline, a macro put in place where it is written, which is no function value: on takes v:num->num: (on v:num->num) sw; ...` (`(on m)`)
 
 </details>
 
@@ -263,6 +294,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - Like other local variables, the names are of two kinds, decided by whether a type is written ([Variables and scope](variables.md#locals) section 5):
   - a name alone is a value variable;
   - a name followed by a function type (`(some f:num->num)`, `(some (f:num->num, k))`) is a function variable: it stores the carried function value and is read as a function variable in the branch (`(f 3)`, `3 |> f`).
+- The type written is one a program can write, without type variables. In a polymorphic `def`, a carried function whose type has one (`num->a`) is not bound to a name; the branch hands it on as the value it reads: after `(def (call_at n p) (p n))`, `(def (run_at n d o) o |> (case run (call_at n) idle d))` is `(run_at n:num d:a o:(op a)) a`.
 - Patterns have only this one level.
 - `TAG` is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
 - Tuples are taken apart with `(a, b) = X` ([Tuples](tuples.md#binding) section 3), not by a branch.
@@ -353,7 +385,7 @@ Sum types are checked like other types, by their type definition and its argumen
 
 **Equality and writing out**
 
-- When the carried value has no impl, the sum has none either.
+- An impl generated by `@derive` needs one for every carried type: none is generated for a sum that carries a function (`cannot derive show for sw: num->num has no show: function values have no impls`), and one that carries a type variable has its impls where the argument has them. A program may write one: `(impl (show sw) (def (show s:sw) (case on "on" off "off" s)))`.
 - When the two sides' types differ, it is the usual error.
 - The `eq` and `show` of `X?` are impls the language writes (`(impl (eq a?) ...)` and `(impl (show a?) ...)` in the modules `num` and `io`, [Traits and impls](traits.md#builtin-traits) section 7). They hold for `X?` only: another type definition of the same tags has its own impls, or none.
 

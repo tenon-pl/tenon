@@ -792,6 +792,7 @@ xs |> (small_only 20)                                  # small reads small_only'
 
 **Errors**
 
+- `use takes p:num->num->a; mk is num->num->(num->num)`: `(use mk)` after `(def (mk a:num b:num) sq)` and `(def (use p) (p 1 2))`. `num->num->a` is flat where `a` is a function type, so a function of two parameters that gives a function value is of no such type.
 - `h holds num->num; (f 2) gives num->num, not a num`: `h:num->num = (f 2)` after `(def (f n:num) sq)`. The right side is the step `h` runs on the `num` it takes, so it must give `num`, the result of `num->num`; `(f 2)` gives the function value `num->num` instead.
 - `f is a function variable, so it cannot hold the value 3 gives`; `t is a value variable, so it cannot hold a function value`: one name stores one kind.
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`: `(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`.

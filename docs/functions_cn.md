@@ -792,6 +792,7 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 
 **报错**
 
+- `use takes p:num->num->a; mk is num->num->(num->num)`：`(def (mk a:num b:num) sq)`、`(def (use p) (p 1 2))` 之后的 `(use mk)`。`a` 是函数类型时 `num->num->a` 是平的，所以取两个参数、给出函数值的函数不是这个类型。
 - `h holds num->num; (f 2) gives num->num, not a num`：`(def (f n:num) sq)` 之后的 `h:num->num = (f 2)`。右边是 `h` 在它接的 `num` 上运行的那一步，所以要给出 `num`，即 `num->num` 的结果；`(f 2)` 给出的却是函数值 `num->num`。
 - `f is a function variable, so it cannot hold the value 3 gives`；`t is a value variable, so it cannot hold a function value`：同一个名字只存一种。
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`：`(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`。

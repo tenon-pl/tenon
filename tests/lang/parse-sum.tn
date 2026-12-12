@@ -211,10 +211,13 @@ c:nope->num = (case (ok v) v)
 # expect error: def (just x): just is defined in module program as a tag of maybe and as a def
 
 # ---
-# A tag does not carry a function yet.
+# -> binds tighter than |, and a function type ends at the > of the sum.
 (type handler <on: num->num | off>)
+(type last <off2 | on2: num->num>)
+(type wrapped <both: (num->num, text->num) | list_of: [num->(num->num)?]>)
+1
 
-# expect error: tag on carries a function, which a tag does not carry yet: (type handler <on: num->num | off>)
+# expect value: 1
 
 # ---
 # A tag written wrong.

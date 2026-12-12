@@ -991,7 +991,7 @@ impl Previous {
             Pipe::App(Fun::Builtin(b), args) if b.sig.gives_nothing() => args.iter().any(|a| self.uses(a)),
             Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
                 Some(k) => self.uses(&args[k]) || self.beside(&args[..k], &b.sig.params),
-                None => b.sig.last.is_some() || args.iter().any(|a| self.uses(a)),
+                None => b.takes_previous(args) || args.iter().enumerate().any(|(i, a)| b.sig.param(i).is_none_or(|p| !p.ty.is_step()) && self.uses(a)),
             },
             Pipe::App(Fun::Def(c), args) if c.def.sig.last.as_ref().is_some_and(|i| !matches!(i.ty, crate::types::Ty::Fn(..))) && args.len() > c.def.sig.params.len() => {
                 let k = c.def.sig.params.len();
