@@ -2603,12 +2603,13 @@ impl<'a, 'c> Fb<'a, 'c> {
                 b => (&[][..], b),
             };
             let run = |fb: &mut Self| -> R<Atom> {
+                let mut v = x.clone();
                 for q in binds {
-                    fb.step(q, x.clone(), false)?;
+                    v = fb.step(q, v, false)?;
                 }
                 match d.expr {
-                    true => fb.expr(last, x.clone(), tail),
-                    false => fb.tuple(last, x.clone(), tail),
+                    true => fb.expr(last, v, tail),
+                    false => fb.tuple(last, v, tail),
                 }
             };
             return self.scoped_if(body, run);
