@@ -128,7 +128,9 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// The part `k` of what `n` is in.
     pub(super) fn beside(&self, n: &Node<'a>, k: usize) -> Option<Node<'a>> {
-        self.part(&out(n)?, k)
+        let mut up = n.up.clone();
+        let (i, p, _) = up.pop()?;
+        self.part(&Node { i, p, up }, k)
     }
 
     /// The last step of `n`.
@@ -179,43 +181,37 @@ impl<'t, 'a> Text<'t, 'a> {
     /// The first step before `n` that is a function without a result, which nothing fills.
     fn silent(&self, n: &Node<'a>) -> Option<Node<'a>> {
         let tops = if self.j.own.is_empty() { self.root(n.i) } else { 0 };
-        let before = (0..tops).map(|k| self.node(self.j.texts[k].0));
-        let mut at = Node { i: n.i, p: n.p, up: Vec::new() };
-        let within = n.up.iter().flat_map(|(i, p, k)| {
-            let here = Node { i: *i, p, up: at.up.clone() };
-            at.up.push((*i, p, *k));
-            let steps = if matches!(p, Pipe::Seq(_)) { *k } else { 0 };
-            (0..steps).filter_map(|j| self.part(&here, j)).collect::<Vec<_>>()
-        });
-        before.chain(within).find(|q| call(q.p).is_some_and(|(f, args)| self.j.lacking(f, written(args).len()) > 0))
+        let before = self.j.texts[..tops].iter().map(|(i, p)| (*i, only(p)));
+        let within = n.up.iter().filter(|(_, p, _)| matches!(p, Pipe::Seq(_))).flat_map(|(i, p, k)| self.parts(*i, p).into_iter().take(*k));
+        let lacks = |p: &Pipe| call(p).is_some_and(|(f, args)| self.j.lacking(f, written(args).len()) > 0);
+        before.chain(within).find(|(_, p)| lacks(p)).map(|(i, _)| self.node(i))
     }
 
     fn giving(&self, n: &Node<'a>) -> Result<Node<'a>, bool> {
-        let mut at = n.clone();
-        while let Some(up) = out(&at) {
-            let k = at.up.last().expect("what it is in").2;
-            match up.p {
+        // The node that each of `up` is left by.
+        let mut inner = n.i;
+        for (at, p, k) in n.up.iter().rev() {
+            match p {
                 Pipe::Seq(_) => {
-                    for j in (0..k).rev() {
-                        let q = self.part(&up, j).expect("a step");
-                        if matches!(q.p, Pipe::Bind(_, q, ..) if is_given(q)) {
+                    for (i, q) in self.parts(*at, p).into_iter().take(*k).rev() {
+                        if matches!(q, Pipe::Bind(_, q, ..) if is_given(q)) {
                             return Err(true);
                         }
-                        if self.j.mark(q.i).gives {
-                            return Ok(q);
+                        if self.j.mark(i).gives {
+                            return Ok(self.node(i));
                         }
                     }
                 }
                 p => {
-                    if let Some(c) = call(p).and_then(|(f, _)| cases(f)).filter(|c| k < c.branches.len()) {
-                        return Err(c.branches[k].form != Form::Bare);
+                    if let Some(c) = call(p).and_then(|(f, _)| cases(f)).filter(|c| *k < c.branches.len()) {
+                        return Err(c.branches[*k].form != Form::Bare);
                     }
                 }
             }
-            if self.j.mark(at.i).reads && self.j.places.iter().any(|(i, _)| *i == at.i) {
+            if self.j.mark(inner).reads && self.j.places.iter().any(|(i, _)| *i == inner) {
                 return Err(true);
             }
-            at = up;
+            inner = *at;
         }
         if let Some(o) = self.own(n.i) {
             return Err(o.def.lead.is_none() && o.last.is_some());
@@ -263,10 +259,11 @@ impl<'t, 'a> Text<'t, 'a> {
     pub(super) fn place(&self, n: &Node<'a>) -> (Where<'a>, Node<'a>) {
         let mut n = n.clone();
         loop {
-            let Some((_, p, k)) = n.up.last().copied() else { return (Where::Body, n) };
+            let Some((i, p, k)) = n.up.last().copied() else { return (Where::Body, n) };
             let at = match p {
                 Pipe::Seq(ps) if k + 1 == ps.len() => {
-                    n = out(&n).expect("steps");
+                    n.up.pop();
+                    (n.i, n.p) = (i, p);
                     continue;
                 }
                 Pipe::Seq(_) => Where::Step,
@@ -327,11 +324,4 @@ impl<'t, 'a> Text<'t, 'a> {
         let at = |c: &&'a Cell| self.search(&mut |p| feed_cell(p).is_some_and(|d| std::ptr::eq(*c, d)));
         cells.into_iter().flatten().flatten().filter_map(at).map(|i| self.node(i)).collect()
     }
-}
-
-/// What `n` is in.
-fn out<'a>(n: &Node<'a>) -> Option<Node<'a>> {
-    let mut up = n.up.clone();
-    let (i, p, _) = up.pop()?;
-    Some(Node { i, p, up })
 }
