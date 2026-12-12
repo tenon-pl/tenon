@@ -43,7 +43,7 @@ fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
     }
     match c.result {
         Ty::Nothing => Ok(()),
-        _ => cx.same(&c.body, &c.result, "its result"),
+        _ => cx.same(&c.body, &c.result, || "its result".into()),
     }
 }
 
@@ -67,16 +67,20 @@ fn at(t: &Term) -> String {
 }
 
 impl<'c> Check<'c> {
-    fn same(&self, t: &Term, want: &Ty, what: &str) -> R<()> {
+    fn same(&self, t: &Term, want: &Ty, what: impl std::ops::FnOnce() -> String) -> R<()> {
         match t.ty == *want {
             true => Ok(()),
-            false => Err(format!("{} is {}, where {what} is {want}", at(t), t.ty)),
+            false => Err(format!("{} is {}, where {} is {want}", at(t), t.ty, what())),
         }
     }
 
-    /// The variable `v` met here: in the function values around that do not list it as of outside.
+    /// The variable `v` met here: of the function value around, or one it lists as of outside, which
+    /// its start met where it is.
     fn own(&mut self, v: VarId) -> R<()> {
-        let here = self.inside.iter().rev().find(|(_, f)| f.uses.binary_search(&v).is_err()).map_or(0, |(n, _)| *n);
+        let here = match self.inside.last() {
+            Some((_, f)) if f.uses.binary_search(&v).is_ok() => return Ok(()),
+            f => f.map_or(0, |(n, _)| *n),
+        };
         let name = &self.c.vars[v as usize].name;
         match self.owner[v as usize].replace(here) {
             Some(o) if o != here => Err(format!("the variable {name} ({v}) is used outside the function value it is of, which does not list it")),
@@ -85,8 +89,8 @@ impl<'c> Check<'c> {
     }
 
     fn binds(&mut self, v: VarId) -> R<()> {
-        let copied = |f: &Fn| f.holds == Holds::Copies && f.uses.binary_search(&v).is_ok();
-        if self.inside.iter().any(|(_, f)| copied(f)) {
+        let mut listing = self.inside.iter().rev().take_while(|(_, f)| f.uses.binary_search(&v).is_ok());
+        if listing.any(|(_, f)| f.holds == Holds::Copies) {
             return Err(format!("the variable {} is bound in a function value that copies it", self.c.vars[v as usize].name));
         }
         self.own(v)
@@ -124,7 +128,7 @@ impl<'c> Check<'c> {
                 }
                 for (a, p) in args.iter().zip(&ps) {
                     self.term(a)?;
-                    self.same(a, p, &format!("a parameter of {}: {}", at(f), f.ty))?;
+                    self.same(a, p, || format!("a parameter of {}: {}", at(f), f.ty))?;
                 }
                 let left: Vec<Ty> = ps[args.len()..].iter().map(|p| (*p).clone()).collect();
                 Ty::function(&left, r.clone())
@@ -171,7 +175,7 @@ impl<'c> Check<'c> {
     }
 
     fn stmt(&mut self, s: &'c Stmt) -> R<()> {
-        let holds = |cx: &Self, t: &Term, v: VarId| cx.same(t, cx.var(v), &format!("the variable {} it is bound to", cx.c.vars[v as usize].name));
+        let holds = |cx: &Self, t: &Term, v: VarId| cx.same(t, cx.var(v), || format!("the variable {} it is bound to", cx.c.vars[v as usize].name));
         match s {
             Stmt::Let(v, t) => {
                 self.term(t)?;
@@ -180,7 +184,7 @@ impl<'c> Check<'c> {
             }
             Stmt::Global(i, t) => {
                 self.term(t)?;
-                self.same(t, &crate::interp::vars::type_of(*i).unwrap_or(Ty::Nothing), "the global variable it is bound to")
+                self.same(t, &crate::interp::vars::type_of(*i).unwrap_or(Ty::Nothing), || "the global variable it is bound to".into())
             }
             Stmt::Unpack(vs, t) => {
                 self.term(t)?;
@@ -220,7 +224,7 @@ impl<'c> Check<'c> {
             }
             self.term(&a.body)?;
             if t.ty != Ty::Nothing {
-                self.same(&a.body, &t.ty, &format!("what {} gives", at(t)))?;
+                self.same(&a.body, &t.ty, || format!("what {} gives", at(t)))?;
             }
         }
         if c.arms.iter().all(|a| a.tag.is_some()) && seen.len() != sum.tags.len() {
@@ -256,7 +260,7 @@ impl<'c> Check<'c> {
                 dicts.extend(c.callee.wheres().into_iter().filter(|(k, _)| Some(*k) == each).map(|(_, tr)| (tr, a.ty.clone())));
                 continue;
             }
-            self.same(a, &put(&p.ty, &c.types), &format!("the parameter {} of {}", p.name, who()))?;
+            self.same(a, &put(&p.ty, &c.types), || format!("the parameter {} of {}", p.name, who()))?;
         }
         if dicts.len() != c.dicts.len() {
             return Err(format!("{}: {} dictionaries for {} constraints", who(), c.dicts.len(), dicts.len()));

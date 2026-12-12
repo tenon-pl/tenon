@@ -385,12 +385,17 @@ struct Vars {
     n: u32,
 }
 
+/// The types written out so far, by the place of what they are written from and the body.
+type Shared = crate::hash::FastMap<(usize, usize), Ty>;
+
 /// What the check says of a node (`ast::Told::types`): what the variables of the signature called
-/// are, or those of the function at a place of the group checked; or the type the node is of.
+/// are, or those of the function at a place of the group checked; or the type of a tuple, or of
+/// what a function variable holds.
 enum Said {
     Vars(Vars),
     Own(usize),
-    Type(Ty),
+    Tuple(Ty),
+    Held(Ty),
 }
 
 /// The types of one check: the variables of the inference, the junctions that wait, the
@@ -1869,10 +1874,17 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// Says that the tuple or the function variable bound at `cell` is of type `t`.
-    pub(crate) fn tell_type(&mut self, cell: &Cell, t: &Ty) {
+    /// Says that the tuple at `cell` is of type `t`.
+    pub(crate) fn tell_tuple(&mut self, cell: &Cell, t: &Ty) {
         if self.record {
-            self.said.push((cell.clone(), Said::Type(t.clone()), self.body));
+            self.said.push((cell.clone(), Said::Tuple(t.clone()), self.body));
+        }
+    }
+
+    /// Says that the function variable bound at `cell` holds a function of type `t`.
+    pub(crate) fn tell_held(&mut self, cell: &Cell, t: &Ty) {
+        if self.record {
+            self.said.push((cell.clone(), Said::Held(t.clone()), self.body));
         }
     }
 
@@ -1888,18 +1900,8 @@ impl<'a> Infer<'a> {
     /// Writes what `said` and `sites` hold, `orders` as in `write_checked_in`.
     fn write_told(&mut self, orders: &[Vec<u32>]) {
         use super::ast::{Told, Types};
-        let mut memo: Vec<Option<Ty>> = Vec::new();
-        let mut here = |t: &Ty, body: usize| {
-            let t = self.top(t);
-            if !t.has_vars() {
-                return t.clone();
-            }
-            if memo.is_empty() {
-                memo.resize(self.vars.len(), None);
-            }
-            named_as_signature(zonk_in(&self.vars, &self.renames, t, &mut memo), orders.get(body))
-        };
-        let mut vars = |v: Vars, body: usize| (v.base..v.base + v.n).map(|k| here(&Ty::Var(k), body)).collect::<Types>();
+        let mut memo = Shared::default();
+        let mut vars = |v: Vars, body: usize| (v.base..v.base + v.n).map(|k| self.as_told(&Ty::Var(k), (orders, body), &mut memo)).collect::<Types>();
         for (c, i, vs, body) in &self.sites {
             let [junction, convert] = vs.map(|v| v.map_or(Types::None, |v| vars(v, *body)));
             c.tell(|d| {
@@ -1911,16 +1913,54 @@ impl<'a> Infer<'a> {
             });
         }
         for (c, said, body) in &self.said {
+            let at = (orders, *body);
             let ts = match said {
-                Said::Vars(v) => vars(*v, *body),
-                Said::Own(j) => orders[*j].iter().map(|k| named_as_signature(self.zonk(&Ty::Var(*k)), orders.get(*body))).collect(),
-                Said::Type(t) => Types::One(named_as_signature(self.zonk(t), orders.get(*body))),
+                Said::Vars(v) => (v.base..v.base + v.n).map(|k| self.as_told(&Ty::Var(k), at, &mut memo)).collect(),
+                Said::Own(j) => orders[*j].iter().map(|k| self.as_told(&Ty::Var(*k), at, &mut memo)).collect(),
+                Said::Tuple(t) => Types::One(self.as_told(t, at, &mut memo)),
+                Said::Held(t) => Types::One(named_as_signature(self.zonk(t), orders.get(*body))),
             };
             c.tell(|d| d.types = ts);
         }
         for c in &self.early {
             c.tell(|d| d.fed().early = true);
         }
+    }
+
+    /// `t` written out for the core: the variables of the signature of the body at `body`, of the
+    /// group whose signatures' variables are `orders`, as the signature names them, any other
+    /// `core::UNTOLD`. Each type that others share is written once (`memo`).
+    fn as_told(&self, t: &Ty, (orders, body): (&[Vec<u32>], usize), memo: &mut Shared) -> Ty {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.as_told(t, (orders, body), memo));
+        }
+        let t = self.top(t);
+        if !t.has_vars() {
+            return t.clone();
+        }
+        let shared = match t {
+            Ty::Tuple(ts) | Ty::Foreign(_, ts) => Some(ts.place()),
+            Ty::Sum(s) | Ty::Rec(s) => Some(std::sync::Arc::as_ptr(s) as usize),
+            _ => None,
+        };
+        if let Some(w) = shared.and_then(|at| memo.get(&(at, body))) {
+            return w.clone();
+        }
+        let mut part = |t: &Ty| self.as_told(t, (orders, body), memo);
+        let w = match t {
+            Ty::Var(k) => orders.get(body).and_then(|o| o.iter().position(|v| v == k)).map_or(super::core::UNTOLD, |i| Ty::Var(i as u32)),
+            Ty::Returned(t) => Ty::Returned(std::sync::Arc::new(part(t))),
+            Ty::Fn(a, b) => Ty::func(part(a), part(b)),
+            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(part).collect()),
+            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(part).collect()),
+            Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(s.map(&mut |t, _| part(t)))),
+            Ty::Rec(s) => Ty::Rec(std::sync::Arc::new(s.map(&mut |t, _| part(t)))),
+            t => t.clone(),
+        };
+        if let Some(at) = shared {
+            memo.insert((at, body), w.clone());
+        }
+        w
     }
 
     /// The signature `s` with fresh variables for its type variables; `s` itself without any.
@@ -2427,16 +2467,6 @@ impl Written for () {
     }
 
     fn put(&mut self, _: u32, _: &Ty) {}
-}
-
-impl Written for Vec<Option<Ty>> {
-    fn get(&self, k: u32) -> Option<Ty> {
-        self[k as usize].clone()
-    }
-
-    fn put(&mut self, k: u32, t: &Ty) {
-        self[k as usize] = Some(t.clone());
-    }
 }
 
 impl Written for crate::hash::FastMap<u32, Ty> {

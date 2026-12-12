@@ -394,7 +394,7 @@ impl<'c> Translate<'c> {
 
     /// The tuple `ps`, whose positions' types the check gives at `cell`.
     fn tuple(&mut self, ps: &[(Pipe, Ty)], cell: &Cell, x: Option<VarId>) -> R<Term> {
-        let ty = cell.told(|t| t.types.first().map(|t| known(t, self.tys))).ok_or("a tuple the check gives no type")?;
+        let ty = cell.told(|t| t.types.first().cloned()).ok_or("a tuple the check gives no type")?;
         let want = ty.positions().ok_or("a tuple of no tuple type")?;
         let mut ts = Vec::with_capacity(ps.len());
         for (i, (q, _)) in ps.iter().enumerate() {
@@ -404,7 +404,11 @@ impl<'c> Translate<'c> {
                 None => as_flat(self.value(q, x.filter(|_| !held))?, &want[i]),
             });
         }
-        let ty = Ty::Tuple(ts.iter().map(|t| t.ty.clone()).collect());
+        // The type the check gives where it is the same: those of nested tuples share their parts.
+        let ty = match ts.iter().zip(want).all(|(t, w)| t.ty == *w) {
+            true => ty,
+            false => Ty::Tuple(ts.iter().map(|t| t.ty.clone()).collect()),
+        };
         Ok(Term::new(Kind::Tuple(ts), ty))
     }
 
@@ -480,7 +484,7 @@ impl<'c> Translate<'c> {
     /// The types `ts` the check says of the `n` variables of a signature.
     fn told(&self, ts: &Types, n: u32, who: &dyn std::ops::Fn() -> String) -> R<Vec<Ty>> {
         match ts.len() == n as usize {
-            true => Ok(ts.iter().map(|t| known(t, self.tys)).collect()),
+            true => Ok(ts.to_vec()),
             false => Err(format!("the check does not say the types of {}", who())),
         }
     }

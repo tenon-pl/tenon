@@ -359,7 +359,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             if !cx.fn_runs_as(previous, &t) {
                 return Err(format!("{} holds {}; the value it is bound to is {}", n.written(), cx.zonk(&t), cx.zonk(previous)));
             }
-            cx.tell_type(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Fn(written, at)), q, cell, _) if written.reads_given() => {
@@ -367,7 +367,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let Ty::Fn(a, r) = &t else { unreachable!("a function type") };
             let held = t.clone();
             fn_arg(cx, q, a, r, At::Feed(cell.clone()), move |cx, _| format!("{} holds {}", n.written(), cx.zonk(&held)))?;
-            cx.tell_type(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, ..) => {
@@ -376,7 +376,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             if !cx.fn_runs_as(&g, &t) {
                 return Err(format!("{} holds {}; {} gives {}", n.written(), cx.zonk(&t), super::ast::stage(q), cx.zonk(&g)));
             }
-            cx.tell_type(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Global(i), e, cell, w) => {
@@ -2121,7 +2121,7 @@ fn positions<'a>(cx: &mut Infer<'a>, ps: &'a [(Pipe, Ty)], cell: Cell, previous:
         });
     }
     let t = Ty::Tuple(ts.into());
-    cx.tell_type(&cell, &t);
+    cx.tell_tuple(&cell, &t);
     Ok(t)
 }
 
