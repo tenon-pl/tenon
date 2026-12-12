@@ -509,7 +509,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             Around::Run(_, binds) => (Vec::new(), binds),
             Around::Copy(copies) => (copies, Vec::new()),
         };
-        let c = Closure { kind, params, handed: None, captures, id, name, body: body?, out: None, branch: false, own: Own::Unknown };
+        let c = Closure { kind, params, captures, id, name, body: body?, branch: false, own: Own::Unknown };
         let span = self.span(of);
         let a = self.let_(ty.clone(), Rhs::Closure(Box::new(c)), span);
         if let Atom::Local(l) = a {
@@ -531,12 +531,11 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     /// The function value `f` applied to `args`: the function of its parameters left where it takes
     /// more.
-    fn apply(&mut self, f: Atom, mut args: Vec<Atom>, written: Option<Text>, span: Option<Span>) -> Atom {
+    fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, span: Option<Span>) -> Atom {
         let ft = self.ty(&f);
         let (ps, r) = ft.params_of();
         let left: Vec<Ty> = ps[args.len()..].iter().map(|t| (*t).clone()).collect();
-        let last = if left.is_empty() { args.pop() } else { None };
-        self.let_(Ty::function(&left, r.clone()), Rhs::Apply(Apply { f, args, last, handed: None, written }), span)
+        self.let_(Ty::function(&left, r.clone()), Rhs::Apply(Apply { f, args, written }), span)
     }
 
     /// `f` called on the first of `args`, as many as it takes, then what that gives on the rest.
@@ -565,7 +564,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             let g = s.call_on(Atom::Local(own), &params);
             s.by_type(g, r)
         })?;
-        let c = Closure { kind: ClosureKind::Copy, params, handed: None, captures: vec![(l, own)], id: IdRule::None, name: Text::plain("step"), body, out: None, branch: false, own: Own::Unknown };
+        let c = Closure { kind: ClosureKind::Copy, params, captures: vec![(l, own)], id: IdRule::None, name: Text::plain("step"), body, branch: false, own: Own::Unknown };
         Ok(self.let_(to.clone(), Rhs::Closure(Box::new(c)), None))
     }
 

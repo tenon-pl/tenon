@@ -77,11 +77,11 @@ impl UseWalk<'_> {
                     }
                     Rhs::Apply(a) => {
                         let all = match &a.f {
-                            Atom::Local(l) => a.args.len() + usize::from(a.last.is_some()) >= params_of(&self.f.local(*l).ty).0.len(),
+                            Atom::Local(l) => a.args.len() >= params_of(&self.f.local(*l).ty).0.len(),
                             _ => true,
                         };
                         add(&a.f, if all { Use::Apply } else { Use::Other }, here);
-                        for x in a.args.iter().chain(&a.last).chain(&a.handed) {
+                        for x in &a.args {
                             add(x, Use::Other, here);
                         }
                     }

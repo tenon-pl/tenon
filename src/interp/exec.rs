@@ -240,7 +240,7 @@ impl IrArgs for ValFns<'_> {
 
     fn run(&self, i: usize, v: Value) -> Result<Value, Error> {
         match &self.vals[i] {
-            Value::Fn(c) => call_closure(self.env, c, v, None),
+            Value::Fn(c) => call_closure(self.env, c, v),
             _ => Err(Error::new(format!("internal error: argument {i} is no function"))),
         }
     }
@@ -564,12 +564,12 @@ impl<'a> FnRef<'a> {
         }
     }
 
-    /// It applied to `v`, `handed` the value an application hands it.
+    /// It applied to `v`.
     #[inline]
-    fn call(&self, env: &Run, v: Value, handed: Option<Value>) -> Result<Value, Error> {
+    fn call(&self, env: &Run, v: Value) -> Result<Value, Error> {
         match self {
             FnRef::ByRef(c, cx) => c.call(cx, v),
-            FnRef::Val(c) => call_closure(env, c, v, handed),
+            FnRef::Val(c) => call_closure(env, c, v),
             FnRef::Gone => Err(Error::new("internal error: a function argument a function value does not hold")),
         }
     }
@@ -589,10 +589,10 @@ fn closure_of(v: FnValue) -> Closure {
     Closure(Rc::new(v))
 }
 
-/// The closure `c` applied to `v` (`handed`: the value an application hands it).
+/// The closure `c` applied to `v`.
 #[inline]
-pub(crate) fn call_closure(env: &Run, c: &Closure, v: Value, handed: Option<Value>) -> Result<Value, Error> {
-    c.0.call(env, v, handed)
+pub(crate) fn call_closure(env: &Run, c: &Closure, v: Value) -> Result<Value, Error> {
+    c.0.call(env, v)
 }
 
 /// A frame a closure of a step froze: the values it reads, and the cells, the copies of those it
@@ -628,10 +628,8 @@ pub(crate) enum FnValue {
     /// The closure of a step, with copies of the locals and function arguments of its frame it
     /// reads (`FnRef::freeze`).
     Frozen { code: Arc<ByRef>, frame: Frozen, fns: Box<[Option<Closure>]>, shared: bool, id: Option<u64>, table: Arc<Table> },
-    /// A function value given its first arguments and its last.
-    Partial { f: Closure, given: Box<[Option<Value>]> },
-    /// A function value whose result the conversion makes.
-    Then { f: Closure, conv: Arc<ConvCode>, table: Arc<Table> },
+    /// A function value given its first arguments, `left` more to come.
+    Partial { f: Closure, given: Box<[Value]>, left: usize },
 }
 
 impl FnValue {
@@ -639,20 +637,19 @@ impl FnValue {
         match self {
             FnValue::Copy { code, .. } => code.name.to_string(),
             FnValue::Frozen { code, .. } => code.name.to_string(),
-            FnValue::Partial { f, .. } | FnValue::Then { f, .. } => f.name(),
+            FnValue::Partial { f, .. } => f.name(),
         }
     }
 
-    /// The number `Fun::id` gives: a conversion's the function's, none for a partial application.
+    /// The number `Fun::id` gives, none for a partial application.
     pub(crate) fn id(&self) -> Option<u64> {
         match self {
             FnValue::Copy { id, .. } | FnValue::Frozen { id, .. } => *id,
             FnValue::Partial { .. } => None,
-            FnValue::Then { f, .. } => f.id(),
         }
     }
 
-    pub(crate) fn call(&self, env: &Run, v: Value, handed: Option<Value>) -> Result<Value, Error> {
+    pub(crate) fn call(&self, env: &Run, v: Value) -> Result<Value, Error> {
         match self {
             FnValue::Copy { code, captured, table, .. } => with_frame(&code.size, |own, cells| {
                 for (s, v) in code.captures.iter().zip(captured.iter()) {
@@ -660,12 +657,8 @@ impl FnValue {
                         put(own, cells, *at, v.clone());
                     }
                 }
-                let mut v = v;
-                if let Some(at) = code.handed {
-                    put(own, cells, at, handed.unwrap_or_else(|| last_of(&code.params, &mut v)));
-                }
                 bind(&code.params, own, cells, v);
-                run_out(&code.body, &code.out, &mut Ctx { own, v: &View { env, table, plain: &[], cells, fns: &[], next: None } })
+                code.body.run(&mut Ctx { own, v: &View { env, table, plain: &[], cells, fns: &[], next: None } })
             }),
             FnValue::Frozen { code, frame, fns, shared, table, .. } => {
                 let fns: Vec<FnRef> = fns.iter().map(|c| c.clone().map_or(FnRef::Gone, FnRef::Val)).collect();
@@ -674,38 +667,15 @@ impl FnValue {
                     code.call(&view, v)
                 })
             }
-            FnValue::Partial { f, given } => {
-                let left = given.iter().filter(|g| g.is_none()).count();
-                let mut more = match left {
-                    1 => vec![v],
-                    _ => match v {
-                        Value::Tuple(vs) => Rc::try_unwrap(vs).map_or_else(|vs| vs.to_vec(), super::eval::Inner::take),
-                        v => vec![v],
-                    },
+            FnValue::Partial { f, given, left } => {
+                let mut all = given.to_vec();
+                match v {
+                    Value::Tuple(vs) if *left > 1 => all.extend(Rc::try_unwrap(vs).map_or_else(|vs| vs.to_vec(), super::eval::Inner::take)),
+                    v => all.push(v),
                 }
-                .into_iter();
-                let all: Vec<Value> = given.iter().map(|g| g.clone().or_else(|| more.next()).unwrap_or(Value::Nothing)).collect();
-                call_closure(env, f, Value::Tuple(Rc::new(all.into())), None)
-            }
-            FnValue::Then { f, conv, table } => {
-                let r = call_closure(env, f, v, handed)?;
-                conv.apply(&Ctx { own: &mut [], v: &View { env, table, plain: &[], cells: &[], fns: &[], next: None } }, r)
+                call_closure(env, f, Value::Tuple(Rc::new(all.into())))
             }
         }
-    }
-}
-
-/// The value of the last of the parameters `ps` that `v` gives, taken out of `v` where that
-/// parameter is unread and nothing else holds `v`.
-fn last_of(ps: &[Option<At>], v: &mut Value) -> Value {
-    let unread = matches!(ps.last(), None | Some(None));
-    match (ps.len(), v) {
-        (k, Value::Tuple(vs)) if k > 1 => match Rc::get_mut(vs).and_then(|vs| vs.last_mut()) {
-            Some(x) if unread => std::mem::take(x),
-            _ => vs.last().cloned().unwrap_or(Value::Nothing),
-        },
-        (_, v) if unread => std::mem::take(v),
-        (_, v) => v.clone(),
     }
 }
 
@@ -734,18 +704,6 @@ fn bind_tuple(ps: &[Option<At>], own: &mut [Value], cells: &[Slot], v: Value) {
             if let Some(at) = p {
                 put(own, cells, *at, x.clone());
             }
-        }
-    }
-}
-
-/// What `body` gives, made by `out` where it has one.
-#[inline(always)]
-fn run_out(body: &BlockCode, out: &Option<Arc<ConvCode>>, cx: &mut Ctx) -> Result<Value, Error> {
-    match out {
-        None => body.run(cx),
-        Some(c) => {
-            let r = body.run(cx)?;
-            c.apply(cx, r)
         }
     }
 }
@@ -882,7 +840,6 @@ pub(crate) struct ByRef {
     /// Some parameter is read.
     reads: bool,
     body: BlockCode,
-    out: Option<Arc<ConvCode>>,
     name: ir::Text,
     /// The locals and function arguments of its frame it reads, which its function value copies.
     free: Box<[At]>,
@@ -913,7 +870,7 @@ impl<'a> IrFun<'a> {
     pub(crate) fn call(&self, env: &Run, x: Value) -> Result<Value, Error> {
         match &self.f {
             FnRef::ByRef(c, cx) => c.call(&cx.in_run(env), x),
-            FnRef::Val(c) => call_closure(env, c, x, None),
+            FnRef::Val(c) => call_closure(env, c, x),
             FnRef::Gone => Err(Error::new("internal error: a function argument a function value does not hold")),
         }
     }
@@ -934,7 +891,7 @@ impl ByRef {
     fn call(&self, view: &View, v: Value) -> Result<Value, Error> {
         let mut cx = view.ctx();
         bind(&self.params, &mut [], cx.cells, v);
-        run_out(&self.body, &self.out, &mut cx)
+        self.body.run(&mut cx)
     }
 
     /// Whether it gives a number other than 0 for `v` in the frame `view`.
@@ -944,14 +901,14 @@ impl ByRef {
         if self.reads {
             bind(&self.params, &mut [], cx.cells, v.clone());
         }
-        match (&self.out, &self.body.ret) {
-            (None, Ex::W(w)) => {
+        match &self.body.ret {
+            Ex::W(w) => {
                 for s in self.body.stmts.iter() {
                     s(&mut cx)?;
                 }
                 Ok(w(&mut cx)? != 0)
             }
-            _ => crate::host::call::nonzero(run_out(&self.body, &self.out, &mut cx)?),
+            _ => crate::host::call::nonzero(self.body.run(&mut cx)?),
         }
     }
 
@@ -975,15 +932,13 @@ impl ByRef {
     }
 }
 
-/// The closure of a function value: its frame's size, where its parameters, the value it is
-/// handed and its copies go, its body and the conversion of its result.
+/// The closure of a function value: its frame's size, where its parameters and its copies go, and
+/// its body.
 pub(crate) struct CopyCode {
     size: Size,
     params: Box<[Option<At>]>,
-    handed: Option<At>,
     captures: Box<[Option<At>]>,
     body: BlockCode,
-    out: Option<Arc<ConvCode>>,
     name: ir::Text,
     id: IdCode,
 }
@@ -1191,13 +1146,12 @@ enum Arg {
 struct BranchCode {
     params: Box<[Option<At>]>,
     body: BlockCode,
-    out: Option<Arc<ConvCode>>,
 }
 
 impl BranchCode {
     fn run(&self, cx: &mut Ctx, v: Value) -> Result<Value, Error> {
         bind(&self.params, cx.own, cx.cells, v);
-        run_out(&self.body, &self.out, cx)
+        self.body.run(cx)
     }
 }
 
@@ -1339,8 +1293,6 @@ struct Cc<'f> {
     branches: Vec<Option<Arc<BranchCode>>>,
     /// The function values applied where they are made, their bodies run in place.
     inline: Vec<Option<&'f ir::Closure>>,
-    /// Whether the code of the run made so far has bound a local variable (`IdRule::IfBare`).
-    bound: bool,
     /// What the body of each closure of `f` reads (`Closures::reads_of`), found when first asked.
     bodies: std::cell::OnceCell<walk::Closures>,
     /// The block each temporary was bound in, by the number `seq` gives each block it makes.
@@ -1383,7 +1335,7 @@ impl<'f> Cc<'f> {
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bound: false, bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1506,8 +1458,7 @@ impl<'f> Cc<'f> {
                 StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
                     let params = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
                     let body = self.block(&c.body)?;
-                    let out = self.conv_opt(&c.out)?;
-                    self.branches[*l as usize] = Some(Arc::new(BranchCode { params, body, out }));
+                    self.branches[*l as usize] = Some(Arc::new(BranchCode { params, body }));
                     continue;
                 }
                 StmtKind::Let(l, Rhs::Closure(c)) if c.kind == ClosureKind::ByRef => {
@@ -1541,7 +1492,6 @@ impl<'f> Cc<'f> {
                 }
                 StmtKind::Let(l, r) => {
                     let ex = self.rhs(r, &mut fused, here)?.ex();
-                    self.binds(*l);
                     Some(match self.target_if_read(*l)? {
                         Some(at) => store(at, ex),
                         None => {
@@ -1565,7 +1515,6 @@ impl<'f> Cc<'f> {
                 }
                 StmtKind::Unpack(ls, a) => {
                     let e = self.operand(a, &mut fused, here)?.e();
-                    ls.iter().flatten().for_each(|l| self.binds(*l));
                     let at: Vec<Option<At>> = ls.iter().map(|l| l.map_or(Ok(None), |l| self.target_if_read(l))).collect::<R<_>>()?;
                     Some(Box::new(move |cx| {
                         let Value::Tuple(vs) = e(cx)? else { return Err(Error::new("internal error: a tuple taken apart is no tuple")) };
@@ -1601,13 +1550,6 @@ impl<'f> Cc<'f> {
         Ok(BlockCode { stmts: out.into(), ret })
     }
 
-    /// Marks `l` bound, where it is a local variable (`bound`).
-    fn binds(&mut self, l: LocalId) {
-        if self.local(l).kind == LocalKind::Var {
-            self.bound = true;
-        }
-    }
-
     /// Whether the statement being made takes one of `ops`, which it reads first, out of a place
     /// the code of the temporary `l` reads.
     fn taken_before(&self, l: LocalId, ops: &[Option<LocalId>]) -> bool {
@@ -1620,8 +1562,6 @@ impl<'f> Cc<'f> {
         match id {
             IdRule::None => IdCode::None,
             IdRule::Fixed(k) => IdCode::Fixed(self.st.serial(k)),
-            IdRule::IfBare(k) if !self.bound => IdCode::Fixed(self.st.serial(k)),
-            IdRule::IfBare(_) => IdCode::None,
             IdRule::Same(l) => {
                 if let Some(k) = self.fnp[l as usize] {
                     return IdCode::Param(k);
@@ -1702,7 +1642,7 @@ impl<'f> Cc<'f> {
                 continue;
             }
             let StmtKind::Let(_, Rhs::Apply(a)) = &stmts[j].kind else { continue };
-            if a.args.len() + usize::from(a.last.is_some()) >= c.params.len() {
+            if a.args.len() >= c.params.len() {
                 self.inline[*l as usize] = Some(c);
                 c.captures.iter().for_each(|(o, _)| self.pinned[*o as usize] = true);
             }
@@ -1728,17 +1668,12 @@ impl<'f> Cc<'f> {
             StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
                 Rhs::Apply(a) => match a.f {
                     Atom::Local(f) if let Some(c) = self.inline[f as usize] => {
-                        a.args.iter().chain(&a.last).for_each(&mut add);
-                        if c.handed.is_some()
-                            && let Some(h) = &a.handed
-                        {
-                            add(h);
-                        }
+                        a.args.iter().for_each(&mut add);
                         c.captures.iter().for_each(|(o, _)| add(&Atom::Local(*o)));
                     }
                     _ => {
                         add(&a.f);
-                        a.args.iter().chain(&a.last).chain(&a.handed).for_each(&mut add);
+                        a.args.iter().for_each(&mut add);
                     }
                 },
                 Rhs::Closure(c) if c.kind == ClosureKind::ByRef => {}
@@ -1859,14 +1794,6 @@ impl<'f> Cc<'f> {
             Rhs::Freeze(a) => {
                 let src = self.fn_src(a, fused, here)?;
                 Ex::V(Box::new(move |cx| src.value(cx, false).map(Value::Fn)))
-            }
-            Rhs::Then(a, c) => {
-                let src = self.fn_src(a, fused, here)?;
-                let conv = Arc::new(self.conv(c)?);
-                Ex::V(Box::new(move |cx| {
-                    let f = src.value(cx, false)?;
-                    Ok(Value::Fn(closure_of(FnValue::Then { f, conv: conv.clone(), table: cx.table.clone() })))
-                }))
             }
             Rhs::Convert(c, a) => {
                 let e = self.operand(a, fused, here)?.e();
@@ -2141,19 +2068,14 @@ impl<'f> Cc<'f> {
     fn case(&mut self, c: &'f ir::Case, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let on = self.operand(&c.on, fused, here)?.e();
         let mut arms: Vec<(Option<crate::sym::Sym>, Form, Option<At>, BlockCode)> = Vec::new();
-        let before = self.bound;
-        let mut after = before;
         for a in &c.arms {
-            self.bound = before;
             let bind = match a.bind {
                 Some(l) => self.target_if_read(l)?,
                 None => None,
             };
             let body = self.block(&a.body)?;
-            after |= self.bound;
             arms.push((a.tag, a.form, bind, body));
         }
-        self.bound = after;
         Ok(Ex::V(Box::new(move |cx| {
             let v = on(cx)?;
             let Value::Sum(t, _) = &v else { return Err(Error::new("internal error: case takes apart a value of no sum")) };
@@ -2174,47 +2096,24 @@ impl<'f> Cc<'f> {
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
         let n = self.local(fl).ty.params_of().0.len();
-        let given = a.args.len() + usize::from(a.last.is_some());
         let inner: E = match self.inline[fl as usize] {
             Some(c) => self.applied(a, c, fused, here)?,
             None => {
                 let f = self.fn_src(&a.f, fused, here)?;
-                let args: Vec<E> = a.args.iter().chain(&a.last).map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
-                let handed = match &a.handed {
-                    Some(h) => Some(self.operand(h, fused, here)?.e()),
-                    None => None,
-                };
-                match given >= n {
-                    true => Box::new(move |cx| {
+                let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
+                match n.saturating_sub(a.args.len()) {
+                    0 => Box::new(move |cx| {
                         let pre = f.pre(cx)?;
                         let x = pack(cx, &args)?;
-                        let h = match &handed {
-                            Some(e) => Some(e(cx)?),
-                            None => None,
-                        };
                         let view = cx.view();
                         let fr = f.get(&view, pre);
-                        view.env.deeper(|| fr.name(), || fr.call(view.env, x, h))
+                        view.env.deeper(|| fr.name(), || fr.call(view.env, x))
                     }),
-                    false => {
-                        let (before, last) = (a.args.len(), a.last.is_some());
-                        Box::new(move |cx| {
-                            let f = f.value(cx, false)?;
-                            let mut given: Vec<Option<Value>> = vec![None; n];
-                            for (k, e) in args.iter().enumerate() {
-                                let v = e(cx)?;
-                                match k < before {
-                                    true => given[k] = Some(v),
-                                    false if last => given[n - 1] = Some(v),
-                                    false => {}
-                                }
-                            }
-                            if let Some(e) = &handed {
-                                e(cx)?;
-                            }
-                            Ok(Value::Fn(closure_of(FnValue::Partial { f, given: given.into() })))
-                        })
-                    }
+                    left => Box::new(move |cx| {
+                        let f = f.value(cx, false)?;
+                        let given = args.iter().map(|e| e(cx)).collect::<Result<_, _>>()?;
+                        Ok(Value::Fn(closure_of(FnValue::Partial { f, given, left })))
+                    }),
                 }
             }
         };
@@ -2232,52 +2131,22 @@ impl<'f> Cc<'f> {
     fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<E> {
         let params: Vec<Option<At>> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let mut vals = Vec::new();
-        for (k, x) in a.args.iter().chain(&a.last).enumerate() {
+        for (k, x) in a.args.iter().enumerate() {
             vals.push((self.operand(x, fused, here)?, params.get(k).copied().flatten()));
         }
-        let handed = match (c.handed, &a.handed) {
-            (Some(_), Some(h)) => Some(self.operand(h, fused, here)?),
-            _ => None,
-        };
-        let hslot = match c.handed {
-            Some(h) => self.target_if_read(h)?,
-            None => None,
-        };
-        let last = (hslot.is_some() && handed.is_none()).then(|| params.len().checked_sub(1)).flatten();
         let mut caps = Vec::new();
         for (o, i) in &c.captures {
             let e = self.capture(*o, fused, here)?;
             caps.push((e, self.target_if_read(*i)?));
         }
         let body = self.block(&c.body)?;
-        let out = self.conv_opt(&c.out)?;
         let name = c.name.clone();
         Ok(Box::new(move |cx| {
-            let mut kept = None;
-            for (k, (e, s)) in vals.iter().enumerate() {
-                match (s, last == Some(k)) {
-                    (Some(at), false) => e.put_cx(cx, *at)?,
-                    (s, _) => {
-                        let v = e.eval(cx)?;
-                        match s {
-                            Some(at) => {
-                                if last == Some(k) {
-                                    kept = Some(v.clone());
-                                }
-                                set(cx, *at, v);
-                            }
-                            None if last == Some(k) => kept = Some(v),
-                            None => drop_value(v),
-                        }
-                    }
+            for (e, at) in &vals {
+                match at {
+                    Some(at) => e.put_cx(cx, *at)?,
+                    None => drop_value(e.eval(cx)?),
                 }
-            }
-            if let Some(hs) = hslot {
-                let h = match &handed {
-                    Some(e) => e.eval(cx)?,
-                    None => kept.unwrap_or(Value::Nothing),
-                };
-                set(cx, hs, h);
             }
             for (e, s) in &caps {
                 let v = e(cx)?;
@@ -2286,7 +2155,7 @@ impl<'f> Cc<'f> {
                 }
             }
             let env = cx.env;
-            env.deeper(|| name.to_string(), || run_out(&body, &out, cx))
+            env.deeper(|| name.to_string(), || body.run(cx))
         }))
     }
 
@@ -2308,11 +2177,9 @@ impl<'f> Cc<'f> {
             caps.push(self.capture(*o, fused, here)?);
         }
         self.sizes.push(Size::default());
-        let saved = std::mem::replace(&mut self.bound, !c.captures.is_empty());
         let byref = std::mem::replace(&mut self.byref, false);
         let code = self.copy_code(c);
         self.byref = byref;
-        self.bound = saved;
         let size = self.sizes.pop().expect("a frame");
         let code = Arc::new(CopyCode { size, ..code? });
         Ok(Ex::V(Box::new(move |cx| {
@@ -2328,17 +2195,12 @@ impl<'f> Cc<'f> {
     fn copy_code(&mut self, c: &'f ir::Closure) -> R<CopyCode> {
         let captures = c.captures.iter().map(|(_, i)| self.slot_if_read(*i)).collect();
         let params = c.params.iter().map(|p| self.slot_if_read(*p)).collect();
-        let handed = c.handed.and_then(|h| self.slot_if_read(h));
-        let at = self.bound;
         let body = self.block(&c.body)?;
-        let out = self.conv_opt(&c.out)?;
-        self.bound = at;
         let id = match c.id {
             IdRule::Fixed(k) => IdCode::Fixed(self.st.serial(k)),
-            IdRule::IfBare(k) if c.captures.is_empty() => IdCode::Fixed(self.st.serial(k)),
             _ => IdCode::None,
         };
-        Ok(CopyCode { size: Size::default(), params, handed, captures, body, out, name: c.name.clone(), id })
+        Ok(CopyCode { size: Size::default(), params, captures, body, name: c.name.clone(), id })
     }
 
     fn by_ref(&mut self, c: &'f ir::Closure) -> R<ByRef> {
@@ -2354,7 +2216,6 @@ impl<'f> Cc<'f> {
         let f = self.f;
         let used = self.bodies.get_or_init(|| walk::Closures::reads_of(f)).reads(c).to_vec();
         let body = self.block(&c.body)?;
-        let out = self.conv_opt(&c.out)?;
         let through = match c.id {
             IdRule::Same(l) => Some(match (self.fnp[l as usize], &self.statics[l as usize]) {
                 (Some(k), _) => Through::Param(k),
@@ -2378,14 +2239,7 @@ impl<'f> Cc<'f> {
         free.dedup();
         free_fns.sort_unstable();
         free_fns.dedup();
-        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, out, name: c.name.clone(), free: free.into(), free_fns: free_fns.into(), id, through })
-    }
-
-    fn conv_opt(&mut self, c: &Option<Conv>) -> R<Option<Arc<ConvCode>>> {
-        Ok(match c {
-            Some(c) => Some(Arc::new(self.conv(c)?)),
-            None => None,
-        })
+        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, name: c.name.clone(), free: free.into(), free_fns: free_fns.into(), id, through })
     }
 
     fn conv(&mut self, c: &Conv) -> R<ConvCode> {
@@ -3012,9 +2866,9 @@ impl IrArgs for ArgFns<'_> {
     fn run(&self, i: usize, v: Value) -> Result<Value, Error> {
         match &self.code.args[i] {
             Arg::Fn(FnSrc::Static(c)) => c.call(self.cx, v),
-            Arg::Fn(FnSrc::Param(k)) => self.cx.fns[*k as usize].call(self.cx.env, v, None),
+            Arg::Fn(FnSrc::Param(k)) => self.cx.fns[*k as usize].call(self.cx.env, v),
             Arg::Fn(FnSrc::Val(_)) => self.with_fn(i, |f| match f {
-                Value::Fn(c) => call_closure(self.cx.env, c, v, None),
+                Value::Fn(c) => call_closure(self.cx.env, c, v),
                 _ => Err(Error::new(format!("internal error: argument {i} is no function"))),
             }),
             Arg::Val(_) | Arg::Branch(_) | Arg::Lend(_) => Err(Error::new(format!("internal error: argument {i} is no function to run here"))),

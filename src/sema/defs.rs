@@ -58,8 +58,6 @@ pub struct Def {
     pub method: bool,
     /// For a `@junction` or `@convert` one, its role and its signature inferred from its body.
     pub role: Option<RoleSig>,
-    /// The types the check records on its body.
-    pub(crate) recorded: super::infer::Recorded,
     /// What a function argument that is a call of it alone tells itself apart by (`fun::serial`).
     pub(crate) serial: crate::host::fun::Serial,
     pub(crate) count: crate::interp::live::Counted,
@@ -161,7 +159,7 @@ impl Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, last: d.last, out: d.out.clone(),
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
-            open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(), recorded: d.recorded.clone(),
+            open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
     }
@@ -175,7 +173,7 @@ impl Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, last: None,
             out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
-            wheres: Default::default(), method: false, role: None, recorded: Default::default(),
+            wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
     }
@@ -188,7 +186,7 @@ impl Def {
             name: self.name, module: self.module, text: self.text, params: self.params.clone(), body,
             pipeline, inline: self.inline, last: self.last, out: self.out.clone(), sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),
-            method: self.method, role: self.role.clone(), recorded: self.recorded.clone(),
+            method: self.method, role: self.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         })
     }
@@ -251,8 +249,6 @@ impl Def {
 #[derive(Debug)]
 pub struct Call {
     pub def: std::sync::Arc<Def>,
-    /// For a call of a polymorphic function, what the variables of its signature are there.
-    pub types: super::ast::TyCell,
 }
 
 /// The `App` compares the arguments. A late call runs the definition at its place.
@@ -267,7 +263,7 @@ impl PartialEq for Call {
 
 impl Call {
     pub fn new(def: &Arc<Def>) -> Call {
-        Call { def: def.clone(), types: Default::default() }
+        Call { def: def.clone() }
     }
 
     /// The definition the call runs: the one at its place in `defs`.
@@ -430,8 +426,6 @@ pub struct Definition {
     /// body need of the implementations.
     pub role: Option<RoleSig>,
     pub(crate) role_obs: Vec<crate::types::traits::Ob>,
-    /// The types the check records on its body.
-    pub(crate) recorded: super::infer::Recorded,
     /// How it is written where its module declares it an operator; `None` for a `@junction` one,
     /// which no program writes.
     pub op: Option<crate::types::Operator>,
@@ -552,7 +546,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
         step: last.is_some() || implicit, last: last.map(|p| p.name),
         in_ty: if item.body.is_none() { Ty::Nothing } else { in_ty }, result, out: None,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
-        before: None, role: None, role_obs: Vec::new(), recorded: Default::default(),
+        before: None, role: None, role_obs: Vec::new(),
         op,
     };
     Ok(Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) })
@@ -940,7 +934,7 @@ impl<'a> Read<'a> {
     let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
     Ok(Definition {
         name, module, kind, params, pipe, last, step, in_ty, result, out: types.out,
-        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), recorded: types.recorded, op,
+        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), op,
     })
     }
 }
@@ -1205,7 +1199,7 @@ impl Settled<'_> {
                 };
                 let call = match real {
                     Some(d) => Call::new(d),
-                    None => Call { def: c.def.clone(), types: c.types.clone() },
+                    None => Call { def: c.def.clone() },
                 };
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }

@@ -424,7 +424,7 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
         None => declared_param(c, k).is_some_and(|p| p.mutable || super::holds_rc(&p.ty)),
     };
     match r {
-        Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Then(a, _) => f(a),
+        Rhs::Atom(a) | Rhs::Freeze(a) => f(a),
         Rhs::Convert(c, a) => match c {
             Conv::Builtin { callee, .. } if !host(callee, 0) => {}
             _ => f(a),
@@ -440,7 +440,7 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
         Rhs::Method(m) => m.args.iter().chain(&m.last).for_each(f),
         Rhs::Tuple(xs) => xs.iter().for_each(f),
         Rhs::Tag(t) => t.value.iter().for_each(f),
-        Rhs::Apply(a) => a.args.iter().chain(&a.last).chain(&a.handed).for_each(f),
+        Rhs::Apply(a) => a.args.iter().for_each(f),
         Rhs::Global(_) | Rhs::Same(..) | Rhs::Case(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
     }
 }
@@ -448,17 +448,9 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
 /// Marks in `f` the moves `last_reads` finds of the locals a statement reads once.
 fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
     let (mut found, mut rets) = (crate::hash::FastMap::default(), crate::hash::FastMap::default());
-    let mut closures = Default::default();
-    collect_closures(&f.body, &mut closures);
-    let reads_handed: BTreeSet<LocalId> = closures.iter().filter(|(_, c)| c.handed.is_some_and(|h| reads_in(&c.body, h))).map(|(l, _)| *l).collect();
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
         match &s.kind {
-            // Only a closure applied where it is made and reading what it is handed reads `handed`.
-            StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if !matches!(a.f, Atom::Local(l) if reads_handed.contains(&l)) => {
-                here.push(a.f.clone());
-                here.extend(a.args.iter().chain(&a.last).cloned());
-            }
             StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| here.push(a.clone())),
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => here.push(a.clone()),
         }
@@ -557,7 +549,7 @@ fn is_word(t: &Ty) -> bool {
 }
 
 /// For each closure of a body, by its place, the locals its body reads that the body does not
-/// bind, its parameters and the value it is handed left out, in order; and the by-reference
+/// bind, its parameters left out, in order; and the by-reference
 /// closures by the local each is bound to.
 pub(super) struct Free {
     of: crate::hash::FastMap<usize, Vec<LocalId>>,
@@ -617,7 +609,7 @@ impl Scoped for FreeWalk {
         self.inside += 1;
         self.block(&c.body);
         self.inside -= 1;
-        let mut free: Vec<LocalId> = self.reads.drain(mark..).filter(|l| self.bound.get(*l as usize).is_none_or(|at| *at <= start) && !c.params.contains(l) && c.handed != Some(*l)).collect();
+        let mut free: Vec<LocalId> = self.reads.drain(mark..).filter(|l| self.bound.get(*l as usize).is_none_or(|at| *at <= start) && !c.params.contains(l)).collect();
         free.sort_unstable();
         free.dedup();
         if self.inside > 0 {
@@ -1127,7 +1119,7 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Op
             }
             Rhs::Apply(_) => out.unknown = true,
             Rhs::Define(..) => out.defines = true,
-            Rhs::Then(_, c) | Rhs::Convert(c, _) => match c {
+            Rhs::Convert(c, _) => match c {
                 Conv::Fn { f: h, dicts, .. } => {
                     out.calls.insert(*h);
                     out.unknown |= !dicts.is_empty();
@@ -1300,20 +1292,6 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
     }, &mut marks);
     let mut marks = marks.into_iter();
     put_in_place(&mut f.body, &mut marks);
-}
-
-/// Whether `b` or a block inside it reads `l`.
-fn reads_in(b: &Block, l: LocalId) -> bool {
-    let me = Atom::Local(l);
-    b.ret == me
-        || b.stmts.iter().any(|s| match &s.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => {
-                let mut hit = false;
-                walk::atoms(r, &mut |a| hit |= *a == me);
-                hit || walk::blocks(r).any(|b| reads_in(b, l))
-            }
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => *a == me,
-        })
 }
 
 /// Marks in `out` each local `b` or a block inside it reads.

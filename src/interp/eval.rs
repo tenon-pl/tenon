@@ -416,16 +416,6 @@ impl<'a> Run<'a> {
     pub fn with_state<T: Any, R>(&self, v: Rc<T>, f: impl FnOnce() -> R) -> R {
         self.cx.with_state(v, f)
     }
-
-    /// The dictionaries the call `args` passes, made in this run; none for a call of a function
-    /// without constraints.
-    pub(crate) fn call_dicts(&self, args: &Args) -> Option<std::sync::Arc<[crate::types::traits::Dict]>> {
-        let ds = args.cell.dicts()?;
-        if let Some(b) = &ds.built {
-            return Some(b.clone());
-        }
-        Some(ds.srcs.iter().map(|s| s.get(None)).collect())
-    }
 }
 
 /// The error where the expression written `e` gives a value that is no word, which the check

@@ -278,13 +278,11 @@ pub enum Rhs {
     Tag(TagMake),
     Tuple(Vec<Atom>),
     Closure(Box<Closure>),
-    /// A function value applied: all parameters given, one call deeper, its result made by its
-    /// conversion; fewer, the function value of the rest.
+    /// A function value applied: all parameters given, one call deeper; fewer, the function value
+    /// of the rest.
     Apply(Apply),
     /// The function value of a function parameter: a closure copying what its argument reads now.
     Freeze(Atom),
-    /// The function value with its result made by the conversion.
-    Then(Atom, Conv),
     Convert(Conv, Atom),
     /// A sequence that may bind global variables, in a scope of its own.
     Scope(Block),
@@ -382,17 +380,12 @@ pub struct TagMake {
 pub struct Closure {
     pub kind: ClosureKind,
     pub params: Vec<LocalId>,
-    /// For a call with parameters left whose arguments read the value it was handed: that value,
-    /// the last argument unless the application gives another.
-    pub handed: Option<LocalId>,
     /// For `Copy`: each variable it reads of the run it is written in, and its own copy.
     pub captures: Vec<(LocalId, LocalId)>,
     pub id: IdRule,
     /// Where it is written, for errors.
     pub name: Text,
     pub body: Block,
-    /// The conversion its result takes after the call.
-    pub out: Option<Conv>,
     /// A by-reference closure read only as the `@tail` argument of one built-in call in its own
     /// block: it runs at most once, in place, where that call returns, as an arm of a case does.
     pub branch: bool,
@@ -415,8 +408,6 @@ pub enum ClosureKind {
 pub enum IdRule {
     None,
     Fixed(u32),
-    /// The number where the run it is written in has no frame and has bound no variable yet.
-    IfBare(u32),
     /// The number of the function value the local holds.
     Same(LocalId),
 }
@@ -424,10 +415,8 @@ pub enum IdRule {
 #[derive(Clone, Debug)]
 pub struct Apply {
     pub f: Atom,
+    /// What its first parameters take.
     pub args: Vec<Atom>,
-    /// The value the last parameter left takes, after `args` take the first ones.
-    pub last: Option<Atom>,
-    pub handed: Option<Atom>,
     /// An application written `(f x)`: `f` as written, a call of its own before the function
     /// value's (`Run::deeper`).
     pub written: Option<Text>,

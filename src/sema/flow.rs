@@ -269,7 +269,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| step(cx, p, previous));
     }
-    let t = match p {
+    match p {
         Pipe::Seq(ps) => {
             let mut t = previous.clone();
             for (i, q) in ps.iter().enumerate() {
@@ -383,7 +383,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             if !cx.fn_runs_as(previous, &t) {
                 return Err(format!("{} holds {}; the value it is bound to is {}", n.written(), cx.zonk(&t), cx.zonk(previous)));
             }
-            cx.record(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Fn(written, at)), q, cell, _) if written.reads_given() => {
@@ -391,7 +391,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let Ty::Fn(a, r) = &t else { unreachable!("a function type") };
             let held = t.clone();
             fn_arg(cx, q, a, r, At::Feed(cell.clone()), move |cx, _| format!("{} holds {}", n.written(), cx.zonk(&held)))?;
-            cx.record(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Local(n, Holds::Fn(t, at)), q, ..) => {
@@ -400,7 +400,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             if !cx.fn_runs_as(&g, &t) {
                 return Err(format!("{} holds {}; {} gives {}", n.written(), cx.zonk(&t), super::ast::stage(q), cx.zonk(&g)));
             }
-            cx.record(at, &t);
+            cx.tell_held(at, &t);
             Ok(previous.clone())
         }
         Pipe::Bind(Slot::Global(i), e, cell, w) => {
@@ -447,13 +447,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             },
             _ => Ok(cx.fresh()),
         },
-    }?;
-    if cx.record
-        && let Some(c) = p.cell()
-    {
-        cx.nodes.push((c, t.clone(), cx.body));
     }
-    Ok(t)
 }
 
 /// The expression `e`, a call written with an operator whose cell is `cell`, given a value of
@@ -575,11 +569,7 @@ fn tuple_as<'a>(cx: &mut Infer<'a>, p: &'a Pipe, want: &Ty, previous: &Ty) -> Re
     }
     match (p, &cx.resolve(want)) {
         (Pipe::Tuple(ps, cell), Ty::Tuple(ws)) if ps.len() == ws.len() && !cx.declared_var(want) => {
-            let t = positions(cx, ps, cell.clone(), previous, Some(ws))?;
-            if cx.record {
-                cx.nodes.push((cell.clone(), t.clone(), cx.body));
-            }
-            Ok(t)
+            positions(cx, ps, cell.clone(), previous, Some(ws))
         }
         _ => value_step(cx, p, previous, |_| POSITION.into()),
     }
@@ -786,7 +776,7 @@ fn infix_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previou
     let who = Who::Expr(e.clone());
     if crate::types::traits::core(crate::types::traits::Core::Eq).is_some_and(|t| *b == t.methods[0]) {
         let x = alike(cx, name, args, previous, e, None)?;
-        if cx.tells() {
+        if cx.record {
             let inst = cx.instance(&b.sig);
             cx.unify(&inst.ty(&b.sig.params[0].ty), &x);
             cx.tell_call(&args.cell, &inst, None);
@@ -1597,7 +1587,6 @@ fn def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, 
     let (sig, own) = def_sig(cx, c);
     let inst = if own { Inst::plain(&sig) } else { cx.instance(&sig) };
     wants_call(cx, c, &inst, own, args.cell.clone());
-    cx.record_instance(c, &inst, own);
     let result = inst.result().into_owned();
     def_call_on(cx, c, &inst, &result, args, previous, None)
 }
@@ -1606,7 +1595,6 @@ fn def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, 
 fn infix_def_call<'a>(cx: &mut Infer<'a>, c: &'a Call, args: &'a Args, previous: &Ty, at: &'a Pipe) -> Result<Ty, String> {
     let (sig, own) = def_sig(cx, c);
     let inst = if own { Inst::plain(&sig) } else { cx.instance(&sig) };
-    cx.record_instance(c, &inst, own);
     if own || c.def.step() || !takes_alike(&sig) {
         wants_call(cx, c, &inst, own, args.cell.clone());
         let result = inst.result().into_owned();
@@ -1666,7 +1654,7 @@ fn operand_error(cx: &Infer, name: &str, o: &Pipe, g: &Ty, w: &Ty) -> String {
 
 /// Records what the call `cell` of `c`, of the signature `inst`, needs of the implementations.
 fn wants_call(cx: &mut Infer, c: &Call, inst: &Inst, own: bool, cell: super::ast::Cell) {
-    if cx.tells() {
+    if cx.record {
         let group = cx.own.iter().position(|o| c.def.is_full(o.full)).filter(|_| own);
         cx.tell_call(&cell, inst, group);
     }
@@ -1816,7 +1804,6 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         (Some(i), Head::Call { call: Pipe::App(Fun::Def(c), args), .. }) => {
             let own = matches!(sig, Some((_, true)));
             wants_call(cx, c, i, own, args.cell.clone());
-            cx.record_instance(c, i, own);
         }
         _ => {}
     }
@@ -1999,7 +1986,9 @@ fn positions<'a>(cx: &mut Infer<'a>, ps: &'a [(Pipe, Ty)], cell: Cell, previous:
             q => position(cx, q, t, want, previous, at)?,
         });
     }
-    Ok(Ty::Tuple(ts.into()))
+    let t = Ty::Tuple(ts.into());
+    cx.tell_tuple(&cell, &t);
+    Ok(t)
 }
 
 /// Checks the position `q` of a tuple read as `t` says, evaluated on `previous`; its type. `t`
@@ -2144,8 +2133,6 @@ pub(crate) struct DefTypes {
     pub(crate) out: Option<std::sync::Arc<super::ast::RoleCall>>,
     /// What its calls need of the implementations, in the variables of its signature.
     pub(crate) obs: Vec<crate::types::traits::Ob>,
-    /// The types the check records on its body.
-    pub(crate) recorded: super::infer::Recorded,
 }
 
 /// A function's body to check (`check_defs`): `what` names it in errors, `full` is its full
@@ -2260,7 +2247,7 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             .map_err(|e| format!("{}: {e}", group[cx.failed.unwrap_or(k)].what))?;
     }
     cx.finish().map_err(|e| what(cx, e))?;
-    let general: Vec<(Vec<Ty>, Vec<u32>)> = parts
+    let (general, orders): (Vec<Vec<Ty>>, Vec<Vec<u32>>) = parts
         .into_iter()
         .map(|(_, others, previous, result)| {
             let mut all = others;
@@ -2268,18 +2255,17 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             all.push(result);
             cx.generalize(&all)
         })
-        .collect();
-    let orders: Vec<&[u32]> = general.iter().map(|g| &g.1[..]).collect();
+        .unzip();
     let obs: Vec<Vec<crate::types::traits::Ob>> = (0..group.len()).map(|k| obligations(cx, k, &orders, group)).collect();
-    let recorded = cx.write_checked_in(general.iter().map(|g| g.1.clone()).collect());
+    cx.write_checked_in(&orders);
     Ok(general
         .into_iter()
         .zip(obs)
         .enumerate()
-        .map(|(k, ((mut ts, _), obs))| {
+        .map(|(k, (mut ts, obs))| {
             let result = ts.pop().unwrap();
             let previous = ts.pop().unwrap();
-            DefTypes { params: ts, last: previous, result, out: cx.out[k].clone(), obs, recorded: recorded.clone() }
+            DefTypes { params: ts, last: previous, result, out: cx.out[k].clone(), obs }
         })
         .collect())
 }
@@ -2287,7 +2273,7 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
 /// What the calls in the body of the function at `k` of the group need of the
 /// implementations, in the variables of its signature (`orders[k]`, the variables of the check
 /// they stand for), those of no variable of it past `traits::FREE`.
-fn obligations(cx: &Infer, k: usize, orders: &[&[u32]], group: &[DefCheck]) -> Vec<crate::types::traits::Ob> {
+fn obligations(cx: &Infer, k: usize, orders: &[Vec<u32>], group: &[DefCheck]) -> Vec<crate::types::traits::Ob> {
     use crate::types::traits::{FREE, Ob, Want};
     let mut memo = Default::default();
     let mut at = |t: &Ty| cx.zonk_memo(t, &mut memo).map_vars(&mut |v| Ty::Var(orders[k].iter().position(|o| *o == v).map_or(FREE + v, |i| i as u32)));

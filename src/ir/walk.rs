@@ -9,7 +9,7 @@ use super::*;
 #[inline]
 pub fn operands(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
     match r {
-        Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Then(a, _) | Rhs::Convert(_, a) => f(a),
+        Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Convert(_, a) => f(a),
         Rhs::Global(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
         Rhs::Call(c) => {
             c.args.iter().for_each(&mut *f);
@@ -26,7 +26,7 @@ pub fn operands(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
         Rhs::Tag(t) => t.value.iter().for_each(f),
         Rhs::Apply(a) => {
             f(&a.f);
-            a.args.iter().chain(&a.last).chain(&a.handed).for_each(f);
+            a.args.iter().for_each(f);
         }
     }
 }
@@ -85,10 +85,9 @@ pub fn defines(s: &Stmt) -> impl Iterator<Item = LocalId> + '_ {
     one.into_iter().chain(many.iter().flatten().copied())
 }
 
-/// The locals a closure's body has bound when it starts: its parameters, the value it is handed
-/// and its copies.
+/// The locals a closure's body has bound when it starts: its parameters and its copies.
 pub fn closure_binds(c: &Closure) -> impl Iterator<Item = LocalId> + '_ {
-    c.params.iter().copied().chain(c.handed).chain(c.captures.iter().map(|(_, i)| *i))
+    c.params.iter().copied().chain(c.captures.iter().map(|(_, i)| *i))
 }
 
 /// Whether `f` holds for a local the statement `s` binds, inside its blocks too (a case's arms,
@@ -339,9 +338,9 @@ impl ClosureWalk {
 
     fn closure(&mut self, c: &Closure) {
         let before = self.log.len();
-        for l in c.handed.iter().chain(c.captures.iter().map(|(_, i)| i)) {
-            self.place(*l);
-            self.bind(*l);
+        for (_, i) in &c.captures {
+            self.place(*i);
+            self.bind(*i);
         }
         let mark = self.log.len() as u32;
         for p in &c.params {
@@ -363,7 +362,7 @@ impl ClosureWalk {
         let reads = self.once(reads);
         let binds = self.once(binds.into_iter().filter(|l| self.first[*l as usize] <= start || self.last[*l as usize] > end).collect());
         if let Some(m) = outer {
-            let own = |l: &LocalId| c.handed == Some(*l) || c.captures.iter().any(|(_, i)| i == l);
+            let own = |l: &LocalId| c.captures.iter().any(|(_, i)| i == l);
             self.reads.extend(reads.iter().filter(|l| !own(l) && self.effect[**l as usize] <= m));
             self.binds.extend_from_slice(&binds);
         }

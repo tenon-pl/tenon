@@ -148,51 +148,20 @@ fn types_of_expressions_without_a_run() {
 }
 
 #[test]
-fn the_check_records_the_type_each_node_gives() {
+fn the_check_says_what_calls_and_tuples_are_of() {
+    use crate::sema::ast::{Args, Pipe};
     super::install();
     let mut p = Program::new();
     p.read("(def (pair x y) (x, y))\n(def (first2 t:(num, text)) 1)\n(first2 (pair 1 \"t\"))").unwrap();
     let (c, _) = p.finish().unwrap();
-    let ty = |p: &crate::sema::ast::Pipe| p.cell().and_then(|c| c.ty()).map(|t| t.to_string());
+    let said = |c: &crate::sema::ast::Cell| c.told(|t| t.types.iter().map(|t| t.to_string()).collect::<Vec<_>>());
     let body = c.defs.iter().find(|d| d.name == "pair").unwrap().body.clone();
-    assert_eq!(ty(&body).as_deref(), Some("(a, b)"), "in the variables of the signature");
-    let last = &*c.program.last().unwrap().pipe;
-    let crate::sema::ast::Pipe::App(_, args) = last else { panic!("a call") };
-    assert_eq!(ty(last).as_deref(), Some("num"));
-    assert_eq!(ty(&args[0]).as_deref(), Some("(num, text)"), "concrete where the call is");
-}
-
-#[test]
-fn the_types_a_check_records_go_with_what_holds_the_nodes() {
-    super::install();
-    let text = "(def (pair x y) (x, y))\n(def (both t:(num, text)) (pair t t))\n(both (pair 1 \"t\"))";
-    let finish = || {
-        let mut p = Program::new();
-        p.read(text).unwrap();
-        p.finish().unwrap().0
-    };
-    // Alive, it keeps the types of the nodes `c` shares with the library, so `c` keeps only its own.
-    let first = finish();
-    let c = finish();
-    let own = c.defs[c.default_defs..].iter().filter_map(|d| d.recorded.watch());
-    let watched: Vec<_> = c.program.last().unwrap().recorded.watch().into_iter().chain(own).collect();
-    assert_eq!(watched.iter().filter(|w| w.strong_count() > 0).count(), 3, "the top level, pair and both");
-    drop(c);
-    assert!(watched.iter().all(|w| w.strong_count() == 0));
-    drop(first);
-}
-
-#[test]
-fn a_definition_again_frees_the_types_of_the_one_before() {
-    let mut s = session();
-    let mut watched = Vec::new();
-    for _ in 0..20 {
-        s.feed("(def (twice n:num) n + n)").unwrap();
-        let d = s.prog.passes.defs.iter().rfind(|d| d.name == "twice").unwrap();
-        watched.extend(d.recorded.watch());
-    }
-    assert_eq!(watched.len(), 20);
-    assert_eq!(watched.iter().filter(|w| w.strong_count() > 0).count(), 1);
+    let Pipe::Tuple(_, cell) = &*body else { panic!("a tuple") };
+    assert_eq!(said(cell), ["(a, b)"], "in the variables of the signature");
+    let args = |p: &Pipe| -> Args { if let Pipe::App(_, args) = p { args.clone() } else { panic!("a call") } };
+    let last = args(&c.program.last().unwrap().pipe);
+    assert_eq!(said(&last.cell).len(), 0, "a signature without variables");
+    assert_eq!(said(&args(&last[0]).cell), ["num", "text"], "concrete where the call is");
 }
 
 #[test]

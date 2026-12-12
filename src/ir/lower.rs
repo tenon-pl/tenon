@@ -928,16 +928,15 @@ pub(crate) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
 
 /// Marks in `out` the closures of `b` that are branches (`Closure::branch`); `n` locals.
 pub(super) fn find_branches(b: &Block, n: usize, out: &mut [bool]) {
-    let (mut reads, mut named) = (vec![0u32; n], vec![false; n]);
-    count_reads(b, &mut reads, &mut named);
-    branches_in(b, &reads, &named, out);
+    let mut reads = vec![0u32; n];
+    count_reads(b, &mut reads);
+    branches_in(b, &reads, out);
 }
 
-/// The reads of each local in `b`, inside its blocks too; and the locals a closure names for its
-/// number (`IdRule::Same`).
-fn count_reads(b: &Block, reads: &mut [u32], named: &mut [bool]) {
+/// The reads of each local in `b`, inside its blocks too.
+fn count_reads(b: &Block, reads: &mut [u32]) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| count_reads(b, reads, named));
+        return crate::interp::eval::on_new_stack(|| count_reads(b, reads));
     }
     let add = |a: &Atom, reads: &mut [u32]| {
         if let Atom::Local(l) = a {
@@ -948,12 +947,7 @@ fn count_reads(b: &Block, reads: &mut [u32], named: &mut [bool]) {
         match &s.kind {
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
                 walk::atoms(r, &mut |a| add(a, reads));
-                if let Rhs::Closure(c) = r
-                    && let IdRule::Same(l) = c.id
-                {
-                    named[l as usize] = true;
-                }
-                walk::blocks(r).for_each(|b| count_reads(b, reads, named));
+                walk::blocks(r).for_each(|b| count_reads(b, reads));
             }
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => add(a, reads),
         }
@@ -961,9 +955,9 @@ fn count_reads(b: &Block, reads: &mut [u32], named: &mut [bool]) {
     add(&b.ret, reads);
 }
 
-fn branches_in(b: &Block, reads: &[u32], named: &[bool], out: &mut [bool]) {
+fn branches_in(b: &Block, reads: &[u32], out: &mut [bool]) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| branches_in(b, reads, named, out));
+        return crate::interp::eval::on_new_stack(|| branches_in(b, reads, out));
     }
     let mut tail: Vec<LocalId> = Vec::new();
     for s in &b.stmts {
@@ -982,14 +976,13 @@ fn branches_in(b: &Block, reads: &[u32], named: &[bool], out: &mut [bool]) {
     for s in &b.stmts {
         if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind
             && c.kind == ClosureKind::ByRef
-            && !named[*l as usize]
             && reads[*l as usize] == 1
             && tail.contains(l)
         {
             out[*l as usize] = true;
         }
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-            walk::blocks(r).for_each(|b| branches_in(b, reads, named, out));
+            walk::blocks(r).for_each(|b| branches_in(b, reads, out));
         }
     }
 }

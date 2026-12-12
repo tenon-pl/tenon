@@ -524,14 +524,13 @@ pub struct CellData {
     structural: AtomicBool,
     joint: Owned<Joint>,
     wraps: Owned<Wraps>,
-    /// The arguments for function parameters that are evaluated once and give the function.
-    evaluated: Owned<Vec<usize>>,
     /// The application the check reads the node as (`Pipe::as_read`).
     read: Owned<Pipe>,
-    /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
-    ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
-    serial: AtomicU64,
+    serial: u64,
+    /// How each argument written for a function is read (`Cell::reads`, `Cell::evaluated`), three
+    /// bits each, those of the value fed to the node first; the rest in `Told::more`.
+    args: AtomicU64,
     told: std::sync::Mutex<Told>,
 }
 
@@ -539,15 +538,57 @@ pub struct CellData {
 /// from (`sema::core`).
 #[derive(Default)]
 pub(crate) struct Told {
-    /// What the variables of the signature called are.
-    pub(crate) types: Option<Ty>,
-    /// By argument, how what is written for a function is read.
-    pub(crate) reads: Vec<(usize, Reads)>,
-    /// By argument, `Told::FEED` for the value fed to the node, what the variables of the
-    /// `@junction` and of the `@convert` chosen are.
-    pub(crate) roles: Vec<(usize, [Option<Ty>; 2])>,
-    /// Whether the `@junction` was chosen while the type its step gives was not known.
+    /// What the variables of the signature called are; for a tuple or a function variable, the
+    /// type it is of.
+    pub(crate) types: Types,
+    fed: Option<Box<ToldFed>>,
+}
+
+/// `Told` of how values are fed to a node.
+#[derive(Default)]
+pub(crate) struct ToldFed {
+    /// What the variables of the `@junction` that feeds the node are.
+    pub(crate) junction: Types,
+    /// Whether that one was chosen while the type its step gives was not known; said in debug
+    /// builds.
     pub(crate) early: bool,
+    /// By argument, `Told::FEED` for the value fed to the node, what the variables of its
+    /// `@convert` are.
+    converts: Vec<(usize, Types)>,
+    /// What `CellData::args` has no room for, by argument.
+    more: Vec<(usize, u64)>,
+}
+
+/// Types said of a node, most often one.
+#[derive(Clone, Default)]
+pub(crate) enum Types {
+    #[default]
+    None,
+    One(Ty),
+    Many(Arc<[Ty]>),
+}
+
+impl std::ops::Deref for Types {
+    type Target = [Ty];
+
+    fn deref(&self) -> &[Ty] {
+        match self {
+            Types::None => &[],
+            Types::One(t) => std::slice::from_ref(t),
+            Types::Many(ts) => ts,
+        }
+    }
+}
+
+impl FromIterator<Ty> for Types {
+    fn from_iter<I: IntoIterator<Item = Ty>>(it: I) -> Types {
+        let mut it = it.into_iter();
+        match (it.next(), it.next()) {
+            (None, _) => Types::None,
+            (Some(t), None) => Types::One(t),
+            (Some(t), Some(u)) => Types::Many([t, u].into_iter().chain(it).collect()),
+        }
+    }
 }
 
 /// How what is written where a function is taken is read.
@@ -562,10 +603,31 @@ pub(crate) enum Reads {
 impl Told {
     pub(crate) const FEED: usize = usize::MAX;
 
-    /// `v` for `k` in place of the one before.
-    pub(crate) fn put<T>(all: &mut Vec<(usize, T)>, k: usize, v: T) {
-        all.retain(|(j, _)| *j != k);
-        all.push((k, v));
+    pub(crate) fn fed(&mut self) -> &mut ToldFed {
+        self.fed.get_or_insert_default()
+    }
+
+    pub(crate) fn junction(&self) -> Types {
+        self.fed.as_ref().map(|f| f.junction.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn early(&self) -> bool {
+        self.fed.as_ref().is_some_and(|f| f.early)
+    }
+
+    pub(crate) fn convert(&self, i: usize) -> Types {
+        self.fed.iter().flat_map(|f| &f.converts).find(|(j, _)| *j == i).map(|(_, ts)| ts.clone()).unwrap_or_default()
+    }
+}
+
+impl ToldFed {
+    /// Says what the variables of the `@convert` of the argument `i` are.
+    pub(crate) fn set_convert(&mut self, i: usize, ts: Types) {
+        match self.converts.iter_mut().find(|(j, _)| *j == i) {
+            Some((_, old)) => *old = ts,
+            None if ts.is_empty() => {}
+            None => self.converts.push((i, ts)),
+        }
     }
 }
 
@@ -660,11 +722,9 @@ impl<T> Owned<T> {
     }
 }
 
-/// The dictionaries a call passes: how each is got, and all of them where none reads the run's
-/// own, made once.
+/// The dictionaries a call passes: how each is got.
 pub struct CallDicts {
     pub srcs: Arc<[crate::types::traits::DictSrc]>,
-    pub built: Option<Arc<[crate::types::traits::Dict]>>,
 }
 
 /// The arguments whose `@convert` a cell holds; the check reports a conversion past them
@@ -680,23 +740,27 @@ impl Cell {
             structural: AtomicBool::new(false),
             joint: Owned::none(),
             wraps: Owned::none(),
-            evaluated: Owned::none(),
             read: Owned::none(),
-            ty: AtomicU64::new(0),
-            serial: AtomicU64::new(crate::host::fun::serial()),
+            serial: crate::host::fun::serial(),
+            args: AtomicU64::new(0),
             told: Default::default(),
         }))
     }
 
-    /// `f` on what the check decided here (`Told`).
+    /// `f` writes what the check decided here.
     pub(crate) fn tell(&self, f: impl FnOnce(&mut Told)) {
         f(&mut self.0.told.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+
+    /// `f` of what the check decided here.
+    pub(crate) fn told<T>(&self, f: impl FnOnce(&Told) -> T) -> T {
+        f(&self.0.told.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The number no other node made in the process has (`fun::serial`).
     #[inline]
     pub(crate) fn serial(&self) -> u64 {
-        self.0.serial.load(Ordering::Relaxed)
+        self.0.serial
     }
 
     /// How the node is fed the value that flows to it; `None`: as it is.
@@ -722,20 +786,62 @@ impl Cell {
         }
     }
 
-    /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
-    /// the function; else it is the body of one.
-    #[inline]
-    pub fn evaluated(&self, i: usize) -> bool {
-        self.0.evaluated.get().is_some_and(|e| e.contains(&i))
+    const READ: u64 = 0b011;
+    const ONCE: u64 = 0b100;
+
+    /// Where `args` holds what is said of the argument `i`, `Told::FEED` for the value fed.
+    fn arg_at(i: usize) -> Option<u32> {
+        let k = i.wrapping_add(1);
+        (k < 21).then_some(3 * k as u32)
     }
 
-    pub fn set_evaluated(&self, i: usize, b: bool) {
-        if self.evaluated(i) == b {
-            return;
+    fn arg_bits(&self, i: usize) -> u64 {
+        match Cell::arg_at(i) {
+            Some(at) => self.0.args.load(Ordering::Relaxed) >> at & (Cell::READ | Cell::ONCE),
+            None => self.told(|t| t.fed.iter().flat_map(|f| &f.more).find(|(j, _)| *j == i).map_or(0, |(_, b)| *b)),
         }
-        let others = self.0.evaluated.get().into_iter().flatten().copied().filter(|j| *j != i);
-        let all = others.chain(b.then_some(i)).collect();
-        self.0.evaluated.set(Some(Arc::new(all)));
+    }
+
+    /// Writes `bits`, of those `of`, for the argument `i`.
+    fn set_arg_bits(&self, i: usize, of: u64, bits: u64) {
+        match Cell::arg_at(i) {
+            Some(at) => {
+                let old = self.0.args.load(Ordering::Relaxed);
+                self.0.args.store(old & !(of << at) | bits << at, Ordering::Relaxed);
+            }
+            None => self.tell(|t| {
+                let t = t.fed();
+                let k = t.more.iter().position(|(j, _)| *j == i).unwrap_or_else(|| {
+                    t.more.push((i, 0));
+                    t.more.len() - 1
+                });
+                t.more[k].1 = t.more[k].1 & !of | bits;
+            }),
+        }
+    }
+
+    /// How the argument `i` is read, where it is written for a function.
+    pub(crate) fn reads(&self, i: usize) -> Option<Reads> {
+        match self.arg_bits(i) & Cell::READ {
+            0 => None,
+            1 => Some(Reads::Body),
+            _ => Some(Reads::Itself),
+        }
+    }
+
+    pub(crate) fn set_reads(&self, i: usize, r: Reads) {
+        let r = if r == Reads::Body { 1 } else { 2 };
+        self.set_arg_bits(i, Cell::READ, r);
+    }
+
+    /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
+    /// the function; else it is the body of one.
+    pub(crate) fn evaluated(&self, i: usize) -> bool {
+        self.arg_bits(i) & Cell::ONCE != 0
+    }
+
+    pub(crate) fn set_evaluated(&self, i: usize, b: bool) {
+        self.set_arg_bits(i, Cell::ONCE, if b { Cell::ONCE } else { 0 });
     }
 
     /// The reading of a `Choice` the check picked.
@@ -782,20 +888,6 @@ impl Cell {
         self.0.dicts.get()
     }
 
-    /// The type the node gives by the check (`Infer::write_checked`): concrete at the top level
-    /// and where an `@inline` body is put in place, in the type variables of its signature in
-    /// the body of a generalized `def`. None where nothing keeps the check's types any more
-    /// (`infer::Recorded`).
-    pub fn ty(&self) -> Option<Ty> {
-        super::infer::Solved::written_at(self.0.ty.load(Ordering::Acquire))
-    }
-
-    /// Records where the type the node gives is (`Solved::at`) where it records `was`; else
-    /// what it records.
-    pub(crate) fn set_ty(&self, was: u64, at: u64) -> Result<u64, u64> {
-        self.0.ty.compare_exchange(was, at, Ordering::AcqRel, Ordering::Acquire)
-    }
-
     /// A number no other cell has while this one lives.
     pub(crate) fn addr(&self) -> usize {
         Arc::as_ptr(&self.0) as usize
@@ -804,9 +896,8 @@ impl Cell {
     /// Writes the dictionaries the check gives the call, once.
     pub fn set_dicts(&self, srcs: Arc<[crate::types::traits::DictSrc]>) {
         if self.dicts().is_none() {
-            let built = (!srcs.iter().any(crate::types::traits::DictSrc::reads_run)).then(|| srcs.iter().map(|s| s.get(None)).collect());
             crate::interp::live::made(crate::interp::live::Kind::CallDicts);
-            self.0.dicts.set_once(Arc::new(CallDicts { srcs, built }));
+            self.0.dicts.set_once(Arc::new(CallDicts { srcs }));
         }
     }
 
@@ -1001,7 +1092,7 @@ pub enum Holds {
 /// The type a function variable bound as `Holds::Fn(t, at)` holds: `t`, or what the check gives
 /// where `t` leaves it a part.
 pub(crate) fn held_ty(t: &Ty, at: &Cell) -> Ty {
-    at.ty().filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
+    at.told(|t| t.types.first().cloned()).filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
 }
 
 impl Holds {
@@ -1157,20 +1248,6 @@ impl fmt::Display for Pipe {
 }
 
 impl Pipe {
-    /// The cell the check records the type of the node in (`Cell::ty`); `None` for the nodes
-    /// whose type is known without it: a literal, a read of a value variable or of a global
-    /// variable (the type of its binding), a sequence (that of its last step).
-    pub fn cell(&self) -> Option<Cell> {
-        match self {
-            Pipe::App(_, args) => Some(args.cell.clone()),
-            Pipe::FnValue(f) => f.cell(),
-            Pipe::Bind(_, _, c, _) | Pipe::Tuple(_, c) | Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c.clone()),
-            Pipe::Apply(a) => Some(a.feed.clone()),
-            Pipe::Choice(c) => Some(c.picked.clone()),
-            Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) | Pipe::Seq(_) | Pipe::Unpack(..) => None,
-        }
-    }
-
     /// `f` on each pipeline directly inside `self`, also inside its expressions: the
     /// pipeline arguments, the steps of a sequence and the last arguments written of calls, the
     /// pipeline arguments of a call (not the body it calls); the readings of a choice only where

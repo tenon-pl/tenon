@@ -35,8 +35,8 @@ fn f1 program.mix(k%0: num) -> num
       let %3: (num, num) = call f2 program.next(x%2) on nothing depth 1  # next
       ret %3
     end  # next
-    let %5: (num, num) = apply %4() on %1  # f
-    let %6: (num, num) = apply %4() on %5  # f
+    let %5: (num, num) = apply %4(%1)  # f
+    let %6: (num, num) = apply %4(%5)  # f
     ret %6
   end
   unpack (a%8, b%9) = %7
@@ -101,8 +101,8 @@ fn f1 program.mix(k%0: num take) -> num
     let %3: (num, num) = call f2 program.next(x%2) on nothing depth 1  # next
     ret %3  ; moves it
   end  # next
-  let %5: (num, num) = apply %4() on %1  ; moves %1  # f
-  let %6: (num, num) = apply %4() on %5  ; moves %5  # f
+  let %5: (num, num) = apply %4(%1)  ; moves %1  # f
+  let %6: (num, num) = apply %4(%5)  ; moves %5  # f
   let %7: (num, num) = %6  ; moves %6  ; in place
   unpack (a%8, b%9) = %7  ; moves %7
   let %10: num = method num.arith.*#2[num] by i0(a%8) on b%9  # a * b

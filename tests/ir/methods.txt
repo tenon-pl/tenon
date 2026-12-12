@@ -29,7 +29,7 @@ fn f2 (program.pretty num).pretty(x%0: num) -> text
   ret lit0
 
 fn f3 (program.mapper num).apply_to(f%0: fn(num) -> num fn, k%1: num, x%2: num) -> num [scope]
-  let %3: num = apply f%0() on x%2 written "f"  # (f x)
+  let %3: num = apply f%0(x%2) written "f"  # (f x)
   let %4: num = method num.arith.+#0[num] by i3(%3) on k%1  # (f x) + k
   ret %4
 
@@ -110,7 +110,7 @@ fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) bo
   ret %5  ; moves it
 
 fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num
-  let %3: num = apply f%0() on x%2 written "f"  # (f x)
+  let %3: num = apply f%0(x%2) written "f"  # (f x)
   let %4: num = method num.arith.+#0[num] by i3(%3) on k%1  # (f x) + k
   ret %4
 

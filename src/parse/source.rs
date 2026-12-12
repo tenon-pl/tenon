@@ -107,13 +107,17 @@ impl Program {
         passes.value_ty = Default::default();
         passes.ids.born = crate::host::fun::serial_now();
         let uses = parsing(&mut passes.globals.clone(), || passes.uses());
-        let recorded = parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(Error::new)?;
-        passes.program.iter_mut().filter(|t| t.seq == 0).for_each(|t| t.recorded = recorded.clone());
+        parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(Error::new)?;
         let overlaps = || crate::sema::overlap::check(&passes.defs);
         parsing(&mut passes.globals.clone(), overlaps).map_err(Error::new)?;
         parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(Error::new)?;
         #[cfg(debug_assertions)]
-        parsing(&mut passes.globals.clone(), || crate::sema::core::verify_program(&passes));
+        {
+            static PRELUDE_VERIFIED: std::sync::Once = std::sync::Once::new();
+            let pre = &prelude_read().0;
+            PRELUDE_VERIFIED.call_once(|| parsing(&mut pre.globals.clone(), || crate::sema::core::verify_library(pre, &[])));
+            parsing(&mut passes.globals.clone(), || crate::sema::core::verify_program(&passes));
+        }
         let used: rustc_hash::FxHashSet<&str> = lets.used.iter().flat_map(|n| [n.as_str(), split(n).1]).collect();
         let unused = lets.defined.iter().filter(|(_, _, name)| !used.contains(name.as_str()));
         let mut notes: Vec<String> = unused
@@ -566,6 +570,8 @@ impl Compiled {
             self.defaults = self.program.len();
             self.default_defs = self.defs.len();
             self.default_globals = globals.vars.len();
+            #[cfg(debug_assertions)]
+            crate::sema::core::verify_library(self, &prelude_read().0.defs);
             let read = std::sync::Arc::new((cached, self.clone(), defs.clone(), lets.imported.clone(), lets.used.clone(), globals, lets.texts.clone()));
             let mut all = libraries();
             all.retain(|l| l.0 != read.0);
@@ -685,7 +691,7 @@ impl Compiled {
             }
             crate::interp::vars::set_type(*i, t);
         }
-        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false, recorded: Default::default() })
+        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false })
     }
 }
 

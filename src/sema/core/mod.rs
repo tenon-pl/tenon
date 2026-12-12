@@ -237,10 +237,9 @@ fn known(t: &Ty, tys: u32) -> Ty {
 }
 
 #[cfg(debug_assertions)]
-/// Translates and checks the functions of `c` at the places `defs`, then its top-level statements
-/// from `from` on after `before`: the first thing wrong, with where it is. The names of `c` are
-/// those read.
-pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
+/// Translates and checks the functions of `c` at the places `defs`: the first thing wrong, with
+/// where it is. The names of `c` are those read.
+fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) -> Result<(), String> {
     let inlines = Inlines::default();
     for i in defs {
         let d = &c.defs[i];
@@ -250,7 +249,14 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
             check::code(&c.defs, &code).map_err(|e| format!("{}: {e}", d.full()))?;
         }
     }
-    check::tops(&c.defs, &tops(c, from, before, &inlines)?)
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+/// `verify_defs`, then the same of the top-level statements from `from` on after `before`.
+pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
+    verify_defs(c, defs)?;
+    check::tops(&c.defs, &tops(c, from, before, &Inlines::default())?)
 }
 
 #[cfg(debug_assertions)]
@@ -264,15 +270,20 @@ pub(crate) fn verify_items(c: &super::program::Compiled, changed: &[usize], from
 }
 
 #[cfg(debug_assertions)]
-/// `verify` of a whole program, all its functions and statements where the process has not yet
-/// verified those of the library it starts with.
+/// `verify_defs` of those of the library `c` that are not of `prelude`, the one it starts with.
+pub(crate) fn verify_library(c: &super::program::Compiled, prelude: &[Arc<Def>]) {
+    let own = |i: &usize| prelude.get(*i).is_none_or(|d| !Arc::ptr_eq(d, &c.defs[*i]));
+    if let Err(e) = verify_defs(c, (0..c.defs.len()).filter(own)) {
+        panic!("core: {e}");
+    }
+}
+
+#[cfg(debug_assertions)]
+/// `verify` of a program: its functions past those of the library it starts with, which are
+/// verified where that is kept (`verify_library`), and all its statements.
 pub(crate) fn verify_program(c: &super::program::Compiled) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static LIBRARY: AtomicBool = AtomicBool::new(false);
-    let known = LIBRARY.swap(true, Ordering::Relaxed);
-    let first = if known { c.default_defs } else { 0 };
-    let defs = (first..c.defs.len()).chain(c.redefined.iter().copied().filter(|i| *i < first));
-    if let Err(e) = verify(c, defs, 0, &[]) {
+    let redefined = c.redefined.iter().copied().filter(|i| *i < c.default_defs);
+    if let Err(e) = verify(c, (c.default_defs..c.defs.len()).chain(redefined), 0, &[]) {
         panic!("core: {e}");
     }
 }

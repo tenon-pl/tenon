@@ -10,15 +10,13 @@ use crate::interp::vars::var;
 
 impl Compiled {
     /// Rejects pipelines that cannot run, given what each function's body uses (`uses`): a
-    /// read of a local variable that is not bound on every way there. Gives the types the
-    /// check of the top-level steps records.
-    pub(crate) fn check_uses(&self, all: &[(String, Uses)]) -> Result<super::infer::Recorded, String> {
+    /// read of a local variable that is not bound on every way there.
+    pub(crate) fn check_uses(&self, all: &[(String, Uses)]) -> Result<(), String> {
         let tops = self.seqs.len() + 1;
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
-        let recorded = super::select::scope(self.defs.iter(), || self.check_flow())?;
-        unsaved_in_defs(&all[tops..])?;
-        Ok(recorded)
+        super::select::scope(self.defs.iter(), || self.check_flow())?;
+        unsaved_in_defs(&all[tops..])
     }
 
     /// The top-level steps of the program from `from` on, whose uses are `tops`, by sequence: a
@@ -112,7 +110,7 @@ impl Compiled {
     /// What each step gives against what the next takes (`flow`) in the program's own top-level
     /// steps; each module's are checked where it is read (`check_module`), each function's body
     /// where it is defined.
-    fn check_flow(&self) -> Result<super::infer::Recorded, String> {
+    fn check_flow(&self) -> Result<(), String> {
         use crate::types::Ty;
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
@@ -141,16 +139,15 @@ impl Compiled {
         }
         cx.finish()?;
         let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-        let recorded = cx.write_checked();
-        crate::types::traits::solve(&[top], &[])?;
-        Ok(recorded)
+        cx.write_checked();
+        crate::types::traits::solve(&[top], &[])
     }
 
     /// The flow of the top-level steps of the module read as the sequence `seq`, checked once as
     /// it is read, with the junctions that apply in it (`select::scope`).
-    pub(crate) fn check_module(&mut self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
+    pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
         use crate::types::Ty;
-        let recorded = super::select::scope(defs.roles(), || {
+        super::select::scope(defs.roles(), || {
             let cx = &mut super::infer::Infer::none();
             cx.record = true;
             cx.module = Some(self.seqs[seq - 1]);
@@ -165,12 +162,9 @@ impl Compiled {
             }
             cx.finish()?;
             let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-            let recorded = cx.write_checked();
-            crate::types::traits::solve(&[top], &[])?;
-            Ok::<_, String>(recorded)
-        })?;
-        self.program.iter_mut().filter(|t| t.seq == seq).for_each(|t| t.recorded = recorded.clone());
-        Ok(())
+            cx.write_checked();
+            crate::types::traits::solve(&[top], &[])
+        })
     }
 
     /// The check of the top-level steps from `from` on and of the functions at `changed` in
@@ -188,16 +182,16 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, by_type, recorded) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);
-        Ok(Checked { warnings, value, shows, by_type, recorded })
+        Ok(Checked { warnings, value, shows, by_type })
     }
 
     /// The flow of the top-level steps from `from` on (`check_new`): the type of the value the
     /// program's own steps among them give last, and the cell of its dictionary of `show`,
     /// where `write` and that value has one, or holds no function value. Where `write`, an error
     /// for a local variable of a type left open, which the later items cannot decide.
-    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool, super::infer::Recorded), String> {
+    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool), String> {
         use crate::types::Ty;
         let cx = &mut super::infer::Infer::none();
         cx.record = true;
@@ -236,9 +230,9 @@ impl Compiled {
             }
         }
         let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-        let recorded = cx.write_checked();
+        cx.write_checked();
         crate::types::traits::solve(&[top], &[])?;
-        Ok((value, shows, by_type, recorded))
+        Ok((value, shows, by_type))
     }
 
     /// What the top-level steps use, named by the empty name, then each function's body by
@@ -288,14 +282,13 @@ fn unsaved_in_defs(defs: &[(String, Uses)]) -> Result<(), String> {
 
 /// What the check of the items a session read last gives (`Compiled::check_new`): its warnings,
 /// the type of the value they give (none where they give none), the cell of the dictionary
-/// of `show` that writes it and the types recorded on the steps.
+/// of `show` that writes it.
 pub(crate) struct Checked {
     pub(crate) warnings: Vec<String>,
     pub(crate) value: Option<crate::types::Ty>,
     pub(crate) shows: super::ast::Cell,
     /// Whether the value is written as its type: it holds a function value and has no `show`.
     pub(crate) by_type: bool,
-    pub(crate) recorded: super::infer::Recorded,
 }
 
 /// Whether a value of type `t` is or holds a function value, which has no `show`.
@@ -468,7 +461,7 @@ impl Uses {
             Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, cell, _) => {
                 let start = self.bound.len();
                 self.walk(p);
-                if t.reads_given() && !super::ast::is_given(p) && !cell.evaluated(0) {
+                if t.reads_given() && !super::ast::is_given(p) && !cell.evaluated(super::ast::Told::FEED) {
                     self.closures.push((*r, start..self.bound.len()));
                 }
                 self.bound_as(*r, FUNCTION);
