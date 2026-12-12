@@ -134,7 +134,6 @@
 (def (toy.steps g) g |> t = (use_upper = 0) |> t)
 
 # expect warning: steps: variable use_upper is bound and never read
-# expect warning: steps: t does not read the previous step's output, which is dropped
 
 # ---
 (import toy)

@@ -41,7 +41,6 @@ assert
 
 # expect stderr: 66
 # expect stderr: 82
-# expect warning: (sel 1 (q:num = inc) 1 q:num = 1) does not read the previous step's output, which is dropped
 # expect warning: f: (sel 1 (q:num = inc |> q) 1 (q + 4)) does not read the previous step's output, which is dropped
 # expect warning: h: (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = id * 3 |> v)) does not read the previous step's output, which is dropped
 # expect value: 1
@@ -59,6 +58,10 @@ xs = (list.one 1)
 (def (both f:num->num) (sel 1 (f 2) (id |> f) 3) + (tk f))
 (print (call 1) (give inc) (both (add 4)))
 
+# expect stderr: 1 2 11
+# expect warning: call: (x xs) does not read the previous step's output, which is dropped
+# expect warning: give: (tk x) does not read the previous step's output, which is dropped
+
 # ---
 # The same parameter captured by a function that is not called where it is made.
 (import imports.flow)
@@ -66,6 +69,10 @@ xs = (list.one 1)
 (def (sel c p q x) (if c p q x))
 (def (capture x y) y |> (sel 1 1 (y |> inc) 1))
 (print (capture 1 1))
+
+# expect stderr: 1
+# expect warning: def (capture x y): parameter x is never used in the body
+# expect warning: capture: (sel 1 1 (y |> inc) 1) does not read the previous step's output, which is dropped
 
 # ---
 # A function variable bound in an operand, then in a condition and in the branch beside it.

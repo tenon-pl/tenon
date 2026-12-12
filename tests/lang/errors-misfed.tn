@@ -552,3 +552,5 @@ x:num = ("a" |> inc)
 (import imports.flow)
 (def (inc n:num) n + 1)
 (case (some v:num->num) (else 1 v) none (inc, 5))
+
+# expect error: v takes num; here it gets a function

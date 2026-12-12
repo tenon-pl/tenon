@@ -47,7 +47,6 @@ f:num->num = (add 4)
 # expect stderr: 2
 # expect stderr: 3
 # expect warning: (on inc) does not read the previous step's output, which is dropped
-# expect warning: 5 does not read the previous step's output, which is dropped
 # expect warning: (on (id + 2)) does not read the previous step's output, which is dropped
 # expect value: 3
 
@@ -611,4 +610,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: def (f g): parameter g is used as text->num and as a->a
+# expect error: def (f g): a position of the tuple takes a->a; g gives num, not a text

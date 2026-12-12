@@ -128,7 +128,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (f p g) g |> (filter p) |> (best 1 p))
 
-# expect error: def (f p g): best takes p:[sym]->[sym]...; p gives num
+# expect error: def (f p g): filter takes c:a->num; p gives [sym], not a num
 
 # ---
 # A function variable bound to a pipeline that ends in a function value: its steps are fed

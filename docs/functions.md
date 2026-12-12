@@ -204,11 +204,14 @@ A function parameter gets a function value, which runs each time it is called.
 - For any other function type (several parameters, or a function as result) the first two are the same: a call with parameters left out gives the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8), and what lacks nothing is evaluated once and its function passed. There are no constant functions of these types: anything else is an error.
 <a id="several-lacking"></a>
 
-- **A function that lacks several parameters, for `A->R`**: a function name alone, or a call with some arguments written (`add`, `(add3 1)`). How it is read is decided by the type `A`:
+- **A function that lacks several parameters, for `A->R`**: a function alone, or a call with some arguments written (`add`, `(add3 1)`), where the function is named, or a function variable or a function parameter holds it (`g`, `(g 1)`). How it is read is decided by the type `A`:
   1. The `A` value can fill all the parameters it lacks, as a tuple of them: it does. After `(def (add k:num n:num) n + k)` and `(def (ap f x) (f x))`, `(ap add (1, 2))` is 3. A call with arguments written takes the value through a junction, as any step does: `(ap (add3 1) (list.one (2, 3)))` runs on each element.
-  2. Otherwise, where `A` is the type of the first parameter it lacks and `R` can be a function, it is the function itself, and `R` is the function of its other parameters: `(ap add 1)` is the `num->num` that adds 1, as for a function variable `g:num->num->num = add` the same call `(ap g 1)` is. The arguments written read no value, as in any function value: `(ap (add3 inc) 2)` is an error at `inc`.
+  2. Otherwise, where `A` is the type of the first parameter it lacks and `R` can be a function, it is the function itself, and `R` is the function of its other parameters: `(ap add 1)` is the `num->num` that adds 1. The arguments written read no value, as in any function value: `(ap (add3 inc) 2)` is an error at `inc`.
   3. Otherwise it is an error: `(filter under)` on a `[num]`, where `R` is `num`, and `(ap add "a")`.
   - It waits until the other uses tell `A`, so neither the order of the arguments nor what is checked first counts: `(def (pa x f) (f x))` and `(pa 1 add)` gives the same function. Where nothing tells `A`, the value is the tuple: `(def (f x) (ap add x))` is `f x:(num, num)`.
+  - After `g:num->num->num = add`, `(ap g (1, 2))` is 3 and `(ap g 1)` is the function that adds 1; `(def (by f:num->num->num x) (ap f x))` is `by x:(num, num)`, as with `add`.
+  - How many parameters a variable or a parameter lacks is told by its type. Where a part of that type is not written, it waits for the other uses, wherever they are: after `(def (t2 g:num->num->num) (g 1 2))`, the `f` of `(def (a f) (t2 f) + (ap f (1, 2)))` and of `(def (a f) (ap f (1, 2)) + (t2 f))` takes two, and both calls of `ap` give it the tuple. A call `(f 1)` is read so too: where another use gives `f` three parameters, it lacks two. A value that is no tuple cannot fill several, so it goes to the first parameter at once, however many there are.
+  - Where nothing tells, a function alone has one parameter and `(f 1)` lacks none: `(def (f1 f x) (ap f x))` is `(f1 f:a->b x:a) b`. This is settled before a value whose type nothing tells is taken as the tuple.
 - So `(ap ("a" |> inc))` passes no function `inc`: `inc` gets a text, which is an error. To give a function after a value, write it where a function is taken: `5 |> (ap inc)`. `(def (fn_of g:_->_) g)` gives any function as it is, as in a branch that gives the one its tag carries: `(case (some f:num->num) (fn_of f) none inc o)`, where `f` alone would read what the tag carries.
 - These are the rules of every place where a function is taken: parameters of every called function, function variables (`f:num->num = (mk 2)`), positions of tuples, values of tags, operands.
 - Calls are `(f x)` or `x |> f`, the same in expressions and steps. The written arguments go to `f`'s parameter types as is or through one `@convert`: `(def (ap f:num->num t:num) (f t) + 0)`. It is a closure: see section 3.
@@ -488,10 +491,27 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
   - readable only in this expansion of the body, not after the call;
   - not clashing with variables of the same name at the call site;
   - several calls in one sequence can bind values of different types: after `(def @inline (f t) t |> x = id |> x)`, `(f 1)` and `(f "x")` can be written together.
-- A step at the start of the body that leaves out the last parameter reads the previous step's output at the call site: `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
-- So does a call in an operand or an argument at the start of the body that leaves out its last parameter, as it would where the call is written, whether it calls a builtin, a `def` or a function parameter: `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10. With no previous step's output, `(under 20)` is the function value `sq <= 20` gives there.
-- A body with no result reads it the same way: after `(def @inline (say k) (print sq k))`, `3 |> (say 1)` writes `9 1` and passes 3 on, as `3 |> (print sq 1)` does. With no previous step's output, as at the start of the body of a `def` without `@inline`, `(say 1)` is a function value.
-- This is the only place where the body is exposed. Its parameters are still only what the head writes, and the signature follows the head, with no added parameters.
+- **An `@inline` function takes the value at the call, the output of the step before it, by one more last parameter exactly where its body reads that value.** This parameter is not written in the head; errors write it `g`: after `(def @inline (say k) (print sq k))`, `3 |> say` reports `say takes (k:a, g:a); here it gets a num: (say k:a g:b)`. The rule is the same for a body with a result and one without.
+- The body reads the value at the call where a call in it that leaves out its last parameter is filled by it, as that call would be where the `@inline` call is written: at the start of the body, in an operand, an argument, a position of a tuple, the value given to `if` or `case`, the right side of an assignment, in parentheses or in another `@inline` call that reads it, whether it calls a builtin, a `def` or a function parameter. A step after an assignment or another step with no value still reads the value at the call; one after a step that gives a value reads that value instead.
+  - `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
+  - `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10; after `(def @inline (from k) (add k))`, `3 |> (from 1)` gives 4.
+  - After `(def @inline (say k) (print sq k))`, `3 |> (say 1)` writes `9 1` and passes 3 on, as `3 |> (print sq 1)` does.
+  - With no previous step's output, as at the start of the body of a `def` without `@inline`, the call is a function value: `(under 20)` is the one `sq <= 20` gives there, and so is `(say 1)`.
+- **Any other body has only the parameters its head writes.** The step before fills the missing ones, and with all of them written the call needs no step before it: `(def @inline (cube n:num) n * n * n)`. Without a result it is used like any function without a result ([Evaluation](evaluation.md#passing) section 2): the value goes through a junction and at most one `@convert`, a tuple fills several parameters, and the step passes on the value it was given.
+
+  ```
+  (def @inline (isay x) (print x))
+  (def @inline (check c:num m:text) (print c m))
+  3 |> isay              # writes 3, passes 3 on
+  7 |> (isay 5)          # writes 5, passes 7 on
+  (isay 5)               # writes 5, gives no value
+  (1, "a") |> check      # writes 1 a, passes (1, a) on
+  (1, "a", 9) |> check   # error: check takes (c:num, m:text); here it gets (num, text, num)
+  isay                   # error at the start of a program: a macro is no function value
+  ```
+
+- An argument of a function parameter with no written type that is a call, a step or a tuple does not by itself make the body read the value at the call, since it may be a function: after `(def (kk g) g)`, `(def (tk g:num->num) (g 1))` and `(def @inline (app f k) (print (f (kk inc)) k))`, `(app tk 5)` at the start of a program writes `2 5`, where `(kk inc)` is the function `inc`. Where the call has a value before it, the argument reads it: `3 |> (app sq 5)` writes `16 5`. With the type written, `f:num->num`, the body reads the value.
+- This is the only place where the body is exposed. Its parameters are still only what the head writes, and the comment before its definition follows the head.
 
 **Checking**
 
@@ -756,7 +776,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 - Written alone where a number is wanted, it is filled by the previous step's output (or, in a function-type position, the value that function is given): `(filter (f < 5))`.
 - When a parameter with no annotation is called this way, the check decides its type: `(def (ap f t:text) (f t) > 1)` is `(ap f:text->num t:text) num`.
 - A function value with more than one parameter is called by the rules for calling functions: `(h 3 grow)` fills parameters from the left. When some are left out, the previous step's output fills the missing one through a junction; when it does not fit, a new function value is given.
-- When a parameter with no annotation is called with arguments, the written ones are all its parameters: `h` of `(def (k h) (h 3 grow))` is `num->([num]->[num])->a`.
+- When a parameter with no annotation is called with arguments, the written ones are all its parameters unless another use gives it more ([section 2.2](#several-lacking)): `h` of `(def (k h) (h 3 grow))` is `num->([num]->[num])->a`.
 - Calls of function variables are read like other calls: `f:num->num` written alone in step position and given a list is called on each element through `map` and gives `[num]` (like `sq`, whether or not the result is a number).
 
 **Function values are closures**
