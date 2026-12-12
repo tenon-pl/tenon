@@ -3,7 +3,10 @@
 
 #![forbid(unsafe_code)]
 
-use pyo3::exceptions::{PyException, PyImportError};
+mod bound;
+
+use bound::ThreadBound;
+use pyo3::exceptions::{PyException, PyImportError, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyList, PyString, PyTuple};
 use std::cell::RefCell;
@@ -77,7 +80,7 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
             Ty::Foreign(_, ts) => ts.first(),
             _ => None,
         }))).collect::<PyResult<Vec<_>>>()?)?.into_any().unbind(),
-        Value::Obj(o) => Py::new(py, Foreign { obj: o.clone() })?.into_any(),
+        Value::Obj(o) => Py::new(py, Foreign(ThreadBound::new(o.clone())))?.into_any(),
         Value::Fn(_) => Py::new(py, Function {})?.into_any(),
         Value::Nothing => py.None(),
     })
@@ -124,24 +127,20 @@ fn after<T>(r: PyResult<T>, failed: &Rc<RefCell<Option<PyErr>>>) -> PyResult<T> 
 }
 
 /// A program read and checked once, run as often as wanted.
-#[pyclass(unsendable, module = "tenon")]
-struct Program {
+#[pyclass(module = "tenon", frozen)]
+struct Program(ThreadBound<Checked>);
+
+struct Checked {
     compiled: Compiled,
-    #[pyo3(get)]
     warnings: Vec<String>,
 }
 
-#[pymethods]
-impl Program {
-    #[new]
-    fn new(source: String) -> PyResult<Program> {
+impl Checked {
+    fn new(source: String) -> PyResult<Checked> {
         let (compiled, warnings) = compile(source).map_err(error)?;
-        Ok(Program { compiled, warnings })
+        Ok(Checked { compiled, warnings })
     }
 
-    /// Runs the program, its output (each line `print` writes, with its newline) going to the
-    /// callable `output`, else to `sys.stderr`; gives its value, `None` where it gives none.
-    #[pyo3(signature = (max_depth = None, output = None))]
     fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         let failed = Rc::default();
         let d = Options::default();
@@ -150,11 +149,38 @@ impl Program {
         let ty = self.compiled.value_type();
         ran.value.map_or_else(|| Ok(py.None()), |v| to_py(py, &v, ty.as_ref()))
     }
+}
+
+impl Program {
+    fn get(&self) -> PyResult<Rc<Checked>> {
+        self.0.get("Program")
+    }
+}
+
+#[pymethods]
+impl Program {
+    #[new]
+    fn new(source: String) -> PyResult<Program> {
+        Checked::new(source).map(|c| Program(ThreadBound::new(c)))
+    }
+
+    #[getter]
+    fn warnings(&self) -> PyResult<Vec<String>> {
+        Ok(self.get()?.warnings.clone())
+    }
+
+    /// Runs the program, its output (each line `print` writes, with its newline) going to the
+    /// callable `output`, else to `sys.stderr`; gives its value, `None` where it gives none.
+    #[pyo3(signature = (max_depth = None, output = None))]
+    fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+        self.get()?.run(py, max_depth, output)
+    }
 
     /// The type of the program's value, as the language writes it.
     #[getter]
-    fn value_type(&self) -> Option<String> {
-        self.compiled.value_type().map(|t| self.compiled.shown_type(&t))
+    fn value_type(&self) -> PyResult<Option<String>> {
+        let p = self.get()?;
+        Ok(p.compiled.value_type().map(|t| p.compiled.shown_type(&t)))
     }
 }
 
@@ -162,7 +188,7 @@ impl Program {
 #[pyfunction]
 #[pyo3(signature = (source, max_depth = None, output = None))]
 fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
-    Program::new(source)?.run(py, max_depth, output)
+    Checked::new(source)?.run(py, max_depth, output)
 }
 
 /// Reads and checks `source`; gives its warnings.
@@ -172,16 +198,37 @@ fn check(source: String) -> PyResult<Vec<String>> {
 }
 
 /// An interactive session: a program that grows an item at a time (`tenon repl`).
-#[pyclass(unsendable, module = "tenon")]
-struct Session {
+#[pyclass(module = "tenon", frozen)]
+struct Session(ThreadBound<RefCell<Fed>>);
+
+/// A session, and the warnings and the value as text of what it read last.
+struct Fed {
     session: tenon_lang::Session,
-    #[pyo3(get)]
     warnings: Vec<String>,
-    #[pyo3(get)]
     shown: Option<String>,
 }
 
 impl Session {
+    fn read<R>(&self, f: impl FnOnce(&Fed) -> R) -> PyResult<R> {
+        let fed = self.0.get("Session")?;
+        let fed = fed.try_borrow().map_err(|_| PyRuntimeError::new_err(RUNNING))?;
+        Ok(f(&fed))
+    }
+
+    /// The value of the items `read` reads, their output going to `output`.
+    fn feed_with(&self, py: Python<'_>, output: Option<Py<PyAny>>, read: impl FnOnce(&mut tenon_lang::Session) -> Result<tenon_lang::Reply, tenon_lang::Error>) -> PyResult<Py<PyAny>> {
+        let fed = self.0.get("Session")?;
+        let mut fed = fed.try_borrow_mut().map_err(|_| PyRuntimeError::new_err(RUNNING))?;
+        let failed = Rc::default();
+        fed.session.set_output(Some(channel(output, &failed)));
+        let r = read(&mut fed.session);
+        after(fed.reply(py, r), &failed)
+    }
+}
+
+const RUNNING: &str = "the session is running an item, whose output cannot use it";
+
+impl Fed {
     fn reply(&mut self, py: Python<'_>, r: Result<tenon_lang::Reply, tenon_lang::Error>) -> PyResult<Py<PyAny>> {
         self.warnings.clear();
         self.shown = None;
@@ -197,77 +244,87 @@ impl Session {
     #[new]
     fn new() -> PyResult<Session> {
         let session = tenon_lang::Session::new(libs()).map_err(error)?;
-        Ok(Session { session, warnings: Vec::new(), shown: None })
+        Ok(Session(ThreadBound::new(RefCell::new(Fed { session, warnings: Vec::new(), shown: None }))))
+    }
+
+    #[getter]
+    fn warnings(&self) -> PyResult<Vec<String>> {
+        self.read(|f| f.warnings.clone())
+    }
+
+    #[getter]
+    fn shown(&self) -> PyResult<Option<String>> {
+        self.read(|f| f.shown.clone())
     }
 
     /// Reads, checks and runs the items of `text`; gives the value its statements gave.
     #[pyo3(signature = (text, output = None))]
-    fn feed(&mut self, py: Python<'_>, text: String, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
-        let failed = Rc::default();
-        self.session.set_output(Some(channel(output, &failed)));
-        let r = self.session.feed(text);
-        after(self.reply(py, r), &failed)
+    fn feed(&self, py: Python<'_>, text: String, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+        self.feed_with(py, output, |s| s.feed(text))
     }
 
     /// Reads the module `module` as `(import MODULE)`, again where it was read before.
     #[pyo3(signature = (module, output = None))]
-    fn load(&mut self, py: Python<'_>, module: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
-        let failed = Rc::default();
-        self.session.set_output(Some(channel(output, &failed)));
-        let r = self.session.load(module);
-        after(self.reply(py, r), &failed)
+    fn load(&self, py: Python<'_>, module: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+        self.feed_with(py, output, |s| s.load(module))
     }
 
     fn type_of(&self, expr: &str) -> PyResult<String> {
-        self.session.type_of(expr).map_err(error)
+        self.read(|f| f.session.type_of(expr))?.map_err(error)
     }
 
     fn info(&self, name: &str) -> PyResult<String> {
-        self.session.info(name).map_err(error)
+        self.read(|f| f.session.info(name))?.map_err(error)
     }
 
     #[pyo3(signature = (module = None))]
     fn browse(&self, module: Option<&str>) -> PyResult<String> {
-        self.session.browse(module).map_err(error)
+        self.read(|f| f.session.browse(module))?.map_err(error)
     }
 
-    fn show(&self) -> String {
-        self.session.show()
+    fn show(&self) -> PyResult<String> {
+        self.read(|f| f.session.show())
     }
 
     #[getter]
-    fn history(&self) -> String {
-        self.session.history().into()
+    fn history(&self) -> PyResult<String> {
+        self.read(|f| f.session.history().into())
     }
 
-    fn complete(&self, prefix: &str) -> Vec<String> {
-        self.session.complete(prefix)
+    fn complete(&self, prefix: &str) -> PyResult<Vec<String>> {
+        self.read(|f| f.session.complete(prefix))
     }
 }
 
 /// A value of a foreign type a library registers, printed by its `show`, compared by its `eq`.
-#[pyclass(unsendable, module = "tenon")]
-struct Foreign {
-    obj: Obj,
+#[pyclass(module = "tenon", frozen)]
+struct Foreign(ThreadBound<Obj>);
+
+impl Foreign {
+    fn get(&self) -> PyResult<Rc<Obj>> {
+        self.0.get("Foreign")
+    }
 }
 
 #[pymethods]
 impl Foreign {
     #[getter]
-    fn type_name(&self) -> &'static str {
-        self.obj.type_name()
+    fn type_name(&self) -> PyResult<&'static str> {
+        Ok(self.get()?.type_name())
     }
 
-    fn __str__(&self) -> String {
-        self.obj.show()
+    fn __str__(&self) -> PyResult<String> {
+        Ok(self.get()?.show())
     }
 
-    fn __repr__(&self) -> String {
-        format!("<{} {}>", self.obj.type_name(), self.obj.show())
+    fn __repr__(&self) -> PyResult<String> {
+        let obj = self.get()?;
+        Ok(format!("<{} {}>", obj.type_name(), obj.show()))
     }
 
-    fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
-        other.cast::<Foreign>().is_ok_and(|o| self.obj.same(&o.borrow().obj))
+    fn __eq__(&self, other: &Bound<'_, PyAny>) -> PyResult<bool> {
+        let obj = self.get()?;
+        other.cast::<Foreign>().map_or(Ok(false), |o| Ok(obj.same(&*o.get().get()?)))
     }
 }
 
