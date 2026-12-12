@@ -68,7 +68,7 @@ fn declarations() {
         ("# a\n(extern (+ a:num b:num) num)", "+: no (infix ...) of module m declares + before it; a function with an operator name needs one"),
         ("# a\n(extern (+ a:num b:num) num)\n(infix left 5 +)", "+: no (infix ...) of module m declares + before it"),
         ("(prefix 7 -)\n# a\n(extern (- a:num) num)", "-: no (infix ...) of module m declares - before it; a function with an operator name needs one; it is declared prefix: write @prefix"),
-        ("(infix left 5 -)\n# a\n(extern @prefix (- a:num) num)", "@prefix -: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
+        ("(infix left 5 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
         ("(infix left 5 -)\n# a\n(extern (- a:num) num)", "-: an infix operator takes two operands; one written before its operand is @prefix"),
         ("(prefix 7 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: a prefix operator takes one operand"),
         ("(prefix 7 -)\n# a\n(extern @prefix @pure (- @literal a) num)", "a function with a @literal parameter is @pure, takes that one parameter and gives a value"),

@@ -503,7 +503,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 **报错**
 
-- `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`（`@prefix` 的是 `(prefix ...)`）：运算符名的定义没有声明；只声明了另一种时，结尾是 `; it is declared prefix: write @prefix` 或 `; it is declared infix: write it without @prefix`
+- `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`（`@prefix` 的是 `(prefix ...)`）：运算符名的定义没有声明；只声明了另一种、而它正好取写出的这些操作数时，结尾是 `; it is declared prefix: write @prefix` 或 `; it is declared infix: write it without @prefix`
 - `+. is no infix operator here: no visible (infix ...) declares it`（前缀的写 `prefix`）：写它的地方没有声明
 - `unknown name +.`：有声明没有函数，照一般的名字查找报
 - 报错把前缀运算符的函数写成 `@prefix SYM`，带模块时 `@prefix M.SYM`：`unknown name @prefix ~~`、`ops has no @prefix <+>: ...`；`tenon repl` 里的 `:i @prefix ~~` 也这样写

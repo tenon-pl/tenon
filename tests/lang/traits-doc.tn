@@ -104,9 +104,15 @@
 
 # ---
 (prefix 7 ~)
-(trait (neg a) (~ x:a y:a) a)
+(trait (neg a) (~ x:a) a)
 
 # expect error: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+
+# ---
+(prefix 7 ~)
+(trait (neg a) (~ x:a y:a) a)
+
+# expect error: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one
 
 # ---
 # An impl's def of an operator method needs no declaration of its own: num, the module of eq,
