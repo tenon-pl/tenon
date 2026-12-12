@@ -188,31 +188,31 @@ fn main main() -> num [scope]
     ret %1
   end  # (range32 0 4000)
   do define g3 program.shapes
-    let %20: fn(num) -> program.shape = closure by_ref id #3(x%2) "(if (id / 2 * 2 == id) square (rect (id, 3)) id)"
-      let %9: fn(num) -> num = closure by_ref id #0(x%3) "(id / 2 * 2 == id)"
-        let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
-        let %5: num = method num.arith./#3[num] by i0(%4) on 2  # id / 2
-        let %6: num = method num.arith.*#2[num] by i0(%5) on 2  # id / 2 * 2
-        let %7: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
-        let %8: num = same(%6, %7)  # (id / 2 * 2 == id)
-        ret %8
+    let %2: [num] = global g1 program.xs
+    let %21: fn(num) -> program.shape = closure by_ref id #3(x%3) "(if (id / 2 * 2 == id) square (rect (id, 3)) id)"
+      let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
+      let %11: fn(num) -> num = closure by_ref id #0(x%5) "(id / 2 * 2 == id)"
+        let %6: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
+        let %7: num = method num.arith./#3[num] by i0(%6) on 2  # id / 2
+        let %8: num = method num.arith.*#2[num] by i0(%7) on 2  # id / 2 * 2
+        let %9: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
+        let %10: num = same(%8, %9)  # (id / 2 * 2 == id)
+        ret %10
       end  # (id / 2 * 2 == id)
-      let %12: fn(num) -> program.shape = closure by_ref branch id #1(x%10) "square"
-        let %11: program.shape = tag square(x%10)  # square
-        ret %11
+      let %14: fn(num) -> program.shape = closure by_ref branch id #1(x%12) "square"
+        let %13: program.shape = tag square(x%12)  # square
+        ret %13
       end  # square
-      let %17: fn(num) -> program.shape = closure by_ref branch id #2(x%13) "(rect (id, 3))"
-        let %14: num = builtin pipe.id <id(any) -> any>[num]() on x%13  # id
-        let %15: (num, num) = tuple(%14, 3)  # (id, 3)
-        let %16: program.shape = tag rect(%15)  # (rect (id, 3))
-        ret %16
+      let %19: fn(num) -> program.shape = closure by_ref branch id #2(x%15) "(rect (id, 3))"
+        let %16: num = builtin pipe.id <id(any) -> any>[num]() on x%15  # id
+        let %17: (num, num) = tuple(%16, 3)  # (id, 3)
+        let %18: program.shape = tag rect(%17)  # (rect (id, 3))
+        ret %18
       end  # (rect (id, 3))
-      let %18: num = builtin pipe.id <id(any) -> any>[num]() on x%2  # id
-      let %19: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%9, %12, %17) on %18  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-      ret %19
+      let %20: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
+      ret %20
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-    let %21: [num] = global g1 program.xs
-    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%20) on %21  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
+    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
     ret %22
   end  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
   let %23: num = global g0 program.scale
@@ -465,31 +465,31 @@ fn main main() -> num [scope]
     ret %1  ; moves it
   end  # (range32 0 4000)
   do define g3 program.shapes
-    let %20: fn(num) -> program.shape = closure by_ref id #3(x%2) "(if (id / 2 * 2 == id) square (rect (id, 3)) id)"
-      let %9: fn(num) -> num = closure by_ref id #0(x%3) "(id / 2 * 2 == id)"
-        let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
-        let %5: num = method num.arith./#3[num] by i0(%4) on 2  # id / 2
-        let %6: num = method num.arith.*#2[num] by i0(%5) on 2  # id / 2 * 2
-        let %7: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
-        let %8: num = same(%6, %7)  # (id / 2 * 2 == id)
-        ret %8
+    let %2: [num] = global g1 program.xs  ; in place
+    let %21: fn(num) -> program.shape = closure by_ref id #3(x%3) "(if (id / 2 * 2 == id) square (rect (id, 3)) id)"
+      let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
+      let %11: fn(num) -> num = closure by_ref id #0(x%5) "(id / 2 * 2 == id)"
+        let %6: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
+        let %7: num = method num.arith./#3[num] by i0(%6) on 2  # id / 2
+        let %8: num = method num.arith.*#2[num] by i0(%7) on 2  # id / 2 * 2
+        let %9: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
+        let %10: num = same(%8, %9)  # (id / 2 * 2 == id)
+        ret %10
       end  # (id / 2 * 2 == id)
-      let %12: fn(num) -> program.shape = closure by_ref branch id #1(x%10) "square"
-        let %11: program.shape = tag square(x%10)  # square
-        ret %11  ; moves it
+      let %14: fn(num) -> program.shape = closure by_ref branch id #1(x%12) "square"
+        let %13: program.shape = tag square(x%12)  # square
+        ret %13  ; moves it
       end  # square
-      let %17: fn(num) -> program.shape = closure by_ref branch id #2(x%13) "(rect (id, 3))"
-        let %14: num = builtin pipe.id <id(any) -> any>[num]() on x%13  # id
-        let %15: (num, num) = tuple(%14, 3)  # (id, 3)
-        let %16: program.shape = tag rect(%15)  ; moves %15  # (rect (id, 3))
-        ret %16  ; moves it
+      let %19: fn(num) -> program.shape = closure by_ref branch id #2(x%15) "(rect (id, 3))"
+        let %16: num = builtin pipe.id <id(any) -> any>[num]() on x%15  # id
+        let %17: (num, num) = tuple(%16, 3)  # (id, 3)
+        let %18: program.shape = tag rect(%17)  ; moves %17  # (rect (id, 3))
+        ret %18  ; moves it
       end  # (rect (id, 3))
-      let %18: num = builtin pipe.id <id(any) -> any>[num]() on x%2  # id
-      let %19: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%9, %12, %17) on %18  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-      ret %19  ; moves it
+      let %20: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
+      ret %20  ; moves it
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
-    let %21: [num] = global g1 program.xs  ; in place
-    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%20) on %21  ; moves %21  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
+    let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  ; moves %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
     ret %22  ; moves it
   end  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
   let %23: num = global g0 program.scale

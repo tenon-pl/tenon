@@ -92,7 +92,7 @@ fn f0 (program.pretty (program.chain a)).pretty() on l%0: (program.chain text) b
     stop bare =>
       ret lit1
     link link%1 =>
-      unpack (h%2, t%3) = link%1  ; moves link%1  ; lends t%3
+      unpack (h%2, t%3) = link%1  ; lends t%3
       let %4: text = call f6 program.joined(h%2) on t%3 depth 1  ; moves h%2  # (joined h t)
       ret %4  ; moves it
   end  # (case stop "." (link (h, t)) (joined h t))

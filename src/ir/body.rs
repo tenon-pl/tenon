@@ -407,16 +407,39 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     /// its call, or a variable without a name. `tail`: the call is in tail position and calls it at
     /// most once, in its own place.
     fn function(&mut self, t: &'t Term, tail: bool) -> R<Atom> {
-        let of = if let Kind::Flat(g) = &t.kind { g } else { t };
-        let Kind::Fn(f) = &of.kind else { return self.term(t, false) };
-        // Where nothing binds again what it copies, what it reads in the run is the same.
-        if f.holds == Holds::Copies && f.uses.iter().any(|v| self.again[*v as usize]) {
-            return self.term(t, false);
-        }
+        let Some((of, f)) = self.in_run_of(t) else { return self.term(t, false) };
         match std::ptr::eq(of, t) {
             true => self.closure(t, f, ClosureKind::ByRef, &[], &t.ty, tail),
             false => self.flat(t, of, f, ClosureKind::ByRef),
         }
+    }
+
+    /// The function value `t` writes out, and the term it is, where it may run in the run it is written
+    /// in: it shares that run, or nothing binds again what it copies.
+    fn in_run_of(&self, t: &'t Term) -> Option<(&'t Term, &'t Fn)> {
+        let of = if let Kind::Flat(g) = &t.kind { g } else { t };
+        let Kind::Fn(f) = &of.kind else { return None };
+        (f.holds == Holds::Shares || !f.uses.iter().any(|v| self.again[*v as usize])).then_some((of, f))
+    }
+
+    /// The arguments `args`, those `takes` says a function parameter takes as `function` gives them, with
+    /// whether the call calls it in tail position. The closures are made after the others are
+    /// evaluated, one of which may bind what they read.
+    fn args(&mut self, args: &'t [Term], takes: impl std::ops::Fn(usize) -> Option<bool>) -> R<Vec<Atom>> {
+        let mut out = Vec::with_capacity(args.len());
+        for (i, a) in args.iter().enumerate() {
+            out.push(match takes(i) {
+                Some(_) if self.in_run_of(a).is_some() => Atom::Nothing,
+                Some(_) => self.term(a, false)?,
+                None => self.value(a, false)?,
+            });
+        }
+        for (i, a) in args.iter().enumerate() {
+            if let Some(tail) = takes(i).filter(|_| self.in_run_of(a).is_some()) {
+                out[i] = self.function(a, tail)?;
+            }
+        }
+        Ok(out)
     }
 
     /// The closure of the function value `f`, written as `of`, by the type of `t`, the same flat.
@@ -610,15 +633,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let nothing = sig.gives_nothing();
         let tail = tail && !nothing && sig.params.iter().any(|p| p.tail);
         let n = c.args.len();
-        let mut args = Vec::with_capacity(n);
-        for (i, a) in c.args.iter().enumerate() {
-            // The function a tag carries outlives the call.
-            let p = sig.param(i).filter(|p| matches!(p.ty, Ty::Fn(..)) && !(sig.last.is_some() && i + 1 == n));
-            args.push(match p {
-                Some(p) => self.function(a, tail && p.tail)?,
-                None => self.value(a, false)?,
-            });
-        }
+        // The function a tag carries, its last parameter, outlives the call.
+        let function = |i| sig.param(i).filter(|p| matches!(p.ty, Ty::Fn(..)) && !(sig.last.is_some() && i + 1 == n));
+        let mut args = self.args(&c.args, |i| function(i).map(|p| tail && p.tail))?;
         let has_last = sig.last.is_some() || matches!(b.imp, Impl::Method(_)) || nothing && sig.each().is_none();
         let last = if has_last { args.pop() } else { None };
         let (types, dicts, span) = (c.types.clone(), self.dicts(c), self.span(t));
@@ -636,15 +653,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     }
 
     fn def_call(&mut self, t: &'t Term, c: &'t core::Call, d: &Arc<Def>, tail: bool) -> R<Atom> {
-        let mut args = Vec::with_capacity(d.params.len());
-        let mut input = Atom::Nothing;
-        for (i, a) in c.args.iter().enumerate() {
-            match d.params.get(i) {
-                Some(p) if matches!(p.ty, Ty::Fn(..)) => args.push(self.function(a, false)?),
-                Some(_) => args.push(self.value(a, false)?),
-                None => input = self.value(a, false)?,
-            }
-        }
+        let mut args = self.args(&c.args, |i| d.params.get(i).filter(|p| matches!(p.ty, Ty::Fn(..))).map(|_| false))?;
+        let input = if args.len() > d.params.len() { args.pop().unwrap_or_default() } else { Atom::Nothing };
         let looping = match &self.me {
             Some((me, params)) if tail && Arc::ptr_eq(me, d) => {
                 Tail::Loop { through: params.iter().zip(&args).all(|(p, a)| !self.in_run[*p as usize] || *a == Atom::Local(*p)) }

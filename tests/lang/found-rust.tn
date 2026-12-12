@@ -182,3 +182,15 @@ q = 2 |> ((h:num->num = (id * 10) |> 4) ^^ (h 3)) + ((l = (list.one 3) |> 5) ^^ 
 (print (g 1) (g 2) (h none) (h (opt.some 3)) (m none) (m (opt.some 3)))
 
 # expect stderr: 21 5 4 1 5 5
+
+# ---
+# A tuple whose positions are read after its last read as a whole is copied there, not moved.
+(import imports.flow)
+(def (chk3 a:num c:num m:text) (print "chk3" a c m))
+(def (z x y) (1, "m") |> (chk3 (q = 2 |> x)) |> 2)
+(z 1 id)
+
+# expect stderr: chk3 1 1 m
+# expect warning: def (z x y): parameter y is never used in the body
+# expect warning: z: variable q is bound and never read
+# expect value: 2

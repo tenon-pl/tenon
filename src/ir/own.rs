@@ -68,6 +68,12 @@ pub fn ownership(p: &Program) -> Program {
                 borrowed.extend(c.arms.iter().filter(|a| a.own == Own::Borrow).filter_map(|a| a.bind));
             }
             borrowed.extend(s.lends.iter().copied());
+            // What is lent is a part of the tuple, which another read may then not move.
+            if let StmtKind::Unpack(_, Atom::Local(t)) = &s.kind
+                && !s.lends.is_empty()
+            {
+                borrowed.insert(*t);
+            }
         });
         moves(f, &borrowed, &takes);
         shared_moves(f);
