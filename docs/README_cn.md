@@ -98,7 +98,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 调用还是分组、保留字、参数个数的报错 | [syntax_cn.md #call-or-group](syntax_cn.md#call-or-group) |
 | 名字的种类（变量、函数）、名字不重复 | [modules_cn.md #names](modules_cn.md#names) |
 | 模块、全名、各模块的成员 | [modules_cn.md #modules](modules_cn.md#modules) |
-| `import`、`@qualified`、打开、模块名 | [modules_cn.md #import](modules_cn.md#import) |
+| `import`、`@qualified`、打开、模块名和文件路径 | [modules_cn.md #import](modules_cn.md#import) |
 | 导入的模块里的语句 | [modules_cn.md #module-statements](modules_cn.md#module-statements) |
 | 名字解析、歧义（`is ambiguous`） | [modules_cn.md #lookup](modules_cn.md#lookup) |
 | 重新定义别的模块的名字（`M.NAME`） | [modules_cn.md #define-in-module](modules_cn.md#define-in-module) |
@@ -168,8 +168,8 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `foreign` 的写法、载体、`@written` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
-| `pipe`：`id`、`union`、`first`、`if`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
-| `num`：`inf`、`nan`、`! && \|\|`、`eq`、`ord`、`arith` 和实现 | [std_cn.md #num](std_cn.md#num) |
+| `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
+| `num`：`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`arith` 和实现 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |
 | `time`：`clock` | [std_cn.md #time](std_cn.md#time) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |

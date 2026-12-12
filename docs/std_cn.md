@@ -7,6 +7,7 @@
 - 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64`，合称 **std**。
 - 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
+- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 8 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个声明前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
@@ -37,7 +38,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - 完整的签名以这些源为准；`tenon repl` 的 `:browse M` 列出模块 `M` 的签名，写全名。
 - 声明前紧挨着的一行注释是它的说明。
-- 声明的类型可以用登记的源声明的类型定义：本模块的和每个程序都打开的模块的写名字，任何一个都可以写全名（`lights.light`）。类型定义在读 `extern` 声明之前读好，所以声明可以用写在它后面的类型定义。
+- 声明的类型可以用登记的源声明的类型定义：本模块的和它的源导入的模块的写名字，任何一个都可以写全名（`lights.light`）。类型定义在读 `extern` 声明之前读好，所以声明可以用写在它后面的类型定义。
   - 两个看得见的模块都有写出的名字的类型定义：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。
   - 类型定义的体互相引用：`ring: its body names a type whose body names ring`。
 - 赋值不是函数，没有声明。
@@ -180,7 +181,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `impl` 的 `extern` 方法也可以带：`(extern @pure (== x:[a] y:[a]) num where a: eq)`。
 - trait 是登记的源声明的（语言的 `eq`、`ord`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
-- 写本模块的、每个程序打开的模块的 trait 名，或全名。
+- 写本模块的、源导入的模块的 trait 名，或全名。
 - 调用照约束传实现。Rust 的实现把这些实现的字典作为泛型的类型参数收下：按签名写约束的次序，每个一个 `&E`；trait 的 `@rust` 给出 `E` 要实现的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
 
 **`TYPE...`**
@@ -338,7 +339,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 <details>
 <summary>细节</summary>
 
-- std 的由 crate `tenon-std` 的库 `std` 登记（`list.index`、`pipe.if`、`num.(ord num).<`……），也给出条件是不是 0、`num`、`text` 的名字。宿主的由宿主的库登记（《[宿主怎样登记](host_cn.md)》）。
+- std 的由 crate `tenon-std` 的库 `std` 登记（`list.index`、`num.if`、`num.(ord num).<`……），也给出条件是不是 0、`num`、`text` 的名字。宿主的由宿主的库登记（《[宿主怎样登记](host_cn.md)》）。
 - 核心只经登记表读代码，不叫 `num`、`text` 的名字。
 - std 给 `(eq num)`、`(eq f64)`、十个数类型其余的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)` 标了 `@structural`。
 - 字面量照它的类型的 `show` 的实现写出；核心经 trait 找这个实现，不按名字。
@@ -393,7 +394,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 ```
 
 - 参数是各不相同、不带模块的名字，怎么拼都行，个数就是写类型时要给的参数的个数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。
-- 类型属于它的源所在的模块。别的源的声明只有在那个源打开这个模块时（它的库或在它之前装的库打开它；《[名字和模块](modules_cn.md#import)》 第 3 节）才能写它的名字，否则写全名（`toy.tally`）；看不见的名字在那里是类型变量。
+- 类型属于它的源所在的模块。别的源的声明只有在那个源导入这个模块时（《[名字和模块](modules_cn.md#import)》 第 3 节）才能写它的名字，否则写全名（`toy.tally`）；看不见的名字在那里是类型变量。
 - **载体**：`CARRIER` 说核心怎样存、传这个类型的值，核心不知道值的意思。
 
 | 载体 | 存的是 | 进程里 |
@@ -570,7 +571,6 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 (extern @pure (pipe.id x:a) a)
 (extern @pure (pipe.union p:[a]->[b]... l:[a]) [b])
 (extern (pipe.first p:[a]->[a]... l:[a]) [a] where a: eq)
-(extern (pipe.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 (extern @pure (pipe.same r:a? x:a?) num where a: eq)
 ```
 
@@ -579,7 +579,6 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 | `id` | 收到的值原样给出 | — |
 | `(union a b ...)` | 每个都在收到的同一个值上运行，输出按分支顺序接起来，不去重 | 某支给出空列表时只是不贡献；一支都不写的 `(union)` 在有上一步的输出时给出空列表（第 1 节） |
 | `(first a b ...)` | 依次运行，返回第一个非空、且与收到的值不同的结果；都没有就返回收到的值。“不同”按元素的 `eq` | 一支都不写的 `(first)` 在有上一步的输出时给出空列表（第 1 节） |
-| `(if C a b)` | 对 `x` 求 `C`，真时运行 `a`，否则运行 `b`（什么都不做就写 `id`），给出它给出的值；两个分支给同一个类型，条件读整个 `x`，一个列表就是整个列表。`a`、`b` 带 `@tail`：`if` 在尾位置时，运行的分支也在尾位置 | — |
 | `(same r)` | 数值函数：`r`、`x` 都有值且相等时为 1，有一个是 none 时为 0（元素经 `@convert some` 当 `some`，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | 两个空列表的第一个元素比较得 0 |
 
 - `a |> b` 不是函数：依次执行，前一步的值交给后一步，是作用域。
@@ -589,7 +588,6 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 ```
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
-l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 ```
 
 <a id="num"></a>
@@ -633,12 +631,10 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
-(impl @structural (eq text) (extern @pure (== x:text y:text) num))
 (impl @structural (eq [a]) (extern @pure (== x:[a] y:[a]) num where a: eq))
 (impl @structural (eq a?) (extern @pure (== x:a? y:a?) num where a: eq))
 (impl (ord num) (extern @pure (< x:num y:num) num) (extern @pure (<= x:num y:num) num))
 (impl (ord f64) (extern @pure (< x:f64 y:f64) num) (extern @pure (<= x:f64 y:f64) num))
-(impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl (arith num)
   (extern @pure (+ x:num y:num) num)
   (extern @pure (- x:num y:num) num)
@@ -655,6 +651,7 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T 是十个数类型
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 i8 i16 i32 i64 f64 f32
+(extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 @inline (num.!= x y)
 @inline (num.&& a b)
 @inline (num.|| a b)
@@ -706,10 +703,12 @@ l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 - 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* /` 6，都左结合，`-` 7（前缀）。`!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - `inf`、`nan` 是没有参数的 `extern`：`inf` 是 `f64` 的 +∞，比别的 `f64` 都大；`-inf` 是 −∞；`nan` 是 NaN，和谁都不相等，连它自己。
 - `! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
+- `(if C a b)` 对 `x` 求 `C`，真时运行 `a`，否则运行 `b`（什么都不做就写 `id`），给出它给出的值；两个分支给同一个类型，条件读整个 `x`，一个列表就是整个列表。`a`、`b` 带 `@tail`：`if` 在尾位置时，运行的分支也在尾位置。它属于 num，同用它写的条件 `&&`、`||` 一样。
 - 各运算给出什么（回绕、除以 0）见《[表达式](expressions_cn.md#arithmetic)》 第 2 节；运算符表达式怎样读见同一文件第 1 节。
 
 ```
 (print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
 
@@ -788,7 +787,7 @@ l |> (id != 1)                                   # [0, 1]
 
 **运算符**
 
-- 打开 `num` 的源（每个程序）从开头起看得见这些级别的声明；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
+- 程序从开头起看得见这些级别的声明，导入 `num` 的登记的源从 import 起；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
 - `inf`、`nan` 是 `tenon_std::float::inf`、`nan`；`0.0 / 0.0` 也是 `nan`。
 - `!` 和 `eq`、`ord`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
 - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`。`b` 读所在这一步的值，不读 `if` 交给它的 `a`（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
@@ -822,6 +821,8 @@ l |> (id != 1)                                   # [0, 1]
 (impl @structural (show num) (extern @pure (show x:num) text))
 (impl (show f64) (extern @pure (show x:f64) text))
 (impl (show T) (extern @pure (show x:T) text))   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq text) (extern @pure (== x:text y:text) num))
+(impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl @structural (show text) (extern @pure (show x:text) text))
 (impl (show [a]) (extern @pure (show x:[a]) text where a: show))
 (impl (show a?) (extern @pure (show x:a?) text where a: show))

@@ -32,7 +32,7 @@
 
 # ---
 # A body that starts with a value reads no previous output: no parameter is added.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (q) "x + 1")
 (def (fv) (sym "x"))
 (print q fv)
@@ -45,14 +45,14 @@ fv |> (sym q) |> (union id)
 # ---
 # A function-typed position fills the last parameter of a step written there with the value
 # it is given; the step is taken when what it then gives fits.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (under k t) (size t) <= k)
 (sym "x + y") |> (union id (sym "x")) |> (filter under)
 
 # expect error: under takes (k:num, t:sym); here it gets a sym: (under k:num t:sym) num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x + y") |> (union id (sym "x")) |> (filter size)
 
 # expect value: [x + y, x]
@@ -64,7 +64,7 @@ fv |> (sym q) |> (union id)
 # expect error: repeat takes (n:num, p:[sym]->[sym], g:[sym]); here it gets [sym]: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x") |> (index 0) |> (if same id id)
 
 # expect error: same takes (r:a?, x:a?); here it gets sym?: (same r:a? x:a?) num where a: eq

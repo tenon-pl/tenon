@@ -16,7 +16,7 @@ s = "y"
 
 # ---
 # A binding gives the type of the definition.
-(import flow "imports/flow.tn")
+(import imports.flow)
 t = (sym "x")
 (sym "y") |> (index 0) |> t = id
 
@@ -37,7 +37,7 @@ e = ((sym "x") |> empty)
 
 # ---
 # A number function at the end of the right side maps over a list: the global holds [num].
-(import flow "imports/flow.tn")
+(import imports.flow)
 xs = ((sym "x") |> (union id (sym "y")) |> size)
 xs
 
@@ -45,7 +45,7 @@ xs
 
 # ---
 # A text function maps the same way.
-(import flow "imports/flow.tn")
+(import imports.flow)
 ts = ((sym "x") |> (union id (sym "y")) |> show)
 ts
 
@@ -60,14 +60,14 @@ n
 
 # ---
 # A local of the same right side.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x") |> (union id (sym "y")) |> xs = (size) |> xs
 
 # expect value: [1, 1]
 
 # ---
 # A global bound again in a def body.
-(import flow "imports/flow.tn")
+(import imports.flow)
 xs = ((sym "x") |> size |> (filter 0))
 (def (f) xs = ((sym "x") |> (union id (sym "y")) |> size) |> xs)
 f
@@ -76,7 +76,7 @@ f
 
 # ---
 # A global that holds a number takes no list.
-(import flow "imports/flow.tn")
+(import imports.flow)
 k = 3
 k = ((sym "x") |> (union id (sym "y")) |> size)
 
@@ -108,7 +108,7 @@ k = 5
 # expect stderr: 3 4 5
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f n:num) k = n |> k + 1)
 (f 1)
 k = 5

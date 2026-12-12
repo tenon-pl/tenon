@@ -102,7 +102,7 @@ two |> size
 
 # ---
 # (array a) is the type [a] is written for, and is printed so.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (total l:(array num)) (else 0 (list.index 0 l)) + (else 0 (list.index 1 l)))
 (def (pair x:num) x |> (union id (x + 1)))
 (def (both l:(array num)) l |> total)

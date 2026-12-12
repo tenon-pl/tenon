@@ -98,7 +98,7 @@
 
 # ---
 # The definitions are checked together whatever module they are in.
-(import junction_apply "imports/junction_apply.tn")
+(import imports.junction_apply)
 (def @junction (call step y) (step y))
 
 # expect error: @junction apply and call both take a step a->b on a; keep one

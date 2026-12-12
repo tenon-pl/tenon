@@ -1,15 +1,15 @@
-# Imports: once per program, relative to the importing file; a missing file and an import inside a form are errors.
-(import a "imports/a.tn")
-(import a "imports/a.tn")
+# Imports: once per program, counted from the program's directory; a missing file and an import inside a form are errors.
+(import imports.a)
+(import imports.a)
 imported_a
 
 # expect stderr: a.tn runs
 # expect value: 2
 
 # ---
-(import nowhere "nowhere.tn")
+(import nowhere)
 
-# expect error: import nowhere "nowhere.tn": no file nowhere.tn
+# expect error: import nowhere: no source is registered as nowhere, and there is no file nowhere.tn
 
 # ---
 (import toy)
@@ -22,7 +22,7 @@ imported_a
 # previous output; its value goes nowhere, and the import passes on the value it is given.
 (print "before")
 7
-(import seq "imports/seq.tn")
+(import imports.seq)
 inc
 (print "after")
 
@@ -34,15 +34,15 @@ inc
 
 # ---
 # A program of only an import gives no value: no step of its own gives one.
-(import seq "imports/seq.tn")
+(import imports.seq)
 
 # expect stderr: seq runs
 # expect stderr: seq gives 6
 
 # ---
 # Imported @qualified, the module's statements run too.
-(import @qualified seq "imports/seq.tn")
-(print seq.seq_k)
+(import @qualified imports.seq)
+(print imports.seq.seq_k)
 
 # expect stderr: seq runs
 # expect stderr: seq gives 6
@@ -52,7 +52,7 @@ inc
 # Nested imports: each module's statements are a sequence of their own.
 (print "program starts")
 1
-(import outer "imports/outer.tn")
+(import imports.outer)
 (print "program got" id)
 
 # expect stderr: program starts
@@ -65,23 +65,23 @@ inc
 
 # ---
 # The warnings of a module's statements are the module's, whatever the importer writes.
-(import drops "imports/drops.tn")
+(import imports.drops)
 
-# expect warning: module drops: 2 does not read the previous step's output, which is dropped
-# expect warning: module drops: 2 gives a value nobody reads
+# expect warning: module imports.drops: 2 does not read the previous step's output, which is dropped
+# expect warning: module imports.drops: 2 gives a value nobody reads
 
 # ---
 3
-(import drops "imports/drops.tn")
+(import imports.drops)
 
-# expect warning: module drops: 2 does not read the previous step's output, which is dropped
-# expect warning: module drops: 2 gives a value nobody reads
+# expect warning: module imports.drops: 2 does not read the previous step's output, which is dropped
+# expect warning: module imports.drops: 2 gives a value nobody reads
 # expect value: 3
 
 # ---
 # A module's top-level local variables are its own.
 x = 1 |> (print "program binds x")
-(import locals "imports/locals.tn")
+(import imports.locals)
 (print "program x" x)
 
 # expect stderr: program binds x
@@ -92,44 +92,44 @@ x = 1 |> (print "program binds x")
 # ---
 # A module's last value goes nowhere: nobody reads it.
 3
-(import idle "imports/idle.tn")
+(import imports.idle)
 
 # expect stderr: idle runs
 # expect stderr: after 5
-# expect warning: module idle: 5 gives a value nobody reads
+# expect warning: module imports.idle: 5 gives a value nobody reads
 # expect value: 3
 
 # ---
 # A module's statements start with no previous output; the error names the module.
-(import nostart "imports/nostart.tn")
+(import imports.nostart)
 
-# expect error: imports/nostart.tn: add gives num->num->num here, where double takes n:num (module nostart starts with no previous output)
+# expect error: imports/nostart.tn: add gives num->num->num here, where double takes n:num (module imports.nostart starts with no previous output)
 
 # ---
 # The sites of a module take the junctions of that module and of those it reads, never those
 # of the program reading it: twice applies in the program's own steps only.
-(import own_junction "imports/own_junction.tn")
+(import imports.own_junction)
 (def @junction (twice step x) (step (step x)))
 mine = (3 |> oj_inc)
-((oj_bump 3), own_junction.oj_seen, mine)
+((oj_bump 3), imports.own_junction.oj_seen, mine)
 
 # expect value: (4, 4, 5)
 
 # ---
 # The same where the program defines its junction before the import.
 (def @junction (twice step x) (step (step x)))
-(import own_junction "imports/own_junction.tn")
+(import imports.own_junction)
 mine = (3 |> oj_inc)
-((oj_bump 3), own_junction.oj_seen, mine)
+((oj_bump 3), imports.own_junction.oj_seen, mine)
 
 # expect value: (4, 4, 5)
 
 # ---
 # A junction of a module redefined by its full name replaces it in the program's sites; the
 # module's own sites keep the one chosen when it was read.
-(import own_junction "imports/own_junction.tn")
-(def @junction (own_junction.apply step x) (step (step x)))
+(import imports.own_junction)
+(def @junction (imports.own_junction.apply step x) (step (step x)))
 mine = (3 |> oj_inc)
-((oj_bump 3), own_junction.oj_seen, mine)
+((oj_bump 3), imports.own_junction.oj_seen, mine)
 
 # expect value: (4, 4, 5)

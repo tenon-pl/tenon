@@ -1,6 +1,6 @@
 # The examples of docs/expressions.md, on the junction definitions of evaluation.md section 3.2.
 # The operand after && reads each element; the 1 is a value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> (map (1 && (id > 1)))) (l |> (filter (id == 1 || id > 1))))
 
@@ -9,7 +9,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 # A parameter used only in comparisons or arithmetic carries a constraint; a literal fixes its
 # type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (lt m n) m < n)
 (def (add m n) m + n)
 (def (f n) n + 1)
@@ -23,7 +23,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 # Operands are evaluated in the order written, also for > and >=, which swap them, and the
 # operand after && or || only when the left one does not decide.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (g x:num) (print "g" x) |> x)
 (print ((g 1) > (g 2)) ((g 3) >= (g 4)))
 (print (0 && (g 5)) (1 || (g 6)) (1 && (g 7)) (0 || (g 0)))
@@ -39,27 +39,27 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # a && b && c is (a && b) && c.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (1 && 0 && 1) (0 || 0 || 3) (2 && 3))
 
 # expect stderr: 0 1 1
 
 # ---
 # Operators of level none do not chain, of the same symbol or not.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (1 < 2 == 1))
 
 # expect error: 1 < 2 == 1: < does not chain; write parentheses
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print ("x" < 3))
 
 # expect error: "x" < 3 has operands of two types: text and num
 
 # ---
 # Arithmetic on num wraps modulo 2^64; / rounds down and gives all bits 1 for 0; ! is 1 on 0.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (0 - 1) (18446744073709551615 + 1) (-1) (-0) (7 / 2) (7 / 0) (!0) (!5) (2 || 0) (0 || 0))
 
 # expect stderr: 18446744073709551615 0 18446744073709551615 0 3 18446744073709551615 1 0 1 0
@@ -67,7 +67,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 # Text compares byte by byte, a prefix first; tuples by position; lists and tuples are equal
 # element by element.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print ("ab" < "abc") ("b" < "abc") ((1, 2) < (1, 3)) ((2, 0) > (1, 9)) (l == l) (l == (list.one 1)) ((1, "a") == (1, "a")))
 
@@ -75,7 +75,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # Two nones are equal; none is not equal to a value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 o = (list.index 5 l)
 (print (o == o) (o != o) ((list.index 0 l) == o) ((list.index 0 l) != o) ((list.index 0 l) == (list.index 0 l)))
@@ -83,21 +83,21 @@ o = (list.index 5 l)
 # expect stderr: 1 0 0 1 1
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l < l))
 
 # expect error: l holds [num], not a num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l + 1))
 
 # expect error: l holds [num], not a num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (print (inc == inc))
 
@@ -105,14 +105,14 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # ! && || take only num.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (!(1.0)))
 
 # expect error: 1.0 gives f64, not a num
 
 # ---
 # Numeric functions, else, same, any and all.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
@@ -124,7 +124,7 @@ keep = 2
 # expect stderr: 1 0 1
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (else 7 (list.index 5 l)) (l |> (index 0) |> (else 7)) (same (list.index 0 l) (list.index 0 l)) (same (list.index 5 l) (list.index 5 l)))
 
@@ -132,7 +132,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # A variable as an operand reads its value at that time.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 1
 (print (l |> (filter (id <= keep))))
@@ -141,7 +141,7 @@ keep = 1
 
 # ---
 # any and all give 0 on an empty list.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 e = (l |> (filter 0))
 (print (any 1 e) (all 1 e) (all 0 e))
@@ -150,7 +150,7 @@ e = (l |> (filter 0))
 
 # ---
 # The element goes to same through @convert some.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 e = (l |> (filter 0))
 (print (l |> (filter (same (index 0 l)))) (same (list.index 0 e) (list.index 0 e)))
@@ -159,14 +159,14 @@ e = (l |> (filter 0))
 
 # ---
 # A num? where a num is needed.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print ((list.index 5 l) + 1))
 
 # expect error: (index 5 l) gives num?, where a num is needed: write (else D (index 5 l))
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> (filter (list.index 0 l))))
 
@@ -174,7 +174,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # Pipelines in parentheses.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
@@ -193,7 +193,7 @@ keep = 2
 
 # ---
 # As the right side of an assignment, a value parameter, an operand.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 (print (3 |> x = (inc |> inc) |> x) (0 |> (list.index (inc |> inc) l)) (3 |> ((inc |> inc) < inc)) (2 |> (inc |> inc) |> show))
@@ -203,7 +203,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 # A step in a message is written as written; operator calls get the parentheses their
 # declarations need.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f n:num) n)
 (def (g n:num) n)
 x = 3

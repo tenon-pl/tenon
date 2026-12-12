@@ -28,6 +28,17 @@ pub fn read(source: impl Into<Text>) -> Result<Compiled, Error> {
     prog.finish().map(|(c, _)| c)
 }
 
+/// Reads and checks the program `source` of the file `path`, the files it imports counted from
+/// the file's directory; warnings with it.
+pub fn read_file_program(path: &std::path::Path, source: impl Into<Text>) -> Result<(Compiled, Vec<String>), Error> {
+    let mut prog = match path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(dir) => Program::in_dir(dir),
+        None => Program::new(),
+    };
+    prog.read(source)?;
+    prog.finish()
+}
+
 /// The Rust module of the checked program `c`.
 pub fn compile(c: &Compiled) -> Result<String, Error> {
     let p = tenon_lang::ir::compile(c)?;
@@ -112,7 +123,7 @@ pub fn build(b: Build) -> Result<(), Error> {
     tenon_lang::install(b.libraries)?;
     let mut out = String::new();
     for (name, path) in b.programs {
-        let c = self::read(read_file(path)?).map_err(|e| Error::new(format!("{path}: {e}")))?;
+        let (c, _) = read_file_program(std::path::Path::new(path), read_file(path)?).map_err(|e| Error::new(format!("{path}: {e}")))?;
         let module = compile(&c).map_err(|e| Error::new(format!("{path}: {e}")))?;
         out += &format!("#[allow({ALLOW})]\npub mod {name} {{\n{module}\n}}\n\n");
     }

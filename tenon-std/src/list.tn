@@ -1,6 +1,8 @@
 # The module list: the language's lists, ordered sequences of values of one type, and their
 # functions (docs/std.md). Every program opens it.
 
+(import num)
+
 (rust tenon_std::list)
 
 # Lists of values of a, the first first, repeats kept; [a] is written for (array a) and printed so.

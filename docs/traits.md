@@ -259,7 +259,7 @@ With the trait `pretty`, its two impls and `show_it` from the top of this file:
 **Constraints in registered sources**
 
 - `extern` declarations (methods of an `impl` and other builtin functions) can write constraints after the result: `(extern @pure (weight t:(table k v)) num where k: weighted)`, `(extern @pure (distinct l:[a]) [a] where a: eq)`.
-- The traits of registered sources are read before their `extern` declarations, so `where` can name any trait of a registered source (of this module, of a module every program opens, or by full name).
+- The traits of registered sources are read before their `extern` declarations, so `where` can name any trait of a registered source (of this module, of a module the source imports, or by full name).
 - The host function receives the dictionaries of these impls as generic type parameters, one `&E` per constraint in the order the signature writes them, where `E` is the Rust trait the trait's `@rust` gives ([How a host registers](host.md#dictionaries) section 3). It calls their methods as Rust does (`eq.eq(cx, a, b)`).
 
 **Redefinition**

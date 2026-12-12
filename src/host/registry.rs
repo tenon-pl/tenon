@@ -164,7 +164,7 @@ impl Library {
             Some(f) => (true, f),
             None => (false, full),
         };
-        let (module, name) = written.split_once('.').unwrap_or(("", written));
+        let (module, name) = crate::parse::names::split(written);
         let name = match prefix {
             true => Sym::of_fmt(format_args!("{name}{}", crate::parse::lexer::PREFIX_MARK)),
             false => Sym::of_static(name),
@@ -245,6 +245,8 @@ pub(crate) struct Items {
     /// Every item of the source and its line (`source::items_of`), which the prelude reads, and
     /// their tokens where the source lexes (`source::items_lexed`).
     pub(crate) lexed: crate::parse::source::LexedItems<'static>,
+    /// The modules its imports open, which its declarations see.
+    pub(crate) opens: Vec<Sym>,
 }
 
 /// What `install` read of an `impl` item of a registered source, which the prelude's reading of
@@ -280,6 +282,9 @@ impl Items {
         let mut items = Items::default();
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
         for &(line, item) in &lexed.items {
+            if let Some(Ok((m, false))) = item.starts_with("(import").then(|| crate::parse::source::import_of(item)) {
+                items.opens.push(m);
+            }
             let Some((bucket, spans)) = Items::bucket(item) else { continue };
             let span = at(item)..at(item) + item.len();
             if let Some(s) = spans(&mut items) { s.push(span.clone()) }
@@ -433,8 +438,6 @@ pub(crate) struct Source {
     /// The file it was read from (`Library::source_file`), canonical.
     pub(crate) file: Option<std::path::PathBuf>,
     pub(crate) items: Items,
-    /// The modules it opens: those its library and the libraries installed before it open.
-    pub(crate) opens: Vec<Sym>,
 }
 
 /// The libraries installed.
@@ -467,10 +470,9 @@ impl Registry {
         &self.opened
     }
 
-    /// The modules the registered source of `module` opens; for a module of no installed source
-    /// (one `check` reads), those every installed library opens.
-    pub(crate) fn opens_of(&self, module: Sym) -> &[Sym] {
-        self.source(module.as_str()).map_or(&self.opened, |s| &s.opens)
+    /// The modules the registered source of `module` opens.
+    pub(crate) fn opens_of(&self, module: Sym) -> Option<&[Sym]> {
+        self.source(module.as_str()).map(|s| &s.items.opens[..])
     }
 
     /// The registered source of `module`.
@@ -715,7 +717,7 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<
                 r.declared.push(module);
             }
             let items = sources.next().expect("the items of each source");
-            r.sources.push(Source { module, text, about, file, items, opens: r.opened.clone() });
+            r.sources.push(Source { module, text, about, file, items });
         }
         r.defs.extend(lib.defs);
         r.starts.extend(lib.on_start);

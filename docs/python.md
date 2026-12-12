@@ -61,6 +61,7 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
 - No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`mba.time_limit = 0`).
+- A source is given as text, so the files it imports are counted from the current directory ([Names and modules](modules.md#import) section 3).
 - `max_depth` is the largest number of nested calls, 2000 by default ([Programs](program.md#run-api) section 3).
 - Warnings are not written to stderr: `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
 - When `output=` is a callable, it is the output of this run (`Options::output`): it is called once for each write to the output, with the text written. When it is not given, output goes to `sys.stderr`.
@@ -161,7 +162,7 @@ The program's value and a session's values are converted to Python values by the
 | Method | Gives |
 |---|---|
 | `feed(text, output=None)` | Reads, checks and runs the items of `text` as the next item and gives the value its statement gives (section 3); definitions, imports and assignments give `None`. On error, `Error`, and the session goes back to before this item; `output` is the same as for `run` (section 2) and applies only to this call |
-| `load(module, path, output=None)` | Same as `:load`: `feed`s an `(import MODULE "PATH")`; a file already read is read again |
+| `load(module, output=None)` | Same as `:load`: `feed`s an `(import MODULE)`; a file already read is read again |
 | `warnings`, `shown` | The warnings of the last `feed` or `load` (without the two kinds that mean nothing in an interactive session) and the text of the value written by its type's `show` (text is quoted, a function value is its type; `None` when there is no value) |
 | `type_of(expr)` | Same as `:t`, the text of the type |
 | `info(name)` | Same as `:i` |

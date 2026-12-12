@@ -523,5 +523,5 @@ pub(super) fn declared(c: &Callee) -> Option<&'static tenon_lang::Sig> {
 /// The name of a function as the depth error writes it: its definition's own name.
 pub(super) fn short_name(full: &str) -> &str {
     let full = full.trim_end_matches(" (role)");
-    full.rsplit('.').next().unwrap_or(full)
+    tenon_lang::Full::of_text(full).name().as_str()
 }

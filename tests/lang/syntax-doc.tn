@@ -79,7 +79,7 @@ x = 6
 
 # ---
 # A string is an item wherever a value is taken.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f s) s)
 (def (g s:text) s)
 (assert 1 "a message")
@@ -109,7 +109,7 @@ x = 6
 # ---
 # A line that ends with |> goes on to the next line with code, past blank lines and comments;
 # so does a line before one that starts with |>.
-(import flow "imports/flow.tn")
+(import imports.flow)
 3 |>
 
 # a comment
@@ -120,7 +120,7 @@ x = 6
 # expect value: 3
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 4
 
 # a comment
@@ -182,7 +182,7 @@ x:num 3
 # expect stderr: 7 4 0 1 1 1
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 n = 2
@@ -192,7 +192,7 @@ n = 2
 
 # ---
 # keep = n |> p is (keep = n) |> p.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 3 |> keep = 5 |> inc |> (print keep)
 
@@ -234,7 +234,7 @@ literal = 3
 (def (if x:num) x)
 (print (program.if 3) (if 3))
 
-# expect error: if is ambiguous: program.if and pipe.if are both visible; write one of them
+# expect error: if is ambiguous: program.if and num.if are both visible; write one of them
 
 # ---
 if = 3
@@ -293,8 +293,8 @@ if = 3
 
 # ---
 # The body of an @inline follows the declarations where it is defined.
-(import @qualified opsinline "imports/opsinline.tn")
-(print (opsinline.both 1 2))
+(import @qualified imports.opsinline)
+(print (imports.opsinline.both 1 2))
 
 # expect stderr: 121
 
@@ -426,7 +426,7 @@ foreign = 3
 # Written at the start of a top-level item, each is still read as its item.
 (import 3)
 
-# expect error: expected (import NAME "PATH") or (import NAME), @qualified after import: (import 3)
+# expect error: import 3: a module's name is names joined by '.', and 3 starts with a digit
 
 # ---
 (foreign 3)

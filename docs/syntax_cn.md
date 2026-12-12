@@ -57,8 +57,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 **名字**
 
 - 名字里没有符号字符，所以 `a-b` 是 `a`、`-`、`b` 三个词（`a - b`），`x/2` 是 `x / 2`。
-- 全名的两段都是名字，中间一个 `.`，两边不能有空白。
-- 只有一层模块：`a.b.c` 是错误。
+- 全名是用 `.` 连起来的名字，每个 `.` 两边不能有空白：最后一个 `.` 之前的都是模块，最后一段是名字（`a.b.c` 是模块 `a.b` 的 `c`，《[名字和模块](modules_cn.md#modules)》 第 2 节）。
 - 名字后面紧接 `::NAME ...` 是一个 **Rust 路径**（`tenon_std::num::add`），一个记号。它只写在登记的源的 `@rust PATH` 和 `(rust MODULE)` 里（《[语言的模块（std）](std_cn.md#rust-paths)》）。
 
 **符号串和运算符名**
@@ -137,7 +136,6 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 **报错**
 
-- `a name has one '.' at most: MODULE.NAME`（`a.b.c`）
 - `a name part starts with a letter or _: x.2`
 - `!! is no prefix operator here: ...`（`!!3`）
 - `a name is letters, digits and _, an operator name only symbols: add+`
@@ -453,7 +451,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - 给运算符名定结合和级别（第 5 节）；登记的源和程序都能写。
 - 中缀写的运算符要有看得见的中缀声明和看得见的同名中缀函数；前缀同理。
 - 声明作用于写它的模块和打开那个模块的源。
-- 它**写到之后才生效**：本模块的按项在源文本里的位置；打开的模块的声明从 `import` 项起看得见（每个程序都打开的模块从开头起）。
+- 它**写到之后才生效**：本模块的按项在源文本里的位置；打开的模块的声明从 `import` 项起看得见（程序不经 import 就打开的模块从开头起）。
 
 <details>
 <summary>例子</summary>

@@ -1,5 +1,5 @@
 # functions.md section 8: a function variable keeps the values it captured when bound.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add k:num n:num) n + k)
 (def (f g:[num]) g |> k = 10 |> h:num->num = (add k) |> k = 20 |> h)
 xs = (list.concat (list.one 3) (list.one 5))
@@ -9,7 +9,7 @@ xs |> f
 
 # ---
 # A result that is a function is written in parentheses: A->(B->C) differs from A->B->C.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (mk n:num) sq)
 (def (two a:num b:num) a + b)
@@ -22,7 +22,7 @@ xs |> f
 # A value of type A->(B->C) keeps that type wherever it goes: a def that gives a function value,
 # a function variable, a partial application, a def's result, a parameter passed on, and tuple
 # positions all take A alone and give B->C.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add2 a:num b:num) a * 10 + b)
 (def (mk n:num) add2)
 (def (mk2 m:num n:num) add2)
@@ -54,7 +54,7 @@ r:num->(num->num->num) = (back k)
 
 # ---
 # A function variable of a type with several parameters is its value at a tuple position.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add2 a:num b:num) a * 10 + b)
 k:num->num->num = add2
 (def (usep p:(num, num->num->num)) (a, f:num->num->num) = p |> (f a 1))
@@ -74,10 +74,10 @@ k:num->num->num = add2
 (def (add2u x y) x + y)
 (def (mku n) add2u)
 (def (c f) 1)
-(def @inline (appi p x) (pipe.if c p p x))
-f:num->num->num = (pipe.if c id id add2)
-g:num->(num->num->num) = (pipe.if c id id mk)
-gu:num->(num->num->num) = (pipe.if c id id mku)
+(def @inline (appi p x) (num.if c p p x))
+f:num->num->num = (num.if c id id add2)
+g:num->(num->num->num) = (num.if c id id mk)
+gu:num->(num->num->num) = (num.if c id id mku)
 h:num->num->num = (g 1)
 hu:num->num->num = (gu 0)
 m:num->num->num = (appi id add2)
@@ -94,11 +94,11 @@ m:num->num->num = (appi id add2)
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
 (def (ap f) (f 1 2))
-(def (sel g) (pipe.if c id id g))
+(def (sel g) (num.if c id id g))
 fs = (filter c (map id (list.one add2)))
-gs = (pipe.if c id id (list.one add2))
-(a, f:num->num->num) = (pipe.if c id id (5, add2))
-(print (map ap fs) (map ap gs) (f a 3) (ap (id add2)) (ap (pipe.if c id id add2)) (ap (sel add2)))
+gs = (num.if c id id (list.one add2))
+(a, f:num->num->num) = (num.if c id id (5, add2))
+(print (map ap fs) (map ap gs) (f a 3) (ap (id add2)) (ap (num.if c id id add2)) (ap (sel add2)))
 
 # expect stderr: [12] [12] 53 12 12 12
 # expect warning: def (c f): parameter f is never used in the body
@@ -118,7 +118,7 @@ g:num->num->num = (alt 2 id id add2)
 # on to a built-in, or given the closure of a step written in another polymorphic def.
 (def (add2 x:num y:num) x * 10 + y)
 (def (c f) 1)
-(def (app p x) (pipe.if c p p x))
+(def (app p x) (num.if c p p x))
 (def (ap p x) (p x))
 (def (outer x) (ap id x))
 (def (outer2 x) (app id x))
@@ -136,7 +136,7 @@ h:num->num->num = (outer2 add2)
 (def (c f) 1)
 (def (each_of p xs) (map p xs))
 (def (keep p xs) (filter c (map p xs)))
-(def @inline (appi p x) (pipe.if c p p x))
+(def @inline (appi p x) (num.if c p p x))
 (def (viai x) (appi id x))
 (def (pair p t) (p t))
 (def (call2 f) (f 1 2))
@@ -152,7 +152,7 @@ h:num->num->num = (viai add2)
 # ---
 # An @inline def with a function parameter called in a polymorphic def.
 (def (c f) 1)
-(def @inline (appi p x) (pipe.if c p p x))
+(def @inline (appi p x) (num.if c p p x))
 (def (viai x) (appi id x))
 (viai 3)
 
@@ -171,7 +171,7 @@ h:num->num->num = (viai add2)
 
 # ---
 # A function value a case branch binds, and one a junction hands each element of a list.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add2 x:num y:num) x * 10 + y)
 (def (ap f:num->num->num) (f 1 2))
 (def (k o) o |> (case (some f:num->num->num) (f 3 4) none 0))
@@ -184,7 +184,7 @@ fs = (list.one add2)
 # Function values come from a call that leaves out its last parameter, an expression in a
 # function-type position, partial application, function parameters and function variables; a
 # function value is called like a function, in parentheses as an operand.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def (grow g:[num]) g |> (union id id))
@@ -203,7 +203,7 @@ small:num->num = (sq <= 20)
 # ---
 # No conversion between function types: a function used element by element is written as a
 # step.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (add k:num n:num) n + k)
 xs = (list.concat (list.one 3) (list.one 5))
 (print (xs |> (union id (add 1))))
@@ -211,7 +211,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect stderr: [3, 5, 4, 6]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
@@ -220,7 +220,7 @@ xs |> (union f)
 # expect error: union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> f:num->num = (union grow)
@@ -229,7 +229,7 @@ xs |> f:num->num = (union grow)
 
 # ---
 # Function types have no show.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 f:num->num = sq
 (print f)
@@ -238,7 +238,7 @@ f:num->num = sq
 
 # ---
 # Function types of any parameters and results.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f a:num->([num]->[num])->[num] b:text->num c:(num, num)->num d:num->num? e:(text->[num])->[num] g:[num]->(([num]->[num])->[num])) 0)
 (print (f))
 
@@ -247,7 +247,7 @@ f:num->num = sq
 # ---
 # A partial application whose missing parameters the previous step's output does not fill is
 # the function value of the missing parameters.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (head l:[num]) (else 0 (index 0 l)))
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (if (head > 1))
@@ -257,7 +257,7 @@ xs |> (if (head > 1))
 # ---
 # A function variable: one parameter and a result that is no function, the right side is a step;
 # other types take a function value; without a type, a value variable.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 (def (under k t) (sq t) <= k)
@@ -274,14 +274,14 @@ xs |> fi = (index 0) |> tg = grow |> (print (else 0 fi) tg)
 # expect value: [3, 5]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 f = sq
 
 # expect error: f = sq: sq gives num->num, a function value: a variable holds one where its type is written, as in f:num->num = ...
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 f:num->num = sq
 f = 3
@@ -289,7 +289,7 @@ f = 3
 # expect error: f = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 t = 3
 t:num->num = sq
@@ -298,7 +298,7 @@ t:num->num = sq
 
 # ---
 # A def whose body gives a function value gives it as its result.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (f1 n:num p:[num]->[num] g:[num]) g |> p)
 (def (h x) (f1 x))
@@ -311,7 +311,7 @@ t:num->num = sq
 # ---
 # A call that returns a number with its last parameter not written: filled by the previous step
 # where a number is wanted, by the value a function is given in a function-type position.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
@@ -330,7 +330,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A step of a function value written alone where a number is wanted; a parameter with no type
 # called with arguments has those as all its parameters.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (ap f t:text) (f t) > 1)
 (def (k h) (h 3 grow))
@@ -346,7 +346,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A function variable given a list in step position is called on each element.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
@@ -357,7 +357,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A function value called with more than one parameter fills from the left; one left out is
 # filled by the previous step's output; else a new function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (m n:num p:[num]->[num] g:[num]) g |> p |> (union id (list.one n)))
 h:num->([num]->[num])->[num]->[num] = m
@@ -368,7 +368,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A function value is a closure: a function variable reads f's n inside keep_if.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (keep_if pred g:[num]) g |> (filter pred))
 (def (f n g) g |> small:num->num = (sq <= n) |> (keep_if small))
@@ -379,7 +379,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # A function variable cannot assign local variables of the run where it is bound.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)
 
@@ -388,7 +388,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # Each call of a function value starts from the values it copied; the function parameter itself
 # assigns the call site's variables.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (twice q:num->num) h:num->num = q |> (h 0) + (h 0))
 (def (t n:num) c = n |> (print (twice (c = c + 1 |> c))) |> c)
 (def (twice2 q:num->num) (q 0) + (q 0))
@@ -402,7 +402,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 # A step on a function value written alone in step position: the junction calls it on each
 # element.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (big k g:[num]) (else 0 (index 0 g)) > k)
 xs = (list.concat (list.one 3) (list.one 5))
 (print (xs |> (filter (big 4))))
@@ -411,7 +411,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # The examples of section 8, each part read in.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (add k:num n:num) n + k)
 (def (grow g:[num]) g |> (union id id))
@@ -444,7 +444,7 @@ cap = 0
 # expect signature pick: (pick pred:[num]->num t:[num]) [num]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (f n:num) sq)
 h:num->num = (f 2)

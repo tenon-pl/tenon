@@ -1,5 +1,5 @@
 # traits.md: the example at the top; a method on the text another gives has no impl.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a)
   (pretty x:a) text)
 (impl (pretty num)
@@ -12,7 +12,7 @@
 # expect stderr: a number a number
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "a number"))
 (def (twice x) (pretty x) |> (pretty))
@@ -34,7 +34,7 @@
 
 # ---
 # traits.md section 1: @prefix marks a method written before its one operand.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (neg a) @prefix (~ x:a) a)
 (prefix 7 ~)
 (impl (neg num) (def @prefix (~ x) 10 - x))
@@ -49,7 +49,7 @@
 
 # ---
 # traits.md section 1: a method's result can be a function type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (mk a) (mk x:a) num->num->num)
 (def (add3 k:num m:num n:num) k + m + n)
 (impl (mk num) (def (mk x) (add3 x)))
@@ -74,27 +74,27 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 1.1: a trait name of two opened modules is ambiguous; the full name picks one.
-(import td_pretty1 "imports/td_pretty1.tn")
-(import td_pretty2 "imports/td_pretty2.tn")
+(import imports.td_pretty1)
+(import imports.td_pretty2)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: pretty is ambiguous: td_pretty1.pretty and td_pretty2.pretty are both visible; write one of them
+# expect error: pretty is ambiguous: imports.td_pretty1.pretty and imports.td_pretty2.pretty are both visible; write one of them
 
 # ---
-(import td_pretty1 "imports/td_pretty1.tn")
-(import td_pretty2 "imports/td_pretty2.tn")
+(import imports.td_pretty1)
+(import imports.td_pretty2)
 (type (maybe a) <nothing | just: a>)
-(impl (td_pretty1.pretty (maybe a)) (def (pretty x) "m"))
-(print (td_pretty1.pretty (just 1)))
+(impl (imports.td_pretty1.pretty (maybe a)) (def (pretty x) "m"))
+(print (imports.td_pretty1.pretty (just 1)))
 
 # expect stderr: m
 
 # ---
 # traits.md section 1.1: a method cannot be redefined, also by its full name.
-(import td_pretty1 "imports/td_pretty1.tn")
-(def (td_pretty1.pretty x:num) "a")
+(import imports.td_pretty1)
+(def (imports.td_pretty1.pretty x:num) "a")
 
-# expect error: def (td_pretty1.pretty x): pretty is a method of pretty; impls give it, not a definition
+# expect error: def (imports.td_pretty1.pretty x): pretty is a method of pretty; impls give it, not a definition
 
 # ---
 # traits.md section 2: the types an impl is written for.
@@ -147,37 +147,37 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 2: names in an impl's body are those of its source.
-(import @qualified td_helper "imports/td_helper.tn")
+(import @qualified imports.td_helper)
 (def (helper x:num) "the program's helper")
-(print (td_helper.pretty 1) (helper 1))
+(print (imports.td_helper.pretty 1) (helper 1))
 
 # expect stderr: helper of td_helper the program's helper
 # expect warning: def (helper x): parameter x is never used in the body
 
 # ---
 # traits.md section 2: the module of a type, where an impl of another module's trait is written.
-(import td_pretty1 "imports/td_pretty1.tn")
+(import imports.td_pretty1)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of num (num)
+# expect error: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of num (num)
 
 # ---
-(import td_pretty1 "imports/td_pretty1.tn")
+(import imports.td_pretty1)
 (impl (pretty [a]) (def (pretty x) "n"))
 
-# expect error: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (td_pretty1) or of [a] (list)
+# expect error: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of [a] (list)
 
 # ---
-(import td_pretty1 "imports/td_pretty1.tn")
+(import imports.td_pretty1)
 (impl (pretty a?) (def (pretty x) "n"))
 
-# expect error: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of a? (opt)
+# expect error: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of a? (opt)
 
 # ---
-(import td_pretty1 "imports/td_pretty1.tn")
+(import imports.td_pretty1)
 (impl (pretty sym) (def (pretty x) "n"))
 
-# expect error: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (td_pretty1) or of sym (sym)
+# expect error: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of sym (sym)
 
 # ---
 # traits.md section 2: a type definition with the tags of X? is another type, with impls of its
@@ -190,7 +190,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 3: the examples.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "a number"))
 (impl (pretty a?) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
@@ -203,7 +203,7 @@ k:num->num->num = (mk 1)
 # expect warning: (def (pair_it x y) ...) is never used: it runs only where a later item calls it
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "a number"))
 (def (show_it x) (pretty x))
@@ -213,7 +213,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 3: variables in the order of the signature, traits by name.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (zed a) (z x:a) num)
 (trait (abc a) (b x:a) num)
 (def (f x y) (z y) + (z x) + (b x))
@@ -223,7 +223,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 3: a signature an error quotes has the constraints a later impl gives.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (def (wrap x) (pretty (some x)))
 (wrap 1 2)
@@ -233,7 +233,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 4: the type of none nothing tells, in a def.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "a number"))
 (impl (pretty a?) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
@@ -243,7 +243,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 5: the body of a @pure method's impl calls pure defs and @pure methods only.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (sh a) @pure (sh x:a) text)
 (def (helper x:num) "h")
 (impl (sh num) (def (sh x) (helper x)))
@@ -253,7 +253,7 @@ k:num->num->num = (mk 1)
 # expect warning: def (helper x): parameter x is never used in the body
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (sh a) @pure (sh x:a) text)
 (def (helper x:num) x |> (print "p") |> "h")
 (impl (sh num) (def (sh x) (helper x)))
@@ -276,7 +276,7 @@ k:num->num->num = (mk 1)
 
 # ---
 # traits.md section 7: the examples.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (def (txt n:num) (show n))
 (print (show l) (l |> txt) ((1, 2) < (1, 3)) (l |> (list.index 0) |> show))
@@ -319,7 +319,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect value: 3
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 inc |> print
 
@@ -357,7 +357,7 @@ inc |> print
 
 # ---
 # traits.md section 8: the example with a type parameter.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
 (print ((box 9) < (circle (1, 1))) ((circle (1, 2)) < (circle (1, 3))))
 
@@ -365,14 +365,14 @@ inc |> print
 
 # ---
 # traits.md section 8: the derived show writes a tag without its module.
-(import @qualified optderived "imports/optderived.tn")
-(print (optderived.just 2))
+(import @qualified imports.optderived)
+(print (imports.optderived.just 2))
 
 # expect stderr: (just 2)
 
 # ---
 # traits.md section 8: the context of a derived impl.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @derive eq (maybe a) <nothing | just: a>)
 (def (same_m x y) (just x) == (just y))
 (print (same_m 1 1))

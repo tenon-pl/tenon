@@ -62,13 +62,20 @@ fn output(c: &mut Command) -> Output {
     Output { status, stdout: stdout.join().unwrap(), stderr: stderr.join().unwrap() }
 }
 
-/// `tenonc COMMAND FILE ARGS --debug -o target/tenon-rust-build/DIR`: the directory and the
+/// `tenonc COMMAND FILE ARGS --debug -o target/tenon-rust-build/DIR` in the directory of `FILE`,
+/// so that a library given as a file is the module its name names: the directory and the
 /// executable it gives, named `NAME`.
 fn tenonc(command: &str, file: &str, args: &[&str], dir: &str, name: &str) -> (PathBuf, PathBuf) {
+    let file = root().join(file);
+    tenonc_in(file.parent().unwrap(), command, &file.file_name().unwrap().to_string_lossy(), args, dir, name)
+}
+
+/// `tenonc` in the directory `from`, which `file` is counted from.
+fn tenonc_in(from: &std::path::Path, command: &str, file: &str, args: &[&str], dir: &str, name: &str) -> (PathBuf, PathBuf) {
     let root = root();
     let dir = root.join("../target/tenon-rust-build").join(dir);
     let target = root.join("../target/tenon-rust-build/target");
-    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, file]).args(args).args(["--debug", "-o"]).arg(&dir).current_dir(&root).env("CARGO_TARGET_DIR", &target));
+    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(command).arg(file).args(args).args(["--debug", "-o"]).arg(&dir).current_dir(from).env("CARGO_TARGET_DIR", &target));
     assert!(out.status.success(), "tenonc {command} failed:\n{}", String::from_utf8_lossy(&out.stderr));
     let exe = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     assert!(exe.ends_with(format!("debug/{name}{}", std::env::consts::EXE_SUFFIX)), "{}", exe.display());
@@ -137,42 +144,74 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
     assert_eq!(failing(&exe, &["tests/plain/fails.tn"]), FAILS);
     let (_, named) = tenonc("tenon", "tests/plain/plain.tn", &["--name", "tenon-plain"], "tenon-plain", "tenon-plain");
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), SHARED);
-    let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(import plain \"tests/plain/plain.tn\")\n(add 2 3)"]).current_dir(root()));
+    let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(add 2 3)"]).current_dir(root().join("tests/plain")));
     assert_eq!(String::from_utf8_lossy(&by_name.stdout).trim_end(), "5", "{}", String::from_utf8_lossy(&by_name.stderr));
-    let other = "error: import p \"tests/plain/plain.tn\": the file is the source registered as plain\n";
-    assert_eq!(failing(&exe, &["-e", "(import p \"tests/plain/plain.tn\")"]), other);
+    let other = "error: import tests.plain.plain: the file tests/plain/plain.tn is the source registered as plain\n";
+    assert_eq!(failing(&exe, &["-e", "(import tests.plain.plain)"]), other);
 }
 
 #[test]
-fn tenonc_names_a_library_file_by_the_imports_that_read_it() {
-    let base = root().join("../target/tenon-rust-build/names");
+fn tenonc_names_a_library_file_by_its_path() {
+    let top = root().join("../target/tenon-rust-build");
+    let base = top.join("names");
     std::fs::create_dir_all(&base).unwrap();
-    let file = |name: &str, text: &str| {
-        std::fs::write(base.join(name), text).unwrap();
-        base.join(name)
-    };
-    let lib = file("lib.tn", "(rust plain_lib)\n# a + b.\n(extern (add a:num b:num) num)\n");
-    let (a, b) = (file("a.tn", "(import re \"lib.tn\")\n"), file("b.tn", "(import rx \"lib.tn\")\n"));
-    let errors = [(vec![&a, &b], "module rx is read from lib.tn, which is module re"), (vec![&a, &lib], "module lib is read from lib.tn, which is module re")];
+    let file = |name: &str, text: &str| std::fs::write(base.join(name), text).unwrap();
+    file("lib.tn", "(import num)\n(rust plain_lib)\n# a + b.\n(extern (add a:num b:num) num)\n");
+    file("a.tn", "(import lib)\n");
+    file("my-lib.tn", "(rust plain_lib)\n");
+    let errors = [
+        (vec!["names/a.tn", "names/lib.tn"], "module names.lib is read from lib.tn, which is module lib"),
+        (vec!["names/my-lib.tn"], "names/my-lib.tn: a module's name is names joined by '.', and my-lib has '-'"),
+    ];
     for (files, error) in errors {
-        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").args(&files).args(["--name", "names", "-o"]).arg(base.join("out")).current_dir(root()));
+        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").args(&files).args(["--name", "names", "-o"]).arg(base.join("out")).current_dir(&top));
         assert!(!out.status.success());
         assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"));
     }
 }
 
-/// The `error:` lines `tenonc COMMAND FILE` writes, which fails, but the last, which counts them;
-/// the crate is named `dir`, where the command takes a name.
+/// A library and a plain file in directories are the modules their paths name, compiled and in
+/// process.
+#[test]
+fn a_library_and_a_file_in_a_directory_are_modules_of_several_parts() {
+    let base = root().join("../target/tenon-rust-build/dotted");
+    std::fs::create_dir_all(base.join("deep/er")).unwrap();
+    let plain = std::fs::canonicalize(root().join("tests/plain-lib")).unwrap();
+    let plain = tenon_rust::cargo::plain_path(&plain).to_string_lossy().replace('\\', "/");
+    std::fs::write(
+        base.join("deep/lib.tn"),
+        format!("(import num)\n(crate \"plain-lib\" @path \"{plain}\")\n(rust plain_lib)\n\n# a + b.\n(extern (add a:num b:num) num)\n\n# A pair.\n(type @derive eq pair <pair: (num, num)>)\n"),
+    )
+    .unwrap();
+    std::fs::write(base.join("deep/er/use.tn"), "(import @qualified deep.lib)\n(def (both n:num) (deep.lib.pair ((deep.lib.add n 1), n)))\n").unwrap();
+    std::fs::write(base.join("prog.tn"), "(import deep.lib)\n(import deep.er.use)\n(def (sum p:pair) (case (pair t) ((a, b) = t |> (add a b)) p))\n((sum (both 2)), (deep.lib.add 3 3), (deep.er.use.both 3) == (pair (4, 3)))\n").unwrap();
+    let ran = |out: Output| {
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim_end().to_string()
+    };
+    let (_, exe) = tenonc_in(&base, "build", "prog.tn", &[], "dotted/prog", "prog");
+    assert_eq!(ran(output(&mut Command::new(&exe))), "(5, 6, 1)");
+    let (dir, tenon) = tenonc_in(&base, "tenon", "deep/lib.tn", &["--name", "tenon-dotted"], "dotted/tenon-dotted", "tenon-dotted");
+    assert_eq!(ran(output(Command::new(&tenon).arg(base.join("prog.tn")))), "(5, 6, 1)");
+    let main = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
+    assert!(main.contains("/// The library of module deep.lib.\npub fn library_0() -> tenon_lang::Library {"), "{main}");
+}
+
+/// The `error:` lines `tenonc COMMAND FILE` writes in the directory of `FILE`, which fails, but
+/// the last, which counts them; the crate is named `dir`, where the command takes a name.
 fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
     let root = root();
+    let path = root.join(file);
     let out = output(
         Command::new(env!("CARGO_BIN_EXE_tenonc"))
-            .args([command, file, "--debug", "-o"])
+            .arg(command)
+            .arg(path.file_name().unwrap())
+            .args(["--debug", "-o"])
             .arg(root.join("../target/tenon-rust-build").join(dir))
             // A crate of a name of its own: two crates of one name in one target directory can take
             // each other's build as fresh.
             .args(if command == "build" { vec![] } else { vec!["--name", dir] })
-            .current_dir(&root)
+            .current_dir(path.parent().unwrap())
             .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target")),
     );
     assert!(!out.status.success(), "tenonc {command} {file} fails");
@@ -234,7 +273,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
 
 #[test]
 fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
-    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "tests/plain/unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root()));
+    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root().join("tests/plain")));
     assert!(!out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "error: unfit_sum.count: a value of type [unfit_sum.counted] does not run in process");
 }
@@ -258,9 +297,9 @@ fn what_tenonc_tenon_cannot_register_is_named() {
         ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "the source of inline_sum: line 3: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
     for (name, source, error) in cases {
-        let file = base.join(format!("{name}.tn"));
-        std::fs::write(&file, source).unwrap();
-        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").arg(&file).args(["--name", name, "-o"]).arg(base.join(name)).current_dir(root()));
+        let file = format!("{name}.tn");
+        std::fs::write(base.join(&file), format!("{source}(import num)\n(import io)\n")).unwrap();
+        let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg("tenon").arg(&file).args(["--name", name, "-o"]).arg(base.join(name)).current_dir(&base));
         assert!(!out.status.success(), "{name}");
         assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{name}");
     }
@@ -315,9 +354,9 @@ fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
     git(&repo, &["commit", "-q", "-am", "after v1"]);
     let repo = tenon_rust::cargo::plain_path(&std::fs::canonicalize(&repo).unwrap());
     let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
-    let lib = format!("(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
+    let lib = format!("(import num)\n(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
     std::fs::write(base.join("gitlib.tn"), lib).unwrap();
-    std::fs::write(base.join("answer.tn"), "(import gitlib \"gitlib.tn\")\n\n(answer)\n").unwrap();
+    std::fs::write(base.join("answer.tn"), "(import gitlib)\n\n(answer)\n").unwrap();
     let file = base.join("answer.tn");
     let (dir, exe) = tenonc("build", &file.to_string_lossy(), &[], "git/answer", "answer");
     let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();

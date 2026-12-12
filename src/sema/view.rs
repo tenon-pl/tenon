@@ -11,10 +11,10 @@ use crate::interp::vars::var;
 
 /// An item of a program past the steps of the library it starts with: the types and traits of
 /// its own module, then the statements, imports and functions it defines in the order read.
-pub(crate) enum Item<'a> {
+pub(crate) enum Item {
     /// `NAME = VALUE`: the variable's name as the program writes it there, and the value.
     Assign { shown: String, value: String },
-    Import { module: crate::sym::Sym, path: Option<&'a str>, qualified: bool },
+    Import { module: crate::sym::Sym, qualified: bool },
     Statement(String),
     Type(String),
     /// A `def`: its signature comment and the item over several lines.
@@ -42,11 +42,11 @@ impl Compiled {
     }
 
     /// The items past the library it starts with.
-    pub(crate) fn items(&self) -> Vec<Item<'_>> {
+    pub(crate) fn items(&self) -> Vec<Item> {
         self.in_names(|| self.items_here())
     }
 
-    fn items_here(&self) -> Vec<Item<'_>> {
+    fn items_here(&self) -> Vec<Item> {
         let from = self.defaults;
         let steps = &self.program[from..];
         let own = &self.globals.space.own;
@@ -148,8 +148,8 @@ impl Compiled {
     }
 }
 
-fn import_item(m: &Import) -> Item<'_> {
-    Item::Import { module: m.module, path: m.path.as_deref(), qualified: m.qualified }
+fn import_item(m: &Import) -> Item {
+    Item::Import { module: m.module, qualified: m.qualified }
 }
 
 /// A registered module: its name, the line its library describes it by, and whether every

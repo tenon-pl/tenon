@@ -1,6 +1,6 @@
 # The examples of docs/errors.md, on the junction definitions of evaluation.md section 3.2.
 # Only the first error is reported.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print bogus1)
 (print bogus2)
 
@@ -8,7 +8,7 @@
 
 # ---
 # A misspelled name gets a hint from the names its position sees.
-(import flow "imports/flow.tn")
+(import imports.flow)
 keep = 2
 (print keep2)
 
@@ -16,14 +16,14 @@ keep = 2
 
 # ---
 # A name has no symbol characters: keep-whole is keep - whole.
-(import flow "imports/flow.tn")
+(import imports.flow)
 keep = 2
 (print keep-whole)
 
 # expect error: unknown name whole
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 keep = 2
 (print keep/half)
 
@@ -31,7 +31,7 @@ keep = 2
 
 # ---
 # Two items that use each other through a global variable.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f n:num) n + x)
 x = (f 1)
 
@@ -39,14 +39,14 @@ x = (f 1)
 
 # ---
 # An operator name with no visible declaration of that kind.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (+% a:num b:num) a)
 (print (1 +% 2))
 
 # expect error: +% is no infix operator here: no visible (infix ...) declares it
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def @prefix (~ a:num) a)
 (print ~1)
 
@@ -54,20 +54,20 @@ x = (f 1)
 
 # ---
 # The same symbol twice in one declaration; a symbol with a module.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (infix left 5 +% +%)
 
 # expect error: +% is written twice in one declaration
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (infix left 5 num.+%)
 
 # expect error: num.+%: a declaration names the operators of its own module, without one
 
 # ---
 # A function without a result is written so in a type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 f:num->num = (tell 1)
@@ -75,7 +75,7 @@ f:num->num = (tell 1)
 # expect error: f holds num->num; (tell 1) is a function without a result
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 (print (if (list.one 1) id id 3) l)
@@ -83,7 +83,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: if takes c:a->num; (one 1) gives [num], not a num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 3 |> (inc 1 2)
 
@@ -91,14 +91,14 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # An argument that is not the last is described by what it gives.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f r:[text] n:num) n)
 (print (f 3 1))
 
 # expect error: f takes r:[text]; 3 gives num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f t:(num, num) n:num) n)
 (print (f ("a", 1) 1))
 
@@ -106,7 +106,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # A function value given to a parameter that takes a function of another type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (ap f:(num->num)->num) 0)
 (def (inc n:num) n + 1)
 (print (ap inc))
@@ -114,7 +114,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: ap takes f:(num->num)->num; inc is num->num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p)
 (def (f2 g:[num]) g)
 l = (list.concat (list.one 1) (list.one 2))
@@ -123,21 +123,21 @@ l |> (f2 (f1 3))
 # expect error: f1 got 1 of its 3 arguments, so it gives ([num]->[num])->[num]->[num]; f2 takes g:[num]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (list.index (l |> (union id)) l))
 
 # expect error: (union id l) gives [num], not a num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f) "a")
 (def (f) 3)
 
 # expect error: def (f): the body gives num, where its definition before gives text
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (lbl n:text x:num) x)
 (def (f r) (lbl r (inc r)))
@@ -146,7 +146,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # A step a function variable runs must give the function's result.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (sq n:num) n * n)
 (def (f n:num) sq)
 h:num->num = (f 2)
@@ -165,14 +165,14 @@ p:num->num = (id + 1)
 # expect error: filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 inc
 
 # expect error: the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 o = (list.index 5 l)
 (print (o + 1))
@@ -180,7 +180,7 @@ o = (list.index 5 l)
 # expect error: o gives num?, where a num is needed: write (else D o)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 o = (list.index 5 l)
@@ -189,33 +189,33 @@ keep = o
 # expect error: keep = o: keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (print (inc + 1))
 
 # expect error: inc gives num->num here, where + needs a num (the program starts with no previous output)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (say x:num) (print "v" x))
 (print (say 1))
 
 # expect error: say gives no value, where print takes x:a...
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 y = (print 1)
 
 # expect error: y = (print 1): print gives no value, where y is bound
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (id print))
 
 # expect error: print has no result, and a function without a result is no value, where id takes x:a
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 t = (tell 1)
@@ -223,7 +223,7 @@ t = (tell 1)
 # expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value, where t is bound
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
@@ -231,13 +231,13 @@ t = (tell 1)
 # expect error: position 1 of (1, (tell 1)) gives a function without a result, which is no value
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print ("x" == 3))
 
 # expect error: "x" == 3 compares text and num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print (1 + "x"))
 
 # expect error: 1 + "x" has operands of two types: num and text
@@ -249,13 +249,13 @@ t = (tell 1)
 # expect error: type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x:(num num)) x)
 
 # expect error: type (num num) of parameter x: num has no type parameters; found (num num)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
@@ -264,14 +264,14 @@ keep = (l |> inc)
 # expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 s = "y"
 s = 8
 
 # expect error: s = 8: s holds text, so it cannot be bound to num: 8 gives num
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 ns = l
@@ -280,20 +280,20 @@ keep = ns
 # expect error: keep = ns: keep holds num, so it cannot be bound to [num]: ns gives [num]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f g:[num]) g |> (n = (index 5) |> (n = (union id)) |> (print 1)))
 
 # expect error: def (f g): n holds num?, so it cannot be bound to [num]: (union id) gives [num]
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (f) (g:num->num = inc |> (g = 3)))
 
 # expect error: g is a function variable, so it cannot hold the value 3 gives
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 c = l |> g:[num]->[num] = (c = (union c id) |> id)
 
@@ -301,35 +301,35 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 
 # ---
 # A value variable holds no function value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (f) (h = 3 |> h = inc))
 
 # expect error: inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x:num) x)
 (h, k) = (f, 2)
 
 # expect error: position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <a: num>)
 (list.one (a 1)) |> distinct
 
 # expect error: distinct: t has no eq: write (impl (eq t) ...)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <a: num>)
 (print ((a 1) > (a 1)))
 
 # expect error: (a 1) > (a 1): t has no ord: write (impl (ord t) ...)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (print inc)
 
@@ -337,40 +337,40 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 
 # ---
 # The type cannot be settled.
-(import flow "imports/flow.tn")
+(import imports.flow)
 empty |> distinct
 
 # expect error: distinct needs eq for a type nothing tells: write the type of a parameter, as in x:TYPE
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (print none)
 
 # expect error: print writes none needs show for a type nothing tells: write the type of a parameter, as in x:TYPE
 
 # ---
 # Definitions: a trait or type is defined in its own module, without a module in its name.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (program.shw a) (shw x:a) text)
 
 # expect error: a trait is defined in its own module: write (trait (shw a) ...)
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type program.x <q: num>)
 
 # expect error: a type is defined in its own module: write (type x ...)
 
 # ---
 # A method's parameter is one value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (trait (shw a) (shw x:a...) text)
 
 # expect error: shw: a method's parameter is written once, not x:a...
 
 # ---
 # A tag's binding of a tuple names each position.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type pr <q: (num, num)>)
 (print ((q (1, 2)) |> (case (q (b, 1)) b)))
 
@@ -378,21 +378,21 @@ empty |> distinct
 
 # ---
 # @default is on a type of one parameter.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type @default else (t a b) <q: a | r: b>)
 
 # expect error: t: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (t a) ...)
 
 # ---
 # The first parameter of a @junction is a function.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def @junction (j step x) (x step))
 
 # expect error: def @junction (j step x): its first parameter step is the step, a function; here a
 
 # ---
 # Warnings: an unread global variable near one that is read.
-(import flow "imports/flow.tn")
+(import imports.flow)
 keep = 2
 kep = 3
 (print keep)
@@ -402,7 +402,7 @@ kep = 3
 
 # ---
 # Near another unread global variable, it gets no hint.
-(import flow "imports/flow.tn")
+(import imports.flow)
 keep = 2
 kep = 3
 
@@ -410,14 +410,14 @@ kep = 3
 # expect warning: kep is defined and never read
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x:num))
 (f 1)
 
 # expect warning: def (f x): parameter x is never used in the body
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type t <q | r>)
 (print (q |> (case q 1 r 2 _ 3)))
 
@@ -570,7 +570,7 @@ p:num->num = (3 |> g)
 # ---
 # The quoted errors of other docs. functions.md: a function value given to a parameter of
 # another function type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 xs = (list.concat (list.one 3) (list.one 5))
 (def (k1 p:[num]->[num]) xs |> p)
@@ -582,7 +582,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 
 # ---
 # tuples.md: a function position bound without a written type.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f fs:(num->num, num)) (h, k) = fs |> k)
 
 # expect error: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = fs

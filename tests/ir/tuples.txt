@@ -34,7 +34,7 @@ fn f0 program.sum(lo%0: num, hi%1: num) -> num
     let %25: num = method num.arith.+#0[num] by i1(%18) on %24  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
     ret %25
   end  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
-  let %27: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%7, %11, %26) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
+  let %27: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%7, %11, %26) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
   ret %27
 
 fn f1 program.mix(k%0: num) -> num
@@ -121,7 +121,7 @@ fn f0 program.sum(lo%0: num take, hi%1: num take) -> num
     let %25: num = method num.arith.+#0[num] by i1(%18) on %24  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
     ret %25
   end  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
-  let %27: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%7, %11, %26) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
+  let %27: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%7, %11, %26) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
   ret %27
 
 fn f1 program.mix(k%0: num take) -> num

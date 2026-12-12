@@ -93,8 +93,8 @@ A line starting with `:` is a command; its output is plain text.
 | `:t EXPR` | The type of `EXPR` alone, without running it |
 | `:i NAME` | What `NAME` is |
 | `:browse [M]` | The contents of module `M` (the program's own module when not given) |
-| `:load M FILE` | Reads a file as module `M`, like `(import M "FILE")` |
-| `:reload` | Reads the files loaded by `:load` again, in order |
+| `:load M` | Reads module `M`, like `(import M)`, again where it was read before |
+| `:reload` | Reads the modules loaded by `:load` again, in order |
 | `:show` | The program so far, for reading |
 | `:save FILE` | Writes the items read successfully so far to `FILE` |
 | `:replay FILE` | Reads the lines of `FILE` into the session as input |
@@ -122,11 +122,10 @@ A line starting with `:` is a command; its output is plain text.
 
 **`:browse [M]`** writes the foreign types, the declaration and `(literal ...)` items (in source order), builtin functions, types, traits and `def` signatures of `M`, then its variables (`# variables:`, one `M.NAME:TYPE` per line).
 
-**`:load M FILE`**
+**`:load M`**
 
-- `M` is the module's name, as an import gives it ([Names and modules](modules.md#import) section 3); `FILE` is the rest of the line. Without `M` it is an error.
-- `FILE` is found relative to the current directory; its imports relative to its own directory.
-- A file already read is read again: `def`s are replaced in place and statements run again.
+- `M` is a module's name, as an import writes it ([Names and modules](modules.md#import) section 3): a session counts the paths of files from the current directory, so `:load lib.util` reads `lib/util.tn`. Without `M` it is an error.
+- A file already read is read again: `def`s are replaced in place and statements run again. A registered source is not read again: `:load` of one is `(import M)`.
 
 **`:show`**
 
@@ -140,14 +139,14 @@ A line starting with `:` is a command; its output is plain text.
 - Items are written in the order entered, as they were entered:
   - text whose lines, read back line by line, are still one item is written as is;
   - otherwise (several items read by `:{` … `:}`, continuation lines starting with `|>`) it is written between `:{` and `:}`;
-  - `:load M FILE` is written as `:load M FILE`, and reading back reads that file again (a relative path is taken from the current directory at read-back time).
+  - `:load M` is written as `:load M`, and reading back reads that module again (its file found from the current directory at read-back time).
 - Items with errors and commands that do not change the session (`:t`, `:show` and so on) are not written.
 - Read it back with `:replay FILE` and go on entering, or with `tenon repl < FILE` up to the end of input. Items run one by one and give the same session, when the files loaded by `:load` have not changed.
 
 **`:replay FILE`**
 
 - `FILE` is found relative to the current directory; its lines are input, as if read from stdin: each line is written after its prompt.
-- Commands run as usual; a `:load` in it is found by the path as written, relative to the current directory.
+- Commands run as usual; a `:load` in it finds its file from the current directory.
 - An item with an error leaves nothing, and reading goes on with the next line.
 - Read-back ends at the end of the file or at `:q` (which does not end the session); an unfinished item is dropped, then input continues.
 - Items read in are recorded as usual: `:save` writes them, not the `:replay` line.

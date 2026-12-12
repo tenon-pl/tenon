@@ -436,7 +436,7 @@ u = (two) |> (u) + 1
 # ---
 # A written last argument that reads the previous step's output through map gives a list, which
 # its parameter does not take: the error names the list.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (dbl n:num) n * 2)
 (def (add a:num b:num) a + b)
 (list.concat (list.one 2) (list.one 5)) |> (add 10 dbl)

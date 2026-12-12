@@ -1,0 +1,3 @@
+# A module that names itself by its path.
+k = 3
+(def (twice) imports.selfname.k * 2)

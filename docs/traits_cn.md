@@ -259,7 +259,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **登记的源里的约束**
 
 - `extern` 声明（`impl` 的方法和别的内置函数）可以在结果后写约束：`(extern @pure (weight t:(table k v)) num where k: weighted)`、`(extern @pure (distinct l:[a]) [a] where a: eq)`。
-- 登记的源的 trait 在读它们的 `extern` 声明之前就读好，所以 `where` 可以写任何登记的源的 trait（本模块的、每个程序打开的模块的，或写全名）。
+- 登记的源的 trait 在读它们的 `extern` 声明之前就读好，所以 `where` 可以写任何登记的源的 trait（本模块的、源导入的模块的，或写全名）。
 - 宿主函数把这些实现的字典作为泛型的类型参数收下，每个约束一个 `&E`，按签名写约束的次序，`E` 是 trait 的 `@rust` 给出的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。它照 Rust 调用它们的方法（`eq.eq(cx, a, b)`）。
 
 **重新定义**

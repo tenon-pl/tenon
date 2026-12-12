@@ -1,6 +1,9 @@
 # Functions of plain-lib (tests/plain-lib, module unfit) whose calls rustc's borrow check rejects,
 # which it runs only where the rest of the crate has no type error.
 
+(import num)
+(import io)
+
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)
 

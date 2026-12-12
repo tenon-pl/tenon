@@ -114,16 +114,7 @@ fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
     libs.extend(tenon_rust::file_libraries(path).map_err(|e| e.to_string())?);
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {}", e.kind()))?;
-    let mut prog = tenon_lang::Program::new();
-    let source = std::env::current_dir().ok();
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::env::set_current_dir(dir).map_err(|e| format!("cannot enter {}: {}", dir.display(), e.kind()))?;
-    }
-    let read = prog.read(text).and_then(|_| prog.finish());
-    if let Some(d) = source {
-        let _ = std::env::set_current_dir(d);
-    }
-    let (c, _) = read.map_err(|e| e.to_string())?;
+    let (c, _) = tenon_rust::read_file_program(path, text).map_err(|e| e.to_string())?;
     let name = path.file_name().map(|n| n.to_string_lossy().trim_end_matches(".tn").to_string()).unwrap_or_default();
     Ok((c, name))
 }
@@ -180,7 +171,7 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
 }
 
 /// The registration of the libraries the files `files` are or import, installed here: its items
-/// (`library_M()` per library) and the expression of every library to install, std first.
+/// (`library_K()` per library, `K` from 0) and the expression of every library to install, std first.
 fn registered(files: &[String]) -> Result<(String, String), String> {
     let paths: Vec<&Path> = files.iter().map(Path::new).collect();
     let found = tenon_lang::library_files(&paths).map_err(|e| e.to_string())?;
@@ -198,7 +189,7 @@ fn registered(files: &[String]) -> Result<(String, String), String> {
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let sources: Vec<tenon_rust::Source> = found.iter().zip(&texts).map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
     let items = tenon_rust::registration(&sources).map_err(|e| e.to_string())?;
-    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain(found.iter().map(|f| format!("library_{}()", f.module))).collect();
+    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain((0..found.len()).map(|k| format!("library_{k}()"))).collect();
     Ok((items, calls.join(", ")))
 }
 

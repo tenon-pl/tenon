@@ -8,21 +8,63 @@ fn passes(source: &str) -> Compiled {
     p.finish().unwrap().0
 }
 
+/// The program read with its files counted from `dir`.
+fn read_in(dir: &std::path::Path, source: &str) -> Result<Compiled, String> {
+    let mut p = Program::in_dir(dir);
+    p.read(source.to_string()).map_err(|e| e.to_string())?;
+    p.finish().map(|c| c.0).map_err(|e| e.to_string())
+}
+
 #[test]
 fn imports() {
     super::install();
     let dir = std::env::temp_dir().join(format!("tenon-imports-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("sub")).unwrap();
-    std::fs::write(dir.join("a.tn"), "(import b \"sub/b.tn\")\nimported_a = imported_b + 1\n").unwrap();
+    std::fs::write(dir.join("a.tn"), "(import sub.b)\nimported_a = imported_b + 1\n").unwrap();
     std::fs::write(dir.join("sub/b.tn"), "imported_b = 1\n").unwrap();
-    std::fs::write(dir.join("sub/c.tn"), "(import d \"d.tn\")\n").unwrap();
-    std::fs::write(dir.join("sub/d.tn"), "(import c \"c.tn\")\n").unwrap();
-    let a = dir.join("a.tn").display().to_string().replace('\\', "/");
-    let p = passes(&format!("(import a \"{a}\")\n(import a \"{a}\")"));
-    assert_eq!(p.program.len(), 2, "a file imported once per program, its imports relative to it");
-    let c = dir.join("sub/c.tn").display().to_string().replace('\\', "/");
-    let e = value(&format!("(import c \"{c}\")")).err().unwrap().to_string();
+    std::fs::write(dir.join("sub/c.tn"), "(import sub.d)\n").unwrap();
+    std::fs::write(dir.join("sub/d.tn"), "(import sub.c)\n").unwrap();
+    let p = read_in(&dir, "(import a)\n(import a)").unwrap();
+    assert_eq!(p.program.len(), 2, "a file imported once per program, its imports counted from the program's directory");
+    let other_case = read_in(&dir, "(import Sub.b)").err().unwrap();
+    assert_eq!(other_case, "import Sub.b: no source is registered as Sub.b, and there is no file Sub/b.tn", "on a file system that ignores case too");
+    let e = read_in(&dir, "(import sub.c)").err().unwrap();
     assert!(e.contains("import cycle: ") && e.contains("c.tn -> ") && e.contains("d.tn -> "), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file two paths give is one module: the second name is an error.
+#[cfg(unix)]
+#[test]
+fn a_file_is_one_module() {
+    super::install();
+    let dir = std::env::temp_dir().join(format!("tenon-import-link-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/b.tn"), "b = 1\n").unwrap();
+    std::os::unix::fs::symlink(dir.join("sub/b.tn"), dir.join("link.tn")).unwrap();
+    assert!(read_in(&dir, "(import link)").is_ok());
+    let e = read_in(&dir, "(import sub.b)\n(import link)").err().unwrap();
+    assert_eq!(e, "module link is read from sub/b.tn, which is module sub.b");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A registered source and a file of one module name, or the program's, are an error.
+#[test]
+fn a_file_may_not_take_the_name_of_a_registered_source_or_the_program() {
+    super::install();
+    let dir = std::env::temp_dir().join(format!("tenon-import-clash-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["f64.tn", "list.tn", "program.tn"] {
+        std::fs::write(dir.join(f), "x = 1\n").unwrap();
+    }
+    let cases = [
+        ("(import f64)", "import f64: the source registered as f64 and the file f64.tn are both module f64"),
+        ("(import list)", "import list: the source registered as list and the file list.tn are both module list"),
+        ("(import program)", "module program is read from the program and from program.tn"),
+    ];
+    for (source, e) in cases {
+        assert_eq!(read_in(&dir, source).err().as_deref(), Some(e), "{source}");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

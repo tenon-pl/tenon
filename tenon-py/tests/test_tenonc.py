@@ -30,13 +30,14 @@ AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n"
 
 
 def tenonc_python(source, name, dir):
-    """`tenonc python tests/plain/SOURCE --name NAME`, built in debug in target/tenon-rust-build/DIR."""
+    """`tenonc python SOURCE --name NAME` in tests/plain, so that the library is the module its file's
+    name names, built in debug in target/tenon-rust-build/DIR."""
     subprocess.run(["cargo", "build", "-q", "-p", "tenon-rust", "--bin", "tenonc"], cwd=ROOT, check=True)
     tenonc = ROOT / "target" / "debug" / ("tenonc.exe" if os.name == "nt" else "tenonc")
     env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "target"))
     return subprocess.run(
-        [str(tenonc), "python", f"tests/plain/{source}", "--name", name, "--debug", "-o", str(BUILD / dir)],
-        cwd=RUST, env=env, capture_output=True, text=True, timeout=1200,
+        [str(tenonc), "python", source, "--name", name, "--debug", "-o", str(BUILD / dir)],
+        cwd=PLAIN, env=env, capture_output=True, text=True, timeout=1200,
     )
 
 
@@ -71,16 +72,16 @@ def test_programs_run_on_the_library(plain, monkeypatch):
 
 def test_values_of_the_library(plain, monkeypatch):
     monkeypatch.chdir(PLAIN)
-    v = plain.run('(import plain "plain.tn")\n((diff 3i64 10i64), (half 5.0), (upto 3), (first_over 9 (upto 3)), (diagonal 2i64))')
+    v = plain.run('(import plain)\n((diff 3i64 10i64), (half 5.0), (upto 3), (first_over 9 (upto 3)), (diagonal 2i64))')
     assert v[:4] == (-7, 2.5, [1, 2, 3], None)
     assert [type(p) for p in v[4]] == [plain.Foreign, plain.Foreign]
-    p, q, r, shape = plain.run('(import plain "plain.tn")\n((point 1i64 2i64), (point 1i64 2i64), (at_xy 2i64 1i64), (shape 4))')
+    p, q, r, shape = plain.run('(import plain)\n((point 1i64 2i64), (point 1i64 2i64), (at_xy 2i64 1i64), (shape 4))')
     assert (p.type_name, str(p), repr(p)) == ("point", "<1 2>", "<point <1 2>>")
     assert p == q and p != r and p == p
     assert (shape.type_name, str(shape)) == ("shape", "Line(4)")
-    assert shape == shape and shape != plain.run('(import plain "plain.tn")\n(shape 4)')
+    assert shape == shape and shape != plain.run('(import plain)\n(shape 4)')
     s = plain.Session()
-    s.feed('(import plain "plain.tn")')
+    s.feed('(import plain)')
     assert s.feed('(shout "hi")') == "HI"
 
 

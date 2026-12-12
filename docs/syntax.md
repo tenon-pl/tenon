@@ -57,8 +57,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 **Names**
 
 - Names have no symbol characters, so `a-b` is the three words `a`, `-`, `b` (`a - b`), and `x/2` is `x / 2`.
-- In a full name both parts are names, with one `.` between them and no whitespace on either side.
-- There is only one level of modules: `a.b.c` is an error.
+- A full name is names joined by `.`, with no whitespace on either side of each `.`: everything before the last `.` is the module, the last part the name (`a.b.c` is `c` of module `a.b`, [Names and modules](modules.md#modules) section 2).
 - A name followed directly by `::NAME ...` is a **Rust path** (`tenon_std::num::add`), one token. It is written only in `@rust PATH` and `(rust MODULE)` of registered sources ([The language's modules (std)](std.md#rust-paths)).
 
 **Symbol strings and operator names**
@@ -137,7 +136,6 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 **Errors**
 
-- `a name has one '.' at most: MODULE.NAME` (`a.b.c`)
 - `a name part starts with a letter or _: x.2`
 - `!! is no prefix operator here: ...` (`!!3`)
 - `a name is letters, digits and _, an operator name only symbols: add+`
@@ -453,7 +451,7 @@ Declaration items set the associativity and level of operator names.
 - It sets the associativity and level of operator names (section 5); both registered sources and programs can write it.
 - An operator written infix needs a visible infix declaration and a visible infix function of the same name; likewise for prefix.
 - A declaration applies to the module it is written in and to sources that open that module.
-- It **is in effect only after it is written**: in its own module, by the item's position in the source text; the declarations of an opened module are visible from the `import` item on (for modules every program opens, from the start).
+- It **is in effect only after it is written**: in its own module, by the item's position in the source text; the declarations of an opened module are visible from the `import` item on (for the modules a program opens without an import, from its start).
 
 <details>
 <summary>Examples</summary>

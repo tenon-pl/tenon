@@ -1320,7 +1320,7 @@ fn set(cx: &mut Ctx, at: At, v: Value) {
 
 fn short_name(full: &str) -> String {
     let full = full.trim_end_matches(" (role)");
-    full.rsplit('.').next().unwrap_or(full).to_string()
+    crate::parse::names::split(full).1.to_string()
 }
 
 // Making the code of a function.

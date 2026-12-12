@@ -2,6 +2,8 @@
 # (import f64) or (import @qualified f64); the type f64, its literals, its operators, inf, nan
 # and the conversions are num's and io's, which every program opens.
 
+(import num)
+
 (rust tenon_std::float)
 
 # The nearest integral f64, halves away from 0; infinities and NaN as they are.

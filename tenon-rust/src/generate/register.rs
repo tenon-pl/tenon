@@ -20,8 +20,8 @@ pub struct Source<'a> {
 
 /// The Rust items registering each library of `sources`, installed with them (each source read,
 /// so the `extern` methods of its implementations are known): per library a
-/// `pub fn library_MODULE() -> tenon_lang::Library` and its functions, after the `use` items they
-/// need, for a module or crate root of their own.
+/// `pub fn library_K() -> tenon_lang::Library`, `K` its place in `sources` from 0, and its
+/// functions, after the `use` items they need, for a module or crate root of their own.
 pub fn registration(sources: &[Source]) -> R<String> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
     let c = read_impls(&modules)?;
@@ -34,10 +34,10 @@ pub fn registration(sources: &[Source]) -> R<String> {
 fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
     let mut out = String::new();
     let mut n = 0;
-    for s in sources {
+    for (k, s) in sources.iter().enumerate() {
         let module = Sym::of(s.module);
         let mut lib = format!(
-            "pub fn library_{m}() -> tenon_lang::Library {{\n    let mut lib = tenon_lang::Library::new({m:?});\n    lib.source_file({m:?}, std::path::Path::new({f:?}), {t:?});\n",
+            "/// The library of module {m}.\npub fn library_{k}() -> tenon_lang::Library {{\n    let mut lib = tenon_lang::Library::new({m:?});\n    lib.source_file({m:?}, std::path::Path::new({f:?}), {t:?});\n",
             m = s.module,
             f = s.file.to_string_lossy(),
             t = s.text

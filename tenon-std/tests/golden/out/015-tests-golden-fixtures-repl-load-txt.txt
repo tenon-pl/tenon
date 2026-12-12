@@ -3,30 +3,30 @@ tenon repl < tests/golden/fixtures/repl/load.txt
 ==== exit
 0
 ==== stdout
-> :load lib tests/golden/fixtures/repl/lib.tn
+> :load tests.golden.fixtures.repl.lib
 > 4 |> dbl
 8
 > rounds
 3
 > :i dbl
-dbl is a function of module lib
+dbl is a function of module tests.golden.fixtures.repl.lib
 # Doubles n.
 # (dbl n:num) num
-(def (lib.dbl n:num) n * 2)
+(def (tests.golden.fixtures.repl.lib.dbl n:num) n * 2)
 > :i rounds
-rounds is a variable of module lib
+rounds is a variable of module tests.golden.fixtures.repl.lib
 # How many rounds a run makes.
 rounds:num = 3
-> :i lib.rounds
-lib.rounds is a variable of module lib
+> :i tests.golden.fixtures.repl.lib.rounds
+tests.golden.fixtures.repl.lib.rounds is a variable of module tests.golden.fixtures.repl.lib
 # How many rounds a run makes.
-lib.rounds:num = 3
-> :browse lib
+tests.golden.fixtures.repl.lib.rounds:num = 3
+> :browse tests.golden.fixtures.repl.lib
 # defined by def:
-@junction (lib.apply step:a->b x:a) b
-(lib.dbl n:num) num
+@junction (tests.golden.fixtures.repl.lib.apply step:a->b x:a) b
+(tests.golden.fixtures.repl.lib.dbl n:num) num
 # variables:
-lib.rounds:num
+tests.golden.fixtures.repl.lib.rounds:num
 > :browse
 > :browse nosuch
 > :t dbl
@@ -36,7 +36,7 @@ num->num
 > x = x + 1
 > (print "x is" x)
 > :show
-(import lib "tests/golden/fixtures/repl/lib.tn")
+(import tests.golden.fixtures.repl.lib)
 4 |> dbl
 rounds
 # (quad n:num) num
@@ -47,12 +47,19 @@ x = x + 1
 > :reload
 > 5 |> dbl
 10
-> :load gone tests/golden/fixtures/repl/no-such.tn
+> :load tests.golden.fixtures.repl.nosuch
 > :load tests/golden/fixtures/repl/lib.tn
+> :load
+> :load f64
+> (round 2.5)
+3.0
+> :load list
 ==== stderr
 lib runs
 error: no module nosuch
 x is 2
 lib runs
-error: import gone "tests/golden/fixtures/repl/no-such.tn": no file tests/golden/fixtures/repl/no-such.tn
-error: unknown command or missing argument: :load tests/golden/fixtures/repl/lib.tn; :help lists the commands
+error: import tests.golden.fixtures.repl.nosuch: no source is registered as tests.golden.fixtures.repl.nosuch, and there is no file tests/golden/fixtures/repl/nosuch.tn
+error: import tests/golden/fixtures/repl/lib.tn: a module's name is names joined by '.', and tests/golden/fixtures/repl/lib has '/'
+error: unknown command or missing argument: :load; :help lists the commands
+error: import list: every program opens list

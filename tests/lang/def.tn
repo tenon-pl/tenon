@@ -9,7 +9,7 @@ t |> pipeline |> (show main)
 
 # ---
 # A def whose body gives no value is a function without a result, also one without a body; a call passes on what it is given.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (say x:num) (print "v" x))
 (def (check n:num) (assert (n > 0) "n is 0"))
 (def (nothing x))

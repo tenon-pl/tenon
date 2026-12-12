@@ -16,6 +16,8 @@
 
 ```
 # regex.tn：一个库的源，导入成模块 regex
+(import num)
+(import io)
 (crate "regex" "1")
 (rust regex)
 
@@ -31,7 +33,7 @@
 
 ```
 # prog.tn
-(import regex "regex.tn")
+(import regex)
 
 r = (compile "a+b")
 (print (matches r "xaab") (matches r "xb") (groups r))
@@ -62,7 +64,8 @@ r = (compile "a+b")
 
 库的源声明一个 Rust 包，以及 Tenon 要调用的它的类型和函数。
 
-- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源。程序和别的源照常导入它，模块名由 import 给出：`(import regex "regex.tn")` 是模块 `regex`（文件按导入它的文件所在的目录找）。
+- 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源。程序和别的源照常按它的路径导入它：`(import regex)` 读程序目录里的 `regex.tn`，`(import lib.regex)` 读 `lib/regex.tn`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 登记后它是登记的源，只打开它导入的模块：它为写到的 std 的类型和函数（`num`、`text` 等）写 `(import num)`、`(import io)` 等；`[X]`、`X?` 和元组不用导入。
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
 - `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。
 - 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
@@ -74,6 +77,7 @@ r = (compile "a+b")
 `tenon-rust/tests/plain/plain.tn` 里的几行；注释是这一项调用的 `tenon-rust/tests/plain-lib` 的 Rust 函数。
 
 ```
+(import num)
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
 
@@ -376,7 +380,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 
 把程序编成一个 crate 并构建它。
 
-- 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个装成一个只有声明的库，和 std 一起装上，再读、查程序。
+- 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个按它的路径名装成一个只有声明的库（同所有 import 一样从 `FILE` 的目录数起），和 std 一起装上，再读、查程序。
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
 - 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
@@ -424,10 +428,10 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 构建一个装了 std 和这些库的 `tenon`，在进程里运行调用它们的程序。
 
-- 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。库的模块名由导入它的 import 给出；本身是库的源的 `FILE`，模块名是文件名去掉 `.tn`。同一个文件用两个名字、两个文件用同一个名字都报错，几个 `FILE` 之间也是。
+- 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。库的模块名是它的路径给出的名字：程序导入的，从这个程序的目录数起，同程序运行时；本身是库的源的 `FILE`，从当前目录数起（`tenonc tenon lib/regex.tn` 登记模块 `lib.regex`），路径出了当前目录或不是模块名时报错。同一个文件用两个名字报错，几个 `FILE` 之间也是。
 - crate 和可执行文件叫 `NAME`，省略时 `tenon`。
 - 它的用法同 `tenon`：`NAME FILE`、`-e SOURCE`、`-`、`repl`（`shell::main`，《[宿主怎样登记](host_cn.md)》 第 6 节）。
-- 程序按文件、用它们的模块名（`(import regex "regex.tn")`，按规范路径认出）或按模块名（`(import regex)`）导入这些库；文件用别的名字导入报错。
+- 程序按模块名（`(import regex)`）导入这些库；路径给出的文件是某个库读自的文件时（按规范路径认出），这个名字必须是那个库的，否则报错。
 - 读到的是装上的那份源；改了库的源要重新构建。
 
 <details>
@@ -449,9 +453,10 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`：一个库都没有
 - `... does not run in process`
-- `import regex "regex.tn": it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
-- `module rx is read from regex.tn, which is module regex`：两个文件用两个名字导入同一个库
-- `import rx "regex.tn": the file is the source registered as regex`：这个 `tenon` 运行的程序用别的名字导入库的文件
+- `import regex: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
+- `module lib.regex is read from regex.tn, which is module regex`：`tenonc tenon lib/prog.tn lib/regex.tn`，一个库作为 `FILE` 给出，又被它所在目录里的程序导入
+- `lib/my-regex.tn: a module's name is names joined by '.', and my-regex has '-'`；`../regex.tn: a file outside the current directory has no module name`：`FILE` 的路径不是模块名
+- `import lib.regex: the file lib/regex.tn is the source registered as regex`：这个 `tenon` 运行的程序用别的名字导入库的文件
 
 </details>
 
@@ -479,7 +484,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 **`DIR` 里的文件**
 
 - `Cargo.toml`：和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（path 依赖，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
-- `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`。
+- `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`。
 - `build.rs`：加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - `pyproject.toml`。
 

@@ -7,10 +7,10 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # expect error: (index 0 t) gives sym?, where a sym is needed: write (else D (index 0 t))
 
 # ---
-# A name has one '.' at most.
+# Everything before the last '.' is the module: a.b.c is c of a module a.b.
 (sym "x") |> a.b.c
 
-# expect error: a name has one '.' at most: MODULE.NAME
+# expect error: no module a.b
 
 # ---
 # A part of a name starts with a letter or _.

@@ -1,6 +1,6 @@
 # functions.md section 5: the return type is the type of the body; a function returning a
 # number is written where a num is wanted, its last parameter filled or written.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (grow g:[num]) g |> (union id id))
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (big k g:[num]) (head g) > k)
@@ -18,7 +18,7 @@ t = (list.one 1)
 
 # ---
 # A function returning a number writes the number to use for an empty list.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)
 (print (small 3 (list.one 1)) (small 3 empty))
 
@@ -26,14 +26,14 @@ t = (list.one 1)
 
 # ---
 # A call is read the same wherever it is written.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (z1 x:num) x + 1)
 (print (if 1 (z1 2) id 0))
 
 # expect stderr: 3
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (l1 t:num) (list.one t))
 ((l1 3) + 1)
 
@@ -41,7 +41,7 @@ t = (list.one 1)
 
 # ---
 # A function with no parameters: (f) is a call, (f < 3) a pipeline in parentheses.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f) 2)
 (def (g t) t + 1)
 (print (f) (f < 3) (g (1 |> f)))

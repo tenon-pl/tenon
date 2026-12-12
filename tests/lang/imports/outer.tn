@@ -1,6 +1,6 @@
 # A module importing another between its own statements.
 (print "outer starts")
 10
-(import seq "seq.tn")
+(import imports.seq)
 inc
 (print "outer got" id)

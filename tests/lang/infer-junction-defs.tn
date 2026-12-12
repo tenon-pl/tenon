@@ -83,12 +83,12 @@
 # ---
 # The junctions of the core tests do not overlap, and none has a name a program calls, in its
 # module either.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (twice n:num) (list.concat (list.one n) (list.one n)))
 (def (at n:num) (list.index n (list.one 7)))
 xs = (list.concat (list.one 0) (list.one 2))
-(print (flow.apply inc 4) (flow.map inc xs) (flow.flat_each twice xs) (flow.keep_some at xs))
-(flow.wrap 3)
+(print (imports.flow.apply inc 4) (imports.flow.map inc xs) (imports.flow.flat_each twice xs) (imports.flow.keep_some at xs))
+(imports.flow.wrap 3)
 
-# expect error: flow has no apply
+# expect error: imports.flow has no apply

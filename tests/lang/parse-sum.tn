@@ -224,11 +224,11 @@ c:nope->num = (case (ok v) v)
 
 # ---
 # A tag in two modules seen here is ambiguous.
-(import opt2 "imports/opt2.tn")
+(import imports.opt2)
 (type (maybe a) <nothing | just: a>)
 (just 3)
 
-# expect error: just is ambiguous: program.just and opt2.just are both visible; write one of them
+# expect error: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
 
 # ---
 # case: the patterns.
@@ -265,11 +265,11 @@ c:nope->num = (case (ok v) v)
 # ---
 # A tag of another type definition is no tag of the one case takes, also where it has the
 # same name as one.
-(import @qualified signal "imports/signal.tn")
+(import @qualified imports.signal)
 (type color <halt | green>)
-(def (f x:color) (case green 1 signal.halt 2 x))
+(def (f x:color) (case green 1 imports.signal.halt 2 x))
 
-# expect error: case takes color; signal.halt is a tag of signal.signal
+# expect error: case takes color; imports.signal.halt is a tag of imports.signal.signal
 
 # ---
 (some 3) |> (case (some v) v (some w) w none 0)
@@ -299,7 +299,7 @@ c:nope->num = (case (ok v) v)
 
 # ---
 # _ that takes no tag warns.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x) x |> (case (some v) v none 0 _ 1))
 (f (some 2))
 
@@ -309,7 +309,7 @@ c:nope->num = (case (ok v) v)
 # ---
 # A name a branch binds is its own: another branch may bind it to another type, and it is
 # not read after the case.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (type result <ok: num | err: text>)
 (def (f r) r |> (case (ok v) v (err v) (v == "e")))
 (print (f (ok 2)) (f (err "e")))
@@ -323,7 +323,7 @@ c:nope->num = (case (ok v) v)
 
 # ---
 # A name a branch binds is unused: a warning, as for any variable.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x) x |> (case (some v) 1 none 0))
 (f none)
 

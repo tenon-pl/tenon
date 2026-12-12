@@ -2,6 +2,14 @@
 # global variables, the junctions, definitions a program may redefine, and built-in functions
 # over symbols, some taking functions, a budget or the library's state.
 
+(import opt)
+(import num)
+(import io)
+(import list)
+(import pipe)
+(import time)
+(import sym)
+
 (rust crate::toy)
 
 # The value as it is, each element of a list with the results kept, joined or with their nones

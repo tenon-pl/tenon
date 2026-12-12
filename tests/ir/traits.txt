@@ -43,7 +43,7 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
-  let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
+  let %27: [num] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
   ret %27
 
 fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
@@ -76,7 +76,7 @@ fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
     let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%19) on %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
-  let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
+  let %28: [u32] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
   ret %28
 
 fn f2 program.rounds(n%0: num) -> num
@@ -98,7 +98,7 @@ fn f2 program.rounds(n%0: num) -> num
     let %14: num = method num.arith.+#0[num] by i0(%10) on %13  # ((round n) + (rounds (n - 1)))
     ret %14
   end  # ((round n) + (rounds (n - 1)))
-  let %16: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%4, %7, %15) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
+  let %16: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%4, %7, %15) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
   ret %16
 
 fn f3 program.round(k%0: num) -> num
@@ -182,7 +182,7 @@ fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; sc
             let %20: a = builtin pipe.id <id(any) -> any>[a]() on %19  # (id m)
             ret %20
           end  # (id m)
-          let %22: a = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[a, a](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+          let %22: a = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[a, a](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
           let %23: num = i%2
           let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
           let %25: a = call f5 program.top[a]{d0}(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
@@ -278,7 +278,7 @@ fn main main() -> num [scope]
         let %18: program.shape = tag rect(%17)  # (rect (id, 3))
         ret %18
       end  # (rect (id, 3))
-      let %20: program.shape = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
+      let %20: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
       ret %20
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
     let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
@@ -334,7 +334,7 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     let %25: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%18) on %24  ; moves %18 %24  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %25  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
-  let %27: [num] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
+  let %27: [num] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%7, %11, %26) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
   ret %27  ; moves it
 
 fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
@@ -367,7 +367,7 @@ fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
     let %26: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%19) on %25  ; moves %19 %25  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %26  ; moves it
   end  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
-  let %28: [u32] = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
+  let %28: [u32] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [u32]](%7, %12, %27) on 0  # (if (hi - lo < 2) (list.one (u32 lo)) (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi)) 0)
   ret %28  ; moves it
 
 fn f2 program.rounds(n%0: num take) -> num
@@ -389,7 +389,7 @@ fn f2 program.rounds(n%0: num take) -> num
     let %14: num = method num.arith.+#0[num] by i0(%10) on %13  # ((round n) + (rounds (n - 1)))
     ret %14
   end  # ((round n) + (rounds (n - 1)))
-  let %16: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%4, %7, %15) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
+  let %16: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%4, %7, %15) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
   ret %16
 
 fn f3 program.round(k%0: num take) -> num
@@ -512,7 +512,7 @@ fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [n
         let %20: num = builtin pipe.id <id(any) -> any>[num]() on %19  # (id m)
         ret %20
       end  # (id m)
-      let %22: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+      let %22: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
       let %23: num = i%2
       let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
       let %25: num = call f8 program.top(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
@@ -548,7 +548,7 @@ fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u
         let %20: u32 = builtin pipe.id <id(any) -> any>[u32]() on %19  # (id m)
         ret %20
       end  # (id m)
-      let %22: u32 = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[u32, u32](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
+      let %22: u32 = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[u32, u32](%14, %17, %21) on %9  # (if (m < v) id (id m) v)
       let %23: num = i%2
       let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (i + 1)
       let %25: u32 = call f9 program.top(%22, l%1, %24) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
@@ -638,7 +638,7 @@ fn main main() -> num [scope]
         let %18: program.shape = tag rect(%17)  ; moves %17  # (rect (id, 3))
         ret %18  ; moves it
       end  # (rect (id, 3))
-      let %20: program.shape = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
+      let %20: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%11, %14, %19) on %4  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
       ret %20  ; moves it
     end  # (if (id / 2 * 2 == id) square (rect (id, 3)) id)
     let %22: [program.shape] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, program.shape](%21) on %2  ; moves %2  # (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)

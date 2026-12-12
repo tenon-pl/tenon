@@ -1,3 +1,2 @@
-# A program importing a file whose name is no name, under the name the import gives.
-(import lib "my-lib.tn")
-(lib.f 3)
+# A program importing a file whose name is no name.
+(import my-lib)

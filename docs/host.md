@@ -98,9 +98,10 @@ pub fn library() -> Library {
 
 **Sources**
 
-- `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration.
-- `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`); so do the sources of this library and of the libraries installed after it, and no source of a library installed before it.
-- Other sources are read in by the program with `(import NAME)` (`(import toy)`). A module every program opens cannot be imported.
+- `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration, a source another one imports at that import at the latest.
+- `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`). A registered source opens nothing it does not import, this library's own sources included: each writes `(import M)` for the modules it uses, std's too (`(import num)`) ([Names and modules](modules.md#import) section 3).
+- Other sources are read in by the program with `(import MODULE)` (`(import toy)`). A program cannot import a module every program opens.
+- A module's name is the one `source` gives, which may hold `.` (`toy.geo`); a file with the same module name is an error where a program imports it.
 - The foreign types a source declares belong to its module and are seen where its other names are ([Values, types and pipelines](pipeline.md#foreign) section 4): a host whose types every program should name without importing declares them in a module it opens (the toy's `sym`).
 
 **Foreign types**
@@ -116,9 +117,9 @@ pub fn library() -> Library {
 
 - `source`:
   - `about` is a few words of description, written next to the module name when modules are listed (`Module::about`, section 9).
-  - From a source only `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The language's modules (std)](std.md#declarations) sections 1 and 1.1).
+  - From a source only `(import ...)`, `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The language's modules (std)](std.md#declarations) sections 1 and 1.1). Its imports name registered sources only.
 - `source_file(module, path, text)`: like `source`, with `text` read from the file `path`. Its canonical path is recorded, and `about` is empty.
-  - `(import module)`, and an import of this file as `module`, read this registered source; an import of the file under another name is an error ([Names and modules](modules.md#import) section 3).
+  - `(import module)`, and an import whose path names this file under the name `module`, read this registered source; an import whose path names the file under another name is an error ([Names and modules](modules.md#import) section 3).
   - The `@path` of `(crate ...)` in the source is relative to this file's directory.
   - `tenon_rust::file_libraries` registers the sources of the libraries a program imports this way.
 
@@ -753,7 +754,8 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 **`Program`**: the state of reading a program.
 
-- `Program::new()` is in module `program`, as every program is ([Names and modules](modules.md#import) section 3).
+- `Program::new()` is in module `program`, as every program is ([Names and modules](modules.md#import) section 3); the files it imports are counted from the current directory.
+- `Program::in_dir(dir)` is the same with imported files counted from `dir`, the directory of the program's file.
 - `read(text)` reads a piece of source text.
 - `finish()` checks and gives `(Compiled, warnings)`.
 
@@ -864,7 +866,7 @@ let closure = run(|o| {
 
 - It reads and writes nothing itself; the caller reads lines and writes output.
 - On error, `feed` gives an `Error`, and the session goes back to before this item.
-- `load(module, path)` is `feed` of an `(import MODULE "PATH")`; a file already read is read again.
+- `load(module)` is `feed` of an `(import MODULE)`; a file already read is read again.
 - `set_output(out)` sets the output sink for items read after it, as `Options::output`.
 - A `Session` holds `Value`s and does not cross threads. Its global variables' values are its own and do not affect other runs on the same thread.
 
@@ -1183,7 +1185,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
-- The library sources are found by `tenon_lang::library_files`. Each is installed as a `Library::declared` (library name and module name are both the name its imports give it, `Library::source_file`) together with std.
+- The library sources are found by `tenon_lang::library_files`. Each is installed as a `Library::declared` (library name and module name are both its path name, counted from the program's directory, `Library::source_file`) together with std.
 - The dependencies in `Cargo.toml` are `Registry::crates`, and `main.rs` is `main_source`.
 - Library functions are called directly by the path their item declares. The conversion of parameters and results is in section 10.6, and the Rust types that fit are in [Using Rust libraries: tenonc](tenonc.md#types) section 3.
 - Example: `tenon-rust/tests/plain/`, test `tenon-rust/tests/build.rs`.
@@ -1191,16 +1193,16 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - The libraries are likewise first installed as `Library::declared`.
-- The crate's `src/main.rs` is the registration code given by `tenon_rust::registration` plus a `main`: `tenon_lang::shell::main(vec![tenon_std::library(), library_M(), ...], &args)`.
+- The crate's `src/main.rs` is the registration code given by `tenon_rust::registration` plus a `main`: `tenon_lang::shell::main(vec![tenon_std::library(), library_0(), ...], &args)`.
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- The crate's `src/lib.rs` is the same registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])` ([Python bindings](python.md#host-module) section 5).
+- The crate's `src/lib.rs` is the same registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])` ([Python bindings](python.md#host-module) section 5).
 
 **`tenon_rust::registration`**
 
 - It first reads a program of `(import @qualified M)` so that the declarations of the `extern` methods of `impl`s are read in.
-- It writes one `pub fn library_M() -> tenon_lang::Library` per library (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
+- It writes one `pub fn library_K() -> tenon_lang::Library` per library, `K` its place from 0 (a module's name, which may hold `.`, is no Rust name) (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
 - One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::glue(full, Named { f, path })`, so the path check works as before and the items may have `@rust TYPE` parameters):
   - its parameters are the values the call gives (`rt::Taken`, counted as taken in the signature; methods take `&Value`, lent to them for dictionary comparison and printing), converted to the compiled types through `rt::Conv`;
   - it then calls the way compiled code calls a declaration-only library (`rt::Pass`, `rt::Deep`, `rt::Given`, `rt::wrap(..).ok("M.NAME")?`, `rt::Out`);
@@ -1218,9 +1220,10 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **Other functions**
 
 - `tenon_rust::file_libraries(path)`: the sources of the libraries the program file `path` imports, each as a declaration-only library, in install order (imported ones first).
-- `tenon_lang::library_files(paths)`: the library sources the files `paths` are or import (`LibraryFile`: module, canonical path, text), found recursively by the rules `import` uses to find files. Imports without a file (registered sources) are skipped. Each is the module its imports name; a file of `paths` that is a library source is the module its name without `.tn` names (an error when that is not a name). One file under two names, or two files under one name, is an error (the errors of [Names and modules](modules.md#import) section 3).
+- `tenon_lang::library_files(paths)`: the library sources the files `paths` are or import (`LibraryFile`: module, canonical path, text), found recursively by the rules `import` uses to find files. Imports without a file (registered sources) are skipped. A file of `paths` that is a program counts the paths of what it imports from its own directory, as `tenon FILE` runs it; one that is a library source is the module its path from the current directory names, and counts its imports from there (an error when the path is no module's name or leaves the current directory). One file under two names is an error (the errors of [Names and modules](modules.md#import) section 3).
 - `tenon_rust::read(source)`: reads and checks a piece of source in module `program`.
-  - `import` searches from the current directory.
+  - Imported files are counted from the current directory.
+- `tenon_rust::read_file_program(path, source)`: the same for the source of the file `path`, its imports counted from the file's directory (`Program::in_dir`); `build` and `tenonc` read programs so.
   - `source` is as for `Program::read`, `impl Into<Text>`; `build` moves in the `String` of the program file it read, neither leaking nor copying it.
 - `compile(&compiled)`: the Rust module of a checked program (`ir::compile`, then `generate`).
 - `generate(&program)`: the Rust module of IR after the ownership pass.

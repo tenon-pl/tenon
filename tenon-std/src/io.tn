@@ -1,5 +1,7 @@
 # The module io: what a program writes and checks. Every program opens it.
 
+(import num)
+
 (rust tenon_std::io)
 
 # Texts.
@@ -46,6 +48,14 @@
 
 # As f64's show, the shortest text that reads back as the same f32.
 (impl (show f32) (extern @rust tenon_std::float::f32::show @pure (show x:f32) text))
+
+# Texts are equal when they are the same text.
+(impl @structural (eq text) (extern @rust tenon_std::num::eq_text @pure (== x:text y:text) num))
+
+# Texts byte by byte, a text before the longer ones that start with it.
+(impl (ord text)
+  (extern @rust tenon_std::num::less_text @pure (< x:text y:text) num)
+  (extern @rust tenon_std::num::le_text @pure (<= x:text y:text) num))
 
 # A text as it is.
 (impl @structural (show text) (extern @rust tenon_std::io::show_text @pure (show x:text) text))

@@ -76,7 +76,7 @@ h:sym->sym = g
 
 # ---
 # A list is written in brackets, an element alone without.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x + y") |> t = (union id id) |> (print t (index 0 t) (index 0) (list.index 1 t) (t |> (filter 0)))
 
 # expect stderr: [x + y, x + y] x + y x + y x + y []
@@ -84,7 +84,7 @@ h:sym->sym = g
 
 # ---
 # same with its other value written reads the previous step's output.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x") |> (print (same (sym "x")) (same (sym "y")))
 
 # expect stderr: 1 0

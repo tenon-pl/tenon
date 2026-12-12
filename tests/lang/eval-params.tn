@@ -1,5 +1,5 @@
 # A value parameter of any type takes any argument that gives its type, evaluated once at the call.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (hold r:[sym] g:[sym]) g |> (union id r))
 (sym "x") |> (union id) |> (hold ((sym "y") |> (union id))) |> (print "a list written as a step:" id)
 (sym "x") |> (union id) |> (hold empty) |> (print "a constant:" id)
@@ -22,7 +22,7 @@ r = ((sym "x") |> (union id))
 
 # ---
 # A function parameter of one parameter of any type reads the value it is given.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (ap f:num->num) (f 3))
 (def (add k n:num) n + k)
 (print (ap (add 1)) (ap 4))
@@ -39,7 +39,7 @@ r = ((sym "x") |> (union id))
 
 # ---
 # A function parameter called in an expression takes the argument written.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (ap f:sym->num t:sym) (f t) + 0)
 (def (ap2 f t:sym) (f t) > 1)
 (sym "x + 0") |> (ap (size + 1))
@@ -84,7 +84,7 @@ x = (sym "a")
 
 # ---
 # == and != on X? compare as options: none equals none and no value.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (is2 k:num?) (else 0 k) == 2)
 (sym "x") |> (filter 0) |> t = (index 0) |> n = (size (index 0)) |> u = ((sym "x") |> (index 0)) |> m = (size u)
 (print "sym?:" (t == t) (t == u) (u == u) (t != u) (t != t) ((else (sym "y") u) != (sym "x")))
@@ -95,7 +95,7 @@ x = (sym "a")
 
 # ---
 # Other operators on an X? are a check error.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (sym "x") |> (filter 0) |> n = (size (index 0)) |> (n < 1)
 
 # expect error: (index 0) gives sym?, where a sym is needed: write (else D (index 0))

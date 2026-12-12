@@ -151,9 +151,6 @@
 # f32 values are equal as IEEE 754 compares them.
 (impl @structural (eq f32) (extern @rust tenon_std::float::f32::eq @pure (== x:f32 y:f32) num))
 
-# Texts are equal when they are the same text.
-(impl @structural (eq text) (extern @rust tenon_std::num::eq_text @pure (== x:text y:text) num))
-
 # Lists are equal when they have the same length and equal elements, position by position.
 (impl @structural (eq [a]) (extern @rust tenon_std::num::eq_list @pure (== x:[a] y:[a]) num where a: eq))
 
@@ -162,6 +159,9 @@
 
 # 1 when x does not equal y.
 (def @inline (!= x y) !(x == y))
+
+# p where c holds for x, else q.
+(extern @rust tenon_std::pipe::if_then (if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 
 # 1 when a and b are not 0; b, which reads the step's value, is evaluated only where a is not 0.
 (def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))
@@ -227,11 +227,6 @@
 (impl (ord f32)
   (extern @rust tenon_std::float::f32::less @pure (< x:f32 y:f32) num)
   (extern @rust tenon_std::float::f32::le @pure (<= x:f32 y:f32) num))
-
-# Texts byte by byte, a text before the longer ones that start with it.
-(impl (ord text)
-  (extern @rust tenon_std::num::less_text @pure (< x:text y:text) num)
-  (extern @rust tenon_std::num::le_text @pure (<= x:text y:text) num))
 
 # 1 when x comes after y.
 (def @inline (> x y) y < x)

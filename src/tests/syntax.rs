@@ -11,7 +11,7 @@ use crate::types::Ty;
 pub(super) fn compiled(source: &str) -> Result<Compiled, String> {
     super::install();
     let mut p = Program::new();
-    let flow = "(import flow \"tests/lang/imports/flow.tn\")";
+    let flow = "(import tests.lang.imports.flow)";
     p.read(format!("(import table)\n{flow}\n{source}")).map_err(|e| e.to_string())?;
     p.finish().map(|(c, _)| c).map_err(|e| e.to_string())
 }

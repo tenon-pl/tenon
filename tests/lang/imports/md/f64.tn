@@ -1,2 +1,2 @@
-# A file whose module name is that of a source std registers.
+# A file named like a source std registers, whose module is its path.
 zz = 7

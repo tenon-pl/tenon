@@ -233,7 +233,7 @@ f:num->num = inc
 # expect error: f cannot be assigned
 
 # ---
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 f:num->num = inc

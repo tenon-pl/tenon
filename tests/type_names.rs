@@ -9,6 +9,8 @@ use tenon_lang::{Library, Program, Session};
 const W: &str = "\
 # The module w: types named like type variables, opened by every program.
 
+(import num)
+
 # A value named by one letter.
 (foreign e obj)
 # A value named like a type variable past z.
@@ -50,6 +52,8 @@ const W: &str = "\
 
 const V: &str = "\
 # The module v: a type whose name is a type variable in w.
+
+(import num)
 
 # A value of v.
 (type elem <elem: num>)

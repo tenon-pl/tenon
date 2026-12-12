@@ -123,7 +123,7 @@
 # ---
 # An expression whose operand is a pipeline in parentheses is a step on each element of a list,
 # with the operators an @inline def names (>, !=) and the methods (==) too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> ((inc |> inc) > 3)) (l |> ((inc |> inc) != 3)) (l |> ((inc |> inc) == 3)) (l |> (inc > 2)))

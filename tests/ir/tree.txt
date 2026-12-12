@@ -26,7 +26,7 @@ fn f0 program.build(d%0: num) -> (program.tree num)
     let %17: (program.tree num) = tag node(%16)  # (node ((build (d - 1)), d, (build (d - 1))))
     ret %17
   end  # (node ((build (d - 1)), d, (build (d - 1))))
-  let %19: (program.tree num) = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
+  let %19: (program.tree num) = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
   ret %19
 
 fn f1 program.rounds(n%0: num, t%1: (program.tree num)) -> num
@@ -49,7 +49,7 @@ fn f1 program.rounds(n%0: num, t%1: (program.tree num)) -> num
     let %16: num = method num.arith.+#0[num] by i1(%11) on %15  # ((total t) + (rounds (n - 1) t))
     ret %16
   end  # ((total t) + (rounds (n - 1) t))
-  let %18: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (n < 1) id ((total t) + (rounds (n - 1) t)) 0)
+  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (n < 1) id ((total t) + (rounds (n - 1) t)) 0)
   ret %18
 
 fn f2 program.total() on t%0: (program.tree num) -> num
@@ -108,7 +108,7 @@ fn f0 program.build(d%0: num take) -> (program.tree num)
     let %17: (program.tree num) = tag node(%16)  ; moves %16  # (node ((build (d - 1)), d, (build (d - 1))))
     ret %17  ; moves it
   end  # (node ((build (d - 1)), d, (build (d - 1))))
-  let %19: (program.tree num) = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
+  let %19: (program.tree num) = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, (program.tree num)](%4, %7, %18) on 0  # (if (d < 1) leaf (node ((build (d - 1)), d, (build (d - 1)))) 0)
   ret %19  ; moves it
 
 fn f1 program.rounds(n%0: num take, t%1: (program.tree num) borrow) -> num
@@ -131,7 +131,7 @@ fn f1 program.rounds(n%0: num take, t%1: (program.tree num) borrow) -> num
     let %16: num = method num.arith.+#0[num] by i1(%11) on %15  # ((total t) + (rounds (n - 1) t))
     ret %16
   end  # ((total t) + (rounds (n - 1) t))
-  let %18: num = builtin pipe.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (n < 1) id ((total t) + (rounds (n - 1) t)) 0)
+  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (n < 1) id ((total t) + (rounds (n - 1) t)) 0)
   ret %18
 
 fn f2 program.total() on t%0: (program.tree num) borrow -> num

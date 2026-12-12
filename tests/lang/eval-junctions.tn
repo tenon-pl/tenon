@@ -126,7 +126,7 @@ t = (sym "x+y")
 
 # ---
 # A function variable written alone where a function is taken is given as it is.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (on_term p:sym->num t:sym) t |> p)
 s:sym->num = size
 (sym "x + 1") |> (on_term s)
@@ -142,7 +142,7 @@ whole:[sym]->[num] = size
 # ---
 # A call without a result is a junction site for its own last parameter: map calls it on each
 # element, and the step passes on the value it was given.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (say n:num) (print "n" (n + 1)))
 (def (say_all n:num) (print n))
 l = (list.concat (list.one 1) (list.one 2))
@@ -176,7 +176,7 @@ l |> say |> say_all |> (assert 1) |> (list.map (case (some v) (print "some" v) n
 # An expression is handed the value as a junction hands it, with no @convert; each call in it
 # that reads the value converts it where it takes another type, in a parenthesized expression
 # inside it too.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 (def (double n:num) n * 2)
 l = (list.concat (list.one 5) (list.one 7))
@@ -198,7 +198,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 # ---
 # A function without a result written alone where a function is taken is its function value,
 # which no position takes.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (say n:num) (print n))
 (list.map say (list.one 4))
 
@@ -207,7 +207,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 # ---
 # The arguments of a function value applied in a step read the value the junction hands it,
 # before the @convert of the parameter it fills, converting it themselves.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 (def (kk a:num b:[num]) a + (else 0 (list.index 0 b)))
 k:num->[num]->num = kk
@@ -218,7 +218,7 @@ k:num->[num]->num = kk
 # ---
 # A call that lacks several parameters is handed one tuple of them, which its other arguments
 # read.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (g4 n:num a:num b:num) n * 100 + a * 10 + b)
 (def (fst t:(num, num)) (a, b) = t |> a)
 (print ((3, 4) |> (g4 1)) ((3, 4) |> (g4 fst)))
@@ -276,7 +276,7 @@ k:num->[num]->num = kk
 
 # ---
 # A constant written alone where a function is taken is a step: its value is converted.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (two) 2)
 (def (ap f:num->[num]) 5 |> f)
 (ap two)

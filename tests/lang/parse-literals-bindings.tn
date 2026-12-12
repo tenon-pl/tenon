@@ -42,17 +42,17 @@
 # ---
 # Two bindings of one suffix seen where it is written are ambiguous; so are two of strings.
 (import toy)
-(import lits "imports/lits.tn")
+(import imports.lits)
 12s
 
-# expect error: 12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and lits (literal integer s toy.sym_of)
+# expect error: 12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and imports.lits (literal integer s toy.sym_of)
 
 # ---
 (import toy)
-(import lits "imports/lits.tn")
+(import imports.lits)
 "ab"
 
-# expect error: "ab": string literals are bound twice here: io (literal string text io.of_literal) and lits (literal string sym toy.sym_of)
+# expect error: "ab": string literals are bound twice here: io (literal string text io.of_literal) and imports.lits (literal string sym toy.sym_of)
 
 # ---
 # toy.sym_of converts literals; a program does not call it.

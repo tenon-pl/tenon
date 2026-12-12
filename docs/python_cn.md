@@ -61,6 +61,7 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
 - 没有给全局变量设值的参数。要设一个变量，在源里写 `NAME = VALUE`；别的模块的写全名（`mba.time_limit = 0`）。
+- 源以文本给出，所以它导入的文件从当前目录数起（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - `max_depth` 是嵌套调用的最多层数，默认 2000（《[程序](program_cn.md#run-api)》 第 3 节）。
 - 警告不写到 stderr：`check` 给出，`Program.warnings`、`Session.warnings` 留着；`run` 丢掉它们。
 - `output=` 是一个可调用对象时，它是这次运行的输出口（`Options::output`）：每次写到输出口调用它一次，给出写的文本。不给时写到 `sys.stderr`。
@@ -161,7 +162,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 | 方法 | 给出 |
 |---|---|
 | `feed(text, output=None)` | 把 `text` 的项作为下一项读入、检查、执行，给出它的语句给出的值（第 3 节）；定义、导入、赋值给出 `None`。出错时 `Error`，会话回到这一项之前；`output` 同 `run` 的（第 2 节），只管这一次 |
-| `load(module, path, output=None)` | 同 `:load`：`feed` 一个 `(import MODULE "PATH")`，读过的文件再读一遍 |
+| `load(module, output=None)` | 同 `:load`：`feed` 一个 `(import MODULE)`，读过的文件再读一遍 |
 | `warnings`、`shown` | 上一次 `feed`、`load` 的警告（不含交互时没有意义的两种）和值照类型的 `show` 写出的文本（文本加引号，函数值是它的类型；没有值时 `None`） |
 | `type_of(expr)` | 同 `:t`，类型的文本 |
 | `info(name)` | 同 `:i` |

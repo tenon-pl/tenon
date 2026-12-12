@@ -98,9 +98,10 @@ pub fn library() -> Library {
 
 **源**
 
-- `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读。
-- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）；本库和之后装的库的源也打开它，之前装的库的源不打开。
-- 别的源由程序 `(import NAME)` 读入（`(import toy)`）。每个程序都打开的不能导入。
+- `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读，被别的源导入的最晚在那个 import 处读。
+- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 别的源由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
+- 模块名是 `source` 给的名字，可以含 `.`（`toy.geo`）；程序导入时，有同一个模块名的文件是错误。
 - 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。
 
 **外部类型**
@@ -116,9 +117,9 @@ pub fn library() -> Library {
 
 - `source`：
   - `about` 是几个字的说明，列出模块时（`Module::about`，第 9 节）写在模块名旁边。
-  - 源里只读 `foreign`、`trait`、`type`、`extern`、`impl`、`(infix ...)`、`(prefix ...)`、`(literal ...)` 项和定义（也包括 `@junction`、`@convert` 的 `def`）（《[语言的模块](std_cn.md#declarations)》 第 1、1.1 节）。
+  - 源里只读 `(import ...)`、`foreign`、`trait`、`type`、`extern`、`impl`、`(infix ...)`、`(prefix ...)`、`(literal ...)` 项和定义（也包括 `@junction`、`@convert` 的 `def`）（《[语言的模块](std_cn.md#declarations)》 第 1、1.1 节）。它的 import 只写登记的源。
 - `source_file(module, path, text)`：同 `source`，`text` 读自文件 `path`。记下它的规范路径，`about` 是空的。
-  - `(import module)`，以及把这个文件导入成 `module`，都读这个登记的源；按别的名字导入这个文件报错（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+  - `(import module)`，以及路径给出这个文件、名字是 `module` 的 import，都读这个登记的源；路径给出这个文件、名字却是别的的 import 报错（《[名字和模块](modules_cn.md#import)》 第 3 节）。
   - 源里 `(crate ...)` 的 `@path` 相对这个文件的目录。
   - `tenon_rust::file_libraries` 这样登记程序导入的库的源。
 
@@ -753,7 +754,8 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 **`Program`**：读程序的状态。
 
-- `Program::new()` 在模块 `program` 里，每个程序都是（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- `Program::new()` 在模块 `program` 里，每个程序都是（《[名字和模块](modules_cn.md#import)》 第 3 节）；它导入的文件从当前目录数起。
+- `Program::in_dir(dir)` 同上，导入的文件从 `dir`（程序文件所在的目录）数起。
 - `read(text)` 读一段源文本。
 - `finish()` 检查并给出 `(Compiled, 警告)`。
 
@@ -864,7 +866,7 @@ let closure = run(|o| {
 
 - 它自己不读不写，读行、写出由调用方做。
 - 出错时 `feed` 给出 `Error`，会话回到这一项之前。
-- `load(module, path)` 是 `feed` 一个 `(import MODULE "PATH")`，读过的文件再读一遍。
+- `load(module)` 是 `feed` 一个 `(import MODULE)`，读过的文件再读一遍。
 - `set_output(out)` 设之后读入的项的输出口，同 `Options::output`。
 - `Session` 里有 `Value`，不跨线程。全局变量的值是它自己的，不影响同一线程上别的运行。
 
@@ -1183,7 +1185,7 @@ fn past() -> bool {
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
-- 库的源由 `tenon_lang::library_files` 找出。每个作 `Library::declared`（库名、模块名都是导入它的 import 给的名字，`Library::source_file`）和 std 一起装上。
+- 库的源由 `tenon_lang::library_files` 找出。每个作 `Library::declared`（库名、模块名都是它的路径名，从程序的目录数起，`Library::source_file`）和 std 一起装上。
 - `Cargo.toml` 的依赖是 `Registry::crates`，`main.rs` 是 `main_source`。
 - 库的函数按项声明的路径直接调用。参数和结果的转换见第 10.6 节，接得上的 Rust 类型见《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节。
 - 例子：`tenon-rust/tests/plain/`，测试 `tenon-rust/tests/build.rs`。
@@ -1191,16 +1193,16 @@ fn past() -> bool {
 **`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - 库同样先作 `Library::declared` 装上。
-- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), library_M(), ...], &args)`。
+- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), library_0(), ...], &args)`。
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_M(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
+- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
 
 **`tenon_rust::registration`**
 
 - 它先读一段 `(import @qualified M)` 的程序，让 `impl` 的 `extern` 方法的声明读进来。
-- 每个库写一个 `pub fn library_M() -> tenon_lang::Library`（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
+- 每个库写一个 `pub fn library_K() -> tenon_lang::Library`，`K` 是它从 0 数起的位置（模块名可以含 `.`，不是 Rust 的名字）（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
 - 每个 `extern` 项（`ir::module_externs`，`impl` 的方法也是）一个包装函数，按项声明的 Rust 路径登记（`Library::glue(full, Named { f, path })`，所以路径的核对照旧，项也可以带 `@rust TYPE` 参数）：
   - 参数是调用给的值（`rt::Taken`，签名上算拿走；方法是 `&Value`，字典比较、打印时借给它），经 `rt::Conv` 换成编译后的类型；
   - 再照编译后的代码调用只有声明的库那样调用（`rt::Pass`、`rt::Deep`、`rt::Given`、`rt::wrap(..).ok("M.NAME")?`、`rt::Out`）；
@@ -1218,9 +1220,10 @@ fn past() -> bool {
 **别的函数**
 
 - `tenon_rust::file_libraries(path)`：程序文件 `path` 导入的库的源，每个作一个只有声明的库，按装的次序（被导入的在前）。
-- `tenon_lang::library_files(paths)`：文件 `paths` 本身是的或导入的库的源（`LibraryFile`：模块、规范路径、文本），按 `import` 找文件的规则递归找。没有文件的导入（登记的源）不管。每个是导入它的 import 给的模块名；`paths` 里本身是库的源的文件，模块名是文件名去掉 `.tn`（不是名字时报错）。同一个文件用两个名字、两个文件用同一个名字都报错（《[名字和模块](modules_cn.md#import)》 第 3 节的报错）。
+- `tenon_lang::library_files(paths)`：文件 `paths` 本身是的或导入的库的源（`LibraryFile`：模块、规范路径、文本），按 `import` 找文件的规则递归找。没有文件的导入（登记的源）不管。`paths` 里是程序的文件，它导入的路径从它自己的目录数起，同 `tenon FILE` 运行它时；是库的源的文件，模块是它从当前目录起的路径给出的名字，它的导入也从那里数起（路径不是模块名或出了当前目录时报错）。同一个文件用两个名字报错（《[名字和模块](modules_cn.md#import)》 第 3 节的报错）。
 - `tenon_rust::read(source)`：在模块 `program` 里读、查一段源。
-  - `import` 按当前目录找。
+  - 导入的文件从当前目录数起。
+- `tenon_rust::read_file_program(path, source)`：同上，读文件 `path` 的源，它的导入从这个文件的目录数起（`Program::in_dir`）；`build` 和 `tenonc` 这样读程序。
   - `source` 同 `Program::read` 的，`impl Into<Text>`；`build` 把读到的程序文件的 `String` 移进来，不泄漏也不复制。
 - `compile(&compiled)`：检查好的程序的 Rust 模块（`ir::compile`，再 `generate`）。
 - `generate(&program)`：所有权那一遍之后的 IR 的 Rust 模块。

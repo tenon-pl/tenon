@@ -37,7 +37,7 @@ o = (list.index 5 l)                            # num?，none
 **顶层**
 
 - 读了顶层不一定绑定过的局部变量：`the program reads variable t where it may be unbound: ...`
-- `import` 写在顶层以外；找不到文件；成环。
+- `import` 写在顶层以外；没有这个模块的登记的源或文件；成环。
 - 同一个变量再定义时存的是另一种值（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）：
   - 全局变量和顶层的函数变量互换：`NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
   - 全局变量换了类型：`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
@@ -86,7 +86,7 @@ o = (list.index 5 l)                            # num?，none
 - 全名的模块没读入，或没有这个名字。
 - 给别的模块新建名字。
 - 局部名字带 `.`。
-- import 没给模块名，或给的不是名字；两个源用同一个模块名，或同一个文件用两个名字。
+- import 没给模块名，或给的模块名有不是名字的段；一个登记的源和一个文件、一个文件和程序用同一个模块名；登记的源的文件用了别的名字。
 
 <a id="wording"></a>
 ### 1.3 报错怎样说值

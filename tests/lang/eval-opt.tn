@@ -1,5 +1,5 @@
 # A value of X? is a value of opt's sum: case takes apart what main gives.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (first_or d l) (index 0 l) |> (case (some v) v none d))
 l = (5 |> (union id id))
 (print (first_or 0 l) (first_or 7 (l |> (filter 0))))
@@ -9,7 +9,7 @@ l = (5 |> (union id id))
 
 # ---
 # X?? is a type of its own: (some none) is a value, not none.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (nest x:num??) x |> (case (some y) (y |> (case (some v) v none 1)) none 0))
 (print (nest none) (nest (some none)) (nest (some (some 3))))
 
@@ -19,7 +19,7 @@ l = (5 |> (union id id))
 # A value X given where X? is taken is the some of it (rule 6): at an argument, at the last
 # parameter, for each element of a list mapped, in an assignment to a global variable and for
 # the value a case on X? takes apart.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (plus x:num? d:num) x |> (case (some v) v + d none 0))
 (def (tag x:num?) x |> (case (some v) v + 10 none 0))
 n = (5 |> (union id) |> (filter 0) |> (index 0))
@@ -34,7 +34,7 @@ n = (5 |> (union id) |> (filter 0) |> (index 0))
 
 # ---
 # same is 0 where either side is none, so the first elements of two empty lists are not the same.
-(import flow "imports/flow.tn")
+(import imports.flow)
 e = (0 |> (union id) |> (filter 0))
 (print (same (index 0 e) (index 0 e)) (same (index 0 (3 |> (union id))) (3 |> (union id) |> (index 0))) (same (index 0 (3 |> (union id))) 3))
 
@@ -42,7 +42,7 @@ e = (0 |> (union id) |> (filter 0))
 
 # ---
 # print and a program's value write a value of X? as its value, none as none.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (5 |> (union id))
 (print (index 0 l) (l |> (filter 0) |> (index 0)))
 (index 0 l)
@@ -52,7 +52,7 @@ l = (5 |> (union id))
 
 # ---
 # == takes two values of one type: an X? beside an X is a type error.
-(import flow "imports/flow.tn")
+(import imports.flow)
 l = (5 |> (union id))
 (index 0 l) == 5
 
@@ -60,7 +60,7 @@ l = (5 |> (union id))
 
 # ---
 # none and some, the tags of opt, are seen in every program.
-(import flow "imports/flow.tn")
+(import imports.flow)
 (def (f x:num?) x)
 (print (some 3) (f none) (opt.some 4) (f opt.none) ((some 5) |> (case (some v) v + 1 none 0)))
 
