@@ -1307,6 +1307,7 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
     let on = Ty::Tuple([w.clone(), v.clone(), Ty::Tuple(holes.iter().cloned().collect()), holes[0].clone(), rest, result].into_iter().collect());
     let (w, v) = (w.clone(), v.clone());
     let run = move |cx: &mut Infer<'a>, k: usize| match k {
+        UNTOLD => Err(untold(cx, a, &holes, &w, &whose(cx, None))),
         FILLED => fn_written(cx, a, &w, &v, at, whose),
         _ => fn_itself(cx, a, &w, &v, at, whose),
     };
@@ -1326,6 +1327,16 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
 const FILLED: usize = 0;
 /// It is the function itself, `a` its first parameter left and `b` the function of the others.
 const ITSELF: usize = 1;
+/// Nothing tells which: an error.
+const UNTOLD: usize = 2;
+
+/// The error where nothing tells the type `given` of the value that `a`, which lacks the parameters
+/// `holes`, is given where `whose` takes it.
+fn untold(cx: &Infer, a: &Pipe, holes: &[Ty], given: &Ty, whose: &str) -> String {
+    let all = Ty::Tuple(holes.iter().map(|t| cx.zonk(t)).collect());
+    let write = cx.param_with(given).map_or_else(|| "write the type of that value".to_string(), |n| format!("write {n}:TYPE"));
+    format!("{whose}; {} lacks {} parameters, and nothing tells whether it is given {all} or {}: {write}", super::ast::stage(a), holes.len(), cx.zonk(&holes[0]))
+}
 
 /// `fn_arg` for a function variable or parameter `a`, or a call of one with `given` arguments: what
 /// it lacks is told by its type, which the check may find only from its other uses. Read as more than
@@ -1359,6 +1370,9 @@ fn held_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, cell: &'a Cell, given: usize, w
         };
         if holes.is_empty() || alone && holes.len() == 1 {
             return fn_written(cx, a, &w, &v, at, whose);
+        }
+        if k == UNTOLD {
+            return Err(untold(cx, a, &holes, &w, &whose(cx, None)));
         }
         if !written && !(alone && k == ITSELF) {
             cell.set_read(Some(a.filled(&holes, result)));
@@ -1468,7 +1482,7 @@ fn lacks_left(cx: &Infer, on: &Ty, told: super::infer::Decide) -> Left {
     }
     match (a, left(cx, &several_on(cx, &on), told)) {
         (Ty::Var(_), k) => k,
-        (_, Left::First(k) | Left::Last(k)) => Left::First(k),
+        (_, Left::First(k) | Left::Last(k) | Left::Untold(k)) => Left::First(k),
     }
 }
 
@@ -1519,7 +1533,7 @@ fn told(cx: &Infer, on: &Ty, fits: &dyn Fn(&Ty, &Ty, &Ty) -> bool) -> Option<usi
 }
 
 /// `told` at the end of the check, where `a` is still unknown: by the value a step waits to give
-/// it, else the parameters are filled.
+/// it.
 fn left(cx: &Infer, on: &Ty, decide: super::infer::Decide) -> Left {
     let on = cx.zonk(on);
     let [a, b, all, first, rest, _] = on.positions().expect("the types of the call") else { unreachable!() };
@@ -1527,10 +1541,11 @@ fn left(cx: &Infer, on: &Ty, decide: super::infer::Decide) -> Left {
         return Left::Last(decide(cx, &on).unwrap_or(FILLED));
     }
     let fits = |g: &Ty, p: &Ty| may_be(g, p) || junction_fits(g, p, &Ty::Var(u32::MAX));
-    Left::Last(match cx.awaited(a) {
-        Some(g) if may_be(b, rest) && !fits(&g, all) && fits(&g, first) => ITSELF,
-        _ => FILLED,
-    })
+    match cx.awaited(a) {
+        Some(g) if may_be(b, rest) && !fits(&g, all) && fits(&g, first) => Left::Last(ITSELF),
+        Some(_) => Left::Last(FILLED),
+        None => Left::Untold(UNTOLD),
+    }
 }
 
 fn junction_fits(given: &Ty, takes: &Ty, result: &Ty) -> bool {

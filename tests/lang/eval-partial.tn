@@ -260,7 +260,7 @@ x = ("x" |> (times 2))
 (def (twice g:[num]) (list.concat g g))
 (def (k h) (h 3 inc))
 (def (k2 h) (h 3 twice))
-(def (k3 h) (h 3 add))
+(def (k3 h:num->((num, num)->num)->_) (h 3 add))
 
 # expect signature k: (k h:num->(num->num)->a) a
 # expect signature k2: (k2 h:num->([num]->[num])->a) a
@@ -275,7 +275,7 @@ x = ("x" |> (times 2))
 (def (k h) (h 3 add))
 (k add)
 
-# expect error: k takes h:num->((num, num)->num)->a; add is num->num->num
+# expect error: def (k h): h takes a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
 
 # ---
 (import imports.flow)
@@ -283,7 +283,7 @@ x = ("x" |> (times 2))
 (def (k h) (h 3 add))
 5 |> (k add)
 
-# expect error: k takes h:num->((num, num)->num)->a; add is num->num->num
+# expect error: def (k h): h takes a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
 
 # ---
 (import imports.flow)
@@ -309,7 +309,7 @@ x = ("x" |> (times 2))
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (ap f:(num, num)->num) (f (1, 2)))
-(def (k h) (h 3 add))
+(def (k h:num->((num, num)->num)->_) (h 3 add))
 (def (t3 n:num p:(num, num)->num) (p (n, n)))
 f:(num, num)->num = add
 (print (ap add) (k t3) (f (1, 2)) ((3, 4) |> f))
