@@ -13,6 +13,8 @@ use std::cell::RefCell;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tenon_lang::{Options, Program, execute};
 
 const SEPARATOR: &str = "# ---";
@@ -63,7 +65,6 @@ struct Found {
     cases: Vec<Case>,
     unsupported: Vec<String>,
     checked: usize,
-    toy: usize,
 }
 
 /// The programs of `cases[from..to]` as the library crate `name`.
@@ -84,32 +85,49 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// Adds the programs of the file `path` to `found`.
-fn cases(path: &Path, found: &mut Found) {
-    let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
-    let file = path.file_name().unwrap().to_string_lossy().to_string();
-    for (i, src) in programs(&text).iter().enumerate() {
-        let name = format!("{file} [{}]", i + 1);
-        let mut prog = Program::new();
-        let Ok((c, _)) = prog.read(src.clone()).and_then(|_| prog.finish()) else { continue };
-        found.checked += 1;
-        let printed = Rc::new(RefCell::new(Vec::new()));
-        let sink = printed.clone();
-        let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
-        let r = execute(&c, &options).map(|ran| ran.written);
-        let expected = outcome(&printed.borrow(), r, toy::memo_hits());
-        let module = match tenon_rust::compile(&c) {
-            Ok(m) => m,
-            Err(e) => {
-                found.unsupported.push(format!("{name}: {}", e.message()));
-                continue;
-            }
-        };
-        if module.contains("crate::toy::") {
-            found.toy += 1;
-        }
-        found.cases.push(Case { name, module, expected });
+/// The program `src`, named `name`; none where it does not pass the check, the error where it
+/// has no Rust.
+fn case(name: String, src: &str) -> Option<Result<Case, String>> {
+    let mut prog = Program::new();
+    let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).ok()?;
+    let printed = Rc::new(RefCell::new(Vec::new()));
+    let sink = printed.clone();
+    let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
+    let r = execute(&c, &options).map(|ran| ran.written);
+    let expected = outcome(&printed.borrow(), r, toy::memo_hits());
+    Some(match tenon_rust::compile(&c) {
+        Ok(module) => Ok(Case { name, module, expected }),
+        Err(e) => Err(format!("{name}: {}", e.message())),
+    })
+}
+
+/// The programs of the files `paths`, by file, read on as many threads as the machine runs at once.
+fn cases(paths: &[PathBuf]) -> Vec<Vec<Result<Case, String>>> {
+    let mut all = Vec::new();
+    for (f, path) in paths.iter().enumerate() {
+        let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        all.extend(programs(&text).into_iter().enumerate().map(|(i, src)| (f, format!("{file} [{}]", i + 1), src)));
     }
+    let next = AtomicUsize::new(0);
+    let done: Vec<Mutex<Option<Result<Case, String>>>> = all.iter().map(|_| Mutex::default()).collect();
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((_, name, src)) = all.get(i) else { break };
+                    let found = case(name.clone(), src);
+                    *done[i].lock().unwrap() = found;
+                }
+            });
+        }
+    });
+    let mut out: Vec<Vec<Result<Case, String>>> = paths.iter().map(|_| Vec::new()).collect();
+    for ((f, ..), found) in all.iter().zip(done) {
+        out[*f].extend(found.into_inner().unwrap());
+    }
+    out
 }
 
 /// The crates of the programs `cases[from..]`, those of the file `path`.
@@ -212,10 +230,17 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
     let mut found = Found::default();
     let mut crates = Vec::new();
     let started = std::time::Instant::now();
-    for path in [files(&lang), files(&root.join("tests/bench"))].concat() {
+    let paths = [files(&lang), files(&root.join("tests/bench"))].concat();
+    for (path, programs) in paths.iter().zip(cases(&paths)) {
         let from = found.cases.len();
-        cases(&path, &mut found);
-        parts(&path, &found.cases, from, &mut crates);
+        found.checked += programs.len();
+        for p in programs {
+            match p {
+                Ok(c) => found.cases.push(c),
+                Err(e) => found.unsupported.push(e),
+            }
+        }
+        parts(path, &found.cases, from, &mut crates);
     }
     let generated = started.elapsed();
     let dir = root.join("target/tenon-rust-diff");
@@ -248,7 +273,7 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
         found.checked,
         all.len(),
         crates.len(),
-        found.toy,
+        all.iter().filter(|c| c.module.contains("crate::toy::")).count(),
         found.unsupported.len(),
         generated.as_secs_f64(),
         build.as_secs_f64()
