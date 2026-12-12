@@ -1,7 +1,7 @@
 //! Definitions: `(def ...)`, the functions they define, the types of their
 //! parameters inferred from the body, and their calls with the arguments put in place.
 
-use super::ast::{Fun, Holds, Pipe, Slot, WIDTH, pretty_at, show, starts_with_value, value_ty};
+use super::ast::{Fun, Holds, Pipe, Slot, WIDTH, pretty_at, show, value_ty};
 use super::elab::{Elab, Stages, list, seq_of};
 use crate::parse::names::{get, step as resolve};
 
@@ -228,12 +228,6 @@ impl Def {
     /// Whether a call takes the step's value, by no parameter written.
     pub fn step(&self) -> bool {
         self.takes.is_some()
-    }
-
-    /// The type of the step's value the body of a function that gives a number, a text, a
-    /// tuple or a function value reads where a call leaves it out (`(def (under k) size <= k)`).
-    pub fn implicit(&self) -> Option<&Ty> {
-        self.takes.as_ref().filter(|_| self.expr || self.gives().is_some())
     }
 
     /// The type of the tuple or the function value the body gives; `None` for a function that
@@ -521,10 +515,7 @@ pub struct Definition {
     pub step: bool,
     /// The body is a value written out (`Def::expr`).
     pub expr: bool,
-    /// The value a body that gives a number reads where it is not written (`size <= k`), so
-    /// that the function takes it implicitly.
-    pub implicit: Option<Ty>,
-    /// The types of its last parameter and result.
+    /// The types of the value a call takes where `step`, and of the result.
     pub in_ty: Ty,
     pub result: Ty,
     /// The `@convert` what the body gives takes to be the result an earlier definition gives.
@@ -617,68 +608,13 @@ fn make_sig(d: &Definition) -> Sig {
     let mut sig = def_sig(d.name, &d.params);
     sig.module = d.module;
     sig.op = d.op;
-    if d.op.is_some() {
-        sig.last = None;
-        sig.result = d.result.clone();
-        return sig;
-    }
-    if d.result == Ty::Nothing {
-        match d.kind == DefKind::Inline && d.step && d.last.is_none() {
-            true => sig.last = Some(Param { name: Sym::X, ty: d.in_ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }),
-            false => sig.last = sig.params.pop(),
-        }
-        sig.result = Ty::Nothing;
-        return sig;
-    }
-    // A function that runs on its own takes only the parameters its head writes.
-    if d.kind == DefKind::Run && !d.step {
-        sig.last = sig.params.pop();
-        sig.result = d.result.clone();
-        return sig;
-    }
-    let from_param = d.last.is_none() && !d.step && (!d.params.is_empty() || d.expr);
-    if let Some(g) = d.last {
-        sig.last.as_mut().unwrap().name = g;
-    } else if from_param {
-        sig.last = sig.params.pop();
-    }
     sig.result = d.result.clone();
-    if let Some(t) = &d.implicit {
-        let name = d.last.unwrap_or(Sym::X);
-        sig.last = Some(Param { name, ty: t.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
-    }
-    if d.in_ty == Ty::Nothing {
-        sig.last = None;
-    }
-    if let Some(i) = sig.last.as_mut().filter(|_| d.in_ty != Ty::Nothing && (!from_param || d.implicit.is_some())) {
-        i.ty = d.in_ty.clone();
+    match (&d.op, &mut sig.last) {
+        (Some(_), last) => *last = None,
+        (None, Some(l)) if d.step => (l.name, l.ty) = (d.last.unwrap_or(l.name), d.in_ty.clone()),
+        (None, last) => *last = sig.params.pop(),
     }
     sig
-}
-
-/// Whether `p` starts with a value (`value`), past the steps without one before it that read
-/// nothing.
-fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
-    let Pipe::Seq(ps) = p else { return value(p) };
-    let passed = |q: &&Pipe| super::ast::passed_over(q) || matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if value(r));
-    ps.iter().find(|q| !passed(q)).is_some_and(value)
-}
-
-/// Whether the start of `p`, which starts with a value, reads the previous step's output in an
-/// argument (`(add size k)`): the right side of a binding at the start, or the step after them.
-fn reads_past_binds(p: &Pipe, reads: impl Fn(&Pipe) -> bool) -> bool {
-    let Pipe::Seq(ps) = p else { return reads(p) };
-    for q in ps.iter() {
-        match q {
-            Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if starts_with_value(r) => {
-                if reads(r) {
-                    return true;
-                }
-            }
-            q => return reads(q),
-        }
-    }
-    false
 }
 
 /// The parameter of the function the `def` item `item` defines that is the value its body starts
@@ -719,7 +655,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize) -> Result<Def, String> {
     let result = if silent { Ty::Nothing } else { unknown() };
     let d = Definition {
         name, module, kind: DefKind::Run, params, pipe: super::ast::given_value(),
-        step: last.is_some(), last: last.map(|p| p.name), expr: false, implicit: None,
+        step: last.is_some(), last: last.map(|p| p.name), expr: false,
         in_ty: if silent { Ty::Nothing } else { in_ty }, result, out: None,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
         before: None, role: None, role_obs: Vec::new(), recorded: Default::default(),
@@ -902,7 +838,6 @@ pub(crate) struct Read<'a> {
     pub(crate) kind: DefKind,
     pipe: Pipe,
     expr: bool,
-    implicit: Option<Ty>,
     holes: Vec<Sym>,
     last: Option<Sym>,
     step: bool,
@@ -1009,14 +944,11 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let inline = kind == DefKind::Inline;
     p.has_previous = inline;
     p.body = !inline;
-    p.operator = op.is_some();
     let read = (|| -> Result<_, String> {
-        let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None, false, None)) };
+        let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None, false)) };
         let ss = Stages::of(body);
         let x = &ss.at(0)[0];
         let single = ss.len() == 1 && ss.at(0).len() == 1;
-        // An `@inline` body that is a value written out reads the previous step's output only where
-        // a call in it lacks its last parameter.
         let expr = inline && single && p.value_step(x);
         let lead = starts_from(item, op.is_some());
         let pipe = match lead {
@@ -1028,30 +960,14 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             }
             None => seq_of(p.stages(ss, Vec::new())?),
         };
-        let implicit = (expr && p.reads_previous(&pipe)).then(super::elab::some_value);
-        Ok((pipe.placed(p.pipeline_at(body)), lead, expr, implicit))
+        Ok((pipe.placed(p.pipeline_at(body)), lead, expr))
     })();
-    let (pipe, lead, expr, implicit) = read?;
+    let (pipe, lead, expr) = read?;
     // A body whose steps give no value, or none, makes a function without a result.
     let silent = crate::interp::eval::step_kind(&pipe) == crate::interp::eval::StepKind::Nothing;
     let holes = std::mem::take(&mut p.holes);
-    let tuple = value_ty(&pipe).filter(|t| t.positions().is_some()).or_else(|| super::elab::gives_fn(&pipe)).filter(|_| !expr && inline);
-    let starts = starts_past_binds(&pipe, |r| match r {
-        Pipe::Tuple(..) => !p.tuple_reads(r),
-        r => starts_with_value(r),
-    });
-    // The value a tuple's positions read is of the type the check gives it.
-    let implicit = match &tuple {
-        Some(_) => p.tuple_reads(&pipe).then_some(Ty::Var(0)),
-        None if inline && !expr && starts && lead.is_none() => reads_past_binds(&pipe, |q| p.reads_previous(q)).then(super::elab::some_value),
-        None => implicit,
-    };
     let last = lead.filter(|_| op.is_none());
-    let implicit = match p.params.last().and_then(|u| u.ty.clone()) {
-        Some(t) if last.is_some() && t.is_argument() => Some(t),
-        _ => implicit.filter(|_| last.is_none()),
-    };
-    let step = (!silent || inline) && (last.is_some() || inline && (!expr && tuple.is_none() && !starts || implicit.is_some()));
+    let step = last.is_some() || inline && super::check::body_reads(&pipe, op.is_some());
     let (mut read_names, mut read_params) = (Vec::new(), Vec::new());
     crate::interp::eval::reads(&pipe, &mut read_names, &mut read_params);
     let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, u)| !read_params.contains(i) && !read_names.contains(&Name::from(u.name)) && lead != Some(u.name)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.name)).collect();
@@ -1072,16 +988,16 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             s => s.clone(),
         };
     }
-    let in_seed = match (silent || !inline) && !step {
+    let in_seed = match !inline && !step {
         true => Some(Ty::Nothing),
-        false => before.as_ref().map(|d| d.in_ty().clone()).filter(|t| *t != Ty::Nothing).or(implicit.clone()),
+        false => before.as_ref().map(|d| d.in_ty().clone()).filter(|t| *t != Ty::Nothing).or_else(|| p.params.last().and_then(|u| u.ty.clone()).filter(|t| last.is_some() && t.is_argument())),
     };
     let result = match silent {
         true => Some(Ty::Nothing),
         false => before.as_ref().map(|d| d.result().clone()),
     };
     let written = types.clone();
-    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, implicit, holes, last, step, notes, names, seeds, lead_at, before, in_seed, result, op })
+    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, expr, holes, last, step, notes, names, seeds, lead_at, before, in_seed, result, op })
 }
 
 impl<'a> Read<'a> {
@@ -1138,7 +1054,7 @@ impl<'a> Read<'a> {
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::flow::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, implicit, holes, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
+    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, expr, holes, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
     let name = full.name;
     let mut others = types.params.into_iter();
     for (i, u) in p.params.iter_mut().enumerate() {
@@ -1159,8 +1075,7 @@ impl<'a> Read<'a> {
         params.pop();
     }
     let params: Vec<Param> = params.into_iter().map(|u| Param { name: u.name, ty: u.ty.expect("the check gives every parameter its type"), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
-    let in_ty = if step || !params.is_empty() || expr || before.as_ref().is_some_and(|d| d.step()) { types.last } else { Ty::Nothing };
-    let implicit = implicit.map(|_| in_ty.clone());
+    let in_ty = if step { types.last } else { Ty::Nothing };
     used.extend(p.used);
     let (module, name) = (full.module, full.name);
     let result = types.result;
@@ -1174,7 +1089,7 @@ impl<'a> Read<'a> {
     };
     let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
     Ok(Definition {
-        name, module, kind, params, pipe, last, step, expr, implicit, in_ty, result, out: types.out,
+        name, module, kind, params, pipe, last, step, expr, in_ty, result, out: types.out,
         notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), recorded: types.recorded, op,
     })
     }

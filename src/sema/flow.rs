@@ -1745,7 +1745,7 @@ fn expanded_sig(d: &super::defs::Def) -> Sig {
     let k = sig.params.len();
     let own = d.params.len() + usize::from(d.last.is_some()) > k;
     if let Some(l) = sig.last.as_mut()
-        && !(own && kept(k, &l.ty) || !own && d.implicit().is_some())
+        && !(own && kept(k, &l.ty))
     {
         l.ty = fresh();
     }
@@ -1857,9 +1857,10 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
         let left: Vec<Ty> = inst.sig.params.iter().skip(written.len()).map(|p| inst.ty(&p.ty).into_owned()).chain([want.clone()]).collect();
         return Ok((cx.unfilled(&d.shown(), &Ty::function(&left, result)), want));
     }
-    let reads = (!written.is_empty() && args.len() <= n).then(|| cx.fresh());
+    let on_call = d.inline && !d.step();
+    let reads = ((!written.is_empty() || on_call) && args.len() <= n).then(|| cx.fresh());
     let kind = match () {
-        _ if d.inline => Kind::Inline,
+        _ if d.inline && (d.step() || !d.sig.gives_nothing()) => Kind::Inline,
         _ if at_n.is_some() => Kind::Written,
         _ if d.sig.gives_nothing() => Kind::NoResult,
         _ => Kind::Filled,
@@ -1880,7 +1881,9 @@ fn def_call_on<'a>(cx: &mut Infer<'a>, c: &'a Call, inst: &Inst, result: &Ty, ar
         None if args.len() > n => call_args(cx, inst, Callee::Def(c), written, previous, &args.cell)?,
         None => {}
     }
-    Ok((if d.sig.gives_nothing() && kind != Kind::NoResult { previous.clone() } else { gives }, want))
+    // The body of an `@inline` one that takes no value but its parameters runs on the value at the call.
+    let on = if on_call { reads.unwrap_or_else(|| previous.clone()) } else { want };
+    Ok((if d.sig.gives_nothing() && kind != Kind::NoResult { previous.clone() } else { gives }, on))
 }
 
 /// Checks the application `a` on `previous`: its arguments, and `previous` where it fills the
@@ -1944,10 +1947,9 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         };
         let whole = matches!(a.head, Head::Value(..)) && !gives_whole_fn(a);
         let nothing = matches!(result, Ty::Nothing);
-        match &a.head {
-            Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline => {
-                cx.site(Kind::Inline, None, || a.name())
-            }
+        let in_place = matches!(&a.head, Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline && (c.def.step() || !nothing));
+        match () {
+            _ if in_place => cx.site(Kind::Inline, None, || a.name()),
             _ if nothing => cx.site(Kind::NoResult, inst.as_ref(), || a.name()),
             _ => cx.site(Kind::Filled, inst.as_ref(), || a.name()),
         }
@@ -1976,9 +1978,8 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
             Some(format!("{} takes {shown}; here it gets {}{sig}", a.name(), what(cx, g)))
         })?;
         head(cx, a, &at_last, &reads, inst.as_ref(), &result)?;
-        let inline = matches!(&a.head, Head::Call { call: Pipe::App(Fun::Def(c), _), .. } if c.def.inline);
         // A function without a result passes on the value it is given.
-        return Ok(if nothing && inline { previous.clone() } else { t });
+        return Ok(if nothing && in_place { previous.clone() } else { t });
     }
     // With parameters left it has no previous step's output, so its arguments read none.
     let (want, reads) = match holes.last() {
@@ -2036,8 +2037,9 @@ fn head<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty, reads: &Ty, inst: O
             let want = inst.last().map_or_else(|| previous.clone(), |t| t.into_owned());
             let n = inst.sig.params.len().min(args.len());
             call_args(cx, inst, Callee::Def(c), &args[..n], reads, &args.cell)?;
+            let on = if c.def.step() { &want } else { reads };
             match c.def.inline {
-                true => expansion(cx, c, written, param_types(c, inst, &want), &want, result, a.unfilled()),
+                true => expansion(cx, c, written, param_types(c, inst, &want), on, result, a.unfilled()),
                 false => Ok(()),
             }
         }

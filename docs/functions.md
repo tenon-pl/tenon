@@ -491,10 +491,27 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the macro's assignment lasts to
   - readable only in this expansion of the body, not after the call;
   - not clashing with variables of the same name at the call site;
   - several calls in one sequence can bind values of different types: after `(def @inline (f t) t |> x = id |> x)`, `(f 1)` and `(f "x")` can be written together.
-- A step at the start of the body that leaves out the last parameter reads the previous step's output at the call site: `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
-- So does a call in an operand or an argument at the start of the body that leaves out its last parameter, as it would where the call is written, whether it calls a builtin, a `def` or a function parameter: `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10. With no previous step's output, `(under 20)` is the function value `sq <= 20` gives there.
-- A body with no result reads it the same way: after `(def @inline (say k) (print sq k))`, `3 |> (say 1)` writes `9 1` and passes 3 on, as `3 |> (print sq 1)` does. With no previous step's output, as at the start of the body of a `def` without `@inline`, `(say 1)` is a function value.
-- This is the only place where the body is exposed. Its parameters are still only what the head writes, and the signature follows the head, with no added parameters.
+- **An `@inline` function takes the value at the call, the output of the step before it, by one more last parameter exactly where its body reads that value.** This parameter is not written in the head and has no name. The rule is the same for a body with a result and one without.
+- The body reads the value at the call where a call in it that leaves out its last parameter is filled by it, as that call would be where the `@inline` call is written: at the start of the body, in an operand, an argument, a position of a tuple, the value given to `if` or `case`, the right side of an assignment, in parentheses or in another `@inline` call that reads it, whether it calls a builtin, a `def` or a function parameter. A step after an assignment or another step with no value still reads the value at the call; one after a step that gives a value reads that value instead.
+  - `(def @inline (lb) sq |> (add 1))` in `a |> lb` is `a |> sq |> (add 1)`, and `3 |> lb` gives 10.
+  - `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10; after `(def @inline (from k) (add k))`, `3 |> (from 1)` gives 4.
+  - After `(def @inline (say k) (print sq k))`, `3 |> (say 1)` writes `9 1` and passes 3 on, as `3 |> (print sq 1)` does.
+  - With no previous step's output, as at the start of the body of a `def` without `@inline`, the call is a function value: `(under 20)` is the one `sq <= 20` gives there, and so is `(say 1)`.
+- **Any other body has only the parameters its head writes.** The step before fills the missing ones, and with all of them written the call needs no step before it: `(def @inline (cube n:num) n * n * n)`. Without a result it is used like any function without a result ([Evaluation](evaluation.md#passing) section 2): the value goes through a junction and at most one `@convert`, a tuple fills several parameters, and the step passes on the value it was given.
+
+  ```
+  (def @inline (isay x) (print x))
+  (def @inline (check c:num m:text) (print c m))
+  3 |> isay              # writes 3, passes 3 on
+  7 |> (isay 5)          # writes 5, passes 7 on
+  (isay 5)               # writes 5, gives no value
+  (1, "a") |> check      # writes 1 a, passes (1, a) on
+  (1, "a", 9) |> check   # error: check takes (c:num, m:text); here it gets (num, text, num)
+  isay                   # error at the start of a program: a macro is no function value
+  ```
+
+- An argument of a function parameter with no written type that is a call, a step or a tuple does not by itself make the body read the value at the call, since it may be a function: after `(def (kk g) g)`, `(def (tk g:num->num) (g 1))` and `(def @inline (app f k) (print (f (kk inc)) k))`, `(app tk 5)` at the start of a program writes `2 5`, where `(kk inc)` is the function `inc`. Where the call has a value before it, the argument reads it: `3 |> (app sq 5)` writes `16 5`. With the type written, `f:num->num`, the body reads the value.
+- This is the only place where the body is exposed. Its parameters are still only what the head writes, and the comment before its definition follows the head.
 
 **Checking**
 

@@ -1317,7 +1317,7 @@ pub fn starts_with_value(p: &Pipe) -> bool {
         Pipe::App(Fun::Builtin(b), _) if b.sig.is_op() => !super::check::uses_previous(p),
         Pipe::App(Fun::Def(c), _) if c.def.sig.is_op() => !super::check::uses_previous(p),
         Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
-        Pipe::App(Fun::Def(c), _) => !c.def.step(),
+        Pipe::App(Fun::Def(c), _) => !c.def.step() && !c.def.sig.gives_nothing(),
         Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
         Pipe::App(Fun::Builtin(b), args) => !b.takes_previous(args) && b.sig.params.is_empty() && !b.sig.gives_nothing(),
         Pipe::Apply(a) => !a.takes_previous,

@@ -1,6 +1,6 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`.
 
-use crate::sema::ast::{Choice, Fun, Holds, On, Pipe, Slot, show_tuple_taken, stage, starts_with_value};
+use crate::sema::ast::{Choice, Holds, On, Pipe, Slot, show_tuple_taken, stage};
 use crate::sema::elab::{ELEM, Elab, leaves_reading, name_read, param_var, reading_of, some_value};
 use crate::sym::Sym;
 use crate::parse::syntax::{Node, Pipeline, Syn};
@@ -290,44 +290,6 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// Whether the tuple or function value `p` gives reads the previous step's output: one of
-    /// the tuple's positions does, or the call that gives it takes that output.
-    /// Whether `p` gives its value without reading the previous step's output.
-    fn gives_value(&self, p: &Pipe) -> bool {
-        match p {
-            Pipe::Tuple(..) => !self.tuple_reads(p),
-            p => starts_with_value(p),
-        }
-    }
-
-    pub(crate) fn tuple_reads(&self, p: &Pipe) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.tuple_reads(p));
-        }
-        match p {
-            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| match t {
-                Ty::Var(ELEM) => match q {
-                    Pipe::Tuple(..) => self.tuple_reads(q),
-                    Pipe::Var(Slot::Param(..)) => false,
-                    q if crate::sema::ast::written_value(q) => self.reads_previous(q),
-                    q => !starts_with_value(q),
-                },
-                t if t.is_value() => !starts_with_value(q),
-                Ty::Tuple(_) => self.tuple_reads(q),
-                _ => false,
-            }),
-            Pipe::Name(n) => *n == crate::sema::ast::given(),
-            Pipe::App(Fun::Def(c), args) => c.def.step() && args.len() <= c.def.params.len(),
-            Pipe::Apply(a) => a.takes_previous,
-            // Bindings of values pass on the previous step's output to the step after them.
-            Pipe::Seq(ps) => match ps.iter().find(|q| !matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if self.gives_value(r))) {
-                Some(q @ Pipe::Tuple(..)) => self.tuple_reads(q),
-                Some(q) => !starts_with_value(q),
-                None => false,
-            },
-            _ => false,
-        }
-    }
 }
 
 /// The body `p` of a definition with the parameters written alone in positions of its tuples

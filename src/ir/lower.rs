@@ -2536,6 +2536,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                 let infix = crate::interp::eval::infix(&d);
                 let done = crate::interp::eval::values_done(&d.sig.params, &args[..k]) && !(0..k).any(|i| args.cell.evaluated(i));
                 let written = |fb: &mut Self, v: Atom, read: Atom, fed: bool| -> R<Atom> {
+                    let on = (!d.step()).then(|| read.clone());
                     let direct = done.then_some(&args[..k]);
                     let vals = match done {
                         true => None,
@@ -2543,8 +2544,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                     };
                     let l = fb.last_value(&args[k], v)?;
                     match fed {
-                        true => fb.feed(&cell, l, None, &mut |fb, r, y| fb.whole(c, args, k, direct, y, r.or(handed.clone()), vals.clone(), tail)),
-                        false => fb.whole(c, args, k, direct, l, handed.clone(), vals.clone(), tail),
+                        true => fb.feed(&cell, l, None, &mut |fb, r, y| fb.whole(c, args, k, direct, y, on.clone().or(r).or(handed.clone()), vals.clone(), tail)),
+                        false => fb.whole(c, args, k, direct, l, on.or(handed.clone()), vals.clone(), tail),
                     }
                 };
                 match infix && !nothing {
@@ -2559,15 +2560,17 @@ impl<'a, 'c> Fb<'a, 'c> {
         Ok(if nothing && step { x } else { r })
     }
 
-    /// The body of the call `c` with its first `n` arguments of `args` on `x`: with the arguments in place where `direct` gives them and that runs as the
-    /// call, else in a frame.
+    /// The body of the call `c` with its first `n` arguments of `args` on `x`, or where `x` is its last
+    /// parameter on the value at the call, `read`: with the arguments in place where `direct` gives them
+    /// and that runs as the call, else in a frame.
     #[allow(clippy::too_many_arguments)]
     fn whole(&mut self, c: &Arc<crate::sema::defs::Call>, args: &crate::sema::ast::Args, n: usize, direct: Option<&[Pipe]>, x: Atom, read: Option<Atom>, vals: Option<Vec<Atom>>, tail: bool) -> R<Atom> {
         let d = c.def.clone();
         if n + 1 == d.params.len() && !d.step() {
             let all = vec![ast::given_value(); n + 1];
             let c2 = Arc::new(c.with_args(&all)?);
-            return self.frame_body(&c2, args, n, None, x.clone(), read, vals, Some(x), tail);
+            let on = read.clone().unwrap_or(x.clone());
+            return self.frame_body(&c2, args, n, None, on, read, vals, Some(x), tail);
         }
         let made = (0..n).any(|i| args.cell.evaluated(i) || args.cell.wrap(i).is_some());
         let body = direct.filter(|_| !made).and_then(|a| c.direct(a)).cloned();

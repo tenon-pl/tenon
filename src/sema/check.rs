@@ -86,8 +86,9 @@ impl Compiled {
                 match t.gives {
                     Gives::Fn => *unread = true,
                     _ if t.pipe.call().is_some_and(|(c, _)| c.def.inline) => {
-                        dropped_whole(&t.pipe, None, unread, &mut uses.dropping, &mut prev);
-                        flat_stages(&t.pipe).iter().for_each(|(p, read)| dropped(p, None, *read, unread, &mut uses.dropping, &mut prev));
+                        if !dropped_whole(&t.pipe, None, unread, &mut uses.dropping, &mut prev) {
+                            flat_stages(&t.pipe).iter().for_each(|(p, read)| dropped(p, None, *read, unread, &mut uses.dropping, &mut prev));
+                        }
                     }
                     _ => dropped(&t.pipe, None, false, unread, &mut uses.dropping, &mut prev),
                 }
@@ -610,8 +611,9 @@ impl Uses {
         let mut at = 0;
         let before = self.dropping.len();
         for (w, &end) in written.iter().zip(&ends) {
-            dropped_whole(w, Some(Elide::key(w)), &mut unread, &mut self.dropping, &mut self.previous);
-            ps[at..end].iter().zip(&keys[at..end]).for_each(|((p, read), k)| dropped(p, *k, *read, &mut unread, &mut self.dropping, &mut self.previous));
+            if !dropped_whole(w, Some(Elide::key(w)), &mut unread, &mut self.dropping, &mut self.previous) {
+                ps[at..end].iter().zip(&keys[at..end]).for_each(|((p, read), k)| dropped(p, *k, *read, &mut unread, &mut self.dropping, &mut self.previous));
+            }
             at = end;
         }
         if self.dropping.len() > before {
@@ -850,17 +852,25 @@ fn dropped(p: &Pipe, key: Option<(usize, usize)>, read: bool, unread: &mut bool,
     }
 }
 
-/// The call `p` of an `@inline` function that binds its value arguments first, checked as a
-/// whole, since the stages it stands for read only those bindings.
-fn dropped_whole(p: &Pipe, key: Option<(usize, usize)>, unread: &mut bool, dropping: &mut Vec<Dropped>, prev: &mut Previous) {
+/// The call `p` of an `@inline` function, checked as a whole where its stages do not tell: one that
+/// lacks a parameter reads the value, and one that binds its value arguments first has stages that read
+/// only those bindings. Whether it is checked so in full, its stages aside.
+fn dropped_whole(p: &Pipe, key: Option<(usize, usize)>, unread: &mut bool, dropping: &mut Vec<Dropped>, prev: &mut Previous) -> bool {
+    if p.call().is_some_and(|(c, _)| c.def.inline && c.def.sig.gives_nothing()) {
+        *unread = *unread && !prev.uses(p);
+        return true;
+    }
+    if p.call().is_some_and(|(c, args)| c.def.inline && args.len() < c.def.params.len()) {
+        *unread = false;
+    }
     if *unread
         && p.call().is_some_and(|(c, args)| c.def.inline && c.def.last.is_none() && !c.def.step() && args.iter().zip(c.params().iter()).any(|(_, q)| !matches!(q.ty, crate::types::Ty::Fn(..))))
-        && prev.kind(p) != crate::interp::eval::StepKind::Nothing
         && !prev.uses(p)
     {
         dropping.push(Dropped { step: p.clone(), key });
         *unread = false;
     }
+    false
 }
 
 /// The stages `p` stands for in a sequence, for `Uses`, each with whether it is a value
@@ -930,6 +940,12 @@ pub(crate) fn uses_previous(p: &Pipe) -> bool {
     Previous::default().uses(p)
 }
 
+/// Whether the body `p` of an `@inline` function reads the value the step has at a call of it;
+/// `operator`: of one named by an operator, whose function operands are read at the call.
+pub(crate) fn body_reads(p: &Pipe, operator: bool) -> bool {
+    Previous { operator, ..Previous::default() }.uses(p)
+}
+
 /// Whether `p`, written where a function is taken, is the body of one: a call in it lacks a
 /// parameter, which the value the function is given fills, or it passes that value on. Else it is
 /// evaluated once.
@@ -945,6 +961,7 @@ pub(crate) struct Previous {
     uses: super::ast::Facts<bool>,
     kinds: super::ast::Facts<crate::interp::eval::StepKind>,
     fresh: super::ast::Facts<bool>,
+    operator: bool,
 }
 
 impl Previous {
@@ -1002,7 +1019,8 @@ impl Previous {
             Pipe::Name(n) => n == super::ast::GIVEN,
             Pipe::Lit(_) | Pipe::FnValue(_) => false,
             Pipe::Var(Slot::Global(_) | Slot::Local(_, Holds::Value)) => false,
-            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| !t.is_function() && self.gives(q)),
+            // A parameter of a type not known yet holds the value it is given.
+            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| !t.is_function() && !matches!((q, t), (Pipe::Var(Slot::Param(..)), crate::types::Ty::Var(super::elab::ELEM))) && self.gives(q)),
             Pipe::Unpack(_, t, _) => self.gives(t),
             Pipe::Seq(ps) => {
                 let mut b = false;
@@ -1032,10 +1050,18 @@ impl Previous {
             Pipe::App(Fun::Def(c), args) => match args.get(c.def.params.len()) {
                 Some(_) => self.beside(&args[..c.def.params.len()], &c.def.sig.params),
                 None if args.len() < c.def.params.len() => true,
-                None => c.def.step() || c.def.implicit().is_some() || args.iter().zip(c.params().iter()).any(|(a, q)| (crate::interp::eval::infix(&c.def) || !matches!(q.ty, crate::types::Ty::Fn(..))) && self.gives(a)),
+                None => c.def.step() || args.iter().zip(c.params().iter()).any(|(a, q)| match q.ty {
+                    crate::types::Ty::Fn(..) => crate::interp::eval::infix(&c.def) && !(self.operator && matches!(a, Pipe::Var(Slot::Param(..)))) && self.gives(a),
+                    _ => self.gives(a),
+                }),
             },
             Pipe::Apply(a) if !a.takes_previous && a.holes.is_empty() && let super::ast::Head::Value(_, args) = &a.head => {
-                args.iter().any(|(q, t)| !matches!(t, crate::types::Ty::Fn(..)) && self.gives(q))
+                // A call, a step or a tuple whose type only the call tells may be a function.
+                args.iter().any(|(q, t)| match t {
+                    crate::types::Ty::Fn(..) => false,
+                    crate::types::Ty::Var(super::elab::ELEM) => super::ast::written_value(q) && self.gives(q),
+                    _ => self.gives(q),
+                })
             }
             _ => true,
         };

@@ -315,8 +315,6 @@ pub(crate) struct Elab<'a> {
     /// Reading the body of a function that runs on its own, which starts with no previous
     /// step's output.
     pub(crate) body: bool,
-    /// Reading the body of a function named by an operator.
-    pub(crate) operator: bool,
     /// The arguments of the call read next may leave parameters to the function value it
     /// gives (`Arg::Hole`).
     pub(crate) open_args: bool,
@@ -396,7 +394,6 @@ impl<'a> Elab<'a> {
             has_previous: true,
             top: false,
             body: false,
-            operator: false,
             open_args: false,
             assigned: Vec::new(),
             dropped: Vec::new(),
@@ -821,41 +818,6 @@ impl<'a> Elab<'a> {
                 (q, t)
             }
         })
-    }
-
-    /// Whether the expression `e` reads the previous output where it is not written: a call in
-    /// it lacks its last parameter, or a step in it does not start with a value. The type it
-    /// reads is the check's, at each call site.
-    pub(crate) fn reads_previous(&self, e: &Pipe) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.reads_previous(e));
-        }
-        match e {
-            Pipe::App(Fun::Builtin(b), args) => match b.last_at(args) {
-                Some(k) if matches!(&args[k], Pipe::Seq(_)) => !starts_with_value(&args[k]),
-                Some(k) => self.reads_previous(&args[k]),
-                None => b.takes_previous(args) || args.iter().enumerate().any(|(i, a)| b.sig.param(i).is_none_or(|p| !p.ty.is_step()) && self.reads_previous(a)),
-            },
-            Pipe::Seq(_) => !starts_with_value(e),
-            Pipe::App(Fun::Def(c), args) => {
-                let own = match args.get(c.def.params.len()) {
-                    Some(_) if matches!(c.def.in_ty(), Ty::Fn(..)) => false,
-                    Some(p) => !starts_with_value(p),
-                    None => c.def.step(),
-                };
-                let reads = |(a, p): (&Pipe, &Param)| match p.ty {
-                    // An operator's function operand reads the step's value; one the body of
-                    // another is given was read where that one's call is.
-                    Ty::Fn(..) => crate::interp::eval::infix(&c.def) && !(self.operator && matches!(a, Pipe::Var(Slot::Param(..)))) && self.reads_previous(a),
-                    _ => self.reads_previous(a),
-                };
-                own || args.iter().zip(&c.def.params).any(reads)
-            }
-            Pipe::Apply(a) => a.takes_previous,
-            Pipe::Var(Slot::Param(i, _, _)) => self.params.get(*i).is_some_and(|p| p.function || matches!(p.ty, Some(Ty::Fn(..)))),
-            Pipe::Var(Slot::Local(_, Holds::Fn(..))) => true,
-            _ => false,
-        }
     }
 
     /// The signature of the function `n` defined.
