@@ -236,6 +236,15 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
     Ok(())
 }
 
+/// `verify` of the functions at `changed` and the top-level statements from `from` on that a session
+/// read last, after those that left `before`.
+pub(crate) fn verify_items(c: &super::program::Compiled, changed: &[usize], from: usize, before: &super::elab::TopNames) {
+    let before = Tops { vars: before.types.iter().map(|(n, t, _)| (*n, t.clone())).collect(), value: before.previous.clone() };
+    if let Err(e) = verify(c, changed.iter().copied(), from, &before) {
+        panic!("core: {e}");
+    }
+}
+
 /// `verify` of a whole program, all its functions and statements where the process has not yet
 /// verified those of the library it starts with.
 pub(crate) fn verify_program(c: &super::program::Compiled) {
