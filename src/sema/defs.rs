@@ -660,10 +660,7 @@ fn make_sig(d: &Definition) -> Sig {
 /// nothing.
 fn starts_past_binds(p: &Pipe, value: impl Fn(&Pipe) -> bool) -> bool {
     let Pipe::Seq(ps) = p else { return value(p) };
-    let passed = |q: &&Pipe| match q {
-        Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) => value(r),
-        q => super::ast::passes_on(q) && !super::check::uses_previous(q),
-    };
+    let passed = |q: &&Pipe| super::ast::passed_over(q) || matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if value(r));
     ps.iter().find(|q| !passed(q)).is_some_and(value)
 }
 

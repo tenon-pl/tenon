@@ -78,11 +78,13 @@ g:num->num->num = (nop add)
 (def @inline (c1 x:num) ((x, 2) |> sm))
 (def @inline (d1 x:num) (kk (!x)))
 (def @inline (e1 x:num) (opt.some (x + 1)) |> (else 0))
-(print (a1 7) (b1 7) (c1 7) (d1 7) (e1 7))
+(def @inline (g1 x:num) (kk (q = x |> (inc q))))
+(def @inline (h1 x:num) (kk (q:num->num = (id + x) |> (q 1))))
+(print (a1 7) (b1 7) (c1 7) (d1 7) (e1 7) (g1 7) (h1 7))
 (def @inline (f1 x:num) (inc + x))
 3 |> (print (f1 7))
 
-# expect stderr: 8 9 9 0 8
+# expect stderr: 8 9 9 0 8 8 8
 # expect stderr: 11
 # expect value: 3
 

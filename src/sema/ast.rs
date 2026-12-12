@@ -1227,6 +1227,16 @@ pub(crate) fn value_name(p: &Pipe) -> Option<String> {
     }
 }
 
+/// Whether the step `q` gives no value and reads nothing, so what follows it starts alike without it.
+pub(crate) fn passed_over(q: &Pipe) -> bool {
+    match q {
+        // What is written for a function variable reads what the function is given.
+        Pipe::Bind(Slot::Local(_, Holds::Fn(..)), r, ..) => !is_given(r),
+        Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) => starts_with_value(r),
+        q => passes_on(q) && !super::check::uses_previous(q),
+    }
+}
+
 /// Whether `p` gives what it gives whatever it is given: it starts with a value.
 pub fn starts_with_value(p: &Pipe) -> bool {
     if crate::interp::eval::stack_low() {
@@ -1237,7 +1247,7 @@ pub fn starts_with_value(p: &Pipe) -> bool {
     match p {
         p if value_name(p).is_some() => true,
         Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
-        Pipe::Seq(ps) => ps.first().is_some_and(starts_with_value),
+        Pipe::Seq(ps) => ps.iter().find(|q| !passed_over(q)).is_some_and(starts_with_value),
         // A tuple or an operator expression is a value where nothing in it reads the one it is given.
         Pipe::Tuple(..) => !super::check::uses_previous(p),
         Pipe::App(Fun::Builtin(b), _) if b.sig.is_op() => !super::check::uses_previous(p),
