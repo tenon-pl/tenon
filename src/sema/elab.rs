@@ -1858,9 +1858,7 @@ impl<'a> Elab<'a> {
         let defs = self.defs;
         if let Some(d) = defs.get(o) {
             let s = &d.sig;
-            if xs.len() != d.params.len() {
-                return Err(format!("{o} takes {}: {s}", s.arity()));
-            }
+            debug_assert_eq!(xs.len(), d.params.len(), "{o}'s declaration fixes its operands");
             let outer = self.has_previous;
             let mut args = Vec::with_capacity(xs.len());
             for (x, p) in xs.iter().zip(&d.params) {
@@ -1876,11 +1874,8 @@ impl<'a> Elab<'a> {
         }
         let b = crate::parse::names::builtin(o).ok_or_else(|| format!("unknown name {o}"))?;
         let mut args = Vec::with_capacity(xs.len());
-        if xs.len() != b.sig.params.len() {
-            return Err(format!("{o} takes {}: {}", b.sig.arity(), b.sig));
-        }
-        for (i, x) in xs.iter().enumerate() {
-            let p = b.sig.param(i).ok_or_else(|| format!("{o} takes {}: {}", b.sig.arity(), b.sig))?;
+        debug_assert_eq!(xs.len(), b.sig.params.len(), "{o}'s declaration fixes its operands");
+        for (x, p) in xs.iter().zip(&b.sig.params) {
             args.push(self.operand(x, &p.ty)?);
         }
         Ok(Pipe::App(Fun::Builtin(b), args.into()))
