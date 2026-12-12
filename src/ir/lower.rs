@@ -18,6 +18,9 @@ use super::mono::{InstId, InstKey, Insts, Polys};
 
 type R<T> = Result<T, String>;
 
+/// The value arguments of a call of a built-in, and the type variables they fix.
+type ValueArgs = (Vec<Option<Atom>>, Vec<Option<Ty>>);
+
 /// The variables past this one are free: a type nothing tells, which `mono` makes `Nothing`.
 pub(super) const FREE: u32 = 1 << 20;
 
@@ -588,7 +591,7 @@ impl<'c> Lowering<'c> {
         let mut fb = Fb::new(self, Sym::MAIN, 0, Span::default());
         let p = Call::bare(d);
         let last = d.sig.last.clone().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
-        let ty = Ty::function(&[last.ty.clone()], d.sig.result.clone());
+        let ty = Ty::function(std::slice::from_ref(&last.ty), d.sig.result.clone());
         let v = match d.step() {
             true => fb.captured(&p, Some(ty.clone()), None)?,
             false => {
@@ -1553,7 +1556,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The value arguments of the first `n` of `args` to `b`, evaluated on `read` in the order
     /// written, and the type variables of `b` they fix.
-    fn builtin_values(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, read: Atom) -> R<(Vec<Option<Atom>>, Vec<Option<Ty>>)> {
+    fn builtin_values(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, read: Atom) -> R<ValueArgs> {
         let sig = &b.sig;
         let each = sig.each();
         let mut s = vec![None; sig.vars() as usize];
@@ -1596,7 +1599,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// `builtin_on`, its value arguments already evaluated where `pre` gives them.
     #[allow(clippy::too_many_arguments)]
-    fn builtin_after(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, pre: Option<(Vec<Option<Atom>>, Vec<Option<Ty>>)>, read: Atom, y: Atom, tail: bool, span: Option<Span>) -> R<Atom> {
+    fn builtin_after(&mut self, b: &BuiltinRef, args: &crate::sema::ast::Args, n: usize, pre: Option<ValueArgs>, read: Atom, y: Atom, tail: bool, span: Option<Span>) -> R<Atom> {
         let dicts = self.lw.dicts(&args.cell);
         if let Impl::Case(c) = &b.imp {
             return self.case(b, c, args, y, tail, span);

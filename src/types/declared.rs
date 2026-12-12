@@ -107,7 +107,7 @@ fn scope() -> Option<Scope> {
 }
 
 /// The alias of full name `f` as the scope `(module, own)` sees it.
-fn find<'a>(f: Full, (module, own, _): &'a Scope) -> Option<&'a Declared> {
+fn find(f: Full, (module, own, _): &Scope) -> Option<&Declared> {
     match own {
         Some(own) if f.module == *module => own.iter().find(|d| d.full == f),
         _ => installed().iter().find(|d| d.full == f),
@@ -135,9 +135,11 @@ pub(crate) fn seen_elsewhere(m: Sym, n: Sym) -> Option<bool> {
     Some(visible(&s).any(|v| v != m && find(Full::new(v, n), &s).is_some()))
 }
 
-/// Where declarations are read, the alias the written name `w` names: its full name, the
-/// parameters and its type; `None` elsewhere.
-pub(crate) fn lookup(w: &str) -> Option<Result<Option<(Full, Vec<Sym>, Ty)>, String>> {
+/// An alias a name names: its full name, its parameters and its type.
+type Alias = (Full, Vec<Sym>, Ty);
+
+/// Where declarations are read, the alias the written name `w` names; `None` elsewhere.
+pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, String>> {
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
         Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],

@@ -193,6 +193,7 @@ pub struct Named<F> {
 
 /// The Rust path of the item `p` written in the module the macro is used in; a path from
 /// `crate::` is from the root of the crate it is used in.
+#[allow(clippy::crate_in_macro_def)]
 #[macro_export]
 macro_rules! rust_path {
     (crate :: $($p:tt)+) => {

@@ -12,6 +12,9 @@ use std::sync::Arc;
 
 pub(crate) const NO_ASSIGN: &str = "an assignment is a step; compare with ==";
 
+/// Attributes, the path of `@rust PATH` and the pattern of `@written "PATTERN"` among them.
+type WrittenAttrs = (Vec<Sym>, Option<Sym>, Option<String>);
+
 struct Reader<'t> {
     toks: &'t [Token<'t>],
     /// The text `toks` are lexed from, which gives a type's text as written.
@@ -1272,8 +1275,7 @@ impl<'t> Reader<'t> {
     /// symbols.
     fn postfix(&mut self, mut cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), String> {
         let (mut t, mut closed) = crate::interp::eval::deep(|| self.type_atom(cx.as_deref_mut(), what))?;
-        loop {
-            let Some(Tok::Sym(run, _)) = self.peek() else { break };
+        while let Some(Tok::Sym(run, _)) = self.peek() {
             let run = *run;
             let n = match cx {
                 Some(_) => match crate::types::notation::postfix_at(run) {
@@ -1690,10 +1692,8 @@ impl<'t> Reader<'t> {
         Ok(wheres)
     }
 
-    /// The attributes `@ATTR ...` of an `extern`, `foreign` or `trait` item or a method, and the
-    /// Rust path of its `@rust PATH`.
     /// `attrs`, and the pattern of a `@written "PATTERN"` among them.
-    fn attrs_written(&mut self) -> Result<(Vec<Sym>, Option<Sym>, Option<String>), String> {
+    fn attrs_written(&mut self) -> Result<WrittenAttrs, String> {
         let (mut attrs, mut path, mut written) = (Vec::new(), None, None);
         loop {
             let (a, p) = self.attrs()?;
@@ -1721,6 +1721,8 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// The attributes `@ATTR ...` of an `extern`, `foreign` or `trait` item or a method, and the
+    /// Rust path of its `@rust PATH`.
     fn attrs(&mut self) -> Result<(Vec<Sym>, Option<Sym>), String> {
         let (mut attrs, mut path) = (Vec::with_capacity(2), None);
         while matches!(self.peek(), Some(Tok::At)) {
