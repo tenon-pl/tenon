@@ -121,6 +121,14 @@ impl Declared {
     }
 }
 
+/// A reference to the caller's value of the local `l` of `f`.
+pub(super) fn borrowed(f: &FnDef, l: LocalId) -> Repr {
+    match f.local(l).ty {
+        Ty::Fn(..) => Repr::FnRef,
+        _ => Repr::Borrowed,
+    }
+}
+
 impl<'f> Fc<'f> {
     pub(super) fn atom_ty(&self, a: &Atom) -> Ty {
         match a {
@@ -144,14 +152,17 @@ impl<'f> Fc<'f> {
         for q in &f.params {
             repr[q.local as usize] = match pass_of(q) {
                 Pass::Fn => Repr::FnRef,
-                Pass::Ref => Repr::Borrowed,
-                Pass::Value => Repr::Plain,
+                Pass::Ref => borrowed(f, q.local),
+                Pass::Value => match f.local(q.local).ty {
+                    Ty::Fn(..) => Repr::FnVal,
+                    _ => Repr::Plain,
+                },
             };
         }
         if let Some(l) = f.input
             && input_pass(f) == Pass::Ref
         {
-            repr[l as usize] = Repr::Borrowed;
+            repr[l as usize] = borrowed(f, l);
         }
         let mut fc = Fc {
             f,
@@ -181,7 +192,8 @@ impl<'f> Fc<'f> {
         fc.aliases(&f.body);
         let lent: Vec<LocalId> = fc.all.keys().copied().filter(|l| fc.lends_param(*l)).collect();
         for l in lent {
-            fc.repr[fc.all[&l].params[0] as usize] = Repr::Borrowed;
+            let p = fc.all[&l].params[0];
+            fc.repr[p as usize] = borrowed(f, p);
         }
         Ok(fc)
     }
@@ -301,7 +313,7 @@ impl<'f> Fc<'f> {
         let mut ls: Vec<(LocalId, GlobalId)> = here.keys().filter_map(|l| self.global_alias.get(l).map(|g| (*l, *g))).collect();
         ls.sort_unstable();
         for (l, _) in &ls {
-            self.repr[*l as usize] = Repr::Borrowed;
+            self.repr[*l as usize] = borrowed(self.f, *l);
         }
         let r = e(self);
         for (l, _) in &ls {
@@ -577,7 +589,7 @@ impl<'f> Fc<'f> {
                     if s.lends.contains(&l) {
                         writeln!(out, "let {} = &{tmp}.{k};", self.name(l)).unwrap();
                         self.declared.insert(l);
-                        self.repr[l as usize] = Repr::Borrowed;
+                        self.repr[l as usize] = borrowed(self.f, l);
                         continue;
                     }
                     let v = match moved || word(&self.f.local(l).ty) {

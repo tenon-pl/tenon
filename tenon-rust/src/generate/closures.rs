@@ -3,7 +3,7 @@ use std::fmt::Write;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr};
 use super::types::{copy, params_of, sum_of, word};
-use super::body::{Fc, local};
+use super::body::{Fc, borrowed, local};
 
 impl<'f> Fc<'f> {
     pub(super) fn bodies(&self) -> &walk::Closures {
@@ -86,7 +86,7 @@ impl<'f> Fc<'f> {
                     };
                     writeln!(pre, "let {} = {v};", self.name(l)).unwrap();
                     self.declared.insert(l);
-                    self.repr[l as usize] = Repr::Borrowed;
+                    self.repr[l as usize] = borrowed(self.f, l);
                     match a.form {
                         Form::Whole => format!("w @ {}", pat("_")),
                         _ => pat("p"),
@@ -460,7 +460,7 @@ impl<'f> Fc<'f> {
         for (p, v) in c.params.iter().zip(&vals) {
             if lent {
                 writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
-                self.repr[*p as usize] = Repr::Borrowed;
+                self.repr[*p as usize] = borrowed(self.f, *p);
                 continue;
             }
             writeln!(pre, "let mut {} = {v};", self.name(*p)).unwrap();
