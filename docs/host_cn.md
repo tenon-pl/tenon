@@ -64,7 +64,7 @@ Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译
 **签名**
 
 - `Sig::doc`（声明前的注释行）是 `Arc<str>`，复制签名时共享。
-- 运算符的函数的 `Sig::op` 是 `Some(Operator::Infix)` 或 `Some(Operator::Prefix)`，由它的模块的声明定（《[词法和语法](syntax_cn.md#fixity)》 第 7 节），别的函数是 `None`；`Sig::is_op()` 说它是不是。
+- 运算符的函数的 `Sig::op` 是 `Some(Operator::Infix)` 或 `Some(Operator::Prefix)`，由它的模块的声明定（《[词法和语法](syntax_cn.md#fixity)》 第 7 节），别的函数是 `None`；`Sig::is_op()` 说它是不是。运算符的 `Sig::last` 是 `None`：操作数都在 `Sig::params` 里。
 - `Ty` 可以哈希，同 `==` 一样不看提示（和类型只按标签）。
 
 </details>

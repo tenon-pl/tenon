@@ -1857,7 +1857,7 @@ impl<'a> Elab<'a> {
     fn infix(&mut self, o: Sym, xs: &[Rc<Syn>]) -> Result<Pipe, String> {
         let defs = self.defs;
         if let Some(d) = defs.get(o) {
-            let s = &d.reading;
+            let s = &d.sig;
             if xs.len() != d.params.len() {
                 return Err(format!("{o} takes {}: {s}", s.arity()));
             }

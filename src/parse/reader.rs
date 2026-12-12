@@ -1879,7 +1879,6 @@ impl<'t> Reader<'t> {
                 x => return Err(format!("expected an attribute after @, found {}", show_tok(x))),
             };
             let r = match a {
-                "prefix" if role.is_some() => return Err("def @prefix: a @junction or @convert def is called by no name".into()),
                 "prefix" => {
                     prefix = true;
                     continue;
@@ -1897,7 +1896,6 @@ impl<'t> Reader<'t> {
                 }
             };
             match role {
-                _ if prefix => return Err("def @prefix: a @junction or @convert def is called by no name".into()),
                 Some(o) => {
                     let (o, r) = (o.attr(), r.attr());
                     let e = "a def is @junction or @convert, not both";
@@ -1910,6 +1908,12 @@ impl<'t> Reader<'t> {
         }
         self.expect(Tok::Open, "(NAME) after def")?;
         let mut name = self.defined_word_sym(|| "a name after (def (".into())?;
+        if role == Some(Role::Convert) && lexer::is_operator_name(&name) {
+            return Err(format!("def @convert {}: a @convert def is no operator, so its name is letters, digits and _", lexer::shown_head(&name, ["..."])));
+        }
+        if prefix && role.is_some() {
+            return Err("def @prefix: a @junction or @convert def is called by no name".into());
+        }
         if prefix {
             name = prefixed_sym(name, "def")?;
         }

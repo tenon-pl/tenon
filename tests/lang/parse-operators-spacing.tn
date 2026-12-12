@@ -98,9 +98,29 @@ k=-1
 
 # ---
 (infix left 5 ^^)
+(def @prefix (^^ a:num b:num) a)
+
+# expect error: def @prefix (^^ a b): no (prefix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared infix: write it without @prefix
+
+# ---
+# The other kind is named only where it takes the operands written.
+(infix left 5 ^^)
 (def @prefix (^^ a:num) a)
 
-# expect error: def @prefix (^^ a): no (prefix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared infix: write it without @prefix
+# expect error: def @prefix (^^ a): no (prefix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+(prefix 7 ^^)
+(def (^^ a:num b:num) a)
+
+# expect error: def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+
+# ---
+(import imports.flow)
+(prefix 7 ^^)
+(def @junction (^^ f x) (f x))
+
+# expect error: def @junction (^^ f x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
 
 # ---
 # Another module's declaration seen here declares that module's operator, not this one's.
@@ -140,7 +160,7 @@ k=-1
 # expect stderr: 12
 
 # ---
-# A @junction or @convert def with an operator name needs its declaration as well.
+# A @junction def with an operator name needs its declaration as well.
 (import imports.flow)
 (def @junction (^^ f x) (f x))
 
@@ -158,30 +178,58 @@ k=-1
 # ---
 (def @convert (^^ x:num) (list.one x))
 
-# expect error: def @convert (^^ x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
-# A @convert def takes one parameter and is never @prefix, so no declaration fits it.
+# The name of a @convert def is no operator's, declared or not.
 (infix left 5 ^^)
 (def @convert (^^ x:num) (list.one x))
 
-# expect error: def @convert (^^ x): an infix operator takes two operands; one written before its operand is @prefix
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
 (infix left 5 ^^)
 (def @convert (^^ a b) a)
 
-# expect error: def @convert (^^ a b): a @convert def takes one parameter, the value it converts: (NAME x)
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
 (prefix 7 ^^)
 (def @convert (^^ x:num) (list.one x))
 
-# expect error: def @convert (^^ x): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
 (prefix 7 ^^)
 (def @prefix @convert (^^ x:num) (list.one x))
+
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
+
+# ---
+(infix left 5 ^^)
+(def @convert @prefix (^^ x:num) (list.one x))
+
+# expect error: def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _
+
+# ---
+(import @qualified imports.ops)
+(def @convert (imports.ops.<+> x:num) (list.one x))
+
+# expect error: def @convert (imports.ops.<+> ...): a @convert def is no operator, so its name is letters, digits and _
+
+# ---
+(def @prefix @convert (neg x:num) (list.one x))
+
+# expect error: def @prefix: a @junction or @convert def is called by no name
+
+# ---
+(def @convert @prefix (neg x:num) (list.one x))
+
+# expect error: def @prefix: a @junction or @convert def is called by no name
+
+# ---
+(infix left 5 ^^)
+(def @junction @prefix (^^ f x) (f x))
 
 # expect error: def @prefix: a @junction or @convert def is called by no name
 

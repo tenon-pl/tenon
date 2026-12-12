@@ -216,6 +216,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - A `def` with an operator name and no declaration of its module written before it, `(infix ...)`, or `(prefix ...)` with `@prefix`: `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one` ([Function definitions](functions.md#def) section 1). The same for an `extern` and a trait method.
 - A `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`) ([Function definitions](functions.md#def) section 1).
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
+- A `@convert` def with an operator name: `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _` ([Function definitions](functions.md#def) section 1).
 - A parameter with the same name as an existing name, or repeated.
 - A parameter used in conflicting ways: both as a value and as a function, or as two types.
 

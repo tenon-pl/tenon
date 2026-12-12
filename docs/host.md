@@ -64,7 +64,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 **Signatures**
 
 - `Sig::doc` (the comment lines before the declaration) is `Arc<str>`, shared when a signature is copied.
-- `Sig::op` is `Some(Operator::Infix)` or `Some(Operator::Prefix)` for an operator's function, as its module's declaration makes it one ([Lexical structure and syntax](syntax.md#fixity) section 7), `None` for any other; `Sig::is_op()` tells whether it is one.
+- `Sig::op` is `Some(Operator::Infix)` or `Some(Operator::Prefix)` for an operator's function, as its module's declaration makes it one ([Lexical structure and syntax](syntax.md#fixity) section 7), `None` for any other; `Sig::is_op()` tells whether it is one. `Sig::last` of an operator is `None`: all its operands are in `Sig::params`.
 - `Ty` can be hashed and, like `==`, ignores hints (sum types only by tags).
 
 </details>

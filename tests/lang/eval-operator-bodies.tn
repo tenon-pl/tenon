@@ -1,0 +1,236 @@
+# An operator has no last parameter: a call writes every operand, whatever its body starts with.
+(prefix 7 ~~)
+(def @prefix (~~ a:num) a)
+(print (~~1) (~~(1 + 2)))
+
+# expect stderr: 1 3
+# expect signature @prefix ~~: @prefix (~~ a:num) num
+
+# ---
+# An infix one whose body starts with its second operand.
+(import imports.flow)
+(infix left 5 ~~)
+(def (~~ a:num b:num) b |> id * 10 + a)
+(print (1 ~~ 2) (1 ~~ 2 ~~ 3))
+
+# expect stderr: 21 51
+# expect signature ~~: (~~ a:num b:num) num
+
+# ---
+# The operand the body starts with is a value where it is written of no type, the first one too.
+(import imports.flow)
+(infix left 5 ~~ ^^)
+(prefix 7 ~~)
+(def (~~ a b) b)
+(def (^^ a b) a)
+(def @prefix (~~ a) a)
+(print (1 ~~ 2) (1 ~~ "x") (1 ^^ "x") ("y" ^^ 2) (~~1) (~~"x"))
+
+# expect stderr: 2 x 1 y 1 x
+# expect signature ~~: (~~ a:a b:b) b
+# expect signature ^^: (^^ a:a b:b) a
+# expect signature @prefix ~~: @prefix (~~ a:a) a
+# expect warning: def (~~ a b): parameter a is never used in the body
+# expect warning: def (^^ a b): parameter b is never used in the body
+
+# ---
+# An operand called as a function is one, the body starting with the other.
+(import imports.flow)
+(infix left 5 ~~ ^^)
+(def (~~ f x) x |> f)
+(def (^^ x f) x |> f)
+(def (inc n:num) n + 1)
+(print (inc ~~ 1) (2 ^^ inc) ((id * 5) ~~ 3))
+10 |> 1 ^^ (id + 5) |> print
+
+# expect stderr: 2 3 15
+# expect stderr: 6
+# expect signature ~~: (~~ f:a->b x:a) b
+# expect signature ^^: (^^ x:a f:a->b) b
+# expect warning: 1 ^^ (id + 5) does not read the previous step's output, which is dropped
+# expect value: 6
+
+# ---
+# The same for @inline operators.
+(import imports.flow)
+(infix left 5 ~~ ^^)
+(prefix 7 ~~)
+(def @inline (~~ a b) b)
+(def @inline (^^ a b) a |> id - b)
+(def @inline @prefix (~~ a) a)
+(print (1 ~~ 2) (7 ^^ 2) (~~1) (~~"x"))
+5 |> (id ~~ id + 1) |> print
+
+# expect stderr: 2 5 1 x
+# expect stderr: 6
+# expect warning: def @inline (~~ a b): parameter a is never used in the body
+# expect value: 6
+
+# ---
+# The body of an @inline operator reads the value of the step its call is in, which is no
+# parameter of it.
+(import imports.flow)
+(infix left 5 ~~)
+(def (inc n:num) n + 1)
+(def @inline (~~ a b) inc * a + b)
+3 |> 10 ~~ 2 |> print
+
+# expect stderr: 42
+# expect value: 42
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def (inc n:num) n + 1)
+(def @inline (~~ a b) inc * a + b)
+(print (10 ~~ 2))
+
+# expect error: inc gives num->num here, where ~~ needs a num (the program starts with no previous output)
+
+# ---
+# A step before a call fills no operand.
+(import imports.flow)
+(infix left 5 ~~)
+(def (~~ a:num b:num) b)
+5 |> 1 ~~ 2 |> print
+
+# expect stderr: 2
+# expect warning: def (~~ a b): parameter a is never used in the body
+# expect warning: 1 ~~ 2 does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+# Operators without a result.
+(import imports.flow)
+(infix left 5 ~~)
+(prefix 7 ~~)
+(def (~~ a b) (print a b))
+(def @prefix (~~ a) a |> print)
+1 ~~ 2
+5 |> 3 ~~ 4 |> print
+
+# expect stderr: 1 2
+# expect stderr: 3 4
+# expect stderr: 5
+# expect warning: (def @prefix (~~ a) ...) is never used: it runs only where a later item calls it
+# expect value: 5
+
+# ---
+# Operators that call themselves or each other, read before and after their definitions.
+(import imports.flow)
+(infix left 5 ~~)
+(prefix 7 ~~)
+(def (f x:num) ~~x)
+(def @prefix (~~ a:num) a |> (if (id == 0) id (f (id - 1))))
+(def (~~ a:num b:num) b |> (if (a == 0) id ((a - 1) ~~ (id + 1))))
+(print (~~30) (30 ~~ 2) (f 3))
+
+# expect stderr: 0 32 0
+
+# ---
+# In such a group an operator is one by its declaration as well.
+(infix left 5 ~~)
+(def (f x) x ~~ 1)
+(def (~~ a) (f a))
+
+# expect error: def (~~ a): an infix operator takes two operands; one written before its operand is @prefix
+
+# ---
+(def (f x) (x ~~ 1))
+(def (~~ a b) (f a))
+
+# expect error: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
+
+# ---
+# The methods of a trait and the defs of its impls.
+(import imports.flow)
+(infix left 5 ~~)
+(prefix 7 ~~)
+(trait (pick a) (~~ x:a y:a) a @prefix (~~ x:a) a)
+(impl (pick num) (def (~~ x y) y) (def @prefix (~~ x) x))
+(impl (pick text) (def (~~ x y) x |> id) (def @prefix (~~ x) x |> id))
+(def (last_of a b) a ~~ ~~b)
+(print (1 ~~ 2) (~~3) ("x" ~~ "y") (~~"z") (last_of 4 5) (last_of "p" "q"))
+7 |> ~~(id + 1) |> print
+
+# expect stderr: 2 3 x z 5 p
+# expect stderr: 8
+# expect signature last_of: (last_of a:a b:a) a where a: pick
+# expect value: 8
+
+# ---
+# Another module's operators, and their redefinition by full name.
+(import imports.flow)
+(import imports.opsbody)
+(print (1 <|> 2) (1 <|> "x") (<|>3) (1 <||> 2))
+5 |> <|>id |> print
+
+# expect stderr: 2 x 3 3
+# expect stderr: 5
+# expect warning: def (<|> a b): parameter a is never used in the body
+# expect value: 5
+
+# ---
+(import imports.flow)
+(import imports.opsbody)
+(def (imports.opsbody.<|> a b) b |> id |> id)
+(def @prefix (imports.opsbody.<|> a) a |> id |> id)
+(print (1 <|> 2) (<|>3))
+
+# expect stderr: 2 3
+# expect warning: def (<|> a b): parameter a is never used in the body
+# expect warning: def (imports.opsbody.<|> a b): parameter a is never used in the body
+
+# ---
+(import @qualified imports.ops)
+(def (imports.ops.<+> a:num b:num) b)
+(print (1 imports.ops.<+> 2))
+
+# expect stderr: 2
+# expect warning: def (imports.ops.<+> a b): parameter a is never used in the body
+
+# ---
+(infix left 5 ~~)
+(def (~~ a:num b:num) a + b)
+(print (1 ~~ 2))
+(def (~~ a:num b:num) b)
+(print (1 ~~ 2))
+
+# expect stderr: 2
+# expect stderr: 2
+# expect warning: def (~~ a b): parameter a is never used in the body
+
+# ---
+# An installed module's operators.
+(import toy)
+(print (1 &. 2) (&.3) (&."x"))
+
+# expect stderr: 21 3 x
+
+# ---
+# An operand of the wrong type is named as any other argument.
+(infix left 5 ~~)
+(def (~~ a:num b:num) b)
+(print (1 ~~ "x"))
+
+# expect error: "x" gives text, not a num
+
+# ---
+(infix left 5 ~~)
+(def (~~ a:num f:num->num) (f a))
+(print (1 ~~ 3))
+(print (1 ~~ "x"))
+
+# expect error: ~~ takes f:num->num; "x" gives text, not a num
+
+# ---
+# A @junction def with an operator name is called by no name, so the value that flows in is its
+# last parameter.
+(infix left 5 ^^)
+(def @junction (^^ f x) (f x))
+(def (^^ a b) b)
+(def (dbl n:num) n * 2)
+(print (3 |> dbl) (1 ^^ 2))
+
+# expect stderr: 6 2
+# expect warning: def (^^ a b): parameter a is never used in the body

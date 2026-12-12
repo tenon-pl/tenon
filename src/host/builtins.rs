@@ -222,7 +222,8 @@ fn operator_sig(sig: Sig) -> Result<Sig, String> {
 /// `n` operands, is written as an operator: as its module's `(infix ...)`, or `(prefix ...)` for
 /// a prefix key, declares it where it is defined, as `declared(prefix)` tells; `None` for no
 /// operator. An infix operator takes two operands, a prefix one one; a name the lexer reads as an
-/// operator's, which no call could write by name, is an error without its declaration.
+/// operator's, which no call could write by name, is an error without its declaration, naming the
+/// other kind only where that is declared and takes `n` operands.
 pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool) -> bool) -> Result<Option<Operator>, String> {
     let prefix = crate::parse::lexer::is_prefix(name);
     if !declared(prefix) {
@@ -230,11 +231,11 @@ pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool
             return Ok(None);
         }
         let sym = crate::parse::lexer::written_name(crate::parse::names::split(name).1);
-        let (kind, other) = match prefix {
-            true => ("prefix", "; it is declared infix: write it without @prefix"),
-            false => ("infix", "; it is declared prefix: write @prefix"),
+        let (kind, other, fits) = match prefix {
+            true => ("prefix", "; it is declared infix: write it without @prefix", n == 2),
+            false => ("infix", "; it is declared prefix: write @prefix", n == 1),
         };
-        let other = if declared(!prefix) { other } else { "" };
+        let other = if fits && declared(!prefix) { other } else { "" };
         return Err(format!("no ({kind} ...) of module {module} declares {sym} before it; a function with an operator name needs one{other}"));
     }
     match (prefix, n) {

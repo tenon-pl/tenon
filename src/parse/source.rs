@@ -206,9 +206,10 @@ impl Compiled {
             read.push((k, item, name));
         }
         let mut slots = Vec::with_capacity(read.len());
-        for (_, item, name) in &read {
+        for (k, item, name) in &read {
+            super::names::read_at((text_at, *k));
             let slot = defs.get_full(*name).and_then(|n| n.def.as_ref()).and_then(|d| d.slot).or_else(|| lets.reserve(*name)).unwrap_or(self.defs.len());
-            let def = std::sync::Arc::new(crate::sema::defs::declared(item, slot));
+            let def = std::sync::Arc::new(crate::sema::defs::declared(item, slot).map_err(|e| (*k, e))?);
             match slot == self.defs.len() {
                 true => self.push_def(def.clone()),
                 false => self.replace_def(slot, def.clone(), lets.importing.is_empty()),

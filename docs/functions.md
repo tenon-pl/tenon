@@ -37,6 +37,7 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 - There is only one kind of `BODY`: a pipeline. The type its last step gives is the function's return type (section 5), inferred by the check, not from how it is written: a list, an element, `X?`, a number, text...
 - The parameters are what the head writes. The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
 - When the body starts with the last parameter alone (with or without a type), a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value ([Evaluation](evaluation.md#missing-args) section 1).
+- An operator has no last parameter, whatever its body is: its declaration alone decides that, and a call writes every operand. Where its body starts with one of its operands alone, written of no type or of a value type, that operand is a value and the body starts from it: after `(infix left 5 ~~)` and `(def (~~ a b) b)`, `1 ~~ 2` gives `2`.
 - A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
 
 <details>
@@ -60,7 +61,8 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 
 - One module can have an infix function and a `@prefix` function with the same name; they are two functions: after `(infix left 5 ~~)` and `(prefix 7 ~~)`, `(def (~~ a b) a - b)` and `(def @prefix (~~ a) a + 100)`.
 - `@prefix` is written only on a `def` with an operator name. It can go with `@inline`, not with `@junction` or `@convert`. `extern` and trait methods also write `@prefix`.
-- The declaration a `def` needs is one of the module of the function it defines: `(def (m.+. a b) ...)`, which redefines module `m`'s `+.`, follows `m`'s declaration; a declaration of another module seen here declares that module's operators only. Every `def` with an operator name needs it, `@inline` and `@junction` ones too (a `@convert` def has one parameter and is never `@prefix`, which no declaration fits, so its name is no operator name); the `def`s of an `impl` take their shape from the trait's method instead ([Traits and impls](traits.md#impl) section 2).
+- The declaration a `def` needs is one of the module of the function it defines: `(def (m.+. a b) ...)`, which redefines module `m`'s `+.`, follows `m`'s declaration; a declaration of another module seen here declares that module's operators only. Every `def` with an operator name needs it, `@inline` and `@junction` ones too; the `def`s of an `impl` take their shape from the trait's method instead ([Traits and impls](traits.md#impl) section 2).
+- A `@junction` or `@convert` def is called by no name, so it is no operator. A `@junction` def may have an operator name, after its `(infix ...)`, and the value that flows in is still its last parameter. The name of a `@convert` def, which takes one parameter and is never `@prefix`, is no operator name, declared or not.
 - Using it needs a visible declaration ([Lexical structure and syntax](syntax.md#fixity) section 7). The signature carries `@prefix` as written: `@prefix (~~ a:num) num`.
 
 **Functions with no result**
@@ -124,9 +126,10 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 **Errors**
 
 - `unknown attribute`: an attribute other than those above.
-- `def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one` (`(prefix ...)` for `@prefix`); where only the other kind is declared, it ends `; it is declared prefix: write @prefix` or `; it is declared infix: write it without @prefix`
+- `def (^^ a b): no (infix ...) of module program declares ^^ before it; a function with an operator name needs one` (`(prefix ...)` for `@prefix`); where only the other kind is declared and it takes the operands written, it ends `; it is declared prefix: write @prefix` or `; it is declared infix: write it without @prefix`
 - `def (^^ a): an infix operator takes two operands; one written before its operand is @prefix`; `a prefix operator takes one operand`
 - `def @prefix (neg ...): only an operator's name is written before its operand`
+- `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`
 - `say gives no value, where id takes x:a`: a function with no result written where a value is wanted.
 - `def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)`
 

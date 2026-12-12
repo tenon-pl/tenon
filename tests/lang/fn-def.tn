@@ -164,7 +164,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def @prefix @convert (~~ x) (list.one x))
 
-# expect error: def @prefix: a @junction or @convert def is called by no name
+# expect error: def @convert (~~ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
 (import imports.flow)

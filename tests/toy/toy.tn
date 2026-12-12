@@ -43,6 +43,12 @@ time_limit = unlimited
 # a +. b: the characters of a and b, counted; it groups as + does.
 (infix left 5 +.)
 (def (+. a:sym b:sym) (size a) + (size b))
+# a &. b: the digits a after those of b.
+(infix left 1 &.)
+(def (&. a:num b:num) b |> id * 10 + a)
+# &.b: b as it is.
+(prefix 8 &.)
+(def @prefix (&. b) b)
 
 # The first element of the list l; none for an empty list.
 (def @inline (main l) l |> (index 0))
