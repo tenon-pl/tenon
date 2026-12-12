@@ -37,6 +37,23 @@ struct Place {
     givens: Vec<VarId>,
 }
 
+/// The function called, by its signature.
+enum SigOf {
+    Builtin(BuiltinRef),
+    Def(Arc<Def>),
+}
+
+impl std::ops::Deref for SigOf {
+    type Target = Sig;
+
+    fn deref(&self) -> &Sig {
+        match self {
+            SigOf::Builtin(b) => &b.sig,
+            SigOf::Def(d) => &d.sig,
+        }
+    }
+}
+
 struct Translate<'c> {
     defs: &'c [Arc<Def>],
     tys: u32,
@@ -484,6 +501,7 @@ impl<'c> Translate<'c> {
     /// The types `ts` the check says of the `n` variables of a signature.
     fn told(&self, ts: &Types, n: u32, who: &dyn std::ops::Fn() -> String) -> R<Vec<Ty>> {
         match ts.len() == n as usize {
+            _ if n == 0 => Ok(Vec::new()),
             true => Ok(ts.to_vec()),
             false => Err(format!("the check does not say the types of {}", who())),
         }
@@ -654,10 +672,10 @@ impl<'c> Translate<'c> {
     }
 
     /// The signature of `f` and what its variables are at the call `args`.
-    fn instance(&self, f: &Fun, args: &Args) -> R<(Sig, Vec<Ty>)> {
+    fn instance(&self, f: &Fun, args: &Args) -> R<(SigOf, Vec<Ty>)> {
         let sig = match f {
-            Fun::Builtin(b) => b.sig.clone(),
-            Fun::Def(c) => self.latest(&c.def).sig.clone(),
+            Fun::Builtin(b) => SigOf::Builtin(b.clone()),
+            Fun::Def(c) => SigOf::Def(self.latest(&c.def)),
         };
         let mut types = self.told(&args.cell.told(|t| t.types.clone()), sig.vars(), &|| sig.full_name().to_string())?;
         if let Some(k) = sig.each() {

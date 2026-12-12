@@ -1218,7 +1218,7 @@ impl<'a> Infer<'a> {
         }
         let convert = joint.as_ref().and_then(|j| j.convert.clone());
         let chosen = std::mem::take(&mut self.chosen);
-        if chosen.iter().flatten().any(|v| v.n > 0)
+        if chosen.iter().any(Option::is_some)
             && let Some((c, i)) = at.arg()
         {
             if chosen[0].is_some() && self.chosen_early {
