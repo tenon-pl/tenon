@@ -611,4 +611,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: def (f g): parameter g is used as text->num and as a->a
+# expect error: def (f g): a position of the tuple takes a->a; g gives num, not a text

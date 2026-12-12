@@ -536,6 +536,8 @@ pub struct CellData {
     wraps: Owned<Wraps>,
     /// The arguments for function parameters that are evaluated once and give the function.
     evaluated: Owned<Vec<usize>>,
+    /// The application the check reads the node as (`Pipe::as_read`).
+    read: Owned<Pipe>,
     /// What the variables of the signature of a built-in called are (`Infer::record_builtin`).
     instance: Owned<Ty>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
@@ -657,6 +659,7 @@ impl Cell {
             joint: Owned::none(),
             wraps: Owned::none(),
             evaluated: Owned::none(),
+            read: Owned::none(),
             instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
@@ -678,6 +681,18 @@ impl Cell {
     /// Writes how the node is fed.
     pub fn set_joint(&self, j: Option<Arc<Joint>>) {
         self.0.joint.set(j);
+    }
+
+    /// The application of several parameters the check reads the node as, a function variable or
+    /// parameter or a call of one, where its type tells the parameters it lacks.
+    pub(crate) fn read(&self) -> Option<&Pipe> {
+        self.0.read.get()
+    }
+
+    pub(crate) fn set_read(&self, p: Option<Pipe>) {
+        if p.is_some() || self.read().is_some() {
+            self.0.read.set(p.map(Arc::new));
+        }
     }
 
     /// Whether the arguments of the call read a value the run records apart from the one it
@@ -1052,6 +1067,47 @@ impl Pipe {
                 Pipe::App(Fun::Def(std::sync::Arc::new(c)), Args::from(&args[..]).placed(args.at.clone()))
             }
             Pipe::App(f, args) => Pipe::App(f.clone(), Args::from(&args[..]).placed(args.at.clone())),
+            p => p.clone(),
+        }
+    }
+
+    /// Where a function variable or parameter, alone or called with arguments, is read as by its
+    /// type (`Cell::read`).
+    pub(crate) fn read_cell(&self) -> Option<&Cell> {
+        match self {
+            Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
+            Pipe::Apply(a) if matches!(a.head, Head::Value(..)) => Some(&a.feed),
+            _ => None,
+        }
+    }
+
+    /// The node as the check reads it (`Cell::read`).
+    pub(crate) fn as_read(&self) -> std::borrow::Cow<'_, Pipe> {
+        use std::borrow::Cow;
+        match (self, self.read_cell().and_then(Cell::read)) {
+            (_, None) => Cow::Borrowed(self),
+            (Pipe::Apply(a), Some(Pipe::Apply(r))) => Cow::Owned(Pipe::Apply(Arc::new(Apply { head: a.head.clone(), ..(**r).clone() }))),
+            (f, Some(Pipe::Apply(r))) => Cow::Owned(Pipe::Apply(Arc::new(Apply { head: Head::Value(f.unread(), Vec::new()), ..(**r).clone() }))),
+            _ => unreachable!("a node is read as an application"),
+        }
+    }
+
+    /// The function variable or parameter, or the call of one, with the value given filling the
+    /// parameters `holes` it lacks.
+    pub(crate) fn filled(&self, holes: &[crate::types::Ty], result: crate::types::Ty) -> Pipe {
+        let lacks = |t: &crate::types::Ty| Param { name: crate::sym::Sym::EMPTY, ty: t.clone(), rep: crate::types::Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
+        let (head, at) = match self {
+            Pipe::Apply(a) => (a.head.clone(), a.at.clone()),
+            f => (Head::Value(f.unread(), Vec::new()), Default::default()),
+        };
+        Pipe::Apply(Arc::new(Apply { head, holes: holes.iter().map(lacks).collect(), takes_previous: true, result, feed: Default::default(), at }))
+    }
+
+    /// The function variable or parameter with a cell of its own, which is read as it is written.
+    fn unread(&self) -> Pipe {
+        match self {
+            Pipe::Var(Slot::Param(i, n, _)) => Pipe::Var(Slot::Param(*i, *n, Cell::new())),
+            Pipe::Var(Slot::Local(n, Holds::Fn(t, _))) => Pipe::Var(Slot::Local(*n, Holds::Fn(t.clone(), Cell::new()))),
             p => p.clone(),
         }
     }

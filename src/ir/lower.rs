@@ -1178,6 +1178,9 @@ impl<'a, 'c> Fb<'a, 'c> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.step(p, x, tail));
         }
+        if let std::borrow::Cow::Owned(q) = p.as_read() {
+            return self.step(&q, x, tail);
+        }
         let tail = tail && self.tail.is_some();
         if matches!(x, Atom::Nothing) && rules::lacks_last(p) {
             return self.unfilled(p, None);
@@ -1246,7 +1249,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::Bind(Slot::Local(n, held), e, cell, _) => {
                 let v = match held {
                     Holds::Value => self.value_bound(e, cell, x.clone())?,
-                    Holds::Fn(..) if matches!(&**e, Pipe::Var(Slot::Param(..))) => {
+                    Holds::Fn(..) if matches!(&**e, Pipe::Var(Slot::Param(_, _, c)) if c.read().is_none()) => {
                         let v = self.closure(e, None)?;
                         match cell.joint().and_then(|j| j.convert.clone()) {
                             None => v,
@@ -1263,6 +1266,7 @@ impl<'a, 'c> Fb<'a, 'c> {
                         let out = cell.joint().and_then(|j| j.convert.clone());
                         self.held(e, &ast::held_ty(t, at), arity(t), out.as_deref())?
                     }
+                    Holds::Fn(t, _) if t.reads_given() && !ast::is_given(e) => self.scoped_if(e, |fb| fb.evaluated(e))?,
                     _ => self.scoped_if(e, |fb| fb.step(e, x.clone(), false))?,
                 };
                 let ty = match held {
@@ -1274,7 +1278,8 @@ impl<'a, 'c> Fb<'a, 'c> {
                 self.emit(StmtKind::Let(l, Rhs::Atom(v)), self.span(p));
                 // A parameter an `@inline` call binds is that binding wherever its body calls it or
                 // passes it on.
-                if let Pipe::Var(Slot::Param(i, ..)) = &**e
+                if let Pipe::Var(Slot::Param(i, _, c)) = &**e
+                    && c.read().is_none()
                     && function
                     && crate::sema::defs::param_local(*n)
                     && let Some(PFrame::Inline { closures, .. }) = self.params.get_mut(self.active)
@@ -1365,6 +1370,9 @@ impl<'a, 'c> Fb<'a, 'c> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.tuple(p, x, tail));
         }
+        if let std::borrow::Cow::Owned(q) = p.as_read() {
+            return self.tuple(&q, x, tail);
+        }
         let tail = tail && self.tail.is_some();
         if matches!(x, Atom::Nothing) && rules::lacks_last(p) {
             return self.unfilled(p, None);
@@ -1405,6 +1413,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// copies what it reads. A step reads the first `reads` parameters of `t`, those its
     /// declaration writes (`by_ref`).
     fn held(&mut self, q: &Pipe, t: &Ty, reads: usize, out: Option<&RoleCall>) -> R<Atom> {
+        let q = &*q.as_read();
         match q {
             Pipe::Var(Slot::Local(_, Holds::Fn(..)) | Slot::Param(..)) if !t.reads_given() => self.closure(q, Some(t)),
             q if arity(t) > reads && reads > 0 => {
@@ -1460,6 +1469,7 @@ impl<'a, 'c> Fb<'a, 'c> {
 
     /// The function value the term `p` stands for.
     fn closure(&mut self, p: &Pipe, ty: Option<&Ty>) -> R<Atom> {
+        let p = &*p.as_read();
         match p {
             Pipe::Var(Slot::Local(n, _)) => self.read_var(*n),
             Pipe::Var(Slot::Given(k)) => self.given(*k),
@@ -1862,7 +1872,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// way passed on: its argument's closure, as the body with the argument put in place passes it.
     fn passed_on(&mut self, args: &crate::sema::ast::Args, i: usize) -> Option<Atom> {
         let Pipe::Var(Slot::Param(k, _, cell)) = &args[i] else { return None };
-        if args.cell.wrap(i).is_some() {
+        if args.cell.wrap(i).is_some() || cell.read().is_some() {
             return None;
         }
         let l = match self.params.get(self.active)? {
@@ -1892,6 +1902,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// parameter does not give.
     #[allow(clippy::too_many_arguments)]
     fn by_ref(&mut self, q: &Pipe, t: &Ty, reads: usize, id: IdRule, out: Option<&RoleCall>, tail: bool, on: Option<Atom>) -> R<Atom> {
+        let q = &*q.as_read();
         let (ins, last) = t.params_of();
         let ins: Vec<Ty> = ins.into_iter().cloned().collect();
         // A declared `a->b` at `b = B->C` is the flat instance `A->B->C`: the step reads `A`
@@ -1998,6 +2009,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// The number the function argument `q`, argument `i` of the call numbered `serial`, tells
     /// itself apart by (`fun::Fun::new`).
     fn id_rule(&mut self, q: &Pipe, serial: u64, i: usize) -> IdRule {
+        let q = &*q.as_read();
         let held = match q {
             Pipe::Var(Slot::Param(i, ..)) => match self.params.get(self.active) {
                 Some(PFrame::Def(ls)) => ls.get(*i).copied(),
@@ -2366,7 +2378,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             return None;
         }
         let at = match &args[i] {
-            Pipe::Var(Slot::Param(j, _, cell)) if *j == i && cell.joint().is_none_or(|j| j.plain) => self.access(l),
+            Pipe::Var(Slot::Param(j, _, cell)) if *j == i && cell.read().is_none() && cell.joint().is_none_or(|j| j.plain) => self.access(l),
             Pipe::Var(Slot::Local(n, Holds::Value)) => self.name(*n).filter(|x| *x == self.access(l))?,
             _ => return None,
         };
@@ -2853,6 +2865,7 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// A function value over the term `p`, one parameter the value it is given:
     /// it copies the variables it reads.
     fn captured(&mut self, p: &Pipe, ty: Option<Ty>, out: Option<&RoleCall>) -> R<Atom> {
+        let p = &*p.as_read();
         if let Pipe::Apply(a) = p
             && !a.takes_previous
             && matches!(a.head, Head::Call { .. })

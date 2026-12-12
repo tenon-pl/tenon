@@ -27,7 +27,7 @@
 (def (pa x f) (f x))
 (def (tk g:num->num) (g 5))
 (def (t2 g:num->num->num) (g 5 6))
-(def (by f:num->num->num x) (ap f x))
+(def (by f:num->num->num x:num) (ap f x))
 g:num->num->num = add
 (print (tk (ap add 1)) (tk (pa 1 add)) (tk (ap (add3 1) 2)) (t2 (ap add3 1)))
 (print (tk (ap g 1)) (tk (pa 1 g)) (tk (by add 1)) (tk (by (add3 1) 2)))
@@ -179,3 +179,235 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 g:num->num->num = (add3 inc)
 
 # expect error: inc gives num->num here, where add3 takes a:num (the program starts with no previous output)
+
+# ---
+# A function variable and a parameter are read alike, alone or with some arguments written.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (pa x f) (f x))
+(def (tk g:num->num) (g 5))
+(def (tt g:(num, num)->num) (g (3, 4)))
+g:num->num->num = add
+h:num->num->num->num = add3
+(print (ap g (1, 2)) (pa (1, 2) g) (ap (h 1) (2, 3)) (ap h (1, 2, 3)) (tt g) (tt (h 1)))
+(print (list.map g (list.one (1, 2))) (list.map tk (list.map g (list.one 1))) (ap (h 1) (list.one (2, 3))))
+(list.one (1, 2)) |> (ap g) |> print
+(list.one 1) |> (ap g) |> (list.map tk) |> print
+(def (p1 f:num->num->num) (ap f (1, 2)) + (tk (ap f 1)) + (tt f))
+(def (p3 f:num->num->num->num) (ap (f 1) (2, 3)) + (tk (ap (f 1) 2)) + (tt (f 1)))
+(print (p1 add) (p1 g) (p3 add3) (p3 h))
+(def (of f:num->num->num x) (ap f x))
+(print (of g (1, 2)))
+
+# expect stderr: 3 3 123 123 7 134
+# expect stderr: [3] [6] [123]
+# expect stderr: [3]
+# expect stderr: [6]
+# expect stderr: 16 16 382 382
+# expect stderr: 3
+# expect signature of: (of f:num->num->num x:(num, num)) num
+# expect warning: (one 1) does not read the previous step's output, which is dropped
+# expect value: [6]
+
+# ---
+# The type of a parameter without one written comes from its other uses, wherever they are.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+(def (t2 g:num->num->num) (g 5 6))
+(def (tt g:(num, num)->num) (g (3, 4)))
+(def (a1 f) (t2 f) |> x = id |> (ap f (1, 2)) + x)
+(def (a2 f) (ap f (1, 2)) |> x = id |> (t2 f) + x)
+(def (a3 f) (tk (ap f 1)) + (t2 f) + (tt f))
+(def (a4 f) (tt f) + (t2 f) + (tk (ap f 1)))
+(def (b1 f) (f 1 2 3) + (ap (f 1) (2, 3)) + (tk (ap (f 1) 2)))
+(def (b2 f) (tt (f 1)) + (ap (f 1) (2, 3)) + (f 1 2 3))
+(def (b3 f x) (ap (f x) 3) + (tk (f x)) + (t2 f))
+(print (a1 add) (a2 add) (a3 add) (a4 add) (b1 add3) (b2 add3) (b3 add 1))
+
+# expect stderr: 14 14 24 24 371 380 21
+
+# ---
+# Where nothing tells how many it takes, it takes one.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+(def (f1 f x) (ap f x))
+(def (f2 f) (ap f (1, 2)))
+(print (f1 add (1, 2)) (tk (f1 add 1)) (f2 add))
+
+# expect stderr: 3 6 3
+# expect signature f1: (f1 f:a->b x:a) b
+# expect signature f2: (f2 f:(num, num)->a) a
+
+# ---
+# In a tuple, in the value of a tag, in an operand, in another variable and in a branch.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+(def (t2 g:num->num->num) (g 5 6))
+(infix left 5 ~~)
+(def (~~ g:_->_ n:_) (g n))
+(def (tp t) (g:_->_, n) = t |> (g n))
+(def (tq t:((num, num)->num, num)) (g:(num, num)->num, n) = t |> (g (n, n)))
+(type (bx a) <bx: (num, num)->a | nobx>)
+(def (bv b) (case (bx f:_->_) (f (1, 2)) nobx 0 b))
+g:num->num->num = add
+(print (tp (g, (1, 2))) (tk (tp (g, 1))) (tq (g, 2)) (bv (bx g)) (g ~~ (1, 2)) (tk (g ~~ 1)))
+(print (if 1 g g (1, 2)) (tk (if 1 g g 1)) (ap (if 1 g g) (1, 2)))
+(def (v1 f) u:(num, num)->num = f |> w:_->_ = f |> (u (1, 2)) + (w (3, 4)) + (t2 f))
+(def (v2 f) (t2 f) + (tp (f, (1, 2))) + (bv (bx f)) + (f ~~ (1, 2)))
+(print (v1 add) (v2 add))
+
+# expect stderr: 3 6 4 3 3 6
+# expect stderr: 3 6 3
+# expect stderr: 21 20
+
+# ---
+# In the body and in the arguments of an @inline function.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+(def (t2 g:num->num->num) (g 5 6))
+(def (tt g:(num, num)->num) (g (3, 4)))
+(def @inline (i1 f x) (ap f x))
+(def @inline (i2 f) (t2 f) |> x = id |> (ap f (1, 2)) + x)
+(def @inline (i3 f) (ap f (1, 2)) |> x = id |> (t2 f) + x)
+(def @inline (i4 f:num->num->num->num) (ap (f 1) (2, 3)) + (tt (f 1)))
+g:num->num->num = add
+(print (i1 g (1, 2)) (tk (i1 g 1)) (i2 g) (i3 g) (i2 add) (i3 add) (i4 add3))
+
+# expect stderr: 3 6 14 14 14 14 257
+
+# ---
+# In functions that call each other, whichever is written first.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+(def (c1 f n:num) (if (n > 0) (c2 f (1, 2)) (t2 f) n))
+(def (c2 f x) (if (id > 5) (c1 f 0) (ap f x) 1))
+(def (d2 f t) (if (id > 5) (d1 f 0) (d3 t) 1))
+(def (d1 f n:num) (if (n > 0) (d2 f (f, (1, 2))) (t2 f) n))
+(def (d3 t) (g:_->_, n) = t |> (g n))
+(print (c1 add 1) (c1 add 0) (d1 add 1))
+
+# expect stderr: 3 11 3
+
+# ---
+# Bound again where a value is given before it.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (t2 g:num->num->num) (g 5 6))
+(def (z x) h:num->num->num = (add3 1) |> 7 |> h:_->_ = (add3 x) |> (t2 h))
+(print (z 2))
+
+# expect stderr: 256
+# expect warning: z: function variable h is bound again before its value is read
+# expect warning: z: (t2 h) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+g:num->num->num = add
+(t2 (ap g (1, 2)))
+
+# expect error: t2 takes g:num->num->num; (ap g (1, 2)) is num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+g:num->num->num = add
+(t2 (ap g 1))
+
+# expect error: t2 takes g:num->num->num; (ap g 1) is num->num
+
+# ---
+(import imports.flow)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+(def (z f:num->num->num) (t2 (ap f (1, 2))))
+
+# expect error: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) is num
+
+# ---
+(import imports.flow)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+(def (z f) (t2 f) + (t2 (ap f (1, 2))))
+
+# expect error: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) is num
+
+# ---
+(import imports.flow)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+(def (z f) (f 1 2 3) + (t2 (ap (f 1) (2, 3))))
+
+# expect error: def (z f): (f 1 2 3) + (t2 (ap (f 1) (2, 3))) has operands of two types: num->num->num and num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+g:num->num->num = add
+(ap g "a")
+
+# expect error: g takes (num, num); here it gets a text
+
+# ---
+(import imports.flow)
+(def (ap f x) (f x))
+(def (t2 g:num->num->num) (g 5 6))
+(def (z f) (t2 f) + (ap f "a"))
+
+# expect error: def (z f): f takes (num, num); here it gets a text
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+g:num->num->num = add
+(list.one 1) |> (filter g)
+
+# expect error: g takes (num, num); here it gets a num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+g:num->num->num = add
+(ap g (1, 2, 3))
+
+# expect error: g takes (num, num); here it gets (num, num, num)
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (by f:num->num->num x) (ap f x))
+(by add 1)
+
+# expect error: by takes x:(num, num); here it gets a num: (by f:num->num->num x:(num, num)) num
+
+# ---
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (tk g:num->num) (g 5))
+h:num->num->num->num = add3
+(def (inc n:num) n + 1)
+(tk (ap (h inc) 2))
+
+# expect error: inc gives num->num here, where h takes num (the program starts with no previous output)

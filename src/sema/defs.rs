@@ -1732,7 +1732,7 @@ fn direct(c: &Call, args: &[Pipe]) -> Option<Arc<Pipe>> {
         return None;
     }
     // A parameter put in place would lose how it is fed where that is not as it is.
-    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.joint().is_some_and(|j| !j.plain))) {
+    if any(own, false, &mut |q| matches!(q, Pipe::Var(Slot::Param(i, _, cell)) if s.pipes.get(*i).is_none_or(Option::is_none) || cell.read().is_some() || cell.joint().is_some_and(|j| !j.plain))) {
         return None;
     }
     let body = match &def.last {

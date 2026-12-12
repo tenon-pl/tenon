@@ -6,7 +6,7 @@
 use super::ast::{Apply, Args, Cell, Choice, Fun, Head, Holds, On, Pipe, Slot, show_expr};
 use crate::host::builtins::{Builtin, BuiltinRef};
 use super::defs::Call;
-use super::infer::{Allow, At, Fault, Infer, Inst, Kind, Own, Rule, Take, TupleUse, Who};
+use super::infer::{Allow, At, Fault, Infer, Inst, Kind, Left, Own, Rule, Take, TupleUse, Who};
 use crate::sym::{Name, Sym};
 use crate::types::{Rep, Sig, Ty};
 
@@ -477,7 +477,7 @@ fn previous_choice<'a>(cx: &mut Infer<'a>, c: &'a Choice, previous: &Ty) -> Resu
     }
     let out = cx.fresh();
     let (on, gives) = (previous.clone(), out.clone());
-    cx.wait(previous.clone(), previous_reading, |_, _| Choice::PREVIOUS, Box::new(move |cx, k| {
+    cx.wait(previous.clone(), previous_reading, |_, _| Left::Last(Choice::PREVIOUS), Box::new(move |cx, k| {
         c.picked.set_pick(k);
         let q = c.reading(k)?;
         let t = step(cx, q, &on)?;
@@ -518,7 +518,7 @@ fn value_step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty, wanted: impl F
                     Ty::Nothing => Some(0),
                     _ => Some(1),
                 };
-                cx.wait(r, decide, |_, _| 1, Box::new(move |_, k| if k == 0 { Err(error) } else { Ok(()) }));
+                cx.wait(r, decide, |_, _| Left::Last(1), Box::new(move |_, k| if k == 0 { Err(error) } else { Ok(()) }));
             }
             _ => {}
         }
@@ -1197,8 +1197,8 @@ fn arg_reading(cx: &Infer, t: &Ty) -> Option<usize> {
 }
 
 /// `arg_reading` where nothing tells it: a type left a variable is no function.
-fn arg_reading_left(cx: &Infer, t: &Ty) -> usize {
-    super::elab::reading_of(&cx.zonk(t))
+fn arg_reading_left(cx: &Infer, t: &Ty) -> Left {
+    Left::Last(super::elab::reading_of(&cx.zonk(t)))
 }
 
 /// Checks the reading of the argument `c` for a parameter declared `decl` that its type picks
@@ -1261,6 +1261,9 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// constant function of the value it gives (`Infer::evaluated_site`). A call in it that lacks
 /// several parameters is read once `w` tells how (`several_told`).
 fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
+    if let Some((cell, given)) = held_fn(a) {
+        return held_arg(cx, a, cell, given, w, v, at, whose);
+    }
     let Pipe::Apply(call) = a else { return fn_written(cx, a, w, v, at, whose) };
     if !call.takes_previous || call.holes.len() < 2 || call.result == Ty::Nothing {
         return fn_written(cx, a, w, v, at, whose);
@@ -1271,14 +1274,7 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
     let (w, v) = (w.clone(), v.clone());
     let run = move |cx: &mut Infer<'a>, k: usize| match k {
         FILLED => fn_written(cx, a, &w, &v, at, whose),
-        _ => {
-            let g = step(cx, a, &Ty::Nothing)?;
-            at.evaluated(true);
-            match cx.fn_runs_as(&g, &Ty::func(w, v)) {
-                true => Ok(()),
-                false => Err(format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), cx.zonk(&g))),
-            }
-        }
+        _ => fn_itself(cx, a, &w, &v, at, whose),
     };
     let decide: super::infer::Decide = if bare(a) { name_told } else { several_told };
     match decide(cx, &on) {
@@ -1295,6 +1291,150 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
 const FILLED: usize = 0;
 /// It is the function itself, `a` its first parameter left and `b` the function of the others.
 const ITSELF: usize = 1;
+
+/// `fn_arg` for a function variable or parameter `a`, or a call of one with `given` arguments: what
+/// it lacks is told by its type, which the check may find only from its other uses. Read as more than
+/// it is written, it is that application, kept at `cell`.
+#[allow(clippy::too_many_arguments)]
+fn held_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, cell: &'a Cell, given: usize, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
+    cell.set_read(None);
+    let have = match a {
+        Pipe::Var(x) => held_type(cx, x),
+        Pipe::Apply(call) => match &call.head {
+            Head::Value(Pipe::Var(x), _) => held_type(cx, x),
+            _ => unreachable!("a function variable or parameter called"),
+        },
+        _ => unreachable!("a function variable or parameter"),
+    };
+    let rest = cx.fresh();
+    let called = (0..given).fold(Vec::new(), |mut ts, _| {
+        ts.push(cx.fresh());
+        ts
+    }).iter().rev().fold(rest.clone(), |r, t| Ty::func(t.clone(), r));
+    if !cx.same_type(&have, &called) {
+        return fn_written(cx, a, w, v, at, whose);
+    }
+    let on = Ty::Tuple([w.clone(), v.clone(), rest.clone()].into_iter().collect());
+    let (w, v) = (w.clone(), v.clone());
+    let run = move |cx: &mut Infer<'a>, k: usize| {
+        let (holes, result) = lacked(cx, &rest);
+        let (alone, written) = match a {
+            Pipe::Apply(call) => (given == 0 && call.holes.is_empty(), call.takes_previous && call.holes.len() == holes.len()),
+            _ => (true, false),
+        };
+        if holes.is_empty() || alone && holes.len() == 1 {
+            return fn_written(cx, a, &w, &v, at, whose);
+        }
+        if !written && !(alone && k == ITSELF) {
+            cell.set_read(Some(a.filled(&holes, result)));
+        }
+        let a = cell.read().unwrap_or(a);
+        match k {
+            FILLED => fn_written(cx, a, &w, &v, at, whose),
+            _ => fn_itself(cx, a, &w, &v, at, whose),
+        }
+    };
+    let (decide, left): (super::infer::Decide, super::infer::Fallback) = match given {
+        0 => (held_told, held_left),
+        _ => (called_told, called_left),
+    };
+    match decide(cx, &on) {
+        Some(k) => run(cx, k),
+        None => {
+            cx.wait(on, decide, left, Box::new(run));
+            Ok(())
+        }
+    }
+}
+
+/// The cell of a function variable or parameter, or of a call of one, and how many arguments it is
+/// given; `None` for anything else.
+fn held_fn(a: &Pipe) -> Option<(&Cell, usize)> {
+    let held = |x: &Pipe| matches!(x, Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))));
+    let given = match a {
+        Pipe::Apply(call) => match &call.head {
+            Head::Value(f, args) if held(f) => args.len(),
+            _ => return None,
+        },
+        a if held(a) => 0,
+        _ => return None,
+    };
+    Some((a.read_cell()?, given))
+}
+
+/// The type of the function variable or parameter `x`.
+fn held_type(cx: &mut Infer, x: &Slot) -> Ty {
+    match x {
+        Slot::Param(i, ..) => cx.params[cx.base + *i].clone(),
+        Slot::Local(n, Holds::Fn(t, _)) => cx.fn_held(*n, t),
+        _ => unreachable!("a function variable or parameter"),
+    }
+}
+
+/// The parameters a function of type `t` lacks and its result.
+fn lacked(cx: &Infer, t: &Ty) -> (Vec<Ty>, Ty) {
+    let t = cx.zonk(t);
+    let (ps, r) = t.params_of();
+    (ps.into_iter().cloned().collect(), r.clone())
+}
+
+/// The reading the types `on` of a function variable or parameter written alone tell: what is
+/// taken, `a` and `b`, and its type. A value that is no tuple fills no several parameters, so it goes
+/// to the first one, however many there are.
+fn held_told(cx: &Infer, on: &Ty) -> Option<usize> {
+    let on = cx.zonk(on);
+    let Some([a, _, have]) = on.positions() else { unreachable!("the types of a function held") };
+    let (holes, result) = lacked(cx, have);
+    match (a, result) {
+        (Ty::Var(_) | Ty::Tuple(_), Ty::Var(_)) => None,
+        (_, Ty::Var(_)) => Some(ITSELF),
+        _ => lacks_told(cx, &on, holes.len(), name_told),
+    }
+}
+
+/// `held_told` for a call with arguments written.
+fn called_told(cx: &Infer, on: &Ty) -> Option<usize> {
+    let on = cx.zonk(on);
+    let Some([.., have]) = on.positions() else { unreachable!("the types of a function held") };
+    match lacked(cx, have) {
+        (_, Ty::Var(_)) => None,
+        (holes, _) => lacks_told(cx, &on, holes.len(), several_told),
+    }
+}
+
+fn lacks_told(cx: &Infer, on: &Ty, lacks: usize, told: super::infer::Decide) -> Option<usize> {
+    if lacks < 2 { Some(FILLED) } else { told(cx, &several_on(cx, on)) }
+}
+
+/// The types `told` reads for `on`, those of a function held that lacks several parameters.
+fn several_on(cx: &Infer, on: &Ty) -> Ty {
+    let Some([a, b, have]) = on.positions() else { unreachable!("the types of a function held") };
+    let (holes, result) = lacked(cx, have);
+    let rest = Ty::function(&holes[1..], result.clone());
+    Ty::Tuple([a.clone(), b.clone(), Ty::Tuple(holes.iter().cloned().collect()), holes[0].clone(), rest, result].into_iter().collect())
+}
+
+fn held_left(cx: &Infer, on: &Ty) -> Left {
+    lacks_left(cx, on, name_told)
+}
+
+fn called_left(cx: &Infer, on: &Ty) -> Left {
+    lacks_left(cx, on, several_told)
+}
+
+/// `held_told` at the end of the check, where the type of the function is still open: it has the
+/// parameters its type gives then.
+fn lacks_left(cx: &Infer, on: &Ty, told: super::infer::Decide) -> Left {
+    let on = cx.zonk(on);
+    let Some([a, _, have]) = on.positions() else { unreachable!("the types of a function held") };
+    if lacked(cx, have).0.len() < 2 {
+        return Left::First(FILLED);
+    }
+    match (a, left(cx, &several_on(cx, &on), told)) {
+        (Ty::Var(_), k) => k,
+        (_, Left::First(k) | Left::Last(k)) => Left::First(k),
+    }
+}
 
 /// The types of the parameters the call `a` leaves and of its result, in fresh variables.
 fn holes_of(cx: &mut Infer, a: &Apply) -> (Vec<Ty>, Ty) {
@@ -1319,11 +1459,11 @@ fn several_told(cx: &Infer, on: &Ty) -> Option<usize> {
     told(cx, on, &junction_fits)
 }
 
-fn name_left(cx: &Infer, on: &Ty) -> usize {
+fn name_left(cx: &Infer, on: &Ty) -> Left {
     left(cx, on, name_told)
 }
 
-fn several_left(cx: &Infer, on: &Ty) -> usize {
+fn several_left(cx: &Infer, on: &Ty) -> Left {
     left(cx, on, several_told)
 }
 
@@ -1344,17 +1484,17 @@ fn told(cx: &Infer, on: &Ty, fits: &dyn Fn(&Ty, &Ty, &Ty) -> bool) -> Option<usi
 
 /// `told` at the end of the check, where `a` is still unknown: by the value a step waits to give
 /// it, else the parameters are filled.
-fn left(cx: &Infer, on: &Ty, decide: super::infer::Decide) -> usize {
+fn left(cx: &Infer, on: &Ty, decide: super::infer::Decide) -> Left {
     let on = cx.zonk(on);
     let [a, b, all, first, rest, _] = on.positions().expect("the types of the call") else { unreachable!() };
     if !matches!(a, Ty::Var(_)) {
-        return decide(cx, &on).unwrap_or(FILLED);
+        return Left::Last(decide(cx, &on).unwrap_or(FILLED));
     }
     let fits = |g: &Ty, p: &Ty| may_be(g, p) || junction_fits(g, p, &Ty::Var(u32::MAX));
-    match cx.awaited(a) {
+    Left::Last(match cx.awaited(a) {
         Some(g) if may_be(b, rest) && !fits(&g, all) && fits(&g, first) => ITSELF,
         _ => FILLED,
-    }
+    })
 }
 
 fn junction_fits(given: &Ty, takes: &Ty, result: &Ty) -> bool {
@@ -1375,6 +1515,16 @@ fn may_be(a: &Ty, b: &Ty) -> bool {
         (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && all(xs, ys),
         (Ty::Sum(x) | Ty::Rec(x), Ty::Sum(y) | Ty::Rec(y)) => x.same_def(y) && all(&x.args, &y.args),
         (a, b) => a == b,
+    }
+}
+
+/// `fn_arg` where what is written is the function itself, whose arguments written read no value.
+fn fn_itself<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
+    let g = step(cx, a, &Ty::Nothing)?;
+    at.evaluated(true);
+    match cx.fn_runs_as(&g, &Ty::func(w.clone(), v.clone())) {
+        true => Ok(()),
+        false => Err(format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), cx.zonk(&g))),
     }
 }
 
@@ -1564,7 +1714,7 @@ fn gives_or_previous<'a>(cx: &mut Infer<'a>, r: Ty, gives: Ty, previous: &Ty) ->
         None => {
             let out = cx.fresh();
             let (o, previous) = (out.clone(), previous.clone());
-            cx.wait(r, decide, |_, _| 1, Box::new(move |cx, k| {
+            cx.wait(r, decide, |_, _| Left::Last(1), Box::new(move |cx, k| {
                 let t = if k == 0 { previous } else { gives };
                 match cx.unify_step(&o, &t) {
                     true => Ok(()),
@@ -1971,6 +2121,11 @@ fn positions<'a>(cx: &mut Infer<'a>, ps: &'a [(Pipe, Ty)], cell: Cell, previous:
 fn position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, want: Option<&Ty>, previous: &Ty, at: At) -> Result<Ty, String> {
     Ok(match (t, q) {
         (Ty::Var(super::elab::ELEM), Pipe::Var(Slot::Param(i, ..))) => cx.params[cx.base + *i].clone(),
+        (t, q @ Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..)))) if want.unwrap_or(t).reads_given() && t.is_function() => {
+            let t = want.cloned().unwrap_or_else(|| fresh_vars(cx, t));
+            fn_position(cx, q, &t, at)?;
+            t
+        }
         (t, Pipe::Var(Slot::Param(i, ..))) if t.is_function() => {
             let (t, i) = (want.cloned().unwrap_or_else(|| fresh_vars(cx, t)), cx.base + *i);
             let have = cx.params[i].clone();
