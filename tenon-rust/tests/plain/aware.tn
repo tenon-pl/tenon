@@ -33,5 +33,11 @@
 (extern (spend @mut c:coin) (num, coin))
 # c written by Display between < and >.
 (extern (shown c:coin) text)
+# A twin, a library type with a parameter copied by Clone.
+(foreign @clone @rust aware_lib::Twin<$a> (twin a) obj)
+# n and n + 1.
+(extern (twin n:num) (twin num))
+# The second of t.
+(extern (second t:(twin num)) num)
 # cs written by Debug.
 (extern (debugged cs:[coin]) text)

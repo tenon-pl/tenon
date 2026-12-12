@@ -198,7 +198,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 **时限**不归语言管：要限时的宿主在自己的函数里查。
 
-- 玩具宿主的 `upper`、`best`、`memo`……、mba 的 pass 和组合子开头 `if past() { return ...; }`。
+- 玩具宿主的 `upper`、`best`、`memo`……开头 `if past() { return ...; }`。
 - 它们把最后一个参数的值作成结果类型的值给出：原样、它的 `some` 或只有它的列表。
 
 **报错**
@@ -237,13 +237,13 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 **宏**
 
 - `rust_path!`：
-  - `p` 以 `crate::` 开头时是这个 crate 的名字接上其余部分：mba 的 `rust_path!(crate::counter::Counter::new)` 得 `eggy1::counter::Counter::new`。
-  - 在测试 `lang_files` 的模块 `toy` 里写 `rust_path!(Sym)` 得 `lang_files::toy::Sym`。
+  - `p` 以 `crate::` 开头时是这个 crate 的名字接上其余部分：测试 `lang_files` 里的 `rust_path!(crate::toy::Sym)` 得 `lang_files::toy::Sym`。
+  - 别的是所在模块的路径接上 `p`：在那里的模块 `toy` 里写 `rust_path!(Sym)` 得同一个。
 
 **报错**
 
 - `NAME is declared without code, which a program read to be lowered does not run`：运行到这样的 `extern`。
-- `library mba is declared without code, and the code of mba.f is registered`；`... and a Rust type is registered for term`。
+- `library t is declared without code, and the code of t.f is registered`；`... and a Rust type is registered for thing`。
 
 </details>
 
@@ -581,15 +581,14 @@ pub fn scopes(cx: &Cx) -> u64 {
 - 进程里派生的代码每次调用宿主函数给它一个。它借着所在运行的状态栈和层数，再记下这次调用；`RunStep`、`RunCond` 经它运行这次调用的函数参数。
 - 编译成 Rust 的程序的运行用 `Cx::new(max_depth)` 做一个（`rt::run` 做，第 10.2 节），宿主函数都收到它。
 - `Fun::call` 是自己的运行，从空的状态栈开始（`call_with` 放进一个）。
-- `failed()`：当前运行里嵌套的运行记下、又没能返回的错误（第 6 节 `Error::fail`）。
 
-运行号不在语言里：要按运行分开记录的宿主自己记号（mba 的 `regions` 记下它在等哪一个 `best`）。
+运行号不在语言里：要按运行分开记录的宿主自己记号。
 
 **`Step`、`Cond`**
 
-- `&S` 也是 `Step`（`&C` 也是 `Cond`），所以 `&dyn Step<A, B>` 可以作一个类型参数。宿主在自己的代码里按需要擦掉类型：mba 的 `Sub` 收 `&S` 后存成 `&dyn Step`，算法的模块不必是泛型的。
+- `&S` 也是 `Step`（`&C` 也是 `Cond`），所以 `&dyn Step<A, B>` 可以作一个类型参数。宿主在自己的代码里按需要擦掉类型：收 `&S` 的函数可以把它作 `&dyn Step` 往下交，它调用的代码就不必是泛型的。
 - 进程里派生的代码给的是 `RunStep<A, B>`、`RunCond<A>`：调用的第 `i` 个参数，经 `cx` 记下的调用（`Call::run`）在调用所在的运行里运行。
-- `id`、`name` 每次用时由这次调用做一个 `Fun`。要反复用的宿主自己留着结果（mba 的 `Sub` 第一次用时留下号）。
+- `id`、`name` 每次用时由这次调用做一个 `Fun`。要反复用的宿主自己留着结果。
 
 **`Fun`**
 
@@ -603,7 +602,6 @@ pub fn scopes(cx: &Cx) -> u64 {
   - 函数值不复制所在运行的变量时有号，复制的是 `None`。
   - 不算的：它自己先绑定再读的变量（序列里前面的赋值、`case` 的分支绑定的名字），和展开的 `@inline` 函数体里的，包括调用留给上一步的输出的参数（`(index 0) |> (else 0) |> list.one` 有 `id`）。
 - `name()`：函数名，或它在源文本里写的那一段（原样，第 6 节的层数的错误同），用于报错。
-- `failed()`：同 `Cx::failed`。
 - `Compiled::function`：
   - 它的调用是自己的运行（层数默认 2000）。
   - 在运行里调用（`execute_then`）时借着 `Compiled`。
@@ -846,7 +844,7 @@ let closure = run(|o| {
 
 **给全局变量设值**
 
-- 宿主要给全局变量设值时把 `NAME = VALUE` 写进程序的源（《[程序](program_cn.md#run-api)》 第 3 节）。eggy1 的命令行走闭包编译时就是这样写 `mba.num_type = "u8"` 的。
+- 宿主要给全局变量设值时把 `NAME = VALUE` 写进程序的源（《[程序](program_cn.md#run-api)》 第 3 节）。`tenon-rust/toy-build/programs/limit.tn` 这样设 `toy.time_limit = 0`。
 - 编译成 Rust 的程序用生成的 `Settings`（第 10.2 节）。
 
 **编译成 Rust 的程序**
@@ -856,10 +854,25 @@ let closure = run(|o| {
 
 **`Error`**
 
-- `fail()` 把它记成当前运行的错误，给嵌套的运行用。
-  - 在 `Fun::call` 里失败、又不能返回 `Result` 的代码（只给出 `Option` 的回调）调 `e.fail()`。
-  - 在进程里这个运行之后的每一步都给出这个错误；编译成 Rust 的程序接着运行，结束时以它作运行的错误。
-  - 外层用 `Cx::failed()`、`Fun::failed()` 查。
+- 错误只作为结果 `Err(e)` 离开宿主函数；在进程里和编译后一样，运行在那里以 `e` 结束，这次调用之后的都不运行。
+- 函数参数可能在一个 Rust 库的回调里运行，而回调不能返回 `Result`（只给出 `bool` 或 `Option`）。这时宿主函数把错误留在回调外面的局部变量里，库返回后再把它返回；有了错误以后回调不再调用函数参数。玩具宿主的 `kept`，用 `Vec::retain`：
+
+```rust
+pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut error = None;
+    g.retain(|s| {
+        error.is_some()
+            || c.holds(cx, s).unwrap_or_else(|e| {
+                error = Some(e);
+                true
+            })
+    });
+    error.map_or(Ok(g), Err)
+}
+```
 
 **`Compiled` 和内存**
 
@@ -1093,7 +1106,7 @@ fn past() -> bool {
 - 进程没有 `install` 时不调用 `on_start`，宿主在运行前自己做它做的事：
   - 生成的模块的 `global(full)`（`full` 是 `Full`）给出同样的 `Global`；
   - `GLOBALS` 是全部，一个 `rt::Globals`：按模块和名字写出，有库带 `on_start` 时第一次开始驻留成 `Full`，之后按编号找，没驻留时按文本比；
-  - eggy1 的 `compiled::run` 这样找到 `mba.time_limit`。
+  - `tenon-rust/toy-build` 的测试 `uninstalled` 这样找到 `toy.time_limit`。
 - 两条路上 `Global` 的读法相同。
 
 **时钟和时限**
@@ -1221,7 +1234,9 @@ fn past() -> bool {
   - `obj` 且没有 `@clone`、没有类型参数的登记成 `rt::Held<PATH>`（`carried`，路径是声明的）；
   - 再由 `rt::held::<PATH>(rt::HeldType { name, show, eq })` 登记它的类型名，以及源里写了 `impl (show T)`、`impl (eq T)` 的 `extern` 时它们的包装函数（按角色 `ir::role_trait` 找）；
   - `Held` 的 `type_name`、`show`、`same` 用它们（Python 的 `Foreign` 的 `type_name`、`str`、`==` 也是，《[Python 绑定](python_cn.md#values)》 第 3 节）；没写 `show` 时写类型名，没写 `eq` 时只有同一个 `Rc` 相等；
-  - `@clone` 的是 `Library::foreign::<PATH>`（库自己实现 `Foreign`）。
+  - `@clone` 的登记成 `PATH` 本身（`carried`），它的 `Foreign` 由库实现；带类型参数的登记成 `Value`，因为包装函数收、给的都是 `Value`，没有函数写出它的哪一个 Rust 类型。
+- 每个外部类型一个检查，构建的报错靠它写出是哪个类型（《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节）：常量 `const _: () = { type T = PATH; ... };`，里面调用 `rt::declared_word`、`declared_float`、`declared_str`、`declared_clone` 或 `declared_obj`（类型参数带着载体要的约束）。没有 `@clone` 的 `obj` 类型还为 `T` 实现生成的代码里的一个 trait，两个类型是同一个 Rust 类型时就冲突；`@clone` 的由 `rt::declared_name` 比较 `T::NAME`。带类型参数的按包装函数用到的每个 Rust 类型检查。
+- `generate` 为程序用到的、只有声明的库的每个外部类型写同样的检查，没有上面这两项。
 - 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片），包装函数先收上下文：交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
 - `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
 - `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified M)` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
@@ -1320,13 +1335,13 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 收函数的、类型里有类型变量的、有约束的项在 Rust 里是泛型，实例化的类型只有宿主知道（`best::<RunStep<..>>`、`skip::<Value>`）。
   - 生成的代码不登记它们，宿主在调 `register` 之前自己登记。
   - 带类型参数的外部类型也是，带 `@mut` 或 `@rust TYPE` 参数的项也是：它们调用不认识语言的 Rust 函数。
-- 只在类型上泛型的函数可以在声明的路径上写出实例化（`@rust eggy1::builtin_passes::show::<eggy1::cand::Cand>`），编译后的代码也照这个路径调用。
-- 宿主在登记库的模块里 `include!(concat!(env!("OUT_DIR"), "/FILE"))`。`library()` 里先登记源、`opens`、泛型的项，再 `register(&mut l)`、`on_start`。eggy1 的 mba 这样做（`build.rs`、`builtin_passes::library`）。
+- 只在类型上泛型的函数可以在声明的路径上写出实例化（`@rust PATH::<crate::toy::Sym>`），编译后的代码也照这个路径调用。
+- 宿主在登记库的模块里 `include!(concat!(env!("OUT_DIR"), "/FILE"))`。`library()` 里先登记源、`opens`、泛型的项，再 `register(&mut l)`、`on_start`。
 - 玩具宿主没有 `build.rs`：它编进 `tenon-lang` 自己的测试，`tenon-lang` 不能依赖 `tenon-rust`。所以生成的 `tests/toy/registered.rs` 放在仓库里，`tenon-rust` 的测试 `registered` 核对它是生成的那份（`UPDATE_GOLDEN=1` 重写）。
 
 **宿主的 crate**
 
-- eggy1 的 `build.rs` 把 `src/command.tn` 编成 `compiled::command`。
+- `tenon-rust/toy-build` 就是这样的 crate：它的 `build.rs` 把 `programs/` 的程序编成模块 `memo`、`limit`、`globals`……，各有自己的 `run`。
 
 **生成的模块**
 
@@ -1349,8 +1364,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **运行它**
 
 - 输出口是 `options.output`（同 `Options`，第 6 节）。
-- 它清掉上次记下的失败，用 `Cx::new(options.max_depth)` 做这次运行的上下文。
-- eggy1 的 `compiled::run` 就这样跑（`mba` 没有装，它自己先找到 `mba.time_limit`）。
+- 它用 `Cx::new(options.max_depth)` 做这次运行的上下文。
+- 没有装库的进程也这样跑编译好的程序；它的宿主先自己找到要用的变量，做 `on_start` 会做的事（第 8 节）。
 
 </details>
 
@@ -1489,7 +1504,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 项声明的路径（`@rust PATH`、`(rust MODULE)` 的 `MODULE::NAME`，Rust 关键字写成 `r#NAME`，《[语言的模块](std_cn.md#rust-paths)》 第 1 节）原样写进生成的代码，所以它要在**编进生成的代码的那个 crate** 里指得到那个函数或类型。
 
 - `crate::` 开头的路径指登记它的 crate：用这个库的程序只能编进那个 crate（由它自己的 `build.rs` 编）。
-- 以 crate 名开头的路径（`eggy1::builtin_passes`）在看得见那个名字的地方都指得到：依赖它的 crate 里（项要是 `pub` 的），和登记它的 crate 自己里，那时它的根要写 `extern crate self as NAME;`。
+- 以 crate 名开头的路径（`aware_lib::Coin`）在看得见那个名字的地方都指得到：依赖它的 crate 里（项要是 `pub` 的），和登记它的 crate 自己里，那时它的根要写 `extern crate self as NAME;`。
 - `install` 核对路径时（第 5 节），`typed!`、`rust_path!` 给的路径里 `crate::` 已换成 crate 的名字（`CARGO_CRATE_NAME`）。声明的 `crate::` 配任何 crate 名，别的要完全相同。
 
 <details>
@@ -1577,7 +1592,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **Rust 路径和生成的代码所在的 crate**
 
 - 玩具宿主写 `(rust crate::toy)`，编进每个把它的代码放在模块 `toy` 里的 crate（测试 `lang_files`、`host`、对比测试的 crate、`toy-build`）。
-- mba 写 `eggy1::…`，eggy1 的 `lib.rs` 有 `extern crate self as eggy1;`。
+- 程序也编进别的 crate 的库写自己 crate 的名字；它自己的 crate 也编译程序时，它的 `lib.rs` 有 `extern crate self as NAME;`。
 - std 写 `tenon_std::…`，任何依赖 `tenon-std` 的 crate 里都指得到。
 
 **报错**
@@ -1589,7 +1604,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 ### 10.7 只在进程里的
 
 - 运行时才给出的程序和定义：`run`、`execute`、`Session`、`Compiled::function`、命令 `tenon`，Python 的模块（《[Python 绑定](python_cn.md)》）。
-- 宿主自己决定什么时候跑编译好的程序（eggy1 的命令行没有 `--program` 时跑编译好的，有时在进程里运行）。
+- 宿主自己决定什么时候跑编译好的程序（命令行可以默认跑编译好的，给了程序时在进程里运行它）。
 
 <details>
 <summary>细节</summary>

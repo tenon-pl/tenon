@@ -159,7 +159,47 @@ fn deeper(args: &[Text]) -> u8 {
     1 + args.iter().map(|a| a.1).max().unwrap_or(0)
 }
 
+/// The Rust type of a foreign type whose library is declared without code, so that only the crate
+/// built shows whether it fits the declaration.
+pub(super) struct Declared {
+    pub(super) full: Full,
+    pub(super) path: String,
+}
+
+impl Declared {
+    /// The item checking that the type fits its declaration, on a line of its own, whose errors
+    /// `diagnose` reads; `in_process` for code registering it, where one Rust type holds the
+    /// values of one foreign type held in an `Rc`, and a `@clone` one is named as it says itself.
+    pub(super) fn check(&self, in_process: bool) -> String {
+        let Declared { full, path } = self;
+        let Some(f) = declared_type(*full) else { return String::new() };
+        let (held, named) = match (in_process, f.cloned) {
+            (true, false) => (" impl OneType for T {}", String::new()),
+            (true, true) => ("", format!(" rt::declared_name::<T>({:?}, {:?});", full.module().as_str(), full.name().as_str())),
+            (false, _) => ("", String::new()),
+        };
+        let fits = match (f.carrier, f.cloned) {
+            (Carrier::Word, _) => "declared_word",
+            (Carrier::Float, _) => "declared_float",
+            (Carrier::Str, _) => "declared_str",
+            (Carrier::Obj, true) => "declared_clone",
+            (Carrier::Obj, false) => "declared_obj",
+        };
+        format!("{CHECK}{path};{held}{named} rt::{fits}::<T>({:?}) }};\n", full.to_string())
+    }
+}
+
+/// How the line of a `Declared::check` starts.
+pub(crate) const CHECK: &str = "const _: () = { type T = ";
+
 impl<'p> Gen<'p> {
+    /// Notes that the code names the foreign type of full name `full` by the Rust type `path`.
+    pub(super) fn declared(&mut self, full: Full, path: &str) {
+        if self.declared.iter().all(|d| d.full != full || d.path != path) {
+            self.declared.push(Declared { full, path: path.to_string() });
+        }
+    }
+
     // Types.
 
     /// The Rust type of `t`: a sum is the `enum` of its shape, the same for every way the type
@@ -261,7 +301,7 @@ impl<'p> Gen<'p> {
                     let t = self.node_text(k)?;
                     kids.push(arg(self, t));
                 }
-                shaped(&node, kids)?
+                self.shaped(&node, kids)?
             }
         };
         self.types.text[n] = Some(r.clone());
@@ -289,7 +329,7 @@ impl<'p> Gen<'p> {
                     let t = self.render(g, k)?;
                     kids.push(arg(self, t));
                 }
-                shaped(node, kids)
+                self.shaped(node, kids)
             }
         }
     }
@@ -370,6 +410,45 @@ impl<'p> Gen<'p> {
         self.enums[slot] = def;
         Ok((name, 0))
     }
+
+    /// The Rust type of a node other than an `enum`, its kids' types `kids`.
+    fn shaped(&mut self, node: &Node, kids: Vec<Text>) -> R<Text> {
+        let depth = deeper(&kids);
+        Ok(match node {
+            Node::Nothing => ("()".into(), 0),
+            Node::Foreign(t, _) => {
+                let depth = if kids.is_empty() { 0 } else { depth };
+                let args: Vec<String> = kids.into_iter().map(|k| k.0).collect();
+                let path = foreign_path(t, &args).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t)))?;
+                if let Ty::Foreign(e, _) = t && tenon_lang::installed().rust_type(*e).is_none() {
+                    self.declared(e.full(), &path);
+                }
+                match in_rc(t) {
+                    true => (format!("Rc<{path}>"), depth),
+                    false => (path, depth),
+                }
+            }
+            Node::Tuple(_) => {
+                if kids.len() > 12 {
+                    return Err(format!("a tuple of {} positions", kids.len()));
+                }
+                let mut s = String::from("(");
+                for (x, _) in kids {
+                    s += &x;
+                    s += ", ";
+                }
+                (s + ")", depth)
+            }
+            Node::Fn(ps, _) => {
+                let mut kids = kids;
+                let r = kids.pop().expect("a result").0;
+                debug_assert_eq!(kids.len(), ps.len());
+                (format!("rt::FnVal<{}, {r}>", params(kids)), depth)
+            }
+            Node::Sum(..) => (format!("Option<{}>", kids.into_iter().next().expect("a carried value").0), depth),
+            Node::Pending | Node::Global(_) => return Err("a type node without its shape".into()),
+        })
+    }
 }
 
 /// Several parameters as a tuple.
@@ -385,42 +464,6 @@ fn params(args: Vec<Text>) -> String {
             s + ")"
         }
     }
-}
-
-/// The Rust type of a node other than an `enum`, its kids' types `kids`.
-fn shaped(node: &Node, kids: Vec<Text>) -> R<Text> {
-    let depth = deeper(&kids);
-    Ok(match node {
-        Node::Nothing => ("()".into(), 0),
-        Node::Foreign(t, _) => {
-            let depth = if kids.is_empty() { 0 } else { depth };
-            let args: Vec<String> = kids.into_iter().map(|k| k.0).collect();
-            let path = foreign_path(t, &args).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t)))?;
-            match in_rc(t) {
-                true => (format!("Rc<{path}>"), depth),
-                false => (path, depth),
-            }
-        }
-        Node::Tuple(_) => {
-            if kids.len() > 12 {
-                return Err(format!("a tuple of {} positions", kids.len()));
-            }
-            let mut s = String::from("(");
-            for (x, _) in kids {
-                s += &x;
-                s += ", ";
-            }
-            (s + ")", depth)
-        }
-        Node::Fn(ps, _) => {
-            let mut kids = kids;
-            let r = kids.pop().expect("a result").0;
-            debug_assert_eq!(kids.len(), ps.len());
-            (format!("rt::FnVal<{}, {r}>", params(kids)), depth)
-        }
-        Node::Sum(..) => (format!("Option<{}>", kids.into_iter().next().expect("a carried value").0), depth),
-        Node::Pending | Node::Global(_) => return Err("a type node without its shape".into()),
-    })
 }
 
 /// Whether `t` names a type variable.

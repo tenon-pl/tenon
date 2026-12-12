@@ -80,3 +80,25 @@ pub fn shown(x: &dyn std::fmt::Display) -> String {
 pub fn debugged(x: &dyn std::fmt::Debug) -> String {
     format!("{x:?}")
 }
+
+/// A value twice, a library type with a type parameter copied by `Clone`.
+#[derive(Clone)]
+pub struct Twin<A>(pub A, pub A);
+
+impl<A: Clone + 'static> tenon_lang::Foreign for Twin<A> {
+    const NAME: &'static str = "twin";
+    fn same(&self, _: &Twin<A>) -> bool {
+        false
+    }
+    fn show(&self) -> String {
+        "twin".into()
+    }
+}
+
+pub fn twin(n: u64) -> Twin<u64> {
+    Twin(n, n + 1)
+}
+
+pub fn second(t: &Twin<u64>) -> u64 {
+    t.1
+}

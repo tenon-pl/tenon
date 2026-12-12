@@ -1,0 +1,14 @@
+# A coin of aware-lib, declared as aware.tn declares it too: the values of a @clone type say
+# themselves what they are, so two library types of its Rust type run in process.
+
+(import num)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib)
+
+# A coin.
+(foreign @clone @rust aware_lib::Coin coin obj)
+# The cents of c.
+(extern (cents c:coin) num)
+# A coin of n cents.
+(extern (coin n:num) coin)

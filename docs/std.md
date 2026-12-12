@@ -57,7 +57,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 ```
 (extern @rust tenon_std::pipe::if_then (if ...) b)
 (impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
-(foreign @rust eggy1::cand::Cand term obj)
+(foreign @clone @rust crate::toy::Sym sym obj)
 ```
 
 - `PATH` is `NAME::NAME...`, starting with a crate name; a path starting with `crate::` names the crate that registers it.
@@ -412,7 +412,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 - The core keeps no sequences of values: a type that holds values of its parameters is an `obj` type, and its library holds them in its own Rust type (std's lists in `tenon_std::List`).
 - `@written "PATTERN"` gives the type a notation ([Lexical structure and syntax](syntax.md#types) section 4): std's `@written "[_]"` makes `[X]` the type given the parameter `X`.
-- `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: mba's `term`, the toy's `sym`).
+- `@clone` is only for types with carrier `obj`. It says that code compiled to Rust stores its Rust type directly and copies it by `Clone` (types for which the host itself implements `Foreign + Clone`: the toy host's `sym`).
 - Foreign values are compared and written out only through traits ([Traits and impls](traits.md#builtin-traits) section 7): the source that registers the type writes `extern` impls of `eq` and `show` for it.
 
 <details>

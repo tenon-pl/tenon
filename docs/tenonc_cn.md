@@ -248,7 +248,7 @@ r = (compile "a+b")
 </details>
 
 <a id="unfit"></a>
-### 3.3 接不上的签名
+### 3.3 接不上的声明
 
 rustc 在生成的调用库函数的代码里报的错误，`tenonc` 写成一行，指出 `extern` 和原因：
 
@@ -257,12 +257,21 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 ```
 
 - 同一项同一原因只写一次，rustc 自己的消息不再写出。由这一项别的错误引起的错误（rustc 从 `&mut [T]` 或 `&mut str` 参数把 `@mut` 副本推成 `[T]` 或 `str`，没有变量放得下、没有函数给得出）不写出。
+- Rust 类型接不上的外部类型也这样报，写成一行，给出第一个原因：
+
+  ```
+  error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
+  ```
+
+  它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型的每个 `extern` 的；后者在类型接上以后再报。
 - 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 
 <details>
 <summary>细节</summary>
 
 - `tenonc tenon`、`tenonc python` 的登记代码也一样报。
+- `tenonc build` 检查程序用到的类型和函数，`tenonc tenon`、`tenonc python` 检查库声明的全部；带参数的类型按用到的每个 Rust 类型检查（`Pair<u64,u8>`）。
+- rustc 先查路径，再查类型，最后查借用：这次报出一种错误，改好后下次构建可能报出另一种。
 - 写在操作数前的运算符写成 `@prefix M.SYM`，实现的方法写成 `M.(TRAIT TYPE).NAME`，同它们的全名。
 
 **报错**
@@ -292,6 +301,19 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | 第 3.1 节的表以外的参数 |
 | `` it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
+| rustc 的消息 | 别的 |
+
+| 原因 | Rust 类型 |
+|---|---|
+| `` there is no such Rust type (cannot find type `Nope` in module `plain_lib::kinds`) `` | 路径上没有这个类型，或没有这个模块 |
+| `` it is private (struct `Hidden` is private) `` | 库没有导出的类型 |
+| `` its type arguments or lifetimes are not those it takes (missing generics for struct `Pair`) `` | 类型实参的个数不同；没写生命周期，或写的不是 `'static`（`Borrowed<'static>`） |
+| `` it is no type (cannot find type `tally` in crate `plain_lib`) `` | 函数、模块等 |
+| `` it is a trait, whose objects are declared as a `Box<dyn ...>` (...) `` | trait（第 4 节） |
+| `` its size is not known when it is compiled, so it is declared as a `Box<...>` of it (...) `` | `str`、`std::path::Path` 等 |
+| `` the carrier word needs a type that implements `tenon_lang::rt::Word` and `Copy` `` | 没有都实现；`float`（`tenon_lang::rt::Float` 和 `Copy`）、`str`（`Clone` 和 `From<&str>`）同样 |
+| `` @clone needs a type that implements `tenon_lang::Foreign` and `Clone` `` | 没有都实现：`@clone` 是给认识 Tenon 的类型的（第 4 节） |
+| `` its values are named `coin` (`Foreign::NAME`) `` | 在进程里，`@clone` 的类型声明的名字不是它的 `NAME` |
 | rustc 的消息 | 别的 |
 
 - 最后一行是 `cargo build of DIR failed: N errors`，`N` 是写出的错误数。
@@ -324,6 +346,12 @@ t = (tally 1)
 - 编译后的代码把它的值存在 `Rc` 里，进程里存同一个 `Rc`（`rt::Held`）。
 - 存在全局变量里的这种值，宿主读不到（`Global::value`，《[宿主怎样登记](host_cn.md)》 第 8 节）。
 
+**一个 Rust 类型，一个库的类型**
+
+- 在进程里（`tenonc tenon`、`tenonc python`），值的类型名、`show`、`==` 按它的 Rust 类型找，所以没有 `@clone` 的两个库的类型不能是同一个 Rust 类型，写在一个源里还是两个源里都一样。哪些 Rust 类型相同由 rustc 判定：重新导出的名字和类型别名就是它们所指的类型，`Pair<u8,u8>` 和 `Pair<u8,u64>` 是两个类型。
+- 构建时报出后一个：`b.place: its Rust type plain_lib::Point is that of a.point, plain_lib::Point, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used`。
+- 带 `@clone` 的类型不受这条限制：它的值自己给出类型名、`show`、`==`（`Foreign`）。`tenonc build` 编译的程序也不受限制，那里按库的类型找。
+
 **列表和元组**
 
 - `[T]` 交给 `Vec<T>`、`&[T]` 也要取出每个元素（`&[T]` 要连续的 `T`）；`Vec<&T>` 只借。
@@ -344,6 +372,7 @@ t = (tally 1)
 
 - `(foreign @clone @rust PATH NAME obj)` 是给认识 Tenon 的宿主的：它的类型实现了 `Foreign + Clone`，编译后的代码直接存、按 `Clone` 复制（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 不认识 Tenon 的库不写它。
+- 在进程里它的名字是它的 `Foreign::NAME`：声明写这个名字（第 [3.3](#unfit) 节）。
 
 **报错**
 
@@ -519,6 +548,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 - 库的类型收 `T` 的参数在值共享时不按 `Clone` 复制，一律报错（第 4 节）。
 - 只在 `tenonc tenon` 里：
   - 载体不是 `obj` 的库的类型，以及带类型参数又没有 `@clone` 的 `obj` 库的类型（带 `@clone` 的可以在进程里运行）；
+  - 同一个 Rust 类型的两个没有 `@clone` 的库的类型（第 4 节）；
   - 带约束的函数，带类型变量的类型；
   - 在可选值、列表、元组或和类型里带函数的值（`[(num->num)?]`），以及带存在 `Rc` 里的库的类型的和类型：它们的 Rust 类型换不成进程里运行的值。
 

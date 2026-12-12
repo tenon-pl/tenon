@@ -725,3 +725,30 @@ pub mod forms {
         (0..n).map(|k| (k as usize, (k > 0).then_some(k % 2 == 0))).collect()
     }
 }
+
+/// Types declared with what they are not (`tests/plain/unfit_path.tn`, `unfit_type.tn`), and
+/// other names of the types of `same.tn`.
+pub mod kinds {
+    pub use super::Point as Spot;
+    pub type Place = super::Point;
+    pub type Figure = Box<dyn super::dyns::Figure>;
+
+    #[allow(dead_code)]
+    struct Hidden;
+
+    pub struct Pair<A, B>(pub A, pub B);
+
+    pub struct Borrowed<'a>(pub &'a str);
+
+    /// A count that is `Copy`, no `Word`.
+    #[derive(Clone, Copy)]
+    pub struct Count(pub u64);
+
+    pub fn new<T>() -> T {
+        unimplemented!()
+    }
+
+    pub fn used<T>(_: &T) -> u64 {
+        0
+    }
+}

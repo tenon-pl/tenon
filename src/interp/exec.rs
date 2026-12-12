@@ -7,7 +7,7 @@
 use crate::host::builtins::{BUILTINS, Builtin, Impl, NativeFn};
 use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
-use super::eval::{Closure, Last, Run, Value, failed, no_word_of, scoped};
+use super::eval::{Closure, Last, Run, Value, no_word_of, scoped};
 use crate::hash::FastMap;
 use crate::ir::walk;
 use crate::ir::{self, Atom, Block, ClosureKind, Conv, DictExpr, FnDef, FnId, Form, IdRule, LocalId, LocalKind, ParamKind, Rhs, StmtKind, Tail, Ty};
@@ -148,12 +148,10 @@ fn function(p: &Compiled, f: FnId) -> Result<&FnCode, Error> {
 /// Runs the top level of `p` (`run::execute_then`).
 pub(crate) fn run_program<T>(p: &Compiled, max_depth: u32, f: impl FnOnce() -> T) -> Result<(super::run::Ran, T), Error> {
     crate::host::registry::start();
-    super::eval::clear_failed();
     scoped(|| {
         let main = main_code(p)?;
         let env = Run::new(p, max_depth, literals(p)?);
         let v = with_frame(&main.size, |own, cells| main.body.run(&mut Ctx { own, v: &View { env: &env, table: table(p), plain: &[], cells, fns: &[], next: None } }))?;
-        failed().map_or(Ok(()), Err)?;
         let value = main.gives.then_some(v);
         let written = super::run::written(&env, value.as_ref(), p.shows.clone())?;
         Ok((super::run::Ran { value, written }, f()))
@@ -211,7 +209,7 @@ fn call_method(env: &Run, t: &Arc<Table>, target: &Target, vals: &[Value], last:
         if let Some(at) = code.input {
             put(own, cells, at, last);
         }
-        after(env.deeper(|| ir::short_name(code.name), || code.run(env, t, own, cells, &mut fns)))
+        env.deeper(|| ir::short_name(code.name), || code.run(env, t, own, cells, &mut fns))
     })
 }
 
@@ -285,7 +283,6 @@ pub(crate) fn run_items(p: &Compiled, from: usize, before: &[ir::Left], values: 
         }
         code.body.run(&mut Ctx { own, v: &View { env: &env, table: table(p), plain: &[], cells, fns: &[], next: None } })
     })?;
-    failed().map_or(Ok(()), Err)?;
     let Value::Tuple(vs) = v else { return Err(Error::new("internal error: the steps of a session give no tuple")) };
     let mut vs = vs.iter().cloned();
     let values = left.iter().map(|l| vs.by_ref().take(usize::from(l.value.is_some()) + l.vars.len()).collect()).collect();
@@ -753,15 +750,6 @@ fn run_out(body: &BlockCode, out: &Option<Arc<ConvCode>>, cx: &mut Ctx) -> Resul
     }
 }
 
-/// `r`, or the error a nested run recorded, which comes first.
-#[inline]
-fn after(r: Result<Value, Error>) -> Result<Value, Error> {
-    match failed() {
-        Some(e) => Err(e),
-        None => r,
-    }
-}
-
 // Code.
 
 /// Statements, then the value of the block.
@@ -1031,7 +1019,7 @@ impl ConvCode {
                 })
             }
             ConvCode::Tag(t) => Ok(Value::Sum(*t, Some(Rc::new(v.into())))),
-            ConvCode::Native(f, ds) => after(f.call(&Call::of_ir(&NoFns { plain: &[], dicts: ds }, &[], cx.env), Last::Own(v))),
+            ConvCode::Native(f, ds) => f.call(&Call::of_ir(&NoFns { plain: &[], dicts: ds }, &[], cx.env), Last::Own(v)),
         }
     }
 }
@@ -2131,7 +2119,7 @@ impl<'f> Cc<'f> {
                 Some(e) => e(cx)?,
                 None => Value::Nothing,
             };
-            after(call.run(cx, index, &vals, last))
+            call.run(cx, index, &vals, last)
         })))
     }
 
@@ -2868,7 +2856,7 @@ fn plain_call<S: ArgSlot, const N: usize>(f: &NativeFn, args: &[Arg], last: &Las
     fill_vals(args, &mut vs, cx)?;
     let l = last.eval(cx)?;
     let view = cx.view();
-    let r = after(f.call(&S::call(&NoFns { plain: view.plain, dicts: &[] }, &vs, view.env), last.of(l, view.plain)));
+    let r = f.call(&S::call(&NoFns { plain: view.plain, dicts: &[] }, &vs, view.env), last.of(l, view.plain));
     vs.into_iter().for_each(S::drop_value);
     r
 }
@@ -2879,7 +2867,7 @@ fn plain_call_many<S: ArgSlot>(f: &NativeFn, args: &[Arg], last: &LastArg, cx: &
     fill_vals(args, &mut vs, cx)?;
     let l = last.eval(cx)?;
     let view = cx.view();
-    let r = after(f.call(&S::call(&NoFns { plain: view.plain, dicts: &[] }, &vs, view.env), last.of(l, view.plain)));
+    let r = f.call(&S::call(&NoFns { plain: view.plain, dicts: &[] }, &vs, view.env), last.of(l, view.plain));
     vs.into_iter().for_each(S::drop_value);
     r
 }
@@ -2958,26 +2946,22 @@ impl BuiltinCode {
     fn go<S: ArgSlot>(&self, cx: &mut Ctx, given: &[S]) -> Result<Value, Error> {
         let l = self.last.eval(cx)?;
         let env = cx.env;
-        let run = || -> Result<Value, Error> {
-            let (i, v) = {
-                let view = cx.view();
-                let last = self.last.of(l, view.plain);
-                let args = ArgFns { code: self, cx: &view, vals: S::slots(given) };
-                let call = S::call(&args, given, env);
-                let Some(choose) = &self.choose else { return self.f.call(&call, last) };
-                let (i, v) = choose(&call, last)?;
-                failed().map_or(Ok(()), Err)?;
-                if !matches!(self.args[i], Arg::Branch(_)) {
-                    return args.run(i, v);
-                }
-                (i, v)
-            };
-            match &self.args[i] {
-                Arg::Branch(b) => b.run(cx, v),
-                _ => unreachable!("a branch"),
+        let (i, v) = {
+            let view = cx.view();
+            let last = self.last.of(l, view.plain);
+            let args = ArgFns { code: self, cx: &view, vals: S::slots(given) };
+            let call = S::call(&args, given, env);
+            let Some(choose) = &self.choose else { return self.f.call(&call, last) };
+            let (i, v) = choose(&call, last)?;
+            if !matches!(self.args[i], Arg::Branch(_)) {
+                return args.run(i, v);
             }
+            (i, v)
         };
-        after(run())
+        match &self.args[i] {
+            Arg::Branch(b) => b.run(cx, v),
+            _ => unreachable!("a branch"),
+        }
     }
 }
 

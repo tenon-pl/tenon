@@ -198,7 +198,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 
 **Time limits** are not the language's concern: a host that wants one checks it in its own functions.
 
-- The toy host's `upper`, `best`, `memo`, ..., and mba's passes and combinators start with `if past() { return ...; }`.
+- The toy host's `upper`, `best`, `memo`, ... start with `if past() { return ...; }`.
 - They give the value of the last parameter made into a value of the result type: as is, its `some`, or a list holding only it.
 
 **Errors**
@@ -237,13 +237,13 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 **Macros**
 
 - `rust_path!`:
-  - When `p` starts with `crate::`, it is this crate's name followed by the rest: mba's `rust_path!(crate::counter::Counter::new)` gives `eggy1::counter::Counter::new`.
-  - Written in module `toy` of the test `lang_files`, `rust_path!(Sym)` gives `lang_files::toy::Sym`.
+  - When `p` starts with `crate::`, it is this crate's name followed by the rest: in the test `lang_files`, `rust_path!(crate::toy::Sym)` gives `lang_files::toy::Sym`.
+  - Otherwise it is the module's path followed by `p`: `rust_path!(Sym)` written in module `toy` there gives the same.
 
 **Errors**
 
 - `NAME is declared without code, which a program read to be lowered does not run`: a run reaches such an `extern`.
-- `library mba is declared without code, and the code of mba.f is registered`; `... and a Rust type is registered for term`.
+- `library t is declared without code, and the code of t.f is registered`; `... and a Rust type is registered for thing`.
 
 </details>
 
@@ -581,15 +581,14 @@ pub fn scopes(cx: &Cx) -> u64 {
 - In process, the derived code gives one to each host function call. It borrows the state stack and depth of the run it is in and records this call; `RunStep` and `RunCond` run this call's function parameters through it.
 - A run of a program compiled to Rust makes one with `Cx::new(max_depth)` (done by `rt::run`, section 10.2), and host functions all receive it.
 - `Fun::call` is its own run and starts from an empty state stack (`call_with` puts one in).
-- `failed()`: an error recorded by a run nested in the current run that could not be returned (section 6, `Error::fail`).
 
-Run numbers are not part of the language: a host that needs to keep records per run numbers them itself (mba's `regions` records which `best` it is waiting for).
+Run numbers are not part of the language: a host that needs to keep records per run numbers them itself.
 
 **`Step`, `Cond`**
 
-- `&S` is also a `Step` (and `&C` a `Cond`), so `&dyn Step<A, B>` can be a type argument. A host erases types in its own code as it needs: mba's `Sub` takes `&S` and stores it as `&dyn Step`, so the algorithm modules need not be generic.
+- `&S` is also a `Step` (and `&C` a `Cond`), so `&dyn Step<A, B>` can be a type argument. A host erases types in its own code as it needs: a function taking `&S` may hand it on as `&dyn Step`, so the code it calls need not be generic.
 - In process the derived code gives `RunStep<A, B>` and `RunCond<A>`: the call's `i`th parameter, run in the call's run through the call `cx` recorded (`Call::run`).
-- `id` and `name` make a `Fun` from this call each time they are used. A host that uses them repeatedly keeps the result itself (mba's `Sub` keeps the number on first use).
+- `id` and `name` make a `Fun` from this call each time they are used. A host that uses them repeatedly keeps the result itself.
 
 **`Fun`**
 
@@ -603,7 +602,6 @@ Run numbers are not part of the language: a host that needs to keep records per 
   - A function value that does not copy variables of the run it is in has a number; one that copies them is `None`.
   - Not counted: variables it binds itself before reading them (earlier assignments in a sequence, names bound by `case` branches), and those in the body of an expanded `@inline` function, including parameters a call leaves for the previous step's output (`(index 0) |> (else 0) |> list.one` has an `id`).
 - `name()`: the function name, or the span it was written as in the source text (as is; the same as in section 6's depth errors), used in error reports.
-- `failed()`: as `Cx::failed`.
 - `Compiled::function`:
   - Its call is its own run (depth limit 2000 by default).
   - Calling it inside a run (`execute_then`) borrows the `Compiled`.
@@ -846,7 +844,7 @@ let closure = run(|o| {
 
 **Setting global variables**
 
-- A host that wants to set global variables writes `NAME = VALUE` into the program's source ([Programs](program.md#run-api) section 3). eggy1's command line writes `mba.num_type = "u8"` this way when it takes the closure path.
+- A host that wants to set global variables writes `NAME = VALUE` into the program's source ([Programs](program.md#run-api) section 3). `tenon-rust/toy-build/programs/limit.tn` sets `toy.time_limit = 0` this way.
 - Programs compiled to Rust use the generated `Settings` (section 10.2).
 
 **Programs compiled to Rust**
@@ -856,10 +854,25 @@ let closure = run(|o| {
 
 **`Error`**
 
-- `fail()` records it as the current run's error, for nested runs.
-  - Code that fails inside `Fun::call` and cannot return a `Result` (callbacks that give only an `Option`) calls `e.fail()`.
-  - In process every later step of that run gives this error; a program compiled to Rust runs on and gives it as the run's error where it ends.
-  - The outer level checks with `Cx::failed()` or `Fun::failed()`.
+- An error leaves a host function only as its result `Err(e)`; in process and compiled, the run ends there with `e`, and nothing after the call runs.
+- A function argument may run inside a callback of a Rust library that cannot return a `Result` (one giving a `bool` or an `Option`). The host function then keeps the error in a local variable outside the callback and returns it once the library returns; the callback asks no more after it. The toy host's `kept`, by `Vec::retain`:
+
+```rust
+pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>, Error> {
+    if past() {
+        return Ok(g);
+    }
+    let mut error = None;
+    g.retain(|s| {
+        error.is_some()
+            || c.holds(cx, s).unwrap_or_else(|e| {
+                error = Some(e);
+                true
+            })
+    });
+    error.map_or(Ok(g), Err)
+}
+```
 
 **`Compiled` and memory**
 
@@ -1093,7 +1106,7 @@ fn past() -> bool {
 - When the process has not called `install`, `on_start` is not called, and the host does before running what `on_start` would do:
   - the generated module's `global(full)` (`full` is a `Full`) gives the same `Global`;
   - `GLOBALS` is all of them, an `rt::Globals`: written by module and name, interned as `Full` on the first start when some library has `on_start`, looked up by number after that, and compared by text when not interned;
-  - eggy1's `compiled::run` finds `mba.time_limit` this way.
+  - the test `uninstalled` of `tenon-rust/toy-build` finds `toy.time_limit` this way.
 - `Global` is read the same way on both paths.
 
 **Clock and time limits**
@@ -1221,7 +1234,9 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `obj` types without `@clone` and without type parameters are registered as `rt::Held<PATH>` (`carried`, with the declared path);
   - then `rt::held::<PATH>(rt::HeldType { name, show, eq })` registers their type name and, when the source writes `extern`s for `impl (show T)` and `impl (eq T)`, their wrapper functions (found by role, `ir::role_trait`);
   - `type_name`, `show` and `same` of `Held` use them (so do `type_name`, `str` and `==` of Python's `Foreign`, [Python bindings](python.md#values) section 3); without `show` the type name is written, and without `eq` only the same `Rc` is equal;
-  - `@clone` types use `Library::foreign::<PATH>` (the library implements `Foreign` itself).
+  - `@clone` types are registered as `PATH` itself (`carried`), whose `Foreign` the library implements; one with type parameters as `Value`, since the wrappers take and give `Value`s and no function names one Rust type of it.
+- A check per foreign type, which the errors of a build name it by ([Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3): a constant `const _: () = { type T = PATH; ... };` that calls `rt::declared_word`, `declared_float`, `declared_str`, `declared_clone` or `declared_obj` (a type parameter with the bounds the carrier needs). For `obj` types without `@clone` it also implements a trait of the generated code for `T`, so that two of one Rust type are a conflict; for `@clone` ones `rt::declared_name` compares `T::NAME`. A type with parameters is checked at each Rust type the wrappers use it as.
+- `generate` writes the same check, without those two, for each foreign type of a declaration-only library the program uses.
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them) and the wrapper takes the context first: it passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
 - A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
 - A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified M)` above compiled to the IR, so they write the same Rust types as compiled code.
@@ -1320,13 +1335,13 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Items that take functions, have type variables in their types, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
   - The generated code does not register them; the host registers them itself before calling `register`.
   - The same holds for foreign types with type parameters, and for items with a `@mut` or `@rust TYPE` parameter, which call a Rust function that does not know the language.
-- A function generic only over types can write its instantiation on the declared path (`@rust eggy1::builtin_passes::show::<eggy1::cand::Cand>`), and compiled code calls it by this path too.
-- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. eggy1's mba does this (`build.rs`, `builtin_passes::library`).
+- A function generic only over types can write its instantiation on the declared path (`@rust PATH::<crate::toy::Sym>`), and compiled code calls it by this path too.
+- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. 
 - The toy host has no `build.rs`: it is compiled into `tenon-lang`'s own tests, and `tenon-lang` cannot depend on `tenon-rust`. So the generated `tests/toy/registered.rs` is kept in the repository, and the `tenon-rust` test `registered` checks that it is the generated one (`UPDATE_GOLDEN=1` rewrites it).
 
 **The host's crate**
 
-- eggy1's `build.rs` compiles `src/command.tn` into `compiled::command`.
+- `tenon-rust/toy-build` is one: its `build.rs` compiles the programs of `programs/` into the modules `memo`, `limit`, `globals`, ..., each with its `run`.
 
 **The generated module**
 
@@ -1349,8 +1364,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Running it**
 
 - The output sink is `options.output` (as in `Options`, section 6).
-- It clears the failure recorded last time and makes this run's context with `Cx::new(options.max_depth)`.
-- eggy1's `compiled::run` runs this way (`mba` is not installed, so it finds `mba.time_limit` first itself).
+- It makes this run's context with `Cx::new(options.max_depth)`.
+- A process that has not installed the libraries runs a compiled program the same way; its host first finds the variables it needs, as `on_start` would (section 8).
 
 </details>
 
@@ -1489,7 +1504,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with a Rust keyword written `r#NAME`, [The language's modules (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
 
 - A path starting with `crate::` refers to the crate that registers it: programs using this library can only be compiled into that crate (by its own `build.rs`).
-- A path starting with a crate name (`eggy1::builtin_passes`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.
+- A path starting with a crate name (`aware_lib::Coin`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.
 - When `install` checks paths (section 5), `crate::` in the paths `typed!` and `rust_path!` give has already been replaced by the crate's name (`CARGO_CRATE_NAME`). A declared `crate::` matches any crate name, and everything else must be identical.
 
 <details>
@@ -1577,7 +1592,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **Rust paths and the crate the generated code is in**
 
 - The toy host writes `(rust crate::toy)`, compiled into each crate that puts its code in module `toy` (the tests `lang_files` and `host`, the differential test's crate, `toy-build`).
-- mba writes `eggy1::...`, and eggy1's `lib.rs` has `extern crate self as eggy1;`.
+- A library whose programs are compiled into other crates too writes its crate's name; where its own crate also compiles some, its `lib.rs` has `extern crate self as NAME;`.
 - std writes `tenon_std::...`, which works in any crate that depends on `tenon-std`.
 
 **Errors**
@@ -1589,7 +1604,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 ### 10.7 In process only
 
 - Programs and definitions given only at run time: `run`, `execute`, `Session`, `Compiled::function`, the command `tenon`, and the Python module ([Python bindings](python.md)).
-- A host decides itself when to run the compiled program (eggy1's command line runs the compiled one without `--program`, and runs in process with it).
+- A host decides itself when to run the compiled program (a command line may run a compiled one by default, and in process one it is given).
 
 <details>
 <summary>Details</summary>

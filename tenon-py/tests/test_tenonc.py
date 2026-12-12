@@ -26,7 +26,7 @@ PROG = (
 )
 
 # What tests/plain/aware_prog.tn writes.
-AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n"
+AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\n"
 
 
 def tenonc_python(source, name, dir):
@@ -96,11 +96,17 @@ def test_the_module_stands_beside_tenon(plain):
 
 
 def test_a_library_written_for_tenon_takes_steps(monkeypatch):
-    aware = module_of("aware.tn", "aware_py", "py-aware")
+    aware = module_of("aware_prog.tn", "aware_py", "py-aware")
     monkeypatch.chdir(PLAIN)
     out = []
     aware.run((PLAIN / "aware_prog.tn").read_text(), output=out.append)
     assert "".join(out) == AWARE
+    s = aware.Session()
+    s.feed("(import aware)")
+    s.feed("(import @qualified aware_coin)")
+    s.feed("(def (inc n:num) n + 1)")
+    _, c, d, t = s.feed("(inc, (coin 5), (aware_coin.coin 5), (twin 1))")
+    assert [(x.type_name, str(x)) for x in (c, d, t)] == [("coin", "5c"), ("coin", "5c"), ("twin", "twin")]
 
 
 def test_a_rust_function_that_does_not_fit_is_named():

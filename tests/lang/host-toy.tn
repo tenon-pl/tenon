@@ -63,14 +63,22 @@ b = (g |> (closed limit = 3) |> (print limit)) |> (print b limit)
 # expect stderr: [ab] 16
 
 # ---
-# An error a host function records and cannot return (Error::fail) ends the run.
+# An error of a function a Rust callback calls, which cannot return it (toy.kept), ends the run where
+# the host function returns it: the callback asks no more, and nothing after the call runs.
 (import toy)
-(print "before" gave_up)
-n = (give_up "no more" 1)
-n + 1
+(def (short s:sym) (print "asked" s) |> (assert ((size s) < 3) "too long") |> ((size s) < 2))
+g = (list.concat (list.one (sym "ab")) (list.one (sym "c")))
+(print (kept short g))
+h = (kept short (list.concat (list.concat g (list.one (sym "abc"))) g))
+(print "after" h)
 
-# expect stderr: before 0
-# expect error: no more
+# expect stderr: asked ab
+# expect stderr: asked c
+# expect stderr: [c]
+# expect stderr: asked ab
+# expect stderr: asked c
+# expect stderr: asked abc
+# expect error: too long
 
 # ---
 # Types held as one Rust type have their own implementations, also inside lists and tuples.

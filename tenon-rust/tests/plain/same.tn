@@ -1,0 +1,23 @@
+# Types whose Rust types are those of types of same_first.tn, by other paths: no two library types of
+# one Rust type run in process.
+
+(import num)
+(import @qualified same_first)
+
+(crate "plain-lib" @path "../plain-lib")
+(crate "aware-lib" @path "../aware-lib")
+
+# The type of same_first.point, re-exported by another name.
+(foreign @rust plain_lib::kinds::Spot spot obj)
+# The same by the name of a type alias, in the same source.
+(foreign @rust plain_lib::kinds::Place place obj)
+# That of same_first.figure, by the name of a type alias.
+(foreign @rust plain_lib::kinds::Figure figure obj)
+# A type of two arguments, other than those of same_first.pair.
+(foreign @rust plain_lib::kinds::Pair<u8,u8> pair obj)
+# A coin, as same_first.coin: its values say themselves what they are.
+(foreign @clone @rust aware_lib::Coin coin obj)
+# A coin under a name that is not the one its values have in process.
+(foreign @clone @rust aware_lib::Coin penny obj)
+# A coin held in an Rc, whose values are no coins.
+(foreign @rust aware_lib::Coin cent obj)

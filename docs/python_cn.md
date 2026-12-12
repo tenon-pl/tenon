@@ -5,7 +5,7 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 另见：《[交互式会话](repl_cn.md)》；Rust 一侧的接口见《[宿主怎样登记](host_cn.md)》；《[用 Rust 库：tenonc](tenonc_cn.md)》。
 
 - 它编出只装 std 的模块 `tenon`（第 2 节）。
-- 它给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（eggy1 的 `eggy1`，第 5 节）。
+- 它给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（第 5 节）。
 
 <a id="build"></a>
 ## 1. 编译和安装
@@ -32,7 +32,7 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 
 **一个进程里的两个模块**
 
-- 两个扩展模块各自静态链接语言，各有自己的进程级登记表（《[宿主怎样登记](host_cn.md)》 第 5 节）：`tenon` 只有 std，`eggy1` 有 std 和 mba。
+- 两个扩展模块各自静态链接语言，各有自己的进程级登记表（《[宿主怎样登记](host_cn.md)》 第 5 节）：`tenon` 只有 std，宿主的模块有 std 和宿主的库。
 - 同一个 Python 进程可以同时导入两者。
 - 一个模块的值不能交给另一个模块的程序（第 3 节）。
 - 运行时也不能把两个合成一个。
@@ -60,7 +60,7 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 | `Error` | 读、查、跑的错误（`tenon_lang::Error`），消息同命令行 `tenon` 写在 `error: ` 后面的 |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
-- 没有给全局变量设值的参数。要设一个变量，在源里写 `NAME = VALUE`；别的模块的写全名（`mba.time_limit = 0`）。
+- 没有给全局变量设值的参数。要设一个变量，在源里写 `NAME = VALUE`；别的模块的写全名（`toy.time_limit = 0`）。
 - 源以文本给出，所以它导入的文件从当前目录数起（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - `max_depth` 是嵌套调用的最多层数，默认 2000（《[程序](program_cn.md#run-api)》 第 3 节）。
 - 警告不写到 stderr：`check` 给出，`Program.warnings`、`Session.warnings` 留着；`run` 丢掉它们。
@@ -95,7 +95,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 - std 的 `print` 每次给出写的一行连同换行：`"a 1\n"`。
 - 不给 `output=` 时取写的那一刻的 `sys.stderr`（`sys.stderr.write`），所以 `contextlib.redirect_stderr`、pytest 的 `capsys` 截得住。
 - 可调用对象或 `sys.stderr.write` 抛出的第一个异常在这次运行结束后抛出，代替运行的值或错误；运行不因它停下，会话执行过的那一项留着。
-- 写的时候重新取得 GIL，所以释放了 GIL 的运行也能写（eggy1 的 `simplify` 的程序不 `print`）。
+- 写的时候重新取得 GIL，所以释放了 GIL 的运行也能写。
 
 **报错**
 
@@ -188,10 +188,10 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 ```rust
 #[pymodule]
-#[pyo3(name = "eggy1")]
-fn eggy1_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    tenon_py::module(m, || vec![tenon_std::library(), eggy1::builtin_passes::library()])?;
-    m.add_function(wrap_pyfunction!(simplify, m)?)?;
+#[pyo3(name = "toy")]
+fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    tenon_py::module(m, || vec![tenon_std::library(), toy::library()])?;
+    m.add_function(wrap_pyfunction!(memo_hits, m)?)?;
     Ok(())
 }
 ```

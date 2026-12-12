@@ -31,8 +31,6 @@ const API: &str = "\
 (extern (deeper p:num->num n:num) num)
 # The sum of the twenty numbers.
 (extern @pure (sum_of a:num b:num c:num d:num e:num f:num g:num h:num i:num j:num k:num l:num m:num n:num o:num p:num q:num r:num s:num t:num) num)
-# p where nothing failed before, its error recorded; n where it fails.
-(extern (tried p:num->num n:num) num)
 ";
 
 const MORE: &str = "\
@@ -82,13 +80,6 @@ mod lib {
     pub fn sum_of(_: &Cx, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> u64 {
         [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t].iter().sum()
     }
-
-    pub fn tried<S: Step<u64, u64>>(cx: &Cx, p: &S, n: u64) -> u64 {
-        p.call(cx, n).unwrap_or_else(|e| {
-            e.fail();
-            n
-        })
-    }
 }
 
 thread_local! {
@@ -104,7 +95,6 @@ fn library() -> Library {
     l.typed("api.level", typed!(lib::level));
     l.typed("api.deeper", typed!(lib::deeper::<F>));
     l.typed("api.sum_of", typed!(lib::sum_of));
-    l.typed("api.tried", typed!(lib::tried::<F>));
     l.on_start(|_| STARTS.set((STARTS.get().0 + 1, STARTS.get().1)));
     l.on_start(|_| STARTS.set((STARTS.get().0, STARTS.get().1 + 1)));
     l
@@ -145,7 +135,7 @@ fn a_definition_is_called_from_rust() {
         let up = c.function("program.up").unwrap();
         assert_eq!(word(up.call(Value::Word(4))), Ok(7));
         assert_eq!(up.name(), "up");
-        assert!(up.id().is_some() && up.id() == c.function("program.up").unwrap().id() && up.failed().is_none());
+        assert!(up.id().is_some() && up.id() == c.function("program.up").unwrap().id());
         let seen = c.function("program.seen").unwrap();
         assert_ne!(up.id(), seen.id());
         assert_eq!(word(seen.call(Value::Word(0))), Ok(10), "a run of its own, with no state");
@@ -153,9 +143,7 @@ fn a_definition_is_called_from_rust() {
         let down = c.function("program.down").unwrap();
         assert_eq!(word(down.call(Value::Word(1000))), Ok(1000));
         assert_eq!(word(down.call(Value::Word(5000))), Err("recursion deeper than 2000 calls in down, the run's limit".into()));
-        Error::new("given up").fail();
-        assert_eq!(up.failed().map(|e| e.to_string()).as_deref(), Some("given up"));
-        assert_eq!(word(up.call(Value::Word(4))), Err("given up".into()));
+        assert_eq!(word(up.call(Value::Word(4))), Ok(7), "the error of a call is its result alone");
     })
     .unwrap();
 }
@@ -168,11 +156,6 @@ fn the_state_of_a_run_is_the_innermost_one() {
 #[test]
 fn a_host_function_takes_twenty_parameters_after_the_context() {
     assert_eq!(run("(sum_of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)").unwrap().as_deref(), Some("210"));
-}
-
-#[test]
-fn no_function_argument_runs_once_an_error_is_recorded() {
-    assert_eq!(run("(def (bad n:num) (assert 0 \"bad\") |> n)\n(tried bad 1)"), Err("bad".into()));
 }
 
 #[test]

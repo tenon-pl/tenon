@@ -248,7 +248,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 </details>
 
 <a id="unfit"></a>
-### 3.3 Signatures that do not fit
+### 3.3 Declarations that do not fit
 
 For an error rustc reports in the generated code that calls a library function, `tenonc` writes one line naming the `extern` and the reason:
 
@@ -257,12 +257,21 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 ```
 
 - It is written once per item per reason, and rustc's own message is not written again. Errors that follow from another of the item (a `@mut` copy rustc takes for `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives) are not written.
+- A foreign type whose Rust type does not fit is written the same way, as one line with the first reason:
+
+  ```
+  error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): REASON
+  ```
+
+  The errors it causes elsewhere are not written: those of the generated code, and those of every `extern` whose declaration names the type, which are written once the type fits.
 - Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
 
 <details>
 <summary>Details</summary>
 
 - The registration code of `tenonc tenon` and `tenonc python` is reported the same way.
+- `tenonc build` checks the types and functions the program uses, `tenonc tenon` and `tenonc python` all the library declares; a type with parameters is checked as each Rust type it is used as (`Pair<u64,u8>`).
+- rustc finds wrong paths before it checks types, and types before borrows: with one kind of error written, another may show at the next build.
 - An operator written before its operand is named `@prefix M.SYM`, the method of an implementation `M.(TRAIT TYPE).NAME`, as their full names are.
 
 **Errors**
@@ -292,6 +301,19 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
 | `` it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
+| rustc's message | anything else |
+
+| Reason | Rust type |
+|---|---|
+| `` there is no such Rust type (cannot find type `Nope` in module `plain_lib::kinds`) `` | no such type, or no such module, at the path |
+| `` it is private (struct `Hidden` is private) `` | a type the library does not export |
+| `` its type arguments or lifetimes are not those it takes (missing generics for struct `Pair`) `` | another number of type arguments; a lifetime not written, or not `'static` (`Borrowed<'static>`) |
+| `` it is no type (cannot find type `tally` in crate `plain_lib`) `` | a function, a module, ... |
+| `` it is a trait, whose objects are declared as a `Box<dyn ...>` (...) `` | a trait (section 4) |
+| `` its size is not known when it is compiled, so it is declared as a `Box<...>` of it (...) `` | `str`, `std::path::Path`, ... |
+| `` the carrier word needs a type that implements `tenon_lang::rt::Word` and `Copy` `` | not both implemented; likewise `float` (`tenon_lang::rt::Float` and `Copy`) and `str` (`Clone` and `From<&str>`) |
+| `` @clone needs a type that implements `tenon_lang::Foreign` and `Clone` `` | not both implemented: `@clone` is for types that know Tenon (section 4) |
+| `` its values are named `coin` (`Foreign::NAME`) `` | in process, a `@clone` type declared under another name than its `NAME` |
 | rustc's message | anything else |
 
 - The last line is `cargo build of DIR failed: N errors`, where `N` is the number of errors written.
@@ -324,6 +346,12 @@ t = (tally 1)
 - Compiled code stores its values in an `Rc`, and in process the same `Rc` is stored (`rt::Held`).
 - Such a value stored in a global variable cannot be read by the host (`Global::value`, [How a host registers](host.md) section 8).
 
+**One Rust type, one library type**
+
+- In process (`tenonc tenon`, `tenonc python`) the name of a value's type, its `show` and its `==` are found by its Rust type, so no two library types without `@clone` may have the same Rust type, in one source or in two. Which Rust types are the same is for rustc to say: a re-export and a type alias are the type they name, and `Pair<u8,u8>` and `Pair<u8,u64>` are two types.
+- The build reports the later one: `b.place: its Rust type plain_lib::Point is that of a.point, plain_lib::Point, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used`.
+- A type with `@clone` is not concerned: its values say their name, `show` and `==` themselves (`Foreign`). Nor is a program compiled by `tenonc build`, where they are found by the library type.
+
 **Lists and tuples**
 
 - Passing `[T]` as `Vec<T>` or `&[T]` also takes out each element (`&[T]` needs contiguous `T`s); `Vec<&T>` only borrows.
@@ -344,6 +372,7 @@ t = (tally 1)
 
 - `(foreign @clone @rust PATH NAME obj)` is for hosts that know Tenon: their type implements `Foreign + Clone`, and compiled code stores it directly and copies it by `Clone` ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
 - A library that does not know Tenon does not write it.
+- In process its name is its `Foreign::NAME`: the declaration gives that name (section [3.3](#unfit)).
 
 **Errors**
 
@@ -519,6 +548,7 @@ These Rust signatures and declarations cannot be used.
 - A parameter of a library type that takes `T` does not copy by `Clone` when the value is shared; it is always an error (section 4).
 - Only in `tenonc tenon`:
   - library types whose carrier is not `obj`, and `obj` ones with type parameters and without `@clone` (those with `@clone` run in process);
+  - two library types without `@clone` of one Rust type (section 4);
   - functions with constraints, and types with type variables;
   - values that hold a function inside an option, a list, a tuple or a sum (`[(num->num)?]`), and sums holding a library type held in an `Rc`: their Rust types do not convert to the values of a run in process.
 

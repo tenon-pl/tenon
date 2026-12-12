@@ -7,7 +7,7 @@ use std::rc::Rc;
 /// A library's Rust type as a value of the language: `same` tells equal elements apart in
 /// lists (`distinct`, `first`), `show` writes one for `print`.
 pub trait Foreign: Any {
-    /// The name the library registers the type by (`term`).
+    /// The name the library registers the type by (`sym`).
     const NAME: &'static str;
     fn same(&self, o: &Self) -> bool;
     fn show(&self) -> String;

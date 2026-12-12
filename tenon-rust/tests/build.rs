@@ -35,7 +35,7 @@ const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
     4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
-const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n";
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
 const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";
@@ -155,7 +155,7 @@ fn a_function_value_failing_in_a_rust_closure_ends_the_call() {
 fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
     let (_, exe) = build("aware_prog");
     assert_eq!(ran(&exe, &[]), AWARE);
-    let (_, tenon) = tenonc("tenon", "tests/plain/aware.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
+    let (_, tenon) = tenonc("tenon", "tests/plain/aware_prog.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
     assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), AWARE);
 }
 
@@ -298,6 +298,54 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
             "error: unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)".to_string(),
             format!("error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
+        ]
+    );
+}
+
+#[test]
+fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
+    let unfit = |name: &str, path: &str, written: &str, why: &str| format!("error: {name}: the Rust type {path} does not fit the declaration (foreign {written}): {why}");
+    let none = "its type arguments or lifetimes are not those it takes";
+    assert_eq!(
+        tenonc_errors("tenon", "tests/plain/unfit_path.tn", "unfit_path"),
+        [
+            unfit("unfit_path.nowhere", "plain_lib::none::Nope", "nowhere obj", "there is no such Rust type (cannot find `none` in `plain_lib`)"),
+            unfit("unfit_path.borrowed", "plain_lib::kinds::Borrowed", "borrowed obj", &format!("{none} (missing lifetime specifier)")),
+            unfit("unfit_path.lent", "plain_lib::kinds::Borrowed<'a>", "lent obj", &format!("{none} (use of undeclared lifetime name `'a`)")),
+            unfit("unfit_path.nope", "plain_lib::kinds::Nope", "nope obj", "there is no such Rust type (cannot find type `Nope` in module `plain_lib::kinds`)"),
+            unfit("unfit_path.tallied", "plain_lib::tally", "tallied obj", "it is no type (cannot find type `tally` in crate `plain_lib`)"),
+            "error: unfit_path.missing: the Rust function plain_lib::kinds::missing does not fit the declaration (missing n:num) num: there is no such Rust function (cannot find function `missing` in module `plain_lib::kinds`)".to_string(),
+            unfit("unfit_path.hidden", "plain_lib::kinds::Hidden", "hidden obj", "it is private (struct `Hidden` is private)"),
+        ]
+    );
+    let needs = |by: &str, a: &str, b: &str| format!("{by} needs a type that implements `{a}` and `{b}`");
+    assert_eq!(
+        tenonc_errors("build", "tests/plain/unfit_type_prog.tn", "unfit_type_prog"),
+        [
+            unfit("unfit_type.pair", "plain_lib::kinds::Pair", "pair obj", &format!("{none} (missing generics for struct `Pair`)")),
+            unfit("unfit_type.triple", "plain_lib::kinds::Pair<u8,u8,u8>", "triple obj", &format!("{none} (struct takes 2 generic arguments but 3 generic arguments were supplied)")),
+            unfit("unfit_type.figure", "plain_lib::dyns::Figure", "figure obj", "it is a trait, whose objects are declared as a `Box<dyn ...>` (expected a type, found a trait)"),
+            unfit("unfit_type.path", "std::path::Path", "path obj", "its size is not known when it is compiled, so it is declared as a `Box<...>` of it (the size for values of type `[u8]` cannot be known at compilation time)"),
+            unfit("unfit_type.point_word", "plain_lib::Point", "point_word word", &needs("the carrier word", "tenon_lang::rt::Word", "Copy")),
+            unfit("unfit_type.count_word", "plain_lib::kinds::Count", "count_word word", &needs("the carrier word", "tenon_lang::rt::Word", "Copy")),
+            unfit("unfit_type.count_float", "plain_lib::kinds::Count", "count_float float", &needs("the carrier float", "tenon_lang::rt::Float", "Copy")),
+            unfit("unfit_type.count_text", "plain_lib::kinds::Count", "count_text str", &needs("the carrier str", "Clone", "From<&str>")),
+            unfit("unfit_type.point_clone", "plain_lib::Point", "@clone point_clone obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
+            unfit("unfit_type.pair_of", "plain_lib::kinds::Pair<u64,u8>", "@clone (pair_of a) obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
+        ]
+    );
+}
+
+#[test]
+fn library_types_of_one_rust_type_do_not_run_in_process() {
+    let same = |name: &str, path: &str, first: &str, first_path: &str| format!("error: same.{name}: its Rust type {path} is that of {first}, {first_path}, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used");
+    assert_eq!(
+        tenonc_errors("tenon", "tests/plain/same.tn", "same"),
+        [
+            same("spot", "plain_lib::kinds::Spot", "same_first.point", "plain_lib::Point"),
+            same("place", "plain_lib::kinds::Place", "same_first.point", "plain_lib::Point"),
+            same("figure", "plain_lib::kinds::Figure", "same_first.figure", "Box<dyn plain_lib::dyns::Figure>"),
+            "error: same.penny: the Rust type aware_lib::Coin does not fit the declaration (foreign @clone penny obj): its values are named `coin` (`Foreign::NAME`)".to_string(),
         ]
     );
 }

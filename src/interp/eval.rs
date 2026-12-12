@@ -90,11 +90,6 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// The error a nested run of the run under way recorded and could not return.
-    pub fn failed(&self) -> Option<Error> {
-        failed()
-    }
-
     /// `text` written to the run's output channel.
     pub fn output(&self, text: &str) {
         match OUTPUT.with(|p| p.borrow().clone()) {
@@ -458,36 +453,6 @@ pub(crate) fn no_word_of(e: &str, v: &Value) -> Error {
 /// with it.
 pub(crate) fn scoped<R>(f: impl FnOnce() -> R) -> R {
     super::vars::in_scope(f)
-}
-
-thread_local! {
-    /// The first error of the run under way that a nested run could not return.
-    static FAILED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// `FAILED` holds an error.
-    static ANY_FAILED: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Records `e` as the run's error: every later step and `run` give it.
-pub(crate) fn fail(e: &Error) {
-    FAILED.with(|f| {
-        f.borrow_mut().get_or_insert_with(|| e.to_string());
-    });
-    ANY_FAILED.with(|a| a.set(true));
-}
-
-/// The error recorded by `fail` in the run under way.
-#[inline]
-pub(crate) fn failed() -> Option<Error> {
-    match ANY_FAILED.with(Cell::get) {
-        false => None,
-        true => FAILED.with(|f| f.borrow().clone()).map(Error::new),
-    }
-}
-
-/// Forgets the error `fail` recorded, for a program that starts.
-pub(crate) fn clear_failed() {
-    FAILED.with(|f| f.borrow_mut().take());
-    ANY_FAILED.with(|a| a.set(false));
 }
 
 /// The stack a call of a run needs left, else it continues on a new one of `STACK_SEGMENT`

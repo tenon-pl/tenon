@@ -4,7 +4,7 @@ How `tenon repl` reads, checks and runs a program one item at a time, its comman
 
 See also: [Programs](program.md); [How a host registers](host.md) section 6 for the Rust side, `Session`.
 
-`tenon repl` shows the value of each item you enter. A host's command works the same (`tenon-mba repl`); the command line only reads lines and writes output.
+`tenon repl` shows the value of each item you enter. A host's command works the same (`NAME repl`, `shell::main`); the command line only reads lines and writes output.
 
 <a id="session"></a>
 ## 1. A session is a program that grows item by item
@@ -64,7 +64,7 @@ error: no
 **Redefinition**
 
 - `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction).
-- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `mba.max_leaves = 5`) is an assignment run at this point; its type must be the definition's. (In a file it would run at the earlier position, but in a session that item has already run and stays as it was.)
+- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `toy.limit = 5`) is an assignment run at this point; its type must be the definition's. (In a file it would run at the earlier position, but in a session that item has already run and stays as it was.)
 
 **Errors**
 
@@ -194,6 +194,6 @@ The prompt is `> `; the session reads more lines while an item is unfinished, an
 | at the prompt | drops the item being entered (a `:{` block too); the session goes on | ends the process |
 | while an item runs | ends the process, and so the session | ends the process |
 
-- The core has no way to interrupt a run. For a time limit, a library reads a global variable set before running (mba's `mba.time_limit`).
+- The core has no way to interrupt a run. For a time limit, a library reads a global variable set before running (the toy host's `toy.time_limit`).
 
 </details>

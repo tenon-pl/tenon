@@ -2,7 +2,8 @@
 //! (`tenon`, sessions): each `extern` item a function on the values the call is given
 //! (`rt::Taken`), which makes its arguments the compiled types (`rt::Conv`) and calls the item's Rust path as compiled code does (`rt::Pass`,
 //! `rt::Given`, `rt::Back`); each foreign type held in an `Rc` an `rt::Held`, its name and the
-//! wrappers of its `show` and `==` registered by `rt::held`.
+//! wrappers of its `show` and `==` registered by `rt::held`; what the crate built checks of each
+//! foreign type (`types::Declared`).
 
 use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
@@ -43,14 +44,23 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
             t = s.text
         );
         let mut held = Vec::new();
-        for (name, carrier, cloned, generic, path) in module_types(module) {
+        for DeclaredType { name, carrier, cloned, params, path } in module_types(module) {
+            let generic = !params.is_empty();
             let path = path.ok_or_else(|| pathless(module, name))?;
+            if !generic {
+                g.declared(Full::new(module, name), path);
+            }
             match (carrier, cloned) {
                 (Carrier::Obj, false) if !generic => {
                     writeln!(lib, "    lib.carried::<tenon_lang::rt::Held<{path}>>({:?}, {path:?}, tenon_lang::Carrier::Obj);", name.as_str()).unwrap();
                     held.push((name, path));
                 }
-                (Carrier::Obj, true) => writeln!(lib, "    lib.foreign::<{path}>({path:?});").unwrap(),
+                (Carrier::Obj, true) => {
+                    // The glue takes the language's values, so no function asks which Rust type an
+                    // instance of a type with parameters is.
+                    let held = if generic { "tenon_lang::Value" } else { path };
+                    writeln!(lib, "    lib.carried::<{held}>({:?}, {path:?}, tenon_lang::Carrier::Obj);", name.as_str()).unwrap();
+                }
                 _ => return Err(format!("the foreign type {module}.{name} runs in process only as an obj type without parameters")),
             }
         }
@@ -76,7 +86,8 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
         lib += "    lib\n}\n\n";
         out += &lib;
     }
-    Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\n{}{out}", g.enums.concat()))
+    let checks: String = g.declared.iter().map(|d| d.check(true)).collect();
+    Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\ntrait OneType {{}}\n{checks}\n{}{out}", g.enums.concat()))
 }
 
 /// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`:
@@ -236,8 +247,8 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
     for m in modules {
         let module = Sym::of(m);
-        for (name, carrier, _, generic, path) in module_types(module) {
-            if generic {
+        for DeclaredType { name, carrier, params, path, .. } in module_types(module) {
+            if !params.is_empty() {
                 continue;
             }
             let path = path.ok_or_else(|| pathless(module, name))?;
