@@ -1,0 +1,346 @@
+"""Random Tenon programs over a small prelude: half made by type, so that most pass the check,
+half without, so that errors and odd readings are met.
+
+A template is the text of an expression with places to fill: <num> an expression of that type (of
+TYPES), <it> of the type asked for, <f>, <f2> what is written for a parameter of one or two numbers,
+<any> an expression of no known type. After the type, ^ says that a value comes from the step before
+it, - that none does, and NAME:TYPE a variable the expression may read.
+"""
+import random
+import re
+
+PRELUDE = """\
+(import imports.flow)
+(infix left 5 ~~)
+(infix left 5 ^^)
+(infix left 4 <+>)
+(prefix 7 ~!)
+(def (add k:num n:num) n + k)
+(def (inc n:num) n + 1)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (chk c:num m:text) (print "chk" c m))
+(def (chk3 a:num c:num m:text) (print "chk3" a c m))
+(def (k g) g |> tk)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (mk2 a:num) (add3 a))
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(def (ap f x) (f x))
+(def (tw f x) (f (f x)))
+(def (sel c p q x) (if c p q x))
+(def (each_of f l) (list.map f l))
+(def @inline (il g:num->num x) (g x) + (g 2))
+(def @inline (ia g x) (g x))
+(def @inline (is g x) x |> g)
+(def @inline (iv v) v)
+(def @inline (iw v w) v |> w)
+(def @inline (ip p) p)
+(def @inline (iq p) p |> p)
+(def @inline (ie v) (else v none))
+(def @inline (ic c p q) (if c p q))
+(def (~~ g:num->num n:num) (tk g) + n)
+(def @inline (^^ g n) (if g 1 n 0))
+(def @inline (<+> a b) (a, b) |> (x, y) = id |> x + y)
+(def @inline @prefix (~! a) a |> inc)
+(def (say g:num->num) (print "say" (g 1)))
+(def (fn_of g:_->_) g)
+(def (ln n:num) (print "ln" n) |> n)
+(def @inline (pi x:num) (print "pi" x) |> x)
+(def @inline (pj x) (print "pj") |> x)
+(def @inline (up x:num) (x + 1))
+(def @inline (tp x y) ((x, y)))
+(def @inline (dm x y:num) y |> (add x))
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (nop x) (print "nop") |> x)
+(def (pk c f g) (case (some v) f none g c))
+(def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n))
+(type (bx a) <bx: num->num | nobx>)
+(def (bv b) (case (bx f:num->num) (f 1) nobx 0 b))
+(def (tk3 g) (print (g 4)))
+(def (sm t:(num, num)) (a, b) = t |> a + b)
+xs = (list.concat (list.one 1) (list.one 2))
+ox = (opt.some 4)
+fo = (opt.some inc)
+fl = (list.concat (list.one inc) (list.one (add 3)))
+""".splitlines()
+
+NAME = re.compile(r"[A-Za-z_]\w*|~~|\^\^|<\+>|~!")
+
+
+def prelude_names(line):
+    """The names the prelude line `line` defines or gives a precedence."""
+    if line.startswith("(type"):
+        return ["bx", "nobx"]
+    if line.startswith("(def"):
+        line = re.sub(r"^\(def (@\w+ )*\(", "", line)
+    return NAME.findall(re.sub(r"^\((infix \w+|prefix) ", "", line))[:1]
+
+
+PRELUDE_NAMES = [prelude_names(line) for line in PRELUDE]
+
+
+def own(program):
+    """`program` without the lines of the prelude."""
+    return "\n".join(line for line in program.splitlines() if line.strip() and line not in PRELUDE)
+
+
+def whole(source):
+    """`source` after the lines of the prelude it needs."""
+    needed, names = {0}, set(NAME.findall(source))
+    defined = {n for line in source.splitlines() if line.startswith(("(def", "(type")) for n in prelude_names(line)}
+    while True:
+        more = {i for i, line in enumerate(PRELUDE_NAMES) if i not in needed and (names - defined) & set(line)}
+        if not more:
+            return "\n".join([PRELUDE[i] for i in sorted(needed)] + [source, ""])
+        needed |= more
+        for i in more:
+            names.update(NAME.findall(PRELUDE[i]))
+
+
+TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "list": "[num]", "opt": "num?", "pair": "(num, num)"}
+
+LEAVES = {"num": ["1", "2", "7"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "list": ["xs"], "opt": ["ox"], "pair": ["(1, 2)"]}
+
+ANY_TYPE = """
+(kk <it>)
+(nop <it>)
+(iv <it>)
+(<num> |> (print "p") |> <it^>)
+(case (some v) <it^ v:num> none <it-> <opt>)
+(case (some v:num) <it^ v:num> none <it-> <opt>)
+(else <it> (opt.some <it>))
+(pk ox <it> <it>)
+(ap kk <it>)
+(ap nop <it>)
+(q = <num> |> <it q:num>)
+(q:num = <num> |> <it q:num>)
+(q:_ = <num> |> <it q:num>)
+""".strip().splitlines()
+
+BY_TYPE = {
+    "num": """
+(ap add <pair>)
+(<pair> |> (ap (add3 <num>)))
+((<num>, "m") |> chk |> <num^>)
+((<num>, "m") |> (chk3 <num>) |> <num>)
+(add <num> <num>)
+(inc <num>)
+(pi <num>)
+(up <num>)
+(dm <num> <num>)
+(<num> |> (dm <num^>))
+(sm (tp <num> <num>))
+(tk <f>)
+(k <f>)
+(t2 <f2>)
+(ap <f> <num>)
+(tw <f> <num>)
+(sel <f> <f> <f> <num>)
+(if <f> <f> <f> <num>)
+(il <f> <num>)
+(ia <f> <num>)
+(is <f> <num>)
+(iw <num> <num^>)
+(<num> |> (ic <f> <f> <f>))
+(<f> ~~ <num>)
+(<num> ^^ <num>)
+(<fn> ^^ <num>)
+(<num> + <num>)
+(<num> - <num>)
+(<num> <+> <num>)
+(<num> < <num>)
+(<num> == <num>)
+(<num> && <num>)
+(<num> || <fn>)
+(!<num>)
+(~!<num>)
+(else <num> <opt>)
+(<num> |> <num^>)
+(h:num->num = <f> |> (h <num>))
+(h2:num->num->num = <f2> |> (h2 <num> 2))
+(h:num->num = <f> |> r = (if (h:num->num = <f> |> (h <num>)) <f> <f> <num>) |> (add r (h 1)))
+((<fn->, <num->) |> fp)
+(fp (<f>, <num>))
+(bv (bx <f>))
+(sm <pair>)
+(<pair> |> sm)
+((a:num, b) = <pair> |> a + b)
+""",
+    "fn": """
+(ap add <num>)
+(ap (add3 <num>) <num>)
+(<num> |> (ap add))
+(kk (ap add <num>))
+(mk <num>)
+(lmk <num>)
+(kk (fn_of inc))
+(else (fn_of inc) fo)
+(fn_of <f>)
+(case (some w:num->num) (fn_of w) none (mk 1) fo)
+""",
+    "fn2": """
+(ap add3 <num>)
+(mk2 <num>)
+(kk (fn_of add))
+""",
+    "list": """
+(list.map <f> <list>)
+(each_of <f> <list>)
+(filter <f> <list>)
+(list.one <num>)
+(<list> |> inc)
+(<list> |> (add 2))
+(<list> |> (list.map <f>))
+""",
+    "opt": """
+(opt.some <num>)
+(list.index 0 <list>)
+""",
+    "pair": """
+(<num>, <num>)
+""",
+}
+BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
+
+FOR_PARAMETER = {
+    "f": ["inc", "id", "(add <num^>)", "<num^>", "<fn->", "<fn->", "(<num^> |> inc)", "(<num^> |> (add 2))"],
+    "f2": ["add", "(add3 <num->)", "<fn2->"],
+}
+
+FUNCTIONS = {
+    1: "inc mk tk kk k mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct",
+    2: "add ap tw each_of il ia is iw else list.map filter list.index tp dm assert union",
+    3: "add3 ic",
+    4: "sel if",
+}
+FUNCTIONS = [(f, n) for n, names in FUNCTIONS.items() for f in names.split()]
+OPERATORS = "+ - * ~~ ^^ <+> && || == != < >=".split()
+ATOMS = '1 2 5 0 xs ox id "a" fo none empty inc add mk kk add3 (inc) (id)'.split()
+
+PLACE = re.compile(r"<(any|it|f2|f|num|fn2|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
+
+
+class Maker:
+    def __init__(self, seed):
+        self.random = random.Random(seed)
+
+    def one(self, options):
+        return self.random.choice(options)
+
+    def chance(self, p):
+        return self.random.random() < p
+
+    def fill(self, template, depth, names, fed=False, it=None):
+        """`template` with its places filled, each to `depth`: `names` the variables in scope with
+        their types, `fed` whether a value comes before, `it` the type of <it>."""
+
+        def place(m):
+            kind, mark, more = m.groups()
+            scope = names + [tuple(v.split(":")) for v in more.split()]
+            after = {"^": True, "-": False, "": fed}[mark]
+            if kind == "any":
+                return self.untyped(depth, [n for n, _ in scope])
+            if kind in FOR_PARAMETER:
+                return self.fill(self.one(FOR_PARAMETER[kind]), depth - 1, scope, after)
+            return self.typed(it if kind == "it" else kind, depth, scope, after)
+
+        return PLACE.sub(place, template)
+
+    def typed(self, t, depth, names, fed):
+        own = [n for n, u in names if u == t]
+        if fed and t in ("fn", "fn2"):
+            own = [f"(fn_of {n})" for n in own]
+        if depth <= 0 or self.chance(0.15):
+            return self.one(LEAVES[t] + (["id", "inc"] if fed and t == "num" else []) + own * 3)
+        options = BY_TYPE[t] if self.chance(0.75) else ANY_TYPE + [f"(q:{TYPES[t]} = <it> |> <it q:{t}>)"]
+        return self.fill(self.one(options), depth - 1, names, fed, t)
+
+    def untyped(self, depth, names):
+        r = self.random.random()
+        if depth <= 0 or self.chance(0.18):
+            return self.one(ATOMS + names * 5)
+        if r < 0.55:
+            f, n = self.one(FUNCTIONS)
+            given = n if self.chance(0.6) else self.random.randint(0, n)
+            template = f"({' '.join([f] + ['<any>'] * given)})" if given else self.one([f, f"({f})"])
+        elif r < 0.68:
+            template = "(<any> |> <any>)"
+        elif r < 0.82:
+            template = f"(<any> {self.one(OPERATORS)} <any>)"
+        elif r < 0.84:
+            template = self.one(["(!<any>)", "(~!<any>)"])
+        elif r < 0.89:
+            template = f"({self.one(names or ['inc'])} <any>)"
+        elif r < 0.92:
+            template = "(<any>, <any>)"
+        elif r < 0.96:
+            name = self.one(["q", "q:num", "q:num->num", "q:_->_", "q:_", "q:num->num->num"])
+            template = f"({name} = <any> |> <any q:any>)"
+        else:
+            name = self.one(["v", "v:num", "v:num->num", "_", "v:_->_"])
+            branch = "<any>" if name == "_" else "<any v:any>"
+            template = f"(case (some {name}) {branch} none <any>{self.one([' <any>', ' <any>', ''])})"
+        return self.fill(template, depth - 1, [(n, "any") for n in names])
+
+    def twins(self, head, body, call):
+        """The program with its function a def and an @inline def."""
+        return [f"(def {inline}(z {head}) {body})\n{call}" for inline in ("", "@inline ")]
+
+    def any_program(self):
+        r = self.random.random()
+        if r < 0.2:
+            return [self.fill("<any>", 3, [])]
+        if r < 0.3:
+            return [self.fill("<any>\n<any>", 2, [])]
+        if r < 0.4:
+            return [self.fill("(print <any>)", 3, [])]
+        if r < 0.48:
+            name = self.one(["f:num->num", "f:_->_", "f:num->num->num", "f:num", "f"])
+            return [self.fill(f"{name} = <any>\n(print (f 1))", 3, [])]
+        names = self.one([["x"], ["x", "y"], ["x", "g"], ["x", "y", "z"]])
+        typed = self.chance(0.45)
+        head = " ".join(n + (self.one(["", "", ":num", ":num->num", ":_->_", ":[num]"]) if typed else "") for n in names)
+        body = ("", f"{self.one(names)} |> ")[self.chance(0.4)] + self.untyped(3, names)
+        given = len(names) if self.chance(0.7) else self.random.randint(0, len(names))
+        call = f"({' '.join(['z'] + ['<any>'] * given)})" if given else "z"
+        if self.chance(0.35):
+            call = f"<any> |> {call}"
+        if self.chance(0.15):
+            call = f"({call}) + 1"
+        if self.chance(0.5):
+            call = f"(print ({call}))"
+        return self.twins(head, body, self.fill(call, 1, []))
+
+    def typed_program(self):
+        r = self.random.random()
+        if r < 0.35:
+            return [self.fill(f"(print <{self.one(['num', 'num', 'list', 'pair', 'opt'])}>)", self.one([2, 3, 4]), [])]
+        if r < 0.45:
+            return [self.fill("(say <f>)\n(tk3 <f>)", 4, [])]
+        if r < 0.55:
+            return [self.fill("<num>\n", 2, []) + self.fill(f"(print <{self.one(['num', 'list'])}^>)", 3, [])]
+        second = self.one(["num", "fn"])
+        names = [("x", "num"), ("y", second)]
+        if self.chance(0.35):
+            last = self.one(["(<num>, <num>)", "(<num>, <num>)", "(opt.some <num>)", "(list.one <num>)", "<pair>"])
+            steps = ["<num->", *self.one([[], [], ["<num^>"]]), last.replace("num>", "num^>").replace("pair>", "pair^>")]
+            body = self.fill(" |> ".join(steps), self.one([1, 2]), names)
+            body = f"({body})" if self.chance(0.3) else body
+        elif self.chance(0.3):
+            body = self.fill(f"{self.one(['x', 'y' if second == 'num' else 'x'])} |> <num^>", 2, names)
+        else:
+            body = self.fill(f"<{self.one(['num', 'num', 'num', 'pair', 'list', 'opt'])}>", self.one([2, 3]), names)
+        calls = ["(print (z <num> <num>))", "(<num> |> (print (z <num^>)))"] if second == "num" else ["(print (z <num> <f>))"]
+        head = self.one(["x y", f"x:num y:{TYPES[second]}"])
+        return self.twins(head, body, self.fill(self.one(calls), 1, []))
+
+
+def programs(seed, count):
+    """`count` programs or a few more, in lists: one, or the twins of a def and an @inline def."""
+    maker, made, out = Maker(seed), 0, []
+    while made < count:
+        group = maker.typed_program() if maker.chance(0.55) else maker.any_program()
+        out.append([whole(p) for p in group])
+        made += len(group)
+    return out

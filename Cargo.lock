@@ -332,6 +332,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenon-random-tests"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tenon-lang",
+ "tenon-rust",
+ "tenon-std",
+]
+
+[[package]]
 name = "tenon-rust"
 version = "0.1.0"
 dependencies = [

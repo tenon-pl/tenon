@@ -1,0 +1,101 @@
+"""Failures, told apart by their kinds, and the smallest program of a kind."""
+import re
+
+import generate
+import programs as running
+import rust
+
+
+class Failure:
+    """`stage` is where it shows (`run`, `twins`, `rustc`, `compiled`), `kind` the same for failures alike."""
+
+    def __init__(self, program, stage, kind, text):
+        self.program, self.stage, self.kind, self.text = program, stage, kind, text
+
+
+def of_run(p):
+    """The failure of a program that the check or the interpreter does not come through, if any."""
+    if p.status in ("ok", "refused"):
+        return None
+    message, _, place = p.outcome.partition(" @ ")
+    message = re.sub(r"\d+|program\.\S+", "#", message.split(" (at ")[0])
+    return Failure(p, "run", f"{p.status}: {message[:200]} {place}", p.outcome)
+
+
+def of_twins(a, b):
+    """The failure of two programs that differ in @inline alone and give different outcomes."""
+    head = re.search(r"^\(def \(z ([^)]*)\)", a.source, re.M)
+    typed = head and all(":" in name for name in head[1].split())
+    if not typed or a.status != "ok" or b.status != "ok" or a.outcome == b.outcome:
+        return None
+    return Failure(a, "twins", "the twins differ", f"def:\n{a.outcome}@inline:\n{b.outcome}")
+
+
+def of_rust(p, error):
+    return Failure(p, "rustc", error.kind, error.text)
+
+
+def of_compiled(p, outcome):
+    return Failure(p, "compiled", "the compiled program differs", f"interpreted:\n{p.outcome}compiled:\n{outcome}")
+
+
+def inlined(source):
+    return re.sub(r"^\(def \(z ", "(def @inline (z ", source, flags=re.M)
+
+
+def failures(sources, stage, tool, seen, workers):
+    """The failures of `sources` at `stage`, by number."""
+    ps = [running.Program(s) for s in sources]
+    running.examine(tool, ps, workers)
+    if stage == "run":
+        found = {i: of_run(p) for i, p in enumerate(ps)}
+    elif stage == "twins":
+        twins = [running.Program(inlined(s)) for s in sources]
+        running.examine(tool, twins, workers)
+        found = {i: of_twins(p, q) for i, (p, q) in enumerate(zip(ps, twins))}
+    elif stage == "rustc":
+        found = {i: of_rust(ps[i], e) for i, e in rust.check_all(ps, seen, workers).items()}
+    else:
+        differ, _ = rust.run_compiled(ps, [i for i, p in enumerate(ps) if p.items], workers)
+        found = {i: of_compiled(ps[i], o) for i, o in differ.items()}
+    return {i: f for i, f in found.items() if f}
+
+
+def spans(s):
+    opened, out = [], []
+    for i, c in enumerate(s):
+        if c == "(":
+            opened.append(i)
+        elif c == ")" and opened:
+            out.append((opened.pop(), i + 1))
+    return out
+
+
+def smaller(s):
+    """Programs shorter than `s`: a group replaced by an atom, by what it holds or by a group in it, a
+    step of a pipeline or a line left out."""
+    out, groups = set(), spans(s)
+    for a, b in groups:
+        inner = s[a + 1 : b - 1]
+        for r in ["1", "inc", "id", "x", "q", "", inner, *(inner[x:y] for x, y in spans(inner))]:
+            out.add(s[:a] + r + s[b:])
+    for m in re.finditer(r" \|> ", s):
+        before = re.search(r"[^ ()]+$", s[: m.start()])
+        starts = [before.start()] if before else []
+        out.update(s[:a] + s[m.end() :] for a in starts + [a for a, b in groups if b == m.start()])
+        out.update(s[: m.start()] + s[b:] for a, b in groups if a == m.end())
+    lines = s.split("\n")
+    out.update("\n".join(lines[:i] + lines[i + 1 :]) for i in range(len(lines)))
+    return sorted((x for x in out if x.strip() and len(x) < len(s)), key=lambda x: (len(x), x))
+
+
+def reduce(failure, tool, seen, workers):
+    """The failure of the same kind of the smallest program found."""
+    source = generate.own(failure.program.source)
+    while True:
+        options = smaller(source)
+        found = failures([generate.whole(s) for s in options], failure.stage, tool, seen, workers)
+        same = [i for i, f in found.items() if f.kind == failure.kind]
+        if not same:
+            return failure
+        source, failure = options[min(same)], found[min(same)]
