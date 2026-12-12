@@ -179,6 +179,9 @@ Types are checked against signatures, and the signature is attached to the error
 - A function value of a function without a result given to a parameter: `print has no result, and a function without a result is no value, where id takes x:a`
 - One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple taken apart: `position 1 of (1, (tell 1)) gives a function without a result, which is no value`
 
+- A step without a value, such as an assignment with no previous output, written where a value is taken: `(print (x = 3))` reports `x = 3 gives no value, where print takes x:a...`; in a tuple, `x = 3 gives no value, where a position of the tuple takes a value`
+- A body without a value where the definition before gives one or the other way round: `def (g n): the body gives num, where its definition before gives no value`
+
 **Operands**
 
 - The two sides of `==` or `!=` have different types: `"x" == 3 compares text and num`

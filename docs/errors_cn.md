@@ -179,6 +179,9 @@ o = (list.index 5 l)                            # num?，none
 - 没有结果的函数的函数值交给参数：`print has no result, and a function without a result is no value, where id takes x:a`
 - 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；拆开的元组的位置：`position 1 of (1, (tell 1)) gives a function without a result, which is no value`
 
+- 没有值的步骤（比如没有上一步输出的赋值）写在要值的地方：`(print (x = 3))` 报 `x = 3 gives no value, where print takes x:a...`；在元组里报 `x = 3 gives no value, where a position of the tuple takes a value`
+- 函数体没有值而前一个定义有，或者反过来：`def (g n): the body gives num, where its definition before gives no value`
+
 **操作数**
 
 - `==`、`!=` 两边的类型不同：`"x" == 3 compares text and num`

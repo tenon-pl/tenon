@@ -38,7 +38,7 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 - The parameters are what the head writes. The body starts with no previous step's output, unless it starts with a parameter. A function that starts from the previous step's output writes it as the last parameter: `(def (twice g) g |> grow |> grow)`.
 - When the body starts with the last parameter alone (with or without a type), a call that leaves it out binds it to the previous step's output: `(f x)` in `a |> (f x)` is `(f x a)`; a full call gives the written value ([Evaluation](evaluation.md#missing-args) section 1).
 - An operator has no last parameter, whatever its body is: its declaration alone decides that, and a call writes every operand. Where its body starts with one of its operands alone, written of no type or of a value type, that operand is a value and the body starts from it: after `(infix left 5 ~~)` and `(def (~~ a b) b)`, `1 ~~ 2` gives `2`.
-- A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
+- A function has no result when nothing is written after the head (`(def (f x))`), or none of the body's steps gives a value, in parentheses and in the branches of a `case` too: `(def (say x:num) (print "v" x))`. A call works like a step with no value ([Evaluation](evaluation.md#passing) section 2): `1 |> (say 5)` writes `v 5` and passes `1` on.
 
 <details>
 <summary>Examples</summary>
@@ -606,7 +606,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
   - when the body starts with no previous step's output and the first call is to a function in the group, the later steps are read both with and without a previous step's output, and the check picks one by whether that function gives a value. In `(def (f n:num) (g n) |> sq)`, when `g` has no result, `sq` is a function value (section 4).
 - **Defaults**: the check first fixes what the known types can fix, and reads what no use constrains in the most general way, as outside a group (`g` of `(def (kk g) g)` is a value parameter of any type):
   - a parameter that no use says is a function is a value parameter;
-  - a function that no use says has no result gives a value.
+  - a function gives a value unless its body or a use says that it has no result.
   - The whole group is fixed this way together before going on, so the result does not depend on the order the bodies are checked in.
 - A function whose body gives a number or text, as the check infers, is a function returning a number or text (section 5): both `(def (f n:num) (g n))` and `(def (g n:num) (n == 0) || (f (n - 1)))` give numbers.
 - When they only give each other's results, the result is a type variable: `(def (f n:num) (g n))` and `(def (g n:num) (f n))` are `(f n:num) a`, `(g n:num) a`.

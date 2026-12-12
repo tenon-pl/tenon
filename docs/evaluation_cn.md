@@ -448,7 +448,7 @@ t |> show                         # 7
 
 - `@convert A, B all make G P: keep one`：几个转换一样具体。
 - `o gives num?, where a num is needed: write (else D o)`：`X?` 给要 `X` 的地方。
-- `def (f n): the body gives [num], where its definition before gives num`；`def (f n): the body gives T, where its calls in the functions it calls each other with take U`：函数体的结果原样或经一个 `@convert` 都合不上先已知的结果类型。
+- `def (f n): the body gives [num], where its definition before gives num`；`def (f n): the body gives T, where its calls in the functions it calls each other with take U`，只调用自己的写 `its calls in itself take U`：函数体的结果原样或经一个 `@convert` 都合不上先已知的结果类型。
 
 </details>
 

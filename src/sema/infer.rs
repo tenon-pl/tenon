@@ -418,6 +418,8 @@ pub(crate) struct Infer<'a> {
     /// The names of `locals` that are function variables.
     pub(crate) fns: rustc_hash::FxHashSet<Name>,
     pub(crate) own: Vec<Own>,
+    /// What each body of `own` whose result its calls do not know gives, and that result.
+    pub(crate) bodies: Vec<(Ty, Ty)>,
     /// The module whose top-level statements are checked, where they are not the program's.
     pub(crate) module: Option<Sym>,
     /// The `@convert` of the result of each `def` checked (`At::Out`).
@@ -490,7 +492,7 @@ impl<'a> Infer<'a> {
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
-            locals: Locals::default(), fns: Default::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), instances: Vec::new(), record: false, nodes: Vec::new(),
+            locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), instances: Vec::new(), record: false, nodes: Vec::new(),
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), unfed: Default::default(), traced: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0,
@@ -580,6 +582,16 @@ impl<'a> Infer<'a> {
         self.vars[k as usize] = Some(self.zonk(&t));
         self.trail.push(Undo::Bound(k));
         true
+    }
+
+    /// Makes `out`, what a step gives, the type `t`, also where that is no value.
+    pub(crate) fn unify_step(&mut self, out: &Ty, t: &Ty) -> bool {
+        if let (Ty::Var(k), Ty::Nothing) = (self.resolve(out), self.resolve(t)) {
+            self.vars[k as usize] = Some(Ty::Nothing);
+            self.trail.push(Undo::Bound(k));
+            return true;
+        }
+        self.unify(out, t)
     }
 
     /// Records that the variable `k` was bound to `t`, where `t` holds one of `unfed`; true.
@@ -1354,7 +1366,7 @@ impl<'a> Infer<'a> {
                 None => return Ok(true),
             },
         };
-        if self.unify(&j.gives, &t) {
+        if self.unify_step(&j.gives, &t) {
             return Ok(true);
         }
         if let Some(e) = self.misfed_in(&t, Some(&j.gives), &j.inside) {
@@ -1528,8 +1540,11 @@ impl<'a> Infer<'a> {
             debug_assert_eq!(told, self.pending.iter().find_map(|(&n, p)| (p.decide)(self, &p.on).map(|k| (n, k))), "the woken readings miss one a type tells");
             let picks: Vec<(Pending<'a>, usize)> = match told {
                 Some((n, k)) => vec![(self.pending.remove(&n).expect("a reading told"), k)],
-                None if self.pending.is_empty() => return Ok(()),
-                None if self.taken_as_fn() => continue,
+                None if self.pending.is_empty() => {
+                    self.no_results();
+                    return Ok(());
+                }
+                None if self.no_results() || self.taken_as_fn() => continue,
                 None => std::mem::take(&mut self.pending).into_values().map(|p| {
                     let k = (p.default)(self, &p.on);
                     (p, k)
@@ -1543,6 +1558,14 @@ impl<'a> Infer<'a> {
                 r.map_err(|e| (p.body, within(&p.inside, &self.expanding, e)))?;
             }
         }
+    }
+
+    /// Makes the result of each body that gives no value none; whether there was one.
+    fn no_results(&mut self) -> bool {
+        let bodies = std::mem::take(&mut self.bodies);
+        let (none, left): (Vec<_>, Vec<_>) = bodies.into_iter().partition(|(gives, _)| matches!(self.resolve(gives), Ty::Nothing));
+        self.bodies = left;
+        none.iter().fold(false, |any, (gives, result)| matches!(self.resolve(result), Ty::Var(_)) && self.unify_step(result, gives) || any)
     }
 
     /// Makes each unknown type a waiting reading is told by that is the value's of a waiting

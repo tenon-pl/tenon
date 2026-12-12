@@ -448,7 +448,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 - `@convert A, B all make G P: keep one`: several equally specific conversions.
 - `o gives num?, where a num is needed: write (else D o)`: `X?` given where `X` is needed.
-- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`: a body's result that fits the result type known before neither as it is nor through one `@convert`.
+- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`, or `its calls in itself take U` for one that calls only itself: a body's result that fits the result type known before neither as it is nor through one `@convert`.
 
 </details>
 
