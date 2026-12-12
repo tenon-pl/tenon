@@ -331,7 +331,7 @@ xs |> say
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> inl
 
-# expect error: inl takes n:num; here it gets [num]: (inl n:num) a
+# expect value: [2, 3]
 
 # ---
 # 3.2 The junction table of the definitions the examples use.

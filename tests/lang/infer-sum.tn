@@ -173,7 +173,7 @@ f3:text->result = err
 (def @inline (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: in @inline p: v holds num, not a text
+# expect error: def @inline (p x): v holds num, not a text
 
 # ---
 # A type of a type definition of a module the program does not open prints by its full name.

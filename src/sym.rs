@@ -196,18 +196,11 @@ pub struct Name {
     pub(crate) fresh: Fresh,
 }
 
-/// How a rename makes a local's name, written after its base: `#` for the one an `@inline` call
-/// reading its argument once binds, `#N` for its value arguments, `#cN` for a branch of a `case`,
-/// `#iN` for a copy of an `@inline` body; a parameter of the call numbered `N` written with an
-/// operator (`ast::Operands`) is written as its operand.
+/// How a rename makes a local's name, written after its base: `#cN` for a branch of a `case`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Fresh {
     Written,
-    Once,
-    Call(u32),
     Case(u32),
-    Copy(u32),
-    Operand(u32),
 }
 
 impl Name {
@@ -216,11 +209,8 @@ impl Name {
     }
 
     /// The name as the program writes it: its base up to a `#` (`#given`, a name the language
-    /// makes, is written empty), or the operand it names.
+    /// makes, is written empty).
     pub(crate) fn written(self) -> std::borrow::Cow<'static, str> {
-        if let Some((_, o)) = crate::sema::ast::operand(self) {
-            return crate::sema::ast::show_expr(&o, crate::sema::ast::ATOM).into();
-        }
         let b = self.base.as_str();
         b.split('#').next().unwrap_or(b).into()
     }
@@ -262,11 +252,7 @@ impl std::fmt::Display for Name {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self.fresh {
             Fresh::Written => f.write_str(&self.base),
-            Fresh::Once => write!(f, "{}#", self.base),
-            Fresh::Call(n) => write!(f, "{}#{n}", self.base),
             Fresh::Case(n) => write!(f, "{}#c{n}", self.base),
-            Fresh::Copy(n) => write!(f, "{}#i{n}", self.base),
-            Fresh::Operand(_) => f.write_str(&self.written()),
         }
     }
 }

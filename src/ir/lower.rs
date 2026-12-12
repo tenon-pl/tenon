@@ -27,7 +27,7 @@ pub fn lower(c: &Compiled) -> Result<Program, Error> {
     let (st, r) = lower_main(c, st);
     r.map_err(Error::new)?;
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st }.all()).map_err(Error::new)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.all()).map_err(Error::new)
 }
 
 /// `c` lowered, with the functions of the full names `exports`, and made monomorphic: each
@@ -37,7 +37,7 @@ pub(super) fn mono_with(c: &Compiled, exports: &[&str]) -> Result<Program, Error
     let mut st = State::new(c);
     st.all_globals(c);
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st }.mono(exports)).map_err(Error::new)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.mono(exports)).map_err(Error::new)
 }
 
 /// What lowering a program has made so far: the functions lowered, those named and not lowered
@@ -138,7 +138,7 @@ impl State {
 /// Lowers the top level of `c` into `st` where it is not lowered yet.
 fn lower_main(c: &Compiled, st: State) -> (State, R<()>) {
     let names = st.names.clone();
-    let mut lw = Lowering { c, st };
+    let mut lw = Lowering { c, st, inlines: Default::default() };
     let r = names.enter(|| match lw.st.main {
         Some(_) => Ok(()),
         None => lw.main().map(|m| lw.st.main = Some(m)),
@@ -155,7 +155,7 @@ fn lower_def(c: &Compiled, st: State, d: &Arc<Def>) -> (State, R<FnId>) {
         return (st, Ok(f));
     }
     let names = st.names.clone();
-    let mut lw = Lowering { c, st };
+    let mut lw = Lowering { c, st, inlines: Default::default() };
     let r = names.enter(|| {
         let f = lw.fn_of(d);
         lw.function(f).map(|()| f)
@@ -166,6 +166,7 @@ fn lower_def(c: &Compiled, st: State, d: &Arc<Def>) -> (State, R<FnId>) {
 pub(super) struct Lowering<'c> {
     pub(super) c: &'c Compiled,
     pub(super) st: State,
+    inlines: core::Inlines,
 }
 
 /// What lowering a program has made so far, kept with it; a copy of the program starts afresh.
@@ -218,7 +219,7 @@ impl Compiled {
         let mut held = self.lowered.0.lock().unwrap_or_else(|e| e.into_inner());
         let st = held.take().unwrap_or_else(|| State::new(self));
         let names = st.names.clone();
-        let mut lw = Lowering { c: self, st };
+        let mut lw = Lowering { c: self, st, inlines: Default::default() };
         let r = names.enter(|| f(&mut lw));
         *held = Some(lw.st);
         r.map_err(Error::new)
@@ -511,14 +512,14 @@ impl<'c> Lowering<'c> {
             return Ok(());
         }
         let (d, name) = self.st.named[f as usize].clone();
-        let code = core::def(&self.c.defs, &d)?;
+        let code = core::def(&self.c.defs, &d, &self.inlines)?;
         let made = super::body::def(self, &d, name, &code)?;
         self.st.fns[f as usize] = Some(made);
         Ok(())
     }
 
     fn main(&mut self) -> R<FnDef> {
-        let t = core::tops(self.c, 0, &[])?;
+        let t = core::tops(self.c, 0, &[], &self.inlines)?;
         Ok(super::body::tops(self, &t, false)?.0)
     }
 
@@ -527,14 +528,14 @@ impl<'c> Lowering<'c> {
     /// their local variables, as `before` lists them, and whose value is the tuple of the same
     /// after its steps, as the `Left` it gives lists them.
     fn items(&mut self, from: usize, before: &[Left]) -> R<(FnDef, Vec<Left>)> {
-        let t = core::tops(self.c, from, before)?;
+        let t = core::tops(self.c, from, before, &self.inlines)?;
         super::body::tops(self, &t, true)
     }
 
     /// The function value of the function `d` whose one parameter is its last, as an argument
     /// naming it is.
     fn value_of(&mut self, d: &Arc<Def>) -> R<FnDef> {
-        let code = core::value_of(&self.c.defs, d)?;
+        let code = core::value_of(&self.c.defs, d, &self.inlines)?;
         let id = IdRule::Fixed(self.key(self.target(d).serial.0));
         super::body::value_of(self, &code, id)
     }

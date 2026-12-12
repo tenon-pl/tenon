@@ -501,7 +501,7 @@ Values that may be absent: `X?` is how `(opt X)` is written, and it is printed t
 
 ```
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
-@inline (opt.else d x)
+@inline (opt.else d:a x:a?) a
 ```
 
 - `(opt a)`: a value of `a` (`some v`) or none; `case` takes it apart.
@@ -658,11 +658,11 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 i8 i16 i32 i64 f64 f32
 (extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
-@inline (num.!= x y)
-@inline (num.&& a b)
-@inline (num.|| a b)
-@inline (num.> x y)
-@inline (num.>= x y)
+@inline (num.!= x:a y:a) num where a: eq
+@inline (num.&& a:num b:num->num) num
+@inline (num.|| a:num b:num->num) num
+@inline (num.> x:a y:a) num where a: ord
+@inline (num.>= x:a y:a) num where a: ord
 ```
 
 **The number types**

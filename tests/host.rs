@@ -241,7 +241,7 @@ fn case_binders_print_as_written() {
         assert_eq!(probe_on("sym?", s).unwrap().def_body("program.probe").unwrap().text(), s, "{s}");
     }
     let p = read("(def (k n:num m:num) n + m)\n(def @inline (f x:num?) x |> (case (some v) (k v 1) none 0))\n(def (g x:[sym]?) x |> (case (some v) (main v) none none))").unwrap();
-    assert_eq!(def(&p, "f"), "@inline (f x:num?) (case (some v) (k v 1) none 0)");
+    assert_eq!(def(&p, "f"), "@inline (f x:num?) num (case (some v) (k v 1) none 0)");
     assert_eq!(def(&p, "g"), "(g x:[sym]?) sym? (case (some v) (main v) none none)");
 }
 

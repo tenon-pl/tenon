@@ -541,7 +541,7 @@ t = (3, dbl)
 
 # expect stderr: 1
 # expect stderr: x
-# expect warning: variable b is bound and never read
+# expect warning: fst: variable b is bound and never read
 
 # ---
 # They do not clash with the caller's variables of the same names.
@@ -551,7 +551,7 @@ t = (3, dbl)
 (g 4)
 
 # expect stderr: 4 s
-# expect warning: g: variable b is bound and never read
+# expect warning: fst: variable b is bound and never read
 # expect value: s
 
 # ---

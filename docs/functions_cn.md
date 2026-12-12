@@ -1,6 +1,6 @@
 # 函数定义
 
-`def` 怎样定义函数：参数和它们的种类、调用和闭包、`@inline` 宏、返回类型、重新定义和递归、函数值，以及 `@junction` 和 `@convert` 的定义。
+`def` 怎样定义函数：参数和它们的种类、调用和闭包、`@inline`、返回类型、重新定义和递归、函数值，以及 `@junction` 和 `@convert` 的定义。
 
 另见：调用怎样从上一步拿到值，见《[求值](evaluation_cn.md)》；《[变量与作用域](variables_cn.md)》；《[trait 和实现](traits_cn.md)》；《[元组](tuples_cn.md)》。
 
@@ -92,7 +92,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 - 函数体不向调用者和管线露出，不由函数体缺什么推出参数。
 - 函数体开头少写最后一个参数的调用是函数值（《[求值](evaluation_cn.md#bare-names)》 第 4 节），接不上所在的位置就是类型错误。`(def (under k) sq <= k)` 就是；写 `(def (under k t) (sq t) <= k)` 或 `(def (under k t) t |> sq <= k)`。
-- 这条说的是函数（不带 `@inline` 的 `def`）。`@inline` 的 `def` 是宏，在写它的地方展开，是函数体露出来的唯一地方（第 4 节）。
+- 这条说的是不带 `@inline` 的 `def`。`@inline` 的 `def` 的函数体放到调用它的地方，是函数体露出来的唯一地方（第 4 节）。
 
 **最后一个参数**
 
@@ -121,7 +121,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 - 打印程序时 `def` 照写下的样子写出，前一行注释是它的签名：`# (twice p:a->a g:a) a`。
 - 参数的类型里没有类型变量时带类型（`n:num`、`s:text`、`p:[num]->[num]`、`r:[num]`），有类型变量的不写，因为程序里写不出类型变量，读回来再推一遍得同一个签名。头里写了 `_` 的类型照原样写。所以读回来不变。
-- `@inline` 的 `def` 是宏，没有自己推出的签名；注释照头写下的样子打印，不加类型：`# @inline (lim n p:[num]->[num])`。
+- `@inline` 的 `def` 的签名照别的 `def` 那样推出，注释写在属性后面；函数体读调用处的值时，那个值是最后一个参数 `g`（第 4 节）：`# @inline (lim n:num p:[num]->[num] g:[num]) [num]`。
 - 写成运算符表达式或管线的函数实参打印时加括号，内置函数和 `def` 一样：`(def (on p:num->num n:num) n |> p)` 之后，`(filter id > 2)`、`(on id + 1)` 打印成 `(filter (id > 2))`、`(on (id + 1))`；`(on (sq |> sq))` 照写下的样子。
 
 **报错**
@@ -456,15 +456,15 @@ xs |> (f 2)                  # [3, 5]
 </details>
 
 <a id="inline"></a>
-## 4. 一次运行和 `@inline`（宏）
+## 4. 一次运行和 `@inline`
 
-不带 `@inline` 的调用开自己的一次运行；`@inline` 的 `def` 是宏，在调用处展开，在调用者的运行里执行。
+不带 `@inline` 的调用自己是一次运行；`@inline` 的 `def` 是有签名的函数，它的调用总是展开：函数体在调用处的那次运行里执行。
 
 - **不带 `@inline` 的调用是一次运行**，不管函数体给出什么类型。它是作用域：函数体里的赋值在返回时撤销；函数体读得到调用处的绑定（动态作用域）。它有自己的局部变量：调用处的局部变量看不到（值参数除外），函数体里绑定的在返回后也看不到。
-- **`@inline` 的 `def` 是宏，不是函数**：在写它的地方展开，不开新的运行，共享调用处的作用域，局部变量各是各的。
+- **`@inline` 的 `def` 的调用是展开的**：不开新的运行，共享调用处的作用域，局部变量各是各的。它的签名、调用怎么读和转换实参、前一步怎么填它，都和不带 `@inline` 的同一个 `def` 一样。
 - 函数体的各步接在调用处的序列里。里面给全局变量的赋值作用到那条序列的末尾：有全局变量 `cap = 0` 时，`(def @inline (lim n p:[num]->[num]) cap = n |> p)` 之后 `xs |> (lim 2 grow) |> (print cap)` 写 2。
 - 参数照第 2 节传。值参数（也包括最后一个参数）在调用时求一次值，按值传；每次调用各存各的，所以嵌套的调用互不覆盖。函数参数是闭包。
-- 宏不是函数值：单独写的它的名字不能传给函数类型的参数，不能存进函数变量，也不能打印。它不能调用自己，直接或经过别的 `@inline` 都不能。
+- `@inline` 函数不是函数值：单独写出的名字不能传给函数类型的参数（`@inline` 函数的也不行），不能存进函数变量，也不能打印。它不能直接或经由另一个 `@inline` 调用自己。
 
 **用哪种**：要让全局变量的赋值影响调用处后面的步骤，用 `@inline`；要隔离，用不带属性的 `def`。局部变量两种都不和调用处共用。
 
@@ -476,7 +476,7 @@ cap = 0
 (def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
 xs |> (lim2 2 grow) |> (print cap)   # 写出 0：lim2 的运行在返回时撤销它的赋值
-xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结束
+xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列结束
 ```
 
 </details>
@@ -492,7 +492,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
   - 只在这次展开的函数体里读得到，调用之后读不到；
   - 不和调用处同名的变量冲突；
   - 同一条序列里的几次调用可以绑定不同类型的值：`(def @inline (f t) t |> x = id |> x)` 之后 `(f 1)` 和 `(f "x")` 可以写在一起。
-- **`@inline` 函数恰好在函数体读调用处的值（上一步的输出）时，用多出的一个最后一个参数接收它。** 这个参数不写在头里，报错里写作 `g`：`(def @inline (say k) (print sq k))` 之后，`3 |> say` 报告 `say takes (k:a, g:a); here it gets a num: (say k:a g:b)`。有结果和没有结果的函数体规则相同。
+- **`@inline` 函数恰好在函数体读调用处的值（上一步的输出）时，用多出的一个最后一个参数接收它。** 这个参数不写在头里，报错里写作 `g`：`(def @inline (say k) (print sq k))` 之后，`3 |> say` 报告 `say takes (k:a, g:num); here it gets a num: (say k:a g:num) where a: show`。有结果和没有结果的函数体规则相同。
 - 函数体里少写最后一个参数的调用由调用处的值填上时，函数体就读了它，和这个调用写在 `@inline` 调用处时相同：在函数体开头、运算数、实参、元组的位置、给 `if` 或 `case` 的值、赋值的右边、括号里，或者在另一个读它的 `@inline` 调用里，不论它调用内置函数、`def` 还是函数参数。赋值或别的没有值的步骤之后的一步读的仍是调用处的值；给出值的步骤之后的一步读的是那个值。
   - `(def @inline (lb) sq |> (add 1))` 在 `a |> lb` 里就是 `a |> sq |> (add 1)`，`3 |> lb` 给出 10。
   - `(def @inline (under k) sq <= k)` 在 `3 |> (under 20)` 里就是 `3 |> (sq <= 20)`，给出 1，`xs |> (under 20)` 经 `map` 给出 `[1, 0]`；`(def @inline (plus k) (add sq k))` 之后，`3 |> (plus 1)` 给出 10；`(def @inline (from k) (add k))` 之后，`3 |> (from 1)` 给出 4。
@@ -508,40 +508,37 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
   (isay 5)               # 写 5，没有值
   (1, "a") |> check      # 写 1 a，传下 (1, a)
   (1, "a", 9) |> check   # 报错：check takes (c:num, m:text); here it gets (num, text, num)
-  isay                   # 在程序开头报错：宏不是函数值
+  isay                   # 在程序开头报错：`@inline` 函数不是函数值
   ```
 
-- 没写类型的函数参数的实参是调用、步骤或元组时，本身不算函数体读了调用处的值，因为它可能是函数：`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 和 `(def @inline (app f k) (print (f (kk inc)) k))` 之后，`(app tk 5)` 在程序开头写出 `2 5`，其中 `(kk inc)` 是函数 `inc`。调用前面有值时，这个实参读它：`3 |> (app sq 5)` 写出 `16 5`。写出类型 `f:num->num` 时，函数体读调用处的值。
+- 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。没写类型的函数参数的实参是调用、步骤或元组时，本身也不算读了调用处的值，因为它可能是函数：`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 和 `(def @inline (app f k) (print (f (kk inc)) k))` 之后，`(app tk 5)` 写出 `2 5`，其中 `(kk inc)` 是函数 `inc`。
 - 这是函数体露出来的唯一地方。它的参数仍只是头里写的，定义前的注释照头写。
 
 **检查**
 
-- 函数体按展开后的样子在调用处检查：类型、局部变量和赋值的检查、警告。
-- 函数体是按类型变量写的：它的值参数和它绑定的值变量存调用给它们的值，调用给的是函数值时也一样（`else` 在 `o:(num->num)?` 上给出函数值，《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节），同不带 `@inline` 的多态 `def`。"值变量不存函数值"只查调用处自己写的变量。
-- 定义时只读名字和语法；未知的名字在定义处报错。
-- 类型在每个调用处各查一次，各用那个调用的类型：`(def @inline (pair_of x) (x, x))` 在 `(pair_of 1)` 里给出 `(num, num)`，在 `(pair_of "a")` 里给出 `(text, text)`。每个调用的接点各自决定；没有调用的宏不查类型。
-- 打印定义和展开处的错误照函数体写的名字写，不写每次展开的改名。
-- 展开处的错误写在调用所在的项里，前面写出这个调用：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `in @inline (inc "a"): n + 1 has operands of two types: text and num`。
-- 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀。报错不带这个前缀，说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o gives num?, where a num is needed: write (else D o)`。
-  - 操作数的类型和函数体自己定下的类型不合时只说这个操作数，和内建函数的实参一样：`1.0 && 1` 报 `1.0 gives f64, not a num`，和 `!1.0` 一样。两个操作数的类型彼此不合时说这个调用。
-  - 函数体里调用的另一个运算符算在写下的调用里查：报错说写下的调用和它的操作数，不说函数体里的那个调用。
-  - 检查把操作数当作参数的实参在调用处查：值参数的是值；函数参数的是读所在这一步的值的一步，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
-  - 函数体里的参数照操作数写下的样子命名。
+- 函数体在定义处检查一次；读调用处的值时，那个值就是最后一个参数。写错的函数体在那里报错，没有调用也报。
+- 函数体里的接点、转换和读法在那里按它的模块看得见的定义选好，调用处不再选：`(def @inline (m x) x |> inc)` 之后 `(m (list.one 1))` 是错误，和不带 `@inline` 时一样；`(list.one 1) |> m` 给出 `[2]`。
+- 互相调用的一组函数（第 6 节）里的 `@inline` 函数和这一组一起检查。
+- 签名会泛化，每个调用各有类型：`(def @inline (pair_of x) (x, x))` 在 `(pair_of 1)` 里给出 `(num, num)`，在 `(pair_of "a")` 里给出 `(text, text)`。展开不改变类型，也不报错。
+- 值实参按写的顺序各求一次值；函数实参放到函数体读它的地方，读几次时先存起来。
+- 调用的错误和别的调用一样：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `inc takes n:num; here it gets a text: (inc n:num) num`。
+- 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀，报错和内建的一样说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o gives num?, where a num is needed: write (else D o)`。
+  - 操作数的类型和签名写的类型不合时只说这个操作数：`1.0 && 1` 报 `1.0 gives f64, not a num`，和 `!1.0` 一样。
+  - 值参数的操作数是值。函数参数的操作数是读所在这一步的值的一步，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）；实参的读法只有这一处例外。
 
 **不是函数值**
 
-- 这里单独写的名字指要参数或要上一步输出的宏；不写参数的 `(h)` 同 `h`（《[求值](evaluation_cn.md#model)》 第 0 节）。
+- 这里单独写的名字指要参数或要上一步输出的 `@inline` 函数；不写参数的 `(h)` 同 `h`（《[求值](evaluation_cn.md#model)》 第 0 节）。
 - 写在函数类型位置里的调用 `(h ...)`、含它的管线 `(h |> grow)` 是在那里展开，可以写：`xs |> (union id (lim 2 grow))`、`xs |> (union id ((lim 2 grow) |> grow))`。
-- 不带参数、只给出一个值的宏（`(def @inline (two) 2)`）就是那个值。
+- 不带参数、只给出一个值的 `@inline` 函数（`(def @inline (two) 2)`）就是那个值。
 - 读到时就展开：之后重新定义它，已经读好的地方不变（没有晚绑定，第 6 节）。
 
 **参数**
 
 - 任何类型的参数都可以。
-- 参数的种类按函数体里的用法定（2.3），调用处按种类读实参：函数参数照 2.2；没写类型的值参数的实参照写出的样子读（2.1），它的类型在展开处检查。
+- 参数的种类和调用处怎么读实参由签名定，和别的 `def` 一样（2.1 到 2.3）。给函数参数写的、给出函数值的东西在调用时求一次值，和值实参一样；函数体则放到读它的地方。
 - 函数体以最后一个参数单独开头时（没写类型或写的不是函数类型，同第 2 节），调用少写它时它是调用处上一步的输出，写出时是写出的值。
-- 值参数存实参给出的东西，也可以是函数值，所以写作实参的调用者的参数从展开后的函数体得到类型：`(def @inline (k g) g |> tk)` 之后，`(def (u h) (k h))` 是 `(u h:num->num) num`，和不带 `@inline` 时一样。
-- 展开之前 `g` 没有类型，所以给它写的函数名或调用照任何值参数的实参读：`5 |> (k inc)` 用 `5` 填 `inc`，而不带 `@inline` 的 `k` 拿到的是函数 `inc`。
+- 值参数存实参给出的东西，也可以是函数值：`(def @inline (k g) g |> tk)` 之后，`(def (u h) (k h))` 是 `(u h:num->num) num`，`5 |> (k inc)` 给 `k` 的是函数 `inc`，和不带 `@inline` 时一样。
 - 以值、表达式或别的调用开头时，最后一个参数和别的参数一样，不管类型。
 - 开头的赋值的右边是值时（`x = t`、`(a, b) = (t, t)`），看它后面的第一步：`(def @inline (f t) x = t |> x)` 以值开头，`(f 1)` 写在没有上一步的输出的地方给出 1，同写在那里的 `x = 1 |> x`。没有值、什么都不读的一步也跳过：`(def @inline (log x:num) (print x) |> x)`。
 - 表达式、元组或调用里没有东西读上一步的输出时就是值，有没有括号都一样：`(def @inline (up x:num) (x + 1))` 和 `(def @inline (up x:num) x + 1)` 相同，`(up 7)` 在程序开头也是 8。
@@ -554,7 +551,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：宏的赋值持续到序列结
 **报错**
 
 - `unknown name x`：`(f 1) |> x`，调用之后读函数体绑定的变量。
-- `in @inline (inc "a"): ...`：展开处的错误。
+- `def @inline (never x): x + "a" + 1 has operands of two types: text and num`：函数体里的错误，在定义处报。
 - `h is @inline, a macro put in place where it is written, which is no function value: ...`：`(list.map h xs)`。
 
 </details>
@@ -891,7 +888,7 @@ xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # 
 
 (def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # 最后一步给出数：(first_after g:[num]) num
 (def (h g:[num]) g |> sq |> head > 3)
-(def @inline (k p g:[num]) g |> p |> (union id g))
+(def @inline (k p:[num]->[num] g:[num]) g |> p |> (union id g))
 xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))   # [3, 5]
 ```
 
@@ -961,7 +958,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **签名**
 
 - 头里不写类型变量（程序写不出）。签名由函数体推出并泛化，同不带 `@inline` 的 `def`（第 2、5 节）：函数体照"一次运行的函数体"检查一次，推出的签名是定义的签名。
-- 所以这两种 `@inline` 定义有签名，普通的 `@inline` 仍然没有。
+- 所以这两种 `@inline` 定义也和别的 `@inline` 定义一样有签名。
 - 函数体里的调用要实现时，签名带上约束：`(def @convert (self_eq x) x == x)` 是 `@convert (self_eq x:a) num where a: eq`。
 - `@junction` 的第一个参数必须推出函数类型。
 - 接点处的下一步总是一个参数（缺几个参数就是它们的元组，《[求值](evaluation_cn.md#junction-site)》 第 3.1 节）。所以要填几个值时函数体交给 `step` 一个元组 `(step (st, e))`；`step` 推出两个参数的定义在接点处套不上。

@@ -86,9 +86,9 @@ fn a_session_with_redefinitions_leaves_nothing_once_dropped() {
         let feed_all = |s: &mut Session, i: usize| {
             for item in [
                 format!("(def (inc n) n + {i})"),
-                format!("(def @inline (twice f x) x |> f |> f |> (id + {i}))"),
                 "(def @junction (apply step x) (step x))".into(),
                 "(def @junction (map step l) (list.map step l))".into(),
+                format!("(def @inline (twice f x) x |> f |> f |> (id + {i}))"),
                 "(def @convert (one x) (list.one x))".into(),
                 format!("(type @derive eq @derive show sshape{i} <sdot{i} | sbox{i}: (num, num)>)"),
                 format!("(trait (sized{i} a) (size_of{i} x:a) num)"),

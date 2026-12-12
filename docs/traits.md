@@ -255,7 +255,7 @@ With the trait `pretty`, its two impls and `show_it` from the top of this file:
 - The head of a `def` does not write types containing type variables, so it does not write constraints either; reading it back infers the same signature again.
 - Constraints are only on type variables. A needed impl on a concrete type (the impl for `a?` in `(pretty (some x))`) is replaced by that impl's context with the types put in (`a: pretty`).
 - `def`s that call each other (one group) infer their constraints together: a caller in the group carries the callee's constraints on the variables they share.
-- An `@inline` `def` is a macro checked at the call site: the constraints of the methods it uses count at the call site, and the macro has none.
+- An `@inline` `def` has the constraints its body needs, as any `def`: `(num.> x:a y:a) num where a: ord`.
 
 **Constraints in registered sources**
 

@@ -424,7 +424,7 @@ pub(crate) fn made(d: &Arc<Def>, cell: super::ast::Cell) -> Arc<RoleCall> {
         Role::Convert => Vec::new(),
     };
     let args = Args::with_cell(list, cell);
-    let call = super::defs::Call::new(&r.run, &args).unwrap_or_else(|e| unreachable!("a call of a role definition's function puts no name in place: {e}"));
+    let call = super::defs::Call::new(&r.run);
     crate::interp::live::made(crate::interp::live::Kind::RoleCall);
     Arc::new(super::ast::RoleCall { def: d.clone(), call: Arc::new(call), args, direct: direct(&r.run) })
 }

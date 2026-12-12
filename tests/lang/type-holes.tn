@@ -172,6 +172,7 @@ h:num->(_->_) = mk
 both
 
 # expect stderr: 2 2 3 1 a
+# expect warning: twice: (f (f x)) does not read the previous step's output, which is dropped
 
 # ---
 # An operator, a junction, a conversion, a method of an impl.

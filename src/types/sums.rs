@@ -115,10 +115,6 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
             ps.len() == 2 && crate::sema::select::instance_of(&want, &Ty::function(&ps, s.result.clone()))
         };
         let found = match defs.iter().rfind(|d| d.is_full(f) && d.role.is_none()) {
-            Some(d) if d.inline => {
-                let names: Vec<&str> = d.params.iter().map(|p| p.name.as_str()).chain(d.last.map(Sym::as_str)).collect();
-                Some((names.len() == 2, format!("(def @inline ({shown} {}))", names.join(" "))))
-            }
             Some(d) => Some((fits(&d.sig), d.sig.to_string())),
             None => crate::parse::names::builtin_of(f).map(|b| (fits(&b.sig), b.sig.to_string())),
         };
@@ -405,21 +401,9 @@ pub(crate) fn apart(n: Name) -> Name {
     Name::new(n.base, Fresh::Case(RENAMED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
-/// The name `n` (`v`, `v#c1`) of a local of an `@inline` body has in a copy of it for a call.
-pub(crate) fn copied(n: Name) -> Name {
-    Name::new(n.base, Fresh::Copy(RENAMED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
-}
-
-/// Whether the local name `n` is one a branch of a `case` binds, or a local of an `@inline` body
-/// copied for a call (`copied`).
+/// Whether the local name `n` is one a branch of a `case` binds.
 pub(crate) fn branch_local(n: Name) -> bool {
-    matches!(n.fresh, Fresh::Case(_) | Fresh::Copy(_))
-}
-
-/// Whether the local name `n` is one of a copy of an `@inline` body, which holds what the body
-/// gives at the call, a function value too.
-pub(crate) fn copy_local(n: Name) -> bool {
-    matches!(n.fresh, Fresh::Copy(_))
+    matches!(n.fresh, Fresh::Case(_))
 }
 
 impl<'a> crate::sema::elab::Elab<'a> {
@@ -605,12 +589,13 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 _ => unreachable!("one name or a tuple"),
             }
             let bound = self.values.len();
+            let at_call = std::mem::replace(&mut self.at_call, false);
             self.has_previous = on.is_some();
             let body = match form {
                 Form::Bare => self.value_item(&pair[1], &r),
                 _ => self.inside(|e| e.item_steps(&pair[1])),
             };
-            self.has_previous = outer;
+            (self.has_previous, self.at_call) = (outer, at_call);
             steps.push(body?);
             let binds = steps.len() > 1;
             let body = crate::sema::defs::renamed(&crate::sema::elab::seq_of(steps), renamed)?;

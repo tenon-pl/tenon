@@ -23,7 +23,7 @@ pos is a function of module program
 (def (pos fs) (h:_->_, k) = fs |> (h k))
 > :i apply_to
 apply_to is a function of module program
-# @inline (apply_to x:_ f:_->_)
+# @inline (apply_to x:a f:a->b) b
 (def @inline (apply_to x:_ f:_->_) (f x))
 > f:_->num = inc
 > :t f
@@ -58,7 +58,7 @@ num->num
 (def (ap f:_->_ x:_) (f x))
 # (pos fs:(a->b, a)) b
 (def (pos fs) (h:_->_, k) = fs |> (h k))
-# @inline (apply_to x:_ f:_->_)
+# @inline (apply_to x:a f:a->b) b
 (def @inline (apply_to x:_ f:_->_) (f x))
 f:_->num = inc
 f

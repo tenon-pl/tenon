@@ -152,4 +152,4 @@ p = (some (inc, 2))
 o = (some inc)
 1 |> (else inc o)
 
-# expect error: in @inline (else inc o): the branches of case give num->num and num
+# expect error: else takes d:num->num here, for d:a; inc gives num: write a value of type num->num

@@ -6,7 +6,7 @@ use super::*;
 use crate::hash::FastMap;
 use crate::interp::eval::{infix, on_new_stack, stack_low, written_at};
 use crate::sema::ast::{self, Apply, Args, Cell, Fun, Head, Holds as Held, Reads, Slot, Told, Types};
-use crate::sema::defs::{self, Call as DefCall, Role, RoleSig};
+use crate::sema::defs::{Call as DefCall, Role, RoleSig};
 use crate::sema::program::Compiled;
 use crate::types::{Rep, Sig};
 
@@ -16,25 +16,6 @@ type R<T> = Result<T, String>;
 enum Gives {
     Value(Term),
     Passed,
-}
-
-/// What `Slot::Param(i)` reads.
-#[derive(Clone)]
-enum Param {
-    Var(VarId),
-    /// The function written as an argument, put where the one read of it is.
-    Place(Arc<Place>),
-}
-
-/// The function of type `ty` written as the argument `i` of `args`, where `frame` and `givens` are
-/// those of `Translate`; `operand`, for one of an `@inline` operator, what the call is on.
-struct Place {
-    args: Args,
-    i: usize,
-    ty: Ty,
-    operand: Option<Option<VarId>>,
-    frame: usize,
-    givens: Vec<VarId>,
 }
 
 /// The function called, by its signature.
@@ -54,24 +35,21 @@ impl std::ops::Deref for SigOf {
     }
 }
 
-struct Translate<'c> {
-    defs: &'c [Arc<Def>],
+pub(super) struct Translate<'c> {
+    pub(super) defs: &'c [Arc<Def>],
+    pub(super) inlines: &'c Inlines,
     tys: u32,
-    vars: Vec<Var>,
+    pub(super) vars: Vec<Var>,
     /// The variables bound by name: of the run, then of each function value around that copies
     /// what it reads.
     names: Vec<FastMap<Name, VarId>>,
-    /// The parameters of the function and of each `@inline` body put in place so far; `frame`
-    /// the ones read here.
-    frames: Vec<Vec<Param>>,
-    frame: usize,
-    /// How many functions written as arguments were put in the body of each of `frames`.
-    placed: Vec<usize>,
+    /// What `Slot::Param(i)` reads; they come first in `vars`.
+    pub(super) params: Vec<VarId>,
     /// What `Slot::Given(k)` reads.
     givens: Vec<VarId>,
     /// How many assignments to global variables, and calls of function values, which may hold
     /// one, no scope written so far ends.
-    binds: usize,
+    pub(super) binds: usize,
 }
 
 /// What the top-level statements of one sequence leave: their local variables, and the type of the
@@ -98,9 +76,9 @@ pub(crate) struct Ends {
     pub(crate) vars: Vec<(Name, VarId)>,
 }
 
-/// The function `d`, whose program defines `defs`.
-pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
-    let mut tr = Translate::new(defs, d.sig.vars());
+/// The function `d`, whose program defines `defs`; the body of an `@inline` one in no scope.
+pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+    let mut tr = Translate::new(defs, d.sig.vars(), inlines);
     let mut params = Vec::new();
     for p in &d.params {
         let v = tr.var(p.name.into(), p.ty.clone());
@@ -116,8 +94,16 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
         params.push(v);
         on = Some(v);
     }
-    tr.frames[0] = params.iter().map(|v| Param::Var(*v)).collect();
-    let mut body = tr.scoped(&d.body, on)?;
+    tr.params = params.clone();
+    let mut body = match (d.inline, &*d.body) {
+        (true, Pipe::Seq(ps)) => {
+            let mut out = Vec::new();
+            let g = tr.steps(ps, on, &mut out)?;
+            tr.close(out, g, on)
+        }
+        (true, b) => tr.value(b, on)?,
+        (false, b) => tr.scoped(b, on)?,
+    };
     if let Some(r) = &d.out {
         body = tr.out(r, body, &d.sig.result)?;
     }
@@ -126,8 +112,8 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each
 /// sequence.
-pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left]) -> R<Tops> {
-    let mut tr = Translate::new(&c.defs, 0);
+pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Tops> {
+    let mut tr = Translate::new(&c.defs, 0, inlines);
     let mut params = Vec::new();
     let mut seqs: Vec<(Option<VarId>, FastMap<Name, VarId>)> = Vec::new();
     for seq in 0..=c.seqs.len() {
@@ -169,8 +155,8 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left]) -> R<Tops> {
 }
 
 /// The function value of `d`, whose one parameter is its last, as an argument naming it is.
-pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
-    let mut tr = Translate::new(defs, 0);
+pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+    let mut tr = Translate::new(defs, 0, inlines);
     let last = d.sig.last.as_ref().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
     let x = tr.var(last.name.into(), known(&last.ty, 0));
     let types = vec![UNTOLD; d.sig.vars() as usize];
@@ -186,18 +172,18 @@ pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>) -> R<Code> {
 type Fill<'f, 'c> = dyn FnMut(&mut Translate<'c>, Option<VarId>, Option<VarId>, &mut Vec<Stmt>) -> R<Gives> + 'f;
 
 impl<'c> Translate<'c> {
-    fn new(defs: &'c [Arc<Def>], tys: u32) -> Translate<'c> {
-        Translate { defs, tys, vars: Vec::new(), names: vec![Default::default()], frames: vec![Vec::new()], frame: 0, placed: vec![0], givens: Vec::new(), binds: 0 }
+    fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Translate<'c> {
+        Translate { defs, inlines, tys, vars: Vec::new(), names: vec![Default::default()], params: Vec::new(), givens: Vec::new(), binds: 0 }
     }
 
     fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
         uses(&mut body, self.vars.len(), &params);
-        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body }
+        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, binds: self.binds > 0 }
     }
 
     // Variables.
 
-    fn var(&mut self, name: Name, ty: Ty) -> VarId {
+    pub(super) fn var(&mut self, name: Name, ty: Ty) -> VarId {
         self.vars.push(Var { name, ty });
         self.vars.len() as VarId - 1
     }
@@ -206,7 +192,7 @@ impl<'c> Translate<'c> {
         self.var(Sym::EMPTY.into(), ty)
     }
 
-    fn read(&self, v: VarId) -> Term {
+    pub(super) fn read(&self, v: VarId) -> Term {
         Term::new(Kind::Var(v), self.vars[v as usize].ty.clone())
     }
 
@@ -223,7 +209,7 @@ impl<'c> Translate<'c> {
         self.names.iter().rev().find_map(|l| l.get(&n)).copied().ok_or_else(|| format!("{n} is read before it is bound"))
     }
 
-    fn hold(&mut self, t: Term, out: &mut Vec<Stmt>) -> VarId {
+    pub(super) fn hold(&mut self, t: Term, out: &mut Vec<Stmt>) -> VarId {
         let v = self.made(t.ty.clone());
         out.push(Stmt::Let(v, t));
         v
@@ -292,7 +278,7 @@ impl<'c> Translate<'c> {
                 }
             }
             Pipe::Var(Slot::Param(i, _, cell)) => {
-                let f = self.param(*i)?;
+                let f = self.read(*self.params.get(*i).ok_or_else(|| format!("parameter {i} of no function"))?);
                 match x {
                     Some(_) if matches!(f.ty, Ty::Fn(..)) => return self.called(f, cell, x, out, p),
                     _ => f,
@@ -300,7 +286,6 @@ impl<'c> Translate<'c> {
             }
             Pipe::Var(Slot::Given(k)) => self.read(*self.givens.get(*k).ok_or_else(|| format!("argument {k} given outside a function value"))?),
             Pipe::Var(Slot::Blank) => unreachable!("_ is read by no step"),
-            Pipe::App(Fun::Def(c), args) if c.def.inline => return self.inline(c, args, x, None, out),
             Pipe::App(f, args) => return self.call(f, args, x, None, out, p),
             Pipe::Seq(ps) => return self.seq(ps, x, out),
             Pipe::Choice(c) => {
@@ -325,8 +310,6 @@ impl<'c> Translate<'c> {
                         let f = self.function(e, cell, Told::FEED, convert, &t, Holds::Copies, false)?;
                         self.ended(f, binds)
                     }
-                    // What an `@inline` call binds its parameter to is the argument, evaluated before.
-                    _ if defs::param_local(*n) && matches!(**e, Pipe::Var(Slot::Param(..))) => self.value(e, None)?,
                     _ => self.bound_value(e, cell, x)?,
                 };
                 let v = self.bound(*n, &t.ty);
@@ -392,21 +375,6 @@ impl<'c> Translate<'c> {
             let y = tr.read(y.expect("the value fed"));
             Ok(Gives::Value(apply(f.take().expect("fed once"), vec![y])?.from(p)))
         })
-    }
-
-    /// What the parameter `i` holds.
-    fn param(&mut self, i: usize) -> R<Term> {
-        match self.frames[self.frame].get(i).cloned() {
-            Some(Param::Var(v)) => Ok(self.read(v)),
-            Some(Param::Place(p)) => {
-                self.placed[self.frame] += 1;
-                let here = (std::mem::replace(&mut self.frame, p.frame), std::mem::replace(&mut self.givens, p.givens.clone()));
-                let f = self.fn_arg(&p.args, p.i, &p.ty, Holds::Shares, false, p.operand);
-                (self.frame, self.givens) = here;
-                f
-            }
-            None => Err(format!("parameter {i} of no function")),
-        }
     }
 
     /// The tuple `ps`, whose positions' types the check gives at `cell`.
@@ -518,8 +486,8 @@ impl<'c> Translate<'c> {
         Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None })), ty)
     }
 
-    /// The argument `i` of the call `args` for a function parameter of type `t`; `operand` as
-    /// `Place::operand`.
+    /// The argument `i` of the call `args` for a function parameter of type `t`; `operand`, for one
+    /// of an `@inline` operator, what the call is on.
     fn fn_arg(&mut self, args: &Args, i: usize, t: &Ty, holds: Holds, tail: bool, operand: Option<Option<VarId>>) -> R<Term> {
         let (q, cell) = (&args[i], &args.cell);
         let Some(on) = operand else { return self.function(q, cell, i, cell.wrap_arc(i), t, holds, tail) };
@@ -535,18 +503,16 @@ impl<'c> Translate<'c> {
         if params.is_empty() {
             return Err(format!("{} is written for a function where {t} is taken", ast::show(q)));
         }
-        let placed = self.placed[self.frame];
         let body = self.scoped(q, on)?;
         let body = self.converted(body, cell, i, cell.wrap_arc(i).as_ref())?;
         let body = self.rest(body, &params[1..])?;
-        Ok(self.numbered(self.function_of(holds, params, body).from(q), q, cell, i, placed))
+        Ok(numbered(self.function_of(holds, params, body).from(q), q, cell, i))
     }
 
     /// The function of type `t` that `q`, written for one, is: argument `i` of `cell`, its result
     /// made by `convert`. `tail`: what gives it is evaluated where it is called.
     #[allow(clippy::too_many_arguments)]
     fn function(&mut self, q: &Pipe, cell: &Cell, i: usize, convert: Option<Arc<RoleCall>>, t: &Ty, holds: Holds, tail: bool) -> R<Term> {
-        let placed = self.placed[self.frame];
         let as_it_is = |c: &Cell| convert.is_none() && c.read().is_none() && c.joint().is_none_or(|j| j.plain);
         let given = match q {
             Pipe::Var(Slot::Given(_)) => true,
@@ -556,7 +522,7 @@ impl<'c> Translate<'c> {
         let body = reads(cell, i) == Some(Reads::Body) && !once(cell, i);
         if given || !body && !(tail && once(cell, i)) {
             let f = self.value(q, None)?;
-            return Ok(as_flat(self.numbered(f, q, cell, i, placed), t));
+            return Ok(as_flat(numbered(f, q, cell, i), t));
         }
         let params: Vec<VarId> = params_of(t).into_iter().map(|t| self.made(t)).collect();
         if params.is_empty() {
@@ -572,7 +538,7 @@ impl<'c> Translate<'c> {
         if holds == Holds::Copies {
             self.names.pop();
         }
-        Ok(self.numbered(self.function_of(holds, params, made?).from(q), q, cell, i, placed))
+        Ok(numbered(self.function_of(holds, params, made?).from(q), q, cell, i))
     }
 
     /// The body `q` of a function on `x`: what it assigns to a global variable holds in the scope it is
@@ -582,17 +548,6 @@ impl<'c> Translate<'c> {
             Pipe::Apply(a) if holds == Holds::Copies && a.takes_previous => self.scoped(q, x),
             _ => self.value(q, x),
         }
-    }
-
-    /// `f` with the number of the node it is written as, `q` for the argument `i` of `cell`, where no
-    /// function of the call around is put in it since there were `placed`.
-    fn numbered(&self, mut f: Term, q: &Pipe, cell: &Cell, i: usize, placed: usize) -> Term {
-        if let Kind::Fn(g) = &mut f.kind
-            && self.placed[self.frame] == placed
-        {
-            g.node = crate::host::fun::node(&q.as_read(), Some((cell.serial(), i)));
-        }
-        f
     }
 
     /// The function `f` called on the parameters `rest`; `f` without any.
@@ -626,23 +581,11 @@ impl<'c> Translate<'c> {
             Pipe::App(f, args) => (f, args),
             _ => unreachable!("a call that lacks its last parameter"),
         };
-        let (name, last, result) = match f {
-            Fun::Def(c) if c.def.inline => {
-                let (ps, on, result) = self.expansion(c)?;
-                let t = if c.def.step() { on } else { ps[c.def.sig.params.len()].clone() };
-                (c.def.sig.last.as_ref().map_or(Sym::EMPTY, |p| p.name), t, result)
-            }
-            f => {
-                let (sig, types) = self.instance(f, args)?;
-                // A `case` without a result has the value it takes apart last of `params`.
-                let p = sig.last.as_ref().or(sig.params.last()).ok_or("a call that lacks no parameter")?;
-                (p.name, put(&p.ty, &types), put(&declared(&sig.result), &types))
-            }
-        };
-        let t = self.lambda(vec![(name.into(), last)], &result, |tr, ps, out| match f {
-            Fun::Def(c) if c.def.inline => tr.inline(c, args, Some(ps[0]), Some(None), out),
-            f => tr.call(f, args, Some(ps[0]), Some(None), out, p),
-        })?;
+        let (sig, types) = self.instance(f, args)?;
+        // A `case` without a result has the value it takes apart last of `params`.
+        let last = sig.last.as_ref().or(sig.params.last()).ok_or("a call that lacks no parameter")?;
+        let result = put(&declared(&sig.result), &types);
+        let t = self.lambda(vec![(last.name.into(), put(&last.ty, &types))], &result, |tr, ps, out| tr.call(f, args, Some(ps[0]), Some(None), out, p))?;
         Ok(t.from(p))
     }
 
@@ -652,15 +595,9 @@ impl<'c> Translate<'c> {
         let (sig, types) = self.instance(f, args)?;
         let holes = sig.params.iter().chain(&sig.last).map(|p| (p.name.into(), put(&p.ty, &types))).collect();
         let result = put(&declared(&sig.result), &types);
-        let t = self.lambda(holes, &result, |tr, ps, out| match f {
-            Fun::Def(c) if c.def.inline => {
-                let on = ps.last().copied().filter(|_| c.def.step());
-                tr.body(&with_all(c)?, ps.iter().take(c.def.params.len()).map(|v| Param::Var(*v)).collect(), on, out)
-            }
-            f => {
-                let all = ps.iter().map(|v| tr.read(*v)).collect();
-                Ok(give(tr.made_call(f, args, types, all, q), sig.gives_nothing(), out))
-            }
+        let t = self.lambda(holes, &result, |tr, ps, out| {
+            let all = ps.iter().map(|v| tr.read(*v)).collect();
+            tr.made_call(f, args, types, all, out, q)
         })?;
         Ok(t.from(q))
     }
@@ -687,18 +624,28 @@ impl<'c> Translate<'c> {
         Ok((sig, types))
     }
 
-    /// The call of `f` with every argument, `all`, `args` those written.
-    fn made_call(&mut self, f: &Fun, args: &Args, types: Vec<Ty>, all: Vec<Term>, p: &Pipe) -> Term {
+    /// The call of `f` with every argument, `all`, `args` those written; one of an `@inline`
+    /// function expanded.
+    fn made_call(&mut self, f: &Fun, args: &Args, types: Vec<Ty>, all: Vec<Term>, out: &mut Vec<Stmt>, p: &Pipe) -> R<Gives> {
         let (callee, dicts) = match f {
             Fun::Builtin(b) if crate::interp::eval::compares_structurally(b, args) => (Callee::Same(b.clone()), Arc::from([])),
             Fun::Builtin(b) => (Callee::Builtin(b.clone()), dicts(&args.cell)),
+            Fun::Def(c) if c.def.inline => {
+                let nothing = c.def.sig.gives_nothing();
+                let t = self.expand(&c.def, &types, &dicts(&args.cell), all, out)?;
+                return Ok(match t {
+                    Some(t) if !nothing => Gives::Value(t),
+                    Some(t) if !matches!(t.kind, Kind::Var(_) | Kind::Lit(_)) => give(t, true, out),
+                    _ => Gives::Passed,
+                });
+            }
             Fun::Def(c) => (Callee::Def(self.latest(&c.def)), dicts(&args.cell)),
         };
-        let ty = put(&callee.sig().result, &types);
-        Term::new(Kind::Call(Call { callee, types, dicts, args: all }), ty).from(p)
+        let (ty, nothing) = (put(&callee.sig().result, &types), callee.sig().gives_nothing());
+        Ok(give(Term::new(Kind::Call(Call { callee, types, dicts, args: all }), ty).from(p), nothing, out))
     }
 
-    /// The call of `f`, no `@inline` one, with `args` on `x`; `read`, where given, what its
+    /// The call of `f` with `args` on `x`; `read`, where given, what its
     /// arguments read in place of `x`.
     fn call(&mut self, f: &Fun, args: &Args, x: Option<VarId>, read: Option<Option<VarId>>, out: &mut Vec<Stmt>, p: &Pipe) -> R<Gives> {
         if let Fun::Builtin(b) = f
@@ -717,28 +664,31 @@ impl<'c> Translate<'c> {
             Fun::Builtin(_) => last,
             Fun::Def(c) => Some(self.latest(&c.def).params.len()),
         };
+        // A function operand of an `@inline` operator reads the value of the step it is written in.
+        let operand = matches!(f, Fun::Def(c) if infix(&c.def));
+        let place = Place { last, kept, operand };
         let many = sig.params.last().is_some_and(|p| p.rep == Rep::Many);
         // Only a built-in without a result has the parameter fed among `params`.
         let fed = fed || sig.last.is_none() && nothing && (args.is_empty() && n > 0 || !many && args.len() < n);
         let Some(k) = written else {
             return self.feed(&args.cell, x, out, &mut |tr, before, y, out| {
                 let on = read.unwrap_or(before.or(y));
-                let mut all = (0..args.len()).map(|i| tr.arg(&sig, &types, args, i, (last, kept), on)).collect::<R<Vec<_>>>()?;
+                let mut all = (0..args.len()).map(|i| tr.arg(&sig, &types, args, i, place, on)).collect::<R<Vec<_>>>()?;
                 if fed {
                     all.push(tr.read(y.ok_or_else(|| format!("{} is fed no value", sig.full_name()))?));
                 }
-                Ok(give(tr.made_call(f, args, types.clone(), all, p), nothing, out))
+                tr.made_call(f, args, types.clone(), all, out, p)
             });
         };
         let on = read.unwrap_or(x);
         if args.cell.joint().is_none() {
-            let all = (0..args.len()).map(|i| self.arg(&sig, &types, args, i, (last, kept), on)).collect::<R<_>>()?;
-            return Ok(give(self.made_call(f, args, types, all, p), nothing, out));
+            let all = (0..args.len()).map(|i| self.arg(&sig, &types, args, i, place, on)).collect::<R<_>>()?;
+            return self.made_call(f, args, types, all, out, p);
         }
         // The arguments before are evaluated once, before the value fed.
         let mut vals = Vec::new();
         for i in 0..k {
-            let t = self.arg(&sig, &types, args, i, (last, kept), on)?;
+            let t = self.arg(&sig, &types, args, i, place, on)?;
             vals.push(match &t.kind {
                 Kind::Fn(_) => Some(t),
                 _ => Some(self.hold(t, out)).map(|v| self.read(v)),
@@ -749,22 +699,20 @@ impl<'c> Translate<'c> {
         self.feed(&args.cell, Some(l), out, &mut |tr, _, y, out| {
             let mut all: Vec<Term> = vals.iter_mut().map(|t| t.take().expect("fed once")).collect();
             all.push(tr.read(y.expect("the value fed")));
-            Ok(give(tr.made_call(f, args, types.clone(), all, p), nothing, out))
+            tr.made_call(f, args, types.clone(), all, out, p)
         })
     }
 
-    /// The argument `i` of the call `args` of the signature `sig`, `types` there, on `x`; `last` the
-    /// place of the one written for the last parameter, `kept` of one that is a value.
-    #[allow(clippy::too_many_arguments)]
-    fn arg(&mut self, sig: &Sig, types: &[Ty], args: &Args, i: usize, (last, kept): (Option<usize>, Option<usize>), x: Option<VarId>) -> R<Term> {
+    /// The argument `i` of the call `args` of the signature `sig`, `types` there, on `x`.
+    fn arg(&mut self, sig: &Sig, types: &[Ty], args: &Args, i: usize, Place { last, kept, operand }: Place, x: Option<VarId>) -> R<Term> {
         let last = sig.last.as_ref().filter(|_| last == Some(i));
         let p = last.or(sig.param(i)).ok_or_else(|| format!("{} takes no argument {i}", sig.full_name()))?;
         if last.is_none() && sig.each().is_some() && i + 1 >= sig.params.len() {
             return self.value(&args[i], x.filter(|_| !args[i].is_function_value()));
         }
-        if reads(&args.cell, i).is_some() {
+        if reads(&args.cell, i).is_some() || operand && matches!(p.ty, Ty::Fn(..)) {
             let holds = if kept == Some(i) { Holds::Copies } else { Holds::Shares };
-            return self.fn_arg(args, i, &put(&p.ty, types), holds, p.tail, None);
+            return self.fn_arg(args, i, &put(&p.ty, types), holds, p.tail, operand.then_some(x));
         }
         let t = self.value(&args[i], x.filter(|_| !matches!(p.ty, Ty::Fn(..))))?;
         let t = self.converted(t, &args.cell, i, args.cell.wrap_arc(i).as_ref())?;
@@ -873,10 +821,7 @@ impl<'c> Translate<'c> {
     fn filled(&mut self, a: &Apply, on: Option<VarId>, out: &mut Vec<Stmt>, p: &Pipe) -> R<Gives> {
         let Head::Call { call: Pipe::App(f, args), on_set, .. } = &a.head else { return Err("an application of no call".into()) };
         let x = self.givens.last().copied().filter(|_| *on_set);
-        match f {
-            Fun::Def(c) if c.def.inline => self.inline(c, args, x, Some(on), out),
-            f => self.call(f, args, x, Some(on), out, p),
-        }
+        self.call(f, args, x, Some(on), out, p)
     }
 
     /// The function value of the parameters the application `a` lacks.
@@ -888,107 +833,31 @@ impl<'c> Translate<'c> {
         };
         let given = |j: usize| args.iter().position(|q| matches!(q, Pipe::Var(Slot::Given(k)) if *k == j));
         let n = a.holes.len();
-        let (tys, result): (Vec<Ty>, Ty) = match f {
-            Fun::Def(c) if c.def.inline => {
-                let (ps, on, result) = self.expansion(c)?;
-                ((0..n).map(|j| given(j).and_then(|i| ps.get(i).cloned()).unwrap_or_else(|| on.clone())).collect(), result)
-            }
-            f => {
-                let (sig, types) = self.instance(f, args)?;
-                let last = sig.last.as_ref().or(sig.params.last());
-                ((0..n).map(|j| given(j).and_then(|i| sig.param(i)).or(last).map_or(UNTOLD, |p| put(&p.ty, &types))).collect(), put(&declared(&sig.result), &types))
-            }
-        };
+        let (sig, types) = self.instance(f, args)?;
+        let last = sig.last.as_ref().or(sig.params.last());
+        let tys = (0..n).map(|j| given(j).and_then(|i| sig.param(i)).or(last).map_or(UNTOLD, |p| put(&p.ty, &types)));
+        let result = put(&declared(&sig.result), &types);
         let holes = a.holes.iter().zip(tys).map(|(h, t)| (h.name.into(), t)).collect();
         let t = self.lambda(holes, &result, |tr, _, out| tr.filled(a, None, out, p))?;
         Ok(t.from(p))
     }
+}
 
-    // `@inline` calls.
+/// Where the arguments of a call go: the place of the one written for the last parameter, of one
+/// that is a value (`kept`); whether a function one is an operand of an `@inline` operator.
+#[derive(Clone, Copy)]
+struct Place {
+    last: Option<usize>,
+    kept: Option<usize>,
+    operand: bool,
+}
 
-    /// The types of the parameters of the `@inline` call `c`, of the value its body starts on and
-    /// of its result.
-    fn expansion(&self, c: &DefCall) -> R<(Vec<Ty>, Ty, Ty)> {
-        let (ps, on, result) = c.checked().ok_or_else(|| format!("the check does not say the types of {}", c.def.full()))?;
-        Ok((ps.iter().map(|t| known(t, self.tys)).collect(), known(&on, self.tys), known(&result, self.tys)))
+/// `f` with the number of the node it is written as, `q` for the argument `i` of `cell`.
+fn numbered(mut f: Term, q: &Pipe, cell: &Cell, i: usize) -> Term {
+    if let Kind::Fn(g) = &mut f.kind {
+        g.node = crate::host::fun::node(&q.as_read(), Some((cell.serial(), i)));
     }
-
-    /// The call of the `@inline` function `c` with `args` on `x`, its body put in place; `read` as
-    /// for `call`.
-    fn inline(&mut self, c: &Arc<DefCall>, args: &Args, x: Option<VarId>, read: Option<Option<VarId>>, out: &mut Vec<Stmt>) -> R<Gives> {
-        let d = &c.def;
-        let (types, ..) = self.expansion(c)?;
-        let n = d.sig.params.len();
-        let Some(k) = written_at(d, args) else {
-            let fed = d.sig.last.is_some() && args.len() <= n;
-            return self.feed(&args.cell, x, out, &mut |tr, before, y, out| {
-                let on = read.unwrap_or(before.or(y));
-                let mut frame = tr.frame(c, args, args.len(), &types, on, out)?;
-                if fed && d.params.len() == n + 1 {
-                    frame.push(Param::Var(y.ok_or_else(|| format!("{} is fed no value", d.full()))?));
-                    return tr.body(&with_all(c)?, frame, on, out);
-                }
-                tr.body(c, frame, if d.step() { y } else { on }, out)
-            });
-        };
-        let on = read.unwrap_or(x);
-        let frame = self.frame(c, args, k, &types, on, out)?;
-        let l = self.value(&args[k], on)?;
-        let l = self.hold(l, out);
-        self.feed(&args.cell, Some(l), out, &mut |tr, _, y, out| {
-            let mut frame = frame.clone();
-            if !d.step() {
-                frame.extend(y.map(Param::Var));
-            }
-            tr.body(c, frame, if d.step() { y } else { on }, out)
-        })
-    }
-
-    /// What the first `n` of `args` give the parameters of the `@inline` call `c`, read on `x`:
-    /// each value evaluated here, each function put where the body reads it once.
-    fn frame(&mut self, c: &DefCall, args: &Args, n: usize, types: &[Ty], x: Option<VarId>, out: &mut Vec<Stmt>) -> R<Vec<Param>> {
-        let operand = infix(&c.def).then_some(x);
-        let mut frame = Vec::new();
-        for (i, t) in types.iter().enumerate().take(n) {
-            let function = matches!(c.def.params[i].ty, Ty::Fn(..)) || reads(&args.cell, i).is_some();
-            if function && !once(&args.cell, i) && read_once(&c.body, i) {
-                let place = Place { args: args.clone(), i, ty: t.clone(), operand, frame: self.frame, givens: self.givens.clone() };
-                frame.push(Param::Place(Arc::new(place)));
-                continue;
-            }
-            let v = match function {
-                true => self.fn_arg(args, i, t, Holds::Shares, false, operand)?,
-                false => {
-                    let t = self.value(&args[i], x)?;
-                    self.converted(t, &args.cell, i, args.cell.wrap_arc(i).as_ref())?
-                }
-            };
-            frame.push(Param::Var(self.hold(v, out)));
-        }
-        Ok(frame)
-    }
-
-    /// The body of the `@inline` call `c` with its parameters `frame`, on `on`.
-    fn body(&mut self, c: &Arc<DefCall>, mut frame: Vec<Param>, on: Option<VarId>, out: &mut Vec<Stmt>) -> R<Gives> {
-        let d = &c.def;
-        if d.last.is_some() {
-            frame.extend(on.map(Param::Var));
-        }
-        self.frames.push(frame);
-        self.placed.push(0);
-        let outer = std::mem::replace(&mut self.frame, self.frames.len() - 1);
-        let g = match (d.expr || d.gives().is_some(), &*c.body) {
-            (true, b) => self.scoped(b, on).map(Gives::Value),
-            (false, Pipe::Seq(ps)) => self.steps(ps, on, out),
-            (false, b) => self.step(b, on, out),
-        };
-        self.frame = outer;
-        Ok(match (g?, d.sig.gives_nothing()) {
-            (Gives::Value(t), true) => give(t, true, out),
-            (Gives::Passed, false) => on.map_or(Gives::Passed, |v| Gives::Value(self.read(v))),
-            (g, _) => g,
-        })
-    }
+    f
 }
 
 /// Whether the step `p` is a call that leaves its last parameter to the previous step's output:
@@ -1002,7 +871,7 @@ fn lacks_last(p: &Pipe) -> bool {
         },
         Pipe::App(Fun::Def(c), args) => {
             let (d, n) = (&c.def, c.def.sig.params.len());
-            !d.sig.is_op() && d.sig.last.is_some() && args.len() <= n && (d.step() || args.len() == n && d.params.len() == n + 1)
+            d.sig.last.is_some() && args.len() <= n && (d.step() || args.len() == n && d.params.len() == n + 1)
         }
         _ => false,
     }
@@ -1027,7 +896,7 @@ fn declared(t: &Ty) -> Ty {
 }
 
 /// The function value `f` by the type `want`, the same or flat.
-fn as_flat(f: Term, want: &Ty) -> Term {
+pub(super) fn as_flat(f: Term, want: &Ty) -> Term {
     if f.ty == *want || !flat(&f.ty, want) {
         return f;
     }
@@ -1067,18 +936,4 @@ fn reads(cell: &Cell, i: usize) -> Option<Reads> {
 /// Whether what is written for the function argument `i` of `cell` is evaluated once and gives it.
 fn once(cell: &Cell, i: usize) -> bool {
     cell.evaluated(i)
-}
-
-/// The `@inline` call `c` with a body that reads each of its parameters, those not written too.
-fn with_all(c: &DefCall) -> R<Arc<DefCall>> {
-    Ok(Arc::new(c.with_args(&vec![ast::given_value(); c.def.params.len()])?))
-}
-
-/// Whether the `@inline` body `p` is written to read the parameter `i` once or not at all.
-fn read_once(p: &Pipe, i: usize) -> bool {
-    let mut n = 0;
-    !defs::any(p, false, &mut |q| {
-        n += usize::from(matches!(q, Pipe::Var(Slot::Param(j, ..)) if *j == i));
-        n > 1
-    })
 }

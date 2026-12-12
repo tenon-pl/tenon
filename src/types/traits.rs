@@ -559,6 +559,7 @@ impl Dict {
 /// How a call gets the dictionary of one constraint: made before the run, the run's own at a
 /// position, or an implementation of the trait (none for a tuple, by the language's rule) with
 /// dictionaries got so.
+#[derive(Clone)]
 pub enum DictSrc {
     Built(Dict),
     Slot(u32),
@@ -668,6 +669,15 @@ impl DictSrc {
             DictSrc::Built(d) => d.clone(),
             DictSrc::Slot(i) => run.expect("the dictionaries of the run")[*i as usize].clone(),
             DictSrc::Impl(t, i, subs) => Dict::of(t.clone(), i.clone(), subs.iter().map(|s| s.get(run)).collect()),
+        }
+    }
+
+    /// The dictionary in a place where those of the run are `run`.
+    pub(crate) fn with(&self, run: &[DictSrc]) -> DictSrc {
+        match self {
+            DictSrc::Slot(i) => run[*i as usize].clone(),
+            DictSrc::Impl(t, i, subs) => DictSrc::Impl(t.clone(), i.clone(), subs.iter().map(|s| s.with(run)).collect()),
+            DictSrc::Built(_) => self.clone(),
         }
     }
 
@@ -1548,7 +1558,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
             return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()));
         }
         let args: Vec<Pipe> = (0..sig.params.len()).map(|i| Pipe::Var(crate::sema::ast::Slot::Given(i))).collect();
-        let call = Pipe::App(crate::sema::ast::Fun::Def(Arc::new(crate::sema::defs::Call::new(&def, &args)?)), args.into());
+        let call = Pipe::App(crate::sema::ast::Fun::Def(Arc::new(crate::sema::defs::Call::new(&def))), args.into());
         out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before: None }));
         methods.push(Method::Def { def, vars, call });
     }

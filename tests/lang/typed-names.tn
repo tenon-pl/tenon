@@ -69,18 +69,18 @@ h
 # expect value: 1
 
 # ---
-# One that gives a function as its result in a tuple, converted at each call of an @inline apart.
+# One that gives a function as its result in a tuple, converted in the body of an @inline.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (ap t:(num->num?, num)) (h:num->num?, k:num) = t |> (h k))
-(def @inline (m x) (print (ap ((id |> x), 1))) |> (h:num->num?, k:num) = ((id |> x), 2) |> (print (h k)))
-(def (f) 1 |> (m inc) |> (m opt.some) |> (m inc))
+(def @inline (m x:num->num) (print (ap ((id |> x), 1))) |> (h:num->num?, k:num) = ((id |> x), 2) |> (print (h k)))
+(def (f) 1 |> (m inc) |> (m (id * 2)) |> (m inc))
 f
 
 # expect stderr: 2
 # expect stderr: 3
-# expect stderr: 1
 # expect stderr: 2
+# expect stderr: 4
 # expect stderr: 2
 # expect stderr: 3
 # expect value: 1
@@ -748,7 +748,7 @@ f
 (def @inline (m x) y:num = x |> (print y))
 (def (f) 1 |> (m "a"))
 
-# expect error: def (f): in @inline (m "a"): y holds num, so it cannot be bound to text: x gives text
+# expect error: def (f): m takes x:num; here it gets a text: (m x:num)
 
 # ---
 # Operator expressions, strings and calls on the right, and a comment after.

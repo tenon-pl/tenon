@@ -29,7 +29,7 @@ tenon repl < tests/golden/fixtures/repl/decls.txt
 (print 3u8 12w)
 # @prefix (~~ a:num) num
 (def @prefix (~~ a:num) 100 + a)
-# @inline @prefix (~~~ a:num)
+# @inline @prefix (~~~ a:num) num
 (def @inline @prefix (~~~ a:num) a)
 > :i @prefix ~~
 @prefix ~~ is a function of module program

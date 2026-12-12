@@ -148,16 +148,17 @@ pub(crate) struct Own {
     pub(crate) params: Vec<Ty>,
     pub(crate) last: Ty,
     pub(crate) result: Ty,
+    /// It is an `@inline` one named by an operator.
+    pub(crate) infix: bool,
 }
 
 /// What a site is, which says how a value goes there (`docs/archive/core-design.md` 16): a step that
 /// lacks its last parameter or reads the value it is given (`Filled`, by a `@junction`), a last
-/// parameter written (`Written`), the last parameter of an `@inline` call, which its body put in
-/// place reads (`Inline`), a step that gives no value (`NoResult`, by a `@junction`, the value
+/// parameter written (`Written`), a step that gives no value (`NoResult`, by a `@junction`, the value
 /// it was given passing on), a function written alone where a function is taken or a position of
 /// a tuple a variable bound before takes (`AsIs`), an argument, an operand or the value a
 /// variable of known type is bound to (`Value`), what a step
-/// where a function is taken gives or a `def`'s body (`Result`); the last four and `Inline` by a
+/// where a function is taken gives or a `def`'s body (`Result`); the last four by a
 /// `@convert` where the type is not the one taken. An argument for a function parameter that
 /// lacks no parameter (`Evaluated`) is the function taken where it gives one, else goes as a
 /// `Result`. An expression read as a step (`Expression`) is handed its value by a `@junction`
@@ -167,7 +168,6 @@ pub(crate) enum Kind {
     Filled,
     Expression,
     Written,
-    Inline,
     NoResult,
     AsIs,
     Value,
@@ -323,10 +323,6 @@ struct Junction<'a> {
     whole: Option<Ty>,
     /// The body it is in, by its place in the group (`Infer::body`).
     body: usize,
-    /// The `@inline` calls whose bodies put in place it is in (`Infer::expanding`).
-    inside: Vec<Expanding<'a>>,
-    /// The innermost of them, by `Infer::expansions`, 0 for none.
-    from: usize,
     /// For an expression, the sites of its calls that read its value, fed once the type it is
     /// handed is decided.
     readers: std::cell::RefCell<Vec<Junction<'a>>>,
@@ -358,7 +354,6 @@ struct Pending<'a> {
     base: usize,
     span: usize,
     locals: Locals,
-    inside: Vec<Expanding<'a>>,
     /// The body it is in, by its place in the group (`Infer::body`).
     body: usize,
     reader: u64,
@@ -457,7 +452,7 @@ pub(crate) struct Infer<'a> {
     pub(crate) module: Option<Sym>,
     /// The `@convert` of the result of each `def` checked (`At::Out`).
     pub(crate) out: Vec<Option<std::sync::Arc<RoleCall>>>,
-    /// The nodes whose types the run reads, and their types.
+    /// Types to write, zonked, into the cells beside them, each of the body at that place.
     pub(crate) checked: Vec<(super::ast::TyCell, Ty, usize)>,
     /// For the core (`sema::core`), each with the body it is in: each call, tuple and function
     /// variable and what is said of it; each site (`ast::Told::FEED`, or the argument) and the
@@ -484,12 +479,6 @@ pub(crate) struct Infer<'a> {
     /// The variables that stand for the function values of calls the previous step's output
     /// would fill where there is none (the start of a program), and the functions' names.
     unfilled: crate::hash::FastMap<u32, String>,
-    /// The `@inline` calls whose bodies put in place are being checked, outermost first.
-    pub(crate) expanding: Vec<Expanding<'a>>,
-    /// The number of `@inline` calls whose bodies were put in place, and the one of each of
-    /// `expanding`.
-    expansions: usize,
-    expanding_at: Vec<usize>,
     /// The readings waiting for a type (`Pending`), by a number in the order they were met.
     pending: std::collections::BTreeMap<u64, Pending<'a>>,
     next_pending: u64,
@@ -505,12 +494,6 @@ pub(crate) struct Infer<'a> {
     pub(crate) wanted: Vec<Wanted>,
     /// Those told only where none of `wanted` is an error.
     wanted_last: Vec<Wanted>,
-    /// The call written with an operator whose `@inline` body is under check, as written,
-    /// which errors in that body name, outside the operators its body calls.
-    pub(crate) infix: Option<(&'a super::ast::Pipe, &'a str)>,
-    /// The `@inline` operators whose bodies are under check inside `infix`, outermost first:
-    /// the key of each one's `Operands` and the place of its parameters in `params`.
-    pub(crate) operators: Vec<(Option<u32>, usize)>,
     /// What the next junction decided is (`site`).
     next: Option<Next<'a>>,
     /// The expressions under check, innermost last: the variable of the value each is given,
@@ -530,10 +513,10 @@ impl<'a> Infer<'a> {
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
             locals: Locals::default(), fns: Default::default(), own: Vec::new(), bodies: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), said: Vec::new(), sites: Vec::new(), chosen: [None, None], early: Vec::new(), chosen_early: false, record: false,
-            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), expanding: Vec::new(),
-            expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
+            rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(),
+            pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
-            wanted: Vec::new(), wanted_last: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
+            wanted: Vec::new(), wanted_last: Vec::new(), next: None, exprs: Vec::new(),
             bare: false, readers: Vec::new(), earlier: Vec::new(), first_in: Default::default(), reader: 0,
         }
     }
@@ -749,7 +732,7 @@ impl<'a> Infer<'a> {
                 true => Outcome::Fed(s.r.clone(), s.p.clone(), None),
                 false => Outcome::Fail,
             },
-            Kind::Value | Kind::Written | Kind::Inline | Kind::Result => {
+            Kind::Value | Kind::Written | Kind::Result => {
                 self.convert_only(s, forced)
             }
             Kind::Evaluated => self.function_or_constant(s, forced),
@@ -845,8 +828,29 @@ impl<'a> Infer<'a> {
                 Outcome::Error(e)
             }
             Pick::Zero if open => Outcome::Wait,
+            Pick::Zero if self.only_junction(&roles, s) && (self.zonk(&s.g), self.zonk(&s.p)) != (g, p) => self.choose_junction(s, forced),
             Pick::Zero => Outcome::Fail,
         }
+    }
+
+    /// Makes the value and the parameter of the site `s`, of types known in part, those the one
+    /// `@junction` of `roles` that could hand the one to the other takes; false where several could.
+    fn only_junction(&mut self, roles: &[std::sync::Arc<super::defs::Def>], s: &Site<'a>) -> bool {
+        let fits = |cx: &mut Self, r: &super::defs::RoleSig| {
+            let inst = cx.instance(&r.sig);
+            let (x, step) = (inst.last().map(Cow::into_owned), inst.ty(&r.sig.params[0].ty).into_owned());
+            matches!((&x, &step), (Some(x), Ty::Fn(a, _)) if cx.unify(x, &s.g) && cx.unify(a, &s.p))
+        };
+        let junctions = roles.iter().filter_map(|d| d.role.as_ref()).filter(|r| r.role == super::defs::Role::Junction);
+        let mut could = Vec::new();
+        for r in junctions {
+            let at = self.snapshot();
+            if fits(self, r) {
+                could.push(r);
+            }
+            self.rollback(at);
+        }
+        matches!(could[..], [r] if fits(self, r))
     }
 
     /// Whether `p` is a variable not bound yet that is no variable of the signature called
@@ -909,7 +913,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn junction(&mut self, rule: Rule, g: &Ty, p: &Ty, r: &Ty, at: At, allow: Allow, reads: Option<&Ty>, why: impl Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a) -> Result<Ty, String> {
         self.settle_new()?;
         let j = self.made(rule, g, p, r, at, allow, reads, Box::new(why));
-        if matches!(j.kind, Kind::Filled | Kind::Inline)
+        if j.kind == Kind::Filled
             && let Some((v, _)) = self.exprs.last()
             && matches!(self.resolve(&j.g), Ty::Var(k) if k == *v)
         {
@@ -931,8 +935,7 @@ impl<'a> Infer<'a> {
         Junction {
             kind, g: g.clone(), p: p.clone(), r: r.clone(), gives: Ty::Nothing, at, allow,
             reads: reads.cloned(), on: Vec::new(), why, what: next.what,
-            generic: next.generic, whole: next.whole, body: self.body, inside: self.expanding.clone(),
-            from: self.expanding_at.last().copied().unwrap_or(0),
+            generic: next.generic, whole: next.whole, body: self.body,
             readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
             since: 0, equal: self.declared_var(p), read: Vec::new(), dirty: false,
         }
@@ -1083,7 +1086,7 @@ impl<'a> Infer<'a> {
             self.chosen = [None, None];
             let o = self.convert_only(&s, true);
             if let Err(e) = self.taken(r, o) {
-                return Some(Outcome::Error(within(&r.inside, &self.expanding, e)));
+                return Some(Outcome::Error(e));
             }
         }
         self.chosen = chosen;
@@ -1277,37 +1280,10 @@ impl<'a> Infer<'a> {
         Ok(())
     }
 
-    /// Starts the check of the body of the `@inline` call shown as `call` put in place; its
-    /// number, for `decide_expansion`.
-    pub(crate) fn expand(&mut self, call: Expanding<'a>) -> usize {
-        self.expansions += 1;
-        self.expanding.push(call);
-        self.expanding_at.push(self.expansions);
-        self.expansions
-    }
-
-    /// Ends the check of the body put in place `expand` started last.
-    pub(crate) fn expanded(&mut self) {
-        self.expanding.pop();
-        self.expanding_at.pop();
-    }
-
-    /// Decides the junctions the body put in place numbered `k` waits on, as `finish` does: for
-    /// its function value at the start of a program, which goes nowhere a step can tell them.
-    pub(crate) fn decide_expansion(&mut self, k: usize) -> Result<(), String> {
-        let (js, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting).into_iter().partition(|(_, j)| j.from == k);
-        self.waiting = rest.into_iter().collect();
-        for (_, j) in &js {
-            self.take(j, true)?;
-        }
-        self.settle()
-    }
-
     /// Decides the waiting junction `j`: true where it was.
     fn take(&mut self, j: &Junction<'a>, forced: bool) -> Result<bool, String> {
-        self.take_in(j, forced).map_err(|e| {
+        self.take_in(j, forced).inspect_err(|_| {
             self.failed = Some(j.body);
-            within(&j.inside, &self.expanding, e)
         })
     }
 
@@ -1379,7 +1355,7 @@ impl<'a> Infer<'a> {
                 self.failed = Some(j.body);
                 let (n, w, g) = ((j.what)(), self.zonk(&j.p), self.zonk(&j.g));
                 let e = format!("{n} is bound to {w} and to {g}, and its first binding does not tell its type: write {n}:TYPE there");
-                return Err(within(&j.inside, &self.expanding, e));
+                return Err(e);
             }
             let fed = Outcome::Fed(j.r.clone(), j.p.clone(), None);
             self.taken(&j, fed)?;
@@ -1444,7 +1420,7 @@ impl<'a> Infer<'a> {
     /// its type written holds.
     fn no_fn_values(&self) -> Result<(), String> {
         let mut memo = Default::default();
-        for (n, held) in self.earlier.iter().chain([&self.locals]).enumerate().flat_map(|(k, ls)| ls.iter().into_iter().filter(move |(n, _)| !self.fns.contains(&(k, *n)))).filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
+        for (n, held) in self.earlier.iter().chain([&self.locals]).enumerate().flat_map(|(k, ls)| ls.iter().into_iter().filter(move |(n, _)| !self.fns.contains(&(k, *n)))) {
             if let t @ Ty::Fn(..) = self.zonk_memo(&held, &mut memo) {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
@@ -1515,7 +1491,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn wait(&mut self, on: Ty, decide: Decide, default: Fallback, run: Run<'a>) {
         let rest = self.reader != 0 && !self.first_in.values().any(|r| *r == self.next_pending + 1);
         let reader = if rest { self.reader } else { self.next_pending + 1 };
-        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), inside: self.expanding.clone(), body: self.body, reader };
+        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), body: self.body, reader };
         let n = self.next_pending;
         self.next_pending += 1;
         self.pending.insert(n, p);
@@ -1576,13 +1552,13 @@ impl<'a> Infer<'a> {
                 }
             };
             for (p, k) in picks {
-                let outer = (self.base, self.span, std::mem::replace(&mut self.locals, p.locals.child()), std::mem::replace(&mut self.expanding, p.inside.clone()), self.body);
+                let outer = (self.base, self.span, std::mem::replace(&mut self.locals, p.locals.child()), self.body);
                 (self.base, self.span, self.body) = (p.base, p.span, p.body);
                 let reader = std::mem::replace(&mut self.reader, p.reader);
                 let r = (p.run)(self, k);
-                (self.base, self.span, self.locals, self.expanding, self.body) = outer;
+                (self.base, self.span, self.locals, self.body) = outer;
                 self.reader = reader;
-                r.map_err(|e| (p.body, within(&p.inside, &self.expanding, e)))?;
+                r.map_err(|e| (p.body, e))?;
             }
         }
     }
@@ -1965,8 +1941,7 @@ impl<'a> Infer<'a> {
     fn open_type(&self, a: &Ty, js: &[Junction<'a>], assumed: &[(Ty, Ty)]) -> String {
         let place = |j: &Junction<'a>| {
             let e = (j.why)(self, Fault::NoRule, &j.g, &j.p).unwrap_or_default();
-            let e = e.split(';').next().unwrap_or_default().to_string();
-            shown_calls(&j.inside).iter().rev().fold(e, |e, n| format!("{e} in @inline {n}"))
+            e.split(';').next().unwrap_or_default().to_string()
         };
         let takes: Vec<String> = js.iter().zip(assumed).filter(|(_, (b, _))| b == a).map(|(j, _)| place(j)).collect();
         let mut by: Vec<&str> = takes.iter().map(String::as_str).collect();
@@ -2099,14 +2074,6 @@ impl<'a> Infer<'a> {
 
     /// The signature `s` with fresh variables for its type variables; `s` itself without any.
     pub(crate) fn instance<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
-        let inst = self.unknowns_of(s);
-        self.declared.extend(inst.base.map(|(b, n)| b..b + n));
-        inst
-    }
-
-    /// `instance` for a signature whose variables are types not known yet, not type variables:
-    /// those an `@inline` call starts from (`flow::expanded_sig`).
-    pub(crate) fn unknowns_of<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
         let n = s.vars();
         if n == 0 {
             return Inst { sig: s, base: None };
@@ -2115,6 +2082,7 @@ impl<'a> Infer<'a> {
         for _ in 0..n {
             self.fresh();
         }
+        self.declared.extend(std::iter::once(base..base + n));
         Inst { sig: s, base: Some((base, n)) }
     }
 
@@ -2169,10 +2137,15 @@ impl<'a> Infer<'a> {
     /// Records that the call `cell` of the `def` `d`, of the signature `inst`, needs what its
     /// constraints need.
     pub(crate) fn wants_def(&mut self, inst: &Inst, d: &super::defs::Def, cell: Cell) {
+        self.wants_call_of(inst, d, cell, Who::Named(d.full()));
+    }
+
+    /// `wants_def`, `who` what errors name the call by.
+    pub(crate) fn wants_call_of(&mut self, inst: &Inst, d: &super::defs::Def, cell: Cell, who: Who) {
         let n = inst.sig.vars();
         if n > 0 {
             let args = (0..n).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
-            self.want(Need::Def(d.wheres.clone()), args, cell, Who::Named(d.full()));
+            self.want(Need::Def(d.wheres.clone()), args, cell, who);
         }
     }
 
@@ -2706,24 +2679,6 @@ impl<'s> Inst<'s> {
     pub(crate) fn last(&self) -> Option<Cow<'_, Ty>> {
         self.sig.last.as_ref().map(|i| self.ty(&i.ty))
     }
-}
-
-/// The error `e` of a check inside the bodies of the `@inline` calls `inside` (outermost
-/// first), told where they are put in place, those of `active` aside, whose check says it; a
-/// call written with an operator (written as empty) is not told.
-pub(crate) fn within(inside: &[Expanding], active: &[Expanding], e: String) -> String {
-    let (inside, active) = (shown_calls(inside), shown_calls(active));
-    let k = inside.iter().zip(&active).take_while(|(a, b)| a == b).count();
-    inside[k..].iter().rev().filter(|n| !n.is_empty()).fold(e, |e, n| format!("in @inline {n}: {e}"))
-}
-
-/// An `@inline` call whose body put in place is checked; none for one written with an operator,
-/// which errors name by its operands.
-pub(crate) type Expanding<'a> = Option<&'a super::ast::Pipe>;
-
-/// The calls `calls` as written, empty for none.
-fn shown_calls(calls: &[Expanding]) -> Vec<String> {
-    calls.iter().map(|c| c.map_or_else(String::new, super::ast::show)).collect()
 }
 
 /// What a site is named in errors, made where one needs it.

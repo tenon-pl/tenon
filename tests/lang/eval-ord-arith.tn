@@ -105,7 +105,7 @@ x = (sym "x")
 x = (sym "x + y")
 x |> (if ((size main) < 3) id id)
 
-# expect error: main gives a?, where an a is needed: write (else D main)
+# expect error: main gives sym?, where a sym is needed: write (else D main)
 
 # ---
 (import toy)

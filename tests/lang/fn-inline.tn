@@ -104,22 +104,19 @@ f:num->num = (say 1)
 # expect error: f holds num->num; (say 1) is a function without a result
 
 # ---
-# The body is checked at each call site with that call's types; one with no call has no type
-# check.
+# The body is checked once, at the definition, and takes the types of each call.
 (import imports.flow)
 (def @inline (pair_of x) (x, x))
-(def @inline (never x) x + "a" + 1)
 (print (pair_of 1) (pair_of "a"))
 
 # expect stderr: (1, 1) (a, a)
-# expect warning: (def @inline (never x) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import imports.flow)
 (def @inline (inc n) n + 1)
 (inc "a")
 
-# expect error: in @inline (inc "a"): n + 1 has operands of two types: text and num
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # The infix @inline operators of num: errors name the call and operands as written.
@@ -327,3 +324,115 @@ g
 (f)
 
 # expect error: g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
+
+# ---
+# A wrong body is an error at the definition, also where nothing calls it.
+(import imports.flow)
+(def @inline (never x) x + "a" + 1)
+1
+
+# expect error: def @inline (never x): x + "a" + 1 has operands of two types: text and num
+
+# ---
+# A call reads its arguments by the signature, as that of a def: the body chooses no junction again.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (m x) x |> inc)
+(print ((list.one 1) |> m))
+(m (list.one 1))
+
+# expect error: m takes x:num; here it gets [num]: (m x:num) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (m x) x |> inc)
+(print ((list.one 1) |> m))
+
+# expect stderr: [2]
+
+# ---
+# A parameter with no type that is called takes what its body gives it, read once at the definition.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def @inline (app f k) (print (f (kk inc)) k))
+(def (app2 f k) (print (f (kk inc)) k))
+(app tk 5)
+(app2 tk 5)
+
+# expect stderr: 2 5
+# expect stderr: 2 5
+
+# ---
+# A body that starts with a function parameter calls it on the value at the call; a def has none there.
+(import imports.flow)
+(def (z x:num->num) x |> 1)
+(def @inline (zi x:num->num) x |> 1)
+(def @inline (isay x:num) (print "isay" x))
+1 |> (z (isay 1)) |> (zi (isay 1))
+
+# expect stderr: isay 1
+# expect warning: (z (isay 1)) does not read the previous step's output, which is dropped
+# expect warning: z: 1 does not read the previous step's output, which is dropped
+# expect warning: zi: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# What the body assigns to a global variable stays at the call, whatever it gives.
+(import imports.flow)
+cap = 0
+(def @inline (two n) cap = n |> (n, cap))
+1 |> (two 5) |> print |> (print cap)
+
+# expect stderr: (5, 5)
+# expect stderr: 5
+# expect warning: (two 5) does not read the previous step's output, which is dropped
+# expect value: (5, 5)
+
+# ---
+# A parameter with no type written alone at the start of a body is a value, as in a def, and does not
+# read the value at the call.
+(import imports.flow)
+(def @inline (k x y) x |> (print y))
+(def (kd x y) x |> (print y))
+1 |> (print (k 2 3) (kd 2 3))
+
+# expect stderr: 3
+# expect stderr: 3
+# expect stderr: 2 2
+# expect value: 1
+
+# ---
+# An operator whose body reads the value at the call reads that of the step it is in.
+(import imports.flow)
+(infix left 5 <+>)
+(def (sq n:num) n * n)
+(def @inline (<+> a b) sq + a + b)
+3 |> (1 <+> 2) |> print
+f:num->num = (1 <+> 2)
+(f 5)
+
+# expect stderr: 12
+# expect value: 28
+
+# ---
+# @inline functions among functions that call each other are checked with them.
+(import imports.flow)
+(def @inline (down n) (even (n - 1)))
+(def (even n:num) (if (n == 0) 1 (odd n) 0))
+(def (odd n) (if (n == 1) 0 (down n) 1))
+(def @inline (wrong t) (even t) + "a")
+(even 4)
+
+# expect error: def @inline (wrong t): (even t) + "a" has operands of two types: num and text
+
+# ---
+(import imports.flow)
+(def @inline (down n) n - 1 |> even)
+(def (even n:num) (if (n == 0) 1 (odd n) 0))
+(def (odd n) (if (n == 1) 0 (down n) 1))
+(print (even 4) (even 7))
+
+# expect stderr: 0 0

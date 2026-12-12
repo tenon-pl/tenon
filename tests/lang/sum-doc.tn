@@ -124,12 +124,12 @@ f:num->(opt num) = some
 # expect stderr: 3 3 3 4 (cons (1, nil)) (cons (1, (cons (2, nil))))
 
 # ---
-# A tuple holding nil, whose type the site does not fix, does not fit cons at a junction.
+# A tuple holding nil fits cons at a junction, the only one that could hand it there.
 (import imports.flow)
 (type @derive show (list a) <nil | cons: (a, (list a))>)
 (1, nil) |> cons
 
-# expect error: cons takes v:(a, (list a)); here it gets (num, (list a)): (cons v:(a, (list a))) (list a) (no @junction here hands it the value it reads)
+# expect value: (cons (1, nil))
 
 # ---
 # At a junction: ok takes num, so a list is mapped; some takes a type variable, so it is
@@ -370,7 +370,7 @@ o = (some inc)
 (print ((else inc o) |> (ap 5)))
 1 |> (else inc o)
 
-# expect error: in @inline (else inc o): the branches of case give num->num and num
+# expect error: else takes d:num->num here, for d:a; inc gives num: write a value of type num->num
 
 # ---
 # Section 3: a lazy list of any type, the function of its rest bound with `_` in its type.

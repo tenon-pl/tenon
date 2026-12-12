@@ -461,7 +461,7 @@ fn a_program_shown_writes_signatures_types_and_aliases_first() {
     assert!(at("(type (list a) <nil | cons: (a, (list a))>)") < at("(def (grow g:[num]) g |> (union id id))"), "aliases before the defs");
     assert_eq!(lines[at("(def (twice p g) (p (p g)))") - 1], "# (twice p:a->a g:a) a");
     assert_eq!(lines[at("(def (f n s:text p:[num]->[num] g:[num]) g |> p |> (print s n))") - 1], "# (f n:a s:text p:[num]->[num] g:[num]) [num] where a: show", "types without type variables are written");
-    assert_eq!(lines[at("(def @inline (lim n p:[num]->[num]) cap = n |> p)") - 1], "# @inline (lim n p:[num]->[num])");
+    assert_eq!(lines[at("(def @inline (lim n p:[num]->[num]) cap = n |> p)") - 1], "# @inline (lim n:num p:[num]->[num] g:[num]) [num]");
     at("(def (h o:num?) o |> (case (some v) (inc v) none 0))");
     at("(def (u g:[num]) g |> (filter (id > 2)))");
     at("(def (pv n:num) n |> (on (id + 1)))");
