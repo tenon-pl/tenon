@@ -60,7 +60,7 @@ struct Gen<'p> {
     dicts: FxHashMap<(Dm, String), String>,
     dict_queue: Vec<(Dm, Ty, String)>,
     dict_out: String,
-    /// The type of the dictionary of each trait and Rust type a host function is given, and the
+    /// The type of the dictionary of each trait and type (`type_key`) a host function is given, and the
     /// type of a value with it (`tenon_lang::Apply`) and its result.
     dict_types: FxHashMap<(Full, String), String>,
     apply_types: FxHashMap<(Full, String), (String, String)>,

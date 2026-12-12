@@ -586,3 +586,142 @@ pub mod impls {
         xs.extend(1..=n);
     }
 }
+
+/// A function per Rust type a value is passed as or given from (`tests/plain/forms.tn`), each
+/// writing what it is given by Debug.
+pub mod forms {
+    use super::Tally;
+    use std::borrow::Cow;
+    use std::collections::VecDeque;
+    use std::fmt::Display;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    macro_rules! takes {
+        ($($name:ident($t:ty);)*) => {$(
+            #[allow(clippy::ptr_arg)]
+            pub fn $name(x: $t) -> String {
+                format!("{x:?}")
+            }
+        )*};
+    }
+
+    takes! {
+        num_ref(&u64);
+        num_usize(usize);
+        num_isize(isize);
+        num_u32(u32);
+        num_bool(bool);
+        i64_ref(&i64);
+        f32_ref(&f32);
+        text_box(Box<str>);
+        text_bytes(Vec<u8>);
+        text_arc(Arc<str>);
+        text_arc_ref(&Arc<str>);
+        opt_str(Option<&str>);
+        opt_string(Option<String>);
+        opt_path(Option<&Path>);
+        opt_path_buf(Option<PathBuf>);
+        opt_arc(Option<Arc<str>>);
+        opt_arc_ref(Option<&Arc<str>>);
+        strs(Vec<&str>);
+        strings(Vec<String>);
+        path_bufs(Vec<PathBuf>);
+        arcs(Vec<Arc<str>>);
+        arc_slice(&[Arc<str>]);
+        nums(Vec<u64>);
+        usizes(Vec<usize>);
+        isizes(Vec<isize>);
+        u32s(Vec<u32>);
+        bools(Vec<bool>);
+        isize_slice(&[isize]);
+        u32_slice(&[u32]);
+        bool_slice(&[bool]);
+        opt_num(Option<u64>);
+        opt_num_ref(Option<&u64>);
+        opt_usize(Option<usize>);
+        opt_isize(Option<isize>);
+        opt_u32(Option<u32>);
+        opt_bool(Option<bool>);
+        i64s(Vec<i64>);
+        f64s(&Vec<f64>);
+        opt_i8(Option<i8>);
+        opt_i8_ref(Option<&i8>);
+        tuple((u32, bool, &Path, Option<&str>));
+        nested_texts(Vec<(Box<str>, Cow<str>, &Path, PathBuf, Arc<str>)>);
+        nested_nums(&[Option<(isize, u32, bool)>]);
+        nested_opt(Option<Option<Vec<usize>>>);
+        tuple12((u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64));
+        tuples12(Vec<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64)>);
+    }
+
+    macro_rules! changes {
+        ($($name:ident($t:ty);)*) => {$(
+            pub fn $name(x: &mut $t) -> String {
+                format!("{x:?}")
+            }
+        )*};
+    }
+
+    changes! {
+        mut_usize(usize);
+        mut_isize(isize);
+        mut_u32(u32);
+        mut_bool(bool);
+        mut_i16(i16);
+        mut_path(PathBuf);
+        mut_tuple((u64, String, Option<bool>, Vec<PathBuf>, u64, u64, u64));
+    }
+
+    pub fn displayed(x: &dyn Display) -> String {
+        format!("{x}")
+    }
+
+    pub fn taken(t: Option<Tally>) -> u64 {
+        t.map_or(0, |t| super::count(&t))
+    }
+
+    pub fn all<T>(xs: Vec<T>) -> Vec<T> {
+        xs
+    }
+
+    pub fn arc() -> Arc<str> {
+        "arc".into()
+    }
+
+    /// A path with a part that is not UTF-8.
+    pub fn odd_path() -> PathBuf {
+        #[cfg(windows)]
+        let odd: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x61, 0xd800]);
+        #[cfg(not(windows))]
+        let odd: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0x61, 0xff]);
+        odd.into()
+    }
+
+    #[allow(clippy::borrowed_box)]
+    pub fn first_box(_: &str) -> &'static Box<str> {
+        static B: std::sync::LazyLock<Box<str>> = std::sync::LazyLock::new(|| "box".into());
+        &B
+    }
+
+    pub fn path_ref() -> &'static PathBuf {
+        static P: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| "path".into());
+        &P
+    }
+
+    pub fn largest(xs: &[u64]) -> &u64 {
+        xs.iter().max().unwrap_or(&0)
+    }
+
+    pub fn whole(xs: &Vec<i64>) -> &Vec<i64> {
+        xs
+    }
+
+    pub fn last_f64(xs: &[f64]) -> Option<&f64> {
+        xs.last()
+    }
+
+    pub fn queue(n: u64) -> VecDeque<(usize, Option<bool>)> {
+        (0..n).map(|k| (k as usize, (k > 0).then_some(k % 2 == 0))).collect()
+    }
+}

@@ -11,8 +11,8 @@ impl<'p> Gen<'p> {
 
     pub(super) fn dict_fn(&mut self, m: Dm, t: &Ty) -> R<String> {
         let t = t.clone();
-        let rt = self.rty(&t)?;
-        if let Some(n) = self.dicts.get(&(m, rt.clone())) {
+        let key = (m, self.type_key(&t)?);
+        if let Some(n) = self.dicts.get(&key) {
             return Ok(n.clone());
         }
         let n = format!("{}_{}", match m {
@@ -21,7 +21,7 @@ impl<'p> Gen<'p> {
             Dm::Le => "le",
             Dm::Show => "show",
         }, self.dicts.len());
-        self.dicts.insert((m, rt), n.clone());
+        self.dicts.insert(key, n.clone());
         self.dict_queue.push((m, t, n.clone()));
         Ok(n)
     }
@@ -54,7 +54,7 @@ impl<'p> Gen<'p> {
     /// without a role the `extern` method of the implementation for `t`.
     pub(super) fn dict_type(&mut self, tr: Full, t: &Ty) -> R<String> {
         let rt = self.rty(t)?;
-        let key = (tr, rt.clone());
+        let key = (tr, self.type_key(t)?);
         if let Some(n) = self.dict_types.get(&key) {
             return Ok(n.clone());
         }
@@ -94,7 +94,7 @@ impl<'p> Gen<'p> {
     /// Rust type.
     pub(super) fn apply_type(&mut self, tr: Full, t: &Ty) -> R<(String, String)> {
         let rt = self.rty(t)?;
-        let key = (tr, rt.clone());
+        let key = (tr, self.type_key(t)?);
         if let Some(n) = self.apply_types.get(&key) {
             return Ok(n.clone());
         }
@@ -171,17 +171,17 @@ impl<'p> Gen<'p> {
                 _ => format!("    let r: u64 = rt::Out::out({call});\n    Ok(r != 0)"),
             });
         }
-        let Some(s) = sum_of(t) else { return Err(format!("{} of {}", method_name(m.role()), ty_text(t))) };
-        let name = self.rty(t)?;
-        let opt = t.opt_of().is_some();
-        let pat = |k: usize, bind: Option<&str>| match (opt, bind) {
-            (true, Some(x)) => format!("Some({x})"),
-            (true, None) => "None".to_string(),
-            (false, Some(x)) => format!("{name}::V{k}({x})"),
-            (false, None) => format!("{name}::V{k}"),
-        };
         match first {
             Some(MethodImpl::Derived) => {
+                let Some(s) = sum_of(t) else { return Err(format!("{} of {}", method_name(m.role()), ty_text(t))) };
+                let name = self.rty(t)?;
+                let opt = t.opt_of().is_some();
+                let pat = |k: usize, bind: Option<&str>| match (opt, bind) {
+                    (true, Some(x)) => format!("Some({x})"),
+                    (true, None) => "None".to_string(),
+                    (false, Some(x)) => format!("{name}::V{k}({x})"),
+                    (false, None) => format!("{name}::V{k}"),
+                };
                 let mut arms = String::new();
                 for (k, (tag, c)) in s.tags.iter().enumerate() {
                     let ct = c.as_ref().map(|c| unfold(c, t));
@@ -213,12 +213,13 @@ impl<'p> Gen<'p> {
             }
             Some(MethodImpl::Instances(fs)) => {
                 let fs = fs.clone();
+                let key = self.type_key(t)?;
                 let mut f = None;
                 for k in fs.iter().copied() {
                     let g = self.p.function(k);
                     let first = g.params.iter().map(|q| &g.local(q.local).ty).chain(g.input.map(|l| &g.local(l).ty)).next().cloned();
                     if let Some(x) = first
-                        && self.rty(&x)? == name
+                        && self.type_key(&x)? == key
                     {
                         f = Some(k);
                         break;

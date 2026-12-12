@@ -193,6 +193,22 @@ const CASES: &[Case] = &[
     first("option_carried", &[("w", "# A pair or nothing.\n(type @rust Option (maybe a) <nothing | just: (a, a)>)\n")], "the source of w: line 2: maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>"),
     first("option_recursive", &[("w", "# A chain.\n(type @rust Option (chain a) <end | link: (chain a)>)\n")], "the source of w: line 2: chain: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (chain a) <none | some: a>"),
     Case {
+        name: "impl_method",
+        sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:num) text))\n")],
+        opens: &["w"],
+        first: false,
+        program: "",
+        error: "the source of w: (impl (show w) (extern @pure (show x:num) text)): (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text",
+    },
+    Case {
+        name: "impl_method_names",
+        sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (shown x:w) text))\n")],
+        opens: &["w"],
+        first: false,
+        program: "",
+        error: "the source of w: line 5: shown is no method of show; its methods: show",
+    },
+    Case {
         name: "closed_without_holes",
         sources: &[("w", "# A star.\n(foreign @written \"{*}\" star obj)\n# A plain one.\n(type @written \"{%}\" plain <plain>)\n")],
         opens: &[],
@@ -201,6 +217,12 @@ const CASES: &[Case] = &[
         error: "(f x:{*} y:{%}) num",
     },
 ];
+
+#[test]
+fn what_is_installed_is_asked_for_after_install() {
+    let p = std::panic::catch_unwind(|| tenon_lang::installed().builtins().len()).unwrap_err();
+    assert_eq!(p.downcast_ref::<&str>(), Some(&"no libraries are installed: call tenon_lang::install first"));
+}
 
 /// Installs std and the library of `c`, each source importing num after its items, which keeps
 /// the lines of its errors; writes the error, or the signature of `f` in its program, after

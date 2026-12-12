@@ -244,7 +244,7 @@ pub(crate) fn read_all() -> Result<(), String> {
     let waiting = std::mem::take(&mut *LAZY.lock().unwrap_or_else(|e| e.into_inner()));
     for i in waiting {
         if let (None, Some(l)) = (i.methods.get(), &i.lazy) {
-            let read = i.read_lazy(l).map_err(|e| format!("{}: {e}", shown(l.item)))?;
+            let read = i.read_lazy(l)?;
             let _ = i.methods.set(read);
         }
     }
@@ -269,7 +269,7 @@ impl ImplDef {
     pub(crate) fn methods(&self) -> &[Method] {
         self.methods.get_or_init(|| {
             let l = self.lazy.as_ref().expect("an implementation without its methods reads them later");
-            self.read_lazy(l).unwrap_or_else(|e| panic!("{}: {e}", shown(l.item)))
+            self.read_lazy(l).unwrap_or_else(|e| panic!("{e}"))
         })
     }
 
@@ -281,8 +281,9 @@ impl ImplDef {
         names.space = l.space.clone();
         crate::interp::vars::parsing(&mut names, || {
             let picks = l.picks.iter().zip(&self.tr.methods);
-            picks.enumerate().map(|(k, (&(j, _), b))| extern_method(|| text(j), parts[j], l.item, &b.sig, &self.head, &self.letters, &self.tr, l.head_text, &l.own, (self.seq, k))).collect()
+            picks.enumerate().map(|(k, (&(j, _), b))| extern_method(|| text(j), parts[j], l.item, &b.sig, &self.head, &self.letters, &self.tr, l.head_text, &l.own, (self.seq, k))).collect::<Result<_, String>>()
         })
+        .map_err(|e| format!("the source of {}: {}: {e}", self.module, shown(l.item)))
     }
 
     /// Its context: what the methods need of the types its letters stand for.

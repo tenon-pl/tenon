@@ -4,3 +4,4 @@
 (print (figure_text 1 2) (risky 1))
 s = (first_spot empty)
 (print (shown s) (spot_area s))
+(print ~1 (tally 1) (norm_num id 1i64) (count_nums id empty) (one_odd 1))

@@ -195,7 +195,7 @@ pub struct Named<F> {
 /// `crate::` is from the root of the crate it is used in.
 #[macro_export]
 macro_rules! rust_path {
-    ($crate :: $($p:tt)+) => {
+    (crate :: $($p:tt)+) => {
         concat!(env!("CARGO_CRATE_NAME"), "::", stringify!($($p)+))
     };
     ($($p:tt)+) => {
@@ -785,11 +785,11 @@ pub fn check(libs: &[Library]) -> Result<(), Error> {
         for (module, ..) in &lib.sources {
             let sigs = super::builtins::sigs_of(items.next().expect("the items of each source"), Sym::of_static(module));
             for (sig, full) in sigs.map_err(|e| Error::new(format!("the source of {module}: {e}")))? {
-                if lib.declared {
-                    continue;
-                }
                 let sig: &'static Sig = Box::leak(Box::new(sig));
-                let (_, imp) = lib.defs.iter().find(|(n, _)| *n == full).expect("its code");
+                let imp = match lib.declared {
+                    true => &Impl::Declared,
+                    false => &lib.defs.iter().find(|(n, _)| *n == full).expect("its code").1,
+                };
                 check_code(sig, full, imp, &paths).map_err(Error::new)?;
             }
         }

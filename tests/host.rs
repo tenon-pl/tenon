@@ -682,3 +682,127 @@ fn install_reports_another_set_of_libraries() {
     let e = tenon_lang::install(vec![tenon_std::library()]).unwrap_err().to_string();
     assert_eq!(e, "the libraries std toy are installed; std cannot be installed too");
 }
+
+/// Typed host functions, each taking or giving a value of one shape.
+mod shaped {
+    use super::toy::{Sym, Tally};
+    use tenon_lang::{Apply, Cond, Cx, Error, Step, TailParam, Value};
+    use tenon_std::List;
+
+    pub fn any(_: Value) {}
+    pub fn word(_: i32) {}
+    pub fn float(_: f64) {}
+    pub fn text(_: &str) {}
+    pub fn sym(_: &Sym) {}
+    pub fn tally(_: u64) -> Option<Tally> {
+        None
+    }
+    pub fn syms(_: List<Sym>) {}
+    pub fn values(_: &List<Value>) {}
+    pub fn words(_: List<u64>) {}
+    pub fn option(_: Option<u64>) {}
+    pub fn pair(_: (u64, &str)) {}
+    pub fn each(_: &Cx, _: &[&dyn Apply<std::sync::Arc<str>>]) {}
+    pub fn step<S: Step<Sym, u64>>(_: &S, _: u64) -> u64 {
+        0
+    }
+    pub fn cond<C: Cond<Sym>>(_: &C, _: u64) -> u64 {
+        0
+    }
+    pub fn steps<S: Step<Sym, u64>>(_: &[S], _: u64) -> u64 {
+        0
+    }
+    pub fn tail(_: TailParam<u64>, x: u64) -> u64 {
+        x
+    }
+    pub fn nothing(_: u64) {}
+    pub fn gives(_: u64) -> Result<u64, Error> {
+        Ok(0)
+    }
+    pub fn digits(_: &str) -> u64 {
+        0
+    }
+}
+
+#[test]
+fn the_shapes_of_a_host_function_match_the_declared_types() {
+    use shaped::*;
+    use tenon_lang::{RunCond, RunStep};
+    let mut wrong = Vec::new();
+    macro_rules! fits {
+        ($($sig:literal, $f:ident$(::<$t:ty>)?, $end:literal;)*) => {$({
+            let e = checked(concat!("(rust host::shaped)\n# f.\n", $sig), |l| {
+                l.typed(concat!("t1.", stringify!($f)), tenon_lang::Named { f: $f$(::<$t>)?, path: concat!("host::shaped::", stringify!($f)) });
+            });
+            if !e.ends_with($end) {
+                wrong.push(format!("{}: {e}", $sig));
+            }
+        })*};
+    }
+    fits! {
+        "(extern (any x:num))", any, "fits";
+        "(extern (any x:[sym]))", any, "fits";
+        "(extern (any x:(num, text)))", any, "fits";
+        "(extern (word x:num))", word, "fits";
+        "(extern (word x:u8))", word, "fits";
+        "(extern (word x:f64))", word, " takes a word as parameter 1";
+        "(extern (word x:text))", word, " takes a word as parameter 1";
+        "(extern (float x:num))", float, " takes a float as parameter 1";
+        "(extern (float x:f32))", float, "fits";
+        "(extern (text x:text))", text, "fits";
+        "(extern (text x:sym))", text, " takes a text as parameter 1";
+        "(extern (sym x:sym))", sym, "fits";
+        "(extern (sym x:tally))", sym, " takes a sym as parameter 1";
+        "(extern (tally x:num) tally?)", tally, "fits";
+        "(extern (tally x:num) sym?)", tally, " gives none or a tally";
+        "(extern (syms x:[sym]))", syms, "fits";
+        "(extern (syms x:[tally]))", syms, " takes an array of a sym as parameter 1";
+        "(extern (values x:[tally]))", values, "fits";
+        "(extern (values x:tally))", values, " takes an array of any value as parameter 1";
+        "(extern (words x:[num]))", words, "fits";
+        "(extern (option x:num?))", option, "fits";
+        "(extern (option x:num))", option, " takes none or a word as parameter 1";
+        "(extern (pair x:(num, text)))", pair, "fits";
+        "(extern (pair x:(num, num)))", pair, " takes (a word, a text) as parameter 1";
+        "(extern (pair x:(num, text, num)))", pair, " takes (a word, a text) as parameter 1";
+        "(extern (each x:a...) where a: show)", each, "fits";
+        "(extern (each x:[text]))", each, " takes several of a value with its dictionary giving a text as parameter 1";
+        "(extern (step f:sym->num x:num) num)", step::<RunStep<toy::Sym, u64>>, "fits";
+        "(extern (step f:text->num x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (step f:num x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (cond f:sym->num x:num) num)", cond::<RunCond<toy::Sym>>, "fits";
+        "(extern (cond f:sym->u8 x:num) num)", cond::<RunCond<toy::Sym>>, "fits";
+        "(extern (cond f:sym->text x:num) num)", cond::<RunCond<toy::Sym>>, " takes a condition on a sym as parameter 1";
+        "(extern (steps f:sym->num... x:num) num)", steps::<RunStep<toy::Sym, u64>>, "fits";
+        "(extern (steps f:sym->num x:num) num)", steps::<RunStep<toy::Sym, u64>>, " takes several of a function from a sym to a word as parameter 1";
+        "(extern (step f:sym->num... x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (tail p:num->num x:num) num)", tail, " takes a @tail parameter on a word as parameter 1";
+        "(extern (nothing x:num))", nothing, "fits";
+        "(extern (nothing x:num) num)", nothing, " gives no value";
+        "(extern (gives x:num) num)", gives, "fits";
+        "(extern (gives x:num))", gives, " gives a word";
+        "(extern @pure (digits @literal s) num)", digits, "fits";
+        "(extern @pure (gives @literal s) num)", gives, " takes a word as parameter 1";
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_extern_takes_at_most_twenty_parameters() {
+    let decl = |n: usize, wheres: &str| -> &'static str { format!("# f.\n(extern (f {}x:a) num{wheres})", "p:num ".repeat(n - 1)).leak() };
+    assert!(checked(decl(20, ""), |_| {}).ends_with("extern t1.f has no code: register it"));
+    install();
+    let declared = |text: &'static str| {
+        let mut l = Library::declared("t");
+        l.source("t1", format!("{text}{OPENS}").leak(), "a test");
+        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    };
+    assert_eq!(declared(decl(20, "")), "fits");
+    assert_eq!(declared(decl(21, "")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
+    assert_eq!(declared(decl(20, " where a: eq")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
+    assert_eq!(
+        declared("# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)"),
+        "the source of t1: line 4: f: unknown trait weighed",
+        "check reads the declarations with the traits installed"
+    );
+}

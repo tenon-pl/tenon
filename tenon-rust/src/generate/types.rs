@@ -181,6 +181,18 @@ impl<'p> Gen<'p> {
         Ok(r)
     }
 
+    /// A text that names the type `t`, the same for every way it is written: types held as one
+    /// Rust type have their own implementations, so dictionaries go by it.
+    pub(super) fn type_key(&mut self, t: &Ty) -> R<String> {
+        if let Some(n) = self.types.node(t)? {
+            return Ok(format!("g{n}"));
+        }
+        let mut g = Shapes::default();
+        let root = g.build(&mut self.types, t, &mut Vec::new())?;
+        g.minimize();
+        Ok(g.key(root))
+    }
+
     /// Whether a value of `t` can hold one that has no `Value`: a function value or a foreign
     /// value held in an `Rc`.
     pub(super) fn valueless(&mut self, t: &Ty) -> R<bool> {
@@ -579,7 +591,7 @@ impl Shapes {
         match &self.nodes[n] {
             Node::Nothing => "nothing".into(),
             Node::Global(k) => format!("g{k}"),
-            Node::Foreign(t, _) => format!("foreign {}", t.foreign_name().map(|f| f.name().to_string()).unwrap_or_default()),
+            Node::Foreign(t, _) => format!("foreign {}", t.foreign_name().map(|f| f.to_string()).unwrap_or_default()),
             Node::Tuple(ts) => format!("tuple{}", ts.len()),
             Node::Fn(ps, _) => format!("fn{}", ps.len()),
             Node::Sum(def, tags) => format!("sum {def}<{}>", tags.iter().map(|(n, c)| format!("{n}{}", if c.is_some() { ":" } else { "" })).collect::<Vec<_>>().join("|")),

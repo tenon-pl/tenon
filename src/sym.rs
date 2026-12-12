@@ -298,12 +298,25 @@ impl Full {
         self.name
     }
 
-    /// The full name written `f`, `M.n` (`names::qualified`); a text without a module is a name
-    /// in no module.
+    /// The full name that prints as `f`: `M.n`, or `@prefix M.SYM` for a prefix operator's; a
+    /// text without a module is a name in no module.
     pub fn of_text(f: &str) -> Full {
-        match crate::parse::names::qualified(f) {
-            Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
-            None => Full::new(Sym::EMPTY, Sym::of(f)),
+        let (m, n) = Full::parts(f);
+        Full::new(Sym::of(m), Sym::of(&n))
+    }
+
+    /// The module and the name of the full name that prints as `f`.
+    fn parts(f: &str) -> (&str, std::borrow::Cow<'_, str>) {
+        use crate::parse::lexer::{PREFIX, PREFIX_MARK};
+        match f.strip_prefix(PREFIX) {
+            Some(f) => {
+                let (m, n) = crate::parse::names::split(f);
+                (m, format!("{n}{PREFIX_MARK}").into())
+            }
+            None => {
+                let (m, n) = crate::parse::names::split(f);
+                (m, n.into())
+            }
         }
     }
 
@@ -327,10 +340,8 @@ impl Full {
 
     /// `of_text` where both its parts are interned.
     pub fn find(f: &str) -> Option<Full> {
-        match crate::parse::names::qualified(f) {
-            Some((m, n)) => Some(Full::new(Sym::find(m)?, Sym::find(n)?)),
-            None => Some(Full::new(Sym::find("")?, Sym::find(f)?)),
-        }
+        let (m, n) = Full::parts(f);
+        Some(Full::new(Sym::find(m)?, Sym::find(&n)?))
     }
 }
 

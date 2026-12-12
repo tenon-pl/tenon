@@ -40,7 +40,7 @@ fn f0 program.sum(lo%0: num, hi%1: num) -> num
 fn f1 program.mix(k%0: num) -> num
   let %1: num = k%0
   let %2: (num, num) = tuple(%1, 1)  # (k, 1)
-  let %10: fn((num, num)) -> (num, num) = closure by_ref id none(x%3) "next"
+  let %10: fn((num, num)) -> (num, num) = closure by_ref id #0(x%3) "next"
     let %8: fn((num, num)) -> (num, num) = closure copy id none(p%4) handed handed%5 "next"
       let %6: (num, num) = p%4
       let %7: (num, num) = call f2 program.next(%6) on nothing depth 1  # (next #0)
@@ -127,7 +127,7 @@ fn f0 program.sum(lo%0: num take, hi%1: num take) -> num
 fn f1 program.mix(k%0: num take) -> num
   let %1: num = k%0
   let %2: (num, num) = tuple(%1, 1)  # (k, 1)
-  let %10: fn((num, num)) -> (num, num) = closure by_ref id none(x%3 borrow) "next"
+  let %10: fn((num, num)) -> (num, num) = closure by_ref id #0(x%3 borrow) "next"
     let %8: fn((num, num)) -> (num, num) = closure copy id none(p%4 borrow) handed handed%5 "next"
       let %6: (num, num) = p%4  ; in place
       let %7: (num, num) = call f2 program.next(%6) on nothing depth 1  # (next #0)

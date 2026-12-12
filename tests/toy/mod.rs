@@ -328,6 +328,32 @@ pub fn memo<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: &str, t: &Tally, p: &S, g
     Ok(out)
 }
 
+pub fn hour(n: u64) -> u64 {
+    n
+}
+
+pub fn eq_hour(x: u64, y: u64) -> bool {
+    x % 12 == y % 12
+}
+
+pub fn show_hour(h: u64) -> String {
+    format!("{h}h")
+}
+
+pub fn closed<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<List<Sym>, Error> {
+    cx.scoped(|| p.call(cx, g))
+}
+
+/// Records the error without giving it, as a callback of a library that gives no `Result` does.
+pub fn give_up(m: &str, n: u64) -> u64 {
+    Error::new(m).fail();
+    n
+}
+
+pub fn gave_up(cx: &Cx) -> bool {
+    cx.failed().is_some()
+}
+
 pub fn skip<T>(x: T) -> T {
     x
 }
@@ -369,6 +395,7 @@ pub fn library() -> Library {
     l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
     l.typed("toy.relate", typed!(relate::<Syms>));
     l.typed("toy.scope", typed!(scope::<Syms>));
+    l.typed("toy.closed", typed!(closed::<Syms>));
     l.typed("toy.tag", typed!(tag::<Syms>));
     l.typed("toy.counted", typed!(counted::<Syms>));
     l.typed("toy.memo", typed!(memo::<Syms>));

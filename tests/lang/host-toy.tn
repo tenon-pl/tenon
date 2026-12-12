@@ -48,3 +48,37 @@ s = (sym "hello")
 (print ((sym "ab") |> yield))
 
 # expect stderr: abab
+
+# ---
+# An assignment a function argument is binds the variable of the run it is written in; in a scope
+# the host opens (Cx::scoped) it ends with that scope.
+(import toy)
+g = (list.one (sym "ab"))
+a = (g |> (tag "t" limit = 3) |> (print limit)) |> (print a limit)
+b = (g |> (closed limit = 3) |> (print limit)) |> (print b limit)
+
+# expect stderr: 3
+# expect stderr: [ab] 16
+# expect stderr: 16
+# expect stderr: [ab] 16
+
+# ---
+# An error a host function records and cannot return (Error::fail) ends the run.
+(import toy)
+(print "before" gave_up)
+n = (give_up "no more" 1)
+n + 1
+
+# expect stderr: before 0
+# expect error: no more
+
+# ---
+# Types held as one Rust type have their own implementations, also inside lists and tuples.
+(import toy)
+hs = (list.concat (list.one (hour 1)) (list.one (hour 13)))
+ns = (list.concat (list.one 1) (list.one 13))
+(print 1 (hour 1) (lap 1) ns hs (list.one (lap 1)) (some (hour 2)) ((hour 1), 1, (lap 1)))
+(print (list.distinct ns) (list.distinct hs) ((hour 1) == (hour 13)) (1 == 13))
+
+# expect stderr: 1 1h a lap [1, 13] [1h, 13h] [a lap] 2h (1h, 1, a lap)
+# expect stderr: [1, 13] [1h] 1 0

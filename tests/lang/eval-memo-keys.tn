@@ -49,3 +49,21 @@ t = (new_tally 1)
 
 # expect stderr: [AB] [AB] 1
 # expect warning: go: variable y is bound and never read
+
+# ---
+# A definition passed as it is has its own number wherever it is written, also one whose body
+# does not start from its last parameter; a call with arguments written is another function each
+# time it is written.
+(import toy)
+(def (doubled g:[sym]) (list.concat g g))
+(def (more n:num g:[sym]) (list.concat g (g |> (best n id))))
+s = (list.one (sym "ab"))
+(print (s |> (memo "d" budget doubled)) memo_hits)
+(print (s |> (memo "d" budget doubled)) memo_hits)
+(print (s |> (memo "m" budget (more 1))) memo_hits)
+(print (s |> (memo "m" budget (more 1))) memo_hits)
+
+# expect stderr: [ab, ab] 0
+# expect stderr: [ab, ab] 1
+# expect stderr: [ab, ab] 1
+# expect stderr: [ab, ab] 1

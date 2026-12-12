@@ -45,14 +45,9 @@ fn main() -> ExitCode {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "-o" => out = it.next().cloned(),
-            "--name" if matches!(command, Command::Tenon | Command::Python) => match it.next() {
-                Some(n) => name = n.clone(),
-                None => {
-                    eprintln!("{USAGE}");
-                    return ExitCode::from(2);
-                }
-            },
+            "-o" if let Some(o) = it.next() => out = Some(o.clone()),
+            "--name" if matches!(command, Command::Tenon | Command::Python)
+                && let Some(n) = it.next() => name = n.clone(),
             "--ir" if command == Command::Module => ir = true,
             "--main" if command == Command::Module => main = true,
             "--debug" if command != Command::Module => debug = true,
@@ -115,7 +110,10 @@ fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
     tenon_lang::install(libs).map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {}", e.kind()))?;
     let (c, _) = tenon_rust::read_file_program(path, text).map_err(|e| e.to_string())?;
-    let name = path.file_name().map(|n| n.to_string_lossy().trim_end_matches(".tn").to_string()).unwrap_or_default();
+    let name = path.file_name().map(|n| {
+        let n = n.to_string_lossy();
+        n.strip_suffix(".tn").unwrap_or(&n).to_string()
+    }).unwrap_or_default();
     Ok((c, name))
 }
 
@@ -136,16 +134,24 @@ fn run(file: &str, ir: bool, main: bool) -> Result<String, String> {
 /// path of its executable.
 fn build_crate(file: &Path, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
     let (c, name) = read(&file.to_string_lossy())?;
+    check_package(&name, &file.to_string_lossy())?;
     let module = tenon_rust::compile(&c).map_err(|e| e.to_string())?;
     cargo_build(&name, out, &Kind::Bin(tenon_rust::main_source(&module)), release)
+}
+
+/// Checks that Cargo takes `name`, which `said` gives, as a package's name.
+fn check_package(name: &str, said: &str) -> Result<(), String> {
+    let starts = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+    match starts && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        true => Ok(()),
+        false => Err(format!("{said}: a package's name is ASCII letters, digits, - and _, starting with a letter or _")),
+    }
 }
 
 /// Writes the crate `name`, `tenon` with the libraries the files `files` are or import, to `out`
 /// (default `./NAME`) and builds it; gives the path of its executable.
 fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err(format!("--name {name}: a package's name is ASCII letters, digits, - and _"));
-    }
+    check_package(name, &format!("--name {name}"))?;
     let (items, libs) = registered(files)?;
     let main = format!(
         "#![allow({})]\n\n{items}fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    tenon_lang::shell::main(vec![{libs}], &args)\n}}\n",

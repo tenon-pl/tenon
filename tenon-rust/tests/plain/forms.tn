@@ -1,0 +1,147 @@
+# The module forms of plain-lib (tests/plain-lib): a function per Rust type a value is passed as or
+# given from.
+
+(import num)
+(import io)
+(import f64)
+(import plain)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib::forms)
+
+# Each function below writes its argument, as the Rust type its name says, by Debug.
+
+# x by Debug.
+(extern (num_ref x:num) text)
+# x by Debug.
+(extern (num_usize x:num) text)
+# x by Debug.
+(extern (num_isize x:num) text)
+# x by Debug.
+(extern (num_u32 x:num) text)
+# x by Debug.
+(extern (num_bool x:num) text)
+# x by Debug.
+(extern (i64_ref x:i64) text)
+# x by Debug.
+(extern (f32_ref x:f32) text)
+# x by Debug.
+(extern (text_box x:text) text)
+# x by Debug.
+(extern (text_bytes x:text) text)
+# x by Debug.
+(extern (text_arc x:text) text)
+# x by Debug.
+(extern (text_arc_ref x:text) text)
+# x by Debug.
+(extern (opt_str x:text?) text)
+# x by Debug.
+(extern (opt_string x:text?) text)
+# x by Debug.
+(extern (opt_path x:text?) text)
+# x by Debug.
+(extern (opt_path_buf x:text?) text)
+# x by Debug.
+(extern (opt_arc x:text?) text)
+# x by Debug.
+(extern (opt_arc_ref x:text?) text)
+# x by Debug.
+(extern (strs x:[text]) text)
+# x by Debug.
+(extern (strings x:[text]) text)
+# x by Debug.
+(extern (path_bufs x:[text]) text)
+# x by Debug.
+(extern (arcs x:[text]) text)
+# x by Debug.
+(extern (arc_slice x:[text]) text)
+# x by Debug.
+(extern (nums x:[num]) text)
+# x by Debug.
+(extern (usizes x:[num]) text)
+# x by Debug.
+(extern (isizes x:[num]) text)
+# x by Debug.
+(extern (u32s x:[num]) text)
+# x by Debug.
+(extern (bools x:[num]) text)
+# x by Debug.
+(extern (isize_slice x:[num]) text)
+# x by Debug.
+(extern (u32_slice x:[num]) text)
+# x by Debug.
+(extern (bool_slice x:[num]) text)
+# x by Debug.
+(extern (opt_num x:num?) text)
+# x by Debug.
+(extern (opt_num_ref x:num?) text)
+# x by Debug.
+(extern (opt_usize x:num?) text)
+# x by Debug.
+(extern (opt_isize x:num?) text)
+# x by Debug.
+(extern (opt_u32 x:num?) text)
+# x by Debug.
+(extern (opt_bool x:num?) text)
+# x by Debug.
+(extern (i64s x:[i64]) text)
+# x by Debug.
+(extern (f64s x:[f64]) text)
+# x by Debug.
+(extern (opt_i8 x:i8?) text)
+# x by Debug.
+(extern (opt_i8_ref x:i8?) text)
+# x by Debug.
+(extern (tuple x:(num, num, text, text?)) text)
+# x by Debug.
+(extern (nested_texts x:[(text, text, text, text, text)]) text)
+# x by Debug.
+(extern (nested_nums x:[(num, num, num)?]) text)
+# x by Debug.
+(extern (nested_opt x:[num]??) text)
+# x by Debug.
+(extern (tuple12 x:(num, num, num, num, num, num, num, num, num, num, num, num)) text)
+# x by Debug.
+(extern (tuples12 x:[(num, num, num, num, num, num, num, num, num, num, num, num)]) text)
+
+# Each function below writes its argument, a &mut of the Rust type its name says, and gives it back.
+
+# x by Debug, and x.
+(extern (mut_usize @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_isize @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_u32 @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_bool @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_i16 @mut x:i16) (text, i16))
+# x by Debug, and x.
+(extern (mut_path @mut x:text) (text, text))
+# x by Debug, and x.
+(extern (mut_tuple @mut x:(num, text, num?, [text], num, num, num)) (text, (num, text, num?, [text], num, num, num)))
+
+# x by Display.
+(extern @rust plain_lib::forms::displayed (displayed_f64 x:f64) text)
+# x by Display.
+(extern @rust plain_lib::forms::displayed (displayed_i32 x:i32) text)
+# The count of t, which it takes; 0 for none.
+(extern (taken t:tally?) num)
+# xs, a Vec of the sum's enum.
+(extern @rust plain_lib::forms::all (lights xs:[light]) [light])
+# An Arc<str>.
+(extern (arc) text)
+# A path with a part that is not UTF-8.
+(extern (odd_path) text)
+# A &Box<str>.
+(extern (first_box s:text) text)
+# A &PathBuf.
+(extern (path_ref) text)
+# The largest of xs, borrowed.
+(extern (largest xs:[num]) num)
+# xs, a &Vec borrowed.
+(extern (whole xs:[i64]) [i64])
+# The last of xs, borrowed.
+(extern (last_f64 xs:[f64]) f64?)
+# A VecDeque of tuples.
+(extern (queue n:num) [(num, num?)])

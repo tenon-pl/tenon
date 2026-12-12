@@ -23,6 +23,12 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_type("tally") {
         l.foreign::<crate::toy::Tally>("crate::toy::Tally");
     }
+    if !l.has_type("hour") {
+        l.word::<u64>("hour", "u64");
+    }
+    if !l.has_type("lap") {
+        l.word::<u64>("lap", "u64");
+    }
     if !l.has_code("toy.sym_of") {
         l.typed("toy.sym_of", tenon_lang::Named { f: crate::toy::sym_of, path: "crate::toy::sym_of" });
     }
@@ -65,6 +71,12 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.scopes") {
         l.typed("toy.scopes", tenon_lang::Named { f: crate::toy::scopes, path: "crate::toy::scopes" });
     }
+    if !l.has_code("toy.give_up") {
+        l.typed("toy.give_up", tenon_lang::Named { f: crate::toy::give_up, path: "crate::toy::give_up" });
+    }
+    if !l.has_code("toy.gave_up") {
+        l.typed("toy.gave_up", tenon_lang::Named { f: crate::toy::gave_up, path: "crate::toy::gave_up" });
+    }
     if !l.has_code("toy.memo_hits") {
         l.typed("toy.memo_hits", tenon_lang::Named { f: crate::toy::memo_hits, path: "crate::toy::memo_hits" });
     }
@@ -83,7 +95,19 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.left") {
         l.typed("toy.left", tenon_lang::Named { f: crate::toy::left, path: "crate::toy::left" });
     }
+    if !l.has_code("toy.hour") {
+        l.typed("toy.hour", tenon_lang::Named { f: crate::toy::hour, path: "crate::toy::hour" });
+    }
+    if !l.has_code("toy.lap") {
+        l.typed("toy.lap", tenon_lang::Named { f: crate::toy::hour, path: "crate::toy::hour" });
+    }
     if !l.has_code("toy.(show tally).show") {
         l.typed("toy.(show tally).show", tenon_lang::Named { f: crate::toy::show_tally, path: "crate::toy::show_tally" });
+    }
+    if !l.has_code("toy.(eq hour).==") {
+        l.typed("toy.(eq hour).==", tenon_lang::Named { f: crate::toy::eq_hour, path: "crate::toy::eq_hour" });
+    }
+    if !l.has_code("toy.(show hour).show") {
+        l.typed("toy.(show hour).show", tenon_lang::Named { f: crate::toy::show_hour, path: "crate::toy::show_hour" });
     }
 }

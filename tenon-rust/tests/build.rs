@@ -18,6 +18,22 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE 6\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6 9\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full [0, 0] [1, 2] abc\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
     error: plain.parse: invalid digit found in string\n";
 
+/// What `tests/plain/forms_prog.tn` writes to stderr.
+const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
+    \"a\" [97, 98] \"a\" \"a\"\n\
+    Some(\"a\") Some(\"a\") Some(\"a\") Some(\"a\") Some(\"a\") None\n\
+    [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"]\n\
+    [0, 4294967303] [0, 4294967303] [-3] [0, 7] [false, true] [-3] [0, 7] [false, true]\n\
+    Some(4294967303) Some(4294967303) Some(4294967303) Some(-3) Some(7) Some(true)\n\
+    [-2, 0] [1.5] Some(3) Some(3)\n\
+    (7, true, \"a/b\", None) [(\"a\", \"b\", \"c\", \"d\", \"e\")]\n\
+    [None, Some((-3, 7, true))] Some(Some([0, 4294967303]))\n\
+    (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)]\n\
+    (4294967303, 4294967303) (-3, 18446744073709551613) (7, 7) (true, 1) (-7, -7) (\"a/b\", a/b)\n\
+    ((1, \"a\", Some(true), [\"a\", \"b\"], 5, 6, 4294967303), (1, a, 1, [a, b], 5, 6, 4294967303))\n\
+    1.5 -3 4 0 [amber, (green 4)] arc a� box path\n\
+    4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n";
+
 /// What `tests/plain/aware_prog.tn` writes to stderr.
 const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n";
 
@@ -87,6 +103,13 @@ fn build(name: &str) -> (PathBuf, PathBuf) {
     tenonc("build", &format!("tests/plain/{name}.tn"), &[], name, name)
 }
 
+/// The stderr of `exe ARGS`, which succeeds.
+fn ran(exe: &PathBuf, args: &[&str]) -> String {
+    let out = output(Command::new(exe).args(args).current_dir(root()));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
+}
+
 /// The stderr of `exe ARGS`, which fails.
 fn failing(exe: &PathBuf, args: &[&str]) -> String {
     let ran = output(Command::new(exe).args(args).current_dir(root()));
@@ -109,6 +132,12 @@ fn a_program_calls_a_plain_rust_library_it_declares() {
 }
 
 #[test]
+fn values_are_passed_as_and_given_from_each_rust_type() {
+    let (_, exe) = build("forms_prog");
+    assert_eq!(ran(&exe, &[]), FORMS);
+}
+
+#[test]
 fn a_value_held_in_an_rc_is_taken_only_at_its_last_use() {
     let (_, exe) = build("shared");
     assert_eq!(failing(&exe, &[]), SHARED);
@@ -124,11 +153,6 @@ fn a_function_value_failing_in_a_rust_closure_ends_the_call() {
 
 #[test]
 fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
-    let ran = |exe: &PathBuf, args: &[&str]| {
-        let out = output(Command::new(exe).args(args).current_dir(root()));
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
-    };
     let (_, exe) = build("aware_prog");
     assert_eq!(ran(&exe, &[]), AWARE);
     let (_, tenon) = tenonc("tenon", "tests/plain/aware.tn", &["--name", "tenon-aware"], "tenon-aware", "tenon-aware");
@@ -137,8 +161,9 @@ fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
 
 #[test]
 fn tenon_with_the_library_runs_the_programs_in_process() {
-    let (_, exe) = tenonc("tenon", "tests/plain/plain.tn", &[], "tenon", "tenon");
+    let (_, exe) = tenonc("tenon", "tests/plain/forms_prog.tn", &[], "tenon", "tenon");
     assert_eq!(failing(&exe, &["tests/plain/prog.tn"]), PROG);
+    assert_eq!(ran(&exe, &["tests/plain/forms_prog.tn"]), FORMS);
     assert_eq!(failing(&exe, &["tests/plain/shared.tn"]), SHARED);
     assert_eq!(failing(&exe, &["tests/plain/shared_mut.tn"]), SHARED_MUT);
     assert_eq!(failing(&exe, &["tests/plain/fails.tn"]), FAILS);
@@ -229,6 +254,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         tenonc_errors("build", "tests/plain/unfit_prog.tn", "unfit_prog"),
         [
             format!("error: unfit.missing: {unfit}::missing does not fit the declaration (missing a:num) num: there is no such Rust function (cannot find value `missing` in module `plain_lib::unfit`)"),
+            format!("error: unfit.one_odd: {unfit}::one does not fit the declaration (one_odd @rust plain_lib::Odd2 a:num) num: its parameter for a:num is written @rust plain_lib::Odd2, and there is no such Rust type (cannot find type `Odd2` in crate `plain_lib`)"),
+            "error: unfit.(show tally).show: the Rust function tenon_lang::rt::display does not fit the declaration (show t:tally) text: `Tally` doesn't implement `std::fmt::Display`: the trait `std::fmt::Display` is not implemented for `Tally`".to_string(),
             format!("error: unfit.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
             format!("error: unfit.len: {unfit}::len does not fit the declaration (len s:num) num: its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.pairs: {unfit}::pairs does not fit the declaration (pairs) [(text, text)]: it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2)"),
@@ -252,6 +279,10 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
+            format!("error: @prefix unfit.~: {unfit}::len does not fit the declaration @prefix (~ a:num) num: its parameter for a:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
+            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
+            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
+            "error: unfit.count_nums: the Rust function plain_lib::callbacks::count_if does not fit the declaration (count_nums @closure f:num->num xs:[text]) num: its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
         ]
     );
     assert_eq!(

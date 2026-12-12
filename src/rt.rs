@@ -13,11 +13,12 @@ use std::sync::Arc;
 pub use crate::interp::eval::{on_new_stack, stack_low};
 
 /// `f` as a program's run: its output going where `options` say, the calls no deeper than
-/// its `max_depth`.
+/// its `max_depth`; an error recorded by `Error::fail` is the run's.
 pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Result<R, Error> {
     crate::interp::eval::with_output(options.output.clone(), || {
         crate::interp::eval::clear_failed();
-        f(&Cx::new(options.max_depth))
+        let r = f(&Cx::new(options.max_depth));
+        crate::interp::eval::failed().map_or(r, Err)
     })
 }
 
@@ -753,7 +754,13 @@ part_tuples!(
     (X0 A0 0, X1 A1 1, X2 A2 2),
     (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3),
     (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4),
-    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5)
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9, X10 A10 10),
+    (X0 A0 0, X1 A1 1, X2 A2 2, X3 A3 3, X4 A4 4, X5 A5 5, X6 A6 6, X7 A7 7, X8 A8 8, X9 A9 9, X10 A10 10, X11 A11 11)
 );
 
 /// A value parameter of a host function made of the compiled value `x` of a type that holds a
@@ -885,7 +892,13 @@ owned_tuples!(
     (C0 X0 0, C1 X1 1, C2 X2 2),
     (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3),
     (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4),
-    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5)
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6, C7 X7 7),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6, C7 X7 7, C8 X8 8),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6, C7 X7 7, C8 X8 8, C9 X9 9),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6, C7 X7 7, C8 X8 8, C9 X9 9, C10 X10 10),
+    (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3, C4 X4 4, C5 X5 5, C6 X6 6, C7 X7 7, C8 X8 8, C9 X9 9, C10 X10 10, C11 X11 11)
 );
 
 #[inline(always)]

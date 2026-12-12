@@ -22,11 +22,11 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 
 | Use | Names |
 |---|---|
-| Registration | `Library` (`Library::declared` see section 2.3), `Named` (given by `typed!`), `install`, `check`, `installed`, `Registry`, `Start`, `Global` |
+| Registration | `Library` (`Library::declared` see section 2.3), `Named` (given by `typed!`), `install`, `check`, `installed`, `Registry`, `Start`, `Global`, `Crate`, `Git`, `GitRef` |
 | Typed host functions | `Cx`, `Step`, `Cond`, `RunStep`, `RunCond`, `TailParam`, `Tail`, `HostArg`, `HostRet`, `Native`, `Data`, `Shape`; dictionaries `RunDict`, `DictArgs`, `Apply`, `RunApply`, `EachArg` |
 | Native code | `NativeFn`, `Last`, `Typed`, `Fun`, `Builtin`, `Value`, `Error` |
-| Values and Rust types | `Foreign`, `Obj`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
-| Running | `Program`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply` |
+| Values and Rust types | `Foreign`, `Obj`, `Inner`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
+| Running | `Program`, `Text`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply`; the library sources files import `library_files`, `LibraryFile` |
 | Views | `Expr`, `Module` |
 | Signatures | `Sig`, `Param`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
@@ -45,16 +45,16 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 - std is the crate `tenon-std` (directory `tenon-std/`): its registration `tenon_std::library()` and the Rust functions its sources declare ([The language's modules (std)](std.md#rt) section 1.2).
 - Like a host, it uses only the public names, which the crate boundary enforces.
 - It depends on `tenon-lang`, so the unit tests in `src/tests/`, which need std, build its sources as a module of `tenon-lang` (`#[path]`, with `extern crate self as tenon_lang`).
-- It also holds the command `tenon` (`tenon-std/src/bin/tenon.rs`, `shell::main` with std alone, section 6) and its tests (`tenon-std/tests/`: the snapshots `golden.rs` and `interrupt.rs`).
+- It also holds the command `tenon` (`tenon-std/src/bin/tenon.rs`, `shell::main` with std alone, section 6) and its tests (`tenon-std/tests/`: the snapshots `golden.rs`, the command line `command.rs` and `interrupt.rs`).
 
 **Names** (`Sym`, `Full`)
 
 - All names in the language are interned: one name table per process, one number per distinct name, `Sym` (`Copy`, compared and hashed by number).
 - Names in registered sources (`&'static str`) are not copied; other text is copied once per distinct name.
 - `Sym` is used as `&str` (`Deref<Target = str>`, `as_str()`, `AsRef<str>`) and can be compared with `&str` and `str` (`b.module == "toy"`). `Display` writes the text, and it is ordered by text (`Ord`).
-- `Sym::of(s)` and `Sym::of_static(s)` intern (taking a lock); `Sym::find(s)` only looks up. `Sym::EMPTY` (`Default`) is the empty name.
+- `Sym::of(s)` and `Sym::of_static(s)` intern; `Sym::find(s)` only looks up (each takes a lock). `Sym::EMPTY` (`Default`) is the empty name.
 - When the name table is built, a set of common names goes in first; their numbers are constants, and using them takes no lock.
-- `Full` is a full name, two `Sym`s for module and name (`module()`, `name()`). `Display` writes it as `M.n`, and `Full::of_text` and `Full::find` get one from such text.
+- `Full` is a full name, two `Sym`s for module and name (`module()`, `name()`). `Display` writes it as `M.n` (`@prefix M.SYM` for a prefix operator's), and `Full::of_text` and `Full::find` get one from such text.
 - All names in public declarations are `Sym` or `Full`:
   - `name` and `module` of `Sig` (`Sig::full_name()` is a `Full`), `name` of `Param`, `name` and `module` of `Builtin`, `Ty::foreign_name()`;
   - the trait `name` and `module` in `Sig::wheres` (`full_name()`), and the path and method names of its Rust trait;
@@ -193,7 +193,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
   - This and `glue` are the only ways to register code. std uses `typed` too, and so does operator code (the implementations of `eq`, `ord`, `arith` for `num`, and `!`).
 - `on_start`:
   - It runs for programs run in process (`execute`, each item of a `Session`, section 6), and for programs compiled to Rust in a process where this library is installed (the generated `run_with`, section 10).
-  - At most one per library.
+  - One per library: a second call replaces the first.
   - The toy host finds `toy.time_limit` here and clears its cache and counters (section 8).
 
 **Time limits** are not the language's concern: a host that wants one checks it in its own functions.
@@ -350,7 +350,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
 <summary>Details</summary>
 
 - The last parameter takes its value the same way as value parameters. A parameter that takes its value (`Value`, std's `List<T>`, `Option` of those: the `Arg` types whose `TAKES` holds) gets the value the caller gave up without copying it: the last parameter's always where the call moves it in (`typed!(skip::<Value>)`, std's `id`), one before it in a run in process, which moves an argument in at its last use; a list is copied only where something else still holds it (`Obj::take` takes the object out of its `Rc` where nothing else holds it).
-- A function has at most twenty parameters (not counting `cx`).
+- A function has at most twenty parameters, its dictionaries counted and `cx` not; a declaration with more is an error (below). One whose last parameter is a slice of `Apply` objects has at most three before it, `cx` counted.
 
 **Function parameters**
 
@@ -634,7 +634,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 **`install(libs)`**
 
 - What it does, in order:
-  1. checks names and the paths of foreign types (the first twelve rows of the table under **Errors** below, and the foreign type paths);
+  1. checks names, imports, the Rust types and their paths (the errors that start with `library NAME:` in the table under **Errors** below);
   2. builds the registry (leaked as `&'static`);
   3. reads the sources in dependency order: foreign types, type definitions, notations, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
 - Who installs what: the language-file tests of `tenon-lang` and `tests/host.rs` install `[std, toy]`; the unit tests install `[std, table]`; `tests/bare.rs` installs only one library without std (section 5.1).
@@ -643,10 +643,10 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 **`impl` methods are read on first use**
 
-- For an `impl` in a registered source whose methods are all `extern`, `install` reads its head and checks the method names and count. Of each `extern` method it reads only the name, the `@rust` path and the `where`.
+- For an `impl` in the source of a module every program opens whose methods are all `extern`, `install` reads its head and checks the method names and count. Of each `extern` method it reads only the name, the `@rust` path and the `where`.
 - The method itself (how the parameters and result are written, the signature's types, whether it matches the trait's signature, `@pure`, code, Rust path) is read only when some method of this impl is first used (run, lowered to IR), with the names as they were when the `impl` was read.
 - The context of the impl comes directly from the `where` of the `extern`s, without reading the methods.
-- Debug builds read them all at the end of `install`, and errors are `install` errors. In release builds the errors panic on first use (a mistake by the library author, which tests in debug find).
+- Debug builds read them all at the end of `install`, and errors are `install` errors (`the source of w: (impl (show w) ...): ...`). In release builds, and for a module a program imports, whose `impl`s are read at that import, the errors panic on first use (a mistake by the library author, which tests in debug find).
 - Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `:browse` of `tenon repl`) read them all first, in the order the `impl`s were read.
 
 **`check(libs)`**
@@ -667,7 +667,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 | `u64`, `i32`, `u8` and the like | types with carrier `word` |
 | `f64`, `f32` | types with carrier `float` |
 | `&str`, `String` | types with carrier `str` |
-| `&T`, `T` (`T: Foreign`) | a foreign type whose Rust type's `TypeId` is `T` |
+| `&T`, and `T` as a result or inside another shape (`T: Foreign`) | a foreign type whose Rust type's `TypeId` is `T` |
 | a type whose `Shape::Obj` names the shapes of its type arguments (std's `List<T>`, `&List<Value>`) | the foreign type of that `TypeId`, each type argument matched against its shape |
 | `Option<A>` | `X?` |
 | `(A, B)` | tuples |
@@ -690,11 +690,16 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | Sources can be read as items (balanced parentheses) | `library t: the source of t1: unclosed declaration: ...` |
 | The carrier of a `foreign` item is known | `library t: the source of t1: line 2: thing: unknown carrier words` |
 | What `opens` names is one of this library's sources | `library t opens module list, which is none of its sources` |
+| What a source imports is a registered source | `library t: the source of a: line 2: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |
+| The imports of sources are in no cycle | `library t: import cycle: one -> two -> one` |
 | A full name is declared once | `library t: t1.f is declared twice` |
+| An `extern` whose name is no Rust name, or a Rust keyword without a raw form, writes `@rust PATH` | `extern @prefix ~: ~ is no Rust name: write @rust PATH`, `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
+| An `extern` has at most twenty parameters, its constraints counted | `the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
 | The code of a full name is registered once | `library t: the code of t1.f is registered twice` |
 | Each piece of code has an `extern` in this library | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
 | Each `extern` (methods of an `impl` too) has code | `library t: extern t1.f has no code: register it`, `library t: extern t1.(show num).show has no code: register it` |
 | A Rust type is registered once | `library t: the Rust type of table is registered twice` |
+| A name that two sources of the library declare is registered by its full name | `library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name` |
 | Types with carrier `word` are registered with `word` | `library c: u64 (cw) is carried as word: register it with Library::word` |
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
@@ -715,6 +720,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 
 </details>
 
+<a id="missing-hooks"></a>
 ### 5.1 Missing hooks
 
 The forms and roles the core recognizes are all given by the sources of the installed libraries ([The language's modules (std)](std.md)):
@@ -738,7 +744,7 @@ When no library gives one of them, installing still works, and only using it is 
 
 | Use | Error report |
 |---|---|
-| A program writes `X?` or `[X]` (a check error; in a registered source an `install` or `check` error) | `unknown type w? of parameter x; known: w h, (A, B) and A->B`, `... unknown type [w] ...` |
+| A program writes `X?` or `[X]` (a check error; in a registered source an `install` or `check` error) | `unknown type w? of parameter x; known: w, (A, B) and A->B`, `... unknown type [w] ...` |
 | A typed host function takes or gives an `Option` (an `install` or `check` error) | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @rust Option` |
 | A literal has no visible binding (a check error) | `no (literal integer ...) is visible: 3 has no type`, `no (literal string ...) is visible: "a" has no type` |
 | Giving a value to be written (a check error; the same when a session writes the value of an item) | `the program writes its value one: no installed source declares a trait @display`, `the session writes its value: ...` |
@@ -781,9 +787,10 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 **`Session`**: an interactive session ([Interactive sessions](repl.md)), a program that grows item by item.
 
 - `Session::new(libs)` installs `libs` (as `install`) and starts a program in module `program`.
-- `feed(text)` (`text` as for `Program::read`, `impl Into<Text>`) reads the items of `text` as the next items of the program, checks only the new ones, runs them, and gives `Reply { value, shown, warnings }`:
+- `feed(text)` (`text` as for `Program::read`, `impl Into<Text>`) reads the items of `text` as the next items of the program, checks only the new ones, runs them, and gives `Reply { value, shown, ty, warnings }`:
   - `value`: the value its statement gives; none for definitions, imports and assignments;
   - `shown`: the text written by the type's `show`, with text in quotes; function values and values containing function values are written as their type;
+  - `ty`: the type of the value (a `Ty`);
   - `warnings`: leaves out two kinds that mean nothing in interactive use.
 
 **`shell::main(libs, args)`**: the body of the command `tenon`.
@@ -851,7 +858,7 @@ let closure = run(|o| {
 
 - `fail()` records it as the current run's error, for nested runs.
   - Code that fails inside `Fun::call` and cannot return a `Result` (callbacks that give only an `Option`) calls `e.fail()`.
-  - After that, every step of that run gives this error.
+  - In process every later step of that run gives this error; a program compiled to Rust runs on and gives it as the run's error where it ends.
   - The outer level checks with `Cx::failed()` or `Fun::failed()`.
 
 **`Compiled` and memory**
@@ -907,7 +914,7 @@ In process, values are `Value`s; a host's foreign types and the Rust types of pa
 
 1. Implement **`Foreign`**: `const NAME` (the registered name, `"sym"`), `same(&self, o)` (equality, used by `distinct`, `first`, `same`), `show(&self)` (how it is written).
 2. Implement `Clone`. Values are shared, so cloning should be cheap: `Sym` and `Tally` hold an `Rc`.
-   - Then `T` has **`Rep`** (carrier `obj`: `from_value`, `into_value`) and can be a parameter and result by value.
+   - Then `T` has **`Rep`** (carrier `obj`: `from_value`, `into_value`) and can be a result by value, what a function parameter takes and gives, and an element of a `List`, an `Option` or a tuple of those. A parameter itself is `&T`.
    - **`RepRef`** (reading out a borrowed `&T`) exists for every `Foreign`.
 3. Write `(foreign @clone NAME obj)` in the source, and `foreign::<T>(path)` in the `Library`.
    - `@clone`: code compiled to Rust also stores `T` directly and copies it with `Clone`, and host functions can take std's `List<T>`. Without it `Rc<T>` is stored ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
@@ -996,10 +1003,11 @@ pub fn show_sym(s: &Sym) -> String {
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
 | `Obj(Obj)` | `obj` | a library's foreign values, std's lists too |
 | `Fn(...)` | | function values |
-| `Tuple(Rc<Vec<Value>>)` | | tuples |
-| `Sum(Sym, Option<Rc<Value>>)` | | values of sum types, `X?` too; the tag is the `Sym` of the tag name, compared by number |
+| `Tuple(Rc<Inner<Vec<Value>>>)` | | tuples |
+| `Sum(Sym, Option<Rc<Inner<Value>>>)` | | values of sum types, `X?` too; the tag is the `Sym` of the tag name, compared by number |
 | `Nothing` | | a place with no value |
 
+- `Inner<T>` is the `T` it derefs to, made with `into()` and taken out with `take()`; dropping it goes on on a new stack segment where the stack runs low.
 - Sum values: `Value::none()`, `Value::some(v)`, `Value::opt(o)`, `as_some()`, `into_some()`; `tag_name()` gives the tag's `Sym`.
 - `Value` is 16 bytes (`Result<Value, Error>` is returned in registers), and objects and tuples are shared by cloning.
 - `same(o)` is element equality: foreign values by `Foreign::same`, `Float` by IEEE 754 `==` (`NaN` equals no value, and `0.0` equals `-0.0`).
@@ -1151,6 +1159,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 </details>
 
+<a id="tenonc"></a>
 ### 10.1 `tenonc` and the functions of `tenon_rust`
 
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
@@ -1220,7 +1229,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **Other functions**
 
-- `tenon_rust::file_libraries(path)`: the sources of the libraries the program file `path` imports, each as a declaration-only library, in install order (imported ones first).
+- `tenon_rust::file_libraries(path)`: the sources of the libraries the program file `path` imports, each as a declaration-only library, in install order (imported ones first); an error where `path` is a library source itself.
 - `tenon_lang::library_files(paths)`: the library sources the files `paths` are or import (`LibraryFile`: module, canonical path, text), found recursively by the rules `import` uses to find files. Imports without a file (registered sources) are skipped. A file of `paths` that is a program counts the paths of what it imports from its own directory, as `tenon FILE` runs it; one that is a library source is the module its path from the current directory names, and counts its imports from there (an error when the path is no module's name or leaves the current directory). One file under two names is an error (the errors of [Names and modules](modules.md#import) section 3).
 - `tenon_rust::read(source)`: reads and checks a piece of source in module `program`.
   - Imported files are counted from the current directory.
@@ -1230,11 +1239,14 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - `generate(&program)`: the Rust module of IR after the ownership pass.
 - `main_source(module)`: the `main.rs` that holds `module` (what `--main` writes).
 - `ALLOW`: the lints the generated code does not follow, put on the module or crate that holds it.
+- The modules `tenon_rust::cargo` (the lines of a `Cargo.toml`) and `tenon_rust::diagnose` (the errors of a build, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3) are what the command `tenonc` is made of.
 
 **Errors**
 
 - `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
 - `the foreign type M.T runs in process only as an obj type without parameters`: a foreign type of another carrier, or an `obj` type with type parameters and without `@clone`.
+- `the foreign type M.T declares no Rust path`, `M.f declares no Rust path`: an item without `@rust`, in a source without `(rust MODULE)`.
+- `FILE is a library source (it has (crate ...) or (rust ...)), which a program imports, not a program`: `file_libraries` of a library source, and so `tenonc FILE` and `tenonc build FILE`.
 
 </details>
 
@@ -1262,8 +1274,8 @@ toy.and_then(|toy| {
 `build`:
 
 - installs `libraries` in order (`install`, section 5). When programs use std, `tenon_std::library()` goes first; its code is in the crate `tenon-std`;
-- reads and checks each file of `programs` (the Rust module name and the file path), giving `PATH: message` on error, at which point `build.rs` fails;
-- writes each program as `#[allow(ALLOW)] pub mod NAME { ... }`, all to `OUT_DIR/out`;
+- reads and checks each file of `programs` (the Rust module name and the file path), giving `PATH: message` on error (`cannot read PATH: ...` for a file it cannot read), at which point `build.rs` fails;
+- writes each program as `#[allow(ALLOW)] pub mod NAME { ... }`, all to `OUT_DIR/out`; outside a build script it is the error `OUT_DIR is not set: build runs in a build script`;
 - emits `cargo:rerun-if-changed` for each file read (the `declared` sources and the programs).
 
 **The host's crate**
@@ -1320,7 +1332,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - `run_with(cx, &settings)`:
   1. puts every global variable back in the unbound state;
-  2. converts the program's integer and string literals with suffixes: once per function of a `(literal ...)` item that calls it, stored in thread-local cells and cloned when read; if one fails, the run ends with its error;
+  2. converts the program's number literals with a suffix and string literals: once per function of a `(literal ...)` item that calls it, stored in thread-local cells and cloned when read; if one fails, the run ends with its error;
   3. opens the outermost scope;
   4. calls the installed libraries' `on_start` (`rt::start(&GLOBALS)`; `Start::global` gives those of `GLOBALS`; not called when the process has not called `install`);
   5. runs the program top to bottom;
@@ -1350,10 +1362,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | foreign type with carrier `obj` and without `@clone` | `Rc<PATH>` (`ir::in_rc`) |
 | integer literal without a suffix | `3u64`; other `word` types through `rt::Word::from_word` |
 | float literal without a suffix | the shortest Rust literal of its value (`1.5f64`, `1e20f64`); other `float` types through `rt::Float::from_float` |
-| literal with a suffix (`200u8`, `1.5_f32`) | computed by the conversion function when the program starts and stored in thread-local cells |
+| literal with a suffix (`200u8`, `1.5_f32`), string literal | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
 | tuple (at most 12 positions) | a Rust tuple |
-| other sum types | one generated `enum` per shape: variants in tag order, carried values in `Rc`, `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
+| other sum types | one generated `enum` per type: variants in the order of the tag names, carried values in an `rt::Carried` (an `Rc`, dropped on a new stack segment where the stack runs low), `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
 
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
@@ -1364,13 +1376,12 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 **Methods**
 
 - When a method call's dictionary is known and the implementation is an `extern` that takes no dictionary, the generated code calls it by that `extern`'s path, like other builtin functions (section 10.6; `num`'s `+` is `tenon_std::num::add(..)`).
-- Other `show`, `==`, `<` and `<=` are written by the generated code as dictionary functions by type, one per method (`eq_K`, `lt_K`, `le_K`, `show_K`):
-  - `num` and `text` by structure;
+- Other `show`, `==`, `<` and `<=` are written by the generated code as dictionary functions by type, one per method (`eq_K`, `lt_K`, `le_K`, `show_K`), types held as one Rust type each their own:
+  - `num`, `text` and other foreign types call the `extern` methods of their implementations (like `tenon_std::io::show_num`);
   - lists and `X?` call their `extern`s (like `tenon_std::num::eq_list`, with the inner dictionary being a generated dictionary type, section 10.6);
   - tuples by position;
   - `@derive` sum types as in [Traits and impls](traits.md#builtin-traits) section 7;
-  - methods written with `def` call their instance;
-  - foreign types call their `extern` methods.
+  - methods written with `def` call their instance.
 - A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`).
 
 </details>
@@ -1511,7 +1522,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 **Dictionaries**
 
 - For each constraint of the signature (except that of `x:a...` where each argument has its own type), a `&D3` is passed after `cx`.
-- `D3` is a generated zero-size type, one per (trait, Rust type) used, implementing that trait's Rust trait (the `@rust` of the `trait` item, section 3).
+- `D3` is a generated zero-size type, one per (trait, type) used, implementing that trait's Rust trait (the `@rust` of the `trait` item, section 3).
 - Each method calls this type's dictionary function, and the result is converted to the method's result type through `rt::Back::back`.
   - For a trait without a role, such as `number`, it calls the `extern` method of this type's implementation directly and converts its result through `rt::Out::out`; such methods must take no dictionary.
 - rustc infers `E` from `&D3`, monomorphizes and inlines:

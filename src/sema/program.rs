@@ -66,7 +66,7 @@ impl Compiled {
     /// The signature of the latest `def` named `name` (short or full), else the type of the global variable a top-level item of that name defines or of the
     /// function variable a top-level step binds.
     pub fn signature(&self, name: &str) -> Option<String> {
-        let full = crate::sym::Full::of_text(&crate::parse::lexer::name_of_shown(name));
+        let full = crate::sym::Full::of_text(name);
         let is = |n: crate::sym::Full| n == full || full.module().is_empty() && n.name() == full.name();
         self.in_names(|| {
             if let Some(d) = self.defs.iter().rev().find(|d| !d.method && is(d.full())) {

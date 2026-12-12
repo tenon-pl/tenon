@@ -1107,6 +1107,7 @@ natives!(false; A B C D E G H I J K M N O P Q S; L);
 natives!(false; A B C D E G H I J K M N O P Q S T; L);
 natives!(false; A B C D E G H I J K M N O P Q S T U; L);
 natives!(false; A B C D E G H I J K M N O P Q S T U V; L);
+natives!(false; A B C D E G H I J K M N O P Q S T U V W; L);
 
 /// `Native` of a function whose last parameter is an `EachArg` (`print`).
 macro_rules! natives_each {

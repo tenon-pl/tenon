@@ -55,7 +55,9 @@ r = (compile "a+b")
 | `plain/plain.tn` | its declarations |
 | `plain/prog.tn` | a program that calls it |
 | `plain/unfit.tn` | declarations that do not fit (section 3.3) |
+| `plain/forms.tn` | a function per Rust type of sections 3.1 and 3.2 |
 | `build.rs` | the tests of the two commands |
+| `tenonc.rs` | the tests of the command line |
 
 </details>
 
@@ -145,7 +147,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
 | `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
-| function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md#host-calls) section 4) |
+| function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
 | a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
 
 <details>
@@ -261,12 +263,14 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 <summary>Details</summary>
 
 - The registration code of `tenonc tenon` and `tenonc python` is reported the same way.
+- An operator written before its operand is named `@prefix M.SYM`, the method of an implementation `M.(TRAIT TYPE).NAME`, as their full names are.
 
 **Errors**
 
 | Reason | Library function |
 |---|---|
 | `` there is no such Rust function (...) `` | no such function at the path |
+| `` its parameter for a:num is written @rust plain_lib::Odd2, and there is no such Rust type (...) `` | `@rust TYPE` names no Rust type |
 | `` its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1) `` | takes `&mut`, and the parameter is not `@mut` |
 | `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | the parameter is `@mut`, and the function takes no `&mut` there |
 | `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
@@ -278,6 +282,8 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
+| `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | takes a closure of another parameter type than section 3.2 takes as the declared one |
+| `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | takes a closure giving a type the declared result is not passed as (section 3.1) |
 | `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | generic or `impl Trait` in parameter position, with no `@rust TYPE` on the parameter and no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument |
 | `` its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | takes another type than the `@rust TYPE` of the parameter |
@@ -371,6 +377,8 @@ Three commands build a program, a `tenon`, or a Python module with the libraries
 | `tenonc tenon FILE.tn ...` | a `tenon` that runs programs calling the libraries in process (section 6.2) |
 | `tenonc python FILE.tn ...` | a Python module, used like the module `tenon` (section 6.3) |
 
+- Wrong usage writes the usage of the commands to stderr and exits with code 2; every other error is written as `error: ...` with exit code 1.
+
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
 
@@ -384,18 +392,18 @@ It compiles the program into a crate and builds it.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
 - The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
-- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#rust) section 10.1).
+- `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>
 <summary>Details</summary>
 
 **Reading the program**
 
-- The program file itself may not be a library source.
+- The program file itself may not be a library source: `regex.tn is a library source (it has (crate ...) or (rust ...)), which a program imports, not a program`.
 
 **`DIR/Cargo.toml`**
 
-- The package name is the program file's name without `.tn`; `edition = "2024"`.
+- The package name is the program file's name without `.tn`, which has only ASCII letters, digits, `-` and `_` and starts with a letter or `_`; `edition = "2024"`.
 - The dependencies are `tenon-lang` and `tenon-std` (path dependencies on the source tree this `tenonc` was built from) and each library's `(crate ...)`:
 
   | In `(crate ...)` | In `Cargo.toml` |
@@ -415,6 +423,8 @@ It compiles the program into a crate and builds it.
 **Errors**
 
 - `crate "NAME" is declared differently by A and B`: several libraries write the same package name differently
+- `1st.tn: a package's name is ASCII letters, digits, - and _, starting with a letter or _`: a file whose name is no package's name
+- `cannot run CARGO: entity not found`: the cargo to run is not there
 - `cargo build of DIR failed`: cargo fails; `: N errors` is added when rustc reported errors (section [3.3](#unfit))
 
 </details>
@@ -439,7 +449,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 
 **Libraries and output**
 
-- `NAME` has only ASCII letters, digits, `-` and `_`.
+- `NAME` has only ASCII letters, digits, `-` and `_`, and starts with a letter or `_` (else `--name NAME: a package's name is ASCII letters, digits, - and _, starting with a letter or _`).
 - Without `-o`, `DIR` is `NAME` in the current directory.
 - `Cargo.toml`, the build and the output are as for `tenonc build`.
 
@@ -479,7 +489,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 **Name**
 
-- `NAME` has only ASCII letters, digits and `_`, and does not start with a digit.
+- `NAME` has only ASCII letters, digits and `_`, and does not start with a digit (else `--name NAME: a Python module's name is ASCII letters, digits and _, not starting with a digit`).
 
 **Files in `DIR`**
 
@@ -501,6 +511,7 @@ It builds a Python module with std and these libraries installed, used like the 
 These Rust signatures and declarations cannot be used.
 
 - Closures the function may keep (`'static`), `&mut` parameters other than those of section 3.1, returning a reference to a library type without `@clone`, trait objects other than those of section 3 (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>` as a library type and `&dyn Trait` of it): there is no declaration for them, and the build reports which item it is (section [3.3](#unfit)).
+- A Rust function of more than twenty parameters ([How a host registers](host.md#install) section 5).
 
 <details>
 <summary>Details</summary>
