@@ -1,0 +1,109 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/commands.txt
+==== exit
+0
+==== stdout
+> (def @junction (apply step x) (step x))
+> (def (inc n:num) n + 1)
+> :t (print "not run") |> 3
+num
+> :t x = 3
+> :t (x = 3)
+> :t (def (f) 1)
+> :t (print 1)
+> :t 1 2
+> :t 1; 2
+> :t # nothing
+> (a = 3)
+> f:num->num = inc
+> :i a
+a is a variable of the statements so far
+a:num = 3
+> :i f
+f is a function variable of the statements so far
+f:num->num
+> :i some
+some is a tag of module opt
+# The tag some of (opt a).
+# (opt.some v:a) a?
+> :i show
+show is a method of module io
+# A method of show.
+# (io.show x:a) text where a: show
+> :i num
+num is a built-in function of module num
+# The number x as a num.
+(extern @pure (num.num x:a) num where a: number)
+> :i @prefix !
+@prefix ! is a built-in function of module num
+# 1 when a is 0.
+(extern @prefix @pure (num.! a:num) num)
+> :i !=
+!= is a function of module num
+# 1 when x does not equal y.
+# @inline (num.!= x y)
+(def @inline (num.!= x y) !(x == y))
+> :i text
+> (type color <red | green: num>)
+> (trait (area a) (area x:a) num)
+> (impl (area color) (def (area c) 1))
+> :i green
+green is a tag of module program
+# The tag green of color.
+# (program.green v:num) color
+> :i area
+area is a method of module program
+# A method of area.
+# (program.area x:a) num where a: area
+> :i color
+> (infix left 5 ~~)
+> (def (~~ m:num n:num) m - n)
+> (literal integer w num.u8_literal)
+> 5 ~~ 3
+2
+> :show
+(infix left 5 ~~)
+(literal integer w num.u8_literal)
+(type color <red | green: num>)
+(trait (area a) (area x:a) num)
+(impl (area color) (def (area c) 1))
+# @junction (apply step:a->b x:a) b
+(def @junction (apply step x) (step x))
+# (inc n:num) num
+(def (inc n:num) n + 1)
+(a = 3)
+f:num->num = inc
+# (~~ m:num n:num) num
+(def (~~ m:num n:num) m - n)
+5 ~~ 3
+> :i
+> :reload x
+> :save
+> :save no/such/dir/x
+> :replay
+> :replay no-such
+> :set
+> :set time
+> :{ x
+> :}
+> :quit now
+==== stderr
+error: x = 3 is an item, not an expression
+error: (x = 3) gives no value
+error: (def (f) 1) is an item, not an expression
+error: (print 1) gives no value
+error: unexpected 2 after the pipeline
+error: unexpected character ';' in pipeline
+error: expected one expression: # nothing
+error: unknown name text
+error: unknown name color
+error: unknown command or missing argument: :i; :help lists the commands
+error: unknown command or missing argument: :reload x; :help lists the commands
+error: unknown command or missing argument: :save; :help lists the commands
+error: cannot write no/such/dir/x: entity not found
+error: unknown command or missing argument: :replay; :help lists the commands
+error: cannot read no-such: entity not found
+error: unknown command or missing argument: :set; :help lists the commands
+error: unknown command or missing argument: :set time; :help lists the commands
+error: unknown command or missing argument: :{ x; :help lists the commands
+error: unknown command or missing argument: :}; :help lists the commands

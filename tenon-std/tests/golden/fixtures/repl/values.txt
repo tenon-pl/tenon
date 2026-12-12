@@ -1,0 +1,36 @@
+(def @junction (apply step x) (step x))
+# Values are written by their show, a text in quotes, one that holds a function as its type.
+(def (inc n:num) n + 1)
+("a", 1)
+(list.one "a")
+(some "a")
+inc
+(inc, 1)
+(list.one inc)
+(type color <red | green: num>)
+red
+(type @derive show shade <dark | light: num>)
+(light 3)
+(print 1)
+(some 1.5)
+# An error leaves nothing behind but what was written.
+k = 5
+7
+:{
+k = 6
+(assert 0 "stop")
+:}
+(print "kept") |> (assert 0 "no")
+(def (deep n:num) (deep (n + 1)) + 1)
+(deep 0)
+id
+k
+# Assignments to a variable of another module; warnings of its statements.
+:load tests.golden.fixtures.repl.drops
+limit
+limit = 3
+tests.golden.fixtures.repl.drops.limit = 4
+tests.golden.fixtures.repl.drops.limit
+program.limit
+(def (g x:num) (y = 1 |> x))
+(def (unused x:num) x)

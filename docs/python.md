@@ -94,7 +94,7 @@ tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is 'no'
 
 - std's `print` gives each line it writes together with the newline: `"a 1\n"`.
 - When `output=` is not given, `sys.stderr` is taken as it is at the moment of writing (`sys.stderr.write`), so `contextlib.redirect_stderr` and pytest's `capsys` capture it.
-- The first exception raised by the callable or by `sys.stderr.write` is raised after this run ends; the run does not stop for it.
+- The first exception raised by the callable or by `sys.stderr.write` is raised after this run ends, in place of the run's value or error; the run does not stop for it, and an item a session ran stays.
 - Writing takes the GIL again, so a run that released the GIL can also write (the programs of eggy1's `simplify` do not `print`).
 
 **Errors**
@@ -119,9 +119,11 @@ The program's value and a session's values are converted to Python values by the
 | `X?` | none is `None`; `some v` is the converted value of `v` |
 | values of other sum types | `Tagged(tag, value)` |
 | foreign values (the host's foreign types, carrier `obj`) | `Foreign`: opaque |
-| function value | `Function`: opaque, cannot be called |
+| function value | `Function`: opaque, cannot be called; `repr(x)` is `<tenon function>` |
 
-- `Tagged`: `tag` is the tag name; `value` is the converted value it carries, and `None` for a tag with no value. `==` compares the tag and the value; one can also be made in Python for comparison: `Tagged("red")`.
+- The type of the value needs a `show`, as for the command `tenon`: without one, `Error` (`the program writes its value red: color has no show: ...`).
+
+- `Tagged`: `tag` is the tag name; `value` is the converted value it carries, and `None` for a tag with no value. `==` compares the tag and the value; one can also be made in Python for comparison: `Tagged("red")`. It is not hashable.
 - `Foreign`: `str(x)` is its `show`; `repr(x)` is `<TYPE SHOW>`; `x == y` is its `eq` (`Foreign::same`); `type_name` is the type name.
 - `Program`, `Session` and `Foreign` can only be used in the Python thread that made them.
 
@@ -149,7 +151,7 @@ The program's value and a session's values are converted to Python values by the
 **Threads**
 
 - Values contain `Rc` and do not cross threads.
-- `Program`, `Session` and `Foreign` are pyo3 `unsendable` classes: pyo3 reports an error when another thread uses them.
+- `Program`, `Session` and `Foreign` are pyo3 `unsendable` classes: another thread that uses them gets pyo3's `PanicException` (a `BaseException`, not an `Exception`): `tenon_py::Program is unsendable, but sent to another thread`.
 - Each thread's programs have their own global variable values ([How a host registers](host.md) section 7).
 
 </details>
@@ -163,7 +165,7 @@ The program's value and a session's values are converted to Python values by the
 |---|---|
 | `feed(text, output=None)` | Reads, checks and runs the items of `text` as the next item and gives the value its statement gives (section 3); definitions, imports and assignments give `None`. On error, `Error`, and the session goes back to before this item; `output` is the same as for `run` (section 2) and applies only to this call |
 | `load(module, output=None)` | Same as `:load`: `feed`s an `(import MODULE)`; a file already read is read again |
-| `warnings`, `shown` | The warnings of the last `feed` or `load` (without the two kinds that mean nothing in an interactive session) and the text of the value written by its type's `show` (text is quoted, a function value is its type; `None` when there is no value) |
+| `warnings`, `shown` | The warnings of the last `feed` or `load` (without the two kinds that mean nothing in an interactive session) and the text of the value written by its type's `show` (text is quoted, a function value is its type; `None` when there is no value); after an error, none and `None` |
 | `type_of(expr)` | Same as `:t`, the text of the type |
 | `info(name)` | Same as `:i` |
 | `browse(module=None)` | Same as `:browse` |

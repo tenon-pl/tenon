@@ -9,7 +9,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
 - Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` imports nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
 - Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 8).
-- Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each declaration.
+- Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
 Each example first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, then the lines below. After `#` is the program's value or what is written to stderr:
@@ -68,7 +68,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 
 **The path**
 
-- For how it relates to the crate the generated code is in, see [How a host registers](host.md#rust) section 10.6.
+- For how it relates to the crate the generated code is in, see [How a host registers](host.md#host-calls) section 10.6.
 - The form of `PATH`:
   - the toy host is compiled into several test crates and writes `(rust crate::toy)`;
   - it may carry type parameters: `tenon_std::List<$a>`, where `$NAME` stands for the Rust type of the parameter `NAME`. Only marked words are replaced: an unmarked word is Rust text, so a lifetime `'a` or a Rust name `str` stays as written even where a parameter has that name (`m::Ref<'a, $a>`). A `$NAME` that names no type parameter of the item is an error when the library is installed (`cell: $b in its Rust path names no type parameter of cell`; an `extern`'s path, and the `@rust TYPE` of its parameters, have none);
@@ -80,7 +80,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 
 - Paths are read only by the registry (`Registry::rust_path`, the IR's `HostFn::path`), and `install` checks them ([How a host registers](host.md) section 5).
   - When a program reads the registered sources it skips the `extern`, `foreign` and `(rust ...)` items; only the registry reads these.
-  - The `@rust` of an `impl`'s `extern` methods is not used, and `:browse` does not write it.
+  - It reads the `extern` methods of an `impl` without their `@rust`, and `:browse` writes no `@rust` of an `extern` or `foreign`.
 
 **Errors**
 
@@ -209,7 +209,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
   - `(extern @pure (one x:a) [a])` takes 3 in `3 |> one` and gives `[3]`.
 - A declaration without a return type:
   - It is like a `def` with no body ([Function definitions](functions.md#def) section 1): nothing follows the head, where an `extern` writes the result type and a `def` writes the body.
-  - Its last parameter is like other functions': when not written, the previous step's output fills it in. `1 |> print` writes `1`; `1 |> assert` fills `1` into `msg:text`, and the check reports a type error.
+  - Its last parameter is like other functions': when not written, the previous step's output fills it in. `1 |> print` writes `1`, and `"no" |> (assert 0)` ends the run with the error `no`. `1 |> (assert 1)` is a check error: `msg` takes a text, so no junction hands it the number.
 - The host's code of a declaration with no parameters is not run at check time.
 
 **Errors**
@@ -222,7 +222,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 #### Attributes
 
-The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut` or `@rust RTYPE`.
+The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut`, `@rust RTYPE` or `@literal` ([Lexical structure and syntax](syntax.md#literals) section 8).
 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
@@ -241,6 +241,10 @@ The attributes of an `extern` are `@pure` and `@rust PATH` (above); a parameter 
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
   - assignments and applications of function values do not count;
   - except the names bound by the branches of `case` and by each expansion of an `@inline` function body: each has its own names, read only within this expression (`(else 0 (index 0 l))` is pure).
+
+**Errors**
+
+- `unknown attribute @kept; known: @pure @prefix @rust`
 
 **`@tail`**
 
@@ -416,7 +420,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 **Name and parameters**
 
-- The name may not repeat another foreign type's name.
+- The name may not repeat that of another foreign type of its module. Types of one name in two modules are two types, written by their full names where both are visible.
 - Declarations may use the parameters to write the types of other declarations: `(extern @pure (get k:a t:(table a b)) b? where a: eq)`.
 
 **Attributes**
@@ -447,10 +451,10 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 **Errors** (all reported when reading the registered sources)
 
 - `type num is declared twice`
-- `unknown carrier words; carriers: word float str obj`
+- `w: unknown carrier words; carriers: word float str obj`
 - `@written "[_]" is declared on array and on vec: one type has it`
 - `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each` (the other notation errors: [Lexical structure and syntax](syntax.md#types) section 4)
-- `unknown attribute @floats; known: @written @clone`
+- `f: unknown attribute @floats; known: @written @clone @rust`
 - `int: @clone is for a type carried as obj; found word`
 
 </details>
@@ -460,8 +464,8 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `time`; `f64`'s is `tenon_std::float`, where `f64`'s operators and `show` impls are too.
-- The crate root also holds std's registration `tenon_std::library()`.
+- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `time`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
+- The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
 
@@ -475,7 +479,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
   - dictionaries: `tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`, and for `(impl (eq [a]) ...)`, `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`.
 - `print` takes `&[&dyn Apply<Arc<str>>]`; `assert` is `assert(c: bool, msg: &str)` (`msg` is text; when not written, the previous step's output fills it in).
 - Code compiled to Rust calls them with its own types and the generated dictionary types, like host functions.
-- In the process they are instantiated on `Value`, `RunDict`, `RunStep` and `RunCond` and registered by `typed!`: `tenon_std::pipe::id::<Value>`, `tenon_std::list::distinct::<Value, RunDict>`, `tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`.
+- In the process they are instantiated on `Value`, `RunDict`, `RunStep` and `RunCond` and registered by `Library::typed`: `tenon_std::pipe::id::<Value>`, `tenon_std::list::distinct::<Value, RunDict>`, `tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`.
 
 **Traits**
 
@@ -950,5 +954,7 @@ Rounding floats to integer values.
 **Errors**
 
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`: `round` written with neither import
+- `unknown name round; round is not opened: write f64.round`: `round` written after `(import @qualified f64)`
+- `round is ambiguous: program.round and f64.round are both visible; write one of them`: in a program that opens `f64` and defines its own `round`
 
 </details>

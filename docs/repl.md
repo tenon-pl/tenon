@@ -22,8 +22,8 @@ A session is one program in module `program`; each item you enter is its next it
 | Value | Written |
 |---|---|
 | most values | by the `show` of their type, like the program's value ([Values, types and pipelines](pipeline.md#equality-printing) section 5) |
-| text | with quotes: `"a"` (text inside lists and tuples gets none) |
-| function values, and values that hold one | as their type: `num->num` (not an error, unlike a file's program value) |
+| text | with quotes: `"a"` (text inside lists, tuples and `X?` gets none) |
+| function values, and values that hold one | as their type: `num->num`, `(num->num, num)` (not an error, unlike a file's program value) |
 | items with no value (definitions, imports, assignments, statements whose steps give no value) | nothing |
 
 <details>
@@ -68,6 +68,7 @@ error: no
 
 **Errors**
 
+- A value whose type has no `show` is an error of the item: `the session writes its value: color has no show: write (impl (show color) ...)`.
 - What the item already wrote to the output (by `print`) is not taken back.
 
 **Warnings** follow [Checks and warnings](errors.md#warnings) section 3, except two kinds that mean nothing here:
@@ -86,7 +87,7 @@ Those in `def` bodies and in statements of imported modules are reported as usua
 <a id="commands"></a>
 ## 2. Commands
 
-A line starting with `:` is a command; its output is plain text.
+A line starting with `:` is a command, unless an item is unfinished; a command is one line, and its output is plain text.
 
 | Command | What it does |
 |---|---|
@@ -99,17 +100,20 @@ A line starting with `:` is a command; its output is plain text.
 | `:save FILE` | Writes the items read successfully so far to `FILE` |
 | `:replay FILE` | Reads the lines of `FILE` into the session as input |
 | `:set time on`, `:set time off` | Whether to write the time used after each item (`time: 0.0012s`) |
-| `:{` … `:}` | The lines in between are one block of source text: it may hold several items, comments and continuation lines starting with `|>` |
-| `:q`, `:help` | Ends the session (end of input and Ctrl-D also end it); lists the commands |
+| `:{` … `:}` | The lines in between are one block of source text: it may hold several items, comments and continuation lines starting with `\|>` |
+| `:q`, `:quit` | Ends the session (end of input and Ctrl-D also end it) |
+| `:help` | Lists the commands |
 
 <details>
 <summary>Details</summary>
+
+- Any other command, or one without its argument, is an error: `unknown command or missing argument: :nosuch; :help lists the commands`.
 
 **`:t EXPR`**
 
 - There is no previous step's output at its start, and a function name written alone is its function value: `:t inc` writes `num->num`.
 - It writes the type the check recorded on the node; type variables are written as signatures print them (`a` to `z`, then `a1`, ...): `:t pair` writes `a->b->(a, b)`.
-- `EXPR` is a statement, not a definition, import or `NAME = VALUE`; one with no value is an error.
+- `EXPR` is a statement, not a definition, import or `NAME = VALUE` (`x = 3 is an item, not an expression`); one with no value is an error (`(print 1) gives no value`).
 
 **`:i NAME`**
 
@@ -117,19 +121,24 @@ A line starting with `:` is a command; its output is plain text.
 |---|---|
 | a function defined by `def` | its module, the comment lines just above it in the source, its signature (a comment line) and its definition |
 | a builtin function | its module, description and declaration |
-| a global variable | its module, comment and `NAME:TYPE = VALUE` |
+| a tag, a method of a trait | its module, the type or trait it belongs to and its signature (a comment line) |
+| a global variable | its module, the comment lines just above its definition and `NAME:TYPE = VALUE` |
 | a top-level local variable | its type and value |
+| a top-level function variable | its type |
 
-**`:browse [M]`** writes the foreign types, the declaration and `(literal ...)` items (in source order), builtin functions, types, traits and `def` signatures of `M`, then its variables (`# variables:`, one `M.NAME:TYPE` per line).
+- `NAME` is written as the program writes it: `map` or `list.map`, and `@prefix -` for an operator written before its operand.
+- A name of a type, a trait or a module is an error, as any other name of no function or variable: `unknown name color`.
+
+**`:browse [M]`** writes the foreign types, the operator and literal declarations (in source order), builtin functions, types, traits and impls of `M`, the rules of tuples for the traits it declares (a comment line each), the signatures of its `def`s (`# defined by def:`), then its variables (`# variables:`, one `M.NAME:TYPE` per line). A module not read in is an error: `no module nosuch`.
 
 **`:load M`**
 
 - `M` is a module's name, as an import writes it ([Names and modules](modules.md#import) section 3): a session counts the paths of files from the current directory, so `:load lib.util` reads `lib/util.tn`. Without `M` it is an error.
-- A file already read is read again: `def`s are replaced in place and statements run again. A registered source is not read again: `:load` of one is `(import M)`.
+- A file already read is read again: `def`s are replaced in place and statements run again. A registered source is not read again: `:load` of one is `(import M)`, an error for a module every program opens (`import list: every program opens list`).
 
 **`:show`**
 
-- The library imports at the start of the program come first, then types and traits, then the other items in the order read, one per line; a `def` has its signature comment on the line before it.
+- The library imports at the start of the program come first, then operator and literal declarations, then types, traits and impls, then the other items in the order read, one per line; a `def` has its signature comment on the line before it.
 - Each function is listed once, with its last definition, at the position of its first definition.
 - A statement is written on one line, its steps joined in order into one pipeline. A first step that binds a top-level local variable is put in parentheses: `(a = 3)`, since `a = 3` would define a global variable.
 - Reading the result back need not run like the session; to reproduce a session, use `:save`.
@@ -141,6 +150,7 @@ A line starting with `:` is a command; its output is plain text.
   - otherwise (several items read by `:{` … `:}`, continuation lines starting with `|>`) it is written between `:{` and `:}`;
   - `:load M` is written as `:load M`, and reading back reads that module again (its file found from the current directory at read-back time).
 - Items with errors and commands that do not change the session (`:t`, `:show` and so on) are not written.
+- A file that cannot be written is an error: `cannot write no/such/dir/x: entity not found`.
 - Read it back with `:replay FILE` and go on entering, or with `tenon repl < FILE` up to the end of input. Items run one by one and give the same session, when the files loaded by `:load` have not changed.
 
 **`:replay FILE`**
@@ -150,7 +160,7 @@ A line starting with `:` is a command; its output is plain text.
 - An item with an error leaves nothing, and reading goes on with the next line.
 - Read-back ends at the end of the file or at `:q` (which does not end the session); an unfinished item is dropped, then input continues.
 - Items read in are recorded as usual: `:save` writes them, not the `:replay` line.
-- A `:replay` inside the file is followed; `:replay` of a file that is being read back is an error.
+- A `:replay` inside the file is followed; `:replay` of a file that is being read back is an error (`again.txt is being replayed already`), and so is a file that cannot be read (`cannot read no-such: entity not found`).
 
 </details>
 
@@ -161,7 +171,7 @@ The prompt is `> `; the session reads more lines while an item is unfinished, an
 
 - **Continuation lines**: the next line is read too, with the prompt `  .. `, when a parenthesis is not closed (strings and `#` comments are skipped) or the last line ends with `|>`. A continuation line starting with `|>` cannot be known in advance; write it inside `:{ :}`.
 - **On a terminal** there is line editing (the feature `repl` of `tenon-lang`, which `tenon-std` turns on by default for the bin `tenon`).
-- **When stdin is not a terminal** (or without the feature `repl`), stdin is read line by line, and each line is first written out after its prompt, so the output reads as the session (`tenon repl < session.txt`; tests feed input this way).
+- **When stdin is not a terminal** (or without the feature `repl`), stdin is read line by line, and each line is first written out after its prompt, so the output reads as the session (`tenon repl < session.txt`; tests feed input this way). An item unfinished at the end of the input is dropped. Input that is no UTF-8 text ends the session with the error `cannot read stdin: invalid data`.
 
 | Output | Stream |
 |---|---|

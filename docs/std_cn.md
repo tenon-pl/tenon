@@ -9,7 +9,7 @@
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
 - 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 8 节）。
-- 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个声明前写的一行说明。
+- 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
 例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行，`#` 后是程序的值或写到 stderr 的：
@@ -68,7 +68,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 **路径**
 
-- 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#rust)》 第 10.6 节。
+- 它和生成的代码所在的 crate 的关系见《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节。
 - `PATH` 的写法：
   - 玩具宿主编进几个测试 crate，写 `(rust crate::toy)`；
   - 可以带类型参数：`tenon_std::List<$a>`，`$NAME` 代表参数 `NAME` 的 Rust 类型。只替换标了 `$` 的词：没标的词是 Rust 文本，所以生命周期 `'a`、Rust 的名字 `str` 照写，参数叫这个名字也一样（`m::Ref<'a, $a>`）。`$NAME` 不是这一项的类型参数时，装库时报错（`cell: $b in its Rust path names no type parameter of cell`；`extern` 的路径和它的参数的 `@rust TYPE` 没有类型参数）；
@@ -80,7 +80,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - 路径只由登记表读（`Registry::rust_path`，IR 的 `HostFn::path`），`install` 核对它们（《[宿主怎样登记](host_cn.md)》 第 5 节）。
   - 程序读登记的源时跳过 `extern`、`foreign` 和 `(rust ...)` 项；这些只由登记表读。
-  - `impl` 的 `extern` 方法的 `@rust` 不用，`:browse` 也不写。
+  - `impl` 的 `extern` 方法照读，不读它的 `@rust`；`:browse` 不写 `extern`、`foreign` 的 `@rust`。
 
 **报错**
 
@@ -209,7 +209,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
   - `(extern @pure (one x:a) [a])` 在 `3 |> one` 里收 3，给出 `[3]`。
 - 不写返回类型的声明：
   - 同没有函数体的 `def`（《[函数定义](functions_cn.md#def)》 第 1 节）：头后面什么也没有，`extern` 在那里写结果类型，`def` 写函数体。
-  - 它们的最后一个参数同别的函数，没写时由上一步的输出填入。`1 |> print` 写 `1`；`1 |> assert` 把 `1` 填进 `msg:text`，检查报类型错误。
+  - 它们的最后一个参数同别的函数，没写时由上一步的输出填入。`1 |> print` 写 `1`，`"no" |> (assert 0)` 以错误 `no` 结束运行。`1 |> (assert 1)` 是检查错误：`msg` 收文本，没有接点把数交给它。
 - 检查时不跑没有参数的声明的宿主代码。
 
 **报错**
@@ -222,7 +222,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 #### 属性
 
-`extern` 的属性有 `@pure` 和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`。
+`extern` 的属性有 `@pure`、`@prefix`（见下面的"运算符"）和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut`、`@rust RTYPE` 或 `@literal`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
@@ -241,6 +241,10 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
   - 赋值、函数值的应用不算；
   - `case` 的分支和每次展开的 `@inline` 函数体绑定的名字除外：它们各有自己的名字，只在这个表达式里读（`(else 0 (index 0 l))` 是纯的）。
+
+**报错**
+
+- `unknown attribute @kept; known: @pure @prefix @rust`
 
 **`@tail`**
 
@@ -416,7 +420,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **名字和参数**
 
-- 名字不能和别的外部类型重名。
+- 名字不能和本模块别的外部类型重名。两个模块里同名的类型是两个类型，都看得见时写全名。
 - 声明里可以用参数写别的声明的类型：`(extern @pure (get k:a t:(table a b)) b? where a: eq)`。
 
 **属性**
@@ -447,10 +451,10 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **报错**（都是读登记的源时的错误）
 
 - `type num is declared twice`
-- `unknown carrier words; carriers: word float str obj`
+- `w: unknown carrier words; carriers: word float str obj`
 - `@written "[_]" is declared on array and on vec: one type has it`
 - `w: @written "[_]": it has 1 holes _ for 2 type parameters, one hole each`（写法的其他报错见《[词法和语法](syntax_cn.md#types)》 第 4 节）
-- `unknown attribute @floats; known: @written @clone`
+- `f: unknown attribute @floats; known: @written @clone @rust`
 - `int: @clone is for a type carried as obj; found word`
 
 </details>
@@ -460,8 +464,8 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`time`；`f64` 的是 `tenon_std::float`，`f64` 的运算符和 `show` 的实现也在那里。
-- crate 的根里还有 std 的登记 `tenon_std::library()`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`time`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
+- crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
 
@@ -475,7 +479,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
   - 字典：`tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`，`(impl (eq [a]) ...)` 的 `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`。
 - `print` 收 `&[&dyn Apply<Arc<str>>]`；`assert` 是 `assert(c: bool, msg: &str)`（`msg` 是文本，没写时由上一步的输出填入）。
 - 编译成 Rust 的代码按自己的类型和生成的字典类型调用它们，同宿主的函数。
-- 进程里它们在 `Value`、`RunDict`、`RunStep`、`RunCond` 上实例化后由 `typed!` 登记：`tenon_std::pipe::id::<Value>`、`tenon_std::list::distinct::<Value, RunDict>`、`tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`。
+- 进程里它们在 `Value`、`RunDict`、`RunStep`、`RunCond` 上实例化后由 `Library::typed` 登记：`tenon_std::pipe::id::<Value>`、`tenon_std::list::distinct::<Value, RunDict>`、`tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`。
 
 **trait**
 
@@ -950,5 +954,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 **报错**
 
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`：两种导入都不写时写 `round`
+- `unknown name round; round is not opened: write f64.round`：写了 `(import @qualified f64)` 后写 `round`
+- `round is ambiguous: program.round and f64.round are both visible; write one of them`：打开了 `f64` 又自己定义 `round` 的程序里
 
 </details>

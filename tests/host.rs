@@ -662,6 +662,15 @@ fn a_session_writes_its_output_where_it_is_told() {
 }
 
 #[test]
+fn each_item_of_a_session_is_a_run_the_libraries_start() {
+    let mut s = tenon_lang::Session::new(vec![tenon_std::library(), toy::library()]).unwrap();
+    s.feed("(import toy)\n(def (go s:sym) (list.one s) |> (memo \"k\" budget (best 1 id)))").unwrap();
+    let mut hits = |text: &'static str| s.feed(text).unwrap().shown.unwrap();
+    assert_eq!(hits("a = (go (sym \"x\"))\nb = (go (sym \"x\"))\nmemo_hits"), "1");
+    assert_eq!(hits("memo_hits"), "0", "toy clears its memo at on_start");
+}
+
+#[test]
 fn a_pipeline_that_passes_a_tuple_on_is_written_as_written() {
     let p = read("(def (mk n) (n + 1, n))\n(def (swap t:(num, num)) (a, b) = t |> (b, a))\n(def (f a) (mk a) |> (print a) |> swap)").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(def(&p, "f"), "(f a:num) (num, num) (mk a) |> (print a) |> swap");

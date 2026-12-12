@@ -22,8 +22,8 @@
 | 值 | 写法 |
 |---|---|
 | 一般的值 | 照它的类型的 `show`，同程序的值（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节） |
-| 文本 | 加引号：`"a"`（列表、元组里的文本不加） |
-| 函数值和含函数值的值 | 写出它的类型：`num->num`（不是错误，和文件里程序的值不同） |
+| 文本 | 加引号：`"a"`（列表、元组、`X?` 里的文本不加） |
+| 函数值和含函数值的值 | 写出它的类型：`num->num`、`(num->num, num)`（不是错误，和文件里程序的值不同） |
 | 没有值的项（定义、导入、赋值、只有没有值的步骤的语句） | 什么也不写 |
 
 <details>
@@ -68,6 +68,7 @@ error: no
 
 **出错的项**
 
+- 值的类型没有 `show` 时这一项出错：`the session writes its value: color has no show: write (impl (show color) ...)`。
 - 它已经写到输出口的（`print` 写出的）不收回。
 
 **警告**照《[检查与警告](errors_cn.md#warnings)》 第 3 节，只是交互时没有意义的两种不报：
@@ -86,7 +87,7 @@ error: no
 <a id="commands"></a>
 ## 2. 命令
 
-以 `:` 开头的行是命令，输出是纯文本。
+以 `:` 开头的行是命令，除非有一项还没写完；一个命令写一行，输出是纯文本。
 
 | 命令 | 作用 |
 |---|---|
@@ -99,17 +100,20 @@ error: no
 | `:save FILE` | 把到现在读入成功的项写到 `FILE` |
 | `:replay FILE` | 把 `FILE` 的各行当作输入读进会话 |
 | `:set time on`、`:set time off` | 每项之后写不写它用的时间（`time: 0.0012s`） |
-| `:{` … `:}` | 之间的行作为一段源文本读入：可以有几项、注释和以 `|>` 开头的续行 |
-| `:q`、`:help` | 结束会话（输入结束、Ctrl-D 也结束）；列出命令 |
+| `:{` … `:}` | 之间的行作为一段源文本读入：可以有几项、注释和以 `\|>` 开头的续行 |
+| `:q`、`:quit` | 结束会话（输入结束、Ctrl-D 也结束） |
+| `:help` | 列出命令 |
 
 <details>
 <summary>细节</summary>
+
+- 别的命令、缺参数的命令报错：`unknown command or missing argument: :nosuch; :help lists the commands`。
 
 **`:t EXPR`**
 
 - 开头没有上一步的输出，单独写的函数名是它的函数值：`:t inc` 写 `num->num`。
 - 写的是检查记在节点上的类型；类型变量照签名的写法（`a` 到 `z`，再 `a1`……）：`:t pair` 写 `a->b->(a, b)`。
-- `EXPR` 是一条语句，不是定义、导入或 `NAME = VALUE`；没有值时报错。
+- `EXPR` 是一条语句，不是定义、导入或 `NAME = VALUE`（`x = 3 is an item, not an expression`）；没有值时报错（`(print 1) gives no value`）。
 
 **`:i NAME`**
 
@@ -117,19 +121,24 @@ error: no
 |---|---|
 | `def` 定义的函数 | 所在模块、源里紧挨在它上面的注释行、签名（一行注释）和定义 |
 | 内置函数 | 模块、说明和声明 |
-| 全局变量 | 模块、注释和 `NAME:TYPE = VALUE` |
+| 标签、trait 的方法 | 模块、它所属的类型或 trait、签名（一行注释） |
+| 全局变量 | 模块、紧挨在它的定义上面的注释行和 `NAME:TYPE = VALUE` |
 | 顶层的局部变量 | 类型和值 |
+| 顶层的函数变量 | 类型 |
 
-**`:browse [M]`** 写出 `M` 的外部类型、声明项和 `(literal ...)` 项（按源的次序）、内置函数、类型、trait 和 `def` 的签名，后面是它的变量（`# variables:`，每行 `M.NAME:TYPE`）。
+- `NAME` 照程序的写法：`map` 或 `list.map`；写在操作数前的运算符写 `@prefix -`。
+- 类型、trait、模块的名字报错，同别的不是函数也不是变量的名字：`unknown name color`。
+
+**`:browse [M]`** 写出 `M` 的外部类型、运算符和字面量的声明（按源的次序）、内置函数、类型、trait 和实现，它声明的 trait 对元组的规则（各一行注释），`def` 的签名（`# defined by def:`），后面是它的变量（`# variables:`，每行 `M.NAME:TYPE`）。没读入的模块报错：`no module nosuch`。
 
 **`:load M`**
 
 - `M` 是模块名，同 import 写的名字（《[名字和模块](modules_cn.md#import)》 第 3 节）：会话从当前目录数文件的路径，所以 `:load lib.util` 读 `lib/util.tn`。没有 `M` 时报错。
-- 读过的文件再读一遍：`def` 原位替换，语句再执行一次。登记的源不再读：对它 `:load` 就是 `(import M)`。
+- 读过的文件再读一遍：`def` 原位替换，语句再执行一次。登记的源不再读：对它 `:load` 就是 `(import M)`，每个程序都打开的模块报错（`import list: every program opens list`）。
 
 **`:show`**
 
-- 程序开头的库的导入在最前，然后是类型和 trait，其余的项按读入的先后，一项一行；`def` 前一行是它的签名注释。
+- 程序开头的库的导入在最前，然后是运算符和字面量的声明，再是类型、trait 和实现，其余的项按读入的先后，一项一行；`def` 前一行是它的签名注释。
 - 每个函数只列一次，写最后的定义，在第一次定义的位置。
 - 一条语句写一行，它的各步依次连成一条管线。开头绑定顶层局部变量的一步加括号：`(a = 3)`，因为 `a = 3` 是定义全局变量。
 - 不保证读回去的程序和会话走得一样；要重现会话用 `:save`。
@@ -141,6 +150,7 @@ error: no
   - 否则（`:{` … `:}` 读入的几项、以 `|>` 开头的续行）写在 `:{` 和 `:}` 之间；
   - `:load M` 写成 `:load M`，读回时再读一遍那个模块（它的文件照读回时的当前目录找）。
 - 出错的项、不改变会话的命令（`:t`、`:show` 等）不写。
+- 写不了的文件报错：`cannot write no/such/dir/x: entity not found`。
 - 用 `:replay FILE` 读回接着输入，或 `tenon repl < FILE` 读回到输入结束。逐项执行，得到同样的会话（`:load` 的文件没变时）。
 
 **`:replay FILE`**
@@ -150,7 +160,7 @@ error: no
 - 出错的项不留下什么，接着读下一行。
 - 文件读完或读到 `:q`（不结束会话）时结束读回；没读完的项丢掉，然后接着输入。
 - 读进的项照常记进会话：`:save` 写出它们，不写 `:replay` 这一行。
-- 文件里的 `:replay` 照读；正在读回的文件再 `:replay` 是错误。
+- 文件里的 `:replay` 照读；正在读回的文件再 `:replay` 是错误（`again.txt is being replayed already`），读不到的文件也是（`cannot read no-such: entity not found`）。
 
 </details>
 
@@ -161,7 +171,7 @@ error: no
 
 - **续行**：括号没合上（跳过字符串和 `#` 注释），或最后一行以 `|>` 结尾时，接着读下一行，提示符是 `  .. `。以 `|>` 开头的续行事先不知道，写在 `:{ :}` 里。
 - **终端上**有行编辑（`tenon-lang` 的 feature `repl`，`tenon-std` 为 bin `tenon` 默认打开）。
-- **stdin 不是终端时**（或没有 feature `repl`）按行读 stdin，每行先写出提示符和这一行，输出读起来就是这次会话（`tenon repl < session.txt`，测试这样喂入）。
+- **stdin 不是终端时**（或没有 feature `repl`）按行读 stdin，每行先写出提示符和这一行，输出读起来就是这次会话（`tenon repl < session.txt`，测试这样喂入）。输入结束时没写完的项丢掉。输入不是 UTF-8 文本时以错误 `cannot read stdin: invalid data` 结束会话。
 
 | 输出 | 写到 |
 |---|---|

@@ -1,0 +1,7 @@
+==== command
+tenon -e "(assert 0 1)"
+==== exit
+1
+==== stdout
+==== stderr
+error: 1 gives num, not a text

@@ -1,4 +1,5 @@
-//! Ctrl-C while `tenon repl` runs an item ends the process (`docs/repl.md` 3).
+//! Ctrl-C while `tenon repl` runs an item, or waits for a line it reads without line editing, ends
+//! the process (`docs/repl.md` 3).
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -12,8 +13,18 @@ const ITEMS: &str = "(def (spin n:num) (if (n < 2) 1 (spin (n - 1)) + (spin (n -
 
 #[test]
 fn ctrl_c_during_a_run_ends_the_process() {
+    ends_by_ctrl_c(ITEMS);
+}
+
+#[test]
+fn ctrl_c_where_lines_are_read_plainly_ends_the_process() {
+    ends_by_ctrl_c("(print \"started\")\n(inc\n");
+}
+
+/// `tenon repl` fed `items`, which write `started` and leave it running, ends when interrupted.
+fn ends_by_ctrl_c(items: &str) {
     let mut child = spawn();
-    child.stdin.as_mut().unwrap().write_all(ITEMS.as_bytes()).unwrap();
+    child.stdin.as_mut().unwrap().write_all(items.as_bytes()).unwrap();
     let stderr = BufReader::new(child.stderr.take().unwrap());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -27,7 +38,7 @@ fn ctrl_c_during_a_run_ends_the_process() {
         Err(e) => panic!("no run started: {e}"),
     }
     std::thread::sleep(Duration::from_millis(200));
-    assert!(child.try_wait().unwrap().is_none(), "the run goes on until interrupted");
+    assert!(child.try_wait().unwrap().is_none(), "the process goes on until interrupted");
     interrupt(&child);
     let status = wait(&mut child, Duration::from_secs(30)).unwrap_or_else(|| {
         let _ = child.kill();

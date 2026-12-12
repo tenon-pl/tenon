@@ -22,7 +22,7 @@ Tenon is a general-purpose functional language.
 | Crate | What it is | Docs |
 |---|---|---|
 | [`tenon-lang`](.) | The language core | [README.md](docs/README.md) |
-| [`tenon-std`](tenon-std) | The standard library and the `tenon` command | [std.md](docs/std.md), [repl.md](docs/repl.md) |
+| [`tenon-std`](tenon-std) | The standard library and the `tenon` command | [std.md](docs/std.md), [program.md](docs/program.md#command), [repl.md](docs/repl.md) |
 | [`tenon-rust`](tenon-rust) | Compiling to Rust and the `tenonc` command | [tenonc.md](docs/tenonc.md) |
 | [`tenon-py`](tenon-py) | Python bindings | [python.md](docs/python.md) |
 

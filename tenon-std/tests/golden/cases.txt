@@ -28,3 +28,20 @@ tests/golden/fixtures/repl/basics.txt
 tests/golden/fixtures/repl/load.txt
 # :browse lists the declaration and literal items of a module in source order.
 tests/golden/fixtures/repl/decls.txt
+# The example of repl.md, values and errors, the commands' errors and :i of each kind of name.
+tests/golden/fixtures/repl/example.txt
+tests/golden/fixtures/repl/values.txt
+tests/golden/fixtures/repl/commands.txt
+# The declarations of std, as std.md writes them.
+tests/golden/fixtures/repl/std.txt
+
+[full]
+# Warnings and errors go to stderr; the program's value, a text too, to stdout as it is.
+-e "x = 3"
+-e "(print 1) |> 2"
+-e "(assert 0 1)"
+-e "(assert (1 == 2) (show 5))"
+# Wrong usage.
+-x
+repl now
+a.tn b.tn

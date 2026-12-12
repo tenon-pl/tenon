@@ -1,0 +1,43 @@
+(def @junction (apply step x) (step x))
+(def (inc n:num) n + 1)
+:t (print "not run") |> 3
+:t x = 3
+:t (x = 3)
+:t (def (f) 1)
+:t (print 1)
+:t 1 2
+:t 1; 2
+:t # nothing
+(a = 3)
+f:num->num = inc
+:i a
+:i f
+:i some
+:i show
+:i num
+:i @prefix !
+:i !=
+:i text
+(type color <red | green: num>)
+(trait (area a) (area x:a) num)
+(impl (area color) (def (area c) 1))
+:i green
+:i area
+:i color
+(infix left 5 ~~)
+(def (~~ m:num n:num) m - n)
+(literal integer w num.u8_literal)
+5 ~~ 3
+:show
+:i
+:reload x
+:save
+:save no/such/dir/x
+:replay
+:replay no-such
+:set
+:set time
+:{ x
+:}
+:quit now
+1
