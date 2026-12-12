@@ -3172,7 +3172,7 @@ fn literals(c: &Compiled) -> Vec<LitDef> {
 }
 
 /// The type a tag of the sum `whole` carries, a reference to the recursive sum made `whole`.
-pub(super) fn unfold(t: &Ty, whole: &Ty) -> Ty {
+pub(crate) fn unfold(t: &Ty, whole: &Ty) -> Ty {
     match whole {
         Ty::Rec(_) => t.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| whole.clone())),
         _ => t.clone(),
@@ -3181,7 +3181,7 @@ pub(super) fn unfold(t: &Ty, whole: &Ty) -> Ty {
 
 /// Matches the type `p` of a signature against `a`, writing into `s` what its variables stand
 /// for; a variable bound keeps its first type.
-pub(super) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
+pub(crate) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| match_ty(p, a, s));
     }

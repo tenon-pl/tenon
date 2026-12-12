@@ -966,7 +966,7 @@ pub(crate) fn find(t: &Arc<Trait>, ty: &Ty) -> Option<(Arc<ImplDef>, Vec<Option<
 }
 
 /// Whether `ty` is `head` with its variables standing for the types `got` gives them.
-fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
+pub(crate) fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| matches(head, ty, got));
     }

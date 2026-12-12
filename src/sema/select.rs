@@ -28,19 +28,31 @@ type Seen = Vec<(Vec<Weak<Def>>, (Ty, bool), Pick<(Weak<Def>, Option<Weak<Def>>)
 /// `f` with the definitions of `defs` that apply in the module of the text read
 /// (`Space::read_by`) those its checks choose from.
 pub(crate) fn scope<'d, R>(defs: impl Iterator<Item = &'d Arc<Def>>, f: impl FnOnce() -> R) -> R {
+    let roles = apply_in(defs, None);
+    let outer = ROLES.with(|r| std::mem::replace(&mut *r.borrow_mut(), roles));
+    let out = f();
+    ROLES.with(|r| *r.borrow_mut() = outer);
+    out
+}
+
+/// The definitions of `defs` that apply in `module`.
+#[cfg(debug_assertions)]
+pub(crate) fn applying(defs: &[Arc<Def>], module: crate::sym::Sym) -> Arc<[Arc<Def>]> {
+    apply_in(defs.iter(), Some(module))
+}
+
+/// The definitions of `defs` that apply in `module`, else in that of the text read.
+fn apply_in<'d>(defs: impl Iterator<Item = &'d Arc<Def>>, module: Option<crate::sym::Sym>) -> Arc<[Arc<Def>]> {
     let mut roles: Vec<Arc<Def>> = Vec::new();
     crate::parse::names::with(|s| {
-        let read = s.read_by(s.own);
+        let read = s.read_by(module.unwrap_or(s.own));
         for d in defs.filter(|d| d.role.is_some() && read.contains(&d.module)) {
             roles.retain(|e| e.module != d.module || e.name != d.name);
             roles.push(d.clone());
         }
     });
     roles.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
-    let outer = ROLES.with(|r| std::mem::replace(&mut *r.borrow_mut(), Arc::from(roles)));
-    let out = f();
-    ROLES.with(|r| *r.borrow_mut() = outer);
-    out
+    Arc::from(roles)
 }
 
 /// The definitions the check under way chooses from.
