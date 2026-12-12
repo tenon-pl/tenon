@@ -60,6 +60,7 @@ impl Display for Term {
                 }
             }
             Kind::Scope(t) => write!(f, "scope {{ {t} }}"),
+            Kind::Later(n) => write!(f, "later {n}"),
         }
     }
 }

@@ -1,0 +1,391 @@
+//! The core as the judgement writes it (`judge`): every type and choice in it known, but not the
+//! dictionaries of its calls, its calls of `@inline` functions as they are, and a scope wherever
+//! one may be needed. `def` and `tops` make it the core, once the source it is in is read.
+
+use super::translate::{Translate, global_ty};
+use super::uses::parts;
+use super::*;
+use crate::hash::FastMap;
+use crate::interp::eval::{on_new_stack, stack_low};
+use crate::interp::run::Gives;
+use crate::sema::ast::Slot;
+use crate::sema::program::Compiled;
+use crate::types::traits::{Want, sources};
+use std::sync::Mutex;
+
+type R<T> = Result<T, String>;
+
+/// What a call of `who` needs of the implementations.
+#[derive(Clone)]
+pub(crate) struct Need {
+    pub(crate) want: Want,
+    pub(crate) args: Vec<Ty>,
+    pub(crate) who: crate::sym::Full,
+}
+
+/// Whether programs run the core the judgement writes.
+pub(crate) fn runs() -> bool {
+    static RUNS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *RUNS.get_or_init(|| std::env::var_os("TENON_JUDGE_RUN").is_some())
+}
+
+/// What the judgement says of a function.
+pub(crate) enum Judged {
+    /// An error, or another signature than that of the check in charge.
+    Refused,
+    Written(Box<Draft>),
+}
+
+/// A function; the variable `k` of its types is that of its signature.
+#[derive(Clone)]
+pub(crate) struct Draft {
+    pub(crate) vars: Vec<Var>,
+    pub(crate) params: Vec<VarId>,
+    pub(crate) body: Term,
+    /// What its calls need of the implementations: in it `Call::dicts` are the places here.
+    pub(crate) needs: Vec<Need>,
+}
+
+/// Steps of one sequence.
+pub(crate) struct TopDraft {
+    pub(crate) vars: Vec<Var>,
+    pub(crate) needs: Vec<Need>,
+    /// The value and the variables before them.
+    pub(crate) value: Option<VarId>,
+    pub(crate) before: Vec<(Name, VarId)>,
+    pub(crate) items: Vec<Item>,
+    pub(crate) after: Vec<(Name, VarId)>,
+}
+
+pub(crate) struct Item {
+    /// The address of the step (`Top::pipe`).
+    pub(crate) at: usize,
+    pub(crate) stmts: Vec<Stmt>,
+    /// The value before the next step.
+    pub(crate) value: Option<VarId>,
+}
+
+/// The drafts of the statements of a program, the last judged last.
+#[derive(Default)]
+pub(crate) struct Drafts(Mutex<Vec<Arc<TopDraft>>>);
+
+impl Drafts {
+    fn all(&self) -> Vec<Arc<TopDraft>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(crate) fn push(&self, d: TopDraft) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::new(d));
+    }
+}
+
+impl Clone for Drafts {
+    fn clone(&self) -> Drafts {
+        Drafts(Mutex::new(self.all()))
+    }
+}
+
+impl PartialEq for Drafts {
+    fn eq(&self, _: &Drafts) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for Drafts {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("Drafts")
+    }
+}
+
+/// The function `d` as the judgement writes it; none where it refuses it or did not read it.
+pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Option<Code>> {
+    let Some(Judged::Written(draft)) = d.wheres.2.get() else { return Ok(None) };
+    finished(defs, d, (**draft).clone(), inlines).map(Some)
+}
+
+pub(crate) fn finished(defs: &[Arc<Def>], d: &Arc<Def>, draft: Draft, inlines: &Inlines) -> R<Code> {
+    let Draft { mut vars, params, mut body, needs } = draft;
+    for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
+        vars[*v as usize].name = n.into();
+    }
+    if d.inline {
+        loop {
+            body = match &mut body.kind {
+                Kind::Scope(t) => take(t),
+                Kind::Block(ss, None) if matches!(&ss[..], [Stmt::Do(_)]) => match ss.pop() {
+                    Some(Stmt::Do(t)) => t,
+                    _ => unreachable!("a statement run"),
+                },
+                _ => break,
+            };
+        }
+    }
+    let mut tr = Translate::new(defs, d.sig.vars(), inlines);
+    (tr.vars, tr.params) = (vars, params.clone());
+    let mut f = Finish { needs: &needs, wheres: &d.wheres.get(), tr };
+    f.value(&mut body)?;
+    Ok(f.tr.finish(d.text, d.wheres.get(), params, d.sig.result.clone(), body))
+}
+
+/// The top-level statements of `c` from `from` on as the judgement writes them, after those that left
+/// `before`; none where it refuses some.
+pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Option<Tops>> {
+    let drafts = c.drafts.all();
+    let items: FastMap<usize, (&TopDraft, usize)> = drafts.iter().flat_map(|d| d.items.iter().enumerate().map(|(i, t)| (t.at, (&**d, i)))).collect();
+    let mut tr = Translate::new(&c.defs, 0, inlines);
+    let mut params = Vec::new();
+    let mut seqs: Vec<(Option<VarId>, FastMap<Name, VarId>)> = Vec::new();
+    for seq in 0..=c.seqs.len() {
+        let left = before.get(seq);
+        let value = left.and_then(|l| l.value.as_ref()).map(|t| tr.made(known(t, 0)));
+        let vars: Vec<(Name, VarId)> = left.map_or(&[][..], |l| &l.vars).iter().map(|(n, t)| (*n, tr.var(*n, known(t, 0)))).collect();
+        params.extend(value.into_iter().chain(vars.iter().map(|(_, v)| *v)));
+        seqs.push((value, vars.into_iter().collect()));
+    }
+    let module = |seq: usize| if seq == 0 { c.globals.space.own } else { c.seqs[seq - 1] };
+    let mut modules: Vec<(usize, Sym)> = Vec::new();
+    let mut out = Vec::new();
+    let mut now: Vec<Option<(*const TopDraft, Vec<VarId>)>> = vec![None; c.seqs.len() + 1];
+    let mut f = Finish { needs: &[], wheres: &Vec::new(), tr };
+    for t in c.program[from..].iter().filter(|t| t.run) {
+        if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
+            modules.push((out.len(), module(t.seq)));
+        }
+        let (x, names) = &mut seqs[t.seq];
+        if t.gives == Gives::Fn {
+            let Pipe::Var(Slot::Local(n, _)) = &*t.pipe else { return Ok(None) };
+            let v = names.get(n).ok_or_else(|| format!("{n} is read before it is bound"))?;
+            *x = Some(f.tr.hold(f.tr.read(*v), &mut out));
+            continue;
+        }
+        let Some((d, i)) = items.get(&(Arc::as_ptr(&t.pipe) as usize)).copied() else { return Ok(None) };
+        if now[t.seq].as_ref().is_none_or(|(p, _)| !std::ptr::eq(*p, d)) {
+            let mut at: Vec<VarId> = (0..d.vars.len() as VarId).map(|k| k + f.tr.vars.len() as VarId).collect();
+            f.tr.vars.extend(d.vars.iter().cloned());
+            if let (Some(v), Some(x)) = (d.value, *x) {
+                at[v as usize] = x;
+            }
+            for (n, v) in &d.before {
+                if let Some(w) = names.get(n) {
+                    at[*v as usize] = *w;
+                }
+            }
+            names.extend(d.after.iter().map(|(n, v)| (*n, at[*v as usize])));
+            now[t.seq] = Some((d, at));
+        }
+        let at = &now[t.seq].as_ref().expect("a draft begun").1;
+        f.needs = &d.needs;
+        let item = &d.items[i];
+        for s in &item.stmts {
+            let mut s = s.clone();
+            renumber_stmt(&mut s, at);
+            f.stmt(s, &mut out)?;
+        }
+        *x = item.value.map(|v| at[v as usize]);
+    }
+    let tr = f.tr;
+    let value = seqs[0].0.map(|x| Box::new(tr.read(x)));
+    let result = value.as_ref().map_or(Ty::Nothing, |t| t.ty.clone());
+    let body = Term::new(Kind::Block(out, value), result.clone());
+    let left = seqs.into_iter().map(|(x, names)| {
+        let mut vars: Vec<(Name, VarId)> = names.into_iter().collect();
+        vars.sort_by_key(|(_, v)| *v);
+        Ends { value: x, vars }
+    });
+    let left = left.collect();
+    Ok(Some(Tops { code: tr.finish(module(0), Vec::new(), params, result, body), modules, left }))
+}
+
+fn renumber_stmt(s: &mut Stmt, at: &[VarId]) {
+    match s {
+        Stmt::Let(v, t) => {
+            *v = at[*v as usize];
+            renumber(t, at);
+        }
+        Stmt::Unpack(vs, t) => {
+            vs.iter_mut().flatten().for_each(|v| *v = at[*v as usize]);
+            renumber(t, at);
+        }
+        Stmt::Global(_, t) | Stmt::Do(t) => renumber(t, at),
+    }
+}
+
+/// Each variable `v` of `t` made `at[v]`.
+fn renumber(t: &mut Term, at: &[VarId]) {
+    if stack_low() {
+        return on_new_stack(|| renumber(t, at));
+    }
+    match &mut t.kind {
+        Kind::Var(v) => *v = at[*v as usize],
+        Kind::Block(ss, r) => {
+            ss.iter_mut().for_each(|s| renumber_stmt(s, at));
+            r.iter_mut().for_each(|t| renumber(t, at));
+        }
+        k => {
+            match k {
+                Kind::Fn(f) => {
+                    f.params.iter_mut().for_each(|v| *v = at[*v as usize]);
+                    f.of.iter_mut().for_each(|v| *v = at[*v as usize]);
+                }
+                Kind::Case(c) => c.arms.iter_mut().filter_map(|a| a.bind.as_mut()).for_each(|v| *v = at[*v as usize]),
+                _ => {}
+            }
+            parts(k, &mut |t| renumber(t, at));
+        }
+    }
+}
+
+pub(crate) fn take(t: &mut Term) -> Term {
+    std::mem::replace(t, Term::new(Kind::Global(0), Ty::Nothing))
+}
+
+/// `out`, then what `t` gives.
+pub(crate) fn close(out: Vec<Stmt>, t: Option<Term>) -> Term {
+    match t {
+        Some(t) if out.is_empty() => t,
+        t => {
+            let ty = t.as_ref().map_or(Ty::Nothing, |t| t.ty.clone());
+            Term::new(Kind::Block(out, t.map(Box::new)), ty)
+        }
+    }
+}
+
+struct Finish<'d, 'c> {
+    tr: Translate<'c>,
+    needs: &'d [Need],
+    wheres: &'d Wheres,
+}
+
+impl Finish<'_, '_> {
+    /// `t` with the statements it runs before its value in it.
+    fn value(&mut self, t: &mut Term) -> R<()> {
+        let mut out = Vec::new();
+        let x = self.step(take(t), &mut out)?;
+        *t = close(out, x);
+        Ok(())
+    }
+
+    /// What `t` gives, `out` taking what it runs before; none where it gives no value.
+    fn step(&mut self, mut t: Term, out: &mut Vec<Stmt>) -> R<Option<Term>> {
+        if stack_low() {
+            return on_new_stack(|| self.step(t, out));
+        }
+        match &mut t.kind {
+            Kind::Var(_) | Kind::Global(_) | Kind::Lit(_) => {}
+            Kind::Later(_) => return Err("a term not decided".into()),
+            Kind::Block(ss, r) => {
+                for s in std::mem::take(ss) {
+                    self.stmt(s, out)?;
+                }
+                return match r {
+                    Some(r) => self.step(take(r), out),
+                    None => Ok(None),
+                };
+            }
+            Kind::Scope(inner) => {
+                let (binds, mut own) = (self.tr.binds, Vec::new());
+                let x = self.step(take(inner), &mut own)?;
+                // To make a function value runs nothing.
+                let made = own.is_empty() && matches!(&x, Some(Term { kind: Kind::Fn(f), .. }) if f.holds == Holds::Copies);
+                if made {
+                    self.tr.binds = binds;
+                }
+                if self.tr.binds == binds {
+                    out.append(&mut own);
+                    return Ok(x);
+                }
+                self.tr.binds = binds;
+                let nothing = x.is_none();
+                **inner = close(own, x);
+                if nothing {
+                    out.push(Stmt::Do(t));
+                    return Ok(None);
+                }
+            }
+            Kind::Call(c) => {
+                c.args.iter_mut().try_for_each(|a| self.value(a))?;
+                let mut same = false;
+                let mut dicts = Vec::new();
+                for d in c.dicts.iter() {
+                    let DictSrc::Slot(k) = d else { unreachable!("a need of the draft") };
+                    let need = &self.needs[*k as usize];
+                    let found = sources(&need.want, &need.args, &need.who, self.wheres)?;
+                    same |= found.is_empty() && matches!(need.want, Want::Compare);
+                    dicts.extend(found);
+                }
+                match &mut c.callee {
+                    Callee::Def(d) => {
+                        let now = self.latest(d);
+                        if now.inline {
+                            let nothing = now.sig.gives_nothing();
+                            let x = self.tr.expand(&now, &c.types, &dicts, std::mem::take(&mut c.args), out)?;
+                            return Ok(match x {
+                                Some(x) if !nothing => Some(x),
+                                Some(x) => {
+                                    if !matches!(x.kind, Kind::Var(_) | Kind::Lit(_)) {
+                                        out.push(Stmt::Do(x));
+                                    }
+                                    None
+                                }
+                                None => None,
+                            });
+                        }
+                        *d = now;
+                    }
+                    Callee::Builtin(b) if same => c.callee = Callee::Same(b.clone()),
+                    _ => {}
+                }
+                c.dicts = dicts.into();
+            }
+            Kind::Apply(f, args) => {
+                self.tr.binds += 1;
+                self.value(f)?;
+                args.iter_mut().try_for_each(|a| self.value(a))?;
+            }
+            Kind::Fn(f) => self.value(&mut f.body)?,
+            Kind::Tuple(ts) => ts.iter_mut().try_for_each(|t| self.value(t))?,
+            Kind::Case(c) => {
+                self.value(&mut c.of)?;
+                c.arms.iter_mut().try_for_each(|a| self.value(&mut a.body))?;
+            }
+        }
+        Ok(Some(t))
+    }
+
+    fn stmt(&mut self, s: Stmt, out: &mut Vec<Stmt>) -> R<()> {
+        match s {
+            Stmt::Let(v, t) => {
+                let t = self.given(t, out)?;
+                out.push(Stmt::Let(v, t));
+            }
+            Stmt::Global(i, t) => {
+                let t = self.given(t, out)?;
+                out.push(Stmt::Global(i, t));
+                self.tr.binds += 1;
+                debug_assert!(global_ty(i) != Ty::Nothing);
+            }
+            Stmt::Unpack(vs, t) => {
+                let t = self.given(t, out)?;
+                out.push(Stmt::Unpack(vs, t));
+            }
+            Stmt::Do(t) => {
+                let t = self.step(t, out)?;
+                out.extend(t.filter(|t| !matches!(t.kind, Kind::Var(_) | Kind::Lit(_))).map(Stmt::Do));
+            }
+        }
+        Ok(())
+    }
+
+    fn given(&mut self, t: Term, out: &mut Vec<Stmt>) -> R<Term> {
+        self.step(t, out)?.ok_or_else(|| "no value where one is bound".into())
+    }
+
+    /// The definition a call of `d` runs, which may stand for one read with it.
+    fn latest(&self, d: &Arc<Def>) -> Arc<Def> {
+        let named = |e: &&Arc<Def>| e.module == d.module && e.name == d.name;
+        match d.open && d.inline {
+            true => self.tr.defs.iter().rfind(named).unwrap_or(d).clone(),
+            false => self.tr.latest(d),
+        }
+    }
+}

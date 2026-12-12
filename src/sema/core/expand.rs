@@ -1,7 +1,7 @@
 //! The calls of `@inline` functions expanded: the core of the function put at the call, its type
 //! variables and dictionaries those of the call, its variables new ones.
 
-use super::translate::{Translate, def};
+use super::translate::Translate;
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -10,10 +10,32 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The `@inline` functions written so far, by address, which the `Arc` beside each keeps.
-#[derive(Default)]
-pub(crate) struct Inlines(RefCell<FastMap<usize, Kept>>);
+pub(crate) struct Inlines {
+    written: RefCell<FastMap<usize, Kept>>,
+    /// They are written as the judgement writes them (`draft`), and what they are put in too.
+    #[cfg(debug_assertions)]
+    pub(crate) judged: bool,
+}
+
+impl Default for Inlines {
+    fn default() -> Inlines {
+        Inlines {
+            written: Default::default(),
+            #[cfg(debug_assertions)]
+            judged: super::draft::runs(),
+        }
+    }
+}
 
 type Kept = (Arc<Def>, Rc<Inline>);
+
+#[cfg(debug_assertions)]
+impl Inlines {
+    /// Those the judgement writes, or the translation of the checked tree.
+    pub(super) fn judged(judged: bool) -> Inlines {
+        Inlines { judged, ..Inlines::default() }
+    }
+}
 
 struct Inline {
     code: Code,
@@ -69,14 +91,14 @@ impl Translate<'_> {
 
     fn inline(&self, d: &Arc<Def>) -> Result<Rc<Inline>, String> {
         let key = Arc::as_ptr(d) as usize;
-        if let Some((_, f)) = self.inlines.0.borrow().get(&key) {
+        if let Some((_, f)) = self.inlines.written.borrow().get(&key) {
             return Ok(f.clone());
         }
         let mut code = def(self.defs, d, self.inlines)?;
         let mut reads = vec![Reads::default(); code.params.len()];
         count(&mut code.body, false, &mut reads);
         let f = Rc::new(Inline { code, reads });
-        self.inlines.0.borrow_mut().insert(key, (d.clone(), f.clone()));
+        self.inlines.written.borrow_mut().insert(key, (d.clone(), f.clone()));
         Ok(f)
     }
 }
@@ -139,13 +161,7 @@ impl Put<'_, '_, '_> {
             Kind::Global(i) => Kind::Global(*i),
             Kind::Lit(l) => Kind::Lit(l.clone()),
             Kind::Call(c) => Kind::Call(Call {
-                callee: match &c.callee {
-                    Callee::Def(d) => Callee::Def(d.clone()),
-                    Callee::Builtin(b) => Callee::Builtin(b.clone()),
-                    Callee::Same(b) => Callee::Same(b.clone()),
-                    Callee::Join(r, j) => Callee::Join(r.clone(), *j),
-                    Callee::Convert(r) => Callee::Convert(r.clone()),
-                },
+                callee: c.callee.clone(),
                 types: c.types.iter().map(|t| self.ty(t)).collect(),
                 dicts: c.dicts.iter().map(|d| d.with(self.dicts)).collect(),
                 args: self.terms(&c.args),
@@ -169,6 +185,8 @@ impl Put<'_, '_, '_> {
                 Kind::Block(ss, t.as_ref().map(|t| Box::new(self.term(t))))
             }
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
+            #[cfg(debug_assertions)]
+            Kind::Later(_) => unreachable!("a function written"),
         };
         Term { kind, ty: self.ty(&t.ty), from: t.from.clone() }
     }

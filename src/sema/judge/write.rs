@@ -1,0 +1,466 @@
+//! The core of what was judged. The judgement writes it as it reads the text, each type one of the
+//! solver and what hangs on a constraint left open (`Open`); `Fill` writes the types found and what
+//! each constraint was decided as.
+
+use super::end::Scope as Roles;
+use super::*;
+use crate::sema::ast::Lit;
+use crate::sema::core::draft::{self, Draft, close, take};
+use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNTOLD, Var, VarId, put};
+use crate::sema::solve::{Outcome, Use, Written};
+use crate::types::traits::DictSrc;
+
+/// What a term is once the constraint of it is decided.
+pub(super) enum Open {
+    Is(Term),
+    /// A value at a place.
+    Goes(Goes),
+    /// The variable, handed to a step, as the reader at this place of the `join` takes it.
+    Fed { join: Id, reader: usize, of: VarId, have: T, takes: T },
+    /// The variable handed to a step by a junction, and whether the step gives what it was given.
+    Join { id: Id, of: VarId, step: Term, passes: bool },
+}
+
+pub(super) struct Goes {
+    pub(super) id: Id,
+    pub(super) term: Term,
+    pub(super) to: T,
+    pub(super) how: How,
+}
+
+/// The function value made of what is written at a place that takes one.
+#[derive(Clone)]
+pub(super) struct How {
+    pub(super) holds: Kept,
+    /// What gives the function is evaluated where that is called.
+    pub(super) tail: bool,
+    /// So does one that is a function written out, not as it says itself.
+    pub(super) all: bool,
+    pub(super) node: Option<u64>,
+    pub(super) from: Option<Pipe>,
+}
+
+pub(super) fn ty(t: T) -> Ty {
+    Ty::Var(t.number())
+}
+
+/// The type of a term not filled yet.
+pub(super) fn type_of(t: &Term) -> T {
+    match t.ty {
+        Ty::Var(n) => T::numbered(n),
+        _ => unreachable!("a type of the solver"),
+    }
+}
+
+pub(super) fn read(v: VarId, t: T) -> Term {
+    Term::new(Kind::Var(v), ty(t))
+}
+
+/// The function value of `params` that runs `body`.
+pub(super) fn function(holds: Kept, params: Vec<VarId>, body: Term, of: Ty) -> Term {
+    Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None, of: None })), of)
+}
+
+pub(super) fn scope(t: Term) -> Term {
+    let ty = t.ty.clone();
+    Term::new(Kind::Scope(Box::new(t)), ty)
+}
+
+impl How {
+    /// The function value `f` written as this says.
+    pub(super) fn on(&self, mut f: Term) -> Term {
+        if let Kind::Fn(g) = &mut f.kind {
+            g.node = self.node;
+        }
+        f.from = self.from.clone();
+        f
+    }
+}
+
+pub(super) struct Fill<'s, 'j, 'a> {
+    j: &'j mut Judge<'a>,
+    s: &'s Solver,
+    roles: &'s Roles,
+    w: Written<'s>,
+    /// The type variables of the signature.
+    tys: u32,
+    body: usize,
+    needs: Vec<draft::Need>,
+    /// By function of the group, what the variables of its signature are here.
+    own: FastMap<usize, Vec<Ty>>,
+    /// The literals named, by the variable.
+    lits: FastMap<VarId, (Lit, Ty)>,
+}
+
+impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
+    /// For the function `body` of the group, or the top level.
+    pub(super) fn new(j: &'j mut Judge<'a>, s: &'s Solver, roles: &'s Roles, body: usize) -> Fill<'s, 'j, 'a> {
+        let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
+        let mut w = s.written(0);
+        order.iter().for_each(|t| _ = w.ty(*t));
+        Fill { j, s, roles, w, tys: order.len() as u32, body, needs: Vec::new(), own: FastMap::default(), lits: FastMap::default() }
+    }
+
+    pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
+        self.term(&mut body);
+        let (vars, needs) = self.done();
+        Draft { vars, params, body, needs }
+    }
+
+    /// The variables and what is needed, once every term is filled.
+    pub(super) fn done(mut self) -> (Vec<Var>, Vec<draft::Need>) {
+        let mut vars = std::mem::take(&mut self.j.codes[self.body]);
+        vars.iter_mut().for_each(|v| self.ty(&mut v.ty));
+        (vars, self.needs)
+    }
+
+    fn known(&mut self, t: T) -> Ty {
+        let t = self.w.ty(t);
+        let tys = self.tys;
+        match t.has_vars() {
+            true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNTOLD }),
+            false => t,
+        }
+    }
+
+    fn ty(&mut self, t: &mut Ty) {
+        if let Ty::Var(n) = *t {
+            *t = self.known(T::numbered(n));
+        }
+    }
+
+    fn var(&mut self, t: T) -> VarId {
+        self.j.made(self.body, t)
+    }
+
+    fn need(&mut self, k: usize) -> u32 {
+        let need = self.j.obligation(self.s, &mut self.w, self.tys, k);
+        self.needs.push(need);
+        self.needs.len() as u32 - 1
+    }
+
+    pub(super) fn stmt(&mut self, s: &mut Stmt) {
+        match s {
+            Stmt::Let(_, t) | Stmt::Global(_, t) | Stmt::Unpack(_, t) | Stmt::Do(t) => self.term(t),
+        }
+    }
+
+    /// Writes the types and the choices in `t`.
+    pub(super) fn term(&mut self, t: &mut Term) {
+        if stack_low() {
+            return on_new_stack(|| self.term(t));
+        }
+        match &mut t.kind {
+            Kind::Later(n) => {
+                let open = std::mem::replace(&mut self.j.open[*n as usize], Open::Is(Term::new(Kind::Global(0), Ty::Nothing)));
+                *t = self.opened(open);
+                return;
+            }
+            Kind::Var(v) => {
+                if let Some(w) = self.j.same.get(&(self.body, *v)) {
+                    *v = *w;
+                }
+                if let Some((l, ty)) = self.lits.get(v) {
+                    *t = Term::new(Kind::Lit(l.clone()), ty.clone());
+                    return;
+                }
+            }
+            Kind::Global(_) | Kind::Lit(_) => {}
+            Kind::Call(c) => {
+                c.args.iter_mut().for_each(|t| self.term(t));
+                self.call(c);
+            }
+            Kind::Apply(f, args) => {
+                self.term(f);
+                args.iter_mut().for_each(|t| self.term(t));
+            }
+            Kind::Fn(f) => self.term(&mut f.body),
+            Kind::Tuple(ts) => ts.iter_mut().for_each(|t| self.term(t)),
+            Kind::Case(c) => {
+                self.term(&mut c.of);
+                c.arms.iter_mut().for_each(|a| self.term(&mut a.body));
+            }
+            Kind::Block(ss, r) => {
+                ss.retain_mut(|s| self.kept(s));
+                r.iter_mut().for_each(|t| self.term(t));
+                if let (true, Some(r)) = (ss.is_empty(), r) {
+                    *t = take(r);
+                    return;
+                }
+            }
+            Kind::Scope(t) => self.term(t),
+        }
+        self.ty(&mut t.ty);
+    }
+
+    /// Fills `s`; whether it does more than name a literal or another name for good, which then stands
+    /// where the name is read.
+    fn kept(&mut self, s: &mut Stmt) -> bool {
+        self.stmt(s);
+        let vars = &self.j.codes[self.body];
+        let made = |v: VarId| vars[v as usize].name.base.is_empty();
+        match s {
+            Stmt::Let(v, Term { kind: Kind::Lit(l), ty, .. }) if made(*v) => {
+                self.lits.insert(*v, (l.clone(), ty.clone()));
+                false
+            }
+            Stmt::Let(v, Term { kind: Kind::Var(w), .. }) if made(*v) && made(*w) => {
+                self.j.same.insert((self.body, *v), *w);
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// The variables `t`, filled, binds made its own, which then runs in a function value of its own:
+    /// `new` is what stands for each bound so far.
+    fn own_names(&mut self, t: &mut Term, new: &mut FastMap<VarId, VarId>) {
+        if stack_low() {
+            return on_new_stack(|| self.own_names(t, new));
+        }
+        let bind = |f: &mut Self, v: &mut VarId, new: &mut FastMap<VarId, VarId>| {
+            *v = *new.entry(*v).or_insert_with(|| {
+                let of = f.j.codes[f.body][*v as usize].clone();
+                f.j.codes[f.body].push(of);
+                f.j.codes[f.body].len() as VarId - 1
+            });
+        };
+        match &mut t.kind {
+            Kind::Var(v) => *v = new.get(v).copied().unwrap_or(*v),
+            Kind::Block(ss, r) => {
+                for s in ss {
+                    match s {
+                        Stmt::Let(v, t) => {
+                            self.own_names(t, new);
+                            bind(self, v, new);
+                        }
+                        Stmt::Unpack(vs, t) => {
+                            self.own_names(t, new);
+                            vs.iter_mut().flatten().for_each(|v| bind(self, v, new));
+                        }
+                        Stmt::Global(_, t) | Stmt::Do(t) => self.own_names(t, new),
+                    }
+                }
+                r.iter_mut().for_each(|t| self.own_names(t, new));
+            }
+            k => {
+                if let Kind::Fn(f) = k {
+                    f.of.iter_mut().for_each(|v| *v = new.get(v).copied().unwrap_or(*v));
+                }
+                crate::sema::core::uses::parts(k, &mut |t| self.own_names(t, new));
+            }
+        }
+    }
+
+    fn call(&mut self, c: &mut CoreCall) {
+        if let Some(DictSrc::Slot(k)) = c.dicts.first()
+            && let Need::Own(j) = self.j.needs[*k as usize].2
+        {
+            if !self.own.contains_key(&j) {
+                let ts = self.j.order(self.s, j).into_iter().map(|t| self.known(t)).collect();
+                self.own.insert(j, ts);
+            }
+            c.types.clone_from(&self.own[&j]);
+        } else {
+            for t in &mut c.types {
+                match t {
+                    Ty::Nothing => *t = UNTOLD,
+                    t => self.ty(t),
+                }
+            }
+        }
+        if !c.dicts.is_empty() {
+            let slot = |d: &DictSrc| if let DictSrc::Slot(k) = d { *k as usize } else { unreachable!("a need") };
+            c.dicts = c.dicts.iter().map(|d| DictSrc::Slot(self.need(slot(d)))).collect();
+        }
+    }
+
+    fn opened(&mut self, open: Open) -> Term {
+        match open {
+            Open::Is(mut t) => {
+                self.term(&mut t);
+                t
+            }
+            Open::Goes(Goes { id, mut term, to, how }) => {
+                let have = type_of(&term);
+                self.term(&mut term);
+                self.gone(id, term, have, to, &how)
+            }
+            Open::Fed { join, reader, of, have, takes } => {
+                let of = self.j.same.get(&(self.body, of)).copied().unwrap_or(of);
+                let t = Term::new(Kind::Var(of), self.known(have));
+                let Outcome::Join(_, puts) = self.s.outcome(join) else { return t };
+                match puts[reader] {
+                    Some(id) => self.gone(id, t, have, takes, &How { holds: Kept::Copies, tail: false, all: false, node: None, from: None }),
+                    None => t,
+                }
+            }
+            Open::Join { id, of, mut step, passes } => {
+                let mut x = Term::new(Kind::Var(of), self.j.codes[self.body][of as usize].ty.clone());
+                self.term(&mut x);
+                self.term(&mut step);
+                let Outcome::Join(u, _) = self.s.outcome(id) else { return x };
+                let Kind::Fn(f) = &step.kind else { unreachable!("a step") };
+                let (gives, at) = (f.body.ty.clone(), self.roles.junctions[u.def]);
+                let mut takes = self.j.codes[self.body][f.params[0] as usize].ty.clone();
+                self.ty(&mut takes);
+                step.ty = Ty::function(&[takes], gives.clone());
+                let mut types: Vec<Ty> = u.vars.iter().map(|t| self.known(*t)).collect();
+                if passes && let Some(Ty::Var(k)) = self.roles.defs[at].role.as_ref().and_then(|r| r.sig.params[0].ty.one_param()).map(|(_, r)| r) {
+                    types[*k as usize] = gives;
+                }
+                self.role(at, types, u, vec![step, x], true)
+            }
+        }
+    }
+
+    /// The call of the role definition `at`.
+    fn role(&mut self, at: usize, types: Vec<Ty>, u: &Use, args: Vec<Term>, joins: bool) -> Term {
+        let (r, applies) = self.roles.call(at);
+        let sig = &r.def.role.as_ref().expect("a role definition").sig;
+        let ty = put(&sig.result, &types);
+        let mut dicts = Vec::new();
+        if !r.def.role.as_ref().expect("a role definition").wheres.get().is_empty() || r.def.role.as_ref().is_some_and(|r| r.needs) {
+            let k = self.j.needs.len();
+            self.j.needs.push((self.body, None, Need::Role(r.def.clone(), u.vars.clone())));
+            dicts.push(DictSrc::Slot(self.need(k)));
+        }
+        let callee = match joins {
+            true => Callee::Join(r, Joins { early: false, applies }),
+            false => Callee::Convert(r),
+        };
+        Term::new(Kind::Call(CoreCall { callee, types, dicts: dicts.into(), args }), ty)
+    }
+
+    /// `t`, filled, of the type `have`, as the constraint `id` took it to the type `to`.
+    fn gone(&mut self, id: Id, mut t: Term, have: T, to: T, how: &How) -> Term {
+        if let (true, Kind::Fn(f), false) = (how.all, &mut t.kind, matches!(self.s.outcome(id), Outcome::Curried)) {
+            f.holds = how.holds;
+            let vars = &mut self.j.codes[self.body];
+            f.params.iter().for_each(|v| vars[*v as usize].name = crate::sym::Sym::EMPTY.into());
+        }
+        let wrapped = |s: &Self| match s.s.outcome(id) {
+            Outcome::Tupled => Some(true),
+            Outcome::Curried => Some(false),
+            _ => None,
+        };
+        match self.s.outcome(id) {
+            Outcome::Convert(u) => {
+                let at = self.roles.converts[u.def];
+                let types = u.vars.iter().map(|t| self.known(*t)).collect();
+                self.role(at, types, u, vec![t], false)
+            }
+            Outcome::Constant(inner) => {
+                let (a, r) = one_param(&self.s.types, to).expect("a function taken");
+                let a = self.var(a);
+                if how.holds == Kept::Copies {
+                    self.own_names(&mut t, &mut FastMap::default());
+                }
+                let body = self.gone(*inner, t, have, r, &How { holds: Kept::Copies, tail: false, all: false, node: None, from: None });
+                let whole = self.known(to);
+                how.on(function(how.holds, vec![a], body, whole))
+            }
+            _ if how.tail && !matches!(t.kind, Kind::Fn(_) | Kind::Var(_)) && matches!(t.ty, Ty::Fn(..)) => {
+                let ps: Vec<T> = self.s.types.function(to).expect("a function").0.to_vec();
+                let params: Vec<VarId> = ps.iter().map(|t| self.var(*t)).collect();
+                let f = match wrapped(self) {
+                    Some(whole) => self.taken(t, have, to, whole, how.holds),
+                    None => t,
+                };
+                let reads = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.known(*t))).collect();
+                let (whole, gives) = (f.ty.clone(), f.ty.params_of().1.clone());
+                how.on(function(how.holds, params, Term::new(Kind::Apply(Box::new(f), reads), gives), whole))
+            }
+            _ => match (wrapped(self), &t.kind) {
+                (Some(whole), _) => {
+                    let (from, node) = (t.from.clone(), how.node);
+                    let f = self.taken(t, have, to, whole, how.holds);
+                    written_as(f, from, node)
+                }
+                (None, Kind::Fn(_)) => {
+                    let from = t.from.clone();
+                    written_as(t, from, how.node)
+                }
+                (None, _) => t,
+            },
+        }
+    }
+
+    /// The function `f` of several parameters, of type `have`, as the one of one parameter `to`: of
+    /// the tuple of them where `whole`, else of the first one.
+    fn taken(&mut self, mut f: Term, have: T, to: T, whole: bool, holds: Kept) -> Term {
+        let (ps, r) = self.s.types.function(have).map(|(ps, r)| (ps.to_vec(), r)).expect("a function");
+        let from = f.from.clone();
+        let mut out = Vec::new();
+        while let Kind::Block(ss, Some(t)) = &mut f.kind {
+            out.append(ss);
+            f = take(t);
+        }
+        let (holds, params, body, of) = match &mut f.kind {
+            Kind::Fn(g) => (g.holds, std::mem::take(&mut g.params), take(&mut g.body), None),
+            _ => {
+                let ty = f.ty.clone();
+                let v = match f.kind {
+                    Kind::Var(v) => v,
+                    _ => {
+                        let v = self.var(have);
+                        out.push(Stmt::Let(v, f));
+                        v
+                    }
+                };
+                let params: Vec<VarId> = ps.iter().map(|t| self.var(*t)).collect();
+                let args = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.known(*t))).collect();
+                let mut body = Term::new(Kind::Apply(Box::new(Term::new(Kind::Var(v), ty)), args), self.known(r));
+                body.from = from;
+                (holds, params, body, Some(v))
+            }
+        };
+        let (first, body) = match whole {
+            true => {
+                let a = one_param(&self.s.types, to).expect("a function taken").0;
+                let x = self.var(a);
+                let unpack = Stmt::Unpack(params.iter().map(|v| Some(*v)).collect(), Term::new(Kind::Var(x), self.known(a)));
+                (x, close(vec![unpack], Some(body)))
+            }
+            false => {
+                let rest: Vec<Ty> = ps[1..].iter().map(|t| self.known(*t)).collect();
+                let rest = Ty::function(&rest, body.ty.clone());
+                (params[0], function(Kept::Copies, params[1..].to_vec(), body, rest))
+            }
+        };
+        let to = self.known(to);
+        let mut f = function(holds, vec![first], body, to);
+        if let Kind::Fn(g) = &mut f.kind {
+            g.of = of;
+        }
+        close(out, Some(f))
+    }
+}
+
+/// The function value `f`, or the one it gives last, written as `from`; `node` where it is one.
+fn written_as(mut f: Term, from: Option<Pipe>, node: Option<u64>) -> Term {
+    if let Kind::Fn(g) = &mut f.kind
+        && g.of.is_none()
+    {
+        g.node = node;
+    }
+    let mut at = &mut f;
+    while let Kind::Block(_, Some(_)) = &at.kind {
+        let Kind::Block(_, Some(t)) = &mut at.kind else { unreachable!("a block") };
+        at = t;
+    }
+    if let Kind::Fn(_) = &at.kind {
+        at.from = from;
+    }
+    f
+}
+
+/// The call of `callee`, or the `case` `arms`, on every argument; `types` the variables of its
+/// signature, `dicts` the places of its needs.
+pub(super) fn called(callee: Callee, types: Vec<Ty>, dicts: Arc<[DictSrc]>, mut args: Vec<Term>, arms: Option<Vec<Arm>>, gives: Ty) -> Term {
+    let kind = match arms {
+        Some(arms) => Kind::Case(Box::new(Case { of: args.pop().expect("a value taken apart"), arms })),
+        None => Kind::Call(CoreCall { callee, types, dicts, args }),
+    };
+    Term::new(kind, gives)
+}

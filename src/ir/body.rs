@@ -345,6 +345,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     (a, _) => a,
                 }
             }
+            #[cfg(debug_assertions)]
+            Kind::Later(_) => unreachable!("a term written"),
         })
     }
 
@@ -695,6 +697,8 @@ impl<'t> Binds<'t> {
                 r.iter().for_each(|t| self.term(t));
             }
             Kind::Scope(t) => self.term(t),
+            #[cfg(debug_assertions)]
+            Kind::Later(_) => {}
         }
     }
 }

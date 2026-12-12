@@ -247,7 +247,7 @@ fn undecided(dir: &Path, judged: &Path, all: bool) -> Vec<String> {
     for l in found.lines() {
         let mut parts = l.splitn(3, '\t');
         if let (Some(kind), Some(what), Some(how)) = (parts.next(), parts.next(), parts.next())
-            && !matches!(kind, "same" | "refused")
+            && !matches!(kind, "same" | "same core" | "old core" | "refused")
         {
             met.insert(format!("{kind}\t{what}"), how);
         }

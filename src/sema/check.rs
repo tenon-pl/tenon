@@ -113,7 +113,7 @@ impl Compiled {
     fn check_flow(&self) -> Result<(), String> {
         let r = self.top_flow();
         #[cfg(debug_assertions)]
-        super::judge::tops(&[], None, self.steps(0, 0), self.shown(), r.as_ref().err());
+        super::judge::tops(&self.drafts, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err());
         r
     }
 
@@ -190,7 +190,7 @@ impl Compiled {
         super::select::scope(defs.roles(), || {
             let r = check();
             #[cfg(debug_assertions)]
-            super::judge::tops(&[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err());
+            super::judge::tops(&self.drafts, &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err());
             r
         })
     }
@@ -213,7 +213,7 @@ impl Compiled {
         let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
             let r = self.check_flow_from(from, top, write);
             #[cfg(debug_assertions)]
-            super::judge::tops(&top.types, top.previous.as_ref(), self.steps(0, from), if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped }, r.as_ref().err());
+            super::judge::tops(&self.drafts, &top.types, top.previous.as_ref(), self.steps(0, from), if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped }, r.as_ref().err());
             r
         })?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);

@@ -10,6 +10,17 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct T(pub(super) u32);
 
+impl T {
+    pub(crate) fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The type of the number `n`, which `number` gave.
+    pub(crate) fn numbered(n: u32) -> T {
+        T(n)
+    }
+}
+
 /// The outermost constructor of a type; its parts are the arguments of the node.
 #[derive(Clone, Debug)]
 pub(crate) enum Head {
