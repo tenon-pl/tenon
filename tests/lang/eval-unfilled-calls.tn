@@ -368,9 +368,7 @@ ox = (opt.some 4)
 # expect warning: (def (sm t) ...) is never used: it runs only where a later item calls it
 # expect warning: def @inline (z x): parameter x is never used in the body
 # expect warning: def @inline (y x): parameter x is never used in the body
-# expect warning: 7 does not read the previous step's output, which is dropped
 # expect warning: (y 5) does not read the previous step's output, which is dropped
-# expect warning: 7 does not read the previous step's output, which is dropped
 # expect value: (5, 8)
 
 # ---
@@ -473,7 +471,6 @@ g
 
 # expect stderr: 66
 # expect stderr: 82
-# expect warning: (sel 1 (q:num = inc) 1 q:num = 1) does not read the previous step's output, which is dropped
 # expect warning: f: (sel 1 (q:num = inc |> q) 1 (q + 4)) does not read the previous step's output, which is dropped
 # expect warning: h: (t3 (v:num = id + 5 |> v) (v:num = 10 |> v) (v:num = id * 3 |> v)) does not read the previous step's output, which is dropped
 # expect value: 1
@@ -504,3 +501,20 @@ g
 (print (one_of inc 1))
 
 # expect error: inc gives num->num here, where one_of takes x:a (the program starts with no previous output)
+
+# ---
+# A function whose first parameter takes several is a function value where nothing comes before it, in a step
+# whose value is dropped too.
+(import imports.flow)
+(def (add k:num n:num) k * 10 + n)
+(def (one_and f:num->num->num x:num) (f 1 x))
+(one_and) |> 1
+(def (g) (print "g") |> one_and |> 2)
+h:(num->num->num)->num->num = one_and
+(print g (h add 2))
+
+# expect stderr: g
+# expect stderr: 2 12
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect warning: g: 2 does not read the previous step's output, which is dropped
+# expect value: 1

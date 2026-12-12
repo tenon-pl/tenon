@@ -69,23 +69,25 @@
 # expect value: (4, d)
 
 # ---
-# An @inline one, whose body starts from its last parameter or, without one, passes on one more.
+# An @inline one, whose body starts from its last parameter or reads no value, takes the parameters written.
 (import imports.flow)
 (def @inline (check c:num m:text) (print "check" c m))
 (def @inline (last c:num m:text) m |> (print "last" c))
 (def @inline (check3 a:num c:num m:text) (print "check3" a c m))
 (1, "a") |> last |> print
-(1, "a", 9) |> check |> print
-(2, "a", 9) |> (check3 1) |> print
+(1, "a") |> check |> print
+(2, "a") |> (check3 1) |> print
+(list.one (3, "b")) |> check |> print
 
 # expect stderr: last 1
 # expect stderr: a
 # expect stderr: check 1 a
-# expect stderr: (1, a, 9)
+# expect stderr: (1, a)
 # expect stderr: check3 1 2 a
-# expect stderr: (2, a, 9)
-# expect warning: (1, "a", 9) does not read the previous step's output, which is dropped
-# expect value: (2, a, 9)
+# expect stderr: (2, a)
+# expect stderr: check 3 b
+# expect stderr: [(3, b)]
+# expect value: [(3, b)]
 
 # ---
 (import imports.flow)
@@ -156,5 +158,4 @@
 # expect stderr: (1, p)
 # expect stderr: check 1 p
 # expect stderr: 1
-# expect warning: 1 does not read the previous step's output, which is dropped
 # expect value: 1

@@ -114,7 +114,7 @@ pub(crate) fn is_self_call(d: &Def, me: &Def) -> bool {
 /// of the function it is written in on as it is, at its own place and fed as it is.
 pub(crate) fn passes_through(d: &Def, args: &Args, n: usize) -> bool {
     d.params.iter().enumerate().filter(|(_, p)| matches!(p.ty, Ty::Fn(..))).all(|(i, _)| {
-        i < n && args.cell.wrap(i).is_none() && matches!(&args[i], Pipe::Var(Slot::Param(j, _, cell)) if *j == i && cell.joint().is_none_or(|j| j.plain))
+        i < n && args.cell.wrap(i).is_none() && matches!(&args[i], Pipe::Var(Slot::Param(j, _, cell)) if *j == i && cell.read().is_none() && cell.joint().is_none_or(|j| j.plain))
     })
 }
 

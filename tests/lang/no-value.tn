@@ -79,7 +79,6 @@ g = (x = 3)
 (5 |> y = (x = 3) |> (print (inc (x = 4)) ((x = 5), 1) ((x = 6) == 5)) |> y + x)
 
 # expect stderr: 6 (5, 1) 1
-# expect warning: y + x does not read the previous step's output, which is dropped
 # expect warning: variable x is bound again before its value is read
 # expect value: 11
 
@@ -196,3 +195,17 @@ g = (x = 3)
 (def (g n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
 # expect error: def (g n): the body gives text, where its calls in the functions it calls each other with take num
+
+# ---
+# A step that prints the value before it, or hands it on as an argument by an assignment, reads it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+1 |> print |> 2 |> (inc (x = 3)) |> print
+1 |> (print (x = 3)) |> 2
+
+# expect stderr: 1
+# expect stderr: 3
+# expect stderr: 1
+# expect warning: variable x is bound and never read
+# expect warning: variable x is bound again before its value is read
+# expect value: 2

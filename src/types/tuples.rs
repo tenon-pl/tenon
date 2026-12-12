@@ -1,7 +1,7 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`.
 
-use crate::sema::ast::{Choice, Fun, Holds, On, Pipe, Slot, show_tuple_taken, stage, starts_with_value};
-use crate::sema::elab::{ELEM, Elab, leaves_reading, name_read, reading_of, some_value};
+use crate::sema::ast::{Choice, Holds, On, Pipe, Slot, show_tuple_taken, stage};
+use crate::sema::elab::{ELEM, Elab, leaves_reading, name_read, param_var, reading_of, some_value};
 use crate::sym::Sym;
 use crate::parse::syntax::{Node, Pipeline, Syn};
 use crate::types::Ty;
@@ -101,21 +101,29 @@ impl<'a> Elab<'a> {
         let st = &pl.stages[0];
         let x = &st.items[0];
         let alone = st.items.len() == 1 && pl.stages.len() == 1;
+        // Where a function of one value is taken, the check tells how a function held goes there.
+        let held = match want {
+            Wanted::Nothing => true,
+            Wanted::Type(w) | Wanted::Written(w) => !w.reads_given(),
+            Wanted::Open => false,
+        };
         let out = match &x.node {
             Node::Assign(crate::parse::syntax::Lhs::Name(n) | crate::parse::syntax::Lhs::Typed(n, _), _) => return Err(format!("a position of a tuple is a value, not an assignment: {n} = ...")),
             Node::Tuple(_) => self.tuple_literal(x, want)?,
             Node::Name(n) if alone && self.tuple_var(*n).is_some() => self.tuple_term(x, want)?,
-            Node::Name(n) if alone && self.param(*n).is_none() && self.fn_var(*n).is_some() => {
+            Node::Name(n) if alone && held && self.param(*n).is_none() && self.fn_var(*n).is_some() => {
                 let f = self.fn_read(*n);
                 let Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) = &f else { unreachable!("a function variable read") };
                 let t = t.clone();
                 (f, t)
             }
-            Node::Name(n) if alone && self.param(*n).is_some_and(|i| self.params[i].ty.as_ref().is_some_and(Ty::is_function)) => {
+            Node::Name(n) if alone && held && self.param(*n).is_some_and(|i| self.params[i].ty.as_ref().is_some_and(Ty::is_function)) => {
                 let i = self.param(*n).unwrap();
                 self.count_param(*n);
                 (Pipe::Var(Slot::Param(i, (*n).into(), Default::default())), self.params[i].ty.clone().unwrap())
             }
+            Node::Name(n) if alone && !held && let Wanted::Type(w) | Wanted::Written(w) = want
+                && let Some(f) = self.held_function(*n) => (f, w.clone()),
             _ if let Wanted::Type(w) | Wanted::Written(w) = want
                 && w.is_function() =>
             {
@@ -129,9 +137,18 @@ impl<'a> Elab<'a> {
                 let (has_previous, mut value) = (self.has_previous, some_value());
                 let p = self.readings(On::Arg, 3, &mut |e: &mut Self, k| match k {
                     Choice::VALUE => {
-                        let (p, t) = e.position_value(x, alone)?;
+                        let (p, t) = match x.name() {
+                            Some(n) if alone && (e.param(n).is_some() || e.fn_var(n).is_some()) => e.position(pl, Wanted::Nothing)?,
+                            _ => e.position_value(x, alone)?,
+                        };
                         value = t;
                         Ok(p)
+                    }
+                    _ if let Some(n) = x.name().filter(|n| alone && e.param(*n).is_none() && e.fn_var(*n).is_some()) => Ok(e.fn_read(n)),
+                    _ if let Some(i) = x.name().filter(|_| alone).and_then(|n| e.param(n)) => {
+                        let n = e.params[i].name;
+                        e.count_param(n);
+                        Ok(param_var(i, n))
                     }
                     k => {
                         e.has_previous = k == Choice::STEP;
@@ -153,12 +170,25 @@ impl<'a> Elab<'a> {
         Ok(out)
     }
 
+    /// The function variable `n`, or the parameter whose type is known to be a function type, read.
+    fn held_function(&mut self, n: Sym) -> Option<Pipe> {
+        match self.param(n) {
+            Some(i) if self.params[i].ty.as_ref().is_some_and(Ty::is_function) => {
+                self.count_param(n);
+                Some(param_var(i, n))
+            }
+            Some(_) => None,
+            None => self.fn_var(n).map(|_| self.fn_read(n)),
+        }
+    }
+
     /// Whether the item `x` may be read as a function where a type says so: anything but a
-    /// text, a tuple and a name that names a parameter, a variable or nothing.
+    /// text, a tuple and a name that names a parameter of a value type, a value variable or nothing.
     fn may_be_function(&self, x: &Syn) -> bool {
         match &x.node {
             Node::Str(_) | Node::Tuple(_) => false,
-            Node::Name(n) => self.param(*n).is_none() && self.fn_var(*n).is_none() && !self.value_var(*n) && var_index(*n).is_none() && !self.unknown(*n),
+            Node::Name(n) if let Some(i) = self.param(*n) => self.params[i].ty.as_ref().is_none_or(Ty::is_function),
+            Node::Name(n) => self.fn_var(*n).is_some() || !self.value_var(*n) && var_index(*n).is_none() && !self.unknown(*n),
             _ => true,
         }
     }
@@ -260,44 +290,6 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// Whether the tuple or function value `p` gives reads the previous step's output: one of
-    /// the tuple's positions does, or the call that gives it takes that output.
-    /// Whether `p` gives its value without reading the previous step's output.
-    fn gives_value(&self, p: &Pipe) -> bool {
-        match p {
-            Pipe::Tuple(..) => !self.tuple_reads(p),
-            p => starts_with_value(p),
-        }
-    }
-
-    pub(crate) fn tuple_reads(&self, p: &Pipe) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.tuple_reads(p));
-        }
-        match p {
-            Pipe::Tuple(ps, _) => ps.iter().any(|(q, t)| match t {
-                Ty::Var(ELEM) => match q {
-                    Pipe::Tuple(..) => self.tuple_reads(q),
-                    Pipe::Var(Slot::Param(..)) => false,
-                    q if crate::sema::ast::written_value(q) => self.reads_previous(q),
-                    q => !starts_with_value(q),
-                },
-                t if t.is_value() => !starts_with_value(q),
-                Ty::Tuple(_) => self.tuple_reads(q),
-                _ => false,
-            }),
-            Pipe::Name(n) => *n == crate::sema::ast::given(),
-            Pipe::App(Fun::Def(c), args) => c.def.step() && args.len() <= c.def.params.len(),
-            Pipe::Apply(a) => a.takes_previous,
-            // Bindings of values pass on the previous step's output to the step after them.
-            Pipe::Seq(ps) => match ps.iter().find(|q| !matches!(q, Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) if self.gives_value(r))) {
-                Some(q @ Pipe::Tuple(..)) => self.tuple_reads(q),
-                Some(q) => !starts_with_value(q),
-                None => false,
-            },
-            _ => false,
-        }
-    }
 }
 
 /// The body `p` of a definition with the parameters written alone in positions of its tuples

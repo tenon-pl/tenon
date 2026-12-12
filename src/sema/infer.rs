@@ -358,7 +358,14 @@ struct Pending<'a> {
 }
 
 pub(crate) type Decide = fn(&Infer<'_>, &Ty) -> Option<usize>;
-pub(crate) type Fallback = fn(&Infer<'_>, &Ty) -> usize;
+pub(crate) type Fallback = fn(&Infer<'_>, &Ty) -> Left;
+
+/// The reading taken where no type tells it: how many parameters a function has (`First`) is
+/// settled before the readings that rest on the types of values.
+pub(crate) enum Left {
+    First(usize),
+    Last(usize),
+}
 type Run<'a> = Box<dyn FnOnce(&mut Infer<'a>, usize) -> Result<(), String> + 'a>;
 
 enum Outcome {
@@ -1400,10 +1407,14 @@ impl<'a> Infer<'a> {
                     return Ok(());
                 }
                 None if self.no_results() || self.taken_as_fn() => continue,
-                None => std::mem::take(&mut self.pending).into_values().map(|p| {
-                    let k = (p.default)(self, &p.on);
-                    (p, k)
-                }).collect(),
+                None => {
+                    let left: Vec<(u64, Left)> = self.pending.iter().map(|(&n, p)| (n, (p.default)(self, &p.on))).collect();
+                    let first = left.iter().any(|(_, k)| matches!(k, Left::First(_)));
+                    left.into_iter().filter_map(|(n, k)| match k {
+                        Left::Last(_) if first => None,
+                        Left::First(k) | Left::Last(k) => Some((self.pending.remove(&n)?, k)),
+                    }).collect()
+                }
             };
             for (p, k) in picks {
                 let outer = (self.base, self.span, std::mem::replace(&mut self.locals, p.locals.child()), std::mem::replace(&mut self.expanding, p.inside.clone()), self.body);
@@ -1433,7 +1444,10 @@ impl<'a> Infer<'a> {
     /// junction to a step that takes a function the type that step takes, as `finish` does;
     /// whether there was one.
     fn taken_as_fn(&mut self) -> bool {
-        let ons: Vec<Ty> = self.pending.values().map(|p| self.resolve(&p.on)).filter(|t| matches!(t, Ty::Var(_))).collect();
+        let ons: Vec<Ty> = self.pending.values().flat_map(|p| match &self.resolve(&p.on) {
+            Ty::Tuple(ts) => ts.iter().map(|t| self.resolve(t)).collect(),
+            t => vec![t.clone()],
+        }).filter(|t| matches!(t, Ty::Var(_))).collect();
         let takes: Vec<(Ty, Ty)> = self.waiting.values().map(|j| (self.resolve(&j.g), self.resolve(&j.p))).filter(|(g, p)| ons.contains(g) && matches!(p, Ty::Fn(..))).collect();
         takes.iter().fold(false, |any, (g, p)| self.attempt(|cx| cx.unify(g, p)) || any)
     }
