@@ -1,0 +1,329 @@
+//! What a host reads and runs through the public names of `tenon_lang` (`docs/host.md`): a
+//! definition called from Rust, the state of a run, the queries of `Compiled` and `Registry`,
+//! values and names; with the library `api` installed after std.
+
+#![forbid(unsafe_code)]
+
+use std::cell::Cell;
+use std::rc::Rc;
+use tenon_lang::{Carrier, Cx, Error, Foreign, Full, Library, Obj, Options, Program, RunStep, Shape, Step, Sym, Ty, Value, execute, execute_then, installed, rust_path, typed};
+
+const API: &str = "\
+# The module api, which every program opens.
+
+(import num)
+(import io)
+
+(crate \"here\" @path \"lib\")
+(crate \"there\" \"1.2\" @feature \"f\" @no_default_features)
+(rust crate::lib)
+
+# A numbered box.
+(foreign @clone @rust crate::lib::Box box obj)
+# A word of 32 bits.
+(foreign @rust u32 small word)
+
+# A box of n.
+(extern @pure (box_of n:num) box)
+# The innermost level, 0 outside any.
+(extern (level) num)
+# p one level deeper.
+(extern (deeper p:num->num n:num) num)
+# The sum of the twenty numbers.
+(extern @pure (sum_of a:num b:num c:num d:num e:num f:num g:num h:num i:num j:num k:num l:num m:num n:num o:num p:num q:num r:num s:num t:num) num)
+# p where nothing failed before, its error recorded; n where it fails.
+(extern (tried p:num->num n:num) num)
+";
+
+const MORE: &str = "\
+# The module more, which a program imports.
+
+(import num)
+
+# The most of it.
+most = 7
+least = 1
+(def @inline (twice n:num) n * 2)
+# n plus most.
+(def (up n:num) n + most)
+";
+
+mod lib {
+    use super::*;
+
+    #[derive(Clone)]
+    pub struct Box(pub u64);
+
+    impl Foreign for Box {
+        const NAME: &'static str = "box";
+        fn same(&self, o: &Box) -> bool {
+            self.0 == o.0
+        }
+        fn show(&self) -> String {
+            format!("box {}", self.0)
+        }
+    }
+
+    pub struct Level(pub u64);
+
+    pub fn box_of(n: u64) -> Box {
+        Box(n)
+    }
+
+    pub fn level(cx: &Cx) -> u64 {
+        cx.state::<Level>().map_or(0, |l| l.0)
+    }
+
+    pub fn deeper<S: Step<u64, u64>>(cx: &Cx, p: &S, n: u64) -> Result<u64, Error> {
+        cx.with_state(Rc::new(Level(level(cx) + 1)), || p.call(cx, n))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn sum_of(_: &Cx, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> u64 {
+        [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t].iter().sum()
+    }
+
+    pub fn tried<S: Step<u64, u64>>(cx: &Cx, p: &S, n: u64) -> u64 {
+        p.call(cx, n).unwrap_or_else(|e| {
+            e.fail();
+            n
+        })
+    }
+}
+
+thread_local! {
+    static STARTS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+fn library() -> Library {
+    type F = RunStep<u64, u64>;
+    let mut l = Library::new("api");
+    l.source_file("api", &file("api.tn"), API).source("more", MORE, "more for tests").opens("api");
+    l.foreign::<lib::Box>(rust_path!(crate::lib::Box)).word::<u32>("small", "u32");
+    l.typed("api.box_of", typed!(lib::box_of));
+    l.typed("api.level", typed!(lib::level));
+    l.typed("api.deeper", typed!(lib::deeper::<F>));
+    l.typed("api.sum_of", typed!(lib::sum_of));
+    l.typed("api.tried", typed!(lib::tried::<F>));
+    l.on_start(|_| STARTS.set((STARTS.get().0 + 1, STARTS.get().1)));
+    l.on_start(|_| STARTS.set((STARTS.get().0, STARTS.get().1 + 1)));
+    l
+}
+
+fn file(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/host-api").join(name)
+}
+
+fn install() {
+    tenon_lang::install(vec![tenon_std::library(), library()]).unwrap_or_else(|e| panic!("{e}"));
+}
+
+fn read(source: &str) -> tenon_lang::Compiled {
+    install();
+    let mut p = Program::new();
+    p.read(source.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    p.finish().unwrap_or_else(|e| panic!("{e}")).0
+}
+
+fn run(source: &str) -> Result<Option<String>, String> {
+    execute(&read(source), &Options::default()).map(|r| r.written).map_err(|e| e.to_string())
+}
+
+fn word(v: Result<Value, Error>) -> Result<u64, String> {
+    match v {
+        Ok(Value::Word(n)) => Ok(n),
+        Ok(_) => Err("no word".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[test]
+fn a_definition_is_called_from_rust() {
+    let c = read("(def @junction (apply step x) (step x))\nk = 3\n(def (up n:num) n + k)\n(def (two a:num n:num) a + n)\n(def (seen n:num) (deeper (id * 0 + level) n) * 10 + level)\n(def (down n:num) n |> (if (id == 0) 0 (1 + (down (id - 1)))))\n(up 1)");
+    assert!(c.function("program.two").is_none() && c.function("program.none").is_none(), "only one without parameters but the last");
+    execute_then(&c, &Options::default(), || {
+        let up = c.function("program.up").unwrap();
+        assert_eq!(word(up.call(Value::Word(4))), Ok(7));
+        assert_eq!(up.name(), "up");
+        assert!(up.id().is_some() && up.id() == c.function("program.up").unwrap().id() && up.failed().is_none());
+        let seen = c.function("program.seen").unwrap();
+        assert_ne!(up.id(), seen.id());
+        assert_eq!(word(seen.call(Value::Word(0))), Ok(10), "a run of its own, with no state");
+        assert_eq!(word(seen.call_with(Value::Word(0), Rc::new(lib::Level(5)))), Ok(65), "the state given is innermost");
+        let down = c.function("program.down").unwrap();
+        assert_eq!(word(down.call(Value::Word(1000))), Ok(1000));
+        assert_eq!(word(down.call(Value::Word(5000))), Err("recursion deeper than 2000 calls in down, the run's limit".into()));
+        Error::new("given up").fail();
+        assert_eq!(up.failed().map(|e| e.to_string()).as_deref(), Some("given up"));
+        assert_eq!(word(up.call(Value::Word(4))), Err("given up".into()));
+    })
+    .unwrap();
+}
+
+#[test]
+fn the_state_of_a_run_is_the_innermost_one() {
+    assert_eq!(run("(def @junction (apply step x) (step x))\n(def (at n:num) n * 0 + level)\n(level, (deeper at 0), (deeper (deeper at) 0), level)").unwrap().as_deref(), Some("(0, 1, 2, 0)"));
+}
+
+#[test]
+fn a_host_function_takes_twenty_parameters_after_the_context() {
+    assert_eq!(run("(sum_of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)").unwrap().as_deref(), Some("210"));
+}
+
+#[test]
+fn no_function_argument_runs_once_an_error_is_recorded() {
+    assert_eq!(run("(def (bad n:num) (assert 0 \"bad\") |> n)\n(tried bad 1)"), Err("bad".into()));
+}
+
+#[test]
+fn a_library_has_one_on_start() {
+    install();
+    let before = STARTS.get();
+    run("1").unwrap();
+    assert_eq!(STARTS.get(), (before.0, before.1 + 1), "the last one given, called once as a program starts");
+}
+
+#[test]
+fn a_compiled_program_tells_what_it_defines() {
+    let c = read("(import more)\na = 1\n(def (f x:num) (x, (twice x)))\nb = 2\n(def (more.up n:num) n - 1)\n(f 3)");
+    assert_eq!(c.full_names("f"), ["program.f"]);
+    assert_eq!(c.full_names("up"), ["more.up"]);
+    assert_eq!(c.full_names("nothing"), Vec::<String>::new());
+    assert_eq!((c.variables("program"), c.variables("more")), (vec!["a", "b"], vec!["most", "least"]));
+    assert_eq!(c.signature("up").as_deref(), Some("(up n:num) num"));
+    assert_eq!(c.signature("more.up").as_deref(), Some("(up n:num) num"));
+    assert_eq!(c.signature("a").as_deref(), Some("num"));
+    assert_eq!(c.signature("g"), None);
+    assert_eq!(c.def_signatures(|m| m == "program"), ["(program.f x:num) (num, num)"]);
+    assert_eq!(c.def_signatures(|m| m == "more"), ["@inline (more.twice n:num)", "(more.up n:num) num"]);
+    assert_eq!(c.value_type().map(|t| c.shown_type(&t)).as_deref(), Some("(num, num)"));
+    assert_eq!(c.def_body("program.f").unwrap().text(), "(x, (twice x))");
+    assert!(c.def_body("program.g").is_none() && c.global("program.c").is_none());
+    assert_eq!(c.did_you_mean("no pass dwn".into(), "dwn", ["up", "down"]), "no pass dwn; did you mean down?");
+    assert_eq!(c.did_you_mean("no pass xyzzy".into(), "xyzzy", ["up", "down"]), "no pass xyzzy");
+    let most = c.global("more.most").unwrap();
+    let ((), seen) = execute_then(&c, &Options::default(), || (most.word(), matches!(most.value(), Value::Word(7)), most.with(Value::Word(9), || most.word()), most.word())).map(|(_, s)| ((), s)).unwrap();
+    assert_eq!(seen, (Some(7), true, Some(9), Some(7)));
+    assert!(most.word().is_none() && matches!(most.value(), Value::Nothing), "outside a run it holds no value");
+}
+
+#[test]
+fn the_registry_tells_what_is_installed() {
+    install();
+    let r = installed();
+    let modules: Vec<(&str, &str, bool)> = r.modules().into_iter().map(|m| (m.name, m.about, m.opened)).collect();
+    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["opt", "list", "pipe", "num", "io", "time", "api", "f64", "more"], "those every program opens, in the order of opens, then the others");
+    assert_eq!(modules[6..], [("api", "", true), ("f64", modules[7].1, false), ("more", "more for tests", false)]);
+    assert!(r.builtins().iter().enumerate().all(|(i, b)| b.id == i));
+    let find = |n: &str| r.builtins().iter().find(|b| b.sig.full_name() == Full::of_text(n)).unwrap();
+    let box_of = find("api.box_of");
+    assert_eq!((box_of.name, box_of.module, &*box_of.sig.doc, box_of.sig.op), (Sym::of("box_of"), Sym::of("api"), "A box of n.", None));
+    assert_eq!(r.rust_path(&box_of.sig).as_deref(), Some("crate::lib::box_of"));
+    let Ty::Foreign(e, _) = &box_of.sig.result else { panic!("a foreign type") };
+    let t = r.rust_type(*e).unwrap();
+    assert_eq!((t.name, t.module, t.path, t.carrier), (Sym::of("box"), Sym::of("api"), "host_api::lib::Box", Carrier::Obj));
+    assert_eq!(t.id, std::any::TypeId::of::<lib::Box>());
+    let Ty::Foreign(e, _) = &find("api.level").sig.result else { panic!("a foreign type") };
+    assert_eq!((r.rust_type(*e).unwrap().path, r.rust_type(*e).unwrap().carrier), ("u64", Carrier::Word));
+    let here: Vec<tenon_lang::Crate> = r.crates().into_iter().filter(|c| c.module == "api").collect();
+    let plain = |name: &str| tenon_lang::Crate { module: "api", name: name.into(), version: None, path: None, git: None, features: vec![], default_features: true };
+    assert_eq!(here, [tenon_lang::Crate { path: Some(file("lib")), ..plain("here") }, tenon_lang::Crate { version: Some("1.2".into()), features: vec!["f".into()], default_features: false, ..plain("there") }], "@path is joined to the directory of the source's file");
+    let c = read("(import more)\n1");
+    let listing = r.module_listing("api", &c);
+    assert!(listing.starts_with("# A numbered box.\n(foreign box obj)\n# A word of 32 bits.\n(foreign small word)\n"), "{listing}");
+    assert!(listing.contains("# A box of n.\n(extern @pure (api.box_of n:num) box)\n"), "{listing}");
+    assert!(r.module_listing("more", &c).contains("(more.up n:num) num\n"));
+}
+
+#[test]
+fn values_are_made_and_read() {
+    install();
+    let w = Value::Word;
+    let some = Value::some(w(3));
+    assert!(matches!(some.as_some(), Some(Value::Word(3))) && Value::none().as_some().is_none() && Value::opt(None).same(&Value::none()) && Value::opt(Some(w(3))).same(&some));
+    assert_eq!((some.tag_name(), Value::none().tag_name(), w(1).tag_name()), (Some(Sym::of("some")), Some(Sym::of("none")), None));
+    assert!(matches!(some.into_some(), Some(Value::Word(3))));
+    assert!(!Value::Float(f64::NAN).same(&Value::Float(f64::NAN)) && Value::Float(0.0).same(&Value::Float(-0.0)) && !w(0).same(&Value::Float(0.0)));
+    assert_eq!(size_of::<Value>(), 16);
+    let o = Obj::new(lib::Box(4));
+    assert!(o.only());
+    let p = o.clone();
+    assert!(!o.only() && o.same(&p) && o.same(&Obj::new(lib::Box(4))) && !o.same(&Obj::new(lib::Box(5))));
+    assert_eq!((o.show(), o.type_name(), o.get::<lib::Box>().map(|b| b.0)), ("box 4".into(), "box", Some(4)));
+    let mut t: tenon_lang::Inner<Vec<u64>> = vec![1].into();
+    t.push(2);
+    assert_eq!((t.len(), t.take()), (2, vec![1, 2]));
+}
+
+#[test]
+fn names_are_numbers_of_texts() {
+    let (a, b) = (Sym::of("host_api_b"), Sym::of_static("host_api_a"));
+    assert!(a == Sym::of("host_api_b") && a == "host_api_b" && a == *"host_api_b" && a != b && a > b, "ordered by text");
+    assert_eq!((a.len(), a.as_str(), a.as_ref() as &str, a.to_string()), (10, "host_api_b", "host_api_b", "host_api_b".into()));
+    assert!(Sym::find("host_api_a") == Some(b) && Sym::find("host_api_never").is_none() && Sym::default() == Sym::EMPTY && Sym::EMPTY.is_empty());
+    let f = Full::of_text("geo.shapes.area");
+    assert_eq!((f.module(), f.name(), f.to_string()), (Sym::of("geo.shapes"), Sym::of("area"), "geo.shapes.area".into()));
+    assert!(Full::new(Sym::of("geo.shapes"), Sym::of("area")) == f && Full::find("geo.shapes.area") == Some(f) && Full::find("geo.shapes.never_area").is_none());
+    assert_eq!((Full::of_text("area").module(), Full::of_text("area").to_string()), (Sym::EMPTY, "area".into()));
+}
+
+/// A prefix operator's full name prints with its `@prefix`, and is read back so.
+#[test]
+fn a_prefix_operator_is_named_as_it_prints() {
+    install();
+    let not = installed().builtins().iter().find(|b| b.sig.op == Some(tenon_lang::Operator::Prefix)).unwrap().sig.full_name();
+    assert_eq!(not.to_string(), "@prefix num.!");
+    assert!(Full::of_text("@prefix num.!") == not && Full::find("@prefix num.!") == Some(not) && Full::of_text("num.!") != not);
+}
+
+#[test]
+fn shapes_are_written_in_words() {
+    let (any, word) = (|| Box::new(Shape::Any), || Box::new(Shape::Word));
+    let obj = |n: &'static str, args: Vec<Shape>| Shape::Obj(std::any::TypeId::of::<()>(), n, args);
+    for (s, text) in [
+        (Shape::Word, "a word"),
+        (Shape::Float, "a float"),
+        (Shape::Str, "a text"),
+        (obj("tally", vec![]), "a tally"),
+        (obj("array", vec![Shape::Word]), "an array of a word"),
+        (Shape::Opt(word()), "none or a word"),
+        (Shape::Any, "any value"),
+        (Shape::Tuple(vec![Shape::Word, Shape::Str]), "(a word, a text)"),
+        (Shape::Step(any(), word()), "a function from any value to a word"),
+        (Shape::Cond(word()), "a condition on a word"),
+        (Shape::Many(Box::new(Shape::Cond(word()))), "several of a condition on a word"),
+        (Shape::Cx, "the context"),
+        (Shape::TailParam(any()), "a @tail parameter on any value"),
+        (Shape::Tail(any()), "a @tail parameter's call on any value"),
+        (Shape::Dict, "a dictionary"),
+        (Shape::Apply(Box::new(Shape::Str)), "a value with its dictionary giving a text"),
+        (Shape::Nothing, "no value"),
+    ] {
+        assert_eq!(s.to_string(), text);
+    }
+}
+
+#[test]
+fn a_program_is_run_from_its_text() {
+    install();
+    let o = tenon_lang::run("x = 1\n(def (f n) n)\nx + 1", &Options::default()).unwrap();
+    assert!(matches!(o.value, Some(Value::Word(2))));
+    assert_eq!(o.warnings, ["(def (f n) ...) is never used: it runs only where a later item calls it"]);
+    let text: tenon_lang::Text = std::borrow::Cow::Borrowed("x = 1").into();
+    assert_eq!(&*text, "x = 1");
+    assert!(tenon_lang::run(text, &Options::default()).unwrap().value.is_none(), "the last statement is an assignment");
+    assert_eq!(Options::default().max_depth, 2000);
+}
+
+#[test]
+fn a_reply_tells_the_type_of_its_value() {
+    let mut s = tenon_lang::Session::new(vec![tenon_std::library(), library()]).unwrap();
+    let r = s.feed("(\"a\", 1)").unwrap();
+    assert_eq!((r.shown.as_deref(), r.ty.map(|t| t.to_string()).as_deref(), r.warnings.len()), (Some("(a, 1)"), Some("(text, num)"), 0));
+    let r = s.feed("y = 1").unwrap();
+    assert!(r.value.is_none() && r.shown.is_none() && r.ty.is_none());
+    assert_eq!(s.feed("\"a\"").unwrap().shown.as_deref(), Some("\"a\""), "a text in quotes");
+    assert!(s.load("more").unwrap().value.is_none());
+    assert_eq!(s.feed("(up 1)").unwrap().shown.as_deref(), Some("8"));
+    assert_eq!(s.history(), "(\"a\", 1)\ny = 1\n\"a\"\n:load more\n(up 1)\n");
+}

@@ -1,0 +1,102 @@
+//! What the Rust of a compiled program looks like (`docs/host.md` 10.3 to 10.6): each program with
+//! parts its module holds. That it runs as the closure compilation does is `differential`'s.
+
+#![forbid(unsafe_code)]
+
+#[path = "../../tests/toy/mod.rs"]
+mod toy;
+
+/// The module of the program `source` after `(import toy)`.
+fn module(source: &str) -> String {
+    tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
+    let c = tenon_rust::read(format!("(import toy)\n(import f64)\n{source}")).unwrap_or_else(|e| panic!("{source}: {e}"));
+    tenon_rust::compile(&c).unwrap_or_else(|e| panic!("{source}: {e}"))
+}
+
+fn holds(source: &str, parts: &[&str]) {
+    let m = module(source);
+    let missing: Vec<&&str> = parts.iter().filter(|p| !m.contains(**p)).collect();
+    assert!(missing.is_empty(), "{source}: no {missing:?} in\n{m}");
+}
+
+#[test]
+fn types_are_written_as_rust_types() {
+    holds(
+        "(type @derive show light <red | green: num>)\n(print (green 2) (some 1.5) (sym \"a\") (list.one (1, \"a\")))\n(print 100000000000000000000.0 (i32 5) 200u8 1.5_f32)\nf:num->num = (id + 2)\n(print (f 1))\nred",
+        &[
+            "#[derive(Clone)]\npub enum S0 {\n    V0(rt::Carried<u64>),\n    V1,\n}",
+            "impl rt::Same for S0",
+            "impl rt::Out<S0> for S0",
+            "impl<'a> rt::Part<'a, S0> for &'a S0",
+            "rt::Tags::new([\"green\", \"red\"])",
+            "Some(1.5f64)",
+            "tenon_std::List<(u64, std::sync::Arc<str>, )>",
+            "crate::toy::Sym",
+            "1e20f64",
+            "tenon_std::int::u8::literal(\"200\")",
+            "tenon_std::io::of_literal(\"a\")",
+            "rt::FnVal::new(",
+        ],
+    );
+}
+
+#[test]
+fn functions_take_their_parameters_as_ownership_marks_them() {
+    holds(
+        "(def (each f:num->num xs:[num]) xs |> (list.map f))\n(def (count n:num m:num) m |> (if (n < 1) id (count (n - 1) (id + 1))))\n(def (deep n:num) n |> (if (id < 1) 0 ((deep (n - 1)) + 1)))\n(print (each (id + 1) (list.one 1)) (count 3 0) (deep 2))",
+        &[
+            "<F0: rt::Func<u64, u64> + ?Sized>(cx: &Cx, l0: &F0, l1: tenon_std::List<u64>, ) -> Result<tenon_std::List<u64>, Error>",
+            "&rt::StepFn(|cx: &Cx, x: u64| -> Result<u64, Error> { l0.call(cx, x) }, l0.id())",
+            "'top: loop {",
+            "continue 'top",
+            "rt::tail_param::<u64>(1), rt::tail_param::<u64>(2)",
+            "rt::tail_parts(",
+            "rt::deeper(cx, \"deep\", || ",
+        ],
+    );
+    let m = module("(def (up n:num) n + 1)\n(def (firsts xs:[num]) (index 0 xs))\n(print (up 1) (firsts (list.one 1)))");
+    assert!(m.contains("fn f0(l0: u64, ) -> Result<u64, Error>"), "no context where none is needed: {m}");
+    assert!(m.contains("fn f1(l0: &tenon_std::List<u64>, )"), "a parameter only read is borrowed: {m}");
+}
+
+#[test]
+fn global_variables_are_cells_bound_in_scopes() {
+    holds(
+        "k = 1\nt = \"ab\"\nx = 0.5\n(def (inner n:num) k = n |> k)\n(print (inner 3) k t x)",
+        &[
+            "static G0: rt::WordCell",
+            ": RefCell<Option<std::sync::Arc<str>>>",
+            ": Cell<Option<f64>>",
+            "fn with_g",
+            "(\"program\", \"k\", rt::global(",
+            "rt::global_value(",
+            "let _scope = rt::scope::Scope::open();\n    rt::start(&GLOBALS);",
+            "pub fn set_word(&mut self, name: &str, v: u64) -> bool",
+            "pub fn set_float(&mut self, name: &str, v: f64) -> bool",
+            "pub fn set_str(&mut self, name: &str, v: &str) -> bool",
+        ],
+    );
+    let m = module("(def (up n:num) n + 1)\nk = 2\nfs = (1, up)\n(print k)");
+    assert!(m.contains("<Option<(u64, rt::FnVal<u64, u64>, )>>") && m.contains("(\"program\", \"k\""), "{m}");
+    assert!(!m.contains("(\"program\", \"fs\""), "a variable holding a function value is not given to hosts: {m}");
+}
+
+#[test]
+fn host_functions_are_called_by_their_paths() {
+    holds(
+        "s = (sym \"ab\")\n(print (list.distinct (list.one 1)) (s |> upper) (1 + 2) ((1, s) == (1, s)))\n(print (list.one s |> (best 1)) (list.one s |> (best 1 id)) (list.one s |> (best 1 id rewrite)) (list.filter (id > 0) (list.one 1)))".replace("(list.one s |>", "((list.one s) |>").as_str(),
+        &[
+            "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
+            ".ok(\"list.distinct\")?",
+            "rt::wrap(crate::toy::upper(",
+            "rt::wrap(tenon_std::num::add(rt::Pass::pass(&1u64, &mut Default::default()), rt::Pass::pass(&2u64, &mut Default::default()))).ok(\"num.(arith num).+\")?",
+            "impl tenon_std::num::Eq<u64> for D",
+            "Ok(rt::Back::back(eq_",
+            "rt::Same::same(",
+            " as &dyn tenon_lang::Apply<std::sync::Arc<str>>",
+            "std::slice::from_ref(&rt::StepFn(",
+            "&[] as &[&dyn tenon_lang::Step<",
+            " as &dyn tenon_lang::Step<tenon_std::List<crate::toy::Sym>, tenon_std::List<crate::toy::Sym>>",
+        ],
+    );
+}

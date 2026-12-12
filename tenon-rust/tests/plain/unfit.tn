@@ -54,3 +54,18 @@
 (extern (risky x:num) num)
 # No such function.
 (extern (missing a:num) num)
+(prefix 7 ~)
+# The length of a, an operator declared with a number.
+(extern @prefix @rust plain_lib::unfit::len (~ a:num) num)
+# A count of plain-lib, which implements no Display.
+(foreign @rust plain_lib::Tally tally obj)
+# A tally of n.
+(extern @rust plain_lib::tally (tally n:num) tally)
+# show by a Display the type does not implement.
+(impl (show tally) (extern @rust tenon_lang::rt::display @pure (show t:tally) text))
+# |x| + |y| of the point f gives, f declared giving a number.
+(extern @rust plain_lib::callbacks::norm_with (norm_num @closure f:num->num x:i64) i64)
+# How many of xs f holds for, f declared taking a number.
+(extern @rust plain_lib::callbacks::count_if (count_nums @closure f:num->num xs:[text]) num)
+# a, written @rust as a type there is none of.
+(extern @rust plain_lib::unfit::one (one_odd @rust plain_lib::Odd2 a:num) num)

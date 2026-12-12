@@ -146,6 +146,15 @@ time_limit = unlimited
 # The number of scopes the call is in.
 (extern (scopes) num)
 
+# p, the assignments it makes ending with it.
+(extern (closed p:[sym]->[sym] g:[sym]) [sym])
+
+# n, the error m recorded as the run's.
+(extern (give_up m:text n:num) num)
+
+# 1 where the run has an error recorded.
+(extern (gave_up) num)
+
 # p, named n.
 (extern (tag n:text p:[sym]->[sym] g:[sym]) [sym])
 
@@ -185,3 +194,18 @@ time_limit = unlimited
 
 # What t has left.
 (extern (left t:tally) num)
+
+# An hour on a clock, held as a num is: 1 and 13 are equal, and it is written 13h.
+(foreign @rust u64 hour word)
+(impl (eq hour) (extern @rust crate::toy::eq_hour @pure (== x:hour y:hour) num))
+(impl (show hour) (extern @rust crate::toy::show_hour @pure (show h:hour) text))
+
+# The hour n.
+(extern (hour n:num) hour)
+
+# A round, held as a num is, its show a def.
+(foreign @rust u64 lap word)
+(impl (show lap) (def (show l) "a lap"))
+
+# The round n.
+(extern @rust crate::toy::hour (lap n:num) lap)
