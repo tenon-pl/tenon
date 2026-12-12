@@ -2,6 +2,7 @@
 //! signatures are and what the calls need of the implementations.
 
 use super::*;
+use crate::sema::core::draft::Need as Needed;
 use crate::sema::infer::Who;
 use crate::sema::solve::{Fault, Roles, Written};
 use crate::types::traits::{FREE, Ob, Want};
@@ -10,27 +11,42 @@ use std::rc::Rc;
 /// What is wrong, at a node of the text.
 pub(super) type Wrong = (u32, String);
 
+type Called = (Arc<crate::sema::ast::RoleCall>, bool);
+
 /// The definitions the constraints choose from, with the places of those of `Roles` in them.
 pub(super) struct Scope {
     pub(super) defs: Arc<[Arc<crate::sema::defs::Def>]>,
     pub(super) junctions: Vec<usize>,
     pub(super) converts: Vec<usize>,
     pub(super) roles: Rc<Roles>,
+    /// How each is called, and whether it only applies its step.
+    calls: std::cell::RefCell<Vec<Option<Called>>>,
 }
 
+thread_local!(static LAST: std::cell::RefCell<Option<Rc<Scope>>> = const { std::cell::RefCell::new(None) });
+
 impl Scope {
+    /// Lets the last ones go, which hold the definitions of their program.
+    pub(super) fn forget() {
+        LAST.set(None);
+    }
+
     /// Those the check under way chooses from, the last ones asked for kept.
     pub(super) fn now() -> Rc<Scope> {
-        thread_local!(static LAST: std::cell::RefCell<Option<Rc<Scope>>> = const { std::cell::RefCell::new(None) });
         let defs = crate::sema::select::roles();
         let same = |s: &Rc<Scope>| s.defs.len() == defs.len() && s.defs.iter().zip(defs.iter()).all(|(a, b)| Arc::ptr_eq(a, b));
         if let Some(s) = LAST.with_borrow(|l| l.as_ref().filter(|s| same(s)).cloned()) {
             return s;
         }
         let (roles, junctions, converts) = Roles::of(&defs);
-        let s = Rc::new(Scope { defs, junctions, converts, roles: Rc::new(roles) });
+        let s = Rc::new(Scope { calls: std::cell::RefCell::new(vec![None; defs.len()]), defs, junctions, converts, roles: Rc::new(roles) });
         LAST.set(Some(s.clone()));
         s
+    }
+
+    pub(super) fn call(&self, at: usize) -> Called {
+        use crate::sema::select::{applies, shared};
+        self.calls.borrow_mut()[at].get_or_insert_with(|| (shared(&self.defs[at]), applies(&self.defs[at]))).clone()
     }
 }
 
@@ -59,12 +75,27 @@ impl Judge<'_> {
 
     /// The type variables of the signature of the function `k` of the group, as `Written` numbers
     /// them.
-    fn order(&self, s: &Solver, k: usize) -> Vec<T> {
+    pub(super) fn order(&self, s: &Solver, k: usize) -> Vec<T> {
         let o = &self.own[k];
         let all: Vec<T> = o.params.iter().copied().chain(o.last).chain([o.result]).collect();
         let mut out = Vec::new();
         s.types.variables(&all, &mut out);
         out
+    }
+
+    /// The need at the place `k`, in the variables of the signature, the first `n` of `w`.
+    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, k: usize) -> Needed {
+        let need = &self.needs[k].2;
+        let mut at = |t: T| w.ty(t).map_vars(&mut |v| Ty::Var(if v < n { v } else { FREE + v }));
+        let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Vec<_>>();
+        let (want, args, who) = match need {
+            Need::Trait(t, of, who) => (Want::Trait(t.clone()), all(&[*of]), *who),
+            Need::Compare(of, who) => (Want::Compare, all(&[*of]), *who),
+            Need::Def(c, vars) => (Want::Def(c.def.wheres.alone()), all(vars), c.def.full()),
+            Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
+            Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
+        };
+        Needed { want, args, who }
     }
 
     /// What the body of the function `k` of the group, or the top level, needs of the
@@ -73,26 +104,10 @@ impl Judge<'_> {
         let order = if self.own.is_empty() { Vec::new() } else { self.order(s, k) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        let n = order.len() as u32;
-        let mut at = |t: T| w.ty(t).map_vars(&mut |v| Ty::Var(if v < n { v } else { FREE + v }));
-        let mut out = Vec::new();
-        for (body, cell, need) in self.needs.iter().filter(|(b, ..)| *b == k) {
-            debug_assert_eq!(*body, k);
-            let (want, args, who) = match need {
-                Need::Trait(t, of, who) => (Want::Trait(t.clone()), vec![at(*of)], *who),
-                Need::Compare(of, who) => (Want::Compare, vec![at(*of)], *who),
-                Need::Def(c, vars) => (Want::Def(c.def.wheres.clone()), vars.iter().map(|t| at(*t)).collect(), c.def.full()),
-                Need::Own(j) => {
-                    let vars = self.order(s, *j);
-                    if vars.is_empty() {
-                        continue;
-                    }
-                    (Want::Def(self.own[*j].def.wheres.clone()), vars.iter().map(|t| at(*t)).collect(), self.own[*j].full)
-                }
-            };
-            out.push(Ob { want, args, cell: (*cell).clone(), who: Who::Named(who) });
-        }
-        out
+        (0..self.needs.len()).filter(|n| self.needs[*n].0 == k).map(|n| {
+            let Needed { want, args, who } = self.obligation(s, &mut w, order.len() as u32, n);
+            Ob { want, args, cell: self.needs[n].1.cloned().unwrap_or_default(), who: Who::Named(who) }
+        }).collect()
     }
 
     /// The parameters of the function `k` of the group, the types found for them written.
@@ -108,7 +123,7 @@ impl Judge<'_> {
 
 /// Reads and solves `read`, once more with the types found written where a choice hangs on their
 /// not being so; `f` with the one that says what is wrong, or with the first.
-pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &Judge, Result<(), Vec<Wrong>>) -> R) -> R {
+pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), Vec<Wrong>>) -> R) -> R {
     let mut s = Solver::new(scope.roles.clone());
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s);
@@ -119,10 +134,10 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
         let mut k = group(&mut t, &typed);
         let r = k.solved(&mut t);
         if r.is_err() {
-            return f(&t, &k, r);
+            return f(&t, &mut k, r);
         }
     }
-    f(&s, &j, r)
+    f(&s, &mut j, r)
 }
 
 fn fault(w: &mut Written, f: &Fault) -> String {

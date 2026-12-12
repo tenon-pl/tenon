@@ -18,7 +18,6 @@ only new refuses	def (c1 f n) ["f", "n:num"] = (if (n > 0) (c2 f (1, 2)) (t2 f) 
 only new refuses	def (h t x) ["t:(num?, num)", "x"] = ((a, b) = t |> (if (x > 3) (w x) ((else 0 a) + b) x)) ;; def (w x) ["x"] = (h (x, 1) x) + (h (2, x) 1)
 
 # an untyped name read as a value that with its type written would be called
-only new refuses	def (b h) ["h"] = (7 |> h ~~ 3)
 only new refuses	def (c g) ["g"] = ((g 3) |> (add ((kk g) |> tk)))
 only new refuses	def (f1 x) ["x"] = (tk (kk x)) + (x 1)
 only new refuses	def (f2 x) ["x"] = (x 1) + (tk (kk x))
@@ -92,3 +91,25 @@ marks	def (go c) ["c:num"] = (k:num->_ = mk |> (assert c) |> j:num->num = (k 1) 
 marks	top (print (g (3, (add 1))) (g2 (3, add)) (g3 (3, add)) (g4 1)) ;; u = (3, (add 2)) ;; (a, h:num->num) = u ;; (h a)
 marks	top t = (inc, 1) ;; (print (w (inc, 4)) (w t)) ;; (inc, 1) ;; w
 marks	top x = 1.5 ;; q = (inc, 1) ;; fs = (one dbl) ;; (print x (g 1) (q = (dbl, 5) |> (g 1)) (fs |> (index 0) |> (case (some f:num->num) (f 4) none 0)))
+
+# an untyped name written for a function parameter of an @inline operator is a value (4.7)
+only old refuses	def (u h) ["h"] = h ~~ 3
+signature	def (b h) ["h"] = (7 |> h ~~ 3)
+
+# a function variable given to a variable of its type is that function, not one that calls it
+core	program.g3 = ((a, h:num->num) = fs |> k:num->num = h |> a |> k)
+core	top f:num->_ = mk ;; g:num->(num->num) = f ;; h:num->num = (g 1) ;; (print (h 2) (go 1))
+core	top f:num->num = loud ;; g:num->num = f ;; (g 1)
+
+# a function of several parameters taken by their tuple or the first one is its caller's to end the
+# scope of, as it is itself, and is made no oftener than it is given
+core	program.d1 = (if (n > 0) (d2 f (f, (1, 2))) (t2 f) n)
+core	program.v1 = (u:(num, num)->num = f |> w:_->_ = f |> (u (1, 2)) + (w (3, 4)) + (t2 f))
+core	program.v2 = (t2 f) + (tp (f, (1, 2))) + (bv (bx f)) + (f ~~ (1, 2))
+core	top (tk3 (h4:num->num->num->num = add3 |> (hw (h4 ((iw 1 inc) |> 1)) 7)))
+core	top f:num->(num->num) = (if 1 add add) ;; g:num->num = (f 1) ;; (print (g 2))
+core	top g:num->num->num = add ;; (print (tk (ap add 1)) (tk (pa 1 add)) (tk (ap (add3 1) 2)) (t2 (ap add3 1))) ;; (print (tk (ap g 1)) (tk (pa 1 g)) (tk (by add 1)) (tk (by (add3 1) 2))) ;; (print (tk (1 |> (ap add))) (tk (1 |> (ap (add3 1)))) (ap (ap add 1) 2)) ;; (print (map tk (map add (one 1))) (map tk ((one 1) |> (ap add)))) ;; (print (tk (if 1 add (add3 5) 2)) (tk (if 1 (add3 5) add 2)) (if 0 (add3 5) add (2, 3)))
+core	top g:num->num->num = add ;; (print (tp (g, (1, 2))) (tk (tp (g, 1))) (tq (g, 2)) (bv (bx g)) (g ~~ (1, 2)) (tk (g ~~ 1))) ;; (print (if 1 g g (1, 2)) (tk (if 1 g g 1)) (ap (if 1 g g) (1, 2))) ;; (print (v1 add) (v2 add))
+
+# the function an @inline function gives back is told apart by where it is written, not by the call
+core	top (print (t2 (ip add)) (t2 (iv add)) (t2 (kk add)) (t2 (nop add)) (t2 ((print "x") |> (add3 1)))) ;; g:num->num->num = (nop add) ;; (print (g 1 2) (g 1 3))

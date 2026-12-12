@@ -14,6 +14,11 @@ pub(crate) fn tops(defs: &[Arc<Def>], t: &Tops) -> R<()> {
     checked(defs, &t.code, &t.modules)
 }
 
+/// Checks `c`, the code of statements of `modules`, as `tops`.
+pub(crate) fn statements(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
+    checked(defs, c, modules)
+}
+
 /// Checks `c`, whose program defines `defs`.
 pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
     checked(defs, c, &[])
@@ -163,6 +168,7 @@ impl<'c> Check<'c> {
                 self.term(t)?;
                 t.ty.clone()
             }
+            Kind::Later(_) => return Err(format!("{} is not decided", at(t))),
         })
     }
 

@@ -10,6 +10,17 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct T(pub(super) u32);
 
+impl T {
+    pub(crate) fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The type of the number `n`, which `number` gave.
+    pub(crate) fn numbered(n: u32) -> T {
+        T(n)
+    }
+}
+
 /// The outermost constructor of a type; its parts are the arguments of the node.
 #[derive(Clone, Debug)]
 pub(crate) enum Head {
@@ -187,6 +198,14 @@ impl Types {
     /// The outermost constructor of `t`, none while it is unknown.
     pub(crate) fn head(&self, t: T) -> Option<&Head> {
         self.nodes[self.root(t).0 as usize].head.as_ref()
+    }
+
+    /// The type `t` where it is one without arguments, written out.
+    pub(crate) fn only(&self, t: T) -> Option<Ty> {
+        match self.head(t) {
+            Some(Head::Foreign(e)) if self.parts(t).is_empty() => Some(Ty::Foreign(*e, Tys::default())),
+            _ => None,
+        }
     }
 
     /// The arguments of `t`: what a type holds, the positions of a tuple, the parameters of a

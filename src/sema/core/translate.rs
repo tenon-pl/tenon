@@ -77,7 +77,7 @@ pub(crate) struct Ends {
 }
 
 /// The function `d`, whose program defines `defs`; the body of an `@inline` one in no scope.
-pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+pub(super) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
     let mut tr = Translate::new(defs, d.sig.vars(), inlines);
     let mut params = Vec::new();
     for p in &d.params {
@@ -112,7 +112,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each
 /// sequence.
-pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Tops> {
+pub(super) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Tops> {
     let mut tr = Translate::new(&c.defs, 0, inlines);
     let mut params = Vec::new();
     let mut seqs: Vec<(Option<VarId>, FastMap<Name, VarId>)> = Vec::new();
@@ -172,11 +172,11 @@ pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<
 type Fill<'f, 'c> = dyn FnMut(&mut Translate<'c>, Option<VarId>, Option<VarId>, &mut Vec<Stmt>) -> R<Gives> + 'f;
 
 impl<'c> Translate<'c> {
-    fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Translate<'c> {
+    pub(super) fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Translate<'c> {
         Translate { defs, inlines, tys, vars: Vec::new(), names: vec![Default::default()], params: Vec::new(), givens: Vec::new(), binds: 0 }
     }
 
-    fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
+    pub(super) fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
         uses(&mut body, self.vars.len(), &params);
         Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, binds: self.binds > 0 }
     }
@@ -188,7 +188,7 @@ impl<'c> Translate<'c> {
         self.vars.len() as VarId - 1
     }
 
-    fn made(&mut self, ty: Ty) -> VarId {
+    pub(super) fn made(&mut self, ty: Ty) -> VarId {
         self.var(Sym::EMPTY.into(), ty)
     }
 
@@ -481,7 +481,7 @@ impl<'c> Translate<'c> {
 
     // Functions.
 
-    fn function_of(&self, holds: Holds, params: Vec<VarId>, body: Term) -> Term {
+    pub(super) fn function_of(&self, holds: Holds, params: Vec<VarId>, body: Term) -> Term {
         let ps: Vec<Ty> = params.iter().map(|p| self.vars[*p as usize].ty.clone()).collect();
         let ty = Ty::function(&ps, body.ty.clone());
         Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None, of: None })), ty)
@@ -638,7 +638,7 @@ impl<'c> Translate<'c> {
 
     // Calls.
 
-    fn latest(&self, d: &Arc<Def>) -> Arc<Def> {
+    pub(super) fn latest(&self, d: &Arc<Def>) -> Arc<Def> {
         match d.slot.filter(|_| d.late()).and_then(|i| self.defs.get(i)) {
             Some(l) if l.name == d.name && l.module == d.module => l.clone(),
             _ => d.clone(),
@@ -954,7 +954,7 @@ fn params_of(t: &Ty) -> Vec<Ty> {
     t.params_of().0.to_vec()
 }
 
-fn global_ty(i: usize) -> Ty {
+pub(super) fn global_ty(i: usize) -> Ty {
     crate::interp::vars::type_of(i).unwrap_or(Ty::Nothing)
 }
 

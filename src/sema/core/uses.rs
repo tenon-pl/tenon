@@ -94,7 +94,7 @@ fn write(t: &mut Term, lists: &mut std::vec::IntoIter<Vec<VarId>>) {
 }
 
 /// `f` on each term directly in `k`, in the order written.
-pub(super) fn parts(k: &mut Kind, f: &mut dyn FnMut(&mut Term)) {
+pub(in crate::sema) fn parts(k: &mut Kind, f: &mut dyn FnMut(&mut Term)) {
     match k {
         Kind::Var(_) | Kind::Global(_) | Kind::Lit(_) => {}
         Kind::Call(c) => c.args.iter_mut().for_each(f),
@@ -119,5 +119,7 @@ pub(super) fn parts(k: &mut Kind, f: &mut dyn FnMut(&mut Term)) {
             }
         }
         Kind::Scope(t) => f(t),
+        #[cfg(debug_assertions)]
+        Kind::Later(_) => {}
     }
 }

@@ -5,13 +5,19 @@ use super::*;
 use crate::host::builtins::BuiltinRef;
 use crate::interp::eval::infix;
 use crate::sema::ast::{Apply, Told};
+use crate::sema::core::{Arm, Callee};
 use crate::types::Sig;
 use crate::types::sums::Form;
+use crate::types::traits::DictSrc;
 
 /// The types of a callee at one call: its parameters, the last one last, and its result.
 struct Inst {
     params: Vec<T>,
     result: T,
+    /// What the variables of its signature are, none for one of the group.
+    vars: Vec<T>,
+    /// The places of what it needs (`Judge::needs`).
+    needs: Vec<DictSrc>,
     /// It gives no value.
     nothing: bool,
     /// It is of the group, whose types are not declared.
@@ -24,48 +30,68 @@ fn compares(b: &BuiltinRef) -> bool {
     b.sig.is_op() && core(Core::Eq).is_some_and(|t| *b == t.methods[0])
 }
 
+/// The function value `f` called on all its parameters, which gives `r`.
+fn applied(f: Term, args: Vec<Term>, r: T) -> Term {
+    Term::new(Kind::Apply(Box::new(f), args), ty(r))
+}
+
+/// `t`, of a call that gives `nothing` or a value: what it gives, run in `out` for what it does.
+fn gives(t: Term, nothing: bool, out: &mut Vec<Stmt>) -> Option<Term> {
+    if nothing {
+        out.push(Stmt::Do(t));
+        return None;
+    }
+    Some(t)
+}
+
 impl<'a> Judge<'a> {
     // Variables.
 
-    fn held(&self, n: Name) -> Option<T> {
+    fn held(&self, n: Name) -> Option<(VarId, T)> {
         let mut at = Some(self.scope);
         while let Some(k) = at {
-            if let Some(t) = self.scopes[k].vars.get(&n) {
-                return Some(*t);
+            if let Some(v) = self.scopes[k].vars.get(&n) {
+                return Some(*v);
             }
             at = self.scopes[k].up;
         }
         None
     }
 
-    fn held_here(&self, n: Name) -> Option<T> {
+    fn held_here(&self, n: Name) -> Option<(VarId, T)> {
         self.scopes[self.scope].vars.get(&n).copied()
     }
 
     /// The variable `n` read, one of a type not known where nothing bound it.
-    pub(super) fn var(&mut self, s: &mut Solver, n: Name) -> T {
+    pub(super) fn var(&mut self, s: &mut Solver, n: Name) -> (VarId, T) {
         self.held(n).unwrap_or_else(|| self.bound(s, n).0)
     }
 
-    /// The type of the variable `n` bound here, and whether it was bound before.
-    fn bound(&mut self, s: &mut Solver, n: Name) -> (T, bool) {
+    /// The variable `n` bound here, and whether it was bound before.
+    fn bound(&mut self, s: &mut Solver, n: Name) -> ((VarId, T), bool) {
         match self.held_here(n) {
-            Some(t) => (t, true),
+            Some(v) => (v, true),
             None => {
                 let t = s.types.unknown();
-                self.scopes[self.scope].vars.insert(n, t);
-                (t, false)
+                (self.new_here(n, t), false)
             }
         }
     }
 
+    fn new_here(&mut self, n: Name, t: T) -> (VarId, T) {
+        let v = (self.variable(self.body, n, t), t);
+        self.scopes[self.scope].vars.insert(n, v);
+        v
+    }
+
     /// `f` where the variables bound are those of a function value that copies the others.
-    fn inside(&mut self, f: impl FnOnce(&mut Self)) {
+    pub(super) fn inside<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let up = self.scope;
         self.scopes.push(Scope { up: Some(up), ..Scope::default() });
         self.scope = self.scopes.len() - 1;
-        f(self);
+        let r = f(self);
         self.scope = up;
+        r
     }
 
     fn def(&self) -> Option<&'a DefCheck<'a>> {
@@ -73,43 +99,49 @@ impl<'a> Judge<'a> {
     }
 
     /// Binds here the variable `n`, for which the type `ty` is written.
-    fn bound_as(&mut self, s: &mut Solver, n: Name, ty: T, i: u32) {
+    fn bound_as(&mut self, s: &mut Solver, n: Name, ty: T, i: u32) -> VarId {
         match self.held_here(n) {
-            Some(had) => _ = s.equal(i, ty, had),
-            None => _ = self.scopes[self.scope].vars.insert(n, ty),
+            Some((v, had)) => {
+                s.equal(i, ty, had);
+                v
+            }
+            None => self.new_here(n, ty).0,
         }
     }
 
-    /// The value of type `t` bound to the variable `n`, for which no type is written; none where the
-    /// value goes there by a `put`.
-    fn first(&mut self, s: &mut Solver, n: Name, t: T, i: u32) -> Option<Id> {
+    /// The value of type `t` bound to the variable `n`, for which no type is written; the `put` by
+    /// which it goes there and the type it has there, where it was bound before.
+    fn first(&mut self, s: &mut Solver, n: Name, t: T, i: u32) -> (VarId, Option<(Id, T)>) {
         self.values.push((i, t));
         match self.bound(s, n) {
-            (had, true) => Some(s.put(i, t, had)),
-            (had, false) => {
+            ((v, had), true) => (v, Some((s.put(i, t, had), had))),
+            ((v, had), false) => {
                 s.equal(i, t, had);
-                None
+                (v, None)
             }
         }
     }
 
-    pub(super) fn slot(&mut self, s: &mut Solver, x: &'a Slot) -> T {
-        match x {
-            Slot::Global(k) => match crate::interp::vars::type_of(*k) {
-                Some(t) => read_ty(s, &t),
-                None => s.types.unknown(),
-            },
+    pub(super) fn slot(&mut self, s: &mut Solver, x: &'a Slot) -> Term {
+        let (v, t) = match x {
+            Slot::Global(k) => {
+                let t = match crate::interp::vars::type_of(*k) {
+                    Some(t) => read_ty(s, &t),
+                    None => s.types.unknown(),
+                };
+                return Term::new(Kind::Global(*k), ty(t));
+            }
             Slot::Local(n, Holds::Fn(t, _)) => match self.held(*n) {
-                Some(t) => t,
+                Some(v) => v,
                 None => {
                     let t = read_ty(s, t);
-                    self.scopes[self.scope].vars.insert(*n, t);
-                    t
+                    self.new_here(*n, t)
                 }
             },
             Slot::Local(n, _) | Slot::Param(_, n, _) => self.var(s, *n),
-            Slot::Given(_) | Slot::Blank => s.types.unknown(),
-        }
+            Slot::Given(_) | Slot::Blank => return Term::new(Kind::Global(0), ty(s.types.unknown())),
+        };
+        read(v, t)
     }
 
     /// Notes the variable `p` of type `t`, read as a value, where it is a parameter without a type.
@@ -123,69 +155,88 @@ impl<'a> Judge<'a> {
 
     // Steps.
 
-    /// The type of the value `p` gives where one is taken, the one before it where it gives none.
-    pub(super) fn value(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> T {
+    /// What `p` gives where a value is taken, the one before it where it gives none.
+    pub(super) fn value(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> Term {
         let p = only(p);
         if let Pipe::Var(x) = p
             && !(v.is_some() && typed_fn(self.def(), x))
         {
-            let t = self.slot(s, x);
+            let t = self.slot(s, x).from(p);
             if v.is_some() || self.unread {
-                self.untyped(p, t, i);
+                self.untyped(p, type_of(&t), i);
             }
             return t;
         }
-        match (self.step(s, p, i, v), v) {
-            (Some(t), _) if s.types.function(t).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, "a function without a result"),
+        let mut out = Vec::new();
+        let t = match (self.step(s, p, i, v, &mut out), v) {
+            (Some(t), _) if s.types.function(type_of(&t)).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, "a function without a result"),
             (Some(t), _) => t,
-            (None, Some(v)) if !matches!(p, Pipe::App(..) | Pipe::Apply(_)) => v.ty,
+            (None, Some(v)) if !matches!(p, Pipe::App(..) | Pipe::Apply(_)) => read(v.var, v.ty),
             (None, _) => self.wrong(s, i, "no value"),
-        }
+        };
+        close(out, Some(t))
     }
 
     /// `value`, where `p` is the body of a function for `body`: a call without a result passes the value
     /// before it on.
-    pub(super) fn value_at(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, body: bool) -> T {
+    pub(super) fn value_at(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, body: bool) -> Term {
         match v {
             Some(v) if body && !self.mark(i).gives => {
-                self.step(s, p, i, Some(v));
-                v.ty
+                let mut out = Vec::new();
+                self.step(s, p, i, Some(v), &mut out);
+                close(out, Some(read(v.var, v.ty)))
             }
             v => self.value(s, p, i, v),
         }
     }
 
-    /// Runs the steps `ps`, the first of them the node at `i`: the value after them, what they give
-    /// and the number of the next node.
-    pub(super) fn steps(&mut self, s: &mut Solver, ps: &'a [Pipe], mut i: u32, mut v: Option<Before>) -> (Option<Before>, Option<T>, u32) {
-        let mut gives = None;
-        for p in ps {
-            if let Some(t) = self.step(s, p, i, v) {
-                (v, gives) = (Before::of(t), Some(t));
+    /// Runs the steps `ps` but the last, the first of them the node at `i`: the value before that one and
+    /// its number.
+    pub(super) fn steps(&mut self, s: &mut Solver, ps: &'a [Pipe], mut i: u32, mut v: Option<Before>, out: &mut Vec<Stmt>) -> (Option<Before>, u32) {
+        for (n, p) in ps[..ps.len() - 1].iter().enumerate() {
+            let next = self.mark(i).end;
+            if let Some(t) = self.step(s, p, i, v, out) {
+                let (x, t) = self.hold(t, out);
+                v = Before::of(x, t);
+                // A variable whose value the next step drops is not read, as it may not be bound yet.
+                if matches!(out.last(), Some(Stmt::Let(_, Term { kind: Kind::Var(_), .. })))
+                    && !matches!(only(&ps[n + 1]), Pipe::Var(_))
+                    && self.mark(next).gives
+                    && !self.mark(next).reads
+                {
+                    out.pop();
+                }
             }
-            i = self.mark(i).end;
+            i = next;
         }
-        (v, gives, i)
+        (v, i)
     }
 
-    /// The type of the value the step `p` gives after `v`; none where it gives none.
-    pub(super) fn step(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> Option<T> {
-        deep(|| self.step_in(s, only(p), i, v))
+    /// The value the step `p` gives after `v`, none where it gives none; `out` takes what runs before.
+    pub(super) fn step(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
+        deep(|| self.step_in(s, only(p), i, v, out))
     }
 
-    fn step_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> Option<T> {
+    fn step_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
         match p {
-            Pipe::Seq(ps) => self.steps(s, ps, i + 1, v).1,
-            Pipe::Lit(l) => Some(read_ty(s, l.ty())),
+            Pipe::Seq(ps) => {
+                let last = ps.last()?;
+                let mut inner = Vec::new();
+                let (now, k) = self.steps(s, ps, i + 1, v, &mut inner);
+                let t = self.step(s, last, k, now, &mut inner).or_else(|| now.filter(|n| v.is_none_or(|v| v.var != n.var)).map(|n| read(n.var, n.ty)));
+                let nothing = t.is_none();
+                gives(scope(close(inner, t)), nothing, out)
+            }
+            Pipe::Lit(l) => Some(Term::new(Kind::Lit(l.clone()), ty(read_ty(s, l.ty()))).from(p)),
             Pipe::Name(_) => None,
             Pipe::Var(x) => {
-                let f = self.slot(s, x);
+                let f = self.slot(s, x).from(p);
                 let typed = typed_fn(self.def(), x);
                 match v {
-                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, &[], i, v)),
+                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, &[], i, v, out)),
                     v => {
                         if v.is_some() || self.unread {
-                            self.untyped(p, f, i);
+                            self.untyped(p, type_of(&f), i);
                         }
                         Some(f)
                     }
@@ -193,11 +244,12 @@ impl<'a> Judge<'a> {
             }
             Pipe::FnValue(q) => match &**q {
                 Pipe::App(f, args) => {
-                    let inst = self.instance(s, f, args);
-                    if let (Fun::Builtin(b), Some(t)) = (f, inst.params.last()) {
-                        self.each(b, args, *t);
+                    let mut inst = self.instance(s, f, args);
+                    if let (Fun::Builtin(b), Some(t)) = (f, inst.params.last().copied()) {
+                        self.each(b, args, t, &mut inst.needs);
                     }
-                    Some(s.types.func(&inst.params, inst.result))
+                    let n = inst.params.len();
+                    Some(self.function_of(s, q, f, inst, Vec::new(), None, n))
                 }
                 _ => Some(self.wrong(s, i, "no function")),
             },
@@ -207,21 +259,22 @@ impl<'a> Judge<'a> {
                 for (q, _) in ps.iter() {
                     // A function's name is that function there.
                     ts.push(match only(q) {
-                        Pipe::Var(x) => self.slot(s, x),
+                        Pipe::Var(x) => self.slot(s, x).from(only(q)),
                         _ => self.value(s, q, k, v),
                     });
                     k = self.mark(k).end;
                 }
-                Some(s.types.tuple(&ts))
+                let t = s.types.tuple(&ts.iter().map(type_of).collect::<Vec<_>>());
+                Some(Term::new(Kind::Tuple(ts), ty(t)).from(p))
             }
-            Pipe::App(f, args) => self.call(s, p, f, args, i, v),
-            Pipe::Apply(a) => self.apply(s, p, a, i, v),
+            Pipe::App(f, args) => self.call(s, p, f, args, i, v, out),
+            Pipe::Apply(a) => self.apply(s, p, a, i, v, out),
             Pipe::Bind(x, q, cell, w) => {
-                self.bind(s, x, q, cell, w.as_deref(), i, v);
+                self.bind(s, x, q, cell, w.as_deref(), i, v, out);
                 None
             }
             Pipe::Unpack(xs, q, w) => {
-                self.unpack(s, xs, q, w.as_deref(), i, v);
+                self.unpack(s, xs, q, w.as_deref(), i, v, out);
                 None
             }
             Pipe::Choice(_) => Some(self.wrong(s, i, "no reading")),
@@ -229,50 +282,59 @@ impl<'a> Judge<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn bind(&mut self, s: &mut Solver, x: &'a Slot, q: &'a Pipe, cell: &'a Cell, w: Option<&'a Ty>, i: u32, v: Option<Before>) {
+    fn bind(&mut self, s: &mut Solver, x: &'a Slot, q: &'a Pipe, cell: &'a Cell, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+        self.binds += 1;
         let w = w.filter(|w| !w.is_hole());
-        let place = |ty: T| Place { ty, decl: None, at: Some((cell, Told::FEED)), body: false };
-        let want = match x {
-            Slot::Global(k) => match crate::interp::vars::type_of(*k).as_ref().or(w) {
-                Some(t) => read_ty(s, t),
-                None => {
-                    self.value(s, q, i + 1, v);
-                    return;
-                }
-            },
+        let place = |ty: T| Place { at: Some((cell, Told::FEED)), scope: true, ..Place::of(ty) };
+        match x {
+            Slot::Global(k) => {
+                let t = match crate::interp::vars::type_of(*k).as_ref().or(w) {
+                    Some(t) => {
+                        let want = read_ty(s, t);
+                        self.place(s, q, i + 1, v, place(want))
+                    }
+                    None => scope(self.value(s, q, i + 1, v)),
+                };
+                out.push(Stmt::Global(*k, t));
+            }
             Slot::Local(n, Holds::Fn(t, _)) => {
                 let ty = read_ty(s, t);
-                match (crate::sema::ast::is_given(q), v) {
-                    (true, Some(v)) => _ = s.equal(i, v.ty, ty),
-                    _ => self.inside(|j| j.place(s, q, i + 1, None, place(ty))),
-                }
-                return self.bound_as(s, *n, ty, i);
-            }
-            Slot::Local(n, _) => match w {
-                Some(w) => {
-                    let ty = read_ty(s, w);
-                    self.bound_as(s, *n, ty, i);
-                    ty
-                }
-                None => match self.held_here(*n).filter(|_| ends_in_tuple(q)) {
-                    Some(had) => had,
-                    None => {
-                        let t = self.value(s, q, i + 1, v);
-                        let id = self.first(s, *n, t, i);
-                        self.made.extend(id.map(|id| (id, For::Arg(cell, Told::FEED))));
-                        return;
+                let t = match (crate::sema::ast::is_given(q), v) {
+                    (true, Some(v)) => {
+                        s.equal(i, v.ty, ty);
+                        read(v.var, v.ty)
                     }
-                },
-            },
-            _ => {
-                self.wrong(s, i, "a parameter assigned");
-                return;
+                    _ => scope(self.place(s, q, i + 1, None, Place { scope: false, ..place(ty) })),
+                };
+                out.push(Stmt::Let(self.bound_as(s, *n, ty, i), t));
             }
-        };
-        self.place(s, q, i + 1, v, place(want));
+            Slot::Local(n, _) => {
+                let (x, t) = match w {
+                    Some(w) => {
+                        let ty = read_ty(s, w);
+                        let t = self.place(s, q, i + 1, v, place(ty));
+                        (self.bound_as(s, *n, ty, i), t)
+                    }
+                    None => match self.held_here(*n).filter(|_| ends_in_tuple(q)) {
+                        Some((x, had)) => (x, self.place(s, q, i + 1, v, place(had))),
+                        None => {
+                            let t = scope(self.value(s, q, i + 1, v));
+                            match self.first(s, *n, type_of(&t), i) {
+                                (x, Some((id, had))) => (x, self.gone(id, t, place(had), q)),
+                                (x, None) => (x, t),
+                            }
+                        }
+                    },
+                };
+                out.push(Stmt::Let(x, t));
+            }
+            _ => _ = self.wrong(s, i, "a parameter assigned"),
+        }
     }
 
-    fn unpack(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, w: Option<&'a Ty>, i: u32, v: Option<Before>) {
+    #[allow(clippy::too_many_arguments)]
+    fn unpack(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+        self.binds += 1;
         let typed = |k: usize| w.and_then(|w| w.positions()?.get(k)).is_some_and(|t| !t.is_hole());
         let ts: Vec<T> = match w {
             Some(w) => {
@@ -281,31 +343,84 @@ impl<'a> Judge<'a> {
             }
             None => xs.iter().map(|_| s.types.unknown()).collect(),
         };
-        let want = s.types.tuple(&ts);
-        match (0..xs.len()).any(typed) && ends_in_tuple(q) {
-            true => self.place(s, q, i + 1, v, Place::of(want)),
-            false => {
-                let t = self.value(s, q, i + 1, v);
-                s.equal(i, t, want);
-            }
+
+        if let Pipe::Tuple(ps, at) = only(q)
+            && !(0..xs.len()).any(typed)
+            && ps.len() == xs.len()
+            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.held_here(*n).is_some()))
+        {
+            return self.unpack_tuple(s, xs, q, ps, at, i, v, out);
         }
+        let want = s.types.tuple(&ts);
+        let whole = match (0..xs.len()).any(typed) && ends_in_tuple(q) {
+            true => self.place(s, q, i + 1, v, Place { scope: true, ..Place::of(want) }),
+            false => {
+                let t = scope(self.value(s, q, i + 1, v));
+                s.equal(i, type_of(&t), want);
+                t
+            }
+        };
+        let (mut vars, mut after) = (Vec::with_capacity(xs.len()), Vec::new());
         for (k, (x, t)) in xs.iter().zip(ts).enumerate() {
-            if let Slot::Local(n, _) = x {
-                match typed(k) {
-                    true => self.bound_as(s, *n, t, i),
-                    false => _ = self.first(s, *n, t, i),
+            let Slot::Local(n, _) = x else {
+                vars.push(None);
+                continue;
+            };
+            if typed(k) {
+                vars.push(Some(self.bound_as(s, *n, t, i)));
+                continue;
+            }
+            match self.first(s, *n, t, i) {
+                (x, None) => vars.push(Some(x)),
+                (x, Some((id, had))) => {
+                    let y = self.made(self.body, t);
+                    vars.push(Some(y));
+                    after.push(Stmt::Let(x, self.gone(id, read(y, t), Place::of(had), q)));
                 }
             }
         }
+        out.push(Stmt::Unpack(vars, whole));
+        out.append(&mut after);
+    }
+
+    /// `unpack` of the tuple `q` written out as `ps`, some of the variables bound before: a position
+    /// goes to such a one as to any place.
+    #[allow(clippy::too_many_arguments)]
+    fn unpack_tuple(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, ps: &'a [(Pipe, Ty)], at: &'a Cell, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+        let (mut k, mut ts) = (i + 2, Vec::with_capacity(ps.len()));
+        let mut vars = Vec::with_capacity(ps.len());
+        for (n, (x, (p, _))) in xs.iter().zip(ps).enumerate() {
+            let had = if let Slot::Local(x, _) = x { self.held_here(*x) } else { None };
+            ts.push(match (had, only(p)) {
+                (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
+                (None, Pipe::Var(y)) => self.slot(s, y).from(only(p)),
+                _ => self.value(s, p, k, v),
+            });
+            vars.push((x, had.map(|(x, _)| x), type_of(&ts[n]), k));
+            k = self.mark(k).end;
+        }
+        let vars = vars.into_iter().map(|(x, had, t, k)| match (x, had) {
+            (_, Some(x)) => {
+                self.values.push((k, t));
+                Some(x)
+            }
+            (Slot::Local(x, _), None) => Some(self.first(s, *x, t, k).0),
+            _ => None,
+        });
+        let vars = vars.collect();
+        let t = s.types.tuple(&ts.iter().map(type_of).collect::<Vec<_>>());
+        out.push(Stmt::Unpack(vars, scope(Term::new(Kind::Tuple(ts), ty(t)).from(q))));
     }
 
     // Calls.
 
     fn instance(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args) -> Inst {
+        let at = self.needs.len() as u32;
+        let cell = Some(&args.cell);
         if let Some(k) = self.own_at(f) {
-            self.needs.push((self.body, &args.cell, Need::Own(k)));
+            self.needs.push((self.body, cell, Need::Own(k)));
             let o = &self.own[k];
-            return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, nothing: !o.gives, own: true };
+            return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, vars: Vec::new(), needs: vec![DictSrc::Slot(at)], nothing: !o.gives, own: true };
         }
         let sig: &'a Sig = sig(f);
         let vars: Vec<T> = (0..sig.vars()).map(|_| s.types.unknown()).collect();
@@ -314,209 +429,343 @@ impl<'a> Judge<'a> {
         let result = of(&sig.result);
         match f {
             Fun::Def(_) if vars.is_empty() => {}
-            Fun::Def(c) => self.needs.push((self.body, &args.cell, Need::Def(c, vars))),
-            Fun::Builtin(b) if compares(b) => self.needs.push((self.body, &args.cell, Need::Compare(vars[0], Full::new(b.module, b.name)))),
+            Fun::Def(c) => self.needs.push((self.body, cell, Need::Def(c, vars.clone()))),
+            Fun::Builtin(b) if compares(b) => self.needs.push((self.body, cell, Need::Compare(vars[0], Full::new(b.module, b.name)))),
             Fun::Builtin(b) => {
                 for (k, t) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) != b.sig.each()) {
-                    self.needs.push((self.body, &args.cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name))));
+                    self.needs.push((self.body, cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name))));
                 }
             }
         }
-        Inst { params, result, nothing: sig.gives_nothing(), own: false }
+        let needs = (at..self.needs.len() as u32).map(DictSrc::Slot).collect();
+        Inst { params, result, vars, needs, nothing: sig.gives_nothing(), own: false }
+    }
+
+    /// The call `p` of `f` with every argument.
+    fn filled(&self, p: &Pipe, f: &Fun, inst: &mut Inst, args: Vec<Term>, arms: Option<Vec<Arm>>) -> Term {
+        let mut types: Vec<Ty> = inst.vars.iter().map(|t| ty(*t)).collect();
+        let callee = match f {
+            Fun::Builtin(b) => {
+                if let Some(k) = b.sig.each() {
+                    types[k as usize] = Ty::Nothing;
+                }
+                Callee::Builtin(b.clone())
+            }
+            Fun::Def(c) => Callee::Def(c.def.clone()),
+        };
+        let gives = if inst.nothing { Ty::Nothing } else { ty(inst.result) };
+        let needs = std::mem::take(&mut inst.needs);
+        let needs = if needs.is_empty() { Arc::default() } else { needs.into() };
+        write::called(callee, types, needs, args, arms, gives).from(p)
+    }
+
+    /// The function value of the call `p` of `f`, its last `left` parameters those of the function.
+    #[allow(clippy::too_many_arguments)]
+    fn function_of(&mut self, s: &mut Solver, p: &Pipe, f: &Fun, mut inst: Inst, mut args: Vec<Term>, arms: Option<Vec<Arm>>, left: usize) -> Term {
+        let sig = sig(f);
+        let n = inst.params.len() - left;
+        let mut names = sig.params.iter().chain(&sig.last).skip(n).map(|p| Name::from(p.name));
+        let mut params = Vec::with_capacity(left);
+        for t in &inst.params[n..] {
+            let v = self.variable(self.body, names.next().unwrap_or_else(|| crate::sym::Sym::EMPTY.into()), *t);
+            params.push(v);
+            args.push(read(v, *t));
+        }
+        let t = self.filled(p, f, &mut inst, args, arms);
+        let body = if inst.nothing { close(vec![Stmt::Do(t)], None) } else { t };
+        let of = s.types.func(&inst.params[n..], inst.result);
+        function(Kept::Copies, params, body, ty(of)).from(p)
     }
 
     /// The call `p` of `f` with the arguments `args`. One written with an operator is one function of
     /// the value before, however many calls in it read that.
-    fn call(&mut self, s: &mut Solver, p: &'a Pipe, f: &'a Fun, args: &'a Args, i: u32, v: Option<Before>) -> Option<T> {
+    #[allow(clippy::too_many_arguments)]
+    fn call(&mut self, s: &mut Solver, p: &'a Pipe, f: &'a Fun, args: &'a Args, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
         let operator = match f {
             Fun::Builtin(b) => b.sig.is_op(),
             Fun::Def(c) => infix(&c.def),
         };
-        let Some(v) = v.filter(|v| operator && v.expr.is_none()) else { return self.call_on(s, p, f, args, i, v) };
+        let Some(v) = v.filter(|v| operator && v.expr.is_none()) else { return self.call_on(s, p, f, args, i, v, out) };
         let fills = s.types.unknown();
+        let x = self.made(self.body, fills);
         self.exprs.push(Vec::new());
         let expr = Some(self.exprs.len() - 1);
-        let gives = self.call_on(s, p, f, args, i, Some(Before { ty: fills, expr, at_call: v.at_call }));
-        let readers = self.exprs.pop().expect("an expression");
-        if readers.is_empty() {
+        let mut inner = Vec::new();
+        let t = self.call_on(s, p, f, args, i, Some(Before { ty: fills, var: x, expr, at_call: v.at_call }), &mut inner);
+        let all = self.exprs.pop().expect("an expression");
+        if all.is_empty() {
             s.equal(i, fills, v.ty);
-            return gives;
+            self.same.insert((self.body, x), v.var);
+            out.append(&mut inner);
+            return t;
         }
-        let (gives, out) = (gives?, s.types.unknown());
-        let (readers, cells): (Vec<Reader>, Vec<_>) = readers.into_iter().unzip();
-        let id = s.join(i, v.ty, &readers, gives, fills, out);
-        self.made.push((id, For::Expr(&args.cell, cells)));
-        Some(out)
+        let t = t?;
+        let to = s.types.unknown();
+        let readers: Vec<Reader> = all.iter().map(|r| r.reader).collect();
+        let id = s.join(i, v.ty, &readers, type_of(&t), fills, to);
+        for (k, r) in all.iter().enumerate() {
+            if let Open::Fed { join, reader, .. } = &mut self.open[r.open as usize] {
+                (*join, *reader) = (id, k);
+            }
+        }
+        self.made.push((id, For::Expr(&args.cell, all.into_iter().map(|r| r.cell).collect())));
+        let step = function(Kept::Shares, vec![x], close(inner, Some(t)), ty(fills));
+        Some(self.later(Open::Join { id, of: v.var, step, passes: false }, to))
     }
 
-    fn call_on(&mut self, s: &mut Solver, p: &'a Pipe, f: &'a Fun, args: &'a Args, i: u32, v: Option<Before>) -> Option<T> {
+    #[allow(clippy::too_many_arguments)]
+    fn call_on(&mut self, s: &mut Solver, p: &'a Pipe, f: &'a Fun, args: &'a Args, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
         let sig: &'a Sig = sig(f);
-        let inst = self.instance(s, f, args);
+        let mut inst = self.instance(s, f, args);
+        let n = written(args).len();
+        let left = if inst.own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
+        let each = sig.each().is_some();
+        let on = self.handed(s, v, left > 0 && !each);
+        let binds = self.binds;
+        let (mut all, arms) = self.call_args(s, f, args, i, &mut inst, on);
+        let binds = self.binds != binds;
+        let nothing = inst.nothing;
+        if left == 0 {
+            return gives(self.filled(p, f, &mut inst, all, arms), nothing, out);
+        }
+        let lacking = inst.params[inst.params.len() - left..].to_vec();
+        let Some(v) = v else {
+            if let Fun::Builtin(b) = f
+                && each
+            {
+                self.each(b, args, lacking[0], &mut inst.needs);
+            }
+            let t = self.function_of(s, p, f, inst, all, arms, left);
+            if let (true, Kind::Fn(f)) = (binds, &t.kind) {
+                self.apart.insert((self.body, f.params[0]));
+            }
+            return Some(t);
+        };
+        if let Fun::Builtin(b) = f
+            && each
+        {
+            self.each(b, args, v.ty, &mut inst.needs);
+            all.push(read(v.var, v.ty));
+            return gives(self.filled(p, f, &mut inst, all, arms), true, out);
+        }
+        let equal = left == 1 && !inst.own && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
+        let result = if nothing { s.types.own() } else { inst.result };
+        self.feed(s, i, v, &lacking, equal, (result, nothing), on, feed_cell(p), out, |j, more| {
+            all.extend(more);
+            j.filled(p, f, &mut inst, all, arms)
+        })
+    }
+
+    /// The arguments written of a call of `f` after the value `on`, and the branches of a `case`.
+    fn call_args(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst, on: Option<Before>) -> (Vec<Term>, Option<Vec<Arm>>) {
+        let sig: &'a Sig = sig(f);
         let all = written(args);
-        let left = if inst.own { inst.params.len().saturating_sub(all.len()) } else { lacks(sig, all.len()) };
         let each = sig.each().map(|_| sig.params.len() - 1);
         let branches = cases(f).map_or(0, |c| c.branches.len());
+        let mut arms = cases(f).map(|_| Vec::with_capacity(branches));
         let operands = matches!(f, Fun::Def(c) if infix(&c.def));
-        let junction = left > 0 && each.is_none();
-        let (on, fills) = self.handed(s, v, junction);
+        let many = !inst.own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
+        // The place of a parameter that holds a function as a value, not one of the run of the call.
+        let kept = match f {
+            Fun::Builtin(b) => b.last_at(args).or(b.last_fn(args)),
+            Fun::Def(c) => match self.own_at(f) {
+                Some(k) => Some(self.own[k].params.len()),
+                None => Some(c.def.params.len()),
+            },
+        };
+        let mut ts = Vec::with_capacity(inst.params.len());
         let mut k = i + 1;
         for (n, a) in all.iter().enumerate() {
             match f {
                 Fun::Builtin(b) if each.is_some_and(|e| n >= e) => {
-                    let t = self.value(s, a, k, v.filter(|_| !matches!(only(a), Pipe::Var(_))));
-                    self.each(b, args, t);
+                    let t = self.value(s, a, k, on.filter(|_| !matches!(only(a), Pipe::Var(_))));
+                    self.each(b, args, type_of(&t), &mut inst.needs);
+                    ts.push(t);
                 }
-                Fun::Builtin(b) if n < branches => self.branch(s, b, a, k, &inst, n),
+                Fun::Builtin(b) if n < branches => {
+                    let arm = self.branch(s, b, a, k, inst, n);
+                    arms.as_mut().expect("the branches of a case").push(arm);
+                }
                 _ => {
-                    let decl = sig.param(n).map(|p| &p.ty).filter(|_| !inst.own);
-                    let many = !inst.own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
+                    let param = sig.param(n).filter(|_| !inst.own);
                     let ty = inst.params[if many { n.min(sig.params.len() - 1) } else { n }];
-                    let place = Place { ty, decl, at: Some((&args.cell, n)), body: false };
-                    if operands && one_param(&s.types, ty).is_some() {
-                        self.operand(s, a, k, on, place);
+                    let holds = if kept == Some(n) { Kept::Copies } else { Kept::Shares };
+                    let place = Place { ty, decl: param.map(|p| &p.ty), at: Some((&args.cell, n)), body: false, scope: false, holds, tail: param.is_some_and(|p| p.tail) };
+                    ts.push(if operands && one_param(&s.types, ty).is_some() {
+                        self.operand(s, a, k, on, place)
                     } else {
                         if operands || matches!(f, Fun::Builtin(b) if b.sig.is_op()) {
                             self.values.push((k, ty));
                         }
-                        self.place(s, a, k, on, place);
-                    }
+                        self.place(s, a, k, on, place)
+                    });
                 }
             }
             k = self.mark(k).end;
         }
-        if left == 0 {
-            return (!inst.nothing).then_some(inst.result);
-        }
-        let lacking = &inst.params[inst.params.len() - left..];
-        let Some(v) = v else {
-            if let Fun::Builtin(b) = f
-                && each.is_some()
-            {
-                self.each(b, args, lacking[0]);
-            }
-            return Some(s.types.func(lacking, inst.result));
-        };
-        if let Fun::Builtin(b) = f
-            && each.is_some()
-        {
-            self.each(b, args, v.ty);
-            return None;
-        }
-        let equal = left == 1 && !inst.own && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
-        let gives = if inst.nothing { s.types.own() } else { inst.result };
-        let t = self.feed(s, i, v, lacking, equal, gives, fills, feed_cell(p));
-        (!inst.nothing).then_some(t)
+        (ts, arms)
     }
 
     /// What the arguments of a step read, the value `v` before it: what the step is handed, where a
     /// junction of its own hands it one.
-    fn handed(&self, s: &mut Solver, v: Option<Before>, junction: bool) -> (Option<Before>, Option<T>) {
+    fn handed(&mut self, s: &mut Solver, v: Option<Before>, junction: bool) -> Option<Before> {
         match v.filter(|v| junction && v.expr.is_none()) {
             Some(_) => {
                 let t = s.types.unknown();
-                (Before::of(t), Some(t))
+                Before::of(self.made(self.body, t), t)
             }
-            None => (v, None),
+            None => v,
         }
     }
 
-    /// The value `v` goes to the step that lacks the parameters `lacking` and then gives `gives`:
-    /// what comes of it.
+    /// The value `v` goes to the step that lacks the parameters `lacking`, which `fill` writes with them
+    /// and which gives `result.0`, no value where `result.1`; `on`, what it is handed (`handed`): what
+    /// comes of it.
     #[allow(clippy::too_many_arguments)]
-    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, gives: T, fills: Option<T>, cell: Option<&'a Cell>) -> T {
+    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, result: (T, bool), on: Option<Before>, cell: Option<&'a Cell>, out: &mut Vec<Stmt>, fill: impl FnOnce(&mut Self, Vec<Term>) -> Term) -> Option<Term> {
         let takes = match lacking {
             [t] => *t,
             ts => s.types.tuple(ts),
         };
         let reader = Reader { takes, equal };
         if s.types.function(v.ty).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) {
-            return self.wrong(s, i, "a function without a result");
+            return Some(self.wrong(s, i, "a function without a result"));
         }
-        if let Some(e) = v.expr.filter(|e| *e < self.exprs.len()) {
-            self.exprs[e].push((reader, cell));
-            return gives;
+        let expr = v.expr.filter(|e| *e < self.exprs.len());
+        let on = match (expr, on) {
+            (Some(_), _) => v,
+            (None, Some(on)) if on.var != v.var => on,
+            _ => {
+                let t = s.types.unknown();
+                Before { var: self.made(self.body, t), ty: t, ..v }
+            }
+        };
+        let mut inner = Vec::new();
+        let y = self.later(Open::Fed { join: Id(0), reader: 0, of: on.var, have: on.ty, takes }, takes);
+        let open = self.open.len() as u32 - 1;
+        let (y, _) = self.hold(y, &mut inner);
+        let more = match lacking {
+            [t] => vec![read(y, *t)],
+            ts => {
+                let vs: Vec<VarId> = ts.iter().map(|t| self.made(self.body, *t)).collect();
+                inner.push(Stmt::Unpack(vs.iter().map(|v| Some(*v)).collect(), read(y, takes)));
+                vs.into_iter().zip(ts).map(|(v, t)| read(v, *t)).collect()
+            }
+        };
+        let t = fill(self, more);
+        if let Some(e) = expr {
+            self.exprs[e].push(Read { reader, cell, open });
+            out.append(&mut inner);
+            return gives(t, result.1, out);
         }
-        let (fills, out) = (fills.unwrap_or_else(|| s.types.unknown()), s.types.unknown());
-        let id = s.join(i, v.ty, &[reader], gives, fills, out);
+        let to = s.types.unknown();
+        let id = s.join(i, v.ty, &[reader], result.0, on.ty, to);
         self.made.extend(cell.map(|c| (id, For::Feed(c))));
-        out
+        if let Open::Fed { join, .. } = &mut self.open[open as usize] {
+            *join = id;
+        }
+        let t = gives(t, result.1, &mut inner).unwrap_or_else(|| read(y, takes));
+        let step = function(Kept::Shares, vec![on.var], close(inner, Some(t)), ty(on.ty));
+        let t = self.later(Open::Join { id, of: v.var, step, passes: result.1 }, to);
+        gives(t, result.1, out)
     }
 
     /// A value for a `TYPE...` parameter whose values each have a type of their own.
-    fn each(&mut self, b: &'a BuiltinRef, args: &'a Args, t: T) {
+    fn each(&mut self, b: &'a BuiltinRef, args: &'a Args, t: T, needs: &mut Vec<DictSrc>) {
         for (_, tr) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) == b.sig.each()) {
-            self.needs.push((self.body, &args.cell, Need::Trait(tr.clone(), t, Full::new(b.module, b.name))));
+            needs.push(DictSrc::Slot(self.needs.len() as u32));
+            self.needs.push((self.body, Some(&args.cell), Need::Trait(tr.clone(), t, Full::new(b.module, b.name))));
         }
     }
 
     /// The branch `n` of the `case` `b`.
-    fn branch(&mut self, s: &mut Solver, b: &'a BuiltinRef, p: &'a Pipe, i: u32, inst: &Inst, n: usize) {
+    fn branch(&mut self, s: &mut Solver, b: &'a BuiltinRef, p: &'a Pipe, i: u32, inst: &Inst, n: usize) -> Arm {
         let c = crate::types::sums::cases(b).expect("a case");
-        let v = match (c.branches[n].form, one_param(&s.types, inst.params[n])) {
+        let br = &c.branches[n];
+        let carried = match (br.form, one_param(&s.types, inst.params[n])) {
             (Form::Bare, _) => None,
-            (_, Some((a, _))) => Before::of(a),
-            (_, None) => Before::of(inst.params[n]),
+            (_, Some((a, _))) => Some(a),
+            (_, None) => Some(inst.params[n]),
         };
+        let bind = carried.map(|t| (self.made(self.body, t), t));
+        let v = bind.and_then(|(v, t)| Before::of(v, t));
         let unread = std::mem::replace(&mut self.unread, false);
-        match c.nothing {
-            true => _ = self.step(s, p, i, v),
-            false if matches!(only(p), Pipe::Var(_)) => {
-                let t = self.step(s, p, i, v).expect("a value");
-                s.equal(i, t, inst.result);
+        let body = match c.nothing {
+            true => {
+                let mut out = Vec::new();
+                let t = self.step(s, p, i, v, &mut out);
+                out.extend(t.map(Stmt::Do));
+                close(out, None)
             }
-            false => self.place(s, p, i, v, Place { ty: inst.result, decl: Some(&b.sig.result), at: None, body: false }),
-        }
+            false if matches!(only(p), Pipe::Var(_)) => {
+                let mut out = Vec::new();
+                let t = self.step(s, p, i, v, &mut out).expect("a value");
+                s.equal(i, type_of(&t), inst.result);
+                close(out, Some(t))
+            }
+            false => self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) }),
+        };
         self.unread = unread;
+        Arm { tag: br.tag.filter(|_| br.form != Form::Whole), bind: bind.map(|(v, _)| v), body }
     }
 
-    /// An operand of an `@inline` operator where a function is taken: it reads the value before the
-    /// step it is written in, not the one the operator's body gives it.
-    fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) {
+    /// An operand of an `@inline` operator where a function is taken: what that function gives, read
+    /// after the value before the step it is written in, not after the one the operator's body gives it;
+    /// or a function value, which is that function.
+    fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
         let m = self.mark(i);
-        let handed_on = marks::handed_on(self.def(), p);
+        if marks::handed_on(self.def(), p) {
+            let t = self.itself(s, only(p), i);
+            return self.given(s, i, t, to, self.alone(p), p);
+        }
         let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
-        if !handed_on && (v.is_none() && reads || !m.gives) {
-            self.wrong(s, i, if m.gives { "no value before it" } else { "no value" });
-            return;
+        if v.is_none() && reads || !m.gives {
+            return self.wrong(s, i, if m.gives { "no value before it" } else { "no value" });
         }
-        if !handed_on && let Pipe::Var(x) = only(p) && !typed_fn(self.def(), x) {
-            let t = self.slot(s, x);
-            self.untyped(only(p), t, i);
-            return self.given(s, i, t, to, self.alone(only(p)));
+        if !m.reads {
+            let t = self.beside(|j| j.value(s, p, i, None));
+            return self.given(s, i, t, Place { scope: true, ..to }, false, p);
         }
-        if v.is_none() || !m.reads || handed_on {
-            let t = match handed_on {
-                true => self.itself(s, only(p), i),
-                false => self.beside(|j| j.value(s, p, i, None)),
-            };
-            return self.given(s, i, t, to, self.alone(p));
-        }
-        let (_, r) = one_param(&s.types, to.ty).expect("a function taken");
+        let (a, r) = one_param(&s.types, to.ty).expect("a function taken");
+        let x = self.made(self.body, a);
         let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
-        self.body(s, p, i, v, Place { ty: r, decl, at: to.at, body: true })
+        let t = self.body(s, p, i, v, Place { ty: r, decl, body: true, scope: true, holds: Kept::Copies, tail: false, ..to });
+        self.how(p, &to).on(function(to.holds, vec![x], t, ty(to.ty)))
     }
 
     /// The application `a`, the node `p` at `i`.
-    fn apply(&mut self, s: &mut Solver, p: &'a Pipe, a: &'a Apply, i: u32, v: Option<Before>) -> Option<T> {
-        let (x, args) = match &a.head {
-            Head::Call { call: Pipe::App(f, args), .. } => return self.call(s, p, f, args, i, v),
-            Head::Value(Pipe::Var(x), args) => (x, args),
+    #[allow(clippy::too_many_arguments)]
+    fn apply(&mut self, s: &mut Solver, p: &'a Pipe, a: &'a Apply, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
+        let (x, f, args) = match &a.head {
+            Head::Call { call: Pipe::App(f, args), .. } => return self.call(s, p, f, args, i, v, out),
+            Head::Value(f @ Pipe::Var(x), args) => (x, f, args),
             _ => return Some(self.wrong(s, i, "no function applied")),
         };
-        let (f, typed) = (self.slot(s, x), typed_fn(self.def(), x));
-        match v {
-            None if args.is_empty() => Some(f),
-            Some(v) => Some(self.called(s, p, f, typed, args, i, v)),
-            None => {
-                let (ps, r) = self.function(s, f, typed, args.len(), i);
-                self.arguments(s, a, args, &ps, i, None);
-                let left = ps.get(args.len()..).unwrap_or(&[]);
-                Some(if left.is_empty() { r } else { s.types.func(left, r) })
-            }
+        let (f, typed) = (self.slot(s, x).from(f), typed_fn(self.def(), x));
+        if let Some(v) = v {
+            return Some(self.called(s, p, f, typed, args, i, v, out));
         }
+        if args.is_empty() {
+            return Some(f);
+        }
+        let (ps, r) = self.function(s, type_of(&f), typed, args.len(), i);
+        let mut all = self.arguments(s, a, args, &ps, i, None);
+        let left = ps.get(args.len()..).unwrap_or(&[]);
+        if left.is_empty() {
+            return Some(applied(f, all, r).from(p));
+        }
+        // The arguments written are evaluated here, once.
+        for t in all.iter_mut().filter(|t| !matches!(t.kind, Kind::Var(_) | Kind::Lit(_))) {
+            let (v, of) = self.hold(take(t), out);
+            *t = read(v, of);
+        }
+        let params: Vec<VarId> = left.iter().map(|t| self.made(self.body, *t)).collect();
+        all.extend(params.iter().zip(left).map(|(v, t)| read(*v, *t)));
+        let of = s.types.func(left, r);
+        Some(function(Kept::Copies, params, applied(f, all, r), ty(of)).from(p))
     }
 
-    /// The parameters and the result of the function `f` called with `n` arguments, as many as it
+    /// The parameters and the result of the function type `f` called with `n` arguments, as many as it
     /// has where no type is written for it.
     fn function(&mut self, s: &mut Solver, f: T, typed: bool, n: usize, i: u32) -> (Vec<T>, T) {
         match s.types.function(f) {
@@ -531,30 +780,37 @@ impl<'a> Judge<'a> {
         }
     }
 
-    fn arguments(&mut self, s: &mut Solver, a: &'a Apply, args: &'a [(Pipe, Ty)], ps: &[T], i: u32, v: Option<Before>) {
+    fn arguments(&mut self, s: &mut Solver, a: &'a Apply, args: &'a [(Pipe, Ty)], ps: &[T], i: u32, v: Option<Before>) -> Vec<Term> {
         if args.len() > ps.len() {
             self.wrong(s, i, "too many arguments");
-            return;
+            return Vec::new();
         }
         let mut k = i + 1;
+        let mut all = Vec::with_capacity(ps.len());
         for (n, (q, _)) in args.iter().enumerate() {
-            self.place(s, q, k, v, Place { ty: ps[n], decl: None, at: Some((&a.feed, n)), body: false });
+            all.push(self.place(s, q, k, v, Place { at: Some((&a.feed, n)), ..Place::of(ps[n]) }));
             k = self.mark(k).end;
         }
+        all
     }
 
     /// The step `p`, the function `f` with the arguments `args`, after `v`.
     #[allow(clippy::too_many_arguments)]
-    fn called(&mut self, s: &mut Solver, p: &'a Pipe, f: T, typed: bool, args: &'a [(Pipe, Ty)], i: u32, v: Before) -> T {
-        let (ps, r) = self.function(s, f, typed, args.len().max(1), i);
+    fn called(&mut self, s: &mut Solver, p: &'a Pipe, f: Term, typed: bool, args: &'a [(Pipe, Ty)], i: u32, v: Before, out: &mut Vec<Stmt>) -> Term {
+        let (ps, r) = self.function(s, type_of(&f), typed, args.len().max(1), i);
         let left = ps.get(args.len()..).unwrap_or(&[]);
-        let (on, fills) = self.handed(s, Some(v), !left.is_empty());
-        if let Pipe::Apply(a) = p {
-            self.arguments(s, a, args, &ps, i, on);
+        let on = self.handed(s, Some(v), !left.is_empty());
+        let mut all = match p {
+            Pipe::Apply(a) => self.arguments(s, a, args, &ps, i, on),
+            _ => Vec::new(),
+        };
+        if left.is_empty() {
+            return applied(f, all, r).from(p);
         }
-        match left.is_empty() {
-            true => r,
-            false => self.feed(s, i, v, left, false, r, fills, feed_cell(p)),
-        }
+        let t = self.feed(s, i, v, left, false, (r, false), on, feed_cell(p), out, |_, more| {
+            all.extend(more);
+            applied(f, all, r).from(p)
+        });
+        t.expect("a value")
     }
 }

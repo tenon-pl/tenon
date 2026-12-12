@@ -135,7 +135,7 @@ pub fn sorted(mut ws: Wheres) -> Wheres {
 /// The constraints of a `def`, which a source settles once it is read; shared by the copies of
 /// the definition.
 #[derive(Clone, Default)]
-pub struct WhereCell(Arc<RwLock<Wheres>>, Arc<std::sync::atomic::AtomicBool>);
+pub struct WhereCell(Arc<RwLock<Wheres>>, Arc<std::sync::atomic::AtomicBool>, #[cfg(debug_assertions)] pub(crate) Arc<std::sync::OnceLock<crate::sema::core::draft::Judged>>);
 
 impl WhereCell {
     pub fn get(&self) -> Wheres {
@@ -146,6 +146,12 @@ impl WhereCell {
         if let Ok(mut s) = self.0.write() {
             *s = w;
         }
+    }
+
+    /// The same constraints, without what the judgement says of the definition, which may hold this.
+    #[cfg(debug_assertions)]
+    pub(crate) fn alone(&self) -> WhereCell {
+        WhereCell(self.0.clone(), self.1.clone(), Default::default())
     }
 
     /// Whether its source has yet to settle it.
@@ -849,17 +855,10 @@ fn write(obs: &[Ob], wheres: &Wheres) -> Result<(), String> {
     let mut cells: Vec<(Cell, Vec<DictSrc>)> = Vec::new();
     let mut at: crate::hash::FastMap<usize, usize> = Default::default();
     for ob in obs {
-        let srcs = match &ob.want {
-            Want::Trait(t) => vec![src(t, &ob.args[0], wheres, &ob.who)?],
-            Want::Compare => match src(&core_for(Core::Eq, &ob.who)?, &ob.args[0], wheres, &ob.who)? {
-                DictSrc::Built(d) if d.structural() => {
-                    ob.cell.set_compares_structurally();
-                    Vec::new()
-                }
-                s => vec![s],
-            },
-            Want::Def(w) => w.get().iter().map(|(k, t)| src(t, &ob.args[*k as usize], wheres, &ob.who)).collect::<Result<_, _>>()?,
-        };
+        let srcs = sources(&ob.want, &ob.args, &ob.who, wheres)?;
+        if srcs.is_empty() && matches!(ob.want, Want::Compare) {
+            ob.cell.set_compares_structurally();
+        }
         if srcs.is_empty() {
             continue;
         }
@@ -875,6 +874,19 @@ fn write(obs: &[Ob], wheres: &Wheres) -> Result<(), String> {
         c.set_dicts(srcs.into());
     }
     Ok(())
+}
+
+/// The dictionaries a call of `who` that needs `want` of the types `args` passes in a run with the
+/// constraints `wheres`; none for a comparison by structure.
+pub(crate) fn sources(want: &Want, args: &[Ty], who: &impl std::fmt::Display, wheres: &Wheres) -> Result<Vec<DictSrc>, String> {
+    Ok(match want {
+        Want::Trait(t) => vec![src(t, &args[0], wheres, who)?],
+        Want::Compare => match src(&core_for(Core::Eq, who)?, &args[0], wheres, who)? {
+            DictSrc::Built(d) if d.structural() => Vec::new(),
+            s => vec![s],
+        },
+        Want::Def(w) => w.get().iter().map(|(k, t)| src(t, &args[*k as usize], wheres, who)).collect::<Result<_, _>>()?,
+    })
 }
 
 /// How a call in a run with the constraints `wheres` gets the dictionary of `t` for `ty`.
