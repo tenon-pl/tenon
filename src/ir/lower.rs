@@ -1202,7 +1202,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::Var(Slot::Given(k)) => {
                 let g = self.given(*k)?;
                 match self.ty(&g) {
-                    Ty::Fn(..) => self.call_value(g, x, None, None),
+                    Ty::Fn(..) if !matches!(x, Atom::Nothing) => self.call_value(g, x, None, None),
                     _ => Ok(g),
                 }
             }
