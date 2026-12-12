@@ -33,6 +33,13 @@ impl<'a> Callee<'a> {
         }
     }
 
+    fn params(self, cx: &Infer) -> Vec<crate::types::Param> {
+        match self {
+            Callee::Builtin(b) => b.sig.params.clone(),
+            Callee::Def(c) => def_sig(cx, c).0.params.clone(),
+        }
+    }
+
     fn sig(self, cx: &Infer) -> String {
         match self {
             Callee::Builtin(b) => b.sig.to_string(),
@@ -292,7 +299,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let t = &cx.fn_held(*n, written);
             match t {
                 _ if matches!(cx.resolve(previous), Ty::Nothing) => Ok(cx.unfilled(&n.to_string(), t)),
-                Ty::Fn(a, r) if written.reads_given() => {
+                t if written.one_param().is_some() && let Some((a, r)) = t.one_param() => {
                     cx.site(Kind::Filled, None, || n.to_string());
                     let why = move |cx: &Infer, _, g: &Ty, a: &Ty| {
                         Some(format!("{n} takes {a}; here it gets {}", what(cx, g)))
@@ -329,7 +336,7 @@ pub(crate) fn step<'a>(cx: &mut Infer<'a>, p: &'a Pipe, previous: &Ty) -> Result
             let t = bind_fn(cx, *n, written)?;
             let Ty::Fn(a, r) = &t else { unreachable!("a function type") };
             let held = t.clone();
-            fn_arg(cx, q, a, r, At::Feed(cell.clone()), move |cx| format!("{} holds {}", n.written(), cx.zonk(&held)))?;
+            fn_arg(cx, q, a, r, At::Feed(cell.clone()), move |cx, _| format!("{} holds {}", n.written(), cx.zonk(&held)))?;
             cx.record(at, &t);
             Ok(previous.clone())
         }
@@ -896,6 +903,10 @@ fn param_step(cx: &mut Infer, i: usize, previous: &Ty, cell: Cell) -> Result<Ty,
         Ok(ar) => ar,
         Err(t) => return Err(format!("parameter {n} is used as {} and as a step", cx.zonk(&t))),
     };
+    let r = match &cx.resolve(&r) {
+        Ty::Returned(f) => (**f).clone(),
+        _ => r,
+    };
     if matches!(cx.resolve(previous), Ty::Nothing) {
         return Ok(cx.unfilled(&n.written(), &Ty::func(a, r)));
     }
@@ -938,6 +949,7 @@ fn builtin_call<'a>(cx: &mut Infer<'a>, b: &'a BuiltinRef, args: &'a Args, previ
         _ => previous.clone(),
     };
     let own = &args[..written.unwrap_or(args.len())];
+    cx.record_builtin(&b.sig, &inst, &args.cell);
     if b.constrained {
         cx.wants(&inst, args.cell.clone(), || who.unwrap_or_else(|| Who::Named(crate::sym::Full::new(b.module, b.name))));
     }
@@ -1175,7 +1187,10 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
             }
         }
         Ty::Fn(w, v) if t.reads_given() => {
-            fn_arg(cx, a, w, v, at, move |cx| format!("{} takes {}", callee.name(), callee.param(cx, i)))?;
+            fn_arg(cx, a, w, v, at, move |cx, t| match (callee.params(cx).get(i), t) {
+                (Some(p), Some(t)) => format!("{} takes {}", callee.name(), param_at(cx, p, t)),
+                _ => format!("{} takes {}", callee.name(), callee.param(cx, i)),
+            })?;
         }
         t => arg(cx, t, a, previous, Owner::Param(callee, i), at)?,
     }
@@ -1186,7 +1201,7 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// no function, is taken (`whose`, `tk takes g:num->num`): the body of that function where a call
 /// in it lacks a parameter, which the value given fills; else the function it gives, or the
 /// constant function of the value it gives (`Infer::evaluated_site`).
-fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>) -> String + 'a) -> Result<(), String> {
+fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
     let as_is = bare(a);
     if as_is {
         cx.bare_next();
@@ -1196,7 +1211,7 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
     let gives = gives?;
     let known = cx.resolve(&gives);
     if matches!(known, Ty::Nothing) {
-        return Err(format!("{} has no result, and a function without a result is no value, where {}", super::ast::stage(a), whose(cx)));
+        return Err(format!("{} has no result, and a function without a result is no value, where {}", super::ast::stage(a), whose(cx, None)));
     }
     let evaluated = !as_is && matches!(known, Ty::Fn(..) | Ty::Var(_)) && !super::check::fn_body(a);
     if !as_is && !evaluated && matches!(known, Ty::Fn(..)) && let Some(e) = cx.misfed(&gives) {
@@ -1217,12 +1232,12 @@ fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: im
         _ if let Some(m) = mapped(cx, a, g, w) => m,
         _ if let Some((name, _, o)) = &op => operand_error(cx, name, o, g, w),
         _ if matches!(cx.resolve(g), Ty::Fn(..)) => match () {
-            _ if as_is => format!("{}; {} is {}", whose(cx), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
-            _ if evaluated => format!("{}; {} gives {}{}", whose(cx), super::ast::stage(a), cx.zonk(g), unfed(cx, a, g, None)),
-            _ if matches!(a, Pipe::Apply(_)) && super::elab::gives_fn(a).is_some() => mismatch(&super::elab::says_fn(a), &whose(cx)),
-            _ => format!("{}; on the {} it is given, {}", whose(cx), cx.zonk(&takes), step_gives(cx, a, g, w)),
+            _ if as_is => format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), Ty::function(&[cx.zonk(&takes)], cx.zonk(g))),
+            _ if evaluated => format!("{}; {} gives {}{}", whose(cx, Some(&Ty::func(takes.clone(), w.clone()))), super::ast::stage(a), cx.zonk(g), unfed(cx, a, g, None)),
+            _ if matches!(a, Pipe::Apply(_)) && super::elab::gives_fn(a).is_some() => mismatch(&super::elab::says_fn(a), &whose(cx, None)),
+            _ => format!("{}; on the {} it is given, {}", whose(cx, None), cx.zonk(&takes), step_gives(cx, a, g, w)),
         },
-        _ => format!("{}; {}", whose(cx), step_gives(cx, a, g, w)),
+        _ => format!("{}; {}", whose(cx, None), step_gives(cx, a, g, w)),
     }))?;
     Ok(())
 }
@@ -1562,6 +1577,9 @@ fn apply<'a>(cx: &mut Infer<'a>, a: &'a Apply, previous: &Ty) -> Result<Ty, Stri
         }
         _ => {}
     }
+    if let (Some(i), Head::Call { call: Pipe::App(Fun::Builtin(b), args), .. }) = (&inst, &a.head) {
+        cx.record_builtin(&b.sig, i, &args.cell);
+    }
     // The holes and the result in the variables of the call's instance, or fresh ones alike.
     let all = Ty::Tuple(a.holes.iter().map(|p| p.ty.clone()).chain([a.result.clone()]).collect());
     let all = match (&inst, &a.head) {
@@ -1792,7 +1810,7 @@ fn fn_position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, at: At) -> Result<()
     let takes = format!("a position of the tuple takes {}", cx.zonk(t));
     match t {
         Ty::Fn(a, r) if t.reads_given() => {
-            fn_arg(cx, q, a, r, at, move |_| takes.clone())
+            fn_arg(cx, q, a, r, at, move |_, _| takes.clone())
         }
         _ => {
             let g = fn_value(cx, q, &at)?;
@@ -1811,7 +1829,7 @@ fn fn_position<'a>(cx: &mut Infer<'a>, q: &'a Pipe, t: &Ty, at: At) -> Result<()
 fn arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, owner: Owner<'a>, at: At) -> Result<(), String> {
     let gives = match t {
         Ty::Fn(w, v) if t.reads_given() => {
-            return fn_arg(cx, a, w, v, at, move |cx| owner.show(cx));
+            return fn_arg(cx, a, w, v, at, move |cx, _| owner.show(cx));
         }
         Ty::Fn(..) => {
             if let Pipe::Var(Slot::Param(i, ..)) = a {
@@ -1958,13 +1976,6 @@ pub(crate) fn check_defs(group: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             .map_err(|e| format!("{}: {e}", d.what))?;
     }
     cx.finish().map_err(what)?;
-    for (d, (base, ..)) in group.iter().zip(&parts) {
-        for (i, n) in d.names.iter().enumerate().filter(|(i, _)| matches!(&d.params[*i], Some(Ty::Var(_))) && !d.link) {
-            if let t @ Ty::Fn(..) = cx.zonk(&cx.params[base + i]) {
-                return Err(format!("{}: parameter {n} is used as a function, {t}, and as a value", d.what));
-            }
-        }
-    }
     let general: Vec<(Vec<Ty>, Vec<u32>)> = parts
         .into_iter()
         .map(|(_, others, previous, result)| {

@@ -1780,6 +1780,7 @@ impl<'a> Elab<'a> {
             Choice::VALUE => self.value_item(x, ty),
             Choice::STEP if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
             Choice::STEP => self.inside(|e| e.item_steps(x)),
+            _ if self.value_step(x) => self.expr(x),
             _ => self.stage(x),
         }
     }

@@ -423,6 +423,8 @@ pub(crate) struct Infer<'a> {
     pub(crate) out: Vec<Option<std::sync::Arc<RoleCall>>>,
     /// The nodes whose types the run reads, and their types.
     pub(crate) checked: Vec<(super::ast::TyCell, Ty, usize)>,
+    /// The calls of built-ins whose instances the run reads (`record_builtin`).
+    instances: Vec<(super::ast::Cell, Ty, usize)>,
     /// Whether the check records the type of each node (`nodes`): the checks of a program's
     /// steps and of definitions, not the ones the reader makes on the way.
     pub(crate) record: bool,
@@ -488,7 +490,7 @@ impl<'a> Infer<'a> {
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
-            locals: Locals::default(), fns: Default::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), record: false, nodes: Vec::new(),
+            locals: Locals::default(), fns: Default::default(), own: Vec::new(), module: None, out: Vec::new(), checked: Vec::new(), instances: Vec::new(), record: false, nodes: Vec::new(),
             rebinds: Default::default(), rebind_watch: Vec::new(), rebind_woken: Default::default(), defined: None, unfilled: Default::default(), unfed: Default::default(), traced: Default::default(), expanding: Vec::new(),
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0,
@@ -2003,6 +2005,9 @@ impl<'a> Infer<'a> {
         for (c, t, body) in &self.checked {
             c.set(named_as_signature(self.zonk(t), orders.get(*body)));
         }
+        for (c, t, body) in &self.instances {
+            c.set_instance(named_as_signature(self.zonk(t), orders.get(*body)));
+        }
         if self.nodes.is_empty() {
             return Recorded::default();
         }
@@ -2062,6 +2067,16 @@ impl<'a> Infer<'a> {
             let ts = (0..n).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
             self.checked.push((c.types.clone(), Ty::Tuple(ts), self.body));
         }
+    }
+
+    /// Records in the cell of a call of the built-in of the signature `sig`, `inst` there, what its
+    /// variables are, where one its function parameters take is told by no value argument.
+    pub(crate) fn record_builtin(&mut self, sig: &Sig, inst: &Inst, cell: &Cell) {
+        if !self.record || !sig.vars_untold() {
+            return;
+        }
+        let ts = (0..sig.vars()).map(|k| inst.ty(&Ty::Var(k)).into_owned()).collect();
+        self.instances.push((cell.clone(), Ty::Tuple(ts), self.body));
     }
 
     /// Records in `cell` the type `t` a function variable bound there holds, where a part of it

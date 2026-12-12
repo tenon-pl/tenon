@@ -370,6 +370,14 @@ pub fn alt<A>(k: u64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A> {
     }
 }
 
+pub fn through<A, M, R, F: Step<M, R>, G: Step<A, M>>(cx: &Cx, f: &F, g: &G, x: A) -> Result<R, Error> {
+    f.call(cx, g.call(cx, x)?)
+}
+
+pub fn ask<F: Step<Sym, Option<u64>>>(cx: &Cx, f: &F, s: &Sym) -> Result<u64, Error> {
+    Ok(f.call(cx, s.clone())?.unwrap_or(0) + f.call(cx, s.clone())?.unwrap_or(0))
+}
+
 fn past() -> bool {
     let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
     let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };
@@ -407,6 +415,8 @@ pub fn library() -> Library {
     l.typed("toy.kept", typed!(kept::<RunCond<Sym>>));
     l.typed("toy.skip", typed!(skip::<Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
+    l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
+    l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));
     l.on_start(start);
     l
 }

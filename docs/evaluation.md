@@ -25,7 +25,7 @@ Functions have only parameters; a pipeline handles only two things: the output o
 
 1. Running a step means evaluating it.
 2. Something that is already a value evaluates to itself and does nothing: constants, bound variables and function values.
-3. A parameter of function type gets a function value. It is not evaluated when the call is made, only each time it is called.
+3. A parameter of function type gets a function value: the body of a function or a constant, evaluated only each time it is called, or the function that what is written gives, evaluated once like any argument ([Function definitions](functions.md#three-cases) section 2.2).
 4. A call is evaluated when all its parameters have values: the written arguments, and the missing parameters filled from the previous step's output through a junction (section 3). Side effects (`print`) happen only then.
 5. The name of a function (`def`, builtin function, function variable, function parameter) is a call, with or without parentheses.
    - Parentheses only serve to write arguments: `f` and `(f)` are the same call, and `(f x)` is a call with `x` written.
@@ -589,8 +589,8 @@ xs |> (filter small)    # rule 1: [1]
 
 - When the types fit it is this function (`(filter small)`, `(filter inc)`); otherwise a type error is reported, naming the missing parameters (below; missing two parameters needs one tuple, section 3.1).
 - Its result does not go through `@convert` either, and neither do function-type positions in a tuple (below).
-- A call with arguments written and other forms (`(filter (under 3))`, `(union (list.map inc))`, `(filter (id > 1))`, `(inc + 0)`) are a step that reads the value given to that function, through a junction (section 5). The value it gives can go through one `@convert` by section 3.3: after `(def (ap f:num->num?) (f 1))`, `(ap (inc + 0))` goes through `some` and gives 2.
-- A function with no parameters (a constant) written bare is not a function value but a step that gives its value, and it can be converted the same way: after `(def (two) 2)`, `two` in a position that needs `num->[num]` gives `[2]` through `one`.
+- A call with arguments written and other forms that lack a parameter (`(filter (under 3))`, `(union (list.map inc))`, `(filter (id > 1))`, `(inc + 0)`) are a step that reads the value given to that function, through a junction (section 5). The value it gives can go through one `@convert` by section 3.3: after `(def (ap f:num->num?) (f 1))`, `(ap (inc + 0))` goes through `some` and gives 2. What lacks no parameter is the function it gives or a constant ([Function definitions](functions.md#three-cases) section 2.2).
+- A function with no parameters written bare lacks none, so it is the function it gives, or the constant function of its value, which can be converted the same way: after `(def (two) 2)`, `two` in a position that needs `num->[num]` gives `[2]` through `one`.
 - When the position needs another function type (several parameters, or a result that is a function), the bare name is its function value, also for a tuple passed to a parameter `fs:(num->num, num)`, and at the program's top level too.
 
 **More examples**
@@ -668,7 +668,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
 
 - An operator expression is a call written infix ([Expressions](expressions.md#operators) section 1). Like any other step, it is evaluated at the moment it is reached.
 - The operands are value parameters; calls in them without their last argument read the value of this step (section 3.4). Value parameters of any type are evaluated once at the call site, before entering the call: the `k` of `5 |> (add (id * 2))` is twice the previous step's output, giving 15.
-- A step written in a parameter of function type (an operator expression, a call, a pipeline in parentheses) is a function value (section 0), whatever type it gives. The calls in it without their last argument read the value that the function receiving it gives it:
+- A step written in a parameter of function type (an operator expression, a call, a pipeline in parentheses) with a call that lacks its last argument is a function value (section 0), whatever type it gives: the body of a function. Those calls read the value that the function receiving it gives it; one that lacks nothing is the function it gives or a constant ([Function definitions](functions.md#three-cases) section 2.2). These read so:
   - the condition `c:a->num` of `filter`, `any` and `all`: given each element, evaluated for each;
   - the condition `c:a->num` of `if`: given the value of the last parameter `x` of `if`; for a list, the whole list.
 
@@ -683,15 +683,16 @@ Operands of an operator are values evaluated at the call site, while a step writ
 - Value parameters are the `k` of `add`, the `n` of `times`, and value parameters of any type ([Function definitions](functions.md#value-params) section 2.1).
 - Recursion depth is counted from entering the call ([Function definitions](functions.md#redefinition-recursion) section 6).
 
-**Function parameters of functions whose names are operators**
+**Operands of function type**
 
-- Function parameters of **functions whose names are operators** (with no last parameter, such as `&&` and `||`) read **the value of the step they are in**, that is, the value this step received from the previous step's output, regardless of what the function body gives them.
-  - The argument is read as a step because its position is a function type. The check checks it on the value of this step (with no previous step's output it reads no value, and reading one is an error, as elsewhere).
+- An operator defined by a plain `def` is a function like any other, and a parameter of function type takes a function: an operand is read by the three cases of [Function definitions](functions.md#three-cases) section 2.2. With `(def (h n:num) n + 1)` and `(def (tk g:num->num) (g 1))`, after `(infix left 5 ~~)` and `(def (~~ g:num->num n:num) (tk g) + n)`, `h ~~ 3` is 5: `g` is `h` itself, which `tk` gives 1. Also `7 |> h ~~ 3` is 5.
+- An operator defined with `@inline` (such as `&&` and `||`) is put in place, and its operands read **the value of the step they are in**, that is, the value this step received from the previous step's output, regardless of what the function body gives them. With `(def @inline (~~ g:num->num n:num) (tk g) + n)`, `7 |> h ~~ 3` is 11: `g` gives `(h 7)` whatever `tk` gives it. At the start of a program `h ~~ 3` is an error, since there is no value to read.
+  - Where a call in the operand lacks its last argument, the operand is a step on the value of this step (with no previous step's output it reads no value, and reading one is an error, as elsewhere). Where it lacks nothing, the other two cases hold: `(mk 2) ~~ 3`, with `(def (mk n:num) (add n))`, passes the function `(mk 2)` gives and is 6.
   - So a call without its last argument in it reads the previous step's output of this step (section 2), and in an `@inline` body that of the call site. A function parameter or a function variable written alone is such a call, as a function name is: after `(def (w p:num->num) 4 |> (3 && p))`, `(w (id - 4))` is 0.
-  - At runtime the argument is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it. An operator whose body gives it on as an operand of another gives that closure on.
-  - Only operators defined with `@inline` have function parameters; the operands of `extern` operators are all values ([The language's modules (std)](std.md#declarations) section 1).
+  - At runtime such a step is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it. An operator whose body gives it on as an operand of another gives that closure on.
+  - The operands of `extern` operators are all values ([The language's modules (std)](std.md#declarations) section 1).
   - `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` hands `b` to the condition of `if` and calls it on `a`. In `x |> (if (1 && id > 2) ...)`, `b` still reads the value received by the condition of the outer `if`.
-  - `&&` and `||` go left to right, and `b` is evaluated only in the branch `if` chooses. So once the result is decided the later operands are not evaluated: `(0 && ((print "b") |> 1))` does not write `b`.
+  - `&&` and `||` go left to right, and `b` is evaluated only in the branch `if` chooses. So once the result is decided the later operands are not evaluated: `(0 && ((print "b") |> 1))` does not write `b`. An operand that gives the function itself is evaluated first, as a value operand is.
 
 **Errors**
 
@@ -902,8 +903,8 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
   - Arguments fill from the left; when some are left out, the previous step's output fills the missing ones through a junction; what still remains is a new function value.
   - After `k:([num]->[num])->[num]->[num] = (f1 2)`, `(list.one 5) |> (k twice)` fills `p`, the previous step's output fills `g`, and only then is `f1` called.
 - Pass it to a parameter of function type: `(call2 f1)`, `(call2 (f1))`, where `call2` takes `h:num->([num]->[num])->[num]->[num]`.
-  - What is written in such a parameter position (more than one parameter, or a result that is a function) is that function value.
-  - A function type with only one parameter and a result that is not a function (`[num]->[num]`, `num->text`, `a->b`, `num->num`), whatever the parameter type, is read by section 5: the step written there is a function value, and calls without their last argument read the value given to that function.
+  - What is written in such a parameter position (more than one parameter, or a result that is a function) is that function value, evaluated once where it lacks nothing.
+  - For a function type with only one parameter and a result that is not a function (`[num]->[num]`, `num->text`, `a->b`, `num->num`), whatever the parameter type, what is written is the body of a function (section 5), the function it gives or a constant: the three cases of [Function definitions](functions.md#three-cases) section 2.2.
 - Written bare in a step position, the previous step's output fills the missing parameters through a junction: `x |> h`.
 
 **When it does not fit**

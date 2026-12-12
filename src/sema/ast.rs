@@ -534,6 +534,8 @@ pub struct CellData {
     wraps: Owned<Wraps>,
     /// The arguments for function parameters that are evaluated once and give the function.
     evaluated: Owned<Vec<usize>>,
+    /// What the variables of the signature of a built-in called are (`Infer::record_builtin`).
+    instance: Owned<Ty>,
     /// Where the check recorded the type the node gives (`Solved::at`); 0 for none.
     ty: AtomicU64,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
@@ -654,6 +656,7 @@ impl Cell {
             joint: Owned::none(),
             wraps: Owned::none(),
             evaluated: Owned::none(),
+            instance: Owned::none(),
             ty: AtomicU64::new(0),
             serial: AtomicU64::new(crate::host::fun::serial()),
         }))
@@ -704,6 +707,7 @@ impl Cell {
     /// `o` holds; the node is fed as it is.
     pub fn copy_whole(&self, o: &Cell) {
         self.copy_wraps(o);
+        self.0.instance.set(o.0.instance.arc());
         if let Some(ds) = o.dicts() {
             self.set_dicts(ds.srcs.clone());
         }
@@ -716,6 +720,16 @@ impl Cell {
     pub fn copy_wraps(&self, o: &Cell) {
         self.0.wraps.set(o.0.wraps.arc());
         self.0.evaluated.set(o.0.evaluated.arc());
+    }
+
+    /// What the variables of the signature of the built-in called are here, where the check
+    /// records them; none else.
+    pub(crate) fn instance(&self) -> Vec<Ty> {
+        self.0.instance.get().and_then(|t| Some(t.positions()?.to_vec())).unwrap_or_default()
+    }
+
+    pub(crate) fn set_instance(&self, t: Ty) {
+        self.0.instance.set(Some(Arc::new(t)));
     }
 
     /// Whether the argument `i`, written for a function parameter, is evaluated once and gives

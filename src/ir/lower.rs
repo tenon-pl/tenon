@@ -1185,7 +1185,7 @@ impl<'a, 'c> Fb<'a, 'c> {
             Pipe::Var(Slot::Global(i)) => Ok(self.global_read(*i)),
             Pipe::Var(Slot::Local(n, Holds::Value)) => self.read_var(*n),
             // With no previous step's output it is its function value.
-            Pipe::Var(Slot::Local(n, Holds::Fn(t, cell))) if t.reads_given() && !matches!(x, Atom::Nothing) => {
+            Pipe::Var(Slot::Local(n, Holds::Fn(t, cell))) if t.one_param().is_some() && !matches!(x, Atom::Nothing) => {
                 let n = *n;
                 self.feed(cell, x, None, &mut |fb, _, x| {
                     let f = fb.read_var(n)?;
@@ -1648,6 +1648,9 @@ impl<'a, 'c> Fb<'a, 'c> {
         let sig = &b.sig;
         let each = sig.each();
         let mut s = vec![None; sig.vars() as usize];
+        for (v, t) in s.iter_mut().zip(args.cell.instance()) {
+            *v = Some(t).filter(|t| t.var_count() <= self.vars);
+        }
         let mut vals: Vec<Option<Atom>> = Vec::new();
         for i in 0..n {
             let a = &args[i];
@@ -1766,8 +1769,9 @@ impl<'a, 'c> Fb<'a, 'c> {
     /// whose declaration writes `reads` parameters (`fun::Fun::new`, `Call::run`).
     fn fn_arg(&mut self, args: &crate::sema::ast::Args, i: usize, t: &Ty, reads: usize, tail: bool) -> R<Atom> {
         let q = &args[i];
-        // In a tail position the call is the closure's own, which loops.
-        if !tail && let Some(f) = self.passed_on(args, i) {
+        // In a tail position the call is the closure's own, which loops. One that gives a function
+        // value is no function of the flat type that takes its parameters and the rest at once.
+        if !tail && let Some(f) = self.passed_on(args, i) && arity(&self.ty(&f)) == arity(t) {
             return Ok(f);
         }
         if args.cell.evaluated(i) {

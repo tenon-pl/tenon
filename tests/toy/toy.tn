@@ -177,6 +177,12 @@ time_limit = unlimited
 # p on x where k is odd, else q.
 (extern (alt k:num @tail p:arg->res @tail q:arg->res x:arg) res)
 
+# What f gives for what g gives for x: only the functions tell the type between them.
+(extern (through f:mid->res g:arg->mid x:arg) res)
+
+# What f gives for s, asked twice and added, none as 0.
+(extern (ask f:sym->num? s:sym) num)
+
 # A budget, which new_tally and tally make and memo takes from.
 (foreign @clone @rust crate::toy::Tally tally obj)
 

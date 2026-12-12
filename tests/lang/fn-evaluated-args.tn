@@ -1,0 +1,650 @@
+# functions.md section 2.2: what is written where a function is taken, and lacks no parameter, is
+# evaluated once there: a value of the function type taken is the function, any other a constant.
+# A parameter with and without a type, and one the body starts from.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(def (k g) g |> tk)
+(def (ka g) (tk g))
+(print (tk (mk 2)) (k (mk 2)) (ka (mk 2)) ((mk 2) |> tk) (tk 5) (tk (add 2)) (tk (3 |> (add 2))))
+
+# expect stderr: 3 3 3 3 5 3 5
+
+# ---
+# Once, however often it is called, where the argument is written; the body of a function each time.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (tk2 g:num->num) (g 1) + (g 2))
+(def (ln n:num) (print "ln" n) |> n)
+(def (after n:num g:num->num m:num) (print "in") |> (tk2 g) + n + m)
+(print (tk2 (lmk 2)))
+(print (tk2 (add (ln 5))))
+(print (tk2 (ln 6)))
+(print (after (ln 1) (lmk 2) (ln 3)))
+
+# expect stderr: mk 2
+# expect stderr: 7
+# expect stderr: ln 5
+# expect stderr: ln 5
+# expect stderr: 13
+# expect stderr: ln 6
+# expect stderr: ln 6
+# expect stderr: 12
+# expect stderr: ln 1
+# expect stderr: mk 2
+# expect stderr: ln 3
+# expect stderr: in
+# expect stderr: 11
+
+# ---
+# A parameter of several parameters takes the function value itself, evaluated once too, as a
+# variable of such a type does.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (mk2 a:num) (print "mk2" a) |> (add3 a))
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+f:num->num->num = (mk2 5)
+(print (t2 (mk2 1)) (f 1 2) (f 3 4))
+(print (t2 (add3 1)))
+
+# expect stderr: mk2 5
+# expect stderr: mk2 1
+# expect stderr: 246 512 534
+# expect stderr: 246
+
+# ---
+# Function variables, bound where the assignment runs, with a pipeline and an assignment in it.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (kk g) g)
+(def (f) f1:num->num = (lmk 2) |> (print "bound") |> (f1 1) + (f1 2))
+(def (h) c = 1 |> g:num->num = (c = 10 |> (lmk c)) |> (g 1) + c)
+(def (two) (add 2))
+p:num->num = ((print "x") |> (kk two))
+q:num->num = two
+(print f h (p 3) (q 3))
+
+# expect stderr: x
+# expect stderr: mk 2
+# expect stderr: bound
+# expect stderr: mk 10
+# expect stderr: 7 21 5 5
+# expect warning: h: variable c is bound again before its value is read
+
+# ---
+# Parameters of built-in functions: a condition, map, the branches of if, each run where it is taken.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (inc n:num) n + 1)
+(def (ln n:num) (print "ln" n) |> n)
+xs = (list.concat (list.one 1) (list.one 2))
+(def (below k:num n:num) n < k)
+(def (lb k:num) (print "lb" k) |> (below k))
+(print (list.filter (lb 2) xs) (list.map (lmk 2) xs))
+(print (num.if 1 (lmk 2) (lmk 3) 5) (num.if 0 (lmk 2) inc 5) (num.if 1 inc (lmk 3) 5))
+(print (num.if (lb 2) (lmk 2) (lmk 3) (ln 5)))
+(print (5 |> (num.if 0 (lmk 2) (lmk 3))))
+
+# expect stderr: lb 2
+# expect stderr: mk 2
+# expect stderr: [1] [3, 4]
+# expect stderr: mk 2
+# expect stderr: 7 6 6
+# expect stderr: lb 2
+# expect stderr: ln 5
+# expect stderr: mk 3
+# expect stderr: 8
+# expect stderr: mk 3
+# expect stderr: 8
+# expect warning: (def (mk n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A branch that gives a number is the constant it is, evaluated where the branch runs.
+(import imports.flow)
+(def (ln n:num) (print "ln" n) |> n)
+(print (num.if 1 (ln 2) (ln 3) 5))
+
+# expect stderr: ln 2
+# expect stderr: 2
+
+# ---
+# Tags, positions of tuples, taken apart by a def, a variable and a case.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (inc n:num) n + 1)
+(type (bx a) <bx: num->num | no>)
+(type (op a) <run: num->a | idle>)
+(def (bv b) (case (bx f:num->num) (f 1) + (f 2) no 0 b))
+(def (rv o) (case (run f:num->_) (f 1) idle 0 o))
+(def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n) + (f 0))
+(print (bv (bx (lmk 2))) (rv (run (lmk 3))) (fp ((lmk 4), 5)))
+(g:num->num, n) = ((lmk 6), 1)
+(print (g n))
+(print (bv (bx 7)) (fp (8, 5)))
+
+# expect stderr: mk 2
+# expect stderr: mk 3
+# expect stderr: mk 4
+# expect stderr: 7 4 13
+# expect stderr: mk 6
+# expect stderr: 7
+# expect stderr: 14 16
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# An @inline def: evaluated once at the call, in the order of the arguments, also where its body
+# hands it on.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (tk g:num->num) (g 1))
+(def (tk2 g:num->num) (g 1) + (g 2))
+(def (ln n:num) (print "ln" n) |> n)
+(def @inline (il a g:num->num b) (g a) + (g b) + (tk2 g))
+(def @inline (on g x) x |> g)
+(def @inline (st g x) x |> (num.if 0 g g))
+(print (il (ln 1) (lmk 2) (ln 3)))
+(print (on (lmk 2) 1) (st (lmk 3) 1))
+5 |> (il id (lmk 1) 1)
+
+# expect stderr: ln 1
+# expect stderr: mk 2
+# expect stderr: ln 3
+# expect stderr: 15
+# expect stderr: mk 2
+# expect stderr: mk 3
+# expect stderr: 3 4
+# expect stderr: mk 1
+# expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
+# expect warning: (lmk 2) does not read the previous step's output, which is dropped
+# expect value: 13
+
+# ---
+# A trait method whose parameter is a function, called on a type and in a polymorphic def.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(trait (has a) (over x:a f:num->num) num)
+(impl (has num) (def (over x f) (f x) + (f 0)))
+(impl (has text) (def (over s f) (f 1)))
+(def (both x y) (over x (lmk 2)) + (over y (lmk 3)))
+(print (over 1 (lmk 1)) (both 1 "a"))
+
+# expect stderr: mk 1
+# expect stderr: mk 2
+# expect stderr: mk 3
+# expect stderr: 3 9
+
+# ---
+# A parameter a->b: a function of one parameter decides b; one of two has a function as b, by the
+# flat rule; one that gives a function value is no a->b and is a constant.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (inc n:num) n + 1)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (two a:num) (add3 a))
+(def (deep a:num) mk)
+g:num->num = (ap (two 1) 2)
+(def (giving h:num->(num->num)) (ap h 2))
+r:num->num = (giving mk)
+k:num->(num->num) = (ap (deep 1) 9)
+m:num->num = (k 4)
+(print (ap (mk 2) 1) (g 3) (r 1) (m 5))
+
+# expect stderr: 3 123 3 9
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: def (deep a): parameter a is never used in the body
+
+# ---
+# Where another use makes b a number or a function, in either order, it is compared with that: the
+# function given, or a constant.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (inc n:num) n + 1)
+(def (call2 o) (case (some f:num->num) (f 10) none 0 o))
+(print (num.if 1 (mk 2) inc 5) (num.if 1 inc (mk 2) 5))
+(print (call2 (opt.some (num.if 1 (mk 2) mk 5))) (call2 (opt.some (num.if 0 mk (mk 2) 5))))
+(print (1 + (num.if 1 (mk 2) (mk 3) 5)) (list.map (id + 1) (list.map (mk 2) (list.one 1))))
+
+# expect stderr: 7 6
+# expect stderr: 12 12
+# expect stderr: 8 [4]
+
+# ---
+# A type not known where the argument is read waits for the other uses, in either order; one left a
+# type variable is no function.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (inc n:num) n + 1)
+(def (f1 x) (tk (kk x)) + (x 1))
+(def (f2 x) (x 1) + (tk (kk x)))
+(def (f3 x) (tk (kk x)) + x)
+(def (ap f x) (f x))
+(def (f4 x) (ap (kk x) 1))
+h:num->num = (f4 inc)
+(print (f1 inc) (f2 inc) (f3 3) (f4 4) (h 5))
+
+# expect stderr: 4 4 6 4 6
+# expect warning: (def (mk n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# In a group: the parameter has a type written, or one its body gives.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (go n:num f) (num.if (n == 0) (f 1) + (f 2) (next (n - 1)) 0))
+(def (next n:num) (go n (lmk 2)))
+(def (gw n:num f:num->num) (num.if (n == 0) (f 1) + (f 2) (nw (n - 1)) 0))
+(def (nw n:num) (gw n (lmk 3)))
+(def (g2 n:num f) (num.if (n == 0) (f 1 2) + (f 3 4) (n2 (n - 1)) 0))
+(def (n2 n:num) (g2 n (lmk2 4)))
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (lmk2 a:num) (print "mk2" a) |> (add3 a))
+(print (go 2 (lmk 1)) (gw 1 (lmk 1)) (g2 1 (lmk2 1)))
+
+# expect stderr: mk 1
+# expect stderr: mk 2
+# expect stderr: mk 2
+# expect stderr: mk 1
+# expect stderr: mk 3
+# expect stderr: mk2 1
+# expect stderr: mk2 4
+# expect stderr: 7 9 846
+
+# ---
+# What gives the function: pipelines, case, if and else, a value of another call, a function variable
+# called, a body that gives one through @inline.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def @inline (pick c) (num.if c (opt.some (mk 5)) (opt.some (mk 4)) 0))
+(def (sel o) (tk (case (some v) (lmk v) none (lmk 9) o)))
+(def (more v:num->(num->num)) (tk (v 5)))
+(print (tk (3 |> mk)) (tk ((print "p") |> (mk 2))) (tk (x = 3 |> (mk x))))
+(print (sel (opt.some 1)) (sel none))
+(print (tk (else (mk 8) (opt.some (mk 7)))) (tk (else (mk 6) none)) (more mk))
+(print (tk (num.if 1 mk mk 5)) (tk (else (mk 3) (pick 0))))
+
+# expect stderr: p
+# expect stderr: 4 3 4
+# expect stderr: mk 1
+# expect stderr: mk 9
+# expect stderr: 2 10
+# expect stderr: 8 7 6
+# expect stderr: 6 5
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Captured variables: the function keeps the values it was made with; an assignment in what is
+# evaluated once lands in the run it is written in, as in a value argument.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (tk2 g:num->num) (g 1) + (g 2))
+(def (f n:num) c = n |> r = (tk2 (c = c + 1 |> (add c))) |> (print r c))
+(def (f2 n:num) c = n |> r = (tk2 (c = c + 1 |> (lmk c))) |> (print r c))
+(def (g n:num) c = n |> h:num->num = (add c) |> k:num->num = (c = c + 1 |> (lmk c)) |> c = 50 |> (h 0) + (k 0))
+(f 10)
+(f2 10)
+(print (g 10))
+
+# expect stderr: 26 12
+# expect stderr: mk 11
+# expect stderr: 25 11
+# expect stderr: mk 11
+# expect stderr: 21
+
+# ---
+# A value of the function type taken is the function though a @convert takes it; another goes through
+# one to the result.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def @convert (first f:num->num) (f 100))
+(def (tk g:num->num) (g 1))
+(def (tl g:num->[num]) (g 1))
+(def (to g:text->num) (g "a"))
+(print (tk (mk 2)) (tl 3) (to (mk 2)))
+
+# expect stderr: 3 [3] 102
+
+# ---
+# Operators: one a def defines takes the function; an operand of an @inline one that lacks nothing too.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (tk2 g:num->num) (g 1) + (g 2))
+(def (inc n:num) n + 1)
+(infix left 5 ~~)
+(infix left 5 ^^)
+(def (~~ g:num->num n:num) (tk2 g) + n)
+(def @inline (^^ g:num->num n:num) (tk2 g) + n)
+(print (inc ~~ 3) (7 |> inc ~~ 3) ((lmk 2) ~~ 3) ((add 1) ~~ 0))
+(print (7 |> inc ^^ 3) ((lmk 2) ^^ 3) (7 |> (add 1) ^^ 0) (4 ^^ 3))
+(print (5 && (lmk 2)) (0 && (lmk 2)) (0 && ((print "b") |> 1)))
+
+# expect stderr: mk 2
+# expect stderr: 8 8 10 5
+# expect stderr: mk 2
+# expect stderr: 19 10 16 11
+# expect stderr: mk 2
+# expect stderr: mk 2
+# expect stderr: 1 0 0
+# expect warning: inc ~~ 3 does not read the previous step's output, which is dropped
+
+# ---
+# A type with parts left to the check: the function (f 2) gives, unless another use makes the
+# variable a function of two parameters.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (inc n:num) n + 1)
+(def (ap g:_->_ x:_) (g x) + (g x))
+(def (sm o) (case (some h:_->_) (h 1) + (h 2) none 0 o))
+(def (cst x:text) h:_->_ = (lmk 2) |> j:text->num->num = h |> (j x 3) + (j x 4))
+(def (one_of x:_) h:num->num->num = x |> (h 3 4))
+h:_->_ = (lmk 2)
+j:num->_ = (lmk 3)
+(print (h 1) (j 1) (ap (lmk 4) 1) (sm (opt.some (lmk 5))) (cst "a") (one_of add))
+
+# expect stderr: mk 2
+# expect stderr: mk 3
+# expect stderr: mk 4
+# expect stderr: mk 5
+# expect stderr: mk 2
+# expect stderr: mk 2
+# expect stderr: 3 4 10 13 11 7
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Recursion: a tail call given a function that is evaluated, and one that passes its own on.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (inc n:num) n + 1)
+(def (down n:num g:num->num) (num.if (n == 0) (g 0) (down (n - 1) (addto g n)) 0))
+(def (addto g:num->num n:num) (add ((g 0) + n)))
+(def (keep n:num g:num->num) (num.if (n == 0) (g 0) (keep (n - 1) g) 0))
+(print (down 10 inc) (keep 10000 (add 3)))
+
+# expect stderr: 56 3
+
+# ---
+# A function value no junction hands its value to is passed as any other.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(print (tk ("a" |> inc)))
+
+# expect stderr: 2
+
+# ---
+# A function that gives a function value, given where a->b is taken: called on one value it gives
+# that value, however it is written.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (ap f x) (f x))
+(def (g3 h:num->(num->num)) v:num->(num->num) = h |> (ap v 2))
+(def (g4 h:num->(num->num)) (num.if 1 h h 2))
+(def @inline (g5 h:num->(num->num)) (ap h 2))
+(def (g6 h:num->(num->num)) 2 |> h)
+(def (g7 v:num->(num->num)) m:num->num = (v 2) |> (m 1))
+a:num->num = (g3 mk)
+b:num->num = (g4 mk)
+c:num->num = (g5 mk)
+d:num->num = (g6 mk)
+e:num->num = (ap mk 2)
+(print (a 1) (b 1) (c 1) (d 1) (e 1) (g7 mk))
+
+# expect stderr: 3 3 3 3 3 3
+
+# ---
+# The built-in functions of a host: a step called twice whose result goes through a @convert, and
+# functions that alone tell a type.
+(import toy)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (loud x) y = x |> y)
+(def (apply2 o) (case (some g:num->num->num) (g 1 2) none 0 o))
+(def (mk n:num) (add n))
+(def (plus k:num s:sym) (print "asked") |> (size s) + k)
+(def (may k:num s:sym) (opt.some (size s)))
+(def (mkm k:num) (print "may") |> (may k))
+(print (through show inc 1) (through inc inc 1) (through (id + 1) (add 2) 3))
+(print (apply2 (opt.some (through loud loud add))) (through (add 1) (through mk inc 4) 5))
+(print (ask (plus 1) (sym "abc")) (ask (mkm 1) (sym "abc")) (ask 3 (sym "abc")))
+
+# expect stderr: 2 3 6
+# expect stderr: 3 11
+# expect stderr: asked
+# expect stderr: asked
+# expect stderr: may
+# expect stderr: 8 6 6
+# expect warning: def (may k s): parameter k is never used in the body
+
+# ---
+# What lacks a parameter is the body of a function, which must give the result.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(tk (mk id))
+
+# expect error: tk takes g:num->num; on the num it is given, (mk id) gives num->num, not a num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+h:num->num = (mk id)
+
+# expect error: h holds num->num; on the num it is given, (mk id) gives num->num, not a num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tk g:num->num) (g 1))
+(tk mk)
+
+# expect error: tk takes g:num->num; mk is num->(num->num)
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (fp t:(num->num, num)) 1)
+(fp ((id |> mk), 2))
+
+# expect error: a position of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (mm g:num->[num]) (g 1))
+(mm (mk id))
+
+# expect error: mm takes g:num->[num]; on the num it is given, (mk id) gives num->num
+
+# ---
+# A function of another type is none of the type taken.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (tt g:text->num) (g "a"))
+(tt (mk 2))
+
+# expect error: tt takes g:text->num; (mk 2) gives num->num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+h:text->num = (mk 2)
+
+# expect error: h holds text->num; (mk 2) is num->num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(type (bx a) <bx: text->num | no>)
+(bx (mk 2))
+
+# expect error: bx takes v:text->num; (mk 2) gives num->num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(infix left 5 ^^)
+(def @inline (^^ g n) (g "a") + n)
+(mk 2) ^^ 1
+
+# expect error: 1 gives num, not a function
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(t2 (mk 2))
+
+# expect error: t2 takes f:num->num->num; (mk 2) is num->num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(t2 5)
+
+# expect error: t2 takes f:num->num->num; 5 is num
+
+# ---
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (tw f:num->num->num) (f 1 2))
+(tw (add3 1 2 3))
+
+# expect error: tw takes f:num->num->num; (add3 1 2 3) is num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(num.if 1 (mk 2) "a" 5)
+
+# expect error: if takes p:num->text; (mk 2) gives num->num
+
+# ---
+# No @convert goes from one function type to another, as for a function name.
+(import toy)
+(def (plus k:num s:sym) (size s) + k)
+(def (mkp k:num) (plus k))
+(ask (mkp 1) (sym "abc"))
+
+# expect error: ask takes f:sym->num?; (mkp 1) gives sym->num
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(tk "a")
+
+# expect error: tk takes g:num->num; "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(tk (print "a"))
+
+# expect stderr: a
+# expect value: 1
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (tk2 g:num->num) (g 1) + (g 2))
+(infix left 5 ^^)
+(def @inline (^^ g:num->num n:num) (tk2 g) + n)
+(add 1) ^^ 3
+
+# expect error: add gives num->num here, where ^^ needs a value (the program starts with no previous output)
+
+# ---
+# With no junction the value is the function; one it does not fit has the note.
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+(tk (3 |> inc)) |> (assert 1 "two")
+(tk (3 |> add))
+
+# expect error: add takes (k:num, n:num); here it gets a num: (add k:num n:num) num
+
+# ---
+# A step operand of an @inline operator and the arguments of a call with parameters left read no value
+# where there is none.
+(import imports.flow)
+(infix left 5 ^^)
+(def (inc n:num) n + 1)
+(def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n))
+(def @inline (^^ g n) (num.if g 1 n 0))
+(print (1 ^^ ((inc, 2) |> fp)))
+(def (z q) 2)
+(z (inc ^^ 1))
+
+# expect error: inc gives num->num here, where ^^ needs a value (the program starts with no previous output)
+
+# ---
+# A parameter without a type that starts a pipeline in an argument, with no previous step's output to
+# read, is what it holds: in a call of a def, of a function parameter and of a function variable.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (d x) (inc (x |> inc)))
+(def (p f x) (f (x |> inc)))
+(def (v x y) h:num->num = inc |> (h (x |> (add y))))
+(def (two f:num->num->num x) (f (x |> inc) 2))
+(print (d 1) (p inc 1) (v 1 2) (two add 1))
+
+# expect stderr: 3 3 4 4
+
+# ---
+# The arguments of a function variable called in full read the step's value.
+(import imports.flow)
+(def (inc n:num) n + 1)
+3 |> h:num->num = inc |> (h inc)
+
+# expect value: 5
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+"a" |> h:num->num = inc |> (h inc)
+
+# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+
+# ---
+# A value parameter of an @inline def that holds a function, given for a function parameter.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (ia g x) (g x))
+(print (ia 1 inc) (ia id 3) (ia (id + 1) 3))
+
+# expect stderr: 1 3 4

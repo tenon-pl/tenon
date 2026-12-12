@@ -154,10 +154,10 @@ o = (list.index 5 l)                            # num?，none
   - 函数值又往后交了几步时，报第一个接不上的步骤：`"a" |> inc |> inc`
   - 在 `@inline` 函数的体里时写出那个调用：`in @inline bad: inc takes n:num; here it gets a text: ...`
 - **值接得上、但没有接点**：报错写出一步、而没有接点交给这一步（或管线的最后一步）它读的值时，报错说它的话后面写出 `(no @junction here hands it the value it reads)`。这在接点选定后决定，在哪个位置都一样。没有接点定义时，在 `(def (g n:num) n)` 之后：
-  - 参数或条件：`(list.filter (id == 2) xs)` 报 `filter takes c:a->num; id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`；`(g (3 |> g))` 报 `g takes n:num; (3 |> g) gives num->num, not a num (...)`
+  - 参数或条件：`(list.filter (id == 2) xs)` 报 `filter takes c:a->num; on the num it is given, id == 2 gives num->num, not a num (no @junction here hands it the value it reads)`；`(g (3 |> g))` 报 `g takes n:num; (3 |> g) gives num->num, not a num (...)`
   - 操作数：`(3 |> g) + 1` 报 `(3 |> g) gives num->num, where + needs a num (...)`，`==`、`!=` 和别的运算符同样
   - 写出的值和程序的值：`print writes (3 |> g) (...): num->num has no show: ...`、`the program writes its value 3 |> g (...): ...`
-  - 变量的右边和拆开的位置：`x = (3 |> g): (3 |> g) gives num->num (...): ...`、`p holds num->num; (3 |> g) gives num->num, not a num (...)`、`position 0 of ((3 |> g), 1) gives num->num (...), ...`
+  - 变量的右边和拆开的位置：`x = (3 |> g): (3 |> g) gives num->num (...): ...`、`p holds text->num; (3 |> g) gives num->num (...)`、`position 0 of ((3 |> g), 1) gives num->num (...), ...`
   - 报错写的是含这一步的更大的表达式、不是这一步本身时（`print writes ((3 |> g), 1)`、`(3 |> g) + (3 |> g): num->num has no arith: ...`）不写。
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
@@ -205,7 +205,7 @@ o = (list.index 5 l)                            # num?，none
   - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。前一个绑定的类型在那里还不知道时也是这条（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
   - 函数变量给了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
-- 绑定到函数变量的那一步给出的不是函数的结果：`(def (f n:num) inc)` 之后的 `h:num->num = (f 2)` 报 `h holds num->num; (f 2) gives num->num, not a num`
+- 绑定到函数变量的不是它的类型的函数：`(def (mk n:num) (add n))` 之后，`h:num->num = (mk id)` 报 `h holds num->num; on the num it is given, (mk id) gives num->num, not a num`（里面有调用缺参数，所以它是 `h` 的函数体），`h:text->num = (mk 2)` 报 `h holds text->num; (mk 2) is num->num`
 - 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`c = l |> g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where its type is written, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where its type is written, as in (h:num->num, k) = (f, 2)`。类型里的类型变量写成 `_`，所以报错里的写法可以照抄：`as in q:num->_ = ...`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）
 - 在这些地方给名字写了不是函数类型的类型，`x:num = 3`、`x:_ = 3`：`x:_ = ...: a function variable takes a function type, as in num->num or text->text`
