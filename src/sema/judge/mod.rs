@@ -6,13 +6,16 @@
 //! - `step.rs`: what each way of writing gives.
 //! - `marks.rs`: the walk before.
 //! - `write.rs`: the core of it.
-//! - `end.rs`: what is wrong, the signatures and what is needed, once solved.
+//! - `end.rs`: the signatures and what is needed, once solved.
+//! - `faults.rs`: what is wrong; `text.rs`: the text it names.
 //! - `compare.rs`: the answers against those of the check in charge (`flow`).
 
 mod compare;
 mod end;
+mod faults;
 mod marks;
 mod step;
+mod text;
 mod write;
 
 use super::ast::{Args, Cell, Fun, Head, Holds, Pipe, Slot};
@@ -20,17 +23,19 @@ use super::core::draft::{close, take};
 use super::core::{Holds as Kept, Kind, Stmt, Term, Var, VarId};
 use super::defs::{Call, Def};
 use super::flow::{DefCheck, TopLocal};
-use super::solve::{Head as Con, Id, Reader, Reading, Reads, Solver, T, Types, Untold};
+use super::solve::{At, Head as Con, Id, Reader, Reading, Reads, Solver, T, Types, Untold};
 use crate::hash::FastMap;
 use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sym::{Full, Name};
 use crate::types::traits::Trait;
 use crate::types::{Rep, Ty};
+use faults::Wrong;
 use marks::{Mark, Marks, lacks, only, written};
 use std::sync::Arc;
+use text::Origin;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
-pub(crate) use compare::{Last, defs, judges, note, tops};
+pub(crate) use compare::{Last, defs, judges, note, say_errors, tops};
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {
     if stack_low() { on_new_stack(f) } else { f() }
@@ -172,7 +177,12 @@ struct Judge<'a> {
     /// The value the steps read leave.
     left: Option<Before>,
     /// What is wrong whatever the types are.
-    wrong: Vec<(u32, &'static str)>,
+    wrong: Vec<(u32, Wrong<'a>)>,
+    /// What was read, each with its first node: the bodies of the group, or the steps.
+    texts: Vec<(u32, &'a Pipe)>,
+    /// The functions taken where what is written is the body of one, by its node.
+    places: Vec<(u32, T)>,
+    origin: Origin,
 }
 
 /// Where what is written goes: the type taken there, and as a signature declares it.
@@ -237,6 +247,16 @@ fn one_param(types: &Types, t: T) -> Option<(T, T)> {
     }
 }
 
+/// The place of what is asked where the node `i` starts.
+fn at(i: u32) -> At {
+    At::from(2 * i + 1) << 32 | At::from(i)
+}
+
+/// The node whose place is `at`.
+fn node_at(at: At) -> u32 {
+    if at >> 32 & 1 == 1 { at as u32 } else { !(at as u32) }
+}
+
 /// Whether `p` is a name written alone.
 fn alone(p: &Pipe) -> bool {
     match only(p) {
@@ -271,9 +291,14 @@ fn ends_in_tuple(p: &Pipe) -> bool {
 }
 
 impl<'a> Judge<'a> {
-    fn wrong(&mut self, s: &mut Solver, i: u32, why: &'static str) -> Term {
+    fn wrong(&mut self, s: &mut Solver, i: u32, why: Wrong<'a>) -> Term {
         self.wrong.push((i, why));
         Term::new(Kind::Global(0), ty(s.types.made(Con::Wrong, &[])))
+    }
+
+    /// The place of what the value of the node `i` is asked: after all that is written in it.
+    fn after(&self, i: u32) -> At {
+        At::from(2 * self.mark(i).end) << 32 | At::from(!i)
     }
 
     fn mark(&self, i: u32) -> Mark {
@@ -330,21 +355,21 @@ impl<'a> Judge<'a> {
             return t;
         }
         if to.equal() {
-            let id = s.equal(i, have, to.ty);
+            let id = s.equal(self.after(i), have, to.ty);
             self.made.extend(to.at.map(|(c, k)| (id, For::Arg(c, k))));
             if let Kind::Fn(f) = &mut t.kind {
                 f.node = self.how(p, &to).node;
             }
             return t;
         }
-        let id = s.give(i, have, to.ty, false, alone);
+        let id = s.give(self.after(i), have, to.ty, false, alone);
         self.gone(id, t, to, p)
     }
 
     /// What is written, `t`, goes to `to`, where a function of one parameter is taken.
     fn given(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &'a Pipe) -> Term {
         let t = if to.scope { scope(t) } else { t };
-        let id = s.give(i, type_of(&t), to.ty, to.gives_equal(), alone);
+        let id = s.give(self.after(i), type_of(&t), to.ty, to.gives_equal(), alone);
         self.gone(id, t, to, p)
     }
 
@@ -394,7 +419,7 @@ impl<'a> Judge<'a> {
         }
         let untold = if !reads || to.body || v.is_none() && !m.inner { Untold::Value } else { Untold::Error };
         self.foresee(s, p);
-        let id = s.read(i, to.ty, untold);
+        let id = s.read(self.after(i), to.ty, untold);
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), to.ty);
         self.wait(id, p, i, v, to, None);
         t
@@ -452,7 +477,7 @@ impl<'a> Judge<'a> {
             let t = self.beside(|j| j.value(s, p, i, None));
             let Some((ps, gives)) = s.types.function(type_of(&t)).map(|(ps, r)| (ps.to_vec(), r)) else { return self.given(s, i, t, to, false, p) };
             let takes = s.types.tuple(&ps);
-            let id = s.lacks(i, &ps, gives, to.ty);
+            let id = s.lacks(self.after(i), &ps, gives, to.ty);
             let t = self.later(Open::Is(t), to.ty);
             self.wait(id, p, i, None, to, Some(Several { takes, gives }));
             return t;
@@ -461,6 +486,7 @@ impl<'a> Judge<'a> {
         if reads || ends_in_tuple(p) {
             let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
             let x = self.made(self.body, a);
+            self.places.push((i, to.ty));
             let scope = to.holds == Kept::Copies && matches!(p, Pipe::Apply(_));
             let body = Place { ty: r, decl, body: true, scope, holds: Kept::Copies, tail: false, ..to };
             let t = self.copied(to.holds, |j| match reads {
@@ -485,7 +511,7 @@ impl<'a> Judge<'a> {
     fn lacking_step(&mut self, s: &mut Solver, mut whole: Term, c: Several, l: &Later<'a>) -> Term {
         let Some((a, r)) = one_param(&s.types, l.to.ty) else { return whole };
         let (out, fills) = (s.types.unknown(), s.types.unknown());
-        let id = s.join(l.i, a, &[Reader { takes: c.takes, equal: false }], c.gives, fills, out);
+        let id = s.join(at(l.i), a, &[Reader { takes: c.takes, equal: false }], c.gives, fills, out);
         self.made.extend(feed_cell(l.p).map(|c| (id, For::Feed(c))));
         let (x, p) = (self.made(self.body, a), self.made(self.body, fills));
         let mut stmts = Vec::new();
@@ -507,8 +533,8 @@ impl<'a> Judge<'a> {
         let t = self.later(Open::Join { id, of: x, step, passes }, out);
         let t = if l.to.holds == Kept::Copies { scope(t) } else { t };
         let id = match l.to.gives_equal() {
-            true => s.equal(l.i, out, r),
-            false => s.put(l.i, out, r),
+            true => s.equal(self.after(l.i), out, r),
+            false => s.put(self.after(l.i), out, r),
         };
         let t = self.gone(id, t, Place { ty: r, at: l.to.at, ..Place::of(r) }, l.p);
         self.how(l.p, &l.to).on(function(l.to.holds, vec![x], t, ty(l.to.ty)))
@@ -551,11 +577,15 @@ impl<'a> Judge<'a> {
             _ => return false,
         };
         let (sig, n) = (marks::sig(f), written(args).len());
-        let left = match self.own_at(f).map(|k| &self.own[k]) {
+        self.lacking(f, n) > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
+    }
+
+    /// How many parameters a call of `f` with `n` arguments lacks.
+    fn lacking(&self, f: &Fun, n: usize) -> usize {
+        match self.own_at(f).map(|k| &self.own[k]) {
             Some(o) => (o.params.len() + usize::from(o.last.is_some())).saturating_sub(n),
-            None => lacks(sig, n),
-        };
-        left > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
+            None => lacks(marks::sig(f), n),
+        }
     }
 
     /// The place in the group of the function `f` is.
@@ -623,8 +653,8 @@ pub(super) fn read_ty(s: &mut Solver, t: &Ty) -> T {
 
 /// The steps `ps` read after those that bound the variables `locals` and gave a value of type
 /// `previous`.
-fn steps<'a>(s: &mut Solver, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&'a Pipe]) -> Judge<'a> {
-    let mut j = Judge { codes: vec![Vec::new()], scopes: vec![Scope::default()], ..Judge::default() };
+fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&'a Pipe]) -> Judge<'a> {
+    let mut j = Judge { origin, codes: vec![Vec::new()], scopes: vec![Scope::default()], ..Judge::default() };
     for (n, t, _) in locals {
         let t = read_ty(s, t);
         let v = j.variable(0, *n, t);
@@ -638,6 +668,7 @@ fn steps<'a>(s: &mut Solver, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&
     j.steps.value = v.map(|v| v.var);
     for p in ps {
         let i = j.marks.len() as u32;
+        j.texts.push((i, *p));
         j.marks = Marks::of(&j.own, None, std::mem::take(&mut j.marks), p).1;
         let mut out = Vec::new();
         if let Some(t) = j.step(s, p, i, v, &mut out) {
@@ -716,6 +747,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
     }
     for (k, d) in group.iter().enumerate() {
         (j.body, j.scope) = (k, k);
+        j.texts.push((starts[k], d.body));
         let (result, i) = (j.own[k].result, starts[k]);
         let x = j.own[k].params.len() as VarId;
         let v = j.own[k].last.filter(|_| d.lead.is_none()).map(|ty| Before { ty, var: x, expr: None, at_call: true });
@@ -726,11 +758,11 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             let t = j.step(s, d.body, i, v, &mut out);
             if let Some(t) = &t {
                 if !j.own[k].gives && !d.silent && !j.mark(i).gives {
-                    j.wrong(s, i, "a function without a result given");
+                    j.wrong(s, i, Wrong::Body);
                 }
                 match d.result == Some(&Ty::Nothing) && !d.silent {
-                    true => _ = j.wrong(s, i, "a value where the definition before gives none"),
-                    false if j.own[k].gives => _ = s.equal(i, result, type_of(t)),
+                    true => _ = j.wrong(s, i, Wrong::Gives(type_of(t))),
+                    false if j.own[k].gives => _ = s.equal(j.after(i), result, type_of(t)),
                     false => {}
                 }
             }

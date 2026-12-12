@@ -113,7 +113,9 @@ impl Compiled {
     fn check_flow(&self) -> Result<(), String> {
         let r = self.top_flow();
         #[cfg(debug_assertions)]
-        super::judge::tops(&self.drafts, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err());
+        if let Some(e) = super::judge::tops(&self.drafts, None, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err()) {
+            return Err(e);
+        }
         r
     }
 
@@ -125,9 +127,9 @@ impl Compiled {
 
     /// What the value of the program's last statement is for.
     #[cfg(debug_assertions)]
-    fn shown(&self) -> super::judge::Last {
-        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| t.gives) {
-            Some(Gives::Fn) => super::judge::Last::Function,
+    fn shown(&self) -> super::judge::Last<'_> {
+        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (t.gives, &*t.pipe)) {
+            Some((Gives::Fn, f)) => super::judge::Last::Function(f),
             _ => super::judge::Last::Shown,
         }
     }
@@ -190,7 +192,9 @@ impl Compiled {
         super::select::scope(defs.roles(), || {
             let r = check();
             #[cfg(debug_assertions)]
-            super::judge::tops(&self.drafts, &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err());
+            if let Some(e) = super::judge::tops(&self.drafts, Some(self.seqs[seq - 1]), &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err()) {
+                return Err(e);
+            }
             r
         })
     }
@@ -213,7 +217,11 @@ impl Compiled {
         let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
             let r = self.check_flow_from(from, top, write);
             #[cfg(debug_assertions)]
-            super::judge::tops(&self.drafts, &top.types, top.previous.as_ref(), self.steps(0, from), if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped }, r.as_ref().err());
+            let last = if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped };
+            #[cfg(debug_assertions)]
+            if let Some(e) = super::judge::tops(&self.drafts, None, &top.types, top.previous.as_ref(), self.steps(0, from), last, r.as_ref().err()) {
+                return Err(e);
+            }
             r
         })?;
         let warnings = self.warnings_new(&all[..tops], &all[tops..]);

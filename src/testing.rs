@@ -21,6 +21,7 @@ use std::sync::Mutex;
 
 const EXPECT: &str = "# expect ";
 const SEPARATOR: &str = "# ---";
+const JUDGED: &str = "# expect judged: ";
 const SIGNATURE: &str = "signature ";
 
 /// The language files of a test: every `*.tn` in `dir`, run with the libraries `libs` gives
@@ -55,17 +56,19 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let len = source.len();
     let mut source = parts.swap_remove(section);
     source.truncate(len);
-    let tagged = |tag: &str, text: &str| text.lines().for_each(|l| println!("{tag}: {l}"));
     install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
     let mut program = Program::new();
-    let read = program.read(source).and_then(|_| program.finish());
+    let read = program.read(source.clone()).and_then(|_| program.finish());
     for name in signature_names(&block) {
         let sig = read.as_ref().ok().and_then(|(c, _)| c.signature(name));
         println!("{SIGNATURE}{name}: {}", sig.as_deref().unwrap_or("(none)"));
     }
     let (compiled, warnings) = match read {
         Ok(r) => r,
-        Err(e) => return tagged("error", e.message()),
+        Err(e) => {
+            tagged("error", e.message());
+            return judged(source, Some(e.message()));
+        }
     };
     warnings.iter().for_each(|w| tagged("warning", w));
     match execute(&compiled, &Options::default()) {
@@ -76,7 +79,26 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
         }
         Err(e) => tagged("error", e.message()),
     }
+    judged(source, None);
 }
+
+fn tagged(tag: &str, text: &str) {
+    text.lines().for_each(|l| println!("{tag}: {l}"));
+}
+
+/// Writes the error of the check by judgement on `source` where it is not `was`.
+#[cfg(debug_assertions)]
+fn judged(source: String, was: Option<&str>) {
+    crate::sema::judge::say_errors();
+    let mut program = Program::new();
+    match program.read(source).and_then(|_| program.finish()) {
+        Err(e) if Some(e.message()) != was => tagged("judged", e.message()),
+        _ => {}
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn judged(_: String, _: Option<&str>) {}
 
 /// The names of the `# expect signature NAME: ...` lines of `block`, in order.
 fn signature_names(block: &str) -> Vec<&str> {
@@ -190,18 +212,25 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
     })
     .into_iter();
     let (mut failed, mut count) = (Vec::new(), 0);
+    let mut others = String::new();
     for (path, text) in paths.iter().zip(&texts) {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let parts = sections(text);
         let mut new = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             count += 1;
-            let got = results.next().unwrap();
+            let (other, got): (Vec<String>, Vec<String>) = results.next().unwrap().lines().map(|l| format!("{l}\n")).partition(|l| l.starts_with(JUDGED));
+            let got = got.concat();
             let (body, want) = split_block(part);
             let name = match parts.len() {
                 1 => name.clone(),
                 _ => format!("{name} [{}]", i + 1),
             };
+            if !other.is_empty() {
+                let old = got.lines().filter_map(|l| l.strip_prefix(EXPECT)?.strip_prefix("error: ")).map(|l| format!("- {l}\n"));
+                let new = other.iter().map(|l| l.replacen(JUDGED, "+ ", 1));
+                others += &format!("\n{name}\n{}", old.chain(new).collect::<String>());
+            }
             if update {
                 new.push(if got.is_empty() { body.to_string() } else { format!("{body}\n\n{}", got.trim_end()) });
             } else if want == got {
@@ -219,6 +248,16 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
             println!("test {name} ... updated");
         }
     }
+    if cfg!(debug_assertions) && filters.is_empty() {
+        let (path, head) = (files.dir.join("faults.txt"), "# The errors that the check by judgement says in other words: FILE [PROGRAM], - now, + then.\n");
+        let others = format!("{head}{others}");
+        match std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")) {
+            Ok(t) if t == others => {}
+            Err(_) if others == head => {}
+            _ if update => std::fs::write(path, others).unwrap(),
+            t => failed.push(format!("faults.txt: the errors of the check by judgement are others:\n{}", changed(&t.unwrap_or_default(), &others))),
+        }
+    }
     if !update && cfg!(debug_assertions) {
         failed.extend(undecided(&files.dir, &judged, filters.is_empty()));
     }
@@ -234,6 +273,15 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
         println!("test result: FAILED. {} passed; {} failed", count - failed.len(), failed.len());
         ExitCode::FAILURE
     }
+}
+
+/// The parts, between blank lines, that one of `was` and `now` has and the other does not.
+fn changed(was: &str, now: &str) -> String {
+    let only = |a: &str, b: &str, sign: &str| {
+        let b: std::collections::HashSet<&str> = b.split("\n\n").map(str::trim).collect();
+        a.split("\n\n").map(str::trim).filter(|p| !b.contains(p)).map(|p| format!("  {sign}\n{}", indent(p))).collect::<String>()
+    };
+    format!("{}{}", only(was, now, "gone"), only(now, was, "new"))
 }
 
 /// What the file `judged` says differs between the two checks and `DIR/judged.txt` does not list, and,

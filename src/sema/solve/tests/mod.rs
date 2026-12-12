@@ -108,7 +108,7 @@ impl Run<'_> {
     }
 
     fn add(&mut self, s: &mut Solver, c: &C, path: Vec<usize>) {
-        let at = self.places.map_or_else(|| (self.key)(), |p| p[&path]);
+        let at = u64::from(self.places.map_or_else(|| (self.key)(), |p| p[&path]));
         let id = match c {
             C::Equal(a, b) => {
                 let (a, b) = (self.ty(s, a), self.ty(s, b));

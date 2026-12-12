@@ -195,6 +195,25 @@ impl Types {
         r
     }
 
+    /// Whether `part` is in `t`, or what either was made equal to on the way.
+    pub(crate) fn mentions(&self, t: T, part: T) -> bool {
+        let mut left = vec![t];
+        while let Some(mut t) = left.pop() {
+            loop {
+                let l = self.nodes[t.0 as usize].link;
+                if t == part {
+                    return true;
+                }
+                if l == t {
+                    break;
+                }
+                t = l;
+            }
+            left.extend_from_slice(self.own_parts(t));
+        }
+        false
+    }
+
     /// The outermost constructor of `t`, none while it is unknown.
     pub(crate) fn head(&self, t: T) -> Option<&Head> {
         self.nodes[self.root(t).0 as usize].head.as_ref()
@@ -225,6 +244,11 @@ impl Types {
             Some(Head::Fn) => self.parts(t).split_last().map(|(r, ps)| (ps, *r)),
             _ => None,
         }
+    }
+
+    /// Whether `t` was made as a function type, not found to be one.
+    pub(crate) fn is_function_made(&self, t: T) -> bool {
+        self.root(t) == t && matches!(self.head(t), Some(Head::Fn))
     }
 
     pub(super) fn is_open(&self, t: T) -> bool {
@@ -471,6 +495,10 @@ impl<'s> Written<'s> {
             let next = self.vars();
             return Ty::Var(*self.vars.entry(r).or_insert(next));
         };
+        if let Head::Wrong = head {
+            let next = self.vars();
+            return Ty::Var(*self.vars.entry(r).or_insert(next));
+        }
         if let Some(t) = self.done.get(&r) {
             return t.clone();
         }

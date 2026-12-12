@@ -34,7 +34,7 @@ fn pipeline(s: &mut Solver, n: usize, from: T, at: impl Fn(usize) -> usize, step
     for i in 0..n {
         let ((reader, gives), out) = (step(s, i), s.types.unknown());
         let fills = s.types.unknown();
-        s.join(at(i) as u32, v, &[reader], gives, fills, out);
+        s.join(at(i) as u64, v, &[reader], gives, fills, out);
         v = out;
     }
     v
@@ -81,7 +81,7 @@ fn pipeline_told_by_its_end() {
         let from = s.types.unknown();
         let end = pipeline(s, n, from, |i| i, same);
         let to = of(s, "num");
-        s.put(n as u32, end, to);
+        s.put(n as u64, end, to);
     });
     assert_eq!(s.written(0).ty(T(0)).to_string(), "num");
 }
@@ -111,7 +111,7 @@ fn one_type_at_many_places() {
     linear("one type", 3, |s, n| {
         let (x, num) = (s.types.unknown(), of(s, "num"));
         for i in 0..n {
-            if i % 2 == 0 { s.put(i as u32, x, num) } else { s.put(i as u32, num, x) };
+            if i % 2 == 0 { s.put(i as u64, x, num) } else { s.put(i as u64, num, x) };
         }
     });
 }
@@ -125,7 +125,7 @@ fn deep_types() {
         let head = s.types.head(list).cloned().expect("a list");
         let list = |s: &mut Solver, i: usize| {
             let mut t = s.types.unknown();
-            s.equal(i as u32, t, num);
+            s.equal(i as u64, t, num);
             for _ in 0..n {
                 t = s.types.made(head.clone(), &[t]);
             }

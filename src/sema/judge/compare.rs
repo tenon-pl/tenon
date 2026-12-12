@@ -2,6 +2,7 @@
 //! added to the file `TENON_JUDGE` names; with `TENON_JUDGE_RUN` programs run the core it writes.
 
 use super::end::{Scope, checked};
+use super::faults::Faults;
 use super::write::Fill;
 use super::*;
 use crate::sema::ast::{Told, stage};
@@ -9,17 +10,19 @@ use crate::sema::core::draft::{Item, Judged, TopDraft, runs};
 use crate::sema::flow::{DefTypes, TopLocal};
 use crate::sema::solve::Outcome;
 use std::io::Write as _;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// What the value of the last top-level statement is for.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Last {
+pub(crate) enum Last<'a> {
     Dropped,
     /// It is written by its `show`.
     Shown,
     /// It is, or it is written as its type where it holds a function value.
     ShownOrType,
     /// It is a function variable, which is written by no `show`.
-    Function,
+    Function(&'a Pipe),
 }
 
 struct Found<'a> {
@@ -85,13 +88,26 @@ impl Found<'_> {
 
 /// Whether what is checked is judged too.
 pub(crate) fn judges() -> bool {
-    static JUDGES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *JUDGES.get_or_init(|| runs() || std::env::var_os("TENON_JUDGE").is_some())
+    static JUDGES: OnceLock<bool> = OnceLock::new();
+    *JUDGES.get_or_init(|| runs() || says() || std::env::var_os("TENON_JUDGE").is_some())
+}
+
+static SAYS: AtomicBool = AtomicBool::new(false);
+
+/// From now on the errors are those of the judgement, and nothing is noted.
+pub(crate) fn say_errors() {
+    SAYS.store(true, Relaxed);
+}
+
+/// Whether the errors are those of the judgement, as for all programs with `TENON_JUDGE_ERRORS`.
+fn says() -> bool {
+    static ALL: OnceLock<bool> = OnceLock::new();
+    SAYS.load(Relaxed) || *ALL.get_or_init(|| std::env::var_os("TENON_JUDGE_ERRORS").is_some())
 }
 
 /// Adds a line to the file that takes the differences.
 pub(crate) fn note(kind: &str, what: &str, found: &str) {
-    let Some(f) = std::env::var_os("TENON_JUDGE") else { return };
+    let Some(f) = std::env::var_os("TENON_JUDGE").filter(|_| !SAYS.load(Relaxed)) else { return };
     let line = format!("{kind}\t{what}\t{found}\n").replace(['\r', '\x0c'], "");
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(f) {
         let _ = f.write_all(line.as_bytes());
@@ -99,23 +115,32 @@ pub(crate) fn note(kind: &str, what: &str, found: &str) {
 }
 
 /// Reads the top-level steps `ps` again (`steps`) and compares what comes of it with what the check
-/// wrote, or with its error `was`.
-pub(crate) fn tops(to: &crate::sema::core::draft::Drafts, locals: &[TopLocal], previous: Option<&Ty>, ps: Vec<&Pipe>, last: Last, was: Option<&String>) {
+/// wrote, or with its error `was`; the error to say instead.
+pub(crate) fn tops<'a>(to: &crate::sema::core::draft::Drafts, module: Option<crate::sym::Sym>, locals: &[TopLocal], previous: Option<&Ty>, ps: Vec<&'a Pipe>, last: Last<'a>, was: Option<&String>) -> Option<String> {
     if ps.is_empty() || !judges() {
-        return;
+        return None;
     }
     let scope = Scope::now();
     Scope::forget();
     let text = format!("top {}", ps.iter().map(|p| stage(p)).collect::<Vec<_>>().join(" ;; "));
     let mut solver = Solver::new(scope.roles.clone());
-    let mut j = steps(&mut solver, locals, previous, &ps);
+    let origin = Origin { module, session: last == Last::ShownOrType };
+    let mut j = steps(&mut solver, origin, locals, previous, &ps);
     j.shows(last);
-    let wrong = j.solved(&mut solver).map_err(|w| w[0].1.clone()).and_then(|()| unmet(&j, &solver));
+    let wrong = j.solved(&mut solver, &scope).and_then(|()| unmet(&j, &solver, &scope));
     match (was, wrong) {
-        (Some(_), Err(_)) => return note("refused", &text, ""),
-        (None, Err(e)) => return note("only new refuses", &text, &e),
-        (Some(e), Ok(())) => return note("only old refuses", &text, e),
         (None, Ok(())) => {}
+        (Some(e), Ok(())) => {
+            note("only old refuses", &text, e);
+            return None;
+        }
+        (was, Err(now)) => {
+            match was {
+                Some(was) => note("refused", &text, &format!("{was} ||| {now}")),
+                None => note("only new refuses", &text, &now),
+            }
+            return says().then_some(now);
+        }
     }
     if let Err(e) = one_by_one(&scope, locals, previous, &ps, last) {
         note("one by one", &text, &e);
@@ -136,26 +161,27 @@ pub(crate) fn tops(to: &crate::sema::core::draft::Drafts, locals: &[TopLocal], p
     let (vars, needs) = fill.done();
     let after = j.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();
     to.push(TopDraft { vars, needs, value: steps.value, before: steps.before, items, after });
+    None
 }
 
 /// The first thing the needs of the functions read lack.
-fn unmet(j: &Judge, s: &Solver) -> Result<(), String> {
-    (0..j.own.len().max(1)).flat_map(|k| j.obligations(s, k)).try_for_each(|ob| crate::types::traits::missing(&ob))
+fn unmet(j: &Judge, s: &Solver, scope: &Scope) -> Result<(), String> {
+    Faults::new(j, s, scope).unmet().map_or(Ok(()), Err)
 }
 
 /// The steps `ps` each read and solved alone, on the variables and the value those before leave,
 /// whose types nothing after them tells.
-fn one_by_one(scope: &Scope, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&Pipe], last: Last) -> Result<(), String> {
+fn one_by_one<'a>(scope: &Scope, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&'a Pipe], last: Last<'a>) -> Result<(), String> {
     let mut locals = locals.to_vec();
     let mut previous = previous.cloned();
     for (n, p) in ps.iter().enumerate() {
         let mut s = Solver::new(scope.roles.clone());
-        let mut j = steps(&mut s, &locals, previous.as_ref(), std::slice::from_ref(p));
+        let mut j = steps(&mut s, Origin::default(), &locals, previous.as_ref(), std::slice::from_ref(p));
         if n + 1 == ps.len() {
             j.shows(last);
         }
-        j.solved(&mut s).map_err(|w| w[0].1.clone())?;
-        unmet(&j, &s)?;
+        j.solved(&mut s, scope)?;
+        unmet(&j, &s, scope)?;
         let mut w = s.written(0);
         for (x, (_, v)) in &j.scopes[0].vars {
             let t = w.ty(*v);
@@ -175,10 +201,10 @@ fn one_by_one(scope: &Scope, locals: &[TopLocal], previous: Option<&Ty>, ps: &[&
     Ok(())
 }
 
-/// Reads `group` again and compares what comes of it with `was`.
-pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) {
+/// Reads `group` again and compares what comes of it with `was`; the error to say instead.
+pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) -> Option<String> {
     if !judges() {
-        return;
+        return None;
     }
     let scope = Scope::now();
     let shown = |d: &DefCheck| {
@@ -192,26 +218,36 @@ pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) {
     let was = was.as_ref().map_err(String::clone).map(|was| was.iter().map(|t| signature(&t.params, &t.last, &t.result)).collect::<Vec<_>>());
     let refused = || read.iter().for_each(|d| _ = d.wheres.2.set(Judged::Refused));
     checked(&scope, read, |s, j, r| {
-        let unmet = r.is_ok().then(|| unmet(j, s).err()).flatten();
+        let unmet = r.is_ok().then(|| unmet(j, s, &scope).err()).flatten();
+        // An implementation that is lacking is said once the whole source is read.
+        let later = lacking.is_some() && unmet.is_some();
         let (was, r) = match (lacking, unmet) {
             (Some(e), None) => (Err(e), r),
-            (None, Some(e)) => (was, Err(vec![(u32::MAX, e)])),
+            (None, Some(e)) => (was, Err(e)),
             _ => (was, r),
         };
         let was = match (was, r) {
             (Ok(was), Ok(())) => was,
-            (Err(_), Err(_)) => return note("refused", &names, ""),
+            (Err(was), Err(w)) => {
+                note("refused", &names, &format!("{was} ||| {w}"));
+                return (says() && !later).then_some(w);
+            }
             (Ok(was), Err(w)) => {
                 refused();
-                return note("only new refuses", &names, &format!("{} | {}", was.join(" ;; "), w[0].1));
+                note("only new refuses", &names, &format!("{} | {w}", was.join(" ;; ")));
+                return says().then_some(w);
             }
-            (Err(e), Ok(())) => return note("only old refuses", &names, &format!("{} | {e}", signatures(s, j).join(" ;; "))),
+            (Err(e), Ok(())) => {
+                note("only old refuses", &names, &format!("{} | {e}", signatures(s, j).join(" ;; ")));
+                return None;
+            }
         };
         let now = signatures(s, j);
         again(&scope, read, s, j, &names);
         if was != now {
             refused();
-            return note("signature", &names, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
+            note("signature", &names, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
+            return None;
         }
         if let [d] = read {
             marked(&j.own, Some(d), d.body, &names);
@@ -226,6 +262,7 @@ pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) {
             true => note("same", "", &j.made.len().to_string()),
             false => note("choice", &names, &format!("{} | {}", now.join(" ;; "), sites.join(", "))),
         }
+        None
     })
 }
 
@@ -257,8 +294,8 @@ fn again(scope: &Scope, read: &[DefCheck], s: &Solver, j: &Judge, names: &str) {
     let mut t = Solver::new(scope.roles.clone());
     let mut k = group(&mut t, &typed);
     let was = signatures(s, j);
-    let now = match k.solved(&mut t) {
-        Err(w) => vec![format!("error: {}", w[0].1)],
+    let now = match k.solved(&mut t, scope) {
+        Err(w) => vec![format!("error: {w}")],
         Ok(()) => signatures(&t, &k),
     };
     if was != now {
@@ -280,16 +317,19 @@ fn signatures(s: &Solver, j: &Judge) -> Vec<String> {
     j.own.iter().map(one).collect()
 }
 
-impl Judge<'_> {
+impl<'a> Judge<'a> {
     /// Notes what the value the last statement leaves is to have.
-    fn shows(&mut self, last: Last) {
+    fn shows(&mut self, last: Last<'a>) {
         use crate::types::traits::{Core, core};
         if let (Last::Shown, Some(v), Some(t)) = (last, self.left, core(Core::Show)) {
             let full = t.full_name();
             self.needs.push((0, None, Need::Trait(t, v.ty, full)));
         }
-        if last == Last::Function {
-            self.wrong.push((u32::MAX, "a function variable has no show"));
+        if let Last::Function(p @ Pipe::Var(Slot::Local(n, _))) = last
+            && let Some((_, t)) = self.scopes[0].vars.get(n)
+        {
+            let (i, _) = *self.texts.last().expect("a statement");
+            self.wrong.push((i, Wrong::Shown(p, *t)));
         }
     }
 }

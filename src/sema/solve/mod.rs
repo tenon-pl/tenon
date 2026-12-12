@@ -35,8 +35,11 @@ pub(crate) use types::{Clash, Head, T, Types, Written};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Id(pub(crate) u32);
 
+/// The place of a constraint in the text: errors are said in its order.
+pub(crate) type At = u64;
+
 #[derive(Clone, Debug)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Equal { have: T, want: T },
     Put { from: T, to: T },
     Give { from: T, to: T, equal: bool, alone: bool },
@@ -115,7 +118,7 @@ pub(crate) enum Fault {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Error {
-    pub(crate) at: u32,
+    pub(crate) at: At,
     pub(crate) id: Id,
     pub(crate) fault: Fault,
 }
@@ -132,7 +135,9 @@ impl<F: FnMut(&mut Solver, Id, Reading)> Reads for F {
 }
 
 struct Constraint {
-    at: u32,
+    at: At,
+    /// The one whose answer asks this.
+    by: Option<Id>,
     kind: Kind,
     outcome: Option<Outcome>,
     queued: bool,
@@ -153,9 +158,9 @@ pub(crate) struct Solver {
     roles: Rc<Roles>,
     all: Vec<Constraint>,
     /// Constraints to look at: equalities first, then by place in the text.
-    queue: BinaryHeap<Reverse<(bool, u32, Id)>>,
+    queue: BinaryHeap<Reverse<(bool, At, Id)>>,
     /// Constraints nothing known decides, by how they are decided then (`stuck::Rank`).
-    stuck: BinaryHeap<Reverse<(stuck::Rank, u32, Id, u32)>>,
+    stuck: BinaryHeap<Reverse<(stuck::Rank, At, Id, u32)>>,
     /// Those of them that wait for another.
     blocked: Vec<Id>,
     /// The constraints that change with an unknown, and those that give it.
@@ -193,12 +198,12 @@ impl Solver {
     }
 
     /// `have` is `want`, as at a place declared a type variable.
-    pub(crate) fn equal(&mut self, at: u32, have: T, want: T) -> Id {
+    pub(crate) fn equal(&mut self, at: At, have: T, want: T) -> Id {
         self.add(at, Kind::Equal { have, want })
     }
 
     /// A value goes to a place: as it is or through one `@convert`.
-    pub(crate) fn put(&mut self, at: u32, from: T, to: T) -> Id {
+    pub(crate) fn put(&mut self, at: At, from: T, to: T) -> Id {
         self.add(at, Kind::Put { from, to })
     }
 
@@ -207,34 +212,34 @@ impl Solver {
     /// where a function of one parameter is taken as the function that always gives it, the result
     /// of that function type declared a type variable where `equal`. A type nothing tells is that of
     /// the function taken for a name written `alone`, and of no function for anything else.
-    pub(crate) fn give(&mut self, at: u32, from: T, to: T, equal: bool, alone: bool) -> Id {
+    pub(crate) fn give(&mut self, at: At, from: T, to: T, equal: bool, alone: bool) -> Id {
         self.add(at, Kind::Give { from, to, equal, alone })
     }
 
     /// The value of type `from` goes by a junction to the step whose parts `readers` read it and
     /// which gives `gives` (`Types::own` for a step without a value); `fills` is the value the
     /// junction hands the step, `out` what comes of it.
-    pub(crate) fn join(&mut self, at: u32, from: T, readers: &[Reader], gives: T, fills: T, out: T) -> Id {
+    pub(crate) fn join(&mut self, at: At, from: T, readers: &[Reader], gives: T, fills: T, out: T) -> Id {
         self.add(at, Kind::Join { from, readers: readers.into(), gives, fills, out })
     }
 
     /// Asks how what is written at a place of type `on` is read.
-    pub(crate) fn read(&mut self, at: u32, on: T, untold: Untold) -> Id {
+    pub(crate) fn read(&mut self, at: At, on: T, untold: Untold) -> Id {
         self.add(at, Kind::Read { on, untold })
     }
 
     /// Asks how a call that lacks the parameters `lacks`, two or more, and then gives `gives` is
     /// read where the function type `to` of one parameter is taken.
-    pub(crate) fn lacks(&mut self, at: u32, lacks: &[T], gives: T, to: T) -> Id {
+    pub(crate) fn lacks(&mut self, at: At, lacks: &[T], gives: T, to: T) -> Id {
         let rest = self.types.func(&lacks[1..], gives);
         let first = self.types.func(&[lacks[0]], rest);
         let lacks = self.types.tuple(lacks);
         self.add(at, Kind::Lacks { lacks, first, gives, to })
     }
 
-    fn add(&mut self, at: u32, kind: Kind) -> Id {
+    fn add(&mut self, at: At, kind: Kind) -> Id {
         let id = Id(self.all.len() as u32);
-        self.all.push(Constraint { at, kind, outcome: None, queued: false, rank: stuck::Rank::Untold, on: Vec::new(), blocked: false, turn: 0, listed: Vec::new() });
+        self.all.push(Constraint { at, by: None, kind, outcome: None, queued: false, rank: stuck::Rank::Untold, on: Vec::new(), blocked: false, turn: 0, listed: Vec::new() });
         self.look_at(id);
         id
     }
@@ -250,6 +255,28 @@ impl Solver {
     /// What `id` was decided as, once solved.
     pub(crate) fn outcome(&self, id: Id) -> &Outcome {
         self.all[id.0 as usize].outcome.as_ref().unwrap_or(&Outcome::Failed)
+    }
+
+    /// What `id` asks, or the constraint whose answer asked it: its number, its place in the text and
+    /// what it asks.
+    pub(crate) fn source(&self, mut id: Id) -> (Id, At, &Kind) {
+        while let Some(by) = self.all[id.0 as usize].by {
+            id = by;
+        }
+        let c = &self.all[id.0 as usize];
+        (id, c.at, &c.kind)
+    }
+
+    pub(crate) fn asks(&self, id: Id) -> &Kind {
+        &self.all[id.0 as usize].kind
+    }
+
+    /// The junctions asked for at the place `at` of the text.
+    pub(crate) fn joins(&self, at: At) -> impl Iterator<Item = Id> {
+        (0..self.all.len() as u32).map(Id).filter(move |id| {
+            let c = &self.all[id.0 as usize];
+            c.at == at && matches!(c.kind, Kind::Join { .. })
+        })
     }
 
     /// The types written out, the first type variable numbered `first`.
