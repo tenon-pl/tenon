@@ -15,6 +15,7 @@ pub fn ownership(p: &Program) -> Program {
     let binds = binds(&p);
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         unscope(f, &binds);
+        share_lent(f);
     }
     for f in &mut p.fns {
         for q in &mut f.params {
@@ -79,6 +80,103 @@ pub fn ownership(p: &Program) -> Program {
     p.fns = fns;
     p.stage = Stage::Owned;
     p
+}
+
+/// Marks shared each local of `f` bound again while a by-reference closure that reads it is still
+/// to be read (`Local::shared`): the closure holds a reference to it.
+fn share_lent(f: &mut FnDef) {
+    let n = f.locals.len();
+    let mut bound = vec![0u32; n];
+    count_binds(&f.body, &mut bound);
+    let again: Vec<bool> = f.locals.iter().zip(&bound).map(|(l, b)| *b > 1 && !l.shared).collect();
+    if !again.contains(&true) {
+        return;
+    }
+    let free = Free::of(&f.body, n);
+    let refs = Refs::of(&free, &again);
+    if refs.sets.iter().all(|s| s.is_empty()) {
+        return;
+    }
+    let mut branches = Default::default();
+    branches_of(&f.body, &mut branches);
+    let mut w = Lent { refs, free, branches, out: BTreeSet::new() };
+    w.block(&f.body, &mut BTreeSet::new());
+    for l in w.out {
+        f.locals[l as usize].shared = true;
+    }
+}
+
+/// `share_lent`: a backward walk, `live` the by-reference closures read after the place it is at
+/// that read a local bound again (`refs`), `out` those locals bound where one of them is live.
+struct Lent<'a> {
+    refs: Refs,
+    free: Free,
+    branches: crate::hash::FastMap<LocalId, &'a Closure>,
+    out: BTreeSet<LocalId>,
+}
+
+impl Lent<'_> {
+    fn block(&mut self, b: &Block, live: &mut BTreeSet<LocalId>) {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.block(b, live));
+        }
+        self.read(&b.ret, live);
+        for s in b.stmts.iter().rev() {
+            walk::defines(s).for_each(|l| self.bind(l, live));
+            match &s.kind {
+                StmtKind::Let(_, r) | StmtKind::Do(r) => self.rhs(r, live),
+                StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => self.read(a, live),
+            }
+        }
+    }
+
+    fn rhs(&mut self, r: &Rhs, live: &mut BTreeSet<LocalId>) {
+        match r {
+            Rhs::Case(c) => self.either(c.arms.iter().map(|a| (&a.body, a.bind)), live),
+            Rhs::Scope(b) | Rhs::Define(_, b) => self.block(b, live),
+            Rhs::Builtin(c) => {
+                let branch = |a: &Atom| match a {
+                    Atom::Local(l) => self.branches.get(l).copied(),
+                    _ => None,
+                };
+                let given: Vec<&Closure> = c.args.iter().filter_map(branch).collect();
+                self.either(given.iter().map(|c| (&c.body, None)), live);
+            }
+            Rhs::Closure(c) if !c.branch => {
+                self.block(&c.body, &mut BTreeSet::new());
+                self.free.get(c).iter().for_each(|l| self.read(&Atom::Local(*l), live));
+            }
+            _ => {}
+        }
+        walk::atoms(r, &mut |a| self.read(a, live));
+    }
+
+    /// One of the blocks `bs` runs, or none, each first binding its local.
+    fn either<'b>(&mut self, bs: impl Iterator<Item = (&'b Block, Option<LocalId>)>, live: &mut BTreeSet<LocalId>) {
+        let after = live.clone();
+        for (b, bind) in bs {
+            let mut here = after.clone();
+            self.block(b, &mut here);
+            bind.into_iter().for_each(|l| self.bind(l, &mut here));
+            live.append(&mut here);
+        }
+    }
+
+    fn read(&self, a: &Atom, live: &mut BTreeSet<LocalId>) {
+        if let Atom::Local(l) = a
+            && !self.refs.get(*l).is_empty()
+            && !self.branches.contains_key(l)
+        {
+            live.insert(*l);
+        }
+    }
+
+    fn bind(&mut self, l: LocalId, live: &mut BTreeSet<LocalId>) {
+        live.remove(&l);
+        if live.iter().any(|c| self.refs.get(*c).binary_search(&l).is_ok()) {
+            self.out.insert(l);
+        }
+    }
 }
 
 /// Marks on each unpack of `f` the locals it binds, of types not copied as a word, that nothing
