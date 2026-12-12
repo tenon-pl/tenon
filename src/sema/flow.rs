@@ -1258,8 +1258,128 @@ fn one_arg<'a>(cx: &mut Infer<'a>, t: &Ty, a: &'a Pipe, previous: &Ty, callee: C
 /// Checks what is written where a function of one parameter of type `w` and a result of type `v`,
 /// no function, is taken (`whose`, `tk takes g:num->num`): the body of that function where a call
 /// in it lacks a parameter, which the value given fills; else the function it gives, or the
-/// constant function of the value it gives (`Infer::evaluated_site`).
+/// constant function of the value it gives (`Infer::evaluated_site`). A call in it that lacks
+/// several parameters is read once `w` tells how (`several_told`).
 fn fn_arg<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
+    let Pipe::Apply(call) = a else { return fn_written(cx, a, w, v, at, whose) };
+    if !call.takes_previous || call.holes.len() < 2 {
+        return fn_written(cx, a, w, v, at, whose);
+    }
+    let (holes, result) = holes_of(cx, call);
+    let rest = Ty::function(&holes[1..], result.clone());
+    let on = Ty::Tuple([w.clone(), v.clone(), Ty::Tuple(holes.iter().cloned().collect()), holes[0].clone(), rest, result].into_iter().collect());
+    let (w, v) = (w.clone(), v.clone());
+    let run = move |cx: &mut Infer<'a>, k: usize| match k {
+        FILLED => fn_written(cx, a, &w, &v, at, whose),
+        _ => {
+            let g = step(cx, a, &Ty::Nothing)?;
+            at.evaluated(true);
+            match cx.fn_runs_as(&g, &Ty::func(w, v)) {
+                true => Ok(()),
+                false => Err(format!("{}; {} is {}", whose(cx, None), super::ast::stage(a), cx.zonk(&g))),
+            }
+        }
+    };
+    let decide: super::infer::Decide = if bare(a) { name_told } else { several_told };
+    match decide(cx, &on) {
+        Some(k) => run(cx, k),
+        None => {
+            cx.wait(on, decide, if bare(a) { name_left } else { several_left }, Box::new(run));
+            Ok(())
+        }
+    }
+}
+
+/// The readings of a call that lacks several parameters where a function of one, `a->b`, is
+/// taken: the value given fills them all, as a tuple of them.
+const FILLED: usize = 0;
+/// It is the function itself, `a` its first parameter left and `b` the function of the others.
+const ITSELF: usize = 1;
+
+/// The types of the parameters the call `a` leaves and of its result, in fresh variables.
+fn holes_of(cx: &mut Infer, a: &Apply) -> (Vec<Ty>, Ty) {
+    let all = Ty::Tuple(a.holes.iter().map(|p| p.ty.clone()).chain([a.result.clone()]).collect());
+    let all = match &a.head {
+        Head::Call { call: Pipe::App(Fun::Builtin(b), _), .. } => cx.instance(&b.sig).ty(&all).into_owned(),
+        Head::Call { call: Pipe::App(Fun::Def(c), _), .. } => match def_sig(cx, c) {
+            (_, true) => all,
+            (s, false) => cx.instance(&s).ty(&all).into_owned(),
+        },
+        _ => fresh_vars(cx, &all),
+    };
+    let (result, holes) = all.positions().expect("a tuple of the types").split_last().expect("a result");
+    (holes.to_vec(), result.clone())
+}
+
+fn name_told(cx: &Infer, on: &Ty) -> Option<usize> {
+    told(cx, on, &|given, all, _| may_be(given, all))
+}
+
+fn several_told(cx: &Infer, on: &Ty) -> Option<usize> {
+    told(cx, on, &junction_fits)
+}
+
+fn name_left(cx: &Infer, on: &Ty) -> usize {
+    left(cx, on, name_told)
+}
+
+fn several_left(cx: &Infer, on: &Ty) -> usize {
+    left(cx, on, several_told)
+}
+
+/// The reading (`FILLED`, `ITSELF`) the types `on` tell: what is taken, `a` and `b`; the tuple of
+/// the parameters left, the first one, the function of the others and the result. The value fills
+/// them all where it can (`fits`).
+fn told(cx: &Infer, on: &Ty, fits: &dyn Fn(&Ty, &Ty, &Ty) -> bool) -> Option<usize> {
+    let on = cx.zonk(on);
+    let Some([a, b, all, first, rest, result]) = on.positions() else { unreachable!("the types of a call that lacks several parameters") };
+    let itself = may_be(b, rest) && may_be(a, first);
+    match (a, b) {
+        (Ty::Var(_), Ty::Var(_)) => None,
+        (Ty::Var(_), _) if may_be(b, result) == itself => None,
+        (Ty::Var(_), _) => Some(if itself { ITSELF } else { FILLED }),
+        _ => Some(if itself && !fits(a, all, result) { ITSELF } else { FILLED }),
+    }
+}
+
+/// `told` at the end of the check, where `a` is still unknown: by the value a step waits to give
+/// it, else the parameters are filled.
+fn left(cx: &Infer, on: &Ty, decide: super::infer::Decide) -> usize {
+    let on = cx.zonk(on);
+    let [a, b, all, first, rest, _] = on.positions().expect("the types of the call") else { unreachable!() };
+    if !matches!(a, Ty::Var(_)) {
+        return decide(cx, &on).unwrap_or(FILLED);
+    }
+    let fits = |g: &Ty, p: &Ty| may_be(g, p) || junction_fits(g, p, &Ty::Var(u32::MAX));
+    match cx.awaited(a) {
+        Some(g) if may_be(b, rest) && !fits(&g, all) && fits(&g, first) => ITSELF,
+        _ => FILLED,
+    }
+}
+
+fn junction_fits(given: &Ty, takes: &Ty, result: &Ty) -> bool {
+    !matches!(super::select::junction(&super::select::roles(), given, takes, result, true), super::select::Pick::Zero)
+}
+
+/// Whether some types for their variables make `a` and `b` one, each variable taken on its own.
+fn may_be(a: &Ty, b: &Ty) -> bool {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| may_be(a, b));
+    }
+    let all = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| may_be(x, y));
+    match (a, b) {
+        (Ty::Var(_), _) | (_, Ty::Var(_)) => true,
+        (Ty::Fn(a1, r1), Ty::Fn(a2, r2)) => may_be(a1, a2) && may_be(r1, r2),
+        (Ty::Returned(x), Ty::Returned(y)) => may_be(x, y),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => all(xs, ys),
+        (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && all(xs, ys),
+        (Ty::Sum(x) | Ty::Rec(x), Ty::Sum(y) | Ty::Rec(y)) => x.same_def(y) && all(&x.args, &y.args),
+        (a, b) => a == b,
+    }
+}
+
+/// `fn_arg` where what is written is read as a step on the value given.
+fn fn_written<'a>(cx: &mut Infer<'a>, a: &'a Pipe, w: &Ty, v: &Ty, at: At, whose: impl Fn(&Infer<'a>, Option<&Ty>) -> String + 'a) -> Result<(), String> {
     let alone = bare(a);
     if alone {
         cx.bare_next();

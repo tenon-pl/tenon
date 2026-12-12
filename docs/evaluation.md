@@ -589,7 +589,7 @@ xs |> (filter small)    # rule 1: [1]
 
 **Rule 1 in detail**
 
-- When the types fit it is this function (`(filter small)`, `(filter inc)`); otherwise a type error is reported, naming the missing parameters (below; missing two parameters needs one tuple, section 3.1).
+- When the types fit it is this function (`(filter small)`, `(filter inc)`); otherwise a type error is reported, naming the missing parameters (below). One that lacks several parameters takes a tuple of them, or is the function itself where the value given is of the type of its first one ([Function definitions](functions.md#several-lacking) section 2.2).
 - Its result does not go through `@convert` either, and neither do function-type positions in a tuple (below).
 - A call with arguments written and other forms that lack a parameter (`(filter (under 3))`, `(union (list.map inc))`, `(filter (id > 1))`, `(inc + 0)`) are a step that reads the value given to that function, through a junction (section 5). The value it gives can go through one `@convert` by section 3.3: after `(def (ap f:num->num?) (f 1))`, `(ap (inc + 0))` goes through `some` and gives 2. What lacks no parameter is the function it gives or a constant ([Function definitions](functions.md#three-cases) section 2.2).
 - A function with no parameters written bare lacks none, so it is the function it gives, or the constant function of its value, which can be converted the same way: after `(def (two) 2)`, `two` in a position that needs `num->[num]` gives `[2]` through `one`.

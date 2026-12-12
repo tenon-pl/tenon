@@ -1,0 +1,161 @@
+# A function that lacks several parameters, by its name or as a call with some written, where a->b is
+# taken: the value given fills them all where it can, as a tuple of them.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (pa x f) (f x))
+(print (ap add (1, 2)) (pa (1, 2) add) (ap (add3 1) (2, 3)) (ap add3 (1, 2, 3)))
+(print (list.map add (list.one (1, 2))) (ap (add3 1) (list.one (2, 3))))
+(1, 2) |> (ap add) |> print
+(list.one (1, 2)) |> (ap add) |> print
+
+# expect stderr: 3 3 123 123
+# expect stderr: [3] [123]
+# expect stderr: 3
+# expect stderr: [3]
+# expect warning: (one (1, 2)) does not read the previous step's output, which is dropped
+# expect value: [3]
+
+# ---
+# Where it is of the type of the first parameter lacked, it is the function itself, as a variable or a
+# parameter that holds it is.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(def (pa x f) (f x))
+(def (tk g:num->num) (g 5))
+(def (t2 g:num->num->num) (g 5 6))
+(def (by f:num->num->num x) (ap f x))
+g:num->num->num = add
+(print (tk (ap add 1)) (tk (pa 1 add)) (tk (ap (add3 1) 2)) (t2 (ap add3 1)))
+(print (tk (ap g 1)) (tk (pa 1 g)) (tk (by add 1)) (tk (by (add3 1) 2)))
+(print (tk (1 |> (ap add))) (tk (1 |> (ap (add3 1)))) (ap (ap add 1) 2))
+(print (list.map tk (list.map add (list.one 1))) (list.map tk ((list.one 1) |> (ap add))))
+(print (tk (if 1 add (add3 5) 2)) (tk (if 1 (add3 5) add 2)) (if 0 (add3 5) add (2, 3)))
+
+# expect stderr: 6 6 125 156
+# expect stderr: 6 6 6 125
+# expect stderr: 6 115 3
+# expect stderr: [6] [6]
+# expect stderr: 7 525 5
+
+# ---
+# In a function variable, in a tuple and as the operand of an operator.
+(import imports.flow)
+(infix left 5 ~~)
+(def (add k:num n:num) n + k)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (tk g:num->num) (g 5))
+(def (~~ g:_->_ n:_) (g n))
+(def (tp t) (g:_->_, n) = t |> (g n))
+h:_->_ = add
+k:_->_ = add
+m:num->_ = (add3 1)
+(print (h (1, 2)) (tk (k 1)) (tk (m 2)))
+(print (tp (add, (1, 2))) (tk (tp (add, 1))) (add ~~ (1, 2)) (tk (add ~~ 1)))
+
+# expect stderr: 3 6 125
+# expect stderr: 3 6 3 6
+
+# ---
+# In functions that call each other, whichever is written first, and one that calls itself in tail
+# position with a function for its result.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 5))
+(def (a1 n:num) (if (n > 0) (b1 add 1) (b1 add 2) n))
+(def (a3 n:num) g:num->num->num = add |> (if (n > 0) (b3 g 1) (b3 g 2) n))
+(def (b3 f x) (if (id > 9) (a3 0) (f x) 1))
+(def (b1 f x) (if (id > 9) (a1 0) (f x) 1))
+(def (b2 f x) (if (id > 9) (a2 0) (f x) 1))
+(def (a2 n:num) (if (n > 0) (b2 add (1, 2)) (b2 add (3, 4)) n))
+(def (hh f x n) (if (n > 0) (hh f x (n - 1)) (f x) n))
+(print (tk (a1 1)) (tk (a3 1)) (a2 1) (a2 0) (tk (hh add 3 10000)) (hh add (3, 4) 10000))
+
+# expect stderr: 2 2 3 7 8 7
+
+# ---
+# Polymorphic functions: a tuple fills the parameters where it can, though the first takes it too.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (ap f x) (f x))
+(def (pr x y) (x, y))
+(def (fn_of g:_->_) g)
+(print (ap pr (1, 2)) (ap (ap pr "a") 1) (ap (ap pr (1, 2, 3)) 4))
+(print (ap (ap list.map (fn_of inc)) (list.one 4)) (ap (ap list.concat (list.one 1)) (list.one 2)))
+
+# expect stderr: (1, 2) (a, 1) ((1, 2, 3), 4)
+# expect stderr: [5] [1, 2]
+
+# ---
+# A type nothing tells is the tuple.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(def (f x) (ap add x))
+(print (f (1, 2)))
+(print (f 1))
+
+# expect error: f takes x:(num, num); here it gets a num: (f x:(num, num)) num
+
+# ---
+# The arguments written are evaluated at each call, as in a variable that holds the function.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (loud n:num) (print "loud") |> n)
+(def (ap f x) (f x))
+h:_->_ = (ap (add3 (loud 1)) 2)
+(print (h 3) (h 4))
+
+# expect stderr: loud
+# expect stderr: loud
+# expect stderr: 123 124
+
+# ---
+(import imports.flow)
+(def (under k:num n:num) n < k)
+(list.one 1) |> (filter under)
+
+# expect error: under takes (k:num, n:num); here it gets a num: (under k:num n:num) num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (two g:num->num n:num) (g n))
+3 |> (two add)
+
+# expect error: add takes (k:num, n:num); here it gets a num: (add k:num n:num) num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(ap add "a")
+
+# expect error: add takes (k:num, n:num); here it gets a text: (add k:num n:num) num
+
+# ---
+(import imports.flow)
+(def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
+(def (ap f x) (f x))
+(ap add3 (1, 2))
+
+# expect error: add3 takes (a:num, b:num, c:num); here it gets (num, num): (add3 a:num b:num c:num) num
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (ap f x) (f x))
+(ap add 1) + 1
+
+# expect error: (ap add 1) + 1 has operands of two types: num->num and num
+
+# ---
+(import imports.flow)
+(def @inline (iadd k:num n:num) n + k)
+(def (ap f x) (f x))
+(ap iadd 1)
+
+# expect error: iadd is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define iadd without @inline
