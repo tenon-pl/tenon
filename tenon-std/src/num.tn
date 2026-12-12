@@ -397,9 +397,11 @@
   (extern @rust tenon_std::float::f32::value @pure (float_value x:f32) f64)
   (extern @rust tenon_std::float::f32::kind @pure (kind x:f32) num))
 
-# The number x as a num, as Rust's as converts: an integer keeps its bits, cut to the width and
-# sign-extended from a type with a sign; a float rounds toward 0, saturating, NaN to 0; to a
-# float, the nearest one. The functions named by the other number types convert the same way.
+# The functions named by the number types convert as Rust's as does: an integer keeps its bits, cut
+# to the width and sign-extended from a type with a sign; a float rounds toward 0, saturating, NaN
+# to 0; to a float, the nearest one.
+
+# The number x as a num.
 (extern @rust tenon_std::num::to_num @pure (num x:a) num where a: number)
 
 # The number x as a u8.
