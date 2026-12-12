@@ -84,3 +84,11 @@ signature	def (f n t) ["n:num", "t"] = (t |> (f (n + 1)) |> id)
 signature	def (f t) ["t"] = (t |> f |> id)
 signature	def (f t) ["t"] = (t |> f)
 signature	def (g n) ["n:num"] = (concat (one 1) (f n)) ;; def (f n) ["n:num"] = (if (n > 0) (n - 1 |> g |> (else 0 (index 0))) id n)
+
+# a call without a result that nothing stands before is a function value, which the marks do not say
+marks	def (go c) ["c:num"] = (k:num->_ = mk |> (assert c) |> j:num->num = (k 1) |> (j 2))
+
+# the first value of a global variable is read again with the type it gave the variable
+marks	top (print (g (3, (add 1))) (g2 (3, add)) (g3 (3, add)) (g4 1)) ;; u = (3, (add 2)) ;; (a, h:num->num) = u ;; (h a)
+marks	top t = (inc, 1) ;; (print (w (inc, 4)) (w t)) ;; (inc, 1) ;; w
+marks	top x = 1.5 ;; q = (inc, 1) ;; fs = (one dbl) ;; (print x (g 1) (q = (dbl, 5) |> (g 1)) (fs |> (index 0) |> (case (some f:num->num) (f 4) none 0)))

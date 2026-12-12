@@ -111,6 +111,7 @@ pub(crate) fn tops(locals: &[TopLocal], previous: Option<&Ty>, ps: Vec<&Pipe>, l
     if let Err(e) = one_by_one(&scope, locals, previous, &ps, last) {
         note("one by one", &text, &e);
     }
+    ps.iter().for_each(|p| marked(&[], None, p, &text));
     let sites = Found { scope: &scope, solver: &solver }.sites(&j);
     match sites.is_empty() {
         true => note("same", "", &j.made.len().to_string()),
@@ -185,12 +186,33 @@ pub(crate) fn defs(read: &[DefCheck], was: &Result<Vec<DefTypes>, String>) {
         if was != now {
             return note("signature", &names, &format!("was {} now {}", was.join(" ;; "), now.join(" ;; ")));
         }
+        if let [d] = read {
+            marked(&j.own, Some(d), d.body, &names);
+        }
         let sites = Found { scope: &scope, solver: s }.sites(j);
         match sites.is_empty() {
             true => note("same", "", &j.made.len().to_string()),
             false => note("choice", &names, &format!("{} | {}", now.join(" ;; "), sites.join(", "))),
         }
     })
+}
+
+/// Compares the marks of the nodes of `p`, which the check read, with what they are after it: whether
+/// they read the value before where every type is written, as a name without one is read by its uses.
+fn marked(own: &[Own], def: Option<&DefCheck>, p: &Pipe, names: &str) {
+    let mut now = crate::sema::check::Previous::default();
+    let typed = own.iter().all(|o| o.def.params.iter().all(Option::is_some));
+    let mut tell = |p: &Pipe, m: marks::Mark| {
+        let gives = now.kind(p) != crate::interp::eval::StepKind::Nothing;
+        if gives != m.gives && !matches!(p, Pipe::Name(_)) {
+            note("marks", names, &format!("{} gives {gives}", stage(p)));
+        }
+        let reads = now.uses(p);
+        if typed && reads != m.reads && !matches!(p, Pipe::Var(_)) {
+            note("marks", names, &format!("{} reads {reads}", stage(p)));
+        }
+    };
+    Marks::each(own, def, p, &mut tell);
 }
 
 /// Reads `read` once more with the types found written for its parameters, which is to find the same.

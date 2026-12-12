@@ -66,19 +66,28 @@ pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
     def.is_some_and(|d| d.infix) && matches!(only(p), Pipe::Var(x) if written_for(def, x).is_some())
 }
 
+pub(super) type Tell<'o> = dyn FnMut(&Pipe, Mark) + 'o;
+
 pub(super) struct Marks<'o> {
     own: &'o [Own<'o>],
     def: Option<&'o DefCheck<'o>>,
     pub(super) all: Vec<Mark>,
+    /// Told each node marked.
+    tell: Option<&'o mut Tell<'o>>,
 }
 
 impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
     pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
-        let mut m = Marks { own, def, all };
+        let mut m = Marks { own, def, all, tell: None };
         let r = m.mark(p, None);
         (r, m.all)
+    }
+
+    /// `tell` each node of `p` with its marks.
+    pub(super) fn each(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, p: &Pipe, tell: &'o mut Tell<'o>) {
+        Marks { own, def, all: Vec::new(), tell: Some(tell) }.mark(p, None);
     }
 
     /// The marks of `p`, at a place of type `to` where that is told.
@@ -89,6 +98,9 @@ impl<'o> Marks<'o> {
             let (reads, inner, gives) = self.node(only(p), to);
             let m = Mark { reads, inner, gives, end: self.all.len() as u32 };
             self.all[i] = m;
+            if let Some(tell) = &mut self.tell {
+                tell(only(p), m);
+            }
             m
         })
     }
@@ -125,6 +137,13 @@ impl<'o> Marks<'o> {
             Pipe::Bind(Slot::Local(_, Holds::Fn(..)), q, ..) if !crate::sema::ast::is_given(q) => {
                 self.mark(q, None);
                 (false, false, false)
+            }
+            Pipe::Bind(Slot::Global(k), q, _, w) => {
+                let reads = match crate::interp::vars::type_of(*k) {
+                    Some(t) => self.value(q, Some(&t)),
+                    None => self.value(q, w.as_deref()),
+                };
+                (reads, reads, false)
             }
             Pipe::Bind(_, q, _, w) | Pipe::Unpack(_, q, w) => {
                 let reads = self.value(q, w.as_deref());
