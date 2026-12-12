@@ -1415,6 +1415,12 @@ impl<'a> Infer<'a> {
         }
     }
 
+    /// The type of the value that waits for a step taking the unknown type `t`, where one is known.
+    pub(crate) fn awaited(&self, t: &Ty) -> Option<Ty> {
+        let t = self.resolve(t);
+        self.waiting.values().filter(|j| self.resolve(&j.p) == t).map(|j| self.zonk(&j.g)).find(|g| !matches!(g, Ty::Var(_)))
+    }
+
     /// Makes the result of each body that gives no value none; whether there was one.
     fn no_results(&mut self) -> bool {
         let bodies = std::mem::take(&mut self.bodies);

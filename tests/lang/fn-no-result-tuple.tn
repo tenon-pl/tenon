@@ -1,0 +1,160 @@
+# A function without a result that lacks several parameters takes a tuple of them from the step before,
+# and passes that tuple on.
+(import imports.flow)
+(def (check c:num m:text) (print "check" c m))
+(def (check3 a:num c:num m:text) (print "check3" a c m))
+(def (open c m) (print "open" c m))
+(1 == 1, "a") |> assert |> print
+(1 == 1, "a") |> (assert) |> print
+(1, "b") |> check |> print
+(1, "c") |> open |> print
+(2, "d") |> (check3 1) |> print
+(2, 3, "e") |> check3 |> (a, b, c) = id |> a + b
+
+# expect stderr: (1, a)
+# expect stderr: (1, a)
+# expect stderr: check 1 b
+# expect stderr: (1, b)
+# expect stderr: open 1 c
+# expect stderr: (1, c)
+# expect stderr: check3 1 2 d
+# expect stderr: (2, d)
+# expect stderr: check3 2 3 e
+# expect warning: variable c is bound and never read
+# expect value: 5
+
+# ---
+# Through a junction and a @convert, as a function with a result.
+(import imports.flow)
+(def (check c:num m:text) (print "check" c m))
+(def (check3 a:num c:num m:text) (print "check3" a c m))
+(list.one (1, "a")) |> check |> print
+(list.one (1, "a")) |> assert |> print
+(list.one (2, "b")) |> (check3 1) |> print
+(def (both o:(num, text)?) (print "both" (else (0, "none") o)))
+(1, "c") |> both |> print
+
+# expect stderr: check 1 a
+# expect stderr: [(1, a)]
+# expect stderr: [(1, a)]
+# expect stderr: check3 1 2 b
+# expect stderr: [(2, b)]
+# expect stderr: both (1, c)
+# expect stderr: (1, c)
+# expect value: (1, c)
+
+# ---
+# In a body, in parentheses, in an argument and in a branch.
+(import imports.flow)
+(def (check c:num m:text) (print "check" c m))
+(def (ap f x) (f x))
+(def (f t) t |> check |> 5)
+(def (g t:(num, text)) t |> check)
+(print (f (1, "a")) (g (2, "b")) ((3, "c") |> check))
+(4, "d") |> (check |> print) |> x = (id |> check) |> print
+(print (if 1 (id |> check) id (5, "e")) (ap (id |> check) (6, "f")))
+
+# expect stderr: check 1 a
+# expect stderr: check 2 b
+# expect stderr: check 3 c
+# expect stderr: 5 (2, b) (3, c)
+# expect stderr: check 4 d
+# expect stderr: (4, d)
+# expect stderr: check 4 d
+# expect stderr: (4, d)
+# expect stderr: check 5 e
+# expect stderr: check 6 f
+# expect stderr: (5, e) (6, f)
+# expect warning: variable x is bound and never read
+# expect value: (4, d)
+
+# ---
+# An @inline one, whose body starts from its last parameter or, without one, passes on one more.
+(import imports.flow)
+(def @inline (check c:num m:text) (print "check" c m))
+(def @inline (last c:num m:text) m |> (print "last" c))
+(def @inline (check3 a:num c:num m:text) (print "check3" a c m))
+(1, "a") |> last |> print
+(1, "a", 9) |> check |> print
+(2, "a", 9) |> (check3 1) |> print
+
+# expect stderr: last 1
+# expect stderr: a
+# expect stderr: check 1 a
+# expect stderr: (1, a, 9)
+# expect stderr: check3 1 2 a
+# expect stderr: (2, a, 9)
+# expect warning: (1, "a", 9) does not read the previous step's output, which is dropped
+# expect value: (2, a, 9)
+
+# ---
+(import imports.flow)
+(0, "stopped") |> assert
+
+# expect error: stopped
+
+# ---
+(import imports.flow)
+(list.concat (list.one (1, "first")) (list.one (0, "second"))) |> assert
+
+# expect error: second
+
+# ---
+(import imports.flow)
+1 |> assert
+
+# expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
+
+# ---
+(import imports.flow)
+(1, "a", 2) |> assert
+
+# expect error: assert takes (c:num, msg:text); here it gets (num, text, num): (assert c:num msg:text)
+
+# ---
+(import imports.flow)
+("a", 1) |> assert
+
+# expect error: assert takes (c:num, msg:text); here it gets (text, num): (assert c:num msg:text)
+
+# ---
+# With no @junction in view the tuple is not handed over.
+(1, "a") |> assert
+
+# expect error: assert takes (c:num, msg:text); here it gets (num, text): (assert c:num msg:text) (no @junction here hands it the value it reads)
+
+# ---
+# It is still no function value.
+(import imports.flow)
+(def (ap f x) (f x))
+(ap assert (1, "a"))
+
+# expect error: assert has no result, and a function without a result is no value, where ap takes f:a->b
+
+# ---
+(import imports.flow)
+(def (ap f x) (f x))
+(ap assert 1)
+
+# expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
+
+# ---
+(import imports.flow)
+(1, "a") |> assert + 1
+
+# expect error: assert gives no value, where + takes x:a
+
+# ---
+# A @convert that gives the tuple, for one with a result and one without.
+(def @junction (apply step x) (step x))
+(def @convert (pair n:num) (n, "p"))
+(def (check c:num m:text) (print "check" c m))
+(def (joined c:num m:text) (c, m))
+1 |> joined |> print
+1 |> check |> print
+
+# expect stderr: (1, p)
+# expect stderr: check 1 p
+# expect stderr: 1
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect value: 1
