@@ -124,6 +124,14 @@ k=-1
 # expect error: def (ops.<+> a): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
+# A definition of another module's function needs that function: one there carries its
+# module's declaration of its kind already.
+(import @qualified ops "imports/ops.tn")
+(def @prefix (ops.<+> a:num) a)
+
+# expect error: def @prefix (ops.<+> a): ops has no <+>': a program defines new names only in its own module
+
+# ---
 # An @inline function is an operator by its declaration as well.
 (infix left 5 ^^)
 (def @inline (^^ a b) a * b)

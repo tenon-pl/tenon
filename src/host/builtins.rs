@@ -10,7 +10,7 @@ use crate::error::Error;
 use crate::interp::eval::{Last, Value};
 use crate::hash::FastMap;
 use crate::sym::{Full, Sym};
-use crate::types::{Param, Rep, Sig, Ty};
+use crate::types::{Operator, Param, Rep, Sig, Ty};
 use std::sync::{Arc, LazyLock};
 
 /// The declarations of the module `module` in its source `text`, in order: the items
@@ -117,7 +117,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         }
     }
     let wheres = crate::types::traits::sorted(wheres);
-    if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || op) {
+    if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
     }
     for p in params.iter().filter(|p| p.closure) {
@@ -177,7 +177,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
             _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
         }
     }
-    let sig = |params, last, result| Sig { name, params, last, result, pure, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default() };
+    let sig = |params, last, result| Sig { name, params, last, result, pure, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), op };
     let Some(result) = result else {
         let s = sig(params, None, Ty::Nothing);
         let each = s.each().map(|_| s.params.len() - 1);
@@ -186,7 +186,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         }
         return Ok(s);
     };
-    if op {
+    if op.is_some() {
         return operator_sig(sig(params, None, result));
     }
     if params.is_empty() {
@@ -218,15 +218,16 @@ fn operator_sig(sig: Sig) -> Result<Sig, String> {
     Ok(sig)
 }
 
-/// Whether the function `name` (a prefix operator's key where `@prefix`) of the module `module`,
-/// with `n` operands, is an operator: one its module declares by `(infix ...)`, or `(prefix ...)`
-/// for a prefix key, where it is defined, as `declared(prefix)` tells. An infix operator takes two
-/// operands, a prefix one one; an operator name without its declaration is an error.
-pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool) -> bool) -> Result<bool, String> {
+/// How the function `name` (a prefix operator's key where `@prefix`) of the module `module`, with
+/// `n` operands, is written as an operator: as its module's `(infix ...)`, or `(prefix ...)` for
+/// a prefix key, declares it where it is defined, as `declared(prefix)` tells; `None` for no
+/// operator. An infix operator takes two operands, a prefix one one; a name the lexer reads as an
+/// operator's, which no call could write by name, is an error without its declaration.
+pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool) -> bool) -> Result<Option<Operator>, String> {
     let prefix = crate::parse::lexer::is_prefix(name);
     if !declared(prefix) {
         if !crate::parse::lexer::is_operator_name(name) {
-            return Ok(false);
+            return Ok(None);
         }
         let sym = crate::parse::lexer::written_name(crate::parse::names::split(name).1);
         let (kind, other) = match prefix {
@@ -237,7 +238,8 @@ pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool
         return Err(format!("no ({kind} ...) of module {module} declares {sym} before it; a function with an operator name needs one{other}"));
     }
     match (prefix, n) {
-        (true, 1) | (false, 2) => Ok(true),
+        (true, 1) => Ok(Some(Operator::Prefix)),
+        (false, 2) => Ok(Some(Operator::Infix)),
         (true, _) => Err("a prefix operator takes one operand".into()),
         (false, _) => Err("an infix operator takes two operands; one written before its operand is @prefix".into()),
     }

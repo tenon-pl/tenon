@@ -907,6 +907,14 @@ impl fmt::Display for Param {
     }
 }
 
+/// How an operator's function is written, as its module's `(infix ...)` or `(prefix ...)`
+/// declares it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operator {
+    Infix,
+    Prefix,
+}
+
 /// The signature of a built-in function.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sig {
@@ -930,6 +938,8 @@ pub struct Sig {
     pub wheres: crate::types::traits::Wheres,
     /// For a `def`'s signature, the constraints its source settles (`traits::WhereCell`).
     pub settles: Settles,
+    /// How it is written where its module declares it an operator.
+    pub op: Option<Operator>,
 }
 
 /// The constraints a `def`'s signature takes from its definition once its source settles them;
@@ -1058,9 +1068,9 @@ impl Sig {
     }
 
     /// Whether it is an operator's function, written infix (`a + b`) or prefix (`!a`), not by
-    /// name; a definition takes an operator's name only with its module's declaration of it.
+    /// name.
     pub fn is_op(&self) -> bool {
-        crate::parse::lexer::is_operator_name(&self.name)
+        self.op.is_some()
     }
 
     /// Whether it gives no value, so a step of it passes on the value it is given.
@@ -1151,7 +1161,7 @@ impl Sig {
             }
         }
         let names = &mut Vec::new();
-        let at = if crate::parse::lexer::is_prefix(&self.name) { PREFIX } else { "" };
+        let at = if self.op == Some(Operator::Prefix) { PREFIX } else { "" };
         let mut s = format!("{at}({}", crate::parse::lexer::written_name(name));
         for p in self.params.iter().chain(&self.last) {
             if tails && p.tail {

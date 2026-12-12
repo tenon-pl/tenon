@@ -1184,12 +1184,11 @@ impl Pipe {
     }
 }
 
-/// The module and name of the operator `p` is a call of, written infix or prefix, and its
-/// operands.
-pub(crate) fn op_of(p: &Pipe) -> Option<(Sym, Sym, &[Pipe])> {
+/// The module and name of the operator `p` is a call of, how it is written, and its operands.
+pub(crate) fn op_of(p: &Pipe) -> Option<(Sym, Sym, crate::types::Operator, &[Pipe])> {
     match p {
-        Pipe::App(Fun::Builtin(b), args) if b.sig.is_op() => Some((b.module, b.name, args)),
-        Pipe::App(Fun::Def(c), args) if c.def.sig.is_op() => Some((c.def.module, c.def.name, args)),
+        Pipe::App(Fun::Builtin(b), args) => b.sig.op.map(|k| (b.module, b.name, k, &args[..])),
+        Pipe::App(Fun::Def(c), args) => c.def.sig.op.map(|k| (c.def.module, c.def.name, k, &args[..])),
         _ => None,
     }
 }
@@ -1448,8 +1447,8 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
     use crate::parse::names::Assoc;
     let op = match e {
         Pipe::Lit(_) => None,
-        _ => op_of(e).map(|(m, n, args)| {
-            let prefix = crate::parse::lexer::is_prefix(&n);
+        _ => op_of(e).map(|(m, n, k, args)| {
+            let prefix = k == crate::types::Operator::Prefix;
             let fixity = crate::parse::names::with(|s| s.fixity(m, &n, prefix));
             let (assoc, p) = fixity.map_or((Assoc::None, 0), |f| (f.assoc, f.level));
             (crate::parse::names::shown(m, n), assoc, p, args)
@@ -1555,7 +1554,7 @@ fn w_arg(o: &mut Out, e: &Pipe) {
         return;
     }
     match op_of(e) {
-        Some((m, n, [x])) if crate::parse::lexer::is_prefix(&n) => {
+        Some((m, n, crate::types::Operator::Prefix, [x])) => {
             o.s.push_str(&crate::parse::names::shown(m, n));
             w_arg(o, x);
         }

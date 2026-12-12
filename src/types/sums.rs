@@ -323,7 +323,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}"));
         }
         let carries = ty.carried(t);
-        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default() };
+        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
         let id = tag;
         let some = carries.is_some();
         let ctor = crate::host::builtins::made(crate::host::builtins::Maker::Tag(tag), sig, || match some {
@@ -645,7 +645,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             }
             false => (Some(x), r),
         };
-        let sig = Sig { name: Sym::CASE, module: Sym::EMPTY, params, last, result, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default() };
+        let sig = Sig { name: Sym::CASE, module: Sym::EMPTY, params, last, result, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         let maker = crate::host::builtins::Maker::Case(shape.clone(), idle);
         let branches = shape.into_iter().map(|(tag, form, pat, binds)| Branch { tag, form, pat, binds }).collect();
         let cases = Arc::new(Cases { branches, nothing, idle });

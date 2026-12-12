@@ -1140,8 +1140,8 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
         if let Some(c) = vars.get(1) {
             return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()));
         }
-        let last = if op { None } else { params.pop() };
-        built.push(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default() });
+        let last = if op.is_some() { None } else { params.pop() };
+        built.push(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), op });
     }
     Ok(built)
 }
@@ -1508,10 +1508,8 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     for (k, (b, sub)) in tr.methods.iter().zip(written).enumerate() {
         let Some((j, stoks, _)) = sub else {
             let ps: Vec<&str> = b.sig.params.iter().chain(&b.sig.last).map(|p| p.name.as_str()).collect();
-            let (name, attr) = match crate::parse::lexer::is_prefix(&b.name) {
-                true => (crate::parse::lexer::written_name(&b.name), "@prefix "),
-                false => (b.name.as_str(), ""),
-            };
+            let name = crate::parse::lexer::written_name(&b.name);
+            let attr = if b.sig.op == Some(crate::types::Operator::Prefix) { "@prefix " } else { "" };
             return Err(format!("{} has no {name}: write (def {attr}({name} {}) ...)", shown(), ps.join(" ")));
         };
         if is_extern(j, &stoks) {
@@ -1572,7 +1570,7 @@ fn lazy_methods(installed: (&'static crate::host::registry::ImplRead, &'static s
 fn instance(s: &Sig, head: &Ty) -> Sig {
     let on = |t: &Ty| super::sums::subst(t, std::slice::from_ref(head));
     let param = |p: &Param| Param { name: p.name, ty: on(&p.ty), rep: p.rep, tail: p.tail, literal: p.literal, closure: p.closure, mutable: p.mutable, rust: p.rust };
-    Sig { name: s.name, module: s.module, params: s.params.iter().map(param).collect(), last: s.last.as_ref().map(param), result: on(&s.result), pure: s.pure, doc: s.doc.clone(), wheres: Vec::new(), settles: s.settles.clone() }
+    Sig { name: s.name, module: s.module, params: s.params.iter().map(param).collect(), last: s.last.as_ref().map(param), result: on(&s.result), pure: s.pure, doc: s.doc.clone(), wheres: Vec::new(), settles: s.settles.clone(), op: s.op }
 }
 
 /// The `extern` method whose text `sub` gives, lexed `toks` from `src`, of the implementation of
@@ -1605,7 +1603,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
     }
     let name = Sym::of_fmt(format_args!("({} {head}).{}", tr.name, e.name));
     let full = Full::new(Sym::of(own), name);
-    let got = Sig { name, module: full.module, params, last, result, pure: e.attrs.iter().any(|a| *a == "pure"), doc: crate::types::no_doc(), wheres: sorted(wheres), settles: Default::default() };
+    let got = Sig { name, module: full.module, params, last, result, pure: e.attrs.iter().any(|a| *a == "pure"), doc: crate::types::no_doc(), wheres: sorted(wheres), settles: Default::default(), op: trait_sig.op };
     if !got.same_shape_on(trait_sig, std::slice::from_ref(head_ty)) {
         return Err(format!("{}: the method {} of ({} {head}) is declared {}", sub(), e.name, tr.name, instance(trait_sig, head_ty)));
     }

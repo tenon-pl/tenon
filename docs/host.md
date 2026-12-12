@@ -28,7 +28,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 | Values and Rust types | `Foreign`, `Obj`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
 | Running | `Program`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply` |
 | Views | `Expr`, `Module` |
-| Signatures | `Sig`, `Param`, `Ty` |
+| Signatures | `Sig`, `Param`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
 | Text | `quoted`; the clock is std's `tenon_std::time::clock_ns` |
 | Command line and tests | `shell::main`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
@@ -64,6 +64,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 **Signatures**
 
 - `Sig::doc` (the comment lines before the declaration) is `Arc<str>`, shared when a signature is copied.
+- `Sig::op` is `Some(Operator::Infix)` or `Some(Operator::Prefix)` for an operator's function, as its module's declaration makes it one ([Lexical structure and syntax](syntax.md#fixity) section 7), `None` for any other; `Sig::is_op()` tells whether it is one.
 - `Ty` can be hashed and, like `==`, ignores hints (sum types only by tags).
 
 </details>

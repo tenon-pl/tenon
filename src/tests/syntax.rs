@@ -149,7 +149,7 @@ fn number_pipelines_and_written_last_parameters() {
 
 /// The operator `p` is a call of, as written, and its operands.
 fn op_written(p: &Pipe) -> Option<(String, Vec<Pipe>)> {
-    op_of(p).map(|(_, n, a)| (crate::parse::lexer::written_name(&n).to_string(), a.to_vec()))
+    op_of(p).map(|(_, n, _, a)| (crate::parse::lexer::written_name(&n).to_string(), a.to_vec()))
 }
 
 #[test]
