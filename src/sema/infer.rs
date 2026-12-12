@@ -214,6 +214,11 @@ impl At {
         }
     }
 
+    /// The position of the argument, or of the tuple, written here.
+    pub(crate) fn position(&self) -> usize {
+        self.arg().map_or(0, |(_, i)| i)
+    }
+
     /// Writes whether the argument is evaluated once and gives the function taken.
     pub(crate) fn evaluated(&self, b: bool) {
         if let Some((c, i)) = self.arg() {
@@ -328,6 +333,8 @@ struct Junction<'a> {
     readers: std::cell::RefCell<Vec<Junction<'a>>>,
     /// When it was last made to wait (`Classes::clock`): the marks of then are its own.
     since: u64,
+    /// The place is declared a type variable of the signature called: it takes the value as it is.
+    equal: bool,
     /// The variables its choice reads, whether it waits on each, and the class root it was
     /// marked at.
     read: Vec<(u32, bool, u32)>,
@@ -355,16 +362,20 @@ struct Pending<'a> {
     inside: Vec<Expanding<'a>>,
     /// The body it is in, by its place in the group (`Infer::body`).
     body: usize,
+    reader: u64,
 }
 
 pub(crate) type Decide = fn(&Infer<'_>, &Ty) -> Option<usize>;
 pub(crate) type Fallback = fn(&Infer<'_>, &Ty) -> Left;
 
 /// The reading taken where no type tells it: how many parameters a function has (`First`) is
-/// settled before the readings that rest on the types of values.
+/// settled before the readings that rest on the types of values (`Last`), and those before what is
+/// an error where nothing else tells it (`Untold`).
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Left {
     First(usize),
     Last(usize),
+    Untold(usize),
 }
 type Run<'a> = Box<dyn FnOnce(&mut Infer<'a>, usize) -> Result<(), String> + 'a>;
 
@@ -393,6 +404,8 @@ pub(crate) struct Infer<'a> {
     /// For each variable `wake` found bound to another, a variable bound to one further along
     /// the same chain, the walks moving it on (`far`).
     renames: Vec<std::cell::Cell<u32>>,
+    /// The variables that stand for those of signatures (`instance`), in ranges in order.
+    declared: Vec<std::ops::Range<u32>>,
     trail: Vec<Undo>,
     /// The junctions that wait, by a number in the order they are tried in.
     waiting: std::collections::BTreeMap<u64, Junction<'a>>,
@@ -416,8 +429,15 @@ pub(crate) struct Infer<'a> {
     pub(crate) span: usize,
     /// The local variables that hold a value a step gives, and its type, the latest last.
     pub(crate) locals: Locals,
-    /// The names of `locals` that are function variables.
-    pub(crate) fns: rustc_hash::FxHashSet<Name>,
+    /// Those of the bodies of the group checked before.
+    earlier: Vec<Locals>,
+    /// The variables, by body, first bound, in the text, in a waiting reading, whose later
+    /// bindings may be checked before it: the `reader` that reading is checked under.
+    first_in: crate::hash::FastMap<(usize, Name), u64>,
+    /// The waiting reading under check, 0 for none; the steps after a call in it are part of it.
+    pub(crate) reader: u64,
+    /// The local variables, by body, that are function variables.
+    pub(crate) fns: rustc_hash::FxHashSet<(usize, Name)>,
     pub(crate) own: Vec<Own>,
     /// What each body of `own` whose result its calls do not know gives, and that result.
     pub(crate) bodies: Vec<(Ty, Ty)>,
@@ -495,7 +515,7 @@ pub(crate) struct Infer<'a> {
 impl<'a> Infer<'a> {
     pub(crate) fn none() -> Infer<'a> {
         Infer {
-            vars: Vec::new(), renames: Vec::new(), trail: Vec::new(), waiting: Default::default(), next_waiting: 0,
+            vars: Vec::new(), renames: Vec::new(), declared: Vec::new(), trail: Vec::new(), waiting: Default::default(), next_waiting: 0,
             classes: Classes::default(),
             woken: Default::default(), scanned: 0, settled: 0, settling: 0,
             params: Vec::new(), names: Vec::new(), base: 0, span: 0,
@@ -504,7 +524,7 @@ impl<'a> Infer<'a> {
             expansions: 0, expanding_at: Vec::new(), pending: Default::default(), next_pending: 0,
             pending_watch: Vec::new(), pending_woken: Default::default(), body: 0, failed: None,
             wanted: Vec::new(), wanted_last: Vec::new(), infix: None, operators: Vec::new(), next: None, exprs: Vec::new(),
-            bare: false, readers: Vec::new(),
+            bare: false, readers: Vec::new(), earlier: Vec::new(), first_in: Default::default(), reader: 0,
         }
     }
 
@@ -661,10 +681,13 @@ impl<'a> Infer<'a> {
     }
 
     /// Whether a value of type `g` goes where `p` is taken: the same type, or one a `@convert`
-    /// makes it.
-    pub(crate) fn fits(&mut self, g: &Ty, p: &Ty) -> bool {
+    /// makes it, which a place declared a type variable (`equal`) takes none by.
+    pub(crate) fn fits(&mut self, g: &Ty, p: &Ty, equal: bool) -> bool {
         if self.same_type(g, p) {
             return true;
+        }
+        if equal {
+            return false;
         }
         let roles = super::select::roles();
         match super::select::convert(&roles, &self.zonk(g), &self.zonk(p)) {
@@ -728,26 +751,29 @@ impl<'a> Infer<'a> {
         }
     }
 
-    /// The argument as the function taken where it gives one, else its value as the result of a
-    /// constant function. It waits for the type of the value, and where that is a function for the
-    /// result the other uses fix.
+    /// The argument as the function taken where it gives a function, else its value as the result
+    /// of a constant function, once the type of the value tells which.
     fn function_or_constant(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
         let whole = s.whole.as_ref().expect("the function type taken");
         match self.resolve(&s.g) {
             Ty::Var(_) if !forced => Outcome::Wait,
-            Ty::Fn(..) if !forced && matches!(self.resolve(&s.p), Ty::Var(_)) => Outcome::Wait,
             Ty::Fn(..) if self.fn_runs_as(&s.g, whole) => Outcome::Whole,
+            Ty::Fn(..) => Outcome::Fail,
             _ => self.convert_only(s, forced),
         }
     }
 
-    /// The value as it is, or made the type taken by a `@convert`.
+    /// The value as it is, or made the type taken by a `@convert`, which none does for a place
+    /// declared a type variable or a type of the same constructor.
     fn convert_only(&mut self, s: &Site<'a>, forced: bool) -> Outcome {
-        if !forced && !matches!(s.p, Ty::Var(_)) && matches!(self.resolve(&s.g), Ty::Var(_)) {
+        if !forced && !s.equal && !matches!(s.p, Ty::Var(_)) && matches!(self.resolve(&s.g), Ty::Var(_)) {
             return Outcome::Wait;
         }
         if self.same_type(&s.g, &s.p) {
             return Outcome::Fed(s.r.clone(), s.p.clone(), None);
+        }
+        if s.equal || super::select::same_constructor(self.top(&s.g), self.top(&s.p)) {
+            return Outcome::Fail;
         }
         let roles = super::select::roles();
         let open = !forced && self.unbound_in(&[&s.g, &s.p]);
@@ -788,7 +814,7 @@ impl<'a> Infer<'a> {
         let roles = super::select::roles();
         let (g, p, r) = (self.zonk(&s.g), self.zonk(&s.p), self.zonk(&s.r));
         let open = !forced && (g.has_vars() || p.has_vars());
-        match super::select::junction(&roles, &g, &p, &r, s.kind != Kind::Expression) {
+        match super::select::junction(&roles, &g, &p, &r, s.kind != Kind::Expression && !s.equal) {
             Pick::One(c) => {
                 let at = self.snapshot();
                 match self.joined(&c, s) {
@@ -817,6 +843,13 @@ impl<'a> Infer<'a> {
     /// (`generic`): a type the check gives from elsewhere.
     fn own_unknown(&self, p: &Ty, generic: &std::ops::Range<u32>) -> bool {
         matches!(self.resolve(p), Ty::Var(k) if !generic.contains(&k))
+    }
+
+    /// Whether `t` is a variable that stands for one of a signature.
+    pub(crate) fn declared_var(&self, t: &Ty) -> bool {
+        let Ty::Var(k) = t else { return false };
+        let i = self.declared.partition_point(|r| r.end <= *k);
+        self.declared.get(i).is_some_and(|r| r.contains(k))
     }
 
     /// Whether any of `ts` holds a variable not bound yet.
@@ -889,7 +922,7 @@ impl<'a> Infer<'a> {
             generic: next.generic, whole: next.whole, body: self.body, inside: self.expanding.clone(),
             from: self.expanding_at.last().copied().unwrap_or(0),
             readers: std::cell::RefCell::new(std::mem::take(&mut self.readers)),
-            since: 0, read: Vec::new(), dirty: false,
+            since: 0, equal: self.declared_var(p), read: Vec::new(), dirty: false,
         }
     }
 
@@ -920,7 +953,7 @@ impl<'a> Infer<'a> {
         self.chosen = [None, None];
         let s = Site {
             kind: j.kind, g: j.g.clone(), p: j.p.clone(), r: j.r.clone(),
-            generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(),
+            generic: j.generic.clone(), what: j.what.clone(), whole: j.whole.clone(), equal: j.equal,
         };
         // A function without a result is no value, so it goes to no parameter of one.
         if matches!(self.resolve(&j.g), Ty::Fn(..)) && self.zonk(&j.g).no_result() {
@@ -939,7 +972,7 @@ impl<'a> Infer<'a> {
             return "";
         }
         let at = self.snapshot();
-        let none = !super::select::roles().iter().any(|d| d.role.as_ref().is_some_and(|r| r.role == super::defs::Role::Junction)) || self.fits(&j.g, &j.p);
+        let none = !super::select::roles().iter().any(|d| d.role.as_ref().is_some_and(|r| r.role == super::defs::Role::Junction)) || self.fits(&j.g, &j.p, j.equal);
         self.rollback(at);
         if none { " (no @junction here hands it the value it reads)" } else { "" }
     }
@@ -1033,7 +1066,7 @@ impl<'a> Infer<'a> {
         for (r, rp) in reads.iter().zip(ps) {
             let s = Site {
                 kind: Kind::Value, g: j.p.clone(), p: rp, r: r.r.clone(), generic: 0..0,
-                what: r.what.clone(), whole: None,
+                what: r.what.clone(), whole: None, equal: r.equal,
             };
             self.chosen = [None, None];
             let o = self.convert_only(&s, true);
@@ -1080,7 +1113,7 @@ impl<'a> Infer<'a> {
         let mut found: Vec<Ty> = Vec::new();
         for c in tried {
             let at = self.snapshot();
-            if self.unify(p, &c) && reads.iter().all(|j| self.fits(p, &j.p)) {
+            if self.unify(p, &c) && reads.iter().all(|j| self.fits(p, &j.p, j.equal)) {
                 let t = self.zonk(p);
                 if !found.contains(&t) {
                     found.push(t);
@@ -1297,7 +1330,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn rebind(&mut self, had: &Ty, g: &Ty, at: At, why: impl Fn(&Infer<'a>, Fault, &Ty, &Ty) -> Option<String> + 'a) -> Result<(), String> {
         self.settle_new()?;
         let p = self.resolve(had);
-        let j = self.made(Rule::Arg, g, &p, &p, at, Allow::Whole, None, Box::new(why));
+        let j = Junction { equal: false, ..self.made(Rule::Arg, g, &p, &p, at, Allow::Whole, None, Box::new(why)) };
         let Ty::Var(v) = p else { return self.start(j).map(|_| ()) };
         let k = self.next_waiting;
         self.next_waiting += 1;
@@ -1317,16 +1350,32 @@ impl<'a> Infer<'a> {
                 continue;
             }
             let j = self.rebinds.remove(&k).expect("a rebind");
-            self.rebound(k, j, false)?;
+            self.rebound(k, j)?;
         }
     }
 
     /// Decides the junction `j` of `rebinds`, numbered `k`, or makes it wait as any other.
-    fn rebound(&mut self, k: u64, mut j: Junction<'a>, forced: bool) -> Result<(), String> {
+    fn rebound(&mut self, k: u64, mut j: Junction<'a>) -> Result<(), String> {
         j.p = self.resolve(&j.p);
         j.r = j.p.clone();
-        if !self.take(&j, forced)? {
+        if !self.take(&j, false)? {
             self.wait_for(k, j);
+        }
+        Ok(())
+    }
+
+    /// Gives each variable of `rebinds`, whose type neither its first binding nor its uses tell,
+    /// the one type of the values assigned to it later.
+    fn rebinds_tell(&mut self) -> Result<(), String> {
+        for j in std::mem::take(&mut self.rebinds).into_values() {
+            if !self.same_type(&j.p, &j.g) {
+                self.failed = Some(j.body);
+                let (n, w, g) = ((j.what)(), self.zonk(&j.p), self.zonk(&j.g));
+                let e = format!("{n} is bound to {w} and to {g}, and its first binding does not tell its type: write {n}:TYPE there");
+                return Err(within(&j.inside, &self.expanding, e));
+            }
+            let fed = Outcome::Fed(j.r.clone(), j.p.clone(), None);
+            self.taken(&j, fed)?;
         }
         Ok(())
     }
@@ -1363,8 +1412,13 @@ impl<'a> Infer<'a> {
                 }
                 Take::Again(n, had) => {
                     let (n, i, of) = (*n, *i, u.of_shown());
-                    self.site(Kind::AsIs, None, move || n.written().to_string());
-                    self.rebind(had, p, At::Nowhere, move |cx, _, g, w| {
+                    // A position of a tuple written out is converted there, as a value of its own.
+                    let (kind, at) = match u.of {
+                        super::ast::Pipe::Tuple(_, cell) => (Kind::Value, At::Wrap(cell.clone(), i)),
+                        _ => (Kind::AsIs, At::Nowhere),
+                    };
+                    self.site(kind, None, move || n.written().to_string());
+                    self.rebind(had, p, at, move |cx, _, g, w| {
                         let g = cx.zonk(g);
                         Some(format!("{}: position {i} of {of} gives {g}", super::elab::holds_other(&n.written(), &cx.zonk(w), &g)))
                     })?;
@@ -1383,7 +1437,7 @@ impl<'a> Infer<'a> {
     /// its type written holds.
     fn no_fn_values(&self) -> Result<(), String> {
         let mut memo = Default::default();
-        for (n, held) in self.locals.iter().into_iter().filter(|(n, _)| !self.fns.contains(n) && !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
+        for (n, held) in self.earlier.iter().chain([&self.locals]).enumerate().flat_map(|(k, ls)| ls.iter().into_iter().filter(move |(n, _)| !self.fns.contains(&(k, *n)))).filter(|(n, _)| !super::defs::param_local(*n) && !crate::types::sums::copy_local(*n)) {
             if let t @ Ty::Fn(..) = self.zonk_memo(&held, &mut memo) {
                 let (branch, n) = (crate::types::sums::branch_local(n), n.written());
                 return Err(match branch {
@@ -1396,10 +1450,65 @@ impl<'a> Infer<'a> {
         Ok(())
     }
 
+    /// Starts the next body of the group, whose local variables are its own.
+    pub(crate) fn start_body(&mut self) {
+        let done = std::mem::take(&mut self.locals);
+        self.earlier.push(done);
+    }
+
+    /// Says that the argument `a`, whose reading is to wait, binds the variables in it not bound
+    /// before: the value it gives each is the first in the text.
+    pub(crate) fn binds_first(&mut self, a: &super::ast::Pipe) {
+        if self.reader != 0 && !self.first_in.values().any(|r| *r == self.reader) {
+            return;
+        }
+        let reader = self.next_pending + 1;
+        let mut names = Vec::new();
+        super::ast::bound_in(a, &Default::default(), &mut names);
+        for n in names {
+            match self.local(n) {
+                None => {
+                    let t = self.fresh();
+                    self.bind_local(n, t);
+                }
+                Some(_) if self.first_in.get(&(self.body, n)).is_some_and(|r| *r == self.reader) => {}
+                Some(_) => continue,
+            }
+            self.first_in.insert((self.body, n), reader);
+        }
+    }
+
+    /// Whether the waiting reading under check holds the first binding of `n`, not met yet.
+    fn first_here(&self, n: Name) -> bool {
+        self.reader != 0 && self.first_in.get(&(self.body, n)) == Some(&self.reader)
+    }
+
+    /// The type of the local variable `n` where it is bound before in the text.
+    pub(crate) fn held(&self, n: Name) -> Option<Ty> {
+        self.local(n).filter(|_| !self.first_here(n))
+    }
+
+    /// The type the local variable `n`, now bound to a value of type `t`, holds where it is bound
+    /// before in the text. Where this is its first binding and a later one was met before, `n` is
+    /// made to hold `t`, an error where it holds another type.
+    pub(crate) fn bound_before(&mut self, n: Name, t: &Ty) -> Result<Option<Ty>, String> {
+        let Some(had) = self.local(n) else { return Ok(None) };
+        if !self.first_here(n) {
+            return Ok(Some(had));
+        }
+        self.first_in.remove(&(self.body, n));
+        match self.same_type(&had, t) {
+            true => Ok(None),
+            false => Err(super::elab::holds_other(&n.written(), &self.zonk(t), &self.zonk(&had))),
+        }
+    }
+
     /// Waits with the reading `run` checks until `decide` tells which from `on`, or the end of
     /// the group's bodies, where `default` is taken.
     pub(crate) fn wait(&mut self, on: Ty, decide: Decide, default: Fallback, run: Run<'a>) {
-        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), inside: self.expanding.clone(), body: self.body };
+        let rest = self.reader != 0 && !self.first_in.values().any(|r| *r == self.next_pending + 1);
+        let reader = if rest { self.reader } else { self.next_pending + 1 };
+        let p = Pending { on, vars: Vec::new(), decide, run, default, base: self.base, span: self.span, locals: self.locals.snapshot(), inside: self.expanding.clone(), body: self.body, reader };
         let n = self.next_pending;
         self.next_pending += 1;
         self.pending.insert(n, p);
@@ -1427,7 +1536,7 @@ impl<'a> Infer<'a> {
     }
 
     /// Checks the waiting readings: each one a type tells, until none is told; then every one
-    /// left whose type a step takes as a function has that type (`taken_as_fn`), or takes its
+    /// left whose type a step takes has that type (`taken_as`), or takes its
     /// default, all of them before any is checked, and so on until none waits. So the order
     /// they were met in does not count. An error gives the body it is in.
     pub(crate) fn choose(&mut self) -> Result<(), (usize, String)> {
@@ -1441,21 +1550,31 @@ impl<'a> Infer<'a> {
                     self.no_results();
                     return Ok(());
                 }
-                None if self.no_results() || self.taken_as_fn() => continue,
+                None if self.no_results() || self.taken_as(false) => continue,
                 None => {
                     let left: Vec<(u64, Left)> = self.pending.iter().map(|(&n, p)| (n, (p.default)(self, &p.on))).collect();
-                    let first = left.iter().any(|(_, k)| matches!(k, Left::First(_)));
-                    left.into_iter().filter_map(|(n, k)| match k {
-                        Left::Last(_) if first => None,
-                        Left::First(k) | Left::Last(k) => Some((self.pending.remove(&n)?, k)),
+                    let kind = |k: &Left| std::mem::discriminant(k);
+                    let next = left.iter().map(|(_, k)| k).min().map(kind);
+                    let untold = next == Some(kind(&Left::Untold(0)));
+                    if untold && self.taken_as(true) {
+                        continue;
+                    }
+                    if untold && !self.rebinds.is_empty() {
+                        self.rebinds_tell().map_err(|e| (self.failed.unwrap_or(self.body), e))?;
+                        continue;
+                    }
+                    left.into_iter().filter(|(_, k)| Some(kind(k)) == next).filter_map(|(n, k)| match k {
+                        Left::First(k) | Left::Last(k) | Left::Untold(k) => Some((self.pending.remove(&n)?, k)),
                     }).collect()
                 }
             };
             for (p, k) in picks {
                 let outer = (self.base, self.span, std::mem::replace(&mut self.locals, p.locals.child()), std::mem::replace(&mut self.expanding, p.inside.clone()), self.body);
                 (self.base, self.span, self.body) = (p.base, p.span, p.body);
+                let reader = std::mem::replace(&mut self.reader, p.reader);
                 let r = (p.run)(self, k);
                 (self.base, self.span, self.locals, self.expanding, self.body) = outer;
+                self.reader = reader;
                 r.map_err(|e| (p.body, within(&p.inside, &self.expanding, e)))?;
             }
         }
@@ -1475,16 +1594,25 @@ impl<'a> Infer<'a> {
         none.iter().fold(false, |any, (gives, result)| matches!(self.resolve(result), Ty::Var(_)) && self.unify_step(result, gives) || any)
     }
 
-    /// Makes each unknown type a waiting reading is told by that is the value's of a waiting
-    /// junction to a step that takes a function the type that step takes, as `finish` does;
-    /// whether there was one.
-    fn taken_as_fn(&mut self) -> bool {
+    /// Makes each unknown type a waiting reading is told by, or with `all` any, that is the value's
+    /// of a waiting junction, and that no waiting step gives, the type the step takes, as `finish`
+    /// does; but not where a function given would be no such value. Whether there was one.
+    fn taken_as(&mut self, all: bool) -> bool {
         let ons: Vec<Ty> = self.pending.values().flat_map(|p| match &self.resolve(&p.on) {
             Ty::Tuple(ts) => ts.iter().map(|t| self.resolve(t)).collect(),
             t => vec![t.clone()],
         }).filter(|t| matches!(t, Ty::Var(_))).collect();
-        let takes: Vec<(Ty, Ty)> = self.waiting.values().map(|j| (self.resolve(&j.g), self.resolve(&j.p))).filter(|(g, p)| ons.contains(g) && matches!(p, Ty::Fn(..))).collect();
+        let given: Vec<Ty> = self.waiting.values().map(|j| self.resolve(&j.gives)).collect();
+        let takes = self.takes();
+        let takes: Vec<(Ty, Ty)> = self.waiting.values().zip(takes).filter(|(j, _)| j.whole.is_none()).map(|(j, p)| (self.resolve(&j.g), self.resolve(&p))).filter(|(g, p)| matches!(g, Ty::Var(_)) && (all || ons.contains(g)) && !given.contains(g) && !matches!(p, Ty::Var(_))).collect();
         takes.iter().fold(false, |any, (g, p)| self.attempt(|cx| cx.unify(g, p)) || any)
+    }
+
+    /// What the step of each waiting junction takes: an expression, until a junction hands it
+    /// another, the type all the calls that read its value take as they are.
+    fn takes(&mut self) -> Vec<Ty> {
+        let readers: Vec<(Vec<Ty>, Ty)> = self.waiting.values().map(|w| (w.readers.borrow().iter().map(|r| r.p.clone()).collect(), w.p.clone())).collect();
+        readers.into_iter().map(|(rs, p)| self.direct(&rs).unwrap_or(p)).collect()
     }
 
     /// `settle` where a variable was bound since.
@@ -1692,16 +1820,15 @@ impl<'a> Infer<'a> {
         loop {
             self.settle()?;
             if self.waiting.is_empty() {
-                let Some((k, j)) = self.rebinds.pop_first() else { return self.no_fn_values() };
-                self.rebound(k, j, true)?;
+                if self.rebinds.is_empty() {
+                    return self.no_fn_values();
+                }
+                self.rebinds_tell()?;
                 continue;
             }
             // A step whose parameter's type is still unknown is decided last (16-J): the sites
             // whose value is of that type, its own steps, decide it first.
-            // An expression takes, until a junction hands it another, the type all the calls
-            // that read its value take as they are.
-            let readers: Vec<(Vec<Ty>, Ty)> = self.waiting.values().map(|w| (w.readers.borrow().iter().map(|r| r.p.clone()).collect(), w.p.clone())).collect();
-            let takes: Vec<Ty> = readers.into_iter().map(|(rs, p)| self.direct(&rs).unwrap_or(p)).collect();
+            let takes = self.takes();
             let open: Vec<bool> = takes.iter().map(|p| matches!(self.resolve(p), Ty::Var(_))).collect();
             // For each variable a waiting step gives: the first that gives it, and whether another does.
             let mut given: crate::hash::FastMap<u32, (usize, bool)> = Default::default();
@@ -1808,6 +1935,23 @@ impl<'a> Infer<'a> {
         first
     }
 
+    /// The parameter whose type is the unknown type `a`.
+    fn param_of(&self, a: &Ty) -> Option<&crate::sym::Name> {
+        let a = self.top(a);
+        self.params.iter().position(|t| self.top(t) == a).map(|i| &self.names[i])
+    }
+
+    /// The parameter whose type is, else holds, the unknown type `a`.
+    pub(crate) fn param_with(&self, a: &Ty) -> Option<&crate::sym::Name> {
+        let Ty::Var(k) = self.top(a) else { return None };
+        let holds = |t: &Ty| {
+            let mut found = false;
+            self.each_var(t, &mut |v| found |= v == *k);
+            found
+        };
+        self.param_of(a).or_else(|| self.params.iter().position(holds).map(|i| &self.names[i]))
+    }
+
     /// The error where the unknown type `a` the junctions `js` wait on is taken (`assumed`) as
     /// types that differ.
     fn open_type(&self, a: &Ty, js: &[Junction<'a>], assumed: &[(Ty, Ty)]) -> String {
@@ -1820,17 +1964,7 @@ impl<'a> Infer<'a> {
         let mut by: Vec<&str> = takes.iter().map(String::as_str).collect();
         by.sort_unstable();
         by.dedup();
-        let holds = |t: &Ty| {
-            let mut t = t;
-            loop {
-                match t {
-                    t if t == a => return true,
-                    Ty::Var(k) if let Some(u) = &self.vars[*k as usize] => t = u,
-                    _ => return false,
-                }
-            }
-        };
-        let param = self.params.iter().position(holds).map(|i| &self.names[i]);
+        let param = self.param_of(a);
         let what = param.map_or_else(|| "a value".to_string(), |n| format!("parameter {n}"));
         let write = param.map_or_else(|| "write the type".to_string(), |n| format!("write {n}:TYPE"));
         format!("{what} goes where {}; the types written do not tell which it is: {write}", by.join(" and where "))
@@ -1904,6 +2038,14 @@ impl<'a> Infer<'a> {
 
     /// The signature `s` with fresh variables for its type variables; `s` itself without any.
     pub(crate) fn instance<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
+        let inst = self.unknowns_of(s);
+        self.declared.extend(inst.base.map(|b| b..b + s.vars()));
+        inst
+    }
+
+    /// `instance` for a signature whose variables are types not known yet, not type variables:
+    /// those an `@inline` call starts from (`flow::expanded_sig`).
+    pub(crate) fn unknowns_of<'s>(&mut self, s: &'s Sig) -> Inst<'s> {
         let n = s.vars();
         if n == 0 {
             return Inst { sig: s, base: None };
@@ -2055,7 +2197,7 @@ impl<'a> Infer<'a> {
     pub(crate) fn fn_held(&mut self, n: Name, t: &Ty) -> Ty {
         self.local(n).unwrap_or_else(|| {
             let t = super::flow::fresh_vars(self, t);
-            self.fns.insert(n);
+            self.fns.insert((self.body, n));
             self.bind_local(n, t.clone());
             t
         })
@@ -2711,6 +2853,7 @@ struct Site<'a> {
     generic: std::ops::Range<u32>,
     what: What<'a>,
     whole: Option<Ty>,
+    equal: bool,
 }
 
 /// The error that the `@convert`s `ns` are equally specific from `g` to `p`.

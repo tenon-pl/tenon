@@ -401,7 +401,10 @@ impl<'c> Translate<'c> {
             let held = matches!(q, Pipe::Var(Slot::Param(..) | Slot::Local(_, Held::Fn(..))));
             ts.push(match reads(cell, i) {
                 Some(_) => self.function(q, cell, i, cell.wrap_arc(i), &want[i], Holds::Copies, false)?,
-                None => as_flat(self.value(q, x.filter(|_| !held))?, &want[i]),
+                None => {
+                    let t = self.value(q, x.filter(|_| !held))?;
+                    as_flat(self.converted(t, cell, i, cell.wrap_arc(i).as_ref())?, &want[i])
+                }
             });
         }
         let ty = Ty::Tuple(ts.iter().map(|t| t.ty.clone()).collect());

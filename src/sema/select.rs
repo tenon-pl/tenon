@@ -209,9 +209,22 @@ fn of_role(d: &Def, role: Role) -> Option<(Ty, Ty)> {
     d.role.as_ref().filter(|r| r.role == role).map(|r| r.pattern())
 }
 
+/// Whether `a` and `b` have one outermost constructor, so that no `@convert` is between them.
+pub(crate) fn same_constructor(a: &Ty, b: &Ty) -> bool {
+    match (a, b) {
+        (Ty::Foreign(e, _), Ty::Foreign(f, _)) => e == f,
+        (Ty::Sum(x) | Ty::Rec(x), Ty::Sum(y) | Ty::Rec(y)) => x.same_def(y),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len(),
+        _ => false,
+    }
+}
+
 /// The `@convert` of `roles` that makes a value of `from` one of `to` in `m`, its bindings
-/// kept.
+/// kept; none between types of one constructor.
 fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
+    if same_constructor(m.top(from), m.top(to)) {
+        return Pick::Zero;
+    }
     let mut found = Vec::new();
     for d in roles {
         let Some((f, g)) = of_role(d, Role::Convert) else { continue };

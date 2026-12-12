@@ -446,7 +446,7 @@ o = (opt.some inc)
 (def (r t n) (t |> inc) + (q "a" (n - 1)))
 (q "a" 1)
 
-# expect error: def (r t n): inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: def (r t n): "a" gives text, not a num
 
 # ---
 # In the body of an @inline def: the call is named.

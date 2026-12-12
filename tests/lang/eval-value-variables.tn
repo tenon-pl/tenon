@@ -88,7 +88,7 @@ n = (t |> (list.index 0) |> (case some size none 0))
 (import toy)
 (def (f g) g |> r = id |> r = (size g) |> r)
 
-# expect error: def (f g): r holds sym, so it cannot be bound to num: (size g) gives num
+# expect error: def (f g): r is bound to sym and to num, and its first binding does not tell its type: write r:TYPE there
 
 # ---
 (import toy)

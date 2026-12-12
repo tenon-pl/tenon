@@ -183,7 +183,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 
 # ---
 # A parameter a->b: a function of one parameter decides b; one of two has a function as b, by the
-# flat rule; one that gives a function value is no a->b and is a constant.
+# flat rule.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
@@ -191,33 +191,98 @@ xs = (list.concat (list.one 1) (list.one 2))
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 (def (ap f x) (f x))
 (def (two a:num) (add3 a))
-(def (deep a:num) mk)
 g:num->num = (ap (two 1) 2)
 (def (giving h:num->(num->num)) (ap h 2))
 r:num->num = (giving mk)
-k:num->(num->num) = (ap (deep 1) 9)
-m:num->num = (k 4)
-(print (ap (mk 2) 1) (g 3) (r 1) (m 5))
+(print (ap (mk 2) 1) (g 3) (r 1))
 
-# expect stderr: 3 123 3 9
+# expect stderr: 3 123 3
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
-# expect warning: def (deep a): parameter a is never used in the body
 
 # ---
-# Where another use makes b a number or a function, in either order, it is compared with that: the
-# function given, or a constant.
+# One that gives a function value is given by a name.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (ap f x) (f x))
+(def (deep a:num) mk)
+m:num->num = (ap (deep 1) 9)
+
+# expect error: ap takes f:a->b; (deep 1) gives num->(num->num): write h:num->(num->num) = (deep 1) and give h
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (ap f x) (f x))
+(def (deep a:num) (print a) |> mk)
+h:num->(num->num) = (deep 1)
+m:num->num = (ap h 9)
+(print (m 5))
+
+# expect stderr: 1
+# expect stderr: 14
+
+# ---
+# Where another use makes b a function, a function given is still the one taken, never a constant.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
 (def (inc n:num) n + 1)
 (def (call2 o) (case (some f:num->num) (f 10) none 0 o))
+(def (mk2 n:num) (print n) |> (mk 2))
 (print (num.if 1 (mk 2) inc 5) (num.if 1 inc (mk 2) 5))
-(print (call2 (opt.some (num.if 1 (mk 2) mk 5))) (call2 (opt.some (num.if 0 mk (mk 2) 5))))
+(print (call2 (opt.some (num.if 1 mk2 mk 5))) (call2 (opt.some (num.if 0 mk mk2 5))))
 (print (1 + (num.if 1 (mk 2) (mk 3) 5)) (list.map (id + 1) (list.map (mk 2) (list.one 1))))
 
 # expect stderr: 7 6
+# expect stderr: 5
+# expect stderr: 5
 # expect stderr: 12 12
 # expect stderr: 8 [4]
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+h:num->num = (num.if 0 mk (mk 2) 5)
+
+# expect error: if takes q:num->num->num here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+h:num->num = (num.if 1 (mk 2) mk 5)
+
+# expect error: if takes q:num->num here, for q:a->b; mk is num->(num->num)
+
+# ---
+# Nor where the function taken is written, though its result could hold the one given.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (to_fn g:text->_ x:num) (g "a") |> h:num->num = id |> (h x))
+(to_fn (mk 2) 1)
+
+# expect error: to_fn takes g:text->a; (mk 2) gives num->num
+
+# ---
+# Also where its type is told only by what comes later.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (f x) (tk (kk x)) + (x "a"))
+
+# expect error: def (f x): tk takes g:num->num; (kk x) gives text->a
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+j:text->num = (mk 2)
+
+# expect error: j holds text->num; (mk 2) is num->num
 
 # ---
 # A type not known where the argument is read waits for the other uses, in either order; one left a
@@ -310,18 +375,27 @@ h:num->num = (f4 inc)
 # expect stderr: 21
 
 # ---
-# A value of the function type taken is the function though a @convert takes it; another goes through
-# one to the result.
+# A value of the function type taken is the function though a @convert takes it; a value that is no
+# function goes through one to the result, a function of another type nowhere.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (mk n:num) (add n))
 (def @convert (first f:num->num) (f 100))
 (def (tk g:num->num) (g 1))
 (def (tl g:num->[num]) (g 1))
-(def (to g:text->num) (g "a"))
-(print (tk (mk 2)) (tl 3) (to (mk 2)))
+(print (tk (mk 2)) (tl 3))
 
-# expect stderr: 3 [3] 102
+# expect stderr: 3 [3]
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def @convert (first f:num->num) (f 100))
+(def (to g:text->num) (g "a"))
+(to (mk 2))
+
+# expect error: to takes g:text->num; (mk 2) gives num->num
 
 # ---
 # Operators: one a def defines takes the function; an operand of an @inline one that lacks nothing too.
@@ -348,27 +422,23 @@ h:num->num = (f4 inc)
 # expect warning: inc ~~ 3 does not read the previous step's output, which is dropped
 
 # ---
-# A type with parts left to the check: the function (f 2) gives, unless another use makes the
-# variable a function of two parameters.
+# A type with parts left to the check: the function (f 2) gives.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (lmk n:num) (print "mk" n) |> (add n))
 (def (inc n:num) n + 1)
 (def (ap g:_->_ x:_) (g x) + (g x))
 (def (sm o) (case (some h:_->_) (h 1) + (h 2) none 0 o))
-(def (cst x:text) h:_->_ = (lmk 2) |> j:text->num->num = h |> (j x 3) + (j x 4))
 (def (one_of x:_) h:num->num->num = x |> (h 3 4))
 h:_->_ = (lmk 2)
 j:num->_ = (lmk 3)
-(print (h 1) (j 1) (ap (lmk 4) 1) (sm (opt.some (lmk 5))) (cst "a") (one_of add))
+(print (h 1) (j 1) (ap (lmk 4) 1) (sm (opt.some (lmk 5))) (one_of add))
 
 # expect stderr: mk 2
 # expect stderr: mk 3
 # expect stderr: mk 4
 # expect stderr: mk 5
-# expect stderr: mk 2
-# expect stderr: mk 2
-# expect stderr: 3 4 10 13 11 7
+# expect stderr: 3 4 10 13 7
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
 
 # ---
@@ -471,7 +541,7 @@ h:num->num = (mk id)
 (def (fp t:(num->num, num)) 1)
 (fp ((id |> mk), 2))
 
-# expect error: a position of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
+# expect error: position 0 of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
 
 # ---
 (import imports.flow)
@@ -517,7 +587,7 @@ h:text->num = (mk 2)
 (def @inline (^^ g n) (g "a") + n)
 (mk 2) ^^ 1
 
-# expect error: 1 gives num, not a function
+# expect error: (mk 2) is used as num->num and as text->a
 
 # ---
 (import imports.flow)
@@ -551,7 +621,7 @@ h:text->num = (mk 2)
 (def (mk n:num) (add n))
 (num.if 1 (mk 2) "a" 5)
 
-# expect error: if takes p:num->text; (mk 2) gives num->num
+# expect error: if takes q:num->num here, for q:a->b; "a" gives text, not a num: write a value of type num
 
 # ---
 # No @convert goes from one function type to another, as for a function name.

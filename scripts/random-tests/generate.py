@@ -71,6 +71,10 @@ PRELUDE = """\
 (def @inline (hw f x) (ap f x))
 (def @inline (hx f a b) (f a b) + (ap f (a, b)))
 (def (sm t:(num, num)) (a, b) = t |> a + b)
+(def (op t:(num?, num)) (a, b) = t |> (else 0 a) + b)
+(def (og p:num->(num?, num)) (op (p 3)))
+(def @inline (oi t:(num?, num)) (op t))
+(def (oh t:(num->num?, num)) (f:num->num?, n) = t |> (else 0 (f n)))
 xs = (list.concat (list.one 1) (list.one 2))
 ox = (opt.some 4)
 fo = (opt.some inc)
@@ -189,6 +193,16 @@ BY_TYPE = {
 (sm <pair>)
 (<pair> |> sm)
 ((a:num, b) = <pair> |> a + b)
+(op (<num>, <num>))
+(op (<opt>, <num>))
+(og (<num^>, <num^>))
+(oi (<num>, <num>))
+(oh (<num^>, <num>))
+(oh (<f>, <num>))
+(e = <opt> |> e = <num> |> (else 0 e))
+(u = (<opt>, <num>) |> u = (<num>, <num>) |> (op u))
+((a2, b2) = (<opt>, <num>) |> (a2, b2) = (<num>, <num>) |> (else 0 a2) + b2)
+((a3:num?, b3) = (<num>, <num>) |> (else b3 a3))
 """,
     "fn": """
 (hu <f2> <num>)
@@ -238,7 +252,7 @@ FOR_PARAMETER = {
 }
 
 FUNCTIONS = {
-    1: "inc mk tk kk tk_of mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct isay",
+    1: "inc mk tk kk tk_of mk2 t2 iv ip iq ie list.one opt.some show fn_of ln nop sm pi pj up print distinct isay op og oi oh",
     2: "add ap tw each_of il ia is iw else list.map filter list.index tp dm assert union ichk hp hq hu hw",
     3: "add3 ic hr hs hv hx",
     4: "sel if",

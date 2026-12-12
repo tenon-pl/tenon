@@ -20,7 +20,7 @@ e |> (print (size main))
 e = ((sym "x") |> (filter 0))
 (sym "x") |> main |> (print (same (main e) main) (size (main e)))
 
-# expect error: (main e) gives sym?, where a sym is needed: write (else D (main e))
+# expect error: same takes r:sym?? here, for r:a?; (main e) gives sym?
 
 # ---
 (import toy)

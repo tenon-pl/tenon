@@ -127,10 +127,12 @@ Types are checked against signatures, and the signature is attached to the error
 - An argument's type does not fit:
   - `f takes r:[text]; 3 gives num`
   - the last argument: `inc takes n:num; here it gets a text: (inc n:num) num`
-  - tuples: `f takes t:(num, num); ("a", 1) gives (text, num)`
-- A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `a position of the tuple takes num->num; show gives text, not a num`
-  - also when what it gives would fit only after a conversion: `a position of the tuple takes num->[num]; id gives num`
+  - tuples: `position 0 of the tuple takes num; "a" gives text, not a num` (`(f ("a", 1))`, `f` taking `t:(num, num)`)
+- A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `position 0 of the tuple takes num->num; show gives text, not a num`
+  - also when what it gives would fit only after a conversion: `position 0 of the tuple takes num->[num]; id gives num`
 - A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
+- What lacks no parameter gives a function that is not the one taken, also where that one's result is a function ([Function definitions](functions.md#three-cases) section 2.2): `if takes q:num->num->num here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`; `ap takes f:a->b; (deep 1) gives num->(num->num): write h:num->(num->num) = (deep 1) and give h`
+- A call that lacks several parameters, or a function of several alone, where a function of one is taken and nothing tells the type of the value it is given ([Function definitions](functions.md#several-lacking) section 2.2): `ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
 - What is written where a function of one parameter is taken reads the value that function is given, and a step of it that does not take the value is an error ([Function definitions](functions.md#three-cases) section 2.2): `l |> (filter under)` and `3 |> (two add)`, where `under` and `add` take two numbers, report `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` and `add takes (k:num, n:num); here it gets a num: ...`
 - The type a pipeline gives does not fit its position:
   - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`
@@ -144,6 +146,7 @@ Types are checked against signatures, and the signature is attached to the error
 
 - No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
 - Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
+- A value of another type at a place declared a type variable, which takes no `@convert` ([Evaluation](evaluation.md#convert) section 3.3): `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
 - No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
 - The arguments of a step read another type than the value it is handed, where no type is written: after `(def @inline (ia g x) (g x))`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
 - **A step that does not take the value it is handed**: the error is at that step, whatever follows it, and names the step and the value. The rule is one for every kind of function and every place: the top level, bodies, arguments, right sides, what is written where a function is taken:
@@ -200,10 +203,10 @@ What may be assigned, and what type the right side of an assignment must give ([
   - `s = 8` reports `s holds text, so it cannot be bound to num: 8 gives num`
   - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`
 - When a local variable is bound again:
-  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. This entry also applies when the type of the earlier binding is not yet known there ([Variables and scope](variables.md#locals) section 5).
+  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. Where neither the first binding nor a use tells the type, two types bound later: `t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there` ([Variables and scope](variables.md#locals) section 5).
   - another type is written for it: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`, and `x:num = 3 |> x:text = "a"` `x holds num, so it cannot be bound to text`; so for a global variable (`keep:text = "a"`)
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
-- The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `a holds num; position 0 of ("a", 1) gives text`, the branch `(some v:num)` on a `text?` `v holds num, so it cannot be bound to text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`
+- The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `position 0 of the tuple takes num; "a" gives text, not a num`, the branch `(some v:num)` on a `text?` `v holds num, so it cannot be bound to text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`
 - What is bound to a function variable is no function of its type: after `(def (mk n:num) (add n))`, `h:num->num = (mk id)` reports `h holds num->num; on the num it is given, (mk id) gives num->num, not a num` (a call in it lacks a parameter, so it is the body of `h`), and `h:text->num = (mk 2)` reports `h holds text->num; (mk 2) is num->num`
 - The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`. A type variable in the type is written `_`, so that what the error writes can be written: `as in q:num->_ = ...` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4)
@@ -236,6 +239,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - The wrong number of parameters; no body.
 - Written together with `@inline`, or with each other.
 - The next step is not inferred as a function.
+- A `@convert` between two types of one outermost constructor, as `[num]` and `[text]` ([Evaluation](evaluation.md#convert) section 3.3).
 - Called by name, calling itself included: `unknown name j`
 - After the program is read: two definitions whose types overlap, with neither more specific than the other and no third definition exactly at the overlap; or two with the same type.
 

@@ -101,7 +101,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (f t:(num, num) n:num) n)
 (print (f ("a", 1) 1))
 
-# expect error: f takes t:(num, num); ("a", 1) gives (text, num)
+# expect error: position 0 of the tuple takes num; "a" gives text, not a num
 
 # ---
 # A function value given to a parameter that takes a function of another type.

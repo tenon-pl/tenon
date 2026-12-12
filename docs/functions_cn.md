@@ -199,8 +199,8 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 - 别的写法（调用、括号里的管线、`case`、表达式、常量）看它缺什么、给出什么来读。参数的类型是 `A->R`（`R` 不是函数）时：
   1. **里面有调用缺最后一个参数**：它是一个函数的函数体，这些调用读这个函数被给的 `A` 的值，不管 `A` 是什么类型：`(filter (sq <= 20))`、`(ap (add 1))`。函数每次被调用时它运行一次。其中不收所读的值的一步是错误，同别处一样（《[求值](evaluation_cn.md#passing)》 第 2 节）。
-  2. **什么都不缺，给出 `A->R` 类型的函数值**：和任何实参一样在写它的地方求值一次，传的是它给出的函数：`(def (mk n:num) (add n))` 之后的 `(ap (mk 2))`。
-  3. **什么都不缺，给出别的值**：它是这个值的常量函数，和函数体一样在函数每次被调用时求值：`(ap 4)`。
+  2. **什么都不缺，给出函数值**：和任何实参一样在写它的地方求值一次，传的是它给出的函数：`(def (mk n:num) (add n))` 之后的 `(ap (mk 2))`。这个函数的类型要是 `A->R`；别的类型是错误，`R` 正好是那个函数的类型时也是：给的是函数，就不会是常量。要一个不管给什么都给出 `(mk 2)` 的函数，写一个 `def`：`(def (mk2 x) (mk 2))`。
+  3. **什么都不缺，给出不是函数的值**：它是这个值的常量函数，和函数体一样在函数每次被调用时求值：`(ap 4)`。
 - 别的函数类型（几个参数，或结果是函数）的前两条相同：少写了参数的调用给出剩下参数的函数值（《[求值](evaluation_cn.md#partial)》 第 8 节），什么都不缺的求值一次、传它给出的函数。这些类型没有常量函数：别的值都是错误。
 
 <a id="several-lacking"></a>
@@ -209,10 +209,10 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
   1. `A` 的值能作为元组填满它缺的全部参数：就这样填。有 `(def (add k:num n:num) n + k)` 和 `(def (ap f x) (f x))` 时，`(ap add (1, 2))` 是 3。写了实参的调用和别的步骤一样经接点收这个值：`(ap (add3 1) (list.one (2, 3)))` 对每个元素运行。
   2. 否则，`A` 是它缺的第一个参数的类型、`R` 又可以是函数时，它就是这个函数本身，`R` 是其余参数的函数：`(ap add 1)` 是加 1 的 `num->num`。写出的实参不读值，和任何函数值一样：`(ap (add3 inc) 2)` 在 `inc` 处报错。
   3. 否则是错误：对 `[num]` 的 `(filter under)`（`R` 是 `num`），以及 `(ap add "a")`。
-  - 它等别的用处定出 `A`，所以和实参的顺序、先检查哪个都无关：有 `(def (pa x f) (f x))` 时，`(pa 1 add)` 是同一个函数。没有用处定出 `A` 时，这个值是元组：`(def (f x) (ap add x))` 是 `f x:(num, num)`。
-  - 有 `g:num->num->num = add` 时，`(ap g (1, 2))` 是 3，`(ap g 1)` 是加 1 的函数；`(def (by f:num->num->num x) (ap f x))` 是 `by x:(num, num)`，和写 `add` 一样。
+  - 它等别的用处定出 `A`，所以和实参的顺序、先检查哪个都无关：有 `(def (pa x f) (f x))` 时，`(pa 1 add)` 是同一个函数。别处收这个值的也说出它：`(def (f x) (tk (ap add x)) + (inc x))` 里 `x` 是 `num`。这个 `def` 里没有东西说出 `A` 时是错误，要求写出它，因为两种读法不同：写 `(def (f x:(num, num)) (ap add x))` 或 `(def (f x:num) (ap add x))`。
+  - 有 `g:num->num->num = add` 时，`(ap g (1, 2))` 是 3，`(ap g 1)` 是加 1 的函数；`(def (by f:num->num->num x) (ap f x))` 是错误，要求写出 `x` 的类型，和写 `add` 一样。
   - 变量或参数缺几个参数由它的类型定。类型有一部分没写时，等别的用处定出来，不管它们写在哪里：有 `(def (t2 g:num->num->num) (g 1 2))` 时，`(def (a f) (t2 f) + (ap f (1, 2)))` 和 `(def (a f) (ap f (1, 2)) + (t2 f))` 的 `f` 都取两个参数，两处 `ap` 都把元组交给它。调用 `(f 1)` 也这样读：别的用处给 `f` 三个参数时，它缺两个。不是元组的值填不了几个参数，所以不管有几个，都马上交给第一个参数。
-  - 没有用处定出时，单独的函数有一个参数，`(f 1)` 不缺参数：`(def (f1 f x) (ap f x))` 是 `(f1 f:a->b x:a) b`。这一点先定下，然后才把类型没有用处定出的值当作元组。
+  - 没有用处定出时，单独的函数有一个参数，`(f 1)` 不缺参数：`(def (f1 f x) (ap f x))` 是 `(f1 f:a->b x:a) b`。这一点先定下，然后没有用处定出类型的值才是错误。
 - 所以 `(ap ("a" |> inc))` 传的不是函数 `inc`：`inc` 拿到文本，是错误。要在一个值之后给出函数，写在取函数的地方：`5 |> (ap inc)`。`(def (fn_of g:_->_) g)` 原样给出任何函数，如给出标签所带函数的分支：`(case (some f:num->num) (fn_of f) none inc o)`，那里单独写 `f` 会读标签带的值。
 - 凡是取函数的地方都是这些规则：每个被调函数的参数、函数变量（`f:num->num = (mk 2)`）、元组的位置、标签带的值、操作数。
 - 调用写 `(f x)` 或 `x |> f`，写在表达式里、步骤里都一样。写出的参数原样或经一个 `@convert` 交给 `f` 的参数类型：`(def (ap f:num->num t:num) (f t) + 0)`。是闭包：见第 3 节。
@@ -253,9 +253,9 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - 是三条里的哪一条在运行前定下。调用缺不缺参数看它怎么写；什么都不缺的写法给出的是不是要的函数，由类型定：
   - 还不知道的类型等别的用处来定，同接点一样（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 之后，`(def (f x) (tk (kk x)) + (x 1))` 的 `x` 是 `num->num`，所以 `(kk x)` 是传的函数；`(def (f x) (tk (kk x)) + x)` 里是 `num`，`(kk x)` 是常量。
   - 到最后类型还是类型变量的值不是函数：它是常量。
-  - `R` 是类型变量或 `_`、没有别的用处定它时，取一个参数 `A` 的函数值定它：`(list.map (mk 2) xs)` 在每个元素上调用 `(mk 2)`，`(if c (mk 2) (mk 3) x)` 在 `x` 上调用选中的那个。照平的规则（第 8 节）`num->num->num` 也是 `A->R`，`R` 是 `num->num`；`num->(num->num)` 不是，在那里是常量。
-  - 别的用处把 `R` 定成函数类型时，拿平的类型来比：`(if c mk (mk 2) x)` 里 `R` 是 `num->num`，正是 `(mk 2)` 给出的，所以它是常量。
-  - 函数类型之间没有转换。不是要的函数的值原样或经一个 `@convert` 交给 `R`；取函数的 `@convert` 只在这里找。
+  - 它给出的函数定下 `A->R` 里的类型变量或 `_`：`(list.map (mk 2) xs)` 在每个元素上调用 `(mk 2)`，`(if c (mk 2) (mk 3) x)` 在 `x` 上调用选中的那个。照平的规则（第 8 节）`num->num->num` 也是 `A->R`，`R` 是 `num->num`。`num->(num->num)` 不是：在那里用名字给，先 `h:num->(num->num) = (deep 1)`，再写 `h`。
+  - 是哪一条不随别的用处变：`(if c mk (mk 2) x)` 里 `mk` 把 `R` 定成 `num->num`，`(mk 2)` 在那里是错误，因为要的是 `num->num->num`，给的是 `num->num`。
+  - 函数类型之间没有转换。不是函数的值原样或经一个 `@convert` 交给 `R`。
 - 给出所传函数的实参和值实参一起照写的顺序求值，它的 `print`、赋值也和值实参的一样发生。`@tail` 参数（`if` 的分支）的实参只在那个分支运行时求值，求一次。
 - 被调函数的签名在读的时候已知时（内置函数按声明，之前的组的 `def` 按推出的签名）立刻照这条读。
 - 被调的 `def` 和写调用的函数体在同一组里（互相调用，第 6 节）、那个参数在头里没写类型时，它的类型和函数体一起推出：实参照写法读成上面三种，由整组的检查按参数推出的类型选一种。
@@ -994,6 +994,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `def @junction: a @junction def is @inline already; write @junction alone, without @inline`
 - `a def is @junction or @convert, not both`
 - `a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)`；`a @convert def takes one parameter, the value it converts: (NAME x)`
+- `def @convert (f l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）
 - `a @junction def has a body, the value it gives`
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
 - `unknown name apply`：按名字调用接点 `(apply inc 4)`，或在函数体里调用自己。

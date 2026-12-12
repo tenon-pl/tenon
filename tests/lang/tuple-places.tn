@@ -1,0 +1,177 @@
+# Each position of a tuple written out where a tuple is taken is a place like an argument: its value
+# goes there as it is or through one @convert.
+(import imports.flow)
+(def (g t:(num?, [num])) t)
+(print (g (2, 1)) (g (none, (list.one 1))))
+3 |> (g (id, id)) |> print
+(1, 2) |> t = id |> (print t)
+
+# expect stderr: (2, [1]) (none, [1])
+# expect stderr: (3, [3])
+# expect stderr: (1, 2)
+# expect value: (1, 2)
+
+# ---
+# Positions inside positions too.
+(import imports.flow)
+(def (g n:num t:((num?, num), text)) t)
+(print (g 1 ((1, 2), "a")))
+
+# expect stderr: ((1, 2), a)
+# expect warning: def (g n t): parameter n is never used in the body
+
+# ---
+# A tuple some expression gives is one value, whose positions are not converted.
+(import imports.flow)
+(def (g t:(num?, num)) t)
+t = (2, 1)
+(g t)
+
+# expect error: g takes t:(num?, num); here it gets (num, num): (g t:(num?, num)) (num?, num)
+
+# ---
+(import imports.flow)
+(def (g t:(num?, num)) t)
+(g (3 |> (id, 1)))
+
+# expect error: g takes t:(num?, num); here it gets (num, num): (g t:(num?, num)) (num?, num)
+
+# ---
+(import imports.flow)
+(def (two n:num) (n, n))
+t:(num?, num) = (two 1)
+
+# expect error: t:(num?, num) = (two 1): t holds (num?, num), so it cannot be bound to (num, num): (two 1) gives (num, num)
+
+# ---
+# One @convert, not two.
+(import imports.flow)
+(def (g t:([num?], num)) t)
+(g (2, 1))
+
+# expect error: position 0 of the tuple takes [num?]; 2 gives num
+
+# ---
+# Where a variable holds a tuple, where one is written for it, and where names bound before take its
+# positions.
+(import imports.flow)
+t = ((some 1), 1) |> t = (2, 1) |> y = (some 1) |> (y, k) = (3, 4) |> (a:num?, _) = (5, 6) |> (t, y, k, a)
+
+# expect warning: variable t is bound again before its value is read
+# expect warning: variable y is bound again before its value is read
+# expect value: ((2, 1), 3, 4, 5)
+
+# ---
+(import imports.flow)
+t:(num?, num) = (1, 2)
+t = (3, 4)
+t
+
+# expect value: (3, 4)
+
+# ---
+(import imports.flow)
+(y, k) = ((some 1), 2) |> (y, k) = ("a", 2) |> y
+
+# expect error: y holds num?, so it cannot be bound to text: position 0 of ("a", 2) gives text
+
+# ---
+# What a function taken gives, and what a later definition of a function gives.
+(import imports.flow)
+(def (g p:num->(num?, num)) (p 1))
+(print (g (3, 4)) (g (id, id)) (g ((some 3), 4)))
+
+# expect stderr: (3, 4) (1, 1) (3, 4)
+
+# ---
+(import imports.flow)
+(def (f n:num) ((some n), n))
+(def (f n:num) (n, n))
+(f 1)
+
+# expect value: (1, 1)
+
+# ---
+# A position declared a type variable takes the value as it is, in either order, and so does a
+# parameter declared one that is given tuples.
+(import imports.flow)
+(def (b x t) (p, _) = t |> (p == x))
+(b (some 1) (1, 2))
+
+# expect error: (some 1) gives num?, where a num is needed: write (else D (some 1))
+
+# ---
+(import imports.flow)
+(def (b t x) (p, _) = t |> (p == x))
+(b (1, 2) (some 1))
+
+# expect error: position 0 of the tuple takes num?; 1 gives num: write a value of type num?
+
+# ---
+(import imports.flow)
+(def (alike t u) t == u)
+(alike (1, (some 2)) (1, 2))
+
+# expect error: alike takes t:(num, num) here, for t:a; (1, (some 2)) gives (num, num?): write a value of type (num, num)
+
+# ---
+(import imports.flow)
+(def (alike t u) t == u)
+(alike (1, 2) (1, (some 2)))
+
+# expect error: alike takes t:(num, num?) here, for t:a; (1, 2) gives (num, num): write a value of type (num, num?)
+
+# ---
+# A function position is the place of a function: a step's result is converted, a constant too, a
+# function written alone is given as it is.
+(import imports.flow)
+(def (g fs:(num->[num], num)) (f:num->[num], n) = fs |> (f n))
+(print (g ((id + 1), 1)) (g (3, 1)) (g (list.one, 1)))
+
+# expect stderr: [2] [3] [1]
+
+# ---
+(import imports.flow)
+(def (g fs:(num->[num], num)) (f:num->[num], n) = fs |> (f n))
+(g (id, 1))
+
+# expect error: position 0 of the tuple takes num->[num]; id gives num
+
+# ---
+# What a tag carries.
+(import imports.flow)
+(type pt <pt: (num?, [num])>)
+(def (sh p) (case (pt (a, b)) (a, b) p))
+(print (sh (pt (1, 2))) (sh (pt (none, 3))))
+
+# expect stderr: (1, [2]) (none, [3])
+
+# ---
+# Between functions that call each other, where the types are told together.
+(import imports.flow)
+(def (h t x) (a, b) = t |> (if (x > 3) (w x) (else 0 a) + b x))
+(def (w x) (h (x, 1) x))
+(w 1)
+
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (h t:(num?, num) x) (a, b) = t |> (if (x > 3) (w x) (else 0 a) + b x))
+(def (w x) (h (x, 1) x) + (h (2, x) 1))
+(w 1)
+
+# expect value: 5
+
+# ---
+(def (g t:(num, u8)) t)
+(g (1, 3))
+
+# expect error: position 1 of the tuple takes u8; 3 gives num, not a u8; write 3u8
+
+# ---
+(import imports.flow)
+(def (g t:(num, num)) t)
+(g ((some 1), 3))
+
+# expect error: (some 1) gives num?, where a num is needed: write (else D (some 1))

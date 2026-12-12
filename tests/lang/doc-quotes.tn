@@ -29,7 +29,7 @@ b = 2
 (def (f t:(num->num, num)) 1)
 (print (f (show, 1)))
 
-# expect error: a position of the tuple takes num->num; show gives text, not a num
+# expect error: position 0 of the tuple takes num->num; show gives text, not a num
 
 # ---
 # errors.md, expressions.md, traits.md: X? on one side and X on the other.

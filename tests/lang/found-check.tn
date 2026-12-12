@@ -66,7 +66,7 @@
 (def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
 (print (one_of 1 inc))
 
-# expect error: one_of takes x:a; 1 gives num
+# expect error: one_of takes x:num->num here, for x:a; 1 gives num: write a value of type num->num
 
 # ---
 # A function given first and a number last.

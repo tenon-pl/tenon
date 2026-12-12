@@ -21,7 +21,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 - Each position is read by the same rules as the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6). Its type is the type the check gives that value, regardless of what the function written there returns.
 - **A function written alone** at a position is filled in by the previous step's value, the same value for every position ([Evaluation](evaluation.md#tuples) section 7): `3 |> (inc, dbl)` gives `(4, 6)`.
 - **A pipeline** containing `|>` needs parentheses: `(a |> b, 1)` is an error.
-- When a written tuple is given to a parameter of tuple type, each position is read by the parameter's type at that position.
+- **Where a tuple type is taken, each position of a tuple written there is a place of its own**, as an argument is: it is read by the type taken at that position, and its value goes there as it is or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3). After `(def (f t:(num?, num)) t)`, `(f (2, 1))` gives `((some 2), 1)`.
 
 <details>
 <summary>Examples</summary>
@@ -74,14 +74,15 @@ A tuple is written as values separated by commas inside parentheses, and each po
 - A position whose type is a type variable or not a function type: one value, as above.
 - When the called function's signature is known at read time, this applies at once.
 - When the called `def` is in the same group as the body that writes the call, and that parameter has no written type in the head, each position is read in each possible way by how it is written, and the check of the whole group picks one by the type inferred for that position, as with arguments at the end of section 2.2 of [Function definitions](functions.md#function-params). Example: `(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` and `(def (again n g) g |> (score (inc, 2) n))` are one group; `fs` is inferred as `(num->num, num)`, and `inc` is a function, the same as when `fs` has a written type.
-- The tuple's type must be the parameter's type.
-- The step at a function-type position must give exactly the type that position's function type gives; the tuple records no conversion for it (no pure, no conversion). At position 0 of `fs:(num->[num], num)`, write `(union id)`, not `id`.
+- A tuple is taken by a parameter, by a variable whose type is written or that is bound before, by a function body whose result is known, and by what a function taken gives. Names on the left side of `(a:num?, y) = (2, 3)` take the positions written on the right the same way.
+- Any other tuple is one value: after `t = (2, 1)`, `(f t)` is an error, as is `(f (3 |> (id, 1)))`. Where a tuple type is not the type taken but that of a type variable, the tuple is one value too ([Evaluation](evaluation.md#convert) section 3.3).
+- What is written at a function-type position is read as a function parameter's argument is: what a step or a constant gives goes through one `@convert` where it needs to, and a function written alone is given as it is. At position 0 of `fs:(num->[num], num)`, write `(id + 0)` or `list.one`, not `id`.
 
 **Errors**
 
-- `f takes t:(num, num); ("a", 1) gives (text, num)`: `(f ("a", 1))` where `f` takes `t:(num, num)`.
-- `a position of the tuple takes num->num; show gives text, not a num`: the step at a function-type position does not fit.
-- `a position of the tuple takes num->[num]; id gives num`: `id` at position 0 of `fs:(num->[num], num)`.
+- `position 0 of the tuple takes num; "a" gives text, not a num`: `(f ("a", 1))` where `f` takes `t:(num, num)`, and `(a:num, b) = ("a", 1)`.
+- `position 0 of the tuple takes num->num; show gives text, not a num`: the step at a function-type position does not fit.
+- `position 0 of the tuple takes num->[num]; id gives num`: `id` at position 0 of `fs:(num->[num], num)`.
 
 </details>
 
@@ -117,7 +118,7 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 A tuple can be bound to one name, or taken apart into one name per position.
 
 - `t = (1, u)` binds a value variable like any other ([Variables and scope](variables.md#locals) section 5): it stores the tuple, and the check settles its type, however the right side is written. `t = (wrap 3)` and `t = ((wrap 3) |> id)` are both variables of the tuple `(num, num)`.
-- A variable has one type, and a tuple assigned to one that has a type goes there as one value: its positions are not converted ([Variables and scope](variables.md#locals) section 5).
+- A variable has one type, and a tuple assigned to one that has a type goes there as to a parameter: the positions of one written there are converted, those of another are not ([Variables and scope](variables.md#locals) section 5).
 - **Destructuring binding** `(r, n) = t` gives a name to each position at once; each name is a value variable of that position's type.
 - The type of any of the names may be written, and is checked against its position: `(a:num, b) = t` ([Variables and scope](variables.md#typed-names) section 8). It also reads the position where `t` is a tuple written out: `(h:num->num, k) = ((id * 2), 3)`.
 - A position that is a function needs its function type written and is bound as a function variable: `(h:num->num, k) = fs`. Parts of it can be left to the check: `(h:_->_, k) = fs` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).
@@ -144,7 +145,7 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - `position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs`: a function position bound without a function type. A part of the type that is a type variable is written `_`: `(h:num->_, k)`.
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`: the number of names and positions differ.
 - `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`: a name already holds another type.
-- `a holds num; position 0 of ("a", 1) gives text`: `(a:num, b) = ("a", 1)`.
+- `a holds num; position 0 of t gives text`: `t = ("a", 1) |> (a:num, b) = t`.
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

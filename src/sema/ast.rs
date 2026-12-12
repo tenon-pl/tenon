@@ -1243,6 +1243,24 @@ impl Pipe {
     }
 }
 
+/// Adds to `names` the value variables `p` binds, those bound in its arguments too.
+pub(crate) fn bound_in(p: &Pipe, walked: &Walked, names: &mut Vec<Name>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| bound_in(p, walked, names));
+    }
+    let mut slot = |s: &Slot| {
+        if let Slot::Local(n, Holds::Value) = s {
+            names.push(*n);
+        }
+    };
+    match p {
+        Pipe::Bind(s, ..) => slot(s),
+        Pipe::Unpack(ss, ..) => ss.iter().for_each(slot),
+        _ => {}
+    }
+    p.each(walked, &mut |q| bound_in(q, walked, names));
+}
+
 /// The module and name of the operator `p` is a call of, how it is written, and its operands.
 pub(crate) fn op_of(p: &Pipe) -> Option<(Sym, Sym, crate::types::Operator, &[Pipe])> {
     match p {

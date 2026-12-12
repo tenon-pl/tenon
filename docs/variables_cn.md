@@ -172,9 +172,10 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 - `t = empty |> ... |> t = (union id)` 可以：`[a]` 和 `[num]` 是同一类型。
 - 有 `(def @convert (some x) (opt.some x))` 时，`y = (some 1) |> y = 2` 转换 2，和 `y:num? = none |> y = 2` 一样；`y = 2 |> y = (some 1)` 是错误，因为第一次绑定把 `y` 定成 `num`。
-- 变量的类型由第一次绑定和别的用法定下（和先后无关），只有后面的用法才说出它时，前面的赋值也照它转换：`takes_opt` 接一个 `num?` 时，`(def (f r) t = r |> t = 3 |> (takes_opt t))` 是 `(f r:num?)`。没有别的来定时才是赋给它的值的类型，按文本里的先后。
+- 变量的类型是它在文本里**第一次绑定**的类型；写在另一个绑定右边里面的绑定算在那个之前。后面的值像实参给那个类型的参数一样给它：原样，或经一个 `@convert`。
+- 第一次绑定说不出类型时（没写类型的参数、`empty`），由用法说出，在后面的绑定之后的用法也算：`takes_opt` 接一个 `num?` 时，`(def (f r) t = r |> t = 3 |> (takes_opt t))` 是 `(f r:num?)`，3 被转换。用法也没说出时，后面绑定的值要是同一种类型，变量就是那个类型：`(def (f r) t = r |> t = 3 |> t)` 是 `(f r:num) num`，在 `t = 3` 后面再加 `t = (some 4)` 就是错误。
 - 值自己的类型要由用法说出时（没写类型的参数），它取变量的类型；它的用法要两种类型时，要写出它的类型，同两个实参时一样。
-- 元组是一个值，所以它的位置不转换：`y` 存 `num?` 时 `(y, k) = (2, 1)` 是错误，把 `(2, 1)` 给类型是 `(num?, num)` 的参数或变量也是。
+- 在变量收元组的地方写出的元组，各位置分别转换，同给参数一样：`y` 存 `num?` 时 `(y, k) = (2, 1)` 转换 2，`t` 存 `(num?, num)` 时 `t = (2, 1)` 也是。别的元组是一个值，它的位置不转换（《[元组](tuples_cn.md#syntax)》 第 1 节）。
 - `@inline` 函数体的每次展开各自选转换。
 - 值变量和函数变量之间不能互换。
 - 再绑定的函数变量类型不变：`h:num->num = inc` 之后，`h:_->_ = (id + 1)` 是同一个类型，`h:text->num = ...` 是错误。
@@ -215,7 +216,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `... gives num->num, a function value: a variable holds one where a function type is written for it`（左边没写函数类型的函数值）
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
 - `y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))`（`y = 2 |> y = (some 1)`）
-- `r holds num, so it cannot be bound to text: (show (inc g)) gives text`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
+- `r is bound to num and to text, and its first binding does not tell its type: write r:TYPE there`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
 - `ns holds [num], not a num`（`ns + 1`）
@@ -366,7 +367,7 @@ n:num = 1 |> (print n)                        # 写 1：一条语句，同新名
 - `x:foo = 3: unknown type foo; known: ...`、`a:foo in (a:foo, b) = ...: unknown type foo; known: ...`、`v:foo in (some v:foo): unknown type foo; known: ...`
 - `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`（`x:u8 = 3`）
 - `x holds num, so it cannot be bound to text`（`x:num = 3 |> x:text = "a"`，`x` 是全局变量时也一样）
-- `a holds num; position 0 of ("a", 1) gives text`（`(a:num, b) = ("a", 1)`）
+- `position 0 of the tuple takes num; "a" gives text, not a num`（`(a:num, b) = ("a", 1)`）
 - `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）
 - `x holds num, so it cannot be bound to num->num: inc gives num->num`（`x:num = inc`）；`inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...`（`x:_ = inc`）
 - `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`

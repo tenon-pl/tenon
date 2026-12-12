@@ -36,25 +36,34 @@ ox = (opt.some 4)
 # expect warning: variable v is bound and never read
 
 # ---
+# Nothing tells how a constant function's argument that lacks several parameters is read.
+(import imports.flow)
+(def @inline (ia g x) (g x))
+(def @inline (w y) (y (ia)))
+(print (w 2))
+
+# expect error: in @inline (w 2): y takes a->b; ia lacks 2 parameters, and nothing tells whether it is given (a->b, c) or a->b: write y:TYPE
+
+# ---
 # A constant function given what it does not read: the types nothing tells.
 (import imports.flow)
 (def (add3 a:num b:num c:num) a + b + c)
 (def (mk2 a:num) (add3 a))
 (def (fn_of g:_->_) g)
-(def @inline (ia g x) (g x))
 (def (kk g) g)
 ox = (opt.some 4)
 (def @inline (z y) (y mk2))
-(def @inline (w y) (y (ia)))
 (def @inline (u y) (y fn_of))
 (def @inline (v y) (y (kk kk)))
-(print (z ox) (w 2) (u 2) (v ox))
+(print (z ox) (u 2) (v ox))
 (def (s x:_->_) 1)
-(print (s if) (s list.map) (s (case (some _) id none kk)))
+(def (s2 x:(num->num, [num])->_) 1)
+(print (s id) (s2 list.map) (s (case (some _) id none kk)))
 
-# expect stderr: 4 2 2 4
+# expect stderr: 4 2 4
 # expect stderr: 1 1 1
 # expect warning: def (s x): parameter x is never used in the body
+# expect warning: def (s2 x): parameter x is never used in the body
 
 # ---
 # A function value of a->b at b a function type, applied to one value.
@@ -232,15 +241,25 @@ ox = (opt.some 4)
 # A function of one parameter for an untyped @inline parameter passed on as a function of two.
 (import imports.flow)
 (def (add k:num n:num) n + k)
-(def (mk n:num) (add n))
 (def (mk2 n:num) (add3 n))
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
 (def @inline (z y) (t2 y))
 (def @inline (w y:_->_) (t2 y))
-(print (z (mk 1)) (w (mk 1)) (z (mk2 1)) (w (mk2 1)))
+(print (z (mk2 1)) (w (mk2 1)))
 
-# expect stderr: 8 8 246 246
+# expect stderr: 246 246
+# expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+(def (t2 f:num->num->num) (f 1 2) + (f 3 4))
+(def @inline (w y:_->_) (t2 y))
+(print (w (mk 1)))
+
+# expect error: in @inline (w (mk 1)): parameter y is used as num->num and as num->num->num
 
 # ---
 # A call in parentheses that lacks its last parameter, in a tuple given to a function in an @inline body.

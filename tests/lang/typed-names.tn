@@ -375,7 +375,7 @@ x:num? = 3
 # ---
 (a:num, b:num) = (1, "a")
 
-# expect error: b holds num; position 1 of (1, "a") gives text
+# expect error: position 1 of the tuple takes num; "a" gives text, not a num
 
 # ---
 (a:num, b:num, c:num) = (1, 2)
@@ -398,17 +398,18 @@ x:num? = 3
 # expect error: def (f o): b holds num; position 1 of the previous step's output gives text
 
 # ---
-# A conversion makes no position of a tuple another type.
+# Each position of a tuple written out takes a @convert.
 (import imports.flow)
 t:(num?, num) = (1, 2)
 
-# expect error: t:(num?, num) = (1, 2): t holds (num?, num), so it cannot be bound to (num, num): (1, 2) gives (num, num)
+# expect warning: t is defined and never read
 
 # ---
 (import imports.flow)
 (a:num?, b) = (1, 2)
 
-# expect error: a holds num?; position 0 of (1, 2) gives num
+# expect warning: variable a is bound and never read
+# expect warning: variable b is bound and never read
 
 # ---
 # A variable has one type.
@@ -434,7 +435,7 @@ t:(num?, num) = (1, 2)
 # ---
 (def (f) a:num = 3 |> (a:_, b) = ("a", 2) |> b)
 
-# expect error: def (f): a holds num, so it cannot be bound to text: position 0 of ("a", 2) gives text
+# expect error: def (f): position 0 of the tuple takes num; "a" gives text, not a num
 
 # ---
 x:num = 3

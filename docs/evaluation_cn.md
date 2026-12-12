@@ -418,9 +418,12 @@ t |> show                         # 7
   - 写出的参数，最后一个参数也是；
   - 运算符的操作数；
   - 给有类型的变量赋值：全局变量，在那里写了类型的或前面绑定过的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）；
+  - 在要元组类型的地方写出的元组，每个位置（《[元组](tuples_cn.md#syntax)》 第 1 节）；
   - 函数类型的位置上一步给出的值，元组的位置也是（单独写的函数名原样给，不算，第 4 节）；
   - `def` 函数体的结果，限于检查函数体之前结果类型已知的时候：重新定义沿用前一个定义的签名，互相调用的 `def` 取它们的调用给它的结果类型（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；否则结果类型就是函数体的类型，不转换。
 - 只在类型合不上时才找转换，这是"要不要转换"的条件，不是先后。
+- **声明处是类型变量的位置照原样收值**，不管这次调用里那个变量是什么类型：`(def (s2 x y) (x == y))` 的 `x` 和 `y` 是 `x:a`、`y:a`，收到的值类型相同；给参数 `p:a->b` 的函数给出的也一样。所以哪个参数先检查不要紧：`(s2 1 (some 1))` 和 `(s2 (some 1) 1)` 都是错。
+- **最外层的类型构造相同的两个类型之间没有转换**，不管里面是什么：`num?` 不变成 `num??`，`[num]` 不变成 `[num?]`，一个元组也不变成位置个数相同的另一个。要就写出来：`(opt.some o)`、`(list.map opt.some l)`。在两个这样的类型之间定义 `@convert` 是错。
 - 转换不串：`num` 到 `[num?]` 不经两个。
 - `X?` 给要 `X` 的地方没有转换，是检查错误。要的是一个 `num` 时由 `(else D X)`（模块 `opt`，照 `(else d:a x:a?) a` 用，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）给出：`((else 0 o) < 3)`。
 
@@ -449,6 +452,7 @@ t |> show                         # 7
 **报错**
 
 - `@convert A, B all make G P: keep one`：几个转换一样具体。
+- `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`：声明处是类型变量的位置，这次调用的别处让它是 `num?`。
 - `o gives num?, where a num is needed: write (else D o)`：`X?` 给要 `X` 的地方。
 - `def (f n): the body gives [num], where its definition before gives num`；`def (f n): the body gives T, where its calls in the functions it calls each other with take U`，只调用自己的写 `its calls in itself take U`：函数体的结果原样或经一个 `@convert` 都合不上先已知的结果类型。
 
@@ -657,7 +661,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `dup takes n:num; here it gets [num]: (dup n:num) [num]`：`1 |> (union dup)`。
 - `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
 - `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
-- `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `a position of the tuple takes num->num?; inc gives num`。
+- `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `position 0 of the tuple takes num->num?; inc gives num`。
 - `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`：顶层开头的 `t = inc`。
 - `print writes inc: num->num has no show: function values have no impls`；`print writes (inc, 1): num->num has no show: function values have no impls`。
 

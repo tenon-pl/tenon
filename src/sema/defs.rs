@@ -711,6 +711,11 @@ fn role_sig(
         let (n, t) = (&p.name, &p.ty);
         return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}"));
     }
+    if let (Role::Convert, Some(p)) = (role, &sig.last)
+        && super::select::same_constructor(&p.ty, &sig.result)
+    {
+        return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result));
+    }
     let lines: Vec<&str> = s.lines().map(|l| crate::parse::lexer::code_part(l).trim()).filter(|l| !l.is_empty()).collect();
     let text = lines.join(" ").into();
     let mut d = d;
