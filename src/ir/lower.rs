@@ -567,12 +567,14 @@ impl<'c> Lowering<'c> {
         fb.framed = before.iter().any(|l| !l.vars.is_empty());
         let tops: Vec<_> = fb.lw.c.program[from..].to_vec();
         fb.tops(&tops, &mut values)?;
+        let mut bound: rustc_hash::FxHashSet<LocalId> = params.iter().map(|p| p.local).collect();
+        bound_in(fb.blocks.last().expect("the steps"), &mut bound);
         let mut out = Vec::new();
         let mut after = Vec::with_capacity(seqs);
         for (k, v) in values.iter().enumerate() {
             let value = v.as_ref().map(|v| fb.ty(v));
             out.extend(v.clone());
-            let mut vars: Vec<(&Name, &LocalId)> = fb.frames[k].names.iter().collect();
+            let mut vars: Vec<(&Name, &LocalId)> = fb.frames[k].names.iter().filter(|(_, l)| bound.contains(*l)).collect();
             vars.sort_by_key(|(_, l)| **l);
             out.extend(vars.iter().map(|(_, l)| Atom::Local(**l)));
             let vars = vars.iter().map(|(n, l)| (**n, fb.locals[**l as usize].ty.clone())).collect();
@@ -609,6 +611,23 @@ impl<'c> Lowering<'c> {
         let ty = fb.ty(&v);
         let body = fb.finish_block(v);
         Ok(fb.finish(Vec::new(), None, ty, false, body))
+    }
+}
+
+/// Adds to `bound` the locals the statements `ss` bind for those after them: not the ones bound
+/// only in a branch or an argument.
+fn bound_in(ss: &[Stmt], bound: &mut rustc_hash::FxHashSet<LocalId>) {
+    for s in ss {
+        match &s.kind {
+            StmtKind::Let(l, r) => {
+                if let Rhs::Scope(b) = r {
+                    bound_in(&b.stmts, bound);
+                }
+                bound.insert(*l);
+            }
+            StmtKind::Unpack(ls, _) => bound.extend(ls.iter().flatten()),
+            _ => {}
+        }
     }
 }
 

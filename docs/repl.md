@@ -59,6 +59,7 @@ error: no
 <summary>Details</summary>
 
 - Only new items are checked: the new `def`s (with the group read together in the same block), the new statements and what they use. Types are inferred further from the types earlier statements were checked to have.
+- A variable bound only in a branch or an argument is not left for the later items.
 - Each item is one run: each library's `on_start` is called before it, and nested calls use the default depth of 2000 ([Programs](program.md#run-api) section 3).
 
 **Redefinition**

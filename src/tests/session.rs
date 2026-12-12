@@ -80,6 +80,19 @@ fn an_item_that_fails_leaves_the_session_as_it_was() {
 }
 
 #[test]
+fn a_variable_bound_in_a_branch_or_an_argument_is_not_left() {
+    let mut s = session();
+    s.feed("(def (id2 x) x)").unwrap();
+    assert_eq!(shown(&mut s, "(case (some v) 1 none 0 none)"), "0");
+    assert_eq!(shown(&mut s, "(case (some v) v none 0 (some 4))"), "4");
+    assert_eq!(shown(&mut s, "1 |> (if 1 (u = 3) id2)"), "1");
+    assert_eq!(shown(&mut s, "inc"), "2");
+    assert!(shown(&mut s, "u").starts_with("error: "));
+    assert_eq!(shown(&mut s, "2 |> (w = 4 |> inc)"), "3");
+    assert_eq!(shown(&mut s, "w"), "4");
+}
+
+#[test]
 fn types_of_expressions_without_a_run() {
     let mut s = session();
     s.feed("(import table)\n(def (pair x y) (x, y))\nn = 3").unwrap();
