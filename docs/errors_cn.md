@@ -166,6 +166,7 @@ o = (list.index 5 l)                            # num?，none
 - 把找到的参数类型写出来会改变函数体怎么读（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）：
   - 当值读的参数是函数：`(def (f p g) g |> p |> (print p))` 报 `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds`；`(def (tk g:num->num) (g 1))` 之后，`(def @inline (z x) x |> tk)` 报 `x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds`
   - 实参会成为函数的函数体：`(def (kk g) g)` 之后，`(def (z p n) (p (kk n)) + (n 1))` 报 `with n:num->_ written, the type found for it, p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE and n:num->_`
+  - 会读调用处的值：`(def (ap f x) (f x))`、`xs = (list.one 1)` 之后，`(def @inline (z x g) (case (some v) xs none (list.map (ap id 5) (union g x)) (g (g (id)))))` 报 `with g:[_->_]->[_->_] written, the type found for it, id reads the value at the call: write it`
   - 结合处会有几个选择：`(def (f p:[num]->[num] g) g |> id |> p)` 报 `with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`

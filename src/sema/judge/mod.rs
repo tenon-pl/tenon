@@ -334,7 +334,7 @@ impl<'a> Reads for Judge<'a> {
         (self.scope, self.body) = (l.scope, l.body);
         let told = how == Reading::Told;
         if !matches!(l.is, Is::Lacks { .. }) {
-            let on = self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(l.to.ty));
+            let on = self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(&l.to));
             if !told {
                 self.untold.extend(on);
             }
@@ -536,7 +536,7 @@ impl<'a> Judge<'a> {
 
     /// A place whose type is not known: where that decides how `p` is read, it waits.
     fn place_open(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
-        let mut on = self.hangs(s, p, i, v, Some(to.ty), false);
+        let mut on = self.hangs(s, p, i, v, Some(&to), false);
         on.insert(0, to.ty);
         let m = self.mark(i);
         let reads = m.reads.any() || !m.gives;
@@ -563,7 +563,7 @@ impl<'a> Judge<'a> {
 
     /// The types not known yet that the reading of `p` hangs on, or that of its arguments where it lacks
     /// `several` parameters.
-    fn hangs(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<T>, several: bool) -> Vec<T> {
+    fn hangs(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<&Place>, several: bool) -> Vec<T> {
         let hangs = |j: &Self| Depends::Hangs == if several { j.mark(i).inner } else { j.mark(i).reads };
         if ends_in_tuple(p) || !hangs(self) {
             return Vec::new();
@@ -572,9 +572,9 @@ impl<'a> Judge<'a> {
         if hangs(self) { on } else { Vec::new() }
     }
 
-    /// Finds the marks of `p` again, after `v` at a place of the type `to`, or where the step around
+    /// Finds the marks of `p` again, after `v` at the place `to`, or where the step around
     /// it is, by the types known now: the open ones met.
-    fn again(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<T>) -> Vec<T> {
+    fn again(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<&Place>) -> Vec<T> {
         let (all, on) = Marks::again(self, s, i, stands(v), to, p);
         let i = i as usize;
         self.marks[i..i + all.len()].copy_from_slice(&all);
@@ -631,7 +631,10 @@ impl<'a> Judge<'a> {
     fn place_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T, wait: bool) -> Term {
         // A function's name is that function.
         let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_)));
-        let takes = matches!(s.types.head(a), Some(Con::Fn));
+        let takes = match to.decl.and_then(|t| t.one_param()) {
+            Some((a, _)) => matches!(a, Ty::Fn(..)),
+            None => matches!(s.types.head(a), Some(Con::Fn)),
+        };
         if name || takes {
             if takes {
                 self.whole.push(i);
@@ -644,7 +647,7 @@ impl<'a> Judge<'a> {
             return t;
         }
         let several = self.lacks_several(p);
-        if wait && let on = self.hangs(s, p, i, None, Some(to.ty), several) && !on.is_empty() {
+        if wait && let on = self.hangs(s, p, i, None, Some(&to), several) && !on.is_empty() {
             return self.read_later(s, on, Untold::Written, p, i, None, to, Is::Placed);
         }
         let m = self.mark(i);

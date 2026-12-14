@@ -2,7 +2,7 @@
 //! it gives one. Nodes are numbered in the order of the text; those inside a node follow it, up to
 //! its `end`.
 
-use super::{DefCheck, Judge, Owns, deep, written_for};
+use super::{DefCheck, Judge, Owns, Place, deep, written_for};
 use crate::sema::ast::{Args, Fun, Holds, Pipe, Slot};
 use crate::sema::solve::{Head, Solver, T, Types};
 use crate::types::sums::Form;
@@ -188,12 +188,13 @@ impl<'o> Marks<'o> {
         m.all
     }
 
-    /// Those of `p`, the node `first`, written in the body under way at a place of the type `to`, by the
-    /// types known so far, and the open ones met where it may read the value before it; `to`, none where it is read in the place of
-    /// the step around it.
-    pub(super) fn again(j: &'o Judge<'o>, s: &'o Solver, first: u32, before: Before, to: Option<T>, p: &Pipe) -> (Vec<Mark>, Vec<T>) {
+    /// Those of `p`, the node `first`, written in the body under way at the place `to`, none where it is
+    /// read in that of the step around it, by the types known so far, and the open ones met where it may read
+    /// the value before it. As for every argument, what a signature declares is taken, not what the call
+    /// makes of its type variables.
+    pub(super) fn again(j: &'o Judge<'o>, s: &'o Solver, first: u32, before: Before, to: Option<&Place>, p: &Pipe) -> (Vec<Mark>, Vec<T>) {
         let mut m = Marks { own: &j.own, def: j.def(), before, all: Vec::new(), first, functions: &[], found: Some((j, s, j.body)), on: Vec::new() };
-        m.value(p, to.map_or(To::Value, |t| To::found(&s.types, t)));
+        m.value(p, to.map_or(To::Value, |to| to.decl.map_or_else(|| To::found(&s.types, to.ty), |t| To::of(t, true))));
         (m.all, m.on)
     }
 

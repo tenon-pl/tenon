@@ -308,3 +308,13 @@ assert
 1
 
 # expect error: def (z x g n): with g:_->_ written, the type found for it, (z g x 1) is read in another way: write it
+
+# ---
+# An argument read once the type of `y` is known is read by what `ap` declares, a function of a type
+# variable, not by what `id` makes of that.
+(import imports.flow)
+(def (ap f x) (f x))
+(def (z x y) (ap (y (x |> 0)) id))
+1
+
+# expect error: def (z x y): nothing tells whether y takes a value or a function, and (x |> 0) is read in another way for each: write y:TYPE

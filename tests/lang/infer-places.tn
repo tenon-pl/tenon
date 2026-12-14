@@ -731,7 +731,7 @@ xs = (list.one 1)
 (def @inline (z x g) (case (some v) xs none (list.map (ap id 5) (union g x)) (g (g (id)))))
 1
 
-# expect error: def @inline (z x g): with g:[_->_]->[_->_] written, the type found for it, the body is read in another way: write it
+# expect error: def @inline (z x g): with g:[_->_]->[_->_] written, the type found for it, id reads the value at the call: write it
 
 # ---
 # A value whose type only the step after it tells, with `_` written too.
@@ -777,3 +777,15 @@ xs = (list.one 1)
 # expect stderr: 40 40
 # expect stderr: 34 34
 # expect stderr: 2
+
+# ---
+# The step that then reads the value at the call is named, not one that reads what a function is given.
+(import imports.flow)
+(def (ap f x) (f x))
+(def (add k:num n:num) n + k)
+(def (tk g:num->num) (g 1))
+xs = (list.one 1)
+(def @inline (z x g) (case (some v) xs none (list.map (ap id 5) (union g x)) (3, (tk (add 1)), (g (g (id))))))
+1
+
+# expect error: def @inline (z x g): with g:[_->_]->[_->_] written, the type found for it, id reads the value at the call: write it
