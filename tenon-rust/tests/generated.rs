@@ -143,3 +143,11 @@ fn the_text_of_a_tuple_grows_with_its_length() {
     let (one, two) = (program(1500), program(3000));
     assert!(two < one * 9 / 4, "{one} {two}");
 }
+
+#[test]
+fn the_text_of_a_show_grows_with_the_fields() {
+    let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<Vec<_>>().join(", ");
+    let program = |n: usize| module(&format!("(type @derive show wide <wide: ({})>)\n(wide ({}))", each(n, &|k| format!("f{k}x: num")), each(n, &|k| k.to_string()))).len();
+    let (one, two) = (program(1500), program(3000));
+    assert!(two < one * 9 / 4, "{one} {two}");
+}

@@ -51,10 +51,10 @@ fn a_value_that_a_session_holds_stays_as_it_was_when_it_is_changed() {
     let mut s = session();
     s.feed("(type @derive show r <r: (l: [num], n: num)>)\n(def (small n:num) (assert (n < 3) \"large\") |> n)\nv = (r ((list.one 1), 1))").unwrap();
     let add = "(.l = (list.concat .l .l), .n = (small (.n + 1)))";
-    assert_eq!(shown(&mut s, &format!("v |> {add}")), "(r ([1, 1], 2))");
+    assert_eq!(shown(&mut s, &format!("v |> {add}")), "(r (.l = [1, 1], .n = 2))");
     assert_eq!(shown(&mut s, add), "error: large");
-    assert_eq!(shown(&mut s, "(.n = 0)"), "(r ([1, 1], 0))", "the value before is the one before the error");
-    assert_eq!(shown(&mut s, "v"), "(r ([1], 1))");
+    assert_eq!(shown(&mut s, "(.n = 0)"), "(r (.l = [1, 1], .n = 0))", "the value before is the one before the error");
+    assert_eq!(shown(&mut s, "v"), "(r (.l = [1], .n = 1))");
 }
 
 #[test]
@@ -426,6 +426,30 @@ fn a_program_shown_writes_fields_by_name() {
     let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
     again.feed(shown.clone()).unwrap();
     assert_eq!(again.show(), shown, "the program shown reads back to itself");
+}
+
+#[test]
+fn a_program_shown_reads_the_same_fields_where_another_type_has_them_too() {
+    let mut s = session();
+    let first = [
+        "(type @derive show person <per: (name: text, age: num)>)",
+        "(type @derive show dog <dog: (name: text, years: num)>)",
+        "(def (about a) ((.name a), (.age a)))",
+        "p = (per (\"ann\", 1))",
+        "(print (.name p))",
+    ];
+    s.feed(first.join("\n")).unwrap();
+    s.feed("(type @derive show cat <cat: (name: text, age: num)>)").unwrap();
+    let shown = s.show();
+    assert!(shown.lines().any(|l| l == "(print (.name p))"), "{shown}");
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(shown.clone()).unwrap();
+    assert_eq!(again.show(), shown, "the program shown reads back to itself");
+    for s in [&mut s, &mut again] {
+        assert_eq!(s.feed("(about p)").unwrap().shown.as_deref(), Some("(ann, 1)"));
+        let e = s.feed("(def (late a) ((.name a), (.age a)))").err().expect("an error");
+        assert_eq!(e.to_string(), "def (late a): .name is a field of person, dog and cat, and nothing tells which it is here: write a:TYPE or .TYPE.name");
+    }
 }
 
 #[test]

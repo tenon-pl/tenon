@@ -127,7 +127,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 | list | `[1, 2]`, `[]` |
 | `X?` | the value, or `none` |
 | tuple | `(1, a)` |
-| type definition with `@derive show` | constructor form: `nothing`, `(just 3)` |
+| type definition with `@derive show` | constructor form: `nothing`, `(just 3)`, `(acc (.name = ann, .balance = 0))` |
 | foreign value | as its library writes it |
 
 - Function values, and values that hold one, cannot be printed or be the program's value (a check error).

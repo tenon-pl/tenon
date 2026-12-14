@@ -6,9 +6,9 @@ b = (acc (.balance = 3, .name = "ann"))
 (print a b (a == b) (a == (acc ("ann", 3))))
 ("bob", 4) |> acc |> (print id)
 
-# expect stderr: (acc (ann, 3)) (acc (ann, 3)) 1 1
-# expect stderr: (acc (bob, 4))
-# expect value: (acc (bob, 4))
+# expect stderr: (acc (.name = ann, .balance = 3)) (acc (.name = ann, .balance = 3)) 1 1
+# expect stderr: (acc (.name = bob, .balance = 4))
+# expect value: (acc (.name = bob, .balance = 4))
 
 # ---
 # The right sides run in the order written, not in that of the positions.
@@ -26,15 +26,15 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 # expect stderr: name
 # expect stderr: name
 # expect stderr: balance
-# expect stderr: (acc (ann, 1)) (acc (bob, 2))
+# expect stderr: (acc (.name = ann, .balance = 1)) (acc (.name = bob, .balance = 2))
 # expect stderr: c
 # expect stderr: a
 # expect stderr: b
-# expect stderr: (t3 (1, 2, 3))
+# expect stderr: (t3 (.a = 1, .b = 2, .c = 3))
 # expect stderr: b
 # expect stderr: c
 # expect stderr: a
-# expect stderr: (t3 (7, 5, 6))
+# expect stderr: (t3 (.a = 7, .b = 5, .c = 6))
 
 # ---
 # A name bound in a field is read in those written after it, whatever their positions.
@@ -42,7 +42,7 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 (def (f n:num) (t3 (.c = (m = n * 2 |> m), .a = m + 1, .b = m + 2)))
 (print (f 5))
 
-# expect stderr: (t3 (11, 12, 10))
+# expect stderr: (t3 (.a = 11, .b = 12, .c = 10))
 
 # ---
 # An error in a field stops those after it as written.
@@ -72,10 +72,10 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 3 |> (acc (show, inc)) |> (print id)
 3 |> (acc (.balance = id * 2, .name = (id |> inc |> show))) |> (print id)
 
-# expect stderr: (acc (3, 4))
-# expect stderr: (acc (3, 4))
-# expect stderr: (acc (4, 6))
-# expect value: (acc (4, 6))
+# expect stderr: (acc (.name = 3, .balance = 4))
+# expect stderr: (acc (.name = 3, .balance = 4))
+# expect stderr: (acc (.name = 4, .balance = 6))
+# expect value: (acc (.name = 4, .balance = 6))
 
 # ---
 # A function stands by its name where the field takes a function, alone or with arguments, and
@@ -104,7 +104,7 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 (type @derive show m <m: (o: num?, l: [num]) | single: (o: num?)>)
 (print (m (.l = 1, .o = 2)) (m (2, 1)) (single (.o = 3)) (single 3))
 
-# expect stderr: (m (2, [1])) (m (2, [1])) (single 3) (single 3)
+# expect stderr: (m (.o = 2, .l = [1])) (m (.o = 2, .l = [1])) (single (.o = 3)) (single (.o = 3))
 
 # ---
 # One value with a name is carried as it is, not as a tuple of one position.
@@ -119,14 +119,14 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 (print (case (at (q = .p)) ((a, b) = q |> a * 10 + b) _ 0 (at (.p = (1, 2)))))
 (print (case (at (x, y)) x * 10 + y _ 0 (at (3, 4))))
 
-# expect stderr: (circle 2) (circle 2) 1
+# expect stderr: (circle (.r = 2)) (circle (.r = 2)) 1
 # expect stderr: 12 15 0 1
-# expect stderr: (circle 4)
-# expect stderr: (circle 4)
+# expect stderr: (circle (.r = 4))
+# expect stderr: (circle (.r = 4))
 # expect stderr: 12
 # expect stderr: 34
 # expect warning: area: variable q is bound and never read
-# expect value: (circle 4)
+# expect value: (circle (.r = 4))
 
 # ---
 # A pattern takes the fields it names, in any order; _ binds none.
@@ -164,7 +164,7 @@ t = ((insert 5 leaf) |> (insert 2) |> (insert 8))
 (def (run_at n d o) (case (run (g:num->_ = .f)) (g n) idle d o))
 (print (run_at 3 0 (run (.again = 1, .f = (id * 4)))) (run_at 3 "d" (run (.again = 1, .f = show))))
 
-# expect stderr: (node ((node (leaf, 2, leaf)), 5, (node (leaf, 8, leaf))))
+# expect stderr: (node (.left = (node (.left = leaf, .v = 2, .right = leaf)), .v = 5, .right = (node (.left = leaf, .v = 8, .right = leaf))))
 # expect stderr: 15
 # expect stderr: 12 3
 # expect signature insert: (insert x:a t:(tree a)) (tree a) where a: ord
@@ -192,12 +192,12 @@ a = (imports.accounts.acc (.balance = 1, .name = "ann"))
 (print (imports.accounts.swapped (say "x" 1) (say "y" 2)))
 (print (imports.accounts.box (.v = "t")))
 
-# expect stderr: (acc (ann, 1)) (acc (ann, 6)) (acc (bob, 0))
+# expect stderr: (acc (.name = ann, .balance = 1)) (acc (.name = ann, .balance = 6)) (acc (.name = bob, .balance = 0))
 # expect stderr: 1
 # expect stderr: x
 # expect stderr: y
-# expect stderr: (pair (2, 1))
-# expect stderr: (box t)
+# expect stderr: (pair (.left = 2, .right = 1))
+# expect stderr: (box (.v = t))
 
 # ---
 # An opened module's tags, beside a tag of the program with other names for its fields.
@@ -207,8 +207,8 @@ a = (imports.accounts.acc (.balance = 1, .name = "ann"))
 (print (acc (.name = "ann", .balance = 2)) (line (.name = "ann", .balance = 2)))
 (print ((new "bob") |> (deposit 3)))
 
-# expect stderr: (acc (ann, 2)) (line (2, ann))
-# expect stderr: (acc (bob, 3))
+# expect stderr: (acc (.name = ann, .balance = 2)) (line (.balance = 2, .name = ann))
+# expect stderr: (acc (.name = bob, .balance = 3))
 
 # ---
 # In an @inline function the fields run in the order written, each argument where it is read.
@@ -224,7 +224,7 @@ a = (imports.accounts.acc (.balance = 1, .name = "ann"))
 
 # expect stderr: first
 # expect stderr: second
-# expect stderr: (t2 (2, 1))
+# expect stderr: (t2 (.a = 2, .b = 1))
 # expect stderr: 43
 # expect stderr: 65
 
@@ -238,7 +238,7 @@ a = (imports.accounts.acc (.balance = 1, .name = "ann"))
 (print (f (list.one "a")))
 (print (case (r2 (case1 = .case, n = .num)) case1 + n (r2 (1, 2, 3, 4))))
 
-# expect stderr: (r2 (1, 5, 4, 2))
+# expect stderr: (r2 (.list = 1, .num = 5, .case = 4, .inc = 2))
 # expect stderr: 5
 
 # ---
@@ -259,7 +259,7 @@ s = (seg (.tag = (1, "t"), .to = (p2 (.y = 4, .x = 3)), .from = (p2 (.x = 1, .y 
 (print s)
 (print (case (seg (a = .from, b = .to)) (case (p2 (x1 = .x)) (case (p2 (x2 = .x)) x2 - x1 b) a) s))
 
-# expect stderr: (seg ((p2 (1, 2)), (p2 (3, 4)), (1, t)))
+# expect stderr: (seg (.from = (p2 (.x = 1, .y = 2)), .to = (p2 (.x = 3, .y = 4)), .tag = (1, t)))
 # expect stderr: 2
 
 # ---
@@ -292,7 +292,7 @@ balance_of:account->num = .balance
 # expect stderr: 5 ann 5
 # expect stderr: 5
 # expect stderr: 5
-# expect stderr: [5, 2] [5, 2] [(acc (ann, 5))]
+# expect stderr: [5, 2] [5, 2] [(acc (.name = ann, .balance = 5))]
 # expect stderr: [ann, bob]
 # expect stderr: 2 [5, 2]
 # expect stderr: 1 0 1 0
@@ -315,12 +315,12 @@ z = (ann |> .balance)
 
 # expect stderr: 6 15
 # expect stderr: 6 25 ((ann, 5), (ann, 5))
-# expect stderr: (5, ann) (acc (ann, 6))
-# expect stderr: (acc (ann, 6))
+# expect stderr: (5, ann) (acc (.name = ann, .balance = 6))
+# expect stderr: (acc (.name = ann, .balance = 6))
 # expect stderr: 5 ann
 # expect stderr: ann
 # expect stderr: 5
-# expect value: (acc (ann, 6))
+# expect value: (acc (.name = ann, .balance = 6))
 
 # ---
 # In @inline functions, branches of case, closures, and functions that call each other.
@@ -463,4 +463,4 @@ w = (.xs v)
 (def (join q) (list.concat (.xs q) (.xs q)))
 (print (join v) w (list.concat w w) v)
 
-# expect stderr: [1, 2, 1, 2] [1, 2] [1, 2, 1, 2] (p2 ([1, 2], 3))
+# expect stderr: [1, 2, 1, 2] [1, 2] [1, 2, 1, 2] (p2 (.xs = [1, 2], .n = 3))

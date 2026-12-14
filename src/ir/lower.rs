@@ -632,11 +632,11 @@ impl<'c> Lowering<'c> {
                     MethodImpl::Def { f, dicts: self.dicts(cell) }
                 }
                 Method::Extern { sig, .. } => MethodImpl::Extern(sig.full_name()),
-                Method::Derived { recipes, .. } => {
+                Method::Derived { tags, recipes } => {
                     for r in recipes.get().into_iter().flatten().flatten() {
                         self.dict_src(r);
                     }
-                    MethodImpl::Derived
+                    MethodImpl::Derived(tags.iter().map(|t| t.fields.clone()).collect())
                 }
             });
         }

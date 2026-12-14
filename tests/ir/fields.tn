@@ -1,7 +1,7 @@
 # The IR of changes of fields beside the same ones written with case, in a type of two tags, in a loop,
 # and where the old value is read after.
 (def @junction (apply step x) (step x))
-(type account <acc: (name: text, balance: num)>)
+(type @derive show account <acc: (name: text, balance: num)>)
 (type bank <bank: (owner: account, n: num)>)
 (type bag <bag: (xs: [num], n: num) | sack: (n: num, t: text, xs: [num])>)
 
@@ -20,5 +20,5 @@
 one_acc = ((acc ("a", 1)) |> (set 2) |> (set_by_case 3) |> (add 4) |> (add_by_case 5))
 one_bank = ((bank (one_acc, 1)) |> (pay 6) |> (pay_by_case 7))
 (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
-(print (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
+(print one_acc (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
 (print (list.map .balance (kept one_acc |> ((a, b) = id |> (list.concat (list.one a) (list.one b))))))

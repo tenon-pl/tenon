@@ -96,6 +96,17 @@ fn what_is_written_nests_to_any_depth() {
     assert_eq!(gives(maps), nest("[", "2", "]", 4000));
     let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();
     assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
+    let chain = "(type @derive show chain <end | link: (head: num, rest: chain)>)\n(def (grow n:num c:chain) (if n (grow (n - 1) (link (.rest = c, .head = 1))) c c))";
+    assert_eq!(gives(format!("{chain}\n(grow 5000 end)")), nest("(link (.head = 1, .rest = ", "end", "))", 5000));
+}
+
+#[test]
+fn a_tag_of_thousands_of_fields_is_written() {
+    super::install();
+    let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");
+    let p = passes(&format!("(type @derive show wide <wide: ({})>)\n(wide ({}))", each(&|k| format!("f{k}x: num")), each(&|k| k.to_string())));
+    let written = execute(&p, &Options::default()).unwrap().written.unwrap();
+    assert_eq!(written, format!("(wide ({}))", each(&|k| format!(".f{k}x = {k}"))));
 }
 
 #[test]

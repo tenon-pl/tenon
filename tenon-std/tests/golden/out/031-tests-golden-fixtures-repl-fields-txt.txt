@@ -7,7 +7,7 @@ tenon repl < tests/golden/fixtures/repl/fields.txt
 > (type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
 > a = (acc (.balance = 3, .name = "ann"))
 > a
-(acc (ann, 3))
+(acc (.name = ann, .balance = 3))
 > (def (balance x) (case (acc (b = .balance)) b _ 0 x))
 > (balance a)
 3
@@ -43,7 +43,7 @@ a
 > (acc (.name = "b"))
 > (acc (.name = "b",
   ..       .balance = 1))
-(acc (b, 1))
+(acc (.name = b, .balance = 1))
 > (closed (.wy = "x"))
 > .balance
 > (.balance a)

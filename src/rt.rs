@@ -12,6 +12,12 @@ use std::sync::Arc;
 
 pub use crate::interp::eval::{on_new_stack, stack_low};
 
+/// A value of the tag `tag` as `show` writes it by the fields `fields`, which hold what `values` write.
+pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
+    let each: Vec<String> = fields.iter().zip(values).map(|(f, v)| format!(".{f} = {v}")).collect();
+    format!("({tag} ({}))", each.join(", "))
+}
+
 /// `f` as a program's run: its output going where `options` say, the calls no deeper than
 /// its `max_depth`.
 pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Result<R, Error> {

@@ -11,7 +11,7 @@ bob = (acc ("bob", 5))
 (def (m) (a:person = ann |> (.name a)))
 (print (f ann) (g bob) (h ann) (k (list.one bob)) (m))
 
-# expect stderr: ann bob (per (x, 30)) [bob] ann
+# expect stderr: ann bob (per (.name = x, .age = 30)) [bob] ann
 
 # ---
 # The value before it does: of a tag, a variable, a call, a field, through apply and map.
@@ -33,12 +33,12 @@ s = (shop ("s", bob, (list.one ann)))
 (def (g l:[shop]) l |> (.owner = (.owner |> (.name = "new"))))
 (print (f rex) (g (list.one s)))
 
-# expect stderr: ann bob (per (z, 30)) new a
+# expect stderr: ann bob (per (.name = z, .age = 30)) new a
 # expect stderr: ann bob bob [ann]
-# expect stderr: (dog (rex, (per (eve, 30)))) (shop (s, (acc (bob, 5)), [(per (new, 30))]))
-# expect stderr: [ann] [ann] [(per (q, 30))]
-# expect stderr: [bob] [(per (w, 30))] [(per (ann, 30))]
-# expect stderr: ann [(shop (s, (acc (new, 5)), [(per (ann, 30))]))]
+# expect stderr: (dog (.name = rex, .owner = (per (.name = eve, .age = 30)))) (shop (.name = s, .owner = (acc (.name = bob, .balance = 5)), .staff = [(per (.name = new, .age = 30))]))
+# expect stderr: [ann] [ann] [(per (.name = q, .age = 30))]
+# expect stderr: [bob] [(per (.name = w, .age = 30))] [(per (.name = ann, .age = 30))]
+# expect stderr: ann [(shop (.name = s, .owner = (acc (.name = new, .balance = 5)), .staff = [(per (.name = ann, .age = 30))]))]
 
 # ---
 # Other fields of the same value do, in any order and in the same change.
@@ -55,7 +55,7 @@ bob = (acc ("bob", 5))
 (def (n a) (b = a |> (.name b)) |> (c = id |> (c, (.balance a))))
 (print (f ann) (g ann) (h ann) (k bob) (m ann) (n bob))
 
-# expect stderr: (ann, 30) (30, ann) (per (x, 1)) (acc (x, 1)) (per (x, 1)) (bob, 5)
+# expect stderr: (ann, 30) (30, ann) (per (.name = x, .age = 1)) (acc (.name = x, .balance = 1)) (per (.name = x, .age = 1)) (bob, 5)
 # expect signature f: (f a:person) (text, num)
 # expect signature g: (g a:person) (num, text)
 # expect signature h: (h a:person) person
@@ -78,8 +78,8 @@ bob = (acc ("bob", 5))
 (def (m a:yb) a |> (.x = .x + 1, .z = .x))
 (print (m (yb (4, 5))))
 
-# expect stderr: (ya (3, 2)) (yb (2, 1)) (ya (3, 2)) (yc ((3, 7), 3))
-# expect stderr: (yb (5, 4))
+# expect stderr: (ya (.x = 3, .y = 2)) (yb (.x = 2, .z = 1)) (ya (.x = 3, .y = 2)) (yc (.p = (3, 7), .z = 3))
+# expect stderr: (yb (.x = 5, .z = 4))
 # expect signature f: (f a:ya) ya
 # expect signature g: (g a:yb) yb
 # expect signature h: (h a:ya) ya
@@ -103,7 +103,7 @@ bob = (acc ("bob", 5))
 (def (n_of t:text) (t == "ann") * 10)
 (print (s ann))
 
-# expect stderr: (ann, 30) (30, (per (g, 30))) (ann, 1, 30) bob (ann, [30, 30])
+# expect stderr: (ann, 30) (30, (per (.name = g, .age = 30))) (ann, 1, 30) bob (ann, [30, 30])
 # expect stderr: 40
 # expect signature f: (f a:person) (text, num)
 # expect signature g: (g a:person) (num, person)
@@ -148,7 +148,7 @@ bob = (acc ("bob", 5))
 (def (u a) (list.concat (list.one (.v a)) (list.one 4)))
 (print (f (b1 2)) (g (b1 3)) (h (b2 "q")) (k (b2 "z")) (m (b1 4)) (p (b1 5)) (q (b1 6)) (r (b1 4)) (s (b2 "q")) (u (b1 3)))
 
-# expect stderr: 3 4 (b2 x) z 4 5 (b1 7) 9 1 [3, 4]
+# expect stderr: 3 4 (b2 (.v = x)) z 4 5 (b1 (.v = 7)) 9 1 [3, 4]
 # expect signature f: (f a:b1) num
 # expect signature g: (g a:b1) num
 # expect signature h: (h a:b2) b2
@@ -186,7 +186,7 @@ bob = (acc ("bob", 5))
 (print (f "q" (box ("p", 2))) (g (box ("q", 2))) (h (bag ((list.one 2), "t"))) (k (list.one 3) (bag ((list.one 2), "u"))) (m (box (1, 2))) (p (box (3, 4))))
 (print ((list.one (bag ((list.one 2), "t"))) |> .w) ((box ((box (1, 2)), 3)) |> .w |> .w))
 
-# expect stderr: (box (q, 3)) q ([2], t) (bag ([3], u)) (1, 2) 7
+# expect stderr: (box (.w = q, .n = 3)) q ([2], t) (bag (.w = [3], .t = u)) (1, 2) 7
 # expect stderr: [2] 1
 # expect signature f: (f x:a a:(box a)) (box a)
 # expect signature g: (g a:(box a)) a
@@ -228,8 +228,8 @@ bob = (acc ("bob", 5))
 (print (nm ann) (both ann) (ann |> (older 2)) (bob |> here) (plus (b1 4)) ((b1 4) |> plus))
 (print (older 1 ann) ((list.one ann) |> .name) (bob |> (named "n")))
 
-# expect stderr: ann (ann, 30) (per (ann, 32)) 6 5 5
-# expect stderr: (per (ann, 31)) [ann] (acc (n, 5))
+# expect stderr: ann (ann, 30) (per (.name = ann, .age = 32)) 6 5 5
+# expect stderr: (per (.name = ann, .age = 31)) [ann] (acc (.name = n, .balance = 5))
 
 # ---
 # Fields that hold functions: what they are given waits for the type where a type holds none.
@@ -276,7 +276,7 @@ blank:person->person = (.name = "")
 (def (whole l) ((list.map .name l), (list.map .balance l)))
 (print (age_of ann) (name_of bob) (blank ann) (does (act (.name = "q"))) (on .name) (whole (list.one bob)) (list.map .name (list.one ann)))
 
-# expect stderr: 30 bob (per (, 30)) (per (q, 30)) bob ([bob], [5]) [ann]
+# expect stderr: 30 bob (per (.name = , .age = 30)) (per (.name = q, .age = 30)) bob ([bob], [5]) [ann]
 # expect signature whole: (whole l:[account]) ([text], [num])
 
 # ---
@@ -291,7 +291,7 @@ bob = (acc ("bob", 5))
 (def (h a) a |> (.name = "x", .person.age = 1))
 (print (f ann) (g bob) (h ann))
 
-# expect stderr: ann (acc (x, 5)) (per (x, 1))
+# expect stderr: ann (acc (.name = x, .balance = 5)) (per (.name = x, .age = 1))
 # expect signature f: (f a:person) text
 # expect signature g: (g a:account) account
 # expect signature h: (h a:person) person
@@ -309,7 +309,7 @@ bob = (acc ("bob", 5))
 (def (ring_of a:ring) 1)
 (print (only (ring 3)))
 
-# expect stderr: (ta (3, 2)) (tb (2, 4, 3))
+# expect stderr: (ta (.s = 3, .r = 2)) (tb (.r = 2, .s = 4, .q = 3))
 # expect stderr: (3, 1)
 # expect signature f: (f a:two) two
 # expect warning: def (ring_of a): parameter a is never used in the body
@@ -322,7 +322,7 @@ bob = (acc ("bob", 5))
 (def (g a) a |> (.r = 5))
 (print (f (ring 3)) (g (ring 3)))
 
-# expect stderr: 3 (ring 5)
+# expect stderr: 3 (ring (.r = 5))
 # expect signature f: (f a:ring) num
 
 # ---
@@ -344,7 +344,7 @@ rex = (dog ("rex", ann))
 (def (k d:dog) ((.name d), (d |> .name)))
 (print (f few) (g few) (h rex) (k rex) (few |> (.age = 3)))
 
-# expect stderr: ann ann 30 (rex, rex) (per (ann, 3))
+# expect stderr: ann ann 30 (rex, rex) (per (.name = ann, .age = 3))
 
 # ---
 # A change takes what it is given by the definition of the type told: a type variable takes it as it is.
@@ -355,7 +355,7 @@ rex = (dog ("rex", ann))
 (def (g a:(pot (num?))) a |> (.x = (opt.some 4)))
 (print (f (may none)) (g (pot (none, 1))))
 
-# expect stderr: (may 3) (pot (4, 1))
+# expect stderr: (may (.x = 3)) (pot (.x = 4, .y = 1))
 
 # ---
 # The junctions may be those of the program, each handed the function that reads or changes.
@@ -371,7 +371,7 @@ bob = (acc ("bob", 5))
 (def (g t:(account, num)) t |> .name)
 (print (f ann) (g (bob, 2)))
 
-# expect stderr: ann [bob] (per (f, 30)) [(per (l, 30))]
+# expect stderr: ann [bob] (per (.name = f, .age = 30)) [(per (.name = l, .age = 30))]
 # expect stderr: ann bob
 
 # ---
@@ -388,7 +388,7 @@ bob = (acc ("bob", 5))
 rex = (imports.zoo.dog ("rex", 3))
 (print (f (cat ("tom", 9))) (g rex) (h (new "ann")) (k rex) (rex |> (.name = "max")) (m (cat ("tom", 1))))
 
-# expect stderr: tom rex (ann, 0) 4 (dog (max, 3)) (cat (m, 9))
+# expect stderr: tom rex (ann, 0) 4 (dog (.name = max, .age = 3)) (cat (.name = m, .lives = 9))
 # expect signature h: (h a:account) (text, num)
 # expect signature m: (m a:cat) cat
 

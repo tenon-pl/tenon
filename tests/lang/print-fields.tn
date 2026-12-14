@@ -1,0 +1,96 @@
+# An impl by `@derive show` writes a tag with field names as it is made by them: every field in the order of the definition.
+(import imports.flow)
+(type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | pair: (num, num) | lone: num | dot>)
+(print (circle 2) (circle (.r = 2)) (rect (.h = 4, .w = 3)) (rect (3, 4)) (pair (3, 4)) (lone 5) dot)
+(list.concat (list.one (circle 1)) (list.one dot))
+
+# expect stderr: (circle (.r = 2)) (circle (.r = 2)) (rect (.w = 3, .h = 4)) (rect (.w = 3, .h = 4)) (pair (3, 4)) (lone 5) dot
+# expect value: [(circle (.r = 1)), dot]
+
+# ---
+# What a field holds is written by the `show` of its type.
+(import imports.flow)
+(type @derive show inner <ia: (x: num) | ib: (num, num) | ic>)
+(type @derive show held <whole: (t: (num, num)) | both: ((num, num), num) | lst: (l: [num]) | maybe: (o: num?) | deep: (s: inner) | alone: inner>)
+(type @derive show every <every: (t: (num, text), l: [text], o: num?, n: text?, f: f64, i: i8, s: inner)>)
+(print (every (.t = (1, "a"), .l = (list.one "x"), .o = (opt.some 2), .n = none, .f = 1.0, .i = -3i8, .s = (ib (1, 2)))))
+(print (whole ((1, 2))) (whole (.t = (1, 2))) (both ((1, 2), 3)) (lst (list.one 1)) (maybe none))
+(print (deep (ia 1)) (deep (ib (1, 2))) (deep ic) (alone (ia 1)))
+(print (opt.some (ia 1)) (1, (ia 2)) (list.one (ia 3)))
+
+# expect stderr: (every (.t = (1, a), .l = [x], .o = 2, .n = none, .f = 1.0, .i = -3, .s = (ib (1, 2))))
+# expect stderr: (whole (.t = (1, 2))) (whole (.t = (1, 2))) (both ((1, 2), 3)) (lst (.l = [1])) (maybe (.o = none))
+# expect stderr: (deep (.s = (ia (.x = 1)))) (deep (.s = (ib (1, 2)))) (deep (.s = ic)) (alone (ia (.x = 1)))
+# expect stderr: (ia (.x = 1)) (1, (ia (.x = 2))) [(ia (.x = 3))]
+
+# ---
+# A type with parameters, and one that holds itself.
+(import imports.flow)
+(type @derive show (box a) <box: (v: a, n: num)>)
+(type @derive show (chain a) <end | link: (head: a, rest: (chain a))>)
+(def (say x) (print x (list.one x)))
+(box (1, 2)) |> say
+(box ((box ("a", 1)), 2)) |> say
+(box ((1, "b"), 3)) |> say
+(link (1, (link (2, end)))) |> say
+(link ((box (1, 2)), end))
+
+# expect stderr: (box (.v = 1, .n = 2)) [(box (.v = 1, .n = 2))]
+# expect stderr: (box (.v = (box (.v = a, .n = 1)), .n = 2)) [(box (.v = (box (.v = a, .n = 1)), .n = 2))]
+# expect stderr: (box (.v = (1, b), .n = 3)) [(box (.v = (1, b), .n = 3))]
+# expect stderr: (link (.head = 1, .rest = (link (.head = 2, .rest = end)))) [(link (.head = 1, .rest = (link (.head = 2, .rest = end))))]
+# expect value: (link (.head = (box (.v = 1, .n = 2)), .rest = end))
+
+# ---
+# A written `show` is used for what a field holds, and in place of the derived one.
+(import imports.flow)
+(type cent <cent: (n: num)>)
+(impl (show cent) (def (show c:cent) (if ((.n c) == 1) "a cent" "cents" c)))
+(type @derive show bill <bill: (total: cent, paid: [cent])>)
+(print (cent 5) (bill (.total = (cent 7), .paid = (list.one (cent 1)))))
+
+# expect error: (impl (show cent)): show is @pure in show, and its body is not pure
+
+# ---
+# The text that `show` gives is the same, in a message too.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+a = (acc ("ann", 5))
+t = (show a)
+(assert (t == "(acc (.name = ann, .balance = 5))") t)
+(assert 0 (show a))
+
+# expect error: (acc (.name = ann, .balance = 5))
+
+# ---
+# Only `show` writes the names: `eq` and `ord` compare by position.
+(import imports.flow)
+(type @derive eq @derive ord @derive show p <p: (b: num, a: num)>)
+(print ((p (.a = 1, .b = 2)) == (p (2, 1))) ((p (.a = 9, .b = 1)) < (p (.a = 0, .b = 2))) (p (2, 1)))
+
+# expect stderr: 1 1 (p (.b = 2, .a = 1))
+
+# ---
+# The tag and the fields of another module's type are written without the module.
+(import imports.flow)
+(import @qualified imports.accounts)
+(import @qualified imports.zoo)
+(print ((imports.accounts.new "ann") |> (imports.accounts.deposit 5)) (imports.accounts.box 1) (imports.accounts.swapped 1 2))
+(list.one (imports.zoo.dog (.name = "rex", .age = 3)))
+
+# expect stderr: (acc (.name = ann, .balance = 5)) (box (.v = 1)) (pair (.left = 2, .right = 1))
+# expect value: [(dog (.name = rex, .age = 3))]
+
+# ---
+# A function in a field has no `show`.
+(type @derive show rule <rule: (name: text, run: num->num)>)
+1
+
+# expect error: cannot derive show for rule: num->num has no show: function values have no impls
+
+# ---
+# Nor has a value whose type derives none.
+(type account <acc: (name: text, balance: num)>)
+(print (acc ("ann", 5)))
+
+# expect error: print writes (acc ("ann", 5)): account has no show: write (impl (show account) ...)

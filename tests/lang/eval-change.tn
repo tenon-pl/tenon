@@ -7,11 +7,11 @@ ann = (acc ("ann", 5))
 (print (ann |> (.balance = 1 + 2 * 3)) (ann |> (.account.balance = 8)))
 ann |> (.balance = 9) |> (.name = "bob") |> (print id)
 
-# expect stderr: (acc (ann, 7)) (acc (eve, 5)) (acc (ann, 5))
+# expect stderr: (acc (.name = ann, .balance = 7)) (acc (.name = eve, .balance = 5)) (acc (.name = ann, .balance = 5))
 # expect stderr: 1 0
-# expect stderr: (acc (ann, 7)) (acc (ann, 8))
-# expect stderr: (acc (bob, 9))
-# expect value: (acc (bob, 9))
+# expect stderr: (acc (.name = ann, .balance = 7)) (acc (.name = ann, .balance = 8))
+# expect stderr: (acc (.name = bob, .balance = 9))
+# expect value: (acc (.name = bob, .balance = 9))
 
 # ---
 # The value reads the whole old one, also where several fields are changed: a swap.
@@ -25,11 +25,11 @@ v = (p (1, 2, 3))
 (def (norm q) (.x q) + (.y q))
 (print (v |> (.z = norm)) (v |> (.z = (norm))) (v |> (.z = (id |> (.x = 5) |> norm))))
 
-# expect stderr: (p (11, 2, 3)) (p (2, 2, 3)) (p (7, 2, 3))
-# expect stderr: (p (2, 1, 3)) (p (2, 3, 1))
-# expect stderr: (p (2, 2, 3))
-# expect stderr: (p (123, 2, 3))
-# expect stderr: (p (1, 2, 3)) (p (1, 2, 3)) (p (1, 2, 7))
+# expect stderr: (p (.x = 11, .y = 2, .z = 3)) (p (.x = 2, .y = 2, .z = 3)) (p (.x = 7, .y = 2, .z = 3))
+# expect stderr: (p (.x = 2, .y = 1, .z = 3)) (p (.x = 2, .y = 3, .z = 1))
+# expect stderr: (p (.x = 2, .y = 2, .z = 3))
+# expect stderr: (p (.x = 123, .y = 2, .z = 3))
+# expect stderr: (p (.x = 1, .y = 2, .z = 3)) (p (.x = 1, .y = 2, .z = 3)) (p (.x = 1, .y = 2, .z = 7))
 
 # ---
 # The values run in the order written, before the new value is made.
@@ -44,10 +44,10 @@ v = (t3 (1, 2, 3))
 
 # expect stderr: c
 # expect stderr: a
-# expect stderr: (t3 (10, 2, 30))
+# expect stderr: (t3 (.a = 10, .b = 2, .c = 30))
 # expect stderr: b
 # expect stderr: then a
-# expect stderr: (t3 (2, 2, 3))
+# expect stderr: (t3 (.a = 2, .b = 2, .c = 3))
 # expect stderr: first
 # expect error: small
 
@@ -68,10 +68,10 @@ more:account->account = (.balance = .balance + 1)
 z:account->account = zero
 (print (z ann) (list.map zero both))
 
-# expect stderr: (acc (ann, 0)) (acc (ann, 6)) (acc (ann, 7))
-# expect stderr: [(acc (ann, 0)), (acc (bob, 0))] [(acc (x, 10)), (acc (x, 4))]
-# expect stderr: (acc (ann, 45)) (acc (ann, 7))
-# expect stderr: (acc (ann, 0)) [(acc (ann, 0)), (acc (bob, 0))]
+# expect stderr: (acc (.name = ann, .balance = 0)) (acc (.name = ann, .balance = 6)) (acc (.name = ann, .balance = 7))
+# expect stderr: [(acc (.name = ann, .balance = 0)), (acc (.name = bob, .balance = 0))] [(acc (.name = x, .balance = 10)), (acc (.name = x, .balance = 4))]
+# expect stderr: (acc (.name = ann, .balance = 45)) (acc (.name = ann, .balance = 7))
+# expect stderr: (acc (.name = ann, .balance = 0)) [(acc (.name = ann, .balance = 0)), (acc (.name = bob, .balance = 0))]
 
 # ---
 # Through a junction it changes every element of a list.
@@ -83,8 +83,8 @@ both = (list.concat (list.one (acc ("ann", 5))) (list.one (acc ("bob", 2))))
 (def (deep ll) ll |> (list.map (.balance = 1)))
 (print (all_up both) (list.map (list.map (.balance = 1)) (list.one both)) (deep both))
 
-# expect stderr: [(acc (ann, 0)), (acc (bob, 0))] [(acc (ann, 6)), (acc (bob, 3))]
-# expect stderr: [(acc (ann, 6)), (acc (bob, 3))] [[(acc (ann, 1)), (acc (bob, 1))]] [(acc (ann, 1)), (acc (bob, 1))]
+# expect stderr: [(acc (.name = ann, .balance = 0)), (acc (.name = bob, .balance = 0))] [(acc (.name = ann, .balance = 6)), (acc (.name = bob, .balance = 3))]
+# expect stderr: [(acc (.name = ann, .balance = 6)), (acc (.name = bob, .balance = 3))] [[(acc (.name = ann, .balance = 1)), (acc (.name = bob, .balance = 1))]] [(acc (.name = ann, .balance = 1)), (acc (.name = bob, .balance = 1))]
 
 # ---
 # In a def body, after a step, at the start of one, as an argument, and in an operand.
@@ -102,9 +102,9 @@ close:account->account = closed
 (def (both a) a |> ((.balance = 1), (.balance = .balance + 1)))
 (print (both ann))
 
-# expect stderr: (acc (ann, 8)) (acc (ann, 8)) (acc (closed, 0)) (acc (x, 5)) 1 (acc (ann, 3)) (acc (ann, 3))
-# expect stderr: 1 ((acc (ann, 1)), 2)
-# expect stderr: ((acc (ann, 1)), (acc (ann, 6)))
+# expect stderr: (acc (.name = ann, .balance = 8)) (acc (.name = ann, .balance = 8)) (acc (.name = closed, .balance = 0)) (acc (.name = x, .balance = 5)) 1 (acc (.name = ann, .balance = 3)) (acc (.name = ann, .balance = 3))
+# expect stderr: 1 ((acc (.name = ann, .balance = 1)), 2)
+# expect stderr: ((acc (.name = ann, .balance = 1)), (acc (.name = ann, .balance = 6)))
 
 # ---
 # In an @inline body, also one that reads the value at the call, and with names of its own.
@@ -119,8 +119,8 @@ ann = (acc ("ann", 5))
 (print (ann |> (up 1)) (up 1 ann) (put ann (1 + 1)) (ann |> (then_up (.balance = 0))) (f ann))
 (print (list.map (up 3) (list.one ann)))
 
-# expect stderr: (acc (ann, 6)) (acc (ann, 6)) (acc (ann, 2)) (acc (ann, 1)) (acc (ann, 149))
-# expect stderr: [(acc (ann, 8))]
+# expect stderr: (acc (.name = ann, .balance = 6)) (acc (.name = ann, .balance = 6)) (acc (.name = ann, .balance = 2)) (acc (.name = ann, .balance = 1)) (acc (.name = ann, .balance = 149))
+# expect stderr: [(acc (.name = ann, .balance = 8))]
 
 # ---
 # A value is read as at any place: an assignment, print, a junction, a case, an if, a call that the
@@ -136,14 +136,14 @@ v = (r (4, (list.concat (list.one 1) (list.one 2)), (some 3), "t"))
 (print (v |> (.n = (if (.n > 3) 100 200))) (v |> (.n = (if (.n > 9) 100 (.n + 1)))))
 (print (v |> (.o = (list.index 1 .l))))
 
-# expect stderr: (r (9, [1, 2], 3, t))
-# expect stderr: (r (8, [1, 2], 3, 8))
+# expect stderr: (r (.n = 9, .l = [1, 2], .o = 3, .t = t))
+# expect stderr: (r (.n = 8, .l = [1, 2], .o = 3, .t = 8))
 # expect stderr: in
-# expect stderr: (r (5, [1, 2], 3, t))
-# expect stderr: (r (4, [2, 3], 3, t)) (r (4, [7], 8, t)) (r (4, [1, 2], none, t))
-# expect stderr: (r (3, [1, 2], 3, t)) (r (6, [1, 2], 3, t))
-# expect stderr: (r (100, [1, 2], 3, t)) (r (5, [1, 2], 3, t))
-# expect stderr: (r (4, [1, 2], 2, t))
+# expect stderr: (r (.n = 5, .l = [1, 2], .o = 3, .t = t))
+# expect stderr: (r (.n = 4, .l = [2, 3], .o = 3, .t = t)) (r (.n = 4, .l = [7], .o = 8, .t = t)) (r (.n = 4, .l = [1, 2], .o = none, .t = t))
+# expect stderr: (r (.n = 3, .l = [1, 2], .o = 3, .t = t)) (r (.n = 6, .l = [1, 2], .o = 3, .t = t))
+# expect stderr: (r (.n = 100, .l = [1, 2], .o = 3, .t = t)) (r (.n = 5, .l = [1, 2], .o = 3, .t = t))
+# expect stderr: (r (.n = 4, .l = [1, 2], .o = 2, .t = t))
 
 # ---
 # A field that holds a function takes one as any place of a function type does.
@@ -178,8 +178,8 @@ f = (box (inc, 1))
 seven:num->num = (id * 7)
 (print (case (box (g:num->num, n)) (g n) (f |> (.n = 5))) (case (box (g:num->num, n)) (g n) (put seven f)))
 
-# expect stderr: (box (a, 2)) (box (1.5, 2)) (box (3, 1)) (box (b, 1)) (box (a, 1))
-# expect stderr: (box ((box (1, 20)), 0))
+# expect stderr: (box (.v = a, .n = 2)) (box (.v = 1.5, .n = 2)) (box (.v = 3, .n = 1)) (box (.v = b, .n = 1)) (box (.v = a, .n = 1))
+# expect stderr: (box (.v = (box (.v = 1, .n = 20)), .n = 0))
 # expect stderr: 6 7
 
 # ---
@@ -205,12 +205,12 @@ q = (x2 (3, 4, (list.one 5)))
 (def (nest b) b |> (.v = (.v |> (.v = .v + 1, .n = .n + 10)), .n = .n + (.n (.v b))))
 (print (nest (x1 (p, 1))) (nest (x2 (1, q, empty))))
 
-# expect stderr: (circle (9, c)) (sq (s, 2, 9)) (dot 9)
-# expect stderr: (circle (2, c)) (sq (s, 2, 4)) (dot 5)
-# expect stderr: [(circle (1, c)), (sq (s, 2, 2)), (dot 0)]
-# expect stderr: (x1 (2, 1)) (x2 (4, 3, [5])) (x1 (1, 3)) (x2 (4, 4, [5])) (x1 (7, 0)) (x2 (0, 7, [5]))
-# expect stderr: (x1 (16, 16)) (x2 (36, 36, [5])) (x1 (1, 2)) (x2 (3, 4, [5]))
-# expect stderr: (x1 ((x1 (2, 12)), 3)) (x2 (4, (x2 (13, 5, [5])), []))
+# expect stderr: (circle (.r = 9, .name = c)) (sq (.name = s, .side = 2, .r = 9)) (dot (.r = 9))
+# expect stderr: (circle (.r = 2, .name = c)) (sq (.name = s, .side = 2, .r = 4)) (dot (.r = 5))
+# expect stderr: [(circle (.r = 1, .name = c)), (sq (.name = s, .side = 2, .r = 2)), (dot (.r = 0))]
+# expect stderr: (x1 (.v = 2, .n = 1)) (x2 (.n = 4, .v = 3, .l = [5])) (x1 (.v = 1, .n = 3)) (x2 (.n = 4, .v = 4, .l = [5])) (x1 (.v = 7, .n = 0)) (x2 (.n = 0, .v = 7, .l = [5]))
+# expect stderr: (x1 (.v = 16, .n = 16)) (x2 (.n = 36, .v = 36, .l = [5])) (x1 (.v = 1, .n = 2)) (x2 (.n = 3, .v = 4, .l = [5]))
+# expect stderr: (x1 (.v = (x1 (.v = 2, .n = 12)), .n = 3)) (x2 (.n = 4, .v = (x2 (.n = 13, .v = 5, .l = [5])), .l = []))
 
 # ---
 # A function in a field that several tags have, and one read there.
@@ -239,10 +239,10 @@ k = (kennel ((dog ((per ("ann", 30)), empty)), 1))
 (def (each_val f t) t |> (.val = (f (.val t)), .kids = (list.map (each_val f) .kids)))
 (print (each_val (id * 2) (node ((list.one (node (empty, 2))), 1))))
 
-# expect stderr: (kennel ((dog ((per (bob, 31)), [])), 1))
-# expect stderr: (kennel ((dog ((per (ann, 30)), [good])), 2)) (kennel ((dog ((per (ann, 30)), [])), 1))
-# expect stderr: (link (11, (link (12, none))))
-# expect stderr: (node ([(node ([], 4))], 2))
+# expect stderr: (kennel (.first = (dog (.owner = (per (.name = bob, .age = 31)), .tags = [])), .n = 1))
+# expect stderr: (kennel (.first = (dog (.owner = (per (.name = ann, .age = 30)), .tags = [good])), .n = 2)) (kennel (.first = (dog (.owner = (per (.name = ann, .age = 30)), .tags = [])), .n = 1))
+# expect stderr: (link (.v = 11, .next = (link (.v = 12, .next = none))))
+# expect stderr: (node (.kids = [(node (.kids = [], .val = 4))], .val = 2))
 
 # ---
 # One value with a name.
@@ -253,8 +253,8 @@ k = (kennel ((dog ((per ("ann", 30)), empty)), 1))
 (print ((circle 3) |> (.r = .r * 2)) ((circle 3) |> (.r = 1)) ((at (1, 2)) |> (.p = (3, 4))) ((at (1, 2)) |> (.p = ((a, b) = (.p) |> (b, a)))))
 (print ((keep (list.one 1)) |> (.l = (list.concat .l (list.one 2)))))
 
-# expect stderr: (circle 6) (circle 1) (at (3, 4)) (at (2, 1))
-# expect stderr: (keep [1, 2])
+# expect stderr: (circle (.r = 6)) (circle (.r = 1)) (at (.p = (3, 4))) (at (.p = (2, 1)))
+# expect stderr: (keep (.l = [1, 2]))
 
 # ---
 # Right after a tag with fields (.FIELD = VALUE, ...) makes a value; after one without it is an
@@ -271,10 +271,10 @@ ann = (acc ("ann", 5))
 (type @derive show hold <hold: account | many: [account]>)
 (print (ann |> (hold (.balance = 2))) (ann |> (some (.balance = 3))) (ann |> (many (.name = "eve", .balance = 4))))
 
-# expect stderr: (acc (ann, 6)) (circle 3)
-# expect stderr: (acc (ann, 0))
-# expect stderr: (acc (ann, 1)) (acc (bob, 10)) (acc (ann, 1)) (acc (ann, 5))
-# expect stderr: (hold (acc (ann, 2))) (acc (ann, 3)) (many [(acc (eve, 4))])
+# expect stderr: (acc (.name = ann, .balance = 6)) (circle (.r = 3))
+# expect stderr: (acc (.name = ann, .balance = 0))
+# expect stderr: (acc (.name = ann, .balance = 1)) (acc (.name = bob, .balance = 10)) (acc (.name = ann, .balance = 1)) (acc (.name = ann, .balance = 5))
+# expect stderr: (hold (acc (.name = ann, .balance = 2))) (acc (.name = ann, .balance = 3)) (many [(acc (.name = eve, .balance = 4))])
 
 # ---
 # A tag with fields that carries a change takes it by its field or, by position, in parentheses
@@ -289,8 +289,8 @@ ann = (acc ("ann", 5))
 (print (does (act (.f = (.balance = 1))) ann) (does (act ((.balance = 2))) ann))
 (print (runs (job ((.balance = 3), 1)) ann) (runs (job (.n = 1, .f = (.balance = 4, .name = "bob"))) ann))
 
-# expect stderr: (acc (ann, 1)) (acc (ann, 2))
-# expect stderr: (acc (ann, 3)) (acc (bob, 4))
+# expect stderr: (acc (.name = ann, .balance = 1)) (acc (.name = ann, .balance = 2))
+# expect stderr: (acc (.name = ann, .balance = 3)) (acc (.name = bob, .balance = 4))
 # expect warning: runs: variable n is bound and never read
 
 # ---
@@ -306,8 +306,8 @@ rex = (imports.zoo.dog ("rex", 3))
 (def (turn d) d |> (.duo.left = .duo.right, .duo.right = .duo.left))
 (print (case (duo (a, b)) (a, b) (turn (duo (1, 2)))))
 
-# expect stderr: (dog (rex, 4)) (dog (max, 1)) (per b)
-# expect stderr: (acc (ann, 4))
+# expect stderr: (dog (.name = rex, .age = 4)) (dog (.name = max, .age = 1)) (per (.name = b))
+# expect stderr: (acc (.name = ann, .balance = 4))
 # expect stderr: (2, 1)
 
 # ---
@@ -319,8 +319,8 @@ rex = (imports.zoo.dog ("rex", 3))
 (def (g v) (a = 1 |> v |> (.x = (a = .x * 2 |> a + 1), .y = a)))
 (print (g (p (1, 2))))
 
-# expect stderr: (p (6, 11))
-# expect stderr: (p (3, 2))
+# expect stderr: (p (.x = 6, .y = 11))
+# expect stderr: (p (.x = 3, .y = 2))
 # expect warning: g: variable a is bound again before its value is read
 
 # ---

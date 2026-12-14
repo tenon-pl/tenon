@@ -300,10 +300,19 @@ pub(crate) enum Method {
     Def { def: Arc<crate::sema::defs::Def>, vars: Vec<u32>, cell: Cell },
     /// An `extern`: its declaration, its constraints on the letters.
     Extern { sig: &'static Sig, imp: Impl },
-    /// The method of `eq` or `show` that `@derive` makes, by each tag and the type it carries:
-    /// it runs the implementation for that type, which `recipes` gives by the tag's place once
+    /// The method of `eq`, `ord` or `show` that `@derive` makes, by each tag: it runs the
+    /// implementation for the type that carries, which `recipes` gives by the tag's place once
     /// the source is settled.
-    Derived { tags: Vec<(Sym, Option<Ty>)>, recipes: OnceLock<Vec<Option<DictSrc>>> },
+    Derived { tags: Arc<[DerivedTag]>, recipes: OnceLock<Vec<Option<DictSrc>>> },
+}
+
+/// A tag of a type with a derived implementation.
+#[derive(Clone)]
+pub(crate) struct DerivedTag {
+    pub(crate) name: Sym,
+    pub(crate) carries: Option<Ty>,
+    /// The fields `show` writes it by, in their order; none for another trait.
+    pub(crate) fields: Arc<[Sym]>,
 }
 
 impl ImplDef {
@@ -353,7 +362,7 @@ impl ImplDef {
                 Method::Extern { sig, .. } => out.extend(sig.wheres.iter().cloned()),
                 Method::Derived { tags, .. } => {
                     let who = Deriving(&self.tr, &self.head);
-                    tags.iter().filter_map(|(_, c)| c.as_ref()).try_for_each(|c| need(&self.tr, c, &mut out, &who))?;
+                    tags.iter().filter_map(|t| t.carries.as_ref()).try_for_each(|c| need(&self.tr, c, &mut out, &who))?;
                 }
             }
         }
@@ -362,7 +371,7 @@ impl ImplDef {
 
     /// Whether its method does what `Value::same` or `builtins::shown` does where the
     /// implementations for its letters do: one its source writes `@structural`, or one `@derive`
-    /// makes whose tags carry such types.
+    /// makes whose tags carry such types, none written by its fields.
     pub fn structural(self: &Arc<ImplDef>) -> bool {
         let mut seen = Vec::new();
         let b = self.structural_with(&mut seen);
@@ -389,7 +398,7 @@ impl ImplDef {
         }
         let b = match self.methods() {
             [Method::Extern { .. }] => self.marked,
-            [Method::Derived { recipes, .. }] => recipes.get().is_some_and(|rs| rs.iter().flatten().all(|r| r.structural_with(seen))),
+            [Method::Derived { tags, recipes }] => tags.iter().all(|t| t.fields.is_empty()) && recipes.get().is_some_and(|rs| rs.iter().flatten().all(|r| r.structural_with(seen))),
             _ => false,
         };
         if !b {
@@ -485,10 +494,8 @@ impl Dict {
             }
             Method::Derived { tags, recipes } => {
                 let recipes = recipes.get().expect("the recipes of a settled source");
-                let carried = |t: Sym| {
-                    let k = tags.iter().position(|(id, _)| *id == t).expect("a tag of the sum");
-                    recipes[k].as_ref().expect("a tag that carries a value").get(Some(&self.0.subs))
-                };
+                let place = |t: Sym| tags.iter().position(|d| d.name == t).expect("a tag of the sum");
+                let carried = |t: Sym| recipes[place(t)].as_ref().expect("a tag that carries a value").get(Some(&self.0.subs));
                 match self.0.tr.core {
                     Some(Core::Eq) => Ok(Value::Word(match (&vals[0], last.get()) {
                         (Value::Sum(s, x), Value::Sum(t, y)) if s == t => match (x, y) {
@@ -506,7 +513,12 @@ impl Dict {
                     } as u64)),
                     _ => Ok(Value::Str(Rc::new(match last.get() {
                         Value::Sum(t, None) => t.to_string(),
-                        Value::Sum(t, Some(v)) => format!("({t} {})", carried(*t).show(env, v)?),
+                        Value::Sum(t, Some(v)) => match (&*tags[place(*t)].fields, &***v) {
+                            ([], v) => format!("({t} {})", carried(*t).show(env, v)?),
+                            ([f], v) => crate::rt::by_field(t.as_str(), &[f.as_str()], &[carried(*t).show(env, v)?]),
+                            (fs, Value::Tuple(vs)) => crate::rt::by_field(t.as_str(), &fs.iter().map(|f| f.as_str()).collect::<Vec<_>>(), &carried(*t).tuple_parts(env, vs)?),
+                            (_, v) => unreachable!("a tuple, not {}", crate::host::builtins::shown(v)),
+                        },
                         v => unreachable!("a derived show of a sum, not {}", crate::host::builtins::shown(v)),
                     }
                     .into()))),
@@ -548,9 +560,14 @@ impl Dict {
 
     fn tuple_show(&self, env: &Run, x: &Value) -> Result<String, Error> {
         match x {
-            Value::Tuple(vs) => Ok(format!("({})", self.0.subs.iter().zip(vs.iter()).map(|(d, v)| d.show(env, v)).collect::<Result<Vec<_>, _>>()?.join(", "))),
+            Value::Tuple(vs) => Ok(format!("({})", self.tuple_parts(env, vs)?.join(", "))),
             v => unreachable!("a tuple, not {}", crate::host::builtins::shown(v)),
         }
+    }
+
+    /// The positions `vs` of a tuple, each as `show` writes it.
+    fn tuple_parts(&self, env: &Run, vs: &[Value]) -> Result<Vec<String>, Error> {
+        self.0.subs.iter().zip(vs).map(|(d, v)| d.show(env, v)).collect()
     }
 
     /// `x == y` by this dictionary of `eq`.
@@ -855,7 +872,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
                 }
                 Method::Derived { tags, recipes } => {
                     let who = Deriving(&i.tr, &i.head);
-                    let made = tags.iter().map(|(_, c)| c.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>()?;
+                    let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>()?;
                     let _ = recipes.set(made);
                 }
                 _ => {}
@@ -1736,10 +1753,10 @@ pub(crate) fn method_sig(full: Full) -> Option<&'static Sig> {
 }
 
 /// The implementation of the trait the alias item `alias` names `w` after `@derive`, for its
-/// type `head` (its letters `letters`) whose tags carry `tags` (the alias itself where it refers
+/// type `head` (its letters `letters`) of the tags `tags` (carrying the alias itself where it refers
 /// to itself): by the tag, then by the implementations for the types they carry. An alias of
 /// the same type with an implementation `@derive` made has that one; none is made again.
-pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: Vec<(Sym, Option<Ty>)>) -> Result<Option<Arc<ImplDef>>, String> {
+pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[DerivedTag]) -> Result<Option<Arc<ImplDef>>, String> {
     let tr = match lookup(w)? {
         Some(t) => t,
         None => {
@@ -1764,6 +1781,8 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: Vec<
             false => Err(format!("{} {} is implemented in {} and by @derive in {}: one impl for a type", tr.shown(), pattern(head), o.module, crate::parse::names::own())),
         };
     }
+    let written = |t: &DerivedTag| if tr.core == Some(Core::Show) { t.clone() } else { DerivedTag { fields: Arc::default(), ..t.clone() } };
+    let tags: Arc<[DerivedTag]> = tags.iter().map(written).collect();
     let imp = Arc::new(ImplDef {
         tr: tr.clone(),
         module: crate::parse::names::own(),

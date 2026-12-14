@@ -106,8 +106,9 @@ pub enum MethodImpl {
     Instances(Vec<FnId>),
     /// An `extern`, by its full name.
     Extern(Full),
-    /// Made by `@derive`.
-    Derived,
+    /// Made by `@derive`: the fields `show` writes each tag of the sum by, none where it writes the value
+    /// carried as it is.
+    Derived(Vec<std::sync::Arc<[Sym]>>),
 }
 
 /// Where a node comes from: the module and the step as written.

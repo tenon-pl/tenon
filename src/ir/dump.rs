@@ -41,7 +41,10 @@ fn written(p: &Program, own: Option<&str>) -> String {
                 MethodImpl::Def { f, dicts: ds } => format!("f{f}{}", dicts(ds)),
                 MethodImpl::Instances(fs) => format!("[{}]", fs.iter().map(|f| format!("f{f}")).collect::<Vec<_>>().join(" ")),
                 MethodImpl::Extern(n) => n.to_string(),
-                MethodImpl::Derived => "derived".into(),
+                MethodImpl::Derived(tags) => {
+                    let by: Vec<String> = tags.iter().map(|fs| fs.iter().map(|f| format!(" .{f}")).collect()).collect();
+                    if by.iter().all(String::is_empty) { "derived".into() } else { format!("derived by{}", by.join(" |")) }
+                }
             })
             .collect();
         let _ = writeln!(out, "impl i{i} ({} {}) in {}: {}", m.tr, ty_text(&m.head), m.module, methods.join(", "));

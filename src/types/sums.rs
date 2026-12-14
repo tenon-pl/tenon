@@ -338,9 +338,9 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             true => Impl::native(move |_, x: Last| Ok(Value::Sum(id, Some(Rc::new(x.value().into()))))),
             false => Impl::native(move |_, _| Ok(Value::Sum(id, None))),
         }, true);
-        derived.push((id, carries.clone()));
-        let fields = fields.iter_mut().find(|(t, _)| *t == tag).map_or_else(Vec::new, |(_, names)| std::mem::take(names));
-        tags.push(TagDef { name: tag, carries, fields: fields.into(), ctor });
+        let fields: Arc<[Sym]> = fields.iter_mut().find(|(t, _)| *t == tag).map_or_else(Vec::new, |(_, names)| std::mem::take(names)).into();
+        derived.push(super::traits::DerivedTag { name: id, carries: carries.clone(), fields: fields.clone() });
+        tags.push(TagDef { name: tag, carries, fields, ctor });
     }
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -351,7 +351,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         if derives[..i].contains(w) {
             return Err(format!("{written} derives {w} twice"));
         }
-        made.extend(super::traits::derive(*w, &written, &ty, &letters, derived.clone())?);
+        made.extend(super::traits::derive(*w, &written, &ty, &letters, &derived)?);
     }
     Ok(made)
 }
