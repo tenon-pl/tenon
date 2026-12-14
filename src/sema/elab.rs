@@ -410,6 +410,7 @@ impl<'a> Elab<'a> {
     fn paren_pipe(&mut self, pl: &Pipeline) -> Result<Pipe, String> {
         Ok(seq_of(self.inside(|e| e.stages(Stages::of(pl), Vec::new()))?))
     }
+
     /// The stages of a pipeline whose first `stages` are elaborated already.
     pub(crate) fn stages(&mut self, ss: Stages, mut stages: Vec<Pipe>) -> Result<Vec<Pipe>, String> {
         for i in 0..ss.len() {
@@ -528,7 +529,6 @@ impl<'a> Elab<'a> {
             None => std::borrow::Cow::Borrowed(sig),
         }
     }
-
 
     /// A top-level statement: its steps, each with what it gives.
     fn statement(&mut self, pl: &Pipeline) -> Result<Vec<Top>, String> {
