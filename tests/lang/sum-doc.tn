@@ -417,8 +417,8 @@ ann = (acc (.name = "ann", .balance = 0))
 (print ann (ann |> (deposit 5)) (acc ("bob", 7)) (.balance ann) ((list.one ann) |> .name) (rich ann))
 (print (ann |> (.name = "bob", .balance = 7)) (case (acc (who = .name)) who ann) (list.map (.balance = 1) (list.one ann)) ((list.one ann) |> (.balance = 2)))
 
-# expect stderr: (acc (ann, 0)) (acc (ann, 5)) (acc (bob, 7)) 0 [ann] 0
-# expect stderr: (acc (bob, 7)) ann [(acc (ann, 1))] [(acc (ann, 2))]
+# expect stderr: (acc (.name = ann, .balance = 0)) (acc (.name = ann, .balance = 5)) (acc (.name = bob, .balance = 7)) 0 [ann] 0
+# expect stderr: (acc (.name = bob, .balance = 7)) ann [(acc (.name = ann, .balance = 1))] [(acc (.name = ann, .balance = 2))]
 # expect signature rich: (rich a:account) num
 # expect signature deposit: (deposit n:num a:account) account
 
@@ -434,7 +434,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 (def (area s) (case (circle (r = .r)) 3 * r * r (rect (h = .h, w = .w)) w * h dot 0 s))
 (print (area (rect (.h = 2, .w = 5))))
 
-# expect stderr: 8 (circle 4)
+# expect stderr: 8 (circle (.r = 4))
 # expect stderr: 10
 # expect signature go: (go n:num r:rule) num
 
@@ -469,8 +469,8 @@ older:person->person = (.age = .age + 1)
 (def (does a p) (case (run f:person->person) (f p) idle p a))
 (print (put "a" (box ("b", 1))) ((stop ("done", 7)) |> (.at = .at + 1)) (older (per ("bob", 3))) (does (run (.age = 0)) (per ("bob", 3))))
 
-# expect stderr: (dog (max, (per (ann, 30)))) (dog (rex, (per (ann, 31)))) [(per (ann, 0))]
-# expect stderr: (box (a, 1)) (stop (done, 8)) (per (bob, 4)) (per (bob, 0))
+# expect stderr: (dog (.name = max, .owner = (per (.name = ann, .age = 30)))) (dog (.name = rex, .owner = (per (.name = ann, .age = 31)))) [(per (.name = ann, .age = 0))]
+# expect stderr: (box (.v = a, .n = 1)) (stop (.why = done, .at = 8)) (per (.name = bob, .age = 4)) (per (.name = bob, .age = 0))
 # expect signature put: (put x:a b:(box a)) (box a)
 # expect signature does: (does a:act p:person) person
 # expect signature held: (none)

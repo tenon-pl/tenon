@@ -79,7 +79,7 @@ t:(a: num, b: num) = (1, 2)
 (type @derive show t <a: (x:num?,y:[num],z: num?)>)
 (print (a (.x=(some 1), .y=empty, .z=none)))
 
-# expect stderr: (a (1, [], none))
+# expect stderr: (a (.x = 1, .y = [], .z = none))
 
 # ---
 # Every field once.

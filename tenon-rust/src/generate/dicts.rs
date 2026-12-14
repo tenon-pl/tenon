@@ -143,12 +143,12 @@ impl<'p> Gen<'p> {
                 ds.push(self.dict_fn(m, x)?);
             }
             let mut s = String::new();
-            let mut parts = |x: &str| match named(ts.len(), |k| format!("{x}{k}")) {
-                Some((pattern, names)) => {
-                    writeln!(s, "    let {pattern} = {x};").unwrap();
-                    names
+            let mut parts = |x: &str| {
+                let (bind, parts) = positions(ts.len(), x);
+                if let Some(b) = bind {
+                    writeln!(s, "    {b}").unwrap();
                 }
-                None => (0..ts.len()).map(|k| format!("&{x}.{k}")).collect(),
+                parts
             };
             match m {
                 Dm::Eq => {
@@ -203,7 +203,7 @@ impl<'p> Gen<'p> {
             });
         }
         match first {
-            Some(MethodImpl::Derived) => {
+            Some(MethodImpl::Derived(fields)) => {
                 let Some(s) = sum_of(t) else { return Err(format!("{} of {}", method_name(m.role()), ty_text(t))) };
                 let name = self.rty(t)?;
                 let opt = t.opt_of().is_some();
@@ -223,6 +223,19 @@ impl<'p> Gen<'p> {
                         }
                         (Dm::Eq | Dm::Le, None) => writeln!(arms, "        ({}, {}) => Ok(true),", pat(k, None), pat(k, None)).unwrap(),
                         (Dm::Lt, None) => {}
+                        (Dm::Show, Some(ct)) if !fields[k].is_empty() => {
+                            let (bind, held) = match &ct {
+                                Ty::Tuple(ts) if fields[k].len() > 1 => {
+                                    let (bind, parts) = positions(ts.len(), "v");
+                                    (bind, ts.iter().zip(parts).collect())
+                                }
+                                ct => (None, vec![(ct, "v".to_string())]),
+                            };
+                            let shown = held.into_iter().map(|(t, x)| Ok(format!("{}(cx, {x})?", self.dict_fn(m, t)?))).collect::<R<Vec<_>>>()?;
+                            let names: Vec<String> = fields[k].iter().map(|f| format!("{:?}", f.as_str())).collect();
+                            let call = format!("Ok(rt::by_field({:?}, &[{}], &[{}]))", tag.as_str(), names.join(", "), shown.join(", "));
+                            writeln!(arms, "        {} => {{ {} {call} }}", pat(k, Some("v")), bind.unwrap_or_default()).unwrap();
+                        }
                         (Dm::Show, Some(ct)) => {
                             let d = self.dict_fn(m, &ct)?;
                             writeln!(arms, "        {} => Ok(format!(\"({} {{}})\", {d}(cx, v)?)),", pat(k, Some("v")), tag).unwrap();
@@ -287,6 +300,14 @@ impl<'p> Gen<'p> {
             }
             _ => Err(format!("the implementation of {tr} for {}", ty_text(t))),
         }
+    }
+}
+
+/// What binds the positions of the tuple `x` of `n`, where they need names, and how each is written.
+fn positions(n: usize, x: &str) -> (Option<String>, Vec<String>) {
+    match named(n, |k| format!("{x}{k}")) {
+        Some((pattern, names)) => (Some(format!("let {pattern} = {x};")), names),
+        None => (None, (0..n).map(|k| format!("&{x}.{k}")).collect()),
     }
 }
 

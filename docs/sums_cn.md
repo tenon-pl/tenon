@@ -425,7 +425,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 和类型的值是一个标签和它带的值。
 
 - 同一个类型的值按标签比较：相同当且仅当标签相同、带的值相同。
-- `@derive show` 生成的实现照构造的写法写：`nothing`、`(just 3)`、`(cons (1, (cons (2, nil))))`、`(rect (2, 5))`。标签写名字，不写模块。
+- `@derive show` 生成的实现照构造的写法写：`nothing`、`(just 3)`、`(cons (1, (cons (2, nil))))`、`(rect (2, 5))`；标签有字段名时按字段写，`(acc (.name = ann, .balance = 0))`（第 8 节）。标签写名字，不写模块。
 - `@derive eq` 生成的实现在标签相同、带的值相等时为 1。
 - 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option` 的类型定义的值是 Rust 的 `Option`（第 2 节），例如 `list.index` 给出的 `num?`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
@@ -485,15 +485,15 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 ```
 (type @derive show account <acc: (name: text, balance: num)>)
 
-ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
+ann = (acc (.name = "ann", .balance = 0))                                  # (acc (.name = ann, .balance = 0))
 (.balance ann)                                                             # 0
 (def (rich a) (.balance a) > 100)                                          # (rich a:account) num
 ((list.one ann) |> .name)                                                  # [ann]
 (def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
-(ann |> (deposit 5))                                                       # (acc (ann, 5))
-(ann |> (.name = "bob", .balance = 7))                                     # (acc (bob, 7))
+(ann |> (deposit 5))                                                       # (acc (.name = ann, .balance = 5))
+(ann |> (.name = "bob", .balance = 7))                                     # (acc (.name = bob, .balance = 7))
 (case (acc (who = .name)) who ann)                                         # ann
-(acc ("bob", 7))                                                           # 按位置写，同没有名字时
+(acc ("bob", 7))                                                           # (acc (.name = bob, .balance = 7))：按位置写，同没有名字时
 ```
 
 - **定义**：`TAG: (NAME: TYPE, ...)` 给每个位置写名字，要么全写，要么全不写；同一个标签里名字不重复。只带一个值也可以写名字，`circle: (r: num)`：标签带的就是这个 `num`，不是元组。
@@ -524,7 +524,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 double = (rule (.run = (id * 2), .name = "double"))
 (def (go n:num r) (case (rule (f:num->num = .run)) (f n) r))               # (go n:num r:rule) num
 (go 4 double)                                                              # 8
-3 |> (circle (.r = inc))                                                   # (circle 4)
+3 |> (circle (.r = inc))                                                   # (circle (.r = 4))
 (def (area s) (case (circle (r = .r)) 3 * r * r (rect (h = .h, w = .w)) w * h dot 0 s))
 (area (rect (.h = 2, .w = 5)))                                             # 10
 ```
@@ -554,17 +554,17 @@ age_of:person->num = .age
 (type event <start: (at: num) | stop: (why: text, at: num)>)
 
 rex = (dog ("rex", (per ("ann", 30))))
-(rex |> (.name = "max"))                                                   # (dog (max, (per (ann, 30))))
-(rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (rex, (per (ann, 31))))：字段里的字段
-((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (ann, 0))]
+(rex |> (.name = "max"))                                                   # (dog (.name = max, .owner = (per (.name = ann, .age = 30))))
+(rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (.name = rex, .owner = (per (.name = ann, .age = 31))))：字段里的字段
+((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (.name = ann, .age = 0))]
 (def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
-((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (done, 8))
+((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (.why = done, .at = 8))
 older:person->person = (.age = .age + 1)
-(older (per ("bob", 3)))                                                   # (per (bob, 4))
+(older (per ("bob", 3)))                                                   # (per (.name = bob, .age = 4))
 
 (type act <run: person->person | idle>)
 (def (does a p) (case (run f:person->person) (f p) idle p a))              # (does a:act p:person) person
-(does (run (.age = 0)) (per ("bob", 3)))                                   # (per (bob, 0))
+(does (run (.age = 0)) (per ("bob", 3)))                                   # (per (.name = bob, .age = 0))
 ```
 
 </details>
@@ -585,7 +585,7 @@ older:person->person = (.age = .age + 1)
 **造**
 
 - 一个字段里绑定的名字，写在它后面的字段读得到。
-- `print` 和 `@derive show` 生成的实现按位置写出值：`(acc (ann, 0))`。
+- `@derive show` 生成的实现把值写成造它的样子，不管它是怎样造的：每个字段都写，照定义的次序，字段里的值照它的类型的 `show` 写。`print`、程序的值和 `repl` 也就这样写。只有一个字段时也一样，`(circle (.r = 2))`；同一个类型里没有字段名的标签照旧。
 - 打印程序和报错时按字段写，次序照写下的。
 - 有字段名的标签按位置带一个换字段的函数时，给它自己的括号：`(type act <run: (f: account->account)>)` 之后写 `(run ((.balance = 0)))` 或 `(run (.f = (.balance = 0)))`。
 

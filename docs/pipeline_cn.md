@@ -127,7 +127,7 @@ l = (list.concat (list.one 3) (list.one 5))
 | 列表 | `[1, 2]`、`[]` |
 | `X?` | 那个值，或 `none` |
 | 元组 | `(1, a)` |
-| 带 `@derive show` 的类型定义 | 构造的写法：`nothing`、`(just 3)` |
+| 带 `@derive show` 的类型定义 | 构造的写法：`nothing`、`(just 3)`、`(acc (.name = ann, .balance = 0))` |
 | 外部值 | 照它的库的写法 |
 
 - 函数值和含函数值的值不能打印，也不能作程序的值（检查错误）。

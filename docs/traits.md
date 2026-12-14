@@ -490,7 +490,7 @@ The sources also write `@rust` for each (section 1):
 
 **Structural impls**
 
-- An impl of `eq` or `show` is **structural** when it is marked `@structural` (section 2), derived, or the tuple rule, and the impls it carries are structural too.
+- An impl of `eq` or `show` is **structural** when it is marked `@structural` (section 2), derived, or the tuple rule, and the impls it carries are structural too. The derived `show` of a type with a tag that has field names is not: a value does not hold their names.
 - A derived sum type that carries itself (`(type @derive eq nums <nil | cons: (num, nums)>)`, `<leaf | node: [tree]>`) counts itself as structural, so only the other impls it carries are looked at.
 - With a structural impl, comparing and writing look only at the value and run no method: `==`, `distinct`, `same` and `first` compare by structure, and `print` and the program's value write by structure. All other impls run their methods.
 - The default is not structural. Registered sources mark it; the core does not go by name. std marks `eq` of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`. `show` of the number types other than `num`, `(show [a])` and `(show a?)` (values written without tags) are not marked and run their methods.
@@ -533,7 +533,7 @@ The sources also write `@rust` for each (section 1):
   |---|---|
   | `eq` | 1 when the two values have the same tag and the values held are equal by their type's `eq` (by the tuple rule when the value held is a tuple) |
   | `ord` | first by tag name (the tags of a sum type have no order, so only by name); with the same tag, by the `<` and `<=` of the values held; for the same tag with no value, `<` is 0 and `<=` is 1 |
-  | `show` | a tag with no value writes its name; one with a value writes `(TAG VALUE)`, the value by its type's `show`; the tag writes only its name, not its module |
+  | `show` | a tag with no value writes its name; one with a value writes `(TAG VALUE)`, the value by its type's `show`; one with field names writes `(TAG (.FIELD = VALUE, ...))`, the fields in the order of the definition, each by its type's `show` ([Sum types, case and type definitions](sums.md#fields) section 8); the tag writes only its name, not its module |
 
   ```
   (type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
@@ -555,8 +555,8 @@ The sources also write `@rust` for each (section 1):
 **What it generates**
 
 - The method's result is the type the trait declares.
-- When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7).
-- `show` writes `(just 3)`, `(cons (1, nil))`.
+- When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7), except the `show` of a type with a tag that has field names.
+- `show` writes `(just 3)`, `(cons (1, nil))`, `(acc (.name = ann, .balance = 0))`.
 - A recursive type definition (`list`) uses this impl for itself in the values it holds.
 
 **Context**

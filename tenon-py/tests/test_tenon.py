@@ -66,6 +66,12 @@ def test_sums():
     p = tenon.Program("(type @derive eq @derive show color <red | green: num>)\nc = red\n(c, (green 3))")
     assert p.value_type == "(color, color)"
     assert p.run() == (tenon.Tagged("red"), tenon.Tagged("green", 3))
+    s = tenon.Session()
+    s.feed("(type @derive show account <acc: (name: text, balance: num)>)")
+    assert s.feed('(acc ("ann", 5))') == tenon.Tagged("acc", ("ann", 5)) and s.shown == "(acc (.name = ann, .balance = 5))"
+    out = []
+    s.feed('(print (one (acc ("ann", 5))))', output=out.append)
+    assert out == ["[(acc (.name = ann, .balance = 5))]\n"]
     assert repr(tenon.Tagged("green", 5)) == "Tagged(\"green\", 5)"
     p = tenon.Program("(type @derive show (maybe a) <none | some: a>)\n((program.some 3), (opt.some 4), (index 1 (one 2)))")
     assert p.value_type == "((maybe num), num?, num?)"

@@ -490,7 +490,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 **结构化的实现**
 
-- `eq`、`show` 的实现是**结构化的**，指它标了 `@structural`（第 2 节）、是 derive 的或是元组的规则，而且所带的实现也是结构化的。
+- `eq`、`show` 的实现是**结构化的**，指它标了 `@structural`（第 2 节）、是 derive 的或是元组的规则，而且所带的实现也是结构化的。有标签带字段名的类型 derive 的 `show` 除外：值里没有字段名。
 - derive 的和类型带着自己时（`(type @derive eq nums <nil | cons: (num, nums)>)`、`<leaf | node: [tree]>`），它自己算作结构化的，所以只看所带的别的实现。
 - 实现是结构化的时，比较和写出只看值，不运行方法：`==`、`distinct`、`same`、`first` 按结构比较，`print` 和程序的值按结构写。别的实现都运行方法。
 - 默认不是结构化的，由登记的源标出，核心不按名字认。std 标了十个数类型的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。`num` 以外的数类型的 `show`、`(show [a])`、`(show a?)`（值不写标签）没有标，运行它们的方法。
@@ -533,7 +533,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
   |---|---|
   | `eq` | 两个值的标签相同、带的值按它的类型的 `eq` 相等时为 1（带的值是元组时照元组的规则） |
   | `ord` | 先按标签的名字排（和类型的标签没有先后，所以只能按名字）；标签相同时按带的值的 `<`、`<=`；不带值的标签相同时 `<` 是 0、`<=` 是 1 |
-  | `show` | 不带值的标签写名字；带值的写 `(TAG VALUE)`，带的值照它的类型的 `show` 写；标签只写名字，不写模块 |
+  | `show` | 不带值的标签写名字；带值的写 `(TAG VALUE)`，带的值照它的类型的 `show` 写；标签有字段名时写 `(TAG (.FIELD = VALUE, ...))`，字段照定义的次序，各照它的类型的 `show` 写（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）；标签只写名字，不写模块 |
 
   ```
   (type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
@@ -555,8 +555,8 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 **生成什么**
 
 - 方法的结果是 trait 声明的类型。
-- 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）。
-- `show` 写出 `(just 3)`、`(cons (1, nil))`。
+- 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）；有标签带字段名的类型的 `show` 不是。
+- `show` 写出 `(just 3)`、`(cons (1, nil))`、`(acc (.name = ann, .balance = 0))`。
 - 递归的类型定义（`list`）带的值里的它自己用这个实现。
 
 **上下文**
