@@ -113,17 +113,16 @@ fn seq_warnings(tops: &[(String, super::check::Uses)], drops: &[Vec<Dropped>], o
 /// statements bound get none. Each kind apart, in that order.
 fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, spelled: &std::cell::OnceCell<Vec<Spelled<'a>>>, globals: &[&'a str], at: &dyn Fn(String) -> String) -> [Vec<String>; 3] {
     let mut out: [Vec<String>; 3] = Default::default();
-    let own = |r: &&Name| !r.is_fresh() || crate::types::sums::branch_local(**r);
     let bound = &uses.bound[uses.earlier..];
     if unread {
         let reads: rustc_hash::FxHashSet<&Name> = uses.reads.iter().collect();
-        let mut never: Vec<&Name> = bound.iter().filter(|r| !reads.contains(r) && own(r)).collect();
+        let mut never: Vec<&Name> = bound.iter().filter(|r| !reads.contains(r)).collect();
         never.dedup();
         out[0].extend(never.into_iter().map(|r| at(format!("{} {} is bound and never read", uses.kind(*r), r.written()))));
     }
     let mut dead: Vec<&Name> = Vec::new();
     let mut seen: rustc_hash::FxHashSet<std::borrow::Cow<'static, str>> = Default::default();
-    for r in uses.dead.iter().filter(own) {
+    for r in &uses.dead {
         if seen.insert(r.written()) {
             dead.push(r);
         }
@@ -132,7 +131,7 @@ fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, spelled: 
     out[1].extend(uses.idle_assign.iter().map(|t| at(format!("{} {t} is bound and never read", uses.kind_text(t)))));
     out[1].extend(uses.reassigned.iter().map(|v| at(format!("{v} is assigned again before anything reads it"))));
     let earlier = &uses.bound[..uses.earlier];
-    let named = bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && !earlier.contains(r) && own(r));
+    let named = bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && !earlier.contains(r));
     let mut named: Vec<(std::borrow::Cow<str>, &Name)> = named.map(|r| (r.written(), r)).collect();
     named.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
     named.dedup_by(|a, b| a.0 == b.0);

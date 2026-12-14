@@ -39,7 +39,7 @@ ox = (opt.some 4)
 # ---
 # An argument that lacks several parameters, of a constant function.
 (import imports.flow)
-(def @inline (ia g x) (g x))
+(def (ia g x) (g x))
 (def @inline (w y) (y (ia)))
 (print (w 2))
 

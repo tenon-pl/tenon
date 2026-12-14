@@ -283,7 +283,7 @@ h:num->num = (num.if 1 (mk 2) mk 5)
 (def (mk n:num) (add n))
 j:text->num = (mk 2)
 
-# expect error: j holds text->num; (mk 2) is num->num
+# expect error: j holds text->num; (mk 2) gives num->num
 
 # ---
 # A type not known where the argument is read waits for the other uses, in either order; one left a
@@ -591,7 +591,7 @@ h:num->num = (mk id)
 (def (mk n:num) (add n))
 h:text->num = (mk 2)
 
-# expect error: h holds text->num; (mk 2) is num->num
+# expect error: h holds text->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)

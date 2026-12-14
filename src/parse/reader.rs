@@ -2005,7 +2005,7 @@ impl<F: FnOnce() -> String> Expected for F {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sema::ast::{Fun, Head as Applied, Pipe, Slot};
+    use crate::sema::ast::{Fun, Pipe, Slot};
     use crate::parse::lexer::lex;
     use crate::parse::source::{Program, items_of, top_assignment};
     use crate::interp::vars::var;
@@ -2093,7 +2093,7 @@ mod tests {
             Node::Str(_) => leaf("S"),
             Node::Name(n) | Node::Typed(n, _) => leaf(&full_name(n)),
             Node::Ops(_) | Node::Applied { .. } => leaf("E"),
-            Node::Paren(_) if x.head_name().is_some_and(|n| n == "case") => leaf("case"),
+            Node::Paren(_) if x.head_stage().is_some_and(|s| matches!(&s.items[0].node, Node::Name(n) if *n == "case")) => leaf("case"),
             Node::Paren(p) => written(p),
             Node::Tuple(ps) => Shape::Tuple(ps.iter().map(written).collect()),
             Node::Assign(lhs, rhs) => {
@@ -2124,7 +2124,6 @@ mod tests {
         match s {
             Slot::Global(i) => var(*i).full().to_string(),
             Slot::Local(n, _) | Slot::Param(_, n, _) => n.to_string(),
-            Slot::Given(k) => format!("#{k}"),
             Slot::Blank => "_".into(),
         }
     }
@@ -2147,13 +2146,9 @@ mod tests {
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
             Pipe::Seq(ps) => steps(ps.iter().map(built).collect::<Vec<_>>()),
             Pipe::Bind(s, rhs, ..) => Shape::Assign(slot(s), Box::new(built(rhs))),
-            Pipe::FnValue(q) => built(q),
-            Pipe::Tuple(ps, _) => Shape::Tuple(ps.iter().map(|(q, _)| built(q)).collect()),
+            Pipe::Tuple(ps, _) => Shape::Tuple(ps.iter().map(built).collect()),
             Pipe::Unpack(ss, q, _) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
-            Pipe::Apply(a) => match &a.head {
-                Applied::Call { written, .. } => built(written),
-                Applied::Value(f, args) => call(std::iter::once(built(f)).chain(args.iter().map(|(q, _)| built(q))).collect()),
-            },
+            Pipe::Apply(x, args) => applied(&slot(x), args),
         }
     }
 
@@ -2199,10 +2194,10 @@ mod tests {
         for (name, want) in &last {
             let name = *name;
             let named = prog.defs().get_full(name).or_else(|| prog.defs().get_role(name)).unwrap();
-            let got = match &named.def {
-                Some(d) if built(&d.body) != *want => built(&d.pipeline),
-                Some(d) => built(&d.body),
-                None => built(&named.pipe()),
+            let d = named.def.as_ref().expect("a function defined");
+            let got = match built(&d.body) {
+                b if b != *want => built(&d.pipeline),
+                b => b,
             };
             assert_eq!(&got, want, "{what}: def {name}");
         }

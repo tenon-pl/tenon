@@ -21,8 +21,8 @@ pub enum Pipe {
     Var(Slot),
     /// A function applied to its arguments in the order of its parameters; a last parameter
     /// written follows the others (`(minimal lim g)`, `(size (main g))`;
-    /// `builtins::Builtin::last_at`). Written without the arguments it is a function value
-    /// (`print`).
+    /// `builtins::Builtin::last_at`). The arguments it lacks, the value it is given fills; where
+    /// none is, it is a function value.
     App(Fun, Args),
     /// Each in turn on what the one before gives (`a |> b`), as a scope; it gives what the last
     /// gives (`(lowbits |> size)`).
@@ -34,20 +34,16 @@ pub enum Pipe {
     /// holds the `@convert` the value bound takes, for a function variable the one its result
     /// takes. The right side holds where the whole assignment is written.
     Bind(Slot, Placed<Pipe>, Cell, Written),
-    /// A function, built-in or `def`, written alone where it is not applied: in an argument
-    /// of a type of its own (`Sig::each`, `print`) where it lacks other arguments or the step
-    /// has no previous output, or a function without a result with no previous output.
-    FnValue(std::sync::Arc<Pipe>),
-    /// A tuple `(a, b, ...)`: each position and its type, evaluated on the value the step is given.
-    /// The positions, and the cell of the `@convert`s of the results of those of function type.
-    Tuple(Placed<[(Pipe, Ty)]>, Cell),
+    /// A tuple `(a, b, ...)`: its positions, and the cell of the `@convert`s of the results of those
+    /// of function type.
+    Tuple(Placed<[Pipe]>, Cell),
     /// `(a, b, ...) = t`: each local variable bound to its position of the tuple `t`, the value
     /// it is given passing on. The right side holds where the whole assignment is written.
     /// What is written is the tuple's type (`names_written`).
     Unpack(std::sync::Arc<[Slot]>, Placed<Pipe>, Written),
-    /// A function applied to fewer arguments than it takes, or a function value applied to
-    /// arguments (`docs/evaluation.md` section 8).
-    Apply(std::sync::Arc<Apply>),
+    /// A parameter or a function variable called with the arguments written (`docs/evaluation.md`
+    /// section 8).
+    Apply(Slot, Args),
 }
 
 impl Drop for Pipe {
@@ -88,15 +84,6 @@ impl<V: Copy> Facts<V> {
         }
     }
 
-    /// `f` of `p`, found once.
-    pub(crate) fn of(&mut self, p: &Pipe, f: impl FnOnce(&mut Self) -> V) -> V {
-        if let Some(v) = self.get(p) {
-            return v;
-        }
-        let v = f(self);
-        self.put(p, v);
-        v
-    }
 }
 
 impl Pipe {
@@ -262,89 +249,13 @@ pub struct Literal {
     pub ty: Ty,
 }
 
-/// A function applied to the arguments written and, where `takes_previous`, the previous step's
-/// output: the parameters left (`holes`) make the function value the step gives; a function value
-/// applied so that none are left gives its result.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Apply {
-    /// A named function: its call with each parameter not written read as `Slot::Given(k)`,
-    /// `k` the position among `holes`; or the function value applied (`Head::Value`).
-    pub head: Head,
-    /// The parameters left after the arguments written, in order, the one the previous step's
-    /// output fills last when it is one of them.
-    pub holes: Vec<Param>,
-    /// The previous step's output fills the last of `holes`.
-    pub takes_previous: bool,
-    /// What the function gives once every parameter is filled.
-    pub result: Ty,
-    /// How the previous step's output is fed to it.
-    pub feed: Cell,
-    pub at: At,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Head {
-    /// The call with every parameter, the call as written (`(f1 3)`), how many parameters it
-    /// takes, and whether the last hole is the list the call runs on rather than an argument.
-    Call { call: Pipe, written: Pipe, arity: usize, on_set: bool },
-    /// A function value (a parameter, a function variable) and the arguments written for its
-    /// first parameters, with their types.
-    Value(Pipe, Vec<(Pipe, Ty)>),
-}
-
-impl Apply {
-    /// The type of what the step gives: the function of the parameters left, or the result
-    /// where the previous step's output fills them all.
-    pub fn gives(&self) -> Ty {
-        let left = if self.takes_previous { 0 } else { self.holes.len() };
-        Ty::function(&self.holes[..left].iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), self.result.clone())
-    }
-
-    /// The call of a named function it is.
-    pub(crate) fn written_call(&self) -> Option<(&Fun, &Args)> {
-        match &self.head {
-            Head::Call { call: Pipe::App(f, args), .. } => Some((f, args)),
-            _ => None,
-        }
-    }
-
-    /// The function it calls where the previous step's output fills the parameters left.
-    pub(crate) fn filled_call(&self) -> Option<&Fun> {
-        match &self.head {
-            Head::Call { call: Pipe::App(f, _), .. } if self.takes_previous => Some(f),
-            _ => None,
-        }
-    }
-
-    /// The function's name, for errors.
-    pub fn name(&self) -> String {
-        match &self.head {
-            Head::Call { written: Pipe::App(Fun::Builtin(b), _), .. } => b.shown(),
-            Head::Call { written: Pipe::App(Fun::Def(c), _), .. } => c.def.shown(),
-            Head::Call { written, .. } => show(written),
-            Head::Value(f, _) => show(f),
-        }
-    }
-
-    /// `f` on each term inside, the rest as it is.
-    pub fn map<E>(&self, mut f: impl FnMut(&Pipe) -> Result<Pipe, E>) -> Result<Apply, E> {
-        let head = match &self.head {
-            Head::Call { call, written, arity, on_set } => Head::Call { call: f(call)?, written: f(written)?, arity: *arity, on_set: *on_set },
-            Head::Value(h, args) => Head::Value(f(h)?, args.iter().map(|(q, t)| Ok((f(q)?, t.clone()))).collect::<Result<_, E>>()?),
-        };
-        Ok(Apply { head, ..self.clone() })
-    }
-}
-
 /// A `@junction` or `@convert` definition chosen at a site, as lowering calls it: the call of its
-/// body checked on its own (`defs::RoleSig::run`), its arguments (the step, as the first value
-/// the run is given) with the cell of the dictionaries of its constraints there, and the
+/// body checked on its own (`defs::RoleSig::run`), and the
 /// built-in its body is one call of, its parameters its arguments in order, which then runs
 /// without a call of the body.
 pub struct RoleCall {
     pub def: std::sync::Arc<super::defs::Def>,
     pub call: std::sync::Arc<Call>,
-    pub args: Args,
     pub direct: Option<crate::host::builtins::BuiltinRef>,
 }
 
@@ -581,14 +492,9 @@ pub enum Slot {
     /// A local variable of the run, looked up in the text. A value variable read gives its
     /// value whatever the step is given; a function variable is applied to that value.
     Local(Name, Holds),
-    /// A function parameter of the function whose body this is, by its position, and its name:
-    /// the argument runs where the call is written (a value parameter is read as a local
-    /// variable; this reads its argument only where an `@inline` call binds it). The cell holds
+    /// A parameter of the function whose body this is, by its position, and its name. The cell holds
     /// how a step of it is fed the value it is given.
     Param(usize, Name, Cell),
-    /// The argument a function value was given for its parameter `k` (`Apply::holes`), in the
-    /// run of the call it completes.
-    Given(usize),
     /// A position of a destructuring binding written `_`, which binds nothing.
     Blank,
 }
@@ -673,10 +579,9 @@ impl Pipe {
         match self {
             Pipe::App(_, args) => args.at.get(),
             Pipe::Seq(ps) => ps.at.get(),
-            Pipe::Apply(a) => a.at.get(),
+            Pipe::Apply(_, args) => args.at.get(),
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at.get(),
             Pipe::Tuple(ps, _) => ps.at.get(),
-            Pipe::FnValue(q) => q.at(),
             Pipe::Lit(l) => Some(l.written_as()),
             Pipe::Var(_) | Pipe::Name(_) => None,
         }
@@ -692,13 +597,9 @@ impl Pipe {
         match &mut self {
             Pipe::App(_, args) => args.at = at,
             Pipe::Seq(ps) => ps.at = at,
-            Pipe::Apply(a) => Arc::make_mut(a).at = at,
+            Pipe::Apply(_, args) => args.at = at,
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at = at,
             Pipe::Tuple(ps, _) => ps.at = at,
-            Pipe::FnValue(q) => {
-                let inner = (**q).clone().placed(at);
-                *q = Arc::new(inner);
-            }
             Pipe::Lit(_) | Pipe::Var(_) | Pipe::Name(_) => {}
         }
         self
@@ -717,7 +618,7 @@ impl Pipe {
     /// pipeline arguments of a call (not the body it calls).
     pub(crate) fn each<'p>(&'p self, f: &mut dyn FnMut(&'p Pipe)) {
         match self {
-            Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) | Pipe::FnValue(_) => {}
+            Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => {}
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.each(f)),
             Pipe::App(fun, args) => {
                 for (i, a) in args.iter().enumerate() {
@@ -729,15 +630,9 @@ impl Pipe {
             }
             Pipe::Seq(ps) => ps.iter().for_each(f),
             Pipe::Bind(_, p, ..) => f(p),
-            Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| f(q)),
+            Pipe::Tuple(ps, _) => ps.iter().for_each(f),
             Pipe::Unpack(_, q, _) => f(q),
-            Pipe::Apply(a) => match &a.head {
-                Head::Call { call, .. } => call.each(f),
-                Head::Value(h, args) => {
-                    f(h);
-                    args.iter().for_each(|(q, _)| f(q));
-                }
-            },
+            Pipe::Apply(_, args) => args.iter().for_each(f),
         }
     }
 
@@ -784,43 +679,9 @@ pub(crate) fn written_value(p: &Pipe) -> bool {
 /// The name of the value variable or the global variable `p` reads, as written.
 pub(crate) fn value_name(p: &Pipe) -> Option<String> {
     match p {
-        Pipe::Var(Slot::Local(n, Holds::Value)) => Some(n.written().to_string()),
+        Pipe::Var(Slot::Local(n, Holds::Value) | Slot::Param(_, n, _)) => Some(n.written().to_string()),
         Pipe::Var(Slot::Global(i)) => Some(var(*i).shown()),
         _ => None,
-    }
-}
-
-/// Whether the step `q` gives no value and reads nothing, so what follows it starts alike without it.
-pub(crate) fn passed_over(q: &Pipe) -> bool {
-    match q {
-        // What is written for a function variable reads what the function is given.
-        Pipe::Bind(Slot::Local(_, Holds::Fn(..)), r, ..) => !is_given(r),
-        Pipe::Bind(_, r, ..) | Pipe::Unpack(_, r, _) => starts_with_value(r),
-        q => passes_on(q) && !super::check::uses_previous(q),
-    }
-}
-
-/// Whether `p` gives what it gives whatever it is given: it starts with a value.
-pub fn starts_with_value(p: &Pipe) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| starts_with_value(p));
-    }
-    // A function written for the last parameter is no step run on the previous step's output.
-    let last = |sig: &crate::types::Sig, q: &Pipe| sig.last.as_ref().is_some_and(|l| l.ty.is_step()) || starts_with_value(q);
-    match p {
-        p if value_name(p).is_some() => true,
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_)) => true,
-        Pipe::Seq(ps) => ps.iter().find(|q| !passed_over(q)).is_some_and(starts_with_value),
-        // A tuple or an operator expression is a value where nothing in it reads the one it is given.
-        Pipe::Tuple(..) => !super::check::uses_previous(p),
-        Pipe::App(Fun::Builtin(b), _) if b.sig.is_op() => !super::check::uses_previous(p),
-        Pipe::App(Fun::Def(c), _) if c.def.sig.is_op() => !super::check::uses_previous(p),
-        Pipe::App(Fun::Def(c), args) if c.def.step() && args.len() > c.def.sig.params.len() => last(&c.def.sig, &args[c.def.sig.params.len()]) && !super::check::reads_beside(&args[..c.def.sig.params.len()], &c.def.sig.params),
-        Pipe::App(Fun::Def(c), _) => !c.def.step() && !c.def.sig.gives_nothing(),
-        Pipe::App(Fun::Builtin(b), args) if let Some(k) = b.last_at(args) => last(&b.sig, &args[k]) && !super::check::reads_beside(&args[..k], &b.sig.params),
-        Pipe::App(Fun::Builtin(b), args) => !b.takes_previous(args) && b.sig.params.is_empty() && !b.sig.gives_nothing(),
-        Pipe::Apply(a) => !a.takes_previous,
-        _ => false,
     }
 }
 
@@ -844,24 +705,6 @@ pub(crate) fn is_given(p: &Pipe) -> bool {
     matches!(p, Pipe::Name(n) if *n == given())
 }
 
-/// Whether the step `p` gives no value of its own, passing on the one it is given: an
-/// assignment, or a call of a function without a result (`print`, `assert`, such a `def`).
-pub(crate) fn passes_on(p: &Pipe) -> bool {
-    match p {
-        Pipe::Bind(..) | Pipe::Unpack(..) => true,
-        Pipe::App(f, _) => gives_nothing(f),
-        Pipe::Apply(a) => a.filled_call().is_some_and(gives_nothing),
-        _ => false,
-    }
-}
-
-fn gives_nothing(f: &Fun) -> bool {
-    match f {
-        Fun::Builtin(b) => b.sig.gives_nothing(),
-        Fun::Def(c) => c.def.sig.gives_nothing(),
-    }
-}
-
 /// The function without a result the step `p` calls where `p` gives no value of its own (a
 /// call of it, or steps that are all such), for errors; `None` where it gives one.
 pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
@@ -871,8 +714,7 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
     match p {
         Pipe::App(Fun::Builtin(b), _) if b.sig.gives_nothing() => Some(b.shown()),
         Pipe::App(Fun::Def(c), _) if c.def.sig.gives_nothing() => Some(c.def.shown()),
-        Pipe::Apply(a) if a.filled_call().is_some_and(gives_nothing) => Some(a.name()),
-        Pipe::Seq(ps) if !ps.is_empty() && ps.iter().all(passes_on) => ps.iter().rev().find_map(no_value_of),
+        Pipe::Seq(ps) if !super::judge::gives(p, true) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }
 }
@@ -1202,26 +1044,18 @@ fn w_show(o: &mut Out, p: &Pipe) {
             false => w_fixed(o, a),
         }),
         Pipe::Seq(ps) => w_steps(o, ps),
-        Pipe::FnValue(q) => w_show(o, q),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { written, .. } => w_show(o, written),
-            Head::Value(h, args) if args.is_empty() => w_show(o, h),
-            Head::Value(h, args) => {
-                o.s.push('(');
-                w_show(o, h);
+        Pipe::Apply(x, args) => {
+            o.s.push('(');
+            w_show(o, &Pipe::Var(x.clone()));
+            for q in args.iter() {
                 o.s.push(' ');
-                for (i, (q, _)) in args.iter().enumerate() {
-                    if i > 0 {
-                        o.s.push(' ');
-                    }
-                    w_value_arg(o, q);
-                }
-                o.s.push(')');
+                w_value_arg(o, q);
             }
-        },
+            o.s.push(')');
+        }
         Pipe::Tuple(ps, _) => {
             o.s.push('(');
-            for (i, (q, _)) in ps.iter().enumerate() {
+            for (i, q) in ps.iter().enumerate() {
                 if i > 0 {
                     o.s.push_str(", ");
                 }
@@ -1263,9 +1097,6 @@ fn w_show(o: &mut Out, p: &Pipe) {
         }
         Pipe::Var(Slot::Param(_, n, _)) | Pipe::Name(n) => o.s.push_str(&n.written()),
         Pipe::Var(Slot::Local(n, _)) => o.s.push_str(&n.written()),
-        Pipe::Var(Slot::Given(k)) => {
-            let _ = write!(o.s, "#{k}");
-        }
         Pipe::Bind(Slot::Local(n, Holds::Value), q, _, t) => {
             o.s.push_str(&typed_name(&n.written(), t.as_deref()));
             o.s.push_str(" = ");

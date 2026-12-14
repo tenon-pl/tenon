@@ -90,7 +90,8 @@ fn condition_signatures() {
     assert_eq!(sigs[0].to_string(), "(x c:text->num p:[text]->[text]... g:[text]) [text]");
     assert_eq!(parse("# a\n(extern (x c:text->num... g:[text]) [text])", "").unwrap()[0].to_string(), "(x c:text->num... g:[text]) [text]");
     assert_eq!(parse("# a\n(extern (x f:text->text g:[text]) [text])", "").unwrap()[0].to_string(), "(x f:text->text g:[text]) [text]");
-    assert!(!Ty::parse("text->text").unwrap().fits(&Ty::parse("[text]->[text]").unwrap()) && !Ty::parse("text->num").unwrap().fits(&Ty::parse("[text]->num").unwrap()) && !Ty::parse("[text]->[text]").unwrap().fits(&Ty::parse("text->text").unwrap()));
+    let fits = |a: &str, b: &str| crate::sema::solve::fits(&Ty::parse(a).unwrap(), &Ty::parse(b).unwrap());
+    assert!(!fits("text->text", "[text]->[text]") && !fits("text->num", "[text]->num") && !fits("[text]->[text]", "text->text"));
     for (bad, msg) in [
         ("# a\n(extern (x g:[text]) num.any)", "unknown type num.any"),
         ("# a\n(extern @eq (x g:[a]) [a])", "unknown attribute @eq; known: @pure @prefix @rust"),

@@ -1,7 +1,7 @@
 //! The text that was judged, for messages: the node of a number (`marks`), what it is in and what
 //! stands before it.
 
-use super::marks::{cases, written};
+use super::marks::cases;
 use super::*;
 use crate::sema::ast::{self, is_given, show_expr, stage};
 use crate::types::sums::Form;
@@ -26,7 +26,7 @@ pub(super) struct Node<'a> {
 pub(super) enum Where<'a> {
     Param(&'a Fun, usize),
     /// An argument of this function value.
-    Given(&'a Pipe),
+    Given(&'a Slot),
     Position(usize),
     Bound(&'a Slot),
     Names(&'a [Slot], &'a ast::Written),
@@ -40,14 +40,9 @@ pub(super) enum Where<'a> {
 fn parts(p: &Pipe) -> Vec<&Pipe> {
     match p {
         Pipe::Seq(ps) => ps.iter().collect(),
-        Pipe::Tuple(ps, _) => ps.iter().map(|(q, _)| q).collect(),
+        Pipe::Tuple(ps, _) => ps.iter().collect(),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => vec![q],
-        Pipe::App(_, args) => written(args).iter().collect(),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { call: Pipe::App(_, args), .. } => written(args).iter().collect(),
-            Head::Call { call, .. } => vec![call],
-            Head::Value(_, args) => args.iter().map(|(q, _)| q).collect(),
-        },
+        Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().collect(),
         _ => Vec::new(),
     }
 }
@@ -60,7 +55,7 @@ pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
         match p {
             Pipe::Var(x) | Pipe::Bind(x, ..) => add(x),
             Pipe::Unpack(xs, ..) => xs.iter().for_each(add),
-            Pipe::Apply(a) if let Head::Value(Pipe::Var(x), _) = &a.head => add(x),
+            Pipe::Apply(x, _) => add(x),
             _ => {}
         }
         left.extend(parts(p));
@@ -71,10 +66,6 @@ pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
 pub(super) fn call(p: &Pipe) -> Option<(&Fun, &Args)> {
     match p {
         Pipe::App(f, args) => Some((f, args)),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { call: Pipe::App(f, args), .. } => Some((f, args)),
-            _ => None,
-        },
         _ => None,
     }
 }
@@ -88,7 +79,7 @@ pub(super) fn slot(x: &Slot) -> String {
     match x {
         Slot::Local(n, _) | Slot::Param(_, n, _) => n.written().to_string(),
         Slot::Global(k) => crate::interp::vars::var(*k).shown(),
-        Slot::Given(_) | Slot::Blank => "_".into(),
+        Slot::Blank => "_".into(),
     }
 }
 
@@ -198,7 +189,7 @@ impl<'t, 'a> Text<'t, 'a> {
         let tops = if self.j.own.is_empty() { self.root(n.i) } else { 0 };
         let before = self.j.texts[..tops].iter().copied();
         let within = n.up.iter().filter(|(_, p, _)| matches!(p, Pipe::Seq(_))).flat_map(|(i, p, k)| self.parts(*i, p).into_iter().take(*k));
-        let lacks = |p: &Pipe| call(p).is_some_and(|(f, args)| self.j.lacking(f, written(args).len()) > 0);
+        let lacks = |p: &Pipe| call(p).is_some_and(|(f, args)| self.j.lacking(f, args.len()) > 0);
         before.chain(within).find(|(_, p)| lacks(p)).map(|(i, _)| self.node(i))
     }
 
@@ -259,8 +250,8 @@ impl<'t, 'a> Text<'t, 'a> {
     pub(super) fn unfilled(&self, n: &Node<'a>) -> String {
         let n = self.last(n);
         let lacks = match (n.p, call(n.p)) {
-            (_, Some((f, args))) => self.j.lacking(f, written(args).len()) > 0,
-            (Pipe::Apply(a), _) => !a.holes.is_empty(),
+            (_, Some((f, args))) => self.j.lacking(f, args.len()) > 0,
+            (Pipe::Apply(x, args), _) => args.len() < fn_type(self.own(n.i).map(|o| o.def), x).map_or(1, |t| t.params_of().0.len()),
             (Pipe::Var(x), _) => typed_fn(self.own(n.i).map(|o| o.def), x),
             _ => false,
         };
@@ -296,7 +287,7 @@ impl<'t, 'a> Text<'t, 'a> {
                 },
                 Pipe::Bind(x, ..) => Where::Bound(x),
                 Pipe::Unpack(xs, _, w) => Where::Names(xs, w),
-                Pipe::Apply(a) if let Head::Value(f, _) = &a.head => Where::Given(f),
+                Pipe::Apply(x, _) => Where::Given(x),
                 p => match call(p) {
                     Some((f, _)) if cases(f).is_some_and(|c| k < c.branches.len()) => Where::Branch,
                     Some((f, _)) => Where::Param(f, k),
@@ -317,12 +308,13 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// With how many arguments `x` is called, but by `but`.
     pub(super) fn calls(&self, x: &Slot, but: Option<&Pipe>) -> Vec<usize> {
-        let named = |p: &Pipe| matches!((x, p), (Slot::Local(n, _) | Slot::Param(_, n, _), Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _))) if n == m);
+        let same = |y: &Slot| matches!((x, y), (Slot::Local(n, _) | Slot::Param(_, n, _), Slot::Local(m, _) | Slot::Param(_, m, _)) if n == m);
+        let named = |p: &Pipe| matches!(p, Pipe::Var(y) if same(y));
         let mut out = Vec::new();
         self.search(&mut |p| {
             match p {
                 p if but.is_some_and(|b| std::ptr::eq(b, p)) => {}
-                Pipe::Apply(a) if let Head::Value(f, args) = &a.head && named(f) => out.push(args.len().max(1)),
+                Pipe::Apply(y, args) if same(y) => out.push(args.len().max(1)),
                 Pipe::Seq(ps) if ps.iter().skip(1).any(named) => out.push(1),
                 _ => {}
             }

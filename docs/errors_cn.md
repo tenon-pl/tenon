@@ -99,7 +99,7 @@ o = (list.index 5 l)                            # num?，none
 | 函数 | `a function` |
 | 别的 | 它的类型：`[num]`、`num?`、`(list num)` |
 
-没有结果的函数（`print`、`assert`、函数体不给值的 `def`）的类型不是程序写得出的类型：报错和警告写类型的地方都把这种类型写成 `a function without a result`，在别的类型里面也一样。在 `(def @inline (tell k) (print inc k))` 之后，`f:num->num = (tell 1)` 报 `f holds num->num; (tell 1) is a function without a result`。
+没有结果的函数（`print`、`assert`、函数体不给值的 `def`）的类型不是程序写得出的类型：报错和警告写类型的地方都把这种类型写成 `a function without a result`，在别的类型里面也一样。`f:num->num = print` 报 `print is a function without a result, which is no value, where f is bound`。
 
 **类型错误怎样写**
 
@@ -186,7 +186,7 @@ o = (list.index 5 l)                            # num?，none
   - `(print (say 1))` 报 `say gives no value, where print takes x:a...`
   - 变量的右边：`print gives no value, where y is bound`
 - 没有结果的函数的函数值交给参数：`print is a function without a result, which is no value, where id takes x:a`
-- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`；值参数：`(id (assert 1))` 报 `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
+- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`；值参数：`(id (assert 1))` 报 `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
 
 - 没有值的步骤（比如没有上一步输出的赋值）写在要值的地方：`(print (x = 3))` 报 `x = 3 gives no value, where print takes x:a...`；在元组里报 `x = 3 gives no value, where a position of the tuple takes a value`
 - 函数体没有值而前一个定义有，或者反过来：`def (g n): the body gives num, where its definition before gives no value`

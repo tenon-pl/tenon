@@ -1,15 +1,14 @@
 //! Definitions: `(def ...)`, the functions they define, the types of their
 //! parameters inferred from the body, and their calls.
 
-use super::ast::{Fun, Holds, Pipe, Slot, WIDTH, pretty_at, show};
-use super::params::ParamUse;
-use super::elab::{Elab, Stages, list, seq_of};
+use super::ast::{Fun, Pipe, Slot, WIDTH, pretty_at, show};
+use super::elab::{Elab, Stages, seq_of};
 use crate::parse::names::{get, step as resolve};
 
 use crate::parse::lexer::{Token, lex};
 use crate::sym::{Full, Name, Sym};
 use crate::parse::syntax::{DefItem, Head, Node, Syn};
-use crate::types::tuples::fill;
+use crate::types::traits::matches;
 use crate::types::{Param, Rep, Sig, Ty};
 use crate::interp::vars::var_index;
 use std::sync::Arc;
@@ -290,23 +289,15 @@ pub struct Named {
     pub def: Option<Arc<Def>>,
     /// The signature of the function.
     pub sig: Sig,
-    /// The signature its arguments are read by: every parameter, then the last one.
-    pub reading: Sig,
 }
 
 impl Named {
     /// What the name of the function `def` stands for, its parameters `params`.
     pub fn of(run: bool, params: Vec<Param>, def: Arc<Def>) -> Named {
         let sig = sig_of(&def);
-        let mut reading = def_sig(def.name, &params);
-        reading.module = def.module;
-        Named { run, params, def: Some(def), sig, reading }
+        Named { run, params, def: Some(def), sig }
     }
 
-    /// The call of the function without arguments.
-    pub fn pipe(&self) -> Pipe {
-        Call::bare(self.def.as_ref().expect("a function defined"))
-    }
 }
 
 /// The functions `def` defined, by full name; a name written is looked up by what it stands
@@ -433,7 +424,7 @@ pub struct Definition {
 fn without_last(g: Option<Sym>, body: &Pipe) -> Option<Arc<Pipe>> {
     let (g, Pipe::Seq(ps)) = (g?, body) else { return None };
     let rest = match ps.split_first() {
-        Some((Pipe::Var(Slot::Local(n, Holds::Value)), rest)) if *n == g && !rest.iter().any(|q| names(q, g.into(), true)) => rest,
+        Some((Pipe::Var(Slot::Param(_, n, _)), rest)) if *n == g && !rest.iter().any(|q| names(q, g.into(), true)) => rest,
         _ => return None,
     };
     Some(Arc::new(match rest {
@@ -667,45 +658,19 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
         let got: Vec<Ty> = (0..want.len()).map(|i| if Some(i) == r.lead_at { types.last.clone() } else { others.next().cloned().unwrap_or(Ty::Nothing) }).collect();
-        let mut vars: Vec<Option<u32>> = Vec::new();
-        for (g, w) in got.iter().zip(&want).chain([(&types.result, &sig.result)]) {
-            if !same_up_to_vars(w, g, &mut vars) {
+        let pairs = || got.iter().zip(&want).chain([(&types.result, &sig.result)]);
+        // The variables of each stand for those of the other, one for one.
+        let mut vars: Vec<Option<Ty>> = vec![None; pairs().map(|(g, _)| g.var_count()).max().unwrap_or(0) as usize];
+        let mut back: Vec<Option<Ty>> = vec![None; pairs().map(|(_, w)| w.var_count()).max().unwrap_or(0) as usize];
+        for (g, w) in pairs() {
+            if !matches(g, w, &mut vars) || !matches(w, g, &mut back) {
                 return Err(format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name));
             }
         }
-        let vars = vars.into_iter().map(|v| v.unwrap_or(0)).collect();
+        let vars = vars.into_iter().map(|v| if let Some(Ty::Var(k)) = v { k } else { 0 }).collect();
         Ok((r.finish(types, used)?, vars))
     };
     crate::parse::names::checked(go)
-}
-
-/// Whether `got` is `want` with its variables renamed one to one: `vars[k]`, the variable of
-/// `want` the variable `k` of `got` stands for.
-pub(crate) fn same_up_to_vars(want: &Ty, got: &Ty, vars: &mut Vec<Option<u32>>) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| same_up_to_vars(want, got, vars));
-    }
-    match (want, got) {
-        (Ty::Var(w), Ty::Var(g)) => {
-            let i = *g as usize;
-            if vars.len() <= i {
-                vars.resize(i + 1, None);
-            }
-            match vars[i] {
-                Some(v) => v == *w,
-                None if vars.contains(&Some(*w)) => false,
-                None => {
-                    vars[i] = Some(*w);
-                    true
-                }
-            }
-        }
-        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)) && same_up_to_vars(r, s, vars),
-        (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (a, b) => a == b,
-    }
 }
 
 /// A definition item read, its types not yet checked (`judge::check_defs`).
@@ -717,7 +682,6 @@ pub(crate) struct Read<'a> {
     full: Full,
     pub(crate) kind: DefKind,
     pipe: Pipe,
-    holes: Vec<Sym>,
     last: Option<Sym>,
     pub(crate) step: bool,
     notes: Vec<String>,
@@ -726,7 +690,6 @@ pub(crate) struct Read<'a> {
     lead_at: Option<usize>,
     before: Option<Arc<Def>>,
     in_seed: Option<Ty>,
-    silent: bool,
     result: Option<Ty>,
     written: Vec<Option<Ty>>,
     op: Option<crate::types::Operator>,
@@ -818,37 +781,28 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if let Some(b) = &item.body {
         b.assigned(&mut p.assigned);
     }
-    p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), function: false }).collect();
-    // The body of a function that runs on its own starts with no previous step's output; an
-    // `@inline` one runs in the caller's sequence on its output.
+    p.params = params.iter().zip(types).map(|(n, t)| (*n, t.clone())).collect();
     let inline = kind == DefKind::Inline;
-    (p.has_previous, p.at_call) = (inline, inline);
-    p.body = !inline;
     let read = (|| -> Result<_, String> {
         let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None)) };
         let ss = Stages::of(body);
         let lead = starts_from(item, op.is_some());
         let pipe = match lead {
             Some(g) => {
-                let first = vec![list(g.into())];
-                let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
-                seq_of(stages)
+                let first = vec![p.param_read(g).expect("a parameter")];
+                seq_of(if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? })
             }
             None => seq_of(p.stages(ss, Vec::new())?),
         };
         Ok((pipe.placed(p.pipeline_at(body)), lead))
     })();
     let (pipe, lead) = read?;
-    // A body whose steps give no value, or none, makes a function without a result.
-    let silent = crate::interp::eval::step_kind(&pipe) == crate::interp::eval::StepKind::Nothing;
-    let holes = std::mem::take(&mut p.holes);
     let last = lead.filter(|_| op.is_none());
-    let step = last.is_some() || inline && super::check::body_reads(&pipe, op.is_some());
     let (mut read_names, mut read_params) = (Vec::new(), Vec::new());
     crate::interp::eval::reads(&pipe, &mut read_names, &mut read_params);
-    let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, u)| !read_params.contains(i) && !read_names.contains(&Name::from(u.name)) && lead != Some(u.name)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.name)).collect();
-    let names: Vec<Sym> = p.params.iter().map(|u| u.name).collect();
-    let mut seeds: Vec<Option<Ty>> = p.params.iter().map(ParamUse::seed).collect();
+    let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, (n, _))| !read_params.contains(i) && lead != Some(*n)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.0)).collect();
+    let names: Vec<Sym> = params.clone();
+    let mut seeds = types.clone();
     let lead_at = last.as_ref().map(|_| names.len() - 1);
     let before = match item.head.role {
         Some(_) => defs.get_role(full),
@@ -864,23 +818,26 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             s => s.clone(),
         };
     }
-    let in_seed = match !step {
-        true => Some(Ty::Nothing),
-        false => before.as_ref().map(|d| d.in_ty().clone()).filter(|t| *t != Ty::Nothing).or_else(|| p.params.last().and_then(|u| u.ty.clone()).filter(|t| last.is_some() && t.is_argument())),
-    };
-    let result = match silent {
-        true => Some(Ty::Nothing),
-        false => before.as_ref().map(|d| d.result().clone()),
-    };
     let written = types.clone();
-    Ok(Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, holes, last, step, notes, names, seeds, lead_at, before, in_seed, silent, result, op })
+    let none = Some(Ty::Nothing);
+    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, op };
+    let (reads, gives) = r.check().marks();
+    r.step = last.is_some() || inline && reads;
+    let before = r.before.as_ref();
+    r.in_seed = match r.step {
+        true => before.map(|d| d.in_ty().clone()).filter(|t| *t != Ty::Nothing),
+        false => none.clone(),
+    };
+    // A body whose steps give no value makes a function without a result.
+    r.result = if gives { before.map(|d| d.result().clone()) } else { none };
+    Ok(r)
 }
 
 impl<'a> Read<'a> {
     /// What the check of the types takes.
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
-            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(), silent: self.silent,
+            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(),
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
         }
@@ -889,27 +846,20 @@ impl<'a> Read<'a> {
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, holes, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, silent: _, result: _, op } = self;
-    let name = full.name;
+    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
     let mut others = types.params.into_iter();
-    for (i, u) in p.params.iter_mut().enumerate() {
-        u.ty = Some(match Some(i) == lead_at {
+    for (i, (_, t)) in p.params.iter_mut().enumerate() {
+        *t = Some(match Some(i) == lead_at {
             true => types.last.clone(),
             false => others.next().expect("a type for each parameter"),
         });
-    }
-    if let Some(n) = holes.iter().find(|n| p.param(**n).is_none()) {
-        return Err(format!("{what}: cannot infer the type of {n} in {name}: write {n}:TYPE"));
-    }
-    if !holes.is_empty() {
-        pipe = fill(&pipe, &p.params);
     }
     check_tuple(&types.result)?;
     let mut params = std::mem::take(&mut p.params);
     if last.is_some() {
         params.pop();
     }
-    let params: Vec<Param> = params.into_iter().map(|u| Param { name: u.name, ty: u.ty.expect("the check gives every parameter its type"), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
+    let params: Vec<Param> = params.into_iter().map(|(name, ty)| Param { name, ty: ty.expect("the check gives every parameter its type"), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
     let in_ty = if step { types.last } else { Ty::Nothing };
     used.extend(p.used);
     let (module, name) = (full.module, full.name);
@@ -918,7 +868,7 @@ impl<'a> Read<'a> {
     let (last, pipe) = match before.as_ref().and_then(|d| d.last) {
         Some(g) if last.is_none() && step && params.is_empty() => {
             let at = pipe.place();
-            (Some(g), Pipe::Seq(super::ast::Placed::new(std::iter::once(list(g.into())).chain(pipe.into_steps()).collect(), at)))
+            (Some(g), Pipe::Seq(super::ast::Placed::new(std::iter::once(Pipe::Var(Slot::Param(0, g.into(), super::ast::Cell::new()))).chain(pipe.into_steps()).collect(), at)))
         }
         _ => (last, pipe),
     };
@@ -1049,14 +999,10 @@ impl Subst {
             Pipe::Var(x) => named(x),
             Pipe::App(_, ps) => ps.iter().any(one),
             Pipe::Seq(ps) => ps.iter().any(one),
-            Pipe::Tuple(ps, _) => ps.iter().any(|(q, _)| one(q)),
+            Pipe::Tuple(ps, _) => ps.iter().any(one),
             Pipe::Unpack(slots, q, _) => slots.iter().any(named) || one(q),
             Pipe::Bind(x, q, ..) => named(x) || one(q),
-            Pipe::FnValue(q) => one(q),
-            Pipe::Apply(a) => match &a.head {
-                super::ast::Head::Call { call, written, .. } => one(call) || one(written),
-                super::ast::Head::Value(h, args) => one(h) || args.iter().any(|(q, _)| one(q)),
-            },
+            Pipe::Apply(x, args) => named(x) || args.iter().any(one),
             Pipe::Lit(_) => false,
         }
     }
@@ -1074,11 +1020,10 @@ impl Subst {
             Pipe::Var(x) => Pipe::Var(self.slot(x)),
             Pipe::App(f, args) => Pipe::App(f.clone(), super::ast::Args::with_cell(all(args)?, args.cell.clone()).placed(args.at.clone())),
             Pipe::Seq(ps) => Pipe::Seq(ps.with_value(all(ps)?)),
-            Pipe::Tuple(ps, cell) => Pipe::Tuple(ps.with_value(ps.iter().map(|(q, t)| Ok((self.pipe(q)?, t.clone()))).collect::<Result<Vec<_>, String>>()?), cell.clone()),
+            Pipe::Tuple(ps, cell) => Pipe::Tuple(ps.with_value(all(ps)?), cell.clone()),
             Pipe::Unpack(slots, q, w) => Pipe::Unpack(slots.iter().map(|x| self.slot(x)).collect(), q.with_value(self.pipe(q)?), w.clone()),
             Pipe::Bind(x, q, c, w) => Pipe::Bind(self.slot(x), q.with_value(self.pipe(q)?), c.clone(), w.clone()),
-            Pipe::FnValue(q) => Pipe::FnValue(Arc::new(self.pipe(q)?)),
-            Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| self.pipe(q))?)),
+            Pipe::Apply(x, args) => Pipe::Apply(self.slot(x), super::ast::Args::with_cell(all(args)?, args.cell.clone()).placed(args.at.clone())),
             Pipe::Lit(_) => p.clone(),
         })
     }
@@ -1139,18 +1084,10 @@ impl Settled<'_> {
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }
             Pipe::App(f, args) => return Ok(self.list(args)?.map(|v| Pipe::App(f.clone(), args.with_list(v)))),
-            Pipe::Tuple(ps, cell) => {
-                let new = ps.iter().map(|(q, _)| self.changed(q)).collect::<Result<Vec<_>, String>>()?;
-                if new.iter().all(Option::is_none) {
-                    return Ok(None);
-                }
-                let out: Vec<(Pipe, Ty)> = ps.iter().zip(new).map(|((q, t), n)| (n.unwrap_or_else(|| q.clone()), t.clone())).collect();
-                Pipe::Tuple(ps.with_value(out), cell.clone())
-            }
+            Pipe::Tuple(ps, cell) => return Ok(self.list(ps)?.map(|v| Pipe::Tuple(ps.with_value(v), cell.clone()))),
             Pipe::Unpack(slots, q, w) => return Ok(self.changed(q)?.map(|n| Pipe::Unpack(slots.clone(), q.with_value(n), w.clone()))),
             Pipe::Bind(x, q, c, w) => return Ok(self.changed(q)?.map(|n| Pipe::Bind(x.clone(), q.with_value(n), c.clone(), w.clone()))),
-            Pipe::FnValue(q) => return Ok(self.changed(q)?.map(|n| Pipe::FnValue(Arc::new(n)))),
-            Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| self.pipe(q))?)),
+            Pipe::Apply(x, args) => return Ok(self.list(args)?.map(|v| Pipe::Apply(x.clone(), args.with_list(v)))),
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => return Ok(None),
         }))
     }
@@ -1170,7 +1107,7 @@ fn names(p: &Pipe, n: Name, reads: bool) -> bool {
         Pipe::Bind(Slot::Local(m, _), ..) => named(m),
         Pipe::Name(m) => n == *m,
         Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if named(m))),
-        Pipe::Var(Slot::Local(m, _)) => reads && named(m),
+        Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _)) | Pipe::Apply(Slot::Local(m, _) | Slot::Param(_, m, _), _) => reads && named(m),
         _ => false,
     })
 }
@@ -1184,15 +1121,9 @@ fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
         return true;
     }
     match p {
-        Pipe::App(_, args) => any_of(args.iter(), f),
-        Pipe::Seq(ps) => any_of(ps.iter(), f),
-        Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), f),
+        Pipe::App(_, args) | Pipe::Apply(_, args) => any_of(args.iter(), f),
+        Pipe::Seq(ps) | Pipe::Tuple(ps, _) => any_of(ps.iter(), f),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any(q, f),
-        Pipe::FnValue(q) => any(q, f),
-        Pipe::Apply(a) => match &a.head {
-            super::ast::Head::Call { call, .. } => any(call, f),
-            super::ast::Head::Value(h, args) => any_of(std::iter::once(h).chain(args.iter().map(|(q, _)| q)), f),
-        },
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
     }
 }

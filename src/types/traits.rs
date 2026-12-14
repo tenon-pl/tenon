@@ -2,7 +2,7 @@
 //! functions of their module, the constraints of signatures, how they are settled once a source
 //! is read (`solve`), and the dictionaries a run passes to the functions with constraints.
 
-use crate::sema::ast::{Cell, Pipe};
+use crate::sema::ast::Cell;
 use crate::host::builtins::Impl;
 use crate::error::Error;
 use crate::parse::lexer::{Tok, Token};
@@ -265,7 +265,7 @@ pub(crate) fn read_all() -> Result<(), String> {
 pub(crate) enum Method {
     /// A `def`: `call` is a call of it whose cell holds the dictionaries of the implementation's
     /// context its constraints are (`vars` maps the variables of its signature to the letters).
-    Def { def: Arc<crate::sema::defs::Def>, vars: Vec<u32>, call: Pipe },
+    Def { def: Arc<crate::sema::defs::Def>, vars: Vec<u32>, cell: Cell },
     /// An `extern`: its declaration, its constraints on the letters.
     Extern { sig: &'static Sig, imp: Impl },
     /// The method of `eq` or `show` that `@derive` makes, by each tag and the type it carries:
@@ -801,11 +801,11 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
     for i in impls.iter().filter(|i| i.lazy.is_none()) {
         for m in i.methods() {
             match m {
-                Method::Def { def, vars, call: Pipe::App(_, args), .. } => {
+                Method::Def { def, vars, cell } => {
                     let ctx = i.context();
                     let srcs: Arc<[DictSrc]> = def.wheres.get().iter().map(|(k, t)| DictSrc::Slot(ctx.iter().position(|(j, s)| *j == vars[*k as usize] && s == t).expect("a constraint of the context") as u32)).collect();
                     if !srcs.is_empty() {
-                        args.cell.set_dicts(srcs);
+                        cell.set_dicts(srcs);
                     }
                 }
                 Method::Derived { tags, recipes } => {
@@ -1586,10 +1586,8 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         if sig.pure && !crate::sema::check::pure_body(&def.body, &[]) {
             return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()));
         }
-        let args: Vec<Pipe> = (0..sig.params.len()).map(|i| Pipe::Var(crate::sema::ast::Slot::Given(i))).collect();
-        let call = Pipe::App(crate::sema::ast::Fun::Def(Arc::new(crate::sema::defs::Call::new(&def))), args.into());
         out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before: None }));
-        methods.push(Method::Def { def, vars, call });
+        methods.push(Method::Def { def, vars, cell: Default::default() });
     }
     let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
     crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));

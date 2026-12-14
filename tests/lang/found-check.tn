@@ -195,7 +195,7 @@ inc
 (def (f p n) (if (n == 0) (p 1) (f tw (n - 1)) 0))
 (f inc 2)
 
-# expect error: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a; write the steps it stands for, or define tw without @inline
+# expect error: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a: (f p:num->a n:num) a; write the steps it stands for, or define tw without @inline
 
 # ---
 (def @junction (apply step x) (step x))
@@ -205,4 +205,40 @@ inc
 (def (g n) (if (n == 0) 1 ((f tw 3) |> 0) 0))
 (f inc 2)
 
-# expect error: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num; write the steps it stands for, or define tw without @inline
+# expect error: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num: (f p:num->num n:num) num; write the steps it stands for, or define tw without @inline
+
+# ---
+# An `@inline` function without its arguments is no function value, in parentheses too, whatever is
+# taken there.
+(import imports.flow)
+(def @inline (ia g x) (g x))
+(def @inline (w y) (y (ia)))
+(print (w 2))
+
+# expect error: def @inline (w y): ia is @inline, a macro put in place where it is written, which is no function value: y takes a value; write the steps it stands for, or define ia without @inline
+
+# ---
+(import imports.flow)
+(def @inline (m x) x |> print)
+(def (g) m)
+1
+
+# expect error: def (g): m is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define m without @inline
+
+# ---
+# One that a value stands before reads it, as an argument of `print` as of any other function.
+(import imports.flow)
+(def @inline (ia x) x + 1)
+3 |> (print ia (id ia))
+
+# expect stderr: 4 4
+# expect value: 3
+
+# ---
+# A function without a result alone where no value stands before it is the value of the next step.
+(import imports.flow)
+(def (check c:num m:text) (assert c m))
+assert
+(check)
+
+# expect error: check takes (c:num, m:text); here it gets a function without a result, which is no value

@@ -12,7 +12,7 @@
 (def @inline (h) rewrite |> rewrite)
 f:[sym]->[sym] = h
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: the function variable f; write the steps it stands for, or define h without @inline
+# expect error: h is @inline, a macro put in place where it is written, which is no function value: f holds [sym]->[sym]; write the steps it stands for, or define h without @inline
 
 # ---
 # Nor printed as a value.
@@ -20,7 +20,7 @@ f:[sym]->[sym] = h
 (def @inline (h) id)
 (print h)
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: a value is printed; write the steps it stands for, or define h without @inline
+# expect error: h is @inline, a macro put in place where it is written, which is no function value: print takes x:a...: (print x:a...) where a: show; write the steps it stands for, or define h without @inline
 
 # ---
 # Steps that call it are a pipeline like any other.

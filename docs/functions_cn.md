@@ -376,8 +376,8 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`：`(def (f p g) g |> p |> (print p))`，在给出值的一步之后把是函数的参数当值读。
 - `h goes where tk takes g:num->num and where add takes k:num`：`(def (f h) ((kk h) |> tk) |> (add h))`。
 - `f is called with 2 arguments and with 1: write f:TYPE`：`(def (f3 f) (f 1 2) + (f 3))`，两处调用给同一个参数的参数个数不同。
-- `parameter n is used as num and as a function`：`(def (f n:num g) (n g))`。
-- `parameter c:num->text is used where a->num is wanted`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
+- `n is num, and here it is called as a->b`：`(def (f n:num g) (n g))`。
+- `filter takes c:num->num here, for c:a->num; c is num->text`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
 - `g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时才要求写类型（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - `unknown type`：注解里的名字不是看得见的类型，比如类型变量。
 - `parameter a cannot be assigned`：`a = id`、`n = 3`。

@@ -204,7 +204,7 @@ k:([num]->[num])->[num]->[num] = (3 |> h)
 (def (h x) (f1 x))
 w:num->([num]->[num])->[num]->[num] = h
 
-# expect error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+# expect error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num]): write w:num->(([num]->[num])->[num]->[num])
 
 # ---
 (import imports.flow)

@@ -66,9 +66,9 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 # ---
 (import toy)
 (def (keep_if pred g:[sym]) g |> (filter pred))
-(def (toy.steps g) g |> main |> f:sym->sym = (on_chars rewrite) |> (keep_if f))
+(def (toy.steps g) g |> f:sym->sym = (on_chars rewrite) |> (keep_if f))
 
-# expect error: keep_if takes pred:sym->num: (keep_if pred:sym->num g:[sym]) [sym]; f is sym->sym
+# expect error: def (toy.steps g): keep_if takes pred:sym->num; f is sym->sym
 
 # ---
 (import toy)
@@ -78,15 +78,15 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 
 # ---
 (import toy)
-(def (toy.steps g) g |> main |> f:sym->num = size |> (best 1 f))
+(def (toy.steps g) g |> f:sym->num = size |> (best 1 f))
 
-# expect error: best takes p:[sym]->[sym]...: (best k:num p:[sym]->[sym]... g:[sym]) [sym]; f is sym->num
+# expect error: def (toy.steps g): best takes p:[sym]->[sym]...; f is sym->num
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> f:sym->sym = (best 1 rewrite))
 
-# expect error: f holds sym->sym; (best 1 rewrite) is [sym]->[sym]
+# expect error: def (toy.steps g): f holds sym->sym; (best 1 rewrite) gives [sym], not a sym
 
 # ---
 (import toy)

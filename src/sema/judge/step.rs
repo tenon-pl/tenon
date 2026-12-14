@@ -4,7 +4,6 @@ use super::marks::{cases, sig};
 use super::*;
 use crate::host::builtins::BuiltinRef;
 use crate::interp::eval::infix;
-use crate::sema::ast::Apply;
 use crate::sema::core::{Arm, Callee};
 use crate::types::Sig;
 use crate::types::sums::Form;
@@ -139,7 +138,7 @@ impl<'a> Judge<'a> {
                 }
             },
             Slot::Local(n, _) | Slot::Param(_, n, _) => self.var(s, *n),
-            Slot::Given(_) | Slot::Blank => return Term::new(Kind::Global(0), ty(s.types.unknown())),
+            Slot::Blank => return Term::new(Kind::Global(0), ty(s.types.unknown())),
         };
         read(v, t)
     }
@@ -170,7 +169,7 @@ impl<'a> Judge<'a> {
         let t = match (self.step(s, p, i, v, &mut out), v) {
             (Some(t), _) if s.types.function(type_of(&t)).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) => self.wrong(s, i, Wrong::NoResult),
             (Some(t), _) => t,
-            (None, Some(v)) if !matches!(p, Pipe::App(..) | Pipe::Apply(_)) => read(v.var, v.ty),
+            (None, Some(v)) if !matches!(p, Pipe::App(..) | Pipe::Apply(..)) => read(v.var, v.ty),
             (None, _) => self.wrong(s, i, Wrong::Nothing),
         };
         close(out, Some(t))
@@ -232,7 +231,7 @@ impl<'a> Judge<'a> {
                 let f = self.slot(s, x).from(p);
                 let typed = typed_fn(self.def(), x);
                 match v {
-                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, &[], i, v, out)),
+                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, None, i, v, out)),
                     v => {
                         if v.is_some() || self.unread {
                             self.untyped(p, type_of(&f), i);
@@ -241,21 +240,10 @@ impl<'a> Judge<'a> {
                     }
                 }
             }
-            Pipe::FnValue(q) => match &**q {
-                Pipe::App(f, args) => {
-                    let mut inst = self.instance(s, f, args);
-                    if let (Fun::Builtin(b), Some(t)) = (f, inst.params.last().copied()) {
-                        self.each(b, args, t, &mut inst.needs);
-                    }
-                    let n = inst.params.len();
-                    Some(self.function_of(s, q, f, inst, Vec::new(), None, n))
-                }
-                _ => Some(self.wrong(s, i, Wrong::Never("no function"))),
-            },
             Pipe::Tuple(ps, _) => {
                 let mut k = i + 1;
                 let mut ts = Vec::with_capacity(ps.len());
-                for (q, _) in ps.iter() {
+                for q in ps.iter() {
                     // A function's name is that function there.
                     ts.push(match q {
                         Pipe::Var(x) => self.slot(s, x).from(q),
@@ -267,7 +255,7 @@ impl<'a> Judge<'a> {
                 Some(Term::new(Kind::Tuple(ts), ty(t)).from(p))
             }
             Pipe::App(f, args) => self.call(s, p, f, args, i, v, out),
-            Pipe::Apply(a) => self.apply(s, p, a, i, v, out),
+            Pipe::Apply(x, args) => self.apply(s, p, x, args, i, v, out),
             Pipe::Bind(x, q, cell, w) => {
                 self.bind(s, x, q, cell, w.as_deref(), i, v, out);
                 None
@@ -386,10 +374,10 @@ impl<'a> Judge<'a> {
     /// `unpack` of the tuple `q` written out as `ps`, some of the variables bound before: a position
     /// goes to such a one as to any place.
     #[allow(clippy::too_many_arguments)]
-    fn unpack_tuple(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, ps: &'a [(Pipe, Ty)], at: &'a Cell, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+    fn unpack_tuple(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, ps: &'a [Pipe], at: &'a Cell, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
         let (mut k, mut ts) = (i + 2, Vec::with_capacity(ps.len()));
         let mut vars = Vec::with_capacity(ps.len());
-        for (n, (x, (p, _))) in xs.iter().zip(ps).enumerate() {
+        for (n, (x, p)) in xs.iter().zip(ps).enumerate() {
             let had = if let Slot::Local(x, _) = x { self.held_here(*x) } else { None };
             ts.push(match (had, p) {
                 (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
@@ -517,7 +505,7 @@ impl<'a> Judge<'a> {
     fn call_on(&mut self, s: &mut Solver, p: &'a Pipe, f: &'a Fun, args: &'a Args, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
         let sig: &'a Sig = sig(f);
         let mut inst = self.instance(s, f, args);
-        let n = written(args).len();
+        let n = args.len();
         let left = if inst.own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
         let each = sig.each().is_some();
         let on = self.handed(s, v, left > 0 && !each);
@@ -530,6 +518,9 @@ impl<'a> Judge<'a> {
         }
         let lacking = inst.params[inst.params.len() - left..].to_vec();
         let Some(v) = v else {
+            if let Some(n) = self.macro_alone(p) {
+                return Some(self.wrong(s, i, Wrong::Macro(n, None)));
+            }
             if let Fun::Builtin(b) = f
                 && each
             {
@@ -559,7 +550,6 @@ impl<'a> Judge<'a> {
     /// The arguments written of a call of `f` after the value `on`, and the branches of a `case`.
     fn call_args(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst, on: Option<Before>) -> (Vec<Term>, Option<Vec<Arm>>) {
         let sig: &'a Sig = sig(f);
-        let all = written(args);
         let each = sig.each().map(|_| sig.params.len() - 1);
         let branches = cases(f).map_or(0, |c| c.branches.len());
         let mut arms = cases(f).map(|_| Vec::with_capacity(branches));
@@ -575,7 +565,7 @@ impl<'a> Judge<'a> {
         };
         let mut ts = Vec::with_capacity(inst.params.len());
         let mut k = i + 1;
-        for (n, a) in all.iter().enumerate() {
+        for (n, a) in args.iter().enumerate() {
             match f {
                 Fun::Builtin(b) if each.is_some_and(|e| n >= e) => {
                     let t = self.value(s, a, k, on);
@@ -736,23 +726,18 @@ impl<'a> Judge<'a> {
         self.how(p, &to).on(function(to.holds, vec![x], t, ty(to.ty)))
     }
 
-    /// The application `a`, the node `p` at `i`.
+    /// The variable `x` called with `args`, the node `p` at `i`.
     #[allow(clippy::too_many_arguments)]
-    fn apply(&mut self, s: &mut Solver, p: &'a Pipe, a: &'a Apply, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
-        let (x, f, args) = match &a.head {
-            Head::Call { call: Pipe::App(f, args), .. } => return self.call(s, p, f, args, i, v, out),
-            Head::Value(f @ Pipe::Var(x), args) => (x, f, args),
-            _ => return Some(self.wrong(s, i, Wrong::Never("no function applied"))),
-        };
-        let (f, typed) = (self.slot(s, x).from(f), typed_fn(self.def(), x));
+    fn apply(&mut self, s: &mut Solver, p: &'a Pipe, x: &'a Slot, args: &'a Args, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
+        let (f, typed) = (self.slot(s, x).from(&Pipe::Var(x.clone())), typed_fn(self.def(), x));
         if let Some(v) = v {
-            return Some(self.called(s, p, f, typed, args, i, v, out));
+            return Some(self.called(s, p, f, typed, Some(args), i, v, out));
         }
         if args.is_empty() {
             return Some(f);
         }
         let (ps, r) = self.function(s, type_of(&f), typed, args.len(), i);
-        let mut all = self.arguments(s, a, args, &ps, i, None);
+        let mut all = self.arguments(s, args, &ps, i, None);
         let left = ps.get(args.len()..).unwrap_or(&[]);
         if left.is_empty() {
             return Some(applied(f, all, r).from(p));
@@ -783,15 +768,15 @@ impl<'a> Judge<'a> {
         }
     }
 
-    fn arguments(&mut self, s: &mut Solver, a: &'a Apply, args: &'a [(Pipe, Ty)], ps: &[T], i: u32, v: Option<Before>) -> Vec<Term> {
+    fn arguments(&mut self, s: &mut Solver, args: &'a Args, ps: &[T], i: u32, v: Option<Before>) -> Vec<Term> {
         if args.len() > ps.len() {
             self.wrong(s, i, Wrong::Never("too many arguments"));
             return Vec::new();
         }
         let mut k = i + 1;
         let mut all = Vec::with_capacity(ps.len());
-        for (n, (q, _)) in args.iter().enumerate() {
-            all.push(self.place(s, q, k, v, Place { at: Some((&a.feed, n)), ..Place::of(ps[n]) }));
+        for (n, q) in args.iter().enumerate() {
+            all.push(self.place(s, q, k, v, Place { at: Some((&args.cell, n)), ..Place::of(ps[n]) }));
             k = self.mark(k).end;
         }
         all
@@ -799,14 +784,12 @@ impl<'a> Judge<'a> {
 
     /// The step `p`, the function `f` with the arguments `args`, after `v`.
     #[allow(clippy::too_many_arguments)]
-    fn called(&mut self, s: &mut Solver, p: &'a Pipe, f: Term, typed: bool, args: &'a [(Pipe, Ty)], i: u32, v: Before, out: &mut Vec<Stmt>) -> Term {
-        let (ps, r) = self.function(s, type_of(&f), typed, args.len().max(1), i);
-        let left = ps.get(args.len()..).unwrap_or(&[]);
+    fn called(&mut self, s: &mut Solver, p: &'a Pipe, f: Term, typed: bool, args: Option<&'a Args>, i: u32, v: Before, out: &mut Vec<Stmt>) -> Term {
+        let n = args.map_or(0, |a| a.len());
+        let (ps, r) = self.function(s, type_of(&f), typed, n.max(1), i);
+        let left = ps.get(n..).unwrap_or(&[]);
         let on = self.handed(s, Some(v), !left.is_empty());
-        let mut all = match p {
-            Pipe::Apply(a) => self.arguments(s, a, args, &ps, i, on),
-            _ => Vec::new(),
-        };
+        let mut all = args.map_or_else(Vec::new, |a| self.arguments(s, a, &ps, i, on));
         if left.is_empty() {
             return applied(f, all, r).from(p);
         }

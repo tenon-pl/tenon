@@ -99,7 +99,7 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 
-The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. After `(def @inline (tell k) (print inc k))`, `f:num->num = (tell 1)` reports `f holds num->num; (tell 1) is a function without a result`.
+The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. `f:num->num = print` reports `print is a function without a result, which is no value, where f is bound`.
 
 **How a type error reads**
 
@@ -186,7 +186,7 @@ Types are checked against signatures, and the signature is attached to the error
   - `(print (say 1))` reports `say gives no value, where print takes x:a...`
   - on the right side of a variable: `print gives no value, where y is bound`
 - A function value of a function without a result given to a parameter: `print is a function without a result, which is no value, where id takes x:a`
-- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`; a value parameter: `(id (assert 1))` reports `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
+- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`; a value parameter: `(id (assert 1))` reports `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
 
 - A step without a value, such as an assignment with no previous output, written where a value is taken: `(print (x = 3))` reports `x = 3 gives no value, where print takes x:a...`; in a tuple, `x = 3 gives no value, where a position of the tuple takes a value`
 - A body without a value where the definition before gives one or the other way round: `def (g n): the body gives num, where its definition before gives no value`

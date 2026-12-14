@@ -496,7 +496,7 @@ f:num = 3
 (def (inc n:num) n + 1)
 x:num = inc
 
-# expect error: x:num = inc: x holds num, so it cannot be bound to num->num: inc gives num->num
+# expect error: x:num = inc: x holds num, so it cannot be bound to num->num: inc is num->num
 
 # ---
 (def (inc n:num) n + 1)
@@ -515,7 +515,7 @@ x:num->num = inc
 (def (add k:num n:num) n + k)
 (def (f) x:num = (add 1) |> x)
 
-# expect error: x holds num, so it cannot be bound to num->num: (add 1) gives num->num
+# expect error: def (f): x holds num, so it cannot be bound to num->num: (add 1) gives num->num
 
 # ---
 (def (add k:num n:num) n + k)
@@ -712,7 +712,7 @@ x:num = (print 1)
 # ---
 (def (f) x:num = (assert 1) |> x)
 
-# expect error: (assert 1) gives a function without a result, which is no value, where x is bound
+# expect error: def (f): (assert 1) gives a function without a result, which is no value (the body starts with no previous output), where x is bound
 
 # ---
 # Warnings name the variable as one without a type.

@@ -1,174 +1,35 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`.
 
 use crate::sema::ast::{Holds, Pipe, Slot, show_tuple_taken, stage};
-use crate::sema::elab::{ELEM, Elab, leaves_reading, name_read, param_var, some_value};
+use crate::sema::elab::Elab;
 use crate::sym::Sym;
 use crate::parse::syntax::{Node, Pipeline, Syn};
 use crate::types::Ty;
 use crate::interp::vars::var_index;
-use std::sync::Arc;
-
-/// What the positions of a tuple written out are read by: no type, or the tuple type a
-/// parameter takes.
-#[derive(Clone, Copy)]
-pub(crate) enum Wanted<'t> {
-    Nothing,
-    Type(&'t Ty),
-    /// The type written for a parameter of the group read together, each `_` in it a type the
-    /// check finds.
-    Written(&'t Ty),
-}
 
 impl<'a> Elab<'a> {
-    /// The tuple type written for the parameter `n`.
-    pub(crate) fn tuple_var(&self, n: Sym) -> Option<Ty> {
-        self.param(n).and_then(|i| self.params[i].ty.clone()).filter(|t| t.positions().is_some())
-    }
-
-    /// Whether `x` is a tuple by how it is written: a tuple written out, or a parameter of a
-    /// tuple type.
-    pub(crate) fn written_tuple(&self, x: &Syn) -> bool {
-        match &x.node {
-            Node::Tuple(_) => true,
-            Node::Name(n) => self.tuple_var(*n).is_some(),
-            _ => false,
-        }
-    }
-
-    /// The value `x` a tuple is read from: a parameter or variable, a tuple written out, its
-    /// positions read by `want`, a call, or a step.
-    pub(crate) fn tuple_subject(&mut self, x: &Syn, want: Option<&Ty>) -> Result<Pipe, String> {
-        match &x.node {
-            Node::Name(n) if self.param(*n).is_some() => {
-                if let Some(t) = self.tuple_var(*n) {
-                    self.use_param(*n, t)?;
-                }
-                Ok(name_read(*n))
-            }
-            Node::Name(n) if self.value_var(*n) => Ok(name_read(*n)),
-            Node::Tuple(_) => {
-                let (e, t) = self.tuple_literal(x, want.map_or(Wanted::Nothing, Wanted::Type))?;
-                if let Some(want) = want {
-                    self.fill_holes(&e, &t, want);
-                }
-                Ok(e)
-            }
-            _ => self.stage(x),
-        }
-    }
-
-    /// A tuple written out or a parameter of a tuple type (`written_tuple`), and its type as
-    /// written; `want` reads the positions of one written out.
-    pub(crate) fn tuple_term(&mut self, x: &Syn, want: Wanted) -> Result<(Pipe, Ty), String> {
-        match &x.node {
-            Node::Name(n) if let Some(ty) = self.tuple_var(*n) => {
-                self.use_param(*n, ty.clone())?;
-                Ok((name_read(*n), ty))
-            }
-            _ => self.tuple_literal(x, want),
-        }
-    }
-
-    /// `(a, b, ...)`: each position read as `position` reads it, by what `want` says of it.
-    pub(crate) fn tuple_literal(&mut self, x: &Syn, want: Wanted) -> Result<(Pipe, Ty), String> {
+    /// `(a, b, ...)`.
+    pub(crate) fn tuple_literal(&mut self, x: &Syn) -> Result<Pipe, String> {
         let positions = x.tuple().expect("a tuple");
-        let mut ps = Vec::new();
-        for (i, pl) in positions.iter().enumerate() {
-            let at = match want {
-                Wanted::Type(t) => t.positions().and_then(|ts| ts.get(i)).map_or(Wanted::Nothing, Wanted::Type),
-                Wanted::Written(t) => match t.positions().and_then(|ts| ts.get(i)) {
-                    Some(t) if leaves_reading(t) => Wanted::Nothing,
-                    t => t.map_or(Wanted::Nothing, Wanted::Written),
-                },
-                Wanted::Nothing => Wanted::Nothing,
-            };
-            ps.push(self.inside(|e| e.position(pl, at, i))?);
-        }
-        let ts: Vec<Ty> = ps.iter().map(|(_, t)| t.clone()).collect();
-        Ok((Pipe::Tuple(ps.into(), Default::default()), Ty::tuple(ts)?))
+        let ps = positions.iter().map(|pl| self.inside(|e| e.position(pl))).collect::<Result<Vec<_>, _>>()?;
+        Ok(Pipe::Tuple(ps.into(), Default::default()))
     }
 
-    /// A position of a tuple, one item, and how the run reads it (`some_value` where the check
-    /// gives its type): a text, a tuple, a function variable or parameter
-    /// alone (its function value). Where `want` is a function type, any other item is read as an
-    /// argument of that type is (`elab::reading_of`). Else it is a value, as the right side of an assignment reads it, a
-    /// function written alone too, whatever it gives.
-    fn position(&mut self, pl: &Pipeline, want: Wanted, i: usize) -> Result<(Pipe, Ty), String> {
+    /// A position of a tuple, one item.
+    fn position(&mut self, pl: &Pipeline) -> Result<Pipe, String> {
         let st = &pl.stages[0];
         let x = &st.items[0];
-        let alone = st.items.len() == 1 && pl.stages.len() == 1;
-        // Where a function of one value is taken, the check tells how a function held goes there.
-        let held = match want {
-            Wanted::Nothing => true,
-            Wanted::Type(w) | Wanted::Written(w) => !w.reads_given(),
-        };
-        let out = match &x.node {
-            Node::Assign(crate::parse::syntax::Lhs::Name(n) | crate::parse::syntax::Lhs::Typed(n, _), _) => return Err(format!("a position of a tuple is a value, not an assignment: {n} = ...")),
-            Node::Tuple(_) => self.tuple_literal(x, want)?,
-            Node::Name(n) if alone && self.tuple_var(*n).is_some() => self.tuple_term(x, want)?,
-            Node::Name(n) if alone && held && self.param(*n).is_none() && self.fn_var(*n).is_some() => {
-                let f = self.fn_read(*n);
-                let Pipe::Var(Slot::Local(_, Holds::Fn(t, _))) = &f else { unreachable!("a function variable read") };
-                let t = t.clone();
-                (f, t)
-            }
-            Node::Name(n) if alone && held && self.param(*n).is_some_and(|i| self.params[i].ty.as_ref().is_some_and(Ty::is_function)) => {
-                let i = self.param(*n).unwrap();
-                (Pipe::Var(Slot::Param(i, (*n).into(), Default::default())), self.params[i].ty.clone().unwrap())
-            }
-            Node::Name(n) if alone && !held && let Wanted::Type(w) | Wanted::Written(w) = want
-                && let Some(f) = self.held_function(*n) => (f, w.clone()),
-            _ if let Wanted::Type(w) | Wanted::Written(w) = want
-                && w.is_function() =>
-            {
-                self.no_macro_value(x, || format!("position {i} of the tuple takes {w}"))?;
-                let outer = self.has_previous;
-                let f = self.arg_read(x, outer, w, &|| format!("position {i} of the tuple takes {w}"));
-                self.has_previous = outer;
-                (f?, w.clone())
-            }
-            _ => self.position_value(x, alone)?,
-        };
+        if let Node::Assign(crate::parse::syntax::Lhs::Name(n) | crate::parse::syntax::Lhs::Typed(n, _), _) = &x.node {
+            return Err(format!("a position of a tuple is a value, not an assignment: {n} = ..."));
+        }
+        let p = self.stage(x)?;
         if pl.stages.len() > 1 {
-            return Err(format!("a position of a tuple is one value or step: write a pipeline in parentheses, as in (({} |> ...), 1)", stage(&out.0)));
+            return Err(format!("a position of a tuple is one value or step: write a pipeline in parentheses, as in (({} |> ...), 1)", stage(&p)));
         }
         if let Some(y) = st.items.get(1) {
             return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or ) in a tuple, found {}", self.tok(y.at))));
         }
-        Ok(out)
-    }
-
-    /// The function variable `n`, or the parameter whose type is known to be a function type, read.
-    fn held_function(&mut self, n: Sym) -> Option<Pipe> {
-        match self.param(n) {
-            Some(i) if self.params[i].ty.as_ref().is_some_and(Ty::is_function) => {
-                Some(param_var(i, n))
-            }
-            Some(_) => None,
-            None => self.fn_var(n).map(|_| self.fn_read(n)),
-        }
-    }
-
-    /// The position `x` read as a value, `alone` where it is all the position holds.
-    fn position_value(&mut self, x: &Syn, alone: bool) -> Result<(Pipe, Ty), String> {
-        Ok(match &x.node {
-            Node::Name(n) if alone && self.names_value(*n) => {
-                let t = self.param(*n).and_then(|i| self.params[i].ty.clone()).unwrap_or_else(crate::sema::elab::some_value);
-                self.use_param(*n, some_value())?;
-                (name_read(*n), t)
-            }
-            Node::Name(n) if alone && self.param(*n).is_none() && self.unknown(*n) && self.local_kind(*n).is_none() => {
-                self.known_local(*n)?;
-                self.value_use(*n)?;
-                (name_read(*n), some_value())
-            }
-            Node::Name(n) if alone && self.param(*n).is_some_and(|i| self.params[i].ty.is_none()) => {
-                self.holes.push(*n);
-                (Pipe::Var(Slot::Param(self.param(*n).unwrap(), (*n).into(), Default::default())), some_value())
-            }
-            _ if self.value_step(x) => (self.expr(x)?, some_value()),
-            _ => (self.rhs_step(x)?, some_value()),
-        })
+        Ok(p)
     }
 
     /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
@@ -191,7 +52,7 @@ impl<'a> Elab<'a> {
         }
         let written = crate::sema::ast::names_written(types.clone());
         let e = match &rhs.node {
-            Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.tuple_subject(rhs, written.as_deref())?,
+            Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.stage(rhs)?,
             _ => {
                 let lhs = lhs();
                 return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)));
@@ -224,56 +85,4 @@ impl<'a> Elab<'a> {
         }
         Ok(Pipe::Unpack(slots.into(), e.into(), written))
     }
-
-    /// Gives the parameters written alone in positions of the tuple `e` of type `have`
-    /// (`some_value` in `have`) the types `want` has there.
-    pub(crate) fn fill_holes(&mut self, e: &Pipe, have: &Ty, want: &Ty) {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.fill_holes(e, have, want));
-        }
-        match (have, want, e) {
-            // A type with variables is the signature's: the check gives the parameter its own.
-            (Ty::Var(ELEM), w, Pipe::Var(Slot::Param(_, n, _))) => {
-                let _ = match w {
-                    Ty::Fn(..) if w.has_vars() => self.step_param(n.base),
-                    w if w.has_vars() => Ok(()),
-                    w => self.use_param(n.base, w.clone()),
-                };
-            }
-            (Ty::Tuple(hs), Ty::Tuple(ws), Pipe::Tuple(ps, _)) if hs.len() == ws.len() => ps.iter().zip(ws.iter()).for_each(|((q, h), w)| self.fill_holes(q, h, w)),
-            _ => {}
-        }
-    }
-
 }
-
-/// The body `p` of a definition with the parameters written alone in positions of its tuples
-/// (`holes`) read by the types `params` now have, as the run reads each position.
-pub(crate) fn fill(p: &Pipe, params: &[crate::sema::params::ParamUse]) -> Pipe {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| fill(p, params));
-    }
-    let all = |ps: &[Pipe]| ps.iter().map(|q| fill(q, params)).collect::<Vec<_>>();
-    match p {
-        Pipe::Tuple(ps, cell) => Pipe::Tuple(
-            ps.with_value(ps.iter()
-                .map(|(q, t)| match (t, q) {
-                    (Ty::Var(ELEM), Pipe::Var(Slot::Param(i, n, _))) => match params[*i].ty.clone().unwrap_or_else(some_value) {
-                        t @ Ty::Fn(..) => (q.clone(), t),
-                        t => (name_read(n.base), t),
-                    },
-                    (t, q) => (fill(q, params), t.clone()),
-                })
-                .collect::<Vec<_>>()),
-            cell.clone(),
-        ),
-        Pipe::Seq(ps) => Pipe::Seq(ps.with_value(all(ps))),
-        Pipe::App(f, args) => Pipe::App(f.clone(), args.with_list(all(args))),
-        Pipe::Bind(x, q, c, w) => Pipe::Bind(x.clone(), q.with_value(fill(q, params)), c.clone(), w.clone()),
-        Pipe::Unpack(x, q, w) => Pipe::Unpack(x.clone(), q.with_value(fill(q, params)), w.clone()),
-        Pipe::FnValue(q) => Pipe::FnValue(Arc::new(fill(q, params))),
-        Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| Ok::<_, ()>(fill(q, params))).unwrap())),
-        Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => p.clone(),
-    }
-}
-

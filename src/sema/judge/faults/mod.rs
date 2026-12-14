@@ -19,7 +19,7 @@ mod step;
 mod words;
 
 use super::end::Scope as Roles;
-use super::marks::{cases, sig, written};
+use super::marks::{cases, sig};
 use super::text::{Node, Where, Text, call, operator, slot};
 use super::*;
 use words::{listed, name, what, with_x};
@@ -39,7 +39,8 @@ pub(super) enum Wrong<'a> {
     /// It reads a value, and none stands before it.
     Reads,
     /// The name of this `@inline` function where a function is taken.
-    Macro(crate::sym::Sym),
+    /// Where the function of the type is taken, if one is.
+    Macro(crate::sym::Sym, Option<T>),
     /// A value of this type given where the definition before gives none.
     Gives(T),
     /// The body gives a function without a result.
@@ -155,7 +156,21 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let at = self.text.place(&q).0;
                 format!("{}; {}{}", self.takes(at, None), self.gives(&q, &t), self.text.unfilled(&q))
             }
-            Wrong::Macro(n) => crate::sema::elab::macro_value(&n, &self.takes(at, None)),
+            Wrong::Macro(m, t) => {
+                let place = match at {
+                    Where::Step | Where::Body if t.is_none() => "it is written alone with no previous step's output".into(),
+                    at => {
+                        // What a call has found for a parameter says no more of a macro.
+                        let t = t.filter(|_| !matches!(at, Where::Param(..))).map(|t| self.ty(t));
+                        let sig = match at {
+                            Where::Param(f, _) if !operator(f) => format!(": {}", self.sig(f)),
+                            _ => String::new(),
+                        };
+                        format!("{}{sig}", self.takes(at, t.as_ref()))
+                    }
+                };
+                crate::sema::elab::macro_value(&m, &place)
+            }
             Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
             Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
             Wrong::Shown(p, t) => {
@@ -174,10 +189,11 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let left: Vec<Ty> = self.lacked(&s, f, args).into_iter().map(|p| p.ty.clone()).collect();
                 return Some(Ty::function(&left, s.result.clone()));
             }
-            (Pipe::Apply(a), _) if let Head::Value(f, args) = &a.head => (f, args.len()),
-            (p, _) => (p, 0),
+            (Pipe::Apply(x, args), _) => (x, args.len()),
+            (Pipe::Var(x), _) => (x, 0),
+            _ => return None,
         };
-        let Pipe::Var(Slot::Local(x, _) | Slot::Param(_, x, _)) = f else { return None };
+        let (Slot::Local(x, _) | Slot::Param(_, x, _)) = f else { return None };
         let (_, t) = *self.j.scopes.iter().find_map(|s| s.vars.get(x))?;
         let t = self.ty(t);
         let (ps, r) = t.params_of();
@@ -214,7 +230,7 @@ impl<'t, 'a> Faults<'t, 'a> {
     fn variable(&self, n: &Node<'a>) -> Option<&'a Slot> {
         match n.p {
             Pipe::Var(x) => Some(x),
-            Pipe::Apply(a) if let Head::Value(f, _) = &a.head && let Pipe::Var(x) = f => Some(x),
+            Pipe::Apply(x, _) => Some(x),
             _ => None,
         }
     }
@@ -237,7 +253,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let (at, e) = self.text.place(&n);
                 let who = match at {
                     Where::Param(f, _) => name(f),
-                    Where::Given(f) => stage(f),
+                    Where::Given(f) => text::slot(f),
                     _ => "the place".into(),
                 };
                 let own = match at {
@@ -247,7 +263,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let write = match (own, at) {
                     (Some((o, x)), _) if self.text.own(n.i).is_some_and(|d| std::ptr::eq(d, &self.j.own[o])) => format!("write {x}:TYPE"),
                     (Some((o, x)), _) => format!("write {x}:TYPE in {}", self.j.own[o].def.what),
-                    (None, Where::Given(x @ Pipe::Var(_))) => format!("write {}:TYPE", stage(x)),
+                    (None, Where::Given(x)) => format!("write {}:TYPE", text::slot(x)),
                     _ => self.write_type(n.i, *place),
                 };
                 return format!("nothing tells whether {who} takes a value or a function, and {} is read in another way for each: {write}", stage(e.p));

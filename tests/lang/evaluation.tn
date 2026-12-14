@@ -817,7 +817,7 @@ xs |> (print inc)
 # program's value.
 print
 
-# expect error: the program writes its value, and print is a function without a result, which is no value
+# expect error: the program writes its value, and print is a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # 4. print takes no value that holds a function value, nor a function variable.

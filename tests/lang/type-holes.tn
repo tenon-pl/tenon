@@ -301,7 +301,7 @@ f:_->_ = id
 # `_` alone is a value, not called itself.
 (def (f x:_ y) (x y))
 
-# expect error: parameter x is used as _ and as a function
+# expect error: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
 
 # ---
 (import imports.flow)
@@ -417,7 +417,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (f p) q = (held p) |> (q 1))
 
-# expect error: (held p) gives num->a, a function value: a variable holds one where a function type is written for it, as in q:num->_ = ...
+# expect error: q is a value variable, which takes no arguments: write q alone; a variable holds a function where a function type is written for it (q:A->B)
 
 # ---
 (import imports.flow)

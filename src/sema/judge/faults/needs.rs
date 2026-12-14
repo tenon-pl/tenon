@@ -65,7 +65,11 @@ impl<'a> Faults<'_, 'a> {
         let s = sig(f);
         let before = self.j.needs[..n].iter().filter(|(_, c, _)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
         let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named) };
-        let of = written(args).get(k / each + s.params.len() - 1).map_or_else(|| "the previous step's output".into(), stage);
+        let of = match args.get(k / each + s.params.len() - 1) {
+            Some(a) => stage(a),
+            None if matches!(self.text.previous(&self.text.node(i)), Err(false)) => return (Some(i), named),
+            None => "the previous step's output".into(),
+        };
         (Some(i), format!("{named} writes {of}"))
     }
 

@@ -18,7 +18,7 @@ mod step;
 mod text;
 mod write;
 
-use super::ast::{Args, Cell, Fun, Head, Holds, Pipe, Slot};
+use super::ast::{Args, Cell, Fun, Holds, Pipe, Slot};
 use super::core::draft::{close, take};
 use super::core::{Holds as Kept, Kind, Stmt, Term, Var, VarId};
 use super::defs::{Call, Def};
@@ -29,11 +29,12 @@ use crate::sym::{Full, Name};
 use crate::types::traits::Trait;
 use crate::types::{Rep, Ty};
 use faults::Wrong;
-use marks::{Mark, Marks, lacks, written};
+use marks::{Mark, Marks, lacks};
 use std::sync::Arc;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
 pub(crate) use faults::untold_value;
+pub(crate) use marks::{Before as Stands, gives, reads};
 pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, check_defs, defined_type, top_types};
 pub(crate) use text::Origin;
 
@@ -256,13 +257,8 @@ fn node_at(at: At) -> u32 {
 /// Whether `p` is a name written alone.
 fn alone(p: &Pipe) -> bool {
     match p {
-        Pipe::Var(_) | Pipe::FnValue(_) => true,
-        Pipe::App(_, args) => args.is_empty(),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { call: Pipe::App(_, args), .. } => written(args).is_empty(),
-            Head::Value(_, args) => args.is_empty(),
-            Head::Call { .. } => false,
-        },
+        Pipe::Var(_) => true,
+        Pipe::App(_, args) | Pipe::Apply(_, args) => args.is_empty(),
         _ => false,
     }
 }
@@ -270,8 +266,7 @@ fn alone(p: &Pipe) -> bool {
 /// The cell that says how the value before goes to the step `p`.
 fn feed_cell(p: &Pipe) -> Option<&Cell> {
     match p {
-        Pipe::App(_, args) => Some(&args.cell),
-        Pipe::Apply(a) => Some(&a.feed),
+        Pipe::App(_, args) | Pipe::Apply(_, args) => Some(&args.cell),
         Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
         _ => None,
     }
@@ -385,7 +380,7 @@ impl<'a> Judge<'a> {
         }
         match s.types.head(to.ty) {
             None => self.place_open(s, p, i, v, to),
-            Some(Con::Fn) if let Some(n) = self.macro_alone(p) => self.wrong(s, i, Wrong::Macro(n)),
+            Some(Con::Fn) if let Some(n) = self.macro_alone(p) => self.wrong(s, i, Wrong::Macro(n, Some(to.ty))),
             Some(Con::Fn) => match one_param(&s.types, to.ty) {
                 Some((a, r)) => self.place_function(s, p, i, to, a, r),
                 None => {
@@ -444,12 +439,8 @@ impl<'a> Judge<'a> {
                 }
             }
             Pipe::Seq(ps) => ps.iter().for_each(|q| self.foresee(s, q)),
-            Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| self.foresee(s, q)),
-            Pipe::App(_, args) => args.iter().for_each(|q| self.foresee(s, q)),
-            Pipe::Apply(a) => match &a.head {
-                Head::Call { call, .. } => self.foresee(s, call),
-                Head::Value(_, args) => args.iter().for_each(|(q, _)| self.foresee(s, q)),
-            },
+            Pipe::Tuple(ps, _) => ps.iter().for_each(|q| self.foresee(s, q)),
+            Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(|q| self.foresee(s, q)),
             _ => {}
         })
     }
@@ -458,7 +449,7 @@ impl<'a> Judge<'a> {
     fn place_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T) -> Term {
         let m = self.mark(i);
         // A function's name is that function.
-        let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_) | Slot::Given(_)));
+        let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_)));
         let takes = matches!(s.types.head(a), Some(Con::Fn));
         if name || takes {
             if takes {
@@ -485,7 +476,7 @@ impl<'a> Judge<'a> {
             let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
             let x = self.made(self.body, a);
             self.places.push((i, to.ty));
-            let scope = to.holds == Kept::Copies && matches!(p, Pipe::Apply(_));
+            let scope = to.holds == Kept::Copies && matches!(p, Pipe::Apply(..));
             let body = Place { ty: r, decl, body: true, scope, holds: Kept::Copies, tail: false, ..to };
             let t = self.copied(to.holds, |j| match reads {
                 true => j.body(s, p, i, Before::of(x, a), body),
@@ -566,27 +557,19 @@ impl<'a> Judge<'a> {
     /// The `@inline` function `p` is the name of, written alone and lacking parameters.
     fn macro_alone(&self, p: &Pipe) -> Option<crate::sym::Sym> {
         match p {
-            Pipe::App(f, args) => Some((f, args)),
-            Pipe::Apply(a) => a.written_call(),
+            Pipe::App(Fun::Def(c), args) if c.def.inline && args.is_empty() && self.lacking(&Fun::Def(c.clone()), 0) > 0 => Some(c.def.name),
             _ => None,
         }
-        .and_then(|(f, args)| match f {
-            Fun::Def(c) if c.def.inline && written(args).is_empty() && self.lacking(f, 0) > 0 => Some(c.def.name),
-            _ => None,
-        })
     }
 
     /// Whether `p` is a call with arguments written that lacks several parameters.
     fn lacks_several(&self, p: &Pipe) -> bool {
-        let (f, args) = match p {
-            Pipe::App(f, args) => (f, args),
-            Pipe::Apply(a) => match &a.head {
-                Head::Call { call: Pipe::App(f, args), .. } => (f, args),
-                _ => return a.holes.len() > 1,
-            },
+        let (f, n) = match p {
+            Pipe::App(f, args) => (f, args.len()),
+            Pipe::Apply(x, args) => return fn_type(self.own.get(self.body).map(|o| o.def), x).is_some_and(|t| t.params_of().0.len() > args.len() + 1),
             _ => return false,
         };
-        let (sig, n) = (marks::sig(f), written(args).len());
+        let sig = marks::sig(f);
         self.lacking(f, n) > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
     }
 
@@ -626,7 +609,7 @@ impl<'a> Judge<'a> {
                 let decls = to.decl.and_then(|t| t.positions());
                 let mut k = i + 1;
                 let mut all = Vec::with_capacity(ps.len());
-                for (n, ((q, _), t)) in ps.iter().zip(ts).enumerate() {
+                for (n, (q, t)) in ps.iter().zip(ts).enumerate() {
                     all.push(self.place(s, q, k, v, Place { ty: t, decl: decls.map(|d| &d[n]), at: Some((cell, n)), ..at }));
                     k = self.mark(k).end;
                 }
@@ -650,9 +633,26 @@ fn written_for<'a>(def: Option<&'a DefCheck<'a>>, x: &Slot) -> Option<Option<&'a
     Some(d.params.get(k)?.as_ref())
 }
 
+/// The function type written for the variable `x`.
+fn fn_type<'t>(def: Option<&'t DefCheck<'_>>, x: &'t Slot) -> Option<&'t Ty> {
+    match x {
+        Slot::Local(_, Holds::Fn(t, _)) => Some(t),
+        x => written_for(def, x)?.filter(|t| matches!(t, Ty::Fn(..))),
+    }
+}
+
 /// Whether a function type is written for the variable `x`.
-fn typed_fn<'a>(def: Option<&'a DefCheck<'a>>, x: &Slot) -> bool {
-    matches!(x, Slot::Local(_, Holds::Fn(..))) || matches!(written_for(def, x), Some(Some(Ty::Fn(..))))
+fn typed_fn(def: Option<&DefCheck<'_>>, x: &Slot) -> bool {
+    fn_type(def, x).is_some()
+}
+
+/// What stands before what is read on `v`.
+fn stands(v: Option<Before>) -> Stands {
+    match v {
+        Some(v) if v.at_call => Stands::Call,
+        Some(_) => Stands::Value,
+        None => Stands::Nothing,
+    }
 }
 
 /// `t` written in the text, its type variables and each `_` unknowns.
@@ -678,12 +678,12 @@ fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Opti
     j.steps.value = v.map(|v| v.var);
     for p in before {
         j.texts.push((j.marks.len() as u32, *p));
-        j.marks = Marks::of(&j.own, None, std::mem::take(&mut j.marks), p).1;
+        j.marks = Marks::of(&j.own, None, stands(v), std::mem::take(&mut j.marks), p).1;
     }
     for p in ps {
         let i = j.marks.len() as u32;
         j.texts.push((i, *p));
-        j.marks = Marks::of(&j.own, None, std::mem::take(&mut j.marks), p).1;
+        j.marks = Marks::of(&j.own, None, stands(v), std::mem::take(&mut j.marks), p).1;
         let mut out = Vec::new();
         if let Some(t) = j.step(s, p, i, v, &mut out) {
             let (x, t) = j.hold(t, &mut out);
@@ -738,7 +738,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             j.made(k, t);
         }
         let params = ps.iter().enumerate().filter(|(i, _)| Some(*i) != d.lead).map(|(_, t)| *t).collect();
-        j.own.push(Own { full: d.full, params, last, result, gives: !d.silent && d.result != Some(&Ty::Nothing), def: d });
+        j.own.push(Own { full: d.full, params, last, result, gives: d.result != Some(&Ty::Nothing), def: d });
     }
     let starts = loop {
         j.marks.clear();
@@ -746,7 +746,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
         let mut starts = Vec::with_capacity(group.len());
         for (k, d) in group.iter().enumerate() {
             starts.push(j.marks.len() as u32);
-            let (m, all) = Marks::of(&j.own, Some(d), std::mem::take(&mut j.marks), d.body);
+            let (m, all) = Marks::of(&j.own, Some(d), d.stands(), std::mem::take(&mut j.marks), d.body);
             j.marks = all;
             if j.own[k].gives && !m.gives {
                 (j.own[k].gives, same) = (false, false);
@@ -771,10 +771,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             let mut out = Vec::new();
             let t = j.step(s, d.body, i, v, &mut out);
             if let Some(t) = &t {
-                if !j.own[k].gives && !d.silent && !j.mark(i).gives {
-                    j.wrong(s, i, Wrong::Body);
-                }
-                match d.result == Some(&Ty::Nothing) && !d.silent {
+                match d.result == Some(&Ty::Nothing) {
                     true => _ = j.wrong(s, i, Wrong::Gives(type_of(t))),
                     false if j.own[k].gives => _ = s.equal(j.after(i), result, type_of(t)),
                     false => {}

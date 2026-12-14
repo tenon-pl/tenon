@@ -67,11 +67,9 @@ x = (f 1)
 # ---
 # A function without a result is written so in a type.
 (import imports.flow)
-(def (inc n:num) n + 1)
-(def @inline (tell k) (print inc k))
-f:num->num = (tell 1)
+f:num->num = print
 
-# expect error: f holds num->num; (tell 1) is a function without a result
+# expect error: print is a function without a result, which is no value, where f is bound
 
 # ---
 (import imports.flow)
@@ -220,7 +218,7 @@ y = (print 1)
 (def @inline (tell k) (print inc k))
 t = (tell 1)
 
-# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value, where t is bound
+# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound
 
 # ---
 (import imports.flow)

@@ -523,7 +523,7 @@ u = (3, (add 2))
 (def @inline (dbl n:num) n * 2)
 t = (3, dbl)
 
-# expect error: t = (3, dbl): dbl is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define dbl without @inline
+# expect error: t = (3, dbl): dbl is @inline, a macro put in place where it is written, which is no function value: a position of the tuple takes a value; write the steps it stands for, or define dbl without @inline
 
 # ---
 # A position of a tuple that holds a function gives the type it holds, as it is.
@@ -577,3 +577,30 @@ t = (3, dbl)
 
 # expect stderr: 21 21 21 21
 # expect warning: def (v m t): parameter m is never used in the body
+
+# ---
+# An operand that is a tuple in a variable, a parameter or not, says how to read it.
+(def (f t:(num, num)) t + 1)
+1
+
+# expect error: def (f t): t + 1 has operands of two types: (num, num) and num; read its positions with (a, b) = t
+
+# ---
+t = (1, 2)
+(1 + t)
+
+# expect error: 1 + t has operands of two types: num and (num, num); read its positions with (a, b) = t
+
+# ---
+(def (f t:(num, num, num)) t |> (a, b) = t |> a + b)
+(def (g t:(num, num)) (f t))
+1
+
+# expect error: def (f t): (a, b) = t binds 2 names, but t is (num, num, num), which has 3 positions
+
+# ---
+(def (inc n:num) n + 1)
+(def (g t:(num, num)) (inc t))
+1
+
+# expect error: def (g t): inc takes n:num; t is (num, num), not a num; read its positions with (a, b) = t

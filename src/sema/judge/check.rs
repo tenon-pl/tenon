@@ -26,14 +26,28 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) full: Full,
     /// It is an `@inline` one named by an operator.
     pub(crate) infix: bool,
-    /// Its body gives no value, whatever value it is given.
-    pub(crate) silent: bool,
     pub(crate) names: &'a [Sym],
     pub(crate) params: &'a [Option<Ty>],
     pub(crate) lead: Option<usize>,
     pub(crate) last: Option<&'a Ty>,
     pub(crate) result: Option<&'a Ty>,
     pub(crate) body: &'a Pipe,
+}
+
+impl DefCheck<'_> {
+    /// What stands before its body.
+    pub(super) fn stands(&self) -> Stands {
+        match self.lead.is_some() || self.last == Some(&Ty::Nothing) {
+            true => Stands::Nothing,
+            false => Stands::Call,
+        }
+    }
+
+    /// Whether its body reads the value at a call of it, and whether it gives one.
+    pub(crate) fn marks(&self) -> (bool, bool) {
+        let m = Marks::of(&[], Some(self), self.stands(), Vec::new(), self.body).0;
+        (m.reads, m.gives)
+    }
 }
 
 /// The types found for a function, its type variables those of its signature.
@@ -84,26 +98,13 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
                     ob.who = Who::Text(Faults::new(j, s, &scope).who(n).1.into());
                 }
             }
-            let drops = j.drops(s, k, &mut Dropping::default());
+            let drops = j.drops(s, k, &mut false);
             let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, vars) };
             let _ = d.wheres.2.set(Box::new(draft));
             out.push(DefTypes { params, last, result, obs });
         }
         Ok(out)
     })
-}
-
-/// Whether a step before gave a value that none read, and whether none gave or read one yet.
-#[derive(Clone, Copy)]
-pub(super) struct Dropping {
-    pub(super) unread: bool,
-    pub(super) first: bool,
-}
-
-impl Default for Dropping {
-    fn default() -> Dropping {
-        Dropping { unread: false, first: true }
-    }
 }
 
 /// The items of a top level, each read and solved alone on the variables and the value that those before
@@ -115,12 +116,13 @@ pub(crate) struct Items<'a> {
     /// One of the items gave a value.
     pub(crate) gave: bool,
     read: Vec<&'a Pipe>,
-    dropping: Dropping,
+    /// A step before gave a value that none read.
+    unread: bool,
 }
 
 impl<'a> Items<'a> {
     pub(crate) fn new(origin: Origin, locals: Vec<TopLocal>, previous: Option<Ty>) -> Items<'a> {
-        Items { origin, locals, previous, gave: false, read: Vec::new(), dropping: Dropping::default() }
+        Items { origin, locals, previous, gave: false, read: Vec::new(), unread: false }
     }
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
@@ -148,7 +150,7 @@ impl<'a> Items<'a> {
     fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>) -> Result<Option<Ty>, String> {
         let scope = Scope::now();
         Scope::forget();
-        let reads = || ps.first().is_some_and(|p| Marks::of(&[], None, Vec::new(), p).0.reads);
+        let reads = || ps.first().is_some_and(|p| marks::reads(p));
         if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
             && reads()
         {
@@ -197,7 +199,7 @@ impl<'a> Items<'a> {
         self.previous = j.left.map(|v| w.ty(v.ty));
         self.read.extend(ps);
         if let Some(to) = to {
-            let drops = j.drops(&s, 0, &mut self.dropping);
+            let drops = j.drops(&s, 0, &mut self.unread);
             to.push(j.draft(&s, &scope, ps, drops));
         }
         Ok(defined)
