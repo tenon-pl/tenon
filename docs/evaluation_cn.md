@@ -38,7 +38,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 5 |> inc          # 6
 5 |> (inc)        # 6：和 inc 是同一个调用
 3 |> (add 1)      # 4：k 写出了，n 由 3 填入
-"x" |> (add 1)    # 错误：add takes n:num; here it gets a text："x" 接不上 n
+"x" |> (add 1)    # 错误：add takes n:num; here it gets a text: (add k:num n:num) num
 ```
 
 </details>
@@ -95,7 +95,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (print (add 1 2))      # 3
 2 |> (add 1)            # 3
 (3, 4) |> add           # 7
-3 |> add                # 错误：add 缺 k、n，要 (num, num)，3 接不上
+3 |> add                # 错误：add takes (k:num, n:num); here it gets a num: ...
 ```
 
 <details>
@@ -151,12 +151,12 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 - 上一步的输出填入全部缺的参数，或者一个也不填；不能一起接上时是错误：
 
 ```
-"a" |> (times 3)     # 错误：times takes (p:num->num, x:num); here it gets a text：(times 3) 缺 p、x，要 (num->num, num)
+"a" |> (times 3)     # 错误：times takes (p:num->num, x:num); here it gets a text: ...
 ```
 
 **报错**
 
-- `inc takes n:num; here it gets [num]: (inc n:num) num`：`(inc xs)`，列表写给 `n:num`。
+- `inc takes n:num; xs is [num], not a num`：`(inc xs)`，列表写给 `n:num`。
 
 </details>
 
@@ -272,7 +272,7 @@ t |> show                         # 7
 
 - 警告 `... does not read the previous step's output, which is dropped`，如 `(inc 2) does not read the previous step's output, which is dropped`。
 - `add takes n:num; here it gets a text: (add k:num n:num) num`：`"x" |> (add 1)`。
-- `inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)`：没有接点定义时的 `5 |> inc`。
+- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`：没有接点定义时的 `5 |> inc`。
 
 </details>
 
@@ -288,7 +288,7 @@ t |> show                         # 7
 3. **没有接点定义时，没有值往下交**：
    - 每一步单独求值，管线的值是最后一步的值；
    - 不读值的一步（`5 |> (inc 1)`）丢掉前一步的值，有警告（第 2 节）；
-   - 给出值的一步之后缺参数的一步是错误，同没有接点接得上时一样：`5 |> inc` 报 `... (no @junction here hands it the value it reads)`。
+   - 给出值的一步之后缺参数的一步是错误，同没有接点接得上时一样：`5 |> inc` 报 `... but no @junction here hands it on: ...`。
 
 <a id="junction-site"></a>
 ### 3.1 接点处
@@ -404,7 +404,7 @@ t |> show                         # 7
 
 **报错**
 
-- `id gets [num] by @junction apply and @junction map alike: write the type it takes`：没有唯一最具体的定义。
+- `id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：没有唯一最具体的定义。
 
 </details>
 
@@ -420,7 +420,7 @@ t |> show                         # 7
   - 给有类型的变量赋值：全局变量，在那里写了类型的或前面绑定过的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）；
   - 在要元组类型的地方写出的元组，每个位置（《[元组](tuples_cn.md#syntax)》 第 1 节）；
   - 函数类型的位置上一步给出的值，元组的位置也是（单独写的函数名原样给，不算，第 4 节）；
-  - `def` 函数体的结果，限于检查函数体之前结果类型已知的时候：重新定义沿用前一个定义的签名，互相调用的 `def` 取它们的调用给它的结果类型（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；否则结果类型就是函数体的类型，不转换。
+  - 重新定义一个 `def` 时函数体的结果，它沿用前一个定义的签名（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。别的 `def` 给出的就是函数体给出的，互相调用的 `def` 取它的结果时也一样：在取它的地方转换。
 - 只在类型合不上时才找转换，这是"要不要转换"的条件，不是先后。
 - **声明处是类型变量的位置照原样收值**，不管这次调用里那个变量是什么类型：`(def (s2 x y) (x == y))` 的 `x` 和 `y` 是 `x:a`、`y:a`，收到的值类型相同；给参数 `p:a->b` 的函数给出的也一样。所以哪个参数先检查不要紧：`(s2 1 (some 1))` 和 `(s2 (some 1) 1)` 都是错。
 - **最外层的类型构造相同的两个类型之间没有转换**，不管里面是什么：`num?` 不变成 `num??`，`[num]` 不变成 `[num?]`，一个元组也不变成位置个数相同的另一个。要就写出来：`(opt.some o)`、`(list.map opt.some l)`。在两个这样的类型之间定义 `@convert` 是错。
@@ -451,10 +451,10 @@ t |> show                         # 7
 
 **报错**
 
-- `@convert A, B all make G P: keep one`：几个转换一样具体。
-- `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`：声明处是类型变量的位置，这次调用的别处让它是 `num?`。
-- `o gives num?, where a num is needed: write (else D o)`：`X?` 给要 `X` 的地方。
-- `def (f n): the body gives [num], where its definition before gives num`；`def (f n): the body gives T, where its calls in the functions it calls each other with take U`，只调用自己的写 `its calls in itself take U`：函数体的结果原样或经一个 `@convert` 都合不上先已知的结果类型。
+- `@convert A and B each turn G into P: keep one`：几个转换一样具体。
+- `s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`：`(s2 (some 1) 1)`，声明处是类型变量的位置，这次调用的别处让它是 `num?`。
+- `inc takes n:num; o is num?, not a num: write (else D o)`，操作数是 `o + 1 has operands of two types: num? and num: write (else D o)`：`X?` 给要 `X` 的地方。
+- `def (f n): the body gives [num], where its definition before gives num`：重新定义的函数体的结果原样或经一个 `@convert` 都合不上前一个定义的结果类型。
 
 </details>
 
@@ -486,46 +486,54 @@ l |> (double + 1)          # [11, 15]：map
 <summary>细节</summary>
 
 - 括号里的运算符表达式也属于它：`(hd + 1) * 2` 里的 `hd` 读同一个值。
-- 给这一步的参数 `p` 的外层接点不经 `@convert`（第 3.2 节只看第 1 层）。
+- 接点的选法同一个调用（第 3.2 节），只有一处不同：`step` 收到一个值，每个读值的调用都取它。这个值原样给得了每个读值的调用时，这个定义不用转换；给每一个都能原样或各经一个 `@convert` 时，它要转换。
 - 缺几个参数的调用要的是那几个参数的元组（第 3.1 节），所以几个读值的调用可以缺的个数不同，各自经转换。
 
-**`p` 怎样取**，照先后：
-
-1. 读值的调用都原样要的那个类型，有接点交得出它时；
-2. 否则"每个读值的调用要的类型或是 `p`、或由 `p` 经一个 `@convert` 得到"、又有接点交得出的那个类型；有几个时报错（见下）；
-3. 都没有接点交得出时是这一步的错误：`id + 1 takes num; here it gets a text`。
-
-- 没有一个类型合得上所有读值的调用时报错（见下）。
+- 没有接点交得出一个给得了所有读值的调用的值时，是这一步的错误（见下）。
 - 流过来的值的类型还没定时等它（第 3.5 节）。
 
 **报错**
 
-- `in E: ...; A, B all go to them: write the type`：照第 2 条有几个类型。
-- `in E: f takes X, g takes Y; no one type goes to all of them as it is or by one @convert`
+- `id + 1 takes num; here it gets a text`：`"a" |> id + 1`，各个调用要的是同一个类型。
+- `in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`：`(3, 4) |> (pair) + (inc)`，`pair` 缺两个数。
+- `g goes where inc takes num and where takes_opt takes num?: write g:TYPE`：`(def (w g) g |> (inc + takes_opt))`，没有东西说出值的类型。
 
 </details>
 
 <a id="pending-types"></a>
 ### 3.5 等还没定的类型
 
-接点的选法取决于还没定的类型时（流过来的值或下一步要的参数是还没定下的类型变量），这个接点处等其他的用法定下它。
+一个选择取决于还没定的类型时（用哪个接点、用哪个转换、实参是不是当函数读），它等同一项里、或同一组互相调用的 `def` 里的别的用法定下这个类型。
 
-- 每个接点在运行前定下，和写的先后无关，运行时不按值查类型。
-- 别的用法定不下它时，检查报错，要写出类型。
+- 每个选择都在运行前定下，和写的先后无关，运行时不按值查类型。
+- 什么都定不下的是错误，要写出类型。类型都知道以后不再是唯一的选择，也是错误。
 
 <details>
 <summary>细节</summary>
 
-- 每一轮先定下一步的参数类型已知的接点处；参数类型是还没定的变量的最后定。
-- 只剩它们时由定义唯一定下，否则照原则 2 报错，要写类型。
-- 流过来的值的类型只知道一部分，而几个接点都可能接得上时，把它当固定的，于是报错：要写出类型。所以像 `empty` 这样什么类型都能取的值要写成实参：`(def (len l:[num]) 1)` 之后 `(len empty)` 是 1，`empty |> len` 是错误，因为 `apply` 和 `map` 都可能。只有一个接点可能接得上时，不知道的部分就是它要的：`(def (first_of l) l |> (index 0) |> (else 0))` 是 `(first_of l:[num]) num`。
-- 函数值交给要函数的一步是例外：函数类型之间没有转换，所以只知道一部分的函数类型就定为那一步要的类型。`tk` 要 `g:num->num` 时，`(def (a h) (h 3) + (h |> tk))` 是 `(a h:num->num) num`。
-- 一个没写类型的参数同时被两个接点用成不同的类型，写出类型能解决时报错。
+**怎样定**
+
+- 不管还不知道的类型最后是什么，只要只剩一个选择，就定下它。
+- 只剩下等着的选择时，没有东西说出类型的值取它去的地方的类型，照原样：`(def (f n) (inc n))` 是 `(f n:num) num`，`(def (f g) (list.one g) |> inc)` 是 `(f g:num) [num]`。然后，没有东西说出类型的地方取给它的值的类型。
+- 类型未知的值可以是那个地方要的任何类型，所以空列表能去要任何列表的地方：有 `(def (len l:[num]) 1)` 时，`(len empty)` 和 `empty |> len` 都是 1，`(def (first_of l) l |> (index 0) |> (else 0))` 是 `(first_of l:[num]) num`。
+- 一个值去两个这样的地方时，两处要是同一个类型，否则是错误（见下）。
+
+**选择对最后的类型成立**
+
+- 选中的 `@junction` 和 `@convert` 是第 3.2、3.3 节的规则对最后的类型给出的唯一一个。最后的类型会给出另一个，或者几个一样具体时，是错误：`(def (f p:[num]->[num] g) g |> id |> p)` 里找出 `g` 是 `[num]`，而 `id` 前面是 `[num]` 时 `apply` 和 `map` 都配得上。
+
+**要的是值还是函数**
+
+- 参数没写类型、或者类型写成 `_` 时，交给它的实参里有没写最后一个参数的调用，就有两种读法：当值读，那个调用读前面的值；当函数体读，它读那个函数收到的值。由这个参数的用法定是哪一种。什么都定不下时是错误：`(def (h p) 5 |> (p inc))`、`(def (h p) (p (p inc)))`。
+- 前面没有值时 `(p inc)` 只有一种读法：`inc` 是函数值 `num->num`。
 
 **报错**
 
-- `union gets [[num]] by @junction apply and @junction each and @junction map alike: write the type it takes`：`ll = (list.one (list.one 1))` 之后 `ll |> (union id id)`。
-- `parameter g goes where inc takes n:num and where twice takes g:[num]; the types written do not tell which it is: write g:TYPE`：`(def (twice g:[num]) g |> (list.concat g))` 之后 `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`。
+- `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`：`ll = (list.one (list.one 1))` 之后 `ll |> (union id id)`。
+- `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`：`(def (twice g:[num]) g |> (list.concat g))` 之后 `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`。
+- `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：上面的 `f`。
+- `def (f p l): p gives [num], which only what follows tells: write p:TYPE`：`(def (f p:num->_ l:[num]) l |> p |> rows)`，`rows` 要 `[[num]]`。
+- `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`：`(def (h p) 5 |> (p inc))`。
 
 </details>
 
@@ -613,8 +621,8 @@ xs |> (filter (sq < 3))    # 规则 2：条件里用在每个元素上，给出 
 ```
 
 ```
-inc              # 程序开头：inc 是函数值 num->num，是程序的值：the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
-inc + 1          # inc gives num->num here, where + needs a num (the program starts with no previous output)
+inc              # 错误：the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+inc + 1          # 错误：+ needs a num; inc is num->num (the program starts with no previous output)
 ```
 
 ```
@@ -641,7 +649,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
   - 有上一步的输出时求值，写出结果（`id` 写出上一步的输出）；
   - 求不了值时是函数值，函数类型没有 `show`，检查报错。
 - 括号里的写法按它给出的东西读：调用（也包括写了最后一个参数的调用）、括号里的管线给出它们的值，表达式给出数。
-- 实参给出函数值，或者给出的值含函数值（元组的位置、列表的元素、`X?`、和类型的值）时，同样报错。函数变量是函数值，也报错。
+- 实参给出函数值，或者给出的值含函数值（元组的位置、列表的元素、`X?`、和类型的值）时，同样报错。有上一步的输出时，函数变量、写了函数类型的参数和别的函数一样被调用。
 - 实参按写出的顺序全部求值之后，每个值才照检查为它的类型定下的 `show` 的实现写出。
 
 ```
@@ -658,10 +666,10 @@ t = (list.concat (list.one 1) (list.one 2))
 
 **报错**
 
-- `dup takes n:num; here it gets [num]: (dup n:num) [num]`：`1 |> (union dup)`。
-- `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
-- `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`：`1 |> (union times)`。
-- `ap takes f:num->num?; inc gives num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `position 0 of the tuple takes num->num?; inc gives num`。
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; dup is num->[num]`：`1 |> (union dup)`。
+- `filter takes l:[(num, num)] here, for l:[a]; xs is [num]`：`(def (under k:num n:num) n <= k)` 之后 `(filter under xs)`。
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; times is num->(num->num)->num->num`：`1 |> (union times)`。
+- `ap takes f:num->num?; inc is num->num`：`(def (ap f:num->num?) (f 1))` 之后 `(ap inc)`；元组里是 `position 0 of the tuple takes num->num?; inc is num->num`。
 - `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`：顶层开头的 `t = inc`。
 - `print writes inc: num->num has no show: function values have no impls`；`print writes (inc, 1): num->num has no show: function values have no impls`。
 
@@ -695,6 +703,7 @@ t = (list.concat (list.one 1) (list.one 2))
 - `@inline` 定义的运算符（如 `&&`、`||`）就地展开，它的操作数读**所在这一步的值**，即这一步收到的、由上一步的输出给它的值，不管函数体给它什么。换成 `(def @inline (~~ g:num->num n:num) (tk g) + n)`，`7 |> h ~~ 3` 是 11：不管 `tk` 给 `g` 什么，它都给出 `(h 7)`。在程序开头 `h ~~ 3` 是错误，没有可读的值。
   - 操作数里有调用没写最后一个参数时，操作数是这一步的值上的一步（没有上一步的输出时它不读值，读就报错，同别处）。什么都不缺时照另外两条：有 `(def (mk n:num) (add n))` 时，`(mk 2) ~~ 3` 传的是 `(mk 2)` 给出的函数，结果是 6。
   - 所以里面没写最后一个参数的调用读这一步的上一步的输出（第 2 节），在 `@inline` 的函数体里读调用处的。单独写的函数参数、函数变量和函数名一样是这样的调用：`(def (w p:num->num) 4 |> (3 && p))` 之后，`(w (id - 4))` 是 0。
+  - 没写类型的参数单独写成这样的操作数时是值，操作数是它的常函数：`(def (both x y) x && y)` 是 `(both x:num y:num) num`。
   - 运行时这样的一步是在这一步的值上求值的闭包，函数体调用它时给的值它不读。一个运算符的函数体把它交给另一个运算符作操作数时，交的就是这个闭包。
   - `extern` 的运算符的操作数都是值（《[语言的模块](std_cn.md#declarations)》 第 1 节）。
   - `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` 把 `b` 交给 `if` 的条件、在 `a` 上调用。`b` 在 `x |> (if (1 && id > 2) ...)` 里读的仍是外面的 `if` 的条件收到的值。
@@ -703,8 +712,8 @@ t = (list.concat (list.one 1) (list.one 2))
 **报错**
 
 ```
-xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a num
-1 && inc                         # 在程序开头：inc gives num->num here, where && needs a value (the program starts with no previous output)
+xs |> (if (inc > 1) empty id)    # if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
+1 && inc                         # 在程序开头：&& needs a value; inc is num->num (the program starts with no previous output)
 ```
 
 - `def` 的函数体开头没有上一步的输出，`(def (under k) inc <= k)` 是类型错误，见《[函数定义](functions_cn.md#def)》 第 1 节。
@@ -718,6 +727,7 @@ xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a
 
 - **开头没有上一步的输出**（不是空列表）。没写最后一个参数的调用和单独写的函数名在这里是函数值（第 4 节）；写在要别的类型的地方时，检查报类型错误，提示程序开头没有上一步的输出。
 - **每条语句接着前一条给出的值走**：前面的某一步给出了值，后面的语句就有上一步的输出。赋值把收到的值原样传下，所以只有赋值的语句之后仍然没有。
+- **每一项单独检查**，文件和会话里一样：它的类型由它自己写的东西说出，后面的项不说。一项留给后面的变量或值，在这一项结束时就有一个完全知道的类型（见下）。
 - **程序的值**是最后一步给出或传下的值。它照它的类型的 `show` 写出（运行程序时写到 stdout），同 `print`，所以不能是函数值，也不能含函数值。
 - 被导入的模块的顶层语句是那个模块自己的一条序列，在 `import` 的位置执行一次；对导入它的程序，`(import ...)` 是没有值的一步。
 
@@ -767,7 +777,7 @@ inc                   # 得到 7，给出 8
 - `(print inc)`，以及 `(def (double n:num) n * 2)` 之后的 `inc |> double` 也报错（见下）。
 
   ```
-  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: add gives num->num here, where inc takes n:num (the program starts with no previous output)
+  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
   ```
 
 **每条语句接着走**
@@ -775,6 +785,18 @@ inc                   # 得到 7，给出 8
 - 以值开头的语句（`(inc 3)`、变量）从那个值开始。
 - `u = 3 |> (print inc)` 里 `inc` 是函数值，检查报错。
 - 定义全局变量的项（`keep = 3`，《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）不是语句，不在这条序列里。
+
+**每一项单独检查**
+
+- 一项说不出自己定义的变量的类型时，是那一项的错误，要写出类型：
+
+  ```
+  t = empty              # 错误：t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+  t:[num] = empty        # 数的空列表
+  ```
+
+- 后面的项读的顶层局部变量也一样，比如 `1 |> t = empty` 的 `t`。同一项里面的用法能说出类型：`empty |> t = (filter 1) |> (else 0 (index 0 t))`。
+- 这样类型的值照样传下去，但读它的那一项是错误，作程序的值也是错误（见下）。不读它的项丢掉它。
 
 **程序的值**
 
@@ -788,10 +810,10 @@ inc                   # 得到 7，给出 8
 
 **报错**
 
-- `add gives num->num here, where inc takes n:num (the program starts with no previous output)`：`(print (inc (add 1)))`。导入的模块的语句里提示是 `(module m starts with no previous output)`。
-- `inc gives num->num here, where double takes n:num (the program starts with no previous output)`：开头的 `inc |> double`。
+- `inc takes n:num; (add 1) gives num->num (the program starts with no previous output)`：`(print (inc (add 1)))`。导入的模块的语句里提示是 `(module m starts with no previous output)`。
+- `double takes n:num; inc is num->num (the program starts with no previous output)`：开头的 `inc |> double`。
 - `print writes inc: num->num has no show: function values have no impls`：开头的 `(print inc)`。
-- `the program writes its value dup (the program starts with no previous output): num->[num] has no show: function values have no impls`
+- `the program writes its value, and dup is num->[num] (the program starts with no previous output): function values have no show`
 - `the program writes its value (inc, 1): num->num has no show: function values have no impls`
 
 </details>
@@ -856,7 +878,7 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 (f 2 3)                       # 123
 3 |> (f 2)                    # 123：写了 b，c 由 3 填入
 (2, 3) |> f                   # 123：元组填入 b、c
-"x" |> (add3 1)               # 错误："x" 既接不上 (b, c) 也接不上别的：add3 takes (b:num, c:num); here it gets a text
+"x" |> (add3 1)               # 错误：add3 takes (b:num, c:num); here it gets a text: ...
 ```
 
 </details>
@@ -876,8 +898,8 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 
 - 最后一个参数是 `TYPE...`、一个实参都没写时，算作最后一个参数没写，由上一步的输出填入一个值：`1 |> (print)`、`1 |> print` 写 `1`，传下 `1`。没有上一步的输出时是函数值。
 - 作函数值时 `TYPE...` 是它的最后一个参数，调用时填一个值。
-- 不是最后一个参数的 `TYPE...` 可以一个实参都不写，得到它自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，也就没有结果，给出空列表。没有时（在程序开头），最后一个参数照上面那样缺着：`(union)` 是函数值；`(first)` 的元素类型无从得知，报 `first needs eq for a type nothing tells`。
-- `xs |> (union)` 给出的列表的元素类型没有分支给出，要由别的用法定下：`(list.concat xs (xs |> (union)))`。作程序的值时报 `union needs show for a type nothing tells`。
+- 不是最后一个参数的 `TYPE...` 可以一个实参都不写，得到它自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，也就没有结果，给出空列表。没有时（在程序开头），最后一个参数照上面那样缺着：`(union)`、`(first)` 是函数值。
+- `xs |> (union)` 给出的列表的元素类型没有分支给出，要由别的用法定下：`(list.concat xs (xs |> (union)))`。作程序的值时报 `the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union`。
 
 **没有结果的函数**
 
@@ -920,13 +942,13 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 
 ```
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # [num] 和 f1 缺的参数接不上：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
-w:num->([num]->[num])->[num]->[num] = h   # w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+(list.one 1) |> (f1 3) |> f2     # 错误：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
+w:num->([num]->[num])->[num]->[num] = h   # 错误：w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
 ```
 
 ```
 (def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))
-inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：inc gives num->num here, where mix takes t:(num, num) (the program starts with no previous output)
+inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：mix takes t:(num, num); inc is num->num (the program starts with no previous output)
 (3, 4) |> (mix 1 inc)    # 写 1 4 4
 ```
 
@@ -939,7 +961,7 @@ inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：inc gives num->n
 - 结果由这一步所在的位置定。位置也不定时是类型变量，没有默认的类型：
   - `h` 是 `num->([num]->[num])->a`；
   - `(def (ap f) (f 1))` 是 `(ap f:num->a) a`；
-  - `(def (f p n g) (p n g))` 是 `(f p:(a->b)->(c->d)->e n:a->b g:c->d) e`。
+  - `(def (f p n g) (p n g))` 是 `(f p:a->b->c n:a g:b) c`。
 - 传给函数类型的参数时取那个参数的类型（`(def (k2 h) (call3 h))`）。
 
 **运行时**
@@ -952,8 +974,8 @@ inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：inc gives num->n
 
 **报错**
 
-- `print has no result, and a function without a result is no value, where id takes x:a`：程序开头的 `(id print)`。
-- `print writes print: a function without a result has no show: function values have no impls`：`(print print)`。
+- `print is a function without a result, which is no value, where id takes x:a`：程序开头的 `(id print)`。
+- `print is a function without a result, which is no value, where print takes x:a...`：`(print print)`。
 - `print gives no value, where id takes x:a`：`1 |> (id print)`。
 - `say gives no value, ...`：`(print (say 1))`，`say` 见《[函数定义](functions_cn.md#def)》 第 1 节。
 
@@ -995,7 +1017,7 @@ l = (list.concat (list.one 1) (list.one 2))
 ```
 5 |> (inc 1) |> (inc 2)    # 3，两条警告：(inc 1)、(inc 2) 不读上一步的输出
 (inc (inc 5))            # 7
-5 |> inc                  # 错误：inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
+5 |> inc                  # 错误：inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...
 ```
 
 **名字就是调用**（第 0 节）：`f` 和 `(f)` 是同一个调用。
@@ -1011,7 +1033,7 @@ l = (list.concat (list.one 1) (list.one 2))
 ```
 l |> inc                  # [2, 3]：apply 要 inc 收 [num]，接不上，只有 map
 l |> dup                  # [1, 1, 2, 2]：map 和 each 都接得上，each 更具体
-l |> id                   # 错误：id gets [num] by @junction apply and @junction map alike: write the type it takes
+l |> id                   # 错误：id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
 ```
 
 **先不转换，合不上才转换**（第 3.2、3.3 节）：
@@ -1026,7 +1048,7 @@ l |> twice                # [1, 2, 1, 2]：apply 原样就接得上，不看 map
 ```
 (3, 4) |> add             # 7：缺 2 个参数，元组依次填入
 (3, 4) |> pair            # 34
-3 |> pair                 # 错误：pair takes (a:num, b:num); here it gets a num：要 (num, num)，没有接点接得上
+3 |> pair                 # 错误：pair takes (a:num, b:num); here it gets a num: ...
 ```
 
 **不读值的步把值传下去**（第 2 节）：赋值、`print` 照做，下一步拿到的仍是它们收到的值。
@@ -1043,19 +1065,19 @@ l |> twice                # [1, 2, 1, 2]：apply 原样就接得上，不看 map
 l |> (add (inc))          # [3, 5]：map 交出每个元素 x，算 (add (inc x) x)
 ```
 
-**表达式是一步**（第 3.4 节）：参数 `p` 是每个读值调用都能原样或经一个 `@convert` 收的唯一类型。
+**表达式是一步**（第 3.4 节）：每个读值的调用收接点交出的那个值，原样或经一个 `@convert`。
 
 ```
 3 |> inc * 2              # 8
 3 |> (inc) + (head)       # 7：inc 收 3，head 经 one 收 [3]
-(3, 4) |> (pair) + (inc)  # 39：pair 收 (3, 4)，inc 经 second 收 4；没有 second 时报 no one type goes to all of them
+(3, 4) |> (pair) + (inc)  # 39：pair 收 (3, 4)，inc 经 second 收 4；没有 second 时报错
 ```
 
 **写全了参数的调用不是接点处**（第 1 节）：参数里缺参数的调用各自是接点处。
 
 ```
 3 |> (add inc 10)         # 14：inc 经 apply 收 3
-l |> (add inc 10)         # 错误：inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
+l |> (add inc 10)         # 错误：add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 ```
 
 **元组的各位置各自求值**（第 7 节）：每个缺参数的调用各是一个接点处，各自选接点；值的位置不读上一步的输出。
@@ -1077,7 +1099,7 @@ l |> (1, inc)                       # (1, [2, 3])：inc 这个位置自己选 ma
 **函数类型的位置**（第 4 节）：单独写的名字原样给，写出的步可以转换结果，常量是给出它的值的一步。
 
 ```
-(ap inc)                 # 错误：ap takes f:num->[num]; inc gives num
+(ap inc)                 # 错误：ap takes f:num->[num]; inc is num->num
 (ap (inc |> id))          # [3]：结果经 one
 (ap two)                 # [2]
 ```
@@ -1091,7 +1113,7 @@ l |> inc2                 # [2, 3]
 **`X?` 给要 `X` 的地方**（第 3.3 节）：按类型定义上的 `@default` 提示。
 
 ```
-(inc (list.index 0 l))   # 错误：(index 0 l) gives num?, where a num is needed: write (else D (index 0 l))
+(inc (list.index 0 l))   # 错误：inc takes n:num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 ```
 
 **顶层**（第 6 节）：各项和管线的各步一样。

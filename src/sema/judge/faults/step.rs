@@ -46,6 +46,12 @@ impl<'a> Faults<'_, 'a> {
         if let Some(itself) = itself {
             return format!("{takes}; here it gets {}{itself}", what(&g));
         }
+        if let ([r], Some((f, args))) = (readers, call(n.p)) {
+            let w = self.ty(r.takes);
+            if let Some(text) = self.branches(f, args, &g, &w) {
+                return text;
+            }
+        }
         let (mut as_is, mut write) = (true, String::new());
         for r in readers {
             let t = self.ty(r.takes);
@@ -54,11 +60,43 @@ impl<'a> Faults<'_, 'a> {
             }
             as_is &= if r.equal { unifiable(&g, &t) } else { fits(&g, &t) };
         }
-        let none = match !g.no_result() && (self.roles.junctions.is_empty() || as_is) {
-            true => " (no @junction here hands it the value it reads)",
-            false => "",
+        let untyped = self.untyped(n.i, n.p).filter(|x| self.text.read(x));
+        if as_is && !g.no_result() {
+            let role = self.text.own(n.i).is_some_and(|o| o.def.what.starts_with("def @junction") || o.def.what.starts_with("def @convert"));
+            return match (untyped, role) {
+                (Some(x), _) => {
+                    let x = slot(x);
+                    format!("{x} alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write {x}:TYPE")
+                }
+                (None, true) => format!("{takes}, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument"),
+                (None, false) => format!("{takes}; the value before it, {}, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))", what(&g)),
+            };
+        }
+        let none = match (readers, !g.no_result() && self.roles.junctions.is_empty()) {
+            (_, true) => " (no @junction here hands a step the value before it)",
+            ([_], false) => "",
+            _ => ", which no @junction makes a value that goes to all of them",
         };
-        let step = self.untyped(n.i, n.p).filter(|x| self.text.read(x)).map_or_else(String::new, |x| self.as_step(x));
+        let step = untyped.map_or_else(String::new, |x| self.as_step(x));
         format!("{takes}; here it gets {}{sig}{none}{write}{step}", what(&g))
+    }
+
+    /// `f` is a `case` on a `g`, and a branch that gives what its tag carries gives another type there
+    /// than the others, which make it one on a `w`.
+    pub(super) fn branches(&self, f: &Fun, args: &Args, g: &Ty, w: &Ty) -> Option<String> {
+        let (cases, s) = (cases(f)?, sig(f));
+        let (Ty::Sum(of), Ty::Sum(gs), Ty::Sum(ws)) = (&s.last.as_ref().or(s.params.last())?.ty, g, w) else { return None };
+        if of.def != gs.def || of.def != ws.def {
+            return None;
+        }
+        let carried = written(args).iter().zip(&cases.branches).zip(&s.params).find_map(|((p, b), q)| {
+            let Pipe::Seq(ps) = only(p) else { return None };
+            let [Pipe::Bind(x, v, ..), Pipe::Var(y)] = &ps[..] else { return None };
+            (b.binds && x == y && is_given(v)).then(|| q.ty.one_param().map(|(a, _)| a.clone()))?
+        })?;
+        let Ty::Var(_) = carried else { return None };
+        let k = of.args.iter().position(|t| *t == carried)?;
+        let (g, w) = (&gs.args[k], &ws.args[k]);
+        (!unifiable(g, w)).then(|| format!("the branches of case give {g} and {w}"))
     }
 }

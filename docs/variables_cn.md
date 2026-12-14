@@ -215,11 +215,11 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 - `... gives num->num, a function value: a variable holds one where a function type is written for it`（左边没写函数类型的函数值）
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
-- `y holds num, so it cannot be bound to num?: (some 1) gives num?; write (else D (some 1))`（`y = 2 |> y = (some 1)`）
-- `r is bound to num and to text, and its first binding does not tell its type: write r:TYPE there`（`(def (f g) g |> r = id |> r = (show (inc g)) |> r)`）
+- `y holds num, so it cannot be bound to num?: (some 1) gives num?: write (else D (some 1))`（`y = 2 |> y = (some 1)`）
+- `t is bound to num and to num?: write t:TYPE where it is bound first`（`(def (f r) t = r |> t = 3 |> t = (some 4) |> t)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
-- `ns holds [num], not a num`（`ns + 1`）
+- `ns + 1 has operands of two types: [num] and num`（`ns + 1`）
 - `w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)`（`3 |> w = id |> (w 3)`）
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone`（`(keep 3)`）
 - `R where it may be unbound: bind it (R = ...) before the read, not in an argument of a call`（《[检查与警告](errors_cn.md)》）；如 `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`，顶层前面写 `the program`
@@ -264,7 +264,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 **报错**
 
 - `keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]`（`keep = (l |> inc)`）
-- `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`（`keep = o`，`o` 是 `num?`）
+- `keep holds num, so it cannot be bound to num?: o is num?: write (else D o)`（`keep = o`，`o` 是 `num?`）
 - `s holds text, so it cannot be bound to num: 8 gives num`（`s = 8`）
 - `unknown name u`（`t = u + 1`）
 - 警告：`variable kep is bound and never read`、`variable kep is a new local variable; did you mean keep?`（`def` 函数体里，前面带它的名字；顶层的管线里）；`kep is defined and never read; did you mean keep?`（顶层的 `kep = 3`）
@@ -368,7 +368,7 @@ n:num = 1 |> (print n)                        # 写 1：一条语句，同新名
 - `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`（`x:u8 = 3`）
 - `x holds num, so it cannot be bound to text`（`x:num = 3 |> x:text = "a"`，`x` 是全局变量时也一样）
 - `position 0 of the tuple takes num; "a" gives text, not a num`（`(a:num, b) = ("a", 1)`）
-- `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）
+- `v holds num; the value it is bound to is text`（对 `text?` 写 `(some v:num)`）
 - `x holds num, so it cannot be bound to num->num: inc gives num->num`（`x:num = inc`）；`inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...`（`x:_ = inc`）
 - `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`
 - `expected = after x:num, found the end`（单独的 `x:num`：类型写在绑定名字的地方）

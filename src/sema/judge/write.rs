@@ -4,7 +4,7 @@
 
 use super::end::Scope as Roles;
 use super::*;
-use crate::sema::ast::Lit;
+use crate::sema::ast::{Lit, Told};
 use crate::sema::core::draft::{self, Draft, close, take};
 use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNTOLD, Var, VarId, put};
 use crate::sema::solve::{Outcome, Use, Written};
@@ -143,7 +143,21 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 
     pub(super) fn stmt(&mut self, s: &mut Stmt) {
         match s {
-            Stmt::Let(_, t) | Stmt::Global(_, t) | Stmt::Unpack(_, t) | Stmt::Do(t) => self.term(t),
+            Stmt::Let(v, t) => {
+                self.term(t);
+                if let Some(cells) = self.j.functions.get_mut(&(self.body, *v))
+                    && !cells.is_empty()
+                {
+                    let mut f = &*t;
+                    while let Kind::Scope(t) | Kind::Block(_, Some(t)) = &f.kind {
+                        f = t;
+                    }
+                    let (cell, held) = cells.remove(0);
+                    cell.set_evaluated(Told::FEED, !matches!(f.kind, Kind::Fn(_)));
+                    held.tell(|h| h.types = std::iter::once(t.ty.clone()).collect());
+                }
+            }
+            Stmt::Global(_, t) | Stmt::Unpack(_, t) | Stmt::Do(t) => self.term(t),
         }
     }
 
@@ -333,7 +347,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             dicts = Arc::from([DictSrc::Slot(self.need(k))]);
         }
         let callee = match joins {
-            true => Callee::Join(r, Joins { early: false, applies }),
+            true => Callee::Join(r, Joins { applies }),
             false => Callee::Convert(r),
         };
         Term::new(Kind::Call(CoreCall { callee, types, dicts, args }), ty)

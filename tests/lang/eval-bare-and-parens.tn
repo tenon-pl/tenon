@@ -168,14 +168,14 @@ x |> (f)
 f:sym->num = size
 f
 
-# expect error: the program writes its value f: sym->num has no show: function values have no impls
+# expect error: the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 f:sym->num = size
 (f)
 
-# expect error: the program writes its value f: sym->num has no show: function values have no impls
+# expect error: the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
@@ -247,7 +247,7 @@ x |> main |> (add (inc) 10)
 (def (add k:num n:num) n + k)
 (list.one 3) |> (add inc 10)
 
-# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
+# expect error: add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 # ---
 (import toy)
@@ -255,7 +255,7 @@ x |> main |> (add (inc) 10)
 (def (add k:num n:num) n + k)
 (list.one 3) |> (add (inc) 10)
 
-# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
+# expect error: add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 # ---
 (import toy)
@@ -378,14 +378,14 @@ x |> (mm)
 (def (inc n:num) n + 1)
 (def (p3 n:num) (inc + n))
 
-# expect error: def (p3 n): inc gives num->num here, where + needs a num (the body starts with no previous output)
+# expect error: def (p3 n): + needs a num; inc is num->num (the body starts with no previous output)
 
 # ---
 (import toy)
 (def (inc n:num) n + 1)
 (def (p3 n:num) ((inc) + n))
 
-# expect error: def (p3 n): inc gives num->num here, where + needs a num (the body starts with no previous output)
+# expect error: def (p3 n): + needs a num; inc is num->num (the body starts with no previous output)
 
 # ---
 (import toy)
@@ -441,4 +441,4 @@ u = (two) |> (u) + 1
 (def (add a:num b:num) a + b)
 (list.concat (list.one 2) (list.one 5)) |> (add 10 dbl)
 
-# expect error: add takes b:num; here it gets [num]: (add a:num b:num) num
+# expect error: add takes b:num; dbl gives [num], not a num: write (dbl X), X one num of [num]

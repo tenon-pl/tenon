@@ -32,7 +32,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> (union)
 
-# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
 
 # ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
@@ -63,7 +63,7 @@ a |> f1
 (import imports.flow)
 (if (id > 1))
 
-# expect error: the program writes its value (if (id > 1)) (the program starts with no previous output): (num->a)->(num->a)->num->a has no show: function values have no impls
+# expect error: the program writes its value, and (if (id > 1)) gives (num->a)->(num->a)->num->a (the program starts with no previous output): function values have no show
 
 # ---
 # A last parameter TYPE... with no argument written is filled with one value.
@@ -86,12 +86,12 @@ xs |> print
 # A function without a result is no value a position takes.
 (id print)
 
-# expect error: print has no result, and a function without a result is no value, where id takes x:a
+# expect error: print is a function without a result, which is no value, where id takes x:a
 
 # ---
 (print print)
 
-# expect error: print writes print: a function without a result has no show: function values have no impls
+# expect error: print is a function without a result, which is no value, where print takes x:a...
 
 # ---
 1 |> (id print)
@@ -113,17 +113,17 @@ xs |> (first)
 # expect value: []
 
 # ---
-# With no previous output, nothing tells the element type (first) compares; (union) is a function value.
+# With no previous output (first) and (union) are function values.
 (import imports.flow)
 (first)
 
-# expect error: first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
 (union)
 
-# expect error: the program writes its value union (the program starts with no previous output): [a]->[b] has no show: function values have no impls
+# expect error: the program writes its value, and union is [a]->[b] (the program starts with no previous output): function values have no show
 
 # ---
 # A function value is held by a local variable with its type written.
@@ -212,7 +212,7 @@ w:num->([num]->[num])->[num]->[num] = h
 (def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))
 inc |> (mix 1 (2, 3))
 
-# expect error: inc gives num->num here, where mix takes t:(num, num) (the program starts with no previous output)
+# expect error: mix takes t:(num, num); inc is num->num (the program starts with no previous output)
 
 # ---
 # inc written as an argument is the function value mix takes.
@@ -225,7 +225,7 @@ inc |> (mix 1 (2, 3))
 # expect value: (3, 4)
 
 # ---
-# Inference: the arguments written are all a parameter called with them takes.
+# Inference: the arguments written are all a parameter called with them takes, each a value.
 (import imports.flow)
 (def (twice g:[num]) g |> (list.concat g))
 (def (k h) (h 3 twice))
@@ -236,7 +236,7 @@ inc |> (mix 1 (2, 3))
 
 # expect signature k: (k h:num->([num]->[num])->a) a
 # expect signature ap: (ap f:num->a) a
-# expect signature f: (f p:(a->b)->(c->d)->e n:a->b g:c->d) e
+# expect signature f: (f p:a->b->c n:a g:b) c
 # expect signature k2: (k2 h:num->([num]->[num])->[num]) [num]
 # expect warning: (def (k h) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (ap f) ...) is never used: it runs only where a later item calls it
@@ -275,7 +275,7 @@ x = ("x" |> (times 2))
 (def (k h) (h 3 add))
 (k add)
 
-# expect error: def (k h): h takes a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
+# expect error: k takes h:num->(num->num->num)->a; add is num->num->num
 
 # ---
 (import imports.flow)
@@ -283,7 +283,7 @@ x = ("x" |> (times 2))
 (def (k h) (h 3 add))
 5 |> (k add)
 
-# expect error: def (k h): h takes a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
+# expect error: k takes h:num->(num->num->num)->a; add is num->num->num
 
 # ---
 (import imports.flow)

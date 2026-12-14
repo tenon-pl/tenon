@@ -68,7 +68,7 @@ f
 f:num->_ = id + 5
 (f 1)
 ==== stderr
-error: f holds num->num; show gives text, not a num
+error: f holds num->num; show is a->text
 error: g holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write g:TYPE
 error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
 error: unknown name g

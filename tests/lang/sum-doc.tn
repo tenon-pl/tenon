@@ -28,7 +28,7 @@
 (def (g x:(maybe num)) x)
 (g (opt.some 3))
 
-# expect error: g takes x:(maybe num); here it gets num?: (g x:(maybe num)) (maybe num)
+# expect error: g takes x:(maybe num); (opt.some 3) gives num?
 
 # ---
 (type (maybe a) <none | some: a>)
@@ -69,7 +69,7 @@ c:result->num = (case (ok v) v (err e) 0)
 (def (f x:(maybe num)) x |> (case (just v) v nothing 0))
 (f (imports.opt2.just 3))
 
-# expect error: f takes x:(maybe num); here it gets (imports.opt2.maybe num): (f x:(maybe num)) num
+# expect error: f takes x:(maybe num); (imports.opt2.just 3) gives (imports.opt2.maybe num)
 
 # ---
 # Printing: by the type definition, by its notation.
@@ -144,7 +144,7 @@ f:num->(opt num) = some
 (import imports.flow)
 (list.one 1) |> some
 
-# expect error: some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes
+# expect error: some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]
 
 # ---
 (import imports.flow)
@@ -158,7 +158,7 @@ f:num->(opt num) = some
 (type @derive show result <ok: num | err: text>)
 (ok "a")
 
-# expect error: ok takes v:num; here it gets a text: (ok v:num) result
+# expect error: ok takes v:num; "a" gives text, not a num
 
 # ---
 # sums.md section 4: the examples.
@@ -207,7 +207,7 @@ o = (some inc)
 o = (some inc)
 o |> (case (some f:text->num) 1 none 0)
 
-# expect error: f holds text->num; the value it is bound to is num->num
+# expect error: case takes x:(text->num)?; here it gets (num->num)?: (case some:a->b none:b x:a?) b
 
 # ---
 # A pattern names a tag by its full name too.
@@ -262,7 +262,7 @@ l = (list.concat (list.one (some 1)) (list.one (some 3)))
 (type result <ok: num | err: text>)
 (case ok 1 err 2 3)
 
-# expect error: case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a
+# expect error: case takes x:result; 3 gives num
 
 # ---
 # A value of a sum is taken apart through apply; an X given where X? is taken apart through
@@ -292,7 +292,7 @@ l = (list.one 5)
 (def (f l:(list num)) l)
 (f (cons ((two (1, 1)), nil)))
 
-# expect error: f takes l:(list num); here it gets (list (twice num)): (f l:(list num)) (list num)
+# expect error: f takes l:(list num); (cons ((two (1, 1)), nil)) gives (list (twice num))
 
 # ---
 # Sums compare through eq; a sum carrying no impl has none.
@@ -322,21 +322,21 @@ l = (list.one 5)
 o = (index 0 (list.one 1))
 (inc o)
 
-# expect error: o gives num?, where a num is needed: write (else D o)
+# expect error: inc takes n:num; o is num?, not a num: write (else D o)
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 o + 1
 
-# expect error: o gives num?, where a num is needed: write (else D o)
+# expect error: o + 1 has operands of two types: num? and num: write (else D o)
 
 # ---
 (import imports.flow)
 n = 0
 (def (f) n = (index 0 (list.one 1)) |> n)
 
-# expect error: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?; write (else D (index 0 (one 1)))
+# expect error: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?: write (else D (index 0 (one 1)))
 
 # ---
 (import imports.flow)
@@ -344,7 +344,7 @@ n = 0
 (def (inc n:num) n + 1)
 (inc (just 1))
 
-# expect error: inc takes n:num; here it gets (maybe num): (inc n:num) num
+# expect error: inc takes n:num; (just 1) gives (maybe num), not a num
 
 # ---
 (import imports.flow)
@@ -370,7 +370,7 @@ o = (some inc)
 (print ((else inc o) |> (ap 5)))
 1 |> (else inc o)
 
-# expect error: else takes d:num->num here, for d:a; inc gives num: write a value of type num->num
+# expect error: else takes x:num? here, for x:a?; o is (num->num)?
 
 # ---
 # Section 3: a lazy list of any type, the function of its rest bound with `_` in its type.

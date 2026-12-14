@@ -2,27 +2,26 @@
 //! in the module the site is in (`docs/modules.md` 3): the definitions whose patterns the value that flows and
 //! the step match one way, the most specific of them, and for the value it fills at most one
 //! `@convert` where its type is not the one the step takes; and how a run calls them
-//! (`ast::Joint`).
+//! (`core::Callee::Join`).
 
-use super::ast::{Joint, RoleCall};
+use super::ast::RoleCall;
 use super::defs::{Def, Role};
 use crate::types::Ty;
 use std::cell::RefCell;
-use std::sync::{Arc, Weak};
-
-/// A joint and the calls it holds, held weakly.
-type JointCalls = (Option<Weak<RoleCall>>, Option<Weak<RoleCall>>, Weak<Joint>);
+use std::sync::Arc;
+#[cfg(any(debug_assertions, test))]
+use std::sync::Weak;
 
 thread_local! {
     /// The `@junction` and `@convert` definitions the check under way chooses from (`scope`).
     static ROLES: RefCell<Arc<[Arc<Def>]>> = RefCell::new(Arc::from([]));
+    #[cfg(any(debug_assertions, test))]
     /// The choices `junction` made, by the definitions chosen from, held weakly: the address of
     /// one held so is not given to another.
     static SEEN: RefCell<Seen> = const { RefCell::new(Vec::new()) };
-    /// The joints `joint` made, by the calls they hold, held weakly as `SEEN`'s.
-    static JOINTS: RefCell<Vec<JointCalls>> = const { RefCell::new(Vec::new()) };
 }
 
+#[cfg(any(debug_assertions, test))]
 type Seen = Vec<(Vec<Weak<Def>>, (Ty, bool), Pick<(Weak<Def>, Option<Weak<Def>>)>)>;
 
 /// `f` with the definitions of `defs` that apply in the module of the text read
@@ -60,6 +59,7 @@ pub(crate) fn roles() -> Arc<[Arc<Def>]> {
     ROLES.with(|r| r.borrow().clone())
 }
 
+#[cfg(any(debug_assertions, test))]
 /// What a choice found: one, none, or several none of which is the most specific (their names);
 /// for a junction, also no junction but one needing a `@convert` from `G` to `P` of which
 /// several are equally specific (their names, `G`, `P`).
@@ -71,6 +71,7 @@ pub(crate) enum Pick<T> {
     Converts(Vec<crate::sym::Sym>, Ty, Ty),
 }
 
+#[cfg(any(debug_assertions, test))]
 /// A junction chosen, and the `@convert` its filled value takes.
 #[derive(Clone)]
 pub(crate) struct Chosen {
@@ -92,6 +93,7 @@ impl M {
         self.binds.len() as u32 - 1
     }
 
+    #[cfg(any(debug_assertions, test))]
     /// `t` with each variable bound replaced by its binding.
     fn resolved(&self, t: &Ty) -> Ty {
         match self.top(t) {
@@ -168,6 +170,7 @@ impl M {
         })
     }
 
+    #[cfg(any(debug_assertions, test))]
     /// The first `n` variables, of the site, made rigid where not bound yet: a type the rest
     /// of a match does not choose.
     fn freeze(&mut self, n: usize) {
@@ -187,10 +190,12 @@ pub(crate) fn instance_of(a: &Ty, b: &Ty) -> bool {
     m.unify(&b, &a)
 }
 
+#[cfg(any(debug_assertions, test))]
 fn pair((x, y): (Ty, Ty)) -> Ty {
     Ty::Tuple(crate::types::Tys::from([x, y]))
 }
 
+#[cfg(any(debug_assertions, test))]
 /// The one of `found` more specific than every other, by their patterns; else all of them.
 fn most_specific<T: Clone>(found: Vec<(T, Ty, crate::sym::Sym)>) -> Pick<T> {
     if found.is_empty() {
@@ -203,6 +208,7 @@ fn most_specific<T: Clone>(found: Vec<(T, Ty, crate::sym::Sym)>) -> Pick<T> {
     }
 }
 
+#[cfg(any(debug_assertions, test))]
 fn of_role(d: &Def, role: Role) -> Option<(Ty, Ty)> {
     d.role.as_ref().filter(|r| r.role == role).map(|r| r.pattern())
 }
@@ -217,6 +223,7 @@ pub(crate) fn same_constructor(a: &Ty, b: &Ty) -> bool {
     }
 }
 
+#[cfg(any(debug_assertions, test))]
 /// The `@convert` of `roles` that makes a value of `from` one of `to` in `m`, its bindings
 /// kept; none between types of one constructor.
 fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
@@ -243,6 +250,7 @@ fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def
     }
 }
 
+#[cfg(any(debug_assertions, test))]
 /// The `@convert` of `roles` from `from` to `to`, types of the check: the variables of `from`
 /// held, those of `to` chosen by the match.
 pub(crate) fn convert(roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
@@ -253,6 +261,7 @@ pub(crate) fn convert(roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> 
     convert_in(&mut m, roles, &from, &to)
 }
 
+#[cfg(any(debug_assertions, test))]
 /// The junction of `roles` for a value of type `g` and a step taking `param` and giving
 /// `result`, types of the check: the variables of the step's parameter not in `g` are chosen
 /// by the match, the others held (`docs/core-design-16-inventory.md` Q1). A junction that
@@ -305,6 +314,7 @@ pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, conv
     p
 }
 
+#[cfg(any(debug_assertions, test))]
 fn choose(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty, converts: bool) -> Pick<Chosen> {
     let mut in_g = Vec::new();
     g.map_vars(&mut |k| {
@@ -386,18 +396,17 @@ pub(crate) fn applies(d: &Def) -> bool {
 /// The built-in the body of `run`, a role definition's function, is one call of, its arguments
 /// its parameters in order and none of them converted; a run calls it in place of the body.
 fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
-    use super::ast::{Fun, Pipe, Slot};
-    let names: Vec<crate::sym::Sym> = run.params.iter().map(|p| p.name).chain(run.last).collect();
-    let body = match &*run.body {
-        Pipe::Seq(ps) if ps.len() == 1 => &ps[0],
-        body => body,
-    };
-    let Pipe::App(Fun::Builtin(b), args) = body else { return None };
-    let reads = args.len() == names.len()
-        && args.iter().zip(&names).all(|(a, n)| matches!(a, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _)) if m == n));
-    let plain = (0..args.len()).all(|i| args.cell.wrap(i).is_none()) && args.cell.joint().is_none_or(|j| j.plain);
-    let shape = b.sig.last.is_some() && b.sig.params.len() + 1 == args.len();
-    (reads && plain && shape && !b.constrained && args.cell.dicts().is_none()).then(|| b.clone())
+    use super::core::{Callee, Kind};
+    let draft = run.wheres.2.get()?;
+    let mut t = &draft.body;
+    while let Kind::Scope(b) = &t.kind {
+        t = b;
+    }
+    let Kind::Call(c) = &t.kind else { return None };
+    let Callee::Builtin(b) = &c.callee else { return None };
+    let reads = c.args.len() == draft.params.len() && c.args.iter().zip(&draft.params).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p));
+    let shape = b.sig.last.is_some() && b.sig.params.len() + 1 == c.args.len();
+    (reads && shape && !b.constrained && c.dicts.is_empty()).then(|| b.clone())
 }
 
 /// How a run calls the role definition `d` where its constraints need no dictionaries: one
@@ -425,34 +434,4 @@ pub(crate) fn made(d: &Arc<Def>, cell: super::ast::Cell) -> Arc<RoleCall> {
     let call = super::defs::Call::new(&r.run);
     crate::interp::live::made(crate::interp::live::Kind::RoleCall);
     Arc::new(super::ast::RoleCall { def: d.clone(), call: Arc::new(call), args, direct: direct(&r.run) })
-}
-
-/// The joint of the junction `j` and the `@convert` `c`; none where both are none.
-pub(crate) fn joint(j: Option<Arc<RoleCall>>, c: Option<Arc<RoleCall>>) -> Option<Arc<Joint>> {
-    if j.is_none() && c.is_none() {
-        return None;
-    }
-    let at = |r: &Option<Arc<RoleCall>>| r.as_ref().map_or(std::ptr::null(), Arc::as_ptr);
-    let (jp, cp) = (at(&j), at(&c));
-    let held = |w: &Option<Weak<RoleCall>>| w.as_ref().map_or(std::ptr::null(), Weak::as_ptr);
-    let hit = JOINTS.with(|s| s.borrow().iter().find_map(|(wj, wc, k)| (held(wj) == jp && held(wc) == cp).then(|| k.upgrade()).flatten()));
-    if hit.is_some() {
-        return hit;
-    }
-    let applies = j.as_ref().is_some_and(|r| applies(&r.def));
-    let plain = (j.is_none() || applies) && c.is_none();
-    crate::interp::live::made(crate::interp::live::Kind::Joint);
-    let (wj, wc) = (j.as_ref().map(Arc::downgrade), c.as_ref().map(Arc::downgrade));
-    let k = Arc::new(Joint { junction: j, applies, convert: c, plain });
-    JOINTS.with(|s| {
-        let mut s = s.borrow_mut();
-        if s.len() >= 512 {
-            s.retain(|(.., k)| k.strong_count() > 0);
-        }
-        if s.len() >= 512 {
-            s.clear();
-        }
-        s.push((wj, wc, Arc::downgrade(&k)));
-    });
-    Some(k)
 }

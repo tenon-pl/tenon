@@ -101,6 +101,16 @@ o = (list.index 5 l)                            # num?，none
 
 没有结果的函数（`print`、`assert`、函数体不给值的 `def`）的类型不是程序写得出的类型：报错和警告写类型的地方都把这种类型写成 `a function without a result`，在别的类型里面也一样。在 `(def @inline (tell k) (print inc k))` 之后，`f:num->num = (tell 1)` 报 `f holds num->num; (tell 1) is a function without a result`。
 
+**类型错误怎样写**
+
+- 先写要它的地方，再写那里写的东西：`地方; E gives G`；`E` 是单独一个名字时是 `E is G`。
+  - 实参：`inc takes n:num; ...`；声明的类型里有类型变量时 `s2 takes y:num? here, for y:a; ...`
+  - 元组的位置：`position 0 of the tuple takes num; ...`；函数变量：`h holds num->num; ...`；操作数：`+ needs a num; ...`
+- 变量：`x holds T, so it cannot be bound to G: E gives G`。
+- 要同一个类型的两个操作数：`E has operands of two types: A and B`，`==` 和 `!=` 是 `E compares A and B`。
+- 一步不收前面的值：`inc takes n:num; here it gets a text: ` 和签名。
+- 一个值两处要不同的类型：`x goes where A and where B: write x:TYPE`。
+
 **提示**
 
 - 值是 `X?` 或别的带一个类型参数 `X` 的类型（列表 `[X]`），或一步经过不整个套用它的接点，而位置要的类型或实现在 `X` 上成立时（接点的情形：在这一步给出的值上，按接点的签名），提示写出 `X`：
@@ -122,14 +132,14 @@ o = (list.index 5 l)                            # num?，none
 
 **参数**
 
-- 表达式里写了给出列表的调用：`(if (list.one 1) id id 3)` 报 `if takes c:a->num; (one 1) gives [num], not a num`
+- 表达式里写了给出列表的调用：`(if (list.one 1) id id 3)` 报 `if takes c:num->num here, for c:a->num; (one 1) gives [num], not a num`
 - 参数多写了：`inc takes 1 argument; |> gives the last: (inc n:num) num`
 - 参数的类型接不上：
   - `f takes r:[text]; 3 gives num`
-  - 最后一个参数：`inc takes n:num; here it gets a text: (inc n:num) num`
+  - 要的是没有类型参数的类型的一个值时，再说一遍：`inc takes n:num; "a" gives text, not a num`；单独一个名字写成 `is`：`inc takes n:num; l is [num], not a num`
   - 元组：`position 0 of the tuple takes num; "a" gives text, not a num`（`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`）
-- 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`position 0 of the tuple takes num->num; show gives text, not a num`
-  - 给出的要作转换才接得上时也是：`position 0 of the tuple takes num->[num]; id gives num`
+- 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`position 0 of the tuple takes num->num; show is a->text`
+  - 给出的要作转换才接得上时也是：`position 0 of the tuple takes num->[num]; id is a->a`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`
 - 什么都不缺的写法给出的函数不是要的那个，要的函数的结果是函数时也一样（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`
 - 没写类型的参数被调用时写的参数个数和别的用处要的不同（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）：`f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`
@@ -137,45 +147,46 @@ o = (list.index 5 l)                            # num?，none
 - 在要一个参数的函数的地方写了缺几个参数的调用，或单独写了几个参数的函数，而没有东西说出给它的值的类型（《[函数定义](functions_cn.md#several-lacking)》 第 2.2 节）：`ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
 - 写在取一个参数的函数的地方的东西读给那个函数的值，其中不收这个值的一步是错误（《[函数定义](functions_cn.md#three-cases)》 第 2.2 节）：`under`、`add` 取两个数时，`l |> (filter under)`、`3 |> (two add)` 报 `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`、`add takes (k:num, n:num); here it gets a num: ...`
 - 管线给出的类型接不上所在的位置：
-  - 值参数 `i:num` 的实参：`(list.index (l |> (union id)) l)` 报 `(union id l) gives [num], not a num`
+  - 值参数 `i:num` 的实参：`(list.index (l |> (union id)) l)` 报 `index takes i:num; (l |> (union id)) gives [num], not a num`
   - 重新定义的函数体以数结束而原来的给出文本：`the body gives num, where its definition before gives text`
 - 一个值交给两个要不同类型的地方：
-  - 写出类型能解决时：`parameter g goes where ... write g:TYPE`
-  - 不能时报接不上的那一处：`(def (f r) (lbl r (inc r)))`，`lbl` 的第一个参数是文本，报 `lbl takes n:text; parameter r is num`
+  - 写出类型能解决时：`g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`
+  - 没有一个类型两处都行时，不说要写类型：`(def (f r) (lbl r (inc r)))`，`lbl` 的第一个参数是文本，报 `r goes where lbl takes n:text and where inc takes n:num`
 - 拆开绑定的值不是元组，或名字个数和位置个数不同（《[元组](tuples_cn.md#reading)》 第 2、3 节）。
 
 **接点**
 
-- 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write the type it takes`
-- 几个 `@convert` 一样具体：`@convert A, B all make G P: keep one`
-- 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
-- 读值的表达式里的调用要的类型没有一个能都给（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in E: ...; no one type goes to all of them as it is or by one @convert`
-- 没写类型时，一步的参数读的类型和交给它的值不同：`(def (ia g) g)` 之后，`(def (z y) y |> (list.index (ia inc)))` 报 `index is handed [a], where its arguments read num: write the type of the value it is given`
+- 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`
+- 几个 `@convert` 一样具体：`@convert A and B each turn G into P: keep one`
+- 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`
+- 读值的表达式里，没有接点交得出一个给得了所有调用的值（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`
+- 没有东西说出一个参数的类型，而交给它的实参有两种读法（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）：`(def (h p) 5 |> (p inc))` 报 `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`
+- 没写类型的参数在给出值的一步之后当值读，而别的用法说它是函数（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）：`(def (f p g) g |> p |> (print p))` 报 `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` 报 `add takes n:num; here it gets a text: (add k:num n:num) num`；运算符报 `id + 1 takes num; here it gets a text`；函数变量报 `f takes num; here it gets a text`；剩下几个参数时报 `add takes (k:num, n:num); here it gets a text: ...`
   - 签名里类型没定的参数，写它在这个调用里的类型：`if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - 报第一个这样的步骤：`"a" |> inc |> inc`；后面一步不读值也不改变它：`"a" |> inc |> 2`
-- **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错以 `(no @junction here hands it the value it reads)` 结尾。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`，`3 |> id + 1` 报 `id + 1 takes num; here it gets a num (...)`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; here it gets a num (...)`。
+- **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错说值接得上、没有 `@junction` 交它。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`，`3 |> id + 1` 报 `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`。
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
-  - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
+  - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
 **列表和 `X?` 给了要 `X` 的地方**
 
-- 要数的地方给了列表：`(l |> inc) + 1` 报 `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`
-- `X?` 给了要 `X` 的地方（运算符的操作数、条件、别的参数；《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`o gives num?, where a num is needed: write (else D o)`
-  - 有类型的变量的右边：`keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
+- 要数的地方给了列表：`(l |> inc) + 1` 报 `(l |> inc) + 1 has operands of two types: [num] and num: write (inc X), X one num of [num]`
+- `X?` 给了要 `X` 的地方（运算符的操作数、条件、别的参数；《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`inc takes n:num; o is num?, not a num: write (else D o)`, `o + 1 has operands of two types: num? and num: write (else D o)`
+  - 有类型的变量的右边：`keep holds num, so it cannot be bound to num?: o is num?: write (else D o)`
 
 **函数值和没有结果的函数**
 
-- 程序开头没有上一步的输出、函数值写在要别的类型的地方：`inc + 1` 报 `inc gives num->num here, where + needs a num (the program starts with no previous output)`
+- 程序开头没有上一步的输出、函数值写在要别的类型的地方：`inc + 1` 报 `+ needs a num; inc is num->num (the program starts with no previous output)`
   - 导入的模块的语句里写 `(module m starts with no previous output)`（《[求值](evaluation_cn.md#top-level)》 第 6 节）。
 - 没有结果的函数的完整调用写在要值的地方，`print` 的参数也算：
   - `print gives no value, where id takes x:a`
   - `(print (say 1))` 报 `say gives no value, where print takes x:a...`
   - 变量的右边：`print gives no value, where y is bound`
-- 没有结果的函数的函数值交给参数：`print has no result, and a function without a result is no value, where id takes x:a`
-- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value`；值参数：`(id (assert 1))` 报 `assert gives a function without a result here, where id takes x:a (...)`
+- 没有结果的函数的函数值交给参数：`print is a function without a result, which is no value, where id takes x:a`
+- 绑定到变量（`tell` 见第 1.3 节）：`t = (tell 1)` 报 `(tell 1) gives a function without a result, which is no value, where t is bound`；元组的位置：`(1, (tell 1))` 报 `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`；值参数：`(id (assert 1))` 报 `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
 
 - 没有值的步骤（比如没有上一步输出的赋值）写在要值的地方：`(print (x = 3))` 报 `x = 3 gives no value, where print takes x:a...`；在元组里报 `x = 3 gives no value, where a position of the tuple takes a value`
 - 函数体没有值而前一个定义有，或者反过来：`def (g n): the body gives num, where its definition before gives no value`
@@ -185,7 +196,7 @@ o = (list.index 5 l)                            # num?，none
 - `==`、`!=` 两边的类型不同：`"x" == 3 compares text and num`
   - 一边是 `X?`、另一边是 `X` 时提示写出 `X`：`o == 3 compares num? and num: write (else D o)`
 - 别的运算符的两个操作数类型不同：`1 + "x" has operands of two types: num and text`
-- 给的是没有后缀的数、有后缀给出要的类型时，这些报错都说出它：`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`、`f takes v:u8; here it gets a num: (f v:u8) u8; write 3u8`、`1i32 + 1 has operands of two types: i32 and num; write 1i32`
+- 给的是没有后缀的数、有后缀给出要的类型时，这些报错都说出它：`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`、`f takes v:u8; 3 gives num, not a u8; write 3u8`、`1i32 + 1 has operands of two types: i32 and num; write 1i32`
 
 **外部类型的类型参数**（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）
 
@@ -202,12 +213,12 @@ o = (list.index 5 l)                            # num?，none
 - 全局变量的右边不是它的类型：
   - `keep = (l |> inc)` 报 `keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]`
   - `s = 8` 报 `s holds text, so it cannot be bound to num: 8 gives num`
-  - `keep = ns` 报 `keep holds num, so it cannot be bound to [num]: ns gives [num]`
+  - `keep = ns` 报 `keep holds num, so it cannot be bound to [num]: ns is [num]`
 - 局部变量再绑定时：
-  - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。第一次绑定和用法都说不出类型、后面绑定的是两种类型时：`t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there`（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
+  - 右边的类型和前面的不同：`n holds num?, so it cannot be bound to [num]: (union id) gives [num]`。第一次绑定和用法都说不出类型、后面绑定的是两种类型时：`t is bound to num and to num?: write t:TYPE where it is bound first`（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
   - 给它写了别的类型：`h:num->num = inc |> h:text->num = 3` 报 `h holds num->num, so it cannot be bound to text->num`，`x:num = 3 |> x:text = "a"` 报 `x holds num, so it cannot be bound to text`；全局变量也一样（`keep:text = "a"`）
   - 值变量和函数变量互换：`f is a function variable, so it cannot hold the value 3 gives`
-- 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `position 0 of the tuple takes num; "a" gives text, not a num`，对 `text?` 的分支 `(some v:num)` 报 `v holds num, so it cannot be bound to text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`
+- 值不是给名字写的类型（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）：`x:num = "a"` 报 `x holds num, so it cannot be bound to text: "a" gives text`，`(a:num, b) = ("a", 1)` 报 `position 0 of the tuple takes num; "a" gives text, not a num`，对 `text?` 的分支 `(some v:num)` 报 `v holds num; the value it is bound to is text`；不是类型的名字报 `x:foo = 3: unknown type foo; known: ...`
 - 绑定到函数变量的不是它的类型的函数：`(def (mk n:num) (add n))` 之后，`h:num->num = (mk id)` 报 `h holds num->num; on the num it is given, (mk id) gives num->num, not a num`（里面有调用缺参数，所以它是 `h` 的函数体），`h:text->num = (mk 2)` 报 `h holds text->num; (mk 2) is num->num`
 - 函数变量的值给它所在的运行的局部变量赋值（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`c = l |> g:[num]->[num] = (c = (union c id) |> id)` 报 `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - 值变量存的是函数值：`h = inc` 报 `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`；`(h, k) = (f, 2)` 报 `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`。类型里的类型变量写成 `_`，所以报错里的写法可以照抄：`as in q:num->_ = ...`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）
@@ -298,7 +309,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - `(list.one (a 1)) |> distinct` 报 `distinct: t has no eq: write (impl (eq t) ...)`
 - `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`；`(a 1) > (a 1)` 同样报 `(a 1) > (a 1)`
 - `print writes inc: num->num has no show: function values have no impls`
-- `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`
+- `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
 **`@derive`**（《[trait 和实现](traits_cn.md#derive)》 第 8 节）
 

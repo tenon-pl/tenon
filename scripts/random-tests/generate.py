@@ -288,6 +288,7 @@ PLACE = re.compile(r"<(any|it|apply|f2|ff|f|num|fn2|ffn|fn|list|opt|pair)([\^-]?
 class Maker:
     def __init__(self, seed):
         self.random = random.Random(seed)
+        self.group = []
 
     def one(self, options):
         return self.random.choice(options)
@@ -325,7 +326,7 @@ class Maker:
         if depth <= 0 or self.chance(0.18):
             return self.one(ATOMS + names * 5)
         if r < 0.55:
-            f, n = self.one(FUNCTIONS)
+            f, n = self.one(self.group if self.group and self.chance(0.3) else FUNCTIONS)
             given = n if self.chance(0.6) else self.random.randint(0, n)
             template = f"({' '.join([f] + ['<any>'] * given)})" if given else self.one([f, f"({f})"])
         elif r < 0.68:
@@ -351,7 +352,22 @@ class Maker:
         """The program with its function a def and an @inline def."""
         return [f"(def {inline}(z {head}) {body})\n{call}" for inline in ("", "@inline ")]
 
+    def calling_each_other(self):
+        """Two defs that may call each other, in a place that is never run: they need not end."""
+        params = [self.one([["x"], ["x", "y"], ["x", "g", "n"]]) for _ in "zw"]
+        self.group = list(zip("zw", map(len, params)))
+        heads = [" ".join([f] + [n + self.one(["", "", "", ":num", ":_->_"]) for n in ns]) for f, ns in zip("zw", params)]
+        defs = [f"(def ({h}) {self.untyped(2, ns)})" for h, ns in zip(heads, params)]
+        call = self.fill(f"(case (some v:num) (({' '.join(['z'] + ['<any>'] * len(params[0]))}) |> 0) none 1 (list.index 9 xs))", 1, [])
+        self.group = []
+        return ["\n".join(defs + [call])]
+
     def any_program(self):
+        if self.chance(0.1):
+            return self.calling_each_other()
+        if self.chance(0.1):
+            name = self.one(["q", "q", "q:_", "q:[num]", "q:num?"])
+            return [self.fill(f"{name} = <any>\n<any q:any>\n(print <any q:any>)", 2, [])]
         r = self.random.random()
         if r < 0.2:
             return [self.fill("<any>", 3, [])]

@@ -132,7 +132,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`
 - `say gives no value, where id takes x:a`：没有结果的函数写在要值的地方。
-- `def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)`
+- `def (under k): <= needs a value; sq is num->num (the body starts with no previous output)`
 
 </details>
 
@@ -184,7 +184,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 **报错**
 
 - `an assignment is a step; compare with ==`：`(index n = 3 xs)`。
-- `f takes r:[text]; here it gets a num: (f r:[text]) [text]`：`(def (f r:[text]) r)` 之后的 `(f 3)`；报错写出两边。
+- `f takes r:[text]; 3 gives num`：`(def (f r:[text]) r)` 之后的 `(f 3)`；报错写出两边。
 
 </details>
 
@@ -251,16 +251,16 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - 读那个值的一步不管结果是数、文本、列表还是别的类型，都同样按一步读；运算符表达式也是一步。
 - 函数值接不接得上那个函数类型由检查看（报错见下）。
 - 是三条里的哪一条在运行前定下。调用缺不缺参数看它怎么写；什么都不缺的写法给出的是不是要的函数，由类型定：
-  - 还不知道的类型等别的用处来定，同接点一样（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 之后，`(def (f x) (tk (kk x)) + (x 1))` 的 `x` 是 `num->num`，所以 `(kk x)` 是传的函数；`(def (f x) (tk (kk x)) + x)` 里是 `num`，`(kk x)` 是常量。
+  - 还不知道的类型等别的用处来定，同接点一样（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
+  - 没写类型的参数单独写时，没有别的东西说出它的类型，它就是要的那个函数；别的写法类型没人说时是常函数。`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 之后，`(def (f x) (tk x))` 是 `(f x:num->num) num`，`(def (g x) (tk (kk x)))` 是 `(g x:num) num`。所以单独写在 `if` 分支里的参数是函数；要分支给出它这个值，写 `(id x)`。
   - 到最后类型还是类型变量的值不是函数：它是常量。
   - 它给出的函数定下 `A->R` 里的类型变量或 `_`：`(list.map (mk 2) xs)` 在每个元素上调用 `(mk 2)`，`(if c (mk 2) (mk 3) x)` 在 `x` 上调用选中的那个。`num->(num->num)` 也是 `A->R`，`R` 是 `num->num`：有 `(def (deep a:num) mk)` 时，`(ap (deep 1) 9)` 是加 9 的 `num->num`。
   - 是哪一条不随别的用处变：`(if c mk (mk 2) x)` 里 `mk` 把 `R` 定成 `num->num`，`(mk 2)` 在那里是错误，因为要的是 `num->num->num`，给的是 `num->num`。
   - 函数类型之间没有转换。不是函数的值原样或经一个 `@convert` 交给 `R`。
 - 给出所传函数的实参和值实参一起照写的顺序求值，它的 `print`、赋值也和值实参的一样发生。`@tail` 参数（`if` 的分支）的实参只在那个分支运行时求值，求一次。
-- 被调函数的签名在读的时候已知时（内置函数按声明，之前的组的 `def` 按推出的签名）立刻照这条读。
-- 被调的 `def` 和写调用的函数体在同一组里（互相调用，第 6 节）、那个参数在头里没写类型时，它的类型和函数体一起推出：实参照写法读成上面三种，由整组的检查按参数推出的类型选一种。
-- 写出的元组交给元组类型的参数时，它的各位置照参数的类型在那个位置上的类型同样读：已知时立刻读，同一组时由检查选（《[元组](tuples_cn.md#syntax)》 第 1 节）。
-- 参数的类型查完整组还是类型变量时，它是值参数（第 2.3 节），实参照值读，同被调函数不在这一组时一样：
+- 被调的 `def` 和写调用的函数体在同一组里（第 6 节）时，或者被调的是没写类型的参数时，规则一样：那个参数的类型和函数体一起定下，实参照它读。什么都定不下时，两种读法不同的实参是错误，别的是值（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
+- 写出的元组交给元组类型的参数时，它的各位置照参数的类型在那个位置上的类型同样读（《[元组](tuples_cn.md#syntax)》 第 1 节）。
+- 类型是类型变量的参数是值参数（第 2.3 节）。一组里，任何一个函数体说出的都算：
 
   ```
   (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
@@ -268,12 +268,12 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
   xs |> (a 2)                                    # 8 个元素
   ```
 
-  - 不管谁先写，`b` 的函数体把 `p` 推成 `[num]->[num]`，所以 `grow` 是函数值。
-  - `p` 只交给组里别的函数、哪里都不定它的种类时，`grow` 在调用处由上一步的输出填入，求一次值。
+  - 不管谁先写，`b` 的函数体说出 `p` 是 `[num]->[num]`，所以 `grow` 是函数值。
+  - 没有函数体说出 `p` 是什么时，给出值的一步之后的 `grow` 是错误：`nothing tells whether b takes a value or a function, and grow is read in another way for each: write p:TYPE in def (b p n g)`。
 
 **报错**
 
-- `use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])`：`(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))` 之后的 `(use4 h xs)`。
+- `use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->(([num]->[num])->[num]->[num])`：`(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))` 之后的 `(use4 h xs)`。
 
 </details>
 
@@ -283,8 +283,9 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 没写类型的参数，种类由类型定，类型由检查从用法推出。
 
 - **种类由类型定，类型由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数；它给出的值去到要函数的地方时也是：`(def (kk g) g)`、`tk` 要 `g:num->num` 时，`(kk h) |> tk` 里的 `h`。否则是值参数。
-- **调用定下它的参数个数。** `(f a b)` 有写出的两个，`x |> f` 有一个，不管别的用处是什么，写了 `_` 时也一样。别的用处要的个数不同就是错误：`(def (u f) (f 1) + (t2 f))`（`t2` 见第 2.2 节）报 `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`。写了 `f:num->num->num` 时，`(f 1)` 是另一个参数的函数。所以把检查给出的类型写上，不会改变函数体的读法。
-- 交给值参数，或写在别的放值的地方时，它给出它存的东西：类型是函数类型时就是函数值。它所有的用法，作值的和作函数的，必须定出同一个类型。单独写成一步、没有上一步的输出可读时也是值：`(def (f x) (inc (x |> inc)))` 的 `x` 是 `num`。
+- **调用定下它的参数个数。** `(f a b)` 有写出的两个，`x |> f` 有一个，不管别的用处是什么，写了 `_` 时也一样。别的用处要的个数不同就是错误：`(def (u f) (f 1) + (t2 f))`（`t2` 见第 2.2 节）报 `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`。写了 `f:num->num->num` 时，`(f 1)` 是另一个参数的函数。所以把检查给出的类型写上，不会改变这样的调用的读法。
+- 交给值参数，或写在别的放值的地方时，它给出它存的东西。它所有的用法，作值的和作函数的，必须定出同一个类型。单独写成一步、没有上一步的输出可读时也是值：`(def (f x) (inc (x |> inc)))` 的 `x` 是 `num`。
+- **在给出值的一步之后当值读的，不是函数。**写了函数类型时，这个名字在那里会拿那个值被调用。所以别的用法说它是函数时是错误，要写出类型：`(def (f p g) g |> p |> (print p))`（见下）。前面没有值时，它就是它存的函数值。
 - **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
 - 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过看得见的类型的名字（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
 - 写的类型里可以用 `_` 把一部分留给检查（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）：不管推成什么类型，`p:_->_` 是一个参数的函数，`x:_` 是值。`(def (ap p:_->_ x:_) (p x))` 是 `(ap p:a->b x:a) b`。
@@ -372,16 +373,16 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 **报错**
 
-- `print writes p: a->b has no show: function values have no impls`：`(def (f p g) g |> p |> (print p))`，把函数参数当值读。
-- `parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE`：`(def (f h) ((kk h) |> tk) |> (add h))`。
+- `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`：`(def (f p g) g |> p |> (print p))`，在给出值的一步之后把是函数的参数当值读。
+- `h goes where tk takes g:num->num and where add takes k:num`：`(def (f h) ((kk h) |> tk) |> (add h))`。
 - `f is called with 2 arguments and with 1: write f:TYPE`：`(def (f3 f) (f 1 2) + (f 3))`，两处调用给同一个参数的参数个数不同。
 - `parameter n is used as num and as a function`：`(def (f n:num g) (n g))`。
 - `parameter c:num->text is used where a->num is wanted`：写了注解的 `(def (f c:num->text g:[num]) g |> (filter c))`。
-- `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时这样报；哪种类型都接不上时报接不上的那一处（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- `g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE`：一个值交给两个要不同类型的接点，`(def (a3 g) (sq g) + (head (grow g)))`。只在写出类型能解决时才要求写类型（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - `unknown type`：注解里的名字不是看得见的类型，比如类型变量。
 - `parameter a cannot be assigned`：`a = id`、`n = 3`。
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`：`(add 1 2 3)`。
-- `grow gives [num], not a num`：`(def (f n:num g:[num]) g)` 之后 `xs |> (f grow)` 的 `n:num` 处。
+- `f takes n:num; grow gives [num], not a num`：`(def (f n:num g:[num]) g)` 之后 `xs |> (f grow)` 的 `n:num` 处。
 - `clock takes 0 arguments: (clock) num`：没有参数的函数写了参数。
 
 </details>
@@ -450,7 +451,7 @@ xs |> (f 2)                  # [3, 5]
 
 **报错**
 
-- `xs holds [num], not a text`：列表写给 `msg:text` 的 `(assert 1 xs)`。
+- `assert takes msg:text; xs is [num], not a text`：列表写给 `msg:text` 的 `(assert 1 xs)`。
 - `reads variable u where it may be unbound: ...`：`(f x u) |> u = 3`。
 - `unknown name bogus`（和已知的名字相近时带 `; did you mean ...?`）。
 - `clock takes 0 arguments: (clock) num`：`(clock x)`。
@@ -513,7 +514,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
   isay                   # 在程序开头报错：`@inline` 函数不是函数值
   ```
 
-- 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。没写类型的函数参数的实参是调用、步骤或元组时，本身也不算读了调用处的值，因为它可能是函数：`(def (kk g) g)`、`(def (tk g:num->num) (g 1))` 和 `(def @inline (app f k) (print (f (kk inc)) k))` 之后，`(app tk 5)` 写出 `2 5`，其中 `(kk inc)` 是函数 `inc`。
+- 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。没写类型的参数的实参里，调用是读前面的值，还是作函数给出，看那个参数的类型；`(def (kk g) g)` 之后，`(def @inline (app f k) (print (f (kk inc)) k))` 是错误，要写出 `f` 的类型（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
 - 这是函数体露出来的唯一地方。它的参数仍只是头里写的，定义前的注释照头写。
 
 **检查**
@@ -523,9 +524,9 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 - 互相调用的一组函数（第 6 节）里的 `@inline` 函数和这一组一起检查。
 - 签名会泛化，每个调用各有类型：`(def @inline (pair_of x) (x, x))` 在 `(pair_of 1)` 里给出 `(num, num)`，在 `(pair_of "a")` 里给出 `(text, text)`。展开不改变类型，也不报错。
 - 值实参按写的顺序各求一次值；函数实参放到函数体读它的地方，读几次时先存起来。
-- 调用的错误和别的调用一样：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `inc takes n:num; here it gets a text: (inc n:num) num`。
-- 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀，报错和内建的一样说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o gives num?, where a num is needed: write (else D o)`。
-  - 操作数的类型和签名写的类型不合时只说这个操作数：`1.0 && 1` 报 `1.0 gives f64, not a num`，和 `!1.0` 一样。
+- 调用的错误和别的调用一样：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `inc takes n:num; "a" gives text, not a num`。
+- 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀，报错和内建的一样说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o` 是 `num?` 时 `o > 3 has operands of two types: num? and num: write (else D o)`。
+  - 操作数的类型和签名写的类型不合时只说这个操作数：`1.0 && 1` 报 `&& needs a num; 1.0 gives f64`，和 `!1.0` 一样。
   - 值参数的操作数是值。函数参数的操作数是读所在这一步的值的一步，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）；实参的读法只有这一处例外。
 
 **不是函数值**
@@ -585,7 +586,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 
 **报错**
 
-- `(l1 3) gives [num], not a num`：返回列表的函数写在表达式里。
+- `(l1 3) + 1 has operands of two types: [num] and num`：返回列表的函数写在表达式里。
 
 </details>
 
@@ -632,11 +633,9 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 - **取决于它们的类型的读法**不在读的时候定，由整组的检查定（同 Haskell 先推断类型、再按类型展开）：
   - 头里没写类型的参数那里的实参，见第 2.2 节末；
   - 组里的函数给出什么（列表或别的值、数、文本、没有值）是它的结果类型，由检查推出。它的调用和任何函数的调用一样，写在步骤、表达式、要文本的地方都读成一个调用，由检查看接不接得上（第 5 节）；
-  - 函数体开头没有上一步的输出、第一个调用的是组里的函数时，后面的步骤按有和没有上一步的输出各读一遍，由检查按那个函数给不给出值选一种。`(def (f n:num) (g n) |> sq)` 里 `g` 没有结果时 `sq` 是函数值（第 4 节）。
-- **默认的读法**：检查先定下已知的类型定得下的，用法不约束的照最一般的读，同组外（`(def (kk g) g)` 的 `g` 是任意类型的值参数）：
-  - 没有用法说它是函数的参数是值参数；
-  - 函数给出一个值，除非函数体或用法说它没有结果。
-  - 整组一起这样定下后再接着定，所以和函数体检查的先后无关。
+  - 它给不给值由函数体说出，在类型之前定：函数体里有一步给值就给；只调用组里的函数的，除非其中有一个不给值，也给。`(def (f n:num) (g n) |> sq)` 里 `g` 没有结果时 `sq` 是函数值（第 4 节）。
+- **什么都说不出的**照组外读：`(def (kk g) g)` 的 `g` 是任意类型的值参数。
+- **每个函数体给出它自己的结果。**组里的调用要什么不改变它：函数体给出 `num`，这个函数就给 `num`，别的函数体经 `@convert` 把它当 `[num]` 取时也一样。
 - 函数体给出数或文本的（检查推出的）是返回数或文本的函数（第 5 节）：`(def (f n:num) (g n))` 和 `(def (g n:num) (n == 0) || (f (n - 1)))` 都给出数。
 - 只给出互相给出的结果时，结果是类型变量：`(def (f n:num) (g n))` 和 `(def (g n:num) (f n))` 是 `(f n:num) a`、`(g n:num) a`。
 - 推不出唯一的类型时是类型错误，提示写出参数的类型，不按默认猜。
@@ -698,10 +697,10 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 
 - 参数名冲突、重复、用法矛盾、被赋值；
 - 未知的类型、属性；
-- 一个值交给两个要不同类型的接点（`parameter g goes where ... write g:TYPE`）；
+- 一个值交给两个要不同类型的接点（`g goes where ... and where ...: write g:TYPE`）；
 - 调用处参数的个数不对（按个数报，附上签名）；
 - 函数写在 `=` 左边（`f is a function and cannot be assigned`）；
-- 函数给出的类型接不上所在的位置（返回列表的函数写在表达式里：`(l1 3) gives [num], not a num`）；
+- 函数给出的类型接不上所在的位置（返回列表的函数写在表达式里：`(l1 3) + 1 has operands of two types: [num] and num`）；
 - 要数的地方给了列表（《[求值](evaluation_cn.md#junctions)》 第 3 节）；
 - 重新定义 `def` 时签名或属性不同；
 - 读没绑定的局部变量（每个 `def` 的函数体单独检查，参数算已绑定）。
@@ -999,7 +998,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
 - `unknown name apply`：按名字调用接点 `(apply inc 4)`，或在函数体里调用自己。
 - `its first parameter n is the step, a function; here a`
-- `id gives a->a here, where * needs a num (the body starts with no previous output)`：`(step x) |> id * 2`。
+- `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`：`(step x) |> id * 2`。
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that`（`@convert` 写 `both convert num to (num, num)`）：交没被盖住。
 - `@junction apply and call both take a step a->b on a; keep one`，导入的和程序自己的 `apply` 时是 `@junction apply and apply both ...`：类型一样。
 

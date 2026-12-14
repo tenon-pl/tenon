@@ -193,7 +193,7 @@ impl Compiled {
     /// other: they are declared first with the types their heads write (`defs::declared`), an
     /// `@inline` one once its body is read, which tells whether it takes the value at the call,
     /// so that the bodies read call them; then the bodies are checked together
-    /// (`flow::check_defs`), which picks how what depends on the types left open is read; then
+    /// (`judge::check_defs`), which picks how what depends on the types left open is read; then
     /// they call the functions as defined (`defs::Settled`), an `@inline` one those `@inline`
     /// ones before it. An error gives the item it is for.
     fn forms(&mut self, group: &[usize], items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
@@ -250,7 +250,7 @@ impl Compiled {
             reads.push(super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, seen, false)).map_err(|e| (*k, e))?);
         }
         let checks: Vec<_> = reads.iter().map(|r| r.check()).collect();
-        let check = || super::names::checked(|| crate::sema::flow::check_defs(&checks));
+        let check = || super::names::checked(|| crate::sema::judge::check_defs(&checks));
         let types = crate::sema::select::scope(defs.roles(), check).map_err(|e| (items_read[0].0, e))?;
         drop(checks);
         let mut definitions = Vec::with_capacity(reads.len());
@@ -676,9 +676,8 @@ impl Compiled {
         }
         let pipe = parse_assign_on(Sym::of_fmt(format_args!("{name}")), a.ty, a.value, defs, top, used)?.placed(crate::sema::ast::At::of(written(item)));
         let Pipe::Bind(Slot::Global(i), e, ..) = &pipe else { unreachable!("a definition of a global variable") };
-        let previous = top.previous.as_ref().unwrap_or(&crate::types::NOTHING);
         let module = (top.seq != 0).then(super::names::own);
-        let check = || crate::sema::flow::defined_type(&top.types, previous, &pipe, module);
+        let check = || crate::sema::judge::defined_type(&top.types, top.previous.as_ref(), &pipe, module);
         if let Some(t) = crate::sema::select::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let write = if t.has_vars() { format!(": write {}:TYPE = ...", a.name) } else { String::new() };

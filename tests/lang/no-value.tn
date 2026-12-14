@@ -19,12 +19,12 @@
 # ---
 ((x = 3) + 1)
 
-# expect error: x = 3 gives no value, where + takes x:a
+# expect error: x = 3 gives no value, where + needs a value
 
 # ---
 (1 == (x = 3))
 
-# expect error: x = 3 gives no value, where == takes a value
+# expect error: x = 3 gives no value, where == needs a value
 
 # ---
 (print (1, (x = 3)))
@@ -64,13 +64,13 @@ g = (x = 3)
 # ---
 (h:num->num->num = (x = 3) |> 1)
 
-# expect error: h holds num->num->num; x = 3 gives no value
+# expect error: x = 3 gives no value, where h is bound
 
 # ---
 (def (twice f:num->num->num) (f 1 2))
 (print (twice (x = 3)))
 
-# expect error: twice takes f:num->num->num; x = 3 is no value
+# expect error: x = 3 gives no value, where twice takes f:num->num->num
 
 # ---
 # With a value before it, an assignment passes that value on.
@@ -188,13 +188,13 @@ g = (x = 3)
 # What the calls of a def take its result as: in its own body, or in the group it is in.
 (def (f n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
-# expect error: def (f n): the body gives text, where its calls in itself take num
+# expect error: def (f n): the body gives text, where its calls take num
 
 # ---
 (def (f n:num) (y = ((g (n - 1)) + 1)) |> 1)
 (def (g n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
-# expect error: def (g n): the body gives text, where its calls in the functions it calls each other with take num
+# expect error: def (g n): the body gives text, where its calls take num
 
 # ---
 # A function without a result is no value, however it is given.
@@ -210,7 +210,7 @@ g = (x = 3)
 (kk (assert 0))
 1
 
-# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+# expect error: (assert 0) gives a function without a result, which is no value (the program starts with no previous output), where kk takes g:a
 
 # ---
 (import imports.flow)
@@ -218,14 +218,14 @@ g = (x = 3)
 (assert 0) |> kk
 1
 
-# expect error: assert gives a function without a result here, where kk takes g:a (the program starts with no previous output)
+# expect error: kk takes g:a; (assert 0) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 (import imports.flow)
 ((assert 1), 2)
 2
 
-# expect error: (assert 1) gives a function without a result, which is no value
+# expect error: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value
 
 # ---
 (import imports.flow)
@@ -260,4 +260,4 @@ g = (x = 3)
 (print |> kk)
 2
 
-# expect error: kk takes g:a; here it gets a function without a result, which is no value: (kk g:a) a
+# expect error: kk takes g:a; print is a function without a result, which is no value

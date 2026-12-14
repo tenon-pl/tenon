@@ -311,9 +311,10 @@ impl Choice {
     pub const NO_PREVIOUS: usize = 0;
     pub const PREVIOUS: usize = 1;
 
-    /// The reading the check picked.
+    /// The reading taken for the item, the first that is one: they differ only in what the value before
+    /// is, which the check knows itself.
     pub fn pick(&self) -> Option<usize> {
-        self.picked.pick()
+        self.picked.pick().or_else(|| self.readings.iter().position(Result::is_ok))
     }
 
     /// The reading at `k`, or its error.
@@ -423,16 +424,6 @@ impl Apply {
         }
     }
 
-    /// Whether it is a call with no argument written and no previous step's output to fill its
-    /// last parameter: the start of a program.
-    pub fn unfilled(&self) -> bool {
-        !self.takes_previous
-            && match &self.head {
-                Head::Call { arity, .. } => *arity == self.holes.len(),
-                Head::Value(_, args) => args.is_empty(),
-            }
-    }
-
     /// The function's name, for errors.
     pub fn name(&self) -> String {
         match &self.head {
@@ -450,17 +441,6 @@ impl Apply {
             Head::Value(h, args) => Head::Value(f(h)?, args.iter().map(|(q, t)| Ok((f(q)?, t.clone()))).collect::<Result<_, E>>()?),
         };
         Ok(Apply { head, ..self.clone() })
-    }
-
-    /// How many arguments it got, the previous step's output among them, and how many it takes:
-    /// `got 2 of its 3 arguments`.
-    pub fn got(&self) -> String {
-        let all = match &self.head {
-            Head::Call { arity, .. } => *arity,
-            Head::Value(_, args) => args.len() + self.holes.len(),
-        };
-        let got = if self.takes_previous { all } else { all - self.holes.len() };
-        format!("got {got} of its {all} argument{}", if all == 1 { "" } else { "s" })
     }
 }
 
@@ -488,27 +468,10 @@ impl Drop for RoleCall {
     }
 }
 
-impl Drop for Joint {
-    fn drop(&mut self) {
-        crate::interp::live::freed(crate::interp::live::Kind::Joint);
-    }
-}
-
 impl fmt::Debug for RoleCall {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{}", self.def.full())
     }
-}
-
-/// What a site does with the value that flows to it: the `@junction` chosen (none: the value
-/// fills the step as it is), whether its body is its step applied to the value, and the
-/// `@convert` each value it fills takes.
-pub struct Joint {
-    pub junction: Option<Arc<RoleCall>>,
-    pub applies: bool,
-    pub convert: Option<Arc<RoleCall>>,
-    /// The value fills the step as it is: no `@convert`, and no junction or one that applies.
-    pub plain: bool,
 }
 
 /// Where the check writes how a node is fed (`Joint`), the `@convert` the results of its
@@ -522,10 +485,6 @@ pub struct CellData {
     bits: AtomicU64,
     dicts: Owned<CallDicts>,
     structural: AtomicBool,
-    joint: Owned<Joint>,
-    wraps: Owned<Wraps>,
-    /// The application the check reads the node as (`Pipe::as_read`).
-    read: Owned<Pipe>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: u64,
     /// How each argument written for a function is read (`Cell::reads`, `Cell::evaluated`), three
@@ -547,14 +506,6 @@ pub(crate) struct Told {
 /// `Told` of how values are fed to a node.
 #[derive(Default)]
 pub(crate) struct ToldFed {
-    /// What the variables of the `@junction` that feeds the node are.
-    pub(crate) junction: Types,
-    /// Whether that one was chosen while the type its step gives was not known; said in debug
-    /// builds.
-    pub(crate) early: bool,
-    /// By argument, `Told::FEED` for the value fed to the node, what the variables of its
-    /// `@convert` are.
-    converts: Vec<(usize, Types)>,
     /// What `CellData::args` has no room for, by argument.
     more: Vec<(usize, u64)>,
 }
@@ -591,49 +542,12 @@ impl FromIterator<Ty> for Types {
     }
 }
 
-/// How what is written where a function is taken is read.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Reads {
-    /// As the body of a function of one parameter, whose value the calls in it read.
-    Body,
-    /// As the function itself.
-    Itself,
-}
-
 impl Told {
     pub(crate) const FEED: usize = usize::MAX;
 
     pub(crate) fn fed(&mut self) -> &mut ToldFed {
         self.fed.get_or_insert_default()
     }
-
-    pub(crate) fn junction(&self) -> Types {
-        self.fed.as_ref().map(|f| f.junction.clone()).unwrap_or_default()
-    }
-
-    pub(crate) fn early(&self) -> bool {
-        self.fed.as_ref().is_some_and(|f| f.early)
-    }
-
-    pub(crate) fn convert(&self, i: usize) -> Types {
-        self.fed.iter().flat_map(|f| &f.converts).find(|(j, _)| *j == i).map(|(_, ts)| ts.clone()).unwrap_or_default()
-    }
-}
-
-impl ToldFed {
-    /// Says what the variables of the `@convert` of the argument `i` are.
-    pub(crate) fn set_convert(&mut self, i: usize, ts: Types) {
-        match self.converts.iter_mut().find(|(j, _)| *j == i) {
-            Some((_, old)) => *old = ts,
-            None if ts.is_empty() => {}
-            None => self.converts.push((i, ts)),
-        }
-    }
-}
-
-/// The `@convert` of each argument whose result takes one, shared by the cells that copy it.
-pub(crate) struct Wraps {
-    each: [Owned<RoleCall>; WRAPPED],
 }
 
 /// The values written one after another, the last of which is read in place; those it took the
@@ -683,10 +597,6 @@ impl<T> Owned<T> {
         self.last().map(|a| &**a)
     }
 
-    fn arc(&self) -> Option<Arc<T>> {
-        self.last().cloned()
-    }
-
     fn set(&self, v: Option<Arc<T>>) {
         let mut v = match self.first.set(v) {
             Ok(()) => return,
@@ -727,10 +637,6 @@ pub struct CallDicts {
     pub srcs: Arc<[crate::types::traits::DictSrc]>,
 }
 
-/// The arguments whose `@convert` a cell holds; the check reports a conversion past them
-/// (`Cell::set_wrap`).
-pub const WRAPPED: usize = 16;
-
 impl Cell {
     pub fn new() -> Cell {
         crate::interp::live::made(crate::interp::live::Kind::Cell);
@@ -738,9 +644,6 @@ impl Cell {
             bits: AtomicU64::new(0),
             dicts: Owned::none(),
             structural: AtomicBool::new(false),
-            joint: Owned::none(),
-            wraps: Owned::none(),
-            read: Owned::none(),
             serial: crate::host::fun::serial(),
             args: AtomicU64::new(0),
             told: Default::default(),
@@ -761,29 +664,6 @@ impl Cell {
     #[inline]
     pub(crate) fn serial(&self) -> u64 {
         self.0.serial
-    }
-
-    /// How the node is fed the value that flows to it; `None`: as it is.
-    #[inline]
-    pub fn joint(&self) -> Option<&Joint> {
-        self.0.joint.get()
-    }
-
-    /// Writes how the node is fed.
-    pub fn set_joint(&self, j: Option<Arc<Joint>>) {
-        self.0.joint.set(j);
-    }
-
-    /// The application of several parameters the check reads the node as, a function variable or
-    /// parameter or a call of one, where its type tells the parameters it lacks.
-    pub(crate) fn read(&self) -> Option<&Pipe> {
-        self.0.read.get()
-    }
-
-    pub(crate) fn set_read(&self, p: Option<Pipe>) {
-        if p.is_some() || self.read().is_some() {
-            self.0.read.set(p.map(Arc::new));
-        }
     }
 
     const READ: u64 = 0b011;
@@ -820,20 +700,6 @@ impl Cell {
         }
     }
 
-    /// How the argument `i` is read, where it is written for a function.
-    pub(crate) fn reads(&self, i: usize) -> Option<Reads> {
-        match self.arg_bits(i) & Cell::READ {
-            0 => None,
-            1 => Some(Reads::Body),
-            _ => Some(Reads::Itself),
-        }
-    }
-
-    pub(crate) fn set_reads(&self, i: usize, r: Reads) {
-        let r = if r == Reads::Body { 1 } else { 2 };
-        self.set_arg_bits(i, Cell::READ, r);
-    }
-
     /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
     /// the function; else it is the body of one.
     pub(crate) fn evaluated(&self, i: usize) -> bool {
@@ -851,35 +717,6 @@ impl Cell {
 
     pub fn set_pick(&self, k: usize) {
         self.0.bits.store(k as u64 + 1, Ordering::Relaxed);
-    }
-
-    /// The `@convert` the result of argument `i` takes.
-    #[inline]
-    pub fn wrap(&self, i: usize) -> Option<&RoleCall> {
-        self.0.wraps.get()?.each.get(i)?.get()
-    }
-
-    /// `wrap`, held apart from the cell.
-    pub fn wrap_arc(&self, i: usize) -> Option<Arc<RoleCall>> {
-        self.0.wraps.get()?.each.get(i)?.arc()
-    }
-
-    /// Writes the `@convert` of argument `i`; false where it is past those a cell holds.
-    pub fn set_wrap(&self, i: usize, r: Option<Arc<RoleCall>>) -> bool {
-        if i >= WRAPPED {
-            return r.is_none();
-        }
-        if self.0.wraps.get().is_none() {
-            if r.is_none() {
-                return true;
-            }
-            crate::interp::live::made(crate::interp::live::Kind::Wraps);
-            let made = Arc::new(Wraps { each: std::array::from_fn(|_| Owned::none()) });
-            self.0.wraps.set_once(made);
-        }
-        let ws = self.0.wraps.get().expect("a table of conversions");
-        ws.each[i].set(r);
-        true
     }
 
     /// The dictionaries a call passes, one for each constraint of the function it calls.
@@ -901,12 +738,6 @@ impl Cell {
         }
     }
 
-    /// The call is a comparison `==` whose dictionary is structural (`Rhs::Same`).
-    #[inline]
-    pub fn compares_structurally(&self) -> bool {
-        self.0.structural.load(Ordering::Relaxed)
-    }
-
     pub fn set_compares_structurally(&self) {
         self.0.structural.store(true, Ordering::Relaxed);
     }
@@ -921,12 +752,6 @@ impl Drop for CellData {
 impl Drop for CallDicts {
     fn drop(&mut self) {
         crate::interp::live::freed(crate::interp::live::Kind::CallDicts);
-    }
-}
-
-impl Drop for Wraps {
-    fn drop(&mut self) {
-        crate::interp::live::freed(crate::interp::live::Kind::Wraps);
     }
 }
 
@@ -1133,45 +958,6 @@ impl Fun {
 }
 
 impl Pipe {
-    /// Where a function variable or parameter written alone is read as by its type (`Cell::read`).
-    pub(crate) fn read_cell(&self) -> Option<&Cell> {
-        match self {
-            Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
-            _ => None,
-        }
-    }
-
-    /// The node as the check reads it (`Cell::read`).
-    pub(crate) fn as_read(&self) -> std::borrow::Cow<'_, Pipe> {
-        use std::borrow::Cow;
-        match (self, self.read_cell().and_then(Cell::read)) {
-            (_, None) => Cow::Borrowed(self),
-            (f, Some(Pipe::Apply(r))) => Cow::Owned(Pipe::Apply(Arc::new(Apply { head: Head::Value(f.unread(), Vec::new()), ..(**r).clone() }))),
-            _ => unreachable!("a node is read as an application"),
-        }
-    }
-
-    /// The function variable or parameter with the value given filling its parameters `holes`.
-    pub(crate) fn filled(&self, holes: &[crate::types::Ty], result: crate::types::Ty) -> Pipe {
-        let lacks = |t: &crate::types::Ty| Param { name: crate::sym::Sym::EMPTY, ty: t.clone(), rep: crate::types::Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
-        let head = Head::Value(self.unread(), Vec::new());
-        Pipe::Apply(Arc::new(Apply { head, holes: holes.iter().map(lacks).collect(), takes_previous: true, result, feed: Default::default(), at: Default::default() }))
-    }
-
-    /// The function variable or parameter with a cell of its own, which is read as it is written.
-    fn unread(&self) -> Pipe {
-        match self {
-            Pipe::Var(Slot::Param(i, n, _)) => Pipe::Var(Slot::Param(*i, *n, Cell::new())),
-            Pipe::Var(Slot::Local(n, Holds::Fn(t, _))) => Pipe::Var(Slot::Local(*n, Holds::Fn(t.clone(), Cell::new()))),
-            p => p.clone(),
-        }
-    }
-
-    /// Whether this is a function value or a function variable: `print` writes its signature.
-    pub fn is_function_value(&self) -> bool {
-        matches!(self, Pipe::Var(Slot::Local(_, Holds::Fn(..))) | Pipe::FnValue(_))
-    }
-
     /// Whether this runs no step of its own (`(index i r)`, `(main r)` of an `@inline` body
     /// that calls one): a call of a `@pure` built-in that takes no function.
     pub fn picks(&self) -> bool {
@@ -1290,24 +1076,6 @@ impl Pipe {
             e => e.each(walked, f),
         }
     }
-}
-
-/// Adds to `names` the value variables `p` binds, those bound in its arguments too.
-pub(crate) fn bound_in(p: &Pipe, walked: &Walked, names: &mut Vec<Name>) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| bound_in(p, walked, names));
-    }
-    let mut slot = |s: &Slot| {
-        if let Slot::Local(n, Holds::Value) = s {
-            names.push(*n);
-        }
-    };
-    match p {
-        Pipe::Bind(s, ..) => slot(s),
-        Pipe::Unpack(ss, ..) => ss.iter().for_each(slot),
-        _ => {}
-    }
-    p.each(walked, &mut |q| bound_in(q, walked, names));
 }
 
 /// The module and name of the operator `p` is a call of, how it is written, and its operands.

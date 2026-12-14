@@ -97,14 +97,14 @@ f:[sym]->[sym] = h
 (print (inc 2))
 (print (inc "a"))
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: inc takes n:num; "a" gives text, not a num
 
 # ---
 # Also inside a function's body, which the error names first.
 (def @inline (inc n) n + 1)
 (def (f s:text) (inc s))
 
-# expect error: def (f s): inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: def (f s): inc takes n:num; s is text, not a num
 
 # ---
 # Its definition is read for names when defined, before any call.
@@ -120,7 +120,7 @@ f:[sym]->[sym] = h
 (def @inline (twice p) p |> p)
 (twice inc)
 
-# expect error: def @inline (twice p): parameter p is used as a->b and as a step on a function
+# expect error: def @inline (twice p): p takes a; p is a->b, and no type holds itself: write p:TYPE
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.
@@ -129,7 +129,7 @@ f:[sym]->[sym] = h
 (def @inline (add k n) n + k)
 (print ((sym "x + y") |> (union id (sym "x")) |> (keep_if (size <= 1)) |> show) (add 2 (3 * 4)))
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # The local variables an @inline body binds are its own at each call: two calls in one
@@ -213,7 +213,7 @@ f:[sym]->[sym] = h
 (def @inline (second t) (a, b) = t |> b)
 (second 3)
 
-# expect error: second takes t:(a, b); here it gets a num: (second t:(a, b)) b
+# expect error: second takes t:(a, b); 3 gives num
 
 # ---
 # An @inline body that binds its parameters and then gives a tuple of the names it bound reads no
@@ -246,7 +246,7 @@ f:[sym]->[sym] = h
 (def @inline (under k) dbl <= k)
 (under 7)
 
-# expect error: the program writes its value (under 7) (the program starts with no previous output): num->num has no show: function values have no impls
+# expect error: the program writes its value, and (under 7) gives num->num (the program starts with no previous output): function values have no show
 
 # ---
 # A body that starts with a call whose arguments are all written reads the previous step's output
@@ -330,7 +330,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 (def @inline (show2 k) (print dbl k))
 (show2 7)
 
-# expect error: the program writes its value (show2 7) (the program starts with no previous output): a function without a result has no show: function values have no impls
+# expect error: the program writes its value, and (show2 7) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # An @inline body that starts with an expression or a tuple that reads nothing starts with a value, in

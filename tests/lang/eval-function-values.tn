@@ -54,7 +54,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (def (when c:[sym]->num p g) g |> (if (c > 5) p id))
 (def (toy.steps g) g |> (when size rewrite))
 
-# expect error: def (toy.steps g): size takes s:sym; here it gets [sym]: (size s:sym) num
+# expect error: def (toy.steps g): when takes c:[sym]->num; size is sym->num
 
 # ---
 (import toy)
@@ -74,7 +74,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (toy.steps g) g |> main |> f:sym->num = size |> (union id rewrite) |> f)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
+# expect error: def (toy.steps g): union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 (import toy)
@@ -128,7 +128,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (f p g) g |> (filter p) |> (best 1 p))
 
-# expect error: def (f p g): filter takes c:a->num; p gives [sym], not a num
+# expect error: def (f p g): p goes where filter takes c:a->num and where best takes p:[sym]->[sym]...
 
 # ---
 # A function variable bound to a pipeline that ends in a function value: its steps are fed
@@ -146,7 +146,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (def (each f:sym->sym g:[sym]) g |> f)
 (sym "x * y") |> (each drop_first)
 
-# expect error: drop_first gives sym?, where a sym is needed: write (else D drop_first)
+# expect error: each takes f:sym->sym; drop_first is sym->sym?
 
 # ---
 # A function variable passed as a function argument is applied where the parameter is used.
@@ -159,7 +159,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (sym "x") |> g3:[sym]->[sym] = (if 1 id id) |> (ap_inline g3) |> s3 = show |> (print "inline:" s3)
 (sym "x") |> g4:[sym]->[sym] = (union id id) |> (ap_on g4) |> show
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # A function variable holds a copy of the variables it reads: assigning a variable of the run
@@ -168,7 +168,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (def (t3 g2) g2 |> c = empty |> g:[sym]->[sym] = (c = (union c id) |> id) |> g |> g |> c)
 (sym "x") |> (t3) |> show
 
-# expect error: def (t3 g2): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (t3 g2): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (sym "x") |> c = empty |> g:[sym]->[sym] = (c = (union c id) |> id) |> g |> c
@@ -181,7 +181,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (def (t4 g2) g2 |> c = empty |> g:[sym]->[sym] = (h:[sym]->[sym] = (c = (union c id) |> id) |> h) |> g |> c)
 (sym "x") |> (t4) |> show
 
-# expect error: def (t4 g2): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (t4 g2): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 # And the variable of the run of the outer function value.
@@ -189,7 +189,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (def (t5 g2) g2 |> g:[sym]->[sym] = (c = empty |> h:[sym]->[sym] = (c = (union c id) |> id) |> h |> c) |> g)
 (sym "x") |> (t5) |> show
 
-# expect error: def (t5 g2): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (t5 g2): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 # Variables bound only inside a function value, also of the same name in two of them, are its own.
@@ -199,7 +199,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (sym "x") |> (t6) |> s6 = show |> (print "t6:" s6)
 (sym "x") |> (t7) |> show
 
-# expect error: def (t6 g2): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (t6 g2): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 # A function written alone as a value argument inside an operator expression is a call that reads
@@ -210,7 +210,7 @@ k:([sym]->[sym])->[sym] = ((sym "x + 0") |> (union id) |> (repeat 2))
 (print ((call2 (some inc)) + 1))
 3 |> (call2 (some inc)) + 1
 
-# expect error: call2 takes o:(num->num)?; here it gets num?: (call2 o:(num->num)?) num
+# expect error: call2 takes o:(num->num)?; (some inc) gives num?
 
 # ---
 # A function written alone is bound to a function variable as it is, without a junction.

@@ -14,7 +14,7 @@ n = 1
 (print (size (index n g)) (size (index 0 g)))
 b
 
-# expect error: (index n g) gives sym?, where a sym is needed: write (else D (index n g))
+# expect error: size takes s:sym; (index n g) gives sym?, not a sym: write (else D (index n g))
 
 # ---
 # A tuple has no form that reads a position by its number.
@@ -36,7 +36,7 @@ f:sym->num = size
 (e, w) = d
 e + w + c
 
-# expect error: (index 0 r) gives sym?, where a sym is needed: write (else D (index 0 r))
+# expect error: h takes sym; (index 0 r) gives sym?, not a sym: write (else D (index 0 r))
 
 # ---
 # Destructuring takes as many names as the tuple has positions.
@@ -163,7 +163,7 @@ fs = (f, 1)
 # expect signature twin: (none)
 # expect signature sw2: (none)
 # expect signature lit: (none)
-# expect error: def (wrap r): (index 0 r) gives a?, where an a is needed: write (else D (index 0 r))
+# expect error: def (wrap r): size takes s:sym; (index 0 r) gives a?, not a sym: write (else D (index 0 r))
 
 # ---
 # A parameter written alone in a position and nowhere else has a type variable for its type.
@@ -255,7 +255,7 @@ t = (sym "x + y")
 t |> (size, (vowels, show))
 
 # expect signature q: (none)
-# expect error: (index 0) gives sym?, where a sym is needed: write (else D (index 0))
+# expect error: size takes s:sym; (index 0) gives sym?, not a sym: write (else D (index 0))
 
 # ---
 # Where a function type is taken, a function written alone is the function value.
@@ -355,7 +355,7 @@ s |> snd
 (def (g2 n:num) (a, b) = (f2 n) |> a)
 (g2 1)
 
-# expect error: def (f2 n): the body gives a->(num, num) (the body starts with no previous output), where its calls in the functions it calls each other with take (num, a)
+# expect error: def (g2 n): (a, b) = ... takes a tuple, as in (a, b) = (1, t), a variable that holds one or a call of a function that gives one; (f2 n) is a->(num, num)
 
 # ---
 # (a, b) = t makes t a tuple of as many positions as names; the types written and the uses tell
@@ -443,7 +443,7 @@ t = (sym "x")
 (print ((sym "x + y") |> (union id (sym "x")) |> (size, show)))
 (sym "x + y") |> (size, 1)
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # Where a position takes a function, the item there is read as an argument of that type is, for
@@ -464,11 +464,12 @@ t = (sym "x")
 # expect value: [x]
 
 # ---
+(import imports.flow)
 (def (score fs n g) g |> (h:sym->num, k) = fs |> (filter (h <= k)) |> (if (n > 0) (again (n - 1)) id))
 (def (again n g) g |> (score (show, 2) n))
 (sym "x") |> (again 1)
 
-# expect error: def (again n g): position 0 of the tuple takes sym->num; show gives text, not a num
+# expect error: def (again n g): position 0 of the tuple takes sym->num; show is a->text
 
 # ---
 # A tuple goes only to a parameter that takes a tuple of its type.
@@ -530,7 +531,7 @@ t = (3, dbl)
 (def (h p:(num->[num], num)) (f:num->[num], n) = p |> 5 |> f)
 (h (pipe.id, 1))
 
-# expect error: position 0 of the tuple takes num->[num]; id gives num
+# expect error: position 0 of the tuple takes num->[num]; id is a->a
 
 # ---
 # The names an @inline body binds by destructuring a tuple are its own at each call.

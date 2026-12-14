@@ -48,7 +48,7 @@
 (def (f x) (g x))
 (def (g y) y |> (print (f 1) (f "a")))
 
-# expect error: def (g y): f takes x:num; here it gets a text: (f x:num) a
+# expect error: def (g y): x of f is given a num and a text: among functions that call each other it has one type
 
 # ---
 # The calls of a group through an @inline function defined between them.
@@ -125,11 +125,11 @@ x = (f 1)
 # expect signature g: (g n:num) a
 
 # ---
-# A body that gives only what a call of itself gives gives what it takes.
+# A body that gives only what a call of itself gives gives a value of any type.
 (import imports.flow)
 (def (f t) t |> f)
 
-# expect signature f: (f t:a) a
+# expect signature f: (f t:a) b
 
 # ---
 # Whether an argument is a value or a function is what the type of the parameter there says,
@@ -171,7 +171,7 @@ x = (f 1)
 (import toy)
 (def (f2 x:num p:[sym]->[sym]) (sym "y + 0") |> p |> (print x))
 (def (call2 h n g:[sym]) g |> (if (n > 0) (use2 h (n - 1)) id))
-(def (use2 h n g:[sym]) g |> (h 3 rewrite) |> (call2 h n))
+(def (use2 h:num->([sym]->[sym])->[sym] n g:[sym]) g |> (h 3 rewrite) |> (call2 h n))
 (sym "x + 0") |> (call2 f2 1) |> main |> show
 
 # expect stderr: 3
@@ -179,6 +179,15 @@ x = (f 1)
 # expect signature use2: (use2 h:num->([sym]->[sym])->[sym] n:num g:[sym]) [sym]
 # expect warning: use2: (h 3 rewrite) does not read the previous step's output, which is dropped
 # expect value: Y + 0
+
+# ---
+# With its type written nowhere nothing tells how the call of it reads its argument.
+(import toy)
+(def (call2 h n g:[sym]) g |> (if (n > 0) (use2 h (n - 1)) id))
+(def (use2 h n g:[sym]) g |> (h 3 rewrite) |> (call2 h n))
+1
+
+# expect error: def (use2 h n g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write h:TYPE
 
 # ---
 # A step after a call of a function of the group has the previous step's output where the
@@ -200,18 +209,16 @@ x = (f 1)
 (def (f n:num) (g n) |> size)
 (def (g n:num) h:sym->num = (f n) |> (print "g" ((sym "x") |> (filter h))))
 
-# expect signature f: (none)
-# expect signature g: (none)
-# expect error: def (f n): the body gives sym->num, where its calls in the functions it calls each other with take num
+# expect signature f: (f n:num) sym->num
+# expect signature g: (g n:num)
 
 # ---
 (import toy)
 (def (g n:num) h:sym->num = (f n) |> (print "g" ((sym "x") |> (filter h))))
 (def (f n:num) (g n) |> size)
 
-# expect signature f: (none)
-# expect signature g: (none)
-# expect error: def (f n): the body gives sym->num, where its calls in the functions it calls each other with take num
+# expect signature f: (f n:num) sym->num
+# expect signature g: (g n:num)
 
 # ---
 # A call of a function of the group that gives no value, where a value is taken.
@@ -225,11 +232,23 @@ x = (f 1)
 # An @inline function in a group is put in place in the bodies that call it, which are
 # inferred with the group.
 (import toy)
-(def (r g) g |> (if 0 s id))
-(def @inline (h p) p |> (if 0 r id))
+(def (r g:[sym]) g |> (if 0 s id))
+(def @inline (h p:[sym]) p |> (if 0 r id))
 (def (s g) g |> (h rewrite))
 (sym "x + 0") |> r |> main |> show
 
 # expect signature r: (r g:[sym]) [sym]
 # expect signature s: (s g:[sym]) [sym]
 # expect value: x + 0
+
+# ---
+# Nothing tells how the call of one whose parameter has no type reads its argument.
+(import toy)
+(def (r g) g |> (if 0 s id))
+(def @inline (h p) p |> (if 0 r id))
+(def (s g) g |> (h rewrite))
+(sym "x + 0") |> r |> main |> show
+
+# expect signature r: (none)
+# expect signature s: (none)
+# expect error: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p:TYPE in def @inline (h p)

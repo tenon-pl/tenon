@@ -38,8 +38,7 @@ pub struct Compiled {
     pub(crate) value_ty: super::ast::TyCell,
     /// How its function arguments are told apart (`Fun::id`).
     pub(crate) ids: crate::host::fun::Ids,
-    /// The core of its top-level statements as the judgement writes it.
-    #[cfg(debug_assertions)]
+    /// The core of its top-level statements, as the check writes it.
     pub(crate) drafts: super::core::draft::Drafts,
     /// Its IR as far as it is lowered.
     pub(crate) lowered: crate::ir::Lowered,

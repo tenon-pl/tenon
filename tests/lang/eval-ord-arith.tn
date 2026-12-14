@@ -105,14 +105,14 @@ x = (sym "x")
 x = (sym "x + y")
 x |> (if ((size main) < 3) id id)
 
-# expect error: main gives sym?, where a sym is needed: write (else D main)
+# expect error: size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
 x = (sym "x + y")
 (print ((size (main x)) > (size (main x))))
 
-# expect error: (main x) gives sym?, where a sym is needed: write (else D (main x))
+# expect error: size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
 
 # ---
 (import toy)
@@ -143,7 +143,7 @@ x = 1
 x = 1
 ((list.index (x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x) (list.one 1)) > 0)
 
-# expect error: (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)) gives num?, where a num is needed: write (else D (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)))
+# expect error: (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)) > 0 has operands of two types: num? and num: write (else D (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)))
 
 # ---
 x = 1

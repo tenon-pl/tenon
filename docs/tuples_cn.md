@@ -73,7 +73,7 @@
   - 别的函数类型是函数值。
 - 类型是类型变量或不是函数类型的位置：照上面读成一个值。
 - 被调函数的签名在读的时候已知时，立刻照这条读。
-- 被调的 `def` 和写调用的函数体在同一组里、那个参数在头里没写类型时，各位置照写法各种读法都读，由整组的检查按那个位置推出的类型选一种，同《[函数定义](functions_cn.md#function-params)》 第 2.2 节末的实参。例：`(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` 和 `(def (again n g) g |> (score (inc, 2) n))` 同组，`fs` 推出 `(num->num, num)`，`inc` 是函数，和 `fs` 写了类型时一样。
+- 被调的 `def` 和写调用的函数体在同一组里、那个参数在头里没写类型时，各位置照推出的类型读，同《[函数定义](functions_cn.md#function-params)》 第 2.2 节末的实参。例：`(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` 和 `(def (again n g) g |> (score (inc, 2) n))` 同组，`fs` 推出 `(num->num, num)`，`inc` 是函数，和 `fs` 写了类型时一样。
 - 收元组的是参数、写了类型或前面绑定过的变量、结果已知的函数体，以及要的函数给出的结果。`(a:num?, y) = (2, 3)` 左边的名字也这样收右边写出的位置。
 - 别的元组是一个值：`t = (2, 1)` 之后 `(f t)` 是错误，`(f (3 |> (id, 1)))` 也是。要的是类型变量而不是元组类型时，写出的元组也是一个值（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 函数类型的位置上写的照函数参数的实参读：一步或常量给出的值需要时经一个 `@convert`，单独写的函数原样给。`fs:(num->[num], num)` 的位置 0 写 `(id + 0)` 或 `list.one`，不写 `id`。
@@ -81,8 +81,8 @@
 **报错**
 
 - `position 0 of the tuple takes num; "a" gives text, not a num`：`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`，以及 `(a:num, b) = ("a", 1)`。
-- `position 0 of the tuple takes num->num; show gives text, not a num`：函数类型的位置上那一步接不上。
-- `position 0 of the tuple takes num->[num]; id gives num`：`fs:(num->[num], num)` 的位置 0 写 `id`。
+- `position 0 of the tuple takes num->num; show is a->text`：函数类型的位置上那一步接不上。
+- `position 0 of the tuple takes num->[num]; id is a->a`：`fs:(num->[num], num)` 的位置 0 写 `id`。
 
 </details>
 
@@ -144,7 +144,7 @@
 - `t holds (num, num), so it cannot be bound to num: 3 gives num`：`t = (1, 2) |> t = 3`。
 - `position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs`：函数的位置没写函数类型。类型里是类型变量的部分写成 `_`：`(h:num->_, k)`。
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
-- `g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num`：名字已经存别的类型。
+- `g holds text, so it cannot be bound to num: 1 gives num`：名字已经存别的类型。
 - `a holds num; position 0 of t gives text`：`t = ("a", 1) |> (a:num, b) = t`。
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 

@@ -38,7 +38,7 @@ Functions have only parameters; a pipeline handles only two things: the output o
 5 |> inc          # 6
 5 |> (inc)        # 6: the same call as inc
 3 |> (add 1)      # 4: k is written, n is filled by 3
-"x" |> (add 1)    # error: add takes n:num; here it gets a text: "x" does not fit n
+"x" |> (add 1)    # error: add takes n:num; here it gets a text: (add k:num n:num) num
 ```
 
 </details>
@@ -95,7 +95,7 @@ When a call leaves out its last few arguments, the previous step's output fills 
 (print (add 1 2))      # 3
 2 |> (add 1)            # 3
 (3, 4) |> add           # 7
-3 |> add                # error: add is missing k and n, needs (num, num), 3 does not fit
+3 |> add                # error: add takes (k:num, n:num); here it gets a num: ...
 ```
 
 <details>
@@ -151,12 +151,12 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 - The previous step's output fills the missing parameters or none of them; when it does not fit all of them together, it is an error:
 
 ```
-"a" |> (times 3)     # error: times takes (p:num->num, x:num); here it gets a text: (times 3) is missing p and x, needs (num->num, num)
+"a" |> (times 3)     # error: times takes (p:num->num, x:num); here it gets a text: ...
 ```
 
 **Errors**
 
-- `inc takes n:num; here it gets [num]: (inc n:num) num`: `(inc xs)`, a list written for `n:num`.
+- `inc takes n:num; xs is [num], not a num`: `(inc xs)`, a list written for `n:num`.
 
 </details>
 
@@ -272,7 +272,7 @@ t |> show                         # 7
 
 - Warning `... does not read the previous step's output, which is dropped`, as in `(inc 2) does not read the previous step's output, which is dropped`.
 - `add takes n:num; here it gets a text: (add k:num n:num) num`: `"x" |> (add 1)`.
-- `inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)`: `5 |> inc` with no junction definitions.
+- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`: `5 |> inc` with no junction definitions.
 
 </details>
 
@@ -288,7 +288,7 @@ Three principles:
 3. **With no junction definitions, no value is handed on**:
    - each step is evaluated on its own, and the pipeline's value is the value of the last step;
    - a step that reads no value (`5 |> (inc 1)`) drops the one before it, with a warning (section 2);
-   - a step that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... (no @junction here hands it the value it reads)`.
+   - a step that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`.
 
 <a id="junction-site"></a>
 ### 3.1 Junction sites
@@ -404,7 +404,7 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 
 **Errors**
 
-- `id gets [num] by @junction apply and @junction map alike: write the type it takes`: no unique most specific definition.
+- `id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: no unique most specific definition.
 
 </details>
 
@@ -420,7 +420,7 @@ When a value is put into a place whose type is known and the types do not fit, i
   - an assignment to a variable that has a type: a global one, a local one whose type is written there or that is bound before ([Variables and scope](variables.md#locals) section 5);
   - each position of a tuple written out where a tuple type is taken ([Tuples](tuples.md#syntax) section 1);
   - values given by a step in a function-type position, tuple positions too (a bare function name is given as it is and does not count, section 4);
-  - the result of a `def` function body, where the result type is known before the body is checked: a redefinition keeps the signature of the definition before it, and `def`s that call each other take the result type their calls give it ([Function definitions](functions.md#redefinition-recursion) section 6); otherwise the result type is the body's type and nothing is converted.
+  - the result of the function body of a `def` that redefines another, which keeps the signature of the definition before it ([Function definitions](functions.md#redefinition-recursion) section 6). Any other `def` gives what its body gives, also where `def`s that call each other take its result: it is converted where it is taken.
 - A conversion is looked for only when the types do not fit; this is the condition for converting, not an order.
 - **A place declared a type variable takes the value as it is**, whatever type the call makes the variable: the `x` and the `y` of `(def (s2 x y) (x == y))`, `x:a` and `y:a`, get values of one type, and so does what the functions given to a parameter `p:a->b` give. So it does not count which argument is checked first: `(s2 1 (some 1))` and `(s2 (some 1) 1)` are both errors.
 - **No conversion is between types of one outermost constructor**, whatever is inside: `num?` is not made `num??`, nor `[num]` a `[num?]`, nor one tuple another of as many positions. Write it: `(opt.some o)`, `(list.map opt.some l)`. A `@convert` defined between two such types is an error.
@@ -451,10 +451,10 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 **Errors**
 
-- `@convert A, B all make G P: keep one`: several equally specific conversions.
-- `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`: a place declared a type variable, which the rest of the call makes `num?`.
-- `o gives num?, where a num is needed: write (else D o)`: `X?` given where `X` is needed.
-- `def (f n): the body gives [num], where its definition before gives num`; `def (f n): the body gives T, where its calls in the functions it calls each other with take U`, or `its calls in itself take U` for one that calls only itself: a body's result that fits the result type known before neither as it is nor through one `@convert`.
+- `@convert A and B each turn G into P: keep one`: several equally specific conversions.
+- `s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`: `(s2 (some 1) 1)`, a place declared a type variable, which the rest of the call makes `num?`.
+- `inc takes n:num; o is num?, not a num: write (else D o)`; of an operand `o + 1 has operands of two types: num? and num: write (else D o)`: `X?` given where `X` is needed.
+- `def (f n): the body gives [num], where its definition before gives num`: the result of a redefinition fits the result type of the definition before neither as it is nor through one `@convert`.
 
 </details>
 
@@ -486,46 +486,54 @@ l |> (double + 1)          # [11, 15]: map
 <summary>Details</summary>
 
 - Operator expressions in parentheses belong to it too: the `hd` in `(hd + 1) * 2` reads the same value.
-- The outer junction for the step's parameter `p` does not go through `@convert` (section 3.2 looks only at level 1).
+- The junction is chosen as for a call (section 3.2), with one difference: `step` receives one value, and every reading call takes it. A definition needs no conversion where the value goes to every reading call as it is, and needs one where it goes to each as it is or through one `@convert` of its own.
 - A call missing several parameters needs the tuple of those parameters (section 3.1), so reading calls can be missing different numbers of parameters, each converting on its own.
 
-**How `p` is chosen**, in this order:
-
-1. the type that all reading calls need as it is, when a junction can hand it over;
-2. otherwise, the type such that every type a reading call needs is either `p` or obtained from `p` through one `@convert`, and that a junction can hand over; several such types are an error (below);
-3. when no junction can hand any of them over, it is an error at the step: `id + 1 takes num; here it gets a text`.
-
-- When no one type fits all reading calls, it is an error (below).
+- When no junction can hand over a value that goes to all reading calls, it is an error at the step (below).
 - When the type of the incoming value is not yet decided, it waits for it (section 3.5).
 
 **Errors**
 
-- `in E: ...; A, B all go to them: write the type`: several types fit by rule 2.
-- `in E: f takes X, g takes Y; no one type goes to all of them as it is or by one @convert`
+- `id + 1 takes num; here it gets a text`: `"a" |> id + 1`, the calls all need one type.
+- `in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`: `(3, 4) |> (pair) + (inc)`, for a `pair` that lacks two numbers.
+- `g goes where inc takes num and where takes_opt takes num?: write g:TYPE`: `(def (w g) g |> (inc + takes_opt))`, where nothing tells the type of the value.
 
 </details>
 
 <a id="pending-types"></a>
 ### 3.5 Waiting for undecided types
 
-When the choice of junction depends on a type not yet decided (the incoming value or the parameter the next step needs is a type variable not yet decided), the junction site waits for other uses to decide it.
+When a choice depends on a type not yet decided (which junction, which conversion, whether an argument is read as a function), it waits until other uses in the same item, or in the same group of `def`s that call each other, decide the type.
 
-- Every junction is decided before the run, regardless of the order of writing; the runtime does not look up types by value.
-- When the other uses do not decide it, the check reports an error asking for the type to be written.
+- Every choice is decided before the run, regardless of the order of writing; the runtime does not look up types by value.
+- What nothing decides is an error that asks for a type to be written. So is a choice that does not stay the only one once all types are known.
 
 <details>
 <summary>Details</summary>
 
-- Each round first decides the junction sites whose next-step parameter type is known; those whose parameter type is an undecided variable are decided last.
-- When only they remain, they are decided when the definitions give a unique choice; otherwise an error is reported by principle 2, asking for the type to be written.
-- Where the type of the incoming value is known only in part and several junctions could hand it on, it is taken as fixed, which is an error: write the type. So a value that takes any type, such as `empty`, is written as an argument: with `(def (len l:[num]) 1)`, `(len empty)` is 1 and `empty |> len` is an error, since `apply` and `map` both could. Where only one junction could hand it on, the unknown parts are what that one needs: `(def (first_of l) l |> (index 0) |> (else 0))` is `(first_of l:[num]) num`.
-- A function value going to a step that takes a function is the exception: no conversion is between function types, so a function type known only in part is made the one the step takes. `(def (a h) (h 3) + (h |> tk))`, `tk` taking `g:num->num`, is `(a h:num->num) num`.
-- When a parameter with no written type is used as different types by two junctions and writing the type would resolve it, an error is reported.
+**How it is decided**
+
+- A choice is made as soon as only one is left, whatever the types still unknown turn out to be.
+- When only choices that wait are left, a value whose type nothing tells gets the type of the place it goes to, as it is: `(def (f n) (inc n))` is `(f n:num) num`, and `(def (f g) (list.one g) |> inc)` is `(f g:num) [num]`. Then a place whose type nothing tells gets the type of the value.
+- A value of unknown type is one of any type the place takes, so the empty list goes where any list is taken: with `(def (len l:[num]) 1)`, both `(len empty)` and `empty |> len` are 1, and `(def (first_of l) l |> (index 0) |> (else 0))` is `(first_of l:[num]) num`.
+- A value that goes to two such places takes one type for both, or it is an error (below).
+
+**The choice holds for the final types**
+
+- The `@junction` and the `@convert` chosen are the only ones the rules of sections 3.2 and 3.3 give for the final types. When the final types would give another, or several alike, it is an error: `(def (f p:[num]->[num] g) g |> id |> p)` finds `g` a `[num]`, and for a `[num]` before `id` both `apply` and `map` match.
+
+**Whether a value or a function is taken**
+
+- An argument of a parameter with no written type, or with `_` where its type is, can be read in two ways where it has a call that lacks its last argument: as a value, the call reading the value before it, or as the body of a function, reading what that function is given. The uses of the parameter decide which. When nothing does, it is an error: `(def (h p) 5 |> (p inc))`, and `(def (h p) (p (p inc)))`.
+- With no value before it, `(p inc)` is read in one way: `inc` is the function value `num->num`.
 
 **Errors**
 
-- `union gets [[num]] by @junction apply and @junction each and @junction map alike: write the type it takes`: after `ll = (list.one (list.one 1))`, `ll |> (union id id)`.
-- `parameter g goes where inc takes n:num and where twice takes g:[num]; the types written do not tell which it is: write g:TYPE`: after `(def (twice g:[num]) g |> (list.concat g))`, `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`.
+- `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`: after `ll = (list.one (list.one 1))`, `ll |> (union id id)`.
+- `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`: after `(def (twice g:[num]) g |> (list.concat g))`, `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`.
+- `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: the `f` above.
+- `def (f p l): p gives [num], which only what follows tells: write p:TYPE`: `(def (f p:num->_ l:[num]) l |> p |> rows)`, for a `rows` that takes `[[num]]`.
+- `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`: `(def (h p) 5 |> (p inc))`.
 
 </details>
 
@@ -613,8 +621,8 @@ xs |> (filter (sq < 3))    # rule 2: applied to each element in the condition, g
 ```
 
 ```
-inc              # at program start: inc is the function value num->num, and is the program's value: the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
-inc + 1          # inc gives num->num here, where + needs a num (the program starts with no previous output)
+inc              # error: the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+inc + 1          # error: + needs a num; inc is num->num (the program starts with no previous output)
 ```
 
 ```
@@ -641,7 +649,7 @@ inc + 1          # inc gives num->num here, where + needs a num (the program sta
   - when there is a previous step's output it is evaluated and its result is written (`id` writes the previous step's output);
   - when it cannot be evaluated it is a function value; function types have no `show`, and the check reports an error.
 - Forms in parentheses are read by what they give: calls (including calls with the last argument written) and pipelines in parentheses give their values, and expressions give numbers.
-- When an argument gives a function value, or a value that holds one (a tuple position, a list element, `X?`, a sum type value), the same error is reported. A function variable is a function value and is reported too.
+- When an argument gives a function value, or a value that holds one (a tuple position, a list element, `X?`, a sum type value), the same error is reported. A function variable, or a parameter with a function type written, is called where there is a previous step's output, as any function is.
 - Only after all arguments are evaluated in the written order is each value written, with the `show` implementation the check decided for its type.
 
 ```
@@ -658,10 +666,10 @@ t = (list.concat (list.one 1) (list.one 2))
 
 **Errors**
 
-- `dup takes n:num; here it gets [num]: (dup n:num) [num]`: `1 |> (union dup)`.
-- `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num`: `(filter under xs)` after `(def (under k:num n:num) n <= k)`.
-- `times takes (n:num, p:num->num, x:num); here it gets [num]: (times n:num p:num->num x:num) num`: `1 |> (union times)`.
-- `ap takes f:num->num?; inc gives num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `position 0 of the tuple takes num->num?; inc gives num`.
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; dup is num->[num]`: `1 |> (union dup)`.
+- `filter takes l:[(num, num)] here, for l:[a]; xs is [num]`: `(filter under xs)` after `(def (under k:num n:num) n <= k)`.
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; times is num->(num->num)->num->num`: `1 |> (union times)`.
+- `ap takes f:num->num?; inc is num->num`: `(ap inc)` after `(def (ap f:num->num?) (f 1))`; in a tuple, `position 0 of the tuple takes num->num?; inc is num->num`.
 - `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...`: `t = inc` at the start of the top level.
 - `print writes inc: num->num has no show: function values have no impls`; `print writes (inc, 1): num->num has no show: function values have no impls`.
 
@@ -695,6 +703,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
 - An operator defined with `@inline` (such as `&&` and `||`) is put in place, and its operands read **the value of the step they are in**, that is, the value this step received from the previous step's output, regardless of what the function body gives them. With `(def @inline (~~ g:num->num n:num) (tk g) + n)`, `7 |> h ~~ 3` is 11: `g` gives `(h 7)` whatever `tk` gives it. At the start of a program `h ~~ 3` is an error, since there is no value to read.
   - Where a call in the operand lacks its last argument, the operand is a step on the value of this step (with no previous step's output it reads no value, and reading one is an error, as elsewhere). Where it lacks nothing, the other two cases hold: `(mk 2) ~~ 3`, with `(def (mk n:num) (add n))`, passes the function `(mk 2)` gives and is 6.
   - So a call without its last argument in it reads the previous step's output of this step (section 2), and in an `@inline` body that of the call site. A function parameter or a function variable written alone is such a call, as a function name is: after `(def (w p:num->num) 4 |> (3 && p))`, `(w (id - 4))` is 0.
+  - A parameter with no written type, written alone as such an operand, is a value, and the operand its constant: `(def (both x y) x && y)` is `(both x:num y:num) num`.
   - At runtime such a step is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it. An operator whose body gives it on as an operand of another gives that closure on.
   - The operands of `extern` operators are all values ([The language's modules (std)](std.md#declarations) section 1).
   - `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` hands `b` to the condition of `if` and calls it on `a`. In `x |> (if (1 && id > 2) ...)`, `b` still reads the value received by the condition of the outer `if`.
@@ -703,8 +712,8 @@ Operands of an operator are values evaluated at the call site, while a step writ
 **Errors**
 
 ```
-xs |> (if (inc > 1) empty id)    # if takes c:a->num; inc > 1 gives [num], not a num
-1 && inc                         # at program start: inc gives num->num here, where && needs a value (the program starts with no previous output)
+xs |> (if (inc > 1) empty id)    # if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
+1 && inc                         # at program start: && needs a value; inc is num->num (the program starts with no previous output)
 ```
 
 - The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.
@@ -718,6 +727,7 @@ The top-level statements of a program are joined into **one sequence**, and they
 
 - **At the start there is no previous step's output** (not an empty list). Calls without their last argument and bare function names are function values here (section 4); where another type is needed, the check reports a type error noting that the program starts with no previous output.
 - **Each statement continues from the value the one before gave**: once some earlier step has given a value, later statements have a previous step's output. Assignment passes on the value it receives, so after statements that are only assignments there is still none.
+- **Each item is checked alone**, in a file as in a session: its types are told by what it writes itself, never by a later item. A variable or a value that an item leaves to the next ones has one type, known in full where the item ends (below).
 - **The program's value** is the value the last step gives or passes on. It is written with the `show` of its type (to stdout when the program runs), the same as `print`, so it cannot be a function value, nor hold one.
 - The top-level statements of an imported module are that module's own sequence, run once at the position of the `import`; for the importing program, `(import ...)` is a step with no value.
 
@@ -767,7 +777,7 @@ inc                   # gets 7, gives 8
 - `(print inc)` and, after `(def (double n:num) n * 2)`, `inc |> double` are errors too (below).
 
   ```
-  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: add gives num->num here, where inc takes n:num (the program starts with no previous output)
+  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
   ```
 
 **Each statement continues**
@@ -775,6 +785,18 @@ inc                   # gets 7, gives 8
 - Statements that start with a value (`(inc 3)`, a variable) start from that value.
 - In `u = 3 |> (print inc)`, `inc` is a function value and the check reports an error.
 - Items that define global variables (`keep = 3`, [Variables and scope](variables.md#top-level-definitions) section 7) are not statements and are not in this sequence.
+
+**Each item alone**
+
+- A variable whose type its item does not tell is an error there; write the type:
+
+  ```
+  t = empty              # error: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+  t:[num] = empty        # an empty list of numbers
+  ```
+
+- So is a local variable of the top level that a later item reads, such as the `t` of `1 |> t = empty`. Within one item the uses do tell: `empty |> t = (filter 1) |> (else 0 (index 0 t))`.
+- A value of such a type is passed on, but an item that reads it is an error, and so is one that is the program's value (below). An item that does not read it drops it.
 
 **The program's value**
 
@@ -788,10 +810,10 @@ inc                   # gets 7, gives 8
 
 **Errors**
 
-- `add gives num->num here, where inc takes n:num (the program starts with no previous output)`: `(print (inc (add 1)))`. In an imported module's statements the note is `(module m starts with no previous output)`.
-- `inc gives num->num here, where double takes n:num (the program starts with no previous output)`: `inc |> double` at the start.
+- `inc takes n:num; (add 1) gives num->num (the program starts with no previous output)`: `(print (inc (add 1)))`. In an imported module's statements the note is `(module m starts with no previous output)`.
+- `double takes n:num; inc is num->num (the program starts with no previous output)`: `inc |> double` at the start.
 - `print writes inc: num->num has no show: function values have no impls`: `(print inc)` at the start.
-- `the program writes its value dup (the program starts with no previous output): num->[num] has no show: function values have no impls`
+- `the program writes its value, and dup is num->[num] (the program starts with no previous output): function values have no show`
 - `the program writes its value (inc, 1): num->num has no show: function values have no impls`
 
 </details>
@@ -856,7 +878,7 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 (f 2 3)                       # 123
 3 |> (f 2)                    # 123: b is written, c is filled by 3
 (2, 3) |> f                   # 123: the tuple fills b and c
-"x" |> (add3 1)               # error: "x" fits neither (b, c) nor anything else: add3 takes (b:num, c:num); here it gets a text
+"x" |> (add3 1)               # error: add3 takes (b:num, c:num); here it gets a text: ...
 ```
 
 </details>
@@ -876,8 +898,8 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 
 - When the last parameter is `TYPE...` and no argument is written, the last parameter counts as not written, and the previous step's output fills it with one value: `1 |> (print)` and `1 |> print` write `1` and pass on `1`. With no previous step's output it is a function value.
 - As a function value, `TYPE...` is its last parameter, filled with one value when called.
-- A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and so no results, giving an empty list. With none, at the start of the program, the last parameter is left missing as above: `(union)` is a function value, and `(first)`, whose element type nothing tells, reports `first needs eq for a type nothing tells`.
-- No branch gives the element type of the list `xs |> (union)` gives, so another use must fix it: `(list.concat xs (xs |> (union)))`. As the program's value it reports `union needs show for a type nothing tells`.
+- A `TYPE...` that is not the last parameter can have no arguments written, giving its natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and so no results, giving an empty list. With none, at the start of the program, the last parameter is left missing as above: `(union)` and `(first)` are function values.
+- No branch gives the element type of the list `xs |> (union)` gives, so another use must fix it: `(list.concat xs (xs |> (union)))`. As the program's value it reports `the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union`.
 
 **Functions with no result**
 
@@ -920,13 +942,13 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 
 ```
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # [num] does not fit what f1 lacks: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
-w:num->([num]->[num])->[num]->[num] = h   # w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+(list.one 1) |> (f1 3) |> f2     # error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
+w:num->([num]->[num])->[num]->[num] = h   # error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
 ```
 
 ```
 (def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))
-inc |> (mix 1 (2, 3))    # the last parameter of mix is a tuple: inc gives num->num here, where mix takes t:(num, num) (the program starts with no previous output)
+inc |> (mix 1 (2, 3))    # the last parameter of mix is a tuple: mix takes t:(num, num); inc is num->num (the program starts with no previous output)
 (3, 4) |> (mix 1 inc)    # writes 1 4 4
 ```
 
@@ -939,7 +961,7 @@ inc |> (mix 1 (2, 3))    # the last parameter of mix is a tuple: inc gives num->
 - The result is decided by the position of the step. When the position does not decide it either, it is a type variable, with no default type:
   - `h` is `num->([num]->[num])->a`;
   - `(def (ap f) (f 1))` is `(ap f:num->a) a`;
-  - `(def (f p n g) (p n g))` is `(f p:(a->b)->(c->d)->e n:a->b g:c->d) e`.
+  - `(def (f p n g) (p n g))` is `(f p:a->b->c n:a g:b) c`.
 - When passed to a parameter of function type, it takes that parameter's type (`(def (k2 h) (call3 h))`).
 
 **At runtime**
@@ -952,8 +974,8 @@ The examples in this section run in `tests/lang/eval-partial.tn`.
 
 **Errors**
 
-- `print has no result, and a function without a result is no value, where id takes x:a`: `(id print)` at program start.
-- `print writes print: a function without a result has no show: function values have no impls`: `(print print)`.
+- `print is a function without a result, which is no value, where id takes x:a`: `(id print)` at program start.
+- `print is a function without a result, which is no value, where print takes x:a...`: `(print print)`.
 - `print gives no value, where id takes x:a`: `1 |> (id print)`.
 - `say gives no value, ...`: `(print (say 1))`, with the `say` from [Function definitions](functions.md#def) section 1.
 
@@ -995,7 +1017,7 @@ l = (list.concat (list.one 1) (list.one 2))
 ```
 5 |> (inc 1) |> (inc 2)    # 3, two warnings: (inc 1) and (inc 2) do not read the previous step's output
 (inc (inc 5))            # 7
-5 |> inc                  # error: inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
+5 |> inc                  # error: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...
 ```
 
 **A name is a call** (section 0): `f` and `(f)` are the same call.
@@ -1011,7 +1033,7 @@ l = (list.concat (list.one 1) (list.one 2))
 ```
 l |> inc                  # [2, 3]: apply needs inc to receive [num], which does not fit; only map
 l |> dup                  # [1, 1, 2, 2]: both map and each fit, each is more specific
-l |> id                   # error: id gets [num] by @junction apply and @junction map alike: write the type it takes
+l |> id                   # error: id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
 ```
 
 **No conversion first, convert only when the types do not fit** (sections 3.2 and 3.3):
@@ -1026,7 +1048,7 @@ l |> twice                # [1, 2, 1, 2]: apply fits as it is, map plus one is n
 ```
 (3, 4) |> add             # 7: missing 2 parameters, the tuple fills them in order
 (3, 4) |> pair            # 34
-3 |> pair                 # error: pair takes (a:num, b:num); here it gets a num: needs (num, num), no junction fits
+3 |> pair                 # error: pair takes (a:num, b:num); here it gets a num: ...
 ```
 
 **Steps that do not read the value pass it on** (section 2): assignment and `print` run as usual, and the next step still gets the value they received.
@@ -1043,19 +1065,19 @@ l |> twice                # [1, 2, 1, 2]: apply fits as it is, map plus one is n
 l |> (add (inc))          # [3, 5]: map hands over each element x, computing (add (inc x) x)
 ```
 
-**An expression is one step** (section 3.4): the parameter `p` is the one type that every reading call can receive as it is or through one `@convert`.
+**An expression is one step** (section 3.4): every reading call receives the value the junction hands over, as it is or through one `@convert`.
 
 ```
 3 |> inc * 2              # 8
 3 |> (inc) + (head)       # 7: inc receives 3, head receives [3] through one
-(3, 4) |> (pair) + (inc)  # 39: pair receives (3, 4), inc receives 4 through second; without second it reports no one type goes to all of them
+(3, 4) |> (pair) + (inc)  # 39: pair receives (3, 4), inc receives 4 through second; without second it is an error
 ```
 
 **A call with all arguments written is not a junction site** (section 1): the calls with missing parameters in its arguments are each a junction site.
 
 ```
 3 |> (add inc 10)         # 14: inc receives 3 through apply
-l |> (add inc 10)         # error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
+l |> (add inc 10)         # error: add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 ```
 
 **Each position of a tuple is evaluated on its own** (section 7): each call with missing parameters is a junction site and chooses its junction on its own; value positions do not read the previous step's output.
@@ -1077,7 +1099,7 @@ l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map 
 **Function-type positions** (section 4): a bare name is given as it is, a written step can have its result converted, and a constant is a step that gives its value.
 
 ```
-(ap inc)                 # error: ap takes f:num->[num]; inc gives num
+(ap inc)                 # error: ap takes f:num->[num]; inc is num->num
 (ap (inc |> id))          # [3]: the result goes through one
 (ap two)                 # [2]
 ```
@@ -1091,7 +1113,7 @@ l |> inc2                 # [2, 3]
 **`X?` given where `X` is needed** (section 3.3): the hint follows the `@default` on the type definition.
 
 ```
-(inc (list.index 0 l))   # error: (index 0 l) gives num?, where a num is needed: write (else D (index 0 l))
+(inc (list.index 0 l))   # error: inc takes n:num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 ```
 
 **The top level** (section 6): the items are the same as the steps of a pipeline.

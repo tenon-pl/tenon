@@ -1,19 +1,13 @@
 //! The typed middle language between the check and lowering (the core): a checked function or
 //! statement with every call, function value, conversion and junction written out and typed, the
-//! `@inline` calls expanded. `translate` writes it from the checked tree, in debug builds the
-//! judgement writes it too (`draft`), the same by `same`, and `check` proves it. A function keeps
-//! the type variables of its signature.
-//!
-//! Two things in it are of the rules of today and go with them: `UNTOLD` and the flag of
-//! `Callee::Join` (a new solver leaves no type open and chooses none early).
+//! `@inline` calls expanded. The check writes it (`judge`), `draft` ends it once the source is
+//! read, and in debug builds `check` proves it. A function keeps the type variables of its
+//! signature.
 
 #[cfg(debug_assertions)]
 mod check;
-#[cfg(debug_assertions)]
 pub(crate) mod draft;
 mod expand;
-#[cfg(debug_assertions)]
-mod same;
 #[cfg(debug_assertions)]
 mod show;
 mod translate;
@@ -28,6 +22,7 @@ use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
 pub(crate) use expand::Inlines;
+pub(crate) use draft::{def, tops};
 pub(crate) use translate::{Ends, Left, Tops, value_of};
 
 /// A variable of a `Code`, by its place in `Code::vars`.
@@ -86,7 +81,6 @@ pub(crate) enum Kind {
     /// An assignment to a global variable in it holds until its end.
     Scope(Box<Term>),
     /// What the types decide, by its place in the list of the judgement that writes it (`judge`).
-    #[cfg(debug_assertions)]
     Later(u32),
 }
 
@@ -118,6 +112,7 @@ pub(crate) enum Callee {
     /// A built-in, a tag or the method of a trait.
     Builtin(BuiltinRef),
     /// `==` of a type whose values compare by their structure, with no dictionary.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     Same(BuiltinRef),
     /// A `@junction`, its first argument the step, a function value of one parameter.
     Join(Arc<RoleCall>, Joins),
@@ -126,9 +121,6 @@ pub(crate) enum Callee {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Joins {
-    /// It was chosen while the type its step gives was not known.
-    #[cfg_attr(not(debug_assertions), allow(dead_code))]
-    pub(crate) early: bool,
     /// It gives what the step gives on the value, and does nothing else.
     pub(crate) applies: bool,
 }
@@ -209,6 +201,7 @@ impl Callee {
         }
     }
 
+    #[cfg(debug_assertions)]
     /// The signature it is called by.
     pub(crate) fn sig(&self) -> &crate::types::Sig {
         match self {
@@ -229,32 +222,6 @@ impl Callee {
     }
 }
 
-/// The core of the function `d`, whose program defines `defs`, its calls of `@inline` functions
-/// expanded by those of `inlines`; the body of an `@inline` one in no scope.
-pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> Result<Code, String> {
-    #[cfg(debug_assertions)]
-    if inlines.judged {
-        match draft::def(defs, d, inlines)? {
-            Some(code) => return Ok(code),
-            None => super::judge::note("old core", &d.full().to_string(), ""),
-        }
-    }
-    translate::def(defs, d, inlines)
-}
-
-/// The top-level statements of `c` from `from` on that run, after those that left `before` in each
-/// sequence.
-pub(crate) fn tops(c: &super::program::Compiled, from: usize, before: &[Left], inlines: &Inlines) -> Result<Tops, String> {
-    #[cfg(debug_assertions)]
-    if inlines.judged {
-        match draft::tops(c, from, before, inlines)? {
-            Some(t) => return Ok(t),
-            None => super::judge::note("old core", "top", ""),
-        }
-    }
-    translate::tops(c, from, before, inlines)
-}
-
 /// `t` of a signature with its variables what `types` says.
 pub(crate) fn put(t: &Ty, types: &[Ty]) -> Ty {
     match t.has_vars() {
@@ -272,23 +239,15 @@ fn known(t: &Ty, tys: u32) -> Ty {
 }
 
 #[cfg(debug_assertions)]
-/// Translates and checks the functions of `c` at the places `defs`: the first thing wrong, with
+/// Writes and checks the functions of `c` at the places `defs`: the first thing wrong, with
 /// where it is. The names of `c` are those read.
 fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) -> Result<(), String> {
-    let (inlines, judged) = (Inlines::judged(false), Inlines::judged(true));
+    let inlines = Inlines::default();
     for i in defs {
         let d = &c.defs[i];
         let run = d.role.as_ref().map(|r| &r.run);
         for d in run.into_iter().chain(Some(d).filter(|d| d.role.is_none())) {
-            let code = def(&c.defs, d, &inlines).map_err(|e| format!("{}: {e}", d.full()))?;
-            check::code(&c.defs, &code).map_err(|e| format!("{}: {e}", d.full()))?;
-            let what = || format!("{} = {}", d.full(), super::ast::stage(&d.body));
-            match d.wheres.2.get() {
-                Some(draft::Judged::Refused) => {}
-                None if super::judge::judges() => super::judge::note("core", &what(), "not written"),
-                None => {}
-                Some(draft::Judged::Written(_)) => compare(&what, &code, draft::def(&c.defs, d, &judged).map(|c| c.expect("a draft")), |c2| check::code(&c.defs, c2)),
-            }
+            def(&c.defs, d, &inlines).and_then(|code| check::code(&c.defs, &code)).map_err(|e| format!("{}: {e}", d.full()))?;
         }
     }
     Ok(())
@@ -298,35 +257,14 @@ fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) 
 /// `verify_defs`, then the same of the top-level statements from `from` on after `before`.
 pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
     verify_defs(c, defs)?;
-    let t = tops(c, from, before, &Inlines::judged(false))?;
-    check::tops(&c.defs, &t)?;
-    let what = || format!("top {}", c.program[from..].iter().filter(|t| t.run).map(|t| super::ast::stage(&t.pipe)).collect::<Vec<_>>().join(" ;; "));
-    if let Some(now) = draft::tops(c, from, before, &Inlines::judged(true)).transpose() {
-        let (now, modules) = match now {
-            Ok(n) => (Ok(n.code), n.modules),
-            Err(e) => (Err(e), Vec::new()),
-        };
-        compare(&what, &t.code, now, |code| check::statements(&c.defs, code, &modules));
-    }
-    Ok(())
-}
-
-#[cfg(debug_assertions)]
-/// Notes where the core `now` the judgement writes of `what` is not `was`, or is wrong by `check`.
-fn compare(what: &dyn std::ops::Fn() -> String, was: &Code, now: Result<Code, String>, check: impl FnOnce(&Code) -> Result<(), String>) {
-    let found = now.and_then(|now| check(&now).map(|()| same::differ(was, &now)));
-    match found {
-        Err(e) => super::judge::note("core", &what(), &format!("error: {e}")),
-        Ok(Some(d)) => super::judge::note("core", &what(), &d),
-        Ok(None) => super::judge::note("same core", "", ""),
-    }
+    check::tops(&c.defs, &tops(c, from, before, &Inlines::default())?)
 }
 
 #[cfg(debug_assertions)]
 /// `verify` of the functions at `changed` and the top-level statements from `from` on that a session
 /// read last, after those that left `before`.
 pub(crate) fn verify_items(c: &super::program::Compiled, changed: &[usize], from: usize, before: &super::elab::TopNames) {
-    let before = Left { vars: before.types.iter().map(|(n, t, _)| (*n, t.clone())).collect(), value: before.previous.clone() };
+    let before = Left { vars: before.types.iter().map(|(n, t)| (*n, t.clone())).collect(), value: before.previous.clone() };
     if let Err(e) = verify(c, changed.iter().copied(), from, &[before]) {
         panic!("core: {e}");
     }

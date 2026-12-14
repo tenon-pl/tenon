@@ -119,7 +119,6 @@ pub(in crate::sema) fn parts(k: &mut Kind, f: &mut dyn FnMut(&mut Term)) {
             }
         }
         Kind::Scope(t) => f(t),
-        #[cfg(debug_assertions)]
         Kind::Later(_) => {}
     }
 }

@@ -16,11 +16,6 @@ impl Compiled {
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
         super::select::scope(self.defs.iter(), || self.check_flow())?;
-        #[cfg(debug_assertions)]
-        if let drafts @ [_, ..] = &self.drafts.all()[..] {
-            let now = drafts.iter().flat_map(|t| t.drops.clone()).collect();
-            super::judge::dropped(&format!("top {}", self.steps(0, 0).iter().map(|p| show(p)).collect::<Vec<_>>().join(" ;; ")), all[..tops].iter().flat_map(|(_, uses)| uses.steps_dropped()).collect(), now);
-        }
         unsaved_in_defs(&all[tops..])
     }
 
@@ -88,7 +83,7 @@ impl Compiled {
             if run {
                 match t.gives {
                     Gives::Fn => *unread = true,
-                    _ => dropped(&t.pipe, None, unread, &mut uses.dropping, &mut prev),
+                    _ => *unread = prev.kind(&t.pipe) != crate::interp::eval::StepKind::Nothing || *unread && !prev.uses(&t.pipe),
                 }
             }
             uses.walk(&t.pipe);
@@ -112,96 +107,30 @@ impl Compiled {
         }
     }
 
-    /// What each step gives against what the next takes (`flow`) in the program's own top-level
-    /// steps; each module's are checked where it is read (`check_module`), each function's body
-    /// where it is defined.
+    /// Checks the items of the program's own top level (`judge::Items`), each alone; those of each module
+    /// are checked where it is read (`check_module`), each function's body where it is defined.
     fn check_flow(&self) -> Result<(), String> {
-        let r = self.top_flow();
-        #[cfg(debug_assertions)]
-        if let Some(e) = super::judge::tops(&self.drafts, None, &[], None, self.steps(0, 0), self.shown(), r.as_ref().err()) {
-            return Err(e);
-        }
-        r
-    }
-
-    /// The steps of the sequence `seq` from `from` on that run, but a function variable alone.
-    #[cfg(debug_assertions)]
-    fn steps(&self, seq: usize, from: usize) -> Vec<&Pipe> {
-        self.program[from..].iter().filter(|t| t.run && t.seq == seq && t.gives != Gives::Fn).map(|t| &*t.pipe).collect()
-    }
-
-    /// What the value of the program's last statement is for.
-    #[cfg(debug_assertions)]
-    fn shown(&self) -> super::judge::Last<'_> {
-        match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (t.gives, &*t.pipe)) {
-            Some((Gives::Fn, f)) => super::judge::Last::Function(f),
-            _ => super::judge::Last::Shown,
-        }
-    }
-
-    fn top_flow(&self) -> Result<(), String> {
-        use crate::types::Ty;
-        let cx = &mut super::infer::Infer::none();
-        cx.record = true;
-        let (mut t, mut before, mut started) = (Ty::Nothing, None, false);
-        // One that does not run is checked where it does, the same nodes.
-        for top in self.program.iter().filter(|t| t.run && t.seq == 0) {
-            let at_start = matches!(cx.resolve(&t), Ty::Nothing);
-            if top.gives != Gives::Fn {
-                t = super::flow::step(cx, &top.pipe, &t).map_err(|e| super::flow::fn_given(cx, before, e))?;
-            }
-            if crate::interp::eval::step_kind(&top.pipe) != crate::interp::eval::StepKind::Nothing {
-                (before, started) = (Some(&*top.pipe), at_start);
-            }
-        }
-        let value = match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (&*t.pipe, t.gives)) {
-            Some((p @ Pipe::Var(Slot::Local(n, Holds::Fn(f, _))), Gives::Fn)) => Some((p, cx.fn_held(*n, f))),
-            _ => before.map(|p| (p, t)),
+        use super::judge::Last;
+        let last = match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (t.gives, &*t.pipe)) {
+            Some((Gives::Fn, f)) => Last::Function(f),
+            _ => Last::Shown,
         };
-        if let Some((stage, t)) = value {
-            cx.finish()?;
-            let start = started.then(|| super::flow::no_output_note(cx));
-            let who = format!("the program writes its value {}{}", show(stage), super::flow::at_start(cx, stage, &t, start.as_deref()));
-            cx.checked.push((self.value_ty.clone(), t.clone(), cx.body));
-            let show = crate::types::traits::core_for(crate::types::traits::Core::Show, &who)?;
-            cx.want(super::infer::Need::Trait(show), vec![t], self.shows.clone(), super::infer::Who::Text(who.into()));
+        let mut items = super::judge::Items::new(Default::default(), Vec::new(), None);
+        items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts)?;
+        if let Some(t) = items.previous {
+            self.value_ty.set(t.clone());
+            shown(t, &self.shows, "the program writes its value")?;
         }
-        cx.finish()?;
-        let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-        cx.write_checked();
-        crate::types::traits::solve(&[top], &[])
+        Ok(())
     }
 
-    /// The flow of the top-level steps of the module read as the sequence `seq`, checked once as
-    /// it is read, with the junctions that apply in it (`select::scope`).
+    /// Checks the items of the module read as the sequence `seq`, once as it is read, with the junctions
+    /// that apply in it (`select::scope`).
     pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
-        use crate::types::Ty;
-        let check = || {
-            let cx = &mut super::infer::Infer::none();
-            cx.record = true;
-            cx.module = Some(self.seqs[seq - 1]);
-            let (mut t, mut before) = (Ty::Nothing, None);
-            for top in self.program.iter().filter(|t| t.run && t.seq == seq) {
-                if top.gives != Gives::Fn {
-                    t = super::flow::step(cx, &top.pipe, &t).map_err(|e| super::flow::fn_given(cx, before, e))?;
-                }
-                if crate::interp::eval::step_kind(&top.pipe) != crate::interp::eval::StepKind::Nothing {
-                    before = Some(&top.pipe);
-                }
-            }
-            cx.finish()?;
-            let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-            cx.write_checked();
-            crate::types::traits::solve(&[top], &[])
-        };
-        super::select::scope(defs.roles(), || {
-            let r = check();
-            #[cfg(debug_assertions)]
-            if let Some(e) = super::judge::tops(&self.drafts, Some(self.seqs[seq - 1]), &[], None, self.steps(seq, 0), super::judge::Last::Dropped, r.as_ref().err()) {
-                return Err(e);
-            }
-            r
-        })
+        let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
+        let mut items = super::judge::Items::new(origin, Vec::new(), None);
+        let tops = &mut self.program.iter().filter(|t| t.seq == seq);
+        super::select::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts))
     }
 
     /// The check of the top-level steps from `from` on and of the functions at `changed` in
@@ -213,71 +142,37 @@ impl Compiled {
     pub(crate) fn check_new(&self, from: usize, changed: &[usize], top: &super::elab::TopNames, write: bool) -> Result<Checked, String> {
         let tops = self.seqs.len() + 1;
         let mut all = self.top_uses_from(from, Some(top));
-        all[0].1.dropping.clear();
         let defs = changed.iter().map(|&k| &self.defs[k]).filter(|d| d.role.is_none());
         all.extend(defs.map(|d| (d.name.to_string(), body_uses(d))));
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || {
-            let r = self.check_flow_from(from, top, write);
-            #[cfg(debug_assertions)]
-            let last = if write { super::judge::Last::ShownOrType } else { super::judge::Last::Dropped };
-            #[cfg(debug_assertions)]
-            if let Some(e) = super::judge::tops(&self.drafts, None, &top.types, top.previous.as_ref(), self.steps(0, from), last, r.as_ref().err()) {
-                return Err(e);
-            }
-            r
-        })?;
-        let warnings = self.warnings_new(&all[..tops], &all[tops..]);
+        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);
         Ok(Checked { warnings, value, shows, by_type })
     }
 
-    /// The flow of the top-level steps from `from` on (`check_new`): the type of the value the
-    /// program's own steps among them give last, and the cell of its dictionary of `show`,
-    /// where `write` and that value has one, or holds no function value. Where `write`, an error
-    /// for a local variable of a type left open, which the later items cannot decide.
+    /// Checks the items of the program's own top level from `from` on (`check_new`): the type of the value
+    /// they give last, and the cell of its dictionary of `show`, where `write` and that value has one, or
+    /// holds no function value.
     fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool), String> {
-        use crate::types::Ty;
-        let cx = &mut super::infer::Infer::none();
-        cx.record = true;
-        super::flow::bind_tops(cx, &top.types);
-        let mut ty = top.previous.as_ref().map_or(Ty::Nothing, |t| super::flow::fresh_vars(cx, t));
-        let mut before = None;
-        let mut last = None;
-        for t in self.program[from..].iter().filter(|t| t.seq == 0) {
-            if t.gives != Gives::Fn {
-                ty = super::flow::step(cx, &t.pipe, &ty).map_err(|e| super::flow::fn_given(cx, before, e))?;
-            }
-            if t.gives == Gives::Fn || crate::interp::eval::step_kind(&t.pipe) != crate::interp::eval::StepKind::Nothing {
-                before = Some(&t.pipe);
-                last = Some(t);
-            }
-        }
-        let value = match last.map(|t| (&*t.pipe, t.gives)) {
-            Some((Pipe::Var(Slot::Local(n, Holds::Fn(f, _))), Gives::Fn)) => Some(cx.fn_held(*n, f)),
-            Some(_) => Some(ty),
-            None => None,
+        use crate::types::traits::{Core, core, has};
+        let origin = super::judge::Origin { module: None, session: true };
+        let mut items = super::judge::Items::new(origin, top.types.clone(), top.previous.clone());
+        let tops = || self.program[from..].iter().filter(|t| t.seq == 0);
+        items.tops(&mut tops(), super::judge::Last::Dropped, &self.drafts)?;
+        let value = match tops().next_back().map(|t| (&*t.pipe, t.gives)) {
+            Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
+            _ => items.previous.filter(|_| items.gave),
         };
-        cx.finish()?;
-        if write && let Some((n, t)) = cx.locals.iter().into_iter().map(|(n, t)| (n, cx.zonk(&t))).find(|(n, t)| !n.is_fresh() && t.has_vars()) {
-            return Err(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
-        }
-        let value = value.map(|t| cx.zonk(&t));
         let shows = super::ast::Cell::new();
-        let mut by_type = false;
-        if let Some(t) = value.as_ref().filter(|_| write) {
+        let by_type = write && value.as_ref().is_some_and(|t| holds_fn(t) && !core(Core::Show).is_some_and(|s| has(&s, t)));
+        if let Some(t) = value.clone().filter(|_| write && !by_type) {
             let who = "the session writes its value";
-            let show = crate::types::traits::core_for(crate::types::traits::Core::Show, who);
-            by_type = holds_fn(t) && !show.as_ref().is_ok_and(|s| crate::types::traits::has(s, t));
-            if !by_type {
-                cx.want(super::infer::Need::Trait(show?), vec![t.clone()], shows.clone(), super::infer::Who::Text(who.into()));
-                cx.finish()?;
-            }
+            let free = t.map_vars(&mut |k| crate::types::Ty::Var(crate::types::traits::FREE + k));
+            let p = tops().rfind(|t| t.gives != Gives::Nothing).map(|t| &*t.pipe);
+            shown(free, &shows, who).map_err(|e| p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p)))?;
         }
-        let top = crate::types::traits::Owner { what: String::new(), wheres: Default::default(), obs: cx.top_needs(), before: None };
-        cx.write_checked();
-        crate::types::traits::solve(&[top], &[])?;
         Ok((value, shows, by_type))
     }
 
@@ -285,14 +180,7 @@ impl Compiled {
     /// name, with what it uses.
     pub(crate) fn uses(&self) -> Vec<(String, Uses)> {
         let defs = self.defs.iter().filter(|d| d.role.is_none());
-        let defs = defs.map(|d| {
-            let uses = body_uses(d);
-            #[cfg(debug_assertions)]
-            if let Some(super::core::draft::Judged::Written(w)) = d.wheres.2.get() {
-                super::judge::dropped(&super::defs::show_def(d), uses.steps_dropped(), w.drops.clone());
-            }
-            (d.name.to_string(), uses)
-        });
+        let defs = defs.map(|d| (d.name.to_string(), body_uses(d)));
         self.top_uses().into_iter().chain(defs).collect()
     }
 }
@@ -305,6 +193,7 @@ fn body_uses(d: &super::defs::Def) -> Uses {
     uses.bound.extend(bound.clone());
     uses.reads.extend(bound);
     uses.walk(p);
+    uses.draft = Some(d.wheres.clone());
     // What an `@inline` body assigns to a global variable stays at the call.
     if binds(p) && !d.inline {
         uses.idle_assign.push(bound_name(p));
@@ -343,6 +232,14 @@ pub(crate) struct Checked {
     pub(crate) shows: super::ast::Cell,
     /// Whether the value is written as its type: it holds a function value and has no `show`.
     pub(crate) by_type: bool,
+}
+
+/// Writes to `cell` the dictionary of `show` for a value of type `t`, `who` what writes it.
+fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), String> {
+    use crate::types::traits::{Core, Ob, Owner, Want, Who, core_for, solve};
+    let want = Want::Trait(core_for(Core::Show, who)?);
+    let ob = Ob { want, args: vec![t], cell: cell.clone(), who: Who::Text(who.into()) };
+    solve(&[Owner { what: String::new(), wheres: Default::default(), obs: vec![ob], before: None }], &[])
 }
 
 /// Whether a value of type `t` is or holds a function value, which has no `show`.
@@ -455,12 +352,8 @@ pub(crate) struct Uses {
     /// The local variables bound again where they are `pending`: the earlier value is never
     /// read.
     pub(crate) dead: Vec<Name>,
-    /// The steps that do not read the previous step's output after a step that gives a value, which
-    /// is dropped.
-    pub(crate) dropping: Vec<Dropped>,
-    /// The sequences whose steps `dropping` finds by address (`Elide::key`), kept so that no
-    /// other node takes one.
-    kept: Vec<Pipe>,
+    /// Of a function: its constraints, with its body as the check wrote it.
+    pub(crate) draft: Option<crate::types::traits::WhereCell>,
     /// The local variables bound or read as function values; the others are value variables.
     pub(crate) kinds: crate::hash::FastMap<Name, &'static str>,
     /// Each function variable bound to a closure, with the positions in `bound` of the bindings
@@ -470,14 +363,28 @@ pub(crate) struct Uses {
     pub(crate) idle_cases: Vec<String>,
     /// The step whose value ends a module's statements, where nothing reads it.
     pub(crate) idle_value: Option<String>,
-    previous: Previous,
 }
 
 /// A step that drops the value of the step before, and the key a warning of a step it is in
 /// finds it by (`Elide`).
+#[derive(Clone)]
 pub(crate) struct Dropped {
     step: Pipe,
-    key: Option<(usize, usize)>,
+    key: (usize, usize),
+}
+
+impl Dropped {
+    /// The steps `all` as warnings write them: one that has a warning of its own written `(...)` in a step
+    /// it is in.
+    pub(crate) fn shown(all: &[Dropped]) -> Vec<String> {
+        let mut e = Elide::default();
+        all.iter().for_each(|d| e.insert(d.key));
+        all.iter().map(|d| e.show(&d.step, d.key)).collect()
+    }
+
+    pub(crate) fn of(step: &Pipe) -> Dropped {
+        Dropped { step: step.clone(), key: Elide::key(step) }
+    }
 }
 
 /// What `Uses::lost_assignment` sees of each place in order: the closure that opens there (and
@@ -489,19 +396,6 @@ const VALUE: &str = "variable";
 const FUNCTION: &str = "function variable";
 
 impl Uses {
-    #[cfg(debug_assertions)]
-    fn steps_dropped(&self) -> Vec<String> {
-        self.dropping.iter().map(|d| show(&d.step)).collect()
-    }
-
-    /// The steps of `dropping` as warnings write them: one that has a warning of its own written
-    /// `(...)` in a step it is in.
-    pub(crate) fn dropped_steps(&self) -> Vec<String> {
-        let mut e = Elide::default();
-        self.dropping.iter().filter_map(|d| d.key).for_each(|k| e.insert(k));
-        self.dropping.iter().map(|d| e.show(&d.step, Elide::key(&d.step))).collect()
-    }
-
     fn walk(&mut self, p: &Pipe) {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.walk(p));
@@ -538,7 +432,7 @@ impl Uses {
                     }
                 }
             }
-            Pipe::Seq(ps) => self.seq(ps, p),
+            Pipe::Seq(ps) => self.seq(ps),
             // A pipeline argument runs with the caller's local variables, at any point of the call
             // and any number of times.
             Pipe::App(Fun::Def(c), args) => {
@@ -576,7 +470,7 @@ impl Uses {
     }
 
     /// The steps `ps` of a sequence.
-    fn seq(&mut self, ps: &[Pipe], whole: &Pipe) {
+    fn seq(&mut self, ps: &[Pipe]) {
         let mut pending: Vec<usize> = Vec::new();
         for p in ps {
             match p {
@@ -588,14 +482,6 @@ impl Uses {
                 }
                 _ => pending.clear(),
             }
-        }
-        let mut unread = false;
-        let before = self.dropping.len();
-        for p in ps {
-            dropped(p, Some(Elide::key(p)), &mut unread, &mut self.dropping, &mut self.previous);
-        }
-        if self.dropping.len() > before {
-            self.kept.push(whole.clone());
         }
         ps.iter().for_each(|p| self.walk(p));
         if let Some(a) = ps.last().filter(|p| binds(p)) {
@@ -626,7 +512,7 @@ impl Uses {
             self.pending = self.unread_since(before, n);
             return;
         }
-        if let Some(k) = super::flow::written_last_at(b, args) {
+        if let Some(k) = b.last_at(args) {
             self.arg(|u| u.walk(&args[k]));
             return self.app(b, &args[..k]);
         }
@@ -796,21 +682,6 @@ impl Uses {
         self.seen(r);
         if self.unsaved.is_none() && !self.saved.has(&r) {
             self.unsaved = Some(r);
-        }
-    }
-}
-
-/// The step `p` of a sequence, after steps that leave a value no step read since where
-/// `unread`: a step that does not read the previous step's output drops that value, which
-/// `dropping` records.
-fn dropped(p: &Pipe, key: Option<(usize, usize)>, unread: &mut bool, dropping: &mut Vec<Dropped>, prev: &mut Previous) {
-    match prev.kind(p) {
-        crate::interp::eval::StepKind::Nothing => *unread = *unread && !prev.uses(p),
-        _ => {
-            if *unread && !prev.uses(p) && !prev.reads_fresh(p) {
-                dropping.push(Dropped { step: p.clone(), key });
-            }
-            *unread = true;
         }
     }
 }

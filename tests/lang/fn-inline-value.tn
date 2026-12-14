@@ -95,7 +95,7 @@ xs |> num_of |> print
 (def @inline (isay x) (print x))
 3 |> isay
 
-# expect error: isay takes x:a; here it gets a num: (isay x:a) where a: show (no @junction here hands it the value it reads)
+# expect error: isay takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)
@@ -283,7 +283,7 @@ f
 (def @inline (say k) (print sq k))
 (say 1)
 
-# expect error: the program writes its value (say 1) (the program starts with no previous output): a function without a result has no show: function values have no impls
+# expect error: the program writes its value, and (say 1) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -335,15 +335,15 @@ f:num->num = (from 5)
 # expect error: from takes (k:a, g:a); here it gets a num: (from k:a g:a) a where a: arith
 
 # ---
-# An argument of a function parameter with no type written is read once, at the definition: a function where
-# no value tells otherwise, also where a value comes before the call.
+# An argument of a function parameter is read once, at the definition: a function where its type
+# says so, also where a value comes before the call.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (sq n:num) n * n)
 (def (kk g) g)
 (def (tk g:num->num) (g 1))
-(def @inline (app f k) (print "app" (f (kk inc)) k))
-(def @inline (give f k) (f (kk inc)) + k)
+(def @inline (app f:(num->num)->num k) (print "app" (f (kk inc)) k))
+(def @inline (give f:(num->num)->num k) (f (kk inc)) + k)
 (app tk 5)
 (give tk 5) |> print
 3 |> (app tk 5) |> print
@@ -371,8 +371,8 @@ f:num->num = (from 5)
 (def (kk g) g)
 (def (ap f x) (f x))
 (def @inline (typed f:num->num k) (print "typed" (f (inc id)) k))
-(def @inline (ops f k) (print "ops" (f (id + 1)) k))
-(def @inline (give f k) (f (id + 1)) + k)
+(def @inline (ops f:num->num k) (print "ops" (f (id + 1)) k))
+(def @inline (give f:num->num k) (f (id + 1)) + k)
 3 |> (typed sq 5) |> (ops sq 6) |> (give sq 7) |> print
 (ap (typed sq 8) 4) |> print
 (ap (give sq 8) 4) |> print
@@ -387,6 +387,33 @@ f:num->num = (from 5)
 # expect value: 33
 
 # ---
+# Where no type is written for the function, nothing tells whether it reads that value.
+(import imports.flow)
+(def (sq n:num) n * n)
+(def @inline (ops f k) (print "ops" (f (id + 1)) k))
+3 |> (ops sq 6)
+
+# expect error: def @inline (ops f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (sq n:num) n * n)
+(def @inline (give f k) (f (id + 1)) + k)
+3 |> (give sq 7)
+
+# expect error: def @inline (give f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (sq n:num) n * n)
+(def (kk g) g)
+(def @inline (app f:(num->num)->num k) (print (f (kk inc)) k))
+(app sq 5)
+
+# expect error: app takes f:(num->num)->num; sq is num->num
+
+# ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (sq n:num) n * n)
@@ -394,7 +421,7 @@ f:num->num = (from 5)
 (def @inline (app f k) (print (f (kk inc)) k))
 (app sq 5)
 
-# expect error: app takes f:(num->num)->a: (app f:(num->num)->a k:b) where a: show, b: show; sq is num->num
+# expect error: def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
 
 # ---
 # A call with every parameter written reads no value, so a step after it that reads none drops the one before;

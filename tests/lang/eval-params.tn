@@ -10,7 +10,7 @@ s = (1, "q")
 (def (pair2 x g) (x, g))
 (sym "a") |> (pair2 "s") |> (print "a text where a type variable is:" id)
 
-# expect error: id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 # A built-in reads its list as any value.
@@ -70,7 +70,7 @@ r = ((sym "x") |> (union id))
 (print (sq 3) (mk 2) c d)
 (sym "a + b") |> (print (sz (index 0))) |> (index 0) |> sz
 
-# expect error: def @inline (f t g): t gives sym?, where a sym is needed: write (else D t)
+# expect error: def @inline (f t g): size takes s:sym; t is sym?, not a sym: write (else D t)
 
 # ---
 # == and != compare values of any one type that holds no function.
@@ -91,14 +91,14 @@ x = (sym "a")
 (print "num?:" (n == n) (n == m) (m == m) (n != m) ((else 0 m) != 1) ((else 0 n) != 2))
 (print "parameter:" (is2 n) (is2 2))
 
-# expect error: (index 0) gives sym?, where a sym is needed: write (else D (index 0))
+# expect error: size takes s:sym; (index 0) gives sym?, not a sym: write (else D (index 0))
 
 # ---
 # Other operators on an X? are a check error.
 (import imports.flow)
 (sym "x") |> (filter 0) |> n = (size (index 0)) |> (n < 1)
 
-# expect error: (index 0) gives sym?, where a sym is needed: write (else D (index 0))
+# expect error: size takes s:sym; (index 0) gives sym?, not a sym: write (else D (index 0))
 
 # ---
 x = (sym "a")
@@ -112,4 +112,4 @@ x = (sym "a")
 (def (g2 t:sym n:num) (size t) + n)
 (sym "x + 0") |> (print (g2 main 1))
 
-# expect error: main gives sym?, where a sym is needed: write (else D main)
+# expect error: g2 takes t:sym; main gives sym?, not a sym: write (else D main)

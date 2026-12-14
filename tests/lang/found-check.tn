@@ -19,7 +19,7 @@
 (union id add)
 2
 
-# expect error: add takes (k:num, n:num); here it gets [a]: (add k:num n:num) num
+# expect error: union takes p:[a]->[a]... here, for p:[a]->[b]...; add is num->num->num
 
 # ---
 # The branches of a case where no value comes before.
@@ -37,7 +37,7 @@
 (def (z y) y |> (list.index (ia inc)))
 (print (z 1))
 
-# expect error: def (z y): ia takes x:num; here it gets [a]: (ia g:a->b x:a) b
+# expect error: def (z y): index takes i:num; (ia inc) gives [num], not a num: write (ia inc X), X one num of [num]
 
 # ---
 # The same with the type written, where the step takes the value.
@@ -66,7 +66,7 @@
 (def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
 (print (one_of 1 inc))
 
-# expect error: one_of takes x:num->num here, for x:a; 1 gives num: write a value of type num->num
+# expect error: one_of takes y:num here, for y:a; inc is num->num (the program starts with no previous output): write a value of type num
 
 # ---
 # A function given first and a number last.
@@ -75,4 +75,93 @@
 (def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
 (print (one_of inc 1))
 
-# expect error: inc gives num->num here, where one_of takes x:a (the program starts with no previous output)
+# expect error: one_of takes y:num->num here, for y:a; 1 gives num: write a value of type num->num
+
+# ---
+# A function without a result where one with a result is bound.
+(import imports.flow)
+f:num->num = print
+(f 1)
+
+# expect error: print is a function without a result, which is no value, where f is bound
+
+# ---
+# Map, where the function given last gives a list: the junction is each.
+(import imports.flow)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (ap p x) (p x))
+(list.one 1) |> (ap dup)
+
+# expect value: [1, 1]
+
+# ---
+# A list of a type nothing tells where a list of numbers is taken.
+(import imports.flow)
+(def (len l:[num]) l |> (list.index 0) |> (else 7))
+(def (f x) (list.one x) |> len)
+(print (len empty) (f 3))
+
+# expect stderr: 7 3
+# expect signature f: (f x:num) num
+
+# ---
+# A function variable bound in an argument that reads the value before the call drops none.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (z y) 3 |> (print (inc |> y) (y (q:_->_ = inc |> q))))
+(z id)
+
+# expect stderr: 4 4
+# expect signature z: (z y:num->a) num where a: show
+# expect value: 3
+
+# ---
+# Where the argument is a function it reads none.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (z y:(num->num)->num) 3 |> (y (q:_->_ = inc |> q)))
+(z tk)
+
+# expect warning: z: (y (q:_->_ = inc |> q)) does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+# A pipeline that starts with a tuple with a function's name in it, as an operand where no value
+# stands before it.
+(import imports.flow)
+(infix left 5 ^^)
+(def (inc n:num) n + 1)
+(def (fp t:(num->num, num)) (f:num->num, n) = t |> (f n))
+(def @inline (^^ g n) (if g 1 n 0))
+(print (1 ^^ ((inc, 2) |> fp)))
+
+# expect stderr: 1
+
+# ---
+# The body of a conversion converts nothing.
+(import toy)
+(def @convert (total_of x:i16) (toy.total x))
+(def (f n:i64) n)
+(f 3i16)
+
+# expect error: def @convert (total_of x): total takes xs:[i16]; x is i16
+
+# ---
+# An item that reads a value of a type nothing tells.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (f n:num) (f n) |> id)
+(f 1)
+inc
+
+# expect error: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
+
+# ---
+# Two conversions of one name fit: they are named with their modules.
+(import toy)
+(def @convert (one x) (list.one x))
+(def (f l:[num]) l)
+(f 3)
+
+# expect error: @convert program.one and toy.one each turn num into [num]: keep one

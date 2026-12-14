@@ -22,7 +22,7 @@ use super::end::Scope as Roles;
 use super::marks::{cases, sig, written};
 use super::text::{Node, Where, Text, call, operator, slot};
 use super::*;
-use words::{listed, name};
+use words::{listed, name, what, with_x};
 use crate::sema::ast::{self, ATOM, is_given, no_value_of, show_expr, shown_names, stage, written_at};
 use crate::sema::elab::{holds_other, suffixed};
 use crate::sema::solve::{Error, Fault, Kind as Asks, Outcome, Written, fits, unifiable};
@@ -67,6 +67,15 @@ enum Found {
 
 const NO_VALUE: &str = "a function without a result, which is no value";
 
+/// Nothing tells the type `t` of the value that `p` gives and that `who` says is written.
+pub(crate) fn untold_value(who: &str, t: &Ty, p: &Pipe) -> String {
+    let of = match t {
+        Ty::Var(_) => "nothing tells its type".into(),
+        t => format!("nothing tells its type {t} in full"),
+    };
+    format!("{who}, and {of}: write it, as in x:TYPE = {}", stage(p))
+}
+
 pub(super) struct Faults<'t, 'a> {
     j: &'t Judge<'a>,
     text: Text<'t, 'a>,
@@ -94,7 +103,9 @@ impl<'t, 'a> Faults<'t, 'a> {
             (j.after(*i), if bound { Found::Bound(k) } else { Found::Operand(k) })
         }));
         found.extend(all.iter().enumerate().map(|(k, e)| (e.at, Found::Fault(k))));
-        found.extend(j.names.iter().enumerate().filter(|(_, (_, t))| function(*t)).map(|(k, (i, _))| (j.after(*i), Found::Called(k))));
+        if all.is_empty() {
+            found.extend(j.names.iter().enumerate().filter(|(_, (_, t))| function(*t)).map(|(k, (i, _))| (j.after(*i), Found::Called(k))));
+        }
         found.extend(j.own.iter().enumerate().filter(|(_, o)| nothing(o.result)).map(|(k, _)| (j.after(j.texts[k].0), Found::Body)));
         let (at, what) = found.into_iter().min()?;
         let i = node_at(at);
@@ -144,7 +155,10 @@ impl<'t, 'a> Faults<'t, 'a> {
             }
             Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
             Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
-            Wrong::Shown(p, t) => format!("the program writes its value {}: {} has no show: function values have no impls", stage(p), self.ty(t)),
+            Wrong::Shown(p, t) => {
+                let t = self.ty(t);
+                self.unshown(&Node { p, ..n }, &t)
+            }
             Wrong::Never(e) => format!("internal error: {e}: {}", stage(n.p)),
         }
     }
@@ -175,6 +189,42 @@ impl<'t, 'a> Faults<'t, 'a> {
         }
     }
 
+    /// The value the program writes is the function of type `t` that `n` gives.
+    fn unshown(&self, n: &Node<'a>, t: &Ty) -> String {
+        let who = if self.j.origin.session { "session" } else { "program" };
+        let no_show = if t.no_result() { "" } else { ": function values have no show" };
+        format!("the {who} writes its value, and {}{}{no_show}", self.gives(n, t), self.text.unfilled(n))
+    }
+
+    /// Nothing tells the type `t` of the value of the program, which `n` gives.
+    fn untold_value(&mut self, n: &Node<'a>, t: T) -> String {
+        untold_value(&self.value_of(n), &self.ty(t), n.p)
+    }
+
+    /// The value of the program that nothing can write, as no source declares how.
+    pub(super) fn unwritten(&self) -> Option<String> {
+        let who = self.value_of(&self.text.value()?);
+        crate::types::traits::core_for(Core::Show, &who).err()
+    }
+
+    /// The variable that the step `n` calls.
+    fn variable(&self, n: &Node<'a>) -> Option<&'a Slot> {
+        match n.p {
+            Pipe::Var(x) => Some(x),
+            Pipe::Apply(a) if let Head::Value(f, _) = &a.head && let Pipe::Var(x) = f => Some(x),
+            _ => None,
+        }
+    }
+
+    /// The names of the definitions at `defs` in `of`, those of one name with their modules.
+    fn role_names(&self, defs: &[usize], of: &[usize]) -> Vec<String> {
+        let all: Vec<_> = defs.iter().map(|d| &self.roles.defs[of[*d]]).collect();
+        let named = |d: &Def| if all.iter().filter(|e| e.name == d.name).count() > 1 { d.full().to_string() } else { d.name.to_string() };
+        let mut by: Vec<String> = all.iter().map(|d| named(d)).collect();
+        by.sort_unstable();
+        by
+    }
+
     fn fault(&mut self, e: &Error) -> String {
         let (id, at, asks) = self.s.source(e.id);
         let n = self.text.node(node_at(at));
@@ -187,7 +237,16 @@ impl<'t, 'a> Faults<'t, 'a> {
                     Where::Given(f) => stage(f),
                     _ => "the place".into(),
                 };
-                let write = self.write_type(n.i, *place);
+                let own = match at {
+                    Where::Param(f, k) => self.j.own_at(f).and_then(|o| Some((o, self.sig(f).param(k)?.name.to_string()))),
+                    _ => None,
+                };
+                let write = match (own, at) {
+                    (Some((o, x)), _) if self.text.own(n.i).is_some_and(|d| std::ptr::eq(d, &self.j.own[o])) => format!("write {x}:TYPE"),
+                    (Some((o, x)), _) => format!("write {x}:TYPE in {}", self.j.own[o].def.what),
+                    (None, Where::Given(x @ Pipe::Var(_))) => format!("write {}:TYPE", stage(x)),
+                    _ => self.write_type(n.i, *place),
+                };
                 return format!("nothing tells whether {who} takes a value or a function, and {} is read in another way for each: {write}", stage(e.p));
             }
             Fault::Later { of } => {
@@ -196,18 +255,26 @@ impl<'t, 'a> Faults<'t, 'a> {
                     Asks::Join { .. } => format!("{} gives {t}", stage(n.p)),
                     _ => self.gives(&n, &t),
                 };
-                return format!("{gives}, which only what follows tells: write the type it takes");
+                let write = match self.variable(&n) {
+                    Some(x) => format!("write {}:TYPE", slot(x)),
+                    None => "write the type of the parameter or variable that tells it, as in x:TYPE".into(),
+                };
+                return format!("{gives}, which only what follows tells: {write}");
             }
             Fault::Untold { given } => return self.untold(&n, asks, *given),
             Fault::Junctions { from, defs, .. } => {
-                let mut by: Vec<String> = defs.iter().map(|d| self.roles.defs[self.roles.junctions[*d]].name.to_string()).collect();
-                by.sort_unstable();
-                return format!("{} gets {} by @junction {} alike: write the type it takes", self.step_name(&n), self.ty(*from), by.join(" and @junction "));
+                let by = self.role_names(defs, &self.roles.junctions);
+                let from = self.ty(*from);
+                let whole = defs.iter().any(|d| crate::sema::select::applies(&self.roles.defs[self.roles.junctions[*d]]));
+                let write = match call(n.p) {
+                    Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(&show_expr(n.p, ATOM))),
+                    _ => "write the type it takes".into(),
+                };
+                return format!("{} gets {from} by @junction {} alike: {write}", self.step_name(&n), by.join(" and @junction "));
             }
             Fault::Converts { have, want, defs } => {
-                let mut by: Vec<String> = defs.iter().map(|d| self.roles.defs[self.roles.converts[*d]].name.to_string()).collect();
-                by.sort_unstable();
-                return format!("@convert {} all make {} {}: keep one", by.join(", "), self.ty(*have), self.ty(*want));
+                let by = self.role_names(defs, &self.roles.converts);
+                return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want));
             }
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
         }
@@ -263,6 +330,11 @@ impl<'t, 'a> Faults<'t, 'a> {
 
     /// The type `of` is told differently by `uses`.
     fn uses(&mut self, of: T, uses: &[(Id, T)]) -> String {
+        let nodes: Vec<Node> = uses.iter().map(|(id, _)| self.text.node(node_at(self.s.source(*id).1))).collect();
+        let bound = match &nodes[..] {
+            [Node { p: Pipe::Bind(x, ..), .. }, rest @ ..] if rest.iter().all(|n| matches!(n.p, Pipe::Bind(y, ..) if y == x)) => Some(slot(x)),
+            _ => None,
+        };
         // It may be one of the types told by now, so the variable is the one that the uses name.
         let side = |id: &Id| match self.s.asks(*id) {
             Asks::Put { from, to } | Asks::Give { from, to, .. } => vec![*from, *to],
@@ -270,7 +342,17 @@ impl<'t, 'a> Faults<'t, 'a> {
             _ => Vec::new(),
         };
         let named: Vec<T> = [of].into_iter().chain(uses.iter().flat_map(|(id, _)| side(id))).collect();
-        let name = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, ..)| n).or_else(|| self.holder(of).map(|(n, _)| n)).map(|n| n.written().to_string());
+        let held = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, k, _)| (n, k)).or_else(|| self.holder(of, None));
+        if let (None, Some((x, Some(k)))) = (&bound, held)
+            && nodes.iter().all(|n| matches!(self.text.place(n).0, Where::Param(f, _) if self.j.own_at(f) == Some(k)))
+        {
+            let mut at: Vec<(At, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *t)).collect();
+            at.sort_unstable();
+            let ts = at.into_iter().map(|(_, t)| what(&self.ty(t))).collect();
+            let (f, x) = (self.j.own[k].full, x.written());
+            return format!("{x} of {} is given {}: among functions that call each other it has one type", crate::parse::names::shown(f.module, f.name), listed(ts, " and "));
+        }
+        let name = bound.or_else(|| held.map(|(n, _)| n.written().to_string()));
         let mut at: Vec<(At, u32, Id, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *id, *t)).map(|(at, id, t)| (at, node_at(at), id, t)).collect();
         at.sort_unstable_by_key(|(at, _, id, _)| (*at, *id));
         let ts: Vec<Ty> = at.iter().map(|(.., t)| self.ty(*t)).collect();

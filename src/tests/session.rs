@@ -1,5 +1,4 @@
 use crate::interp::session::Session;
-use crate::parse::source::Program;
 
 fn session() -> Session {
     let mut s = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
@@ -90,7 +89,7 @@ fn a_function_variable_holds_the_type_inferred_for_its_parts() {
     assert_eq!(s.type_of("f").unwrap(), "num->num");
     assert!(s.info("f").unwrap().ends_with("f:num->num\n"));
     assert_eq!(shown(&mut s, "(f 1)"), "2");
-    assert_eq!(shown(&mut s, "f:_->_ = show"), "error: f holds num->num; show gives text, not a num");
+    assert_eq!(shown(&mut s, "f:_->_ = show"), "error: f holds num->num; show is a->text");
     s.feed("f:_->_ = (id + 5)").unwrap();
     assert_eq!(shown(&mut s, "(f 1)"), "6");
     assert!(shown(&mut s, "(f \"a\")").starts_with("error: "));
@@ -104,6 +103,44 @@ fn an_item_decides_the_types_of_the_variables_it_binds() {
     assert_eq!(shown(&mut s, "1 |> t = empty"), open("t", "[a]"));
     assert_eq!(shown(&mut s, "1 |> t = empty |> t |> (list.concat (list.one 1))"), "[1]");
     assert_eq!(shown(&mut s, "t"), "[]");
+}
+
+#[test]
+fn an_item_reads_no_value_whose_type_the_one_before_leaves_open() {
+    let mut s = session();
+    s.feed("(def (first_of l:[num]) (opt.else 0 (list.index 0 l)))\n(def (second t:(num->num, num)) (f:num->num, n) = t |> (f n))").unwrap();
+    let mut s = session();
+    s.feed("(def (first_of l:[num]) (opt.else 0 (list.index 0 l)))\n(def (second t:(num->num, num)) (f:num->num, n) = t |> (f n))").unwrap();
+    assert_eq!(shown(&mut s, "(id, 3)"), "(a->a, num)");
+    assert_eq!(shown(&mut s, "second"), "error: second reads the value before it, whose type (a->a, num) the item that gives it does not decide: write its type there, as in x:TYPE = ...");
+    assert_eq!(shown(&mut s, "empty |> first_of"), "0");
+    assert_eq!(shown(&mut s, "t:[num] = empty |> t"), "[]");
+    assert_eq!(shown(&mut s, "first_of"), "0");
+    let open = "error: first_of reads the value before it, whose type [a] the item that gives it does not decide: write its type there, as in x:TYPE = ...";
+    assert_eq!(shown(&mut s, "empty\nfirst_of"), open);
+}
+
+#[test]
+fn a_value_of_a_type_nothing_tells_is_not_written() {
+    let mut s = session();
+    let untold = |p: &str, t: &str| format!("error: the session writes its value, and nothing tells its type{t}: write it, as in x:TYPE = {p}");
+    assert_eq!(shown(&mut s, "empty"), untold("empty", " [a] in full"));
+    assert_eq!(shown(&mut s, "(1, empty)"), untold("(1, empty)", " (num, [a]) in full"));
+    s.feed("(def (g n:num) (g n) |> id)").unwrap();
+    assert_eq!(shown(&mut s, "(g 1)"), untold("(g 1)", ""));
+    assert_eq!(shown(&mut s, "e:[num] = empty\ne"), "[]");
+}
+
+#[test]
+fn the_parameters_of_a_def_fed_are_read_as_in_a_file() {
+    let mut s = session();
+    let e = shown(&mut s, "(def (h p) 5 |> (p inc))");
+    assert!(e.contains("nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE"), "{e}");
+    s.feed("(def (h p:num->num) 5 |> (p inc))\n(def (tk g:num->num) (g 1))\n(def (f x) (tk x))").unwrap();
+    assert_eq!(shown(&mut s, "(h (id * 2))"), "12");
+    assert_eq!(s.type_of("f").unwrap(), "(num->num)->num");
+    assert_eq!(shown(&mut s, "g:_->_ = tk"), "");
+    assert_eq!(s.type_of("g").unwrap(), "(num->num)->num");
 }
 
 #[test]
@@ -145,23 +182,6 @@ fn types_of_expressions_without_a_run() {
     assert!(s.type_of("(def (f) 1)").is_err());
     assert!(s.type_of("(print 1)").is_err(), "a step that gives no value");
     s.feed("(print \"no output\" |> x = 1)").ok();
-}
-
-#[test]
-fn the_check_says_what_calls_and_tuples_are_of() {
-    use crate::sema::ast::{Args, Pipe};
-    super::install();
-    let mut p = Program::new();
-    p.read("(def (pair x y) (x, y))\n(def (first2 t:(num, text)) 1)\n(first2 (pair 1 \"t\"))").unwrap();
-    let (c, _) = p.finish().unwrap();
-    let said = |c: &crate::sema::ast::Cell| c.told(|t| t.types.iter().map(|t| t.to_string()).collect::<Vec<_>>());
-    let body = c.defs.iter().find(|d| d.name == "pair").unwrap().body.clone();
-    let Pipe::Tuple(_, cell) = &*body else { panic!("a tuple") };
-    assert_eq!(said(cell), ["(a, b)"], "in the variables of the signature");
-    let args = |p: &Pipe| -> Args { if let Pipe::App(_, args) = p { args.clone() } else { panic!("a call") } };
-    let last = args(&c.program.last().unwrap().pipe);
-    assert_eq!(said(&last.cell).len(), 0, "a signature without variables");
-    assert_eq!(said(&args(&last[0]).cell), ["num", "text"], "concrete where the call is");
 }
 
 #[test]

@@ -182,21 +182,6 @@ impl Solver {
         Solver { roles, ..Solver::default() }
     }
 
-    /// Empty, for the next group; what it took of memory stays.
-    pub(crate) fn clear(&mut self, roles: Rc<Roles>) {
-        self.roles = roles;
-        self.types.clear();
-        self.all.clear();
-        self.queue.clear();
-        self.stuck.clear();
-        self.blocked.clear();
-        self.waits.clear();
-        self.givers.clear();
-        self.errors.clear();
-        self.assumed.clear();
-        self.loose.clear();
-    }
-
     /// `have` is `want`, as at a place declared a type variable.
     pub(crate) fn equal(&mut self, at: At, have: T, want: T) -> Id {
         self.add(at, Kind::Equal { have, want })

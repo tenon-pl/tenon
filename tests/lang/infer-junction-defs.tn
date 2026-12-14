@@ -58,11 +58,18 @@
 
 # ---
 # A step that gives no value, then the value that flows.
-(def @junction (keep step x) (step x) |> x)
+(def @junction (keep step x) y = x |> (step x) |> y)
 1
 
 # expect signature keep: @junction (keep step:a->b x:a) a
 # expect value: 1
+
+# ---
+# A parameter without a type alone as a step is a function.
+(def @junction (keep step x) (step x) |> x)
+1
+
+# expect error: def @junction (keep step x): x alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write x:TYPE
 
 # ---
 # A body whose calls need implementations has their constraints.

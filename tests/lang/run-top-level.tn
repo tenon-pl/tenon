@@ -34,7 +34,7 @@ keep = 3
 f:sym->num = size
 f
 
-# expect error: the program writes its value f: sym->num has no show: function values have no impls
+# expect error: the program writes its value, and f is sym->num (the program starts with no previous output): function values have no show
 
 # ---
 # The top-level statements are one sequence: one that does not read the previous step's output drops the value

@@ -90,7 +90,7 @@
 (impl (pretty num) (def (pretty x) "n"))
 (1 |> (union id id)) |> pretty
 
-# expect error: pretty gets [num] by @junction apply and @junction map alike: write the type it takes
+# expect error: pretty gets [num] by @junction apply and @junction map alike: write (pretty X), X the whole [num]
 
 # ---
 # Ambiguity: what a constraint needs falls on a type nothing tells, in a def, at the top level,
@@ -121,7 +121,7 @@
 (trait (pretty a) (pretty x:a) text)
 pretty
 
-# expect error: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value, and pretty is a->text (the program starts with no previous output): function values have no show
 
 # ---
 # The body of a method may not make the impl's letters a known type.

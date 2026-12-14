@@ -6,7 +6,7 @@
 //! captured. What a program gives is compared with the `# expect ...` lines that end it, and each
 //! `# expect signature NAME: SIGNATURE` line with the signature the check gave the `def` or the
 //! type of the global variable `NAME`. `UPDATE_GOLDEN=1` rewrites them, keeping the names of the
-//! signature lines.
+//! signature lines. A program that runs longer than `LIMIT` is ended, as a crash.
 //!
 //! A snapshot file `cases.txt` holds command lines (arguments only, `#` comments; `[full]`,
 //! `[status]` and `[repl]` start a group). Each case's exit code, stdout and stderr are kept in
@@ -18,11 +18,12 @@ use crate::{Library, Options, Program, execute, install};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::Mutex;
+use std::time::Duration;
 
 const EXPECT: &str = "# expect ";
 const SEPARATOR: &str = "# ---";
-const JUDGED: &str = "# expect judged: ";
 const SIGNATURE: &str = "signature ";
+const LIMIT: Duration = Duration::from_secs(60);
 
 /// The language files of a test: every `*.tn` in `dir`, run with the libraries `libs` gives
 /// installed, a program's value written by its `show`.
@@ -56,9 +57,14 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let len = source.len();
     let mut source = parts.swap_remove(section);
     source.truncate(len);
+    std::thread::spawn(|| {
+        std::thread::sleep(LIMIT);
+        eprintln!("ended after {LIMIT:?}");
+        std::process::exit(1);
+    });
     install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
     let mut program = Program::new();
-    let read = program.read(source.clone()).and_then(|_| program.finish());
+    let read = program.read(source).and_then(|_| program.finish());
     for name in signature_names(&block) {
         let sig = read.as_ref().ok().and_then(|(c, _)| c.signature(name));
         println!("{SIGNATURE}{name}: {}", sig.as_deref().unwrap_or("(none)"));
@@ -66,8 +72,7 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let (compiled, warnings) = match read {
         Ok(r) => r,
         Err(e) => {
-            tagged("error", e.message());
-            return judged(source, Some(e.message()));
+            return tagged("error", e.message());
         }
     };
     warnings.iter().for_each(|w| tagged("warning", w));
@@ -79,26 +84,11 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
         }
         Err(e) => tagged("error", e.message()),
     }
-    judged(source, None);
 }
 
 fn tagged(tag: &str, text: &str) {
     text.lines().for_each(|l| println!("{tag}: {l}"));
 }
-
-/// Writes the error of the check by judgement on `source` where it is not `was`.
-#[cfg(debug_assertions)]
-fn judged(source: String, was: Option<&str>) {
-    crate::sema::judge::say_errors();
-    let mut program = Program::new();
-    match program.read(source).and_then(|_| program.finish()) {
-        Err(e) if Some(e.message()) != was => tagged("judged", e.message()),
-        _ => {}
-    }
-}
-
-#[cfg(not(debug_assertions))]
-fn judged(_: String, _: Option<&str>) {}
 
 /// The names of the `# expect signature NAME: ...` lines of `block`, in order.
 fn signature_names(block: &str) -> Vec<&str> {
@@ -106,10 +96,9 @@ fn signature_names(block: &str) -> Vec<&str> {
 }
 
 /// The expectation block of program `section` of the file `path`, from a run of it in a child
-/// process, which adds what its two checks say differently to the file `judged`.
-fn expectations(path: &Path, section: usize, judged: &Path) -> String {
+/// process.
+fn expectations(path: &Path, section: usize) -> String {
     let out = Command::new(std::env::current_exe().unwrap())
-        .env("TENON_JUDGE", judged)
         .arg("--run-file")
         .arg(path)
         .arg(section.to_string())
@@ -202,35 +191,24 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
     let jobs: Vec<(usize, usize)> = texts.iter().enumerate().flat_map(|(f, t)| (0..sections(t).len()).map(move |s| (f, s))).collect();
     let update = updating();
     println!("\nrunning {} programs in {} language files", jobs.len(), paths.len());
-    let judged = match std::env::var_os("TENON_JUDGE") {
-        Some(f) => PathBuf::from(f),
-        None => std::env::temp_dir().join(format!("tenon-judge-{}-{}", std::process::id(), files.dir.file_name().unwrap().to_string_lossy())),
-    };
     let mut results = run_all(jobs.len(), threads(&args), |i| {
         let (path, section) = (&paths[jobs[i].0], jobs[i].1);
-        expectations(path, section, &judged)
+        expectations(path, section)
     })
     .into_iter();
     let (mut failed, mut count) = (Vec::new(), 0);
-    let mut others = String::new();
     for (path, text) in paths.iter().zip(&texts) {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let parts = sections(text);
         let mut new = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             count += 1;
-            let (other, got): (Vec<String>, Vec<String>) = results.next().unwrap().lines().map(|l| format!("{l}\n")).partition(|l| l.starts_with(JUDGED));
-            let got = got.concat();
+            let got: String = results.next().unwrap().lines().map(|l| format!("{l}\n")).collect();
             let (body, want) = split_block(part);
             let name = match parts.len() {
                 1 => name.clone(),
                 _ => format!("{name} [{}]", i + 1),
             };
-            if !other.is_empty() {
-                let old = got.lines().filter_map(|l| l.strip_prefix(EXPECT)?.strip_prefix("error: ")).map(|l| format!("- {l}\n"));
-                let new = other.iter().map(|l| l.replacen(JUDGED, "+ ", 1));
-                others += &format!("\n{name}\n{}", old.chain(new).collect::<String>());
-            }
             if update {
                 new.push(if got.is_empty() { body.to_string() } else { format!("{body}\n\n{}", got.trim_end()) });
             } else if want == got {
@@ -248,22 +226,6 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
             println!("test {name} ... updated");
         }
     }
-    if cfg!(debug_assertions) && filters.is_empty() {
-        let (path, head) = (files.dir.join("faults.txt"), "# The errors that the check by judgement says in other words: FILE [PROGRAM], - now, + then.\n");
-        let others = format!("{head}{others}");
-        match std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")) {
-            Ok(t) if t == others => {}
-            Err(_) if others == head => {}
-            _ if update => std::fs::write(path, others).unwrap(),
-            t => failed.push(format!("faults.txt: the errors of the check by judgement are others:\n{}", changed(&t.unwrap_or_default(), &others))),
-        }
-    }
-    if !update && cfg!(debug_assertions) {
-        failed.extend(undecided(&files.dir, &judged, filters.is_empty()));
-    }
-    if std::env::var_os("TENON_JUDGE").is_none() {
-        let _ = std::fs::remove_file(&judged);
-    }
     if failed.is_empty() {
         println!("\ntest result: ok. {count} passed");
         ExitCode::SUCCESS
@@ -273,36 +235,6 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
         println!("test result: FAILED. {} passed; {} failed", count - failed.len(), failed.len());
         ExitCode::FAILURE
     }
-}
-
-/// The parts, between blank lines, that one of `was` and `now` has and the other does not.
-fn changed(was: &str, now: &str) -> String {
-    let only = |a: &str, b: &str, sign: &str| {
-        let b: std::collections::HashSet<&str> = b.split("\n\n").map(str::trim).collect();
-        a.split("\n\n").map(str::trim).filter(|p| !b.contains(p)).map(|p| format!("  {sign}\n{}", indent(p))).collect::<String>()
-    };
-    format!("{}{}", only(was, now, "gone"), only(now, was, "new"))
-}
-
-/// What the file `judged` says differs between the two checks and `DIR/judged.txt` does not list, and,
-/// where `all` programs ran, what is listed and does not differ: lines of a kind, a tab and the
-/// statements or functions read.
-fn undecided(dir: &Path, judged: &Path, all: bool) -> Vec<String> {
-    let read = |f: &Path| std::fs::read_to_string(f).unwrap_or_default().replace("\r\n", "\n");
-    let (listed, found) = (read(&dir.join("judged.txt")), read(judged));
-    let listed: std::collections::BTreeSet<&str> = listed.lines().filter(|l| l.contains('\t')).collect();
-    let mut met = std::collections::BTreeMap::new();
-    for l in found.lines() {
-        let mut parts = l.splitn(3, '\t');
-        if let (Some(kind), Some(what), Some(how)) = (parts.next(), parts.next(), parts.next())
-            && !matches!(kind, "same" | "same core" | "old core" | "refused")
-        {
-            met.insert(format!("{kind}\t{what}"), how);
-        }
-    }
-    let new = met.iter().filter(|(k, _)| !listed.contains(k.as_str())).map(|(k, how)| format!("the two checks differ: {k}\n    {how}"));
-    let gone = listed.iter().filter(|k| all && !met.contains_key(**k)).map(|k| format!("the two checks do not differ any more: {k}"));
-    new.chain(gone).collect()
 }
 
 fn indent(block: &str) -> String {

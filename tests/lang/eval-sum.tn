@@ -40,7 +40,7 @@ g:(num, num)->pair = two
 (print (1 |> (union id 2 3) |> ok))
 (print (err "no"))
 
-# expect error: just gets [num] by @junction apply and @junction map alike: write the type it takes
+# expect error: just gets [num] by @junction apply and @junction map alike: write (just X), X the whole [num]
 
 # ---
 # case takes apart the previous step's output or the value written last.
@@ -111,7 +111,7 @@ g:(num, num)->pair = two
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (just 1) |> (union id nothing (just 3)) |> (case (just v) v nothing 0)
 
-# expect error: union takes p:[a]->[b]...; nothing gives (maybe a)
+# expect value: [1, 0, 3]
 
 # ---
 # case in an expression and in a function-typed position.
@@ -120,7 +120,8 @@ g:(num, num)->pair = two
 (print ((just 3) |> (case (just v) v nothing 0) + 1))
 (just 1) |> (union id nothing (just 7)) |> (filter (case (just v) (v > 2) nothing 0))
 
-# expect error: union takes p:[a]->[b]...; nothing gives (maybe a)
+# expect stderr: 4
+# expect value: [(just 7)]
 
 # ---
 # Without a value to take apart and no previous output, case is a function value.
@@ -195,7 +196,8 @@ r = (rose (1, (one (rose (2, empty)))))
 (print (just 3) == (just 3) (just 3) == nothing (ok 1) != (err "x") (just (just 1)) == (just (just 2)))
 (just 1) |> (union id (just 2) (just 1) nothing nothing) |> distinct
 
-# expect error: union takes p:[a]->[b]...; nothing gives (maybe a)
+# expect stderr: 1 0 1 0
+# expect value: [(just 1), (just 2), nothing]
 
 # ---
 # Two modules' type definitions of one structure are two types: a value of one does not go
@@ -206,4 +208,4 @@ r = (rose (1, (one (rose (2, empty)))))
 (def (get x:(maybe num)) x |> (case (just v) v nothing 0))
 (print (get (just 6)) (get (imports.opt2.just 5)))
 
-# expect error: get takes x:(maybe num); here it gets (imports.opt2.maybe num): (get x:(maybe num)) num
+# expect error: get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)

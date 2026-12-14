@@ -114,7 +114,7 @@ g:num->num = (f 1)
 (def (t2 g:num->num->num) (g 5 6))
 (print (t2 (if 1 add add)))
 
-# expect error: t2 takes g:num->num->num; (if 1 add add) is a->b
+# expect error: t2 takes g:num->num->num; (if 1 add add) gives a->b
 
 # ---
 # Only the function itself goes there, not a list of such functions or an optional one.
@@ -123,7 +123,7 @@ g:num->num = (f 1)
 (def (fs l:[num->(num->num)]) 1)
 (print (fs (list.one add)))
 
-# expect error: fs takes l:[num->(num->num)]; here it gets [num->num->num]: (fs l:[num->(num->num)]) num
+# expect error: fs takes l:[num->(num->num)]; (one add) gives [num->num->num]
 
 # ---
 # The name a case branch binds has the type the tag carries.
@@ -141,7 +141,7 @@ g:num->num = (f 1)
 (def (ap f x) (f x))
 (def (f x) (ap (two 1) x))
 
-# expect error: def (f x): a function num->num->num goes where a->b is taken, and nothing tells whether it is given (num, num) or num: write the type of that value
+# expect error: def (f x): ap takes f:a->b; (two 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE
 
 # ---
 # functions.md section 2.3: a parameter without a type has the parameters of its calls, whatever its
@@ -158,14 +158,14 @@ g:num->num = (f 1)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (t2 f) + (f 1))
 
-# expect error: def (u f): f is called with 1 argument here and goes where num->num->num is taken: write f:TYPE
+# expect error: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (t2 f) + (3 |> f))
 
-# expect error: def (u f): f is called with 1 argument here and goes where num->num->num is taken: write f:TYPE
+# expect error: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -199,7 +199,7 @@ g:num->num = (f 1)
 (def (gives g:num->(num->num)) h:num->num = (g 2) |> (h 3))
 (def (u f) (f 1 2 3) + (gives f))
 
-# expect error: def (u f): f takes (num, num, num); here it gets a num
+# expect error: def (u f): f is called with 3 arguments and goes where num->(num->num) is taken: write f:TYPE
 
 # ---
 # Each call lacks nothing, so a tuple before it is dropped, also where the function comes out as one

@@ -32,14 +32,14 @@ l = (list.concat (list.one 1) (list.one 2))
 (import imports.flow)
 (first)
 
-# expect error: first needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union)
 
-# expect error: the program writes its value union needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
 
 # ---
 # 1. first gives a result only where it differs from the list and is not empty.
@@ -314,7 +314,7 @@ l |> (print inc)
 (import f64)
 (round 2.5_f32)
 
-# expect error: round takes x:f64; here it gets an f32: (round x:f64) f64
+# expect error: round takes x:f64; 2.5_f32 gives f32, not an f64
 
 # ---
 # 8. f64 brought in without opening it.

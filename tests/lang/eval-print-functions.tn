@@ -10,7 +10,7 @@
 # expect signature big: (none)
 # expect signature f: (none)
 # expect signature h: (none)
-# expect error: def (big k g): (main g) gives sym?, where a sym is needed: write (else D (main g))
+# expect error: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
 
 # ---
 # After a statement that gives a value, the next one has a previous step's output.
@@ -40,28 +40,28 @@ s:sym->num = small
 
 # expect signature f: (none)
 # expect signature s: (none)
-# expect error: rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
+# expect error: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 (import toy)
 (def (under k t) t |> (size <= k))
 (sym "x") |> main |> (if under id id)
 
-# expect error: under takes (k:num, t:sym); here it gets sym?: (under k:num t:sym) num
+# expect error: if takes c:sym?->num here, for c:a->num; under is num->sym->num
 
 # ---
 # Where only a number fits and there is no previous step's output: an error.
 (import toy)
 size + 1
 
-# expect error: size gives sym->num here, where + needs a num (the program starts with no previous output)
+# expect error: + needs a num; size is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
 (def (h t) t |> size + 1)
 h * 2
 
-# expect error: h gives sym->num here, where * needs a num (the program starts with no previous output)
+# expect error: * needs a num; h is sym->num (the program starts with no previous output)
 
 # ---
 # A binding passes the value it gets on: the steps after it have none either.
@@ -76,13 +76,13 @@ u = (sym "x") |> (print size h)
 (def (h t) t |> size + 1)
 (print "a") |> (print (h + 1))
 
-# expect error: h gives sym->num here, where + needs a num (the program starts with no previous output)
+# expect error: + needs a num; h is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
 (print (size + 1))
 
-# expect error: size gives sym->num here, where + needs a num (the program starts with no previous output)
+# expect error: + needs a num; size is sym->num (the program starts with no previous output)
 
 # ---
 # A function partly applied has the type the check gives it.

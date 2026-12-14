@@ -3,13 +3,13 @@
 (def (spin n:num) n |> (if (id < 2) id ((spin (id - 1)) + (spin (id - 2)))))
 (spin 5)
 
-# expect error: def (spin n): (spin (id - 1)) + (spin (id - 2)) takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: def (spin n): if takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (inc n:num) n + 1)
 5 |> (if (id < 2) id (inc id))
 
-# expect error: if takes x:a; here it gets a num: (if c:a->num p:a->b q:a->b x:a) b (no @junction here hands it the value it reads)
+# expect error: if takes x:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)

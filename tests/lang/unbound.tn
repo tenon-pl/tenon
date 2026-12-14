@@ -10,7 +10,7 @@
 (def (f g:[sym]) g |> (num.if 0 (r = id) id) |> (toy.tag "x" (r |> id)))
 (sym "x") |> f
 
-# expect error: def (f g): if gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (f g): if gets [sym] by @junction apply and @junction map alike: write (if 0 r = id id X), X the whole [sym]
 
 # ---
 # A binding in a branch of case counts in that branch only.

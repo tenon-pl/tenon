@@ -36,7 +36,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (sq xs)
 
-# expect error: sq takes n:num; here it gets [num]: (sq n:num) num
+# expect error: sq takes n:num; xs is [num], not a num
 
 # ---
 # A value parameter in the body is a value, the same as the argument; a later step leaves it as
@@ -88,7 +88,7 @@ cap = 1
 (def (f r:[text]) r)
 (f 3)
 
-# expect error: f takes r:[text]; here it gets a num: (f r:[text]) [text]
+# expect error: f takes r:[text]; 3 gives num
 
 # ---
 # A parameter cannot be assigned.
@@ -129,7 +129,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (use4 h xs)
 
-# expect error: use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->([num]->[num])
+# expect error: use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->([num]->[num])
 
 # ---
 # A function parameter passed on is its argument, and adds no depth level, also level by level
@@ -373,9 +373,16 @@ v = 1
 # ---
 # A function parameter read as a value is a function value, which is not written.
 (import imports.flow)
-(def (f p g) g |> p |> (print p))
+(def (f p g) (print p) |> g |> p)
 
 # expect error: def (f p g): print writes p: a->b has no show: function values have no impls
+
+# ---
+# With a value before it, writing the type of one would call it there.
+(import imports.flow)
+(def (f p g) g |> p |> (print p))
+
+# expect error: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it
 
 # ---
 (import imports.flow)
@@ -396,7 +403,7 @@ v = 1
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (a3 g) (sq g) + (head (grow g)))
 
-# expect error: def (a3 g): parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE
+# expect error: def (a3 g): g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE
 
 # ---
 (import imports.flow)
@@ -411,4 +418,4 @@ v = 1
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (f grow)
 
-# expect error: grow gives [num], not a num
+# expect error: f takes n:num; grow gives [num], not a num

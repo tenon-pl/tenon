@@ -141,13 +141,27 @@ n = 3
 (def @inline (k2 g) g |> k)
 (def @inline (k3 g) (k g))
 (def @inline (k4 g) (i g) |> tk)
-(def (u h) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
 (def (v h:num->num) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
-(print (u inc) (v inc) (k2 inc))
+(print (v inc) (k2 inc))
 
-# expect stderr: 8 8 2
+# expect stderr: 8 2
 # expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Without its type written the parameter is read there as a value beside the one before it.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def @inline (i g) g)
+(def @inline (k g) g |> tk)
+(def @inline (k2 g) g |> k)
+(def @inline (k3 g) (k g))
+(def @inline (k4 g) (i g) |> tk)
+(def (u h) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
+(print (u inc))
+
+# expect error: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or read h where no value stands before it
 
 # ---
 # A parameter of a value type.
@@ -193,10 +207,22 @@ n = 3
 (def (kk g) g)
 (def (a g) (g 3) + ((kk g) |> tk))
 (def (b g) ((kk g) |> tk) + (g 3))
-(def (c g) (g 3) |> (add ((kk g) |> tk)))
+(def (c g:num->num) f:num->num = (kk g) |> (g 3) |> (add (tk f)))
 (print (a inc) (b inc) (c inc))
 
 # expect stderr: 6 6 6
+
+# ---
+# Where a value stands before it, its type written would have it read that.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
+(def (kk g) g)
+(def (c g) (g 3) |> (add ((kk g) |> tk)))
+(print (c inc))
+
+# expect error: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
 
 # ---
 (import imports.flow)
@@ -236,20 +262,40 @@ n = 3
 # expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
 
 # ---
-# A function parameter of an @inline function read as a value.
+# A function parameter of an @inline function and of a def read as a value.
 (import imports.flow)
 (def (tk g:num->num) (g 1))
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (kk g) g)
 (def @inline (a g n) ((kk g) |> tk) + (g n))
-(def @inline (b g) (if 1 ((kk g) |> tk) (g 1) 0))
-(def @inline (c g) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
+(def (b g:num->num) f:num->num = (kk g) |> (if 1 (tk f) (g 1) 0))
+(def (c g:num->num) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
 (def (u h m) (a h m))
 (print (a inc 3) (u inc 3) (b inc) (c inc))
 
 # expect stderr: 6 6 2 5
 # expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
+
+# ---
+# An @inline body reads the value before its call there where the type is written.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (b g) (if 1 ((kk g) |> tk) (g 1) 0))
+(print (b inc))
+
+# expect error: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (c g) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
+(print (c inc))
+
+# expect error: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
 
 # ---
 # A function parameter read as a value is a function value, with a copy of the variables it reads.
@@ -277,7 +323,7 @@ n = 3
 (def (f h) x = h |> (h 4))
 (f inc)
 
-# expect error: def (f h): x holds num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
+# expect error: def (f h): h is num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
 
 # ---
 # A parameter with no type that has to be a number and a function.
@@ -289,7 +335,7 @@ n = 3
 (def (f h) ((kk h) |> tk) |> (add h))
 (f inc)
 
-# expect error: def (f h): add takes k:num; parameter h is num->num
+# expect error: def (f h): h goes where tk takes g:num->num and where add takes k:num
 
 # ---
 # The last parameter of an inferred function type reads its argument as one of a written type.
@@ -346,7 +392,7 @@ n = 3
 (print (k (inc + 0)))
 (k inc)
 
-# expect error: k takes g:num->num?; inc gives num
+# expect error: k takes g:num->num?; inc is num->num
 
 # ---
 # Of several parameters, and of types the call gives.
@@ -478,7 +524,7 @@ n = 3
 (infix left 5 ~~)
 (def @inline (~~ g n) (tk g) + n)
 (def (a h:num->num) 7 |> h ~~ 3)
-(def (b h) 7 |> h ~~ 3)
+(def (b h:_->_) 7 |> h ~~ 3)
 (def (c x:num) h:num->num = inc |> x |> h ~~ 3)
 (def (d h:num->num) 4 |> (3 && h))
 (def (e h:num->num) 4 |> (h && 3))
@@ -487,6 +533,32 @@ n = 3
 # expect stderr: 11 11 11 11 0 0
 # expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# One without a function type written is a value there, also beside a value, which it does not read.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(infix left 5 ~~)
+(def @inline (~~ g n) (tk g) + n)
+(def (b h) 7 |> h ~~ 3)
+(b 4)
+
+# expect signature b: (b h:num) num
+# expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
+# expect warning: b: h ~~ 3 does not read the previous step's output, which is dropped
+# expect value: 7
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(infix left 5 ~~)
+(def @inline (~~ g n) (tk g) + n)
+(def (b h) 7 |> h ~~ 3)
+(b inc)
+
+# expect error: b takes h:num; inc is num->num (the program starts with no previous output)
 
 # ---
 # With no previous output it reads no value.
@@ -499,7 +571,7 @@ n = 3
 (def @inline (~~ g n) (tk g) + n)
 inc ~~ 3
 
-# expect error: inc gives num->num here, where ~~ needs a value (the program starts with no previous output)
+# expect error: ~~ needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -512,7 +584,7 @@ inc ~~ 3
 (def (u h:num->num) h ~~ 3)
 (u inc)
 
-# expect error: def (u h): h gives num->num here, where ~~ needs a value (the body starts with no previous output)
+# expect error: def (u h): ~~ needs a value; h is num->num (the body starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -525,7 +597,7 @@ inc ~~ 3
 (def (u h) h ~~ 3)
 (u inc)
 
-# expect error: def (u h): h gives a->b here, where ~~ needs a value (the body starts with no previous output)
+# expect error: u takes h:num; inc is num->num (the program starts with no previous output)
 
 # ---
 # A value operand that holds a function.
@@ -593,7 +665,7 @@ inc ~~ 3
 (def @inline (a n) inc ~~ n)
 (a 3)
 
-# expect error: the program writes its value (a 3) (the program starts with no previous output): num->num has no show: function values have no impls
+# expect error: the program writes its value, and (a 3) gives num->num (the program starts with no previous output): function values have no show
 
 # ---
 # A step given to an @inline function that calls it and reads the previous output.
@@ -640,7 +712,7 @@ inc |> k |> (print id)
 (def (inc n:num) n + 1)
 1 && inc
 
-# expect error: inc gives num->num here, where && needs a value (the program starts with no previous output)
+# expect error: && needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 # A call with its function argument written reads nothing of the step before, where it starts an

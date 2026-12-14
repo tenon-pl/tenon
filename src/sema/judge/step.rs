@@ -297,7 +297,7 @@ impl<'a> Judge<'a> {
                 };
                 out.push(Stmt::Global(*k, t));
             }
-            Slot::Local(n, Holds::Fn(t, _)) => {
+            Slot::Local(n, Holds::Fn(t, held)) => {
                 let ty = read_ty(s, t);
                 let t = match (crate::sema::ast::is_given(q), v) {
                     (true, Some(v)) => {
@@ -306,7 +306,9 @@ impl<'a> Judge<'a> {
                     }
                     _ => scope(self.place(s, q, i + 1, None, Place { scope: false, ..place(ty) })),
                 };
-                out.push(Stmt::Let(self.bound_as(s, *n, ty, i), t));
+                let v = self.bound_as(s, *n, ty, i);
+                self.functions.entry((self.body, v)).or_default().push((cell, held));
+                out.push(Stmt::Let(v, t));
             }
             Slot::Local(n, _) => {
                 let (x, t) = match w {
@@ -508,7 +510,7 @@ impl<'a> Judge<'a> {
                 (*join, *reader) = (id, k);
             }
         }
-        self.made.push((id, For::Expr(&args.cell, all.into_iter().map(|r| r.cell).collect())));
+        self.made.push((&args.cell, all.into_iter().map(|r| r.cell).collect()));
         let step = function(Kept::Shares, vec![x], close(inner, Some(t)), ty(fills));
         Some(self.later(Open::Join { id, of: v.var, step, passes: false }, to))
     }
@@ -578,7 +580,7 @@ impl<'a> Judge<'a> {
         for (n, a) in all.iter().enumerate() {
             match f {
                 Fun::Builtin(b) if each.is_some_and(|e| n >= e) => {
-                    let t = self.value(s, a, k, on.filter(|_| !matches!(only(a), Pipe::Var(_))));
+                    let t = self.value(s, a, k, on);
                     self.each(b, args, type_of(&t), &mut inst.needs);
                     ts.push(t);
                 }
@@ -660,7 +662,6 @@ impl<'a> Judge<'a> {
         }
         let to = s.types.unknown();
         let id = s.join(at(i), v.ty, &[reader], result.0, on.ty, to);
-        self.made.extend(cell.map(|c| (id, For::Feed(c))));
         if let Open::Fed { join, .. } = &mut self.open[open as usize] {
             *join = id;
         }
@@ -719,7 +720,11 @@ impl<'a> Judge<'a> {
             return self.given(s, i, t, to, self.alone(p), p);
         }
         let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
-        if v.is_none() && reads || !m.gives {
+        let reads = reads && v.is_none() && {
+            let text = text::Text::of(self);
+            text.lacking(&text.node(i)).is_some()
+        };
+        if reads || !m.gives {
             return self.wrong(s, i, if m.gives { Wrong::Reads } else { Wrong::Nothing });
         }
         if !m.reads {

@@ -14,7 +14,7 @@
 (import toy)
 (sym "x") |> main |> (union rewrite |> upper)
 
-# expect error: rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
+# expect error: union takes p:[sym?]->[a]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 # A partial call of a function whose first parameter is a tuple.

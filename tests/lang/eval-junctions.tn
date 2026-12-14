@@ -40,14 +40,14 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 (def (a3 g) (size g) + (on_main 0 size (rewrite g)))
 
-# expect error: def (a3 g): parameter g goes where rewrite takes g:[sym] and where size takes s:sym; the types written do not tell which it is: write g:TYPE
+# expect error: def (a3 g): g goes where size takes s:sym and where rewrite takes g:[sym]: write g:TYPE
 
 # ---
 # The same uses in the other order: the same error.
 (import toy)
 (def (a4 g) (on_main 0 size (rewrite g)) + (size g))
 
-# expect error: def (a4 g): parameter g goes where rewrite takes g:[sym] and where size takes s:sym; the types written do not tell which it is: write g:TYPE
+# expect error: def (a4 g): g goes where rewrite takes g:[sym] and where size takes s:sym: write g:TYPE
 
 # ---
 # The type written decides: an element, which rewrite takes as the list of it.
@@ -66,14 +66,14 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 (sym "x") |> (if (size > 3) rewrite id)
 
-# expect error: rewrite takes g:[sym]; here it gets a sym: (rewrite g:[sym]) [sym]
+# expect error: if takes p:sym->a here, for p:a->b; rewrite is [sym]->[sym]
 
 # ---
 # An if on an X? gives its branches the X? as it is, which rewrite does not take.
 (import toy)
 (sym "x") |> empty |> main |> (if (size > 3) rewrite (union id))
 
-# expect error: rewrite takes g:[sym]; here it gets a?: (rewrite g:[sym]) [sym]
+# expect error: if takes c:[sym]->num here, for c:a->num; size > 3 gives [num], not a num
 
 # ---
 # The core's functions on a list of lists, given it as their written last parameter. The list
@@ -81,21 +81,41 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 sub = (sym "(x | y) - (x & y)")
 (def (ap p t:sym) t |> p)
-ll = (sub |> (union id) |> (ap (union id rewrite)))
+ll = (sub |> (union id) |> (map (ap (union id rewrite))))
 (print ll (distinct (list.concat ll ll)) (filter (any (size > 4)) ll) (list.index 0 ll))
 
 # expect stderr: [[(x | y) - (x & y), (X | Y) - (X & Y)]] [[(x | y) - (x & y), (X | Y) - (X & Y)]] [[(x | y) - (x & y), (X | Y) - (X & Y)]] [(x | y) - (x & y), (X | Y) - (X & Y)]
 # expect signature ap: (ap p:sym->a t:sym) a
 
 # ---
-# A list of lists given to a step whose list parameter's element is a type variable: apply,
-# each and map fit alike, an error that asks for the type.
+# The junction is that of the final types: each, where the function given gives a list.
+(import toy)
+sub = (sym "(x | y) - (x & y)")
+(def (ap p t:sym) t |> p)
+ll = (sub |> (union id) |> (ap (union id rewrite)))
+(print ll (distinct (list.concat ll ll)) (filter (any (size > 4)) ll) (list.index 0 ll))
+
+# expect stderr: [(x | y) - (x & y), (X | Y) - (X & Y)] [(x | y) - (x & y), (X | Y) - (X & Y)] [(x | y) - (x & y), (X | Y) - (X & Y)] (x | y) - (x & y)
+# expect signature ap: (ap p:sym->a t:sym) a
+
+# ---
+# A list of lists given to a step whose list parameter's element is a type variable: apply
+# and each fit alike, an error that asks for the type.
+(import toy)
+(def (ap p t:sym) t |> p)
+ll = ((sym "x") |> (union id) |> (map (ap (union id))))
+ll |> (union id id)
+
+# expect error: union gets [[sym]] by @junction apply and @junction each alike: write (union id id X), X the whole [[sym]]
+
+# ---
+# By each the list is one of syms.
 (import toy)
 (def (ap p t:sym) t |> p)
 ll = ((sym "x") |> (union id) |> (ap (union id)))
 ll |> (union id id)
 
-# expect error: union gets [[sym]] by @junction apply and @junction each and @junction map alike: write the type it takes
+# expect value: [x, x]
 
 # ---
 # A list given to a step taking a list of lists: no @convert is between two lists, so the list
@@ -172,13 +192,13 @@ l |> say |> say_all |> (assert 1 "one") |> (list.map (case (some v) (print "some
 3 |> say
 5
 
-# expect error: say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
+# expect error: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (say n:num) (print n))
 3 |> say
 
-# expect error: say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
+# expect error: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # An expression is handed the value as a junction hands it, with no @convert; each call in it
@@ -210,7 +230,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 (def (say n:num) (print n))
 (list.map say (list.one 4))
 
-# expect error: say has no result, and a function without a result is no value, where map takes f:a->b
+# expect error: say is a function without a result, which is no value, where map takes f:a->b
 
 # ---
 # The arguments of a function value applied in a step read the value the junction hands it,
@@ -263,7 +283,7 @@ k:num->[num]->num = kk
 (def (sz t:(sym->num?, num)) (f:sym->num?, n) = t |> (sym "x + 0") |> f |> (else n))
 (sz (size, 1))
 
-# expect error: position 0 of the tuple takes sym->num?; size gives num
+# expect error: position 0 of the tuple takes sym->num?; size is sym->num
 
 # ---
 # A step's result where a function is taken is converted.
@@ -279,7 +299,7 @@ k:num->[num]->num = kk
 (def (ap f:sym->num?) (sym "x + y") |> f |> (else 0))
 (ap size)
 
-# expect error: ap takes f:sym->num?; size gives num
+# expect error: ap takes f:sym->num?; size is sym->num
 
 # ---
 # A constant written alone where a function is taken is a step: its value is converted.

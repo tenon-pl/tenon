@@ -5,7 +5,7 @@ two = ((sym "x + y") |> (union id (sym "x")))
 (print (two |> size) (two |> show) (two |> main |> show))
 two |> size
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # A def whose last parameter is a number runs on each number of a list.
@@ -57,7 +57,7 @@ two |> size
 (print ((sym "x") |> (union id (clip cap))) ((sym "x") |> (best 1 id)))
 (sym "x") |> empty |> main |> (union id (clip cap))
 
-# expect error: clip takes s:sym; here it gets [a?]: (clip t:tally s:sym) sym
+# expect error: union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 # ---
 # id gives what it is given: an element stays one.
@@ -72,7 +72,7 @@ two |> size
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
-# expect error: clip takes s:sym; here it gets sym?: (clip t:tally s:sym) sym
+# expect error: clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.

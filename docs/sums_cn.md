@@ -252,7 +252,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 - `just is ambiguous: program.just and opt2.just are both visible; write one of them`
 - `just is defined in module program as a tag of other and as a tag of maybe`；`... as a tag of maybe and as a def`
-- `some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes`
+- `some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]`
 - `ok takes v:num; here it gets a text: (ok v:num) result`
 - `on takes v:num->num; "a" gives text, not a num`（有 `(type sw <on: num->num | off>)` 时的 `(on "a")`）
 - `on takes v:num->num; here it gets a num: (on v:num->num) sw`（`3 |> on`）
@@ -339,7 +339,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 每个分支绑定的名字是它自己的，几个分支可以用同一个名字存不同类型的值（`(ok v) v (err v) (v == "e")`）。
 - `@inline` 函数体里的 `case` 在每个调用处各展开一份，各自绑定。
 - 绑定了却没读时照常警告。
-- 打印程序、函数体和报错时，分支绑定的名字照写下的样子写，不写区分各分支、各次展开的改名（`(case (some v) (k v 1) none 0)`，`v holds num, not a text`）。
+- 打印程序、函数体和报错时，分支绑定的名字照写下的样子写，不写区分各分支、各次展开的改名（`(case (some v) (k v 1) none 0)`，`k takes t:text; v is num, not a text`）。
 
 **`case` 给出的值**
 
@@ -360,7 +360,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **报错**
 
-- `v holds num, so it cannot be bound to text`（对 `text?` 写 `(some v:num)`）；`a holds num; position 0 of the previous step's output gives text`（对 `(text, num)?` 写 `(some (a:num, b))`）
+- `v holds num; the value it is bound to is text`（对 `text?` 写 `(some v:num)`）；`case takes x:(num, a)? here, for x:a?; o is (text, num)?`（对 `(text, num)?` 写 `(some (a:num, b))`）
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)`（带的值是函数而名字没写函数类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->num->num; the value it is bound to is num->(num->num)`（对 `(op (num->num))` 写 `(run g:num->num->num)`：要写 `g:num->(num->num)`）
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
@@ -437,7 +437,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 ```
 
 - `@default F` 写在 `(type` 之后，只用于提示；没写 `@default` 的类型定义不提示。
-- 这个类型的值用在要它带的类型的地方时，报错写出 `write (F D X)`：`o gives num?, where a num is needed: write (else D o)`。
+- 这个类型的值用在要它带的类型的地方时，报错写出 `write (F D X)`：`inc takes n:num; o is num?, not a num: write (else D o)`。
 - `F` 要是两个参数的函数，先是默认值、后是这个类型的值，给出它带的值：`(F d:a x:(T a)) a` 是它的签名的特例（`T` 是这个类型定义）。
 
 <details>

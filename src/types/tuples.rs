@@ -293,13 +293,13 @@ impl<'a> Elab<'a> {
 
 /// The body `p` of a definition with the parameters written alone in positions of its tuples
 /// (`holes`) read by the types `params` now have, as the run reads each position.
-pub(crate) fn fill(p: &Pipe, params: &[crate::sema::infer::ParamUse]) -> Pipe {
+pub(crate) fn fill(p: &Pipe, params: &[crate::sema::params::ParamUse]) -> Pipe {
     fill_in(p, params, &mut Default::default())
 }
 
 /// `fill`, `done` the shared nodes filled (`Pipe::shared`), each holding its node: each is filled
 /// once and its copy shared alike.
-fn fill_in(p: &Pipe, params: &[crate::sema::infer::ParamUse], done: &mut crate::hash::FastMap<usize, (Pipe, Pipe)>) -> Pipe {
+fn fill_in(p: &Pipe, params: &[crate::sema::params::ParamUse], done: &mut crate::hash::FastMap<usize, (Pipe, Pipe)>) -> Pipe {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| fill_in(p, params, done));
     }
@@ -312,7 +312,7 @@ fn fill_in(p: &Pipe, params: &[crate::sema::infer::ParamUse], done: &mut crate::
     q
 }
 
-fn fill_node(p: &Pipe, params: &[crate::sema::infer::ParamUse], done: &mut crate::hash::FastMap<usize, (Pipe, Pipe)>) -> Pipe {
+fn fill_node(p: &Pipe, params: &[crate::sema::params::ParamUse], done: &mut crate::hash::FastMap<usize, (Pipe, Pipe)>) -> Pipe {
     let mut all = |ps: &[Pipe]| ps.iter().map(|q| fill_in(q, params, done)).collect::<Vec<_>>();
     match p {
         Pipe::Tuple(ps, cell) => Pipe::Tuple(

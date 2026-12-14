@@ -291,7 +291,7 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 <details>
 <summary>Details</summary>
 
-- A program's top-level statements are not generalized: constraints are fixed when the whole program is checked, and every type must be fixed then.
+- A program's top-level statements are not generalized: the types of each item are fixed by the item itself ([Evaluation](evaluation.md#top-level) section 6), and the constraints when the whole program is checked.
 
 **Errors**
 
@@ -338,7 +338,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 | impure `@pure` method | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |
 | no impl | `def (f x): pretty: text has no pretty: write (impl (pretty text) ...)`, `pretty: num? has no pretty: write (impl (pretty a?) ...)`, `pretty: [num] has no pretty: write (impl (pretty [a]) ...)` |
 | function types, tuples | `pretty: num->num has no pretty: function values have no impls`, `pretty: (num, num) has no pretty: a tuple has no impls` (for tuples with `eq`, `ord`, `show` see section 7) |
-| no impl for written values, compared values, operator operands | `print writes (a 1): t has no show: write (impl (show t) ...)`, `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`, `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`, `distinct: t has no eq: write (impl (eq t) ...)` |
+| no impl for written values, compared values, operator operands | `print writes (a 1): t has no show: write (impl (show t) ...)`, `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`, `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`, `distinct: t has no eq: write (impl (eq t) ...)` |
 | `@derive` | `@derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)`, `(maybe a) derives eq twice`, `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`, `unknown attribute @derived of a type; known: @derive @written @default @rust` |
 | ambiguity | `pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE` (`(pretty none)`) |
 | redefinition with extra constraints | `def (f x): f is defined before as (f x:a) text; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty` |
@@ -373,7 +373,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (txt n:num) (show n))
 (show l)                   # [1, 2]: one text
 l |> txt                   # [1, 2]: a list of two texts
-l |> show                  # error: show gets [num] by @junction apply and @junction map alike: write the type it takes
+l |> show                  # error: show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]
 (print 1 "a" (1, "x"))     # writes 1 a (1, x)
 (1, 2) < (1, 3)            # 1: tuples are compared position by position
 ```
@@ -504,12 +504,12 @@ The sources also write `@rust` for each (section 1):
 - `unknown attribute @hash; known: @equality @order @display @rust`
 - `trait same2: @equality is written only in the sources the language and the host register` (a role on a program's trait)
 - `"x" == 3 compares text and num`; `o == 3 compares num? and num: write (else D o)`; `(some (some 1)) == (some 1)` reports that the two sides have different types
-- `show gets [num] by @junction apply and @junction map alike: write the type it takes` (`[num] |> show`)
+- `show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]` (`[num] |> show`)
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
 - `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)` (likewise `>`, `<=`, `>=`); `"a" + "b": text has no arith: write (impl (arith text) ...)`
-- `o gives num?, where a num is needed: write (else D o)` (`(o < 3)`); `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it` (`((l |> inc) < 3)`)
+- `o < 3 has operands of two types: num? and num: write (else D o)` (`(o < 3)`); `(l |> inc) < 3 has operands of two types: [num] and num: write (inc X), X one num of [num]` (`((l |> inc) < 3)`)
 - `print writes inc: num->num has no show: function values have no impls` (`(print inc)`); `print writes (inc, 1): num->num has no show: function values have no impls` (`(print (inc, 1))`)
-- `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls` (a program whose last step gives `inc`)
+- `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show` (a program whose last step gives `inc`)
 - `f: num->num has no show: function values have no impls` (`(f inc)` above)
 - `distinct needs eq for a type nothing tells: ...` (`empty |> distinct`); `empty == empty needs eq for a type nothing tells: ...`; `print writes none needs show for a type nothing tells: ...` (`(print none)`)
 

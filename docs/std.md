@@ -189,7 +189,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 - A type variable used only by a last `TYPE...` parameter, and by no other parameter or the result (the `a` in `(print x:a...) where a: show`), is at each argument that argument's type. Its constraint is required once for each argument: `(print 1 "a")` requires `show num` and `show text`.
   - Only a function with no result can be written this way. Its implementation reads its arguments by how they are written (`print`), and they are all evaluated in written order before any of them is used.
 - When the last parameter is `TYPE...`, writing no argument at all counts as not writing the last parameter, and the previous step's output fills in one value ([Evaluation](evaluation.md#partial) section 8).
-- Another `TYPE...` may have no arguments at all and gives the natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and give an empty list. At the start of the program `(union)` is a function value and `(first)` reports `first needs eq for a type nothing tells`; the element type of `xs |> (union)` must be fixed by another use ([Evaluation](evaluation.md#partial) section 8).
+- Another `TYPE...` may have no arguments at all and gives the natural empty case: with a previous step's output, `xs |> (union)` and `xs |> (first)` have no branches and give an empty list. At the start of the program `(union)` and `(first)` are function values; the element type of `xs |> (union)` must be fixed by another use ([Evaluation](evaluation.md#partial) section 8).
 - No other parameter may be left out.
 
 **Parameters**

@@ -112,14 +112,15 @@ impl<'a> Faults<'_, 'a> {
         all[n..].to_vec()
     }
 
-    /// The parameter, else the variable, whose type is the unknown `t`, or holds it, and the function
-    /// of the group it is a parameter of.
-    pub(super) fn holder(&mut self, t: T) -> Option<(Name, Option<usize>)> {
+    /// The parameter, one of the function `own` first, else the variable, whose type is the unknown `t`,
+    /// or holds it, and the function of the group it is a parameter of.
+    pub(super) fn holder(&mut self, t: T, own: Option<usize>) -> Option<(Name, Option<usize>)> {
         let t = self.ty(t);
         if !matches!(t, Ty::Var(_)) {
             return None;
         }
-        let types: Vec<(Name, Option<usize>, Ty)> = self.names().into_iter().map(|(n, k, t)| (n, k, self.ty(t))).collect();
+        let mut types: Vec<(Name, Option<usize>, Ty)> = self.names().into_iter().map(|(n, k, t)| (n, k, self.ty(t))).collect();
+        types.sort_by_key(|(_, k, _)| if k.is_none() { 2 } else { u8::from(*k != own) });
         let (n, k, _) = types.iter().find(|(.., of)| *of == t).or_else(|| types.iter().find(|(.., of)| holds(of, &t)))?;
         Some((*n, *k))
     }
@@ -144,9 +145,10 @@ impl<'a> Faults<'_, 'a> {
 
     /// `write x:TYPE` for the variable whose type is `t`, at the node `i`.
     pub(super) fn write_type(&mut self, i: u32, t: T) -> String {
-        match self.holder(t) {
+        let own = self.text.own(i).and_then(|o| self.j.own.iter().position(|p| std::ptr::eq(o, p)));
+        match self.holder(t, own) {
             None => "write the type of that value".into(),
-            Some((n, Some(k))) if self.text.own(i).is_some_and(|o| !std::ptr::eq(o, &self.j.own[k])) => {
+            Some((n, Some(k))) if own.is_some_and(|o| o != k) => {
                 format!("write {}:TYPE in {}", n.written(), self.j.own[k].def.what)
             }
             Some((n, _)) => format!("write {}:TYPE", n.written()),

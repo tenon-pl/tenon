@@ -2,10 +2,10 @@
 //! parameters inferred from the body, and their calls.
 
 use super::ast::{Fun, Holds, Pipe, Slot, WIDTH, pretty_at, show};
+use super::params::ParamUse;
 use super::elab::{Elab, Stages, list, seq_of};
 use crate::parse::names::{get, step as resolve};
 
-use super::infer::ParamUse;
 use crate::parse::lexer::{Token, lex};
 use crate::sym::{Full, Name, Sym};
 use crate::parse::syntax::{DefItem, Head, Node, Syn};
@@ -39,7 +39,6 @@ pub struct Def {
     pub last: Option<Sym>,
     /// The `@convert` what the body gives takes to be the result an earlier definition of the
     /// name gives.
-    pub out: Option<Arc<super::ast::RoleCall>>,
     /// The signature, which the rest of what a call needs follows from.
     pub sig: Sig,
     /// The type of the step's value a call takes, by no parameter written; `None` for none.
@@ -157,7 +156,7 @@ impl Def {
         let takes = sig.last.as_ref().filter(|_| sig.params.len() == d.params.len()).map(|p| p.ty.clone());
         Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
-            pipeline, inline, last: d.last, out: d.out.clone(),
+            pipeline, inline, last: d.last,
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
@@ -172,7 +171,7 @@ impl Def {
         Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, last: None,
-            out: None, sig, takes: None, slot: None, written: Vec::new(), open: false,
+            sig, takes: None, slot: None, written: Vec::new(), open: false,
             wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
@@ -184,7 +183,7 @@ impl Def {
         let pipeline = without_last(self.last, &body).unwrap_or_else(|| body.clone());
         Ok(Def {
             name: self.name, module: self.module, text: self.text, params: self.params.clone(), body,
-            pipeline, inline: self.inline, last: self.last, out: self.out.clone(), sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
+            pipeline, inline: self.inline, last: self.last, sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
             written: self.written.clone(), open: false, wheres: self.wheres.clone(),
             method: self.method, role: self.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
@@ -412,7 +411,6 @@ pub struct Definition {
     pub in_ty: Ty,
     pub result: Ty,
     /// The `@convert` what the body gives takes to be the result an earlier definition gives.
-    pub out: Option<Arc<super::ast::RoleCall>>,
     /// Warnings of reading it.
     pub notes: Vec<String>,
     /// Its constraints, which the source it is in settles from `obs`, the needs of its calls,
@@ -484,11 +482,6 @@ fn prefix_of(d: &Def) -> &'static str {
     }
 }
 
-/// `sig_of` without a copy.
-pub fn sig_ref(d: &Def) -> &Sig {
-    &d.sig
-}
-
 fn make_sig(d: &Definition) -> Sig {
     let mut sig = def_sig(d.name, &d.params);
     sig.module = d.module;
@@ -544,7 +537,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
     let d = Definition {
         name, module, kind: h.kind, params, pipe: super::ast::given_value(),
         step: last.is_some() || implicit, last: last.map(|p| p.name),
-        in_ty: if item.body.is_none() { Ty::Nothing } else { in_ty }, result, out: None,
+        in_ty: if item.body.is_none() { Ty::Nothing } else { in_ty }, result,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
         before: None, role: None, role_obs: Vec::new(),
         op,
@@ -593,7 +586,7 @@ fn elaborate(
     item: &DefItem, s: &str, toks: &[Token<'_>], defs: &Defs, used: &mut Vec<Sym>, redefines: bool,
 ) -> Result<Definition, String> {
     let r = read(item, toks, s, defs, redefines)?;
-    let check = || super::flow::check_defs(&[r.check()]);
+    let check = || super::judge::check_defs(&[r.check()]);
     let types = super::select::scope(defs.roles(), check)?;
     let types = types.into_iter().next().expect("the types of the definition");
     let what = r.what.clone();
@@ -614,7 +607,7 @@ fn role_sig(
     let mut plain = item.clone();
     plain.head.kind = DefKind::Run;
     let r = read(&plain, toks, s, defs, false)?;
-    let types = super::flow::check_defs(&[r.check()])?.pop().expect("the types of the definition");
+    let types = super::judge::check_defs(&[r.check()])?.pop().expect("the types of the definition");
     let d = r.finish(types, &mut Vec::new())?;
     let mut sig = make_sig(&d);
     sig.module = d.module;
@@ -669,7 +662,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         if sig.result != Ty::Nothing {
             r.result = Some(sig.result.clone());
         }
-        let check = || super::flow::check_defs(&[r.check()]);
+        let check = || super::judge::check_defs(&[r.check()]);
         let types = super::select::scope(defs.roles(), check)?;
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
@@ -715,7 +708,7 @@ pub(crate) fn same_up_to_vars(want: &Ty, got: &Ty, vars: &mut Vec<Option<u32>>) 
     }
 }
 
-/// A definition item read, its types not yet checked (`flow::check_defs`).
+/// A definition item read, its types not yet checked (`judge::check_defs`).
 pub(crate) struct Read<'a> {
     p: Elab<'a>,
     wheres: crate::types::traits::WhereCell,
@@ -886,8 +879,8 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
 
 impl<'a> Read<'a> {
     /// What the check of the types takes.
-    pub(crate) fn check(&self) -> super::flow::DefCheck<'_> {
-        super::flow::DefCheck {
+    pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
+        super::judge::DefCheck {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(), silent: self.silent,
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
@@ -896,7 +889,7 @@ impl<'a> Read<'a> {
 
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
-    pub(crate) fn finish(self, types: super::flow::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
+    pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
     let Read { wheres, link: _, written, mut p, what, full, kind, mut pipe, holes, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, silent: _, result: _, op } = self;
     let name = full.name;
     let mut others = types.params.into_iter();
@@ -932,7 +925,7 @@ impl<'a> Read<'a> {
     };
     let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
     Ok(Definition {
-        name, module, kind, params, pipe, last, step, in_ty, result, out: types.out,
+        name, module, kind, params, pipe, last, step, in_ty, result,
         notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), op,
     })
     }

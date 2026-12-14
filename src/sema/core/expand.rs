@@ -10,32 +10,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The `@inline` functions written so far, by address, which the `Arc` beside each keeps.
+#[derive(Default)]
 pub(crate) struct Inlines {
     written: RefCell<FastMap<usize, Kept>>,
-    /// They are written as the judgement writes them (`draft`), and what they are put in too.
-    #[cfg(debug_assertions)]
-    pub(crate) judged: bool,
-}
-
-impl Default for Inlines {
-    fn default() -> Inlines {
-        Inlines {
-            written: Default::default(),
-            #[cfg(debug_assertions)]
-            judged: super::draft::runs(),
-        }
-    }
 }
 
 type Kept = (Arc<Def>, Rc<Inline>);
-
-#[cfg(debug_assertions)]
-impl Inlines {
-    /// Those the judgement writes, or the translation of the checked tree.
-    pub(super) fn judged(judged: bool) -> Inlines {
-        Inlines { judged, ..Inlines::default() }
-    }
-}
 
 struct Inline {
     code: Code,
@@ -185,7 +165,6 @@ impl Put<'_, '_, '_> {
                 Kind::Block(ss, t.as_ref().map(|t| Box::new(self.term(t))))
             }
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
-            #[cfg(debug_assertions)]
             Kind::Later(_) => unreachable!("a function written"),
         };
         Term { kind, ty: self.ty(&t.ty), from: t.from.clone() }

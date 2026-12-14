@@ -223,7 +223,7 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 (def (f g) g |> r = id |> r = (show (inc g)) |> r)
 (f 1)
 
-# expect error: def (f g): r is bound to num and to text, and its first binding does not tell its type: write r:TYPE there
+# expect error: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
 
 # ---
 (import imports.flow)
@@ -298,7 +298,7 @@ l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 keep = (l |> inc)
 
-# expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]
+# expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
 
 # ---
 (import imports.flow)
@@ -306,7 +306,7 @@ l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 l |> o = (index 0) |> keep = o
 
-# expect error: keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)
+# expect error: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
 
 # ---
 s = "y"

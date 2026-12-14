@@ -79,7 +79,7 @@ f:num->num = (tell 1)
 l = (list.concat (list.one 1) (list.one 2))
 (print (if (list.one 1) id id 3) l)
 
-# expect error: if takes c:a->num; (one 1) gives [num], not a num
+# expect error: if takes c:num->num here, for c:a->num; (one 1) gives [num], not a num
 
 # ---
 (import imports.flow)
@@ -126,7 +126,7 @@ l |> (f2 (f1 3))
 l = (list.concat (list.one 1) (list.one 2))
 (print (list.index (l |> (union id)) l))
 
-# expect error: (union id l) gives [num], not a num
+# expect error: index takes i:num; (l |> (union id)) gives [num], not a num
 
 # ---
 (import imports.flow)
@@ -141,7 +141,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (lbl n:text x:num) x)
 (def (f r) (lbl r (inc r)))
 
-# expect error: def (f r): lbl takes n:text; parameter r is num
+# expect error: def (f r): r goes where lbl takes n:text and where inc takes n:num
 
 # ---
 # A step a function variable runs must give the function's result.
@@ -157,19 +157,19 @@ h:num->num = (f 2)
 # Without junction definitions, a step bound to a function variable is handed no value.
 p:num->num = (id + 1)
 
-# expect error: id + 1 takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (print (list.filter (id == 2) (list.one 2)))
 
-# expect error: id == 2 takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 inc
 
-# expect error: the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls
+# expect error: the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
@@ -177,7 +177,7 @@ l = (list.concat (list.one 1) (list.one 2))
 o = (list.index 5 l)
 (print (o + 1))
 
-# expect error: o gives num?, where a num is needed: write (else D o)
+# expect error: o + 1 has operands of two types: num? and num: write (else D o)
 
 # ---
 (import imports.flow)
@@ -186,14 +186,14 @@ keep = 2
 o = (list.index 5 l)
 keep = o
 
-# expect error: keep = o: keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)
+# expect error: keep = o: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 (print (inc + 1))
 
-# expect error: inc gives num->num here, where + needs a num (the program starts with no previous output)
+# expect error: + needs a num; inc is num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -212,7 +212,7 @@ y = (print 1)
 (import imports.flow)
 (print (id print))
 
-# expect error: print has no result, and a function without a result is no value, where id takes x:a
+# expect error: print is a function without a result, which is no value, where id takes x:a
 
 # ---
 (import imports.flow)
@@ -228,7 +228,7 @@ t = (tell 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
 
-# expect error: (tell 1) gives a function without a result, which is no value
+# expect error: (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where b is bound
 
 # ---
 (import imports.flow)
@@ -261,7 +261,7 @@ l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 keep = (l |> inc)
 
-# expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]
+# expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
 
 # ---
 (import imports.flow)
@@ -277,7 +277,7 @@ keep = 2
 ns = l
 keep = ns
 
-# expect error: keep = ns: keep holds num, so it cannot be bound to [num]: ns gives [num]
+# expect error: keep = ns: keep holds num, so it cannot be bound to [num]: ns is [num]
 
 # ---
 (import imports.flow)
@@ -305,7 +305,7 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (def (inc n:num) n + 1)
 (def (f) (h = 3 |> h = inc))
 
-# expect error: def (f): h holds num, so it cannot be bound to num->num: inc gives num->num
+# expect error: def (f): h holds num, so it cannot be bound to num->num: inc is num->num
 
 # ---
 (import imports.flow)
@@ -340,7 +340,7 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (import imports.flow)
 empty |> distinct
 
-# expect error: distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value distinct, and nothing tells its type [a] in full: write it, as in x:TYPE = distinct
 
 # ---
 (import imports.flow)
@@ -430,62 +430,62 @@ kep = 3
 (def (g n:num) n)
 (3 |> g)
 
-# expect error: g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
+# expect error: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (g n:num) n)
 (print ((3 |> g) + 1))
 
-# expect error: g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
+# expect error: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (g n:num) n)
 p:num->num = (3 |> g)
 
-# expect error: g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
+# expect error: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (g n:num) n)
 p:num->num = g
 3 |> p
 
-# expect error: p takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (g n:num) n)
 x = (3 |> g)
 
-# expect error: x = (3 |> g): g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)
+# expect error: x = (3 |> g): g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (h n:num m:num) n)
 3 |> (h 1)
 
-# expect error: h takes m:num; here it gets a num: (h n:num m:num) num (no @junction here hands it the value it reads)
+# expect error: h takes m:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (say n:num) (print n))
 3 |> say
 
-# expect error: say takes n:num; here it gets a num: (say n:num) (no @junction here hands it the value it reads)
+# expect error: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (type t <q | r>)
 q |> (case q 1 r 2)
 
-# expect error: case takes x:t; here it gets t: (case q:a r:a x:t) a (no @junction here hands it the value it reads)
+# expect error: case takes x:t; the value before it, t, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (ap f x) (x |> f))
 
-# expect error: def (ap f x): parameter f is used as a->b and as a step on a (no @junction here hands it the value it reads)
+# expect error: def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # So says a value of a type the step does not take.
 (def (g n:num) n)
 "a" |> g
 
-# expect error: g takes n:num; here it gets a text: (g n:num) num (no @junction here hands it the value it reads)
+# expect error: g takes n:num; here it gets a text: (g n:num) num (no @junction here hands a step the value before it)
 
 # ---
 # The quoted errors of other docs. functions.md: a function value given to a parameter of
@@ -498,7 +498,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
 (use4 h xs)
 
-# expect error: use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])
+# expect error: use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->(([num]->[num])->[num])
 
 # ---
 # tuples.md: a function position bound without a written type.

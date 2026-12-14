@@ -1,0 +1,5 @@
+# A module with an item that does not tell the type of the variable it binds.
+
+(import imports.flow)
+
+1 |> t = empty
