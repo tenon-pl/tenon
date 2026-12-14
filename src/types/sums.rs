@@ -484,13 +484,13 @@ impl<'a> crate::sema::elab::Elab<'a> {
             if !self.values.has(&n) {
                 self.values.push(n);
             }
-            return Ok(Slot::Local(n.into(), Holds::Value));
+            return Ok(Slot::Local(self.local(n), Holds::Value));
         };
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
             return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
         }
         self.fns.push((n, ty.clone()));
-        Ok(Slot::Local(n.into(), Holds::Fn(ty.clone(), Default::default())))
+        Ok(Slot::Local(self.local(n), Holds::Fn(ty.clone(), Default::default())))
     }
 
     /// `(case PAT BODY ... [X])`, the items after `case` in `x`.
@@ -535,7 +535,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             return Err(format!("case on {} has no branch for {}: write {first} BODY, or _ BODY", alias.shown(), missing.join(" and ")));
         }
         let r = Ty::Var(alias.params.len() as u32);
-        let (values, fns) = (self.values.len(), self.fns.len());
+        let (values, fns, outer) = (self.values.len(), self.fns.len(), self.apart.len());
         let mut out = Vec::with_capacity(pats.len() + 1);
         let mut params = Vec::with_capacity(pats.len() + 1);
         let mut shape = Vec::with_capacity(pats.len());
@@ -547,7 +547,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 None => (Form::Whole, Some(alias.ty.clone())),
             };
             let mut steps = Vec::new();
-            let mut renamed = Vec::new();
+            self.apart.extend(p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE).map(|(n, _)| (*n, apart((*n).into()))));
             match (p.binds.as_slice(), p.tuple) {
                 ([], _) => {}
                 ([(v, None)], false) if *v == Sym::UNDERSCORE => {}
@@ -568,7 +568,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
                         let t = self.branch_type(*n, *t, &p.text)?;
                         slots.push(self.branch_slot(*n, t.as_ref())?);
                         types.push(t);
-                        renamed.push(((*n).into(), apart((*n).into())));
                     }
                     steps.push(Pipe::Unpack(slots.into(), crate::sema::ast::given_value().into(), crate::sema::ast::names_written(types)));
                 }
@@ -578,7 +577,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
                         Some(t) if t.is_function() => Pipe::Bind(self.branch_slot(*v, Some(&t))?, given.into(), Default::default(), None),
                         t => self.bind(*v, t, given)?,
                     });
-                    renamed.push(((*v).into(), apart((*v).into())));
                 }
                 _ => unreachable!("one name or a tuple"),
             }
@@ -588,7 +586,8 @@ impl<'a> crate::sema::elab::Elab<'a> {
             }
             steps.push(self.inside(|e| e.stage(&pair[1]))?);
             let binds = steps.len() > 1;
-            let body = crate::sema::defs::renamed(&crate::sema::elab::seq_of(steps), renamed)?;
+            self.apart.truncate(outer);
+            let body = crate::sema::elab::seq_of(steps);
             if self.values.len() > bound {
                 fn walk(p: &Pipe, f: &mut dyn FnMut(&Pipe)) {
                     f(p);
