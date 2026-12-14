@@ -219,7 +219,7 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
 fn read_body(d: &Declared) -> Result<Ty, String> {
     let toks = crate::parse::lexer::lex(&d.item)?;
     let t = crate::parse::reader::type_item(&toks, &d.item)?;
-    let (ty, recursive) = Ty::read_alias(&t.body, d.full, &d.params)?;
+    let super::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, d.full, &d.params)?;
     match &ty {
         Ty::Sum(s) if s.def == d.full => Ok(if recursive { Ty::Rec(s.clone()) } else { ty }),
         _ => Err(format!("(type {} ...) defines a sum <...>; found {}", d.full.name, t.body.text())),

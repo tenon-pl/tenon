@@ -18,7 +18,7 @@ pub(crate) struct Syn<'t> {
 
 impl Drop for Syn<'_> {
     fn drop(&mut self) {
-        if !matches!(self.node, Node::Num(_) | Node::Str(_) | Node::Name(_)) {
+        if !matches!(self.node, Node::Num(_) | Node::Str(_) | Node::Name(_) | Node::Field(_)) {
             crate::interp::eval::drop_deep(&mut self.node, || Node::Name(Sym::EMPTY));
         }
     }
@@ -30,6 +30,8 @@ pub(crate) enum Node<'t> {
     /// A string literal as written, its quotes included.
     Str(&'t str),
     Name(Sym),
+    /// `.NAME`, a field.
+    Field(Sym),
     /// Operands and operators written in a row (`a + b * -c`), as read: no precedence yet,
     /// which `elab` gives by the declarations visible where the item stands.
     Ops(Vec<OpPart<'t>>),
@@ -63,6 +65,8 @@ pub(crate) enum Lhs<'t> {
     Typed(Sym, TypeToks<'t>),
     /// `(a, b, ...)`, each name with the type written for it (`(h:num->num, k)`).
     Names(Vec<(Sym, Option<TypeToks<'t>>)>),
+    /// `.NAME`, a field of what a tag carries.
+    Field(Sym),
 }
 
 /// A type as written: its tokens, from the one it starts in to the one it ends in (the first
@@ -139,6 +143,7 @@ impl<'t> Syn<'t> {
                 match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => out.push(*n),
                     Lhs::Names(ns) => out.extend(ns.iter().map(|(n, _)| *n)),
+                    Lhs::Field(_) => {}
                 }
                 rhs.assigned(out);
             }
@@ -150,7 +155,7 @@ impl<'t> Syn<'t> {
             Node::Applied { operands, .. } => operands.iter().for_each(|x| x.assigned(out)),
             Node::Paren(pl) => pl.assigned(out),
             Node::Tuple(ps) => ps.iter().for_each(|pl| pl.assigned(out)),
-            Node::Num(_) | Node::Str(_) | Node::Name(_) | Node::Typed(..) => {}
+            Node::Num(_) | Node::Str(_) | Node::Name(_) | Node::Field(_) | Node::Typed(..) => {}
         }
     }
 
@@ -162,6 +167,7 @@ impl<'t> Syn<'t> {
         }
         match &self.node {
             Node::Name(n) => n.to_string(),
+            Node::Field(n) => format!(".{n}"),
             Node::Num(n) => n.written.to_string(),
             Node::Str(t) => t.to_string(),
             Node::Applied { sym, operands, .. } => match &operands[..] {

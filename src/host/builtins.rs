@@ -649,8 +649,8 @@ impl std::fmt::Debug for BuiltinRef {
 pub(crate) enum Maker {
     /// The constructor of a tag.
     Tag(Sym),
-    /// A `case` of the branches (tag, form, pattern, binds) and whether it is idle.
-    Case(Vec<(Option<Sym>, crate::types::sums::Form, String, bool)>, bool),
+    /// A `case` of the branches and whether it is idle.
+    Case(Vec<crate::types::sums::Branch>, bool),
     /// The method `k` of the trait of the number `seq` (`Trait::seq`), whatever its signature.
     Method(usize, u64),
 }

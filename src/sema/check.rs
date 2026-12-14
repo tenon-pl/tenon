@@ -287,7 +287,7 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut 
         }
         Pipe::Seq(ps) => all(ps, read, bound, seen),
         Pipe::Unpack(_, q, _) => globals_read(q, defs, read, bound, seen),
-        Pipe::Tuple(ps, _) => all(ps, read, bound, seen),
+        Pipe::Tuple(ps, ..) => all(ps, read, bound, seen),
         Pipe::Apply(_, args) => all(args, read, bound, seen),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => {}
     }
@@ -406,7 +406,7 @@ impl Uses {
                 self.bound_as(*r, FUNCTION);
             }
             Pipe::Bind(_, v, ..) => self.walk(v),
-            Pipe::Tuple(ps, _) => ps.iter().for_each(|q| self.walk(q)),
+            Pipe::Tuple(ps, ..) => ps.iter().for_each(|q| self.walk(q)),
             Pipe::Unpack(slots, e, _) => {
                 self.walk(e);
                 for x in slots.iter() {
@@ -720,7 +720,7 @@ impl Pure {
             Pipe::Lit(_) | Pipe::Name(_) => true,
             Pipe::Var(Slot::Global(_) | Slot::Local(_, Holds::Value) | Slot::Param(..)) => true,
             Pipe::Var(_) => false,
-            Pipe::Seq(ps) | Pipe::Tuple(ps, _) => ps.iter().all(|q| self.pure_in(q, defs, seen, run)),
+            Pipe::Seq(ps) | Pipe::Tuple(ps, ..) => ps.iter().all(|q| self.pure_in(q, defs, seen, run)),
             Pipe::App(Fun::Builtin(b), args) => b.sig.pure && args.iter().all(|q| self.pure_in(q, defs, seen, run)),
             Pipe::App(Fun::Def(c), args) => {
                 let d = c.latest_def(defs);

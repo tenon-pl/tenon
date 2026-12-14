@@ -1,0 +1,56 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/fields.txt
+==== exit
+0
+==== stdout
+> # A type whose tags name their fields, values made and taken apart by them.
+> (type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+> a = (acc (.balance = 3, .name = "ann"))
+> a
+(acc (ann, 3))
+> (def (balance x) (case (acc (b = .balance)) b _ 0 x))
+> (balance a)
+3
+> :t acc
+(text, num)->account
+> :t (acc (.name = "b", .balance = 1))
+account
+> :i account
+account is a type of module program
+# A type whose tags name their fields, values made and taken apart by them.
+(type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+> :i acc
+acc is a tag of module program
+# The tag acc of account.
+# (program.acc v:(text, num)) account
+> :i balance
+balance is a function of module program
+# (balance x:account) num
+(def (balance x:account) (case (acc (b = .balance)) b _ 0 x))
+> :browse
+(type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+# defined by def:
+(program.balance x:program.account) num
+# variables:
+program.a:account
+> :show
+(type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+a = (acc (.balance = 3, .name = "ann"))
+a
+# (balance x:account) num
+(def (balance x:account) (case (acc (b = .balance)) b _ 0 x))
+(balance a)
+> (acc (.name = "b"))
+> (acc (.name = "b",
+  ..       .balance = 1))
+(acc (b, 1))
+> (closed (.wy = "x"))
+> .balance
+> (.balance a)
+> (type pair <two: (a: num, num)>)
+==== stderr
+error: acc needs the field balance
+error: closed has no field wy; it has .why
+error: .balance is written only with a =: (TAG (.balance = VALUE)) makes a value, the pattern (TAG (NAME = .balance)) of case takes one apart
+error: .balance is written only with a =: (TAG (.balance = VALUE)) makes a value, the pattern (TAG (NAME = .balance)) of case takes one apart
+error: two names some of its positions: name all of them or none

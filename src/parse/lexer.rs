@@ -12,6 +12,8 @@ pub(crate) enum Tok<'s> {
     Pipe,
     Num(Number<'s>),
     Name(&'s str),
+    /// A name right after a `.`, a field, without the `.`.
+    Field(&'s str),
     /// `'` and a name, a Rust lifetime, which only a Rust path in a registered source writes.
     Lifetime(&'s str),
     /// Names joined by `::`, a Rust path, which only a registered source writes.
@@ -343,6 +345,12 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
             b']' | b'}' => (Tok::CloseDelim(c), 1),
             c if symbol_char(c as char) => {
                 let len = symbol_len(&s[i..]);
+                if c == b'.' && len == 1 && cs.get(i + 1).is_some_and(|c| name_start(*c as char)) {
+                    let end = i + 1 + name_len(&s[i + 1..])?;
+                    out.push(Token { tok: Tok::Field(&s[i + 1..end]), start: i as u32, end: end as u32 });
+                    i = end;
+                    continue;
+                }
                 let spacing = Spacing { before: space_before(i), after: space_at(i + len) };
                 (sym_tok(&s[i..i + len], spacing), len)
             }
@@ -631,6 +639,7 @@ pub(crate) fn show_tok(t: Option<&Tok>) -> String {
             Tok::Pipe => "|>".into(),
             Tok::Num(n) => n.written.to_string(),
             Tok::Name(n) | Tok::Lifetime(n) | Tok::Path(n) | Tok::Sym(n, _) | Tok::Str(n) => n.to_string(),
+            Tok::Field(n) => format!(".{n}"),
             Tok::Assign => "=".into(),
             Tok::At => "@".into(),
             Tok::Colon => ":".into(),

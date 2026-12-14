@@ -406,3 +406,31 @@ o = (some inc)
 
 # expect stderr: 6 a
 # expect signature run_at: (run_at n:num d:a o:(op a)) a
+
+# ---
+# sums.md section 8: the first example block.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+ann = (acc (.name = "ann", .balance = 0))
+(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
+(def (balance_of a) (case (acc (b = .balance)) b a))
+(print ann (ann |> (deposit 5)) (acc ("bob", 7)) (balance_of ann))
+
+# expect stderr: (acc (ann, 0)) (acc (ann, 5)) (acc (bob, 7)) 0
+# expect signature balance_of: (balance_of a:account) num
+
+# ---
+# sums.md section 8: the examples.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(type rule <rule: (name: text, run: num->num)>)
+(type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | dot>)
+double = (rule (.run = (id * 2), .name = "double"))
+(def (go n:num r) (case (rule (f:num->num = .run)) (f n) r))
+(print (go 4 double) (3 |> (circle (.r = inc))))
+(def (area s) (case (circle (r = .r)) 3 * r * r (rect (h = .h, w = .w)) w * h dot 0 s))
+(print (area (rect (.h = 2, .w = 5))))
+
+# expect stderr: 8 (circle 4)
+# expect stderr: 10
+# expect signature go: (go n:num r:rule) num

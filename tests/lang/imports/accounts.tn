@@ -1,0 +1,6 @@
+# Types whose tags name what they carry.
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+(type @derive show (box a) <box: (v: a) | pair: (left: a, right: a)>)
+(def (new name:text) (acc (.balance = 0, .name = name)))
+(def (deposit n:num a) (case (acc (b = .balance, who = .name)) (acc (.name = who, .balance = b + n)) a))
+(def @inline (swapped x y) (pair (.right = x, .left = y)))

@@ -3,7 +3,7 @@
 use crate::sema::ast::{Holds, Pipe, Slot, show_tuple_taken, stage};
 use crate::sema::elab::Elab;
 use crate::sym::Sym;
-use crate::parse::syntax::{Node, Pipeline, Syn};
+use crate::parse::syntax::{Lhs, Node, Pipeline, Syn};
 use crate::types::Ty;
 use crate::interp::vars::var_index;
 
@@ -11,20 +11,28 @@ impl<'a> Elab<'a> {
     /// `(a, b, ...)`.
     pub(crate) fn tuple_literal(&mut self, x: &Syn) -> Result<Pipe, String> {
         let positions = x.tuple().expect("a tuple");
-        let ps = positions.iter().map(|pl| self.inside(|e| e.position(pl))).collect::<Result<Vec<_>, _>>()?;
-        Ok(Pipe::Tuple(ps.into(), Default::default()))
+        let ps = positions.iter().map(|pl| self.inside(|e| e.position(pl, false))).collect::<Result<Vec<_>, _>>()?;
+        Ok(Pipe::Tuple(ps.into(), Default::default(), None))
     }
 
-    /// A position of a tuple, one item.
-    fn position(&mut self, pl: &Pipeline) -> Result<Pipe, String> {
+    /// A position of a tuple, one item; the right side of `.NAME = VALUE` where it is a `field`.
+    pub(crate) fn position(&mut self, pl: &Pipeline, field: bool) -> Result<Pipe, String> {
         let st = &pl.stages[0];
-        let x = &st.items[0];
-        if let Node::Assign(crate::parse::syntax::Lhs::Name(n) | crate::parse::syntax::Lhs::Typed(n, _), _) = &x.node {
-            return Err(format!("a position of a tuple is a value, not an assignment: {n} = ..."));
+        let x = match &st.items[0].node {
+            Node::Assign(Lhs::Field(_), rhs) if field => rhs,
+            _ => &st.items[0],
+        };
+        let what = if field { "what a field is given" } else { "a position of a tuple" };
+        if let Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) = &x.node {
+            return Err(format!("{what} is a value, not an assignment: {n} = ..."));
         }
         let p = self.stage(x)?;
         if pl.stages.len() > 1 {
-            return Err(format!("a position of a tuple is one value or step: write a pipeline in parentheses, as in (({} |> ...), 1)", stage(&p)));
+            let written = match &st.items[0].node {
+                Node::Assign(Lhs::Field(n), _) if field => format!("(.{n} = ({} |> ...))", stage(&p)),
+                _ => format!("(({} |> ...), 1)", stage(&p)),
+            };
+            return Err(format!("{what} is one value or step: write a pipeline in parentheses, as in {written}"));
         }
         if let Some(y) = st.items.get(1) {
             return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or ) in a tuple, found {}", self.tok(y.at))));

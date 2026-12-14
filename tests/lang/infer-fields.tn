@@ -1,0 +1,181 @@
+# Signatures of functions that make and take apart by fields, and of a tag with fields.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type (pair a b) <pair: (left: a, right: b)>)
+(type shape <circle: (r: num) | dot>)
+(def (make n b) (acc (.balance = b, .name = n)))
+(def (flip p) (case (pair (l = .left, r = .right)) (pair (.left = r, .right = l)) p))
+(def (only_left p) (case (pair (l = .left)) l p))
+(def (radius s) (case (circle (x = .r)) x dot 0 s))
+(def (by_position x) (acc x))
+
+# expect signature make: (make n:text b:num) account
+# expect signature flip: (flip p:(pair a b)) (pair b a)
+# expect signature only_left: (only_left p:(pair a b)) a
+# expect signature radius: (radius s:shape) num
+# expect signature by_position: (by_position x:(text, num)) account
+# expect warning: (def (make n b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (flip p) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (only_left p) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (radius s) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (by_position x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A field of the wrong type is named.
+(type account <acc: (name: text, balance: num)>)
+(acc (.balance = "a", .name = "b"))
+
+# expect error: the field balance takes num; "a" gives text, not a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f n:num) (acc (.name = n, .balance = n)))
+
+# expect error: def (f n): the field name takes text; n is num, not a text
+
+# ---
+(type shape <circle: (r: num) | dot>)
+(circle (.r = "a"))
+
+# expect error: the field r takes num; "a" gives text, not a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(acc (.balance = 1.5, .name = "b"))
+
+# expect error: the field balance takes num; 1.5 gives f64, not a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(acc (.balance = (assert 1), .name = "b"))
+
+# expect error: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where the field balance takes a value
+
+# ---
+# A function where a field takes a value.
+(type account <acc: (name: text, balance: num)>)
+(def (inc n:num) n + 1)
+(acc (.balance = inc, .name = "b"))
+
+# expect error: the field balance takes num; inc is num->num (the program starts with no previous output)
+
+# ---
+(type shape <circle: (r: num) | dot>)
+(def (inc n:num) n + 1)
+(circle (.r = inc))
+
+# expect error: the field r takes num; inc is num->num (the program starts with no previous output)
+
+# ---
+(type rule <rule: (name: text, run: num->num)>)
+(rule (.run = "a", .name = "b"))
+
+# expect error: the field run takes num->num; "a" gives text, not a num
+
+# ---
+(type rule <rule: (run: num->num)>)
+(def (two a:num b:num) a + b)
+(rule (.run = two))
+
+# expect error: the field run takes num->num; two is num->num->num
+
+# ---
+(import imports.flow)
+(type (pair a) <pair: (left: a, right: a)>)
+(pair (.right = 1, .left = "a"))
+
+# expect error: the field left takes num; "a" gives text, not a num
+
+# ---
+# A function taken by a field needs its type written.
+(type rule <rule: (name: text, run: num->num)>)
+(def (f r) (case (rule (g = .run)) (g 1) r))
+
+# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+
+# ---
+(type rule <rule: (name: text, run: num->num)>)
+(def (f r) (case (rule (g = .run, n = .name)) g r))
+
+# expect error: def (f r): the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
+
+# ---
+(type rule <rule: (run: num->num)>)
+(def (f r) (case (rule (g = .run)) g r))
+
+# expect error: def (f r): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
+
+# ---
+# The type written for a name is checked against its field.
+(type account <acc: (name: text, balance: num)>)
+(def (f a) (case (acc (b:text = .balance)) b a))
+
+# expect error: def (f a): b holds text; the field balance gives num
+
+# ---
+(type rule <rule: (name: text, run: num->num)>)
+(def (f r) (case (rule (g:text->num = .run)) (g "a") r))
+
+# expect error: def (f r): g holds text->num; the field run gives num->num
+
+# ---
+(type shape <circle: (r: num) | dot>)
+(def (f s) (case (circle (x:text = .r)) x dot "" s))
+
+# expect error: def (f s): x holds text; the value it is bound to is num
+
+# ---
+(type (pair a b) <pair: (left: a, right: b)>)
+(def (f p:(pair num text)) (case (pair (x:num = .right)) x p))
+
+# expect error: def (f p): case takes x:(pair a num) here, for x:(pair a b); p is (pair num text)
+
+# ---
+# A name bound by a field and not read.
+(type account <acc: (name: text, balance: num)>)
+(def (f a) (case (acc (b = .balance, n = .name)) b a))
+(print (f (acc ("a", 1))))
+
+# expect stderr: 1
+# expect warning: f: variable n is bound and never read
+
+# ---
+# Messages write the call and the case as they are written.
+(type account <acc: (name: text, balance: num)>)
+(acc (.balance = 1, .name = "a")) + 1
+
+# expect error: (acc (.balance = 1, .name = "a")) + 1 has operands of two types: account and num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (g t:text) t)
+(def (f a) (g (case (acc (b = .balance)) b a)))
+
+# expect error: def (f a): g takes t:text; (case (acc (b = .balance)) b a) gives num, not a text
+
+# ---
+(type shape <circle: (r: num) | dot>)
+(def (g t:text) t)
+(g (circle (.r = 2 + 3)))
+
+# expect error: g takes t:text; (circle (.r = 2 + 3)) gives shape, not a text
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f a) (case (acc (b = .balance)) b (other (b = .x)) 0 a))
+
+# expect error: unknown name other
+
+# ---
+(type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
+(def @inline (m n:num) n + 1)
+(plain (.f = m))
+
+# expect error: m is @inline, a macro put in place where it is written, which is no function value: the field f takes num->num; write the steps it stands for, or define m without @inline
+
+# ---
+(type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
+(def @inline (m n:num) n + 1)
+(rule (.run = m, .name = "m"))
+
+# expect error: m is @inline, a macro put in place where it is written, which is no function value: the field run takes num->num; write the steps it stands for, or define m without @inline
