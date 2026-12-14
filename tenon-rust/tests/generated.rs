@@ -100,3 +100,11 @@ fn host_functions_are_called_by_their_paths() {
         ],
     );
 }
+
+#[test]
+fn what_is_written_nests_to_any_depth() {
+    let nest = |open: &str, x: &str, close: &str, n: usize| format!("{}{x}{}", open.repeat(n), close.repeat(n));
+    module(&format!("(def (f x:num) {})\n(f 1)", nest("(if x ", "1", " 2 0)", 5000)));
+    module(&format!("(def (f x:num?) {})\n(f none)", nest("(case (some v) v none ", "1", " x)", 5000)));
+    module(&format!("x = 1\nx{}", " && x".repeat(5000)));
+}

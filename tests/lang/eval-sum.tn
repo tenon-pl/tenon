@@ -209,3 +209,11 @@ r = (rose (1, (one (rose (2, empty)))))
 (print (get (just 6)) (get (imports.opt2.just 5)))
 
 # expect error: get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)
+
+# ---
+# A name bound in a branch, in a branch inside it and around both.
+(import imports.flow)
+(def (f x:num? y:num?) v = 1 |> w = (case (some v) (u = (case (some v) (v + 100) none v y) |> (v * 10 + u)) none v x) |> (v, w))
+(print (f (some 2) (some 3)) (f (some 2) none) (f none none))
+
+# expect stderr: (1, 123) (1, 22) (1, 1)
