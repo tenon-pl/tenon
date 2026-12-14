@@ -6,6 +6,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
 use super::calls::HostLast;
 use super::closures::Env;
+use super::tuples::{field, spaced, tuple_of};
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
 /// What the code of one function needs while it is written.
@@ -589,6 +590,7 @@ impl<'f> Fc<'f> {
                 self.declared.head(tmp.clone(), "_".into());
                 for (k, l) in ls.iter().enumerate() {
                     let Some(l) = *l else { continue };
+                    let k = field(k, ls.len());
                     if s.lends.contains(&l) {
                         writeln!(out, "let {} = &{tmp}.{k};", self.name(l)).unwrap();
                         self.declared.insert(l);
@@ -642,12 +644,8 @@ impl<'f> Fc<'f> {
                 }
             }
             Rhs::Tuple(xs) => {
-                let mut s = String::from("(");
-                for x in xs {
-                    s += &self.read(g, x)?;
-                    s += ", ";
-                }
-                s + ")"
+                let xs: Vec<String> = xs.iter().map(|x| self.read(g, x)).collect::<R<_>>()?;
+                tuple_of(&xs, spaced)
             }
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
             Rhs::Apply(a) => self.apply(g, a)?,

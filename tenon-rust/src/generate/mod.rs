@@ -1,6 +1,6 @@
 //! The IR of a program written as Rust: a foreign type the Rust type its item declares (`num`
 //! `u64`, `[X]` `tenon_std::List<X>`), the `@rust Option` alias `Option`, another sum an `enum` of its own (carried
-//! values in `Rc`), a tuple a tuple, a function value `rt::FnVal`; each
+//! values in `Rc`), a tuple a tuple, of more than 12 positions an `rt::Long`, a function value `rt::FnVal`; each
 //! function an `fn` returning `Result<_, Error>`, its function parameters generic `&F: rt::Func`, its
 //! parameters borrowed or taken as ownership marks them; a function argument a Rust closure
 //! borrowing the locals of the run it is written in, with the number `Step::id` gives (`IdRule`);
@@ -15,6 +15,7 @@ mod calls;
 mod closures;
 mod dicts;
 mod register;
+mod tuples;
 mod types;
 mod uses;
 

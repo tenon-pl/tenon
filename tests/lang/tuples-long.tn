@@ -1,0 +1,200 @@
+# Tuples of more than 12 positions: made, taken apart, printed.
+(a12, b12, c12, d12, e12, f12, g12, h12, i12, j12, k12, l12) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+(print (l12, k12, j12, i12, h12, g12, f12, e12, d12, c12, b12, a12))
+(a13, b13, c13, d13, e13, f13, g13, h13, i13, j13, k13, l13, m13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+(print (m13, l13, k13, j13, i13, h13, g13, f13, e13, d13, c13, b13, a13))
+(a24, b24, c24, d24, e24, f24, g24, h24, i24, j24, k24, l24, m24, n24, o24, p24, q24, r24, s24, t24, u24, v24, w24, x24) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+(print (x24, w24, v24, u24, t24, s24, r24, q24, p24, o24, n24, m24, l24, k24, j24, i24, h24, g24, f24, e24, d24, c24, b24, a24))
+(a25, b25, c25, d25, e25, f25, g25, h25, i25, j25, k25, l25, m25, n25, o25, p25, q25, r25, s25, t25, u25, v25, w25, x25, y25) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25)
+(print (y25, x25, w25, v25, u25, t25, s25, r25, q25, p25, o25, n25, m25, l25, k25, j25, i25, h25, g25, f25, e25, d25, c25, b25, a25))
+(a30, b30, c30, d30, e30, f30, g30, h30, i30, j30, k30, l30, m30, n30, o30, p30, q30, r30, s30, t30, u30, v30, w30, x30, y30, z30, A30, B30, C30, D30) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+(print (D30, C30, B30, A30, z30, y30, x30, w30, v30, u30, t30, s30, r30, q30, p30, o30, n30, m30, l30, k30, j30, i30, h30, g30, f30, e30, d30, c30, b30, a30))
+
+# expect stderr: (12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1)
+# expect stderr: (13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1)
+# expect stderr: (24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1)
+# expect stderr: (25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1)
+# expect stderr: (30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1)
+
+# ---
+# Some positions are read, the others are _; a number, a text and a list in one tuple.
+t = (1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3), 1, "b", (list.one 3))
+(a0, a1, _, _, _, _, _, _, _, _, _, a11, a12, a13, _, _, _, _, _, _, _, _, _, a23, a24, a25, a26) = t
+(print a0 a1 a11 a12 a13 a23 a24 a25 a26)
+(_, _, _, _, _, _, _, _, _, _, _, _, _, _, a14, _, _, _, _, _, _, _, _, _, _, _, _) = t
+(print a14 (a14 == (list.one 3)) t)
+
+# expect stderr: 1 b [3] 1 b [3] 1 b [3]
+# expect stderr: [3] 1 (1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3], 1, b, [3])
+
+# ---
+# == and the orders read every position, the first that differs decides.
+(def (cmp x y) ((x == y), (x < y), (x <= y), (x > y), (x != y)))
+a = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+(print (cmp a a) (cmp a (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31)) (cmp a (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)) (cmp a (0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)))
+b = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "x")
+(print (cmp b b) (cmp b (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "y")) (cmp b (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, "a")))
+c = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, nan)
+(print (cmp c c) ((list.one a) == (list.one a)) (distinct (list.concat (list.one b) (list.concat (list.one b) (list.one (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "y"))))))
+
+# expect stderr: (1, 0, 1, 0, 0) (0, 1, 1, 0, 1) (0, 0, 0, 1, 1) (0, 0, 0, 1, 1)
+# expect stderr: (1, 0, 1, 0, 0) (0, 1, 1, 0, 1) (0, 1, 1, 0, 1)
+# expect stderr: (0, 0, 0, 0, 1) 1 [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, x), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, y)]
+
+# ---
+# @derive eq, ord and show of sums carrying them, and impls of their own inside.
+(type @derive eq @derive ord @derive show s <p: (num, num, num, num, num, num, num, num, num, num, num, num, num) | q: (num, num, num, num, num, num, num, num, num, num, num, num, s) | r>)
+(type u <u: num>)
+(impl (show u) (def (show x) (case (u n) (show (n + 1)) x)))
+(impl (eq u) (def (== x y) 1))
+(def (cmp x y) ((x == y), (x < y), (x <= y)))
+a = (p (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))
+b = (q (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, a))
+(print a b (cmp a b) (cmp b a) (cmp b b) (cmp b (q (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, r))) (cmp a (p (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14))))
+(print ((u 0), (u 1), (u 2), (u 3), (u 4), (u 5), (u 6), (u 7), (u 8), (u 9), (u 10), (u 11), (u 12)) (((u 0), (u 1), (u 2), (u 3), (u 4), (u 5), (u 6), (u 7), (u 8), (u 9), (u 10), (u 11), (u 12)) == ((u 1), (u 2), (u 3), (u 4), (u 5), (u 6), (u 7), (u 8), (u 9), (u 10), (u 11), (u 12), (u 13))))
+
+# expect stderr: (p (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (q (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, (p (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)))) (0, 1, 1) (0, 0, 0) (1, 0, 1) (0, 1, 1) (0, 1, 1)
+# expect stderr: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) 1
+
+# ---
+# Long in long, long in short, short in long, in lists and options.
+a = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+b = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, a, (1, "x"), a)
+(_, _, _, _, _, _, _, _, _, _, _, _, c, de, f) = b
+(d, e) = de
+(print b c d e (c == f))
+g = (a, b, 3)
+(def (head t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (x, _, _, _, _, _, _, _, _, _, _, _, _) = t |> x)
+(h, i, j) = g
+(print (h == a) (i == b) j g)
+l = (list.concat (list.one a) (list.one (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)))
+(print l (list.index 1 l) (opt.some b) ((opt.some a) == (list.index 0 l)) (list.map head l))
+
+# expect stderr: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), (1, x), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) 1 x 1
+# expect stderr: 1 1 3 ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), (1, x), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)), 3)
+# expect stderr: [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)] (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), (1, x), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) 1 [1, 2]
+
+# ---
+# As the last parameter, what a call lacks, and the value a call is given.
+(import imports.flow)
+(def (last t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (_, _, _, _, _, _, _, _, _, _, _, a11, a12) = t |> a11 * 100 + a12)
+(def (second k:num t) (_, a1, _, _, _, _, _, _, _, _, _, _, _) = t |> a1 + k)
+(def (kept x n:num) (if n x x 0))
+(print ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) |> last))
+(print ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) |> (second 5) |> (print (last (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)))))
+(def (add14 p0:num p1:num p2:num p3:num p4:num p5:num p6:num p7:num p8:num p9:num p10:num p11:num p12:num p13:num) p0 + p1 * 2 + p2 * 3 + p3 * 4 + p4 * 5 + p5 * 6 + p6 * 7 + p7 * 8 + p8 * 9 + p9 * 10 + p10 * 11 + p11 * 12 + p12 * 13 + p13 * 14)
+(print ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) |> add14))
+(print ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) |> (add14 7)))
+(print (last (kept (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) 2)) (add14 1 2 3 4 5 6 7 8 9 10 11 12 13 14))
+
+# expect stderr: 1213
+# expect stderr: 1415
+# expect stderr: 7
+# expect stderr: 1015
+# expect stderr: 917
+# expect stderr: 1213 1015
+
+# ---
+# Parameters and results of function values, those of more than 12 parameters, captured.
+(import imports.flow)
+(def (last t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (_, _, _, _, _, _, _, _, _, _, _, a11, a12) = t |> a11 * 100 + a12)
+(def (ap f x) (f x))
+(def (add14 p0:num p1:num p2:num p3:num p4:num p5:num p6:num p7:num p8:num p9:num p10:num p11:num p12:num p13:num) p0 + p1 * 2 + p2 * 3 + p3 * 4 + p4 * 5 + p5 * 6 + p6 * 7 + p7 * 8 + p8 * 9 + p9 * 10 + p10 * 11 + p11 * 12 + p12 * 13 + p13 * 14)
+(def (use h:num->num->num->num->num->num->num->num->num->num->num->num->num->num->num) (h 1 2 3 4 5 6 7 8 9 10 11 12 13 14) + (ap h (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)))
+(def (made n:num) (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, n))
+(def (sum t:(num, num, num, num, num, num, num, num, num, num, num, num, num) x:num) (a0, _, _, _, _, _, _, _, _, _, _, _, a12) = t |> x + a0 + a12)
+(def (fn_of g:_->_) g)
+(def (kept t) h:num->num = (sum t) |> (fn_of h))
+(def (held t:(num, num, num, num, num, num, num, num, num, num, num, num, num) n:num) (last t) + n)
+(def (two f:num->(num, num, num, num, num, num, num, num, num, num, num, num, num) n:num) (last (f n)) + (last (f (n + 1))))
+g:(num, num, num, num, num, num, num, num, num, num, num, num, num)->num = last
+m:num->(num, num, num, num, num, num, num, num, num, num, num, num, num) = made
+k:num->num = (held (made 9))
+fs = (g, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, k)
+r:num->num = (kept (m 3))
+(print (ap last (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (use add14) (two made 5) (two ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, id)) 5) (g (m 3)) (k 1) (r 1))
+(f0:(num, num, num, num, num, num, num, num, num, num, num, num, num)->num, _, _, _, _, _, _, _, _, _, _, _, _, f1:num->num) = fs
+(print (f0 (made 4)) (f1 2) (list.map last (list.concat (list.one (made 1)) (list.one (made 2)))))
+(print (list.map made (list.concat (list.one 1) (list.one 2))))
+
+# expect stderr: 1213 2030 2411 2411 1203 1210 5
+# expect stderr: 1204 1211 [1201, 1202]
+# expect stderr: [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2)]
+
+# ---
+# A variable changed in place, also in a step, a global variable, rounds of self tail calls.
+(import imports.flow)
+(def (step t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) = t |> (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a0))
+g = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+(def (bump n:num) (a0, _, _, _, _, _, _, _, _, _, _, _, a12) = g |> g = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, a12 + n) |> a0)
+(def (rounds t:(num, num, num, num, num, num, num, num, num, num, num, num, num) n:num) (if (n == 0) t (rounds (step t) (n - 1)) 0))
+(def (texts t:(text, text, text, text, text, text, text, text, text, text, text, text, text) n:num) (_, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) = t |> (if (n == 0) t (texts (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, "z") (n - 1)) 0))
+(def (inside l:[num]) t = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) |> u = (list.map (x:num = id |> t = (step t) |> (a0, _, _, _, _, _, _, _, _, _, _, _, _) = t |> a0 + x) l) |> (t, u))
+(print (rounds g 5) (rounds g 1000) (bump 7) g (bump 1) g)
+(print (texts ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m") 3))
+(print (inside (list.concat (list.one 10) (list.one 20))))
+(def (again n:num) t = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, n) |> t = (step t) |> u = t |> t = (step t) |> (t, u))
+(print (again 0))
+
+# expect stderr: (6, 7, 8, 9, 10, 11, 12, 13, 1, 2, 3, 4, 5) (13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) 1 (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) 1 (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+# expect stderr: (d, e, f, g, h, i, j, k, l, m, z, z, z)
+# expect stderr: ((3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1, 2), [12, 23])
+# expect stderr: ((3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2), (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1))
+
+# ---
+# Positions converted, filled by the step before, and through junctions.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (op t:(num, num, num, num, num, num, num, num, num, num, num, num, num?)) (a0, _, _, _, _, _, _, _, _, _, _, _, a12) = t |> (else 0 a12) + a0)
+(def (last t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (_, _, _, _, _, _, _, _, _, _, _, a11, a12) = t |> a11 * 100 + a12)
+(def (count l:[(num, num, num, num, num, num, num, num, num, num, num, num, num)]) (list.map last l))
+(print (op (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (op (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, none)))
+(print (3 |> (inc, id, (id * 2), inc, id, (id * 2), inc, id, (id * 2), inc, id, (id * 2), inc, id, (id * 2))))
+l = (list.concat (list.one (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (list.one (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)))
+(print (l |> last) ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) |> count) (list.map last l))
+
+# expect stderr: 14 1
+# expect stderr: (4, 3, 6, 4, 3, 6, 4, 3, 6, 4, 3, 6, 4, 3, 6)
+# expect stderr: [1213, 1314] [1213] [1213, 1314]
+
+# ---
+# Functions of any type: one that gives a pair of it, each position its own type.
+(def (twice x) (x, x))
+(def (turn t) (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) = t |> (a12, a11, a10, a9, a8, a7, a6, a5, a4, a3, a2, a1, a0))
+(def (pick c x y) (if c x y 0))
+t = (1, "b", (2, 3), 4, 5, 6, 7, 8, 9, 10, 11, (list.one 12), 1.5)
+(print (turn t) (turn (turn t)) ((turn (turn t)) == t) (twice t) (pick 0 t t))
+(print (turn (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)) (turn ((turn t), 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, (turn t))))
+
+# expect stderr: (1.5, [12], 11, 10, 9, 8, 7, 6, 5, 4, (2, 3), b, 1) (1, b, (2, 3), 4, 5, 6, 7, 8, 9, 10, 11, [12], 1.5) 1 ((1, b, (2, 3), 4, 5, 6, 7, 8, 9, 10, 11, [12], 1.5), (1, b, (2, 3), 4, 5, 6, 7, 8, 9, 10, 11, [12], 1.5)) (1, b, (2, 3), 4, 5, 6, 7, 8, 9, 10, 11, [12], 1.5)
+# expect stderr: (13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1) ((1.5, [12], 11, 10, 9, 8, 7, 6, 5, 4, (2, 3), b, 1), 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, (1.5, [12], 11, 10, 9, 8, 7, 6, 5, 4, (2, 3), b, 1))
+
+# ---
+# List functions of the host take and give them, with their dictionaries.
+(import imports.flow)
+a = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+b = (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+l = (list.concat (list.one b) (list.concat (list.one a) (list.one b)))
+(print (distinct l) (list.index 1 l) (filter (id == a) l) (same a b) (same a a) ((list.one a) == (list.one a)))
+
+# expect stderr: [(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14), (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)] (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)] 0 1 1
+
+# ---
+# Sixty positions.
+t = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60)
+(a0, _, _, _, _, _, _, _, _, _, _, a11, a12, _, _, _, _, _, _, _, _, _, _, a23, a24, _, _, _, _, _, _, _, _, _, _, a35, a36, _, _, _, _, _, _, _, _, _, _, a47, a48, _, _, _, _, _, _, _, _, _, _, a59) = t
+(print a0 a11 a12 a23 a24 a35 a36 a47 a48 a59 (t == t) t)
+
+# expect stderr: 1 12 13 24 25 36 37 48 49 60 1 (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60)
+
+# ---
+# A position's type and the number of names are checked as in a short one.
+(def (f t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) t)
+(f (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "x"))
+
+# expect error: position 12 of the tuple takes num; "x" gives text, not a num
+
+# ---
+(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+
+# expect error: (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) binds 14 names, but (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) is (num, num, num, num, num, num, num, num, num, num, num, num, num), which has 13 positions
