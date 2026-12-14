@@ -1489,10 +1489,11 @@ impl<'t> Reader<'t> {
                 false => None,
             };
             if cx.is_some() {
-                if tags.iter().any(|(m, _)| *m == w) {
+                let tag = self.sym_at(at, w);
+                if tags.iter().any(|(m, _)| *m == tag) {
                     return Err(format!("tag {w} appears twice in {}", self.whole));
                 }
-                tags.push((self.sym_at(at, w), t));
+                tags.push((tag, t));
             }
             if self.type_sym("|") {
                 continue;

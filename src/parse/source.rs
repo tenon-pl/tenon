@@ -1397,7 +1397,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
             let mut prefixed = String::new();
             for t in body {
                 match &t.tok {
-                    Tok::Name(m) if !local(m) => ns.extend(defined(m)),
+                    Tok::Name(m) => ns.extend(defined(m).filter(|_| !local(m))),
                     Tok::Sym(m, _) if operators => {
                         ns.extend(defined(m));
                         prefixed.clear();

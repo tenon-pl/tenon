@@ -127,7 +127,8 @@ fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, prefixes:
     out[1].extend(uses.idle_assign.iter().map(|t| at(format!("{} {t} is bound and never read", uses.kind_text(t)))));
     out[1].extend(uses.reassigned.iter().map(|v| at(format!("{v} is assigned again before anything reads it"))));
     let earlier = &uses.bound[..uses.earlier];
-    let named = bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && !earlier.contains(r));
+    let params: rustc_hash::FxHashSet<Name> = params.iter().map(|p| (*p).into()).collect();
+    let named = bound.iter().filter(|r| !params.contains(r) && !earlier.contains(r));
     let mut named: Vec<(std::borrow::Cow<str>, &Name)> = named.map(|r| (r.written(), r)).collect();
     named.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
     named.dedup_by(|a, b| a.0 == b.0);
