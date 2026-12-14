@@ -250,9 +250,9 @@ impl Compiled {
     /// lowering has made so far.
     pub(crate) fn with_method_instance<T>(&self, d: &crate::types::traits::Dict, m: usize, k: impl FnOnce(InstId, &State) -> T) -> Result<T, Error> {
         self.with_lowering(|lw| {
-            let DictExpr::Impl { imp, subs, .. } = lw.dict(d) else { return Err(format!("the method {m} of a tuple's dictionary is no def")) };
+            let DictExpr::Impl { imp, ref subs, .. } = lw.dict(d) else { return Err(format!("the method {m} of a tuple's dictionary is no def")) };
             let MethodImpl::Def { f, dicts } = &lw.st.impls[imp as usize].methods[m] else { return Err(format!("the method {m} of implementation {imp} is no def")) };
-            let (f, ds) = (*f, dicts.iter().map(|x| super::mono::put_dicts(x, &subs)).collect());
+            let (f, ds) = (*f, dicts.iter().map(|x| super::mono::put_dicts(x, subs)).collect());
             let id = lw.with_insts(|ms, lw| ms.reserve(lw, f, d.method_types(m), ds))?;
             Ok(k(id, &lw.st))
         })

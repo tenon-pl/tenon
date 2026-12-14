@@ -514,7 +514,10 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
         Ty::Var(next - 1)
     };
     let mut open = |t: &Option<Ty>| match t {
-        Some(t) => t.map_vars(&mut |_| unknown()),
+        Some(t) => {
+            let mut holes: crate::hash::FastMap<u32, Ty> = Default::default();
+            t.map_vars(&mut |k| holes.entry(k).or_insert_with(&mut unknown).clone())
+        }
         None => unknown(),
     };
     let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();

@@ -511,7 +511,7 @@ pub struct RustMethod {
 }
 
 /// A dictionary of a trait.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum DictExpr {
     /// An implementation, with the dictionaries of its context.
     Impl { tr: Full, imp: ImplId, subs: Vec<DictExpr> },
@@ -521,6 +521,23 @@ pub enum DictExpr {
     Param(u32),
 }
 
+impl Clone for DictExpr {
+    fn clone(&self) -> DictExpr {
+        crate::interp::eval::deep(|| match self {
+            DictExpr::Impl { tr, imp, subs } => DictExpr::Impl { tr: *tr, imp: *imp, subs: subs.clone() },
+            DictExpr::Tuple { tr, subs } => DictExpr::Tuple { tr: *tr, subs: subs.clone() },
+            DictExpr::Param(k) => DictExpr::Param(*k),
+        })
+    }
+}
+
+impl Drop for DictExpr {
+    fn drop(&mut self) {
+        if let DictExpr::Impl { subs, .. } | DictExpr::Tuple { subs, .. } = self {
+            crate::interp::eval::drop_deep(subs, Vec::new);
+        }
+    }
+}
 
 impl std::ops::Deref for Callee {
     type Target = CalleeInfo;

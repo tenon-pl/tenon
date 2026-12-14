@@ -2245,6 +2245,9 @@ impl<'f> Cc<'f> {
 
 /// The dictionary `d` of an instance.
 fn dict(st: &ir::State, d: &DictExpr) -> R<Dict> {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| dict(st, d));
+    }
     let subs = |ss: &[DictExpr]| ss.iter().map(|s| dict(st, s)).collect::<R<_>>();
     Ok(match d {
         DictExpr::Param(k) => return Err(format!("the dictionary parameter {k} in an instance")),
