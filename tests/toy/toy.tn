@@ -183,6 +183,15 @@ time_limit:num = unlimited
 # What f gives for s, asked twice and added, none as 0.
 (extern (ask f:sym->num? s:sym) num)
 
+# The name a host reads of p.
+(extern (step_name p:[sym]->[sym] g:[sym]) text)
+
+# The name a host reads of c.
+(extern (cond_name c:sym->num s:sym) text)
+
+# The names a host reads of the functions ps, separated by spaces.
+(extern (step_names ps:[sym]->[sym]... g:[sym]) text)
+
 # A budget, which new_tally and tally make and memo takes from.
 (foreign @clone @rust crate::toy::Tally tally obj)
 

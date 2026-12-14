@@ -1,0 +1,52 @@
+# The name a host function reads of a function parameter: the function's own, or the term as written.
+(import toy)
+(def (main2 g:[sym]) g |> (list.concat g))
+(def (viaparam p:[sym]->[sym] g:[sym]) (step_name p g))
+(def (via2 p:[sym]->[sym] g:[sym]) (viaparam p g))
+(def (pass g:[sym] p:[sym]->[sym]) (p g))
+(def (viaeta p:[sym]->[sym] g:[sym]) (viaparam (pass g p |> main2) g))
+(def (viavar p:[sym]->[sym] g:[sym]) q:[sym]->[sym] = p |> (step_name q g))
+(def (cat a:[sym] b:[sym]) (list.concat a b))
+(def (viacond c:sym->num s:sym) (cond_name c s))
+(def (one_sym s:sym) 1)
+(def @inline (il p:[sym]->[sym] g:[sym]) (step_name p g))
+(def (hold n:num p:[sym]->[sym]) p)
+xs = (list.one (sym "x"))
+s = (sym "y")
+(print (step_name main2 xs) (viaparam main2 xs) (via2 main2 xs) (viavar main2 xs) (il main2 xs))
+(print (step_name (main2 |> main2) xs) (viaparam (main2 |> main2) xs) (viaeta main2 xs) (viavar (cat xs) xs) (step_name (cat xs) xs) (il (cat xs |> main2) xs))
+(print (cond_name one_sym s) (viacond one_sym s) (cond_name (one_sym) s) (cond_name 1 s))
+(print (xs |> (step_names main2 (cat xs) (main2 |> main2))) "." (xs |> (step_names)) (xs |> (step_names main2)))
+(def (gg n:num) f:[sym]->[sym] = main2 |> a = (step_name f xs) |> f:[sym]->[sym] = (cat xs) |> b = (step_name f xs) |> (a, b))
+(print (gg 1))
+
+# expect stderr: main2 main2 main2 main2 main2
+# expect stderr: (main2 |> main2) (main2 |> main2) (pass g p |> main2) (cat xs) (cat xs) (cat xs |> main2)
+# expect stderr: one_sym one_sym one_sym 1
+# expect stderr: main2 (cat xs) (main2 |> main2) .  main2
+# expect stderr: (main2, (cat xs))
+# expect warning: (def (hold n p) ...) is never used: it runs only where a later item calls it
+# expect warning: def (one_sym s): parameter s is never used in the body
+# expect warning: def (hold n p): parameter n is never used in the body
+# expect warning: def (gg n): parameter n is never used in the body
+
+# ---
+(import toy)
+(def (hold n:num p:[sym]->[sym]) p)
+(def (cat a:[sym] b:[sym]) (list.concat a b))
+xs = (list.one (sym "x"))
+(print (step_name (hold 1 (cat xs)) xs))
+
+# expect stderr: (cat xs)
+# expect warning: def (hold n p): parameter n is never used in the body
+
+# ---
+(import toy)
+xs = (list.one (sym "x"))
+(def (cat3 a:[sym] b:[sym] c:[sym]) (list.concat a b))
+(def (ap2 p:[sym]->[sym]->[sym] g:[sym]) (step_name (p g) g))
+(def (ap3 p:[sym]->[sym]->[sym] g:[sym]) q:[sym]->[sym] = (p g) |> (step_name q g))
+(print (ap2 (cat3 xs) xs) (ap3 (cat3 xs) xs))
+
+# expect stderr: (p g) (p g)
+# expect warning: def (cat3 a b c): parameter c is never used in the body

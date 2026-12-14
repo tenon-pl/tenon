@@ -233,10 +233,11 @@ impl<A, B, F: Func<A, B> + ?Sized> Func<A, B> for FnArg<'_, F, A, B> {
     }
 }
 
-/// A function of the run's context as a `Step`, and its number (`Step::id`).
-pub struct StepFn<F>(pub F, pub Option<u64>);
+/// A function of the run's context as a `Step`, its number (`Step::id`) and what gives its name
+/// (`Step::name`).
+pub struct StepFn<F, N>(pub F, pub Option<u64>, pub N);
 
-impl<A, B, F: Fn(&Cx, A) -> Result<B, Error>> Step<A, B> for StepFn<F> {
+impl<A, B, F: Fn(&Cx, A) -> Result<B, Error>, T: Into<String>, N: Fn(&Cx) -> T> Step<A, B> for StepFn<F, N> {
     #[inline]
     fn call(&self, cx: &Cx, x: A) -> Result<B, Error> {
         (self.0)(cx, x)
@@ -244,14 +245,14 @@ impl<A, B, F: Fn(&Cx, A) -> Result<B, Error>> Step<A, B> for StepFn<F> {
     fn id(&self, _: &Cx) -> Option<u64> {
         self.1
     }
-    fn name(&self, _: &Cx) -> String {
-        "step".into()
+    fn name(&self, cx: &Cx) -> String {
+        (self.2)(cx).into()
     }
 }
 
 /// A step that gives a word is also a condition: it holds where the word is not 0. The host
 /// function's parameter type picks which one a call passes.
-impl<A: Clone, B: Word, F: Fn(&Cx, A) -> Result<B, Error>> Cond<A> for StepFn<F> {
+impl<A: Clone, B: Word, F: Fn(&Cx, A) -> Result<B, Error>, T: Into<String>, N: Fn(&Cx) -> T> Cond<A> for StepFn<F, N> {
     #[inline]
     fn holds(&self, cx: &Cx, x: &A) -> Result<bool, Error> {
         Ok((self.0)(cx, x.clone())?.word() != 0)
@@ -259,16 +260,16 @@ impl<A: Clone, B: Word, F: Fn(&Cx, A) -> Result<B, Error>> Cond<A> for StepFn<F>
     fn id(&self, _: &Cx) -> Option<u64> {
         self.1
     }
-    fn name(&self, _: &Cx) -> String {
-        "condition".into()
+    fn name(&self, cx: &Cx) -> String {
+        (self.2)(cx).into()
     }
 }
 
-/// A function of the run's context taking its argument by reference as a `Cond`, and its
-/// number (`Cond::id`).
-pub struct CondFn<F>(pub F, pub Option<u64>);
+/// A function of the run's context taking its argument by reference as a `Cond`, its number
+/// (`Cond::id`) and what gives its name (`Cond::name`).
+pub struct CondFn<F, N>(pub F, pub Option<u64>, pub N);
 
-impl<A, B: Word, F: Fn(&Cx, &A) -> Result<B, Error>> Cond<A> for CondFn<F> {
+impl<A, B: Word, F: Fn(&Cx, &A) -> Result<B, Error>, T: Into<String>, N: Fn(&Cx) -> T> Cond<A> for CondFn<F, N> {
     #[inline]
     fn holds(&self, cx: &Cx, x: &A) -> Result<bool, Error> {
         Ok((self.0)(cx, x)?.word() != 0)
@@ -276,8 +277,8 @@ impl<A, B: Word, F: Fn(&Cx, &A) -> Result<B, Error>> Cond<A> for CondFn<F> {
     fn id(&self, _: &Cx) -> Option<u64> {
         self.1
     }
-    fn name(&self, _: &Cx) -> String {
-        "condition".into()
+    fn name(&self, cx: &Cx) -> String {
+        (self.2)(cx).into()
     }
 }
 

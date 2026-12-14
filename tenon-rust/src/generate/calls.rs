@@ -251,6 +251,7 @@ impl<'f> Fc<'f> {
             let t = self.atom_ty(a);
             let (pa, pr) = g.fn_parts(&t)?;
             let id = self.id_of(a)?;
+            let name = self.name_of(g, a)?;
             let cond = b.host_param(k).is_some_and(|h| matches!(&h.shape, Shape::Cond(_)) || matches!(&h.shape, Shape::Many(s) if matches!(**s, Shape::Cond(_))));
             if let Atom::Local(l) = a
                 && cond
@@ -258,13 +259,13 @@ impl<'f> Fc<'f> {
                 && self.lends_param(*l)
             {
                 let n = self.name(*l);
-                return Ok(format!("&rt::CondFn(|cx: &Cx, x: &{pa}| -> Result<{pr}, Error> {{ {n}(cx, x) }}, {id})"));
+                return Ok(format!("&rt::CondFn(|cx: &Cx, x: &{pa}| -> Result<{pr}, Error> {{ {n}(cx, x) }}, {id}, |_: &Cx| {name})"));
             }
             self.closure_depth += 1;
             let call = self.call_fn(a, "x");
             self.closure_depth -= 1;
             let call = call?;
-            return Ok(format!("&rt::StepFn(|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ {call} }}, {id})"));
+            return Ok(format!("&rt::StepFn(|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ {call} }}, {id}, |_: &Cx| {name})"));
         }
         let e = self.value_arg(g, b, k, p, a)?;
         Ok(match p.rust {

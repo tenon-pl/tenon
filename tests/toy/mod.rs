@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunStep, Start, Step, Tail, TailParam, Value, typed};
 use tenon_std::List;
 use tenon_std::time::clock_ns;
@@ -378,6 +378,18 @@ pub fn ask<F: Step<Sym, Option<u64>>>(cx: &Cx, f: &F, s: &Sym) -> Result<u64, Er
     Ok(f.call(cx, s.clone())?.unwrap_or(0) + f.call(cx, s.clone())?.unwrap_or(0))
 }
 
+pub fn step_name<P: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &P, _: List<Sym>) -> Arc<str> {
+    p.name(cx).into()
+}
+
+pub fn cond_name<C: Cond<Sym>>(cx: &Cx, c: &C, _: &Sym) -> Arc<str> {
+    c.name(cx).into()
+}
+
+pub fn step_names<P: Step<List<Sym>, List<Sym>>>(cx: &Cx, ps: &[P], _: List<Sym>) -> Arc<str> {
+    ps.iter().map(|p| p.name(cx)).collect::<Vec<_>>().join(" ").into()
+}
+
 fn past() -> bool {
     let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
     let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };
@@ -417,6 +429,9 @@ pub fn library() -> Library {
     l.typed("toy.alt", typed!(alt::<Value>));
     l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
     l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));
+    l.typed("toy.step_name", typed!(step_name::<RunStep<List<Sym>, List<Sym>>>));
+    l.typed("toy.cond_name", typed!(cond_name::<RunCond<Sym>>));
+    l.typed("toy.step_names", typed!(step_names::<RunStep<List<Sym>, List<Sym>>>));
     l.on_start(start);
     l
 }

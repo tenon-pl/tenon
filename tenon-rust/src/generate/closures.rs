@@ -24,6 +24,20 @@ impl<'f> Fc<'f> {
         }
     }
 
+    /// The name of the function argument or value `a` holds (`Step::name`), as a Rust expression: of
+    /// a closure that passes a function on, that function's.
+    pub(super) fn name_of(&self, g: &mut Gen, a: &Atom) -> R<String> {
+        let l = local(a)?;
+        match self.repr[l as usize] {
+            Repr::FnRef | Repr::FnVal | Repr::Frozen | Repr::FnArg => Ok(format!("{}.name()", self.name(l))),
+            Repr::RefCell => Ok(format!("{}.borrow().name()", self.name(l))),
+            _ => match self.all.get(&l).map(|c| c.id) {
+                Some(IdRule::Same(x)) => self.name_of(g, &Atom::Local(x)),
+                _ => Ok(self.closure_name(g, l)),
+            },
+        }
+    }
+
     /// The number of the closure `c` made here (`IdRule`).
     pub(super) fn rule_id(&self, c: &Closure) -> R<String> {
         Ok(match c.id {
