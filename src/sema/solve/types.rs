@@ -78,6 +78,11 @@ pub(crate) struct Types {
     stamp: u32,
     held: u32,
     shape: Vec<u32>,
+    /// Lists of the walks, kept for the next one.
+    left: Vec<T>,
+    pairs: Vec<(T, T, bool)>,
+    /// The parts of the types being read (`of`).
+    parts: Vec<T>,
 }
 
 /// A state of the store to go back to.
@@ -118,12 +123,34 @@ impl Types {
 
     /// The function type of `params` giving `result`.
     pub(crate) fn func(&mut self, params: &[T], result: T) -> T {
-        let args: Vec<T> = params.iter().copied().chain([result]).collect();
-        self.made(Head::Fn, &args)
+        self.made_of(Head::Fn, |all| {
+            all.extend_from_slice(params);
+            all.push(result);
+        })
+    }
+
+    /// The type of the outermost constructor `head` on the parts `f` lists.
+    fn made_of(&mut self, head: Head, f: impl FnOnce(&mut Vec<T>)) -> T {
+        let mut all = std::mem::take(&mut self.left);
+        all.clear();
+        f(&mut all);
+        let t = self.made(head, &all);
+        self.left = all;
+        t
     }
 
     pub(crate) fn tuple(&mut self, ts: &[T]) -> T {
         self.made(Head::Tuple, ts)
+    }
+
+    /// Forgets every type, its space kept for others.
+    pub(super) fn clear(&mut self) {
+        self.nodes.clear();
+        self.args.clear();
+        self.trail.clear();
+        self.read.clear();
+        self.seen.clear();
+        (self.floor, self.trials, self.stamp, self.held) = (0, 0, 0, 0);
     }
 
     /// A type equal to no other.
@@ -143,14 +170,11 @@ impl Types {
         }
         let r = match t {
             Ty::Var(k) => return vars(self, *k),
-            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts, vars),
-            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts, vars),
-            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &s.args, vars),
-            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &s.args, vars),
-            Ty::Fn(ps, r) => {
-                let args: Vec<T> = ps.iter().chain([&**r]).map(|t| self.of(t, vars)).collect();
-                self.made(Head::Fn, &args)
-            }
+            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts.iter(), vars),
+            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts.iter(), vars),
+            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &*s.args, vars),
+            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &*s.args, vars),
+            Ty::Fn(ps, r) => self.of_all(Head::Fn, ps.iter().chain([&**r]), vars),
             Ty::Nothing => self.made(Head::Nothing, &[]),
             Ty::RecVar(_) => unreachable!("a type inside a recursive sum"),
         };
@@ -160,9 +184,17 @@ impl Types {
         r
     }
 
-    fn of_all(&mut self, head: Head, ts: &[Ty], vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
-        let args: Vec<T> = ts.iter().map(|t| self.of(t, vars)).collect();
-        self.made(head, &args)
+    fn of_all<'t>(&mut self, head: Head, ts: impl IntoIterator<Item = &'t Ty>, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        let from = self.parts.len();
+        for t in ts {
+            let t = self.of(t, vars);
+            self.parts.push(t);
+        }
+        let parts = std::mem::take(&mut self.parts);
+        let t = self.made(head, &parts[from..]);
+        self.parts = parts;
+        self.parts.truncate(from);
+        t
     }
 
     /// The type `t` was made equal to.
@@ -369,9 +401,14 @@ impl Types {
 
     /// `f` on each unknown in `ts`; notes the types found without any.
     fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
+        if ts.iter().all(|t| self.nodes[self.root(*t).0 as usize].closed) {
+            return;
+        }
         self.stamp += 1;
         self.seen.resize(self.nodes.len(), 0);
-        let mut left: Vec<T> = ts.iter().rev().copied().collect();
+        let mut left = std::mem::take(&mut self.left);
+        left.clear();
+        left.extend(ts.iter().rev());
         let mut passed = Vec::new();
         let mut any = false;
         while let Some(t) = left.pop() {
@@ -394,6 +431,7 @@ impl Types {
         if !any && self.trials == 0 && self.trail.is_empty() {
             passed.iter().for_each(|r| self.nodes[r.0 as usize].closed = true);
         }
+        self.left = left;
     }
 
     fn occurs(&mut self, u: T, t: T) -> bool {
@@ -405,9 +443,17 @@ impl Types {
     /// Makes `a` and `b` equal as far as they can be; where they cannot, the caller goes back to
     /// its mark.
     pub(super) fn unify(&mut self, a: T, b: T) -> Result<(), Clash> {
+        let mut left = std::mem::take(&mut self.pairs);
+        left.clear();
+        left.push((a, b, false));
+        let r = self.unify_all(&mut left);
+        self.pairs = left;
+        r
+    }
+
+    fn unify_all(&mut self, left: &mut Vec<(T, T, bool)>) -> Result<(), Clash> {
         // A pair, or one whose parts were made equal before it is come to again: linked sooner, the
         // parts of one would be hidden from `occurs`, as they are where one fits by a wrong part.
-        let mut left = vec![(a, b, false)];
         let mut wrong = false;
         while let Some((a, b, parts)) = left.pop() {
             let (a, b) = (self.root(a), self.root(b));

@@ -182,6 +182,24 @@ impl Solver {
         Solver { roles, ..Solver::default() }
     }
 
+    /// One without constraints, the space of this one kept; none where that is large.
+    pub(crate) fn cleared(mut self) -> Option<Solver> {
+        if self.all.len() > 1024 {
+            return None;
+        }
+        self.types.clear();
+        self.all.clear();
+        self.queue.clear();
+        self.stuck.clear();
+        self.blocked.clear();
+        self.waits.clear();
+        self.givers.clear();
+        self.errors.clear();
+        self.assumed.clear();
+        self.loose.clear();
+        Some(self)
+    }
+
     /// `have` is `want`, as at a place declared a type variable.
     pub(crate) fn equal(&mut self, at: At, have: T, want: T) -> Id {
         self.add(at, Kind::Equal { have, want })

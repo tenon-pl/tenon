@@ -20,6 +20,8 @@ pub(super) struct Scope {
     pub(super) roles: Rc<Roles>,
     /// How each is called, and whether it only applies its step.
     calls: std::cell::RefCell<Vec<Option<Called>>>,
+    /// A solver done with, for the next one.
+    spare: std::cell::Cell<Option<Solver>>,
 }
 
 thread_local!(static LAST: std::cell::RefCell<Option<Rc<Scope>>> = const { std::cell::RefCell::new(None) });
@@ -38,9 +40,17 @@ impl Scope {
             return s;
         }
         let (roles, junctions, converts) = Roles::of(&defs);
-        let s = Rc::new(Scope { calls: std::cell::RefCell::new(vec![None; defs.len()]), defs, junctions, converts, roles: Rc::new(roles) });
+        let s = Rc::new(Scope { calls: std::cell::RefCell::new(vec![None; defs.len()]), spare: Default::default(), defs, junctions, converts, roles: Rc::new(roles) });
         LAST.set(Some(s.clone()));
         s
+    }
+
+    pub(super) fn solver(&self) -> Solver {
+        self.spare.take().unwrap_or_else(|| Solver::new(self.roles.clone()))
+    }
+
+    pub(super) fn done(&self, s: Solver) {
+        self.spare.set(s.cleared());
     }
 
     pub(super) fn call(&self, at: usize) -> Called {
@@ -157,7 +167,7 @@ impl Judge<'_> {
 /// Reads and solves `read`, once more with the types found written where a choice hangs on their
 /// not being so; `f` with the one that says what is wrong, or with the first.
 pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), String>) -> R) -> R {
-    let mut s = Solver::new(scope.roles.clone());
+    let mut s = scope.solver();
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s, scope);
     if r.is_ok() && s.hangs_on_order() {
@@ -170,5 +180,7 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
             return f(&t, &mut k, r);
         }
     }
-    f(&s, &mut j, r)
+    let r = f(&s, &mut j, r);
+    scope.done(s);
+    r
 }
