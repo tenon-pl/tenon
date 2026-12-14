@@ -51,8 +51,15 @@ impl Solver {
             return cycles.into_iter().filter(|id| self.all[id.0 as usize].rank == rank).collect();
         }
         let ids = self.of_rank(Rank::Untold);
-        let free: Vec<Id> = ids.iter().copied().filter(|id| !self.waits_for_others(*id)).collect();
-        if free.is_empty() { ids } else { free }
+        let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
+        if free.is_empty() {
+            return blocked;
+        }
+        for id in blocked {
+            let c = &self.all[id.0 as usize];
+            self.stuck.push(Reverse((c.rank, c.at, id, c.turn)));
+        }
+        free
     }
 
     /// Takes the stuck constraints of `rank`, which is the first left, in the order of the text.
@@ -273,7 +280,10 @@ impl Solver {
         let count = |s: &Solver, t: T| s.types.function(t).map_or(0, |(ps, _)| ps.len());
         let several: Vec<T> = uses.iter().filter(|(_, _, t)| count(self, *t) > 1).map(|(_, u, _)| self.types.root(*u)).collect();
         if !several.is_empty() {
-            uses.retain(|(_, u, t)| count(self, *t) != 1 || !several.contains(&self.types.root(*u)));
+            let (kept, left): (Vec<_>, Vec<_>) = uses.into_iter().partition(|(_, u, t)| count(self, *t) != 1 || !several.contains(&self.types.root(*u)));
+            uses = kept;
+            // Those kept may all fail and tell no type.
+            left.into_iter().for_each(|(id, ..)| self.look_at(id));
         }
         let mut by: FastMap<T, Vec<(Id, T)>> = FastMap::default();
         for (id, u, t) in &uses {
@@ -347,13 +357,29 @@ impl Solver {
         Err(Fault::Junctions { from, readers: takes, defs: left.iter().map(|c| c.def).collect() })
     }
 
-    /// Whether a junction that told the type of a value was one of several with that type known from
-    /// the start: what is read may then be an error with the types found written.
-    pub(crate) fn told_by_step(&mut self) -> bool {
+    /// Whether where a value goes told its type and may do otherwise with the types found written: a
+    /// junction that was one of several with that type known from the start, or a constraint that waited
+    /// for both the value and its place and would be decided by what one of them is then.
+    pub(crate) fn told_by_use(&mut self) -> bool {
         let roles = self.roles.clone();
         std::mem::take(&mut self.loose).into_iter().any(|(id, readers, gives)| {
             let Kind::Join { from, .. } = self.all[id.0 as usize].kind else { return false };
             !self.types.is_open(from) && roles.junctions(&mut self.types, &Site { from, readers: &readers, gives }, false).len() != 1
+        }) || std::mem::take(&mut self.untold).into_iter().any(|id| {
+            let c = &self.all[id.0 as usize];
+            match (&c.kind, &c.outcome) {
+                // A value of a type nothing tells is the constant function there, unless a name.
+                (Kind::Give { to, alone, .. }, Some(Outcome::Equal)) => !alone && one_param(&self.types, *to).is_some(),
+                (_, Some(Outcome::Equal)) => false,
+                (Kind::Join { from, readers, .. }, _) => {
+                    let types = &mut self.types;
+                    !types.trial(|types| {
+                        types.hold();
+                        readers.iter().all(|r| types.unify(*from, r.takes).is_ok())
+                    })
+                }
+                _ => true,
+            }
         })
     }
 

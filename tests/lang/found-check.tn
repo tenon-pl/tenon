@@ -318,3 +318,83 @@ assert
 1
 
 # expect error: def (z x y): nothing tells whether y takes a value or a function, and (x |> 0) is read in another way for each: write y:TYPE
+
+# ---
+# `(k2 5 (k2 1))` is the body of a function where `p` takes one of a value, and a call that lacks `b` where that
+# value is a function.
+(import imports.flow)
+(def (k2 a b) a)
+(def (tk h:num->num k:num->num) 1)
+(def (z p:(_->_)->_ n r) a = (p (k2 5 (k2 1))) |> b = (p (tk r)) |> n)
+1
+
+# expect error: def (z p n r): with p:((num->num)->num)->_ written, the type found for it, (k2 1) is read in another way: write it
+
+# ---
+# Where `x` is called tells that first, so it is read as with the type of `x` written.
+(import imports.flow)
+(def (pair a b) (a, b))
+(def (inc n:num) n + 1)
+(def (k2 a b) a)
+(def (w x:_->_ n) (k2 1 (x inc)) |> (k2 (z n)))
+(def (z n) (w (k2 (pair 1)) n))
+1
+
+# expect warning: def (k2 a b): parameter b is never used in the body
+# expect value: 1
+
+# ---
+# `(z kk)` is a function of `x`, whose result nothing tells, not the body of one.
+(import imports.flow)
+(def (kk g) g)
+(def (z q:_->_ x:_->_) (q |> (z (z kk) kk)))
+1
+
+# expect error: def (z q x): with q:(_->_)->(_->_) written, the type found for it, (z kk) is read in another way: write it
+
+# ---
+# Nothing tells what `(l n)` gives, so it is the constant function once `x` is known to be one.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (k2 a b) a)
+(def (l n) a = (k2 1 (w n (l n))) |> b = (k2 1 ((list.one (5, inc)) |> w)) |> (l n))
+(def (w y x) (l 1))
+1
+
+# expect error: def (l n): with x:num->num in def (w y x) written, the type found for it, (l n) is read in another way: write it
+
+# ---
+# `y` takes what `x` gives it or, with the type of `q` written, what `q` takes.
+(import imports.flow)
+(def (kk g) g)
+(def (w q:_->_ x:_->_) x |> (y:_->_ = kk) |> y |> (opt.some q) |> q)
+1
+
+# expect error: def (w q x): with q:(_->_)?->(_->_) written, the type found for it, y is read in another way: write it
+
+# ---
+# In an argument of a step the value at the call is that still: `x` alone does not read it.
+(import imports.flow)
+(def @inline (z q:_->_->_ x) (q (x |> id)))
+(def (pair a b) (a, b))
+(5 |> (z pair 7))
+
+# expect value: (7, 5)
+
+# ---
+# What waits for another one is decided after that.
+(import imports.flow)
+(def (k2 a b) a)
+(def (z p:_->_ q:_ x) (x p (k2 (k2 1) (x id x))))
+1
+
+# expect error: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
+
+# ---
+# An argument of `x` that is no function of several parameters is decided too where `x` itself cannot be one.
+(import imports.flow)
+(def (tk h:num->num k:num->num) 1)
+(def (z r x) (x (id + (x x r)) tk))
+1
+
+# expect error: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE

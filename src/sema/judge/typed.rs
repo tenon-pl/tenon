@@ -36,13 +36,11 @@ pub(super) struct Typed<'j, 'a> {
 }
 
 impl Judge<'_> {
-    /// Whether the types found, once written, may change how a body is read: a parameter read as a value
-    /// is a function, what was read before a type was known hangs on one, what was taken for one is at the
-    /// place of a value and would read that at the call, or a junction told the type of a value.
+    /// Whether the types found, once written, may change how a body is read: a reading waited for a type, a
+    /// parameter read as a value is a function, or where a value goes told its type. All else is read by the
+    /// text and the types written, and more known types only narrow what its constraints leave.
     pub(super) fn may_change(&self, s: &mut Solver) -> bool {
-        let function = |t: T| s.types.function(t).is_some();
-        let value = |l: &Later| matches!(l.is, Is::Placed) && l.v.is_none() && self.own[l.body].def.at_call && s.types.head(l.to.ty).is_some() && !function(l.to.ty);
-        self.alone_values.iter().chain(&self.untold).any(|t| function(*t)) || self.later.values().any(value) || s.told_by_step()
+        !self.later.is_empty() || self.alone_values.iter().any(|t| s.types.function(*t).is_some()) || s.told_by_use()
     }
 }
 

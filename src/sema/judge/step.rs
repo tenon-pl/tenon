@@ -657,9 +657,9 @@ impl<'a> Judge<'a> {
     /// junction of its own hands it one.
     fn handed(&mut self, s: &mut Solver, v: Option<Before>, junction: bool) -> Option<Before> {
         match v.filter(|v| junction && v.expr.is_none()) {
-            Some(_) => {
+            Some(v) => {
                 let t = s.types.unknown();
-                Before::of(self.made(self.body, t), t)
+                Some(Before { ty: t, var: self.made(self.body, t), ..v })
             }
             None => v,
         }

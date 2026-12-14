@@ -273,6 +273,9 @@ impl Solver {
         c.turn += 1;
         c.blocked = false;
         self.stuck.push(Reverse((rank, c.at, id, c.turn)));
+        if rank == Rank::Same {
+            self.untold.push(id);
+        }
         let mut given = Vec::new();
         self.types.unknowns(gives, &mut given);
         for u in given {
