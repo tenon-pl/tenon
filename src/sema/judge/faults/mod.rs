@@ -86,6 +86,8 @@ pub(super) struct Faults<'t, 'a> {
     roles: &'t Roles,
     w: Written<'t>,
     pub(super) undecided: Option<Undecided>,
+    pub(super) by_text: Vec<(String, usize, usize)>,
+    pub(super) failed: Option<u32>,
 }
 
 /// What `Faults::first` said nothing tells how it is read: its constraint, the type of its place and what is
@@ -98,7 +100,7 @@ pub(super) struct Undecided {
 
 impl<'t, 'a> Faults<'t, 'a> {
     pub(super) fn new(j: &'t Judge<'a>, s: &'t Solver, roles: &'t Roles) -> Faults<'t, 'a> {
-        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None }
+        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None, by_text: Vec::new(), failed: None }
     }
 
     /// The message of the first of what is wrong in the text, `all` found by the solver, with the
@@ -121,6 +123,8 @@ impl<'t, 'a> Faults<'t, 'a> {
         found.extend(j.own.iter().enumerate().filter(|(_, o)| nothing(o.result)).map(|(k, _)| (j.after(j.texts[k].0), Found::Body)));
         let (at, what) = found.into_iter().min()?;
         let i = node_at(at);
+        self.failed = Some(i);
+        let named = matches!(what, Found::Called(_));
         let e = match what {
             Found::Wrong(k) => self.wrong(i, j.wrong[k].1),
             Found::Operand(k) | Found::Bound(k) => self.held(k, all),
@@ -135,7 +139,34 @@ impl<'t, 'a> Faults<'t, 'a> {
         if let Some(u) = &mut self.undecided {
             u.said = whole(std::mem::take(&mut u.said));
         }
+        if !named {
+            self.by_text = self.by_text(i).unwrap_or_default().into_iter().map(|(e, k, n)| (whole(e), k, n)).collect();
+        }
         Some(whole(e))
+    }
+
+    /// Where the node `i` is in an argument read as the text says, as only what is written there told the types
+    /// of some parameters: so of each, and which it is.
+    fn by_text(&self, i: u32) -> Option<Vec<(String, usize, usize)>> {
+        let (j, types) = (self.j, &self.s.types);
+        let read = |id: &Id| matches!(self.s.outcome(*id), Outcome::Read(Reading::Written));
+        let (id, l) = j.later.iter().filter(|(id, l)| read(id) && (l.i..j.mark(l.i).end).contains(&i)).max_by_key(|(_, l)| l.i)?;
+        let Asks::Read { on, .. } = self.s.asks(*id) else { return None };
+        let on = |t: &T| on.iter().any(|o| types.root(*o) == types.root(*t));
+        let mut found = Vec::new();
+        for (k, o) in j.own.iter().enumerate() {
+            let open = o.def.written.iter().zip(o.types()).enumerate().filter(|(_, (w, _))| w.as_ref().is_none_or(Ty::has_vars));
+            let hung = open.filter(|(_, (_, t))| types.function(*t).is_some_and(|(ps, _)| ps.iter().any(|p| types.head(*p).is_some() && (on(t) || on(p)))));
+            found.extend(hung.map(|(n, _)| (k, n)));
+        }
+        found.sort_by_key(|(k, _)| *k != l.body);
+        let e = stage(self.text.place(&self.text.node(l.i)).1.p);
+        let said = |(k, n): (usize, usize)| {
+            let d = j.own[k].def;
+            let of = if k == l.body { String::new() } else { format!(" in {}", d.what) };
+            (format!("nothing outside {e} tells the type of {0}, which says how it is read: write {0}:TYPE{of}", d.names[n]), k, n)
+        };
+        Some(found.into_iter().map(said).collect())
     }
 
     fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {

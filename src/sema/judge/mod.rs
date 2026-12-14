@@ -55,6 +55,18 @@ struct Own<'a> {
     def: &'a DefCheck<'a>,
 }
 
+impl Own<'_> {
+    /// Those of its parameters, in the order of their names, then that of what it reads at the call.
+    fn types(&self) -> Vec<T> {
+        let mut ts = self.params.clone();
+        match self.def.lead {
+            Some(i) => ts.insert(i, self.last.expect("the last parameter")),
+            None => ts.extend(self.last),
+        }
+        ts
+    }
+}
+
 /// The value before what is read.
 #[derive(Clone, Copy)]
 struct Before {
@@ -191,6 +203,11 @@ struct Judge<'a> {
     /// The nodes written where a function that takes a function is taken, which read no value.
     whole: Vec<u32>,
     origin: Origin,
+    /// What is wrong where it is that a parameter, at this place of a function of the group, has no type
+    /// written.
+    by_text: Vec<(String, usize, usize)>,
+    /// The node where the first thing wrong is.
+    failed: Option<u32>,
 }
 
 /// Where what is written goes: the type taken there, and as a signature declares it.

@@ -161,6 +161,7 @@ o = (list.index 5 l)                            # num?，none
 - 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`
 - 读值的表达式里，没有接点交得出一个给得了所有调用的值（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`
 - 没有东西说出一个参数的类型，而交给它的实参有两种读法（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）：`(def (h p) 5 |> (p inc))` 报 `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`；两种读法下 `p` 要的都是函数时，如 `(def (h p) (p (p inc)))`，报 `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`
+- 只有写在实参里面的用法说出它的读法要看的类型（同一节）：`(def (tk2 g:(num->num)->(num->num)) (g inc) |> 0)` 之后，`(def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> id)))` 报 `def (h p q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE`
 - 没写类型的参数在给出值的一步之后当值读，而别的用法说它是函数（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）：`(def (f p g) g |> p |> (print p))` 报 `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`
 - **一步不收交给它的值**：错误在那一步，不管它后面是什么，写出这一步和那个值。对每种函数、每个位置都是这一条规则：顶层、函数体、实参、右边、写在取函数的地方的东西：
   - `1 |> (assert 1)` 报 `assert takes msg:text; here it gets a num: (assert c:num msg:text)`

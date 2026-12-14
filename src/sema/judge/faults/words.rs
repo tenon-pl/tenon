@@ -130,12 +130,7 @@ impl<'a> Faults<'_, 'a> {
     pub(super) fn names(&self) -> Vec<(Name, Option<usize>, T)> {
         let mut all: Vec<(Name, Option<usize>, T)> = Vec::new();
         for (k, o) in self.j.own.iter().enumerate() {
-            let mut ts = o.params.clone();
-            match o.def.lead {
-                Some(i) => ts.insert(i, o.last.expect("the last parameter")),
-                None => ts.extend(o.last),
-            }
-            all.extend(o.def.names.iter().zip(ts).zip(o.def.params).filter(|(_, w)| w.is_none()).map(|((n, t), _)| (Name::from(*n), Some(k), t)));
+            all.extend(o.def.names.iter().zip(o.types()).zip(o.def.params).filter(|(_, w)| w.is_none()).map(|((n, t), _)| (Name::from(*n), Some(k), t)));
         }
         let mut locals: Vec<(VarId, Name, T)> = self.j.scopes.iter().flat_map(|s| s.vars.iter().map(|(n, (v, t))| (*v, *n, *t))).collect();
         locals.sort_unstable_by_key(|(v, ..)| *v);
