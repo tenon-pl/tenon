@@ -533,11 +533,17 @@ impl Types {
         self.floor = self.nodes.len() as u32;
     }
 
-    /// The unknowns bound since the last call, whose links stay.
+    /// The unknowns bound since the last call, whose links stay; the list is given back by `kept`.
     pub(super) fn settled(&mut self) -> Vec<T> {
         let mut bound = std::mem::take(&mut self.trail);
         bound.retain(|t| self.nodes[t.0 as usize].head.is_none());
         bound
+    }
+
+    /// Uses the space of `list` for the links to come; there are none yet.
+    pub(super) fn kept(&mut self, mut list: Vec<T>) {
+        list.clear();
+        self.trail = list;
     }
 }
 

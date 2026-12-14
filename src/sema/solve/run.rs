@@ -314,7 +314,9 @@ impl Solver {
 
     /// Looks again at the constraints the unknowns bound since the last call may change.
     pub(super) fn wake(&mut self) {
-        for u in self.types.settled() {
+        let bound = self.types.settled();
+        let nobody = self.waits.is_empty() && self.givers.is_empty();
+        for u in bound.iter().copied().filter(|_| !nobody) {
             let to = self.types.short(u);
             let mut waits = self.waits.remove(&u).unwrap_or_default();
             let mut givers = self.givers.remove(&u).unwrap_or_default();
@@ -333,6 +335,7 @@ impl Solver {
             }
             waits.into_iter().chain(givers).for_each(|id| self.look_at(id));
         }
+        self.types.kept(bound);
     }
 
     /// Lets those that waited only for a constraint now decided, which gave `ts`, take their turn.

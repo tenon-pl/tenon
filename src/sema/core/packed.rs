@@ -51,7 +51,7 @@ struct Pack {
 
 impl Packed {
     pub(crate) fn of(t: &Term) -> Packed {
-        let mut p = Pack::default();
+        let mut p = Pack { words: Vec::with_capacity(512), ..Pack::default() };
         p.term(t);
         Packed { words: p.words.into(), callees: p.callees.into(), lits: p.lits.into() }
     }
