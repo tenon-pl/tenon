@@ -132,7 +132,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 - `def @prefix (neg ...): only an operator's name is written before its operand`
 - `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`
 - `say gives no value, where id takes x:a`: a function with no result written where a value is wanted.
-- `def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)`
+- `def (under k): <= needs a value; sq is num->num (the body starts with no previous output)`
 
 </details>
 
@@ -184,7 +184,7 @@ A value parameter gets one value, evaluated once at the call site.
 **Errors**
 
 - `an assignment is a step; compare with ==`: `(index n = 3 xs)`.
-- `f takes r:[text]; here it gets a num: (f r:[text]) [text]`: `(f 3)` after `(def (f r:[text]) r)`; the error writes both sides.
+- `f takes r:[text]; 3 gives num`: `(f 3)` after `(def (f r:[text]) r)`; the error writes both sides.
 
 </details>
 
@@ -250,16 +250,15 @@ Whether a position is a value or a function is decided by the called function's 
 - A step that reads that value is read as a step whether its result is a number, text, a list or any other type; an operator expression is a step too.
 - Whether a function value fits that function type is up to the check (error below).
 - Which of the three cases holds is decided before the run. Whether a call lacks a parameter is read from how it is written. Whether what lacks nothing gives the function taken is told by the types:
-  - A type still unknown waits for the other uses to decide it, like a junction ([Evaluation](evaluation.md#pending-types) section 3.5). After `(def (kk g) g)` and `(def (tk g:num->num) (g 1))`, the `x` of `(def (f x) (tk (kk x)) + (x 1))` is `num->num`, so `(kk x)` is the function passed; in `(def (f x) (tk (kk x)) + x)` it is `num` and `(kk x)` a constant.
-  - A value whose type is still a type variable at the end is no function: it is a constant.
+  - A type still unknown waits for the other uses to decide it, like a junction ([Evaluation](evaluation.md#pending-types) section 3.5).
+  - A parameter with no written type, written alone, is the function taken when nothing else tells its type; any other form whose type nothing tells is a constant. After `(def (kk g) g)` and `(def (tk g:num->num) (g 1))`, `(def (f x) (tk x))` is `(f x:num->num) num`, and `(def (g x) (tk (kk x)))` is `(g x:num) num`. So a parameter alone in a branch of `if` is a function; for a branch that gives it as a value, write `(id x)`.
   - A function it gives decides a type variable or a `_` in `A->R`: `(list.map (mk 2) xs)` calls `(mk 2)` on each element, and `(if c (mk 2) (mk 3) x)` calls the one chosen on `x`. A `num->(num->num)` is an `A->R` too, its `R` a `num->num`: after `(def (deep a:num) mk)`, `(ap (deep 1) 9)` is the `num->num` that adds 9.
   - Other uses do not change which case it is: in `(if c mk (mk 2) x)`, `mk` makes `R` a `num->num`, and `(mk 2)` is an error there, a `num->num` where a `num->num->num` is taken.
   - There is no conversion between function types. A value that is no function goes to `R` as it is or through one `@convert`.
 - An argument that gives the function passed is evaluated in the order written with the value arguments, its `print` and its assignments where a value argument's would be. For a `@tail` parameter (the branches of `if`) it is evaluated only where the branch runs, once.
-- When the called function's signature is known at read time (builtin functions by their declarations, `def`s of earlier groups by their inferred signatures), this rule applies at once.
-- When the called `def` is in the same group as the body containing the call (calling each other, section 6) and that parameter has no type written in the head, its type is inferred together with the body: the argument is read as each of the three forms above by how it is written, and the check of the whole group picks one by the parameter's inferred type.
-- When a written tuple goes to a parameter of tuple type, each of its positions is read the same way by the parameter type at that position: at once when known, picked by the check when in the same group ([Tuples](tuples.md#syntax) section 1).
-- When a parameter's type is still a type variable after checking the whole group, it is a value parameter (section 2.3), and the argument is read as a value, as when the called function is not in this group:
+- The rule is the same where the called `def` is in the same group as the body containing the call (section 6), and where the called function is a parameter with no written type: the type of that parameter is decided together with the body, and the argument is read by it. When nothing decides it, an argument that the two readings make differ is an error, and any other is a value ([Evaluation](evaluation.md#pending-types) section 3.5).
+- When a written tuple goes to a parameter of tuple type, each of its positions is read the same way by the parameter type at that position ([Tuples](tuples.md#syntax) section 1).
+- A parameter whose type is a type variable is a value parameter (section 2.3). In a group, what any of its bodies tells counts:
 
   ```
   (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
@@ -267,12 +266,12 @@ Whether a position is a value or a function is decided by the called function's 
   xs |> (a 2)                                    # 8 elements
   ```
 
-  - Whichever is written first, the body of `b` infers `p` as `[num]->[num]`, so `grow` is a function value.
-  - When `p` is only passed to other functions in the group and nothing fixes its kind, `grow` is filled by the previous step's output at the call site and evaluated once.
+  - Whichever is written first, the body of `b` tells that `p` is `[num]->[num]`, so `grow` is a function value.
+  - When no body tells what `p` is, `grow` after a step that gives a value is an error: `nothing tells whether b takes a value or a function, and grow is read in another way for each: write p:TYPE in def (b p n g)`.
 
 **Errors**
 
-- `use4 takes f:num->[num]->([num]->[num])->[num]: (use4 f:num->[num]->([num]->[num])->[num] g:[num]) [num]; h is num->[num]->(([num]->[num])->[num])`: `(use4 h xs)` after `(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))`.
+- `use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->(([num]->[num])->[num]->[num])`: `(use4 h xs)` after `(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))`.
 
 </details>
 
@@ -282,8 +281,9 @@ Whether a position is a value or a function is decided by the called function's 
 A parameter with no written type gets its kind from its type, which the check infers from its uses.
 
 - **The kind is decided by the type, the type by the uses.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter, and also when the value it gives goes where a function is taken: `h` in `(kk h) |> tk`, where `(def (kk g) g)` and `tk` takes `g:num->num`. Otherwise it is a value parameter.
-- **A call gives it its number of parameters.** `(f a b)` has the two written and `x |> f` one, whatever the other uses are, also where `_`s are written for it. A use that needs another number is an error: in `(def (u f) (f 1) + (t2 f))`, with `t2` of section 2.2, `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`. With `f:num->num->num` written, `(f 1)` is the function of the other parameter. So writing the type the check gives never changes how a body is read.
-- Passed to a value parameter, or written where any other value is, it gives what it holds: a function value when its type is a function type. All its uses, as a value and as a function, must agree on one type. Written alone as a step with no previous step's output to read, it is a value too: the `x` of `(def (f x) (inc (x |> inc)))` is a `num`.
+- **A call gives it its number of parameters.** `(f a b)` has the two written and `x |> f` one, whatever the other uses are, also where `_`s are written for it. A use that needs another number is an error: in `(def (u f) (f 1) + (t2 f))`, with `t2` of section 2.2, `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`. With `f:num->num->num` written, `(f 1)` is the function of the other parameter. So writing the type the check gives never changes how such a call is read.
+- Passed to a value parameter, or written where any other value is, it gives what it holds. All its uses, as a value and as a function, must agree on one type. Written alone as a step with no previous step's output to read, it is a value too: the `x` of `(def (f x) (inc (x |> inc)))` is a `num`.
+- **Read as a value after a step that gives one, it is no function.** With a function type written, the name would be called there on that value. So where its other uses make it a function, it is an error that asks for the type: `(def (f p g) g |> p |> (print p))` (below). Where no value stands before it, it is the function value it holds.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.
@@ -371,16 +371,16 @@ A parameter with no written type gets its kind from its type, which the check in
 
 **Errors**
 
-- `print writes p: a->b has no show: function values have no impls`: `(def (f p g) g |> p |> (print p))`, a function parameter read as a value.
-- `parameter h goes where add takes k:num and where tk takes g:num->num; the types written do not tell which it is: write h:TYPE`: `(def (f h) ((kk h) |> tk) |> (add h))`.
+- `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`: `(def (f p g) g |> p |> (print p))`, a parameter that is a function read as a value after a step that gives one.
+- `h goes where tk takes g:num->num and where add takes k:num`: `(def (f h) ((kk h) |> tk) |> (add h))`.
 - `f is called with 2 arguments and with 1: write f:TYPE`: `(def (f3 f) (f 1 2) + (f 3))`, calls that give one parameter two numbers of parameters.
 - `parameter n is used as num and as a function`: `(def (f n:num g) (n g))`.
 - `parameter c:num->text is used where a->num is wanted`: with an annotation, `(def (f c:num->text g:[num]) g |> (filter c))`.
-- `parameter g goes where grow takes g:[num] and where sq takes n:num; the types written do not tell which it is: write g:TYPE`: one value passed to two junctions that want different types, `(def (a3 g) (sq g) + (head (grow g)))`. Reported only when writing a type can solve it; when no type fits, the place that does not fit is reported ([Evaluation](evaluation.md#junctions) section 3).
+- `g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE`: one value passed to two junctions that want different types, `(def (a3 g) (sq g) + (head (grow g)))`. It asks for a type only when one can solve it ([Evaluation](evaluation.md#junctions) section 3).
 - `unknown type`: a name in an annotation that names no visible type, such as a type variable.
 - `parameter a cannot be assigned`: `a = id`, `n = 3`.
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`: `(add 1 2 3)`.
-- `grow gives [num], not a num`: at `n:num` of `xs |> (f grow)` after `(def (f n:num g:[num]) g)`.
+- `f takes n:num; grow gives [num], not a num`: at `n:num` of `xs |> (f grow)` after `(def (f n:num g:[num]) g)`.
 - `clock takes 0 arguments: (clock) num`: arguments written for a function with no parameters.
 
 </details>
@@ -449,7 +449,7 @@ xs |> (f 2)                  # [3, 5]
 
 **Errors**
 
-- `xs holds [num], not a text`: a list written for `msg:text` in `(assert 1 xs)`.
+- `assert takes msg:text; xs is [num], not a text`: a list written for `msg:text` in `(assert 1 xs)`.
 - `reads variable u where it may be unbound: ...`: `(f x u) |> u = 3`.
 - `unknown name bogus` (with `; did you mean ...?` when close to a known name).
 - `clock takes 0 arguments: (clock) num`: `(clock x)`.
@@ -512,7 +512,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts t
   isay                   # error at the start of a program: an `@inline` function is no function value
   ```
 
-- A parameter with no written type written alone as the first step of the body is its value, as in a `def` without `@inline`, and does not read the value at the call: `(def @inline (k x y) x |> (print y))`. One written with a function type, `x:num->num`, is called there on the value at the call. So is an argument of a function parameter with no written type that is a call, a step or a tuple no reading of that value by itself, since it may be a function: after `(def (kk g) g)`, `(def (tk g:num->num) (g 1))` and `(def @inline (app f k) (print (f (kk inc)) k))`, `(app tk 5)` writes `2 5`, where `(kk inc)` is the function `inc`.
+- A parameter with no written type written alone as the first step of the body is its value, as in a `def` without `@inline`, and does not read the value at the call: `(def @inline (k x y) x |> (print y))`. One written with a function type, `x:num->num`, is called there on the value at the call. A call in an argument of a parameter with no written type reads the value before it or is given as a function, by the type of that parameter; after `(def (kk g) g)`, `(def @inline (app f k) (print (f (kk inc)) k))` is an error that asks for the type of `f` ([Evaluation](evaluation.md#pending-types) section 3.5).
 - This is the only place where the body is exposed. Its parameters are still only what the head writes, and the comment before its definition follows the head.
 
 **Checking**
@@ -522,9 +522,9 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts t
 - `@inline` functions in a group of functions that call each other (section 6) are checked with the group.
 - The signature is generalized, and each call has its own types: `(def @inline (pair_of x) (x, x))` gives `(num, num)` in `(pair_of 1)` and `(text, text)` in `(pair_of "a")`. Expanding a call changes no types and gives no errors.
 - Value arguments are evaluated once, in the order written; a function argument is put where the body reads it, or kept where the body reads it more than once.
-- Errors of a call are those of any call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `inc takes n:num; here it gets a text: (inc n:num) num`.
-- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix, and their errors name the call and operands as written, as those of a builtin do: with `x` a text, `x > 3 has operands of two types: text and num`; `o gives num?, where a num is needed: write (else D o)`.
-  - An operand whose type does not fit the type the signature writes is reported alone: `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does.
+- Errors of a call are those of any call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `inc takes n:num; "a" gives text, not a num`.
+- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix, and their errors name the call and operands as written, as those of a builtin do: with `x` a text, `x > 3 has operands of two types: text and num`; with `o` a `num?`, `o > 3 has operands of two types: num? and num: write (else D o)`.
+  - An operand whose type does not fit the type the signature writes is reported alone: `1.0 && 1` reports `&& needs a num; 1.0 gives f64`, as `!1.0` does.
   - Value operands are values. An operand for a function parameter is a step that reads the value of the step it is in, whatever the body gives it ([Evaluation](evaluation.md#operator-reading) section 5); this is the one exception to how arguments are read.
 
 **Not a function value**
@@ -584,7 +584,7 @@ The return type is the type of the body, written at the end of the inferred sign
 
 **Errors**
 
-- `(l1 3) gives [num], not a num`: a function returning a list written in an expression.
+- `(l1 3) + 1 has operands of two types: [num] and num`: a function returning a list written in an expression.
 
 </details>
 
@@ -631,11 +631,9 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 - **Readings that depend on their types** are decided by the check of the whole group, not at read time (like Haskell inferring types first, then elaborating by type):
   - for arguments at parameters with no written type in the head, see the end of section 2.2;
   - what a function in the group gives (a list or another value, a number, text, no value) is its result type, inferred by the check. Its calls, like any function's calls, are read as one call in steps, expressions and places where text is wanted, and the check decides whether they fit (section 5);
-  - when the body starts with no previous step's output and the first call is to a function in the group, the later steps are read both with and without a previous step's output, and the check picks one by whether that function gives a value. In `(def (f n:num) (g n) |> sq)`, when `g` has no result, `sq` is a function value (section 4).
-- **Defaults**: the check first fixes what the known types can fix, and reads what no use constrains in the most general way, as outside a group (`g` of `(def (kk g) g)` is a value parameter of any type):
-  - a parameter that no use says is a function is a value parameter;
-  - a function gives a value unless its body or a use says that it has no result.
-  - The whole group is fixed this way together before going on, so the result does not depend on the order the bodies are checked in.
+  - whether it gives a value at all is told by its body, before the types: a body whose last step with a value gives one does, and one that only calls functions of the group does unless one of them gives none. In `(def (f n:num) (g n) |> sq)`, when `g` has no result, `sq` is a function value (section 4).
+- **What nothing tells** is read as outside a group: the `g` of `(def (kk g) g)` is a value parameter of any type.
+- **Each body gives its own result.** What the calls in the group take does not change it: a body that gives a `num` makes a function that gives a `num`, also where another body takes its result as a `[num]` through a `@convert`.
 - A function whose body gives a number or text, as the check infers, is a function returning a number or text (section 5): both `(def (f n:num) (g n))` and `(def (g n:num) (n == 0) || (f (n - 1)))` give numbers.
 - When they only give each other's results, the result is a type variable: `(def (f n:num) (g n))` and `(def (g n:num) (f n))` are `(f n:num) a`, `(g n:num) a`.
 - When no unique type can be inferred, it is a type error with a hint to write the parameters' types; nothing is guessed by default.
@@ -697,10 +695,10 @@ Errors are reported before the program runs; warnings do not stop it. [Checks an
 
 - parameter names that clash, repeat, have contradictory uses or are assigned;
 - unknown types and attributes;
-- one value passed to two junctions that want different types (`parameter g goes where ... write g:TYPE`);
+- one value passed to two junctions that want different types (`g goes where ... and where ...: write g:TYPE`);
 - a wrong argument count at a call site (reported by count, with the signature attached);
 - a function written on the left of `=` (`f is a function and cannot be assigned`);
-- the type a function gives does not fit its position (a function returning a list written in an expression: `(l1 3) gives [num], not a num`);
+- the type a function gives does not fit its position (a function returning a list written in an expression: `(l1 3) + 1 has operands of two types: [num] and num`);
 - a list given where a number is wanted ([Evaluation](evaluation.md#junctions) section 3);
 - a different signature or attributes when redefining a `def`;
 - reading an unbound local variable (each `def` body is checked on its own, with parameters counted as bound).
@@ -998,7 +996,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
 - `unknown name apply`: calling a junction by name, `(apply inc 4)`, or in its own body.
 - `its first parameter n is the step, a function; here a`
-- `id gives a->a here, where * needs a num (the body starts with no previous output)`: `(step x) |> id * 2`.
+- `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`: `(step x) |> id * 2`.
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that` (`@convert` writes `both convert num to (num, num)`): an intersection not covered.
 - `@junction apply and call both take a step a->b on a; keep one`, or `@junction apply and apply both ...` for an imported and a program's own `apply`: the same type.
 

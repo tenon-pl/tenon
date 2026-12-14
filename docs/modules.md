@@ -223,7 +223,7 @@ Warnings about this sequence belong to the module, whatever the program that imp
 
 **Errors**
 
-- `m.tn: add gives num->num->num here, where double takes n:num (module m starts with no previous output)`
+- `m.tn: double takes n:num; add is num->num->num (module m starts with no previous output)`
 
 </details>
 

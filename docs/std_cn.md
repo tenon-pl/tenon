@@ -189,7 +189,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - 只有最后一个 `TYPE...` 参数用到、别的参数和结果都不用的类型变量（`(print x:a...) where a: show` 的 `a`），在每个实参处各是那个实参的类型。它的约束对每个实参各要一次：`(print 1 "a")` 要 `show num` 和 `show text`。
   - 只有没有结果的函数能这样写。它的实参由实现按写法读出（`print`），同样在用到任何一个之前按写出的顺序全部求值。
 - 最后一个参数是 `TYPE...` 时，一个实参都没写算作最后一个参数没写，由上一步的输出填入一个值（《[求值](evaluation_cn.md#partial)》 第 8 节）。
-- 别的 `TYPE...` 可以一个实参都不写，得到自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，给出空列表。在程序开头 `(union)` 是函数值，`(first)` 报 `first needs eq for a type nothing tells`；`xs |> (union)` 的元素类型要由别的用法定下（《[求值](evaluation_cn.md#partial)》 第 8 节）。
+- 别的 `TYPE...` 可以一个实参都不写，得到自然的空的情形：有上一步的输出时，`xs |> (union)`、`xs |> (first)` 没有分支，给出空列表。在程序开头 `(union)`、`(first)` 是函数值；`xs |> (union)` 的元素类型要由别的用法定下（《[求值](evaluation_cn.md#partial)》 第 8 节）。
 - 没有别的可以省略的参数。
 
 **参数**

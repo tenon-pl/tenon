@@ -101,6 +101,16 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 
 The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. After `(def @inline (tell k) (print inc k))`, `f:num->num = (tell 1)` reports `f holds num->num; (tell 1) is a function without a result`.
 
+**How a type error reads**
+
+- It writes the place first, then what is written there: `PLACE; E gives G`, or `E is G` where `E` is a name alone.
+  - an argument: `inc takes n:num; ...`; `s2 takes y:num? here, for y:a; ...` where the declared type has type variables
+  - a position of a tuple: `position 0 of the tuple takes num; ...`; a function variable: `h holds num->num; ...`; an operand: `+ needs a num; ...`
+- A variable: `x holds T, so it cannot be bound to G: E gives G`.
+- Two operands of one type: `E has operands of two types: A and B`, and for `==` and `!=` `E compares A and B`.
+- A step that does not take the value before it: `inc takes n:num; here it gets a text: ` and the signature.
+- One value wanted as two types: `x goes where A and where B: write x:TYPE`.
+
 **Hints**
 
 - When the value is an `X?` or of another type of one type argument `X` (a list `[X]`), or a step was fed through a junction that does not apply it whole, and the type or impl the position needs holds for `X` (for a junction: for what the step gives, by the junction's signature), the hint says to write out `X`:
@@ -122,14 +132,14 @@ Types are checked against signatures, and the signature is attached to the error
 
 **Arguments**
 
-- A call that gives a list written in an expression: `(if (list.one 1) id id 3)` reports `if takes c:a->num; (one 1) gives [num], not a num`
+- A call that gives a list written in an expression: `(if (list.one 1) id id 3)` reports `if takes c:num->num here, for c:a->num; (one 1) gives [num], not a num`
 - Too many arguments: `inc takes 1 argument; |> gives the last: (inc n:num) num`
 - An argument's type does not fit:
   - `f takes r:[text]; 3 gives num`
-  - the last argument: `inc takes n:num; here it gets a text: (inc n:num) num`
+  - where the place takes one value of a type without parameters, that is said once more: `inc takes n:num; "a" gives text, not a num`, and a name alone `is` its type: `inc takes n:num; l is [num], not a num`
   - tuples: `position 0 of the tuple takes num; "a" gives text, not a num` (`(f ("a", 1))`, `f` taking `t:(num, num)`)
-- A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `position 0 of the tuple takes num->num; show gives text, not a num`
-  - also when what it gives would fit only after a conversion: `position 0 of the tuple takes num->[num]; id gives num`
+- A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `position 0 of the tuple takes num->num; show is a->text`
+  - also when what it gives would fit only after a conversion: `position 0 of the tuple takes num->[num]; id is a->a`
 - A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
 - What lacks no parameter gives a function that is not the one taken, also where that one's result is a function ([Function definitions](functions.md#three-cases) section 2.2): `if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`
 - A parameter without a written type called with another number of arguments than its other use needs ([Function definitions](functions.md#untyped-params) section 2.3): `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`
@@ -137,45 +147,46 @@ Types are checked against signatures, and the signature is attached to the error
 - A call that lacks several parameters, or a function of several alone, where a function of one is taken and nothing tells the type of the value it is given ([Function definitions](functions.md#several-lacking) section 2.2): `ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
 - What is written where a function of one parameter is taken reads the value that function is given, and a step of it that does not take the value is an error ([Function definitions](functions.md#three-cases) section 2.2): `l |> (filter under)` and `3 |> (two add)`, where `under` and `add` take two numbers, report `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` and `add takes (k:num, n:num); here it gets a num: ...`
 - The type a pipeline gives does not fit its position:
-  - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `(union id l) gives [num], not a num`
+  - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `index takes i:num; (l |> (union id)) gives [num], not a num`
   - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
 - One value given to two places that need different types:
-  - when writing the type solves it: `parameter g goes where ... write g:TYPE`
-  - when not, the place that does not fit is reported: `(def (f r) (lbl r (inc r)))`, where the first parameter of `lbl` is text, reports `lbl takes n:text; parameter r is num`
+  - when writing the type solves it: `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`
+  - when no type fits both, it asks for none: `(def (f r) (lbl r (inc r)))`, where the first parameter of `lbl` is text, reports `r goes where lbl takes n:text and where inc takes n:num`
 - The value bound by taking apart is not a tuple, or the number of names differs from the number of positions ([Tuples](tuples.md#reading) sections 2 and 3).
 
 **Junctions**
 
-- No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write the type it takes`
-- Several `@convert` are equally specific: `@convert A, B all make G P: keep one`
-- A value of another type at a place declared a type variable, which takes no `@convert` ([Evaluation](evaluation.md#convert) section 3.3): `s2 takes x:num? here, for x:a; 1 gives num: write a value of type num?`
-- No one type can give all that the calls in an expression that reads values need ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in E: ...; no one type goes to all of them as it is or by one @convert`
-- The arguments of a step read another type than the value it is handed, where no type is written: after `(def (ia g) g)`, `(def (z y) y |> (list.index (ia inc)))` reports `index is handed [a], where its arguments read num: write the type of the value it is given`
+- No unique definition can be chosen at a junction ([Evaluation](evaluation.md#choosing) section 3.2): `id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`
+- Several `@convert` are equally specific: `@convert A and B each turn G into P: keep one`
+- A value of another type at a place declared a type variable, which takes no `@convert` ([Evaluation](evaluation.md#convert) section 3.3): `s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`
+- No junction hands over a value that all the calls in an expression take ([Evaluation](evaluation.md#reading-expressions) section 3.4): `in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`
+- Nothing tells the type of a parameter, and an argument of it can be read in two ways ([Evaluation](evaluation.md#pending-types) section 3.5): `(def (h p) 5 |> (p inc))` reports `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`
+- A parameter with no written type read as a value, after a step that gives one, that other uses make a function ([Function definitions](functions.md#untyped-params) section 2.3): `(def (f p g) g |> p |> (print p))` reports `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`
 - **A step that does not take the value it is handed**: the error is at that step, whatever follows it, and names the step and the value. The rule is one for every kind of function and every place: the top level, bodies, arguments, right sides, what is written where a function is taken:
   - `1 |> (assert 1)` reports `assert takes msg:text; here it gets a num: (assert c:num msg:text)`
   - `"a" |> (add 1)` reports `add takes n:num; here it gets a text: (add k:num n:num) num`; an operator `id + 1 takes num; here it gets a text`; a function variable `f takes num; here it gets a text`; with several parameters left `add takes (k:num, n:num); here it gets a text: ...`
   - a parameter whose type the signature leaves open is written with its type at the call: `if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - the first such step is reported: `"a" |> inc |> inc`; a step after it that reads nothing changes nothing: `"a" |> inc |> 2`
-- **No junction for a value that fits**: where the value is of the type the step takes, or no `@junction` is in view at all, the error ends with `(no @junction here hands it the value it reads)`. With no junction definitions, after `(def (g n:num) n)`, `3 |> g` reports `g takes n:num; here it gets a num: (g n:num) num (no @junction here hands it the value it reads)`, `3 |> id + 1` reports `id + 1 takes num; here it gets a num (...)`, and `(list.filter (id == 2) xs)` reports `id == 2 takes num; here it gets a num (...)`.
+- **No junction for a value that fits**: where the value is of the type the step takes, or no `@junction` is in view at all, the error says that the value fits and that no `@junction` hands it on. With no junction definitions, after `(def (g n:num) n)`, `3 |> g` reports `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`, `3 |> id + 1` reports `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`, and `(list.filter (id == 2) xs)` reports `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`.
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
-  - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value inc (the program starts with no previous output): num->num has no show: ...`
+  - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
 **Lists and `X?` where `X` is needed**
 
-- A list given where a number is needed: `(l |> inc) + 1` reports `inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it`
-- An `X?` given where `X` is needed (an operand of an operator, a condition, another argument; [Evaluation](evaluation.md#convert) section 3.3): `o gives num?, where a num is needed: write (else D o)`
-  - on the right side of a variable that has a type: `keep holds num, so it cannot be bound to num?: o gives num?; write (else D o)`
+- A list given where a number is needed: `(l |> inc) + 1` reports `(l |> inc) + 1 has operands of two types: [num] and num: write (inc X), X one num of [num]`
+- An `X?` given where `X` is needed (an operand of an operator, a condition, another argument; [Evaluation](evaluation.md#convert) section 3.3): `inc takes n:num; o is num?, not a num: write (else D o)`, `o + 1 has operands of two types: num? and num: write (else D o)`
+  - on the right side of a variable that has a type: `keep holds num, so it cannot be bound to num?: o is num?: write (else D o)`
 
 **Function values and functions without a result**
 
-- No previous output at the start of the program, and a function value written where another type is needed: `inc + 1` reports `inc gives num->num here, where + needs a num (the program starts with no previous output)`
+- No previous output at the start of the program, and a function value written where another type is needed: `inc + 1` reports `+ needs a num; inc is num->num (the program starts with no previous output)`
   - in the statements of an imported module it writes `(module m starts with no previous output)` ([Evaluation](evaluation.md#top-level) section 6).
 - A full call of a function without a result written where a value is needed, arguments of `print` included:
   - `print gives no value, where id takes x:a`
   - `(print (say 1))` reports `say gives no value, where print takes x:a...`
   - on the right side of a variable: `print gives no value, where y is bound`
-- A function value of a function without a result given to a parameter: `print has no result, and a function without a result is no value, where id takes x:a`
-- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value`; a value parameter: `(id (assert 1))` reports `assert gives a function without a result here, where id takes x:a (...)`
+- A function value of a function without a result given to a parameter: `print is a function without a result, which is no value, where id takes x:a`
+- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value, where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`; a value parameter: `(id (assert 1))` reports `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
 
 - A step without a value, such as an assignment with no previous output, written where a value is taken: `(print (x = 3))` reports `x = 3 gives no value, where print takes x:a...`; in a tuple, `x = 3 gives no value, where a position of the tuple takes a value`
 - A body without a value where the definition before gives one or the other way round: `def (g n): the body gives num, where its definition before gives no value`
@@ -185,7 +196,7 @@ Types are checked against signatures, and the signature is attached to the error
 - The two sides of `==` or `!=` have different types: `"x" == 3 compares text and num`
   - When one side is `X?` and the other `X`, the hint says to write out `X`: `o == 3 compares num? and num: write (else D o)`
 - The two operands of another operator have different types: `1 + "x" has operands of two types: num and text`
-- Where a number without a suffix is given and a suffix gives it the type needed, every one of these errors says it: `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`, `f takes v:u8; here it gets a num: (f v:u8) u8; write 3u8`, `1i32 + 1 has operands of two types: i32 and num; write 1i32`
+- Where a number without a suffix is given and a suffix gives it the type needed, every one of these errors says it: `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`, `f takes v:u8; 3 gives num, not a u8; write 3u8`, `1i32 + 1 has operands of two types: i32 and num; write 1i32`
 
 **Type parameters of foreign types** ([Values, types and pipelines](pipeline.md#foreign) section 4)
 
@@ -202,12 +213,12 @@ What may be assigned, and what type the right side of an assignment must give ([
 - The right side of a global variable is not of its type:
   - `keep = (l |> inc)` reports `keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]`
   - `s = 8` reports `s holds text, so it cannot be bound to num: 8 gives num`
-  - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns gives [num]`
+  - `keep = ns` reports `keep holds num, so it cannot be bound to [num]: ns is [num]`
 - When a local variable is bound again:
-  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. Where neither the first binding nor a use tells the type, two types bound later: `t is bound to num and to num?, and its first binding does not tell its type: write t:TYPE there` ([Variables and scope](variables.md#locals) section 5).
+  - the right side has a type different from before: `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`. Where neither the first binding nor a use tells the type, two types bound later: `t is bound to num and to num?: write t:TYPE where it is bound first` ([Variables and scope](variables.md#locals) section 5).
   - another type is written for it: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`, and `x:num = 3 |> x:text = "a"` `x holds num, so it cannot be bound to text`; so for a global variable (`keep:text = "a"`)
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
-- The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `position 0 of the tuple takes num; "a" gives text, not a num`, the branch `(some v:num)` on a `text?` `v holds num, so it cannot be bound to text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`
+- The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `position 0 of the tuple takes num; "a" gives text, not a num`, the branch `(some v:num)` on a `text?` `v holds num; the value it is bound to is text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`
 - What is bound to a function variable is no function of its type: after `(def (mk n:num) (add n))`, `h:num->num = (mk id)` reports `h holds num->num; on the num it is given, (mk id) gives num->num, not a num` (a call in it lacks a parameter, so it is the body of `h`), and `h:text->num = (mk 2)` reports `h holds text->num; (mk 2) is num->num`
 - The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`. A type variable in the type is written `_`, so that what the error writes can be written: `as in q:num->_ = ...` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4)
@@ -298,7 +309,7 @@ Messages:
 - `(list.one (a 1)) |> distinct` reports `distinct: t has no eq: write (impl (eq t) ...)`
 - `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`; `(a 1) > (a 1)` likewise reports `(a 1) > (a 1)`
 - `print writes inc: num->num has no show: function values have no impls`
-- `the program writes its value inc (the program starts with no previous output): num->num has no show: function values have no impls`
+- `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
 **`@derive`** ([Traits and impls](traits.md#derive) section 8)
 

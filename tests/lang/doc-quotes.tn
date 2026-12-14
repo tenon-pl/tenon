@@ -245,3 +245,182 @@ x = 1
 (trait @hash (eg a) (m x:a) num)
 
 # expect error: trait eg: @hash is written only in the sources the language and the host register
+
+# ---
+# errors.md 1.4: a name alone as an argument.
+(import imports.flow)
+(def (inc n:num) n + 1)
+l = (list.one 1)
+(inc l)
+
+# expect error: inc takes n:num; l is [num], not a num
+
+# ---
+# errors.md 1.4: a list where a number is needed.
+(import imports.flow)
+(def (inc n:num) n + 1)
+l = (list.one 1)
+(l |> inc) + 1
+
+# expect error: (l |> inc) + 1 has operands of two types: [num] and num: write (inc X), X one num of [num]
+
+# ---
+# errors.md 1.4: a function without a result in a tuple, and as an argument.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def @inline (tell k) (print inc k))
+(1, (tell 1))
+
+# expect error: (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value
+
+# ---
+(import imports.flow)
+(id (assert 1))
+
+# expect error: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a
+
+# ---
+# errors.md 1.4: a number without the suffix that gives it the type taken.
+(import imports.flow)
+(def (f v:u8) v)
+(f 3)
+
+# expect error: f takes v:u8; 3 gives num, not a u8; write 3u8
+
+# ---
+# errors.md 1.4: two types wanted of one value, which no type gives.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (lbl n:text k:num) k)
+(def (f r) (lbl r (inc r)))
+
+# expect error: def (f r): r goes where lbl takes n:text and where inc takes n:num
+
+# ---
+# errors.md 1.4: no @junction in view.
+(def (g n:num) n)
+3 |> g
+
+# expect error: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+(def (g n:num) n)
+3 |> id + 1
+
+# expect error: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+xs = (list.one 2)
+(list.filter (id == 2) xs)
+
+# expect error: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+# evaluation.md 3.4: no type told for the value of an expression.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (takes_opt o:num?) (else 0 o))
+(def (w g) g |> (inc + takes_opt))
+
+# expect error: def (w g): g goes where inc takes num and where takes_opt takes num?: write g:TYPE
+
+# ---
+# evaluation.md 4: a function alone among the arguments.
+(import imports.flow)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+1 |> (union dup)
+
+# expect error: union takes p:[num]->[a]... here, for p:[a]->[b]...; dup is num->[num]
+
+# ---
+# evaluation.md 6: the uses in one item tell the type of its variable.
+(import imports.flow)
+empty |> t = (filter 1) |> (else 0 (index 0 t))
+
+# expect value: 0
+
+# ---
+# functions.md 2.2: no body of the group tells what p is.
+(import imports.flow)
+(def (grow g:[num]) (list.concat g g))
+(def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
+(def (b p n g) g |> (a n) |> (if (n > 0) (b p (n - 1)) id))
+
+# expect error: def (a n g): nothing tells whether b takes a value or a function, and grow is read in another way for each: write p:TYPE in def (b p n g)
+
+# ---
+# functions.md 2.2: a function of another shape.
+(import imports.flow)
+(def (grow g:[num]) (list.concat g g))
+(def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
+(def (h x:num g:[num]) (f1 x))
+(def (use4 f:num->[num]->([num]->[num])->[num] g:[num]) (f 1 g grow))
+(use4 h (list.one 1))
+
+# expect error: use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->(([num]->[num])->[num]->[num])
+
+# ---
+# functions.md 4: an operand X? of an @inline operator, and one of another type.
+(import imports.flow)
+o = (opt.some 1)
+o > 3
+
+# expect error: o > 3 has operands of two types: num? and num: write (else D o)
+
+# ---
+(import imports.flow)
+1.0 && 1
+
+# expect error: && needs a num; 1.0 gives f64
+
+# ---
+# functions.md 4: an argument of a parameter without a type in an @inline body.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (app f k) (print (f (kk inc)) k))
+
+# expect error: def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
+
+# ---
+# sums.md 4: the carried value has another type.
+(import imports.flow)
+(def (k t:text n:num) n)
+(case (some v) (k v 1) none 0 (opt.some 1))
+
+# expect error: k takes t:text; v is num, not a text
+
+# ---
+(import imports.flow)
+(case (some (a:num, b)) a none 1 (opt.some ("a", 1)))
+
+# expect error: case takes x:(num, a)? here, for x:a?; (some ("a", 1)) gives (text, num)?
+
+# ---
+# traits.md 7.
+(import imports.flow)
+o = (opt.some 1)
+(o < 3)
+
+# expect error: o < 3 has operands of two types: num? and num: write (else D o)
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+l = (list.one 1)
+((l |> inc) < 3)
+
+# expect error: (l |> inc) < 3 has operands of two types: [num] and num: write (inc X), X one num of [num]
+
+# ---
+(import imports.flow)
+(print (empty |> distinct))
+
+# expect error: distinct needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+
+# ---
+# tuples.md 3.
+(import imports.flow)
+1 |> g = "a" |> (g, b) = (1, 2) |> g
+
+# expect error: g holds text, so it cannot be bound to num: 1 gives num

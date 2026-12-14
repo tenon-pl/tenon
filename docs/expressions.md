@@ -161,9 +161,9 @@ What each operation gives on `num`; the rules for std's other number types follo
 - `"x" == 3 compares text and num`
 - `o == 3 compares num? and num: write (else D o)`: `X?` on one side and `X` on the other
 - `(a 1) == (a 1): t has no eq: ...`
-- `l < l` reports `l holds [num], not a num`
+- `l < l` reports `l < l: [num] has no ord, though num has`
 - `1 + "x" has operands of two types: num and text`
-- `1.0 && 1` reports `1.0 gives f64, not a num`, as `!1.0` does: the other side of the `==` in the body of `&&` is not an operand ([Function definitions](functions.md#inline) section 4)
+- `1.0 && 1` reports `&& needs a num; 1.0 gives f64`, as `!1.0` does: the other side of the `==` in the body of `&&` is not an operand ([Function definitions](functions.md#inline) section 4)
 
 </details>
 

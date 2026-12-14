@@ -252,7 +252,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 
 - `just is ambiguous: program.just and opt2.just are both visible; write one of them`
 - `just is defined in module program as a tag of other and as a tag of maybe`; `... as a tag of maybe and as a def`
-- `some gets [num] by @junction apply and @junction keep_some and @junction map alike: write the type it takes`
+- `some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]`
 - `ok takes v:num; here it gets a text: (ok v:num) result`
 - `on takes v:num->num; "a" gives text, not a num` (`(on "a")` with `(type sw <on: num->num | off>)`)
 - `on takes v:num->num; here it gets a num: (on v:num->num) sw` (`3 |> on`)
@@ -339,7 +339,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - The names each branch binds are its own; several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
 - A `case` in an `@inline` function body is expanded once at each call site, each binding apart.
 - A name bound but never read is warned about as usual.
-- When printing the program, function bodies and errors, names bound by branches are written as written, without the renaming that tells branches and expansions apart (`(case (some v) (k v 1) none 0)`, `v holds num, not a text`).
+- When printing the program, function bodies and errors, names bound by branches are written as written, without the renaming that tells branches and expansions apart (`(case (some v) (k v 1) none 0)`, `k takes t:text; v is num, not a text`).
 
 **The value `case` gives**
 
@@ -360,7 +360,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 **Errors**
 
-- `v holds num, so it cannot be bound to text` (`(some v:num)` on a `text?`); `a holds num; position 0 of the previous step's output gives text` (`(some (a:num, b))` on a `(text, num)?`)
+- `v holds num; the value it is bound to is text` (`(some v:num)` on a `text?`); `case takes x:(num, a)? here, for x:a?; o is (text, num)?` (`(some (a:num, b))` on a `(text, num)?`)
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)` (a carried function, no function type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->num->num; the value it is bound to is num->(num->num)` (`(run g:num->num->num)` on an `(op (num->num))`: write `g:num->(num->num)`)
 - `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
@@ -437,7 +437,7 @@ A value of a sum type is a tag and the value it carries.
 ```
 
 - `@default F` is written after `(type` and is only for hints; a type definition without `@default` gives no hint.
-- When a value of this type is used where the type it carries is needed, the error says `write (F D X)`: `o gives num?, where a num is needed: write (else D o)`.
+- When a value of this type is used where the type it carries is needed, the error says `write (F D X)`: `inc takes n:num; o is num?, not a num: write (else D o)`.
 - `F` must be a function with two parameters, first a default value and then a value of this type, giving the value it carries: `(F d:a x:(T a)) a` is a special case of its signature (`T` is this type definition).
 
 <details>
