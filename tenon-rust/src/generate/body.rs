@@ -6,7 +6,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
 use super::calls::{HostLast, declared};
 use super::closures::Env;
-use super::tuples::{field, spaced, tuple_of};
+use super::tuples::{named, spaced, tuple_of};
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
 /// What the code of one function needs while it is written.
@@ -30,7 +30,8 @@ pub(super) struct Fc<'f> {
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
-    pub(super) moves: Vec<LocalId>,
+    /// What the statement being written moves, in order.
+    moves: Vec<LocalId>,
     /// Every closure of the function by the local it is bound to.
     pub(super) all: FxHashMap<LocalId, &'f Closure>,
     /// What the function of each frozen closure takes of the run, by the local it is bound to.
@@ -282,6 +283,11 @@ impl<'f> Fc<'f> {
         }
     }
 
+    /// Whether the statement being written moves `l`.
+    pub(super) fn moved(&self, l: LocalId) -> bool {
+        self.moves.binary_search(&l).is_ok()
+    }
+
     /// Whether `l` is read as the local it copies (`Stmt::in_place`).
     pub(super) fn is_alias(&self, l: LocalId) -> bool {
         self.alias.contains_key(&l)
@@ -361,10 +367,10 @@ impl<'f> Fc<'f> {
                 let ty = &self.f.local(*l).ty;
                 match self.repr[*l as usize] {
                     Repr::Plain if word(ty) || *ty == Ty::Nothing => n,
-                    Repr::Plain if self.moves.contains(l) => n,
+                    Repr::Plain if self.moved(*l) => n,
                     Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
                     Repr::Cell => format!("{n}.get()"),
-                    Repr::RefCell if self.moves.contains(l) => format!("{n}.into_inner()"),
+                    Repr::RefCell if self.moved(*l) => format!("{n}.into_inner()"),
                     Repr::RefCell => format!("{n}.borrow().clone()"),
                     Repr::FnVal => format!("{n}.clone()"),
                     Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
@@ -519,7 +525,8 @@ impl<'f> Fc<'f> {
         if tenon_lang::rt::stack_low() {
             return tenon_lang::rt::on_new_stack(|| self.stmt(g, s, out));
         }
-        self.moves = s.moves.clone();
+        self.moves.clone_from(&s.moves);
+        self.moves.sort_unstable();
         match &s.kind {
             StmtKind::Let(l, r) => {
                 if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) || self.global_alias.contains_key(l) {
@@ -580,26 +587,38 @@ impl<'f> Fc<'f> {
                 Ok(())
             }
             StmtKind::Unpack(ls, a) => {
-                let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
+                let moved = matches!(a, Atom::Local(l) if self.moved(*l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
                 let v = match moved {
                     true => self.read(g, a)?,
                     false => self.refer(g, a)?,
                 };
-                let tmp = self.fresh("t");
-                writeln!(out, "{tmp} = {v};").unwrap();
-                self.declared.head(tmp.clone(), "_".into());
-                for (k, l) in ls.iter().enumerate() {
+                let name = |k: usize| ls[k].map_or("_".to_string(), |_| self.fresh("t"));
+                let (parts, at) = match named(ls.len(), name) {
+                    Some((pattern, names)) => {
+                        writeln!(out, "let {pattern} = {v};").unwrap();
+                        // Of a tuple not moved the names are references.
+                        (names, if moved { ["&", ""] } else { ["", "*"] })
+                    }
+                    None => {
+                        let tmp = self.fresh("t");
+                        writeln!(out, "{tmp} = {v};").unwrap();
+                        self.declared.head(tmp.clone(), "_".into());
+                        ((0..ls.len()).map(|k| format!("{tmp}.{k}")).collect(), ["&", ""])
+                    }
+                };
+                let mut lends = s.lends.clone();
+                lends.sort_unstable();
+                for (l, part) in ls.iter().zip(parts) {
                     let Some(l) = *l else { continue };
-                    let k = field(k, ls.len());
-                    if s.lends.contains(&l) {
-                        writeln!(out, "let {} = &{tmp}.{k};", self.name(l)).unwrap();
+                    if lends.binary_search(&l).is_ok() {
+                        writeln!(out, "let {} = {}{part};", self.name(l), at[0]).unwrap();
                         self.declared.insert(l);
                         self.repr[l as usize] = borrowed(self.f, l);
                         continue;
                     }
                     let v = match moved || word(&self.f.local(l).ty) {
-                        true => format!("{tmp}.{k}"),
-                        false => format!("{tmp}.{k}.clone()"),
+                        true => format!("{}{part}", at[1]),
+                        false => format!("{part}.clone()"),
                     };
                     self.bind(g, l, &v, out)?;
                 }

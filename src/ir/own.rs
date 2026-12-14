@@ -498,11 +498,16 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
     let (mut found, mut rets) = (crate::hash::FastMap::default(), crate::hash::FastMap::default());
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
+        let mut read = |a: &Atom| here.extend(match a {
+            Atom::Local(l) => Some(*l),
+            _ => None,
+        });
         match &s.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| here.push(a.clone())),
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => here.push(a.clone()),
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut read),
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a),
         }
-        m.retain(|l| here.iter().filter(|a| **a == Atom::Local(*l)).count() == 1);
+        here.sort_unstable();
+        m.retain(|l| here.partition_point(|x| x <= l) - here.partition_point(|x| x < l) == 1);
         m
     };
     last_reads(f, borrowed, takes, &mut |s, m| {

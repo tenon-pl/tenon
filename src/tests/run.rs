@@ -165,6 +165,20 @@ fn many_parameters_are_names_of_variables() {
 }
 
 #[test]
+fn many_names_are_bound_to_a_tuple() {
+    super::install();
+    let n = 10000;
+    let names = (0..n).map(|k| format!("v{k}")).collect::<Vec<_>>().join(", ");
+    let read = |names: String| {
+        let mut p = Program::new();
+        p.read(format!("(def (f t) ({names}) = t |> v{})\n(f ({}))", n - 1, vec!["7"; n].join(", "))).map(|_| p)
+    };
+    let (c, _) = read(names.clone()).unwrap().finish().unwrap();
+    assert_eq!(execute(&c, &Options::default()).unwrap().written.as_deref(), Some("7"));
+    assert!(read(format!("{names}, v3")).is_err_and(|e| e.to_string().contains("v3 is written twice in (v0, v1, ")));
+}
+
+#[test]
 fn many_inline_functions_call_the_one_before() {
     super::install();
     let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();

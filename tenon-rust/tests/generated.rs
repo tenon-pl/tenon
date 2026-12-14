@@ -126,3 +126,15 @@ fn many_inline_functions_wrap_a_function_argument() {
     let calls: String = (1..=n).map(|k| format!("(def @inline (f{k}n p:num->num x:num) x |> (f{}n (p |> inc)))\n", k - 1)).collect();
     module(&format!("(def (inc n:num) n + 1)\n(def @inline (f0n p:num->num x:num) x |> p)\n{calls}(f{n}n inc 1)"));
 }
+
+#[test]
+fn the_text_of_a_tuple_grows_with_its_length() {
+    let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<Vec<_>>().join(", ");
+    let program = |n: usize| {
+        let (names, words) = (each(n, &|k| format!("v{k}")), each(n, &|k| format!("x + {k}")));
+        let texts = format!("(def (t x:text) ({}))\n(def (u x:text) ({names}) = (t x) |> ({names}))", each(n, &|_| "x".into()));
+        module(&format!("(def (f x:num) ({words}))\n{texts}\n(print (f 1) ((f 1) < (f 2)) (u \"a\"))")).len()
+    };
+    let (one, two) = (program(1500), program(3000));
+    assert!(two < one * 9 / 4, "{one} {two}");
+}

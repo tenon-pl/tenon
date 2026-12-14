@@ -33,6 +33,15 @@ fn grouped(xs: &[String], flat: fn(&[String]) -> String, open: char, close: char
     format!("{first}{last}{}", close.to_string().repeat(parts.len() - 1))
 }
 
+/// The names that the pattern it gives binds the positions of a tuple of `n` to: one for all of
+/// more than 12, where the path `field` writes is the longer the later the position is.
+pub(super) fn named(n: usize, mut name: impl FnMut(usize) -> String) -> Option<(String, Vec<String>)> {
+    (n > FLAT).then(|| {
+        let names: Vec<String> = (0..n).map(&mut name).collect();
+        (tuple_of(&names, joined), names)
+    })
+}
+
 pub(super) fn spaced(xs: &[String]) -> String {
     let xs: String = xs.iter().map(|x| format!("{x}, ")).collect();
     format!("({xs})")

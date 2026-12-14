@@ -50,7 +50,7 @@ impl<'f> Fc<'f> {
 
     pub(super) fn case(&mut self, g: &mut Gen, c: &'f Case) -> R<String> {
         let t = self.atom_ty(&c.on);
-        let moved = matches!(&c.on, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
+        let moved = matches!(&c.on, Atom::Local(l) if self.moved(*l) && self.repr[*l as usize] == Repr::Plain && !self.is_alias(*l));
         let on = match (moved, &c.on) {
             (true, Atom::Local(l)) => self.name(*l),
             (true, _) => self.read(g, &c.on)?,
@@ -432,7 +432,7 @@ impl<'f> Fc<'f> {
     fn copy_of(&self, o: LocalId) -> R<String> {
         let n = self.name(o);
         Ok(match self.repr[o as usize] {
-            Repr::Plain if self.moves.contains(&o) && !self.is_alias(o) => n,
+            Repr::Plain if self.moved(o) && !self.is_alias(o) => n,
             Repr::FnVal | Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
             Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
             Repr::Cell => format!("{n}.get()"),

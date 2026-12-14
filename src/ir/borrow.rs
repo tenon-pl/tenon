@@ -457,12 +457,14 @@ impl<'a> Check<'a> {
         if matches!(r, Some(Rhs::Call(Call { tail: Tail::Loop { .. }, .. }))) {
             live.clear();
         }
+        let mut lends = s.lends.clone();
+        lends.sort_unstable();
         for l in walk::defines(s) {
             live.remove(&l);
             if self.in_place.contains_key(&l) || self.run.closures.contains_key(&l) {
                 continue;
             }
-            match s.lends.contains(&l) {
+            match lends.binary_search(&l).is_ok() {
                 true if live.contains(&l) && self.params.contains(&l) => return Err(format!("{}, a parameter, bound to a reference", self.name(l))),
                 true => {}
                 false => self.assign(l, &|x| live.contains(&x))?,

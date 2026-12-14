@@ -6,7 +6,7 @@ use super::{R, Gen, Pass, pass_of, CX_ARG};
 use super::types::{head_matches, matches_ty, sum_of, unfold, word};
 use super::calls::host_path;
 use super::convert::{argument, lent_rc, out_makes, same, take, told, whole};
-use super::tuples::field;
+use super::tuples::named;
 
 impl<'p> Gen<'p> {
     // Dictionaries: eq, ord and show of a type, each a function.
@@ -138,30 +138,36 @@ impl<'p> Gen<'p> {
 
     fn dict_body(&mut self, m: Dm, t: &Ty) -> R<String> {
         if let Ty::Tuple(ts) = t {
-            let field = |k| field(k, ts.len());
             let mut ds = Vec::new();
             for x in ts.iter() {
                 ds.push(self.dict_fn(m, x)?);
             }
             let mut s = String::new();
+            let mut parts = |x: &str| match named(ts.len(), |k| format!("{x}{k}")) {
+                Some((pattern, names)) => {
+                    writeln!(s, "    let {pattern} = {x};").unwrap();
+                    names
+                }
+                None => (0..ts.len()).map(|k| format!("&{x}.{k}")).collect(),
+            };
             match m {
                 Dm::Eq => {
-                    for (k, d) in ds.iter().enumerate() {
-                        let k = field(k);
-                        writeln!(s, "    if !{d}(cx, &a.{k}, &b.{k})? {{ return Ok(false); }}").unwrap();
+                    let (a, b) = (parts("a"), parts("b"));
+                    for ((d, a), b) in ds.iter().zip(a).zip(b) {
+                        writeln!(s, "    if !{d}(cx, {a}, {b})? {{ return Ok(false); }}").unwrap();
                     }
                     s += "    Ok(true)";
                 }
                 Dm::Lt | Dm::Le => {
-                    for (k, x) in ts.iter().enumerate() {
+                    let (a, b) = (parts("a"), parts("b"));
+                    for ((x, a), b) in ts.iter().zip(a).zip(b) {
                         let (lt, le) = (self.dict_fn(Dm::Lt, x)?, self.dict_fn(Dm::Le, x)?);
-                        let k = field(k);
-                        writeln!(s, "    if {lt}(cx, &a.{k}, &b.{k})? {{ return Ok(true); }}\n    if !{le}(cx, &a.{k}, &b.{k})? {{ return Ok(false); }}").unwrap();
+                        writeln!(s, "    if {lt}(cx, {a}, {b})? {{ return Ok(true); }}\n    if !{le}(cx, {a}, {b})? {{ return Ok(false); }}").unwrap();
                     }
                     write!(s, "    Ok({})", m == Dm::Le).unwrap();
                 }
                 Dm::Show => {
-                    let parts: Vec<String> = ds.iter().enumerate().map(|(k, d)| format!("{d}(cx, &x.{})?", field(k))).collect();
+                    let parts: Vec<String> = ds.iter().zip(parts("x")).map(|(d, x)| format!("{d}(cx, {x})?")).collect();
                     write!(s, "    Ok(format!(\"({})\", {}))", vec!["{}"; parts.len()].join(", "), parts.join(", ")).unwrap();
                 }
             }
