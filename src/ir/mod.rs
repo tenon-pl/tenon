@@ -8,6 +8,7 @@
 //! that the passes and both backends share.
 
 mod body;
+mod borrow;
 mod dump;
 mod lint;
 mod lower;
@@ -544,6 +545,16 @@ impl std::ops::Deref for Callee {
 
     fn deref(&self) -> &CalleeInfo {
         &self.0
+    }
+}
+
+impl DictExpr {
+    /// The trait it is of; none for a parameter.
+    pub(crate) fn tr(&self) -> Option<Full> {
+        match self {
+            DictExpr::Impl { tr, .. } | DictExpr::Tuple { tr, .. } => Some(*tr),
+            DictExpr::Param(_) => None,
+        }
     }
 }
 

@@ -2,7 +2,8 @@
 //! scope; each statement's types agree with the locals and the functions it uses; closures copy
 //! exactly what they read of the run they are written in; self tail calls are of the function
 //! they are in; after `mono` no type variable or dictionary parameter is left; after
-//! `ownership` each parameter is borrowed or taken and each local moved is read nowhere after.
+//! `ownership` each parameter is borrowed or taken, and what is moved, assigned or left is read
+//! by nothing that refers into it (`borrow`).
 
 use super::lower::FREE;
 use super::*;
@@ -17,6 +18,12 @@ pub fn lint(p: &Program) -> Result<(), Error> {
         function(p, f, Some(i as FnId), false).map_err(|e| Error::new(format!("ir lint: f{i} {}: {e}", f.name)))?;
     }
     function(p, &p.main, None, true).map_err(|e| Error::new(format!("ir lint: main: {e}")))?;
+    if p.stage == Stage::Owned {
+        let binding = super::borrow::Binding::of(p);
+        for f in p.all() {
+            super::borrow::check(f, &binding).map_err(|e| Error::new(format!("ir lint: {}: {e}", f.name)))?;
+        }
+    }
     Ok(())
 }
 
@@ -104,76 +111,10 @@ struct Lint<'p> {
     f: &'p FnDef,
     me: Option<FnId>,
     top: bool,
-    /// After `ownership`, where each local is read.
-    reads: Reads,
     free: std::cell::OnceCell<super::own::Free>,
 }
 
 type R = Result<(), String>;
-
-/// Where each block of a function is, by its address: the block and statement it is in; and
-/// where each local is read, the block and statement (the block's length for its value).
-#[derive(Default)]
-struct Reads {
-    parent: crate::hash::FastMap<usize, (usize, usize)>,
-    sites: crate::hash::FastMap<LocalId, Vec<(usize, usize)>>,
-}
-
-impl Reads {
-    fn of(f: &FnDef) -> Reads {
-        let mut r = Reads::default();
-        r.block(&f.body, None);
-        r
-    }
-
-    fn block(&mut self, b: &Block, parent: Option<(usize, usize)>) {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.block(b, parent));
-        }
-        let id = std::ptr::from_ref(b) as usize;
-        if let Some(p) = parent {
-            self.parent.insert(id, p);
-        }
-        for (i, s) in b.stmts.iter().enumerate() {
-            let mut read = |a: &Atom| {
-                if let Atom::Local(l) = a {
-                    self.sites.entry(*l).or_default().push((id, i));
-                }
-            };
-            match &s.kind {
-                StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a),
-                StmtKind::Let(_, r) | StmtKind::Do(r) => {
-                    walk::atoms(r, &mut read);
-                    for inner in walk::blocks(r) {
-                        self.block(inner, Some((id, i)));
-                    }
-                }
-            }
-        }
-        if let Atom::Local(l) = b.ret {
-            self.sites.entry(l).or_default().push((id, b.stmts.len()));
-        }
-    }
-
-    /// Whether statement `i` of the block `b` reads `l`, and whether a later one or its value does.
-    fn read_at(&self, b: &Block, i: usize, l: LocalId) -> (bool, bool) {
-        let id = std::ptr::from_ref(b) as usize;
-        let (mut here, mut later) = (false, false);
-        for &(mut at, mut j) in self.sites.get(&l).map_or(&[][..], |v| &v[..]) {
-            while at != id {
-                match self.parent.get(&at) {
-                    Some(&p) => (at, j) = p,
-                    None => break,
-                }
-            }
-            if at == id {
-                here |= j == i;
-                later |= j > i;
-            }
-        }
-        (here, later)
-    }
-}
 
 /// The locals defined where a statement is: for each, its place in `log`, those placed before
 /// `floor` not seen; `log` the locals in the order defined, with the place each had before.
@@ -220,11 +161,7 @@ impl Defined {
 
 impl<'p> Lint<'p> {
     fn new(p: &'p dyn Env, f: &'p FnDef, me: Option<FnId>, top: bool) -> Lint<'p> {
-        let reads = match p.stage() {
-            Stage::Owned => Reads::of(f),
-            _ => Reads::default(),
-        };
-        Lint { p, f, me, top, reads, free: std::cell::OnceCell::new() }
+        Lint { p, f, me, top, free: std::cell::OnceCell::new() }
     }
 }
 
@@ -325,20 +262,11 @@ impl Lint<'_> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.block(b, defined, loops, scope));
         }
-        for (i, s) in b.stmts.iter().enumerate() {
+        for s in &b.stmts {
             self.stmt(s, defined, loops, scope).map_err(|e| match &s.span {
                 Some(sp) => format!("{e} (at {})", sp.text),
                 None => e,
             })?;
-            for m in &s.moves {
-                let (here, later) = self.reads.read_at(b, i, *m);
-                if !here {
-                    return Err(format!("{} moved where it is not read", self.name(*m)));
-                }
-                if later {
-                    return Err(format!("{} moved and read after", self.name(*m)));
-                }
-            }
         }
         self.use_atom(&b.ret, defined)
     }
