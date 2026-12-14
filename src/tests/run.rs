@@ -91,4 +91,7 @@ fn what_is_written_nests_to_any_depth() {
     assert_eq!(gives(tuple.clone()), tuple);
     // Each sum holds its argument in its tag too.
     gives(format!("(def (f x) {})\n(f 1)", nest("(opt.some ", "x", ")", 200)));
+    assert_eq!(gives(nest("(list.one ", "1", ")", 10000)), nest("[", "1", "]", 10000));
+    let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();
+    assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
 }
