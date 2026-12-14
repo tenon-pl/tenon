@@ -335,17 +335,12 @@ impl Lint<'_> {
                 if !here {
                     return Err(format!("{} moved where it is not read", self.name(*m)));
                 }
-                if later && !self.rebound_after(b, i, *m) {
+                if later {
                     return Err(format!("{} moved and read after", self.name(*m)));
                 }
             }
         }
         self.use_atom(&b.ret, defined)
-    }
-
-    /// Whether the local is bound again after statement `i` of `b`, before any later read.
-    fn rebound_after(&self, _b: &Block, _i: usize, _l: LocalId) -> bool {
-        false
     }
 
     fn stmt(&self, s: &Stmt, defined: &mut Defined, loops: &mut bool, scope: Scope) -> R {

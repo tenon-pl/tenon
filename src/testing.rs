@@ -5,7 +5,8 @@
 //! child process of the test, so that what it writes to its output channel, stderr, is
 //! captured. What a program gives is compared with the `# expect ...` lines that end it, and each
 //! `# expect signature NAME: SIGNATURE` line with the signature the check gave the `def` or the
-//! type of the global variable `NAME`. `UPDATE_GOLDEN=1` rewrites them, keeping the names of the
+//! type of the global variable `NAME`. Where the program run with its code made `naively` gives
+//! something else, a line `# expect naively: ...` says what. `UPDATE_GOLDEN=1` rewrites them, keeping the names of the
 //! signature lines. A program that runs longer than `LIMIT` is ended, as a crash.
 //!
 //! A snapshot file `cases.txt` holds command lines (arguments only, `#` comments; `[full]`,
@@ -14,9 +15,12 @@
 //! file of lines fed to `repl` on stdin. Times, panic thread ids and `.exe` are masked.
 //! `UPDATE_GOLDEN=1` rewrites them.
 
-use crate::{Library, Options, Program, execute, install};
+use crate::{Compiled, Library, Options, Program, execute, install};
+pub use crate::interp::exec::naively;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -76,14 +80,32 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
         }
     };
     warnings.iter().for_each(|w| tagged("warning", w));
-    match execute(&compiled, &Options::default()) {
-        Ok(ran) => {
-            if let Some(w) = ran.written {
-                tagged("value", &w);
-            }
-        }
-        Err(e) => tagged("error", e.message()),
+    let (ran, naive) = (ran(&compiled, true), naively(|| ran(&compiled.clone(), false)));
+    for (tag, text) in &ran[1..] {
+        tagged(tag, text);
     }
+    if ran != naive {
+        naive.iter().for_each(|(tag, text)| tagged(&format!("naively: {tag}"), text));
+    }
+}
+
+/// What running `p` gives: its output, written to stderr too where `write`, then its value or its
+/// error, each under its tag.
+fn ran(p: &Compiled, write: bool) -> Vec<(&'static str, String)> {
+    let out = Rc::new(RefCell::new(String::new()));
+    let sink = out.clone();
+    let output = move |s: &str| {
+        if write {
+            eprint!("{s}");
+        }
+        sink.borrow_mut().push_str(s);
+    };
+    let r = execute(p, &Options { output: Some(Rc::new(output)), ..Options::default() });
+    let last = match r {
+        Ok(ran) => ran.written.map(|w| ("value", w)),
+        Err(e) => Some(("error", e.message().to_string())),
+    };
+    [("stderr", out.take())].into_iter().chain(last).collect()
 }
 
 fn tagged(tag: &str, text: &str) {

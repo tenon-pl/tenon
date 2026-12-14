@@ -386,6 +386,10 @@ pub fn cond_name<C: Cond<Sym>>(cx: &Cx, c: &C, _: &Sym) -> Arc<str> {
     c.name(cx).into()
 }
 
+pub fn pair_name<A, P: Step<A, u64>>(cx: &Cx, p: &P, _: u64) -> Arc<str> {
+    p.name(cx).into()
+}
+
 pub fn step_names<P: Step<List<Sym>, List<Sym>>>(cx: &Cx, ps: &[P], _: List<Sym>) -> Arc<str> {
     ps.iter().map(|p| p.name(cx)).collect::<Vec<_>>().join(" ").into()
 }
@@ -431,6 +435,7 @@ pub fn library() -> Library {
     l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));
     l.typed("toy.step_name", typed!(step_name::<RunStep<List<Sym>, List<Sym>>>));
     l.typed("toy.cond_name", typed!(cond_name::<RunCond<Sym>>));
+    l.typed("toy.pair_name", typed!(pair_name::<Value, RunStep<Value, u64>>));
     l.typed("toy.step_names", typed!(step_names::<RunStep<List<Sym>, List<Sym>>>));
     l.on_start(start);
     l

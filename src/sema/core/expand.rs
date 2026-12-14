@@ -138,6 +138,7 @@ impl Put<'_, '_, '_> {
         if stack_low() {
             return on_new_stack(|| self.term(t));
         }
+        let mut named = None;
         let kind = match &t.kind {
             Kind::Var(v) => return self.read(*v),
             Kind::Global(i) => Kind::Global(*i),
@@ -151,7 +152,10 @@ impl Put<'_, '_, '_> {
             Kind::Apply(f, args) => Kind::Apply(Box::new(self.term(f)), self.terms(args)),
             Kind::Fn(f) => {
                 let (node, of) = match f.of {
-                    Some(v) => self.held(v),
+                    Some(v) => {
+                        named = self.written(v);
+                        self.held(v)
+                    }
                     None => (f.node.filter(|_| !self.functions.iter().any(Option::is_some)), None),
                 };
                 let params = f.params.iter().map(|p| self.var(*p)).collect();
@@ -169,7 +173,15 @@ impl Put<'_, '_, '_> {
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
             Kind::Later(_) => unreachable!("a function written"),
         };
-        Term { kind, ty: self.ty(&t.ty), from: t.from.map(|n| self.tr.node(&self.code.nodes[n as usize])) }
+        Term { kind, ty: self.ty(&t.ty), from: named.or_else(|| t.from.map(|n| self.tr.node(&self.code.nodes[n as usize]))) }
+    }
+
+    /// The node the function put for the variable `v` is written as.
+    fn written(&self, v: VarId) -> Option<u32> {
+        match self.places[v as usize] {
+            Some(Place::Term(i)) => self.functions[i].as_ref().filter(|t| is_fn(t))?.from,
+            _ => None,
+        }
     }
 
     /// The function the variable `v` holds: the number of the node written for it, or the variable of

@@ -78,6 +78,7 @@ pub fn ownership(p: &Program) -> Program {
                 borrowed.insert(*t);
             }
         });
+        read_in_arms(&f.body, &mut vec![0; f.locals.len()], &mut borrowed);
         moves(f, &borrowed, &takes);
         shared_moves(f);
     }
@@ -189,7 +190,7 @@ impl Lent<'_> {
 }
 
 /// Marks on each unpack of `f` the locals it binds, of types not copied as a word, that nothing
-/// takes (`taken`): `Stmt::lends`.
+/// takes (`taken`), where the tuple is not a local bound again: `Stmt::lends`.
 fn unpack_lends(f: &mut FnDef, takes: &[Vec<bool>]) {
     let taken = taken(f, takes);
     let mut bound = vec![0u32; f.locals.len()];
@@ -200,7 +201,9 @@ fn unpack_lends(f: &mut FnDef, takes: &[Vec<bool>]) {
         !taken.contains(&l) && bound[l as usize] == 1 && !t.shared && !is_word(&t.ty) && !matches!(t.ty, Ty::Fn(..) | Ty::Nothing)
     };
     each_stmt_mut(&mut f.body, &mut |s| {
-        if let StmtKind::Unpack(ls, _) = &s.kind {
+        if let StmtKind::Unpack(ls, a) = &s.kind
+            && !matches!(a, Atom::Local(t) if bound[*t as usize] > 1)
+        {
             s.lends = ls.iter().flatten().copied().filter(|l| lent(*l)).collect();
         }
     });
@@ -220,7 +223,7 @@ fn each_stmt_mut(b: &mut Block, f: &mut dyn FnMut(&mut Stmt)) {
 }
 
 /// Marks `Borrow` each arm of a case of `f` whose bound local, of a type not copied as a word,
-/// nothing takes (`taken`), else `Take`.
+/// nothing takes (`taken`) and which does not bind the case's own value again, else `Take`.
 fn arm_binds(f: &mut FnDef, takes: &[Vec<bool>]) {
     let taken = taken(f, takes);
     let mut bound = vec![0u32; f.locals.len()];
@@ -228,8 +231,13 @@ fn arm_binds(f: &mut FnDef, takes: &[Vec<bool>]) {
     let locals = &f.locals;
     walk::each_rhs_mut(&mut f.body, &mut |r| {
         let Rhs::Case(c) = r else { return };
+        let again = match c.on {
+            Atom::Local(t) if bound[t as usize] > 1 => Some(t),
+            _ => None,
+        };
         for a in &mut c.arms {
             a.own = match a.bind {
+                Some(_) if again.is_some_and(|t| walk::block_any_bound(&a.body, &mut |l| l == t)) => Own::Take,
                 Some(l) if !taken.contains(&l) && bound[l as usize] == 1 && !locals[l as usize].shared && !is_word(&locals[l as usize].ty) && !matches!(locals[l as usize].ty, Ty::Fn(..) | Ty::Nothing) => Own::Borrow,
                 _ => Own::Take,
             };
@@ -241,6 +249,42 @@ fn arm_binds(f: &mut FnDef, takes: &[Vec<bool>]) {
 fn closure_params(f: &mut FnDef, takes: &[Vec<bool>]) {
     let lent = lent_closures(f, takes);
     mark_closures(&mut f.body, &lent);
+}
+
+/// Adds to `out` the locals read in an arm of a case of `b` on them that borrows what it binds,
+/// which the read may then not move; `open` counts the arms the walk is in, by that local.
+fn read_in_arms(b: &Block, open: &mut [u32], out: &mut BTreeSet<LocalId>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| read_in_arms(b, open, out));
+    }
+    let mut read = |a: &Atom, open: &[u32]| {
+        if let Atom::Local(l) = a
+            && open[*l as usize] > 0
+        {
+            out.insert(*l);
+        }
+    };
+    read(&b.ret, open);
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| read(a, open)),
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a, open),
+        }
+    }
+    for s in &b.stmts {
+        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+        match r {
+            Rhs::Case(Case { on: Atom::Local(t), arms }) => {
+                for a in arms {
+                    let lent = u32::from(a.own == Own::Borrow);
+                    open[*t as usize] += lent;
+                    read_in_arms(&a.body, open, out);
+                    open[*t as usize] -= lent;
+                }
+            }
+            r => walk::blocks(r).for_each(|b| read_in_arms(b, open, out)),
+        }
+    }
 }
 
 fn mark_closures(b: &mut Block, lent: &BTreeSet<LocalId>) {
@@ -1160,7 +1204,7 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Op
 /// the statement reading `x` does not read `y`. A global is borrowed where nothing in that
 /// statement can bind a global variable: a builtin given no function or only closures that
 /// cannot, a function that borrows `x` (`lends`) and cannot bind one (`binds`), or a case where
-/// no code binds one.
+/// no code binds one, and the statement makes no self tail call, which would leave the borrow.
 fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bound) {
     let (_, closure_facts, _) = binds.of(f);
     let mut reads = vec![0u32; f.locals.len()];
@@ -1270,12 +1314,23 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
                 if here.contains(&Atom::Local(y)) || between.iter().any(|s| walk::any_bound(s, &mut |l| l == y) || moves_in(s, y)) {
                     return false;
                 }
+                // What `next` lends of `y` is read after it, or in its arms.
+                let again = match &next.kind {
+                    StmtKind::Unpack(..) => !next.lends.is_empty() && (bound[y as usize] > 1 || moved[y as usize] > 0),
+                    StmtKind::Let(_, Rhs::Case(c)) | StmtKind::Do(Rhs::Case(c)) if c.arms.iter().any(|a| a.own == Own::Borrow) => {
+                        (bound[y as usize] > 1 && walk::any_bound(next, &mut |l| l == y)) || (moved[y as usize] > 0 && moves_in(next, y))
+                    }
+                    _ => false,
+                };
+                if again {
+                    return false;
+                }
                 // A shared local is borrowed in its cell while `next` runs, which then must not assign it.
                 if shared(y) && (!matches!(&next.kind, StmtKind::Let(_, Rhs::Builtin(_) | Rhs::Call(_)) | StmtKind::Do(Rhs::Builtin(_) | Rhs::Call(_))) || may_assign(between, y, &closures, &mut Vec::new()) || may_assign(std::slice::from_ref(next), y, &closures, &mut Vec::new())) {
                     return false;
                 }
             }
-            None if binds.stmts(f, between, &closure_facts) => return false,
+            None if (f.loops && loops_in(next)) || binds.stmts(f, between, &closure_facts) => return false,
             None => {}
         }
         let r = match &next.kind {
@@ -1348,6 +1403,7 @@ fn may_assign(stmts: &[Stmt], y: LocalId, closures: &crate::hash::FastMap<LocalI
 }
 
 /// Marks a move of each shared local, not a word or a function, at its last read in `f`: a
+/// copy `let x = y` of the body's own statements after which nothing reads or binds `y`, or
 /// runs a closure that may. Not in a function that loops.
 fn shared_moves(f: &mut FnDef) {
     if f.loops {
@@ -1407,6 +1463,22 @@ fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closu
     seen.extend(&run);
     let block = |b: &Block, seen: &mut Vec<LocalId>| b.ret == Atom::Local(y) || b.stmts.iter().any(|s| touches(s, y, closures, seen));
     hit || run.iter().any(|l| block(&closures[l].body, seen)) || walk::blocks(r).any(|b| block(b, seen))
+}
+
+/// Whether `s` makes a self tail call: in an arm of it, or in a branch given to it.
+fn loops_in(s: &Stmt) -> bool {
+    fn block(b: &Block) -> bool {
+        b.stmts.iter().any(loops_in)
+    }
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| loops_in(s));
+    }
+    let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { return false };
+    match r {
+        Rhs::Call(c) => matches!(c.tail, Tail::Loop { .. }),
+        Rhs::Builtin(c) => c.tail,
+        r => walk::blocks(r).any(block),
+    }
 }
 
 /// Whether `s` moves `y`, inside its blocks too.

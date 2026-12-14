@@ -515,11 +515,26 @@ fn drop_low<T>(t: &mut T, empty: fn() -> T) {
 #[cold]
 #[inline(never)]
 pub fn on_new_stack<R>(f: impl FnOnce() -> R) -> R {
-    let saved = (RUN_LOW.with(|l| l.replace(usize::MAX)), WALK_LOW.with(|l| l.replace(usize::MAX)));
-    let r = stacker::grow(STACK_SEGMENT, f);
-    RUN_LOW.with(|l| l.set(saved.0));
-    WALK_LOW.with(|l| l.set(saved.1));
-    r
+    let _back = Lows::unknown();
+    stacker::grow(STACK_SEGMENT, f)
+}
+
+/// What `RUN_LOW` and `WALK_LOW` hold for the stack left, put back when it is gone on with.
+struct Lows(usize, usize);
+
+impl Lows {
+    #[inline(never)]
+    fn unknown() -> Lows {
+        Lows(RUN_LOW.with(|l| l.replace(usize::MAX)), WALK_LOW.with(|l| l.replace(usize::MAX)))
+    }
+}
+
+impl Drop for Lows {
+    #[inline(never)]
+    fn drop(&mut self) {
+        RUN_LOW.with(|l| l.set(self.0));
+        WALK_LOW.with(|l| l.set(self.1));
+    }
 }
 
 /// Whether the stack has `zone` bytes left, the address above which it has them kept in `low`.

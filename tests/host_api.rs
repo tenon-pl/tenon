@@ -31,6 +31,8 @@ const API: &str = "\
 (extern (deeper p:num->num n:num) num)
 # Whether p and q tell themselves apart by the same number.
 (extern (same_fn p:num->a q:num->a n:num) num)
+# Panics for 0, else n.
+(extern (burst n:num) num)
 # The sum of the twenty numbers.
 (extern @pure (sum_of a:num b:num c:num d:num e:num f:num g:num h:num i:num j:num k:num l:num m:num n:num o:num p:num q:num r:num s:num t:num) num)
 ";
@@ -82,6 +84,13 @@ mod lib {
         p.id(cx).is_some() && p.id(cx) == q.id(cx)
     }
 
+    pub fn burst(n: u64) -> u64 {
+        if n == 0 {
+            std::panic::resume_unwind(std::boxed::Box::new("burst"));
+        }
+        n
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn sum_of(_: &Cx, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> u64 {
         [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t].iter().sum()
@@ -101,6 +110,7 @@ fn library() -> Library {
     l.typed("api.level", typed!(lib::level));
     l.typed("api.deeper", typed!(lib::deeper::<F>));
     l.typed("api.same_fn", typed!(lib::same_fn::<RunStep<u64, Value>>));
+    l.typed("api.burst", typed!(lib::burst));
     l.typed("api.sum_of", typed!(lib::sum_of));
     l.on_start(|_| STARTS.set((STARTS.get().0 + 1, STARTS.get().1)));
     l.on_start(|_| STARTS.set((STARTS.get().0, STARTS.get().1 + 1)));
@@ -153,6 +163,41 @@ fn a_definition_is_called_from_rust() {
         assert_eq!(word(up.call(Value::Word(4))), Ok(7), "the error of a call is its result alone");
     })
     .unwrap();
+}
+
+fn caught<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
+#[test]
+fn a_panic_of_a_host_function_ends_the_scopes_it_leaves() {
+    let defs = "(def @junction (apply step x) (step x))\nk = 3\ng = \"out\"\n(def (get n:num) (n + k, g))\n";
+    let c = read(&format!("{defs}(def (f n:num) k = k + 1 |> g = \"in\" |> (if (n == 0) (burst n) (f (n - 1)) 0))\n(def (deep n:num) k = 9 |> (if (n == 0) (f 3) 1 + (deep (n - 1)) 0))\n(get 0)"));
+    let wrong = read(&format!("{defs}k = 50\n(def (f n:num) k = 60 |> (burst n))\n(f 0)"));
+    execute_then(&c, &Options::default(), || {
+        let (k, g) = (c.global("program.k").unwrap(), c.global("program.g").unwrap());
+        let now = || (k.word(), matches!(g.value(), Value::Str(s) if &**s == "out"));
+        for f in ["program.f", "program.deep"] {
+            assert!(caught(|| c.function(f).unwrap().call(Value::Word(1000))).is_none(), "{f}");
+            assert_eq!(now(), (Some(3), true), "{f}");
+        }
+        assert!(caught(|| execute(&wrong, &Options::default())).is_none());
+        assert_eq!(now(), (Some(3), true), "a run in a run");
+        let get = c.function("program.get").unwrap();
+        assert!(matches!(get.call(Value::Word(1)), Ok(Value::Tuple(t)) if matches!(t[0], Value::Word(4))));
+    })
+    .unwrap();
+    assert_eq!(c.global("program.k").unwrap().word(), None, "no run is under way");
+}
+
+#[test]
+fn a_panic_of_a_host_function_leaves_a_session_as_it_was() {
+    let mut s = tenon_lang::Session::new(vec![tenon_std::library(), library()]).unwrap();
+    s.feed("k = 3\nx:num = 4").unwrap();
+    assert!(caught(|| s.feed("k = 5\nx = 6\ny = (burst 0)")).is_none());
+    assert_eq!(s.feed("(k, x)").unwrap().shown.as_deref(), Some("(3, 4)"));
+    assert!(s.feed("y").is_err(), "nothing of the text is read");
+    assert_eq!(s.history(), "k = 3\nx:num = 4\n(k, x)\n".replace("k = 3\nx:num = 4\n", ":{\nk = 3\nx:num = 4\n:}\n"));
 }
 
 #[test]
