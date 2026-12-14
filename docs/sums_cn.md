@@ -35,7 +35,7 @@
 
 - `(type color <red | green>)` 定义类型 `color` 和它的标签 `red`、`green`；别的地方都用名字写这个类型：参数和变量的类型、`extern` 的参数和结果、别的类型定义的标签。
 - `TAG` 是一个名字（不带 `.`，不是 `_`）。`: TYPE` 是这个选项带的值的类型，可以是任何类型，函数类型和含函数类型的也行；不带值的选项只写标签。
-- 带几个值时写元组：`cons: (a, (list a))`。
+- 带几个值时写元组：`cons: (a, (list a))`。它的位置可以有名字，叫**字段**：`acc: (name: text, balance: num)`（第 8 节）。
 - 一个和至少一个标签，标签不重复。标签的顺序无关。
 - 标签属于声明它的类型定义。两个类型定义是两个类型，标签写得一样也是，不论在一个模块还是两个模块：一个的值不能给要另一个的地方，`case` 拆一个时也不接受另一个的标签。
 - `(list num)` 和 `(list text)` 是两个类型；类型定义的参数像外来类型的参数一样比较，没有标签带的参数也一样。
@@ -176,6 +176,7 @@
   - `x |> some`、`x |> (some)` 由上一步的输出填入；
   - 单独的 `some` 没有上一步的输出时是函数值 `a->a?`，可以存进函数变量（`f:num->(opt num) = some`，类型写作 `num->num?`）、传给函数类型的参数；
   - `none` 是一个值，写在哪里都一样；
+  - 标签有字段时可以按字段写，`(acc (.name = "ann", .balance = 0))`（第 8 节）；
   - 带元组的写 `(cons (1, nil))` 或 `(1, (cons (2, nil))) |> cons`。`(1, nil) |> cons` 是错误：`nil` 的类型变量在交过去的值里是定死的，而接点单向匹配（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 标签可以带函数，单独带，或放在元组、`X?`、列表、别的和里面：
 
@@ -270,10 +271,11 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 ```
 
 - 被拆的值是最后一个参数。`case` 后面的项每两个一个分支：项数是奇数时最后一项是 `X`（写出的值），偶数时 `X` 由上一步的输出填入。
-- **PAT** 是三种之一：
+- **PAT** 是四种之一：
   - `TAG`：这个标签的分支，不绑定它带的值；
   - `(TAG NAME)`：把带的值绑定到局部变量 `NAME`；
   - `(TAG (a, b, ...))`：带的值是元组时拆开，每个位置绑定一个名字（规则同 `(a, b) = t`，《[元组](tuples_cn.md#binding)》 第 3 节）。
+  - `(TAG (NAME = .FIELD, ...))`：标签有字段时，绑定写出的那几个（第 8 节）。
   - 在名字的位置写 `_` 表示不绑定：`(TAG _)` 和 `TAG` 一样是 `TAG` 的分支，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 - `_` 是**默认分支**，管没写出的标签，只能写在最后。**写全**：每个标签恰有一个分支，或者有 `_`。
 - **BODY** 是一项，同参数：名字、调用、表达式（`v + 1` 是一项）、字符串、元组、括号里的管线（`(some v) (v |> inc)`）。带值的标签的分支读这个值：没写最后一个参数的调用由它填入（`x |> (case some show none "none")`）。
@@ -472,5 +474,88 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)`（`(type @default else (two a b) ...)`）
 - `a type has @default once`
 - `the branches of case give num->num and num`（`1 |> (else inc o)`）
+
+</details>
+
+<a id="fields"></a>
+## 8. 字段
+
+标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、拆值都可以按字段写，也可以照旧按位置写。
+
+```
+(type @derive show account <acc: (name: text, balance: num)>)
+
+ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
+(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
+(ann |> (deposit 5))                                                       # (acc (ann, 5))
+(def (balance_of a) (case (acc (b = .balance)) b a))                       # (balance_of a:account) num
+(acc ("bob", 7))                                                           # 按位置写，同没有名字时
+```
+
+- **定义**：`TAG: (NAME: TYPE, ...)` 给每个位置写名字，要么全写，要么全不写；同一个标签里名字不重复。只带一个值也可以写名字，`circle: (r: num)`：标签带的就是这个 `num`，不是元组。
+- 名字属于标签，不属于它带的值的类型：`acc` 是取 `(text, num)` 的函数；别处的元组类型都没有名字。
+- **造**：`(TAG (.NAME = VALUE, ...))` 每个字段恰好写一次，次序随意。各个值照写的次序求值。每个值是一项，照 `(TAG (A, B))` 的那个位置读（第 3 节）。
+- 这种写法只能作有这些字段的标签的实参，标签写 `TAG` 或 `MODULE.TAG`。`(acc ("ann", 0))` 和 `("ann", 0) |> acc` 同别的标签一样能用。
+- **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
+- 一个值、一个模式要么按字段写，要么按位置写，不能混用。
+- `.` 后面紧接着名字是一个字段（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
+
+<details>
+<summary>例子</summary>
+
+```
+(type rule <rule: (name: text, run: num->num)>)
+(type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | dot>)
+
+double = (rule (.run = (id * 2), .name = "double"))
+(def (go n:num r) (case (rule (f:num->num = .run)) (f n) r))               # (go n:num r:rule) num
+(go 4 double)                                                              # 8
+3 |> (circle (.r = inc))                                                   # (circle 4)
+(def (area s) (case (circle (r = .r)) 3 * r * r (rect (h = .h, w = .w)) w * h dot 0 s))
+(area (rect (.h = 2, .w = 5)))                                             # 10
+```
+
+</details>
+
+<details>
+<summary>细节</summary>
+
+**名字**
+
+- 字段是不带模块的名字，不能是 `_`。字段和别的名字都分开：它可以和函数、变量、参数、模块、类型、语言的词同名，几个标签也可以有同名的字段。
+- 字段在和它写在一起的标签里查找，所以不用写模块。
+
+**定义**
+
+- 有字段的两个类型定义照旧是两个类型（第 1 节）；比较标签带的类型时不看名字。
+- 打印类型定义时照写下的样子写出名字。
+
+**造**
+
+- 一个字段里绑定的名字，写在它后面的字段读得到。
+- `print` 和 `@derive show` 生成的实现按位置写出值：`(acc (ann, 0))`。
+- 打印程序和报错时按字段写，次序照写下的。
+
+**拆**
+
+- `_ = .FIELD` 不绑定，同位置上的 `_`，也不能写类型。
+- 每个字段至多写一次。
+
+**报错**
+
+- `acc names some of its positions: name all of them or none`（`<acc: (name: text, num)>`）
+- `acc has the field name twice`，定义、造值、模式里都是
+- `acc needs the field balance`；`t3 needs the fields a and c`
+- `acc has no field balanc; did you mean .balance?`；`acc has no field size; it has .name and .balance`
+- `write a field with its dot: .name = ...`（`(acc (name = "a", balance = 1))`）；模式里是 `write a field with its dot: b = .balance`（`(acc (b = balance))`）
+- `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`；`a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
+- `a pattern writes the new name first: (acc (NAME = .balance))`（`(acc (.balance = b))`）
+- `two has no fields with names: write what it carries by position`（`(type pair <two: (num, num)>)`）
+- `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))`（`x = (.name = "a", .balance = 1)`）
+- `.name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart`（`(print .name)`）
+- `what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))`
+- `the field balance takes num; "a" gives text, not a num`
+- `the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))`
+- `expected ) after a tuple type, found :`：别的元组类型里写名字（`(def (f t:(a: num, b: num)) 1)`）
 
 </details>

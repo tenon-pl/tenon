@@ -105,7 +105,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 先写要它的地方，再写那里写的东西：`地方; E gives G`；`E` 是单独一个名字时是 `E is G`。
   - 实参：`inc takes n:num; ...`；声明的类型里有类型变量时 `s2 takes y:num? here, for y:a; ...`
-  - 元组的位置：`position 0 of the tuple takes num; ...`；函数变量：`h holds num->num; ...`；操作数：`+ needs a num; ...`
+  - 元组的位置：`position 0 of the tuple takes num; ...`；字段：`the field balance takes num; ...`；函数变量：`h holds num->num; ...`；操作数：`+ needs a num; ...`
 - 变量：`x holds T, so it cannot be bound to G: E gives G`。
 - 要同一个类型的两个操作数：`E has operands of two types: A and B`，`==` 和 `!=` 是 `E compares A and B`。
 - 一步不收前面的值：`inc takes n:num; here it gets a text: ` 和签名。
@@ -339,6 +339,13 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 
 - 标签和本模块的函数、变量、`def` 或别的标签同名。
 - 重新定义标签。
+
+**字段**（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
+
+- 定义只给标签带的一部分位置写名字，或两个位置同名；别的元组类型里写名字。
+- 造值时少写一个字段、一个写两次、写了标签没有的；给没有名字的标签写字段，或不作标签的实参写。
+- 一个值或模式里混用字段和位置；字段没写 `.`。
+- 模式里写了标签没有的字段，或一个写两次。
 
 **`case`**
 

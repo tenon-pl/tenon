@@ -7,7 +7,7 @@ use crate::host::builtins::{Builtin, Impl};
 use crate::sema::defs::Defs;
 use crate::interp::eval::{Last, Value};
 use crate::sym::{Fresh, Full, Name, Sym};
-use crate::parse::syntax::{Node, Syn, TypeToks};
+use crate::parse::syntax::{Lhs, Node, Syn, TypeToks};
 use crate::types::{Param, Rep, Sig, Ty};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,6 +33,9 @@ pub struct Alias {
 pub struct TagDef {
     pub name: Sym,
     pub carries: Option<Ty>,
+    /// The names of the positions of that tuple, or the one name of any value; none where they
+    /// have no names.
+    pub fields: Arc<[Sym]>,
     pub ctor: crate::host::builtins::BuiltinRef,
 }
 
@@ -213,7 +216,7 @@ fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlia
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     let [p] = &t.params[..] else { return Err(bad()) };
     let alias = Full::new(Sym::of(module), name);
-    let (ty, recursive) = Ty::read_alias(&t.body, alias, std::slice::from_ref(p))?;
+    let crate::types::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, alias, std::slice::from_ref(p))?;
     let tags = match &ty {
         Ty::Sum(s) if !recursive && s.def == alias => &s.tags,
         _ => return Err(bad()),
@@ -288,7 +291,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(format!("type {name} is defined twice in module {own}"));
     }
-    let (ty, recursive) = Ty::read_alias(&body, full, &letters).map_err(|e| match e.split_once("; known:") {
+    let crate::types::AliasBody { ty, recursive, mut fields } = Ty::read_alias(&body, full, &letters).map_err(|e| match e.split_once("; known:") {
         Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
         None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
         _ => e,
@@ -329,7 +332,8 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             false => Impl::native(move |_, _| Ok(Value::Sum(id, None))),
         }, true);
         derived.push((id, carries.clone()));
-        tags.push(TagDef { name: tag, carries, ctor });
+        let fields = fields.iter_mut().find(|(t, _)| *t == tag).map_or_else(Vec::new, |(_, names)| std::mem::take(names));
+        tags.push(TagDef { name: tag, carries, fields: fields.into(), ctor });
     }
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -354,14 +358,16 @@ pub enum Form {
     Whole,
 }
 
-/// A branch of a `case`: its tag (`None` for `_`), what it runs on, its pattern as written, and
-/// whether its argument starts with the binding the pattern makes.
-#[derive(Debug)]
+/// A branch of a `case`: its tag (`None` for `_`), what it runs on, its pattern as written,
+/// whether its argument starts with the binding the pattern makes, and the fields of the tag in
+/// their order where the pattern takes them by name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Branch {
     pub tag: Option<Sym>,
     pub form: Form,
     pub pat: String,
     pub binds: bool,
+    pub fields: Option<Arc<[Sym]>>,
 }
 
 /// A `case` of one shape: its branches, whether they give no value (`case` then passes on
@@ -391,7 +397,12 @@ struct Pat<'s> {
     binds: Vec<(Sym, Option<&'s TypeToks<'s>>)>,
     tuple: bool,
     text: String,
+    /// The fields of the tag where it takes them by name.
+    fields: Option<Arc<[Sym]>>,
 }
+
+/// `NAME = .FIELD` in a pattern: the name, the type written for it and the field.
+type Taken<'s> = (Sym, Option<&'s TypeToks<'s>>, Sym);
 
 /// A branch's names are renamed apart per `case`, so each holds its own type.
 static RENAMED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -401,7 +412,76 @@ pub(crate) fn apart(n: Name) -> Name {
     Name::new(n.base, Fresh::Case(RENAMED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
+impl TagDef {
+    /// The places of the fields `fs` written with the tag `tag`, none of them twice.
+    fn places(&self, tag: Sym, fs: impl Iterator<Item = Sym>) -> Result<Vec<usize>, String> {
+        if self.fields.is_empty() {
+            return Err(format!("{tag} has no fields with names: write what it carries by position"));
+        }
+        let mut at = Vec::with_capacity(self.fields.len());
+        for f in fs {
+            let Some(k) = self.fields.iter().position(|g| *g == f) else {
+                let known = match crate::sema::warn::nearest(&f, self.fields.iter().map(|g| g.as_str())) {
+                    Some(g) => format!("did you mean .{g}?"),
+                    None => format!("it has {}", listed(self.fields.iter().map(|g| format!(".{g}")))),
+                };
+                return Err(format!("{tag} has no field {f}; {known}"));
+            };
+            if at.contains(&k) {
+                return Err(crate::parse::reader::has_twice(&tag, f));
+            }
+            at.push(k);
+        }
+        Ok(at)
+    }
+}
+
+/// `all` as a sentence lists them: `a, b and c`.
+fn listed(all: impl Iterator<Item = String>) -> String {
+    let mut all: Vec<String> = all.collect();
+    let last = all.pop().unwrap_or_default();
+    if all.is_empty() { last } else { format!("{} and {last}", all.join(", ")) }
+}
+
 impl<'a> crate::sema::elab::Elab<'a> {
+    /// The argument `x` of the tag `tag` of the signature `s` written by fields, `.NAME = VALUE`;
+    /// `None` for any other.
+    pub(crate) fn by_fields(&mut self, tag: Sym, s: &Sig, x: &Syn) -> Result<Option<Pipe>, String> {
+        let ps = match &x.node {
+            Node::Tuple(ps) => &ps[..],
+            Node::Paren(p) => std::slice::from_ref(p),
+            _ => return Ok(None),
+        };
+        let lhs = |p: &'_ crate::parse::syntax::Pipeline| match &p.stages[0].items[0].node {
+            Node::Assign(Lhs::Field(n), _) => Some((*n, true)),
+            Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) => Some((*n, false)),
+            _ => None,
+        };
+        if ps.iter().all(|p| lhs(p).is_none()) {
+            return Ok(None);
+        }
+        let Some((alias, i)) = tag_of(s.full_name()) else { return Ok(None) };
+        let names: Vec<Option<(Sym, bool)>> = ps.iter().map(lhs).collect();
+        let def = &alias.tags[i];
+        let dotted = names.iter().flatten().any(|(_, dot)| *dot);
+        if (dotted || ps.len() > 1) && let Some((n, _)) = names.iter().flatten().find(|(n, dot)| !dot && def.fields.contains(n)) {
+            return Err(format!("write a field with its dot: .{n} = ..."));
+        }
+        if !dotted {
+            return Ok(None);
+        }
+        let fs: Option<Vec<Sym>> = names.iter().map(|n| n.filter(|(_, dot)| *dot).map(|(n, _)| n)).collect();
+        let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))")) };
+        let at = def.places(tag, fs.iter().copied())?;
+        let missing: Vec<String> = (0..def.fields.len()).filter(|k| !at.contains(k)).map(|k| def.fields[k].to_string()).collect();
+        if !missing.is_empty() {
+            return Err(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter())));
+        }
+        let values = ps.iter().map(|p| self.inside(|e| e.position(p, true))).collect::<Result<Vec<_>, _>>()?;
+        let p = Pipe::Tuple(values.into(), Default::default(), Some(fs.into_iter().zip(at).collect()));
+        Ok(Some(p.placed(self.at(x))))
+    }
+
     /// The item that starts at token `at` as written.
     fn item_text(&self, at: usize) -> String {
         let mut s = String::new();
@@ -426,15 +506,24 @@ impl<'a> crate::sema::elab::Elab<'a> {
 
     /// The pattern `x` of a branch of a `case`; `_` in place of a name binds nothing.
     fn pattern<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, String> {
+        let mut taken: Option<Vec<Taken>> = None;
         let bad = || format!("expected a branch of case: TAG, (TAG NAME) or _; found {}", self.item_text(x.at));
         let (tag, binds, tuple) = match &x.node {
-            Node::Name(t) if *t == "_" => return Ok(Pat { tag: None, binds: Vec::new(), tuple: false, text: "_".into() }),
+            Node::Name(t) if *t == "_" => return Ok(Pat { tag: None, binds: Vec::new(), tuple: false, text: "_".into(), fields: None }),
             Node::Name(t) => (*t, Vec::new(), false),
             Node::Tuple(_) => return Err(format!("{} is no branch of case: a case reads a sum; read a tuple by (a, b) = X", self.item_text(x.at))),
             Node::Paren(_) => match x.head_stage().map(|s| &s.items[..]) {
                 Some([t, v]) => match (&t.node, &v.node) {
                     (Node::Name(t), Node::Name(v)) => (*t, vec![(*v, None)], false),
                     (Node::Name(t), Node::Typed(v, ty)) => (*t, vec![(*v, Some(ty))], false),
+                    (Node::Name(t), Node::Paren(p)) if matches!(p.single(), Some(Syn { node: Node::Assign(..), .. })) => {
+                        taken = Some(taken_fields(*t, std::slice::from_ref(p))?);
+                        (*t, Vec::new(), false)
+                    }
+                    (Node::Name(t), Node::Tuple(ps)) if ps.iter().any(|p| matches!(p.single(), Some(Syn { node: Node::Assign(..), .. }))) => {
+                        taken = Some(taken_fields(*t, ps)?);
+                        (*t, Vec::new(), false)
+                    }
                     (Node::Name(t), Node::Tuple(ps)) => {
                         let mut ns = Vec::new();
                         for p in ps {
@@ -468,7 +557,19 @@ impl<'a> crate::sema::elab::Elab<'a> {
             ([v], false) => format!("({tag} {})", written(v)),
             _ => unreachable!("one name or a tuple"),
         };
-        Ok(Pat { tag: Some((full.unwrap(), alias, i)), binds, tuple, text })
+        let Some(taken) = taken else { return Ok(Pat { tag: Some((full.unwrap(), alias, i)), binds, tuple, text, fields: None }) };
+        let text = format!("({tag} ({}))", taken.iter().map(|(n, t, f)| format!("{} = .{f}", written(&(*n, *t)))).collect::<Vec<_>>().join(", "));
+        let def = &alias.tags[i];
+        if def.carries.is_none() {
+            return Err(format!("{tag} carries no value: write {tag}, not {text}"));
+        }
+        let at = def.places(tag, taken.iter().map(|(.., f)| *f))?;
+        let mut binds = vec![(Sym::UNDERSCORE, None); def.fields.len()];
+        for ((n, t, _), k) in taken.into_iter().zip(at) {
+            binds[k] = (n, t);
+        }
+        let fields = Some(def.fields.clone());
+        Ok(Pat { tag: Some((full.unwrap(), alias, i)), tuple: binds.len() > 1, binds, text, fields })
     }
 
     /// The type `t` written for `n` in the branch `pat` of a `case`.
@@ -608,13 +709,13 @@ impl<'a> crate::sema::elab::Elab<'a> {
             self.fns.truncate(fns);
             let name = p.tag.as_ref().map_or(Sym::UNDERSCORE, |(_, a, i)| a.tags[*i].name);
             params.push(Param { name, ty: on.map_or(r.clone(), |t| Ty::func(t, r.clone())), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
-            shape.push((p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, p.text.clone(), binds));
+            shape.push(Branch { tag: p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, pat: p.text.clone(), binds, fields: p.fields.clone() });
             out.push(body);
         }
-        let nothing_at: Vec<bool> = out.iter().zip(&shape).map(|(b, (_, form, ..))| !crate::sema::judge::gives(b, *form != Form::Bare)).collect();
+        let nothing_at: Vec<bool> = out.iter().zip(&shape).map(|(b, s)| !crate::sema::judge::gives(b, s.form != Form::Bare)).collect();
         let nothing = nothing_at.iter().all(|n| *n);
         if !nothing && let Some(k) = nothing_at.iter().position(|n| *n) {
-            return Err(format!("the branch {} of case gives no value, where the others give one", shape[k].2));
+            return Err(format!("the branch {} of case gives no value, where the others give one", shape[k].pat));
         }
         let idle = default && missing.is_empty();
         let x = Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
@@ -627,14 +728,31 @@ impl<'a> crate::sema::elab::Elab<'a> {
         };
         let sig = Sig { name: Sym::CASE, module: Sym::EMPTY, params, last, result, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         let maker = crate::host::builtins::Maker::Case(shape.clone(), idle);
-        let branches = shape.into_iter().map(|(tag, form, pat, binds)| Branch { tag, form, pat, binds }).collect();
-        let cases = Arc::new(Cases { branches, nothing, idle });
+        let cases = Arc::new(Cases { branches: shape, nothing, idle });
         let b = crate::host::builtins::made(maker, sig, move || Impl::Case(cases), false);
         if let Some(v) = value {
             out.push(self.stage(v)?);
         }
         Ok(Pipe::App(Fun::Builtin(b), out.into()))
     }
+}
+
+/// The names and fields of the positions `ps` of what `tag` carries in a pattern.
+fn taken_fields<'s>(tag: Sym, ps: &'s [crate::parse::syntax::Pipeline<'s>]) -> Result<Vec<Taken<'s>>, String> {
+    let one = |p: &'s crate::parse::syntax::Pipeline<'s>| {
+        let (n, t, rhs) = match p.single().map(|x| &x.node) {
+            Some(Node::Assign(Lhs::Name(n), rhs)) => (*n, None, rhs),
+            Some(Node::Assign(Lhs::Typed(n, t), rhs)) => (*n, Some(t), rhs),
+            Some(Node::Assign(Lhs::Field(f), _)) => return Err(format!("a pattern writes the new name first: ({tag} (NAME = .{f}))")),
+            _ => return Err(format!("a pattern takes every position by its field or none: ({tag} (NAME = .FIELD, ...))")),
+        };
+        match &rhs.node {
+            Node::Field(f) => Ok((n, t, *f)),
+            Node::Name(f) => Err(format!("write a field with its dot: {n} = .{f}")),
+            _ => Err(format!("a pattern takes a field as ({tag} ({n} = .FIELD))")),
+        }
+    };
+    ps.iter().map(one).collect()
 }
 
 /// The error of `_:T` in the pattern `pat`.

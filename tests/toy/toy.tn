@@ -22,7 +22,7 @@
 (def @convert (one x) (list.one x))
 
 # Two values side by side, written {X ^ Y}.
-(type @written "{_ ^ _}" (duo first second) <duo: (first, second)>)
+(type @written "{_ ^ _}" (duo first second) <duo: (left: first, right: second)>)
 
 # A value, or the text that says why there is none; written X!.
 (type @written "_!" (attempt a) <done: a | failed: text>)

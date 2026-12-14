@@ -1,0 +1,271 @@
+# A value made by the names of its fields, in any order, is the one made by position.
+(import imports.flow)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+a = (acc (.name = "ann", .balance = 3))
+b = (acc (.balance = 3, .name = "ann"))
+(print a b (a == b) (a == (acc ("ann", 3))))
+("bob", 4) |> acc |> (print id)
+
+# expect stderr: (acc (ann, 3)) (acc (ann, 3)) 1 1
+# expect stderr: (acc (bob, 4))
+# expect value: (acc (bob, 4))
+
+# ---
+# The right sides run in the order written, not in that of the positions.
+(type @derive show account <acc: (name: text, balance: num)>)
+(type @derive show three <t3: (a: num, b: num, c: num)>)
+(def (say s:text x) (print s) |> x)
+a = (acc (.balance = (say "balance" 1), .name = (say "name" "ann")))
+b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
+(print a b)
+(print (t3 (.c = (say "c" 3), .a = (say "a" 1), .b = (say "b" 2))))
+(def (make n:num) (t3 (.b = (say "b" n), .c = (say "c" (n + 1)), .a = (say "a" (n + 2)))))
+(print (make 5))
+
+# expect stderr: balance
+# expect stderr: name
+# expect stderr: name
+# expect stderr: balance
+# expect stderr: (acc (ann, 1)) (acc (bob, 2))
+# expect stderr: c
+# expect stderr: a
+# expect stderr: b
+# expect stderr: (t3 (1, 2, 3))
+# expect stderr: b
+# expect stderr: c
+# expect stderr: a
+# expect stderr: (t3 (7, 5, 6))
+
+# ---
+# A name bound in a field is read in those written after it, whatever their positions.
+(type @derive show three <t3: (a: num, b: num, c: num)>)
+(def (f n:num) (t3 (.c = (m = n * 2 |> m), .a = m + 1, .b = m + 2)))
+(print (f 5))
+
+# expect stderr: (t3 (11, 12, 10))
+
+# ---
+# An error in a field stops those after it as written.
+(type @derive show two <t2: (a: num, b: num)>)
+(def (say s:text x) (print s) |> x)
+(def (check n:num) (assert (n > 3) "small") |> n)
+(print (t2 (.b = (say "b" 1), .a = (check 2))))
+
+# expect stderr: b
+# expect error: small
+
+# ---
+(type @derive show two <t2: (a: num, b: num)>)
+(def (say s:text x) (print s) |> x)
+(def (check n:num) (assert (n > 3) "small") |> n)
+(print (t2 (.b = (check 2), .a = (say "a" 1))))
+
+# expect error: small
+
+# ---
+# A field is read as that position is: the previous step's output fills a call, and a bare
+# function where a value is taken.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(def (inc n:num) n + 1)
+3 |> (acc (.balance = inc, .name = show)) |> (print id)
+3 |> (acc (show, inc)) |> (print id)
+3 |> (acc (.balance = id * 2, .name = (id |> inc |> show))) |> (print id)
+
+# expect stderr: (acc (3, 4))
+# expect stderr: (acc (3, 4))
+# expect stderr: (acc (4, 6))
+# expect value: (acc (4, 6))
+
+# ---
+# A function stands by its name where the field takes a function, alone or with arguments, and
+# takes part in the order.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) k + n)
+(def (go n:num r) r |> (case (rule (f:num->num = .run)) (f n) (plain (g:num->num = .f)) (g n)))
+(print (go 5 (rule (.run = inc, .name = "inc"))) (go 5 (rule (.name = "add", .run = (add 10)))))
+(print (go 5 (rule (.run = (id * 2), .name = "double"))) (go 5 (plain (.f = (id + 3)))) (go 5 (plain (.f = inc))))
+(def (with k:num) (rule (.run = (id + k), .name = (show k))))
+(print (go 1 (with 7)))
+7 |> (plain (.f = (add 1))) |> (go 2) |> (print id)
+
+# expect stderr: 6 15
+# expect stderr: 10 8 6
+# expect stderr: 8
+# expect stderr: 3
+# expect warning: (plain (.f = (add 1))) does not read the previous step's output, which is dropped
+# expect value: 3
+
+# ---
+# A value goes to a field through one @convert, as to the position.
+(import imports.flow)
+(type @derive show m <m: (o: num?, l: [num]) | single: (o: num?)>)
+(print (m (.l = 1, .o = 2)) (m (2, 1)) (single (.o = 3)) (single 3))
+
+# expect stderr: (m (2, [1])) (m (2, [1])) (single 3) (single 3)
+
+# ---
+# One value with a name is carried as it is, not as a tuple of one position.
+(import imports.flow)
+(type @derive eq @derive show shape <circle: (r: num) | rect: (w: num, h: num) | at: (p: (num, num)) | dot>)
+(def (inc n:num) n + 1)
+(def (area s) (case (circle (x = .r)) 3 * x * x (rect (b = .h, a = .w)) a * b (at (q = .p)) 1 dot 0 s))
+(print (circle (.r = 2)) (circle 2) ((circle (.r = 2)) == (circle 2)))
+(print (area (circle (.r = 2))) (area (rect (.h = 3, .w = 5))) (area dot) (area (at (.p = (1, 2)))))
+3 |> (circle (.r = inc)) |> (print id)
+4 |> circle |> (print id)
+(print (case (at (q = .p)) ((a, b) = q |> a * 10 + b) _ 0 (at (.p = (1, 2)))))
+(print (case (at (x, y)) x * 10 + y _ 0 (at (3, 4))))
+
+# expect stderr: (circle 2) (circle 2) 1
+# expect stderr: 12 15 0 1
+# expect stderr: (circle 4)
+# expect stderr: (circle 4)
+# expect stderr: 12
+# expect stderr: 34
+# expect warning: area: variable q is bound and never read
+# expect value: (circle 4)
+
+# ---
+# A pattern takes the fields it names, in any order; _ binds none.
+(import imports.flow)
+(type @derive show three <t3: (a: num, b: num, c: num) | none3>)
+t = (t3 (1, 2, 3))
+(print (case (t3 (z = .c, x = .a)) x * 10 + z none3 0 t))
+(print (case (t3 (c = .a)) c none3 0 t) (case (t3 (a = .c)) a _ 0 t))
+(print (case (t3 (_ = .a, y = .b)) y none3 0 t) (case (t3 (_ = .a)) 7 none3 0 t))
+(print (case (t3 (y:num = .b)) y none3 0 t) (case (t3 (x, _, z)) x + z none3 0 t))
+t |> (case (t3 (y = .b)) y none3 0) |> (print id)
+
+# expect stderr: 13
+# expect stderr: 1 3
+# expect stderr: 2 7
+# expect stderr: 2 4
+# expect stderr: 2
+# expect value: 2
+
+# ---
+# Types with parameters, recursive types and nested values.
+(import imports.flow)
+(type @derive eq @derive show (tree a) <leaf | node: (left: (tree a), v: a, right: (tree a))>)
+(def (insert x t)
+  (case
+    leaf (node (.v = x, .left = leaf, .right = leaf))
+    (node (w = .v, l = .left, r = .right))
+      (if (x < w) (node (.left = (insert x l), .v = w, .right = r)) (node (.right = (insert x r), .left = l, .v = w)) 0)
+    t))
+(def (total t) (case (node (r = .right, l = .left, v = .v)) (total l) + v + (total r) leaf 0 t))
+t = ((insert 5 leaf) |> (insert 2) |> (insert 8))
+(print t)
+(print (total t))
+(type (op a) <run: (f: num->a, again: num) | idle>)
+(def (run_at n d o) (case (run (g:num->_ = .f)) (g n) idle d o))
+(print (run_at 3 0 (run (.again = 1, .f = (id * 4)))) (run_at 3 "d" (run (.again = 1, .f = show))))
+
+# expect stderr: (node ((node (leaf, 2, leaf)), 5, (node (leaf, 8, leaf))))
+# expect stderr: 15
+# expect stderr: 12 3
+# expect signature insert: (insert x:a t:(tree a)) (tree a) where a: ord
+# expect signature total: (total t:(tree num)) num
+# expect signature run_at: (run_at n:num d:a o:(op a)) a
+
+# ---
+# A function value carried through a type variable, in fields of either order.
+(import imports.flow)
+(type (box a) <box: (k: num, v: a)>)
+(def (inc n:num) n + 1)
+b = (box (.v = inc, .k = 1))
+(print (case (box (f:num->num = .v, k = .k)) (f k) b))
+
+# expect stderr: 2
+
+# ---
+# The fields of a module's tags: MODULE.TAG, its functions and its @inline functions.
+(import imports.flow)
+(import @qualified imports.accounts)
+a = (imports.accounts.acc (.balance = 1, .name = "ann"))
+(print a (imports.accounts.deposit 5 a) (imports.accounts.new "bob"))
+(print (case (imports.accounts.acc (b = .balance)) b a))
+(def (say s:text x) (print s) |> x)
+(print (imports.accounts.swapped (say "x" 1) (say "y" 2)))
+(print (imports.accounts.box (.v = "t")))
+
+# expect stderr: (acc (ann, 1)) (acc (ann, 6)) (acc (bob, 0))
+# expect stderr: 1
+# expect stderr: x
+# expect stderr: y
+# expect stderr: (pair (2, 1))
+# expect stderr: (box t)
+
+# ---
+# An opened module's tags, beside a tag of the program with other names for its fields.
+(import imports.flow)
+(import imports.accounts)
+(type @derive show line <line: (balance: num, name: text)>)
+(print (acc (.name = "ann", .balance = 2)) (line (.name = "ann", .balance = 2)))
+(print ((new "bob") |> (deposit 3)))
+
+# expect stderr: (acc (ann, 2)) (line (2, ann))
+# expect stderr: (acc (bob, 3))
+
+# ---
+# In an @inline function the fields run in the order written, each argument where it is read.
+(import imports.flow)
+(type @derive show two <t2: (a: num, b: num)>)
+(def (say s:text x) (print s) |> x)
+(def @inline (both x y) (t2 (.b = x, .a = y)))
+(def @inline (sum t) (case (t2 (q = .b, p = .a)) p * 10 + q t))
+(print (both (say "first" 1) (say "second" 2)))
+(print (sum (both 3 4)))
+(def (h n:num) (sum (both n (n + 1))))
+(print (h 5))
+
+# expect stderr: first
+# expect stderr: second
+# expect stderr: (t2 (2, 1))
+# expect stderr: 43
+# expect stderr: 65
+
+# ---
+# A field's name is its own: a parameter, a variable, a function, a module and a type of that
+# name stand beside it, and a word of the language may be one.
+(import imports.flow)
+(type @derive show r <r2: (list: num, num: num, case: num, inc: num)>)
+(def (inc n:num) n + 1)
+(def (f list) (r2 (.num = (case some 5 none 6 (list.index 0 list)), .list = 1, .inc = (inc 1), .case = 4)))
+(print (f (list.one "a")))
+(print (case (r2 (case1 = .case, n = .num)) case1 + n (r2 (1, 2, 3, 4))))
+
+# expect stderr: (r2 (1, 5, 4, 2))
+# expect stderr: 5
+
+# ---
+# The fields of a type a registered source defines, which is written by a notation.
+(import toy)
+(def (turned p:{_ ^ _}) (case (duo (a = .left, b = .right)) (duo (.right = a, .left = b)) p))
+(print (case (duo (x, y)) (x, y) (turned (duo (.right = 1, .left = "a")))))
+
+# expect stderr: (1, a)
+# expect signature turned: (turned p:{a ^ b}) {b ^ a}
+
+# ---
+# Where a value is made inside another, and a field holds a tuple.
+(import imports.flow)
+(type @derive show p <p2: (x: num, y: num)>)
+(type @derive show seg <seg: (from: p, to: p, tag: (num, text))>)
+s = (seg (.tag = (1, "t"), .to = (p2 (.y = 4, .x = 3)), .from = (p2 (.x = 1, .y = 2))))
+(print s)
+(print (case (seg (a = .from, b = .to)) (case (p2 (x1 = .x)) (case (p2 (x2 = .x)) x2 - x1 b) a) s))
+
+# expect stderr: (seg ((p2 (1, 2)), (p2 (3, 4)), (1, t)))
+# expect stderr: 2
+
+# ---
+# A comparison goes by the order of the definition.
+(import imports.flow)
+(type @derive eq @derive ord @derive show v <v2: (major: num, minor: num)>)
+(print ((v2 (.minor = 9, .major = 1)) < (v2 (.minor = 0, .major = 2))))
+
+# expect stderr: 1

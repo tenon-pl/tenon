@@ -53,3 +53,5 @@ a.tn b.tn
 tests/golden/fixtures/repl/holes.txt
 # Names with their types written.
 tests/golden/fixtures/repl/typed.txt
+# Tags with names for their fields.
+tests/golden/fixtures/repl/fields.txt

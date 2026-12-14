@@ -12,7 +12,11 @@ impl<'a> Faults<'_, 'a> {
         match n.p {
             Pipe::Bind(x, q, ..) if is_given(q) => match t.no_result() {
                 true => format!("{} holds {NO_VALUE}", slot(x)),
-                false => function_value(&format!("{} holds {t}", slot(x)), "a branch of case binds", &format!("(TAG {}:{})", slot(x), t.writable())),
+                false => {
+                    let name = format!("{}:{}", slot(x), t.writable());
+                    let pat = self.text.fields(&n).map_or_else(|| name.clone(), |fs| format!("({name} = .{})", fs[0]));
+                    function_value(&format!("{} holds {t}", slot(x)), "a branch of case binds", &format!("(TAG {pat})"))
+                }
             },
             Pipe::Bind(x, ..) => {
                 let gives = self.gives(&self.text.node(i + 1), &t);
@@ -24,7 +28,13 @@ impl<'a> Faults<'_, 'a> {
             Pipe::Unpack(xs, q, w) => {
                 let untyped = xs.iter().enumerate().filter(|(k, x)| matches!(x, Slot::Local(..)) && written_at(w, *k).is_none_or(Ty::is_hole));
                 let at = untyped.map(|(k, _)| k).nth(nth).unwrap_or(0);
-                self.position_held(at, xs, q, w, &t)
+                match self.text.fields(&n) {
+                    Some(fs) => {
+                        let (f, x) = (fs[at], slot(&xs[at]));
+                        function_value(&format!("the field {f} gives {t}"), "a branch of case binds", &format!("(TAG ({x}:{} = .{f}))", t.writable()))
+                    }
+                    None => self.position_held(at, xs, q, w, &t),
+                }
             }
             _ => {
                 let (at, e) = self.text.place(&n);

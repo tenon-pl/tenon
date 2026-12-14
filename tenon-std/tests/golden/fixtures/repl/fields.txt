@@ -1,0 +1,20 @@
+# A type whose tags name their fields, values made and taken apart by them.
+(type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+a = (acc (.balance = 3, .name = "ann"))
+a
+(def (balance x) (case (acc (b = .balance)) b _ 0 x))
+(balance a)
+:t acc
+:t (acc (.name = "b", .balance = 1))
+:i account
+:i acc
+:i balance
+:browse
+:show
+(acc (.name = "b"))
+(acc (.name = "b",
+      .balance = 1))
+(closed (.wy = "x"))
+.balance
+(.balance a)
+(type pair <two: (a: num, num)>)

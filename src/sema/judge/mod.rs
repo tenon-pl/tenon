@@ -18,7 +18,7 @@ mod step;
 mod text;
 mod write;
 
-use super::ast::{Args, Cell, Fun, Holds, Pipe, Slot};
+use super::ast::{Args, Cell, Fields, Fun, Holds, Pipe, Slot};
 use super::core::draft::{close, take};
 use super::core::{Holds as Kept, Kind, Stmt, Term, VarId};
 use super::defs::{Call, Def};
@@ -413,6 +413,11 @@ impl<'a> Judge<'a> {
     }
 
     fn place_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
+        if let Pipe::Tuple(ps, _, Some(_)) = p
+            && let [q] = &ps[..]
+        {
+            return self.place_in(s, q, i + 1, v, to);
+        }
         if to.equal() {
             let t = self.value_at(s, p, i, v, to.body);
             return self.goes(s, i, t, to, false, p);
@@ -513,7 +518,7 @@ impl<'a> Judge<'a> {
                 xs.iter().for_each(|x| self.foresee_var(s, x));
             }
             Pipe::Seq(ps) => ps.iter().for_each(|q| self.foresee(s, q)),
-            Pipe::Tuple(ps, _) => ps.iter().for_each(|q| self.foresee(s, q)),
+            Pipe::Tuple(ps, ..) => ps.iter().for_each(|q| self.foresee(s, q)),
             Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(|q| self.foresee(s, q)),
             _ => {}
         })
@@ -683,6 +688,20 @@ impl<'a> Judge<'a> {
         }
     }
 
+    /// The tuple of type `t` of the positions `ts` as written, by `fields`: run in that order.
+    fn ordered(&mut self, ts: Vec<Term>, fields: &Fields, t: T) -> Term {
+        let Some(fs) = fields.as_ref().filter(|fs| !fs.is_sorted_by_key(|(_, k)| *k)) else {
+            return Term::new(Kind::Tuple(ts), ty(t));
+        };
+        let mut out = Vec::with_capacity(ts.len());
+        let mut all: Vec<Term> = ts.iter().map(|_| Term::new(Kind::Global(0), Ty::Nothing)).collect();
+        for ((_, k), t) in fs.iter().zip(ts) {
+            let (v, t) = self.hold(t, &mut out);
+            all[*k] = read(v, t);
+        }
+        close(out, Some(Term::new(Kind::Tuple(all), ty(t))))
+    }
+
     /// `p`, which ends in a tuple written out, where a tuple is taken: each position is a place.
     fn place_tuple(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
         let at = Place { at: None, scope: false, tail: false, holds: Kept::Copies, ..to };
@@ -694,7 +713,7 @@ impl<'a> Judge<'a> {
                 let t = self.place(s, last, k, v, at);
                 scope(close(out, Some(t)))
             }
-            Pipe::Tuple(ps, cell) => {
+            Pipe::Tuple(ps, cell, fields) => {
                 let ts = s.types.parts(to.ty).to_vec();
                 if ts.len() != ps.len() {
                     let t = self.value(s, p, i, v);
@@ -703,11 +722,12 @@ impl<'a> Judge<'a> {
                 let decls = to.decl.and_then(|t| t.positions());
                 let mut k = i + 1;
                 let mut all = Vec::with_capacity(ps.len());
-                for (n, (q, t)) in ps.iter().zip(ts).enumerate() {
-                    all.push(self.place(s, q, k, v, Place { ty: t, decl: decls.map(|d| &d[n]), at: Some((cell, n)), ..at }));
+                for (n, q) in ps.iter().enumerate() {
+                    let m = marks::position(fields, n);
+                    all.push(self.place(s, q, k, v, Place { ty: ts[m], decl: decls.map(|d| &d[m]), at: Some((cell, n)), ..at }));
                     k = self.mark(k).end;
                 }
-                Term::new(Kind::Tuple(all), ty(to.ty)).from(i)
+                self.ordered(all, fields, to.ty).from(i)
             }
             _ => unreachable!("a tuple written out"),
         };

@@ -1022,7 +1022,7 @@ impl Settled<'_> {
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }
             Pipe::App(f, args) => return Ok(self.list(args)?.map(|v| Pipe::App(f.clone(), args.with_list(v)))),
-            Pipe::Tuple(ps, cell) => return Ok(self.list(ps)?.map(|v| Pipe::Tuple(ps.with_value(v), cell.clone()))),
+            Pipe::Tuple(ps, cell, fields) => return Ok(self.list(ps)?.map(|v| Pipe::Tuple(ps.with_value(v), cell.clone(), fields.clone()))),
             Pipe::Unpack(slots, q, w) => return Ok(self.changed(q)?.map(|n| Pipe::Unpack(slots.clone(), q.with_value(n), w.clone()))),
             Pipe::Bind(x, q, c, w) => return Ok(self.changed(q)?.map(|n| Pipe::Bind(x.clone(), q.with_value(n), c.clone(), w.clone()))),
             Pipe::Apply(x, args) => return Ok(self.list(args)?.map(|v| Pipe::Apply(x.clone(), args.with_list(v)))),
@@ -1060,7 +1060,7 @@ fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
     }
     match p {
         Pipe::App(_, args) | Pipe::Apply(_, args) => any_of(args.iter(), f),
-        Pipe::Seq(ps) | Pipe::Tuple(ps, _) => any_of(ps.iter(), f),
+        Pipe::Seq(ps) | Pipe::Tuple(ps, ..) => any_of(ps.iter(), f),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any(q, f),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
     }
