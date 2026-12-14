@@ -127,14 +127,14 @@ pub(crate) struct DefItem<'t> {
 
 impl<'t> Pipeline<'t> {
     /// The names its assignments bind, at any depth.
-    pub(crate) fn assigned(&self, out: &mut Vec<Sym>) {
+    pub(crate) fn assigned(&self, out: &mut crate::hash::ListSet<Sym>) {
         self.stages.iter().flat_map(|s| &s.items).for_each(|x| x.assigned(out));
     }
 }
 
 impl<'t> Syn<'t> {
     /// The names the assignments in it bind, at any depth.
-    pub(crate) fn assigned(&self, out: &mut Vec<Sym>) {
+    pub(crate) fn assigned(&self, out: &mut crate::hash::ListSet<Sym>) {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.assigned(out));
         }

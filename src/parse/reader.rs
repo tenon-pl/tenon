@@ -1563,7 +1563,7 @@ impl<'t> Reader<'t> {
             return Ok((self.ty(cx, "a type after :")?.0, Vec::new()));
         }
         self.bump();
-        let (mut names, mut ts): (Vec<Sym>, Vec<Ty>) = Default::default();
+        let (mut names, mut ts): (crate::hash::ListSet<Sym>, Vec<Ty>) = Default::default();
         loop {
             let Some(Tok::Name(n)) = self.tok(self.at).filter(|_| self.typed_at(self.at + 1)) else {
                 return Err(format!("{tag} names some of its positions: name all of them or none"));
@@ -1575,7 +1575,7 @@ impl<'t> Reader<'t> {
                 });
             }
             let name = self.sym_at(self.at, n);
-            if names.contains(&name) {
+            if names.has(&name) {
                 return Err(has_twice(tag, name));
             }
             names.push(name);
@@ -1595,7 +1595,7 @@ impl<'t> Reader<'t> {
             1 => ts.swap_remove(0),
             _ => Ty::tuple(ts)?,
         };
-        Ok((t, names))
+        Ok((t, names.into_iter().collect()))
     }
 
     /// Whether the parentheses at the reader write a name with a `:` for one of their positions.

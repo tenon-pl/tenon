@@ -21,7 +21,7 @@ pub struct Alias {
     pub ty: Ty,
     pub tags: Vec<TagDef>,
     /// What `.f` for each field read so far is (`getter`).
-    pub(crate) getters: std::sync::Mutex<Vec<(Sym, Arc<crate::sema::defs::Def>)>>,
+    pub(crate) getters: std::sync::Mutex<crate::hash::FastMap<Sym, Arc<crate::sema::defs::Def>>>,
     /// The item that defines it, and its place among the aliases of the process.
     pub item: crate::parse::source::Written,
     pub seq: u64,
@@ -38,6 +38,7 @@ pub struct TagDef {
     /// The names of the positions of that tuple, or the one name of any value; none where they
     /// have no names.
     pub fields: Arc<[Sym]>,
+    pub(crate) field_places: crate::hash::Places<Sym>,
     pub ctor: crate::host::builtins::BuiltinRef,
 }
 
@@ -340,7 +341,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         }, true);
         let fields: Arc<[Sym]> = fields.iter_mut().find(|(t, _)| *t == tag).map_or_else(Vec::new, |(_, names)| std::mem::take(names)).into();
         derived.push(super::traits::DerivedTag { name: id, carries: carries.clone(), fields: fields.clone() });
-        tags.push(TagDef { name: tag, carries, fields, ctor });
+        tags.push(TagDef { name: tag, carries, fields, field_places: Default::default(), ctor });
     }
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -592,12 +593,12 @@ impl TagDef {
         if self.fields.is_empty() {
             return Err(self.no_names(tag));
         }
-        let mut at = Vec::with_capacity(self.fields.len());
+        let (mut at, mut seen) = (Vec::with_capacity(self.fields.len()), vec![false; self.fields.len()]);
         for f in fs {
-            let Some(k) = self.fields.iter().position(|g| *g == f) else {
+            let Some(k) = self.position(f) else {
                 return Err(no_field(tag.as_str(), f, &self.fields));
             };
-            if at.contains(&k) {
+            if std::mem::replace(&mut seen[k], true) {
                 return Err(crate::parse::reader::has_twice(&tag, f));
             }
             at.push(k);
@@ -626,14 +627,18 @@ fn no_field(what: &str, f: Sym, known: &[Sym]) -> String {
 }
 
 impl TagDef {
+    fn position(&self, f: Sym) -> Option<usize> {
+        self.field_places.of(&self.fields, |g| *g, f)
+    }
+
     /// The type of what it carries as `f`.
     fn field(&self, f: Sym) -> Option<&Ty> {
-        self.fields.iter().position(|g| *g == f).map(|k| self.place(k))
+        self.position(f).map(|k| self.place(k))
     }
 
     /// Where its field `f` stands.
     fn place_of(&self, f: Sym) -> Option<Place> {
-        self.fields.iter().position(|g| *g == f).map(|at| Place { tag: self.name, at, of: self.fields.len() })
+        self.position(f).map(|at| Place { tag: self.name, at, of: self.fields.len() })
     }
 
     /// The type of its field `k`.
@@ -646,7 +651,7 @@ impl TagDef {
 impl Alias {
     /// Whether some tag has the field `f`.
     pub(crate) fn has_field(&self, f: Sym) -> bool {
-        self.tags.iter().any(|t| t.fields.contains(&f))
+        self.tags.iter().any(|t| t.position(f).is_some())
     }
 
     /// The fields of its tags.
@@ -677,11 +682,11 @@ impl Alias {
 
     /// The function `.f` is: it takes a value apart as a `case` on every tag does.
     fn getter(&self, f: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
-        if let Some((_, d)) = self.getters.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(g, _)| *g == f) {
+        if let Some(d) = self.getters.lock().unwrap_or_else(|e| e.into_inner()).get(&f) {
             return Ok(d.clone());
         }
         let d = Arc::new(self.read_field(f, self.field_type(f, "read")?)?);
-        self.getters.lock().unwrap_or_else(|e| e.into_inner()).push((f, d.clone()));
+        self.getters.lock().unwrap_or_else(|e| e.into_inner()).insert(f, d.clone());
         Ok(d)
     }
 
@@ -914,7 +919,9 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let fs: Option<Vec<Sym>> = names.iter().map(|n| n.filter(|(_, dot)| *dot).map(|(n, _)| n)).collect();
         let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))")) };
         let at = def.places(tag, fs.iter().copied())?;
-        let missing: Vec<String> = (0..def.fields.len()).filter(|k| !at.contains(k)).map(|k| def.fields[k].to_string()).collect();
+        let mut given = vec![false; def.fields.len()];
+        at.iter().for_each(|k| given[*k] = true);
+        let missing: Vec<String> = (0..def.fields.len()).filter(|k| !given[*k]).map(|k| def.fields[k].to_string()).collect();
         if !missing.is_empty() {
             return Err(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter())));
         }

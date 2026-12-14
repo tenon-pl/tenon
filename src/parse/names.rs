@@ -39,7 +39,7 @@ pub struct Space {
     /// For each alias name, the modules that define it.
     types: std::sync::Arc<FastMap<Sym, Vec<Sym>>>,
     /// The aliases by full name.
-    pub(crate) aliases: std::sync::Arc<FastMap<Full, std::sync::Arc<crate::types::sums::Alias>>>,
+    pub(crate) aliases: std::sync::Arc<Aliases>,
     /// The tags by full name: the alias and the place of the tag in it.
     pub(crate) tags: std::sync::Arc<FastMap<Full, (std::sync::Arc<crate::types::sums::Alias>, usize)>>,
     /// The traits by full name.
@@ -139,6 +139,26 @@ impl Binds {
             (Binds::Suffix(f, s, ..), LitKind::Suffix(g, x)) => *f == g && *s == x,
             _ => false,
         }
+    }
+}
+
+/// Aliases by full name, and for each field those with it in some tag, in the order read.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Aliases {
+    of: FastMap<Full, std::sync::Arc<crate::types::sums::Alias>>,
+    with_field: FastMap<Sym, Vec<std::sync::Arc<crate::types::sums::Alias>>>,
+}
+
+impl PartialEq for Aliases {
+    fn eq(&self, o: &Aliases) -> bool {
+        self.of == o.of
+    }
+}
+
+impl std::ops::Deref for Aliases {
+    type Target = FastMap<Full, std::sync::Arc<crate::types::sums::Alias>>;
+    fn deref(&self) -> &Self::Target {
+        &self.of
     }
 }
 
@@ -373,7 +393,14 @@ impl Space {
             self.define(m, t.name);
             std::sync::Arc::make_mut(&mut self.tags).insert(Full::new(m, t.name), (a.clone(), i));
         }
-        std::sync::Arc::make_mut(&mut self.aliases).insert(a.full(), a);
+        let all = std::sync::Arc::make_mut(&mut self.aliases);
+        for f in a.fields() {
+            let of = all.with_field.entry(f).or_default();
+            if of.last().is_none_or(|last| !std::sync::Arc::ptr_eq(last, &a)) {
+                of.push(a.clone());
+            }
+        }
+        all.of.insert(a.full(), a);
     }
 
     /// Records the trait `t` and its methods, which the module `m` defines.
@@ -449,15 +476,18 @@ impl Space {
     /// The types whose fields are read here by the field alone: those of the modules seen here and of
     /// the modules this one imports, opened or not; in the order read.
     pub(crate) fn fielded(&self) -> Vec<&std::sync::Arc<crate::types::sums::Alias>> {
-        let here = |m: Sym| self.visible().any(|v| v == m) || self.reads.iter().any(|(by, r)| *by == self.own && *r == m);
-        let mut all: Vec<_> = self.aliases.values().filter(|a| here(a.module)).collect();
+        let mut all: Vec<_> = self.aliases.values().filter(|a| self.fielded_here(a.module)).collect();
         all.sort_by_key(|a| a.seq);
         all
     }
 
+    fn fielded_here(&self, m: Sym) -> bool {
+        self.visible().any(|v| v == m) || self.reads.iter().any(|(by, r)| *by == self.own && *r == m)
+    }
+
     /// The types of `fielded` with the field `f` in some tag.
     pub(crate) fn with_field(&self, f: Sym) -> Vec<std::sync::Arc<crate::types::sums::Alias>> {
-        self.fielded().into_iter().filter(|a| a.has_field(f)).cloned().collect()
+        self.aliases.with_field.get(&f).into_iter().flatten().filter(|a| self.fielded_here(a.module)).cloned().collect()
     }
 
     /// The fields of the types of `fielded`.
