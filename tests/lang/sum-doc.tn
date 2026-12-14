@@ -446,10 +446,14 @@ double = (rule (.run = (id * 2), .name = "double"))
 (type event <start: (at: num) | stop: (why: text, at: num)>)
 p = (per ("ann", 30))
 (def (held b) (.v b))
+(def (first_name a) (.person.name a))
+(def (about a) ((.name a), (.age a)))
 age_of:person->num = .age
-(print (.age p) (.person.name p) (p |> (.person.name, .age)) (.at (stop ("done", 7))) (list.map age_of (list.one p)) (held (box (1, 2))))
+(print (.age p) (.name p) (p |> (.name, .age)) (first_name p) (about p) (.at (stop ("done", 7))) (list.map age_of (list.one p)) (held (box (1, 2))))
 
-# expect stderr: 30 ann (ann, 30) 7 [30] 1
+# expect stderr: 30 ann (ann, 30) ann (ann, 30) 7 [30] 1
+# expect signature first_name: (first_name a:person) text
+# expect signature about: (about a:person) (text, num)
 
 # ---
 (import imports.flow)
@@ -458,7 +462,7 @@ age_of:person->num = .age
 (type @derive show (box a) <box: (v: a, n: num)>)
 (type @derive show event <start: (at: num) | stop: (why: text, at: num)>)
 rex = (dog ("rex", (per ("ann", 30))))
-(print (rex |> (.dog.name = "max")) (rex |> (.owner = (.owner |> (.age = .age + 1)))) ((list.one (per ("ann", 30))) |> (.age = 0)))
+(print (rex |> (.name = "max")) (rex |> (.owner = (.owner |> (.age = .age + 1)))) ((list.one (per ("ann", 30))) |> (.age = 0)))
 (def (put x b) b |> (.v = x))
 older:person->person = (.age = .age + 1)
 (type act <run: person->person | idle>)

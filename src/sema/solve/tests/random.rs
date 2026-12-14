@@ -75,6 +75,8 @@ impl Rng {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Callee {
     Known(usize),
+    /// A field read, or its type changed, its first parameters what the fields are given.
+    Field(usize, bool),
     /// A function of the group, by its place in it.
     Group(usize),
     /// The parameter of the function around, which has no written type.
@@ -97,6 +99,7 @@ struct Writer<'r> {
     rng: &'r mut Rng,
     group: usize,
     params: usize,
+    fields: bool,
 }
 
 impl Writer<'_> {
@@ -128,7 +131,12 @@ impl Writer<'_> {
 
     /// A call, maybe without its last arguments, one at least where `step`.
     fn call(&mut self, depth: usize, step: bool) -> E {
-        let (callee, n) = match self.rng.below(12) {
+        let (callee, n) = match self.rng.below(if self.fields { 16 } else { 12 }) {
+            12.. => {
+                let k = self.rng.below(FIELDS.len());
+                let change = self.rng.below(2) == 0;
+                (Callee::Field(k, change), if change { FIELDS[k][0].1.len() + 1 } else { 1 })
+            }
             0 if self.group > 1 => (Callee::Group(self.rng.below(self.group)), self.params),
             1 => (Callee::Param(self.rng.below(self.params)), 1 + self.rng.below(2)),
             _ => {
@@ -138,6 +146,7 @@ impl Writer<'_> {
         };
         let lacks = match callee {
             // What is written of a parameter called is all it takes; alone as a step it takes one.
+            Callee::Field(_, true) => 1,
             Callee::Param(_) => return E::Call(callee, if step { Vec::new() } else { (0..n).map(|_| self.expr(depth)).collect() }),
             _ if step => 1 + if n > 1 && self.rng.below(5) == 0 { 1 } else { 0 },
             _ => [0, 0, 0, 1, 1, 2][self.rng.below(6)],
@@ -180,6 +189,15 @@ impl Check {
                 let inst = |t: &Ty| t.map_vars(&mut |k| vars[k as usize].clone());
                 (ps.iter().map(|p| (inst(p), matches!(p, Ty::Var(_)))).collect(), inst(&r))
             }
+            Callee::Field(k, change) => {
+                let of = self.unknown();
+                let types: Vec<Ty> = FIELDS[k][0].1.iter().map(|_| self.unknown()).collect();
+                cs.push(C::Field { of: of.clone(), owners: k, types: types.clone() });
+                match change {
+                    true => (types.into_iter().chain([of.clone()]).map(|t| (t, false)).collect(), of),
+                    false => (vec![(of, false)], types[0].clone()),
+                }
+            }
             Callee::Group(i) => (self.sigs[i].params.iter().map(|p| (p.clone(), false)).collect(), self.sigs[i].gives.clone()),
             Callee::Param(i) => {
                 let ps: Vec<Ty> = (0..given.max(1)).map(|_| self.unknown()).collect();
@@ -194,6 +212,7 @@ impl Check {
         match e {
             E::Call(Callee::Known(f), _) => CALLED[*f].0.len(),
             E::Call(Callee::Group(i), _) => self.sigs[*i].params.len(),
+            E::Call(Callee::Field(k, change), _) => if *change { FIELDS[*k][0].1.len() + 1 } else { 1 },
             E::Call(Callee::Param(_), args) => args.len().max(1),
             _ => 0,
         }
@@ -320,13 +339,13 @@ impl Check {
 }
 
 /// The constraints of a random program, the types of its parameters, and the program.
-fn program(rng: &mut Rng) -> (Vec<C>, u32, Vec<E>) {
+fn program(rng: &mut Rng, fields: bool) -> (Vec<C>, u32, Vec<E>) {
     let group = 1 + rng.below(2);
     let params = 1 + rng.below(2);
     let mut bodies: Vec<E> = Vec::new();
     for _ in 0..group {
         let depth = 2 + rng.below(3);
-        bodies.push(Writer { rng, group, params }.expr(depth));
+        bodies.push(Writer { rng, group, params, fields }.expr(depth));
     }
     let mut c = Check { n: 0, sigs: Vec::new(), at: 0 };
     for _ in 0..group {
@@ -428,6 +447,7 @@ fn unknowns(cs: &[C]) -> u32 {
                 inner(value, f);
                 inner(function, f);
             }
+            C::Field { of, types, .. } => [of].into_iter().chain(types).for_each(f),
             C::Lacks { lacks, gives, to, step, function } => {
                 lacks.iter().chain([gives, to]).for_each(&mut *f);
                 inner(step, f);
@@ -463,12 +483,22 @@ fn number(name: &str, default: u64) -> u64 {
 
 #[test]
 fn every_order_finds_the_same() {
+    programs(false, &[]);
+}
+
+#[test]
+fn so_it_does_for_fields_of_several_types() {
+    // A junction that leaves one type with the field and is to be looked at again for it.
+    programs(true, &[523859]);
+}
+
+fn programs(fields: bool, more: &[u64]) {
     crate::tests::install();
     let (rounds, first) = (number("SOLVE_ROUNDS", 3000), number("SOLVE_SEED", 1));
     let (mut solved_ones, mut errors, mut holes) = (0, 0, BTreeMap::<&str, (u64, String)>::new());
-    for seed in first..first + rounds {
+    for seed in more.iter().copied().chain(first..first + rounds) {
         let mut rng = Rng(seed.wrapping_mul(0x1_0000_0001));
-        let (cs, sig, bodies) = program(&mut rng);
+        let (cs, sig, bodies) = program(&mut rng, fields);
         let n = unknowns(&cs).max(sig);
         let defs = [&FLOW, &FLOW, &MORE, &LISTS, &APPLY][rng.below(5)];
         let found = solved(defs, &cs, n, None, None);

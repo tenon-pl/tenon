@@ -70,6 +70,7 @@ num
 > :i .name
 > :i .nam
 > (.name p)
+"bob"
 > (.person.name p)
 "bob"
 > (def (older n:num q) (per (.name = (.person.name q), .age = (.age q) + n)))
@@ -91,6 +92,7 @@ a
 (acc (.name = "b", .balance = 1))
 p = (per ("bob", 3))
 (.age p)
+(.name p)
 (.person.name p)
 # (older n:num q:person) person
 (def (older n:num q:person) (per (.name = (.person.name q), .age = (.age q) + n)))
@@ -101,7 +103,7 @@ p = (per ("bob", 3))
 > :i birthday
 birthday is a function of module program
 # (birthday q:person) person
-(def (birthday q:person) q |> (.age = .age + 1, .person.name = "x"))
+(def (birthday q:person) q |> (.age = .age + 1, .name = "x"))
 > :t (.age = 1)
 person->person
 > (.age = 1)
@@ -114,9 +116,8 @@ error: .balance: account has the field balance only in its tag acc: read it with
 error: two names some of its positions: name all of them or none
 error: unexpected p after the pipeline
 error: .age takes x:person; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
-error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name
+error: .name is a field of account, person and box: write .TYPE.name
 error: no type here has a field nam; did you mean .name?
-error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name
 error: the session writes its value: person has no show: write (impl (show person) ...)
 error: (.age = ...) takes x:person; here it gets a num
 error: the field age takes num; "a" gives text, not a num

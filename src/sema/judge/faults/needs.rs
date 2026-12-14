@@ -49,7 +49,8 @@ impl<'a> Faults<'_, 'a> {
             Need::Trait(_, _, f) | Need::Compare(_, f) => full(f),
             Need::Def(c, _) => c.def.shown(),
             Need::Own(k) => full(&self.j.own[*k].full),
-            Need::Role(d, _) => d.shown(),
+            Need::Role(d, _) | Need::Field(Some(d), _) => d.shown(),
+            Need::Field(None, _) => unreachable!("a field of a known type"),
         };
         let its = |p: &Pipe| call(p).is_some_and(|(_, args)| std::ptr::eq(&args.cell, *cell));
         let Some(i) = self.text.search(&mut |p| its(p)) else { return (None, named) };

@@ -1024,11 +1024,11 @@ fn w_carried(o: &mut Out, b: &crate::Builtin, a: &Pipe) {
 /// The change `c` of fields to `args`.
 fn w_change(o: &mut Out, c: &crate::types::sums::Changes, args: &[Pipe]) {
     o.s.push('(');
-    for (k, a) in args.iter().enumerate() {
+    for (k, (f, a)) in c.written().iter().zip(args).enumerate() {
         if k > 0 {
             o.s.push_str(", ");
         }
-        let _ = write!(o.s, "{} = ", c.field(k));
+        let _ = write!(o.s, "{f} = ");
         w_position(o, a);
     }
     o.s.push(')');

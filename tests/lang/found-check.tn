@@ -398,3 +398,22 @@ assert
 1
 
 # expect error: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE
+
+# ---
+(import imports.flow)
+(type ya <ya: (vx: num, vy: num)>)
+(type (yb a) <yb: (vx: a, vn: num)>)
+q:num? = (print |> (.vx = (show empty)))
+
+# expect error: q:num? = (print |> (.vx = (show empty))): (.vx = ...) takes x:(yb text); print is a function without a result, which is no value (the program starts with no previous output)
+
+# ---
+# A type that is one of those with a field is told to be no function.
+(import imports.flow)
+(type ya <ya: (vx: num, vy: num)>)
+(type (yb a) <yb: (vx: a, vn: num)>)
+(def (ke v) (else v none))
+(def @inline (up x:num) (x + 1))
+f:_->_ = (q:_->_ = (up id) |> (q |> (.vx = (ke q))))
+
+# expect error: up takes x:num; id gives a, not a num

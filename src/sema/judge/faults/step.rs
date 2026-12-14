@@ -9,16 +9,21 @@ impl<'a> Faults<'_, 'a> {
     pub(super) fn step_takes(&mut self, n: &Node<'a>, readers: &[Reader], open: bool) -> (String, String) {
         let name = self.step_name(n);
         let ts: Vec<Ty> = readers.iter().map(|r| self.ty(r.takes)).collect();
+        if let ([r], Some(f)) = (readers, call(n.p).and_then(|(f, _)| open_field(f)))
+            && matches!(self.ty(r.takes), Ty::Var(_))
+        {
+            return (f.said(), String::new());
+        }
         if let ([t], Some((f, args))) = (&ts[..], call(n.p).filter(|(f, _)| !operator(f))) {
             let s = self.sig(f);
             let left = self.lacked(&s, f, args);
-            let shown = |p: &Param, t: &Ty| if open && p.ty.has_vars() { Param { ty: t.clone(), ..p.clone() } } else { param_at(p, t) }.to_string();
+            let shown = |p: &Param, t: &Ty| if open && p.ty.has_vars() || open_field(f).is_some() { Param { ty: t.clone(), ..p.clone() } } else { param_at(p, t) }.to_string();
             let takes = match (&left[..], t) {
                 ([p], t) => shown(p, t),
                 (ps, Ty::Tuple(ts)) if ps.len() == ts.len() => format!("({})", ps.iter().zip(ts.iter()).map(|(p, t)| shown(p, t)).collect::<Vec<_>>().join(", ")),
                 _ => t.to_string(),
             };
-            let sig = if changes(f).is_some() { String::new() } else { format!(": {s}") };
+            let sig = if changes(f).is_some() || open_field(f).is_some() { String::new() } else { format!(": {s}") };
             return (format!("{name} takes {takes}"), sig);
         }
         if ts.iter().all(|t| *t == ts[0]) {
@@ -37,6 +42,9 @@ impl<'a> Faults<'_, 'a> {
             _ => from,
         };
         let g = self.ty(from);
+        if let Some(text) = call(n.p).and_then(|(f, _)| sums::not_in_every_tag(f, &g)) {
+            return text;
+        }
         let (takes, sig) = self.step_takes(n, readers, g.has_vars());
         let itself = readers.iter().find_map(|r| self.holds_itself(n.i, from, r.takes));
         if matches!(g, Ty::Fn(..))
@@ -59,7 +67,7 @@ impl<'a> Faults<'_, 'a> {
             if r.equal && !unifiable(&g, &t) && fits(&g, &t) {
                 write = format!("; write a value of type {t}");
             }
-            as_is &= if r.equal { unifiable(&g, &t) } else { fits(&g, &t) };
+            as_is &= !self.s.types.barred(from, r.takes) && if r.equal { unifiable(&g, &t) } else { fits(&g, &t) };
         }
         let untyped = self.untyped(n.i, n.p).filter(|x| self.text.read(x));
         if as_is && !g.no_result() {
@@ -70,7 +78,10 @@ impl<'a> Faults<'_, 'a> {
                     format!("{x} alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write {x}:TYPE")
                 }
                 (None, true) => format!("{takes}, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument"),
-                (None, false) => format!("{takes}; the value before it, {}, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))", what(&g)),
+                (None, false) => {
+                    let g = if self.s.types.among(from).is_some() { " fits".into() } else { format!(", {}, fits", what(&g)) };
+                    format!("{takes}; the value before it{g}, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))")
+                }
             };
         }
         let none = match (readers, !g.no_result() && self.roles.junctions.is_empty()) {

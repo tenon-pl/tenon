@@ -20,6 +20,7 @@ mod words;
 
 use super::end::Scope as Roles;
 use super::marks::{cases, changes, sig};
+use super::step::open_field;
 use super::text::{Node, Where, Text, call, operator, slot};
 use super::*;
 use words::{listed, name, what, with_x};
@@ -334,6 +335,11 @@ impl<'t, 'a> Faults<'t, 'a> {
                 };
                 return format!("{gives}, which only what follows tells: {write}");
             }
+            Fault::UntoldField { of, none } => {
+                let f = call(n.p).and_then(|(f, _)| open_field(f)).expect("a field of several types");
+                let why = if *none { "none of them fits the uses of it here" } else { "nothing tells which it is here" };
+                return format!("{}, and {why}: {} or {}", f.said(), self.write_type(n.i, *of), f.typed());
+            }
             Fault::Untold { given } => return self.untold(&n, asks, *given),
             Fault::Junctions { from, defs, .. } => {
                 let by = self.role_names(defs, &self.roles.junctions);
@@ -348,6 +354,16 @@ impl<'t, 'a> Faults<'t, 'a> {
             }
             Fault::Converts { have, want, defs } => {
                 let by = self.role_names(defs, &self.roles.converts);
+                let taken = match (asks, self.text.place(&n).0) {
+                    (Asks::Join { .. }, _) => call(n.p).map(|(f, _)| f),
+                    (_, Where::Param(f, _)) => Some(f),
+                    _ => None,
+                };
+                if self.s.types.among(*want).is_some()
+                    && let Some(f) = taken.and_then(open_field)
+                {
+                    return format!("{}, and @convert {} each turn {} into one: write {}", f.said(), by.join(" and "), self.ty(*have), f.typed());
+                }
                 return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want));
             }
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
@@ -372,6 +388,10 @@ impl<'t, 'a> Faults<'t, 'a> {
                 self.step(&n, *from, readers)
             }
             Asks::Equal { have, want } | Asks::Put { from: have, to: want } | Asks::Give { from: have, to: want, .. } => self.goes(&n, asks, self.s.asks(e.id), *have, *want),
+            Asks::Field { .. } => {
+                let Asks::Equal { have, want } = self.s.asks(e.id) else { return format!("internal error: {} has no field", stage(n.p)) };
+                format!("{} gives {}, where {} is taken", self.step_name(&n), self.ty(*have), self.ty(*want))
+            }
             Asks::Read { .. } | Asks::Lacks { .. } => format!("internal error: {} has no reading", stage(n.p)),
         }
     }
@@ -395,7 +415,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let to = self.ty(*to);
                 (all, stage(e.p), self.takes(at, Some(&to)))
             }
-            Asks::Read { .. } => unreachable!("what is read later"),
+            Asks::Read { .. } | Asks::Field { .. } => unreachable!("what is read later"),
         };
         let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
         let write = self.write_type(n.i, given);

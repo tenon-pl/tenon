@@ -1,0 +1,619 @@
+# Where several types are left the type is asked for, with four of them at most.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.name a))
+
+# expect error: def (f a): .name is a field of person and account, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type dog <dog: (name: text)>)
+(type cat <cat: (name: text)>)
+(def (f a) a |> .name)
+
+# expect error: def (f a): .name is a field of person, account, dog and cat, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type dog <dog: (name: text)>)
+(type cat <cat: (name: text)>)
+(type cow <cow: (name: text)>)
+(def (f a) a |> .name)
+
+# expect error: def (f a): .name is a field of person, account, dog, cat and 1 other, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type dog <dog: (name: text)>)
+(type cat <cat: (name: text)>)
+(type cow <cow: (name: text)>)
+(type pig <pig: (name: text)>)
+(def (f a) a |> (.name = "x"))
+
+# expect error: def (f a): .name is a field of person, account, dog, cat and 2 others, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type p <p: (x: num, y: num)>)
+(type q <q: (x: num, y: num)>)
+(def (f a) a |> (.x = 1, .y = 2))
+
+# expect error: def (f a): .x and .y are fields of p and q, and nothing tells which it is here: write a:TYPE or .TYPE.x
+
+# ---
+(import imports.flow)
+(type p <p: (x: num, y: num)>)
+(type q <q: (x: num, y: num)>)
+(def (f a) a |> (.x = .x + .y))
+
+# expect error: def (f a): .x is a field of p and q, and nothing tells which it is here: write a:TYPE or .TYPE.x
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def @inline (f a) (.name a))
+
+# expect error: def @inline (f a): .name is a field of person and account, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def @inline (f) (.name))
+(print (f ann))
+
+# expect error: def @inline (f): .name is a field of person and account, and nothing tells which it is here: write the type of that value or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f l) l |> (list.map .name))
+
+# expect error: def (f l): .name is a field of person and account, and nothing tells which it is here: write l:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+go = .name
+
+# expect error: go = .name: .name is a field of person and account, and nothing tells which it is here: write the type of that value or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+go = (.name = "x")
+
+# expect error: go = (.name = "x"): .name is a field of person and account, and nothing tells which it is here: write the type of that value or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+x = empty |> .name
+
+# expect error: .name is a field of person and account, and nothing tells which it is here: write the type of that value or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (g a))
+(def (g b) (f b) |> (c = id |> (.name b)))
+
+# expect error: def (g b): .name is a field of person and account, and nothing tells which it is here: write b:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type dog <dog: (name: text, owner: person)>)
+(type shop <shop: (name: text, owner: account)>)
+(def (f d) (.name (.owner d)))
+
+# expect error: def (f d): .owner is a field of dog and shop, and nothing tells which it is here: write d:TYPE or .TYPE.owner
+
+# ---
+# The types of modules not opened are written with their module.
+(import @qualified imports.zoo)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.name a))
+
+# expect error: def (f a): .name is a field of imports.zoo.dog, person and account, and nothing tells which it is here: write a:TYPE or .TYPE.name
+
+# ---
+# The uses of the field leave several, or fit none.
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(type b3 <b3: (v: num, w: num)>)
+(def (f a) (.v a) + 1)
+
+# expect error: def (f a): .v is a field of b1, b2 and b3, and nothing tells which it is here: write a:TYPE or .TYPE.v
+
+# ---
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) (list.one (.v a)) |> (list.concat (list.one (list.one 1))))
+
+# expect error: def (f a): .v is a field of b1 and b2, and none of them fits the uses of it here: write a:TYPE or .TYPE.v
+
+# ---
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) a |> (.v = (list.one 1)))
+
+# expect error: def (f a): .v is a field of b1 and b2, and none of them fits the uses of it here: write a:TYPE or .TYPE.v
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.name a) + 1)
+
+# expect error: def (f a): .name is a field of person and account, and none of them fits the uses of it here: write a:TYPE or .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) ((.v a) + 1, (.v a) == "x"))
+
+# expect error: def (f a): .v gives num, where text is taken
+
+# ---
+# What is wrong whatever the type is, is told before it: the types told by a field are not asked for.
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (inc n:num) n + 1)
+(def (up t:text) t)
+(def (f a) (inc (.v a)) |> up)
+
+# expect error: def (f a): up takes t:text; here it gets a num: (up t:text) text
+
+# ---
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (up t:text) t)
+(def (f a) ((.v a), (up 3)))
+
+# expect error: def (f a): up takes t:text; 3 gives num, not a text
+
+# ---
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) (b = (.v a) |> (list.concat (list.one 1) (list.one "x"))))
+
+# expect error: def (f a): concat takes y:[num] here, for y:[a]; (one "x") gives [text]
+
+# ---
+# A value of another type.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(print (.name 3))
+
+# expect error: .name is a field of person and account; 3 gives num
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(print (3 |> .name))
+
+# expect error: .name is a field of person and account; here it gets a num
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(print ("a" |> (.name = "x")))
+
+# expect error: .name is a field of person and account; here it gets a text
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type cat <cat: (lives: num)>)
+(def (f a:cat) (.name a))
+
+# expect error: def (f a): .name is a field of person and account; a is cat
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type cat <cat: (lives: num)>)
+(def (f l:[cat]) l |> .name)
+
+# expect error: def (f l): .name is a field of person and account; here it gets [cat]
+
+# ---
+# A function without a result before it.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+q = (print |> (.name = "a"))
+
+# expect error: q = (print |> (.name = "a")): .name is a field of person and account; print is a function without a result, which is no value (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+q = (print |> .name)
+
+# expect error: q = (print |> .name): .name is a field of person and account; print is a function without a result, which is no value (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (print |> (.name = (.name a), .age = (.age a))))
+
+# expect error: def (f a): (.name = ..., .age = ...) takes x:person; print is a function without a result, which is no value (the body starts with no previous output)
+
+# ---
+# A parameter that its other uses say is of another type: a list of those that have the field, say.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (takes_people l:[person]) 1)
+(def (f a) ((.name a), (takes_people a)))
+
+# expect error: def (f a): .name is a field of person and account; a is [person]: write a:TYPE
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (takes_people l:[person]) 1)
+(def (f a) ((takes_people a), (a |> (.name = "x"))))
+
+# expect warning: (def (f a) ...) is never used: it runs only where a later item calls it
+# expect warning: def (takes_people l): parameter l is never used in the body
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.name a) + (a + 1))
+
+# expect error: def (f a): .name is a field of person and account; a is num: write a:TYPE
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) ((.name a), (.v a)))
+
+# expect error: def (f a): a goes where .name is a field of person and account and where .v is a field of b1 and b2: write a:TYPE
+
+# ---
+# What the type told declares of a field says how it takes what it is given: a type variable takes it as it is.
+(import imports.flow)
+(type may <may: (x: num?)>)
+(type (pot a) <pot: (x: a, y: num)>)
+(def (g a:(pot (num?))) a |> (.x = 4))
+
+# expect error: def (g a): the field x takes num?; 4 gives num
+
+# ---
+# The fields of one change have no type in common.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) a |> (.balance = 1, .age = 2))
+
+# expect error: .balance is a field of account and .age of person: one change is of one type
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (f a) a |> (.name = "x", .v = 2))
+
+# expect error: .name is a field of person and account and .v of b1 and b2: one change is of one type
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) a |> (.person.name = "x", .balance = 2))
+
+# expect error: .name is a field of person and .balance of account: one change is of one type
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) a |> (.name = "x", .name = "y"))
+
+# expect error: .name is written twice in one change
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) a |> (.name = "x", .size = 2))
+
+# expect error: no type here has a field size
+
+# ---
+# Several @converts make it one of the types.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type team <team: (title: text, lead: person, acc: account)>)
+(def @convert (lead_of t:team) (.lead t))
+(def @convert (acc_of t:team) (.acc t))
+few = (team ("t", ann, bob))
+(print (.name few))
+
+# expect error: .name is a field of person and account, and @convert acc_of and lead_of each turn team into one: write .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type team <team: (title: text, lead: person, acc: account)>)
+(def @convert (lead_of t:team) (.lead t))
+(def @convert (acc_of t:team) (.acc t))
+few = (team ("t", ann, bob))
+(print (few |> .name))
+
+# expect error: .name is a field of person and account, and @convert acc_of and lead_of each turn team into one: write .TYPE.name
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type team <team: (title: text, lead: person, acc: account)>)
+(def @convert (lead_of t:team) (.lead t))
+(def @convert (acc_of t:team) (.acc t))
+few = (team ("t", ann, bob))
+(print (few |> (.name = "x")))
+
+# expect error: .name is a field of person and account, and @convert acc_of and lead_of each turn team into one: write .TYPE.name
+
+# ---
+# A type that has the field in some of its tags only is read with case, where the value is known to be of it.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type shape <circle: (r: num, name: text) | dot>)
+(def (f s:shape) (.name s))
+
+# expect error: def (f s): .name: shape has the field name only in its tag circle: read it with case
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type shape <circle: (r: num, name: text) | dot>)
+(def (f s:shape) s |> (.name = "x"))
+
+# expect error: def (f s): .name: shape has the field name only in its tag circle: change it with case
+
+# ---
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type shape <circle: (r: num, name: text) | ring: (name: num)>)
+(print ((circle (1, "a")) |> .name))
+
+# expect error: .name: the field name of shape is text in circle and num in ring: read it with case
+
+# ---
+(import imports.flow)
+(type shape <circle: (r: num) | dot>)
+(type form <disc: (r: num) | spot>)
+(def (f s) (.r s))
+
+# expect error: .r is a field of shape and form, and none of them has it in every tag with one type: read it with case
+
+# ---
+(import imports.flow)
+(type shape <circle: (r: num, q: num) | dot: (q: num)>)
+(type form <disc: (r: num)>)
+(def (f s) s |> (.r = 1, .q = 2))
+
+# expect error: .r: shape has the field r only in its tag circle: change it with case
+
+# ---
+(import imports.flow)
+(type shape <circle: (r: num) | dot>)
+(type ring <ring: (r: num)>)
+(def (f s) (.r s))
+(print (f dot))
+
+# expect error: f takes s:ring; dot is shape
+
+# ---
+# No junction hands it on.
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) a |> .name)
+
+# expect error: def (f a): .name is a field of person and account; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(print (ann |> .name))
+
+# expect error: .name is a field of person and account; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+# What a field may take as a function waits for the type, and tells nothing before that.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type job <job: (name: text, run: num, pay: num)>)
+(def (inc n:num) n + 1)
+(def (f a) a |> (.run = inc))
+
+# expect error: def (f a): .run is a field of rule and job, and nothing tells which it is here: write a:TYPE or .TYPE.run
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type job <job: (name: text, run: num, pay: num)>)
+(def (f a) a |> (.run = .run + .pay))
+
+# expect error: def (f a): .run is a field of rule and job, and nothing tells which it is here: write a:TYPE or .TYPE.run
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type job <job: (name: text, run: num)>)
+(def (f a:job) a |> (.run = (id * 2)))
+
+# expect error: def (f a): id * 2 takes num; here it gets job
+
+# ---
+# Where a function is taken, the uses tell nothing of a field that holds one in some types and none in others.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type job <job: (name: text, run: num)>)
+(def (f n:num r) go:num->num = (.run r) |> (go n))
+
+# expect error: def (f n r): .run is a field of rule and job, and nothing tells which it is here: write r:TYPE or .TYPE.run
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type (job a) <job: (name: text, run: a)>)
+(def (ap g:num->num) (g 1))
+(def (f r) (x = (.run r) |> (ap x)))
+
+# expect error: def (f r): .run is a field of rule and job, and nothing tells which it is here: write r:TYPE or .TYPE.run
+
+# ---
+(import imports.flow)
+(type job <job: (name: text, run: num)>)
+(type text_job <text_job: (name: text, run: text)>)
+(def (ap g:num->num) (g 1))
+(def (f r) (ap (.run r)))
+(print (f (job ("a", 7))))
+
+# expect stderr: 7
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type talk <talk: (name: text, run: text->text)>)
+(def (inc n:num) n + 1)
+(def (f n:num r) go:num->num = (.run r) |> (go n))
+(print (f 1 (rule ("a", inc))))
+
+# expect stderr: 2
+
+# ---
+# No field.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.nam a))
+
+# expect error: no type here has a field nam; did you mean .name?

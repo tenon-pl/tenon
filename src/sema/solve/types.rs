@@ -85,6 +85,21 @@ pub(crate) struct Types {
     pairs: Vec<(T, T, bool)>,
     /// The parts of the types being read (`of`).
     parts: Vec<T>,
+    /// The unknowns made as one of some types, in the order made, with those.
+    among: Vec<(T, Among)>,
+}
+
+/// The types an unknown may be, of two or more outermost constructors, each on type variables of its own.
+pub(crate) type Among = Arc<[Ty]>;
+
+/// Whether the types `a` and `b` of two `Among` are of one outermost constructor.
+fn same_head(a: &Ty, b: &Ty) -> bool {
+    match (a, b) {
+        (Ty::Foreign(a, _), Ty::Foreign(b, _)) => a == b,
+        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b),
+        (Ty::Tuple(a), Ty::Tuple(b)) => a.len() == b.len(),
+        _ => false,
+    }
 }
 
 /// A state of the store to go back to.
@@ -125,6 +140,104 @@ impl Types {
         self.nodes.len()
     }
 
+    /// One of the types `all`, or the only one, the type variables of it unknowns.
+    pub(crate) fn one_of(&mut self, all: &Among) -> T {
+        if let [t] = &all[..] {
+            return self.fresh(t);
+        }
+        let u = self.unknown();
+        self.among.push((u, all.clone()));
+        u
+    }
+
+    /// `t`, an unknown for each of its type variables.
+    pub(crate) fn fresh(&mut self, t: &Ty) -> T {
+        let mut vars: Vec<(u32, T)> = Vec::new();
+        self.of(t, &mut |types, k| match vars.iter().find(|(j, _)| *j == k) {
+            Some((_, t)) => *t,
+            None => {
+                let t = types.unknown();
+                vars.push((k, t));
+                t
+            }
+        })
+    }
+
+    /// Whether some unknown was made as one of some types.
+    #[inline]
+    pub(super) fn any_among(&self) -> bool {
+        !self.among.is_empty()
+    }
+
+    /// Those the node `t` was made as one of.
+    fn made_among(&self, t: T) -> Option<&Among> {
+        if self.among.is_empty() {
+            return None;
+        }
+        self.among.binary_search_by_key(&t, |(u, _)| *u).ok().map(|k| &self.among[k].1)
+    }
+
+    /// The types that `t`, while unknown, may be, where those are told.
+    #[inline]
+    pub(crate) fn among(&self, t: T) -> Option<&Among> {
+        if self.among.is_empty() { None } else { self.made_among(self.root(t)) }
+    }
+
+    /// Whether nothing tells if `t` is a function: it is unknown and not one of some types, which are none.
+    #[inline]
+    pub(crate) fn untold(&self, t: T) -> bool {
+        self.is_open(t) && self.among(t).is_none()
+    }
+
+    /// Whether the unknown `u`, made equal to `to`, may be fewer types there.
+    pub(super) fn fewer(&self, u: T, to: T) -> bool {
+        self.any_among() && self.made_among(u).map(|a| a.len()) != self.among(to).map(|a| a.len())
+    }
+
+    /// Whether `a` or `b` is unknown and known to be of no outermost constructor that the other, known, has.
+    #[inline]
+    pub(crate) fn barred(&self, a: T, b: T) -> bool {
+        self.any_among() && self.bars(a, b)
+    }
+
+    #[cold]
+    fn bars(&self, a: T, b: T) -> bool {
+        let out = |a: T, b: T| !self.is_open(b) && self.among(a).is_some_and(|all| all.iter().all(|p| self.unlike(b, p)));
+        out(a, b) || out(b, a)
+    }
+
+    /// Makes the unknowns `old` and `new` one; whether some type is left for it.
+    #[cold]
+    fn link_open(&mut self, old: T, new: T) -> bool {
+        let held = old.0 < self.floor;
+        let (a, b) = match (self.made_among(old), self.made_among(new)) {
+            (_, None) => {
+                self.link(new, old);
+                return true;
+            }
+            (None, Some(_)) => {
+                if !held {
+                    self.link(old, new);
+                }
+                return !held;
+            }
+            (Some(a), Some(b)) => (a.clone(), b.clone()),
+        };
+        let both: Vec<Ty> = a.iter().filter(|p| b.iter().any(|q| same_head(p, q))).cloned().collect();
+        match both.len() {
+            0 => return false,
+            n if n == a.len() => self.link(new, old),
+            _ if held => return false,
+            n if n == b.len() => self.link(old, new),
+            _ => {
+                let to = self.one_of(&both.into());
+                self.link(old, to);
+                self.link(new, to);
+            }
+        }
+        true
+    }
+
     /// The function type of `params` giving `result`.
     pub(crate) fn func(&mut self, params: &[T], result: T) -> T {
         self.made_of(Head::Fn, |all| {
@@ -154,6 +267,7 @@ impl Types {
         self.trail.clear();
         self.read.clear();
         self.seen.clear();
+        self.among.clear();
         (self.floor, self.trials, self.stamp, self.held) = (0, 0, 0, 0);
     }
 
@@ -347,7 +461,8 @@ impl Types {
     /// Whether `t` is known to be no instance of `pattern` by their outermost constructors.
     pub(super) fn unlike(&self, t: T, pattern: &Ty) -> bool {
         match (self.head(t), pattern) {
-            (None | Some(Head::Wrong), _) | (_, Ty::Var(_)) => false,
+            (_, Ty::Var(_)) | (Some(Head::Wrong), _) => false,
+            (None, _) => self.among(t).is_some_and(|all| !all.iter().any(|p| same_head(p, pattern))),
             (Some(Head::Foreign(a)), Ty::Foreign(b, _)) => a != b,
             (Some(Head::Sum(a)), Ty::Sum(b)) | (Some(Head::Rec(a)), Ty::Rec(b)) => !a.same_def(b),
             (Some(Head::Tuple), Ty::Tuple(ts)) => ts.len() != self.parts(t).len(),
@@ -417,7 +532,17 @@ impl Types {
             };
             let n = (parts.len() as u32) << 4;
             match &self.nodes[r.0 as usize].head {
-                None => own(0, (false, r.0)),
+                None => {
+                    own(0, (false, r.0));
+                    if let Some(all) = self.made_among(r) {
+                        out.push(9 | (all.len() as u32) << 4);
+                        all.iter().for_each(|t| match t {
+                            Ty::Sum(s) | Ty::Rec(s) => out.extend([s.def.module.0, s.def.name.0]),
+                            Ty::Foreign(e, _) => out.extend([0, e.number()]),
+                            t => out.extend([1, t.positions().map_or(0, |ts| ts.len() as u32)]),
+                        });
+                    }
+                }
                 Some(Head::Held(k)) => own(1, (true, *k)),
                 Some(Head::Foreign(e)) => out.extend([2 | n, e.number()]),
                 Some(Head::Sum(s)) => out.extend([3 | n, s.def.module.0, s.def.name.0]),
@@ -443,7 +568,17 @@ impl Types {
             return r;
         }
         match self.nodes[r.0 as usize].head.clone() {
-            None => *vars.entry(r).or_insert_with(|| self.unknown()),
+            None => match self.made_among(r).cloned() {
+                _ if vars.contains_key(&r) => vars[&r],
+                all => {
+                    let t = match all {
+                        Some(all) => self.one_of(&all),
+                        None => self.unknown(),
+                    };
+                    vars.insert(r, t);
+                    t
+                }
+            },
             Some(head) => {
                 let parts: Vec<T> = self.own_parts(r).to_vec().into_iter().map(|t| self.copied(t, vars)).collect();
                 self.made(head, &parts)
@@ -523,7 +658,9 @@ impl Types {
             let clash = Err(Clash(a, b));
             match (self.is_open(a), self.is_open(b)) {
                 (true, true) if new.0 < self.floor => return clash,
-                (true, true) => self.link(new, old),
+                (true, true) if !self.any_among() => self.link(new, old),
+                (true, true) if self.link_open(old, new) => {}
+                (true, true) => return clash,
                 (false, false) => {
                     if self.is_wrong(a) || self.is_wrong(b) {
                         wrong = true;
@@ -538,7 +675,7 @@ impl Types {
                 }
                 (open, _) => {
                     let (u, t) = if open { (a, b) } else { (b, a) };
-                    if u.0 < self.floor || matches!(self.head(t), Some(Head::Nothing)) || self.occurs(u, t) {
+                    if u.0 < self.floor || matches!(self.head(t), Some(Head::Nothing)) || self.barred(u, t) || self.occurs(u, t) {
                         return clash;
                     }
                     self.link(u, t);
@@ -569,6 +706,9 @@ impl Types {
         self.unlink(m);
         self.nodes.truncate(m.nodes);
         self.args.truncate(m.args);
+        while self.among.last().is_some_and(|(t, _)| t.0 as usize >= m.nodes) {
+            self.among.pop();
+        }
         self.floor = m.floor;
     }
 

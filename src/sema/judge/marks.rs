@@ -2,6 +2,7 @@
 //! it gives one. Nodes are numbered in the order of the text; those inside a node follow it, up to
 //! its `end`.
 
+use super::step::{open_field, reads_alike};
 use super::{DefCheck, Judge, Owns, Place, deep, written_for};
 use crate::sema::ast::{Args, Fun, Holds, Pipe, Slot};
 use crate::sema::solve::{Head, Solver, T, Types};
@@ -147,10 +148,10 @@ impl<'t> To<'t> {
 
     fn found(types: &'t Types, t: T) -> To<'t> {
         match types.head(t) {
-            None => To::Open(Some(t)),
+            None if types.untold(t) => To::Open(Some(t)),
             Some(Head::Fn) => To::Function { body: matches!(types.parts(t), [a, _] if types.function(*a).is_none()) },
             Some(Head::Tuple) => To::Found(types, types.parts(t)),
-            Some(_) => To::Value,
+            _ => To::Value,
         }
     }
 
@@ -348,7 +349,10 @@ impl<'o> Marks<'o> {
             }
             let to = match (own, self.found, s.param(k)) {
                 (Some(o), Some((_, s, _)), _) if let Some(t) = self.own[o].params.iter().chain(&self.own[o].last).nth(k) => To::found(&s.types, *t),
-                (_, _, Some(p)) if branches == 0 => To::of(&p.ty, own.is_none()),
+                (_, _, Some(p)) if branches == 0 => match p.ty {
+                    Ty::Var(_) if let Some(o) = open_field(f) && !reads_alike(o, k, a) => To::Open(None),
+                    _ => To::of(&p.ty, own.is_none()),
+                },
                 _ => To::Value,
             };
             reads = reads.max(match operands && !handed_on(self.def, a) {

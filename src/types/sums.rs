@@ -392,12 +392,131 @@ impl Cases {
 /// The step `(.FIELD = VALUE, ...)`, whose arguments are the values in the order written.
 #[derive(Debug)]
 pub struct Changes {
-    pub alias: Arc<Alias>,
     pub fields: Vec<Sym>,
+    /// None where the check is to tell the type (`OpenField`).
+    pub(crate) of: Option<Changed>,
+}
+
+/// What a change is of.
+#[derive(Debug)]
+pub(crate) struct Changed {
+    pub(crate) alias: Arc<Alias>,
     /// For each tag, the argument that each position of what it carries is given.
     pub(crate) places: Vec<Vec<Option<usize>>>,
     /// The fields that every tag has with one type, where there are several.
     pub(crate) common: Vec<Common>,
+}
+
+/// `.FIELD` or `(.FIELD = VALUE, ...)` where several types seen have the fields: the check tells which.
+/// Its signature takes and gives type variables, the first the type, the others those of the fields.
+pub struct OpenField {
+    /// As a change; none where it reads its one field.
+    change: Option<Changes>,
+    fields: Vec<Sym>,
+    pub(crate) among: crate::sema::solve::Among,
+    pub(crate) owners: Arc<[crate::sema::solve::Owner]>,
+    aliases: Vec<Arc<Alias>>,
+}
+
+impl std::fmt::Debug for OpenField {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{:?} of {:?}", self.fields, self.aliases)
+    }
+}
+
+impl OpenField {
+    /// `(.FIELD = VALUE, ...)` of the fields `fields`, or `.FIELD` of the one, of one of `aliases`.
+    fn made(fields: &[Sym], change: bool, aliases: Vec<Arc<Alias>>) -> crate::host::builtins::BuiltinRef {
+        let param = |name, k: usize| Param { name, ty: Ty::Var(k as u32), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
+        let params = if change { fields.iter().enumerate().map(|(k, f)| param(*f, k + 1)).collect() } else { Vec::new() };
+        let sig = Sig {
+            name: Sym::of_fmt(format_args!(".{}", fields[0])), module: Sym::EMPTY, params, last: Some(param(Sym::X, 0)), result: Ty::Var(if change { 0 } else { 1 }),
+            pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None,
+        };
+        let maker = crate::host::builtins::Maker::OpenField(change, aliases.iter().map(|a| a.seq).collect());
+        crate::host::builtins::made(maker, sig, || {
+            let owner = |a: &Arc<Alias>| {
+                let types = fields.iter().map(|f| a.field_type(*f, "read").expect("a field every tag has").clone()).collect();
+                crate::sema::solve::Owner { ty: a.ty.clone(), fields: types }
+            };
+            Impl::OpenField(Arc::new(OpenField {
+                change: change.then(|| Changes { fields: fields.to_vec(), of: None }),
+                fields: fields.to_vec(),
+                among: aliases.iter().map(|a| a.ty.clone()).collect(),
+                owners: aliases.iter().map(owner).collect(),
+                aliases,
+            }))
+        }, false)
+    }
+
+    /// The function it is where its type is that of the definition `def`, and what that declares.
+    pub(crate) fn of(&self, def: Full) -> (Fun, &crate::sema::solve::Owner) {
+        let k = self.aliases.iter().position(|a| a.full() == def).expect("one of its types");
+        let a = &self.aliases[k];
+        let f = match self.change {
+            Some(_) => {
+                let at = self.fields.iter().enumerate().map(|(k, f)| (*f, k)).collect();
+                Fun::Builtin(change_of(a.clone(), self.fields.clone(), at).expect("fields every tag has"))
+            }
+            None => Fun::Def(Arc::new(crate::sema::defs::Call::new(&a.getter(self.fields[0]).expect("a field every tag has")))),
+        };
+        (f, &self.owners[k])
+    }
+
+    pub(crate) fn reads(&self) -> bool {
+        self.change.is_none()
+    }
+
+    /// The fields as written.
+    pub(crate) fn shown(&self) -> String {
+        self.change.as_ref().map_or_else(|| format!(".{}", self.fields[0]), Changes::shown)
+    }
+
+    /// `.name is a field of person and dog`.
+    pub(crate) fn said(&self) -> String {
+        let are = if self.fields.len() == 1 { "is a field" } else { "are fields" };
+        format!("{} {are} of {}", listed(self.fields.iter().map(|f| format!(".{f}"))), shown_types(&self.aliases))
+    }
+
+    /// Its first field as written with its type.
+    pub(crate) fn typed(&self) -> String {
+        format!(".TYPE.{}", self.fields[0])
+    }
+}
+
+/// The names of `all` as a message lists them: four at most, then how many others.
+fn shown_types(all: &[Arc<Alias>]) -> String {
+    const MOST: usize = 4;
+    let others = all.len().saturating_sub(MOST);
+    let more = match others {
+        0 => None,
+        1 => Some("1 other".to_string()),
+        n => Some(format!("{n} others")),
+    };
+    listed(all.iter().take(MOST).map(|a| shown_alias(a.full())).chain(more))
+}
+
+/// The error where `f` reads or changes fields of a `t`, which has one of them, but not in every tag with
+/// one type.
+pub(crate) fn not_in_every_tag(f: &Fun, t: &Ty) -> Option<String> {
+    let a = t.sum().and_then(|s| crate::parse::names::with(|n| n.aliases.get(&s.def).cloned()))?;
+    let (fields, verb) = match f {
+        Fun::Builtin(b) => match (changes(b), open_field(b)) {
+            (Some(c), _) => (c.fields.clone(), "change"),
+            (None, o) => (o?.fields.clone(), "read"),
+        },
+        Fun::Def(c) if crate::parse::lexer::is_field(&c.def.name) => (vec![Sym::of(crate::parse::names::split(&c.def.name[1..]).1)], "read"),
+        Fun::Def(_) => return None,
+    };
+    fields.into_iter().filter(|f| a.has_field(*f)).find_map(|f| a.field_type(f, verb).err())
+}
+
+/// What `b` is, where the check is to tell the type of its fields.
+pub(crate) fn open_field(b: &Builtin) -> Option<&OpenField> {
+    match &b.imp {
+        Impl::OpenField(o) => Some(o),
+        _ => None,
+    }
 }
 
 #[derive(Debug)]
@@ -409,15 +528,20 @@ pub struct Common {
 }
 
 impl Changes {
-    /// How its field `k` is written here, with the dot.
-    pub(crate) fn field(&self, k: usize) -> String {
-        crate::parse::names::shown(self.alias.module, self.alias.getter_name(self.fields[k]))
+    /// How its fields are written here, with the dot: with their type where they do not tell it alone.
+    pub(crate) fn written(&self) -> Vec<String> {
+        let typed = self.of.as_ref().filter(|c| !matches!(together(&self.fields), Ok((all, _)) if all.len() == 1 && all[0].full() == c.alias.full()));
+        let written = |f: &Sym| match typed {
+            Some(c) => format!(".{}.{f}", shown_alias(c.alias.full())),
+            None => format!(".{f}"),
+        };
+        self.fields.iter().map(written).collect()
     }
 
     /// The step without its values, for messages.
     pub(crate) fn shown(&self) -> String {
         const MOST: usize = 4;
-        let mut all: Vec<String> = (0..self.fields.len().min(MOST)).map(|k| format!("{} = ...", self.field(k))).collect();
+        let mut all: Vec<String> = self.written().into_iter().take(MOST).map(|f| format!("{f} = ...")).collect();
         if self.fields.len() > MOST {
             all.push("...".into());
         }
@@ -429,6 +553,7 @@ impl Changes {
 pub(crate) fn changes(b: &Builtin) -> Option<&Changes> {
     match &b.imp {
         Impl::Change(c) => Some(c),
+        Impl::OpenField(o) => o.change.as_ref(),
         _ => None,
     }
 }
@@ -613,6 +738,44 @@ pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
     a.getter(f)
 }
 
+/// The function `.w` is, whichever type has the field.
+pub(crate) fn read(w: Sym) -> Result<Fun, String> {
+    let (mut all, f) = owners(w, "read")?;
+    if all.len() > 1 {
+        return Ok(Fun::Builtin(OpenField::made(&[f], false, all)));
+    }
+    let d = all.pop().expect("a type").getter(f)?;
+    Ok(Fun::Def(Arc::new(crate::sema::defs::Call::new(&d))))
+}
+
+/// The types that the field written `.w` may be of, and the field: the one written with it or the only one
+/// that has it, else those that have it in every tag with one type.
+fn owners(w: Sym, verb: &str) -> Result<(Vec<Arc<Alias>>, Sym), String> {
+    if crate::parse::names::split_sym(w).is_none() {
+        let mut found = crate::parse::names::with(|s| s.with_field(w));
+        if found.len() > 1 {
+            let whole: Vec<Arc<Alias>> = found.iter().filter(|a| a.field_type(w, verb).is_ok()).cloned().collect();
+            if whole.is_empty() {
+                return Err(format!(".{w} is a field of {}, and none of them has it in every tag with one type: {verb} it with case", shown_types(&found)));
+            }
+            found = whole;
+        }
+        if !found.is_empty() {
+            return Ok((found, w));
+        }
+    }
+    let (a, f) = field_here(w, verb)?;
+    Ok((vec![a], f))
+}
+
+/// The error where no type of `had` that has the fields `fields` in every tag is one of `of` that have `f` so.
+#[cold]
+fn not_of_one(fields: &[Sym], f: Sym, had: &[Arc<Alias>], of: &[Arc<Alias>]) -> String {
+    let all = |a: &Arc<Alias>| a.has_field(f) && fields.iter().all(|g| a.has_field(*g));
+    let in_part = had.iter().chain(of).filter(|a| all(a)).find_map(|a| fields.iter().chain([&f]).find_map(|g| a.field_type(*g, "change").err()));
+    in_part.unwrap_or_else(|| format!(".{} is a field of {} and .{f} of {}: one change is of one type", fields[0], shown_types(had), shown_types(of)))
+}
+
 /// The place of the field that `d`, a function `.f`, reads of what `tag` carries, and of how many;
 /// none for another function.
 pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<(usize, usize)> {
@@ -630,29 +793,54 @@ pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<(usize,
 
 /// The step that changes the fields written `.w` for each `w` of `ws`.
 pub(crate) fn change(ws: &[Sym]) -> Result<crate::host::builtins::BuiltinRef, String> {
-    let mut alias: Option<Arc<Alias>> = None;
-    let mut at: crate::hash::FastMap<Sym, usize> = Default::default();
-    let (mut fields, mut params) = (Vec::with_capacity(ws.len()), Vec::with_capacity(ws.len()));
+    let (mut all, at) = together(ws)?;
+    let mut fields = vec![Sym::EMPTY; ws.len()];
+    at.iter().for_each(|(f, k)| fields[*k] = *f);
+    match all.len() {
+        1 => change_of(all.pop().expect("a type"), fields, at),
+        _ => Ok(OpenField::made(&fields, true, all)),
+    }
+}
+
+/// The types that the fields written `.w` for each `w` of `ws` may be of, and the place of each field.
+fn together(ws: &[Sym]) -> Result<(Vec<Arc<Alias>>, FieldPlaces), String> {
+    let mut all: Vec<Arc<Alias>> = Vec::new();
+    let mut at: FieldPlaces = Default::default();
     for w in ws {
-        let (a, f) = field_here(*w, "change")?;
-        let had = alias.get_or_insert_with(|| a.clone());
-        if had.full() != a.full() {
-            return Err(format!("{} is a field of {} and .{f} of {}: one change is of one type", format_args!(".{}", fields[0]), shown_alias(had.full()), shown_alias(a.full())));
+        let (of, f) = owners(*w, "change")?;
+        if at.is_empty() {
+            all = of;
+        } else {
+            let both = |a: &Arc<Alias>| of.iter().any(|b| a.full() == b.full());
+            if !all.iter().any(both) {
+                let before: Vec<Sym> = ws.iter().take(at.len()).map(|w| crate::parse::names::split_sym(*w).map_or(*w, |(_, f)| f)).collect();
+                return Err(not_of_one(&before, f, &all, &of));
+            }
+            all.retain(both);
         }
-        params.push(Param { name: f, ty: a.field_type(f, "change")?.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
-        if at.insert(f, fields.len()).is_some() {
+        if at.insert(f, at.len()).is_some() {
             return Err(format!(".{f} is written twice in one change"));
         }
-        fields.push(f);
     }
-    let alias = alias.expect("a field");
+    Ok((all, at))
+}
+
+/// The place of each field changed in the order written.
+type FieldPlaces = crate::hash::FastMap<Sym, usize>;
+
+/// The step that changes the fields `fields`, at `at`, of a value of `alias`.
+fn change_of(alias: Arc<Alias>, fields: Vec<Sym>, at: FieldPlaces) -> Result<crate::host::builtins::BuiltinRef, String> {
+    let mut params = Vec::with_capacity(fields.len());
+    for f in &fields {
+        params.push(Param { name: *f, ty: alias.field_type(*f, "change")?.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+    }
     let places = alias.tags.iter().map(|t| t.fields.iter().map(|f| at.get(f).copied()).collect()).collect();
     let common = if alias.tags.len() > 1 { alias.common() } else { Vec::new() };
     let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
     let name = alias.getter_name(Sym::UNDERSCORE);
     let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
     let maker = crate::host::builtins::Maker::Change(alias.seq);
-    Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { alias, fields, places, common })), false))
+    Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { fields, of: Some(Changed { alias, places, common }) })), false))
 }
 
 /// The type that has the field written `.w` here, `w` being `FIELD`, `TYPE.FIELD` or
@@ -668,10 +856,7 @@ fn field_here(w: Sym, verb: &str) -> Result<(Arc<Alias>, Sym), String> {
                 Err(format!("no type here has a field {w}{near}"))
             }
             many => {
-                let shown: Vec<String> = many.iter().map(|a| shown_alias(a.full())).collect();
-                let (last, rest) = shown.split_last().expect("several types");
-                let forms = shown.iter().map(|t| format!(".{t}.{w}")).collect::<Vec<_>>().join(" or ");
-                Err(format!(".{w} is a field of {} and of {last}: write {forms}", rest.join(", of ")))
+                Err(format!(".{w} is a field of {}: write .TYPE.{w}", shown_types(many)))
             }
         };
     };

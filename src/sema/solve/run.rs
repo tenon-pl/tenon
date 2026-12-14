@@ -2,9 +2,10 @@
 //! no type still unknown can change, each of which may make others such; when none is left, those
 //! that are stuck (`stuck.rs`), and again.
 
-use super::roles::{Site, one_param, ways, wraps};
+use super::roles::{Candidate, Site, one_param, ways, wraps};
 use super::stuck::Rank;
-use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T, Untold};
+use super::{Error, Fault, Field, Id, Kind, Outcome, Owner, Reader, Reading, Reads, Solver, T, Untold};
+use crate::types::Ty;
 use std::cmp::Reverse;
 use std::rc::Rc;
 
@@ -61,7 +62,7 @@ impl Solver {
             Kind::Put { from, to } => self.look_put(*from, *to),
             Kind::Give { from, to, equal, alone } => self.look_give(id, *from, *to, *equal, *alone),
             Kind::Join { from, readers, gives, fills, out } => self.look_join(id, *from, readers, *gives, *fills, *out),
-            Kind::Read { on, untold } => match on.iter().all(|t| self.types.is_open(*t)) {
+            Kind::Read { on, untold } => match on.iter().all(|t| self.types.untold(*t)) {
                 false => Look::Done(Outcome::Read(Reading::Told)),
                 true => {
                     let rank = match untold {
@@ -73,6 +74,7 @@ impl Solver {
                 }
             },
             Kind::Lacks { lacks, first, gives, to } => self.look_lacks(*lacks, *first, *gives, *to),
+            Kind::Field(f) => self.look_field(id, f),
         };
         match found {
             Look::Wait { rank, on, gives } => self.wait(id, rank, &on, &gives),
@@ -96,26 +98,102 @@ impl Solver {
         let rank = match (self.types.is_open(from), self.types.is_open(to)) {
             _ if self.types.is_wrong(from) || self.types.is_wrong(to) => return Look::Done(Outcome::Failed),
             _ if self.types.root(from) == self.types.root(to) => return Look::Done(Outcome::Equal),
+            (true, _) | (_, true) if self.types.any_among() && let Some(l) = self.put_among(from, to) => return l,
             (true, true) => Rank::Same,
             (true, false) => Rank::Wanted,
             (false, true) => Rank::Given,
             (false, false) if wraps(&self.types, from, to) => return self.wrap(from, to),
             (false, false) if self.types.alike(from, to) => return self.equals(from, to, from, to),
-            (false, false) => {
-                let roles = self.roles.clone();
-                match roles.converts(&mut self.types, from, to)[..] {
-                    [] => return Look::Fail(Fault::NoConvert { have: from, want: to }),
-                    [c] => return match roles.convert(&mut self.types, c, from, to) {
-                        Some(u) => Look::Done(Outcome::Convert(u)),
-                        None => Look::Fail(Fault::NoConvert { have: from, want: to }),
-                    },
-                    _ => return Look::Wait { rank: Rank::Free, on: vec![from, to], gives: Vec::new() },
-                }
-            }
+            (false, false) => return self.convert(from, to),
         };
         let mut on = Vec::new();
         on.extend([from, to].into_iter().filter(|t| self.types.is_open(*t)));
-        Look::Wait { rank, on, gives: Vec::new() }
+        Look::Wait { rank, on, gives: self.told(&[to]) }
+    }
+
+    /// The `@convert` that makes `from` a `to`, types of different outermost constructors.
+    #[inline]
+    fn convert(&mut self, from: T, to: T) -> Look {
+        let roles = self.roles.clone();
+        match roles.converts(&mut self.types, from, to)[..] {
+            [] => Look::Fail(Fault::NoConvert { have: from, want: to }),
+            [c] => match roles.convert(&mut self.types, c, from, to) {
+                Some(u) => Look::Done(Outcome::Convert(u)),
+                None => Look::Fail(Fault::NoConvert { have: from, want: to }),
+            },
+            _ => Look::Wait { rank: Rank::Free, on: vec![from, to], gives: Vec::new() },
+        }
+    }
+
+    /// `look_put` where the types that one unknown may be decide it.
+    #[cold]
+    fn put_among(&mut self, from: T, to: T) -> Option<Look> {
+        if self.types.barred(from, to) {
+            return Some(self.convert(from, to));
+        }
+        (!self.types.is_open(from) && self.types.among(to).is_some()).then(|| self.equals(from, to, from, to))
+    }
+
+    /// Those of `ts`, the types of places, that a `Field` waits for, which what goes there tells.
+    #[inline]
+    fn told(&self, ts: &[T]) -> Vec<T> {
+        if self.types.any_among() { self.told_among(ts) } else { Vec::new() }
+    }
+
+    #[cold]
+    fn told_among(&self, ts: &[T]) -> Vec<T> {
+        ts.iter().copied().filter(|t| self.types.among(*t).is_some()).collect()
+    }
+
+    /// The type `of`, one of `owners`, has fields of the types `types`.
+    #[cold]
+    fn look_field(&mut self, id: Id, f: &Field) -> Look {
+        let Field { of, owners, types, by_uses } = f;
+        let (of, by_uses) = (*of, by_uses.get());
+        // Nothing below makes the way to these shorter.
+        types.iter().for_each(|t| _ = self.types.short(*t));
+        if by_uses && self.types.is_open(of) {
+            let may = |s: &mut Solver, o: &Owner| {
+                s.types.trial(|t| {
+                    let all = t.fresh(&Ty::Tuple([&o.ty].into_iter().chain(&o.fields).cloned().collect()));
+                    let parts = t.parts(all).to_vec();
+                    [of].iter().chain(types).zip(parts).all(|(a, b)| t.unify(*a, b).is_ok())
+                })
+            };
+            let left: Vec<&Owner> = owners.iter().filter(|o| may(self, o)).collect();
+            match left[..] {
+                [] => return Look::Fail(Fault::UntoldField { of, none: true }),
+                [o] => {
+                    let t = self.types.fresh(&o.ty);
+                    let _ = self.types.unify(of, t);
+                }
+                _ => {}
+            }
+        }
+        if self.types.is_open(of) {
+            let (rank, gives) = if by_uses { (Rank::Which, Vec::new()) } else { (Rank::Field, types.to_vec()) };
+            return Look::Wait { rank, on: vec![of], gives };
+        }
+        let Some(o) = owners.iter().find(|o| !self.types.unlike(of, &o.ty)).filter(|_| !self.types.is_wrong(of)) else {
+            let wrong = self.types.made(super::Head::Wrong, &[]);
+            types.iter().for_each(|t| _ = self.types.unify(*t, wrong));
+            return Look::Done(Outcome::Failed);
+        };
+        let whole = self.types.parts(of).to_vec();
+        let (args, at) = (owner_args(&o.ty), self.at(id));
+        for (f, t) in o.fields.iter().zip(types) {
+            let f = self.types.of(f, &mut |types, k| match args.iter().position(|a| *a == Ty::Var(k)) {
+                Some(n) => whole[n],
+                None => types.unknown(),
+            });
+            let m = self.types.mark();
+            if self.types.unify(f, *t).is_err() {
+                self.types.unlink(m);
+                let same = self.equal(at, f, *t);
+                self.all[same.0 as usize].by = Some(id);
+            }
+        }
+        Look::Done(Outcome::Read(Reading::Told))
     }
 
     fn look_give(&mut self, id: Id, from: T, to: T, equal: bool, alone: bool) -> Look {
@@ -123,8 +201,12 @@ impl Solver {
         if self.types.is_wrong(from) {
             return Look::Done(Outcome::Failed);
         }
-        if self.types.is_open(from) {
-            let rank = if alone { Rank::Wanted } else { Rank::Constant };
+        if self.types.untold(from) {
+            let rank = match alone {
+                _ if self.types.any_among() && let Some(rank) = self.rank_held(from) => rank,
+                true => Rank::Wanted,
+                false => Rank::Constant,
+            };
             return Look::Wait { rank, on: vec![from], gives: vec![r] };
         }
         match self.types.function(from) {
@@ -202,6 +284,9 @@ impl Solver {
         }
         let s = Site { from, readers, gives };
         let found = self.roles.clone().junctions(&mut self.types, &s, false);
+        if self.types.any_among() && !self.types.is_open(from) {
+            self.narrow(id, &found, &s);
+        }
         match found[..] {
             [] => Look::Fail(Fault::NoJunction { from, readers: readers.iter().map(|r| r.takes).collect() }),
             [c] => self.join_by(id, c.def, &s, fills, out),
@@ -215,9 +300,34 @@ impl Solver {
                 if rank != Rank::Wanted {
                     on.extend(readers.iter().map(|r| r.takes));
                 }
-                Look::Wait { rank, on, gives: vec![out, fills] }
+                let mut gives = vec![out, fills];
+                self.told_readers(readers, &mut gives);
+                Look::Wait { rank, on, gives }
             }
         }
+    }
+
+    /// Adds to `gives` what `told` finds of what the `readers` take.
+    #[inline(always)]
+    fn told_readers(&self, readers: &[Reader], gives: &mut Vec<T>) {
+        if self.types.any_among() {
+            gives.append(&mut self.told_among(&readers.iter().map(|r| r.takes).collect::<Vec<_>>()));
+        }
+    }
+
+    /// Leaves what the readers of `s`, which `id` asks for, take only the types that the junctions `found` hand
+    /// on.
+    #[cold]
+    fn narrow(&mut self, id: Id, found: &[Candidate], s: &Site) {
+        for r in s.readers {
+            if let Some(left) = self.roles.clone().narrow(&mut self.types, found, s, r) {
+                let to = self.types.one_of(&left);
+                let _ = self.types.unify(r.takes, to);
+                // Not listed at what it waits for yet.
+                self.look_again([id]);
+            }
+        }
+        self.wake();
     }
 
     /// The junction `def` at `s`, `fills` what it hands the step, `out` what it gives.
@@ -257,6 +367,12 @@ impl Solver {
                 let all: Vec<T> = [*from, *gives, *fills, *out].into_iter().chain(readers.iter().map(|r| r.takes)).collect();
                 self.types.unknowns(&all, &mut open);
             }
+            Kind::Field(f) => {
+                open.push(self.types.root(f.of));
+                if f.by_uses.get() {
+                    self.types.unknowns(&f.types, &mut open);
+                }
+            }
             _ if rank < Rank::Free => open.extend(on.iter().map(|t| self.types.root(*t))),
             Kind::Give { from, to, .. } | Kind::Put { from, to } => self.types.unknowns(&[*from, *to], &mut open),
             Kind::Lacks { lacks, gives, to, .. } => self.types.unknowns(&[*lacks, *gives, *to], &mut open),
@@ -288,10 +404,12 @@ impl Solver {
 
     pub(super) fn done(&mut self, id: Id, o: Outcome, reads: &mut dyn Reads) {
         let read = if let Outcome::Read(how) = o { Some(how) } else { None };
-        let was = (self.all[id.0 as usize].turn > 0).then(|| self.gives(id));
+        let was = (self.all[id.0 as usize].turn > 0 && !self.blocked.is_empty()).then(|| self.gives(id));
         self.all[id.0 as usize].outcome = Some(o);
         self.wake();
-        self.gave(was.unwrap_or_default());
+        if let Some(was) = was {
+            self.gave(was);
+        }
         if let Some(how) = read {
             reads.read(self, id, how);
         }
@@ -300,22 +418,32 @@ impl Solver {
     /// The type only `id` would tell.
     fn gives(&self, id: Id) -> Vec<T> {
         match &self.all[id.0 as usize].kind {
-            Kind::Join { fills, out, .. } => vec![*out, *fills],
-            Kind::Give { to, .. } | Kind::Lacks { to, .. } => one_param(&self.types, *to).map(|(_, r)| r).into_iter().collect(),
+            Kind::Join { fills, out, readers, .. } => {
+                let mut all = vec![*out, *fills];
+                self.told_readers(readers, &mut all);
+                all
+            }
+            Kind::Give { to, .. } | Kind::Lacks { to, .. } if self.types.among(*to).is_none() => one_param(&self.types, *to).map(|(_, r)| r).into_iter().collect(),
+            Kind::Put { to, .. } | Kind::Give { to, .. } => self.told(&[*to]),
+            Kind::Field(f) => f.types.clone(),
             _ => Vec::new(),
         }
     }
 
     pub(super) fn fail(&mut self, id: Id, fault: Fault) {
         let at = self.at(id);
+        let untold = if let Fault::UntoldField { of, .. } = fault { Some(of) } else { None };
         self.errors.push(Error { at, id, fault });
         self.all[id.0 as usize].outcome = Some(Outcome::Failed);
         let gives = self.gives(id);
         let wrong = self.types.made(super::Head::Wrong, &[]);
         for t in &gives {
-            if self.types.is_open(*t) {
+            if self.types.untold(*t) {
                 let _ = self.types.unify(*t, wrong);
             }
+        }
+        if let Some(of) = untold {
+            let _ = self.types.unify(of, wrong);
         }
         self.wake();
     }
@@ -329,6 +457,9 @@ impl Solver {
             let mut waits = self.waits.remove(&u).unwrap_or_default();
             let mut givers = self.givers.remove(&u).unwrap_or_default();
             if self.types.is_open(to) {
+                if self.types.any_among() {
+                    self.wake_among(u, to, waits.iter().chain(&givers));
+                }
                 // Only a constraint on both has a new answer, so one on the shorter list.
                 let l = self.waits.entry(to).or_default();
                 if l.len() < waits.len() {
@@ -346,7 +477,73 @@ impl Solver {
         self.types.kept(bound);
     }
 
+    /// The unknown `u` was made equal to the unknown `to`: the constraints `ids` at `u` have a new answer
+    /// where `u` may be fewer types there.
+    #[cold]
+    fn wake_among<'i>(&mut self, u: T, to: T, ids: impl Iterator<Item = &'i Id>) {
+        if self.types.fewer(u, to) {
+            self.look_again(ids.copied());
+        }
+        if let Some(mut of) = self.of_fields.remove(&u) {
+            let had = self.of_fields.entry(to).or_default();
+            for (had, all) in [(&mut had.held_up, &mut of.held_up), (&mut had.by_uses, &mut of.by_uses)] {
+                if had.len() < all.len() {
+                    std::mem::swap(had, all);
+                }
+                had.append(all);
+            }
+        }
+    }
+
+    /// How `t` goes where a function is taken, where it is what a field holds that the uses are to tell: as it
+    /// is where all the types that may have the field hold a function there, as the constant one where none
+    /// does, and where some do nothing tells.
+    #[cold]
+    fn rank_held(&self, t: T) -> Option<Rank> {
+        let r = self.types.root(t);
+        let open = self.of_fields.get(&r)?.by_uses.iter().filter(|id| self.all[id.0 as usize].outcome.is_none());
+        let (mut functions, mut values) = (false, false);
+        for id in open {
+            let Kind::Field(f) = &self.all[id.0 as usize].kind else { unreachable!("a field") };
+            for o in f.owners.iter().filter(|o| !self.types.unlike(f.of, &o.ty)) {
+                for (t, _) in o.fields.iter().zip(&f.types).filter(|(_, u)| self.types.root(**u) == r) {
+                    functions |= matches!(t, Ty::Fn(..) | Ty::Var(_));
+                    values |= !matches!(t, Ty::Fn(..));
+                }
+            }
+        }
+        match (functions, values) {
+            (true, true) => Some(Rank::Untold),
+            (true, false) => Some(Rank::Wanted),
+            (false, true) => Some(Rank::Constant),
+            (false, false) => None,
+        }
+    }
+
+    /// The types of the stuck `Field`s `ids` are told by the uses of their fields, which wait for them no more.
+    #[cold]
+    pub(super) fn tell_by_uses(&mut self, ids: Vec<Id>) {
+        let mut given = Vec::new();
+        for id in &ids {
+            let Kind::Field(f) = self.all[id.0 as usize].kind.clone() else { unreachable!("a field") };
+            f.by_uses.set(true);
+            let mut open = Vec::new();
+            self.types.unknowns(&f.types, &mut open);
+            for u in &open {
+                self.givers.entry(*u).or_default().retain(|g| g != id);
+                self.of_fields.entry(*u).or_default().by_uses.push(*id);
+                // How it goes where a function is taken may be another now.
+                let waits = self.waits.get(u).cloned().unwrap_or_default();
+                self.look_again(waits);
+            }
+            given.append(&mut open);
+            self.look_again([*id]);
+        }
+        self.gave(given);
+    }
+
     /// Lets those that waited only for a constraint now decided, which gave `ts`, take their turn.
+    #[inline]
     fn gave(&mut self, ts: Vec<T>) {
         if ts.is_empty() {
             return;
@@ -357,7 +554,11 @@ impl Solver {
             if self.given(u, None) {
                 continue;
             }
-            let Some(waits) = self.waits.get_mut(&u) else { continue };
+            let mut held;
+            let waits = if self.types.among(u).is_some() {
+                held = self.of_fields.get_mut(&u).map(|of| std::mem::take(&mut of.held_up)).unwrap_or_default();
+                &mut held
+            } else if let Some(waits) = self.waits.get_mut(&u) { waits } else { continue };
             waits.retain(|id| self.all[id.0 as usize].outcome.is_none());
             for id in waits {
                 let c = &mut self.all[id.0 as usize];
@@ -376,5 +577,14 @@ impl Solver {
             l.pop();
         }
         l.iter().rev().any(|g| Some(*g) != but && all[g.0 as usize].outcome.is_none())
+    }
+}
+
+/// The arguments of the type `t` of a `Owner`.
+fn owner_args(t: &Ty) -> Vec<Ty> {
+    match t {
+        Ty::Sum(s) | Ty::Rec(s) => s.args.to_vec(),
+        Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.to_vec(),
+        _ => Vec::new(),
     }
 }

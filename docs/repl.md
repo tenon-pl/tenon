@@ -124,7 +124,7 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 | a function defined by `def` | its module, the comment lines just above it in the source, its signature (a comment line) and its definition |
 | a builtin function | its module, description and declaration |
 | a tag, a method of a trait | its module, the type or trait it belongs to and its signature (a comment line) |
-| a field read, `.FIELD` or `.TYPE.FIELD` | the module of its type and its signature (a comment line) |
+| a field read, `.FIELD` or `.TYPE.FIELD`, with its type where several types have it | the module of its type and its signature (a comment line) |
 | a global variable | its module, the comment lines just above its definition and `NAME:TYPE = VALUE` |
 | a top-level local variable | its type and value |
 | a top-level function variable | its type |

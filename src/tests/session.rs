@@ -418,6 +418,30 @@ fn a_program_shown_writes_fields_by_name() {
 }
 
 #[test]
+fn a_program_shown_writes_the_type_of_a_field_where_it_is_needed() {
+    let mut s = session();
+    let items = [
+        "(type @derive show person <per: (name: text, age: num)>)",
+        "(type @derive show dog <dog: (name: text, years: num)>)",
+        "(def (read a:person) (.name a))",
+        "(def (typed a:person) (.person.name a))",
+        "(def (change a:dog) a |> (.name = \"x\"))",
+        "(def (change_typed a:dog) a |> (.dog.name = \"x\"))",
+        "(def (both a:dog) a |> (.name = \"x\", .years = 2))",
+    ];
+    s.feed("(def @junction (apply step x) (step x))").unwrap();
+    s.feed(items.join("\n")).unwrap();
+    s.feed("(def (both_typed a:dog) a |> (.dog.name = \"y\", .years = 2))").unwrap();
+    let shown = s.show();
+    for l in items.into_iter().chain(["(def (both_typed a:dog) a |> (.name = \"y\", .years = 2))"]) {
+        assert!(shown.lines().any(|x| x == l), "{l} in\n{shown}");
+    }
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(shown.clone()).unwrap();
+    assert_eq!(again.show(), shown, "the program shown reads back to itself");
+}
+
+#[test]
 fn a_redefinition_leaves_one_definition() {
     let mut s = session();
     s.feed("(def @inline (tw x) x + x)\n(def (u n:num) (tw n))\n(def @convert (one x) (list.one x))").unwrap();
