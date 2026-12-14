@@ -8,9 +8,11 @@ impl<'a> Faults<'_, 'a> {
     /// for a value taken as a constant function what that gives.
     pub(super) fn goes(&mut self, n: &Node<'a>, asks: &Asks, last: &Asks, have: T, want: T) -> String {
         let equal = matches!(asks, Asks::Equal { .. });
+        // A binding goes nowhere itself: the value before it does.
+        let passes = matches!(asks, Asks::Give { .. });
         match n.p {
-            Pipe::Bind(x, q, _, w) => return self.bound(n, asks, x, (q, w), have, want),
-            Pipe::Unpack(xs, q, w) => return self.unpacked(equal, xs, q, (w, self.text.fields(n)), have, want),
+            Pipe::Bind(x, q, _, w) if !passes => return self.bound(n, asks, x, (q, w), have, want),
+            Pipe::Unpack(xs, q, w) if !passes => return self.unpacked(equal, xs, q, (w, self.text.fields(n)), have, want),
             _ => {}
         }
         if equal && let Some(e) = self.called_as(n, have, want) {

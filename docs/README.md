@@ -153,7 +153,7 @@ The file and section where each topic is written.
 | tags, constructors | [sums.md #tags](sums.md#tags) |
 | `case` | [sums.md #case](sums.md#case) |
 | `@default`, `else` | [sums.md #default](sums.md#default) |
-| fields: names for what a tag carries, reading `.FIELD` | [sums.md #fields](sums.md#fields) |
+| fields: names for what a tag carries, reading `.FIELD`, changing `(.FIELD = VALUE)` | [sums.md #fields](sums.md#fields) |
 | `trait` | [traits.md #trait](traits.md#trait) |
 | `impl`, coherence of impls | [traits.md #impl](traits.md#impl) |
 | constraints `where` | [traits.md #constraints](traits.md#constraints) |

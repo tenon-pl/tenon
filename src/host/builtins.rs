@@ -351,6 +351,8 @@ pub(crate) enum Impl {
     Native(NativeFn),
     /// A `case`: its arguments are its branches, then the value it takes apart where written.
     Case(Arc<crate::types::sums::Cases>),
+    /// A change of fields: its arguments are the values they are given.
+    Change(Arc<crate::types::sums::Changes>),
     /// The method at this place of its trait, run by the implementation the call's dictionary
     /// holds.
     Method(usize),
@@ -527,8 +529,11 @@ impl Builtin {
         }
     }
 
-    /// The name as the parse under way writes it (`names::shown`).
+    /// The name as the parse under way writes it (`names::shown`), or the step without its values.
     pub(crate) fn shown(&self) -> String {
+        if let Impl::Change(c) = &self.imp {
+            return c.shown();
+        }
         crate::parse::names::shown(self.module, self.name)
     }
 
@@ -651,12 +656,15 @@ pub(crate) enum Maker {
     Tag(Sym),
     /// A `case` of the branches and whether it is idle.
     Case(Vec<crate::types::sums::Branch>, bool),
+    /// The change of the fields its parameters are named by, of the type of the number `seq`
+    /// (`Alias::seq`).
+    Change(u64),
     /// The method `k` of the trait of the number `seq` (`Trait::seq`), whatever its signature.
     Method(usize, u64),
 }
 
 /// The built-in function of the signature `sig` that `imp` runs, made while a program is read
-/// (a tag's constructor, a `case`, a method of a trait); one made before by the same `maker` for
+/// (a tag's constructor, a `case`, a change of fields, a method of a trait); one made before by the same `maker` for
 /// a signature written the same (`Debug`, its types' hints too) that is still held is given again.
 pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: bool) -> BuiltinRef {
     struct Entry {

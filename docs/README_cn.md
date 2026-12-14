@@ -153,7 +153,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
 | `case` | [sums_cn.md #case](sums_cn.md#case) |
 | `@default`、`else` | [sums_cn.md #default](sums_cn.md#default) |
-| 字段：给标签带的值写名字，取字段 `.FIELD` | [sums_cn.md #fields](sums_cn.md#fields) |
+| 字段：给标签带的值写名字，取字段 `.FIELD`，换字段 `(.FIELD = VALUE)` | [sums_cn.md #fields](sums_cn.md#fields) |
 | `trait` | [traits_cn.md #trait](traits_cn.md#trait) |
 | `impl`、实现的一致性 | [traits_cn.md #impl](traits_cn.md#impl) |
 | 约束 `where` | [traits_cn.md #constraints](traits_cn.md#constraints) |

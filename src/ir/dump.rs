@@ -236,7 +236,8 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
         }
         Rhs::Apply(a) => {
             let written = a.written.as_ref().map_or_else(String::new, |w| format!(" written {w:?}"));
-            let _ = write!(out, "apply {}({}){written}", atom(f, &a.f), atoms(f, &a.args));
+            let part = if a.part { " no deeper" } else { "" };
+            let _ = write!(out, "apply {}({}){written}{part}", atom(f, &a.f), atoms(f, &a.args));
         }
         Rhs::Freeze(a) => {
             let _ = write!(out, "freeze {}", atom(f, a));

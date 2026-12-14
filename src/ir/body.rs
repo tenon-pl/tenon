@@ -120,6 +120,15 @@ enum Around<'t> {
     Copy(Vec<(LocalId, LocalId)>),
 }
 
+#[derive(Clone, Copy)]
+enum Apart<'t> {
+    Whole(VarId),
+    Positions(&'t [Option<VarId>]),
+    /// The parameters of a function value every arm calls, each with the name of the function that reads
+    /// the field.
+    Fields(&'t [VarId]),
+}
+
 struct Body<'a, 'c, 't> {
     lw: &'a mut Lowering<'c>,
     code: &'t Code,
@@ -128,6 +137,16 @@ struct Body<'a, 'c, 't> {
     at: Vec<Option<Atom>>,
     /// Whether a variable may be bound again after a read of it (`Binds`).
     again: Vec<bool>,
+    /// Whether something reads each variable.
+    read: Vec<bool>,
+    /// The locals taken apart by the arms around: the tag, and the variables of the positions of what it
+    /// carries, or the one of all of it.
+    apart: crate::hash::FastMap<LocalId, (Sym, Apart<'t>)>,
+    /// The function value of fields bound last and not made yet, which the next `case` takes what it is
+    /// given apart for.
+    fields: Option<(VarId, &'t Term)>,
+    /// For the variables such ones are bound to, which of their parameters they read.
+    kept: crate::hash::FastMap<VarId, Vec<bool>>,
     locals: Vec<Local>,
     /// The locals that hold a function of the run, a function parameter or a `ClosureKind::ByRef`:
     /// where one is kept it is `Rhs::Freeze`.
@@ -150,6 +169,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             module,
             at: vec![None; n],
             again: Binds::of(code),
+            read: vec![false; n],
+            apart: Default::default(),
+            fields: None,
+            kept: Default::default(),
             locals: Vec::new(),
             in_run: Vec::new(),
             around: Vec::new(),
@@ -240,7 +263,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         atom_ty(a, &self.locals, &self.lw.c.globals.literals)
     }
 
-    fn var(&self, v: VarId) -> R<Atom> {
+    fn var(&mut self, v: VarId) -> R<Atom> {
+        self.read[v as usize] = true;
         self.at[v as usize].clone().ok_or_else(|| format!("{} is read before it is bound", self.code.vars[v as usize].name))
     }
 
@@ -325,14 +349,20 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     self.put(g, args, tail)?
                 }
                 _ => {
+                    // Only the function values of fields are no calls of the program.
+                    let kept = if let Kind::Var(v) = f.kind { self.kept.get(&v).cloned() } else { None };
                     let f = self.term(f, false)?;
-                    let args = self.values(args)?;
+                    let part = kept.is_some();
+                    let args = match kept {
+                        Some(kept) => args.iter().zip(kept).filter(|(_, k)| *k).map(|(a, _)| self.value(a, false)).collect::<R<_>>()?,
+                        None => self.values(args)?,
+                    };
                     // One written `(f x)` is a call of its own before the function value's.
                     let written = match t.from.map(|n| &self.code.nodes[n as usize]) {
                         Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone()))),
                         _ => None,
                     };
-                    self.apply(f, args, written, self.span(t))
+                    self.apply(f, args, written, part, self.span(t))
                 }
             },
             Kind::Fn(f) => self.closure(t, f, ClosureKind::Copy, false)?,
@@ -359,6 +389,12 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     fn stmt(&mut self, s: &'t CoreStmt) -> R<()> {
         match s {
             CoreStmt::Let(v, t) if self.code.vars[*v as usize].name.base.is_empty() && !self.again[*v as usize] => {
+                if let Kind::Fn(f) = &t.kind
+                    && f.params.first().is_some_and(|p| self.of_field(*p))
+                {
+                    self.fields = Some((*v, t));
+                    return Ok(());
+                }
                 let a = self.function(t, false)?;
                 self.at[*v as usize] = Some(a);
             }
@@ -386,20 +422,100 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn case(&mut self, t: &'t Term, c: &'t core::Case, tail: bool) -> R<Atom> {
         let on = self.value(&c.of, false)?;
+        if let Some((v, f)) = self.fields.take() {
+            self.function_of_fields(v, f, &on)?;
+        }
         let mut arms = Vec::new();
         for a in &c.arms {
-            let form = match (a.tag, a.bind) {
+            let mut form = match (a.tag, a.bind) {
                 (None, _) => Form::Whole,
                 (_, Some(_)) => Form::Carried,
                 (_, None) => Form::Bare,
             };
             let name = a.tag.map_or(Sym::WHOLE_LOCAL, |n| Sym::of_fmt(format_args!("#{n}")));
-            let bind = a.bind.map(|v| self.param(v, name, LocalKind::Temp));
-            let body = self.block(|s| s.result(&a.body, &t.ty, tail))?;
+            let mut bind = a.bind.map(|v| self.param(v, name, LocalKind::Temp));
+            let apart = a.bind.map(|v| match &a.body.kind {
+                Kind::Block(ss, _) if let Some(CoreStmt::Unpack(vs, Term { kind: Kind::Var(x), .. })) = ss.first() && *x == v => Apart::Positions(vs),
+                _ => Apart::Whole(v),
+            });
+            let mut body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)))?;
+            if let Some(apart) = apart
+                && self.unread(apart, &mut body)
+            {
+                (bind, form) = (None, Form::Bare);
+            }
             arms.push(Arm { tag: a.tag, bind, form, body, own: Own::Unknown });
         }
         let span = self.span(t);
         Ok(self.run(&t.ty, Rhs::Case(Case { on, arms }), span))
+    }
+
+    /// `f` where `on` is taken apart as `apart` says.
+    fn taken_apart<X>(&mut self, on: &Atom, apart: Option<(Sym, Apart<'t>)>, f: impl FnOnce(&mut Self) -> X) -> X {
+        let (Atom::Local(l), Some(apart)) = (on, apart) else { return f(self) };
+        let outer = self.apart.insert(*l, apart);
+        let r = f(self);
+        match outer {
+            Some(was) => self.apart.insert(*l, was),
+            None => self.apart.remove(l),
+        };
+        r
+    }
+
+    /// Whether `v` is named as the function that reads a field.
+    fn of_field(&self, v: VarId) -> bool {
+        crate::parse::lexer::is_field(&self.code.vars[v as usize].name.base)
+    }
+
+    /// The function value `of`, bound to `v`, of the fields that its body reads of `on`.
+    fn function_of_fields(&mut self, v: VarId, of: &'t Term, on: &Atom) -> R<()> {
+        let Kind::Fn(f) = &of.kind else { unreachable!("a function value") };
+        let a = self.taken_apart(on, Some((Sym::EMPTY, Apart::Fields(&f.params))), |s| s.closure(of, f, ClosureKind::ByRef, false))?;
+        self.at[v as usize] = Some(a.clone());
+        let mut kept: Vec<bool> = f.params.iter().map(|p| self.read[*p as usize]).collect();
+        if !kept.contains(&true) {
+            kept[0] = true;
+        }
+        let Some(StmtKind::Let(l, Rhs::Closure(c))) = self.blocks.last_mut().and_then(|b| b.last_mut()).map(|s| &mut s.kind) else { return Ok(()) };
+        let mut k = kept.iter();
+        c.params.retain(|_| *k.next().expect("a parameter"));
+        let params: Vec<Ty> = c.params.iter().map(|p| self.locals[*p as usize].ty.clone()).collect();
+        let local = &mut self.locals[*l as usize];
+        local.ty = Ty::function(&params, local.ty.params_of().1.clone());
+        self.kept.insert(v, kept);
+        Ok(())
+    }
+
+    /// Whether `body`, the arm that takes its value `apart`, reads nothing of it: the positions without a
+    /// name that it does not read are left out.
+    fn unread(&self, apart: Apart, body: &mut Block) -> bool {
+        let unread = |v: VarId| self.code.vars[v as usize].name.base.is_empty() && !self.read[v as usize];
+        let Apart::Positions(vs) = apart else { return matches!(apart, Apart::Whole(v) if unread(v)) };
+        let Some(StmtKind::Unpack(ls, _)) = body.stmts.first_mut().map(|s| &mut s.kind) else { return false };
+        for (l, _) in ls.iter_mut().zip(vs).filter(|(_, v)| v.is_some_and(unread)) {
+            *l = None;
+        }
+        let none = ls.iter().all(Option::is_none);
+        if none {
+            body.stmts.remove(0);
+        }
+        none
+    }
+
+    /// The field that the function `d` reads of `x`, where an arm around took that apart.
+    fn field(&mut self, d: &Def, x: &Atom) -> R<Option<Atom>> {
+        let Atom::Local(l) = x else { return Ok(None) };
+        let Some((tag, apart)) = self.apart.get(l).copied() else { return Ok(None) };
+        if let Apart::Fields(vs) = apart {
+            let v = vs.iter().find(|v| self.code.vars[**v as usize].name.base == d.name);
+            return v.map(|v| self.var(*v)).transpose();
+        }
+        let v = match (crate::types::sums::place_read(d, tag), apart) {
+            (Some((0, 1)), Apart::Whole(v)) => Some(v),
+            (Some((k, n)), Apart::Positions(vs)) if vs.len() == n => vs[k],
+            _ => None,
+        };
+        v.filter(|v| !self.again[*v as usize]).map(|v| self.var(v)).transpose()
     }
 
     // Functions.
@@ -516,9 +632,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     }
 
     /// The function value `f` applied to `args`, all its parameters.
-    fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, span: Option<Span>) -> Atom {
+    fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, part: bool, span: Option<Span>) -> Atom {
         let r = self.ty(&f).params_of().1.clone();
-        self.let_(r, Rhs::Apply(Apply { f, args, written }), span)
+        self.let_(r, Rhs::Apply(Apply { f, args, written, part }), span)
     }
 
     // Calls.
@@ -604,6 +720,12 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn def_call(&mut self, t: &'t Term, c: &'t core::Call, d: &Arc<Def>, tail: bool) -> R<Atom> {
         let mut args = self.args(&c.args, |i| d.params.get(i).filter(|p| matches!(p.ty, Ty::Fn(..))).map(|_| false))?;
+        if !self.apart.is_empty()
+            && let [x] = &args[..]
+            && let Some(x) = self.field(d, x)?
+        {
+            return Ok(x);
+        }
         let input = if args.len() > d.params.len() { args.pop().unwrap_or_default() } else { Atom::Nothing };
         let looping = match &self.me {
             Some((me, params)) if tail && Arc::ptr_eq(me, d) => {

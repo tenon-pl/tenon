@@ -8,9 +8,12 @@ use crate::types::Ty;
 use crate::interp::vars::var_index;
 
 impl<'a> Elab<'a> {
-    /// `(a, b, ...)`.
+    /// `(a, b, ...)`, or a change of several fields.
     pub(crate) fn tuple_literal(&mut self, x: &Syn) -> Result<Pipe, String> {
         let positions = x.tuple().expect("a tuple");
+        if positions.iter().any(crate::sema::elab::sets_field) {
+            return self.change(positions);
+        }
         let ps = positions.iter().map(|pl| self.inside(|e| e.position(pl, false))).collect::<Result<Vec<_>, _>>()?;
         Ok(Pipe::Tuple(ps.into(), Default::default(), None))
     }
@@ -35,7 +38,7 @@ impl<'a> Elab<'a> {
             return Err(format!("{what} is one value or step: write a pipeline in parentheses, as in {written}"));
         }
         if let Some(y) = st.items.get(1) {
-            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or ) in a tuple, found {}", self.tok(y.at))));
+            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or ) {}, found {}", if field { "after what a field is given" } else { "in a tuple" }, self.tok(y.at))));
         }
         Ok(p)
     }

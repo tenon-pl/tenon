@@ -329,7 +329,7 @@ impl<'f> Fc<'f> {
         })
     }
 
-    /// The application `a` of the function `fl`, one call deeper, as a Rust expression giving a
+    /// The application `a` of the function `fl`, one call deeper unless it is a part of the code, as a Rust expression giving a
     /// `Result`.
     fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId) -> R<String> {
         if let Some(c) = self.inline_apply.get(&fl).copied() {
@@ -352,6 +352,9 @@ impl<'f> Fc<'f> {
             true => format!("{}({cx}, {arg})", self.name(fl)),
             false => self.call_fn(&a.f, &arg)?,
         };
+        if a.part {
+            return Ok(call);
+        }
         let name = match self.repr[fl as usize] {
             Repr::ByRef => self.closure_name(g, fl),
             Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),

@@ -2136,6 +2136,14 @@ impl<'f> Cc<'f> {
         }
         let f = self.fn_src(&a.f, fused, here)?;
         let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
+        if a.part {
+            return Ok(Ex::V(Box::new(move |cx| {
+                let pre = f.pre(cx)?;
+                let x = pack(cx, &args)?;
+                let view = cx.view();
+                super::eval::nested(|| f.get(&view, pre).call(view.env, x))
+            })));
+        }
         Ok(Ex::V(match a.written.clone() {
             None => Box::new(move |cx| {
                 let pre = f.pre(cx)?;

@@ -416,8 +416,11 @@ impl<'a> Elab<'a> {
         Ok(seq_of(self.stages(ss, Vec::new())?))
     }
 
-    /// A pipeline in parentheses, which gives what its last step gives.
+    /// A pipeline in parentheses, which gives what its last step gives, or the change of one field.
     fn paren_pipe(&mut self, pl: &Pipeline) -> Result<Pipe, String> {
+        if sets_field(pl) {
+            return self.change(std::slice::from_ref(pl));
+        }
         Ok(seq_of(self.inside(|e| e.stages(Stages::of(pl), Vec::new()))?))
     }
 
@@ -444,7 +447,7 @@ impl<'a> Elab<'a> {
             Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, None, rhs),
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
             Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
-            Node::Assign(Lhs::Field(n), _) => return Err(format!(".{n} = ... is written only in what a tag with field names carries: (TAG (.{n} = ...))")),
+            Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)")),
             _ => {}
         }
         let mark = self.dropped.len();
@@ -630,6 +633,22 @@ impl<'a> Elab<'a> {
         Ok(Pipe::App(Fun::Def(Arc::new(Call::new(&d))), args.into()))
     }
 
+    /// `(.FIELD = VALUE, ...)` of the positions `ps`.
+    #[inline(never)]
+    pub(crate) fn change(&mut self, ps: &[Pipeline]) -> Result<Pipe, String> {
+        let mut fs = Vec::with_capacity(ps.len());
+        for p in ps {
+            fs.push(match &p.stages[0].items[0].node {
+                Node::Assign(Lhs::Field(n), _) => *n,
+                Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::with(|s| !s.with_field(*n).is_empty()) => return Err(format!("write a field with its dot: .{n} = ...")),
+                _ => return Err("every part of a change writes its field: (.FIELD = VALUE, ...)".into()),
+            });
+        }
+        let b = crate::types::sums::change(&fs)?;
+        let values = ps.iter().map(|p| self.inside(|e| e.position(p, true))).collect::<Result<Vec<_>, _>>()?;
+        Ok(Pipe::App(Fun::Builtin(b), values.into()))
+    }
+
     /// The error of `w` written `x.f`, `x` a parameter or a variable and `f` a field seen here.
     fn no_dotted(&self, w: Sym) -> Result<(), String> {
         let Some((m, n)) = crate::parse::names::split_sym(w) else { return Ok(()) };
@@ -668,6 +687,11 @@ impl<'a> Elab<'a> {
         let args = self.args(n, sig, &*shown, xs)?;
         Ok(self.call_of(n, args))
     }
+}
+
+/// Whether `p` starts with `.FIELD = ...`.
+pub(crate) fn sets_field(p: &Pipeline) -> bool {
+    matches!(p.stages[0].items[0].node, Node::Assign(Lhs::Field(_), _))
 }
 
 /// The call of the built-in of the signature `s` with `args`.

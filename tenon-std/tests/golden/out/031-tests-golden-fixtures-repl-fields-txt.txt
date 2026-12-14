@@ -95,6 +95,17 @@ p = (per ("bob", 3))
 # (older n:num q:person) person
 (def (older n:num q:person) (per (.name = (.person.name q), .age = (.age q) + n)))
 (.age (older 2 p))
+> (def @junction (apply step x) (step x))
+> (def (birthday q) q |> (.age = .age + 1, .person.name = "x"))
+> (birthday p)
+> :i birthday
+birthday is a function of module program
+# (birthday q:person) person
+(def (birthday q:person) q |> (.age = .age + 1, .person.name = "x"))
+> :t (.age = 1)
+person->person
+> (.age = 1)
+> p |> (.age = "a")
 ==== stderr
 error: acc needs the field balance
 error: closed has no field wy; it has .why
@@ -106,3 +117,6 @@ error: .age takes x:person; the value before it, person, fits, but no @junction 
 error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name
 error: no type here has a field nam; did you mean .name?
 error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name
+error: the session writes its value: person has no show: write (impl (show person) ...)
+error: (.age = ...) takes x:person; here it gets a num
+error: the field age takes num; "a" gives text, not a num

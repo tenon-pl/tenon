@@ -1,0 +1,343 @@
+# (.FIELD = VALUE) gives the value equal but for that field; the old one stays.
+(import imports.flow)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 5))
+(print (ann |> (.balance = 7)) (ann |> (.name = "eve")) ann)
+(print ((ann |> (.balance = 5)) == ann) ((ann |> (.balance = 6)) == ann))
+(print (ann |> (.balance = 1 + 2 * 3)) (ann |> (.account.balance = 8)))
+ann |> (.balance = 9) |> (.name = "bob") |> (print id)
+
+# expect stderr: (acc (ann, 7)) (acc (eve, 5)) (acc (ann, 5))
+# expect stderr: 1 0
+# expect stderr: (acc (ann, 7)) (acc (ann, 8))
+# expect stderr: (acc (bob, 9))
+# expect value: (acc (bob, 9))
+
+# ---
+# The value reads the whole old one, also where several fields are changed: a swap.
+(import imports.flow)
+(type @derive show p <p: (x: num, y: num, z: num)>)
+v = (p (1, 2, 3))
+(print (v |> (.x = .x + 10)) (v |> (.x = .y)) (v |> (.x = .x + .y * .z)))
+(print (v |> (.x = .y, .y = .x)) (v |> (.z = .x, .x = .y, .y = .z)))
+(print (v |> (.x = .y) |> (.y = .x)))
+(print (v |> (.x = (case (p (a, b, c)) a * 100 + b * 10 + c))))
+(def (norm q) (.x q) + (.y q))
+(print (v |> (.z = norm)) (v |> (.z = (norm))) (v |> (.z = (id |> (.x = 5) |> norm))))
+
+# expect stderr: (p (11, 2, 3)) (p (2, 2, 3)) (p (7, 2, 3))
+# expect stderr: (p (2, 1, 3)) (p (2, 3, 1))
+# expect stderr: (p (2, 2, 3))
+# expect stderr: (p (123, 2, 3))
+# expect stderr: (p (1, 2, 3)) (p (1, 2, 3)) (p (1, 2, 7))
+
+# ---
+# The values run in the order written, before the new value is made.
+(import imports.flow)
+(type @derive show three <t3: (a: num, b: num, c: num)>)
+(def (say s:text x) (print s) |> x)
+v = (t3 (1, 2, 3))
+(print (v |> (.c = (say "c" 30), .a = (say "a" 10))))
+(print (v |> (.b = (say "b" .b)) |> (.a = (say "then a" .b))))
+(def (check n:num) (assert (n > 3) "small") |> n)
+(print (v |> (.c = (say "first" 1), .a = (check .a), .b = (say "never" 2))))
+
+# expect stderr: c
+# expect stderr: a
+# expect stderr: (t3 (10, 2, 30))
+# expect stderr: b
+# expect stderr: then a
+# expect stderr: (t3 (2, 2, 3))
+# expect stderr: first
+# expect error: small
+
+# ---
+# With no value before it a change is a function value, as any call that lacks its last parameter.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 5))
+bob = (acc ("bob", 2))
+both = (list.concat (list.one ann) (list.one bob))
+reset:account->account = (.balance = 0)
+more:account->account = (.balance = .balance + 1)
+(print (reset ann) (more ann) (ann |> more |> more))
+(print (list.map (.balance = 0) both) (list.map (.balance = .balance * 2, .name = "x") both))
+(def (twice f:account->account a) a |> f |> f)
+(print (twice (.balance = .balance * 3) ann) (ann |> (twice (.balance = .balance + 1))))
+(def (zero) (.balance = 0))
+z:account->account = zero
+(print (z ann) (list.map zero both))
+
+# expect stderr: (acc (ann, 0)) (acc (ann, 6)) (acc (ann, 7))
+# expect stderr: [(acc (ann, 0)), (acc (bob, 0))] [(acc (x, 10)), (acc (x, 4))]
+# expect stderr: (acc (ann, 45)) (acc (ann, 7))
+# expect stderr: (acc (ann, 0)) [(acc (ann, 0)), (acc (bob, 0))]
+
+# ---
+# Through a junction it changes every element of a list.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+both = (list.concat (list.one (acc ("ann", 5))) (list.one (acc ("bob", 2))))
+(print (both |> (.balance = 0)) (both |> (.balance = .balance + 1, .name = .name)))
+(def (all_up l) l |> (list.map (.balance = .balance + 1)))
+(def (deep ll) ll |> (list.map (.balance = 1)))
+(print (all_up both) (list.map (list.map (.balance = 1)) (list.one both)) (deep both))
+
+# expect stderr: [(acc (ann, 0)), (acc (bob, 0))] [(acc (ann, 6)), (acc (bob, 3))]
+# expect stderr: [(acc (ann, 6)), (acc (bob, 3))] [[(acc (ann, 1)), (acc (bob, 1))]] [(acc (ann, 1)), (acc (bob, 1))]
+
+# ---
+# In a def body, after a step, at the start of one, as an argument, and in an operand.
+(import imports.flow)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 5))
+(def (deposit n:num a) a |> (.balance = .balance + n))
+(def (closed) (.name = "closed", .balance = 0))
+close:account->account = closed
+(def (named a name:text) a |> (.name = name))
+(def (rich a) (.balance (a |> (.balance = .balance * 100))) > 400)
+(def (keep a) a |> (if (.balance > 3) (.balance = 3) id))
+(print (deposit 3 ann) (ann |> (deposit 3)) (close ann) (named ann "x") (rich ann) (keep ann) (keep (deposit 1 (keep ann))))
+(print ((ann |> (.balance = 1)) == (acc ("ann", 1))) ((ann |> (.balance = 1)), 2))
+(def (both a) a |> ((.balance = 1), (.balance = .balance + 1)))
+(print (both ann))
+
+# expect stderr: (acc (ann, 8)) (acc (ann, 8)) (acc (closed, 0)) (acc (x, 5)) 1 (acc (ann, 3)) (acc (ann, 3))
+# expect stderr: 1 ((acc (ann, 1)), 2)
+# expect stderr: ((acc (ann, 1)), (acc (ann, 6)))
+
+# ---
+# In an @inline body, also one that reads the value at the call, and with names of its own.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 5))
+(def @inline (up n) (.balance = .balance + n))
+(def @inline (put a n) a |> (.balance = n))
+(def @inline (then_up p) p |> (.balance = .balance + 1))
+(def @inline (kept) (m = .balance |> (.balance = m * m)))
+(def (f a) (m = 100 |> a |> (up 2) |> kept |> (.balance = .balance + m)))
+(print (ann |> (up 1)) (up 1 ann) (put ann (1 + 1)) (ann |> (then_up (.balance = 0))) (f ann))
+(print (list.map (up 3) (list.one ann)))
+
+# expect stderr: (acc (ann, 6)) (acc (ann, 6)) (acc (ann, 2)) (acc (ann, 1)) (acc (ann, 149))
+# expect stderr: [(acc (ann, 8))]
+
+# ---
+# A value is read as at any place: an assignment, print, a junction, a case, an if, a call that the
+# old value fills.
+(import imports.flow)
+(type @derive show r <r: (n: num, l: [num], o: num?, t: text)>)
+v = (r (4, (list.concat (list.one 1) (list.one 2)), (some 3), "t"))
+(print (v |> (.n = (m = .n * 2 |> m + 1))))
+(print (v |> (.n = (m = .n * 2 |> m), .t = (show m))))
+(print (v |> (.n = ((print "in") |> .n + 1))))
+(print (v |> (.l = (.l |> (id + 1)))) (v |> (.l = 7, .o = 8)) (v |> (.o = none)))
+(print (v |> (.n = (case (some x) x none 0 (.o v)))) (v |> (.n = (.o |> (case (some x) x * 2 none 0)))))
+(print (v |> (.n = (if (.n > 3) 100 200))) (v |> (.n = (if (.n > 9) 100 (.n + 1)))))
+(print (v |> (.o = (list.index 1 .l))))
+
+# expect stderr: (r (9, [1, 2], 3, t))
+# expect stderr: (r (8, [1, 2], 3, 8))
+# expect stderr: in
+# expect stderr: (r (5, [1, 2], 3, t))
+# expect stderr: (r (4, [2, 3], 3, t)) (r (4, [7], 8, t)) (r (4, [1, 2], none, t))
+# expect stderr: (r (3, [1, 2], 3, t)) (r (6, [1, 2], 3, t))
+# expect stderr: (r (100, [1, 2], 3, t)) (r (5, [1, 2], 3, t))
+# expect stderr: (r (4, [1, 2], 2, t))
+
+# ---
+# A field that holds a function takes one as any place of a function type does.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) k + n)
+(def (go n:num r) (case (rule (f:num->num = .run)) (f n) r))
+r = (rule ("r", inc))
+(print (go 5 r) (go 5 (r |> (.run = (add 10)))) (go 5 (r |> (.run = (id * 2)))) (go 5 (r |> (.run = inc, .name = "s"))))
+(def (with k:num q) q |> (.run = (id + k)))
+(def (after q) (f:num->num = (.run q) |> q |> (.run = (id |> f |> f))))
+(print (go 5 (with 7 r)) (go 5 (after (with 7 r))) (go 5 r))
+more = (list.map (with 1) (list.concat (list.one r) (list.one (with 5 r))))
+(print (list.map (go 1) more))
+
+# expect stderr: 6 15 10 6
+# expect stderr: 12 19 6
+# expect stderr: [2, 2]
+
+# ---
+# A type with parameters, at several types; its field of any type.
+(import imports.flow)
+(type @derive show (box a) <box: (v: a, n: num)>)
+(def (inc n:num) n + 1)
+(def (count b) b |> (.n = .n + 1))
+(def (put x b) b |> (.v = x))
+(def (kept b) b |> (.v = .v))
+(print (count (box ("a", 1))) (count (box (1.5, 1))) (put 3 (box (1, 1))) (put "b" (box ("a", 1))) (kept (box ("a", 1))))
+(print ((box ((box (1, 2)), 3)) |> (.v = (.v |> (.n = .n * 10)), .n = 0)))
+f = (box (inc, 1))
+seven:num->num = (id * 7)
+(print (case (box (g:num->num, n)) (g n) (f |> (.n = 5))) (case (box (g:num->num, n)) (g n) (put seven f)))
+
+# expect stderr: (box (a, 2)) (box (1.5, 2)) (box (3, 1)) (box (b, 1)) (box (a, 1))
+# expect stderr: (box ((box (1, 20)), 0))
+# expect stderr: 6 7
+
+# ---
+# A type of several tags keeps the tag met; the field may stand at another place in each.
+(import imports.flow)
+(type @derive show shape <circle: (r: num, name: text) | sq: (name: text, side: num, r: num) | dot: (r: num)>)
+(type @derive show (two a) <x1: (v: a, n: num) | x2: (n: num, v: a, l: [num])>)
+s1 = (circle (1, "c"))
+s2 = (sq ("s", 2, 3))
+s3 = (dot 4)
+(print (s1 |> (.r = 9)) (s2 |> (.r = 9)) (s3 |> (.r = 9)))
+(print (s1 |> (.r = .r + 1)) (s2 |> (.r = .r + 1)) (s3 |> (.r = .r + 1)))
+(def (width s) (case (circle (_, _)) 1 (sq (_, n, _)) n (dot _) 0 s))
+(print (list.map (.r = width) (list.concat (list.one s1) (list.concat (list.one s2) (list.one s3)))))
+(def (swap b) b |> (.n = .v, .v = .n))
+(def (up b) b |> (.n = .n + 1))
+(def (put x b) b |> (.v = x, .n = 0))
+p = (x1 (1, 2))
+q = (x2 (3, 4, (list.one 5)))
+(print (swap p) (swap q) (up p) (up q) (put 7 p) (put 7 q))
+(def (named k:num b) b |> (.n = (m = .n * k |> m * m)) |> (.v = (if (.n > 2) .n .v)))
+(print (named 2 p) (named 2 q) p q)
+(def (nest b) b |> (.v = (.v |> (.v = .v + 1, .n = .n + 10)), .n = .n + (.n (.v b))))
+(print (nest (x1 (p, 1))) (nest (x2 (1, q, empty))))
+
+# expect stderr: (circle (9, c)) (sq (s, 2, 9)) (dot 9)
+# expect stderr: (circle (2, c)) (sq (s, 2, 4)) (dot 5)
+# expect stderr: [(circle (1, c)), (sq (s, 2, 2)), (dot 0)]
+# expect stderr: (x1 (2, 1)) (x2 (4, 3, [5])) (x1 (1, 3)) (x2 (4, 4, [5])) (x1 (7, 0)) (x2 (0, 7, [5]))
+# expect stderr: (x1 (16, 16)) (x2 (36, 36, [5])) (x1 (1, 2)) (x2 (3, 4, [5]))
+# expect stderr: (x1 ((x1 (2, 12)), 3)) (x2 (4, (x2 (13, 5, [5])), []))
+
+# ---
+# A function in a field that several tags have, and one read there.
+(import imports.flow)
+(type (op a) <run: (f: num->a, again: num) | walk: (again: num, f: num->a)>)
+(def (go n:num o:(op num)) (case (run (g:num->num, k)) (g n) + k (walk (k, g:num->num)) (g n) * k o))
+(def (wrap o:(op num)) (k = (.again o) |> o |> (.again = .again + 1, .f = (id + k))))
+(def (twice o:(op num)) (g:num->num = (.f o) |> o |> (.f = (id |> g |> g))))
+(print (go 5 (run ((id + 1), 3))) (go 5 (wrap (run ((id + 1), 3)))) (go 5 (wrap (walk (3, (id * 2))))) (go 5 (twice (walk (3, (id * 2))))))
+
+# expect stderr: 9 12 32 60
+
+# ---
+# A recursive type, and fields inside fields changed layer by layer.
+(import imports.flow)
+(type @derive show person <per: (name: text, age: num)>)
+(type @derive show dog <dog: (owner: person, tags: [text])>)
+(type @derive show kennel <kennel: (first: dog, n: num)>)
+(type @derive show chain <link: (v: num, next: chain?)>)
+k = (kennel ((dog ((per ("ann", 30)), empty)), 1))
+(print (k |> (.first = (.first |> (.owner = (.owner |> (.name = "bob", .age = .age + 1)))))))
+(print (k |> (.first = (.first |> (.tags = (list.concat .tags (list.one "good")))), .n = 2)) k)
+(def (grow n:num c) c |> (.v = .v + n, .next = (.next |> (case (some d) (some (grow n d)) none none))))
+(print (grow 10 (link (1, (some (link (2, none)))))))
+(type @derive show (tree a) <node: (kids: [(tree a)], val: a)>)
+(def (each_val f t) t |> (.val = (f (.val t)), .kids = (list.map (each_val f) .kids)))
+(print (each_val (id * 2) (node ((list.one (node (empty, 2))), 1))))
+
+# expect stderr: (kennel ((dog ((per (bob, 31)), [])), 1))
+# expect stderr: (kennel ((dog ((per (ann, 30)), [good])), 2)) (kennel ((dog ((per (ann, 30)), [])), 1))
+# expect stderr: (link (11, (link (12, none))))
+# expect stderr: (node ([(node ([], 4))], 2))
+
+# ---
+# One value with a name.
+(import imports.flow)
+(type @derive show circle <circle: (r: num)>)
+(type @derive show at <at: (p: (num, num))>)
+(type @derive show keep <keep: (l: [num])>)
+(print ((circle 3) |> (.r = .r * 2)) ((circle 3) |> (.r = 1)) ((at (1, 2)) |> (.p = (3, 4))) ((at (1, 2)) |> (.p = ((a, b) = (.p) |> (b, a)))))
+(print ((keep (list.one 1)) |> (.l = (list.concat .l (list.one 2)))))
+
+# expect stderr: (circle 6) (circle 1) (at (3, 4)) (at (2, 1))
+# expect stderr: (keep [1, 2])
+
+# ---
+# Right after a tag (.FIELD = VALUE, ...) makes a value; a change in what a tag carries stands in
+# parentheses of its own.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(type @derive show circle <circle: (r: num)>)
+(type act <act: account->account | idle>)
+ann = (acc ("ann", 5))
+(print (ann |> (acc (.name = .name, .balance = .balance + 1))) ((circle 2) |> (circle (.r = .r + 1))))
+(print (some (ann |> (.balance = 0))))
+(print (case (act f:account->account) (f ann) idle ann (act ((.balance = 1)))))
+
+# expect stderr: (acc (ann, 6)) (circle 3)
+# expect stderr: (acc (ann, 0))
+# expect stderr: (acc (ann, 1))
+
+# ---
+# The fields of a module's types, by the field, the type and the module; a type of a registered
+# source.
+(import toy)
+(import @qualified imports.zoo)
+(import @qualified imports.accounts)
+(type @derive show person <per: (name: text)>)
+rex = (imports.zoo.dog ("rex", 3))
+(print (rex |> (.age = .age + 1)) (rex |> (.imports.zoo.dog.name = "max", .age = 1)) ((per "a") |> (.person.name = "b")))
+(print ((imports.accounts.new "eve") |> (.balance = 4, .imports.accounts.account.name = "ann")))
+(def (turn d) d |> (.duo.left = .duo.right, .duo.right = .duo.left))
+(print (case (duo (a, b)) (a, b) (turn (duo (1, 2)))))
+
+# expect stderr: (dog (rex, 4)) (dog (max, 1)) (per b)
+# expect stderr: (acc (ann, 4))
+# expect stderr: (2, 1)
+
+# ---
+# A variable bound in one value is read in those after it, and one of the run around it stays.
+(import imports.flow)
+(type @derive show p <p: (x: num, y: num)>)
+(def (f n:num v) (t = n |> v |> (.x = (u = t + 1 |> u), .y = u + t)))
+(print (f 5 (p (1, 2))))
+(def (g v) (a = 1 |> v |> (.x = (a = .x * 2 |> a + 1), .y = a)))
+(print (g (p (1, 2))))
+
+# expect stderr: (p (6, 11))
+# expect stderr: (p (3, 2))
+# expect warning: g: variable a is bound again before its value is read
+
+# ---
+# One bound before the change and again in it holds the last value after it, as with any call.
+(import imports.flow)
+(type @derive show p <p: (x: num, y: num)>)
+(type @derive show q <q1: (z: num, w: num) | q2: (z: num)>)
+(def (add k:num n:num) k + n)
+(def (f v) (a = 1 |> v |> (.x = (a = .x * 5 |> a)) |> .x * 100 + a))
+(def (g v) (a = 1 |> v |> (.z = (a = .z * 5 |> a)) |> .z * 100 + a))
+(def (h n) (a = 1 |> n |> (add (a = id * 5 |> a)) |> id * 100 + a))
+(print (f (p (1, 2))) (g (q1 (1, 2))) (g (q2 1)) (h 1))
+
+# expect stderr: 505 505 505 605
+# expect warning: f: variable a is bound again before its value is read
+# expect warning: g: variable a is bound again before its value is read
+# expect warning: h: variable a is bound again before its value is read
+
+# ---
+# A list that only the old value holds is added to in a loop.
+(import imports.flow)
+(type bag <bag: (xs: [num], n: num)>)
+(type bags <one_bag: (xs: [num], m: num) | two_bag: (m: num, t: text, xs: [num])>)
+(def (fill k:num b) (c = (b |> (.bag.xs = (list.concat .bag.xs (list.one k)), .n = .n + k)) |> (if (k == 0) c (fill (k - 1) c) 0)))
+(def (fill2 k:num b) (c = (b |> (.bags.xs = (list.concat .bags.xs (list.one k)), .m = .m + k)) |> (if (k == 0) c (fill2 (k - 1) c) 0)))
+(print (.n (fill 1000 (bag (empty, 0)))) (list.index 999 (.bag.xs (fill 1000 (bag (empty, 0))))))
+(print (.m (fill2 1000 (two_bag (0, "t", empty)))) (list.index 999 (.bags.xs (fill2 1000 (one_bag (empty, 0))))))
+
+# expect stderr: 500500 1
+# expect stderr: 500500 1
+
+# ---
+# A change is no call: recursion through one goes as deep as without it.
+(import imports.flow)
+(type one <o1: (x: num, y: num)>)
+(type two <t1: (z: num) | t2: (w: num, z: num)>)
+(def (down n:num v:one) v |> (.x = (if (n == 0) 0 (.x (down (n - 1) v)) 0) + 1))
+(def (down2 n:num v:two) v |> (.z = (if (n == 0) 0 (.z (down2 (n - 1) v)) 0) + .z))
+(print (.x (down 1900 (o1 (0, 0)))) (.z (down2 1900 (t1 1))) (.z (down2 1900 (t2 (0, 1)))))
+
+# expect stderr: 1901 1901 1901

@@ -47,7 +47,7 @@ fn f5 program.joined(h%0: a) on t%1: (program.chain b) -> text [vars 2; where a:
     stop bare =>
       let %2: text = method program.pretty.pretty#0[a] by d0() on h%0  # (pretty h)
       ret %2
-    link link%3 =>
+    link bare =>
       let %4: text = method program.pretty.pretty#0[(program.chain b)] by i1(d1)() on t%1  # (pretty t)
       ret %4
   end  # (case stop (pretty h) link (pretty t))
@@ -134,7 +134,7 @@ fn f6 program.joined(h%0: text take) on t%1: (program.chain text) borrow -> text
     stop bare =>
       let %2: text = call f4 (program.pretty text).pretty() on h%0 depth 1  ; moves h%0  # (pretty h)
       ret %2  ; moves it
-    link link%3 borrow =>
+    link bare =>
       let %4: text = call f0 (program.pretty (program.chain a)).pretty() on t%1 depth 1  # (pretty t)
       ret %4  ; moves it
   end  # (case stop (pretty h) link (pretty t))
@@ -145,7 +145,7 @@ fn f7 program.joined(h%0: num take) on t%1: (program.chain num) borrow -> text [
     stop bare =>
       let %2: text = call f5 (program.pretty num).pretty(h%0) on nothing depth 1  # (pretty h)
       ret %2  ; moves it
-    link link%3 borrow =>
+    link bare =>
       let %4: text = call f1 (program.pretty (program.chain a)).pretty() on t%1 depth 1  # (pretty t)
       ret %4  ; moves it
   end  # (case stop (pretty h) link (pretty t))
