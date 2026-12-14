@@ -3,6 +3,7 @@
 //! one may be needed. `def` and `tops` make it the core, once the source it is in is read.
 
 use super::writer::{Writer, global_ty};
+use super::packed::Packed;
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -25,24 +26,29 @@ pub(crate) struct Need {
     pub(crate) who: crate::sym::Full,
 }
 
+/// Variables, each with the place of its type in a list.
+pub(crate) type Vars = Box<[(Name, u32)]>;
+
 /// A function; the variable `k` of its types is that of its signature.
 pub(crate) struct Draft {
     /// What it is written from and the number of its first node.
     pub(crate) text: Pipe,
     pub(crate) first: u32,
-    pub(crate) vars: Vec<Var>,
+    pub(crate) types: Box<[Ty]>,
+    pub(crate) vars: Vars,
     pub(crate) params: Vec<VarId>,
-    pub(crate) body: Term,
+    pub(crate) body: Packed,
     /// What its calls need of the implementations: in it `Call::dicts` are the places here.
-    pub(crate) needs: Vec<Need>,
+    pub(crate) needs: Box<[Need]>,
     /// The steps that drop the value before them.
     pub(crate) drops: Vec<Dropped>,
 }
 
 /// Steps of one sequence.
 pub(crate) struct TopDraft {
-    pub(crate) vars: Vec<Var>,
-    pub(crate) needs: Vec<Need>,
+    pub(crate) types: Box<[Ty]>,
+    pub(crate) vars: Vars,
+    pub(crate) needs: Box<[Need]>,
     /// The value and the variables before them.
     pub(crate) value: Option<VarId>,
     pub(crate) before: Vec<(Name, VarId)>,
@@ -56,7 +62,8 @@ pub(crate) struct Item {
     pub(crate) at: usize,
     /// The number of its first node.
     pub(crate) first: u32,
-    pub(crate) stmts: Vec<Stmt>,
+    /// A `Block` of its statements.
+    pub(crate) stmts: Packed,
     /// The value before the next step.
     pub(crate) value: Option<VarId>,
 }
@@ -98,7 +105,8 @@ impl std::fmt::Debug for Drafts {
 pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
     let draft = d.wheres.2.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
     let Draft { text, first, params, needs, .. } = &**draft;
-    let (mut vars, mut body) = (draft.vars.clone(), draft.body.clone());
+    let mut body = draft.body.term(&draft.types);
+    let mut vars: Vec<Var> = typed(&draft.vars, &draft.types).collect();
     for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
         vars[*v as usize].name = n.into();
     }
@@ -119,6 +127,10 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
     let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, tr };
     f.value(&mut body)?;
     Ok(f.tr.finish(d.text, d.wheres.get(), params.clone(), d.sig.result.clone(), body))
+}
+
+fn typed(vars: &[(Name, u32)], types: &[Ty]) -> impl Iterator<Item = Var> {
+    vars.iter().map(|(name, k)| Var { name: *name, ty: types[*k as usize].clone() })
 }
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each
@@ -155,7 +167,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         let Some((d, i)) = items.get(&(Arc::as_ptr(&t.pipe) as usize)).copied() else { return Err(format!("{}: a statement not checked", crate::sema::ast::stage(&t.pipe))) };
         if now[t.seq].as_ref().is_none_or(|(p, _)| !std::ptr::eq(*p, d)) {
             let mut at: Vec<VarId> = (0..d.vars.len() as VarId).map(|k| k + f.tr.vars.len() as VarId).collect();
-            f.tr.vars.extend(d.vars.iter().cloned());
+            f.tr.vars.extend(typed(&d.vars, &d.types));
             if let (Some(v), Some(x)) = (d.value, *x) {
                 at[v as usize] = x;
             }
@@ -171,10 +183,10 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         f.needs = &d.needs;
         let item = &d.items[i];
         (f.text, f.first) = (nodes(&t.pipe), item.first);
-        for s in &item.stmts {
-            let mut s = s.clone();
-            renumber_stmt(&mut s, at);
-            f.stmt(s, &mut out)?;
+        let mut body = item.stmts.term(&d.types);
+        renumber(&mut body, at);
+        if let Kind::Block(ss, _) = &mut body.kind {
+            std::mem::take(ss).into_iter().try_for_each(|s| f.stmt(s, &mut out))?;
         }
         *x = item.value.map(|v| at[v as usize]);
     }

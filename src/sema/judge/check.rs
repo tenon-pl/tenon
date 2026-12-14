@@ -8,6 +8,7 @@ use super::*;
 use crate::interp::run::{Gives, Top};
 use crate::sema::check::Dropped;
 use crate::sema::core::draft::{Draft, Drafts, Item, TopDraft};
+use crate::sema::core::packed::Packed;
 use crate::sym::Sym;
 use crate::types::traits::{Ob, Who};
 
@@ -257,10 +258,10 @@ impl<'a> Judge<'a> {
         let mut items = Vec::with_capacity(ps.len());
         for ((p, first), (mut stmts, value)) in ps.iter().zip(firsts).zip(steps.items) {
             stmts.iter_mut().for_each(|s| fill.stmt(s));
-            items.push(Item { at: std::ptr::from_ref(*p) as usize, first, stmts, value });
+            items.push(Item { at: std::ptr::from_ref(*p) as usize, first, stmts: Packed::of(&close(stmts, None)), value });
         }
-        let (vars, needs) = fill.done();
+        let (types, vars, needs) = fill.done();
         let after = self.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();
-        TopDraft { vars, needs, value: steps.value, before: steps.before, items, after, drops }
+        TopDraft { types, vars, needs, value: steps.value, before: steps.before, items, after, drops }
     }
 }

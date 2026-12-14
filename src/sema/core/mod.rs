@@ -8,6 +8,7 @@
 mod check;
 pub(crate) mod draft;
 mod expand;
+pub(crate) mod packed;
 #[cfg(any(debug_assertions, test))]
 pub(crate) mod pick;
 #[cfg(debug_assertions)]

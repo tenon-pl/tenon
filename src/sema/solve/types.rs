@@ -116,8 +116,7 @@ impl Types {
         self.add(Some(head), args)
     }
 
-    #[cfg(test)]
-    pub(super) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.nodes.len()
     }
 
@@ -198,7 +197,7 @@ impl Types {
     }
 
     /// The type `t` was made equal to.
-    pub(super) fn root(&self, mut t: T) -> T {
+    pub(crate) fn root(&self, mut t: T) -> T {
         loop {
             let l = self.nodes[t.0 as usize].link;
             if l == t {

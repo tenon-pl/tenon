@@ -6,7 +6,8 @@ use super::end::Scope as Roles;
 use super::*;
 use crate::sema::ast::{Held, Lit};
 use crate::sema::core::draft::{self, Draft, close, take};
-use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNREACHED, Var, VarId, put};
+use crate::sema::core::packed::Packed;
+use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNREACHED, VarId, put};
 use crate::sema::solve::{Outcome, Use, Written};
 use crate::types::traits::DictSrc;
 
@@ -81,6 +82,10 @@ pub(super) struct Fill<'s, 'j, 'a> {
     s: &'s Solver,
     roles: &'s Roles,
     w: Written<'s>,
+    /// The types of the terms filled, `Ty::Var(k)` in those the type `k` here.
+    types: Vec<Ty>,
+    /// The place there, from 1, of each type of the solver written so far.
+    places: Vec<u32>,
     /// The type variables of the signature.
     tys: u32,
     body: usize,
@@ -97,21 +102,45 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        Fill { j, s, roles, w, tys: order.len() as u32, body, needs: Vec::new(), own: FastMap::default(), lits: FastMap::default() }
+        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, body, needs: Vec::new(), own: FastMap::default(), lits: FastMap::default() }
     }
 
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
         let (first, text) = self.j.texts[self.body];
         self.term(&mut body);
-        let (vars, needs) = self.done();
-        Draft { text: text.clone(), first, vars, params, body, needs, drops: Vec::new() }
+        let (types, vars, needs) = self.done();
+        Draft { text: text.clone(), first, types, vars, params, body: Packed::of(&body), needs, drops: Vec::new() }
     }
 
-    /// The variables and what is needed, once every term is filled.
-    pub(super) fn done(mut self) -> (Vec<Var>, Vec<draft::Need>) {
-        let mut vars = std::mem::take(&mut self.j.codes[self.body]);
-        vars.iter_mut().for_each(|v| self.ty(&mut v.ty));
-        (vars, self.needs)
+    /// The types, the variables and what is needed, once every term is filled.
+    pub(super) fn done(mut self) -> (Box<[Ty]>, draft::Vars, Box<[draft::Need]>) {
+        let vars = std::mem::take(&mut self.j.codes[self.body]);
+        let vars = vars.iter().map(|v| (v.name, self.place(T::numbered(v.ty.variable().expect("a type of the solver"))))).collect();
+        (self.types.into(), vars, self.needs.into())
+    }
+
+    fn add(&mut self, t: Ty) -> Ty {
+        self.types.push(t);
+        Ty::Var(self.types.len() as u32 - 1)
+    }
+
+    fn place(&mut self, t: T) -> u32 {
+        let r = self.s.types.root(t).number() as usize;
+        if self.places[r] == 0 {
+            let t = self.known(t);
+            self.types.push(t);
+            self.places[r] = self.types.len() as u32;
+        }
+        self.places[r] - 1
+    }
+
+    fn at(&mut self, t: T) -> Ty {
+        Ty::Var(self.place(t))
+    }
+
+    /// The type `t` of a term filled.
+    fn real(&self, t: &Ty) -> Ty {
+        t.variable().map_or(Ty::Nothing, |k| self.types[k as usize].clone())
     }
 
     fn known(&mut self, t: T) -> Ty {
@@ -128,7 +157,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 
     fn ty(&mut self, t: &mut Ty) {
         if let Ty::Var(n) = *t {
-            *t = self.known(T::numbered(n));
+            *t = self.at(T::numbered(n));
         }
     }
 
@@ -153,7 +182,8 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     while let Kind::Scope(t) | Kind::Block(_, Some(t)) = &f.kind {
                         f = t;
                     }
-                    cells.remove(0).set_held(Held { ty: t.ty.clone(), once: !matches!(f.kind, Kind::Fn(_)) });
+                    let cell = cells.remove(0);
+                    cell.set_held(Held { ty: self.real(&t.ty), once: !matches!(f.kind, Kind::Fn(_)) });
                 }
             }
             Stmt::Global(_, t) | Stmt::Unpack(_, t) | Stmt::Do(t) => self.term(t),
@@ -277,14 +307,14 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             && let Need::Own(j) = self.j.needs[*k as usize].2
         {
             if !self.own.contains_key(&j) {
-                let ts = self.j.order(self.s, j).into_iter().map(|t| self.known(t)).collect();
+                let ts = self.j.order(self.s, j).into_iter().map(|t| self.at(t)).collect();
                 self.own.insert(j, ts);
             }
             c.types.clone_from(&self.own[&j]);
         } else {
             for t in &mut c.types {
                 match t {
-                    Ty::Nothing => *t = UNREACHED,
+                    Ty::Nothing => *t = self.add(UNREACHED),
                     t => self.ty(t),
                 }
             }
@@ -308,7 +338,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             }
             Open::Fed { join, reader, of, have, takes } => {
                 let of = self.j.same.get(&(self.body, of)).copied().unwrap_or(of);
-                let t = Term::new(Kind::Var(of), self.known(have));
+                let t = Term::new(Kind::Var(of), self.at(have));
                 let Outcome::Join(_, puts) = self.s.outcome(join) else { return t };
                 match puts[reader] {
                     Some(id) => self.gone(id, t, have, takes, &How { holds: Kept::Copies, tail: false, all: false, node: None, from: None }),
@@ -324,8 +354,8 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 let (gives, at) = (f.body.ty.clone(), self.roles.junctions[u.def]);
                 let mut takes = self.j.codes[self.body][f.params[0] as usize].ty.clone();
                 self.ty(&mut takes);
-                step.ty = Ty::function(&[takes], gives.clone());
-                let mut types: Vec<Ty> = u.vars.iter().map(|t| self.known(*t)).collect();
+                step.ty = self.add(Ty::function(&[self.real(&takes)], self.real(&gives)));
+                let mut types: Vec<Ty> = u.vars.iter().map(|t| self.at(*t)).collect();
                 if passes && let Some(Ty::Var(k)) = self.roles.defs[at].role.as_ref().and_then(|r| r.sig.params[0].ty.one_param()).map(|(_, r)| r) {
                     types[*k as usize] = gives;
                 }
@@ -338,7 +368,13 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     fn role(&mut self, at: usize, types: Vec<Ty>, u: &Use, args: Vec<Term>, joins: bool) -> Term {
         let (r, applies) = self.roles.call(at);
         let sig = &r.def.role.as_ref().expect("a role definition").sig;
-        let ty = put(&sig.result, &types);
+        let ty = match &sig.result {
+            Ty::Var(k) => types[*k as usize].clone(),
+            t => {
+                let types: Vec<Ty> = types.iter().map(|t| self.real(t)).collect();
+                self.add(put(t, &types))
+            }
+        };
         let mut dicts: Arc<[DictSrc]> = Arc::default();
         if !r.def.role.as_ref().expect("a role definition").wheres.get().is_empty() || r.def.role.as_ref().is_some_and(|r| r.needs) {
             let k = self.j.needs.len();
@@ -367,7 +403,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         match self.s.outcome(id) {
             Outcome::Convert(u) => {
                 let at = self.roles.converts[u.def];
-                let types = u.vars.iter().map(|t| self.known(*t)).collect();
+                let types = u.vars.iter().map(|t| self.at(*t)).collect();
                 self.role(at, types, u, vec![t], false)
             }
             Outcome::Constant(inner) => {
@@ -377,18 +413,19 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     self.own_names(&mut t, &mut FastMap::default());
                 }
                 let body = self.gone(*inner, t, have, r, &How { holds: Kept::Copies, tail: false, all: false, node: None, from: None });
-                let whole = self.known(to);
+                let whole = self.at(to);
                 how.on(function(how.holds, vec![a], body, whole))
             }
-            _ if how.tail && !matches!(t.kind, Kind::Fn(_) | Kind::Var(_)) && matches!(t.ty, Ty::Fn(..)) => {
+            _ if how.tail && !matches!(t.kind, Kind::Fn(_) | Kind::Var(_)) && matches!(self.real(&t.ty), Ty::Fn(..)) => {
                 let ps: Vec<T> = self.s.types.function(to).expect("a function").0.to_vec();
                 let params: Vec<VarId> = ps.iter().map(|t| self.var(*t)).collect();
                 let f = match wrapped(self) {
                     Some(whole) => self.taken(t, have, to, whole, how.holds),
                     None => t,
                 };
-                let reads = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.known(*t))).collect();
-                let (whole, gives) = (f.ty.clone(), f.ty.params_of().1.clone());
+                let reads = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.at(*t))).collect();
+                let gives = self.real(&f.ty).params_of().1.clone();
+                let (whole, gives) = (f.ty.clone(), self.add(gives));
                 how.on(function(how.holds, params, Term::new(Kind::Apply(Box::new(f), reads), gives), whole))
             }
             _ => match (wrapped(self), &t.kind) {
@@ -429,8 +466,8 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     }
                 };
                 let params: Vec<VarId> = ps.iter().map(|t| self.var(*t)).collect();
-                let args = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.known(*t))).collect();
-                let mut body = Term::new(Kind::Apply(Box::new(Term::new(Kind::Var(v), ty)), args), self.known(r));
+                let args = params.iter().zip(&ps).map(|(v, t)| Term::new(Kind::Var(*v), self.at(*t))).collect();
+                let mut body = Term::new(Kind::Apply(Box::new(Term::new(Kind::Var(v), ty)), args), self.at(r));
                 body.from = from;
                 (holds, params, body, Some(v))
             }
@@ -439,16 +476,16 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             true => {
                 let a = one_param(&self.s.types, to).expect("a function taken").0;
                 let x = self.var(a);
-                let unpack = Stmt::Unpack(params.iter().map(|v| Some(*v)).collect(), Term::new(Kind::Var(x), self.known(a)));
+                let unpack = Stmt::Unpack(params.iter().map(|v| Some(*v)).collect(), Term::new(Kind::Var(x), self.at(a)));
                 (x, close(vec![unpack], Some(body)))
             }
             false => {
                 let rest: Vec<Ty> = ps[1..].iter().map(|t| self.known(*t)).collect();
-                let rest = Ty::function(&rest, body.ty.clone());
+                let rest = self.add(Ty::function(&rest, self.real(&body.ty)));
                 (params[0], function(Kept::Copies, params[1..].to_vec(), body, rest))
             }
         };
-        let to = self.known(to);
+        let to = self.at(to);
         let mut f = function(holds, vec![first], body, to);
         if let Kind::Fn(g) = &mut f.kind {
             g.of = of;

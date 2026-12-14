@@ -460,6 +460,14 @@ pub(crate) fn no_doc() -> Arc<str> {
 }
 
 impl Ty {
+    /// The number of a type variable.
+    pub(crate) fn variable(&self) -> Option<u32> {
+        match self {
+            Ty::Var(k) => Some(*k),
+            _ => None,
+        }
+    }
+
     /// The carrier of its values, for a foreign type.
     pub fn carrier(&self) -> Option<Carrier> {
         match self {
