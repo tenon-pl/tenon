@@ -163,7 +163,7 @@ struct Later<'a> {
     to: Place<'a>,
     scope: usize,
     body: usize,
-    unread: bool,
+    unread: Stands,
     /// Where its term goes.
     open: u32,
     is: Is,
@@ -263,10 +263,11 @@ struct Judge<'a> {
     open: Vec<Open>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
-    /// Those of parameters read as values where one with a function type written would be called.
-    names: Vec<(u32, T)>,
-    /// A value stands before what is read, though nothing written in it reads that.
-    unread: bool,
+    /// Those of parameters read as values where one with a function type written would be called on what
+    /// stands there.
+    names: Vec<(u32, T, Stands)>,
+    /// What stands before what is read on no value, though nothing written in it reads that.
+    unread: Stands,
     /// The bindings of the function variables, by body and variable, in the order of the text: the node
     /// and the type it is bound with.
     functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
@@ -713,7 +714,7 @@ impl<'a> Judge<'a> {
             Pipe::Var(x) => self.slot(s, x).from(i),
             _ => {
                 // No value stands before it, whatever it is written in does.
-                let unread = std::mem::replace(&mut self.unread, false);
+                let unread = std::mem::replace(&mut self.unread, Stands::Nothing);
                 let t = self.value(s, p, i, None);
                 self.unread = unread;
                 t
@@ -723,7 +724,7 @@ impl<'a> Judge<'a> {
 
     /// `f`, what it reads beside a value that it does not take.
     pub(super) fn beside<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let unread = std::mem::replace(&mut self.unread, true);
+        let unread = std::mem::replace(&mut self.unread, Stands::Value);
         let r = f(self);
         self.unread = unread;
         r
@@ -945,6 +946,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
     }
     for (k, d) in group.iter().enumerate() {
         (j.body, j.scope) = (k, k);
+        j.unread = if d.at_call { Stands::Call } else { Stands::Nothing };
         j.texts.push((starts[k], d.body));
         let (result, i) = (j.own[k].result, starts[k]);
         let x = j.own[k].params.len() as VarId;

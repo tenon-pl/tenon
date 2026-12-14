@@ -703,6 +703,7 @@ pub(crate) struct Read<'a> {
     /// What the calls in its group name, of an `@inline` one.
     pub(crate) declared: Option<Arc<Def>>,
     op: Option<crate::types::Operator>,
+    at_call: bool,
 }
 
 /// Reads the definition item `item` lexed as `toks` (`definition`), up to the check of its types.
@@ -832,7 +833,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     }
     let written = types.clone();
     let none = Some(Ty::Nothing);
-    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, declared: None, op };
+    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, declared: None, op, at_call: inline && role.is_none() };
     let (reads, gives) = r.check().marks();
     r.step = last.is_some() || inline && reads;
     let before = r.before.as_ref();
@@ -849,7 +850,7 @@ impl<'a> Read<'a> {
     /// What the check of the types takes.
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
-            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(),
+            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, at_call: self.at_call, infix: self.kind == DefKind::Inline && self.op.is_some(),
             names: &self.names, places: &self.p.places, params: &self.seeds, written: &self.written, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe, declared: self.declared.as_deref(),
         }
@@ -858,7 +859,7 @@ impl<'a> Read<'a> {
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op } = self;
+    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op, at_call: _ } = self;
     let mut others = types.params.into_iter();
     for (i, (_, t)) in p.params.iter_mut().enumerate() {
         *t = Some(match Some(i) == lead_at {

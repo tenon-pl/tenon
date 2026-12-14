@@ -5,15 +5,23 @@ import time
 import generate
 import programs as running
 import rust
+import typed
 
 LIMIT = 300
+# What only an @inline def is refused for.
+INLINE = "is @inline, a macro", "would be called here on the value at the call"
 
 
 class Failure:
-    """`stage` is where it shows (`run`, `twins`, `rustc`, `compiled`), `kind` the same for failures alike."""
+    """`stage` is where it shows (`run`, `twins`, `typed`, `rustc`, `compiled`), `kind` the same for failures alike."""
 
     def __init__(self, program, stage, kind, text):
         self.program, self.stage, self.kind, self.text = program, stage, kind, text
+
+
+def alike(message):
+    """`message` without its numbers and the names of the functions of the program."""
+    return re.sub(r"\d+|program\.\S+", "#", message)
 
 
 def of_run(p):
@@ -21,22 +29,21 @@ def of_run(p):
     if p.status in ("ok", "refused"):
         return None
     message, _, place = p.outcome.partition(" @ ")
-    message = re.sub(r"\d+|program\.\S+", "#", message.split(" (at ")[0])
-    return Failure(p, "run", f"{p.status}: {message[:200]} {place}", p.outcome)
+    return Failure(p, "run", f"{p.status}: {alike(message.split(' (at ')[0])[:200]} {place}", p.outcome)
 
 
 def of_twins(a, b):
     """The failure of two programs that differ in @inline alone and give different outcomes. A
-    program that takes the @inline one for a function value is refused, as it is meant to be."""
+    program that takes the @inline one for a function value is refused, as it is meant to be, and so is
+    an @inline one whose body would call a parameter on the value at the call with its type written."""
     if a.status not in ("ok", "refused") or b.status not in ("ok", "refused"):
         return None
-    if a.status == b.status and (a.status == "refused" or a.outcome == b.outcome) or "is @inline, a macro" in b.outcome:
+    if a.status == b.status and (a.status == "refused" or a.outcome == b.outcome) or any(m in b.outcome for m in INLINE):
         return None
     kind = "the twins differ"
     if a.status != b.status:
         only, refused = ("def", b) if a.status == "ok" else ("@inline def", a)
-        message = re.sub(r"\d+|program\.\S+", "#", refused.outcome)
-        kind = f"only the {only} is accepted: {message[:60]}"
+        kind = f"only the {only} is accepted: {alike(refused.outcome)[:60]}"
     return Failure(a, "twins", kind, f"def:\n{a.outcome}@inline:\n{b.outcome}")
 
 
@@ -49,23 +56,29 @@ def twins(pairs, tool, workers):
     given = {i: running.Program(re.sub(r"^\(def @inline \(z([^)]*(?:\([^)]*\))*[^)]*)\) ", r"(def (z\1 gv) gv |> ", p.source, flags=re.M)) for i, p in alone.items()}
     running.examine(tool, [*alone.values(), *given.values()], workers)
     for i, p in alone.items():
-        head = re.search(r"^\(def @inline \(z([^)]*)\)", p.source, re.M)
+        head = next((line for line in p.source.split("\n") if line.startswith("(def @inline (z")), None)
         of = next((s for s in p.signatures if s.startswith("@inline (program.z")), None)
-        if head and of and len(names(of)) > len(names(head[0] + ")")) or p.status == given[i].status == "refused":
+        if head and of and len(typed.head(of)[1]) > len(typed.head(head)[1]) or p.status == given[i].status == "refused":
             del found[i]
     return found
 
 
-def names(head):
-    """The parameters of the first function written in `head` with its types."""
-    depth, at, out = 0, head.index("(z" if "(z" in head else "(program.z"), []
-    for word in head[at:].split():
-        if depth == 1:
-            out.append(word)
-        depth += word.count("(") - word.count(")")
-        if depth <= 0:
-            break
-    return out
+def of_typed(p, q):
+    """The failure of `p`, which passes, and `q`, it with the types found for its parameters written, that
+    gives something else."""
+    if (q.status, q.outcome) == (p.status, p.outcome):
+        return None
+    kind = "another outcome" if q.status == "ok" else f"{q.status}: {alike(re.sub(r'[(].*[)]', '(...)', q.outcome))[:60]}"
+    return Failure(p, "typed", kind, f"{p.outcome}with the types written:\n{generate.own(q.source)}\n{q.outcome}")
+
+
+def with_types(ps, tool, workers):
+    """The failures of the programs `ps` with the types found for their parameters written, by number, and
+    how many have one to write."""
+    sources = {i: typed.written(p) for i, p in enumerate(ps) if p.status == "ok"}
+    qs = {i: running.Program(s) for i, s in sources.items() if s != ps[i].source}
+    running.examine(tool, list(qs.values()), workers)
+    return {i: f for i, q in qs.items() if (f := of_typed(ps[i], q))}, len(qs)
 
 
 def of_rust(p, error):
@@ -90,6 +103,8 @@ def failures(sources, stage, tool, seen, workers):
         inline = [running.Program(inlined(s)) for s in sources]
         running.examine(tool, inline, workers)
         found = twins(list(zip(ps, inline)), tool, workers)
+    elif stage == "typed":
+        found, _ = with_types(ps, tool, workers)
     elif stage == "rustc":
         found = {i: of_rust(ps[i], e) for i, e in rust.check_all(ps, seen, workers).items()}
     else:

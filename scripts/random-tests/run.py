@@ -4,11 +4,13 @@ python scripts/random-tests/run.py [--seed N] [--programs N] [--workers N] [--ru
 python scripts/random-tests/run.py --reduce FILE
 
 Each program is checked, run by the interpreter with the checks of the IR on, and compiled to Rust; a
-function is written as a def and as an @inline def, which are to give the same. rustc checks the
-programs that hold an item of Rust it has not accepted before (target/random-tests/seen.txt), and a
-share of the programs is built, run and compared with the interpreter: --run of those checked, a
-fifth of it of the others. The first program of each kind of failure is reduced and printed as a
-program of a language file. --reduce reduces the failing program in FILE.
+function is written as a def and as an @inline def, which are to give the same, and a program that
+passes is run again with the types found for its parameters written, which is to change nothing. rustc
+checks the programs that hold an item of Rust it has not accepted before
+(target/random-tests/seen.txt), and a share of the programs is built, run and compared with the
+interpreter: --run of those checked, a fifth of it of the others. The first program of each kind of
+failure is reduced and printed as a program of a language file. --reduce reduces the failing program
+in FILE.
 """
 import argparse
 import collections
@@ -51,13 +53,15 @@ def batch(report, groups, choice, share, tool, seen, workers):
             pairs.append((ps[at], ps[at + 1]))
         at += len(g)
     report.failures += reduce.twins(pairs, tool, workers).values()
+    changed, n = report.timed("write types", reduce.with_types, ps, tool, workers)
+    report.failures += changed.values()
     checked, refused = report.timed("check", rust.check_new, ps, seen, workers)
     good = {k for k, p in enumerate(ps) if p.items} - refused.keys()
     sample = [k for k in sorted(good) if choice.random() < (share if k in checked else share / 5)]
     differ, not_built = report.timed("build and run", rust.run_compiled, ps, sample, workers)
     report.failures += [reduce.of_rust(ps[k], e) for k, e in (refused | not_built).items()]
     report.failures += [reduce.of_compiled(ps[k], o) for k, o in differ.items()]
-    report.counts.update({"checked by rustc": len(checked), "built and run": len(sample)})
+    report.counts.update({"run with types written": n, "checked by rustc": len(checked), "built and run": len(sample)})
 
 
 def show(failure, alike):
@@ -76,7 +80,7 @@ def main():
     tool, seen = running.build(), rust.Seen()
     if args.reduce:
         source = args.reduce.read_text(encoding="utf-8")
-        for stage in ("run", "twins", "rustc", "compiled"):
+        for stage in ("run", "twins", "typed", "rustc", "compiled"):
             found = reduce.failures([source], stage, tool, seen, args.workers)
             if found:
                 show(reduce.reduce(found[0], tool, seen, args.workers), 1)

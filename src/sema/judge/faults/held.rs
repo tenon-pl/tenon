@@ -69,10 +69,15 @@ impl<'a> Faults<'_, 'a> {
         function_value(&format!("{from} gives {t}"), "a variable holds", &format!("({names}) = {all}"))
     }
 
-    /// The parameter at the node `i`, read as a value, is a function of type `t`.
-    pub(super) fn called(&mut self, i: u32, t: T) -> String {
+    /// The parameter at the node `i`, read as a value after `before`, is a function of type `t`.
+    pub(super) fn called(&mut self, i: u32, t: T, before: Stands) -> String {
         let n = self.text.node(i);
         let (x, t) = (stage(n.p), self.ty(t));
-        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value before it: write {x}:{} for that, or read {x} where no value stands before it", t.writable())
+        let (value, or) = match before {
+            Stands::Call if matches!(n.p, Pipe::Var(x) if self.text.applied(x)) => ("at the call", format!("give {x} where a function is taken, for the one it holds")),
+            Stands::Call => ("at the call", format!("{x}:_ for the function it holds")),
+            _ => ("before it", format!("read {x} where no value stands before it")),
+        };
+        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value {value}: write {x}:{} for that, or {or}", t.writable())
     }
 }
