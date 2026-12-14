@@ -1393,7 +1393,11 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                 return Vec::new();
             }
             let body = &toks[starts[k].min(toks.len())..];
-            let local = |m: &str| params[k].iter().any(|p| *p == m);
+            let many: FastMap<&str, ()> = params[k].iter().filter(|_| params[k].len() > 8).map(|p| (p.as_str(), ())).collect();
+            let local = |m: &str| match params[k].len() > 8 {
+                true => many.contains_key(m),
+                false => params[k].iter().any(|p| *p == m),
+            };
             let mut ns: Vec<Full> = match kinds[k] {
                 Defines::Global(f) => vec![f],
                 _ => Vec::new(),

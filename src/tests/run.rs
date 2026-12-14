@@ -154,6 +154,17 @@ fn many_parameters_never_used_are_warned_of() {
 }
 
 #[test]
+fn many_parameters_are_names_of_variables() {
+    super::install();
+    let n = 10000;
+    let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
+    let (variables, names, sum) = (each(&|k| format!("p{k} = {k}"), "\n"), each(&|k| format!("p{k}"), " "), each(&|k| format!("p{k}"), " + "));
+    let mut p = Program::new();
+    let e = p.read(format!("{variables}\n(def (f {names}) {sum})\n1")).err();
+    assert_eq!(e.map(|e| e.to_string()).as_deref(), Some("def (f p0 p1 p2 p3 ... (10000 parameters)): parameter p0 is the name of a variable, function or definition"));
+}
+
+#[test]
 fn many_inline_functions_call_the_one_before() {
     super::install();
     let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();
