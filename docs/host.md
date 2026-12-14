@@ -781,6 +781,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 - Errors from reading, checking and running are all `Error`. `run`, `execute`, `install`, `check` and native code all return `Result<_, tenon_lang::Error>`.
 - The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it.
+- A panic of a host function goes through the run to whoever started it. A host that catches it finds the global variables, the output sink and the states as they were before the run, and a `Session` as it was before the text fed; the next run is not affected. This is the same in process and compiled.
 
 **`Session`**: an interactive session ([Interactive sessions](repl.md)), a program that grows item by item.
 

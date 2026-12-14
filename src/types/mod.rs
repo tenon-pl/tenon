@@ -1084,16 +1084,21 @@ const MARK_END: char = '\u{2}';
 /// `f`, reading a source: the signatures its messages write before their constraints are settled
 /// are kept for `settled_text` until the outermost source is read.
 pub(crate) fn deferring<R>(f: impl FnOnce() -> R) -> R {
-    WAITING.with(|w| w.borrow_mut().0 += 1);
-    let r = f();
-    WAITING.with(|w| {
-        let mut w = w.borrow_mut();
-        w.0 -= 1;
-        if w.0 == 0 {
-            w.1.clear();
+    struct Read;
+    impl Drop for Read {
+        fn drop(&mut self) {
+            WAITING.with(|w| {
+                let mut w = w.borrow_mut();
+                w.0 -= 1;
+                if w.0 == 0 {
+                    w.1.clear();
+                }
+            });
         }
-    });
-    r
+    }
+    WAITING.with(|w| w.borrow_mut().0 += 1);
+    let _read = Read;
+    f()
 }
 
 /// The message `msg` with each signature written before its constraints were settled written

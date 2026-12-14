@@ -128,11 +128,16 @@ pub(crate) fn parsed_defines(f: Full) -> bool {
 /// `f` with what `globals` holds defined, as a parse that defines it sees it; `f` may add more.
 pub(crate) fn parsing<R>(globals: &mut Parsed, f: impl FnOnce() -> R) -> R {
     crate::parse::names::forget_all();
+    struct Back<'a>(&'a mut Parsed, Option<Parsed>);
+    impl Drop for Back<'_> {
+        fn drop(&mut self) {
+            crate::parse::names::forget_all();
+            *self.0 = PARSED.with(|p| p.replace(self.1.take())).unwrap_or_default();
+        }
+    }
     let outer = PARSED.with(|p| p.replace(Some(std::mem::take(globals))));
-    let r = f();
-    crate::parse::names::forget_all();
-    *globals = PARSED.with(|p| p.replace(outer)).unwrap_or_default();
-    r
+    let _back = Back(globals, outer);
+    f()
 }
 
 /// Records the variable at `i` as defined by the parse under way, in its module.
@@ -251,19 +256,24 @@ fn mark(i: usize, d: u32) {
     });
 }
 
-/// `f` as a scope: the variables bound inside it are back after.
+/// `f` as a scope: the variables bound inside it are back after, also where a host function panics.
 #[inline]
 pub fn in_scope<R>(f: impl FnOnce() -> R) -> R {
-    let d = DEPTH.with(|d| {
+    struct End(u32);
+    impl Drop for End {
+        #[inline]
+        fn drop(&mut self) {
+            DEPTH.with(|x| x.set(self.0 - 1));
+            if TOP.with(|t| t.get()) >= self.0 {
+                end_scope(self.0);
+            }
+        }
+    }
+    let _end = End(DEPTH.with(|d| {
         d.set(d.get() + 1);
         d.get()
-    });
-    let r = f();
-    DEPTH.with(|x| x.set(d - 1));
-    if TOP.with(|t| t.get()) >= d {
-        end_scope(d);
-    }
-    r
+    }));
+    f()
 }
 
 /// Ends the scope at depth `d`, which has bindings: puts back the values they hid, or, where it
@@ -315,16 +325,29 @@ pub(crate) fn left_for_tail_call() {
 /// `f` with `vals` as the values of the variables and no scope under way, so that its
 /// assignments outside scopes stay; `vals` holds the values it leaves.
 pub(crate) fn with_values<R>(vals: &mut Vec<Value>, f: impl FnOnce() -> R) -> R {
-    let swap = |vals: &mut Vec<Value>, saved: &mut Vec<(u32, usize, Value)>, kept: &mut Vec<u32>, depth: &mut u32, top: &mut u32| {
-        GLOBAL_VALS.with(|g| std::mem::swap(&mut *g.borrow_mut(), vals));
-        SAVED.with(|s| std::mem::swap(&mut *s.borrow_mut(), saved));
-        KEPT.with(|k| std::mem::swap(&mut *k.borrow_mut(), kept));
-        DEPTH.with(|d| *depth = d.replace(*depth));
-        TOP.with(|t| *top = t.replace(*top));
-    };
-    let (mut saved, mut kept, mut depth, mut top) = (Vec::new(), Vec::new(), 0, 0);
-    swap(vals, &mut saved, &mut kept, &mut depth, &mut top);
-    let r = f();
-    swap(vals, &mut saved, &mut kept, &mut depth, &mut top);
-    r
+    struct Other<'a> {
+        vals: &'a mut Vec<Value>,
+        saved: Vec<(u32, usize, Value)>,
+        kept: Vec<u32>,
+        depth: u32,
+        top: u32,
+    }
+    impl Other<'_> {
+        fn swap(&mut self) {
+            GLOBAL_VALS.with(|g| std::mem::swap(&mut *g.borrow_mut(), self.vals));
+            SAVED.with(|s| std::mem::swap(&mut *s.borrow_mut(), &mut self.saved));
+            KEPT.with(|k| std::mem::swap(&mut *k.borrow_mut(), &mut self.kept));
+            DEPTH.with(|d| self.depth = d.replace(self.depth));
+            TOP.with(|t| self.top = t.replace(self.top));
+        }
+    }
+    impl Drop for Other<'_> {
+        fn drop(&mut self) {
+            self.swap();
+        }
+    }
+    let mut other = Other { vals, saved: Vec::new(), kept: Vec::new(), depth: 0, top: 0 };
+    other.swap();
+    let _other = other;
+    f()
 }

@@ -781,6 +781,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 - 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
 - 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 写出它。
+- 宿主函数的 panic 穿过这次运行，到启动它的地方。接住它的宿主看到的全局变量、输出去向和状态都和这次运行之前一样，`Session` 和送入这段文本之前一样；下一次运行不受影响。在进程里和编译后相同。
 
 **`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。
 

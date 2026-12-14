@@ -48,7 +48,8 @@ impl Session {
     }
 
     /// Reads the items of `text` as the next items of the program, checks them and runs their
-    /// steps on the value the statements before gave; an error leaves the session as it was.
+    /// steps on the value the statements before gave; an error, and a panic of a host function, leaves
+    /// the session as it was.
     /// The text is kept as given: a `String` moved in, a `&'static str` borrowed.
     pub fn feed(&mut self, text: impl Into<Text>) -> Result<Reply, Error> {
         let before = self.prog.snapshot();
@@ -70,7 +71,12 @@ impl Session {
 
     /// `text` read after `before`; `history` writes it as fed, or as `:load MODULE` for `load`.
     fn feed_after(&mut self, before: Program, text: Text, load: Option<&str>) -> Result<Reply, Error> {
-        let r = self.prog.read(text.clone()).and_then(|_| self.advance(&before, before.passes.program.len()));
+        let globals = self.globals.clone();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.prog.read(text.clone()).and_then(|_| self.advance(&before, before.passes.program.len()))));
+        let r = r.unwrap_or_else(|p| {
+            (self.prog, self.globals) = (before.snapshot(), globals);
+            std::panic::resume_unwind(p)
+        });
         match r {
             Ok(reply) => {
                 if self.prog.passes.defaults > before.passes.defaults {
