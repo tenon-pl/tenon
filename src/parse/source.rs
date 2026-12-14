@@ -262,17 +262,21 @@ impl Compiled {
         for ((k, ..), (r, t)) in items_read.iter().zip(reads.into_iter().zip(types)) {
             definitions.push(r.finish(t, &mut used).map_err(|e| (*k, e))?);
         }
-        let real: Vec<_> = definitions.iter().zip(&slots).skip(inline).map(|(d, slot)| std::sync::Arc::new(Def::of(d, std::sync::Arc::new(crate::sema::ast::given_value()), Some(*slot)))).collect();
+        let mut settled = Settled::default();
+        for (d, slot) in definitions.iter().zip(&slots).skip(inline) {
+            let def = || std::sync::Arc::new(Def::of(d, std::sync::Arc::new(crate::sema::ast::given_value()), Some(*slot)));
+            settled.real.entry(Some(*slot)).or_insert_with(def);
+        }
         for (k, name) in &roles {
             let d = defs.get_role(*name).and_then(|n| n.def.clone()).expect("the function read");
-            let def = std::sync::Arc::new(d.settled(&Settled { real: &real }).map_err(|e| (*k, e))?);
+            let def = std::sync::Arc::new(d.settled(&settled).map_err(|e| (*k, e))?);
             if let Some(i) = def.slot {
                 self.replace_def(i, def.clone(), lets.importing.is_empty());
             }
             defs.insert(*name, Named::of(false, def.params.clone(), def));
         }
         for (i, ((k, ..), d)) in items_read.iter().zip(definitions).enumerate() {
-            let d = d.settled(&Settled { real: &real }).map_err(|e| (*k, e))?;
+            let d = d.settled(&settled).map_err(|e| (*k, e))?;
             let def = self.define(d, true, defs, lets).map_err(|e| (*k, e))?;
             if let Some(d) = declared.get(i).and_then(|d| d.as_ref()) {
                 let _ = d.real.set(def);

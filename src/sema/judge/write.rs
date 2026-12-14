@@ -84,8 +84,6 @@ pub(super) struct Fill<'s, 'j, 'a> {
     w: Written<'s>,
     /// The types of the terms filled, `Ty::Var(k)` in those the type `k` here.
     types: Vec<Ty>,
-    /// The place there, from 1, of each type of the solver written so far.
-    places: Vec<u32>,
     /// The type variables of the signature.
     tys: u32,
     /// The types without the others (`known`).
@@ -103,11 +101,14 @@ pub(super) struct Fill<'s, 'j, 'a> {
 impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     /// For the function `body` of the group, or the top level, whose calls need `needs`.
     pub(super) fn new(j: &'j mut Judge<'a>, s: &'s Solver, roles: &'s Roles, body: usize, needs: Vec<Ob>) -> Fill<'s, 'j, 'a> {
-        let asked = (0..j.needs.len()).filter(|k| j.needs[*k].0 == body).collect();
+        let asked = std::mem::take(&mut j.codes[body].asked);
         let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, mapped: Default::default(), body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
+        if j.written.0.is_empty() {
+            j.written.0 = vec![0; s.types.len()];
+        }
+        Fill { j, s, roles, w, types: Vec::new(), tys: order.len() as u32, mapped: Default::default(), body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
     }
 
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
@@ -119,8 +120,9 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 
     /// The types, the variables and what is needed, once every term is filled.
     pub(super) fn done(mut self) -> (Box<[Ty]>, draft::Vars, Box<[Ob]>) {
-        let vars = std::mem::take(&mut self.j.codes[self.body]);
+        let vars = std::mem::take(&mut self.j.codes[self.body].vars);
         let vars = vars.iter().map(|v| (v.name, self.place(v.ty))).collect();
+        self.j.written.1 += self.types.len() as u32;
         (self.types.into(), vars, self.needs.into())
     }
 
@@ -131,12 +133,13 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 
     fn place(&mut self, t: T) -> u32 {
         let r = self.s.types.root(t).number() as usize;
-        if self.places[r] == 0 {
+        let before = self.j.written.1;
+        if self.j.written.0[r] <= before {
             let t = self.known(t);
             self.types.push(t);
-            self.places[r] = self.types.len() as u32;
+            self.j.written.0[r] = before + self.types.len() as u32;
         }
-        self.places[r] - 1
+        self.j.written.0[r] - before - 1
     }
 
     fn at(&mut self, t: T) -> Ty {
@@ -205,7 +208,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 return;
             }
             Kind::Var(v) => {
-                *v = self.j.codes[self.body][*v as usize].same;
+                *v = self.j.codes[self.body].vars[*v as usize].same;
                 if let Some((l, ty)) = self.lits.get(v) {
                     *t = Term::new(Kind::Lit(Box::new(l.clone())), ty.clone());
                     return;
@@ -248,7 +251,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     /// where the name is read.
     fn kept(&mut self, s: &mut Stmt) -> bool {
         self.stmt(s);
-        let vars = &self.j.codes[self.body];
+        let vars = &self.j.codes[self.body].vars;
         let made = |v: VarId| vars[v as usize].name.base.is_empty();
         match s {
             Stmt::Let(v, Term { kind: Kind::Lit(l), ty, .. }) if made(*v) => {
@@ -256,7 +259,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 false
             }
             Stmt::Let(v, Term { kind: Kind::Var(w), .. }) if made(*v) && made(*w) => {
-                self.j.codes[self.body][*v as usize].same = *w;
+                self.j.codes[self.body].vars[*v as usize].same = *w;
                 false
             }
             _ => true,
@@ -271,7 +274,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         }
         let bind = |f: &mut Self, v: &mut VarId, new: &mut FastMap<VarId, VarId>| {
             *v = *new.entry(*v).or_insert_with(|| {
-                let of = f.j.codes[f.body][*v as usize].clone();
+                let of = f.j.codes[f.body].vars[*v as usize].clone();
                 f.j.variable(f.body, of.name, of.ty)
             });
         };
@@ -304,7 +307,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 
     fn call(&mut self, c: &mut CoreCall) {
         if let Some(DictSrc::Slot(k)) = c.dicts.first()
-            && let Need::Own(j) = self.j.needs[*k as usize].2
+            && let Need::Own(j) = self.j.needs[*k as usize].1
         {
             if !self.own.contains_key(&j) {
                 let ts = self.j.order(self.s, j).into_iter().map(|t| self.at(t)).collect();
@@ -337,7 +340,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 self.gone(id, term, have, to, &how)
             }
             Open::Fed { join, reader, of, have, takes } => {
-                let of = self.j.codes[self.body][of as usize].same;
+                let of = self.j.codes[self.body].vars[of as usize].same;
                 let t = Term::new(Kind::Var(of), self.at(have));
                 let Outcome::Join(_, puts) = self.s.outcome(join) else { return t };
                 match puts[reader] {
@@ -346,13 +349,13 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 }
             }
             Open::Join { id, of, mut step, passes } => {
-                let mut x = Term::new(Kind::Var(of), ty(self.j.codes[self.body][of as usize].ty));
+                let mut x = Term::new(Kind::Var(of), ty(self.j.codes[self.body].vars[of as usize].ty));
                 self.term(&mut x);
                 self.term(&mut step);
                 let Outcome::Join(u, _) = self.s.outcome(id) else { return x };
                 let Kind::Fn(f) = &step.kind else { unreachable!("a step") };
                 let (gives, at) = (f.body.ty.clone(), self.roles.junctions[u.def]);
-                let takes = self.at(self.j.codes[self.body][f.params[0] as usize].ty);
+                let takes = self.at(self.j.codes[self.body].vars[f.params[0] as usize].ty);
                 step.ty = self.add(Ty::function(&[self.real(&takes)], self.real(&gives)));
                 let mut types: Vec<Ty> = u.vars.iter().map(|t| self.at(*t)).collect();
                 if passes && let Some(Ty::Var(k)) = self.roles.defs[at].role.as_ref().and_then(|r| r.sig.params[0].ty.one_param()).map(|(_, r)| r) {
@@ -391,7 +394,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     fn gone(&mut self, id: Id, mut t: Term, have: T, to: T, how: &How) -> Term {
         if let (true, Kind::Fn(f), false) = (how.all, &mut t.kind, matches!(self.s.outcome(id), Outcome::Curried)) {
             f.holds = how.holds;
-            let vars = &mut self.j.codes[self.body];
+            let vars = &mut self.j.codes[self.body].vars;
             f.params.iter().for_each(|v| vars[*v as usize].name = crate::sym::Sym::EMPTY.into());
         }
         let wrapped = |s: &Self| match s.s.outcome(id) {

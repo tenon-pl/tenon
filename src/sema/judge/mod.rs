@@ -28,6 +28,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sym::{Full, Name};
 use crate::types::traits::Trait;
 use crate::types::{Rep, Ty};
+use check::OwnKey;
 use faults::Wrong;
 use marks::{Depends, Mark, Marks, lacks};
 use std::sync::Arc;
@@ -64,6 +65,75 @@ impl Own<'_> {
             None => ts.extend(self.last),
         }
         ts
+    }
+}
+
+/// The functions of a group, in order.
+#[derive(Default)]
+struct Owns<'a> {
+    all: Vec<Own<'a>>,
+    /// Made at the first call of one, once all are here.
+    places: std::cell::OnceCell<FastMap<OwnKey, usize>>,
+}
+
+impl<'a> Owns<'a> {
+    /// The place of the function a call of `f` calls.
+    fn at(&self, f: &Fun) -> Option<usize> {
+        match f {
+            Fun::Def(c) if c.def.open => self.places.get_or_init(|| self.places()).get(&OwnKey::of(&c.def)).copied(),
+            _ => None,
+        }
+    }
+
+    fn places(&self) -> FastMap<OwnKey, usize> {
+        let mut out = FastMap::default();
+        for (k, o) in self.iter().enumerate() {
+            out.entry(o.def.key()).or_insert(k);
+        }
+        out
+    }
+
+    /// Finds those that give no value: each step of the body gives none, or calls another such function.
+    fn find_silent(&mut self) {
+        let mut callers: FastMap<usize, Vec<usize>> = FastMap::default();
+        let mut left: FastMap<usize, usize> = FastMap::default();
+        let mut silent = Vec::new();
+        for (k, o) in self.iter().enumerate() {
+            let mut on = Vec::new();
+            if o.gives && marks::giving(self, o.def, o.def.body, &mut on) {
+                continue;
+            }
+            if !o.gives || on.is_empty() {
+                silent.push(k);
+                continue;
+            }
+            left.insert(k, on.len());
+            on.into_iter().for_each(|c| callers.entry(c).or_default().push(k));
+        }
+        while let Some(c) = silent.pop() {
+            self[c].gives = false;
+            for k in callers.remove(&c).unwrap_or_default() {
+                let n = left.get_mut(&k).expect("the calls of a caller");
+                *n -= 1;
+                if *n == 0 {
+                    silent.push(k);
+                }
+            }
+        }
+    }
+}
+
+impl<'a> std::ops::Deref for Owns<'a> {
+    type Target = [Own<'a>];
+
+    fn deref(&self) -> &[Own<'a>] {
+        &self.all
+    }
+}
+
+impl std::ops::DerefMut for Owns<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.all
     }
 }
 
@@ -154,9 +224,17 @@ struct Read<'a> {
     open: u32,
 }
 
+/// What the judgement of one body, or of the top level, makes.
+#[derive(Default)]
+struct Code {
+    vars: Vec<Variable>,
+    /// The places in `Judge::needs` of what it needs.
+    asked: Vec<usize>,
+}
+
 #[derive(Default)]
 struct Judge<'a> {
-    own: Vec<Own<'a>>,
+    own: Owns<'a>,
     marks: Vec<Mark>,
     /// The function of the group whose body is read.
     body: usize,
@@ -169,10 +247,10 @@ struct Judge<'a> {
     foreseen: rustc_hash::FxHashSet<VarId>,
     /// The expressions that take one value before them, each with the nodes of its readers.
     made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
-    /// Each with the function whose body needs it and the cell of the call.
-    needs: Vec<(usize, Option<&'a Cell>, Need<'a>)>,
-    /// The variables of each body.
-    codes: Vec<Vec<Variable>>,
+    /// Each with the cell of the call.
+    needs: Vec<(Option<&'a Cell>, Need<'a>)>,
+    /// By body.
+    codes: Vec<Code>,
     /// The terms of the bodies of the group.
     bodies: Vec<Term>,
     steps: Steps,
@@ -195,6 +273,9 @@ struct Judge<'a> {
     functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
     /// The value the steps read leave.
     left: Option<Before>,
+    /// For `Fill`: by type of the solver, 1 more than its place among the types written of all the bodies
+    /// so far, and how many those are.
+    written: (Vec<u32>, u32),
     /// What is wrong whatever the types are.
     wrong: Vec<(u32, Wrong<'a>)>,
     /// What was read, each with its first node: the bodies of the group, or the steps.
@@ -351,9 +432,15 @@ impl<'a> Judge<'a> {
         Term::new(Kind::Later(self.open.len() as u32 - 1), ty(t))
     }
 
+    /// Notes what the call at `cell` in the body under way needs.
+    fn need(&mut self, cell: Option<&'a Cell>, what: Need<'a>) {
+        self.codes[self.body].asked.push(self.needs.len());
+        self.needs.push((cell, what));
+    }
+
     /// A variable of the body `k`, of type `t`.
     fn variable(&mut self, k: usize, name: Name, t: T) -> VarId {
-        let vars = &mut self.codes[k];
+        let vars = &mut self.codes[k].vars;
         let v = vars.len() as VarId;
         vars.push(Variable { name, ty: t, same: v });
         v
@@ -488,12 +575,11 @@ impl<'a> Judge<'a> {
         on
     }
 
-    /// The type that the variable `x`, called in the body of `def`, takes for the argument `n`, or its
+    /// The type that the variable `x`, called in the body `k`, takes for the argument `n`, or its
     /// own where that is not known.
-    fn argument(&self, s: &Solver, def: Option<&DefCheck>, x: &Slot, n: usize) -> Option<T> {
-        written_for(def, x)?;
+    fn argument(&self, s: &Solver, k: usize, x: &Slot, n: usize) -> Option<T> {
+        written_for(Some(self.own.get(k)?.def), x)?;
         let (Slot::Param(_, name, _) | Slot::Local(name, _)) = x else { return None };
-        let k = self.own.iter().position(|o| def.is_some_and(|d| std::ptr::eq(o.def, d)))?;
         let (_, t) = *self.scopes[k].vars.get(name)?;
         match s.types.function(t) {
             Some((ps, _)) => ps.get(n).copied(),
@@ -603,7 +689,7 @@ impl<'a> Judge<'a> {
             whole = take(t);
         }
         let Kind::Fn(f) = &mut whole.kind else { unreachable!("a function of what is lacked") };
-        f.params.iter().for_each(|v| self.codes[self.body][*v as usize].name = crate::sym::Sym::EMPTY.into());
+        f.params.iter().for_each(|v| self.codes[self.body].vars[*v as usize].name = crate::sym::Sym::EMPTY.into());
         if self.apart.remove(&(self.body, f.params[0])) && l.to.holds == Kept::Copies {
             self.apart.insert((self.body, x));
         }
@@ -675,17 +761,9 @@ impl<'a> Judge<'a> {
 
     /// How many parameters a call of `f` with `n` arguments lacks.
     fn lacking(&self, f: &Fun, n: usize) -> usize {
-        match self.own_at(f).map(|k| &self.own[k]) {
+        match self.own.at(f).map(|k| &self.own[k]) {
             Some(o) => (o.params.len() + usize::from(o.last.is_some())).saturating_sub(n),
             None => lacks(marks::sig(f), n),
-        }
-    }
-
-    /// The place in the group of the function `f` is.
-    fn own_at(&self, f: &Fun) -> Option<usize> {
-        match f {
-            Fun::Def(c) if c.def.open => self.own.iter().position(|o| o.def.is(&c.def)),
-            _ => None,
         }
     }
 
@@ -779,7 +857,7 @@ pub(super) fn read_ty(s: &mut Solver, t: &Ty) -> T {
 /// The steps `ps` read after those that bound the variables `locals` and gave a value of type
 /// `previous`; `before`, steps read and solved already, which messages name.
 fn steps<'a>(s: &mut Solver, origin: Origin, locals: &[TopLocal], previous: Option<&Ty>, before: &[&'a Pipe], ps: &[&'a Pipe]) -> Judge<'a> {
-    let mut j = Judge { origin, codes: vec![Vec::new()], scopes: vec![Scope::default()], ..Judge::default() };
+    let mut j = Judge { origin, codes: vec![Code::default()], scopes: vec![Scope::default()], ..Judge::default() };
     for (n, t) in locals {
         let t = read_ty(s, t);
         let v = j.variable(0, *n, t);
@@ -840,7 +918,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             None => s.types.unknown(),
         };
         let k = j.codes.len();
-        j.codes.push(Vec::new());
+        j.codes.push(Code::default());
         // The variables of the parameters come first, in the order a call gives them.
         let order = (0..ps.len()).filter(|i| Some(*i) != d.lead).chain(d.lead);
         let vars = order.map(|i| {
@@ -853,24 +931,16 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             j.made(k, t);
         }
         let params = ps.iter().enumerate().filter(|(i, _)| Some(*i) != d.lead).map(|(_, t)| *t).collect();
-        j.own.push(Own { full: d.full, params, last, result, gives: d.result != Some(&Ty::Nothing), def: d });
+        j.own.all.push(Own { full: d.full, params, last, result, gives: d.result != Some(&Ty::Nothing), def: d });
     }
-    let starts = loop {
-        j.marks.clear();
-        let mut same = true;
-        let mut starts = Vec::with_capacity(group.len());
-        for (k, d) in group.iter().enumerate() {
-            starts.push(j.marks.len() as u32);
-            let (m, all) = Marks::of(&j.own, Some(d), d.stands(), std::mem::take(&mut j.marks), d.body);
-            j.marks = all;
-            if j.own[k].gives && !m.gives {
-                (j.own[k].gives, same) = (false, false);
-            }
-        }
-        if same {
-            break starts;
-        }
-    };
+    j.own.find_silent();
+    let mut starts = Vec::with_capacity(group.len());
+    for (k, d) in group.iter().enumerate() {
+        starts.push(j.marks.len() as u32);
+        let (m, all) = Marks::of(&j.own, Some(d), d.stands(), std::mem::take(&mut j.marks), d.body);
+        j.marks = all;
+        debug_assert!(m.gives == j.own[k].gives || d.result == Some(&Ty::Nothing), "{}", d.what);
+    }
     for o in j.own.iter_mut().filter(|o| !o.gives) {
         o.result = s.types.made(Con::Nothing, &[]);
     }

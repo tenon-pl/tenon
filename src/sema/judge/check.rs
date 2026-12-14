@@ -41,14 +41,23 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) declared: Option<&'a Def>,
 }
 
+/// What tells the functions of a group apart where they are called.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) enum OwnKey {
+    Full(Full),
+    /// An `@inline` one, as it is declared: a group may hold several of one name.
+    Inline(*const Def),
+}
+
+impl OwnKey {
+    pub(super) fn of(d: &Def) -> OwnKey {
+        if d.inline { OwnKey::Inline(d) } else { OwnKey::Full(d.full()) }
+    }
+}
+
 impl DefCheck<'_> {
-    /// Whether a call of `d` is one of this function.
-    pub(super) fn is(&self, d: &Def) -> bool {
-        d.open
-            && match self.declared {
-                Some(own) => std::ptr::eq(own, d),
-                None => !d.inline && d.is_full(self.full),
-            }
+    pub(super) fn key(&self) -> OwnKey {
+        self.declared.map_or(OwnKey::Full(self.full), OwnKey::of)
     }
 
     /// What stands before its body.
@@ -61,7 +70,7 @@ impl DefCheck<'_> {
 
     /// Whether its body reads the value at a call of it, and whether it gives one.
     pub(crate) fn marks(&self) -> (bool, bool) {
-        let m = Marks::of(&[], Some(self), self.stands(), Vec::new(), self.body).0;
+        let m = Marks::of(&Owns::default(), Some(self), self.stands(), Vec::new(), self.body).0;
         (m.reads.any(), m.gives)
     }
 }
@@ -100,6 +109,7 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     checked(&scope, read, |s, j, r| {
         r?;
         let mut out = Vec::with_capacity(read.len());
+        let functions = j.functions_taken(s);
         for (k, (d, body)) in read.iter().zip(std::mem::take(&mut j.bodies)).enumerate() {
             let o = &j.own[k];
             let mut w = s.written(0);
@@ -109,13 +119,12 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             let vars = (0..(d.params.len() + usize::from(d.lead.is_none() && o.last.is_some())) as VarId).collect();
             let mut obs = j.obligations(s, k);
             let needs = obs.clone();
-            let at = (0..j.needs.len()).filter(|n| j.needs[*n].0 == k);
-            for (ob, n) in obs.iter_mut().zip(at) {
+            for (ob, n) in obs.iter_mut().zip(&j.codes[k].asked) {
                 if crate::types::traits::missing(ob).is_err() {
-                    ob.who = Who::Text(Faults::new(j, s, &scope).who(n).1.into());
+                    ob.who = Who::Text(Faults::new(j, s, &scope).who(*n).1.into());
                 }
             }
-            let drops = j.drops(s, k, &mut false);
+            let drops = j.drops(s, k, &functions, &mut false);
             let draft = Draft { drops, ..Fill::new(j, s, &scope, k, needs).draft(body, vars) };
             let _ = d.wheres.1.set(Box::new(draft));
             out.push(DefTypes { params, last, result, obs });
@@ -224,7 +233,7 @@ impl<'a> Items<'a> {
         self.previous = j.left.map(|v| w.ty(v.ty));
         self.read.extend(ps);
         if let Some(to) = to {
-            let drops = j.drops(&s, 0, &mut self.unread);
+            let drops = j.drops(&s, 0, &j.functions_taken(&s), &mut self.unread);
             to.push(j.draft(&s, &scope, ps, drops));
         }
         Ok(defined)
@@ -264,7 +273,7 @@ impl<'a> Judge<'a> {
         use crate::types::traits::{Core, core};
         if let (Last::Shown, Some(v), Some(t)) = (last, self.left, core(Core::Show)) {
             let full = t.full_name();
-            self.needs.push((0, None, Need::Trait(t, v.ty, full)));
+            self.need(None, Need::Trait(t, v.ty, full));
         }
         if let Last::Function(p @ Pipe::Var(Slot::Local(n, _))) = last
             && let Some((_, t)) = self.scopes[0].vars.get(n)

@@ -2,7 +2,7 @@
 //! it gives one. Nodes are numbered in the order of the text; those inside a node follow it, up to
 //! its `end`.
 
-use super::{DefCheck, Judge, Own, deep, written_for};
+use super::{DefCheck, Judge, Owns, deep, written_for};
 use crate::sema::ast::{Args, Fun, Holds, Pipe, Slot};
 use crate::sema::solve::{Head, Solver, T, Types};
 use crate::types::sums::Form;
@@ -66,9 +66,29 @@ pub(crate) fn gives(p: &Pipe, before: bool) -> bool {
     })
 }
 
+/// Whether the body `p` of `def`, or a step of it, gives a value whatever the functions `own` of its
+/// group do; where not, it does if one of those added to `on` gives one.
+pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) -> bool {
+    deep(|| match p {
+        Pipe::Seq(ps) => ps.iter().any(|q| giving(own, def, q, on)),
+        Pipe::Bind(..) | Pipe::Unpack(..) | Pipe::Name(_) => false,
+        Pipe::Apply(x, _) => super::fn_type(Some(def), x).is_none_or(|t| *t.params_of().1 != Ty::Nothing),
+        // No step before it gives a value, so it is the function where it lacks arguments.
+        Pipe::App(f, args) if def.stands() == Before::Nothing && lacks(sig(f), args.len()) > 0 => true,
+        Pipe::App(f, _) => match own.at(f) {
+            Some(k) => {
+                on.push(k);
+                false
+            }
+            None => !sig(f).gives_nothing(),
+        },
+        Pipe::Tuple(..) | Pipe::Var(_) | Pipe::Lit(_) => true,
+    })
+}
+
 /// Whether the step `p`, of no function of a group being checked, reads the value before it.
 pub(crate) fn reads(p: &Pipe) -> bool {
-    Marks::of(&[], None, Before::Value, Vec::new(), p).0.reads.any()
+    Marks::of(&Owns::default(), None, Before::Value, Vec::new(), p).0.reads.any()
 }
 
 /// How many parameters a call of the signature `s` with `n` arguments lacks.
@@ -138,32 +158,32 @@ impl<'t> To<'t> {
 }
 
 pub(super) struct Marks<'o> {
-    own: &'o [Own<'o>],
+    own: &'o Owns<'o>,
     def: Option<&'o DefCheck<'o>>,
     before: Before,
     pub(super) all: Vec<Mark>,
     /// The number of the first of `all`.
     first: u32,
-    /// The nodes found to be where a function is taken.
+    /// The nodes found to be where a function is taken, in order.
     functions: &'o [u32],
-    /// The types known so far, and the open ones that a reading hangs on.
-    found: Option<(&'o Judge<'o>, &'o Solver)>,
+    /// The types known so far and the body read, and the open ones that a reading hangs on.
+    found: Option<(&'o Judge<'o>, &'o Solver, usize)>,
     on: Vec<T>,
 }
 
 impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
-    pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, before: Before, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
+    pub(super) fn of(own: &'o Owns<'o>, def: Option<&'o DefCheck<'o>>, before: Before, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
         let mut m = Marks { own, def, before, all, first: 0, functions: &[], found: None, on: Vec::new() };
         let r = m.mark(p, To::Value);
         (r, m.all)
     }
 
-    /// Those of `p`, a part of the text of `def` after the nodes `all`, by the types `s` knows, once it
-    /// is known which nodes are `functions`.
-    pub(super) fn solved(j: &'o Judge<'o>, s: &'o Solver, def: Option<&'o DefCheck<'o>>, functions: &'o [u32], before: Before, all: Vec<Mark>, p: &Pipe) -> Vec<Mark> {
-        let mut m = Marks { own: &j.own, def, before, all, first: 0, functions, found: Some((j, s)), on: Vec::new() };
+    /// Those of `p`, a part of the text of the body `k` after the nodes `all` from the node `first` on, by
+    /// the types `s` knows, once it is known which nodes are `functions`.
+    pub(super) fn solved(j: &'o Judge<'o>, s: &'o Solver, k: usize, functions: &'o [u32], before: Before, (first, all): (u32, Vec<Mark>), p: &Pipe) -> Vec<Mark> {
+        let mut m = Marks { own: &j.own, def: j.own.get(k).map(|o| o.def), before, all, first, functions, found: Some((j, s, k)), on: Vec::new() };
         m.mark(p, To::Value);
         m.all
     }
@@ -172,7 +192,7 @@ impl<'o> Marks<'o> {
     /// types known so far, and the open ones met where it may read the value before it; `to`, none where it is read in the place of
     /// the step around it.
     pub(super) fn again(j: &'o Judge<'o>, s: &'o Solver, first: u32, before: Before, to: Option<T>, p: &Pipe) -> (Vec<Mark>, Vec<T>) {
-        let mut m = Marks { own: &j.own, def: j.def(), before, all: Vec::new(), first, functions: &[], found: Some((j, s)), on: Vec::new() };
+        let mut m = Marks { own: &j.own, def: j.def(), before, all: Vec::new(), first, functions: &[], found: Some((j, s, j.body)), on: Vec::new() };
         m.value(p, to.map_or(To::Value, |t| To::found(&s.types, t)));
         (m.all, m.on)
     }
@@ -211,7 +231,7 @@ impl<'o> Marks<'o> {
     fn value_after(&mut self, before: Before, p: &Pipe, to: To) -> Depends {
         let i = self.first + self.all.len() as u32;
         let m = self.mark_after(before, p, to);
-        match self.functions.contains(&i) {
+        match self.functions.binary_search(&i).is_ok() {
             true => Depends::No,
             false if !m.gives => Depends::Yes,
             false => m.reads,
@@ -290,7 +310,7 @@ impl<'o> Marks<'o> {
                 let (ps, r) = super::fn_type(self.def, x).map(Ty::params_of).map_or((&[][..], None), |(ps, r)| (ps, Some(r)));
                 let mut reads = Depends::No;
                 for (n, q) in args.iter().enumerate() {
-                    let found = self.found.and_then(|(j, s)| Some(To::found(&s.types, j.argument(s, self.def, x, n)?)));
+                    let found = self.found.and_then(|(j, s, k)| Some(To::found(&s.types, j.argument(s, k, x, n)?)));
                     let to = found.unwrap_or(ps.get(n).map_or(To::Open(None), |t| To::of(t, false)));
                     let r = self.placed(q, to);
                     // It may be the function taken there, which reads no value at the call of the body.
@@ -309,10 +329,7 @@ impl<'o> Marks<'o> {
         let s = sig(f);
         let branches = cases(f).map_or(0, |c| c.branches.len());
         let operands = matches!(f, Fun::Def(c) if crate::interp::eval::infix(&c.def));
-        let own = match f {
-            Fun::Def(c) if c.def.open => self.own.iter().position(|o| o.def.is(&c.def)),
-            _ => None,
-        };
+        let own = self.own.at(f);
         let mut reads = Depends::No;
         for (k, a) in args.iter().enumerate() {
             if k < branches {
@@ -321,7 +338,7 @@ impl<'o> Marks<'o> {
                 continue;
             }
             let to = match (own, self.found, s.param(k)) {
-                (Some(o), Some((_, s)), _) if let Some(t) = self.own[o].params.iter().chain(&self.own[o].last).nth(k) => To::found(&s.types, *t),
+                (Some(o), Some((_, s, _)), _) if let Some(t) = self.own[o].params.iter().chain(&self.own[o].last).nth(k) => To::found(&s.types, *t),
                 (_, _, Some(p)) if branches == 0 => To::of(&p.ty, own.is_none()),
                 _ => To::Value,
             };
