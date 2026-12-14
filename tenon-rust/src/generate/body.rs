@@ -6,7 +6,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
 use super::calls::{HostLast, declared};
 use super::closures::Env;
-use super::tuples::{named, spaced, tuple_of};
+use super::tuples::{field, named, put_in, spaced, tuple_of};
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
 /// What the code of one function needs while it is written.
@@ -27,6 +27,8 @@ pub(super) struct Fc<'f> {
     alias: FxHashMap<LocalId, LocalId>,
     /// The global reads marked `in_place`, borrowed where they are (`with_gN`).
     global_alias: FxHashMap<LocalId, GlobalId>,
+    /// What holds each local that a field is taken out of, until a change fills it.
+    open: FxHashMap<LocalId, Open>,
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
@@ -38,6 +40,15 @@ pub(super) struct Fc<'f> {
     pub(super) envs: FxHashMap<LocalId, Vec<Env>>,
     /// What the body of each closure reads and binds, found when first asked.
     pub(super) bodies: std::cell::OnceCell<walk::Closures>,
+}
+
+/// A value that a field is taken out of, held in the Rust variable `name`.
+#[derive(Clone)]
+struct Open {
+    name: String,
+    /// The value itself, a value without use in the place of the field; else what it carries, `()` in
+    /// that place.
+    whole: bool,
 }
 
 /// The locals declared in the Rust blocks open, innermost last.
@@ -173,6 +184,7 @@ impl<'f> Fc<'f> {
             inline_apply: FxHashMap::default(),
             alias: FxHashMap::default(),
             global_alias: FxHashMap::default(),
+            open: FxHashMap::default(),
             guards: Vec::new(),
             fresh: 0,
             moves: Vec::new(),
@@ -563,6 +575,11 @@ impl<'f> Fc<'f> {
                     self.declared.head(n, "_".into());
                     return Ok(());
                 }
+                if let Rhs::Field(x) = r
+                    && self.field_at(g, *l, x, !s.lends.is_empty(), out)?
+                {
+                    return Ok(());
+                }
                 let ty = self.f.local(*l).ty.clone();
                 let e = self.with_globals(s, |fc| fc.rhs(g, r, &ty))?;
                 self.bind(g, *l, &e, out)
@@ -627,6 +644,139 @@ impl<'f> Fc<'f> {
         }
     }
 
+    /// The variant of each tag of the sum `t` at the places `at`.
+    fn variants(&mut self, g: &mut Gen, t: &Ty, at: &[Place]) -> R<Vec<String>> {
+        let name = g.rty(t)?;
+        let s = sum_of(t).ok_or("a field of no sum")?;
+        let one = |p: &Place| s.tags.iter().position(|(n, _)| *n == p.tag).map(|k| format!("{name}::V{k}"));
+        at.iter().map(|p| one(p).ok_or_else(|| "a field of a tag the sum lacks".into())).collect()
+    }
+
+    /// A reference, in parentheses, to the field `x`.
+    fn field_ref(&mut self, g: &mut Gen, x: &Field) -> R<String> {
+        let path = |of: &str, p: &Place| if p.of == 1 { format!("&{of}") } else { format!("&({of}).{}", field(p.at, p.of)) };
+        if let Atom::Local(l) = &x.on
+            && let Some(Open { name: h, whole: false }) = self.open.get(l)
+        {
+            let arms: Vec<String> = x.at.iter().enumerate().map(|(k, p)| format!("{} => {}", one_of(k, x.at.len(), "p"), path("*p", p))).collect();
+            return Ok(format!("(match &{h} {{ {} }})", arms.join(", ")));
+        }
+        let vs = self.variants(g, &self.atom_ty(&x.on), &x.at)?;
+        let arms: Vec<String> = vs.iter().zip(x.at.iter()).map(|(v, p)| format!("{v}(p) => {}", path("**p", p))).collect();
+        let of = match &x.on {
+            Atom::Local(l) if let Some(o) = self.open.get(l) => format!("&{}", o.name),
+            on => self.refer(g, on)?,
+        };
+        Ok(format!("(match {of} {{ {} }})", arms.join(", ")))
+    }
+
+    /// Binds `l` to the field `x`: a reference to it where `lent`, or the value moved out, the rest then
+    /// held in a local of its own (`open`), where one held alone may be changed itself; else false.
+    fn field_at(&mut self, g: &mut Gen, l: LocalId, x: &Field, lent: bool, out: &mut String) -> R<bool> {
+        if lent {
+            let v = self.field_ref(g, x)?;
+            writeln!(out, "let {} = {v};", self.name(l)).unwrap();
+            self.declared.insert(l);
+            self.repr[l as usize] = borrowed(self.f, l);
+            return Ok(true);
+        }
+        let ty = &self.f.local(l).ty;
+        let alone = !matches!(ty, Ty::Fn(..)) && !matches!(ty.carrier(), Some(Carrier::Word | Carrier::Float | Carrier::Str));
+        let Atom::Local(on) = x.on else { return Ok(false) };
+        if !x.takes || !alone || self.is_alias(on) {
+            return Ok(false);
+        }
+        let had = self.open.get(&on).cloned();
+        if had.as_ref().is_none_or(|o| o.whole)
+            && let Some(left) = self.left_in(g, l)?
+        {
+            let name = match had {
+                Some(o) => o.name,
+                None => {
+                    let name = self.fresh("t");
+                    writeln!(out, "let mut {name} = {};", self.name(on)).unwrap();
+                    self.open.insert(on, Open { name: name.clone(), whole: true });
+                    name
+                }
+            };
+            let vs = self.variants(g, &self.atom_ty(&x.on), &x.at)?;
+            let arms: Vec<String> = vs.iter().zip(x.at.iter()).map(|(v, p)| {
+                let path = if p.of == 1 { String::new() } else { format!(".{}", field(p.at, p.of)) };
+                format!("{v}(p) => match rt::Carried::alone(p) {{ Some(t) => std::mem::replace(&mut (*t){path}, {left}), None => (**p){path}.clone() }}")
+            }).collect();
+            self.bind(g, l, &format!("match &mut {name} {{ {} }}", arms.join(", ")), out)?;
+            return Ok(true);
+        }
+        let n = x.at.len();
+        let puts: Vec<(String, String)> = x.at.iter().map(|p| put_in(p.of, &[(p.at, "v".into(), "()".into())])).collect();
+        let arms: Vec<String> = match &had {
+            Some(Open { whole: false, .. }) => puts.iter().enumerate().map(|(k, (p, e))| format!("{} => (v, {})", one_of(k, n, p), one_of(k, n, e))).collect(),
+            _ => {
+                let vs = self.variants(g, &self.atom_ty(&x.on), &x.at)?;
+                vs.iter().zip(&puts).enumerate().map(|(k, (v, (p, e)))| format!("{v}(p) => {{ let {p} = rt::Carried::into_inner(p); (v, {}) }}", one_of(k, n, e))).collect()
+            }
+        };
+        let of = had.map_or_else(|| self.name(on), |o| o.name);
+        let (v, rest) = (self.fresh("t"), self.fresh("t"));
+        writeln!(out, "let ({v}, {rest}) = match {of} {{ {} }};", arms.join(", ")).unwrap();
+        self.open.insert(on, Open { name: rest, whole: false });
+        self.bind(g, l, &v, out)?;
+        Ok(true)
+    }
+
+    /// A value of the type of `l`, a sum, to leave where the one of `l` is moved out: the empty one of a tag
+    /// that carries nothing, or one of `rt::Carried::empty`.
+    fn left_in(&mut self, g: &mut Gen, l: LocalId) -> R<Option<String>> {
+        let ty = &self.f.local(l).ty;
+        if ty.opt_of().is_some() {
+            return Ok(Some("None".into()));
+        }
+        let Some(s) = sum_of(ty) else { return Ok(None) };
+        let name = g.rty(ty)?;
+        Ok(Some(match s.tags.iter().position(|(_, c)| c.is_none()) {
+            Some(k) => format!("{name}::V{k}"),
+            None => format!("{name}::V0(rt::Carried::empty())"),
+        }))
+    }
+
+    fn change(&mut self, g: &mut Gen, c: &Change) -> R<String> {
+        let (_, first) = c.with.first().ok_or("a change of nothing")?;
+        let vs = self.variants(g, &self.atom_ty(&c.on), first)?;
+        let mut with: Vec<String> = c.with.iter().map(|(a, _)| self.read(g, a)).collect::<R<_>>()?;
+        let names: Vec<String> = if vs.len() > 1 { with.iter().map(|_| self.fresh("t")).collect() } else { std::mem::take(&mut with) };
+        let open = match &c.on {
+            Atom::Local(l) => self.open.remove(l),
+            _ => None,
+        };
+        let moved = open.is_some() || matches!(self.resolve(&c.on), Atom::Local(l) if self.moved(l));
+        let how = if moved { "changed" } else { "copied" };
+        let mut arms = Vec::new();
+        for (k, v) in vs.iter().enumerate() {
+            let mut puts: Vec<(Place, &String)> = c.with.iter().zip(&names).map(|((_, at), x)| (at[k], x)).collect();
+            puts.sort_unstable_by_key(|(p, _)| p.at);
+            let of = first[k].of;
+            arms.push(match open {
+                Some(Open { whole: false, .. }) => {
+                    let puts: Vec<_> = puts.iter().map(|(p, x)| (p.at, "_".to_string(), x.to_string())).collect();
+                    let (p, e) = put_in(of, &puts);
+                    format!("{} => {v}(rt::Carried::new({e}))", one_of(k, vs.len(), &p))
+                }
+                _ => {
+                    let path = |p: &Place| if of == 1 { String::new() } else { format!(".{}", field(p.at, of)) };
+                    let sets: String = puts.iter().map(|(p, x)| format!(" (*t){} = {x};", path(p))).collect();
+                    format!("{v}(p) => {v}(rt::Carried::{how}(p, |t| {{{sets} }}))")
+                }
+            });
+        }
+        let of = match open {
+            Some(h) => h.name,
+            None if moved => self.read(g, &c.on)?,
+            None => self.refer(g, &c.on)?,
+        };
+        let held = if with.is_empty() { String::new() } else { format!("let {} = {}; ", spaced(&names), spaced(&with)) };
+        Ok(format!("{{ {held}match {of} {{ {} }} }}", arms.join(", ")))
+    }
+
     /// The expression of `r`, a value of type `ty`.
     fn rhs(&mut self, g: &mut Gen, r: &'f Rhs, ty: &Ty) -> R<String> {
         Ok(match r {
@@ -662,6 +812,14 @@ impl<'f> Fc<'f> {
                     }
                 }
             }
+            Rhs::Field(x) => {
+                let v = self.field_ref(g, x)?;
+                match word(ty) {
+                    true => format!("*{v}"),
+                    false => format!("{v}.clone()"),
+                }
+            }
+            Rhs::Change(c) => self.change(g, c)?,
             Rhs::Tuple(xs) => {
                 let xs: Vec<String> = xs.iter().map(|x| self.read(g, x)).collect::<R<_>>()?;
                 tuple_of(&xs, spaced)
@@ -727,6 +885,15 @@ impl<'f> Fc<'f> {
                 Ok(if whole { r } else { format!("{{ let r = {r}; r }}") })
             }
         }
+    }
+}
+
+/// The pattern or expression `x`, the one of number `k` of `n` types held in one value.
+fn one_of(k: usize, n: usize, x: &str) -> String {
+    let errs = "Err(".repeat(k);
+    match k + 1 == n {
+        true => format!("{errs}{x}{}", ")".repeat(k)),
+        false => format!("{errs}Ok({x}){}", ")".repeat(k)),
     }
 }
 

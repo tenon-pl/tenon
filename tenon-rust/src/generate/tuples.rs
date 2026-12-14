@@ -27,10 +27,45 @@ pub(super) fn tuple_of(xs: &[String], flat: fn(&[String]) -> String) -> String {
 }
 
 fn grouped(xs: &[String], flat: fn(&[String]) -> String, open: char, close: char) -> String {
-    let parts: Vec<String> = xs.chunks(FLAT).map(flat).collect();
-    let Some((last, first)) = parts.split_last() else { return flat(xs) };
+    match xs {
+        [] => flat(xs),
+        xs => nested(xs.chunks(FLAT).map(flat).collect(), open, close),
+    }
+}
+
+/// The groups `parts` of the positions of a tuple, nested.
+fn nested(parts: Vec<String>, open: char, close: char) -> String {
+    let (last, first) = parts.split_last().expect("a position");
     let first: String = first.iter().map(|p| format!("rt::Long{open}{p}, ")).collect();
     format!("{first}{last}{}", close.to_string().repeat(parts.len() - 1))
+}
+
+/// The pattern that takes a tuple of `n` apart and the expression of one with `puts`, each a position, its
+/// pattern and its expression, in the place of those positions, in order: only the groups of 12 they are in are
+/// taken apart.
+pub(super) fn put_in(n: usize, puts: &[(usize, String, String)]) -> (String, String) {
+    if n == 1 {
+        return (puts[0].1.clone(), puts[0].2.clone());
+    }
+    let (mut pattern, mut expr, mut left) = (Vec::new(), Vec::new(), puts);
+    for from in (0..n).step_by(FLAT) {
+        let to = n.min(from + FLAT);
+        let (here, rest) = left.split_at(left.iter().take_while(|p| p.0 < to).count());
+        left = rest;
+        if here.is_empty() {
+            let name = format!("a{from}");
+            pattern.push(name.clone());
+            expr.push(name);
+            continue;
+        }
+        let (mut ps, mut es): (Vec<String>, Vec<String>) = (from..to).map(|k| (format!("a{k}"), format!("a{k}"))).unzip();
+        for (k, p, e) in here {
+            (ps[k - from], es[k - from]) = (p.clone(), e.clone());
+        }
+        pattern.push(joined(&ps));
+        expr.push(joined(&es));
+    }
+    (nested(pattern, '(', ')'), nested(expr, '(', ')'))
 }
 
 /// The names that the pattern it gives binds the positions of a tuple of `n` to: one for all of
@@ -62,6 +97,35 @@ pub(super) fn bare(xs: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn values_are_put_in_the_tuple_written() {
+        for (n, at) in [(1, vec![0]), (2, vec![1]), (12, vec![0, 11]), (13, vec![12]), (30, vec![3, 13, 14])] {
+            let puts: Vec<(usize, String, String)> = at.iter().map(|k| (*k, "_".to_string(), format!("v{k}"))).collect();
+            let (pattern, expr) = put_in(n, &puts);
+            if n == 1 {
+                assert_eq!((pattern.as_str(), expr.as_str()), ("_", "v0"));
+                continue;
+            }
+            for k in 0..n {
+                let (p, e) = (at_field(&pattern, k, n), at_field(&expr, k, n));
+                match at.contains(&k) {
+                    true => assert_eq!((p.as_deref(), e), (Some("_"), Some(format!("v{k}")))),
+                    false => assert_eq!(p, e),
+                }
+            }
+        }
+    }
+
+    /// The text of position `k` of the tuple `t` of `n`; none where its group is named whole.
+    fn at_field(t: &str, k: usize, n: usize) -> Option<String> {
+        let mut at = t;
+        for f in field(k, n).split('.') {
+            let inner = at.strip_prefix("rt::Long(").or(at.strip_prefix('('))?;
+            at = part(inner, f.parse().unwrap());
+        }
+        Some(at.to_string())
+    }
 
     #[test]
     fn fields_are_those_of_the_tuple_written() {

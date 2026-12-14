@@ -656,9 +656,9 @@ pub(crate) enum Maker {
     Tag(Sym),
     /// A `case` of the branches and whether it is idle.
     Case(Vec<crate::types::sums::Branch>, bool),
-    /// The change of the fields its parameters are named by, of the type of the number `seq`
-    /// (`Alias::seq`).
-    Change(u64),
+    /// The change of these fields of the type of the number `seq` (`Alias::seq`), which tell its
+    /// signature.
+    Change(u64, Vec<Sym>),
     /// The method `k` of the trait of the number `seq` (`Trait::seq`), whatever its signature.
     Method(usize, u64),
 }
@@ -676,7 +676,7 @@ pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: b
     static MADE: std::sync::Mutex<Option<(Table, usize)>> = std::sync::Mutex::new(None);
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     let (made, sweep) = made.get_or_insert_with(|| (Default::default(), 64));
-    let by_sig = !matches!(maker, Maker::Method(..));
+    let by_sig = !matches!(maker, Maker::Method(..) | Maker::Change(..));
     let key = (maker, if by_sig { sig_hash(&sig) } else { 0 });
     if let Some(entries) = made.get_mut(&key) {
         let mut written = None;

@@ -1601,6 +1601,36 @@ impl<T> Carried<T> {
     {
         Rc::unwrap_or_clone(self.0.take().expect("a carried value is dropped only once"))
     }
+
+    /// It with what `f` writes in what it carries: itself where no other value shares it, else a copy.
+    pub fn changed(mut self, f: impl FnOnce(&mut T)) -> Carried<T>
+    where
+        T: Clone,
+    {
+        f(Rc::make_mut(self.0.as_mut().expect("a carried value is dropped only once")));
+        self
+    }
+
+    /// A copy of it with what `f` writes in what it carries.
+    pub fn copied(&self, f: impl FnOnce(&mut T)) -> Carried<T>
+    where
+        T: Clone,
+    {
+        let mut t = T::clone(self);
+        f(&mut t);
+        Carried::new(t)
+    }
+
+    /// What it carries where no other value shares it.
+    pub fn alone(&mut self) -> Option<&mut T> {
+        self.0.as_mut().and_then(Rc::get_mut)
+    }
+
+    /// One that carries nothing, left in a place a value is moved out of until another is put there;
+    /// only dropped.
+    pub fn empty() -> Carried<T> {
+        Carried(None)
+    }
 }
 
 impl<T> Clone for Carried<T> {

@@ -86,6 +86,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.new_tally") {
         l.typed("toy.new_tally", tenon_lang::Named { f: crate::toy::new_tally, path: "crate::toy::new_tally" });
     }
+    if !l.has_code("toy.copies") {
+        l.typed("toy.copies", tenon_lang::Named { f: crate::toy::copies, path: "crate::toy::copies" });
+    }
     if !l.has_code("toy.tally") {
         l.typed("toy.tally", tenon_lang::Named { f: crate::toy::tally, path: "crate::toy::tally" });
     }

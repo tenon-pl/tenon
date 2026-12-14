@@ -2,6 +2,7 @@
 
 mod builtins;
 mod eval;
+mod fields;
 mod live;
 mod long;
 mod modules;

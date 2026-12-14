@@ -1324,6 +1324,10 @@ struct Cc<'f> {
     pinned: Vec<bool>,
     /// The locals a call of a built-in may borrow where they are (`lend`).
     lendable: Vec<bool>,
+    /// The closures of `f`, found when first asked.
+    closures: std::cell::OnceCell<FastMap<LocalId, &'f ir::Closure>>,
+    /// The statement being made, a read of a field, moves it out (`ir::own::fields_out`).
+    takes_field: bool,
     /// No value but a block's own is taken out of its place, lent, made part of the statement reading
     /// it or put early,
     /// and no function value is applied in place (`naively`).
@@ -1372,7 +1376,7 @@ impl<'f> Cc<'f> {
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1485,10 +1489,23 @@ impl<'f> Cc<'f> {
         self.blocks += 1;
         let here = Here(self.blocks);
         let outer = std::mem::take(&mut self.moving);
+        let taken = {
+            let closures = || {
+                self.closures.get_or_init(|| {
+                    let mut all = FastMap::default();
+                    crate::ir::own::collect_closures(&self.f.body, &mut all);
+                    all
+                })
+            };
+            let mut out = crate::ir::own::fields_out(stmts, &self.f.locals, closures, |i, x| self.moved(stmts[i], &all_ops[i], here).place(x).is_some());
+            out.sort_unstable();
+            out
+        };
         let mut i = 0;
         while i < stmts.len() {
             let st = stmts[i];
             self.moving = self.moved(st, &all_ops[i], here);
+            self.takes_field = taken.binary_search(&i).is_ok();
             i += 1;
             match &st.kind {
                 StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
@@ -1651,7 +1668,7 @@ impl<'f> Cc<'f> {
 
     /// The locals of the frame the code of `r`, reading `ops`, reads; none where it may read any.
     fn reads_of(&self, r: &Rhs, ops: &[Option<LocalId>]) -> Option<Box<[LocalId]>> {
-        if !matches!(r, Rhs::Atom(_) | Rhs::Global(_) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
+        if !matches!(r, Rhs::Atom(_) | Rhs::Global(_) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
             return None;
         }
         let mut out = Vec::new();
@@ -1840,6 +1857,8 @@ impl<'f> Cc<'f> {
                     }
                 }
             }
+            Rhs::Field(x) => self.field(x, fused, here)?,
+            Rhs::Change(c) => self.change(c, fused, here)?,
             Rhs::Tuple(xs) => {
                 let es: Vec<E> = xs.iter().map(|a| self.operand(a, fused, here).map(Ex::e)).collect::<R<_>>()?;
                 Ex::V(Box::new(move |cx| {
@@ -1877,6 +1896,47 @@ impl<'f> Cc<'f> {
                     Ok(Value::Nothing)
                 }))
             }
+        }))
+    }
+
+    /// The field `x`, read where its value is.
+    fn field(&mut self, x: &ir::Field, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let Atom::Local(l) = x.on else { return Err("a field of no local".into()) };
+        let at = x.at.clone();
+        if self.fusing[l as usize] {
+            let e = self.operand(&x.on, fused, here)?.e();
+            return Ok(Ex::V(Box::new(move |cx| field_of(&e(cx)?, &at).cloned())));
+        }
+        Ok(match (self.slot(l), self.byref, self.takes_field) {
+            (At::Own(s), false, true) => Ex::V(Box::new(move |cx| field_out(&mut cx.own[s as usize], &at))),
+            (At::Own(s), false, false) => Ex::V(Box::new(move |cx| field_of(&cx.own[s as usize], &at).cloned())),
+            (At::Own(s), true, _) => Ex::V(Box::new(move |cx| field_of(&cx.plain[s as usize], &at).cloned())),
+            (At::Cell(s), _, true) => Ex::V(Box::new(move |cx| field_out(&mut cx.cells[s as usize].val.borrow_mut(), &at))),
+            (At::Cell(s), _, false) => Ex::V(Box::new(move |cx| field_of(&cx.cells[s as usize].val.borrow(), &at).cloned())),
+            (At::Word(_), ..) => return Err("a field of a number".into()),
+        })
+    }
+
+    fn change(&mut self, c: &ir::Change, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let es: Vec<E> = c.with.iter().map(|(a, _)| self.operand(a, fused, here).map(Ex::e)).collect::<R<_>>()?;
+        let on = self.operand(&c.on, fused, here)?.e();
+        let (_, first) = c.with.first().ok_or("a change of nothing")?;
+        let puts: Box<[Puts]> = first.iter().enumerate().map(|(t, p)| {
+            let mut at: Vec<(usize, usize)> = c.with.iter().enumerate().map(|(k, (_, at))| (at[t].at, k)).collect();
+            at.sort_unstable();
+            Puts { tag: p.tag, whole: p.of == 1, at: at.into() }
+        }).collect();
+        Ok(Ex::V(match <[E; 1]>::try_from(es) {
+            Ok([e]) => Box::new(move |cx| {
+                let v = e(cx)?;
+                changed(on(cx)?, &puts, &mut [v])
+            }),
+            Err(es) => Box::new(move |cx| with_own(es.len() as u32, |vs| {
+                for (v, e) in vs.iter_mut().zip(&es) {
+                    *v = e(cx)?;
+                }
+                changed(on(cx)?, &puts, vs)
+            })),
         }))
     }
 
@@ -2136,14 +2196,6 @@ impl<'f> Cc<'f> {
         }
         let f = self.fn_src(&a.f, fused, here)?;
         let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
-        if a.part {
-            return Ok(Ex::V(Box::new(move |cx| {
-                let pre = f.pre(cx)?;
-                let x = pack(cx, &args)?;
-                let view = cx.view();
-                super::eval::nested(|| f.get(&view, pre).call(view.env, x))
-            })));
-        }
         Ok(Ex::V(match a.written.clone() {
             None => Box::new(move |cx| {
                 let pre = f.pre(cx)?;
@@ -2953,6 +3005,99 @@ impl IrArgs for ArgFns<'_> {
     }
 }
 
+// Fields.
+
+/// The positions of what `tag` carries that a change puts values at, in order, and which value each.
+struct Puts {
+    tag: crate::sym::Sym,
+    /// It carries one value, which is the field.
+    whole: bool,
+    at: Box<[(usize, usize)]>,
+}
+
+fn no_field() -> Error {
+    Error::new("internal error: a field of a value without it")
+}
+
+/// The place in `at` of the tag `t`.
+#[inline]
+fn of_tag<T>(at: &[T], t: crate::sym::Sym, tag: impl Fn(&T) -> crate::sym::Sym) -> Result<&T, Error> {
+    match at {
+        [one] => Ok(one),
+        at => at.iter().find(|p| tag(p) == t).ok_or_else(no_field),
+    }
+}
+
+fn field_of<'v>(v: &'v Value, at: &[ir::Place]) -> Result<&'v Value, Error> {
+    let Value::Sum(t, Some(c)) = v else { return Err(no_field()) };
+    let p = of_tag(at, *t, |p| p.tag)?;
+    match &***c {
+        v if p.of == 1 => Ok(v),
+        Value::Tuple(vs) => Ok(&vs[p.at]),
+        _ => Err(no_field()),
+    }
+}
+
+/// `field_of`, moved out of `v` where nothing else holds it.
+fn field_out(v: &mut Value, at: &[ir::Place]) -> Result<Value, Error> {
+    if let Value::Sum(t, Some(c)) = v
+        && let Some(c) = Rc::get_mut(c)
+    {
+        let p = of_tag(at, *t, |p| p.tag)?;
+        match &mut **c {
+            v if p.of == 1 => return Ok(std::mem::take(v)),
+            Value::Tuple(vs) => {
+                if let Some(vs) = Rc::get_mut(vs) {
+                    return Ok(std::mem::take(&mut vs[p.at]));
+                }
+            }
+            _ => {}
+        }
+    }
+    field_of(v, at).cloned()
+}
+
+/// `on` with the values `with`, which it leaves empty, where `puts` says: each of the value of the sum and
+/// its tuple changed itself where nothing else holds it.
+fn changed(on: Value, puts: &[Puts], with: &mut [Value]) -> Result<Value, Error> {
+    let Value::Sum(t, Some(mut c)) = on else { return Err(no_field()) };
+    let puts = of_tag(puts, t, |p| p.tag)?;
+    let mut value = |k: usize| std::mem::take(&mut with[k]);
+    let mut copied = |vs: &[Value]| {
+        let (mut out, mut from) = (Vec::with_capacity(vs.len()), 0);
+        for (at, k) in &puts.at {
+            out.extend_from_slice(&vs[from..*at]);
+            out.push(value(*k));
+            from = at + 1;
+        }
+        out.extend_from_slice(&vs[from..]);
+        Value::Tuple(Rc::new(out.into()))
+    };
+    let new = match (Rc::get_mut(&mut c), puts.whole) {
+        (Some(c), true) => {
+            **c = value(0);
+            None
+        }
+        (None, true) => Some(value(0)),
+        (Some(c), false) => {
+            let Value::Tuple(vs) = &mut **c else { return Err(no_field()) };
+            match Rc::get_mut(vs) {
+                Some(vs) => puts.at.iter().for_each(|(at, k)| replace(&mut vs[*at], value(*k))),
+                None => **c = copied(vs),
+            }
+            None
+        }
+        (None, false) => {
+            let Value::Tuple(vs) = &**c else { return Err(no_field()) };
+            Some(copied(vs))
+        }
+    };
+    if let Some(new) = new {
+        c = Rc::new(new.into());
+    }
+    Ok(Value::Sum(t, Some(c)))
+}
+
 // The IR read.
 
 /// How many times each local of `b` is read, inside its blocks too.
@@ -3131,5 +3276,107 @@ pub(crate) fn words2<F: Fn(u64, u64) -> Result<u64, Error> + Send + Sync + 'stat
         (a @ Opd::Ex(_), Opd::L(Leaf::Const(y))) => both(a.w(), Const(y), op),
         (a @ Opd::Ex(_), b) if let Some(y) = b.slot() => both(a.w(), InFrame(y), op),
         (a, b) => both(a.w(), b.w(), op),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sym::Sym;
+
+    fn text(s: &str) -> Value {
+        Value::Str(Rc::new(s.into()))
+    }
+
+    fn tuple(v: &Value) -> &Rc<super::super::eval::Inner<Vec<Value>>> {
+        match v {
+            Value::Sum(_, Some(c)) => match &***c {
+                Value::Tuple(t) => t,
+                _ => panic!("no tuple"),
+            },
+            _ => panic!("no value of a sum"),
+        }
+    }
+
+    fn layers(v: &Value) -> (usize, usize) {
+        let Value::Sum(_, Some(c)) = v else { panic!("no value of a sum") };
+        (Rc::as_ptr(c) as usize, Rc::as_ptr(tuple(v)) as usize)
+    }
+
+    fn all(v: &Value) -> Vec<String> {
+        tuple(v).iter().map(|v| match v {
+            Value::Str(s) => s.to_string(),
+            Value::Word(n) => n.to_string(),
+            _ => "-".into(),
+        }).collect()
+    }
+
+    /// A value of the tag `b` of two, that carries two texts and a number.
+    fn sum() -> Value {
+        Value::Sum(Sym::of("b"), Some(Rc::new(Value::Tuple(Rc::new(vec![text("x"), text("y"), Value::Word(1)].into())).into())))
+    }
+
+    fn at(k: usize) -> Vec<ir::Place> {
+        vec![ir::Place { tag: Sym::of("a"), at: 0, of: 1 }, ir::Place { tag: Sym::of("b"), at: k, of: 3 }]
+    }
+
+    fn put(v: Value, with: &mut [Value], at: &[(usize, usize)]) -> Value {
+        let puts = [Puts { tag: Sym::of("a"), whole: true, at: [(0, 0)].into() }, Puts { tag: Sym::of("b"), whole: false, at: at.into() }];
+        changed(v, &puts, with).unwrap()
+    }
+
+    #[test]
+    fn a_value_held_alone_is_changed_itself() {
+        let v = sum();
+        let was = layers(&v);
+        let v = put(v, &mut [Value::Word(2), text("z")], &[(1, 1), (2, 0)]);
+        assert_eq!((layers(&v), all(&v)), (was, vec!["x".into(), "z".into(), "2".into()]));
+    }
+
+    #[test]
+    fn a_layer_that_is_shared_is_copied() {
+        let v = sum();
+        let (was, old) = (layers(&v), v.clone());
+        let new = put(v, &mut [text("z")], &[(0, 0)]);
+        assert!(layers(&new).0 != was.0 && layers(&new).1 != was.1 && layers(&old) == was);
+        assert_eq!((all(&old)[0].as_str(), all(&new)[0].as_str()), ("x", "z"));
+        // The tuple alone is shared: the value keeps its own layer.
+        let v = sum();
+        let (was, held) = (layers(&v), tuple(&v).clone());
+        let new = put(v, &mut [text("z")], &[(1, 0)]);
+        assert!(layers(&new).0 == was.0 && layers(&new).1 != was.1);
+        assert_eq!((held.len(), all(&new)), (3, vec!["x".into(), "z".into(), "1".into()]));
+        assert!(matches!(&held[1], Value::Str(s) if &***s == "y"));
+    }
+
+    #[test]
+    fn a_field_is_moved_out_where_both_layers_are_held_alone() {
+        let mut v = sum();
+        assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 1));
+        assert_eq!(all(&v)[0], "-");
+        let mut v = sum();
+        let old = v.clone();
+        assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 2));
+        drop(old);
+        let held = tuple(&v).clone();
+        assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 2));
+        assert_eq!((all(&v)[0].as_str(), held.len()), ("x", 3));
+        assert!(matches!(field_of(&v, &at(2)).unwrap(), Value::Word(1)));
+    }
+
+    #[test]
+    fn what_a_tag_carries_whole_is_one_field() {
+        let one = |v: Value| Value::Sum(Sym::of("a"), Some(Rc::new(v.into())));
+        let carried = |v: &Value| match v {
+            Value::Sum(_, Some(c)) => (Rc::as_ptr(c) as usize, matches!(&***c, Value::Str(s) if &***s == "z")),
+            _ => panic!("no value of a sum"),
+        };
+        let mut v = one(text("x"));
+        let was = carried(&v).0;
+        assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(_)));
+        let v = put(v, &mut [text("z")], &[]);
+        assert_eq!(carried(&v), (was, true));
+        let new = put(v.clone(), &mut [text("y")], &[]);
+        assert!(carried(&new).0 != was && carried(&v).1);
     }
 }

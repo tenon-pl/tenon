@@ -603,7 +603,7 @@ older:person->person = (.age = .age + 1)
 - A type with several tags keeps the tag of the value it takes; every tag has the field with one type, as for `.FIELD`.
 - A field of a field is changed layer by layer; there is no `.owner.age = ...`.
 - It is written in parentheses, and the value it changes is never written in them: `x |> (.age = 0)`.
-- It costs about what the `case` that takes the value apart and makes it again costs, and is no call for the limit of recursion.
+- Changing a field of a value that nothing else uses takes the same time whatever the number of fields; where something still uses the old value, the tuple of its fields is copied. It is no call for the limit of recursion.
 
 **Taking apart**
 

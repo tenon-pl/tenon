@@ -37,9 +37,15 @@ struct Node {
 }
 
 /// A budget; one taken from it is also taken from the tally it was made from. A copy is the
-/// same tally.
-#[derive(Clone)]
+/// same tally, and counted (`copies`).
 pub struct Tally(Rc<Node>);
+
+impl Clone for Tally {
+    fn clone(&self) -> Tally {
+        COPIES.with(|n| n.set(n.get() + 1));
+        Tally(self.0.clone())
+    }
+}
 
 impl Tally {
     fn left(&self) -> u64 {
@@ -84,6 +90,7 @@ thread_local! {
     static BUDGET: Cell<Option<Global>> = const { Cell::new(None) };
     static MEMO: RefCell<HashMap<(String, u64, String), List<Sym>>> = RefCell::new(HashMap::new());
     static MEMO_HITS: Cell<u64> = const { Cell::new(0) };
+    static COPIES: Cell<u64> = const { Cell::new(0) };
 }
 
 /// A function on lists of symbols, as a run in process gives it.
@@ -237,6 +244,10 @@ pub fn new_tally(n: u64) -> Tally {
 
 pub fn tally(n: u64, from: &Tally) -> Tally {
     Tally(Rc::new(Node { left: Cell::new(n.min(from.left())), from: Some(from.0.clone()) }))
+}
+
+pub fn copies() -> u64 {
+    COPIES.with(Cell::get)
 }
 
 pub fn left(t: &Tally) -> u64 {

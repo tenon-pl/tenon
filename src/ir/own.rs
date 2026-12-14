@@ -1,12 +1,14 @@
 //! Ownership: which value parameters a function only reads (borrowed: the caller keeps them)
 //! and which it keeps or passes on (taken), found together for all functions as Lean's borrow
 //! inference does; in each statement the locals read there for the last time, which it may
-//! move instead of copying, and in each block whether it moves its result out; the copies
-//! and global reads that the one statement reading them may borrow in place; and the scopes of
-//! global variables nothing inside can bind in, which it drops.
+//! move instead of copying, the fields taken out of a value that a later statement changes, and in
+//! each block whether it moves its result out; the copies and global reads that the one statement
+//! reading them may borrow in place; and the scopes of global variables nothing inside can bind
+//! in, which it drops.
 
 use super::walk::{Scoped, closure_binds};
 use super::*;
+use rustc_hash::FxHashSet;
 use std::collections::BTreeSet;
 
 /// `p`, monomorphic, with the ownership of each parameter and the last use of each local marked.
@@ -56,7 +58,7 @@ pub fn ownership(p: &Program) -> Program {
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         closure_params(f, &takes);
         arm_binds(f, &takes);
-        unpack_lends(f, &takes);
+        lends(f, &takes);
     }
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         let mut borrowed: BTreeSet<LocalId> = lent(f).collect();
@@ -81,6 +83,7 @@ pub fn ownership(p: &Program) -> Program {
         read_in_arms(&f.body, &mut vec![0; f.locals.len()], &mut borrowed);
         moves(f, &borrowed, &takes);
         shared_moves(f);
+        take_fields(f);
     }
     let lends: Vec<Vec<bool>> = p.fns.iter().map(|f| f.params.iter().map(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).chain(f.input.map(|_| f.input_own == Own::Borrow)).collect()).collect();
     let mut fns = std::mem::take(&mut p.fns);
@@ -189,9 +192,9 @@ impl Lent<'_> {
     }
 }
 
-/// Marks on each unpack of `f` the locals it binds, of types not copied as a word, that nothing
-/// takes (`taken`), where the tuple is not a local bound again: `Stmt::lends`.
-fn unpack_lends(f: &mut FnDef, takes: &[Vec<bool>]) {
+/// Marks on each unpack and each read of a field of `f` the locals it binds, of types not copied as a
+/// word, that nothing takes (`taken`), where the value is not a local bound again: `Stmt::lends`.
+fn lends(f: &mut FnDef, takes: &[Vec<bool>]) {
     let taken = taken(f, takes);
     let mut bound = vec![0u32; f.locals.len()];
     count_binds(&f.body, &mut bound);
@@ -201,10 +204,13 @@ fn unpack_lends(f: &mut FnDef, takes: &[Vec<bool>]) {
         !taken.contains(&l) && bound[l as usize] == 1 && !t.shared && !is_word(&t.ty) && !matches!(t.ty, Ty::Fn(..) | Ty::Nothing)
     };
     each_stmt_mut(&mut f.body, &mut |s| {
-        if let StmtKind::Unpack(ls, a) = &s.kind
-            && !matches!(a, Atom::Local(t) if bound[*t as usize] > 1)
-        {
-            s.lends = ls.iter().flatten().copied().filter(|l| lent(*l)).collect();
+        let of = match &s.kind {
+            StmtKind::Unpack(_, a) => a,
+            StmtKind::Let(_, Rhs::Field(x)) => &x.on,
+            _ => return,
+        };
+        if !matches!(of, Atom::Local(t) if bound[*t as usize] > 1 || locals[*t as usize].shared) {
+            s.lends = walk::defines(s).filter(|l| lent(*l)).collect();
         }
     });
 }
@@ -572,8 +578,12 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
         Rhs::Method(m) => m.args.iter().chain(&m.last).for_each(f),
         Rhs::Tuple(xs) => xs.iter().for_each(f),
         Rhs::Tag(t) => t.value.iter().for_each(f),
+        Rhs::Change(c) => {
+            c.with.iter().for_each(|(a, _)| f(a));
+            f(&c.on);
+        }
         Rhs::Apply(a) => a.args.iter().for_each(f),
-        Rhs::Global(_) | Rhs::Same(..) | Rhs::Case(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
+        Rhs::Global(_) | Rhs::Same(..) | Rhs::Case(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) | Rhs::Field(_) => {}
     }
 }
 
@@ -600,6 +610,77 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
         rets.insert(std::ptr::from_ref(b) as usize, m);
     });
     put_moves(&mut f.body, &mut found, &rets);
+}
+
+/// Marks each read of a field of `f` that may move it out (`Field::takes`).
+fn take_fields(f: &mut FnDef) {
+    let mut found: FxHashSet<usize> = Default::default();
+    let closures = std::cell::OnceCell::new();
+    each_block(&f.body, &mut |b| {
+        let stmts: Vec<&Stmt> = b.stmts.iter().collect();
+        let closures = || {
+            closures.get_or_init(|| {
+                let mut all = Default::default();
+                collect_closures(&f.body, &mut all);
+                all
+            })
+        };
+        let out = fields_out(&stmts, &f.locals, closures, |i, x| stmts[i].moves.contains(&x));
+        found.extend(out.into_iter().map(|i| std::ptr::from_ref(stmts[i]) as usize));
+    });
+    if found.is_empty() {
+        return;
+    }
+    each_stmt_mut(&mut f.body, &mut |s| {
+        let at = std::ptr::from_ref(&*s) as usize;
+        if let StmtKind::Let(_, Rhs::Field(x)) = &mut s.kind {
+            x.takes = s.lends.is_empty() && found.contains(&at);
+        }
+    });
+}
+
+/// The places in `stmts`, the statements of a block, of those that read a field, not copied as a word, of
+/// a local which the next statement that touches it but to read other fields changes there and moves,
+/// as `moved` says of a place and a local.
+pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<usize> {
+    let (mut out, mut first): (_, crate::hash::FastMap<LocalId, usize>) = (Vec::new(), Default::default());
+    for (i, s) in stmts.iter().enumerate() {
+        match &s.kind {
+            StmtKind::Let(_, Rhs::Field(Field { on: Atom::Local(x), .. })) => _ = first.entry(*x).or_insert(i),
+            StmtKind::Let(_, Rhs::Change(Change { on: Atom::Local(x), with })) => {
+                let Some(from) = first.remove(x).filter(|_| moved(i, *x)) else { continue };
+                let changed: FxHashSet<usize> = with.iter().map(|(_, at)| at[0].at).collect();
+                let mut read: FxHashSet<usize> = Default::default();
+                for k in (from..i).rev() {
+                    match &stmts[k].kind {
+                        StmtKind::Let(l, Rhs::Field(f)) if f.on == Atom::Local(*x) => {
+                            let at = f.at[0].at;
+                            if read.insert(at) && changed.contains(&at) && !is_word(&locals[*l as usize].ty) {
+                                out.push(k);
+                            }
+                        }
+                        _ if touches(stmts[k], *x, closures(), &mut Vec::new()) => break,
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `f` on `b` and the blocks inside it.
+fn each_block(b: &Block, f: &mut dyn FnMut(&Block)) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| each_block(b, f));
+    }
+    f(b);
+    for s in &b.stmts {
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| each_block(b, f));
+        }
+    }
 }
 
 /// `put` on each statement of `f` and the locals read there for the last time that it may move: not one borrowed, shared with a function argument, read inside a closure, of a type
@@ -1521,7 +1602,7 @@ fn shared_moves(f: &mut FnDef) {
 }
 
 /// Whether `s` reads or binds `y`, inside its blocks and the closures it runs too.
-fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closure>, seen: &mut Vec<LocalId>) -> bool {
+pub(super) fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closure>, seen: &mut Vec<LocalId>) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| touches(s, y, closures, seen));
     }
@@ -1576,7 +1657,7 @@ fn moves_in(s: &Stmt, y: LocalId) -> bool {
 }
 
 /// The closures bound in `b` and the blocks inside it, by the local each is bound to.
-fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Closure>) {
+pub(crate) fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Closure>) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| collect_closures(b, out));
     }

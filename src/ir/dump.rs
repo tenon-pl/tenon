@@ -166,6 +166,12 @@ fn atoms(f: &FnDef, xs: &[Atom]) -> String {
     xs.iter().map(|a| atom(f, a)).collect::<Vec<_>>().join(", ")
 }
 
+/// `TAG.POSITION` of each tag, the position left out where the tag carries one value.
+fn places(at: &[Place]) -> String {
+    let one = |p: &Place| if p.of == 1 { p.tag.to_string() } else { format!("{}.{}", p.tag, p.at) };
+    at.iter().map(one).collect::<Vec<_>>().join("|")
+}
+
 fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
     match r {
         Rhs::Atom(a) => out.push_str(&atom(f, a)),
@@ -211,6 +217,13 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
             let v = t.value.as_ref().map_or_else(String::new, |v| format!("({})", atom(f, v)));
             let _ = write!(out, "tag {}{v}", t.name);
         }
+        Rhs::Field(x) => {
+            let _ = write!(out, "{} {} of {}", if x.takes { "take" } else { "field" }, places(&x.at), atom(f, &x.on));
+        }
+        Rhs::Change(c) => {
+            let with: Vec<String> = c.with.iter().map(|(a, at)| format!("{} = {}", places(at), atom(f, a))).collect();
+            let _ = write!(out, "change {} with {}", atom(f, &c.on), with.join(", "));
+        }
         Rhs::Tuple(xs) => {
             let _ = write!(out, "tuple({})", atoms(f, xs));
         }
@@ -236,8 +249,7 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
         }
         Rhs::Apply(a) => {
             let written = a.written.as_ref().map_or_else(String::new, |w| format!(" written {w:?}"));
-            let part = if a.part { " no deeper" } else { "" };
-            let _ = write!(out, "apply {}({}){written}{part}", atom(f, &a.f), atoms(f, &a.args));
+            let _ = write!(out, "apply {}({}){written}", atom(f, &a.f), atoms(f, &a.args));
         }
         Rhs::Freeze(a) => {
             let _ = write!(out, "freeze {}", atom(f, a));
