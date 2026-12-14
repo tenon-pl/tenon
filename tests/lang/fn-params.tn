@@ -373,9 +373,16 @@ v = 1
 # ---
 # A function parameter read as a value is a function value, which is not written.
 (import imports.flow)
-(def (f p g) g |> p |> (print p))
+(def (f p g) (print p) |> g |> p)
 
 # expect error: def (f p g): print writes p: a->b has no show: function values have no impls
+
+# ---
+# With a value before it, writing the type of one would call it there.
+(import imports.flow)
+(def (f p g) g |> p |> (print p))
+
+# expect error: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it
 
 # ---
 (import imports.flow)

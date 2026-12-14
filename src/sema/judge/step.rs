@@ -580,7 +580,7 @@ impl<'a> Judge<'a> {
         for (n, a) in all.iter().enumerate() {
             match f {
                 Fun::Builtin(b) if each.is_some_and(|e| n >= e) => {
-                    let t = self.value(s, a, k, on.filter(|_| !matches!(only(a), Pipe::Var(_))));
+                    let t = self.value(s, a, k, on);
                     self.each(b, args, type_of(&t), &mut inst.needs);
                     ts.push(t);
                 }

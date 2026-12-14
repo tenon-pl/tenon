@@ -808,38 +808,6 @@ impl<'a> Elab<'a> {
         &defs[n].sig
     }
 
-    /// The signature of the function `n` names when it lacks at most its last parameter written
-    /// alone: a built-in or a `def` (one that gives a number without parameters); `None` for
-    /// another name.
-    pub(crate) fn bare_fn(&self, n: Sym) -> Option<bool> {
-        if self.param(n).is_some() || self.value_var(n) || self.fn_var(n).is_some() {
-            return None;
-        }
-        if let Some(s) = get(n) {
-            return (!s.is_op() && !s.required()).then_some(s.last.is_none());
-        }
-        if !self.defs.contains_key(n) {
-            return None;
-        }
-        let s = self.sig_named(n);
-        (!s.required()).then_some(s.last.is_none())
-    }
-
-    /// The function `n` names written as a value, without arguments: a function variable, or a
-    /// built-in or defined function that gives elements; `None` for another name.
-    fn function_value(&mut self, n: Sym) -> Option<Pipe> {
-        if self.fn_var(n).is_some() {
-            return Some(self.fn_read(n));
-        }
-        if let Some(b) = crate::parse::names::builtin(n).filter(|b| !b.sig.is_op()) {
-            return Some(Pipe::FnValue(Arc::new(Pipe::App(Fun::Builtin(b), Vec::new().into()))));
-        }
-        let d = self.defs.get(n)?;
-        let def = d.def.clone()?;
-        self.used.push(n);
-        Some(Pipe::FnValue(Arc::new(Call::bare(&def))))
-    }
-
     /// An error where `n` cannot be a new local variable: a parameter, or the name of a
     /// variable of `VARS`, a function, a definition or a word of the language.
     pub(crate) fn local_name(&self, n: Sym) -> Result<(), String> {
@@ -1796,23 +1764,13 @@ impl<'a> Elab<'a> {
         if x.paren().is_some() {
             return self.stage(x);
         }
-        let n = match &x.node {
-            Node::Name(n) => *n,
-            _ => return self.expr(x),
-        };
-        if self.names_value(n) {
-            self.use_param(n, some_value())?;
-            return Ok(name_read(n));
-        }
-        if self.param(n).is_none() && !self.value_var(n) {
-            if self.bare_fn(n).is_some_and(|no_last| self.has_previous || no_last) {
-                return self.name_step(n);
+        match &x.node {
+            Node::Name(n) if self.names_value(*n) => {
+                self.use_param(*n, some_value())?;
+                Ok(name_read(*n))
             }
-            if let Some(f) = self.function_value(n) {
-                return Ok(f);
-            }
+            _ => self.expr(x),
         }
-        self.operand(x, &Ty::Var(ELEM))
     }
 
     /// The value `x` written out (`value_step`): a literal, or a call written with an operator;
