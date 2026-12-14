@@ -10,7 +10,7 @@ use super::walk::{Scoped, closure_binds};
 use super::*;
 use crate::host::rep::Carrier;
 use rustc_hash::FxHashSet;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// `p`, monomorphic, with the ownership of each parameter and the last use of each local marked.
 pub fn ownership(p: &Program) -> Program {
@@ -82,7 +82,8 @@ pub fn ownership(p: &Program) -> Program {
             }
         });
         read_in_arms(&f.body, &mut vec![0; f.locals.len()], &mut borrowed);
-        moves(f, &borrowed, &takes);
+        let handed = handed_on(f, &reads, &captured);
+        moves(f, &borrowed, &takes, &handed);
         shared_moves(f);
         take_fields(f);
     }
@@ -325,7 +326,7 @@ fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
         return lent;
     }
     let mut bodies = Bodies::default();
-    bodies.block(&f.body, &f.locals, &Taking { takes, params: &[], handed: &none, lent: &none }, false);
+    bodies.block(&f.body, &f.locals, &Taking { takes, params: &[], handed: &Default::default(), lent: &none }, false);
     bodies.taken.sort_unstable();
     bodies.copies.sort_unstable();
     for ((l, c), span) in all.iter().zip(&bodies.spans) {
@@ -490,7 +491,7 @@ fn aliases_here(s: &Stmt, locals: &[Local], f: &mut impl FnMut(LocalId, LocalId)
 struct Taking<'a> {
     takes: &'a [Vec<bool>],
     params: &'a [LocalId],
-    handed: &'a BTreeSet<LocalId>,
+    handed: &'a BTreeMap<LocalId, LocalId>,
     lent: &'a BTreeSet<LocalId>,
 }
 
@@ -541,7 +542,7 @@ fn taken_here(s: &Stmt, cx: &Taking, f: &mut impl FnMut(LocalId, Option<LocalId>
                     && matches!(c.tail, Tail::Loop { .. })
                 {
                     for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
-                        if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains(x)) {
+                        if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains_key(x)) {
                             take(&Atom::Local(*q), None);
                         }
                     }
@@ -589,7 +590,7 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
 }
 
 /// Marks in `f` the moves `last_reads` finds of the locals a statement reads once.
-fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
+fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], handed: &BTreeMap<LocalId, LocalId>) {
     let (mut found, mut rets) = (crate::hash::FastMap::default(), crate::hash::FastMap::default());
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
@@ -605,7 +606,7 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
         m.retain(|l| here.partition_point(|x| x <= l) - here.partition_point(|x| x < l) == 1);
         m
     };
-    last_reads(f, borrowed, takes, &mut |s, m| {
+    last_reads(f, borrowed, takes, handed, &mut |s, m| {
         found.insert(std::ptr::from_ref(s) as usize, once(s, m));
     }, &mut |b, m| {
         rets.insert(std::ptr::from_ref(b) as usize, m);
@@ -696,7 +697,7 @@ fn each_block(b: &Block, f: &mut dyn FnMut(&Block)) {
 /// copied as a word, or a variable bound more than once; a branch's body is walked as an arm of
 /// the call given it (`Closure::branch`). `put_ret` on each block and whether its result is such
 /// a local.
-pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], put: &mut dyn FnMut(&Stmt, Vec<LocalId>), put_ret: &mut dyn FnMut(&Block, bool)) {
+pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], handed: &BTreeMap<LocalId, LocalId>, put: &mut dyn FnMut(&Stmt, Vec<LocalId>), put_ret: &mut dyn FnMut(&Block, bool)) {
     let n = f.locals.len();
     let mut bound = vec![0u32; n];
     count_binds(&f.body, &mut bound);
@@ -718,7 +719,7 @@ pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<b
     let live = Live { on: vec![0; n], epoch: 1, log: Vec::new() };
     let mut branches = crate::hash::FastMap::default();
     branches_of(&f.body, &mut branches);
-    let mut w = Moves { movable, refs, free, branches, takes, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
+    let mut w = Moves { movable, refs, free, branches, takes, handed, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
     w.block(&f.body);
 }
 
@@ -991,6 +992,8 @@ struct Moves<'a> {
     free: Free,
     branches: crate::hash::FastMap<LocalId, &'a Closure>,
     takes: &'a [Vec<bool>],
+    /// `handed_on`: the call that hands on a copy reads the parameter it copies.
+    handed: &'a BTreeMap<LocalId, LocalId>,
     live: Live,
     epochs: u32,
     mark: Vec<u32>,
@@ -1072,6 +1075,7 @@ impl Moves<'_> {
         };
         for l in &direct {
             self.refs.get(*l).iter().for_each(|x| hold(*x));
+            self.handed.get(l).into_iter().for_each(|q| hold(*q));
         }
         if let Some(c) = closure {
             // What a closure bound in the body reads through others, the body reads too.
@@ -1453,7 +1457,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && (held(*y) || shared(*y)) => (*x, false, Some(*y)),
             _ => return false,
         };
-        if handed.contains(&x) {
+        if handed.contains_key(&x) {
             return true;
         }
 
@@ -1684,14 +1688,14 @@ pub(crate) fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<
 /// The copies `let x = q` of a value parameter or the input `q` of `f`, which its body never
 /// binds, whose one read hands `x` to a self tail call in the place of `q`: the call hands `q`
 /// on as it is.
-fn handed_on(f: &FnDef, reads: &[u32], captured: &[bool]) -> BTreeSet<LocalId> {
+fn handed_on(f: &FnDef, reads: &[u32], captured: &[bool]) -> BTreeMap<LocalId, LocalId> {
     let params: Vec<LocalId> = f.params.iter().map(|q| q.local).chain(f.input).collect();
     let mut param = vec![false; f.locals.len()];
     params.iter().for_each(|q| param[*q as usize] = true);
     let mut bound = vec![0u32; f.locals.len()];
     count_binds(&f.body, &mut bound);
     let mut copies: crate::hash::FastMap<LocalId, LocalId> = Default::default();
-    let mut out = BTreeSet::new();
+    let mut out = BTreeMap::new();
     walk_stmts(&f.body, &mut |s| match &s.kind {
         StmtKind::Let(x, Rhs::Atom(Atom::Local(q))) if param[*q as usize] && bound[*q as usize] == 0 && bound[*x as usize] == 1 && reads[*x as usize] == 1 && !captured[*x as usize] => {
             copies.insert(*x, *q);
@@ -1701,7 +1705,7 @@ fn handed_on(f: &FnDef, reads: &[u32], captured: &[bool]) -> BTreeSet<LocalId> {
                 if let Atom::Local(x) = a
                     && copies.get(x) == Some(q)
                 {
-                    out.insert(*x);
+                    out.insert(*x, *q);
                 }
             }
         }

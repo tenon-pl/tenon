@@ -1367,7 +1367,7 @@ impl<'f> Cc<'f> {
         count(&f.body, &mut uses);
         let mut moves = FastMap::default();
         let naive = naive();
-        crate::ir::own::last_reads(f, &Default::default(), &[], &mut |s, mut m| {
+        crate::ir::own::last_reads(f, &Default::default(), &[], &Default::default(), &mut |s, mut m| {
             if !m.is_empty() && !naive {
                 m.sort_unstable();
                 moves.insert(std::ptr::from_ref(s) as usize, m);

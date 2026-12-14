@@ -353,3 +353,12 @@ xs = (list.one 1)
 # expect warning: def (held l n): parameter l is never used in the body
 # expect warning: 3 does not read the previous step's output, which is dropped
 # expect warning: 4 does not read the previous step's output, which is dropped
+
+# ---
+# A parameter that a copy hands on to a self tail call, which another argument takes before it or in it.
+(import imports.flow)
+(def (added k:num l:[num] q:[num]) (z = q |> (if (k < 1) l (added (k - 1) (list.concat l q) z) 0)))
+(def (given k:num l:[num] q:[num]) (z = q |> (if (k < 1) (list.concat l q) (given (k - 1) q z) 0)))
+(print (added 3 empty (list.one 7)) (given 3 empty (list.one 7)))
+
+# expect stderr: [7, 7, 7] [7, 7]
