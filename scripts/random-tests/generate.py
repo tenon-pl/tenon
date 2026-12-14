@@ -6,7 +6,8 @@ TYPES), <it> of the type asked for, <f>, <f2>, <ff> what is written for a parame
 two, of one that gives a function,
 <apply> a function that applies one of two to what it is given,
 <any> an expression of no known type. After the type, ^ says that a value comes from the step before
-it, - that none does, and NAME:TYPE a variable the expression may read.
+it, - that none does, and NAME:TYPE a variable the expression may read. Now and then a number is read
+from a tuple of 13 to 30 positions (LONG).
 """
 import random
 import re
