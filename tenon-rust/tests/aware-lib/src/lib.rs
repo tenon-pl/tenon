@@ -12,6 +12,17 @@ pub fn each(cx: &Cx, fs: &[&dyn Step<u64, u64>], x: u64) -> Result<Vec<u64>, Err
     fs.iter().map(|f| f.call(cx, x)).collect()
 }
 
+/// The names of `f` and `g`, with `=` between them where both have the same number (`Step::id`),
+/// `/` where they do not, `?` where one has none.
+pub fn told<S: Step<u64, u64>, T: Step<u64, u64>>(cx: &Cx, f: &S, g: &T, _: u64) -> String {
+    let same = match (f.id(cx), g.id(cx)) {
+        (Some(a), Some(b)) if a == b => "=",
+        (Some(_), Some(_)) => "/",
+        _ => "?",
+    };
+    format!("{} {same} {}", f.name(cx), g.name(cx))
+}
+
 pub fn either(k: u64, p: tenon_lang::TailParam<u64>, q: tenon_lang::TailParam<u64>, x: u64) -> tenon_lang::Tail<u64> {
     match k {
         0 => q.on(x),
