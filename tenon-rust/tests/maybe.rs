@@ -44,6 +44,16 @@ p = (full 1)
 (note (f p))
 ";
 
+/// `has`, lent the global variable, compares with a host function.
+const COMPARES: &str = "\
+(type bag <full: w | empty>)
+p = (full 1)
+(def (set n:w) p = (full n) |> n)
+(def (has b:bag n:w) (case (full m) (n == m) empty 0 b))
+(note (set 2))
+(note (has p 1))
+";
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
@@ -68,6 +78,11 @@ fn compiled_code_holds_the_declared_option_tags_as_rust_option() {
 #[test]
 fn a_comparison_binds_the_global_variable_a_host_function_compares() {
     both_paths("binds", BINDS, "1\n1\n1\n");
+}
+
+#[test]
+fn a_comparison_of_a_host_function_binds_no_global_variable() {
+    both_paths("compares", COMPARES, "2\n1\n");
 }
 
 /// `program` writes `writes` in process, and compiled to Rust in the crate `name` and run.

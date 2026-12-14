@@ -15,11 +15,14 @@ pub(super) struct Binding {
     any: bool,
     /// For each function, whether a call of it may.
     fns: Vec<bool>,
+    /// By implementation and method, whether a host function implements it.
+    externs: Vec<Vec<bool>>,
 }
 
 impl Binding {
     pub(super) fn of(p: &Program) -> Binding {
-        let mut b = Binding { any: p.all().any(|f| sets(&f.body)), fns: vec![false; p.fns.len()] };
+        let externs = p.impls.iter().map(|i| i.methods.iter().map(|m| matches!(m, MethodImpl::Extern(_))).collect()).collect();
+        let mut b = Binding { any: p.all().any(|f| sets(&f.body)), fns: vec![false; p.fns.len()], externs };
         while b.any {
             let next: Vec<bool> = p.fns.iter().map(|f| Run::new(&b, f).block(&f.body)).collect();
             if next == b.fns {
@@ -68,9 +71,6 @@ impl<'a> Run<'a> {
     }
 
     fn stmt(&self, s: &Stmt) -> bool {
-        if !self.binding.any {
-            return false;
-        }
         match &s.kind {
             StmtKind::SetGlobal(..) => true,
             StmtKind::Unpack(..) => false,
@@ -79,19 +79,28 @@ impl<'a> Run<'a> {
     }
 
     fn rhs(&self, r: &Rhs) -> bool {
-        let runs = |d: &DictExpr| !d.tr().is_some_and(lower::pure_trait);
+        let b = self.binding;
+        // A function given to a host function; one given to a function of the program is run there by an `Apply`.
+        let given = || {
+            let mut runs = false;
+            walk::operands(r, &mut |a| runs |= matches!(a, Atom::Local(l) if self.function(*l)));
+            runs
+        };
+        let method = |d: &DictExpr| !d.tr().is_some_and(lower::pure_trait);
         match r {
-            Rhs::Closure(_) | Rhs::Atom(_) | Rhs::Freeze(_) => return false,
-            Rhs::Apply(_) => return true,
-            Rhs::Call(c) if self.binding.fns[c.f as usize] => return true,
-            Rhs::Convert(Conv::Fn { f, .. }, _) if self.binding.fns[*f as usize] => return true,
-            Rhs::Builtin(BuiltinCall { dicts, .. }) | Rhs::Convert(Conv::Builtin { dicts, .. }, _) if dicts.iter().any(runs) => return true,
-            Rhs::Method(m) if runs(&m.dict) => return true,
-            _ => {}
+            Rhs::Define(..) => true,
+            Rhs::Call(Call { f, .. }) | Rhs::Convert(Conv::Fn { f, .. }, _) => b.fns[*f as usize],
+            Rhs::Apply(_) => b.any,
+            Rhs::Builtin(c) => b.any && (c.dicts.iter().any(method) || given()),
+            // What it converts is the last parameter, which no host function runs.
+            Rhs::Convert(Conv::Builtin { dicts, .. }, _) => b.any && dicts.iter().any(method),
+            Rhs::Method(m) => {
+                let host = matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && b.externs[*imp as usize][m.index]);
+                b.any && (!host && method(&m.dict) || given())
+            }
+            Rhs::Case(_) | Rhs::Scope(_) => walk::blocks(r).any(|b| self.block(b)),
+            Rhs::Atom(_) | Rhs::Global(_) | Rhs::Closure(_) | Rhs::Freeze(_) | Rhs::Same(..) | Rhs::Tuple(_) | Rhs::Tag(_) => false,
         }
-        let mut given = false;
-        walk::operands(r, &mut |a| given |= matches!(a, Atom::Local(l) if self.function(*l)));
-        given || walk::blocks(r).any(|b| self.block(b))
     }
 
     /// Whether the local `l` holds a function that may bind a global variable.

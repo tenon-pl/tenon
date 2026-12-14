@@ -32,6 +32,8 @@ pub const SOURCE: &str = "\
 # Values compared; a comparison may bind global variables.
 (trait @equality @rust crate::lib::Eq (eq a) @rust eq (== x:a y:a) w)
 
+(impl (eq w) (extern @rust crate::lib::same (== x:w y:w) w))
+
 # 1 where x equals itself.
 (extern (alike x:a) w where a: eq)
 
@@ -76,6 +78,10 @@ pub fn alike<A, E: Eq<A>>(cx: &Cx, eq: &E, x: A) -> Result<u64, Error> {
     eq.eq(cx, &x, &x)
 }
 
+pub fn same(x: u64, y: u64) -> u64 {
+    u64::from(x == y)
+}
+
 pub fn seven() -> u32 {
     7
 }
@@ -113,6 +119,7 @@ pub fn library() -> Library {
     l.typed("m.+", typed!(add));
     l.typed("m.(twice w).twice", typed!(twice));
     l.typed("m.alike", typed!(alike::<Value, RunDict>));
+    l.typed("m.(eq w).==", typed!(same));
     l.typed("m.note", typed!(note));
     l.typed("m.note_maybe", typed!(note_maybe));
     l
