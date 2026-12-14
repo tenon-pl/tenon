@@ -121,7 +121,7 @@ def test_session():
     assert s.feed("-0.0") == 0.0 and s.shown == "-0.0"
     assert s.feed("(def (inc x) x + 1)\n(def (fn_of g:_->_) g)") is None
     assert s.feed("(inc 1)") == 2 and s.shown == "2"
-    with pytest.raises(tenon.Error, match="inc takes x:num; here it gets a num"):
+    with pytest.raises(tenon.Error, match="inc takes x:num; the value before it, a num, fits, but no @junction here hands it on"):
         s.feed("inc")
     f = s.feed("(fn_of inc)")
     assert isinstance(f, tenon.Function) and s.shown == "num->num"
@@ -217,7 +217,7 @@ def test_errors_are_those_of_the_command():
         tenon.run("256u8")
     with pytest.raises(tenon.Error, match="^the program writes its value red: color has no show: "):
         tenon.run("(type color <red | blue>)\nred")
-    with pytest.raises(tenon.Error, match="num->num has no show: function values have no impls$"):
+    with pytest.raises(tenon.Error, match="^the program writes its value, and inc is num->num .*: function values have no show$"):
         tenon.run("(def (inc x:num) x + 1)\ninc")
 
 
