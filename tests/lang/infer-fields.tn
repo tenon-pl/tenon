@@ -179,3 +179,121 @@
 (rule (.run = m, .name = "m"))
 
 # expect error: m is @inline, a macro put in place where it is written, which is no function value: the field run takes num->num; write the steps it stands for, or define m without @inline
+
+# ---
+# The field tells the type of what it is read from.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type (box a) <box: (v: a, n: num)>)
+(type (op a) <run: (f: num->a, again: num)>)
+(def (rich p) (.balance p) > 100)
+(def (step p) p |> .balance)
+(def (both p) ((.name p), (.balance p)))
+(def (held b) (.v b))
+(def (more b) (.v b) + (.n b))
+(def (fn o) (.f o))
+(def (inner b) (.name (.v b)))
+(def (each l) (list.map .v l))
+(def (named f:account->text p) (f p))
+(def @inline (bal p) (.balance p))
+(def (via p) (bal p))
+(def (up n p) (if (n == 0) (.balance p) (down (n - 1) p) 0))
+(def (down n q) (up n q))
+(print (named .name (acc ("a", 1))))
+
+# expect stderr: a
+# expect signature rich: (rich p:account) num
+# expect signature step: (step p:account) num
+# expect signature both: (both p:account) (text, num)
+# expect signature held: (held b:(box a)) a
+# expect signature more: (more b:(box num)) num
+# expect signature fn: (fn o:(op a)) num->a
+# expect signature inner: (inner b:(box account)) text
+# expect signature each: (each l:[(box a)]) [a]
+# expect signature named: (named f:account->text p:account) text
+# expect signature via: (via p:account) num
+# expect signature up: (up n:num p:account) num
+# expect signature down: (down n:num q:account) num
+# expect warning: (def (rich p) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (step p) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (both p) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (held b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (more b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (fn o) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (inner b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (each l) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (via p) ...) is never used: it runs only where a later item calls it
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p:num) (.balance p))
+
+# expect error: def (f p): .balance takes x:account; p is num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.balance p) == "a")
+
+# expect error: def (f p): (.balance p) == "a" compares num and text
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(print (.balance 3))
+
+# expect error: .balance takes x:account; 3 gives num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+3 |> .balance
+
+# expect error: .balance takes x:account; here it gets a num: (.balance x:account) num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(print .balance)
+
+# expect error: print writes .balance: account->num has no show: function values have no impls
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+f:num->num = .balance
+
+# expect error: f holds num->num; .balance is account->num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+f = .balance
+
+# expect error: f = .balance: .balance gives account->num, a function value: a variable holds one where a function type is written for it, as in f:account->num = ...
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type person <per: (age: num)>)
+(def (f p) (.balance p) + (.age p))
+
+# expect error: def (f p): p goes where .balance takes x:account and where .age takes x:person
+
+# ---
+(type (box a) <box: (v: a, n: num)>)
+(def (f b:(box text)) (.v b) + 1)
+
+# expect error: def (f b): .v takes x:(box num) here, for x:(box a); b is (box text)
+
+# ---
+(type rule <rule: (run: num->num)>)
+(def (f r) (print (.run r)))
+
+# expect error: def (f r): print writes (.run r): num->num has no show: function values have no impls
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(acc .name)
+
+# expect error: acc takes v:(text, num); .name is account->text (the program starts with no previous output)
+
+# ---
+(type shape <circle: (r: num)>)
+(circle (.r))
+
+# expect error: circle takes v:num; .r is shape->num (the program starts with no previous output)

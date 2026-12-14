@@ -174,7 +174,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 | `browse(module=None)` | 同 `:browse` |
 | `show()` | 同 `:show` |
 | `history` | 读入成功的项，同 `:save` 写出的 |
-| `complete(prefix)` | 以 `prefix` 开头、程序看得见的名字，排好序 |
+| `complete(prefix)` | 以 `prefix` 开头、程序看得见的名字，也有字段（`.FIELD`），排好序 |
 
 <a id="host-module"></a>
 ## 5. 宿主的模块

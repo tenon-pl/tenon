@@ -253,7 +253,7 @@ make:(text, num)->account = acc
 (type shape <circle: (r: num)>)
 (circle (.r))
 
-# expect error: .r is written only with a =: (TAG (.r = VALUE)) makes a value, the pattern (TAG (NAME = .r)) of case takes one apart
+# expect error: circle takes v:num; .r is shape->num (the program starts with no previous output)
 
 # ---
 .name = 3
@@ -263,17 +263,17 @@ make:(text, num)->account = acc
 # ---
 (print .name)
 
-# expect error: .name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart
+# expect error: no type here has a field name
 
 # ---
 (print (1 + .name))
 
-# expect error: .name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart
+# expect error: no type here has a field name
 
 # ---
 (def (f x) x |> .name)
 
-# expect error: .name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart
+# expect error: no type here has a field name
 
 # ---
 (type pair <two: (num, num) | dot>)
@@ -315,18 +315,18 @@ make:(text, num)->account = acc
 # A run of symbols is one token, its dot too.
 (print (3 |>.x))
 
-# expect error: expected ), found |>.
+# expect error: |>.x is the symbols |>. and the name x: write |> .x
 
 # ---
 (print (-.x))
 
-# expect error: -. is no prefix operator here: no visible (prefix ...) declares it
+# expect error: -.x is the symbols -. and the name x: write -(.x)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc (.name = "a",.balance = 1))
 
-# expect error: an assignment is a step; compare with ==
+# expect error: ,.balance is the symbols ,. and the name balance: write , .balance
 
 # ---
 # Patterns: each field once, with its dot, by fields or by position.
@@ -417,3 +417,262 @@ make:(text, num)->account = acc
 # expect stderr: 2 2
 # expect warning: f: variable x is bound again before its value is read
 # expect warning: g: variable x is bound again before its value is read
+
+# ---
+# A field read where no type here has it.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.balanc p))
+
+# expect error: no type here has a field balanc; did you mean .balance?
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) p |> .size)
+
+# expect error: no type here has a field size
+
+# ---
+# As a tag, a field is read after the type that has it.
+(def (f p) (.balance p))
+(type account <acc: (name: text, balance: num)>)
+
+# expect error: no type here has a field balance
+
+# ---
+(def (f p) (case (acc (b = .balance)) b p))
+(type account <acc: (name: text, balance: num)>)
+
+# expect error: unknown name acc
+
+# ---
+# A module only another one imports is not looked in.
+(import @qualified imports.zoo)
+(print (.balance (imports.zoo.open "a")))
+
+# expect error: no type here has a field balance
+
+# ---
+# Several types with the field, some of them only in one tag.
+(type person <per: (name: text)>)
+(type dog <dog: (name: text, age: num)>)
+(def (f p) (.name p))
+
+# expect error: .name is a field of person and of dog: write .person.name or .dog.name
+
+# ---
+(type person <per: (name: text) | nobody>)
+(type dog <dog: (name: text, age: num)>)
+(type cat <cat: (name: text)>)
+(def (f p) (.name p))
+
+# expect error: .name is a field of person, of dog and of cat: write .person.name or .dog.name or .cat.name
+
+# ---
+(import @qualified imports.zoo)
+(type person <per: (name: text)>)
+(def (f p) (.name p))
+
+# expect error: .name is a field of imports.zoo.dog and of person: write .imports.zoo.dog.name or .person.name
+
+# ---
+(import imports.zoo)
+(type dog <dog2: (name: text)>)
+(def (f p) (.name p))
+
+# expect error: .name is a field of imports.zoo.dog and of program.dog: write .imports.zoo.dog.name or .program.dog.name
+
+# ---
+(import imports.zoo)
+(type dog <dog2: (name: text)>)
+(def (f p) (.dog.name p))
+
+# expect error: .dog.name: dog is ambiguous: program.dog and imports.zoo.dog are both visible; write one of them
+
+# ---
+# Only some tags have the field, or with other types.
+(type shape <circle: (r: num) | dot>)
+(def (f s) (.r s))
+
+# expect error: .r: shape has the field r only in its tag circle: read it with case
+
+# ---
+(type shape <circle: (r: num) | ring: (r: num, w: num) | sq: (w: num)>)
+(def (f s) (.r s))
+
+# expect error: .r: shape has the field r only in its tags circle and ring: read it with case
+
+# ---
+(type shape <circle: (r: num) | ring: (r: text, w: num)>)
+(def (f s) (.r s))
+
+# expect error: .r: the field r of shape is num in circle and text in ring: read it with case
+
+# ---
+(type shape <circle: (r: num) | dot>)
+(def (f s) (.shape.r s))
+
+# expect error: .r: shape has the field r only in its tag circle: read it with case
+
+# ---
+(type (two a b) <x1: (v: a) | x2: (v: b)>)
+(def (f s) (.v s))
+
+# expect error: .v: the field v of two is a in x1 and b in x2: read it with case
+
+# ---
+# The type written before the field.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.accoun.name p))
+
+# expect error: .accoun.name: no type accoun is seen here; did you mean account?
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.acc.name p))
+
+# expect error: .acc.name: no type acc is seen here
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.account.nam p))
+
+# expect error: account has no field nam; did you mean .name?
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.account.size p))
+
+# expect error: account has no field size; it has .name and .balance
+
+# ---
+(type account <acc: (text, num)>)
+(def (f p) (.account.size p))
+
+# expect error: account has no fields with names: read it with case
+
+# ---
+(import @qualified imports.zoo)
+(def (f p) (.dog.name p))
+
+# expect error: .dog.name: no type dog is seen here; dog is not opened: write .imports.zoo.dog.name
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.zoo.account.name p))
+
+# expect error: .zoo.account.name: no module zoo
+
+# ---
+# A call takes the one value.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.balance p 1))
+
+# expect error: .balance takes 1 argument; |> gives the last: (.balance x:account) num
+
+# ---
+# A field right after a value.
+(type account <acc: (name: text, balance: num)>)
+(def (g p:account) p)
+(def (f p) (g p).balance)
+
+# expect error: (...).balance reads no field: write (.balance (...)) or (...) |> .balance
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (g p:account) p)
+(def (f p) 1 + (g p).balance * 2)
+
+# expect error: (...).balance reads no field: write (.balance (...)) or (...) |> .balance
+
+# ---
+(print "a".b)
+
+# expect error: "a".b reads no field: write (.b "a") or "a" |> .b
+
+# ---
+# NAME.FIELD of a parameter or a variable, also of one named as a module is.
+(type account <acc: (name: text, balance: num)>)
+(type bank <bank: (owner: account)>)
+(def (f p) p.balance)
+
+# expect error: p.balance is balance of a module p: a field is read as (.balance p)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type bank <bank: (owner: account)>)
+(def (f p) p.owner.name + 1)
+
+# expect error: p.owner.name is name of a module p.owner: a field is read as (.name (.owner p))
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (p.balance) + 1)
+
+# expect error: p.balance is balance of a module p: a field is read as (.balance p)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 1))
+(print ann.balance)
+
+# expect error: ann.balance is balance of a module ann: a field is read as (.balance ann)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f n:num) (x = (acc ("a", n)) |> x.balance))
+
+# expect error: x.balance is balance of a module x: a field is read as (.balance x)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f list) list.balance)
+
+# expect error: list.balance is balance of a module list: a field is read as (.balance list)
+
+# ---
+# With no such field, and a name of the module.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) p.size)
+
+# expect error: no module p
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, map: num)>)
+(def (inc n:num) n + 1)
+(def (f list) (list.map inc list))
+(print (f (list.one 1)))
+
+# expect stderr: [2]
+
+# ---
+# Symbols right before the dot.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) p|>.balance)
+
+# expect error: |>.balance is the symbols |>. and the name balance: write |> .balance
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (1+.balance p))
+
+# expect error: +.balance is the symbols +. and the name balance: write +(.balance)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) x=.balance)
+
+# expect error: =.balance is the symbols =. and the name balance: write = .balance
+
+# ---
+# A dot apart from its name, and one that follows a field.
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (. balance p))
+
+# expect error: expected a name or (, found .
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f p) (.balance. p))
+
+# expect error: expected ), found .

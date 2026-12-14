@@ -908,7 +908,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 | `browse(m)` | 模块 `m` 的列表，`None` 是程序自己的模块 |
 | `show()` | 到现在的程序，一项一行，供阅读 |
 | `history()` | 读入成功的项，照 `tenon repl` 读的写法，`:save` 写出的 |
-| `complete(prefix)` | 以 `prefix` 开头、程序看得见的名字，排好序 |
+| `complete(prefix)` | 以 `prefix` 开头、程序看得见的名字，也有字段（`.FIELD`），排好序 |
 
 **`shell::main`**
 

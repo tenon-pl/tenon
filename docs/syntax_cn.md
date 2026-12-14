@@ -24,7 +24,7 @@
   | `...` | 写取多个实参的参数 |
   | `.` | 紧接在名字前面是字段；单独没有用处 |
 
-- **字段**是 `.` 加紧接着的名字，是一个记号：`.balance`（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。`.` 旁边有别的符号字符时不自成一串：`|>.x` 是运算符名 `|>.` 和 `x`；写 `|> .x`。
+- **字段**是 `.` 加紧接着的名字，是一个记号：`.balance`，前面带类型时是 `.account.balance`，中间没有空白（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。`.` 旁边有别的符号字符时不自成一串：`|>.x` 是运算符名 `|>.` 和 `x`；写 `|> .x`，还有 `, .x`、`-(.x)`。字段不能紧接在一个值后面：`(f x).b` 是错误，写 `(.b (f x))`。
 - 别的串都是**运算符名**：`+`、`==`、`||`、`|`、`+.`、`<=>`、`=-` 各是一个运算符名。所以：
   ```
   a+b       # 三个词：a、+、b
@@ -191,6 +191,7 @@ HEAD    := FOREIGN | DEFINED | '(' (FOREIGN | DEFINED) NAME+ ')' | NOTATION   # 
 statement := program
 program := step ('|>' step)*               # 一条序列，给出最后一步给出的值，不管是什么类型
 step    := NAME                            # 不带参数的函数（包括 def 定义的），或变量、参数的值（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
+         | READ                            # 取字段的函数（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | expr                            # 写出的值：字面量或运算符表达式（《[表达式](expressions_cn.md#operators)》 第 1 节）
          | NAME (':' TYPE)? '=' item       # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）；类型和值核对，函数类型绑定函数变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）
          | '(' BIND (',' BIND)+ ')' '=' item   # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
@@ -204,9 +205,11 @@ atom    := NUM | STRING                    # 字面量
          | item                            # 操作数：值参数的实参，类型由检查给
 item    := NAME | NUM | STRING | TUPLE     # 一项：名字、字面量、元组（《[元组](tuples_cn.md)》）
          | '(' FUNC arg* last? ')'         # 调用
+         | READ                            # 函数值，同函数的名字
          | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # 有这些字段的标签的调用（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | '(' program ')'                 # 括号里的管线：一条序列，给出最后一步的值
 FIELD   := '.' NAME                        # 一个记号，'.' 后面没有空白（第 1 节）
+READ    := FIELD | '.' TYPENAME FIELD      # 一个记号；TYPENAME 是类型定义的名字，可以带模块 M.NAME；FUNC 可以是 READ
 OP      := 运算符名，可带模块 M.SYM          # 不是保留的符号串的符号串（第 1 节）
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函数（《[函数定义](functions_cn.md)》）；没有 body 时没有结果
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）

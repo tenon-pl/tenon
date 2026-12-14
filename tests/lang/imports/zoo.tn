@@ -1,0 +1,7 @@
+# A type with a field other types have too, and a module only this one imports.
+(import @qualified imports.accounts)
+(type @derive show dog <dog: (name: text, age: num)>)
+(def (older n:num d) (dog (.age = (.age d) + n, .name = (.dog.name d))))
+(def (rich p) (.balance p) > 100)
+(def @inline (years d) (.age d) * 7)
+(def (open name:text) (imports.accounts.new name))

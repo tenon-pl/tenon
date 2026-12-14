@@ -269,3 +269,198 @@ s = (seg (.tag = (1, "t"), .to = (p2 (.y = 4, .x = 3)), .from = (p2 (.x = 1, .y 
 (print ((v2 (.minor = 9, .major = 1)) < (v2 (.minor = 0, .major = 2))))
 
 # expect stderr: 1
+
+# ---
+# Reading a field: .FIELD is a function, called, given a value, passed and put in a variable.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+ann = (acc (.name = "ann", .balance = 5))
+bob = (acc (.name = "bob", .balance = 2))
+(print (.balance ann) (.name ann) ((.balance ann)))
+ann |> .balance |> (print id)
+ann |> (.balance) |> (print id)
+both = (list.concat (list.one ann) (list.one bob))
+(print (list.map .balance both) (list.map (.balance) both) (list.filter (.balance > 4) both))
+names = (both |> .name)
+(print names)
+balance_of:account->num = .balance
+(print (balance_of bob) (list.map balance_of both))
+(def (rich p) (.balance p) > 4)
+(def (rich_step p) p |> .balance |> (id > 4))
+(print (rich ann) (rich bob) (rich_step ann) (rich_step bob))
+
+# expect stderr: 5 ann 5
+# expect stderr: 5
+# expect stderr: 5
+# expect stderr: [5, 2] [5, 2] [(acc (ann, 5))]
+# expect stderr: [ann, bob]
+# expect stderr: 2 [5, 2]
+# expect stderr: 1 0 1 0
+# expect value: 5
+
+# ---
+# In operands, tuples, arguments, what a tag is given and after one step or several.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+ann = (acc ("ann", 5))
+(print (1 + (.balance ann)) ((.balance ann) * 2 + (.balance ann)))
+(print (ann |> .balance + 1) (ann |> .balance * .balance) (ann |> (.name, .balance) |> (id, id)))
+(print ((.balance ann), (.name ann)) (acc (.name = (.name ann), .balance = (.balance ann) + 1)))
+ann |> (acc (.balance = .balance + 1, .name = .name)) |> (print id)
+(x, y) = (ann |> (.balance, .name))
+(print x y)
+z = (ann |> .balance)
+(print (if ((.balance ann) > 3) (.name ann) "poor" 0))
+(print z)
+
+# expect stderr: 6 15
+# expect stderr: 6 25 ((ann, 5), (ann, 5))
+# expect stderr: (5, ann) (acc (ann, 6))
+# expect stderr: (acc (ann, 6))
+# expect stderr: 5 ann
+# expect stderr: ann
+# expect stderr: 5
+# expect value: (acc (ann, 6))
+
+# ---
+# In @inline functions, branches of case, closures, and functions that call each other.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(type @derive show rec <nil | cell: (head: account, rest: rec)>)
+(def @inline (twice p) (.balance p) * 2)
+(def @inline (over n p) (.balance p) > n)
+(def @inline (doubled) .balance * 2)
+ann = (acc ("ann", 5))
+(print (twice ann) (over 4 ann) (over 5 ann) (ann |> doubled) (ann |> twice))
+(def (total r) (case nil 0 (cell (h = .head, t = .rest)) (.balance h) + (total t) r))
+(def (top r) (case nil "none" (cell (h, _)) (h |> .name) r))
+(print (total (cell (ann, (cell (ann, nil))))) (top (cell (ann, nil))) (top nil))
+(def (even p n:num) (if (n == 0) (.balance p) (odd p (n - 1)) 0))
+(def (odd p n:num) (if (n == 0) (.balance p) + 100 (even p (n - 1)) 0))
+(print (even ann 4) (even ann 3))
+(def (add_to p) (list.map (id + (.balance p))))
+(print ((list.one 1) |> (add_to ann)))
+
+# expect error: print writes ((one 1) |> (add_to ann)): [num]->[num] has no show: function values have no impls
+
+# ---
+# A type with parameters, at several types; a field of the type itself; one value with a name.
+(import imports.flow)
+(type @derive show (box a) <box: (v: a, n: num)>)
+(type @derive show (tree a) <node: (v2: a, kids: [(tree a)])>)
+(type @derive show one <single: (p: (num, text))>)
+(print (.v (box (1, 2))) (.v (box ("a", 2))) (.n (box ("a", 2))) (.v (.v (box ((box (1.5, 2)), 3)))))
+t = (node (1, (list.one (node (2, empty)))))
+(print (.v2 t) (list.map .v2 (.kids t)) (t |> .kids |> .v2))
+(print (.p (single (.p = (1, "a")))))
+(def (get b) (.v b))
+(def (sum b) (.v b) + (.n b))
+(print (get (box ("t", 1))) (sum (box (3, 4))))
+
+# expect stderr: 1 a 2 1.5
+# expect stderr: 1 [2] [2]
+# expect stderr: (1, a)
+# expect stderr: t 7
+
+# ---
+# Several tags that all have the field, at any position, with one type.
+(import imports.flow)
+(type @derive show shape <circle: (r: num, name: text) | sq: (name: text, side: num, r: num) | dot: (name: text)>)
+(type @derive show two <aa: (k: num) | bb: (j: text, k: num)>)
+(print (.name (circle (1, "c"))) (.name (sq ("s", 2, 3))) (.name (dot "d")))
+(print (.k (aa 1)) (.k (bb ("x", 2))) )
+
+# expect stderr: c s d
+# expect stderr: 1 2
+
+# ---
+# A field that holds a function gives it as any call gives a function value.
+(import imports.flow)
+(type (op a) <run: (f: num->a, again: num)>)
+(type rule <rule: (run: num->num) | other: (id2: num, run: num->num)>)
+(type pick <pick: (by: num->num->num)>)
+(type (box a) <box: (v: a, n: num)>)
+(def (inc n:num) n + 1)
+(def (add k:num n:num) k * 10 + n)
+f:num->num = (.f (run (inc, 1)))
+g:num->num = (.run (rule inc))
+h:num->num = (.run (other (1, (add 2))))
+k:num->num->num = (.by (pick add))
+v:num->num = (.v (box (inc, 1)))
+(print (f 1) (g 2) (h 3) (k 4 5) (v 6))
+(print (list.map (.f (run (inc, 1))) (list.one 4)))
+s1:num->num = (.f (run (inc, 1)))
+3 |> s1 |> (print id)
+(def (go n:num o) (s:num->_ = (.f o) |> (s n)))
+(print (go 3 (run (inc, 1))) (go 3 (run (show, 1))))
+(def (get o) (.f o))
+w:num->text = (get (run (show, 1)))
+(print (w 5))
+
+# expect stderr: 2 3 23 45 7
+# expect stderr: [5]
+# expect stderr: 4
+# expect stderr: 4 3
+# expect stderr: 5
+# expect value: 4
+
+# ---
+# A field has a name of its own: a function, a parameter, a variable, a module and a word of the
+# language of that name stand beside it.
+(import imports.flow)
+(type r <r2: (list: num, case: num, inc: num, r: num, def: num)>)
+(def (inc n:num) n + 1)
+(def (f list) (.list list) + (.case list) + (inc (.inc list)))
+(def (new r) (.r r))
+x = (r2 (1, 2, 3, 4, 5))
+(print (f x) (new x) (.def x))
+
+# expect stderr: 7 4 5
+
+# ---
+# Types of one field name: the type is written, with its module where its name needs one.
+(import imports.flow)
+(import @qualified imports.zoo)
+(type person <per: (name: text, boss: text)>)
+(type (pet a) <pet: (name: a)>)
+ann = (per ("ann", "bob"))
+rex = (imports.zoo.dog ("rex", 3))
+(print (.person.name ann) (.boss ann) (.person.boss ann) (ann |> .person.name) (.imports.zoo.dog.name rex) (.pet.name (pet 4)))
+(print (list.map .person.name (list.one ann)) (.age rex) (.imports.zoo.dog.age rex) (rex |> (imports.zoo.older 2) |> .age))
+(print (imports.zoo.years rex))
+
+# expect stderr: ann bob bob ann rex 4
+# expect stderr: [ann] 3 3 5
+# expect stderr: 21
+
+# ---
+# The fields of an opened module and of one imported @qualified, by the field alone; the type by
+# its name where the module is opened.
+(import imports.flow)
+(import imports.zoo)
+(import @qualified imports.accounts)
+a = (open "ann")
+(print (.balance (imports.accounts.deposit 200 a)) (a |> (imports.accounts.deposit 200) |> rich) (.imports.accounts.account.name a))
+(print (.age (dog ("rex", 3))) (.dog.name (dog ("rex", 3))) (years (dog ("rex", 3))))
+
+# expect stderr: 200 1 ann
+# expect stderr: 3 rex 21
+
+# ---
+# The fields of a type a registered source defines.
+(import toy)
+(def (ends p) ((.right p), (.left p)))
+(print (ends (duo (1, "a"))) (.duo.left (duo (1, 2))) (.toy.duo.left (duo (3, 4))) (.left (swap_duo (duo (5, 6)))))
+
+# expect stderr: (a, 1) 1 3 6
+
+# ---
+# A value read through its fields stays as it is, and one shared is read without a change.
+(import imports.flow)
+(type @derive show p <p2: (xs: [num], n: num)>)
+v = (p2 ((list.concat (list.one 1) (list.one 2)), 3))
+w = (.xs v)
+(def (join q) (list.concat (.xs q) (.xs q)))
+(print (join v) w (list.concat w w) v)
+
+# expect stderr: [1, 2, 1, 2] [1, 2] [1, 2, 1, 2] (p2 ([1, 2], 3))

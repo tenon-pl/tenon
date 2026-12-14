@@ -60,6 +60,8 @@ time_limit:num = unlimited
 (def @inline (cap) (new_tally limit))
 # 1 once the clock is past time_limit.
 (def (past) clock >= time_limit)
+# p with its two values exchanged.
+(def (swap_duo p) (duo ((.right p), (.left p))))
 # p, or its input as it is once the clock is past time_limit.
 (def @inline (timed p) (if past id p all_of))
 # p repeated while it changes the first element, at most n times; rest after the n-th when

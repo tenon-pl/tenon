@@ -480,7 +480,7 @@ A value of a sum type is a tag and the value it carries.
 <a id="fields"></a>
 ## 8. Fields
 
-The positions of the tuple a tag carries may have names, its fields; a value is then made and taken apart by them as well as by position.
+The positions of the tuple a tag carries may have names, its fields; a value is then made, read and taken apart by them as well as by position.
 
 ```
 (type @derive show account <acc: (name: text, balance: num)>)
@@ -488,7 +488,9 @@ The positions of the tuple a tag carries may have names, its fields; a value is 
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
 (def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
 (ann |> (deposit 5))                                                       # (acc (ann, 5))
-(def (balance_of a) (case (acc (b = .balance)) b a))                       # (balance_of a:account) num
+(.balance ann)                                                             # 0
+(def (rich a) (.balance a) > 100)                                          # (rich a:account) num
+((list.one ann) |> .name)                                                  # [ann]
 (acc ("bob", 7))                                                           # by position, as without names
 ```
 
@@ -496,6 +498,9 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - The names belong to the tag, not to the type of what it carries: `acc` is a function of a `(text, num)`, and a tuple type has no names anywhere else.
 - **Making**: `(TAG (.NAME = VALUE, ...))` writes each field exactly once, in any order. The values are evaluated in the order written. Each is one item, read as at that position of `(TAG (A, B))` (section 3).
 - It is written only as the argument of a tag that has the fields, `TAG` or `MODULE.TAG`. `(acc ("ann", 0))` and `("ann", 0) |> acc` work as for any tag.
+- **Reading**: `.FIELD` is a function `T->F`, `T` the type that has the field and `F` the type of the field: `.balance` is `account->num`. It is written wherever a function is, with the same rules: `(.balance a)`, `a |> .balance`, `(list.filter (.balance > 4))`.
+- The field tells the type, as a tag tells that of `case`. Where several types seen have the field, the type is written before it, `.TYPE.FIELD` or `.MODULE.TYPE.FIELD`: `.person.name`.
+- A type with several tags has `.FIELD` where every tag has the field, of one type; otherwise write `case`.
 - **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
 - One value or pattern is written by fields or by position, not both.
 - A `.` and a name right after it is a field ([Lexical structure and syntax](syntax.md#lexical) section 1).
@@ -515,6 +520,22 @@ double = (rule (.run = (id * 2), .name = "double"))
 (area (rect (.h = 2, .w = 5)))                                             # 10
 ```
 
+```
+(type person <per: (name: text, age: num)>)
+(type dog <dog: (name: text)>)
+(type (box a) <box: (v: a, n: num)>)
+(type event <start: (at: num) | stop: (why: text, at: num)>)
+
+p = (per ("ann", 30))
+(.age p)                                                                   # 30
+(.person.name p)                                                           # ann
+(p |> (.person.name, .age))                                                # (ann, 30)
+(def (held b) (.v b))                                                      # (held b:(box a)) a
+(.at (stop ("done", 7)))                                                   # 7
+age_of:person->num = .age
+(list.map age_of (list.one p))                                             # [30]
+```
+
 </details>
 
 <details>
@@ -523,7 +544,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 **Names**
 
 - A field is a name without a module, and not `_`. Fields are apart from all other names: a field may have the name of a function, variable, parameter, module, type or word of the language, and several tags may have fields of one name.
-- A field is looked up in the tag it is written with, so it needs no module.
+- Where a value is made or taken apart, a field is looked up in the tag it is written with, so it needs no module.
 
 **Definitions**
 
@@ -535,6 +556,17 @@ double = (rule (.run = (id * 2), .name = "double"))
 - A name bound in one field is read in those written after it.
 - `print` and an impl by `@derive show` write the value by position: `(acc (ann, 0))`.
 - Printed programs and messages write it by fields, in the order written.
+
+**Reading**
+
+- `.FIELD` is looked up among the types with that field in some tag, of this module, the modules it imports, also with `@qualified`, and the modules every program opens; not of modules that only another module imports. Like a tag, it is read after the type's definition.
+- Every such type counts, also one that has the field only in some tags: so it is ambiguous by what the types are, not by where it stands.
+- `TYPE` in `.TYPE.FIELD` is looked up as any type's name ([Names and modules](modules.md#lookup) section 4): the type of a module imported with `@qualified` is written with its module, `.zoo.dog.name`.
+- For a type with parameters it is a function of every instance, `(.v x:(box a)) a`.
+- A field that holds a function gives it as any call gives a function value: after `(type rule <rule: (name: text, run: num->num)>)`, `f:num->num = (.run r)`.
+- It is not a name of the module: it is no name to define, import or replace, and needs none of its own for a variable or a parameter: `(def (new name:text) ...)` beside the field `name`.
+- `a.balance` is the name `balance` of a module `a` ([Names and modules](modules.md#modules) section 2), never a field of `a`.
+- Printed programs and messages write `.FIELD` where one type seen has the field, else with the type.
 
 **Taking apart**
 
@@ -552,7 +584,13 @@ double = (rule (.run = (id * 2), .name = "double"))
 - `a pattern writes the new name first: (acc (NAME = .balance))` (`(acc (.balance = b))`)
 - `two has no fields with names: write what it carries by position` (`(type pair <two: (num, num)>)`)
 - `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))` (`x = (.name = "a", .balance = 1)`)
-- `.name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart` (`(print .name)`)
+- `no type here has a field balanc; did you mean .balance?`
+- `.name is a field of person and of dog: write .person.name or .dog.name`
+- `.r: shape has the field r only in its tag circle: read it with case`; `.r: the field r of shape is num in circle and text in ring: read it with case`
+- `person has no field nam; did you mean .name?` (`.person.nam`); `.persn.name: no type persn is seen here; did you mean person?`; `.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
+- `.balance takes x:account; 3 gives num`
+- `a.balance is balance of a module a: a field is read as (.balance a)`: `a` is a parameter or variable
+- `(...).balance reads no field: write (.balance (...)) or (...) |> .balance` (`(f x).balance`)
 - `what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))`
 - `the field balance takes num; "a" gives text, not a num`
 - `the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))`

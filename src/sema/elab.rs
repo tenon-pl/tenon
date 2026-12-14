@@ -468,7 +468,7 @@ impl<'a> Elab<'a> {
             Node::Applied { sym, prefix: true, operands } => self.infix(crate::parse::lexer::prefix_sym(*sym), operands),
             Node::Num(n) => Ok(Pipe::Lit(number(n)?)),
             Node::Str(t) => Ok(Pipe::Lit(string(t)?)),
-            Node::Field(n) => Err(format!(".{n} is written only with a =: (TAG (.{n} = VALUE)) makes a value, the pattern (TAG (NAME = .{n})) of case takes one apart")),
+            Node::Field(n) => self.field_call(*n, &[]),
             Node::Typed(n, t) => Err(format!("expected = after {n}:{}: a type is written after a name where it binds a variable", t.text())),
             _ => Err(format!("expected a name or (, found {}", self.tok(x.at))),
         }
@@ -476,6 +476,7 @@ impl<'a> Elab<'a> {
 
     /// The name `n` written alone.
     fn name_step(&mut self, n: Sym) -> Result<Pipe, String> {
+        self.no_dotted(n)?;
         if let Some(p) = self.param_read(n) {
             return Ok(p);
         }
@@ -505,9 +506,11 @@ impl<'a> Elab<'a> {
         let n = match &head.node {
             Node::Assign(Lhs::Name(_) | Lhs::Typed(..), _) => return self.pipe(Stages::of(x.paren().unwrap())),
             Node::Name(n) if *n == "case" => return self.case_form(x),
+            Node::Field(n) => return self.field_call(*n, args),
             Node::Name(n) => *n,
             _ => return self.paren_pipe(x.paren().unwrap()),
         };
+        self.no_dotted(n)?;
         let p = match () {
             _ if let Some(t) = self.param(n).and_then(|i| self.params[i].1.as_ref()).filter(|t| !t.is_function() && (t.is_hole() || args.is_empty())) => match args.is_empty() {
                 true => return self.paren_pipe(x.paren().expect("no tuple")),
@@ -618,6 +621,26 @@ impl<'a> Elab<'a> {
             return Err(arity());
         }
         Ok(args)
+    }
+
+    /// The call of the function the field `.w` is, with the arguments `xs`.
+    fn field_call(&mut self, w: Sym, xs: &[Syn]) -> Result<Pipe, String> {
+        let d = crate::types::sums::getter(w)?;
+        let args = self.args(Sym::of(&d.shown()), &d.sig, &d.sig, xs)?;
+        Ok(Pipe::App(Fun::Def(Arc::new(Call::new(&d))), args.into()))
+    }
+
+    /// The error of `w` written `x.f`, `x` a parameter or a variable and `f` a field seen here.
+    fn no_dotted(&self, w: Sym) -> Result<(), String> {
+        let Some((m, n)) = crate::parse::names::split_sym(w) else { return Ok(()) };
+        let mut parts = w.split('.').map(Sym::of);
+        let x = parts.next().expect("a name of several parts");
+        let local = self.param(x).is_some() || self.fn_var(x).is_some() || self.value_var(x) || self.assigned_here(x);
+        if !local || crate::parse::names::with(|s| s.is_loaded(m) && s.has(m, n)) {
+            return Ok(());
+        }
+        let read = crate::parse::names::with(|s| parts.try_fold(x.to_string(), |x, f| (!s.with_field(f).is_empty()).then(|| format!("(.{f} {x})"))));
+        read.map_or(Ok(()), |r| Err(format!("{w} is {n} of a module {m}: a field is read as {r}")))
     }
 
     /// The call of the built-in `s` with the arguments `xs`.

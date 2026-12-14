@@ -185,12 +185,19 @@ impl Session {
     }
 
     /// What the name `name` is, each of its meanings here: for a function its module, the comment
-    /// above it in its source, its signature and its definition; for a variable its type and value;
+    /// above it in its source, its signature and its definition; for a field read (`.FIELD`) the
+    /// module of its type and its signature; for a variable its type and value;
     /// for a type or a trait its module, its comment and the item that declares it; for a module
     /// the comment its source starts with, where it was read from and how the program reads it.
     pub fn info(&self, name: &str) -> Result<String, Error> {
         let w = crate::parse::lexer::name_of_shown(name);
         let p = &self.prog.passes;
+        if let Some(f) = name.strip_prefix('.').filter(|f| crate::parse::names::is_module(f)) {
+            return p.in_names(|| {
+                let d = crate::types::sums::getter(crate::Sym::of(f)).map_err(Error::new)?;
+                Ok(format!("{name} is a field of a type of module {}\n# {}\n", d.module, d.sig))
+            });
+        }
         let mut out = self.local(name, w)?;
         let (fulls, types) = p.in_names(|| crate::parse::names::with(|s| (s.named(w), s.types_named(w))));
         for full in fulls {
@@ -354,16 +361,29 @@ impl Session {
     }
 
     /// The names the program sees that start with `prefix`, sorted: functions and variables as
-    /// the program writes them, and the local variables of its statements.
+    /// the program writes them, fields (`.FIELD`) and the local variables of its statements.
     pub fn complete(&self, prefix: &str) -> Vec<String> {
         let p = &self.prog.passes;
         let mut out = p.in_names(|| crate::parse::names::with(|s| s.written_names()));
+        out.extend(p.in_names(written_fields));
         out.extend(self.prog.top().names().into_iter().map(|(n, _)| n.to_string()));
         out.retain(|n| n.starts_with(prefix) && !n.contains('#'));
         out.sort();
         out.dedup();
         out
     }
+}
+
+/// Each field seen here, also with its type where several types have it.
+fn written_fields() -> Vec<String> {
+    crate::parse::names::with(|s| {
+        let with_types = |f: crate::Sym| {
+            let of = s.with_field(f);
+            let typed: Vec<String> = of.iter().filter(|_| of.len() > 1).map(|a| format!(".{}.{f}", s.shown_type(a.full()))).collect();
+            std::iter::once(format!(".{f}")).chain(typed)
+        };
+        s.seen_fields().into_iter().flat_map(with_types).collect()
+    })
 }
 
 /// What an item defines, for the comment above it.

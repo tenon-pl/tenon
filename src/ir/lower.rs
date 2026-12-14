@@ -578,6 +578,7 @@ impl<'c> Lowering<'c> {
         }
         let name = match d.slot {
             Some(_) => Sym::of_fmt(format_args!("{}.{}", d.module, d.name.as_str())),
+            None if crate::parse::lexer::is_field(&d.name) => Sym::of_fmt(format_args!("{}", d.full())),
             None => Sym::of_fmt(format_args!("{}.{} (role)", d.module, d.name.as_str())),
         };
         self.fn_named(d, name)

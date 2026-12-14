@@ -1036,6 +1036,7 @@ impl<'t> Reader<'t> {
                 _ => self.pattern,
             };
             let outer = std::mem::replace(&mut self.pattern, pattern);
+            self.apart()?;
             self.loose = items.last().map(last_operand);
             let x = self.item();
             self.loose = None;
@@ -1043,6 +1044,31 @@ impl<'t> Reader<'t> {
             items.push(x?);
         }
         Ok(Stage { items, end: self.at })
+    }
+
+    /// An error where a field stands right after a value, `(f x).b`, which is two items.
+    fn apart(&self) -> Result<(), String> {
+        let Some(Token { tok: Tok::Field(f), start, .. }) = self.toks.get(self.at) else { return Ok(()) };
+        match self.at.checked_sub(1).map(|i| &self.toks[i]) {
+            Some(Token { tok: t @ (Tok::Close | Tok::Num(_) | Tok::Str(_)), end, .. }) if end == start => {
+                let x = if *t == Tok::Close { "(...)".into() } else { show_tok(Some(t)) };
+                Err(format!("{x}.{f} reads no field: write (.{f} {x}) or {x} |> .{f}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// An error where the symbols at the reader end in the `.` of a field right after them (`,.b`),
+    /// and are no operator here; `prefix` where an operand is taken.
+    fn field_apart(&self, prefix: bool) -> Result<(), String> {
+        let (Some(Token { tok: Tok::Sym(sym, _), end, .. }), Some(Token { tok: Tok::Name(f), start, .. })) = (self.toks.get(self.at), self.toks.get(self.at + 1)) else { return Ok(()) };
+        let Some(rest) = sym.strip_suffix('.').filter(|_| end == start && sym.len() > 1) else { return Ok(()) };
+        if super::names::with(|s| s.fixity_here(Sym::of(sym), prefix))?.is_some() {
+            return Ok(());
+        }
+        let operand = reserved(&sym_tok(rest, Spacing { before: true, after: true })).is_none();
+        let write = if operand { format!("{rest}(.{f})") } else { format!("{rest} .{f}") };
+        Err(format!("{sym}{f} is the symbols {sym} and the name {f}: write {write}"))
     }
 
     /// Whether the token after a name at `at` writes its type: `:`, or a symbol run that starts
@@ -1169,6 +1195,7 @@ impl<'t> Reader<'t> {
         let mut loose = self.loose.take();
         loop {
             while let Some(Tok::Sym(sym, sp)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
+                self.field_apart(true)?;
                 if sp.after {
                     return Err(spaced_operator(self.sym_at(self.at, sym), &written_next(self.tok(self.at + 1)))?);
                 }
@@ -1181,6 +1208,9 @@ impl<'t> Reader<'t> {
                 Some(Tok::Sym(sym, sp)) if !(sp.before && !sp.after) => Some((sym, sp)),
                 _ => None,
             };
+            if infix.is_some() {
+                self.field_apart(false)?;
+            }
             let Some((sym, sp)) = infix else {
                 if parts.is_empty() {
                     return Ok(x);
@@ -2178,7 +2208,7 @@ mod tests {
             Node::Num(_) => leaf("N"),
             Node::Str(_) => leaf("S"),
             Node::Name(n) | Node::Typed(n, _) => leaf(&full_name(n)),
-            Node::Field(n) => leaf(&format!(".{n}")),
+            Node::Field(n) => leaf(&crate::types::sums::getter(*n).map_or_else(|_| format!(".{n}"), |d| d.full().to_string())),
             Node::Ops(_) | Node::Applied { .. } => leaf("E"),
             Node::Paren(_) if x.head_stage().is_some_and(|s| matches!(&s.items[0].node, Node::Name(n) if *n == "case")) => leaf("case"),
             Node::Paren(p) => written(p),

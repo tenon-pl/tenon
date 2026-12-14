@@ -908,7 +908,7 @@ Queries that do not change the session:
 | `browse(m)` | the listing of module `m`; `None` is the program's own module |
 | `show()` | the program so far, one item per line, for reading |
 | `history()` | the items read successfully, in the form `tenon repl` reads, which `:save` writes |
-| `complete(prefix)` | names visible to the program that start with `prefix`, sorted |
+| `complete(prefix)` | names visible to the program that start with `prefix`, fields (`.FIELD`) too, sorted |
 
 **`shell::main`**
 

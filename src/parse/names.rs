@@ -446,6 +446,39 @@ impl Space {
         all.iter().map(|a| a.shown()).collect()
     }
 
+    /// The types whose fields are read here by the field alone: those of the modules seen here and of
+    /// the modules this one imports, opened or not; in the order read.
+    pub(crate) fn fielded(&self) -> Vec<&std::sync::Arc<crate::types::sums::Alias>> {
+        let here = |m: Sym| self.visible().any(|v| v == m) || self.reads.iter().any(|(by, r)| *by == self.own && *r == m);
+        let mut all: Vec<_> = self.aliases.values().filter(|a| here(a.module)).collect();
+        all.sort_by_key(|a| a.seq);
+        all
+    }
+
+    /// The types of `fielded` with the field `f` in some tag.
+    pub(crate) fn with_field(&self, f: Sym) -> Vec<std::sync::Arc<crate::types::sums::Alias>> {
+        self.fielded().into_iter().filter(|a| a.has_field(f)).cloned().collect()
+    }
+
+    /// The fields of the types of `fielded`.
+    pub(crate) fn seen_fields(&self) -> Vec<Sym> {
+        let mut all: Vec<Sym> = self.fielded().iter().flat_map(|a| a.fields()).collect();
+        all.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        all.dedup();
+        all
+    }
+
+    /// How the function that reads a field, `n` (`.TYPE.f`) of the module `m`, is written here:
+    /// `.f` where no other type here has it, else with its type.
+    fn shown_field(&self, m: Sym, n: Sym) -> String {
+        let (t, f) = split(&n[1..]);
+        let full = Full::new(m, Sym::of(t));
+        match &self.with_field(Sym::of(f))[..] {
+            [a] if a.full() == full => format!(".{f}"),
+            _ => format!(".{}.{f}", self.shown_type(full)),
+        }
+    }
+
     /// How the full name of the alias `f` is written here: short where its module is seen
     /// here and no other module seen here has an alias, trait or foreign type of its name.
     pub fn shown_type(&self, f: Full) -> String {
@@ -542,6 +575,9 @@ impl Space {
     /// How the full name `M.n` is written here: `n` where `M` is seen here and no other module
     /// seen here has `n`, else in full.
     pub fn shown(&self, m: Sym, n: Sym) -> String {
+        if super::lexer::is_field(&n) {
+            return self.shown_field(m, n);
+        }
         let w = super::lexer::written_name(&n);
         match m.is_empty() || self.visible().any(|v| v == m) && self.having(n).all(|c| c == m) {
             true => w.to_string(),
