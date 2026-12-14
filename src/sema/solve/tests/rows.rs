@@ -73,12 +73,13 @@ impl Problem {
     }
 
     fn solved_with(&self, defs: &Defs, names: &str) -> String {
+        self.solved_by(defs, names, &mut (1..))
+    }
+
+    /// `solved_with`, the constraints added in the order of `keys`, also their places in the text.
+    fn solved_by(&self, defs: &Defs, names: &str, keys: &mut dyn Iterator<Item = u32>) -> String {
         let mut s = Solver::new(defs.roles());
-        let mut n = 0;
-        let mut key = || {
-            n += 1;
-            n
-        };
+        let mut key = || keys.next().expect("a key");
         let mut run = Run { defs, vars: BTreeMap::new(), added: BTreeMap::new(), key: &mut key, places: None };
         if let Err(es) = run.solve(&mut s, &self.cs) {
             return es.iter().map(|e| format!("error: {}", fault(&s, e))).collect::<Vec<_>>().join("; ");
@@ -293,26 +294,63 @@ fn sums_written_out() {
     assert_eq!(p.solved("x"), "x:([(num?, text)]->num)? | =, =, =");
 }
 
+impl Problem {
+    fn field(&mut self, of: &str, owners: usize, has: &str) -> &mut Self {
+        let c = C::Field { of: self.t(of), owners, types: has.split(' ').map(|t| self.t(t)).collect() };
+        self.add(c)
+    }
+
+    /// `solved_with` is `want`, or starts with it, whatever the order of the constraints, those that a
+    /// reading adds after or before the others.
+    fn in_every_order(&mut self, defs: &Defs, names: &str, want: &str) {
+        let all = self.cs.clone();
+        for order in 0..(1..=all.len()).product() {
+            let (mut left, mut k) = (all.clone(), order);
+            self.cs = (1..=all.len()).rev().map(|n| {
+                let c = left.remove(k % n);
+                k /= n;
+                c
+            }).collect();
+            for found in [self.solved_with(defs, names), self.solved_by(defs, names, &mut (0..1000).rev())] {
+                assert!(found.starts_with(want), "{:?}: {found}", self.cs);
+            }
+        }
+    }
+}
+
 /// `l |> (.a = x) |> .b`, the type of what `l` holds told in any order: `text` has only the first of the
 /// fields and goes to the second through a `@convert`.
 #[test]
 fn field_of_what_is_handed_on() {
     const MAP: Defs = Defs { junctions: &[("map", "[a]", "a->b", "[b]")], converts: &[("one", "a", "[a]")] };
     let p = &mut Problem::new();
-    p.join("[num]", "num->text", "i").join("i", "j->j", "l").join("l", "m->n", "o");
-    for (of, owners, has) in [("j", 5, "k"), ("m", 1, "n")] {
-        let c = C::Field { of: p.t(of), owners, types: vec![p.t(has)] };
-        p.add(c);
-    }
-    let all = p.cs.clone();
-    for order in 0..120 {
-        let (mut left, mut k) = (all.clone(), order);
-        p.cs = (1..=all.len()).rev().map(|n| {
-            let c = left.remove(k % n);
-            k /= n;
-            c
-        }).collect();
-        let found = p.solved_with(&MAP, "j m o");
-        assert!(found.starts_with("j:text m:[text] o:[num] |"), "{:?}: {found}", p.cs);
-    }
+    p.join("[num]", "num->text", "i").join("i", "j->j", "l").join("l", "m->n", "o").field("j", 5, "k").field("m", 1, "n");
+    p.in_every_order(&MAP, "j m o", "j:text m:[text] o:[num] |");
+}
+
+/// What a field holds goes on through a step and then where a function is taken: that of one type is a
+/// function, that of another is not.
+#[test]
+fn field_then_a_function_taken() {
+    let p = &mut Problem::new();
+    p.join("b", "g->h", "i").field("g", 2, "h").join_any("i", "j->j", "k");
+    let c = C::Give(p.t("k"), p.t("num->num"), false, false);
+    p.add(c).in_every_order(&FLOW, "", "error: write the type that has the field");
+}
+
+/// A value of one type that may have the field goes to what has it, where the use of the field tells another.
+#[test]
+fn value_where_a_field_tells_another_type() {
+    let p = &mut Problem::new();
+    p.field("e", 3, "f g").put("f", "text");
+    let c = C::Read { on: p.t("f"), untold: Untold::Error, value: vec![C::Put(p.t("text"), p.t("e"))], function: Vec::new() };
+    p.add(c).in_every_order(&FLOW, "e f g", "e:[text] f:text g:text |");
+}
+
+/// Such a value does where nothing tells more: it goes as it is.
+#[test]
+fn value_where_a_field_is_read() {
+    let p = &mut Problem::new();
+    p.field("e", 0, "f").put("num", "e");
+    p.in_every_order(&FLOW, "e f", "e:num f:num |");
 }

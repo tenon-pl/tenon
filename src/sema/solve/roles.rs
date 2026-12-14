@@ -314,51 +314,44 @@ impl Roles {
     }
 
     /// What the reader `r` of `s` takes by the junctions `found`, where they leave fewer of the types it may
-    /// be, those of them that need no `@convert` before the others.
+    /// be: those that what is handed on goes to as it is or through a `@convert`.
     pub(super) fn narrow(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader) -> Option<Among> {
         let all = types.among(r.takes)?.clone();
         let mut may = vec![false; all.len()];
-        self.may_take(types, found, s, r, &all, &mut may);
-        let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| *may).map(|(t, _)| t.clone()).collect();
-        (!left.is_empty() && left.len() < all.len()).then(|| left.into())
-    }
-
-    /// Notes in `may` those of `all` that `narrow` leaves: whether one needs no `@convert` hangs on the type
-    /// handed on, so for each that this may be.
-    fn may_take(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader, all: &[Ty], may: &mut [bool]) {
-        let handed = |types: &mut Types, c: &Candidate| {
-            let o = self.junctions.all[c.def].open(types);
-            let (takes, _) = step(types, o.to);
-            types.unify(o.from, s.from).is_ok().then(|| types.root(takes))
-        };
-        let open = found.iter().find_map(|c| types.trial(|types| handed(types, c).and_then(|t| Some((t, types.among(t)?.clone())))));
-        if let Some((t, each)) = open {
-            for one in &*each {
-                types.trial(|types| {
-                    let one = types.fresh(one);
-                    if types.unify(t, one).is_ok() {
-                        let found = self.junctions(types, s, false);
-                        self.may_take(types, &found, s, r, all, may);
-                    }
-                });
-            }
-            return;
-        }
-        let plain = found.iter().any(|c| c.plain);
-        for c in found.iter().filter(|c| c.plain == plain) {
+        for c in found {
             types.trial(|types| {
-                let Some(takes) = handed(types, c) else { return };
-                for (may, t) in may.iter_mut().zip(all).filter(|(may, _)| !**may) {
+                let o = self.junctions.all[c.def].open(types);
+                let (takes, _) = step(types, o.to);
+                if types.unify(o.from, s.from).is_err() {
+                    return;
+                }
+                for (may, t) in may.iter_mut().zip(&*all).filter(|(may, _)| !**may) {
                     *may = types.trial(|types| {
                         let t = types.fresh(t);
-                        let goes = match plain {
-                            true => types.unify(takes, t).is_ok(),
-                            false => types.alike(takes, t) || types.is_open(takes) || !self.converts(types, takes, t).is_empty(),
-                        };
-                        goes && types.unify(r.takes, t).is_ok()
+                        self.goes(types, takes, t, r.equal)
                     });
                 }
             });
+        }
+        left(&all, &may)
+    }
+
+    /// Those of the types `to` may be that a value of type `from` goes to, where they are fewer.
+    pub(super) fn narrow_to(&self, types: &mut Types, from: T, to: T) -> Option<Among> {
+        let all = types.among(to)?.clone();
+        let may: Vec<bool> = all.iter().map(|t| types.trial(|types| {
+            let t = types.fresh(t);
+            self.goes(types, from, t, false)
+        })).collect();
+        left(&all, &may)
+    }
+
+    /// Whether a value of type `from` may go to `to`, of a known outermost constructor, as it is, or, where
+    /// not `equal`, through a `@convert`.
+    fn goes(&self, types: &mut Types, from: T, to: T, equal: bool) -> bool {
+        match equal || types.alike(from, to) || types.is_open(from) && !types.barred(from, to) {
+            true => !equal || types.trial(|types| types.unify(from, to).is_ok()),
+            false => !self.converts(types, from, to).is_empty(),
         }
     }
 
@@ -375,6 +368,12 @@ impl Roles {
     pub(super) fn always_joins(&self, types: &mut Types, s: &Site) -> bool {
         (0..self.junctions.all.len()).any(|j| self.always(types, j, s, false))
     }
+}
+
+/// Those of `all` that `may` keeps, where they are fewer and some.
+fn left(all: &Among, may: &[bool]) -> Option<Among> {
+    let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| **may).map(|(t, _)| t.clone()).collect();
+    (!left.is_empty() && left.len() < all.len()).then(|| left.into())
 }
 
 /// Puts a type of its own for each of `ts` still unknown, in a trial.
