@@ -81,7 +81,7 @@ impl Program {
     /// The program read as if no statement so far gave a value: the next one starts with no
     /// previous output.
     pub(crate) fn forget_previous(&mut self) {
-        (self.state.top.value, self.state.top.previous) = (false, None);
+        self.state.top.previous = None;
     }
 
     /// The file of the module `module` taken as not imported yet, so that an import of it reads
@@ -680,8 +680,12 @@ impl Compiled {
         let check = || crate::sema::judge::defined_type(&top.types, top.previous.as_ref(), &pipe, module);
         if let Some(t) = crate::sema::roles::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
-                let write = if t.has_vars() { format!(": write {}:TYPE = ...", a.name) } else { String::new() };
-                return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides{write}", crate::sema::ast::stage(e)));
+                let gives = format!("{} gives {t}", crate::sema::ast::stage(e));
+                return Err(match t {
+                    Ty::Fn(..) if !t.no_result() => format!("{gives}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", a.name, t.writable()),
+                    t if t.has_vars() => format!("{gives}: a variable holds a value of one type, which its definition decides: write {}:TYPE = ...", a.name),
+                    _ => format!("{gives}: a variable holds a value of one type, which its definition decides"),
+                });
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {

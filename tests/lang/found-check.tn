@@ -195,7 +195,7 @@ inc
 (def (f p n) (if (n == 0) (p 1) (f tw (n - 1)) 0))
 (f inc 2)
 
-# expect error: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a; write the steps it stands for, or define tw without @inline
+# expect error: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a: (f p:num->a n:num) a; write the steps it stands for, or define tw without @inline
 
 # ---
 (def @junction (apply step x) (step x))
@@ -205,4 +205,4 @@ inc
 (def (g n) (if (n == 0) 1 ((f tw 3) |> 0) 0))
 (f inc 2)
 
-# expect error: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num; write the steps it stands for, or define tw without @inline
+# expect error: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num: (f p:num->num n:num) num; write the steps it stands for, or define tw without @inline

@@ -52,13 +52,13 @@
 (import toy)
 (def (f c:sym->num) (best 1 c))
 
-# expect error: parameter c:sym->num is used where [sym]->[sym] is wanted
+# expect error: def (f c): best takes p:[sym]->[sym]...; c is sym->num
 
 # ---
 (import toy)
 (def (f c:sym->sym) (filter c))
 
-# expect error: parameter c:sym->sym is used where a->num is wanted
+# expect error: def (f c): filter takes c:a->num; c is sym->sym
 
 # ---
 (import toy)

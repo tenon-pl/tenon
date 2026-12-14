@@ -538,12 +538,6 @@ impl Builtin {
         self.last_at.filter(|n| args.len() > *n)
     }
 
-    /// Whether the call with the arguments `args` takes the previous step's output as its last
-    /// parameter.
-    pub(crate) fn takes_previous(&self, args: &[Pipe]) -> bool {
-        self.sig.last.is_some() && self.last_at(args).is_none() && self.last_fn(args).is_none()
-    }
-
     /// The position of the function written in `args` for the last parameter, where that is one.
     pub(crate) fn last_fn(&self, args: &[Pipe]) -> Option<usize> {
         self.sig.last.as_ref().filter(|l| l.ty.is_step() && args.len() > self.sig.params.len()).map(|_| self.sig.params.len())

@@ -53,7 +53,7 @@ x3 |> main |> (print l rewrite)
 x3 = (sym "x + 253")
 x3 |> main |> (print k)
 
-# expect error: k is @inline, a macro put in place where it is written, which is no function value: a value is printed; write the steps it stands for, or define k without @inline
+# expect error: k takes (p:[sym]->[sym], g:[sym]); here it gets sym?: (k p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)

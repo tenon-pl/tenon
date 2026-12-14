@@ -540,7 +540,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
             return Err(format!("case on {} has no branch for {}: write {first} BODY, or _ BODY", alias.shown(), missing.join(" and ")));
         }
         let r = Ty::Var(alias.params.len() as u32);
-        let outer = self.has_previous;
         let (values, fns) = (self.values.len(), self.fns.len());
         let mut out = Vec::with_capacity(pats.len() + 1);
         let mut params = Vec::with_capacity(pats.len() + 1);
@@ -589,14 +588,10 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 _ => unreachable!("one name or a tuple"),
             }
             let bound = self.values.len();
-            let at_call = std::mem::replace(&mut self.at_call, false);
-            self.has_previous = on.is_some();
-            let body = match form {
-                Form::Bare => self.value_item(&pair[1], &r),
-                _ => self.inside(|e| e.item_steps(&pair[1])),
-            };
-            (self.has_previous, self.at_call) = (outer, at_call);
-            steps.push(body?);
+            if matches!(form, Form::Bare) && matches!(pair[1].node, Node::Assign(..)) {
+                return Err(crate::parse::reader::NO_ASSIGN.into());
+            }
+            steps.push(self.inside(|e| e.stage(&pair[1]))?);
             let binds = steps.len() > 1;
             let body = crate::sema::defs::renamed(&crate::sema::elab::seq_of(steps), renamed)?;
             if self.values.len() > bound {
@@ -623,7 +618,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             shape.push((p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, p.text.clone(), binds));
             out.push(body);
         }
-        let nothing_at: Vec<bool> = out.iter().map(|b| self.kinds.kind(b) == crate::interp::eval::StepKind::Nothing).collect();
+        let nothing_at: Vec<bool> = out.iter().zip(&shape).map(|(b, (_, form, ..))| !crate::sema::judge::gives(b, *form != Form::Bare)).collect();
         let nothing = nothing_at.iter().all(|n| *n);
         if !nothing && let Some(k) = nothing_at.iter().position(|n| *n) {
             return Err(format!("the branch {} of case gives no value, where the others give one", shape[k].2));
@@ -643,19 +638,9 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let cases = Arc::new(Cases { branches, nothing, idle });
         let b = crate::host::builtins::made(maker, sig, move || Impl::Case(cases), false);
         if let Some(v) = value {
-            out.push(self.value_item(v, &alias.ty)?);
-            return Ok(Pipe::App(Fun::Builtin(b), out.into()));
+            out.push(self.stage(v)?);
         }
-        let call = Pipe::App(Fun::Builtin(b.clone()), out.into());
-        if self.has_previous {
-            return Ok(call);
-        }
-        if nothing {
-            return Ok(Pipe::FnValue(Arc::new(call)));
-        }
-        let x = b.sig.last.clone().expect("the value case takes apart");
-        let apply = crate::sema::ast::Apply { head: crate::sema::ast::Head::Call { call: call.clone(), written: call, arity: b.sig.params.len() + 1, on_set: true }, holes: vec![x], takes_previous: false, result: b.sig.result.clone(), feed: Default::default(), at: Default::default() };
-        Ok(Pipe::Apply(Arc::new(apply)))
+        Ok(Pipe::App(Fun::Builtin(b), out.into()))
     }
 }
 

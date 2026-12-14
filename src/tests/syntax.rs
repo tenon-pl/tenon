@@ -243,7 +243,7 @@ fn list_assignments() {
     assert_eq!(list("t = ((filter id) |> distinct)"), bound("t", "(filter id) |> distinct"));
     assert_eq!(list("t = (filter id) |> distinct"), Pipe::Seq([bound("t", "(filter id)"), list("distinct")].into()));
     let p = list("u = distinct |> t = u |> distinct");
-    assert_eq!(steps(&p)[1], bind("t", crate::sema::elab::list(crate::sym::Sym::of("u").into())), "t = u binds u's list");
+    assert_eq!(steps(&p)[1], bind("t", crate::sema::elab::name_read(crate::sym::Sym::of("u"))), "t = u binds u's list");
     assert_eq!(list("t = distinct"), bound("t", "distinct"), "distinct after a list variable is the function");
     assert_eq!(list("t = (distinct |> (filter id))"), bound("t", "distinct |> (filter id)"));
     assert_eq!(list("t = (union id distinct)"), bound("t", "(union id distinct)"));

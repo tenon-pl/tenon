@@ -248,7 +248,7 @@ g:num->num = (f 1)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f:_->_) (t2 f))
 
-# expect error: parameter f:_->_ is used where num->num->num is wanted
+# expect error: def (u f): t2 takes g:num->num->num; f is a->b
 
 # ---
 # Writing the type the check gives reads the body alike.

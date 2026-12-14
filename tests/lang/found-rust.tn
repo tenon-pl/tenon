@@ -16,14 +16,14 @@
 (import imports.flow)
 (def (check c:num m:text) (assert c m))
 (def (f) (assert) |> 1)
-assert
-(check)
-(f)
+(def (g) assert |> 2)
+(def (h) (check) |> 3)
+(f) + (g) + (h)
 
-# expect warning: check does not read the previous step's output, which is dropped
-# expect warning: f does not read the previous step's output, which is dropped
 # expect warning: f: 1 does not read the previous step's output, which is dropped
-# expect value: 1
+# expect warning: g: 2 does not read the previous step's output, which is dropped
+# expect warning: h: 3 does not read the previous step's output, which is dropped
+# expect value: 6
 
 # ---
 # A variable first bound in a function argument, then around it, then in another argument.

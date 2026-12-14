@@ -99,7 +99,7 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 
-The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. After `(def @inline (tell k) (print inc k))`, `f:num->num = (tell 1)` reports `f holds num->num; (tell 1) is a function without a result`.
+The type of a function without a result (`print`, `assert`, a `def` whose body gives no value) is not one a program writes: wherever an error or a warning writes a type, that type is written `a function without a result`, also as a part of another type. `f:num->num = print` reports `print is a function without a result, which is no value, where f is bound`.
 
 **How a type error reads**
 

@@ -2,7 +2,7 @@
 //! which the solver chooses from (`solve::Roles`), and how a run calls one (`core::Callee::Join`).
 
 use super::ast::RoleCall;
-use super::defs::{Def, Role};
+use super::defs::Def;
 use crate::types::Ty;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -66,20 +66,14 @@ pub(crate) fn same_constructor(a: &Ty, b: &Ty) -> bool {
 /// applies the step itself.
 pub(crate) fn applies(d: &Def) -> bool {
     use super::ast::{Pipe, Slot};
-    let (Some(step), Some(x)) = (d.params.first(), d.params.get(1)) else { return false };
+    let Some(x) = d.params.get(1) else { return false };
     let named = |p: &Pipe, n: &str| matches!(p, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _)) if m == n);
     let body = match &*d.body {
         Pipe::Seq(ps) if ps.len() == 1 => &ps[0],
         body => body,
     };
     match body {
-        Pipe::Apply(a) => match &a.head {
-            super::ast::Head::Value(f, args) => {
-                let one = matches!(&args[..], [(v, _)] if named(v, &x.name));
-                a.holes.is_empty() && named(f, &step.name) && one
-            }
-            _ => false,
-        },
+        Pipe::Apply(Slot::Param(0, ..), args) => matches!(&args[..], [v] if named(v, &x.name)),
         _ => false,
     }
 }
@@ -100,29 +94,16 @@ fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
     (reads && shape && !b.constrained && c.dicts.is_empty()).then(|| b.clone())
 }
 
-/// How a run calls the role definition `d` where its constraints need no dictionaries: one
-/// while any cell holds it.
+/// How a run calls the role definition `d`: one while any cell holds it.
 pub(crate) fn shared(d: &Arc<Def>) -> Arc<RoleCall> {
     let r = d.role.as_ref().expect("a role definition");
     let mut held = r.shared.0.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = held.upgrade() {
         return c;
     }
-    let c = made(d, super::ast::Cell::new());
-    *held = Arc::downgrade(&c);
-    c
-}
-
-/// How a run calls the role definition `d`, the dictionaries of its constraints in `cell`.
-pub(crate) fn made(d: &Arc<Def>, cell: super::ast::Cell) -> Arc<RoleCall> {
-    use super::ast::{Args, Pipe, Slot};
-    let r = d.role.as_ref().expect("a role definition");
-    let list = match r.role {
-        Role::Junction => vec![Pipe::Var(Slot::Given(0))],
-        Role::Convert => Vec::new(),
-    };
-    let args = Args::with_cell(list, cell);
     let call = super::defs::Call::new(&r.run);
     crate::interp::live::made(crate::interp::live::Kind::RoleCall);
-    Arc::new(super::ast::RoleCall { def: d.clone(), call: Arc::new(call), args, direct: direct(&r.run) })
+    let c = Arc::new(super::ast::RoleCall { def: d.clone(), call: Arc::new(call), direct: direct(&r.run) });
+    *held = Arc::downgrade(&c);
+    c
 }

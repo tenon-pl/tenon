@@ -7,7 +7,7 @@ use super::lower::{Lowering, atom_ty, find_branches, put_branches, tag_of_ctor};
 use super::*;
 use crate::host::builtins::{BuiltinRef, Impl};
 use crate::interp::eval::{on_new_stack, stack_low};
-use crate::sema::ast::{Head, Lit, Pipe, RoleCall};
+use crate::sema::ast::{Lit, Pipe, RoleCall};
 use crate::sema::core::{self, Callee as Calls, Code, Fn, Holds, Kind, Left, Stmt as CoreStmt, Term, Tops, VarId};
 use crate::sema::defs::Def;
 
@@ -322,7 +322,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     let args = self.values(args)?;
                     // One written `(f x)` is a call of its own before the function value's.
                     let written = match &t.from {
-                        Some(Pipe::Apply(a)) if let Head::Value(f, _) = &a.head => Some(self.written(f)),
+                        Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone()))),
                         _ => None,
                     };
                     self.apply(f, args, written, self.span(t))
@@ -552,7 +552,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let (types, dicts) = (c.types.clone(), self.dicts(c));
         let span = self.role_span("@junction", r);
         let rhs = match &r.direct {
-            Some(b) if b.values_end(r.args.len()) == 0 && matches!(b.imp, Impl::Native(_) | Impl::Declared) => {
+            Some(b) if b.values_end(1) == 0 && matches!(b.imp, Impl::Native(_) | Impl::Declared) => {
                 Rhs::Builtin(BuiltinCall { callee: self.lw.callee(b), types, dicts, args: vec![step], last: Some(x), tail: false })
             }
             _ => {

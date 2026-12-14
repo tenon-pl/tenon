@@ -180,13 +180,6 @@ impl<'t> Syn<'t> {
         }
     }
 
-    pub(crate) fn name(&self) -> Option<Sym> {
-        match self.node {
-            Node::Name(n) => Some(n),
-            _ => None,
-        }
-    }
-
     /// The pipeline inside parentheses that hold no tuple.
     pub(crate) fn paren(&self) -> Option<&Pipeline<'t>> {
         match &self.node {
@@ -206,11 +199,6 @@ impl<'t> Syn<'t> {
     /// The one stage of the pipeline inside parentheses that hold no `|>`: a call, or one item.
     pub(crate) fn head_stage(&self) -> Option<&Stage<'t>> {
         self.paren().filter(|p| p.stages.len() == 1).map(|p| &p.stages[0])
-    }
-
-    /// The name the parentheses start with, `(NAME ...)`, where they hold no `|>`.
-    pub(crate) fn head_name(&self) -> Option<Sym> {
-        self.head_stage().and_then(|s| s.items[0].name())
     }
 }
 

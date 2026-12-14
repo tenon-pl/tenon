@@ -117,7 +117,7 @@ isay
 (def @inline (isay x) (print x))
 (isay 1 2)
 
-# expect error: isay takes 1 argument: (isay x:a) b
+# expect error: isay takes 1 argument; |> gives the last: (isay x:a) where a: show
 
 # ---
 (import imports.flow)

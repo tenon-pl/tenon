@@ -100,24 +100,30 @@ impl Judge<'_> {
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
         let def = self.own.get(k).map(|o| o.def);
         let mut marks = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
-        for (_, p) in texts {
-            marks = Marks::solved(&self.own, def, &functions, marks, p);
+        let mut before = match def {
+            Some(d) => d.stands(),
+            None if self.steps.value.is_some() => Stands::Value,
+            None => Stands::Nothing,
+        };
+        for (i, p) in texts {
+            marks = Marks::solved(&self.own, def, &functions, before, marks, p);
+            if marks[*i as usize].gives {
+                before = Stands::Value;
+            }
         }
-        let (mut out, mut fresh) = (Vec::new(), crate::sema::check::Previous::default());
+        let mut out = Vec::new();
         let text = text::Text::of(self);
         let mut steps = |ps: Vec<(u32, &'_ Pipe)>, at: &mut super::check::Dropping| {
             let super::check::Dropping { unread, first } = at;
             for (i, p) in ps {
                 let m = marks[i as usize];
-                // A call without a result that nothing stands before is a function value.
-                let gives = m.gives || *first && m.reads && !text.unfilled(&text.node(i)).is_empty();
+                let gives = m.gives;
                 *first &= !m.gives && !m.reads;
                 let reads = match p {
-                    Pipe::FnValue(_) => false,
                     Pipe::Var(x) => m.reads || written_for(def, x) == Some(None),
                     _ => m.reads,
                 };
-                if gives && *unread && !reads && !fresh.reads_fresh(p) {
+                if gives && *unread && !reads {
                     out.push((i, Dropped::of(p)));
                 }
                 *unread = gives || *unread && !reads;

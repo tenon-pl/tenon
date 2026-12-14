@@ -5,7 +5,6 @@ pub(crate) mod defs;
 pub(crate) mod elab;
 pub(crate) mod judge;
 pub(crate) mod overlap;
-pub(crate) mod params;
 pub(crate) mod program;
 pub(crate) mod roles;
 pub(crate) mod solve;

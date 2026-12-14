@@ -99,7 +99,7 @@ o = (list.index 5 l)                            # num?，none
 | 函数 | `a function` |
 | 别的 | 它的类型：`[num]`、`num?`、`(list num)` |
 
-没有结果的函数（`print`、`assert`、函数体不给值的 `def`）的类型不是程序写得出的类型：报错和警告写类型的地方都把这种类型写成 `a function without a result`，在别的类型里面也一样。在 `(def @inline (tell k) (print inc k))` 之后，`f:num->num = (tell 1)` 报 `f holds num->num; (tell 1) is a function without a result`。
+没有结果的函数（`print`、`assert`、函数体不给值的 `def`）的类型不是程序写得出的类型：报错和警告写类型的地方都把这种类型写成 `a function without a result`，在别的类型里面也一样。`f:num->num = print` 报 `print is a function without a result, which is no value, where f is bound`。
 
 **类型错误怎样写**
 

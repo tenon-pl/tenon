@@ -218,7 +218,7 @@ f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (union f)
 
-# expect error: union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num
+# expect error: union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num
 
 # ---
 (import imports.flow)
@@ -226,7 +226,7 @@ xs |> (union f)
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> f:num->num = (union grow)
 
-# expect error: f holds num->num; (union grow) is [a]->[b]
+# expect error: f holds num->num; (union grow) gives [num], not a num
 
 # ---
 # Function types have no show.
@@ -460,7 +460,7 @@ h:num->num = (f 2)
 (def @inline (tell k) (print inc k))
 t = (tell 1)
 
-# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value, where t is bound
+# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound
 
 # ---
 # A local variable bound to a function without a result.
@@ -470,7 +470,7 @@ t = (tell 1)
 (def (g x) t = (tell 1) |> x)
 (g 2)
 
-# expect error: (tell 1) gives a function without a result, which is no value, where t is bound
+# expect error: def (g x): (tell 1) gives a function without a result, which is no value (the body starts with no previous output), where t is bound
 
 # ---
 # A position of a tuple taken apart that gives a function without a result.
@@ -532,7 +532,7 @@ f:num->num = (hold inc)
 g:num->num->num = (hold add)
 (print (g 1 2))
 
-# expect error: r gives num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
+# expect error: def (hold r): r is num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
 
 # ---
 (def (inc n:num) n + 1)

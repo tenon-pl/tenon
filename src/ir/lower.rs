@@ -8,7 +8,7 @@ use super::*;
 use crate::error::Error;
 use crate::hash::FastMap;
 use crate::host::builtins::{BuiltinRef, Impl};
-use crate::sema::ast::{self, Cell, Pipe};
+use crate::sema::ast::{self, Cell};
 use crate::sema::core;
 use crate::sema::defs::Def;
 use crate::sema::program::Compiled;
@@ -625,11 +625,10 @@ impl<'c> Lowering<'c> {
         let mut methods = Vec::with_capacity(imp.methods().len());
         for m in imp.methods() {
             methods.push(match m {
-                Method::Def { def, call, .. } => {
-                    let Pipe::App(_, args) = call else { unreachable!("a method's call") };
+                Method::Def { def, cell, .. } => {
                     let name = Sym::of_fmt(format_args!("({tr} {}).{}", super::dump::ty_text(&imp.head), def.name.as_str()));
                     let f = self.fn_named(def, name);
-                    MethodImpl::Def { f, dicts: self.dicts(&args.cell) }
+                    MethodImpl::Def { f, dicts: self.dicts(cell) }
                 }
                 Method::Extern { sig, .. } => MethodImpl::Extern(sig.full_name()),
                 Method::Derived { recipes, .. } => {

@@ -40,7 +40,7 @@ t |> pipeline |> (show main)
 (def (say x:num) (print "v" x))
 say
 
-# expect error: the program writes its value, and say is a function without a result, which is no value
+# expect error: the program writes its value, and say is a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # A def never used is named in the warning with its whole head, its last parameter too.

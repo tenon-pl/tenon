@@ -108,7 +108,7 @@ impl<'a> Faults<'_, 'a> {
     /// The parameters of `s`, the signature of `f`, that a call of it with `args` lacks.
     pub(super) fn lacked<'s>(&self, s: &'s Sig, f: &Fun, args: &Args) -> Vec<&'s Param> {
         let all: Vec<&Param> = s.params.iter().chain(&s.last).collect();
-        let n = all.len().saturating_sub(self.j.lacking(f, written(args).len()));
+        let n = all.len().saturating_sub(self.j.lacking(f, args.len()));
         all[n..].to_vec()
     }
 
@@ -175,7 +175,7 @@ impl<'a> Faults<'_, 'a> {
         match (n.p, call(n.p)) {
             (p, Some((f, _))) if operator(f) => show_expr(p, 0),
             (_, Some((f, _))) => name(f),
-            (Pipe::Apply(a), _) if let Head::Value(f, _) = &a.head => stage(f),
+            (Pipe::Apply(x, _), _) => text::slot(x),
             (p, _) => stage(p),
         }
     }
@@ -183,7 +183,7 @@ impl<'a> Faults<'_, 'a> {
     /// What is taken there: `inc takes n:num`; of the type `t` where that is known.
     pub(super) fn takes(&mut self, at: Where<'a>, t: Option<&Ty>) -> String {
         match (at, t) {
-            (Where::Given(f), Some(t)) => return format!("{} takes {t}", stage(f)),
+            (Where::Given(f), Some(t)) => return format!("{} takes {t}", text::slot(f)),
             (Where::Position(k), Some(t)) => return format!("position {k} of the tuple takes {t}"),
             _ => {}
         }
@@ -202,7 +202,7 @@ impl<'a> Faults<'_, 'a> {
                     None => format!("{} takes {p}", name(f)),
                 }
             }
-            Where::Given(f) => format!("{} takes a value", stage(f)),
+            Where::Given(f) => format!("{} takes a value", text::slot(f)),
             Where::Position(_) => "a position of the tuple takes a value".into(),
             Where::Bound(x) => t.map_or_else(|| format!("{} is bound", slot(x)), |t| format!("{} holds {t}", slot(x))),
             Where::Names(xs, w) => t.map_or_else(|| format!("{} is bound", shown_names(xs, w)), |t| format!("{} holds {t}", shown_names(xs, w))),
@@ -215,7 +215,7 @@ impl<'a> Faults<'_, 'a> {
     /// What is written at `n`, of type `g`: `x is num`, `(f 1) gives num`.
     pub(super) fn gives(&self, n: &Node<'a>, g: &Ty) -> String {
         // A name that is a call gives what that does, unless it is the function itself.
-        let called = !matches!(g, Ty::Fn(..)) && call(n.p).is_some_and(|(f, args)| self.j.lacking(f, written(args).len()) > 0);
+        let called = !matches!(g, Ty::Fn(..)) && call(n.p).is_some_and(|(f, args)| self.j.lacking(f, args.len()) > 0);
         let verb = if alone(n.p) && !called { "is" } else { "gives" };
         let g = if g.no_result() { NO_VALUE.to_string() } else { g.to_string() };
         format!("{} {verb} {g}", self.text.shown(n))

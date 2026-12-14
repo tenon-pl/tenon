@@ -522,13 +522,6 @@ impl Ty {
         }
     }
 
-    /// Whether a function of this type is called on a list or an element written as one
-    /// item (`(p g)`), as a step is: one parameter of such a type, and a result that is no
-    /// function.
-    pub(crate) fn on_step_value(&self) -> bool {
-        self.one_param().is_some_and(|(a, r)| a.is_value() && !r.is_step())
-    }
-
     /// Whether this is the type of a function without a result (`print`'s): errors write it as
     /// such, not as a type.
     pub(crate) fn no_result(&self) -> bool {
@@ -574,12 +567,6 @@ impl Ty {
             Ty::Fn(ps, r) if ps.len() > 1 => Some(Ty::func(Ty::Tuple(ps.clone()), (**r).clone())),
             _ => None,
         }
-    }
-
-    /// Whether a value of this type can be given where `want` is wanted, converted as a junction
-    /// converts (`solve::fits`).
-    pub(crate) fn fits(&self, want: &Ty) -> bool {
-        self == want || crate::sema::solve::fits(self, want)
     }
 
     /// The types of the positions of a tuple type.

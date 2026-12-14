@@ -104,6 +104,7 @@ ys = (list.concat (list.one 4) (list.one 5))
 (def (twice xs:[num]) (head1 xs) + (head1 xs) + (count 3 0 xs))
 (twice ys) + (head1 ys)
 
+# expect warning: head1: (case none 0 (some v) v (index 0 xs)) does not read the previous step's output, which is dropped
 # expect value: 24
 
 # ---

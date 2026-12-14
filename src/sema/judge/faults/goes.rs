@@ -143,17 +143,17 @@ impl<'a> Faults<'_, 'a> {
 
     /// The function variable or parameter called at `n`, of type `have`, is not the function `want`.
     pub(super) fn called_as(&mut self, n: &Node<'a>, have: T, want: T) -> Option<String> {
-        let (f, args) = match n.p {
-            Pipe::Var(_) => (n.p, 1),
-            Pipe::Apply(a) if let Head::Value(f, args) = &a.head => (f, args.len().max(1)),
+        let (x, args) = match n.p {
+            Pipe::Var(x) => (x, 1),
+            Pipe::Apply(x, args) => (x, args.len().max(1)),
             _ => return None,
         };
-        let Pipe::Var(x @ (Slot::Local(m, _) | Slot::Param(_, m, _))) = f else { return None };
+        let (Slot::Local(m, _) | Slot::Param(_, m, _)) = x else { return None };
         let its = self.j.scopes.iter().any(|s| s.vars.get(m).is_some_and(|(_, t)| *t == have));
         if !its || !self.s.types.is_function_made(want) {
             return None;
         }
-        let (f, t, w) = (stage(f), self.ty(have), self.ty(want));
+        let (f, t, w) = (text::slot(x), self.ty(have), self.ty(want));
         let all = t.params_of().0.len();
         Some(match all {
             _ if all == 0 || all == args => format!("{f} is {t}, and here it is called as {w}"),

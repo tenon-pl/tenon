@@ -36,6 +36,22 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) body: &'a Pipe,
 }
 
+impl DefCheck<'_> {
+    /// What stands before its body.
+    pub(super) fn stands(&self) -> Stands {
+        match self.lead.is_some() || self.last == Some(&Ty::Nothing) {
+            true => Stands::Nothing,
+            false => Stands::Call,
+        }
+    }
+
+    /// Whether its body reads the value at a call of it, and whether it gives one.
+    pub(crate) fn marks(&self) -> (bool, bool) {
+        let m = Marks::of(&[], Some(self), self.stands(), Vec::new(), self.body).0;
+        (m.reads, m.gives)
+    }
+}
+
 /// The types found for a function, its type variables those of its signature.
 pub(crate) struct DefTypes {
     pub(crate) params: Vec<Ty>,
@@ -148,7 +164,7 @@ impl<'a> Items<'a> {
     fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>) -> Result<Option<Ty>, String> {
         let scope = Scope::now();
         Scope::forget();
-        let reads = || ps.first().is_some_and(|p| Marks::of(&[], None, Vec::new(), p).0.reads);
+        let reads = || ps.first().is_some_and(|p| marks::reads(p));
         if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
             && reads()
         {

@@ -99,4 +99,4 @@ f |> double
 (import toy)
 (print (size main))
 
-# expect error: size takes s:sym; main is [a]->a? (the program starts with no previous output)
+# expect error: main is @inline, a macro put in place where it is written, which is no function value: size takes s:sym: (size s:sym) num; write the steps it stands for, or define main without @inline

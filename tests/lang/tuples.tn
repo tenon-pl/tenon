@@ -523,7 +523,7 @@ u = (3, (add 2))
 (def @inline (dbl n:num) n * 2)
 t = (3, dbl)
 
-# expect error: t = (3, dbl): dbl is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define dbl without @inline
+# expect error: t = (3, dbl): dbl is @inline, a macro put in place where it is written, which is no function value: a position of the tuple takes a value; write the steps it stands for, or define dbl without @inline
 
 # ---
 # A position of a tuple that holds a function gives the type it holds, as it is.

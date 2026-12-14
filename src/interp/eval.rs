@@ -3,7 +3,7 @@
 //! function value), and the run it is in (`Run`: the program, the libraries' states, the nesting
 //! of calls, the values of pure arguments kept).
 
-use crate::sema::ast::{Head, Pipe, Slot};
+use crate::sema::ast::{Pipe, Slot};
 use crate::error::Error;
 use crate::sema::program::Compiled;
 use crate::host::value::Obj;
@@ -561,32 +561,6 @@ pub(crate) fn with_output<R>(out: Output, f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// What a step of a sequence passes on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum StepKind {
-    /// A value of its own.
-    Value,
-    /// Nothing of its own: the value it is given (`print`, assignments).
-    Nothing,
-}
-
-pub(crate) fn step_kind(p: &Pipe) -> StepKind {
-    step_kind_in(p, &mut Default::default())
-}
-
-/// `step_kind`, `found` what it found of the nodes before, in a pass where no cell it reads
-/// changes.
-pub(crate) fn step_kind_in(p: &Pipe, found: &mut crate::sema::ast::Facts<StepKind>) -> StepKind {
-    match p {
-        _ if crate::sema::ast::passes_on(p) => StepKind::Nothing,
-        Pipe::Seq(ps) => found.of(p, |found| match deep(|| ps.iter().all(|q| step_kind_in(q, found) == StepKind::Nothing)) {
-            true => StepKind::Nothing,
-            false => StepKind::Value,
-        }),
-        _ => StepKind::Value,
-    }
-}
-
 /// Whether `d` is an `@inline` function named by an operator, whose call is an expression: the
 /// junction at its cell hands the value its operands read, not its last operand.
 pub(crate) fn infix(d: &crate::sema::defs::Def) -> bool {
@@ -632,15 +606,12 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Na
             }
         }
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_in(q, names, seen, params),
-        Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| reads_in(q, names, seen, params)),
-        Pipe::Apply(a) => match &a.head {
-            Head::Call { call, .. } => reads_in(call, names, seen, params),
-            Head::Value(f, args) => {
-                reads_in(f, names, seen, params);
-                args.iter().for_each(|(q, _)| reads_in(q, names, seen, params));
-            }
-        },
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Given(_) | Slot::Blank) | Pipe::FnValue(_) => {}
+        Pipe::Tuple(ps, _) => ps.iter().for_each(|q| reads_in(q, names, seen, params)),
+        Pipe::Apply(x, args) => {
+            reads_in(&Pipe::Var(x.clone()), names, seen, params);
+            args.iter().for_each(|q| reads_in(q, names, seen, params));
+        }
+        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Blank) => {}
     }
 }
 

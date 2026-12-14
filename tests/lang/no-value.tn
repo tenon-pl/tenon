@@ -260,4 +260,4 @@ g = (x = 3)
 (print |> kk)
 2
 
-# expect error: kk takes g:a; print is a function without a result, which is no value
+# expect error: kk takes g:a; print is a function without a result, which is no value (the program starts with no previous output)
