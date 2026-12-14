@@ -285,7 +285,7 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
 /// `verify` of the functions at `changed` and the top-level statements from `from` on that a session
 /// read last, after those that left `before`.
 pub(crate) fn verify_items(c: &super::program::Compiled, changed: &[usize], from: usize, before: &super::elab::TopNames) {
-    let before = Left { vars: before.types.iter().map(|(n, t)| (*n, t.clone())).collect(), value: before.previous.clone() };
+    let before = Left { vars: before.types.locals.iter().map(|(n, t)| (*n, t.clone())).collect(), value: before.types.previous.clone() };
     if let Err(e) = verify(c, changed.iter().copied(), from, &[before]) {
         panic!("core: {e}");
     }

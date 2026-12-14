@@ -58,6 +58,15 @@ fn a_value_that_a_session_holds_stays_as_it_was_when_it_is_changed() {
 }
 
 #[test]
+fn a_type_of_an_input_undone_is_forgotten() {
+    let mut s = session();
+    let input = |tag: &str, end: &str| format!("(type @derive show w <{tag}: (num, num, num, num)>)\nv = ({tag} (1, 2, 3, 4)) |> id\n(v, v){end}");
+    assert_eq!(shown(&mut s, &input("x", "\n(assert 0 \"no\")")), "error: no");
+    assert_eq!(shown(&mut s, &input("y", "")), "((y (1, 2, 3, 4)), (y (1, 2, 3, 4)))");
+    assert_eq!(shown(&mut s, "(case (y (a, b, c, d)) a v)"), "1");
+}
+
+#[test]
 fn a_definition_replaces_the_earlier_one_in_place() {
     let mut s = session();
     s.feed("(def (twice n:num) n |> inc |> inc)").unwrap();

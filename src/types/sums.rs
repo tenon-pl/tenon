@@ -669,7 +669,7 @@ impl Alias {
             return Err(format!(".{f}: {} has the field {f} only in its tag{} {tags}: {verb} it with case", shown(), if of.len() == 1 { "" } else { "s" }));
         }
         if of.iter().any(|(_, t)| *t != ty) {
-            let mut letters = Vec::new();
+            let mut letters = crate::types::Letters::default();
             return Err(format!(".{f}: the field {f} of {} is {}: {verb} it with case", shown(), listed(of.iter().map(|(n, t)| format!("{} in {n}", t.shown(&mut letters))))));
         }
         Ok(ty)

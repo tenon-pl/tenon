@@ -38,7 +38,7 @@ use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
 pub(crate) use faults::untold_value;
 pub(crate) use marks::{Before as Stands, gives, reads};
-pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, check_defs, defined_type, top_types};
+pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, TopTypes, check_defs, defined_type, top_types};
 pub(crate) use text::{Origin, nodes};
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {

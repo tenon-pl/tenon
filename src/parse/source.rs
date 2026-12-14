@@ -81,7 +81,7 @@ impl Program {
     /// The program read as if no statement so far gave a value: the next one starts with no
     /// previous output.
     pub(crate) fn forget_previous(&mut self) {
-        self.state.top.previous = None;
+        self.state.top.types.previous = None;
     }
 
     /// The file of the module `module` taken as not imported yet, so that an import of it reads
@@ -295,6 +295,7 @@ impl Compiled {
         crate::types::deferring(|| {
             let outer = (std::mem::take(&mut lets.owners), std::mem::take(&mut lets.impls));
             let r = self.apply_items(text, defs, lets, lines);
+            lets.top.types.known = Default::default();
             let (owners, impls) = (std::mem::replace(&mut lets.owners, outer.0), std::mem::replace(&mut lets.impls, outer.1));
             let r = match r {
                 Ok(()) => super::names::checked(|| crate::types::traits::solve(&owners, &impls)),
@@ -664,7 +665,7 @@ impl Compiled {
     /// `a` as the top-level item `item`, `name` its full name: the definition of the variable
     /// `name`, in place of an earlier one (`place`), the names it uses added to `lets.used`.
     pub(crate) fn assign_top(&mut self, name: Full, item: &str, a: &TopAssignment<'_>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
-        let (default, top, used) = (lets.in_library(), &lets.top, &mut lets.used);
+        let (default, top, used) = (lets.in_library(), &mut lets.top, &mut lets.used);
         let new = !parsed_defines(name);
         if new {
             let short = name.name;
@@ -685,7 +686,7 @@ impl Compiled {
         let pipe = parse_assign_on(Sym::of_fmt(format_args!("{name}")), a.ty, a.value, defs, top, used)?.placed(crate::sema::ast::At::of(written(item)));
         let Pipe::Bind(Slot::Global(i), e, ..) = &pipe else { unreachable!("a definition of a global variable") };
         let module = (top.seq != 0).then(super::names::own);
-        let check = || crate::sema::judge::defined_type(&top.types, top.previous.as_ref(), &pipe, module);
+        let check = || crate::sema::judge::defined_type(&mut top.types, &pipe, module);
         if let Some(t) = crate::sema::roles::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let gives = format!("{} gives {t}", crate::sema::ast::stage(e));

@@ -1060,7 +1060,10 @@ fn overlaps(a: &Ty, b: &Ty) -> bool {
 
 /// The type of an implementation for a type like `t`: `num`, `(opt a)`, `[a]`, `a?`.
 fn pattern(t: &Ty) -> String {
-    let letters = |n: usize| (0..n).map(crate::types::var_name).collect::<Vec<_>>().join(" ");
+    let letters = |n: usize| {
+        let mut names = crate::types::Letters::default();
+        (0..n as u32).map(|i| names.of(i).to_string()).collect::<Vec<_>>().join(" ")
+    };
     match t {
         t if let Some((n, args)) = super::notation::of(t) => n.instance((0..args.len() as u32).map(Ty::Var).collect()).map_or_else(|_| t.to_string(), |t| t.to_string()),
         Ty::Foreign(e, ts) if !ts.is_empty() => format!("({} {})", e.shown(), letters(ts.len())),

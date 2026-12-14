@@ -4,6 +4,7 @@
 use crate::hash::FastMap;
 use crate::interp::eval::{on_new_stack, stack_low};
 use crate::types::{Elem, Sum, Ty, Tys};
+use std::cell::RefCell;
 use std::sync::Arc;
 
 /// A type of a `Types`, by its place there.
@@ -104,6 +105,41 @@ pub(crate) struct Types {
     /// The unknowns made as one of some types, in the order made, with those.
     among: Vec<(T, Among)>,
     numbers: Numbers,
+    /// The types written out so far that hold no type variable.
+    written: RefCell<FastMap<T, Ty>>,
+    /// The number of types kept of the items before (`Known`).
+    before: u32,
+}
+
+/// The types of a top level kept from an item to the next, so that a large one is read and written out
+/// once: as long as each name of a type stands for one definition. A copy keeps none.
+#[derive(Default)]
+pub(crate) struct Known {
+    types: Types,
+    /// `Judge::written`.
+    pub(crate) places: (Vec<u32>, u32),
+}
+
+impl Clone for Known {
+    fn clone(&self) -> Known {
+        Known::default()
+    }
+}
+
+impl Known {
+    /// The types for the next item, `keep` to give them back unless it has an error.
+    pub(super) fn take(&mut self) -> Types {
+        let mut t = std::mem::take(&mut self.types);
+        t.before = t.nodes.len() as u32;
+        t.trail.clear();
+        t.among.clear();
+        (t.floor, t.held) = (0, 0);
+        t
+    }
+
+    pub(super) fn keep(&mut self, types: Types, places: (Vec<u32>, u32)) {
+        *self = Known { types, places };
+    }
 }
 
 /// The types an unknown may be, of two or more outermost constructors, each on type variables of its own.
@@ -299,6 +335,7 @@ impl Types {
         self.args.clear();
         self.trail.clear();
         self.read.clear();
+        self.written.get_mut().clear();
         self.seen.clear();
         self.among.clear();
         if self.numbers.used {
@@ -383,10 +420,10 @@ impl Types {
     pub(super) fn shorten(&mut self) {
         const SMALL: usize = 1000;
         debug_assert_eq!(self.trials, 0);
-        if self.nodes.len() < SMALL {
+        if self.nodes.len() - (self.before as usize) < SMALL {
             return;
         }
-        for i in 0..self.nodes.len() as u32 {
+        for i in self.before..self.nodes.len() as u32 {
             let mut t = T(i);
             let next = self.nodes[i as usize].link;
             if self.nodes[next.0 as usize].link == next {
@@ -866,8 +903,10 @@ impl<'s> Written<'s> {
             let next = self.vars();
             return Ty::Var(*self.vars.entry(r).or_insert(next));
         }
-        if let Some(t) = self.done.get(&r) {
-            return t.clone();
+        let closed = self.types.nodes[r.0 as usize].closed;
+        let done = if closed { self.types.written.borrow().get(&r).cloned() } else { None };
+        if let Some(t) = done.or_else(|| self.done.get(&r).cloned()) {
+            return t;
         }
         let parts = self.types.own_parts(r);
         let out = match head {
@@ -882,7 +921,10 @@ impl<'s> Written<'s> {
             Head::Held(k) => Ty::Var(*k),
             Head::Nothing | Head::Wrong => Ty::Nothing,
         };
-        self.done.insert(r, out.clone());
+        match closed && !out.has_vars() {
+            true => _ = self.types.written.borrow_mut().insert(r, out.clone()),
+            false => _ = self.done.insert(r, out.clone()),
+        }
         out
     }
 
