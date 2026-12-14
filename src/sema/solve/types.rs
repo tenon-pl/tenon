@@ -351,7 +351,9 @@ impl Types {
         out.clear();
         out.push(first);
         let mut met: Vec<(bool, u32)> = Vec::new();
-        let mut left: Vec<T> = ts.rev().collect();
+        let mut left = std::mem::take(&mut self.left);
+        left.clear();
+        left.extend(ts.rev());
         while let Some(t) = left.pop().filter(|_| out.len() < MOST) {
             let r = self.root(t);
             let parts = self.own_parts(r);
@@ -376,7 +378,7 @@ impl Types {
             }
             left.extend(parts.iter().rev());
         }
-        self.shape = out;
+        (self.shape, self.left) = (out, left);
         (self.shape.len() < MOST).then_some(&self.shape)
     }
 

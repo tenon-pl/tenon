@@ -81,7 +81,7 @@ enum Way {
 }
 
 /// A junction that may be the one, and whether one that needs no `@convert`.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Candidate {
     pub(super) def: usize,
     pub(super) plain: bool,
@@ -249,8 +249,10 @@ impl Roles {
         let equal = s.readers.iter().fold(u32::from(plain) + 2, |n, r| n << 1 | u32::from(r.equal));
         let all = [s.from, s.gives].into_iter().chain(s.readers.iter().map(|r| r.takes));
         let Some(key) = types.shape(equal, all).filter(|_| s.readers.len() < 16) else { return self.junctions_of(types, s, plain).into() };
-        if let Some(found) = self.found.borrow().get(key) {
-            return found.clone();
+        let kept = self.found.borrow().get(key).cloned();
+        if let Some(found) = kept {
+            debug_assert_eq!(found[..], self.junctions_of(types, s, plain)[..]);
+            return found;
         }
         let (key, found): (Box<[u32]>, Rc<[Candidate]>) = (key.into(), self.junctions_of(types, s, plain).into());
         self.found.borrow_mut().insert(key, found.clone());

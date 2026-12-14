@@ -483,7 +483,7 @@ impl<'a> Judge<'a> {
         let all = self.exprs.pop().expect("an expression");
         if all.is_empty() {
             s.equal(at(i), fills, v.ty);
-            self.same.insert((self.body, x), v.var);
+            self.codes[self.body][x as usize].same = v.var;
             out.append(&mut inner);
             return t;
         }

@@ -20,7 +20,7 @@ mod write;
 
 use super::ast::{Args, Cell, Fun, Holds, Pipe, Slot};
 use super::core::draft::{close, take};
-use super::core::{Holds as Kept, Kind, Stmt, Term, Var, VarId};
+use super::core::{Holds as Kept, Kind, Stmt, Term, VarId};
 use super::defs::{Call, Def};
 use super::solve::{At, Head as Con, Id, Reader, Reading, Reads, Solver, T, Types, Untold};
 use crate::hash::FastMap;
@@ -123,6 +123,14 @@ struct Steps {
     items: Vec<(Vec<Stmt>, Option<VarId>)>,
 }
 
+#[derive(Clone)]
+struct Variable {
+    name: Name,
+    ty: T,
+    /// The variable it only names, itself where it is none.
+    same: VarId,
+}
+
 /// What an expression asks of the value before it at one call, the cell of that call and the term of
 /// the value there.
 struct Read<'a> {
@@ -146,8 +154,8 @@ struct Judge<'a> {
     made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
     /// Each with the function whose body needs it and the cell of the call.
     needs: Vec<(usize, Option<&'a Cell>, Need<'a>)>,
-    /// The variables of each body, of the types of the solver.
-    codes: Vec<Vec<Var>>,
+    /// The variables of each body.
+    codes: Vec<Vec<Variable>>,
     /// The terms of the bodies of the group.
     bodies: Vec<Term>,
     steps: Steps,
@@ -158,8 +166,6 @@ struct Judge<'a> {
     apart: rustc_hash::FxHashSet<(usize, VarId)>,
     /// What the terms `Kind::Later` are.
     open: Vec<Open>,
-    /// The variables that are another, by their body.
-    same: FastMap<(usize, VarId), VarId>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
     /// Those of parameters read as values where one with a function type written would be called.
@@ -315,8 +321,9 @@ impl<'a> Judge<'a> {
     /// A variable of the body `k`, of type `t`.
     fn variable(&mut self, k: usize, name: Name, t: T) -> VarId {
         let vars = &mut self.codes[k];
-        vars.push(Var { name, ty: ty(t) });
-        vars.len() as VarId - 1
+        let v = vars.len() as VarId;
+        vars.push(Variable { name, ty: t, same: v });
+        v
     }
 
     fn made(&mut self, k: usize, t: T) -> VarId {
