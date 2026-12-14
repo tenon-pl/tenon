@@ -524,8 +524,9 @@ l |> (double + 1)          # [11, 15]：map
 
 **要的是值还是函数**
 
-- 参数没写类型、或者类型写成 `_` 时，交给它的实参里有没写最后一个参数的调用，就有两种读法：当值读，那个调用读前面的值；当函数体读，它读那个函数收到的值。由这个参数的用法定是哪一种。什么都定不下时是错误：`(def (h p) 5 |> (p inc))`、`(def (h p) (p (p inc)))`。
-- 前面没有值时 `(p inc)` 只有一种读法：`inc` 是函数值 `num->num`。
+- 参数没写类型、或者类型写成 `_` 时，交给它的实参里有没写最后一个参数的调用，就有两种读法：当值读，那个调用读前面的值；当函数体读，它读那个函数收到的值。由这个参数的用法定是哪一种。什么都定不下时是错误：`(def (h p) 5 |> (p inc))`，`inc` 可以给出 6，也可以就是 `p` 要的函数。
+- 前面没有值时 `(p inc)` 只有一种读法：`inc` 是函数值 `num->num`，所以 `p` 要的是函数。
+- `(def (h p) (p (p inc)))` 里没有说出的是 `p` 给什么，这也是错误。写 `p:(num->num)->num` 时，里层的 `(p inc)` 是 `num`，交给外层的是总给出它的函数；写 `p:(num->num)->(num->num)` 时，里层的 `(p inc)` 本身就是外层要的函数。写出要的那一种。
 
 **报错**
 
@@ -534,6 +535,7 @@ l |> (double + 1)          # [11, 15]：map
 - `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：上面的 `f`。
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`：`(def (f p:num->_ l:[num]) l |> p |> rows)`，`rows` 要 `[[num]]`。
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`：`(def (h p) 5 |> (p inc))`。
+- `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`：`(def (h p) (p (p inc)))`。
 
 </details>
 

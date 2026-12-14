@@ -62,7 +62,21 @@ impl Judge<'_> {
     /// Solves the constraints `s` read: the first thing wrong in the text.
     pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), String> {
         let all = s.solve(self).err().unwrap_or_default();
-        Faults::new(self, s, roles).first(&all).map_or(Ok(()), Err)
+        let mut faults = Faults::new(self, s, roles);
+        let (e, undecided) = (faults.first(&all), faults.undecided);
+        let Some(e) = e else { return Ok(()) };
+        Err(match undecided {
+            Some(u) if self.function_as_value(s, u.id, u.place) => u.said,
+            _ => e,
+        })
+    }
+
+    /// Whether what `id` asks how to read, at a place of type `place`, is a function where it is read as
+    /// a value; what else is wrong is not told any more.
+    fn function_as_value(&mut self, s: &mut Solver, id: Id, place: T) -> bool {
+        self.read(s, id, Reading::Value);
+        while s.solve(self).is_err() {}
+        s.types.function(place).is_some()
     }
 
     /// The type variables of the signature of the function `k` of the group, as `Written` numbers
