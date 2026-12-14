@@ -168,7 +168,8 @@ impl<'f> Fc<'f> {
                         Ty::Var(_) => v,
                         _ if p.mutable => mutable_arg(&v, mut_index(sig, p), b.callee.name),
                         _ if holds_rc(&p.ty) => self::given(&v, b.callee.name),
-                        _ => pass_expr(&p.ty, &vt, &format!("&{v}"), b.callee.name, host.sig.is_none()),
+                        _ if b.host_param(k).is_some_and(|h| !h.borrowed && h.shape == Shape::Any) => v,
+                        _ => pass_expr(&p.ty, b.host_param(k).filter(|h| !h.borrowed).map(|h| &h.shape), &vt, &format!("&{v}"), b.callee.name, host.sig.is_none()),
                     };
                     match (p.mutable, p.rust) {
                         (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
@@ -288,12 +289,13 @@ impl<'f> Fc<'f> {
             return Ok(given(&self.read(g, a)?, b.callee.name));
         }
         let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
-        let owned = b.host_param(k).is_some_and(|h| !h.borrowed && (h.takes || h.shape == Shape::Any));
-        if moved && owned {
+        let h = b.host_param(k);
+        if h.is_some_and(|h| !h.borrowed && (moved && h.takes || h.shape == Shape::Any)) {
             return self.read(g, a);
         }
         let deep = b.callee.host.as_ref().is_some_and(|h| h.sig.is_none());
-        Ok(pass_expr(&p.ty, &self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
+        let shape = h.filter(|h| !h.borrowed).map(|h| &h.shape);
+        Ok(pass_expr(&p.ty, shape, &self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
     }
 
     /// The function argument `a` of the `@closure` parameter of the Rust library function of
@@ -365,7 +367,7 @@ impl<'f> Fc<'f> {
                 let t = self.atom_ty(a);
                 args.push(match holds_rc(&t) {
                     true => self::given(&self.read(g, a)?, *full),
-                    false => pass_expr(&t, &t, &self.refer(g, a)?, *full, sig.is_none()),
+                    false => pass_expr(&t, None, &t, &self.refer(g, a)?, *full, sig.is_none()),
                 });
             }
             let call = self.host_expr(&path, *full, sig.as_ref(), &args);
@@ -440,23 +442,29 @@ pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Ful
     }
 }
 
-/// The value parameter of the host function `name` declared `p` made of the compiled value of type
-/// `t` the reference `r` reads: a type variable's as it is, a tuple's positions each made one, without a block, since what a
+/// The value parameter of the host function `name` declared `p`, of the shape `s` where it is known
+/// to take it, made of the compiled value of type `t` the reference `r` reads: at a position of a
+/// tuple a value of any type (a type variable, `Shape::Any`) copied, a tuple's positions each made one, without a block, since what a
 /// position borrows lives in temporaries of the call's statement; for a Rust library function
 /// (`deep`), a Rust tuple of any length (`check_library`) and a value of nested shape (`nested`) made one as a whole (`rt::Deep`).
-pub(super) fn pass_expr(p: &Ty, t: &Ty, r: &str, name: Full, deep: bool) -> String {
+pub(super) fn pass_expr(p: &Ty, s: Option<&Shape>, t: &Ty, r: &str, name: Full, deep: bool) -> String {
     if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| pass_expr(p, t, r, name, deep));
+        return tenon_lang::rt::on_new_stack(|| pass_expr(p, s, t, r, name, deep));
     }
     match (p, t) {
-        (Ty::Var(_), _) => pass(r),
         (Ty::Tuple(ps), Ty::Tuple(ts)) => {
             let parts: Vec<String> = (0..ts.len())
                 .map(|k| {
-                    let at = field(k, ts.len());
-                    match holds_rc(&ps[k]) {
-                        true => given(&format!("(*{r}).{at}.clone()"), name),
-                        false => pass_expr(&ps[k], &ts[k], &format!("&(*{r}).{at}"), name, deep),
+                    let at = format!("(*{r}).{}", field(k, ts.len()));
+                    let s = match s {
+                        Some(Shape::Tuple(ss)) => ss.get(k),
+                        _ => None,
+                    };
+                    match &ps[k] {
+                        Ty::Var(_) => format!("{at}.clone()"),
+                        _ if s == Some(&Shape::Any) => format!("{at}.clone()"),
+                        p if holds_rc(p) => given(&format!("{at}.clone()"), name),
+                        p => pass_expr(p, s, &ts[k], &format!("&{at}"), name, deep),
                     }
                 })
                 .collect();

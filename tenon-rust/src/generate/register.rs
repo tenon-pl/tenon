@@ -175,7 +175,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         let e = match (p.mutable, holds_rc(&p.ty)) {
             (true, _) => mutable_arg(&format!("a{k}"), mut_index(sig, p), full),
             (false, true) => given(&format!("a{k}"), full),
-            (false, false) => pass_expr(&p.ty, &p.ty, &format!("&a{k}"), full, true),
+            (false, false) => pass_expr(&p.ty, None, &p.ty, &format!("&a{k}"), full, true),
         };
         args.push(match (p.mutable, p.rust) {
             (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
