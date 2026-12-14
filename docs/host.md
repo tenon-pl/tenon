@@ -1528,7 +1528,6 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 - The host function's parameter type decides which is used (`S: Step<A, B>` or `C: Cond<A>`), so the generated code does not need to know; the same holds for declaration-only libraries.
 - Each argument has its own closure type, from which rustc infers the type parameter.
 - The arguments of `p...` are each a closure with no common type, so `&[e1 as &dyn Step<A, B>, ...] as &[&dyn Step<A, B>]` is passed (`S` is `&dyn Step<A, B>`).
-  - `&dyn Cond<A>` when `HostSig` says the parameter is `Shape::Many(Shape::Cond(..))`.
   - An empty slice of this type when no argument is written.
   - One dynamic call per argument (`union`, `first` and `best` call once per list, not per element).
   - When only one argument is written, `std::slice::from_ref(e1)` is passed, and `S` is its closure type.

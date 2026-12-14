@@ -35,7 +35,7 @@ const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
     4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
-const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\n";
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
 const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";

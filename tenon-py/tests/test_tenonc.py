@@ -27,7 +27,7 @@ PROG = (
 )
 
 # What tests/plain/aware_prog.tn writes.
-AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\n"
+AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n"
 
 
 def tenonc_python(source, name, dir):

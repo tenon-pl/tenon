@@ -1528,7 +1528,6 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 宿主函数的参数类型定用哪个（`S: Step<A, B>` 或 `C: Cond<A>`），所以生成的代码不必知道，只有声明的库也一样。
 - 每个实参一个自己的闭包类型，rustc 由它推出类型参数。
 - `p...` 的实参各是一个闭包，没有共同的类型，所以交 `&[e1 as &dyn Step<A, B>, ...] as &[&dyn Step<A, B>]`（`S` 是 `&dyn Step<A, B>`）。
-  - `HostSig` 说那个参数是 `Shape::Many(Shape::Cond(..))` 时是 `&dyn Cond<A>`。
   - 没写实参时是这个类型的空切片。
   - 每个实参一次动态调用（`union`、`first`、`best` 每张列表调一次，不逐个元素）。
   - 只写一个实参时交 `std::slice::from_ref(e1)`，`S` 是它的闭包类型。

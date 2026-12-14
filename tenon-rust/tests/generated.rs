@@ -46,7 +46,7 @@ fn functions_take_their_parameters_as_ownership_marks_them() {
         "(def (each f:num->num xs:[num]) xs |> (list.map f))\n(def (count n:num m:num) m |> (if (n < 1) id (count (n - 1) (id + 1))))\n(def (deep n:num) n |> (if (id < 1) 0 ((deep (n - 1)) + 1)))\n(print (each (id + 1) (list.one 1)) (count 3 0) (deep 2))",
         &[
             "<F0: rt::Func<u64, u64> + ?Sized>(cx: &Cx, l0: &F0, l1: tenon_std::List<u64>, ) -> Result<tenon_std::List<u64>, Error>",
-            "&rt::StepFn(|cx: &Cx, x: u64| -> Result<u64, Error> { l0.call(cx, x) }, l0.id())",
+            "&rt::StepFn(|cx: &Cx, x: u64| -> Result<u64, Error> { l0.call(cx, x) }, l0.id(), |_: &Cx| l0.name())",
             "'top: loop {",
             "continue 'top",
             "rt::tail_param::<u64>(1), rt::tail_param::<u64>(2)",

@@ -248,3 +248,24 @@
 (down (id + 1) 1998)
 
 # expect error: recursion deeper than 2000 calls in (id + 1), the run's limit
+
+# ---
+# The arguments of a function applied as written are evaluated before its call counts.
+(def @junction (apply step x) (step x))
+(def (inc n:num) n + 1)
+(def (rec f:num->num n:num) (if (n == 0) 0 (f (rec f (n - 1))) 0))
+(print (rec inc 1997))
+(print (rec inc 1998))
+
+# expect stderr: 1997
+# expect error: recursion deeper than 2000 calls in inc, the run's limit
+
+# ---
+(def @junction (apply step x) (step x))
+(def (add k:num n:num) n + k)
+(def (rec n:num) (if (n == 0) 0 (f:num->num = (add 1) |> (f (rec (n - 1)))) 0))
+(print (rec 1997))
+(print (rec 1998))
+
+# expect stderr: 1997
+# expect error: recursion deeper than 2000 calls in add, the run's limit

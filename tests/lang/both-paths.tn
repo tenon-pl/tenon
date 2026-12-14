@@ -1,0 +1,208 @@
+# Values at their limits, what a round of a self tail call hands to the next, locals a step
+# assigns, and the order of what is printed and of errors, as the interpreter and compiled code
+# both give them.
+(type @derive eq @derive ord @derive show t <a: f64 | b | c: (num, text) | d: (t, t)>)
+xs = (list.concat (list.one (a nan)) (list.concat (list.one b) (list.concat (list.one (c (1, "x"))) (list.concat (list.one (d ((b, b)))) (empty)))))
+(def @junction (apply step x) (step x))
+(def (row x:t) (list.map (cmp x) xs))
+(def (cmp x:t y:t) ((x == y), (x < y), (x <= y), (x > y), (x >= y), (x != y)))
+(print xs)
+(print (list.map row xs))
+
+# expect stderr: [(a nan), b, (c (1, x)), (d (b, b))]
+# expect stderr: [[(0, 0, 0, 0, 0, 1), (0, 1, 1, 0, 0, 1), (0, 1, 1, 0, 0, 1), (0, 1, 1, 0, 0, 1)], [(0, 0, 0, 1, 1, 1), (1, 0, 1, 0, 1, 0), (0, 1, 1, 0, 0, 1), (0, 1, 1, 0, 0, 1)], [(0, 0, 0, 1, 1, 1), (0, 0, 0, 1, 1, 1), (1, 0, 1, 0, 1, 0), (0, 1, 1, 0, 0, 1)], [(0, 0, 0, 1, 1, 1), (0, 0, 0, 1, 1, 1), (0, 0, 0, 1, 1, 1), (1, 0, 1, 0, 1, 0)]]
+
+# ---
+(type @derive show @derive eq p <q: num | r>)
+(type s <t: num>)
+(impl (show s) (def (show x) (case (t n) (show (n + 1)) x)))
+(impl (eq s) (def (== x y) 1))
+(print ((t 1), (t 2)) (opt.some (t 3)) (list.one (t 4)))
+(print ((t 1) == (t 2)) (((t 1), 1) == ((t 2), 2)) ((2, (t 1)) == (1, (t 2))) ((list.one (t 1)) == (list.one (t 2))))
+(t 8)
+
+# expect stderr: (2, 3) 4 [5]
+# expect stderr: 1 0 0 1
+# expect value: 9
+
+# ---
+(import imports.flow)
+ox = (opt.some 4)
+(def (pick f:num->num g:num->num n:num) (if (n == 0) (f 1) (pick g (x:num = id |> 10 * (f x)) (n - 1)) 0))
+(def (count o:num? n:num) (case (some v:num) (if (n == 0) v (count (opt.some (v + 1)) (n - 1)) 0) none n o))
+(print (pick (id + 1) (id * 2) 5) (count ox 3) (count none 3) (count ox 1500))
+
+# expect stderr: 200 7 3 1504
+
+# ---
+(import imports.flow)
+(def (same_of x n:num) (if (n == 0) x (same_of x (n - 1)) 0))
+(def (add k:num n:num) n + k)
+(def (app f:num->num) (f 1))
+(print (app (same_of (add 3) 2)) (same_of "a" 2))
+(def (swap x y n:num) (if (n == 0) ((x, y)) (swap y x (n - 1)) 0))
+((f:num->num, g:num->num) = (swap (add 1) (add 2) 3) |> (print (app f) (app g)))
+(def (drops x n:num) (if (n == 0) 7 (drops x (n - 1)) 0))
+(print (drops (add 1) 3))
+
+# expect stderr: 3 a
+# expect stderr: 3 2
+# expect stderr: 7
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (f n:num) xs = (list.one n) |> b = (n > 1) |> ((!b) || (xs == (list.one 1))) |> (if (id) (assert 0 "first") (assert 0 "second") ))
+(f 1)
+
+# expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
+# expect error: first
+
+# ---
+(import imports.flow)
+(def (f n:num) (print "f" n) |> n)
+(print ((f 0) && (f 1)) ((f 1) && (f 0)) ((f 0) || (f 0)) ((f 2) || (f 1)) (if (f 1) (f 2) (f 3) 0))
+(def (bad n:num) (assert (n < 2) "bad") |> n)
+(print (list.map (x:num = id |> (f x) |> (bad x)) (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))))
+
+# expect stderr: f 0
+# expect stderr: f 1
+# expect stderr: f 0
+# expect stderr: f 0
+# expect stderr: f 0
+# expect stderr: f 2
+# expect stderr: f 1
+# expect stderr: f 2
+# expect stderr: 0 0 0 1 2
+# expect stderr: f 1
+# expect stderr: f 2
+# expect warning: (bad x) does not read the previous step's output, which is dropped
+# expect error: bad
+
+# ---
+ys:[num] = (empty)
+(def @junction (apply step x) (step x))
+(print (index 0 ys) (ys == (empty)) (concat ys ys) (distinct ys) (all (id == 1) ys) (any (id == 1) ys) (index 18446744073709551615 ys) (map (id + 1) ys) (show ys))
+
+# expect stderr: none 1 [] [] 0 0 none [] []
+
+# ---
+(print "" "ü" (show "") ("a" < "ü") ("" == "") ("z" < "é") ((list.one "") == (list.one "")) (some "") ".")
+
+# expect stderr:  ü  1 1 1 1  .
+
+# ---
+(import imports.flow)
+(def (turn a:num b:num c:num d:num e:num f:num n:num) (if (n == 0) ((a, b, c, d, e, f)) (turn f a b c d e (n - 1)) 0))
+(def (texts a:text b:text c:text d:text e:text f:text n:num) (if (n == 0) ((a, b, c, d, e, f)) (texts f a b c d e (n - 1)) 0))
+(print (turn 1 2 3 4 5 6 4) (texts "a" "b" "c" "d" "e" "f" 4))
+(def (steps p:num->num q:num->num a:num b:num c:num d:num e:num n:num) (if (n == 0) ((a, b, c, d, e, (p 1), (q 1))) (steps q (x:num = id |> a * 10 + (p x)) b c d e a (n - 1)) 0))
+(print (steps (id + 1) (id * 7) 1 2 3 4 5 4))
+
+# expect stderr: (3, 4, 5, 6, 1, 2) (c, d, e, f, a, b)
+# expect stderr: (5, 1, 2, 3, 4, 42, 67)
+
+# ---
+(import imports.flow)
+xs = (list.one 0)
+name = "start"
+(def (loop n:num) xs = (list.concat xs (list.one n)) |> name = "in" |> xs = (list.concat xs xs) |> (if (n == 0) ((xs, name)) (loop (n - 1)) 0))
+(def (around n:num) xs = (list.one 100) |> r = (loop n) |> (r, xs, name))
+(print (loop 2) (around 1))
+(print xs name)
+
+# expect stderr: ([0, 2, 0, 2, 1, 0, 2, 0, 2, 1, 0, 0, 2, 0, 2, 1, 0, 2, 0, 2, 1, 0], in) (([100, 1, 100, 1, 0, 100, 1, 100, 1, 0], in), [100], start)
+# expect stderr: [0] start
+
+# ---
+(import imports.flow)
+(def (g n:num) x = (list.one n) |> (list.map (v:num = id |> x = (list.concat x (list.one v)) |> v) (list.one 7)) |> (list.index 1 x))
+(def (h n:num) x = (list.one n) |> (list.map (v:num = id |> x = (list.concat x (list.one v)) |> (list.index 0 x)) (list.one 7)) |> y = (list.index 1 x) |> z = (list.concat x x) |> (x, y, z))
+(def (i n:num) x = n |> (list.map (v:num = id |> x = x + v |> v) (list.one 7)) |> (x, (opt.some x), (x == x), (show x)))
+(def (j n:num) x = (n, "a") |> (list.map (v:num = id |> x = (v, "b") |> v) (list.one 7)) |> (x, (opt.some x), (x == x), (show x)))
+(print (g 2) (h 3) (i 2) (j 2))
+
+# expect stderr: 7 ([3, 7], 7, [3, 7, 3, 7]) (9, 9, 1, 9) ((7, b), (7, b), 1, (7, b))
+# expect warning: g: (index 1 x) does not read the previous step's output, which is dropped
+# expect warning: h: (x, y, z) does not read the previous step's output, which is dropped
+# expect warning: i: (x, (some x), x == x, (show x)) does not read the previous step's output, which is dropped
+# expect warning: j: (x, (some x), x == x, (show x)) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (tk p:num->num) (p 5))
+(def (g n:num) f:num->num = (id + 1) |> (list.map (v:num = id |> f:num->num = (id * 10) |> (f v)) (list.one 7)) |> w = (list.map f (list.one 7)) |> u = (f 3) |> (w, u, (tk f)))
+(def (k n:num) f:num->num = (id + 1) |> w = (list.map (v:num = id |> f:num->num = (id * 10) |> v) (list.one 7)) |> h:num->num = (x:num = id |> (f (x + n))) |> f:num->num = (id * 100) |> (w, (tk h), (tk f)))
+(print (g 2) (k 2))
+
+# expect stderr: ([70], 30, 50) ([7], 70, 500)
+# expect warning: def (g n): parameter n is never used in the body
+# expect warning: g: (w, u, (tk f)) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (app f:num->num) ((f 1), (f 2)))
+(def (hold p:num->num) (list.one p))
+(def @inline (two p:num->num q:num->num) (hold (n:num = id |> a = (p n) |> (a + (q n)))))
+(def (g n:num) k = 5 |> fs = (two (m:num = id |> k = k + m |> k) (m:num = id |> k * 10)) |> r = (list.map app fs) |> (r, k))
+(print (g 2))
+
+# expect stderr: ([(66, 77)], 5)
+# expect warning: def (g n): parameter n is never used in the body
+
+# ---
+(import imports.flow)
+(def @convert (sz x:text) 3)
+(def (want n:num) n + 1)
+(print (want "abc"))
+
+# expect stderr: 4
+# expect warning: def @convert (sz x): parameter x is never used in the body
+
+# ---
+(def @junction (apply step x) (step x))
+(print nan 1.0e300 (-0.0) inf 1.0e-320 (0.0 / 0.0) (-1.0 / 0.0) (nan == nan) (nan < 1.0) (nan >= 1.0) (0.0 == -0.0))
+(print 0.1_f32 (f32 1.0e300) (i8 300) (u8 (-1i8)) (num (-1.5)) (num nan) (i64 1.0e300) (i8 (-1.0e9)))
+(print (-128i8 / -1i8) (5i8 / 0i8) (5 / 0) (0 - 1) (200u8 + 100u8) (i64 9223372036854775808) (-(i64 9223372036854775808)))
+(print (distinct (list.concat (list.one nan) (list.concat (list.one nan) (list.concat (list.one 0.0) (list.one (-0.0)))))))
+(print ((nan, 1) == (nan, 1)) ((1, nan) < (1, 2.0)) ((1, nan) <= (1, nan)) ((opt.some nan) == (opt.some nan)))
+
+# expect stderr: nan 1.0e300 -0.0 inf 1.0e-320 nan -inf 0 0 0 1
+# expect stderr: 0.1 inf 44 255 0 0 9223372036854775807 -128
+# expect stderr: -128 -1 18446744073709551615 18446744073709551615 44 -9223372036854775808 -9223372036854775808
+# expect stderr: [nan, nan, 0.0]
+# expect stderr: 0 0 0 0
+
+# ---
+(def @junction (apply step x) (step x))
+(def (sh n:num) (print "show" n) |> n)
+(def (b c:num m:text) (print "b") |> (assert c m))
+(sh 1) + (sh 2) * (sh 3)
+(print "before")
+(b ((sh 0) && (sh 5)) "boom \" ü z")
+(print "after")
+
+# expect stderr: show 1
+# expect stderr: show 2
+# expect stderr: show 3
+# expect stderr: before
+# expect stderr: show 0
+# expect stderr: b
+# expect error: boom " ü z
+
+# ---
+# A function value applied in the block that makes it, over a number, a text, a list and a function.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (mk2 a:num) (add3 a))
+(def (gv g:num->(num->num) a b) h:num->num = (g a) |> (h b))
+(print (gv (if 2 (mk2 1) (add3 7)) 1 1))
+(def (put l:[num] t:text p:num->num k:num n:num) (p n) + k + (list.index 0 l |> (else 0)) + (t == "a"))
+(def (gt g:num->(num->num) a b) h:num->num = (g a) |> r = (h b) |> (r, (h (b + 1))))
+(def (fed l:[num] t:text p:num->num n:num) l2 = (list.one n) |> (list.map (v:num = id |> l2 = (list.concat l l2) |> v) l) |> m = n |> (list.map (v:num = id |> m = m + v |> v) l) |> r = (gv (if n (put l2 t p) (put l t p)) m n) |> (r, (gt (if n (put l2 t p) (put l t p)) m n), l2, m))
+(print (fed (list.one 5) "a" (id * 2) 3) (fed (list.one 5) "b" (id * 2) 0))
+
+# expect stderr: 3
+# expect stderr: (20, (20, 22), [5, 3], 8) (10, (10, 12), [5, 0], 5)
+# expect warning: fed: (map (v:num = id |> m = m + v |> v) l) does not read the previous step's output, which is dropped
+# expect warning: fed: (r, (gt (if n (put l2 t p) (put l t p)) m n), l2, m) does not read the previous step's output, which is dropped

@@ -128,7 +128,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                 _ => format!("({},)", ts.join(", ")),
             };
             let pr = rust_type(r)?;
-            let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, None)");
+            let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id(f, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name(f, cx))");
             match (p.rep, p.closure) {
                 (ParamRep::Many, _) => {
                     head.push(format!("x{k}: &[tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>]"));

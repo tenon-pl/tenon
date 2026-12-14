@@ -2083,32 +2083,32 @@ impl<'f> Cc<'f> {
 
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
-        let inner: E = match self.inline[fl as usize] {
-            Some(c) => self.applied(a, c, fused, here)?,
-            None => {
-                let f = self.fn_src(&a.f, fused, here)?;
-                let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
-                Box::new(move |cx| {
-                    let pre = f.pre(cx)?;
-                    let x = pack(cx, &args)?;
-                    let view = cx.view();
-                    let fr = f.get(&view, pre);
-                    view.env.deeper(|| fr.name(), || fr.call(view.env, x))
-                })
-            }
-        };
+        if let Some(c) = self.inline[fl as usize] {
+            return self.applied(a, c, fused, here);
+        }
+        let f = self.fn_src(&a.f, fused, here)?;
+        let args: Vec<E> = a.args.iter().map(|x| self.operand(x, fused, here).map(Ex::e)).collect::<R<_>>()?;
         Ok(Ex::V(match a.written.clone() {
-            None => inner,
+            None => Box::new(move |cx| {
+                let pre = f.pre(cx)?;
+                let x = pack(cx, &args)?;
+                let view = cx.view();
+                let fr = f.get(&view, pre);
+                view.env.deeper(|| fr.name(), || fr.call(view.env, x))
+            }),
             Some(w) => Box::new(move |cx| {
-                let env = cx.env;
-                env.deeper(|| w.to_string(), || inner(cx))
+                let pre = f.pre(cx)?;
+                let x = pack(cx, &args)?;
+                let view = cx.view();
+                let fr = f.get(&view, pre);
+                view.env.deeper(|| w.to_string(), || view.env.deeper(|| fr.name(), || fr.call(view.env, x)))
             }),
         }))
     }
 
     /// The function value `c`, made where `a` applies it, run in place: one call deeper, its
     /// parameters and copies bound in this frame.
-    fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<E> {
+    fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let params: Vec<Option<At>> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let mut vals = Vec::new();
         for (k, x) in a.args.iter().enumerate() {
@@ -2121,7 +2121,7 @@ impl<'f> Cc<'f> {
         }
         let body = self.block(&c.body)?;
         let name = c.name.clone();
-        Ok(Box::new(move |cx| {
+        let bind = move |cx: &mut Ctx| -> Result<(), Error> {
             for (e, at) in &vals {
                 match at {
                     Some(at) => e.put_cx(cx, *at)?,
@@ -2134,8 +2134,19 @@ impl<'f> Cc<'f> {
                     set(cx, *at, v);
                 }
             }
-            let env = cx.env;
-            env.deeper(|| name.to_string(), || body.run(cx))
+            Ok(())
+        };
+        Ok(Ex::V(match a.written.clone() {
+            None => Box::new(move |cx| {
+                bind(cx)?;
+                let env = cx.env;
+                env.deeper(|| name.to_string(), || body.run(cx))
+            }),
+            Some(w) => Box::new(move |cx| {
+                bind(cx)?;
+                let env = cx.env;
+                env.deeper(|| w.to_string(), || env.deeper(|| name.to_string(), || body.run(cx)))
+            }),
         }))
     }
 
