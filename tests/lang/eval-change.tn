@@ -257,8 +257,8 @@ k = (kennel ((dog ((per ("ann", 30)), empty)), 1))
 # expect stderr: (keep [1, 2])
 
 # ---
-# Right after a tag (.FIELD = VALUE, ...) makes a value; a change in what a tag carries stands in
-# parentheses of its own.
+# Right after a tag with fields (.FIELD = VALUE, ...) makes a value; after one without it is an
+# ordinary argument: a function, or the value before it changed, also through a @convert.
 (import imports.flow)
 (type @derive show account <acc: (name: text, balance: num)>)
 (type @derive show circle <circle: (r: num)>)
@@ -266,11 +266,32 @@ k = (kennel ((dog ((per ("ann", 30)), empty)), 1))
 ann = (acc ("ann", 5))
 (print (ann |> (acc (.name = .name, .balance = .balance + 1))) ((circle 2) |> (circle (.r = .r + 1))))
 (print (some (ann |> (.balance = 0))))
-(print (case (act f:account->account) (f ann) idle ann (act ((.balance = 1)))))
+(def (does a x) (case (act f:account->account) (f x) idle x a))
+(print (does (act (.balance = 1)) ann) (does (act (.name = "bob", .balance = .balance * 2)) ann) (does (act ((.balance = 1))) ann) (does idle ann))
+(type @derive show hold <hold: account | many: [account]>)
+(print (ann |> (hold (.balance = 2))) (ann |> (some (.balance = 3))) (ann |> (many (.name = "eve", .balance = 4))))
 
 # expect stderr: (acc (ann, 6)) (circle 3)
 # expect stderr: (acc (ann, 0))
-# expect stderr: (acc (ann, 1))
+# expect stderr: (acc (ann, 1)) (acc (bob, 10)) (acc (ann, 1)) (acc (ann, 5))
+# expect stderr: (hold (acc (ann, 2))) (acc (ann, 3)) (many [(acc (eve, 4))])
+
+# ---
+# A tag with fields that carries a change takes it by its field or, by position, in parentheses
+# of its own.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(type act <act: (f: account->account)>)
+(type job <job: (f: account->account, n: num)>)
+(def (does a x) (case (act f:account->account) (f x) a))
+(def (runs j x) (case (job (f:account->account, n)) (f x) j))
+ann = (acc ("ann", 5))
+(print (does (act (.f = (.balance = 1))) ann) (does (act ((.balance = 2))) ann))
+(print (runs (job ((.balance = 3), 1)) ann) (runs (job (.n = 1, .f = (.balance = 4, .name = "bob"))) ann))
+
+# expect stderr: (acc (ann, 1)) (acc (ann, 2))
+# expect stderr: (acc (ann, 3)) (acc (bob, 4))
+# expect warning: runs: variable n is bound and never read
 
 # ---
 # The fields of a module's types, by the field, the type and the module; a type of a registered

@@ -348,7 +348,7 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 **Fields** ([Sum types, case and type definitions](sums.md#fields) section 8)
 
 - A definition that names only some of the positions a tag carries, or two of them alike; names in another tuple type.
-- A value without one of the fields, with one twice or with one the tag does not have; fields for a tag without names.
+- A value without one of the fields, with one twice or with one the tag does not have; fields no type has for a tag without names that carries no function.
 - Fields and positions in one value or pattern; a field without its `.`.
 - A pattern with a field the tag does not have, or with one twice.
 - A field read or changed, `.FIELD` or `(.FIELD = VALUE)`, that no type seen has, that several have without the type written, or that only some tags of its type have or have with other types; `.TYPE.FIELD` of a type not seen or without the field.

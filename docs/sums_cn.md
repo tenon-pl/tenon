@@ -499,7 +499,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **定义**：`TAG: (NAME: TYPE, ...)` 给每个位置写名字，要么全写，要么全不写；同一个标签里名字不重复。只带一个值也可以写名字，`circle: (r: num)`：标签带的就是这个 `num`，不是元组。
 - 名字属于标签，不属于它带的值的类型：`acc` 是取 `(text, num)` 的函数；别处的元组类型都没有名字。
 - **造**：`(TAG (.NAME = VALUE, ...))` 每个字段恰好写一次，次序随意。各个值照写的次序求值。每个值是一项，照 `(TAG (A, B))` 的那个位置读（第 3 节）。
-- 这种写法只能作有这些字段的标签的实参，标签写 `TAG` 或 `MODULE.TAG`。`(acc ("ann", 0))` 和 `("ann", 0) |> acc` 同别的标签一样能用。
+- 这种写法只能作有这些字段的标签的实参，标签写 `TAG` 或 `MODULE.TAG`；在没有字段名的标签后面，同样的括号是普通实参，即换字段（见下）。`(acc ("ann", 0))` 和 `("ann", 0) |> acc` 同别的标签一样能用。
 - **取**：`.FIELD` 是函数 `T->F`，`T` 是有这个字段的类型，`F` 是字段的类型：`.balance` 是 `account->num`。能写函数的地方都能写它，规则也一样：`(.balance a)`、`a |> .balance`、`(list.filter (.balance > 4))`。
 - 类型由字段定，同标签定 `case` 的类型。看得见的几个类型都有这个字段时，在前面写出类型，`.TYPE.FIELD` 或 `.MODULE.TYPE.FIELD`：`.person.name`。
 - 类型有几个标签时，每个标签都有这个字段而且类型相同，才有 `.FIELD`；否则写 `case`。
@@ -507,7 +507,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
   - 它是缺最后一个参数的调用，规则也一样：`a |> (.balance = 0)`；前面没有值时是函数值，`(list.map (.balance = 0) l)`；遇到列表时经 `map` 对每个元素换，`l |> (.balance = 0)`。
   - 每个 `VALUE` 是一项，照造值时那个字段的位置读。它要读前一步的值时，读到的是整个旧值：`(.balance = .balance + n)`。同一步里换的每个字段都读旧值，所以 `(.x = .y, .y = .x)` 是交换。
   - 换的是哪个类型，照 `.FIELD` 的规则查找，每个字段各自查找；几个类型都有时写出类型：`(.person.name = "x")`。一步里的字段属于同一个类型，每个只写一次。
-  - 直接写在标签后面的 `(acc (.name = "ann", .balance = 0))` 总是造值，从来不是换。标签要带一个换字段的函数时，给它自己的括号：`(act ((.balance = 0)))`。
+  - 直接写在标签后面时，是哪一种由标签的定义定：标签有字段名，`(acc (.name = "ann", .balance = 0))` 就是造值；没有，比如 `(type act <run: account->account>)`，括号就是普通实参，`(run (.balance = 0))` 带的是换字段的函数。
 - **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
 - 一个值、一个模式要么按字段写，要么按位置写，不能混用。
 - `.` 后面紧接着名字是一个字段（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
@@ -557,6 +557,10 @@ rex = (dog ("rex", (per ("ann", 30))))
 ((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (done, 8))
 older:person->person = (.age = .age + 1)
 (older (per ("bob", 3)))                                                   # (per (bob, 4))
+
+(type act <run: person->person | idle>)
+(def (does a p) (case (run f:person->person) (f p) idle p a))              # (does a:act p:person) person
+(does (run (.age = 0)) (per ("bob", 3)))                                   # (per (bob, 0))
 ```
 
 </details>
@@ -579,6 +583,7 @@ older:person->person = (.age = .age + 1)
 - 一个字段里绑定的名字，写在它后面的字段读得到。
 - `print` 和 `@derive show` 生成的实现按位置写出值：`(acc (ann, 0))`。
 - 打印程序和报错时按字段写，次序照写下的。
+- 有字段名的标签按位置带一个换字段的函数时，给它自己的括号：`(type act <run: (f: account->account)>)` 之后写 `(run ((.balance = 0)))` 或 `(run (.f = (.balance = 0)))`。
 
 **取**
 
@@ -614,7 +619,7 @@ older:person->person = (.age = .age + 1)
 - `write a field with its dot: .name = ...`（`(acc (name = "a", balance = 1))`）；模式里是 `write a field with its dot: b = .balance`（`(acc (b = balance))`）
 - `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`；`a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
 - `a pattern writes the new name first: (acc (NAME = .balance))`（`(acc (.balance = b))`）
-- `two has no fields with names: write what it carries by position`（`(type pair <two: (num, num)>)`）
+- `two has no fields with names: write what it carries by position`（`(type pair <two: (num, num)>)`：`(case (two (x = .a)) ...)`，以及没有类型有字段 `a` 时的 `(two (.a = 1, .b = 2))`）
 - `write .name = ... in parentheses: (.name = ...)`（`a |> .name = "x"`）
 - `every part of a change writes its field: (.FIELD = VALUE, ...)`（`(.balance = 1, 2)`）
 - `.balance is written twice in one change`；`.balance is a field of account and .age of person: one change is of one type`

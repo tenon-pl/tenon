@@ -499,7 +499,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **Definition**: `TAG: (NAME: TYPE, ...)` names every position, or none is named; no name is written twice in one tag. One value may have a name too, `circle: (r: num)`: the tag carries that `num`, not a tuple.
 - The names belong to the tag, not to the type of what it carries: `acc` is a function of a `(text, num)`, and a tuple type has no names anywhere else.
 - **Making**: `(TAG (.NAME = VALUE, ...))` writes each field exactly once, in any order. The values are evaluated in the order written. Each is one item, read as at that position of `(TAG (A, B))` (section 3).
-- It is written only as the argument of a tag that has the fields, `TAG` or `MODULE.TAG`. `(acc ("ann", 0))` and `("ann", 0) |> acc` work as for any tag.
+- It is written only as the argument of a tag that has the fields, `TAG` or `MODULE.TAG`; after a tag without field names the same parentheses are an ordinary argument, a change (below). `(acc ("ann", 0))` and `("ann", 0) |> acc` work as for any tag.
 - **Reading**: `.FIELD` is a function `T->F`, `T` the type that has the field and `F` the type of the field: `.balance` is `account->num`. It is written wherever a function is, with the same rules: `(.balance a)`, `a |> .balance`, `(list.filter (.balance > 4))`.
 - The field tells the type, as a tag tells that of `case`. Where several types seen have the field, the type is written before it, `.TYPE.FIELD` or `.MODULE.TYPE.FIELD`: `.person.name`.
 - A type with several tags has `.FIELD` where every tag has the field, of one type; otherwise write `case`.
@@ -507,7 +507,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
   - It is a call that lacks its last parameter, and works as one: `a |> (.balance = 0)`; with no value before it, a function value, `(list.map (.balance = 0) l)`; on a list, each element through `map`, `l |> (.balance = 0)`.
   - Each `VALUE` is one item, read as at the place of that field when the value is made. Where it reads the value before it, it reads the whole old one: `(.balance = .balance + n)`. So does every field of one change, and `(.x = .y, .y = .x)` swaps them.
   - Which type it changes is found as for `.FIELD`, for each field by itself, with the type written where several have it: `(.person.name = "x")`. All fields of one change are of one type, each written once.
-  - Right after a tag, `(acc (.name = "ann", .balance = 0))` always makes a value and never changes one. A change that a tag carries has parentheses of its own: `(act ((.balance = 0)))`.
+  - Right after a tag, the definition of the tag tells what it is: where the tag has field names, `(acc (.name = "ann", .balance = 0))` makes a value; where it has none, as after `(type act <run: account->account>)`, the parentheses are an ordinary argument, and `(run (.balance = 0))` carries the change.
 - **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
 - One value or pattern is written by fields or by position, not both.
 - A `.` and a name right after it is a field ([Lexical structure and syntax](syntax.md#lexical) section 1).
@@ -557,6 +557,10 @@ rex = (dog ("rex", (per ("ann", 30))))
 ((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (done, 8))
 older:person->person = (.age = .age + 1)
 (older (per ("bob", 3)))                                                   # (per (bob, 4))
+
+(type act <run: person->person | idle>)
+(def (does a p) (case (run f:person->person) (f p) idle p a))              # (does a:act p:person) person
+(does (run (.age = 0)) (per ("bob", 3)))                                   # (per (bob, 0))
 ```
 
 </details>
@@ -579,6 +583,7 @@ older:person->person = (.age = .age + 1)
 - A name bound in one field is read in those written after it.
 - `print` and an impl by `@derive show` write the value by position: `(acc (ann, 0))`.
 - Printed programs and messages write it by fields, in the order written.
+- Written by position, a change that a tag with field names carries has parentheses of its own: after `(type act <run: (f: account->account)>)`, `(run ((.balance = 0)))` or `(run (.f = (.balance = 0)))`.
 
 **Reading**
 
@@ -614,7 +619,7 @@ older:person->person = (.age = .age + 1)
 - `write a field with its dot: .name = ...` (`(acc (name = "a", balance = 1))`); in a pattern `write a field with its dot: b = .balance` (`(acc (b = balance))`)
 - `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`; `a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
 - `a pattern writes the new name first: (acc (NAME = .balance))` (`(acc (.balance = b))`)
-- `two has no fields with names: write what it carries by position` (`(type pair <two: (num, num)>)`)
+- `two has no fields with names: write what it carries by position` (`(type pair <two: (num, num)>)`: `(case (two (x = .a)) ...)`, and `(two (.a = 1, .b = 2))` where no type has the field `a`)
 - `write .name = ... in parentheses: (.name = ...)` (`a |> .name = "x"`)
 - `every part of a change writes its field: (.FIELD = VALUE, ...)` (`(.balance = 1, 2)`)
 - `.balance is written twice in one change`; `.balance is a field of account and .age of person: one change is of one type`

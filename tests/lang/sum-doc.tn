@@ -461,9 +461,12 @@ rex = (dog ("rex", (per ("ann", 30))))
 (print (rex |> (.dog.name = "max")) (rex |> (.owner = (.owner |> (.age = .age + 1)))) ((list.one (per ("ann", 30))) |> (.age = 0)))
 (def (put x b) b |> (.v = x))
 older:person->person = (.age = .age + 1)
-(print (put "a" (box ("b", 1))) ((stop ("done", 7)) |> (.at = .at + 1)) (older (per ("bob", 3))))
+(type act <run: person->person | idle>)
+(def (does a p) (case (run f:person->person) (f p) idle p a))
+(print (put "a" (box ("b", 1))) ((stop ("done", 7)) |> (.at = .at + 1)) (older (per ("bob", 3))) (does (run (.age = 0)) (per ("bob", 3))))
 
 # expect stderr: (dog (max, (per (ann, 30)))) (dog (rex, (per (ann, 31)))) [(per (ann, 0))]
-# expect stderr: (box (a, 1)) (stop (done, 8)) (per (bob, 4))
+# expect stderr: (box (a, 1)) (stop (done, 8)) (per (bob, 4)) (per (bob, 0))
 # expect signature put: (put x:a b:(box a)) (box a)
+# expect signature does: (does a:act p:person) person
 # expect signature held: (none)
