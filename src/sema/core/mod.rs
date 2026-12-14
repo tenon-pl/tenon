@@ -125,6 +125,8 @@ pub(crate) enum Callee {
     /// A `@junction`, its first argument the step, a function value of one parameter.
     Join(Arc<RoleCall>, Joins),
     Convert(Arc<RoleCall>),
+    /// An `@inline` function, only in the code of another kept to expand its calls (`Inlines`).
+    Inline(Box<expand::Site>),
 }
 
 #[derive(Clone, Copy)]
@@ -206,6 +208,7 @@ impl Callee {
             Callee::Builtin(b) | Callee::Same(b) => format!("{}.{}", b.module, b.name),
             Callee::Join(r, _) => format!("@junction {}", r.def.full()),
             Callee::Convert(r) => format!("@convert {}", r.def.full()),
+            Callee::Inline(s) => format!("@inline {}", s.f.def.full()),
         }
     }
 
@@ -214,6 +217,7 @@ impl Callee {
     pub(crate) fn sig(&self) -> &crate::types::Sig {
         match self {
             Callee::Def(d) => &d.sig,
+            Callee::Inline(s) => &s.f.def.sig,
             Callee::Builtin(b) | Callee::Same(b) => &b.sig,
             Callee::Join(r, _) | Callee::Convert(r) => &r.def.role.as_ref().expect("a role definition").sig,
         }
@@ -223,6 +227,7 @@ impl Callee {
     pub(crate) fn wheres(&self) -> Wheres {
         match self {
             Callee::Def(d) => d.wheres.get(),
+            Callee::Inline(s) => s.f.def.wheres.get(),
             Callee::Builtin(b) => b.sig.wheres.clone(),
             Callee::Same(_) => Vec::new(),
             Callee::Join(r, _) | Callee::Convert(r) => r.def.role.as_ref().expect("a role definition").wheres.get(),
@@ -251,12 +256,19 @@ fn known(t: &Ty, tys: u32) -> Ty {
 /// where it is. The names of `c` are those read.
 fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) -> Result<(), String> {
     let inlines = Inlines::default();
-    for i in defs {
+    let runs = defs.flat_map(|i| {
         let d = &c.defs[i];
-        let run = d.role.as_ref().map(|r| &r.run);
-        for d in run.into_iter().chain(Some(d).filter(|d| d.role.is_none())) {
-            def(&c.defs, d, &inlines).and_then(|code| check::code(&c.defs, &code)).map_err(|e| format!("{}: {e}", d.full()))?;
-        }
+        d.role.as_ref().map(|r| &r.run).into_iter().chain(Some(d).filter(|d| d.role.is_none()))
+    });
+    let (inline, others): (Vec<_>, Vec<_>) = runs.partition(|d| d.inline);
+    let at = |d: &Arc<Def>, e: String| format!("{}: {e}", d.full());
+    for d in &inline {
+        writer::Writer::new(&c.defs, 0, &inlines).inline(d).and_then(|f| check::code(&c.defs, &f.code)).map_err(|e| at(d, e))?;
+    }
+    // One expanded in another is checked there.
+    let inline = inline.into_iter().rev().filter(|d| !inlines.expanded.borrow().contains(&(Arc::as_ptr(d) as usize)));
+    for d in inline.chain(others) {
+        def(&c.defs, d, &inlines).and_then(|code| check::code(&c.defs, &code)).map_err(|e| at(d, e))?;
     }
     Ok(())
 }

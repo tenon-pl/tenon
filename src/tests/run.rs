@@ -152,3 +152,22 @@ fn many_parameters_never_used_are_warned_of() {
     assert!(crate::sema::defs::show_def(f).contains(&format!("{names}) p0)")));
     assert!(c.signature("f").unwrap().contains(" p19999:"));
 }
+
+#[test]
+fn many_inline_functions_call_the_one_before() {
+    super::install();
+    let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();
+    let n = 2000;
+    let chain = |first: &str, each: &str, last: &str| {
+        let calls: String = (1..=n).map(|k| format!("{}\n", each.replace("BEFORE", &format!("f{}n", k - 1)).replace("THIS", &format!("f{k}n")))).collect();
+        format!("(def @junction (apply step x) (step x))\n(def (inc n:num) n + 1)\n{first}\n{calls}{}", last.replace("LAST", &format!("f{n}n")))
+    };
+    let value = "(def @inline (f0n x) x)";
+    let call = "(def @inline (THIS x) (BEFORE x))";
+    assert_eq!(gives(chain(value, call, "(LAST 1)")), "1");
+    assert_eq!(gives(chain(value, call, "1")), "1");
+    assert_eq!(gives(chain(value, "(def @inline (THIS x:num) y = x + 1 |> (BEFORE y))", "(LAST 0)")), n.to_string());
+    let function = "(def @inline (f0n p:num->num x:num) x |> p)";
+    assert_eq!(gives(chain(function, "(def @inline (THIS p:num->num x:num) (BEFORE p x))", "(LAST inc 1)")), "2");
+    assert_eq!(gives(chain(function, "(def @inline (THIS p:num->num x:num) x |> (BEFORE (p |> inc)))", "(LAST inc 1)")), (n + 2).to_string());
+}
