@@ -33,6 +33,7 @@ use marks::{Mark, Marks, lacks, only, written};
 use std::sync::Arc;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
+pub(crate) use faults::untold_value;
 pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, check_defs, defined_type, top_types};
 pub(crate) use text::Origin;
 
@@ -175,6 +176,8 @@ struct Judge<'a> {
     texts: Vec<(u32, &'a Pipe)>,
     /// The functions taken where what is written is the body of one, by its node.
     places: Vec<(u32, T)>,
+    /// The nodes written where a function that takes a function is taken, which read no value.
+    whole: Vec<u32>,
     origin: Origin,
 }
 
@@ -457,6 +460,9 @@ impl<'a> Judge<'a> {
         let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_) | Slot::Given(_)));
         let takes = matches!(s.types.head(a), Some(Con::Fn));
         if name || takes {
+            if takes {
+                self.whole.push(i);
+            }
             let t = self.itself(s, p, i);
             let t = self.given(s, i, t, to, self.alone(p), p);
             if let (false, Some(Open::Goes(g))) = (takes, self.open.last_mut()) {

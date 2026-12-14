@@ -168,7 +168,10 @@ impl Compiled {
         let shows = super::ast::Cell::new();
         let by_type = write && value.as_ref().is_some_and(|t| holds_fn(t) && !core(Core::Show).is_some_and(|s| has(&s, t)));
         if let Some(t) = value.clone().filter(|_| write && !by_type) {
-            shown(t, &shows, "the session writes its value")?;
+            let who = "the session writes its value";
+            let free = t.map_vars(&mut |k| crate::types::Ty::Var(crate::types::traits::FREE + k));
+            let p = tops().rfind(|t| t.gives != Gives::Nothing).map(|t| &*t.pipe);
+            shown(free, &shows, who).map_err(|e| p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p)))?;
         }
         Ok((value, shows, by_type))
     }

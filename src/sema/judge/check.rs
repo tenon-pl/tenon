@@ -48,6 +48,10 @@ pub(crate) struct DefTypes {
 /// A local variable of the top-level statements so far, its type by their check.
 pub(crate) type TopLocal = (Name, Ty);
 
+/// The type `top_types` gives the value of steps that have an error, which no item reads as one its giver
+/// leaves open.
+const FAILED: Ty = Ty::Var(u32::MAX);
+
 /// What the value of the last top-level statement is for.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Last<'a> {
@@ -145,7 +149,7 @@ impl<'a> Items<'a> {
         let scope = Scope::now();
         Scope::forget();
         let reads = || ps.first().is_some_and(|p| Marks::of(&[], None, Vec::new(), p).0.reads);
-        if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && !matches!(t, Ty::Var(_)))
+        if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
             && reads()
         {
             return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])));
@@ -160,12 +164,12 @@ impl<'a> Items<'a> {
         let before = if ps.is_empty() { &self.read[..] } else { &[] };
         let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), before, ps);
         j.shows(last);
-        let mut r = judged(&mut j, &mut s, &scope);
+        let mut r = judged(&mut j, &mut s, &scope, last);
         if r.is_err() && !self.read.is_empty() {
             let mut s = Solver::new(scope.roles.clone());
             let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), &self.read, ps);
             j.shows(last);
-            r = judged(&mut j, &mut s, &scope).and(r);
+            r = judged(&mut j, &mut s, &scope, last).and(r);
         }
         let mut w = s.written(0);
         let mut open = None;
@@ -200,13 +204,16 @@ impl<'a> Items<'a> {
     }
 }
 
-fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope) -> Result<(), String> {
+fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope, last: Last) -> Result<(), String> {
     j.solved(s, scope)?;
-    Faults::new(j, s, scope).unmet().map_or(Ok(()), Err)
+    let shown = last == Last::Shown && j.left.is_some();
+    let mut faults = Faults::new(j, s, scope);
+    let e = faults.unmet();
+    e.or_else(|| faults.unwritten().filter(|_| shown)).map_or(Ok(()), Err)
 }
 
 /// The types of the top-level local variables `locals` and of the value `previous` the steps before give,
-/// after the statement `tops`; after an error the value's type is a variable.
+/// after the statement `tops`; `FAILED` after an error.
 pub(crate) fn top_types(locals: &mut Vec<TopLocal>, previous: &mut Option<Ty>, tops: &[Top]) {
     let ps: Vec<&Pipe> = tops.iter().filter(|t| t.gives != Gives::Fn).map(|t| &*t.pipe).collect();
     if ps.is_empty() {
@@ -215,7 +222,7 @@ pub(crate) fn top_types(locals: &mut Vec<TopLocal>, previous: &mut Option<Ty>, t
     let mut all = Items::new(Origin::default(), std::mem::take(locals), previous.take());
     let r = all.item(&ps, Last::Dropped, None);
     *locals = all.locals;
-    *previous = if r.is_ok() { all.previous } else { Some(Ty::Var(0)) };
+    *previous = if r.is_ok() { all.previous } else { Some(FAILED) };
 }
 
 /// The type the top-level definition `p` of a global variable gives it where none is recorded yet; else

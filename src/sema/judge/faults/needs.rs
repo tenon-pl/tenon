@@ -16,6 +16,11 @@ impl<'a> Faults<'_, 'a> {
                 if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].1, &ob.args[..], self.text.value()) {
                     return Some(self.unshown(&v, t));
                 }
+                if let ((_, None, Need::Trait(_, t, _)), true) = (&self.j.needs[n], ob.args[0].has_vars())
+                    && let Some(v) = self.text.value()
+                {
+                    return Some(self.untold_value(&v, *t));
+                }
                 let (i, who) = self.who(n);
                 ob.who = crate::types::traits::Who::Text(who.into());
                 let e = missing(&ob).err()?;

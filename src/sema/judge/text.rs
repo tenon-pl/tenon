@@ -239,10 +239,15 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// Why nothing stands before `n`, where nothing does.
     pub(super) fn start(&self, n: &Node<'a>) -> String {
+        let before = self.previous(n);
+        let whole = n.up.iter().map(|(i, ..)| *i).chain([n.i]).filter(|i| self.j.whole.contains(i)).max();
+        if whole.is_some_and(|i| before.as_ref().map_or(true, |q| q.i < i)) {
+            return " (what is written for a function that takes a function is that function, and reads no value)".into();
+        }
         if self.j.steps.value.is_some() {
             return String::new();
         }
-        match (self.previous(n), self.j.own.is_empty(), self.j.origin.module) {
+        match (before, self.j.own.is_empty(), self.j.origin.module) {
             (Ok(_) | Err(true), ..) => String::new(),
             (_, false, _) => " (the body starts with no previous output)".into(),
             (_, true, Some(m)) => format!(" (module {m} starts with no previous output)"),

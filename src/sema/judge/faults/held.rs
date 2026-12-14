@@ -63,6 +63,6 @@ impl<'a> Faults<'_, 'a> {
     pub(super) fn called(&mut self, i: u32, t: T) -> String {
         let n = self.text.node(i);
         let (x, t) = (stage(n.p), self.ty(t));
-        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value before it: write {x}:{}", t.writable())
+        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value before it: write {x}:{} for that, or read {x} where no value stands before it", t.writable())
     }
 }
