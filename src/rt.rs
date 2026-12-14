@@ -1612,6 +1612,7 @@ impl<T> Carried<T> {
     }
 
     /// A copy of it with what `f` writes in what it carries.
+    #[inline(always)]
     pub fn copied(&self, f: impl FnOnce(&mut T)) -> Carried<T>
     where
         T: Clone,
