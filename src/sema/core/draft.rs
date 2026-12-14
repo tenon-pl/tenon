@@ -3,6 +3,7 @@
 //! one may be needed. `def` and `tops` make it the core, once the source it is in is read.
 
 use super::writer::{Writer, global_ty};
+use super::packed::Packed;
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -10,36 +11,36 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::interp::run::Gives;
 use crate::sema::ast::Slot;
 use crate::sema::check::Dropped;
+use crate::sema::judge::nodes;
 use crate::sema::program::Compiled;
-use crate::types::traits::{Want, sources};
+use crate::types::traits::{Ob, Want, sources};
 use std::sync::Mutex;
 
 type R<T> = Result<T, String>;
 
-/// What a call of `who` needs of the implementations.
-#[derive(Clone)]
-pub(crate) struct Need {
-    pub(crate) want: Want,
-    pub(crate) args: Vec<Ty>,
-    pub(crate) who: crate::sym::Full,
-}
+/// Variables, each with the place of its type in a list.
+pub(crate) type Vars = Box<[(Name, u32)]>;
 
 /// A function; the variable `k` of its types is that of its signature.
-#[derive(Clone)]
 pub(crate) struct Draft {
-    pub(crate) vars: Vec<Var>,
+    /// What it is written from and the number of its first node.
+    pub(crate) text: Pipe,
+    pub(crate) first: u32,
+    pub(crate) types: Box<[Ty]>,
+    pub(crate) vars: Vars,
     pub(crate) params: Vec<VarId>,
-    pub(crate) body: Term,
+    pub(crate) body: Packed,
     /// What its calls need of the implementations: in it `Call::dicts` are the places here.
-    pub(crate) needs: Vec<Need>,
+    pub(crate) needs: Box<[Ob]>,
     /// The steps that drop the value before them.
     pub(crate) drops: Vec<Dropped>,
 }
 
 /// Steps of one sequence.
 pub(crate) struct TopDraft {
-    pub(crate) vars: Vec<Var>,
-    pub(crate) needs: Vec<Need>,
+    pub(crate) types: Box<[Ty]>,
+    pub(crate) vars: Vars,
+    pub(crate) needs: Box<[Ob]>,
     /// The value and the variables before them.
     pub(crate) value: Option<VarId>,
     pub(crate) before: Vec<(Name, VarId)>,
@@ -51,7 +52,10 @@ pub(crate) struct TopDraft {
 pub(crate) struct Item {
     /// The address of the step (`Top::pipe`).
     pub(crate) at: usize,
-    pub(crate) stmts: Vec<Stmt>,
+    /// The number of its first node.
+    pub(crate) first: u32,
+    /// A `Block` of its statements.
+    pub(crate) stmts: Packed,
     /// The value before the next step.
     pub(crate) value: Option<VarId>,
 }
@@ -91,8 +95,10 @@ impl std::fmt::Debug for Drafts {
 /// The core of the function `d`, whose program defines `defs`, its calls of `@inline` functions
 /// expanded by those of `inlines`; the body of an `@inline` one in no scope.
 pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
-    let draft = d.wheres.2.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
-    let Draft { mut vars, params, mut body, needs, .. } = (**draft).clone();
+    let draft = d.wheres.1.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
+    let Draft { text, first, params, needs, .. } = &**draft;
+    let mut body = draft.body.term(&draft.types);
+    let mut vars: Vec<Var> = typed(&draft.vars, &draft.types).collect();
     for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
         vars[*v as usize].name = n.into();
     }
@@ -110,9 +116,13 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
     }
     let mut tr = Writer::new(defs, d.sig.vars(), inlines);
     (tr.vars, tr.params) = (vars, params.clone());
-    let mut f = Finish { needs: &needs, wheres: &d.wheres.get(), tr };
+    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, tr };
     f.value(&mut body)?;
-    Ok(f.tr.finish(d.text, d.wheres.get(), params, d.sig.result.clone(), body))
+    Ok(f.tr.finish(d.text, d.wheres.get(), params.clone(), d.sig.result.clone(), body))
+}
+
+fn typed(vars: &[(Name, u32)], types: &[Ty]) -> impl Iterator<Item = Var> {
+    vars.iter().map(|(name, k)| Var { name: *name, ty: types[*k as usize].clone() })
 }
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each
@@ -134,7 +144,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
     let mut modules: Vec<(usize, Sym)> = Vec::new();
     let mut out = Vec::new();
     let mut now: Vec<Option<(*const TopDraft, Vec<VarId>)>> = vec![None; c.seqs.len() + 1];
-    let mut f = Finish { needs: &[], wheres: &Vec::new(), tr };
+    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, tr };
     for t in c.program[from..].iter().filter(|t| t.run) {
         if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
             modules.push((out.len(), module(t.seq)));
@@ -149,7 +159,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         let Some((d, i)) = items.get(&(Arc::as_ptr(&t.pipe) as usize)).copied() else { return Err(format!("{}: a statement not checked", crate::sema::ast::stage(&t.pipe))) };
         if now[t.seq].as_ref().is_none_or(|(p, _)| !std::ptr::eq(*p, d)) {
             let mut at: Vec<VarId> = (0..d.vars.len() as VarId).map(|k| k + f.tr.vars.len() as VarId).collect();
-            f.tr.vars.extend(d.vars.iter().cloned());
+            f.tr.vars.extend(typed(&d.vars, &d.types));
             if let (Some(v), Some(x)) = (d.value, *x) {
                 at[v as usize] = x;
             }
@@ -164,10 +174,11 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         let at = &now[t.seq].as_ref().expect("a draft begun").1;
         f.needs = &d.needs;
         let item = &d.items[i];
-        for s in &item.stmts {
-            let mut s = s.clone();
-            renumber_stmt(&mut s, at);
-            f.stmt(s, &mut out)?;
+        (f.text, f.first) = (nodes(&t.pipe), item.first);
+        let mut body = item.stmts.term(&d.types);
+        renumber(&mut body, at);
+        if let Kind::Block(ss, _) = &mut body.kind {
+            std::mem::take(ss).into_iter().try_for_each(|s| f.stmt(s, &mut out))?;
         }
         *x = item.value.map(|v| at[v as usize]);
     }
@@ -240,14 +251,18 @@ pub(crate) fn close(out: Vec<Stmt>, t: Option<Term>) -> Term {
 
 struct Finish<'d, 'c> {
     tr: Writer<'c>,
-    needs: &'d [Need],
+    needs: &'d [Ob],
     wheres: &'d Wheres,
+    /// The nodes of the text under way, and the number of the first.
+    text: Vec<&'d Pipe>,
+    first: u32,
 }
 
 impl Finish<'_, '_> {
     /// `t` with the statements it runs before its value in it.
     fn value(&mut self, t: &mut Term) -> R<()> {
         if matches!(t.kind, Kind::Var(_) | Kind::Global(_) | Kind::Lit(_)) {
+            t.from = self.node(t.from);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -342,7 +357,13 @@ impl Finish<'_, '_> {
                 c.arms.iter_mut().try_for_each(|a| self.value(&mut a.body))?;
             }
         }
+        t.from = self.node(t.from);
         Ok(Some(t))
+    }
+
+    /// The place in the `Code` of the node of this number.
+    fn node(&mut self, n: Option<u32>) -> Option<u32> {
+        n.map(|n| self.tr.node(self.text[(n - self.first) as usize]))
     }
 
     fn stmt(&mut self, s: Stmt, out: &mut Vec<Stmt>) -> R<()> {

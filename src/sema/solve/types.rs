@@ -77,6 +77,12 @@ pub(crate) struct Types {
     seen: Vec<u32>,
     stamp: u32,
     held: u32,
+    shape: Vec<u32>,
+    /// Lists of the walks, kept for the next one.
+    left: Vec<T>,
+    pairs: Vec<(T, T, bool)>,
+    /// The parts of the types being read (`of`).
+    parts: Vec<T>,
 }
 
 /// A state of the store to go back to.
@@ -110,19 +116,40 @@ impl Types {
         self.add(Some(head), args)
     }
 
-    #[cfg(test)]
-    pub(super) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.nodes.len()
     }
 
     /// The function type of `params` giving `result`.
     pub(crate) fn func(&mut self, params: &[T], result: T) -> T {
-        let args: Vec<T> = params.iter().copied().chain([result]).collect();
-        self.made(Head::Fn, &args)
+        self.made_of(Head::Fn, |all| {
+            all.extend_from_slice(params);
+            all.push(result);
+        })
+    }
+
+    /// The type of the outermost constructor `head` on the parts `f` lists.
+    fn made_of(&mut self, head: Head, f: impl FnOnce(&mut Vec<T>)) -> T {
+        let mut all = std::mem::take(&mut self.left);
+        all.clear();
+        f(&mut all);
+        let t = self.made(head, &all);
+        self.left = all;
+        t
     }
 
     pub(crate) fn tuple(&mut self, ts: &[T]) -> T {
         self.made(Head::Tuple, ts)
+    }
+
+    /// Forgets every type, its space kept for others.
+    pub(super) fn clear(&mut self) {
+        self.nodes.clear();
+        self.args.clear();
+        self.trail.clear();
+        self.read.clear();
+        self.seen.clear();
+        (self.floor, self.trials, self.stamp, self.held) = (0, 0, 0, 0);
     }
 
     /// A type equal to no other.
@@ -142,14 +169,11 @@ impl Types {
         }
         let r = match t {
             Ty::Var(k) => return vars(self, *k),
-            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts, vars),
-            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts, vars),
-            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &s.args, vars),
-            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &s.args, vars),
-            Ty::Fn(ps, r) => {
-                let args: Vec<T> = ps.iter().chain([&**r]).map(|t| self.of(t, vars)).collect();
-                self.made(Head::Fn, &args)
-            }
+            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts.iter(), vars),
+            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts.iter(), vars),
+            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &*s.args, vars),
+            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &*s.args, vars),
+            Ty::Fn(ps, r) => self.of_all(Head::Fn, ps.iter().chain([&**r]), vars),
             Ty::Nothing => self.made(Head::Nothing, &[]),
             Ty::RecVar(_) => unreachable!("a type inside a recursive sum"),
         };
@@ -159,13 +183,21 @@ impl Types {
         r
     }
 
-    fn of_all(&mut self, head: Head, ts: &[Ty], vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
-        let args: Vec<T> = ts.iter().map(|t| self.of(t, vars)).collect();
-        self.made(head, &args)
+    fn of_all<'t>(&mut self, head: Head, ts: impl IntoIterator<Item = &'t Ty>, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        let from = self.parts.len();
+        for t in ts {
+            let t = self.of(t, vars);
+            self.parts.push(t);
+        }
+        let parts = std::mem::take(&mut self.parts);
+        let t = self.made(head, &parts[from..]);
+        self.parts = parts;
+        self.parts.truncate(from);
+        t
     }
 
     /// The type `t` was made equal to.
-    pub(super) fn root(&self, mut t: T) -> T {
+    pub(crate) fn root(&self, mut t: T) -> T {
         loop {
             let l = self.nodes[t.0 as usize].link;
             if l == t {
@@ -311,6 +343,45 @@ impl Types {
         }
     }
 
+    /// The types `ts` in the order written, each unknown and each type of its own by when it is first
+    /// met, after `first`: the same for lists of types that differ only in those; none for long ones.
+    pub(super) fn shape(&mut self, first: u32, ts: impl DoubleEndedIterator<Item = T>) -> Option<&[u32]> {
+        const MOST: usize = 64;
+        let mut out = std::mem::take(&mut self.shape);
+        out.clear();
+        out.push(first);
+        let mut met: Vec<(bool, u32)> = Vec::new();
+        let mut left = std::mem::take(&mut self.left);
+        left.clear();
+        left.extend(ts.rev());
+        while let Some(t) = left.pop().filter(|_| out.len() < MOST) {
+            let r = self.root(t);
+            let parts = self.own_parts(r);
+            let mut own = |tag: u32, x: (bool, u32)| {
+                let k = met.iter().position(|m| *m == x).unwrap_or_else(|| {
+                    met.push(x);
+                    met.len() - 1
+                });
+                out.push(tag | (k as u32) << 4);
+            };
+            let n = (parts.len() as u32) << 4;
+            match &self.nodes[r.0 as usize].head {
+                None => own(0, (false, r.0)),
+                Some(Head::Held(k)) => own(1, (true, *k)),
+                Some(Head::Foreign(e)) => out.extend([2 | n, e.number()]),
+                Some(Head::Sum(s)) => out.extend([3 | n, s.def.module.0, s.def.name.0]),
+                Some(Head::Rec(s)) => out.extend([4 | n, s.def.module.0, s.def.name.0]),
+                Some(Head::Tuple) => out.push(5 | n),
+                Some(Head::Fn) => out.push(6 | n),
+                Some(Head::Nothing) => out.push(7),
+                Some(Head::Wrong) => out.push(8),
+            }
+            left.extend(parts.iter().rev());
+        }
+        (self.shape, self.left) = (out, left);
+        (self.shape.len() < MOST).then_some(&self.shape)
+    }
+
     /// `t` with an unknown of its own for each of it, which `vars` gives.
     pub(super) fn copied(&mut self, t: T, vars: &mut FastMap<T, T>) -> T {
         if stack_low() {
@@ -331,9 +402,14 @@ impl Types {
 
     /// `f` on each unknown in `ts`; notes the types found without any.
     fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
+        if ts.iter().all(|t| self.nodes[self.root(*t).0 as usize].closed) {
+            return;
+        }
         self.stamp += 1;
         self.seen.resize(self.nodes.len(), 0);
-        let mut left: Vec<T> = ts.iter().rev().copied().collect();
+        let mut left = std::mem::take(&mut self.left);
+        left.clear();
+        left.extend(ts.iter().rev());
         let mut passed = Vec::new();
         let mut any = false;
         while let Some(t) = left.pop() {
@@ -356,6 +432,7 @@ impl Types {
         if !any && self.trials == 0 && self.trail.is_empty() {
             passed.iter().for_each(|r| self.nodes[r.0 as usize].closed = true);
         }
+        self.left = left;
     }
 
     fn occurs(&mut self, u: T, t: T) -> bool {
@@ -367,9 +444,17 @@ impl Types {
     /// Makes `a` and `b` equal as far as they can be; where they cannot, the caller goes back to
     /// its mark.
     pub(super) fn unify(&mut self, a: T, b: T) -> Result<(), Clash> {
+        let mut left = std::mem::take(&mut self.pairs);
+        left.clear();
+        left.push((a, b, false));
+        let r = self.unify_all(&mut left);
+        self.pairs = left;
+        r
+    }
+
+    fn unify_all(&mut self, left: &mut Vec<(T, T, bool)>) -> Result<(), Clash> {
         // A pair, or one whose parts were made equal before it is come to again: linked sooner, the
         // parts of one would be hidden from `occurs`, as they are where one fits by a wrong part.
-        let mut left = vec![(a, b, false)];
         let mut wrong = false;
         while let Some((a, b, parts)) = left.pop() {
             let (a, b) = (self.root(a), self.root(b));
@@ -450,11 +535,17 @@ impl Types {
         self.floor = self.nodes.len() as u32;
     }
 
-    /// The unknowns bound since the last call, whose links stay.
+    /// The unknowns bound since the last call, whose links stay; the list is given back by `kept`.
     pub(super) fn settled(&mut self) -> Vec<T> {
         let mut bound = std::mem::take(&mut self.trail);
         bound.retain(|t| self.nodes[t.0 as usize].head.is_none());
         bound
+    }
+
+    /// Uses the space of `list` for the links to come; there are none yet.
+    pub(super) fn kept(&mut self, mut list: Vec<T>) {
+        list.clear();
+        self.trail = list;
     }
 }
 

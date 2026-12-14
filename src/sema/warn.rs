@@ -58,7 +58,7 @@ impl Compiled {
             out.extend(unread);
             out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
             out.extend(again);
-            let drops = uses.draft.as_ref().and_then(|w| w.2.get()).map_or(&[][..], |d| &d.drops);
+            let drops = uses.draft.as_ref().and_then(|w| w.1.get()).map_or(&[][..], |d| &d.drops);
             out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
             out.extend(named);
         }

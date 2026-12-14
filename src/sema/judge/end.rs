@@ -3,10 +3,10 @@
 
 use super::faults::Faults;
 use super::*;
-use crate::sema::core::draft::Need as Needed;
 use crate::sema::check::Dropped;
 use crate::sema::solve::{Roles, Written};
 use crate::types::traits::{FREE, Ob, Want, Who};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 type Called = (Arc<crate::sema::ast::RoleCall>, bool);
@@ -19,6 +19,8 @@ pub(super) struct Scope {
     pub(super) roles: Rc<Roles>,
     /// How each is called, and whether it only applies its step.
     calls: std::cell::RefCell<Vec<Option<Called>>>,
+    /// A solver done with, for the next one.
+    spare: std::cell::Cell<Option<Solver>>,
 }
 
 thread_local!(static LAST: std::cell::RefCell<Option<Rc<Scope>>> = const { std::cell::RefCell::new(None) });
@@ -37,9 +39,17 @@ impl Scope {
             return s;
         }
         let (roles, junctions, converts) = Roles::of(&defs);
-        let s = Rc::new(Scope { calls: std::cell::RefCell::new(vec![None; defs.len()]), defs, junctions, converts, roles: Rc::new(roles) });
+        let s = Rc::new(Scope { calls: std::cell::RefCell::new(vec![None; defs.len()]), spare: Default::default(), defs, junctions, converts, roles: Rc::new(roles) });
         LAST.set(Some(s.clone()));
         s
+    }
+
+    pub(super) fn solver(&self) -> Solver {
+        self.spare.take().unwrap_or_else(|| Solver::new(self.roles.clone()))
+    }
+
+    pub(super) fn done(&self, s: Solver) {
+        self.spare.set(s.cleared());
     }
 
     pub(super) fn call(&self, at: usize) -> Called {
@@ -65,11 +75,10 @@ impl Judge<'_> {
         out
     }
 
-    /// The need at the place `k`, in the variables of the signature, the first `n` of `w`.
-    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, k: usize) -> Needed {
-        let need = &self.needs[k].2;
+    /// What `need` asks, in the variables of the signature, the first `n` of `w`.
+    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, need: &Need) -> Ob {
         let mut at = |t: T| w.ty(t).map_vars(&mut |v| Ty::Var(if v < n { v } else { FREE + v }));
-        let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Vec<_>>();
+        let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Arc<[Ty]>>();
         let (want, args, who) = match need {
             Need::Trait(t, of, who) => (Want::Trait(t.clone()), all(&[*of]), *who),
             Need::Compare(of, who) => (Want::Compare, all(&[*of]), *who),
@@ -77,7 +86,7 @@ impl Judge<'_> {
             Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
             Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
         };
-        Needed { want, args, who }
+        Ob { want, args, who: Who::Named(who) }
     }
 
     /// What the body of the function `k` of the group, or the top level, needs of the
@@ -86,10 +95,7 @@ impl Judge<'_> {
         let order = if self.own.is_empty() { Vec::new() } else { self.order(s, k) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        (0..self.needs.len()).filter(|n| self.needs[*n].0 == k).map(|n| {
-            let Needed { want, args, who } = self.obligation(s, &mut w, order.len() as u32, n);
-            Ob { want, args, cell: self.needs[n].1.cloned().unwrap_or_default(), who: Who::Named(who) }
-        }).collect()
+        self.needs.iter().filter(|n| n.0 == k).map(|(.., need)| self.obligation(s, &mut w, order.len() as u32, need)).collect()
     }
 
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
@@ -99,17 +105,21 @@ impl Judge<'_> {
         let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
         let def = self.own.get(k).map(|o| o.def);
-        let mut marks = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
-        let mut before = match def {
-            Some(d) => d.stands(),
-            None if self.steps.value.is_some() => Stands::Value,
-            None => Stands::Nothing,
-        };
-        for (i, p) in texts {
-            marks = Marks::solved(&self.own, def, &functions, before, marks, p);
-            if marks[*i as usize].gives {
-                before = Stands::Value;
+        let mut marks = Cow::Borrowed(&self.marks[..]);
+        if !functions.is_empty() {
+            let mut all = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
+            let mut before = match def {
+                Some(d) => d.stands(),
+                None if self.steps.value.is_some() => Stands::Value,
+                None => Stands::Nothing,
+            };
+            for (i, p) in texts {
+                all = Marks::solved(&self.own, def, &functions, before, all, p);
+                if all[*i as usize].gives {
+                    before = Stands::Value;
+                }
             }
+            marks = Cow::Owned(all);
         }
         let mut out = Vec::new();
         let text = text::Text::of(self);
@@ -152,7 +162,7 @@ impl Judge<'_> {
 /// Reads and solves `read`, once more with the types found written where a choice hangs on their
 /// not being so; `f` with the one that says what is wrong, or with the first.
 pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), String>) -> R) -> R {
-    let mut s = Solver::new(scope.roles.clone());
+    let mut s = scope.solver();
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s, scope);
     if r.is_ok() && s.hangs_on_order() {
@@ -165,5 +175,7 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
             return f(&t, &mut k, r);
         }
     }
-    f(&s, &mut j, r)
+    let r = f(&s, &mut j, r);
+    scope.done(s);
+    r
 }

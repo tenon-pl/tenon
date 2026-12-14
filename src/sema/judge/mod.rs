@@ -20,7 +20,7 @@ mod write;
 
 use super::ast::{Args, Cell, Fun, Holds, Pipe, Slot};
 use super::core::draft::{close, take};
-use super::core::{Holds as Kept, Kind, Stmt, Term, Var, VarId};
+use super::core::{Holds as Kept, Kind, Stmt, Term, VarId};
 use super::defs::{Call, Def};
 use super::solve::{At, Head as Con, Id, Reader, Reading, Reads, Solver, T, Types, Untold};
 use crate::hash::FastMap;
@@ -36,7 +36,7 @@ use write::{Goes, How, Open, function, read, scope, ty, type_of};
 pub(crate) use faults::untold_value;
 pub(crate) use marks::{Before as Stands, gives, reads};
 pub(crate) use check::{DefCheck, DefTypes, Items, Last, TopLocal, check_defs, defined_type, top_types};
-pub(crate) use text::Origin;
+pub(crate) use text::{Origin, nodes};
 
 pub(super) fn deep<R>(f: impl FnOnce() -> R) -> R {
     if stack_low() { on_new_stack(f) } else { f() }
@@ -123,6 +123,14 @@ struct Steps {
     items: Vec<(Vec<Stmt>, Option<VarId>)>,
 }
 
+#[derive(Clone)]
+struct Variable {
+    name: Name,
+    ty: T,
+    /// The variable it only names, itself where it is none.
+    same: VarId,
+}
+
 /// What an expression asks of the value before it at one call, the cell of that call and the term of
 /// the value there.
 struct Read<'a> {
@@ -146,8 +154,8 @@ struct Judge<'a> {
     made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
     /// Each with the function whose body needs it and the cell of the call.
     needs: Vec<(usize, Option<&'a Cell>, Need<'a>)>,
-    /// The variables of each body, of the types of the solver.
-    codes: Vec<Vec<Var>>,
+    /// The variables of each body.
+    codes: Vec<Vec<Variable>>,
     /// The terms of the bodies of the group.
     bodies: Vec<Term>,
     steps: Steps,
@@ -157,9 +165,7 @@ struct Judge<'a> {
     /// the names of those around them.
     apart: rustc_hash::FxHashSet<(usize, VarId)>,
     /// What the terms `Kind::Later` are.
-    open: Vec<Open<'a>>,
-    /// The variables that are another, by their body.
-    same: FastMap<(usize, VarId), VarId>,
+    open: Vec<Open>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
     /// Those of parameters read as values where one with a function type written would be called.
@@ -302,12 +308,12 @@ impl<'a> Judge<'a> {
         alone(p) && !matches!(p, Pipe::Var(x) if value(x))
     }
 
-    fn opened(&mut self, k: u32) -> Open<'a> {
+    fn opened(&mut self, k: u32) -> Open {
         std::mem::replace(&mut self.open[k as usize], Open::Is(Term::new(Kind::Global(0), Ty::Nothing)))
     }
 
     /// A term of type `t` that `o` tells once the types are known.
-    fn later(&mut self, o: Open<'a>, t: T) -> Term {
+    fn later(&mut self, o: Open, t: T) -> Term {
         self.open.push(o);
         Term::new(Kind::Later(self.open.len() as u32 - 1), ty(t))
     }
@@ -315,8 +321,9 @@ impl<'a> Judge<'a> {
     /// A variable of the body `k`, of type `t`.
     fn variable(&mut self, k: usize, name: Name, t: T) -> VarId {
         let vars = &mut self.codes[k];
-        vars.push(Var { name, ty: ty(t) });
-        vars.len() as VarId - 1
+        let v = vars.len() as VarId;
+        vars.push(Variable { name, ty: t, same: v });
+        v
     }
 
     fn made(&mut self, k: usize, t: T) -> VarId {
@@ -331,10 +338,10 @@ impl<'a> Judge<'a> {
         (v, of)
     }
 
-    /// How a function value made of `p` at `to` is written.
-    fn how(&self, p: &'a Pipe, to: &Place) -> How<'a> {
+    /// How a function value made of `p`, the node at `i`, at `to` is written.
+    fn how(&self, p: &Pipe, i: u32, to: &Place) -> How {
         let node = to.at.and_then(|(c, k)| crate::host::fun::node(p, Some((c.serial(), k))));
-        How { holds: to.holds, tail: to.tail, all: false, node, from: Some(p) }
+        How { holds: to.holds, tail: to.tail, all: false, node, from: Some(i) }
     }
 
     /// The value `t` of `p` goes to `to`.
@@ -348,23 +355,23 @@ impl<'a> Judge<'a> {
         if to.equal() {
             s.equal(self.after(i), have, to.ty);
             if let Kind::Fn(f) = &mut t.kind {
-                f.node = self.how(p, &to).node;
+                f.node = self.how(p, i, &to).node;
             }
             return t;
         }
         let id = s.give(self.after(i), have, to.ty, false, alone);
-        self.gone(id, t, to, p)
+        self.gone(id, t, to, p, i)
     }
 
     /// What is written, `t`, goes to `to`, where a function of one parameter is taken.
     fn given(&mut self, s: &mut Solver, i: u32, t: Term, to: Place<'a>, alone: bool, p: &'a Pipe) -> Term {
         let t = if to.scope { scope(t) } else { t };
         let id = s.give(self.after(i), type_of(&t), to.ty, to.gives_equal(), alone);
-        self.gone(id, t, to, p)
+        self.gone(id, t, to, p, i)
     }
 
-    fn gone(&mut self, id: Id, term: Term, to: Place<'a>, p: &'a Pipe) -> Term {
-        let how = self.how(p, &to);
+    fn gone(&mut self, id: Id, term: Term, to: Place<'a>, p: &Pipe, i: u32) -> Term {
+        let how = self.how(p, i, &to);
         self.later(Open::Goes(Goes { id, term, to: to.ty, how }), to.ty)
     }
 
@@ -482,7 +489,7 @@ impl<'a> Judge<'a> {
                 true => j.body(s, p, i, Before::of(x, a), body),
                 false => j.beside(|j| j.place(s, p, i, None, body)),
             });
-            return self.how(p, &to).on(function(to.holds, vec![x], t, ty(to.ty)));
+            return self.how(p, i, &to).on(function(to.holds, vec![x], t, ty(to.ty)));
         }
         let t = self.beside(|j| j.value(s, p, i, None));
         self.given(s, i, t, to, false, p)
@@ -515,7 +522,7 @@ impl<'a> Judge<'a> {
         }
         stmts.insert(0, Stmt::Unpack(f.params.iter().map(|v| Some(*v)).collect(), y));
         let mut body = take(&mut f.body);
-        body.from.get_or_insert_with(|| l.p.clone());
+        body.from.get_or_insert(l.i);
         let passes = body.ty == Ty::Nothing;
         let step = function(Kept::Shares, vec![p], close(stmts, Some(body)), ty(fills));
         let t = self.later(Open::Join { id, of: x, step, passes }, out);
@@ -524,14 +531,14 @@ impl<'a> Judge<'a> {
             true => s.equal(self.after(l.i), out, r),
             false => s.put(self.after(l.i), out, r),
         };
-        let t = self.gone(id, t, Place { ty: r, at: l.to.at, ..Place::of(r) }, l.p);
-        self.how(l.p, &l.to).on(function(l.to.holds, vec![x], t, ty(l.to.ty)))
+        let t = self.gone(id, t, Place { ty: r, at: l.to.at, ..Place::of(r) }, l.p, l.i);
+        self.how(l.p, l.i, &l.to).on(function(l.to.holds, vec![x], t, ty(l.to.ty)))
     }
 
     /// `p` where the function it is is taken.
     pub(super) fn itself(&mut self, s: &mut Solver, p: &'a Pipe, i: u32) -> Term {
         match p {
-            Pipe::Var(x) => self.slot(s, x).from(p),
+            Pipe::Var(x) => self.slot(s, x).from(i),
             _ => self.value(s, p, i, None),
         }
     }
@@ -613,7 +620,7 @@ impl<'a> Judge<'a> {
                     all.push(self.place(s, q, k, v, Place { ty: t, decl: decls.map(|d| &d[n]), at: Some((cell, n)), ..at }));
                     k = self.mark(k).end;
                 }
-                Term::new(Kind::Tuple(all), ty(to.ty)).from(p)
+                Term::new(Kind::Tuple(all), ty(to.ty)).from(i)
             }
             _ => unreachable!("a tuple written out"),
         };

@@ -13,6 +13,7 @@ pub(super) struct Writer<'c> {
     pub(super) vars: Vec<Var>,
     /// Those of the function, which come first in `vars`.
     pub(super) params: Vec<VarId>,
+    nodes: Vec<Pipe>,
     /// How many assignments to global variables, and calls of function values, which may hold
     /// one, no scope written so far ends.
     pub(super) binds: usize,
@@ -50,19 +51,20 @@ pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<
     let types = vec![UNREACHED; d.sig.vars() as usize];
     let call = Call { callee: Callee::Def(tr.latest(d)), types, dicts: Arc::from([]), args: vec![tr.read(x)] };
     let name = DefCall::bare(d);
-    let body = Term::new(Kind::Call(call), known(&d.sig.result, 0)).from(&name);
-    let f = tr.function_of(Holds::Copies, vec![x], body).from(&name);
+    let name = tr.node(&name);
+    let body = Term::new(Kind::Call(Box::new(call)), known(&d.sig.result, 0)).from(name);
+    let f = tr.function_of(Holds::Copies, vec![x], body).from(name);
     Ok(tr.finish(d.text, Vec::new(), Vec::new(), f.ty.clone(), f))
 }
 
 impl<'c> Writer<'c> {
     pub(super) fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Writer<'c> {
-        Writer { defs, inlines, tys, vars: Vec::new(), params: Vec::new(), binds: 0 }
+        Writer { defs, inlines, tys, vars: Vec::new(), params: Vec::new(), nodes: Vec::new(), binds: 0 }
     }
 
     pub(super) fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
         uses(&mut body, self.vars.len(), &params);
-        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, binds: self.binds > 0 }
+        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, nodes: self.nodes, binds: self.binds > 0 }
     }
 
     pub(super) fn var(&mut self, name: Name, ty: Ty) -> VarId {
@@ -72,6 +74,12 @@ impl<'c> Writer<'c> {
 
     pub(super) fn made(&mut self, ty: Ty) -> VarId {
         self.var(Sym::EMPTY.into(), ty)
+    }
+
+    /// The place of `p` in `Code::nodes`.
+    pub(super) fn node(&mut self, p: &Pipe) -> u32 {
+        self.nodes.push(p.clone());
+        self.nodes.len() as u32 - 1
     }
 
     pub(super) fn read(&self, v: VarId) -> Term {

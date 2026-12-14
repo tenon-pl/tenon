@@ -223,8 +223,12 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         Text::of(p, &self.lw.st.names)
     }
 
+    fn node(&self, n: u32) -> Text {
+        self.written(&self.code.nodes[n as usize])
+    }
+
     fn span(&self, t: &Term) -> Option<Span> {
-        t.from.as_ref().map(|p| Span { module: self.module, text: self.written(p) })
+        t.from.map(|n| Span { module: self.module, text: self.node(n) })
     }
 
     fn role_span(&self, attr: &'static str, r: &RoleCall) -> Option<Span> {
@@ -308,9 +312,11 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                 let g = self.lw.global(*i);
                 self.let_(t.ty.clone(), Rhs::Global(g), None)
             }
-            Kind::Lit(Lit::Word(n, t, _)) => Atom::Word(*n, t.clone()),
-            Kind::Lit(Lit::Float(x, t, _)) => Atom::Float(*x, t.clone()),
-            Kind::Lit(Lit::Conv(i, ..)) => Atom::Lit(*i as LitId),
+            Kind::Lit(l) => match &**l {
+                Lit::Word(n, t, _) => Atom::Word(*n, t.clone()),
+                Lit::Float(x, t, _) => Atom::Float(*x, t.clone()),
+                Lit::Conv(i, ..) => Atom::Lit(*i as LitId),
+            },
             Kind::Call(c) => self.call(t, c, tail)?,
             Kind::Apply(f, args) => match &f.kind {
                 Kind::Fn(g) if g.params.len() == args.len() => {
@@ -321,7 +327,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     let f = self.term(f, false)?;
                     let args = self.values(args)?;
                     // One written `(f x)` is a call of its own before the function value's.
-                    let written = match &t.from {
+                    let written = match t.from.map(|n| &self.code.nodes[n as usize]) {
                         Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone()))),
                         _ => None,
                     };
@@ -480,7 +486,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             },
             (None, None) => IdRule::None,
         };
-        let name = of.from.as_ref().map_or_else(|| Text::plain("step"), |p| self.written(p));
+        let name = of.from.map_or_else(|| Text::plain("step"), |n| self.node(n));
         let (captures, binds) = match around {
             Around::Run(_, binds) => (Vec::new(), binds),
             Around::Copy(copies) => (copies, Vec::new()),
@@ -612,7 +618,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 /// call it then gives to is in no tail position (docs/functions.md 6).
 fn converts_first(f: &Fn) -> bool {
     let Kind::Block(ss, _) = &f.body.kind else { return false };
-    matches!(ss.first(), Some(CoreStmt::Let(_, Term { kind: Kind::Call(core::Call { callee: Calls::Convert(_), args, .. }), .. })) if on_its_own(f, args))
+    matches!(ss.first(), Some(CoreStmt::Let(_, Term { kind: Kind::Call(c), .. })) if matches!(c.callee, Calls::Convert(_)) && on_its_own(f, &c.args))
 }
 
 /// Whether `args` are the parameters of `f`, in order.
@@ -627,7 +633,8 @@ fn definition(f: &Fn) -> Option<u64> {
         Kind::Fn(g) => (&g.params[..], &g.body),
         _ => (&[][..], &f.body),
     };
-    let Kind::Call(core::Call { callee: Calls::Def(d), args, .. }) = &body.kind else { return None };
+    let Kind::Call(c) = &body.kind else { return None };
+    let core::Call { callee: Calls::Def(d), args, .. } = &**c else { return None };
     let own = || f.params.iter().chain(params);
     let calls = args.len() == own().count() && args.iter().zip(own()).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p));
     (d.late() && calls).then_some(d.serial.0)

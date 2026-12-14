@@ -132,34 +132,47 @@ pub fn sorted(mut ws: Wheres) -> Wheres {
     ws
 }
 
-/// The constraints of a `def`, which a source settles once it is read; shared by the copies of
-/// the definition.
+/// The constraints of a `def`, which a source settles once it is read, and its body as the judgement
+/// wrote it; shared by the copies of the definition.
 #[derive(Clone, Default)]
-pub struct WhereCell(Arc<RwLock<Wheres>>, Arc<std::sync::atomic::AtomicBool>, pub(crate) Arc<std::sync::OnceLock<Box<crate::sema::core::draft::Draft>>>);
+pub struct WhereCell(Arc<Settled>, pub(crate) Arc<OnceLock<Box<crate::sema::core::draft::Draft>>>);
+
+/// The constraints alone.
+#[derive(Default)]
+pub(crate) struct Settled {
+    list: RwLock<Wheres>,
+    pending: std::sync::atomic::AtomicBool,
+}
+
+impl Settled {
+    pub(crate) fn get(&self) -> Wheres {
+        self.list.read().map(|w| w.clone()).unwrap_or_default()
+    }
+}
 
 impl WhereCell {
     pub fn get(&self) -> Wheres {
-        self.0.read().map(|w| w.clone()).unwrap_or_default()
+        self.0.get()
     }
 
     pub fn set(&self, w: Wheres) {
-        if let Ok(mut s) = self.0.write() {
+        if let Ok(mut s) = self.0.list.write() {
             *s = w;
         }
     }
 
-    /// The same constraints, without what the judgement says of the definition, which may hold this.
-    pub(crate) fn alone(&self) -> WhereCell {
-        WhereCell(self.0.clone(), self.1.clone(), Default::default())
+    /// The same constraints, without the body of the definition, which may hold this.
+    pub(crate) fn alone(&self) -> Arc<Settled> {
+        self.0.clone()
     }
 
     /// Whether its source has yet to settle it.
     pub(crate) fn pending(&self) -> bool {
-        self.1.load(std::sync::atomic::Ordering::Relaxed)
+        self.0.pending.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(crate) fn set_pending(&self, pending: bool) {
-        self.1.store(pending, std::sync::atomic::Ordering::Relaxed);
+        self.0.pending.store(pending, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -720,13 +733,13 @@ pub(crate) enum Want {
     /// `eq` for a comparison `==`, whose cell holds no dictionary where it is structural: the
     /// run compares by `Value::same` then.
     Compare,
-    Def(WhereCell),
+    Def(Arc<Settled>),
 }
 
 /// What a need is of, as its errors write it: a text, or a function.
 #[derive(Clone)]
 pub(crate) enum Who {
-    Text(std::rc::Rc<str>),
+    Text(Arc<str>),
     /// A function by its full name, written as the parse writes it when an error needs it.
     Named(crate::sym::Full),
 }
@@ -740,13 +753,12 @@ impl std::fmt::Display for Who {
     }
 }
 
-/// A need of a call (`cell`, of the function `who`), its types in the variables of the signature
+/// A need of a call of the function `who`, its types in the variables of the signature
 /// of the function it is in (past `FREE` those of no variable of it).
 #[derive(Clone)]
 pub(crate) struct Ob {
     pub(crate) want: Want,
-    pub(crate) args: Vec<Ty>,
-    pub(crate) cell: Cell,
+    pub(crate) args: Arc<[Ty]>,
     pub(crate) who: Who,
 }
 
@@ -817,9 +829,6 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
             }
         }
     }
-    for o in owners {
-        write(&o.obs, &o.wheres.get()).map_err(|e| at(o, e))?;
-    }
     Ok(())
 }
 
@@ -867,28 +876,6 @@ fn at(o: &Owner, e: String) -> String {
 }
 
 /// The dictionaries of each call of `obs`, the run's constraints `wheres`.
-fn write(obs: &[Ob], wheres: &Wheres) -> Result<(), String> {
-    let mut cells: Vec<(Cell, Vec<DictSrc>)> = Vec::new();
-    let mut at: crate::hash::FastMap<usize, usize> = Default::default();
-    for ob in obs {
-        let srcs = sources(&ob.want, &ob.args, &ob.who, wheres)?;
-        if srcs.is_empty() {
-            continue;
-        }
-        match at.get(&ob.cell.addr()) {
-            Some(&i) => cells[i].1.extend(srcs),
-            None => {
-                at.insert(ob.cell.addr(), cells.len());
-                cells.push((ob.cell.clone(), srcs));
-            }
-        }
-    }
-    for (c, srcs) in cells {
-        c.set_dicts(srcs.into());
-    }
-    Ok(())
-}
-
 /// The dictionaries a call of `who` that needs `want` of the types `args` passes in a run with the
 /// constraints `wheres`; none for a comparison by structure.
 pub(crate) fn sources(want: &Want, args: &[Ty], who: &impl std::fmt::Display, wheres: &Wheres) -> Result<Vec<DictSrc>, String> {

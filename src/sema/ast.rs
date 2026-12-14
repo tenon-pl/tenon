@@ -332,11 +332,6 @@ impl Cell {
         self.0.dicts.get()
     }
 
-    /// A number no other cell has while this one lives.
-    pub(crate) fn addr(&self) -> usize {
-        Arc::as_ptr(&self.0) as usize
-    }
-
     /// Writes the dictionaries the check gives the call, once.
     pub fn set_dicts(&self, srcs: Arc<[crate::types::traits::DictSrc]>) {
         if self.dicts().is_none() {

@@ -300,6 +300,10 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
 pub struct Elem(u8);
 
 impl Elem {
+    pub(crate) fn number(self) -> u32 {
+        self.0.into()
+    }
+
     pub fn name(self) -> Sym {
         self.ty().name
     }
@@ -456,6 +460,14 @@ pub(crate) fn no_doc() -> Arc<str> {
 }
 
 impl Ty {
+    /// The number of a type variable.
+    pub(crate) fn variable(&self) -> Option<u32> {
+        match self {
+            Ty::Var(k) => Some(*k),
+            _ => None,
+        }
+    }
+
     /// The carrier of its values, for a foreign type.
     pub fn carrier(&self) -> Option<Carrier> {
         match self {

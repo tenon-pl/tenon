@@ -36,15 +36,26 @@ pub(super) enum Where<'a> {
     Step,
 }
 
-/// What is written in `p`, in the order of the numbers.
-fn parts(p: &Pipe) -> Vec<&Pipe> {
+/// `f` on what is written in `p`, in the order of the numbers.
+fn each_part<'a>(p: &'a Pipe, f: &mut dyn FnMut(&'a Pipe)) {
     match p {
-        Pipe::Seq(ps) => ps.iter().collect(),
-        Pipe::Tuple(ps, _) => ps.iter().collect(),
-        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => vec![q],
-        Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().collect(),
-        _ => Vec::new(),
+        Pipe::Seq(ps) => ps.iter().for_each(f),
+        Pipe::Tuple(ps, _) => ps.iter().for_each(f),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => f(q),
+        Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(f),
+        _ => {}
     }
+}
+
+/// The nodes of `p` by their number, that of `p` the first.
+pub(crate) fn nodes(p: &Pipe) -> Vec<&Pipe> {
+    fn add<'a>(p: &'a Pipe, out: &mut Vec<&'a Pipe>) {
+        out.push(p);
+        each_part(p, &mut |q| deep(|| add(q, out)));
+    }
+    let mut out = Vec::new();
+    add(p, &mut out);
+    out
 }
 
 /// Adds the local variables `p` names to `out`.
@@ -58,7 +69,7 @@ pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
             Pipe::Apply(x, _) => add(x),
             _ => {}
         }
-        left.extend(parts(p));
+        each_part(p, &mut |q| left.push(q));
     }
 }
 
@@ -104,13 +115,12 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// The parts of the node `i`, `p`, with their numbers.
     pub(super) fn parts(&self, i: u32, p: &'a Pipe) -> Vec<(u32, &'a Pipe)> {
-        let mut k = i + 1;
-        let mut next = || {
-            let i = k;
-            k = self.j.mark(i).end;
-            i
-        };
-        parts(p).into_iter().map(|q| (next(), q)).collect()
+        let (mut k, mut out) = (i + 1, Vec::new());
+        each_part(p, &mut |q| {
+            out.push((k, q));
+            k = self.j.mark(k).end;
+        });
+        out
     }
 
     pub(super) fn node(&self, i: u32) -> Node<'a> {
@@ -152,11 +162,16 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// `f` on each node of `texts`.
     pub(super) fn each(&self, texts: &[(u32, &'a Pipe)], f: &mut dyn FnMut(u32, &'a Pipe)) {
-        let mut left: Vec<(u32, &'a Pipe)> = texts.to_vec();
-        while let Some((i, p)) = left.pop() {
-            f(i, p);
-            left.extend(self.parts(i, p));
-        }
+        texts.iter().for_each(|(i, p)| self.within(*i, p, f));
+    }
+
+    fn within(&self, i: u32, p: &'a Pipe, f: &mut dyn FnMut(u32, &'a Pipe)) {
+        f(i, p);
+        let mut k = i + 1;
+        each_part(p, &mut |q| {
+            deep(|| self.within(k, q, f));
+            k = self.j.mark(k).end;
+        });
     }
 
     /// The first node `f` holds for.
@@ -326,7 +341,12 @@ impl<'t, 'a> Text<'t, 'a> {
     /// Whether the variable `x` is read as a value: not as the step of a sequence.
     pub(super) fn read(&self, x: &Slot) -> bool {
         let is = |p: &Pipe| matches!((x, p), (Slot::Local(n, _) | Slot::Param(_, n, _), Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _))) if n == m);
-        self.search(&mut |p| !matches!(p, Pipe::Seq(_)) && parts(p).into_iter().any(is)).is_some()
+        let within = |p: &'a Pipe| {
+            let mut found = false;
+            each_part(p, &mut |q| found |= is(q));
+            found
+        };
+        self.search(&mut |p| !matches!(p, Pipe::Seq(_)) && within(p)).is_some()
     }
 
     /// The calls in the expression `n` that read the value before it.

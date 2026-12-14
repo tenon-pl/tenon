@@ -140,12 +140,12 @@ impl Put<'_, '_, '_> {
             Kind::Var(v) => return self.read(*v),
             Kind::Global(i) => Kind::Global(*i),
             Kind::Lit(l) => Kind::Lit(l.clone()),
-            Kind::Call(c) => Kind::Call(Call {
+            Kind::Call(c) => Kind::Call(Box::new(Call {
                 callee: c.callee.clone(),
                 types: c.types.iter().map(|t| self.ty(t)).collect(),
                 dicts: if c.dicts.is_empty() { c.dicts.clone() } else { c.dicts.iter().map(|d| d.with(self.dicts)).collect() },
                 args: self.terms(&c.args),
-            }),
+            })),
             Kind::Apply(f, args) => Kind::Apply(Box::new(self.term(f)), self.terms(args)),
             Kind::Fn(f) => {
                 let (node, of) = match f.of {
@@ -167,7 +167,7 @@ impl Put<'_, '_, '_> {
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
             Kind::Later(_) => unreachable!("a function written"),
         };
-        Term { kind, ty: self.ty(&t.ty), from: t.from.clone() }
+        Term { kind, ty: self.ty(&t.ty), from: t.from.map(|n| self.tr.node(&self.code.nodes[n as usize])) }
     }
 
     /// The function the variable `v` holds: the number of the node written for it, or the variable of
