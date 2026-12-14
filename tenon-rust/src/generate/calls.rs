@@ -136,11 +136,7 @@ impl<'f> Fc<'f> {
                         return Err(format!("{} without the types of its parameter {}", b.callee.name, p.name));
                     }
                     let (pa, pr) = g.fn_parts(&t)?;
-                    let cond = host.sig.as_ref().is_some_and(|h| h.params.iter().any(|q| matches!(&q.shape, Shape::Many(s) if matches!(**s, Shape::Cond(_)))));
-                    let obj = match cond {
-                        true => format!("dyn tenon_lang::Cond<{pa}>"),
-                        false => format!("dyn tenon_lang::Step<{pa}, {pr}>"),
-                    };
+                    let obj = format!("dyn tenon_lang::Step<{pa}, {pr}>");
                     match &es[..] {
                         [e] => format!("std::slice::from_ref({e})"),
                         _ => {
@@ -252,7 +248,7 @@ impl<'f> Fc<'f> {
             let (pa, pr) = g.fn_parts(&t)?;
             let id = self.id_of(a)?;
             let name = self.name_of(g, a)?;
-            let cond = b.host_param(k).is_some_and(|h| matches!(&h.shape, Shape::Cond(_)) || matches!(&h.shape, Shape::Many(s) if matches!(**s, Shape::Cond(_))));
+            let cond = b.host_param(k).is_some_and(|h| matches!(h.shape, Shape::Cond(_)));
             if let Atom::Local(l) = a
                 && cond
                 && self.repr[*l as usize] == Repr::ByRef

@@ -102,3 +102,36 @@ k = (3, 4)
 
 # expect stderr: abcdefgabcdefg (3, 4)
 # expect stderr: (hehe, hellhell, (2, 2))
+
+# ---
+# A function variable assigned in a step given to the same call: the call has the one it held before.
+(import toy)
+(def (add k:num n:num) n + k)
+(def (g n:num) f:num->num = (add 1) |> n |> (through f (v:num = id |> f:num->num = (add 100) |> v)) |> r = (id) |> (r, (f 1)))
+(def (h n:num) f:num->num = (add 1) |> n |> (through (w:num = id |> (f w)) (v:num = id |> f:num->num = (add 100) |> v)) |> r = (id) |> (r, (f 5)))
+(print (g 1) (h 1))
+
+# expect stderr: (2, 101) (101, 105)
+
+# ---
+# A conversion that is a host function of one type.
+(import toy)
+(def @convert (measured s:sym) (size s))
+(def (more n:num) n + 1)
+(print (more (sym "abcd")))
+
+# expect stderr: 5
+
+# ---
+# Memo keys: what is one function and what is not, over text and lists that are equal and not.
+(import toy)
+t = (new_tally 100)
+a = (list.one (sym "é"))
+b = (list.one (sym ""))
+(def (two ss:[sym]) (list.concat ss ss))
+(def (by p:[sym]->[sym] x:[sym]) (memo "k" t p x))
+(print (by two a) (by two a) (by two b) (by (two |> two) a) (by (two |> two) a) (memo "" t two a) (memo "" t two a) (by (list.concat a) b) (by (list.concat b) b))
+(print (memo_hits))
+
+# expect stderr: [é, é] [é, é] [, ] [é, é, é, é] [é, é, é, é] [é, é] [é, é] [é, ] [, ]
+# expect stderr: 2
