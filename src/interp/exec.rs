@@ -44,6 +44,29 @@ fn table(p: &Compiled) -> &Arc<Table> {
     p.made.0.get_or_init(Default::default)
 }
 
+#[cfg(feature = "testing")]
+thread_local! {
+    /// See `naively`.
+    static NAIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `f`, the code made in it (`Cc::naive`) simplest: it stores every value, reads it by copying
+/// it and keeps it until its frame ends. Code as it is otherwise made gives the same.
+#[cfg(feature = "testing")]
+pub fn naively<T>(f: impl FnOnce() -> T) -> T {
+    let outer = NAIVE.replace(true);
+    let r = f();
+    NAIVE.set(outer);
+    r
+}
+
+fn naive() -> bool {
+    #[cfg(feature = "testing")]
+    return NAIVE.get();
+    #[cfg(not(feature = "testing"))]
+    false
+}
+
 const FIRST: u32 = 5;
 
 /// Values by number, each set once and never moved: chunk `c` holds `2^(c + FIRST)` of them.
@@ -1302,6 +1325,10 @@ struct Cc<'f> {
     lent_copy: Vec<Option<LocalId>>,
     /// The locals a call of a built-in may borrow where they are (`lend`).
     lendable: Vec<bool>,
+    /// No value but a block's own is taken out of its place, lent, made part of the statement reading
+    /// it or put early,
+    /// and no function value is applied in place (`naively`).
+    naive: bool,
 }
 
 /// The block whose statements are being made, as `Cc::blk` numbers it; 0 for none.
@@ -1315,15 +1342,16 @@ impl<'f> Cc<'f> {
         let mut uses = vec![0; n];
         count(&f.body, &mut uses);
         let mut moves = FastMap::default();
+        let naive = naive();
         crate::ir::own::last_reads(f, &Default::default(), &[], &mut |s, m| {
-            if !m.is_empty() {
+            if !m.is_empty() && !naive {
                 moves.insert(std::ptr::from_ref(s) as usize, m);
             }
         }, &mut |_, _| {});
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
-        let lendable: Vec<bool> = f.locals.iter().map(|l| matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable }
+        let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lent_copy: vec![None; n], lendable, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1467,7 +1495,7 @@ impl<'f> Cc<'f> {
                 nest = 1;
             }
             let deferred = match &st.kind {
-                StmtKind::Let(l, _) => self.local(*l).kind == LocalKind::Temp && self.uses[*l as usize] == 1 && direct.binary_search(l).is_ok() && !self.is_static(*l),
+                StmtKind::Let(l, _) => (!self.naive || *ret == Atom::Local(*l)) && self.local(*l).kind == LocalKind::Temp && self.uses[*l as usize] == 1 && direct.binary_search(l).is_ok() && !self.is_static(*l),
                 _ => false,
             };
             let code: Option<S> = match &st.kind {
@@ -1613,6 +1641,9 @@ impl<'f> Cc<'f> {
     /// Marks the function values of `b` applied once in place, where they are made, as the
     /// next statements apply them (`generate`'s `inline_apply`).
     fn find_inline(&mut self, stmts: &[&'f ir::Stmt]) {
+        if self.naive {
+            return;
+        }
         let mut applied: FastMap<LocalId, usize> = FastMap::default();
         for (j, st) in stmts.iter().enumerate().rev() {
             if let StmtKind::Let(_, Rhs::Apply(a)) = &st.kind
@@ -1812,7 +1843,7 @@ impl<'f> Cc<'f> {
 
     /// Whether the statement being made, in the block `here`, takes `l` out of its place.
     fn takes(&self, l: LocalId, here: Here) -> bool {
-        (self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.1 == here.0 && self.moving.0.contains(&l))
+        (!self.naive && self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.1 == here.0 && self.moving.0.contains(&l))
     }
 
     /// The place in the frame of what `a` reads, for a call of a built-in that only borrows
@@ -1937,7 +1968,7 @@ impl<'f> Cc<'f> {
     /// itself; none where its code runs in a frame it cannot write or waits on too many values.
     /// `reads` says what each argument, then the value fed, reads.
     fn tail_puts(&self, c: &ir::Call, params: &[Option<bool>], reads: &[Touch]) -> Option<(Box<[Put]>, Put)> {
-        if self.byref || self.sizes.len() != 1 {
+        if self.byref || self.sizes.len() != 1 || self.naive {
             return None;
         }
         let f = self.f;
