@@ -284,7 +284,7 @@ make:(text, num)->account = acc
 # ---
 (some (.a = 1))
 
-# expect error: some has no fields with names: write what it carries by position
+# expect error: no type here has a field a
 
 # ---
 (type pair <two: (num, num) | dot>)

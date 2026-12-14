@@ -843,6 +843,7 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
         },
         (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
         (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
+        (Pipe::App(Fun::Builtin(b), args), _) if carries_change(b, args) => w_carried(o, b, &args[0]),
         (Pipe::App(Fun::Builtin(b), args), _) if args.is_empty() => o.s.push_str(&b.shown()),
         (Pipe::App(Fun::Builtin(b), args), _) => w_form(o, &b.shown(), args, |o, _, a| match a {
             Pipe::Name(n) => {
@@ -1007,6 +1008,19 @@ pub(crate) fn is_change(p: &Pipe) -> bool {
     matches!(p, Pipe::App(Fun::Builtin(b), _) if crate::types::sums::changes(b).is_some())
 }
 
+/// Whether `b` with `args` is a tag with field names that carries a change of fields, which right
+/// after the tag would be the fields of the value made.
+fn carries_change(b: &crate::Builtin, args: &[Pipe]) -> bool {
+    matches!(args, [a] if is_change(a)) && crate::types::sums::has_names(b)
+}
+
+/// The tag `b` with the change `a` it carries.
+fn w_carried(o: &mut Out, b: &crate::Builtin, a: &Pipe) {
+    let _ = write!(o.s, "({} (", b.shown());
+    w_show(o, a);
+    o.s.push_str("))");
+}
+
 /// The change `c` of fields to `args`.
 fn w_change(o: &mut Out, c: &crate::types::sums::Changes, args: &[Pipe]) {
     o.s.push('(');
@@ -1066,6 +1080,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
         p if is_op(p) => w_expr(o, p, 0),
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
+        Pipe::App(Fun::Builtin(b), args) if carries_change(b, args) => w_carried(o, b, &args[0]),
         Pipe::App(Fun::Builtin(b), args) if b.sig.params.is_empty() && !args.is_empty() => w_form(o, &b.shown(), args, |o, _, a| w_expr(o, a, ATOM)),
         Pipe::App(Fun::Builtin(b), args) if args.is_empty() => o.s.push_str(&b.shown()),
         Pipe::App(Fun::Builtin(b), args) => w_form(o, &b.shown(), args, |o, i, a| match b.sig.param(i).is_some_and(|p| p.ty.is_step()) {

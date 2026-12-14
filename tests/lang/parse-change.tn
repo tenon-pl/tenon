@@ -225,12 +225,74 @@
 # expect stderr: 5
 
 # ---
-# After a tag without names for what it carries.
+# After a tag without names for what it carries: a change, which has the errors of one.
 (type account <acc: (name: text, balance: num)>)
 (type act <act: account->account>)
+(act (.balanc = 1))
+
+# expect error: no type here has a field balanc; did you mean .balance?
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type act <act: account->account>)
+(act (.balance = "a"))
+
+# expect error: the field balance takes num; "a" gives text, not a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type act <act: account->account>)
+(act (.balance = 1, 2))
+
+# expect error: every part of a change writes its field: (.FIELD = VALUE, ...)
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type act <act: num->num>)
 (act (.balance = 1))
 
-# expect error: act has no fields with names: write what it carries by position
+# expect error: (.balance = ...) takes x:account; here it gets a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type hold <hold: account>)
+(hold (.balance = 1))
+
+# expect error: hold takes v:account; (.balance = 1) gives account->account (the program starts with no previous output)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type hold <hold: account>)
+(hold (.balanc = 1))
+
+# expect error: no type here has a field balanc; did you mean .balance?
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(type pair <two: (text, num)>)
+(two (.name = "a", .balance = 1))
+
+# expect error: two takes v:(text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type count <count: num>)
+(def (f a) a |> (count (.balance = 1)))
+
+# expect error: def (f a): count takes v:num; (.balance = 1) gives account, not a num
+
+# ---
+# A message writes a change that a tag with fields carries so that it reads as one.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type act <act: (f: account->account)>)
+(def (f n:num) n)
+(f (act ((.balance = 1))))
+
+# expect error: f takes n:num; (act ((.balance = 1))) gives act, not a num
 
 # ---
 # A type is seen after it is defined.

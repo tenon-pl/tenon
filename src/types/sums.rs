@@ -161,6 +161,11 @@ fn tag_of(f: Full) -> Option<(Arc<Alias>, usize)> {
     crate::parse::names::with(|s| s.tags.get(&f).cloned())
 }
 
+/// Whether `b` is the constructor of a tag whose positions have names.
+pub(crate) fn has_names(b: &Builtin) -> bool {
+    tag_of(b.sig.full_name()).is_some_and(|(a, i)| !a.tags[i].fields.is_empty())
+}
+
 /// The alias marked `@rust Option`, whose values compiled code and host functions hold as Rust's
 /// `Option`: its full name, its tag that carries the value and the one that carries none, and
 /// the place of the first among the sorted tags. A registered source declares it.
@@ -462,7 +467,7 @@ impl TagDef {
     /// The places of the fields `fs` written with the tag `tag`, none of them twice.
     fn places(&self, tag: Sym, fs: impl Iterator<Item = Sym>) -> Result<Vec<usize>, String> {
         if self.fields.is_empty() {
-            return Err(format!("{tag} has no fields with names: write what it carries by position"));
+            return Err(self.no_names(tag));
         }
         let mut at = Vec::with_capacity(self.fields.len());
         for f in fs {
@@ -475,6 +480,16 @@ impl TagDef {
             at.push(k);
         }
         Ok(at)
+    }
+
+    fn no_names(&self, tag: Sym) -> String {
+        format!("{tag} has no fields with names: write what it carries by position")
+    }
+
+    /// Whether a change of fields, or what one gives, may be what it carries as it is.
+    fn may_take_change(&self) -> bool {
+        let fielded = |t: &Ty| t.sum().is_some_and(|s| crate::parse::names::with(|n| n.aliases.get(&s.def).is_some_and(|a| !a.fields().is_empty())));
+        self.carries.as_ref().is_some_and(|t| t.is_function() || matches!(t, Ty::Var(_)) || fielded(t))
     }
 }
 
@@ -690,8 +705,8 @@ fn listed(all: impl Iterator<Item = String>) -> String {
 }
 
 impl<'a> crate::sema::elab::Elab<'a> {
-    /// The argument `x` of the tag `tag` of the signature `s` written by fields, `.NAME = VALUE`;
-    /// `None` for any other.
+    /// The argument `x` of the tag `tag` of the signature `s` written by its fields, `.NAME = VALUE`;
+    /// `None` for any other, also after a tag without fields.
     pub(crate) fn by_fields(&mut self, tag: Sym, s: &Sig, x: &Syn) -> Result<Option<Pipe>, String> {
         let ps = match &x.node {
             Node::Tuple(ps) => &ps[..],
@@ -710,6 +725,11 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let names: Vec<Option<(Sym, bool)>> = ps.iter().map(lhs).collect();
         let def = &alias.tags[i];
         let dotted = names.iter().flatten().any(|(_, dot)| *dot);
+        if def.fields.is_empty() {
+            let unseen = |n: Sym| crate::parse::names::with(|s| crate::parse::names::split_sym(n).is_none() && s.with_field(n).is_empty());
+            let wrong = names.iter().flatten().any(|(n, dot)| *dot && unseen(*n)) && !def.may_take_change();
+            return if wrong { Err(def.no_names(tag)) } else { Ok(None) };
+        }
         if (dotted || ps.len() > 1) && let Some((n, _)) = names.iter().flatten().find(|(n, dot)| !dot && def.fields.contains(n)) {
             return Err(format!("write a field with its dot: .{n} = ..."));
         }
