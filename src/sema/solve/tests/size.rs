@@ -156,3 +156,23 @@ fn shared_types() {
         s.put(1, b, a);
     });
 }
+
+/// Types as deep that differ only in what is innermost, which a trial tells without a walk of each
+/// level; one that holds an error fits both.
+#[test]
+fn deep_types_that_differ_inside() {
+    let mut s = Solver::new(FLOW.roles());
+    let mut levels = vec![[of(&mut s, "num"), of(&mut s, "num"), of(&mut s, "text")]];
+    for i in 0..size().min(4000) {
+        levels.push(levels[i].map(|t| s.types.tuple(&[t, t])));
+    }
+    let fits = |s: &mut Solver, a, b| s.types.trial(|types| types.unify(a, b).is_ok());
+    for [a, b, c] in levels.into_iter().rev() {
+        assert!(fits(&mut s, a, b) && !fits(&mut s, a, c));
+    }
+    let mut ends = [s.types.made(super::super::Head::Wrong, &[]), of(&mut s, "num"), of(&mut s, "text")];
+    for _ in 0..200 {
+        ends = ends.map(|t| s.types.tuple(&[t]));
+    }
+    assert!(fits(&mut s, ends[0], ends[1]) && fits(&mut s, ends[2], ends[0]) && !fits(&mut s, ends[1], ends[2]));
+}

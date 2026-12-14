@@ -49,6 +49,22 @@ impl Head {
             _ => false,
         }
     }
+
+    const WRONG: u32 = 8;
+
+    /// Adds to `out` what tells it from another one, less than 16 first.
+    fn key(&self, out: &mut Vec<u32>) {
+        match self {
+            Head::Held(k) => out.extend([1, *k]),
+            Head::Foreign(e) => out.extend([2, e.number()]),
+            Head::Sum(s) => out.extend([3, s.def.module.0, s.def.name.0]),
+            Head::Rec(s) => out.extend([4, s.def.module.0, s.def.name.0]),
+            Head::Tuple => out.push(5),
+            Head::Fn => out.push(6),
+            Head::Nothing => out.push(7),
+            Head::Wrong => out.push(Head::WRONG),
+        }
+    }
 }
 
 struct Node {
@@ -85,6 +101,23 @@ pub(crate) struct Types {
     pairs: Vec<(T, T, bool)>,
     /// The parts of the types being read (`of`).
     parts: Vec<T>,
+    numbers: Numbers,
+}
+
+/// Types without unknowns told apart by a number, the same for equal ones: only those that a `unify`
+/// of many parts comes to.
+#[derive(Default)]
+struct Numbers {
+    /// By the outermost constructor and the numbers of the parts.
+    made: FastMap<Box<[u32]>, u32>,
+    /// By the place of the type, 0 where it is not told yet.
+    of: Vec<u32>,
+    used: bool,
+}
+
+impl Numbers {
+    /// The number of a type that holds a `Head::Wrong`, which no other is equal to or differs from.
+    const WRONG: u32 = u32::MAX;
 }
 
 /// A state of the store to go back to.
@@ -154,6 +187,9 @@ impl Types {
         self.trail.clear();
         self.read.clear();
         self.seen.clear();
+        if self.numbers.used {
+            self.numbers = Numbers::default();
+        }
         (self.floor, self.trials, self.stamp, self.held) = (0, 0, 0, 0);
     }
 
@@ -419,13 +455,11 @@ impl Types {
             match &self.nodes[r.0 as usize].head {
                 None => own(0, (false, r.0)),
                 Some(Head::Held(k)) => own(1, (true, *k)),
-                Some(Head::Foreign(e)) => out.extend([2 | n, e.number()]),
-                Some(Head::Sum(s)) => out.extend([3 | n, s.def.module.0, s.def.name.0]),
-                Some(Head::Rec(s)) => out.extend([4 | n, s.def.module.0, s.def.name.0]),
-                Some(Head::Tuple) => out.push(5 | n),
-                Some(Head::Fn) => out.push(6 | n),
-                Some(Head::Nothing) => out.push(7),
-                Some(Head::Wrong) => out.push(8),
+                Some(h) => {
+                    let at = out.len();
+                    h.key(&mut out);
+                    out[at] |= n;
+                }
             }
             left.extend(parts.iter().rev());
         }
@@ -492,6 +526,48 @@ impl Types {
         found
     }
 
+    /// Notes which of `ts` hold no unknown, which the trials that compare them cannot, where some
+    /// take long.
+    pub(super) fn note_closed(&mut self, ts: impl IntoIterator<Item = T>) {
+        if self.numbers.used {
+            ts.into_iter().for_each(|t| self.walk(&[t], &mut |_| ()));
+        }
+    }
+
+    /// The number of `t`, which is `closed` (`Numbers`).
+    fn number(&mut self, t: T) -> u32 {
+        let Numbers { mut made, mut of, .. } = std::mem::take(&mut self.numbers);
+        of.resize(self.nodes.len(), 0);
+        let mut left = vec![t];
+        let mut key = Vec::new();
+        while let Some(&t) = left.last() {
+            let r = self.root(t);
+            let (from, parts) = (left.len(), self.own_parts(r));
+            if of[r.0 as usize] == 0 {
+                left.extend(parts.iter().filter(|p| of[self.root(**p).0 as usize] == 0));
+            }
+            if left.len() > from {
+                continue;
+            }
+            left.pop();
+            if of[r.0 as usize] != 0 {
+                continue;
+            }
+            key.clear();
+            self.nodes[r.0 as usize].head.as_ref().unwrap_or(&Head::Wrong).key(&mut key);
+            let head = key.len();
+            key.extend(parts.iter().map(|p| of[self.root(*p).0 as usize]));
+            let next = made.len() as u32 + 1;
+            of[r.0 as usize] = match key[0] == Head::WRONG || key[head..].contains(&Numbers::WRONG) {
+                true => Numbers::WRONG,
+                false => *made.entry(key.as_slice().into()).or_insert(next),
+            };
+        }
+        let n = of[self.root(t).0 as usize];
+        self.numbers = Numbers { made, of, used: true };
+        n
+    }
+
     /// Makes `a` and `b` equal as far as they can be; where they cannot, the caller goes back to
     /// its mark.
     pub(super) fn unify(&mut self, a: T, b: T) -> Result<(), Clash> {
@@ -508,6 +584,8 @@ impl Types {
         // A pair, or one whose parts were made equal before it is come to again: linked sooner, the
         // parts of one would be hidden from `occurs`, as they are where one fits by a wrong part.
         let mut wrong = false;
+        const LONG: u32 = if cfg!(test) { 0 } else { 64 };
+        let mut steps = 0;
         while let Some((a, b, parts)) = left.pop() {
             let (a, b) = (self.root(a), self.root(b));
             if a == b {
@@ -531,6 +609,18 @@ impl Types {
                     }
                     if !self.alike(a, b) || self.parts(a).len() != self.parts(b).len() {
                         return clash;
+                    }
+                    steps += 1;
+                    if steps > LONG && self.nodes[a.0 as usize].closed && self.nodes[b.0 as usize].closed {
+                        match (self.number(a), self.number(b)) {
+                            (Numbers::WRONG, _) | (_, Numbers::WRONG) => {}
+                            (x, y) if x == y => {
+                                self.link(new, old);
+                                continue;
+                            }
+                            _ if self.trials > 0 => return clash,
+                            _ => {}
+                        }
                     }
                     left.push((a, b, true));
                     let pairs = self.own_parts(a).iter().zip(self.own_parts(b));
@@ -562,6 +652,8 @@ impl Types {
         for t in self.trail.drain(m.trail..) {
             self.nodes[t.0 as usize].link = t;
         }
+        // What was made since may hold an unknown that was linked to a type without.
+        self.numbers.of.truncate(m.nodes);
     }
 
     /// Goes back to `m`, without what was made and linked since.

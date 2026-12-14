@@ -92,6 +92,8 @@ fn what_is_written_nests_to_any_depth() {
     // Each sum holds its argument in its tag too.
     gives(format!("(def (f x) {})\n(f 1)", nest("(opt.some ", "x", ")", 200)));
     assert_eq!(gives(nest("(list.one ", "1", ")", 10000)), nest("[", "1", "]", 10000));
+    let maps = format!("(def @junction (apply step x) (step x))\n(def @junction (map step l) (list.map step l))\n(def (inc x:num) x + 1)\n{} |> {}", nest("(list.one ", "1", ")", 4000), nest("(list.map ", "inc", ")", 4000));
+    assert_eq!(gives(maps), nest("[", "2", "]", 4000));
     let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();
     assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
 }

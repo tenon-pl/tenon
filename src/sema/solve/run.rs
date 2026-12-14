@@ -55,6 +55,12 @@ impl Solver {
             self.looks += 1;
         }
         let kind = self.all[id.0 as usize].kind.clone();
+        match &kind {
+            Kind::Put { from, to } | Kind::Give { from, to, .. } => self.types.note_closed([*from, *to]),
+            Kind::Join { from, readers, gives, .. } => self.types.note_closed([*from, *gives].into_iter().chain(readers.iter().map(|r| r.takes))),
+            Kind::Lacks { lacks, first, gives, to } => self.types.note_closed([*lacks, *first, *gives, *to]),
+            Kind::Equal { .. } | Kind::Read { .. } => {}
+        }
         let m = self.types.mark();
         let found = match &kind {
             Kind::Equal { have, want } => self.equals(*have, *want, *have, *want),
