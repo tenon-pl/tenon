@@ -739,7 +739,7 @@ pub(crate) enum Want {
 /// What a need is of, as its errors write it: a text, or a function.
 #[derive(Clone)]
 pub(crate) enum Who {
-    Text(std::rc::Rc<str>),
+    Text(Arc<str>),
     /// A function by its full name, written as the parse writes it when an error needs it.
     Named(crate::sym::Full),
 }
@@ -758,7 +758,7 @@ impl std::fmt::Display for Who {
 #[derive(Clone)]
 pub(crate) struct Ob {
     pub(crate) want: Want,
-    pub(crate) args: Vec<Ty>,
+    pub(crate) args: Arc<[Ty]>,
     pub(crate) who: Who,
 }
 

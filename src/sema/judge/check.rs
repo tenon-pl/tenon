@@ -93,6 +93,7 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             let result = w.ty(o.result);
             let vars = (0..(d.params.len() + usize::from(d.lead.is_none() && o.last.is_some())) as VarId).collect();
             let mut obs = j.obligations(s, k);
+            let needs = obs.clone();
             let at = (0..j.needs.len()).filter(|n| j.needs[*n].0 == k);
             for (ob, n) in obs.iter_mut().zip(at) {
                 if crate::types::traits::missing(ob).is_err() {
@@ -100,7 +101,7 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
                 }
             }
             let drops = j.drops(s, k, &mut false);
-            let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, vars) };
+            let draft = Draft { drops, ..Fill::new(j, s, &scope, k, needs).draft(body, vars) };
             let _ = d.wheres.1.set(Box::new(draft));
             out.push(DefTypes { params, last, result, obs });
         }
@@ -254,7 +255,8 @@ impl<'a> Judge<'a> {
     fn draft(mut self, s: &Solver, scope: &Scope, ps: &[&'a Pipe], drops: Vec<Dropped>) -> TopDraft {
         let steps = std::mem::take(&mut self.steps);
         let firsts: Vec<u32> = self.texts[self.texts.len() - ps.len()..].iter().map(|(i, _)| *i).collect();
-        let mut fill = Fill::new(&mut self, s, scope, 0);
+        let needs = self.obligations(s, 0);
+        let mut fill = Fill::new(&mut self, s, scope, 0, needs);
         let mut items = Vec::with_capacity(ps.len());
         for ((p, first), (mut stmts, value)) in ps.iter().zip(firsts).zip(steps.items) {
             stmts.iter_mut().for_each(|s| fill.stmt(s));

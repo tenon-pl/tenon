@@ -9,7 +9,7 @@ use crate::sema::core::draft::{self, Draft, close, take};
 use crate::sema::core::packed::Packed;
 use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNREACHED, VarId, put};
 use crate::sema::solve::{Outcome, Use, Written};
-use crate::types::traits::DictSrc;
+use crate::types::traits::{DictSrc, Ob};
 
 /// What a term is once the constraint of it is decided.
 pub(super) enum Open {
@@ -89,7 +89,9 @@ pub(super) struct Fill<'s, 'j, 'a> {
     /// The type variables of the signature.
     tys: u32,
     body: usize,
-    needs: Vec<draft::Need>,
+    /// What it needs, first that of the calls in the text, whose places in `Judge::needs` are `asked`.
+    needs: Vec<Ob>,
+    asked: Vec<usize>,
     /// By function of the group, what the variables of its signature are here.
     own: FastMap<usize, Vec<Ty>>,
     /// The literals named, by the variable.
@@ -97,12 +99,13 @@ pub(super) struct Fill<'s, 'j, 'a> {
 }
 
 impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
-    /// For the function `body` of the group, or the top level.
-    pub(super) fn new(j: &'j mut Judge<'a>, s: &'s Solver, roles: &'s Roles, body: usize) -> Fill<'s, 'j, 'a> {
+    /// For the function `body` of the group, or the top level, whose calls need `needs`.
+    pub(super) fn new(j: &'j mut Judge<'a>, s: &'s Solver, roles: &'s Roles, body: usize, needs: Vec<Ob>) -> Fill<'s, 'j, 'a> {
+        let asked = (0..j.needs.len()).filter(|k| j.needs[*k].0 == body).collect();
         let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, body, needs: Vec::new(), own: FastMap::default(), lits: FastMap::default() }
+        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
     }
 
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
@@ -113,7 +116,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     }
 
     /// The types, the variables and what is needed, once every term is filled.
-    pub(super) fn done(mut self) -> (Box<[Ty]>, draft::Vars, Box<[draft::Need]>) {
+    pub(super) fn done(mut self) -> (Box<[Ty]>, draft::Vars, Box<[Ob]>) {
         let vars = std::mem::take(&mut self.j.codes[self.body]);
         let vars = vars.iter().map(|v| (v.name, self.place(T::numbered(v.ty.variable().expect("a type of the solver"))))).collect();
         (self.types.into(), vars, self.needs.into())
@@ -165,10 +168,8 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         self.j.made(self.body, t)
     }
 
-    fn need(&mut self, k: usize) -> u32 {
-        let need = self.j.obligation(self.s, &mut self.w, self.tys, k);
-        self.needs.push(need);
-        self.needs.len() as u32 - 1
+    fn need(&self, k: usize) -> u32 {
+        self.asked.binary_search(&k).expect("a need of the body") as u32
     }
 
     pub(super) fn stmt(&mut self, s: &mut Stmt) {
@@ -377,9 +378,9 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         };
         let mut dicts: Arc<[DictSrc]> = Arc::default();
         if !r.def.role.as_ref().expect("a role definition").wheres.get().is_empty() || r.def.role.as_ref().is_some_and(|r| r.needs) {
-            let k = self.j.needs.len();
-            self.j.needs.push((self.body, None, Need::Role(r.def.clone(), u.vars.clone())));
-            dicts = Arc::from([DictSrc::Slot(self.need(k))]);
+            let need = self.j.obligation(self.s, &mut self.w, self.tys, &Need::Role(r.def.clone(), u.vars.clone()));
+            self.needs.push(need);
+            dicts = Arc::from([DictSrc::Slot(self.needs.len() as u32 - 1)]);
         }
         let callee = match joins {
             true => Callee::Join(r, Joins { applies }),

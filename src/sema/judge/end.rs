@@ -3,7 +3,6 @@
 
 use super::faults::Faults;
 use super::*;
-use crate::sema::core::draft::Need as Needed;
 use crate::sema::check::Dropped;
 use crate::sema::solve::{Roles, Written};
 use crate::types::traits::{FREE, Ob, Want, Who};
@@ -76,11 +75,10 @@ impl Judge<'_> {
         out
     }
 
-    /// The need at the place `k`, in the variables of the signature, the first `n` of `w`.
-    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, k: usize) -> Needed {
-        let need = &self.needs[k].2;
+    /// What `need` asks, in the variables of the signature, the first `n` of `w`.
+    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, need: &Need) -> Ob {
         let mut at = |t: T| w.ty(t).map_vars(&mut |v| Ty::Var(if v < n { v } else { FREE + v }));
-        let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Vec<_>>();
+        let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Arc<[Ty]>>();
         let (want, args, who) = match need {
             Need::Trait(t, of, who) => (Want::Trait(t.clone()), all(&[*of]), *who),
             Need::Compare(of, who) => (Want::Compare, all(&[*of]), *who),
@@ -88,7 +86,7 @@ impl Judge<'_> {
             Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
             Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
         };
-        Needed { want, args, who }
+        Ob { want, args, who: Who::Named(who) }
     }
 
     /// What the body of the function `k` of the group, or the top level, needs of the
@@ -97,10 +95,7 @@ impl Judge<'_> {
         let order = if self.own.is_empty() { Vec::new() } else { self.order(s, k) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        (0..self.needs.len()).filter(|n| self.needs[*n].0 == k).map(|n| {
-            let Needed { want, args, who } = self.obligation(s, &mut w, order.len() as u32, n);
-            Ob { want, args, who: Who::Named(who) }
-        }).collect()
+        self.needs.iter().filter(|n| n.0 == k).map(|(.., need)| self.obligation(s, &mut w, order.len() as u32, need)).collect()
     }
 
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,

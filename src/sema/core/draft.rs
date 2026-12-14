@@ -13,18 +13,10 @@ use crate::sema::ast::Slot;
 use crate::sema::check::Dropped;
 use crate::sema::judge::nodes;
 use crate::sema::program::Compiled;
-use crate::types::traits::{Want, sources};
+use crate::types::traits::{Ob, Want, sources};
 use std::sync::Mutex;
 
 type R<T> = Result<T, String>;
-
-/// What a call of `who` needs of the implementations.
-#[derive(Clone)]
-pub(crate) struct Need {
-    pub(crate) want: Want,
-    pub(crate) args: Vec<Ty>,
-    pub(crate) who: crate::sym::Full,
-}
 
 /// Variables, each with the place of its type in a list.
 pub(crate) type Vars = Box<[(Name, u32)]>;
@@ -39,7 +31,7 @@ pub(crate) struct Draft {
     pub(crate) params: Vec<VarId>,
     pub(crate) body: Packed,
     /// What its calls need of the implementations: in it `Call::dicts` are the places here.
-    pub(crate) needs: Box<[Need]>,
+    pub(crate) needs: Box<[Ob]>,
     /// The steps that drop the value before them.
     pub(crate) drops: Vec<Dropped>,
 }
@@ -48,7 +40,7 @@ pub(crate) struct Draft {
 pub(crate) struct TopDraft {
     pub(crate) types: Box<[Ty]>,
     pub(crate) vars: Vars,
-    pub(crate) needs: Box<[Need]>,
+    pub(crate) needs: Box<[Ob]>,
     /// The value and the variables before them.
     pub(crate) value: Option<VarId>,
     pub(crate) before: Vec<(Name, VarId)>,
@@ -259,7 +251,7 @@ pub(crate) fn close(out: Vec<Stmt>, t: Option<Term>) -> Term {
 
 struct Finish<'d, 'c> {
     tr: Writer<'c>,
-    needs: &'d [Need],
+    needs: &'d [Ob],
     wheres: &'d Wheres,
     /// The nodes of the text under way, and the number of the first.
     text: Vec<&'d Pipe>,

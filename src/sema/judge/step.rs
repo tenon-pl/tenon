@@ -516,7 +516,7 @@ impl<'a> Judge<'a> {
         if left == 0 {
             return gives(self.filled(i, f, &mut inst, all, arms), nothing, out);
         }
-        let lacking = inst.params[inst.params.len() - left..].to_vec();
+        let first = inst.params.len() - left;
         let Some(v) = v else {
             if let Some(n) = self.macro_alone(p) {
                 return Some(self.wrong(s, i, Wrong::Macro(n, None)));
@@ -524,7 +524,7 @@ impl<'a> Judge<'a> {
             if let Fun::Builtin(b) = f
                 && each
             {
-                self.each(b, args, lacking[0], &mut inst.needs);
+                self.each(b, args, inst.params[first], &mut inst.needs);
             }
             let t = self.function_of(s, i, f, inst, all, arms, left);
             if let (true, Kind::Fn(f)) = (binds, &t.kind) {
@@ -541,10 +541,8 @@ impl<'a> Judge<'a> {
         }
         let equal = left == 1 && !inst.own && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
         let result = if nothing { s.types.own() } else { inst.result };
-        self.feed(s, i, v, &lacking, equal, (result, nothing), on, feed_cell(p), out, |j, more| {
-            all.extend(more);
-            j.filled(i, f, &mut inst, all, arms)
-        })
+        let params = std::mem::take(&mut inst.params);
+        self.feed(s, i, v, &params[first..], equal, (result, nothing), on, feed_cell(p), out, all, |j, all| j.filled(i, f, &mut inst, all, arms))
     }
 
     /// The arguments written of a call of `f` after the value `on`, and the branches of a `case`.
@@ -609,10 +607,10 @@ impl<'a> Judge<'a> {
     }
 
     /// The value `v` goes to the step that lacks the parameters `lacking`, which `fill` writes with them
-    /// and which gives `result.0`, no value where `result.1`; `on`, what it is handed (`handed`): what
+    /// after the arguments `all` and which gives `result.0`, no value where `result.1`; `on`, what it is handed (`handed`): what
     /// comes of it.
     #[allow(clippy::too_many_arguments)]
-    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, result: (T, bool), on: Option<Before>, cell: Option<&'a Cell>, out: &mut Vec<Stmt>, fill: impl FnOnce(&mut Self, Vec<Term>) -> Term) -> Option<Term> {
+    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, result: (T, bool), on: Option<Before>, cell: Option<&'a Cell>, out: &mut Vec<Stmt>, mut all: Vec<Term>, fill: impl FnOnce(&mut Self, Vec<Term>) -> Term) -> Option<Term> {
         let takes = match lacking {
             [t] => *t,
             ts => s.types.tuple(ts),
@@ -634,15 +632,15 @@ impl<'a> Judge<'a> {
         let y = self.later(Open::Fed { join: Id(0), reader: 0, of: on.var, have: on.ty, takes }, takes);
         let open = self.open.len() as u32 - 1;
         let (y, _) = self.hold(y, &mut inner);
-        let more = match lacking {
-            [t] => vec![read(y, *t)],
+        match lacking {
+            [t] => all.push(read(y, *t)),
             ts => {
                 let vs: Vec<VarId> = ts.iter().map(|t| self.made(self.body, *t)).collect();
                 inner.push(Stmt::Unpack(vs.iter().map(|v| Some(*v)).collect(), read(y, takes)));
-                vs.into_iter().zip(ts).map(|(v, t)| read(v, *t)).collect()
+                all.extend(vs.into_iter().zip(ts).map(|(v, t)| read(v, *t)));
             }
-        };
-        let t = fill(self, more);
+        }
+        let t = fill(self, all);
         if let Some(e) = expr {
             self.exprs[e].push(Read { reader, cell, open });
             out.append(&mut inner);
@@ -789,14 +787,11 @@ impl<'a> Judge<'a> {
         let (ps, r) = self.function(s, type_of(&f), typed, n.max(1), i);
         let left = ps.get(n..).unwrap_or(&[]);
         let on = self.handed(s, Some(v), !left.is_empty());
-        let mut all = args.map_or_else(Vec::new, |a| self.arguments(s, a, &ps, i, on));
+        let all = args.map_or_else(Vec::new, |a| self.arguments(s, a, &ps, i, on));
         if left.is_empty() {
             return applied(f, all, r).from(i);
         }
-        let t = self.feed(s, i, v, left, false, (r, false), on, feed_cell(p), out, |_, more| {
-            all.extend(more);
-            applied(f, all, r).from(i)
-        });
+        let t = self.feed(s, i, v, left, false, (r, false), on, feed_cell(p), out, all, |_, all| applied(f, all, r).from(i));
         t.expect("a value")
     }
 }
