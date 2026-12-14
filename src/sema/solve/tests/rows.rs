@@ -292,3 +292,27 @@ fn sums_written_out() {
     p.equal("x", "(y->num)?").equal("y", "[(z, text)]").equal("z", "num?");
     assert_eq!(p.solved("x"), "x:([(num?, text)]->num)? | =, =, =");
 }
+
+/// `l |> (.a = x) |> .b`, the type of what `l` holds told in any order: `text` has only the first of the
+/// fields and goes to the second through a `@convert`.
+#[test]
+fn field_of_what_is_handed_on() {
+    const MAP: Defs = Defs { junctions: &[("map", "[a]", "a->b", "[b]")], converts: &[("one", "a", "[a]")] };
+    let p = &mut Problem::new();
+    p.join("[num]", "num->text", "i").join("i", "j->j", "l").join("l", "m->n", "o");
+    for (of, owners, has) in [("j", 5, "k"), ("m", 1, "n")] {
+        let c = C::Field { of: p.t(of), owners, types: vec![p.t(has)] };
+        p.add(c);
+    }
+    let all = p.cs.clone();
+    for order in 0..120 {
+        let (mut left, mut k) = (all.clone(), order);
+        p.cs = (1..=all.len()).rev().map(|n| {
+            let c = left.remove(k % n);
+            k /= n;
+            c
+        }).collect();
+        let found = p.solved_with(&MAP, "j m o");
+        assert!(found.starts_with("j:text m:[text] o:[num] |"), "{:?}: {found}", p.cs);
+    }
+}

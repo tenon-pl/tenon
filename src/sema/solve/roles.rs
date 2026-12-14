@@ -317,28 +317,49 @@ impl Roles {
     /// be, those of them that need no `@convert` before the others.
     pub(super) fn narrow(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader) -> Option<Among> {
         let all = types.among(r.takes)?.clone();
-        let plain = found.iter().any(|c| c.plain);
         let mut may = vec![false; all.len()];
+        self.may_take(types, found, s, r, &all, &mut may);
+        let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| *may).map(|(t, _)| t.clone()).collect();
+        (!left.is_empty() && left.len() < all.len()).then(|| left.into())
+    }
+
+    /// Notes in `may` those of `all` that `narrow` leaves: whether one needs no `@convert` hangs on the type
+    /// handed on, so for each that this may be.
+    fn may_take(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader, all: &[Ty], may: &mut [bool]) {
+        let handed = |types: &mut Types, c: &Candidate| {
+            let o = self.junctions.all[c.def].open(types);
+            let (takes, _) = step(types, o.to);
+            types.unify(o.from, s.from).is_ok().then(|| types.root(takes))
+        };
+        let open = found.iter().find_map(|c| types.trial(|types| handed(types, c).and_then(|t| Some((t, types.among(t)?.clone())))));
+        if let Some((t, each)) = open {
+            for one in &*each {
+                types.trial(|types| {
+                    let one = types.fresh(one);
+                    if types.unify(t, one).is_ok() {
+                        let found = self.junctions(types, s, false);
+                        self.may_take(types, &found, s, r, all, may);
+                    }
+                });
+            }
+            return;
+        }
+        let plain = found.iter().any(|c| c.plain);
         for c in found.iter().filter(|c| c.plain == plain) {
             types.trial(|types| {
-                let o = self.junctions.all[c.def].open(types);
-                let (takes, _) = step(types, o.to);
-                if types.unify(o.from, s.from).is_err() {
-                    return;
-                }
-                for (may, t) in may.iter_mut().zip(&*all).filter(|(may, _)| !**may) {
+                let Some(takes) = handed(types, c) else { return };
+                for (may, t) in may.iter_mut().zip(all).filter(|(may, _)| !**may) {
                     *may = types.trial(|types| {
                         let t = types.fresh(t);
-                        match plain {
+                        let goes = match plain {
                             true => types.unify(takes, t).is_ok(),
                             false => types.alike(takes, t) || types.is_open(takes) || !self.converts(types, takes, t).is_empty(),
-                        }
+                        };
+                        goes && types.unify(r.takes, t).is_ok()
                     });
                 }
             });
         }
-        let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| *may).map(|(t, _)| t.clone()).collect();
-        (!left.is_empty() && left.len() < all.len()).then(|| left.into())
     }
 
     /// Makes the types of the junction `def` those of `s`: its use, what it fills the step with

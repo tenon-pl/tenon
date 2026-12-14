@@ -417,3 +417,20 @@ q:num? = (print |> (.vx = (show empty)))
 f:_->_ = (q:_->_ = (up id) |> (q |> (.vx = (ke q))))
 
 # expect error: up takes x:num; id gives a, not a num
+
+# ---
+# What a junction hands on may be another type than those that go to the field as they are, wherever that is told.
+(def @junction (map step l) (list.map step l))
+(type (both a) <both: (k: num, n: a)>)
+(type plain <plain: (k: num)>)
+(type (held a) <held: (n: a)>)
+(def @convert (hold p:plain) (case (plain k) (held k) p))
+(def (is_plain p:plain) 1)
+(def (f x) (((list.one x) |> (.k = 1) |> .n), (is_plain x)))
+(def (g x) ((is_plain x), ((list.one x) |> (.k = 1) |> .n)))
+(print (f (plain 3)) (g (plain 3)))
+
+# expect stderr: ([1], 1) (1, [1])
+# expect signature f: (f x:plain) ([num], num)
+# expect signature g: (g x:plain) (num, [num])
+# expect warning: def (is_plain p): parameter p is never used in the body
