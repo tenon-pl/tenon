@@ -12,6 +12,13 @@ pub(crate) struct Packed {
     lits: Box<[Lit]>,
 }
 
+/// The functions called keep terms of their own.
+impl Drop for Packed {
+    fn drop(&mut self) {
+        crate::interp::eval::drop_deep(&mut self.callees, Default::default);
+    }
+}
+
 const VAR: u32 = 0;
 const GLOBAL: u32 = 1;
 const LIT: u32 = 2;

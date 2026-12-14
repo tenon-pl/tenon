@@ -40,25 +40,42 @@ impl<T: Foreign> Object for T {
 
 /// A foreign value, shared.
 #[derive(Clone)]
-pub struct Obj(Rc<Box<dyn Object>>);
+pub struct Obj(Rc<Held>);
+
+/// `None` only once it is moved out.
+struct Held(Option<Box<dyn Object>>);
+
+impl Held {
+    #[inline]
+    fn get(&self) -> &dyn Object {
+        &**self.0.as_ref().expect("a value not moved out")
+    }
+}
+
+impl Drop for Held {
+    #[inline]
+    fn drop(&mut self) {
+        crate::interp::eval::drop_deep(&mut self.0, || None);
+    }
+}
 
 impl Obj {
     #[inline]
     pub fn new<T: Foreign>(v: T) -> Obj {
-        Obj(Rc::new(Box::new(v)))
+        Obj(Rc::new(Held(Some(Box::new(v)))))
     }
 
     #[inline]
     pub fn get<T: Foreign>(&self) -> Option<&T> {
-        (&**self.0 as &dyn Any).downcast_ref::<T>()
+        (self.0.get() as &dyn Any).downcast_ref::<T>()
     }
 
     /// Its value of type `T`, moved out where nothing else holds it.
     #[inline]
     pub(crate) fn take<T: Foreign + Clone>(self) -> T {
         let found = match Rc::try_unwrap(self.0) {
-            Ok(b) => (b as Box<dyn Any>).downcast::<T>().ok().map(|b| *b),
-            Err(rc) => (&**rc as &dyn Any).downcast_ref::<T>().cloned(),
+            Ok(mut b) => b.0.take().and_then(|b| (b as Box<dyn Any>).downcast::<T>().ok()).map(|b| *b),
+            Err(rc) => (rc.get() as &dyn Any).downcast_ref::<T>().cloned(),
         };
         found.unwrap_or_else(|| unreachable!("a value of type {}, which the check gives", T::NAME))
     }
@@ -72,15 +89,15 @@ impl Obj {
     /// Values of one type its `same` takes for equal, as compiled code compares them.
     #[inline]
     pub fn same(&self, o: &Obj) -> bool {
-        self.0.same_as(&**o.0)
+        self.0.get().same_as(o.0.get())
     }
 
     pub fn show(&self) -> String {
-        self.0.show()
+        self.0.get().show()
     }
 
     /// The name of its type.
     pub fn type_name(&self) -> &'static str {
-        self.0.type_name()
+        self.0.get().type_name()
     }
 }
