@@ -176,7 +176,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 
 - `typed(full, typed!(f))`: the typed host function `f` (section 3).
   - The path of `f` must be the Rust path its item declares (section 5).
-- `glue(full, Named { f, path })`: as `typed`, for glue code that calls a Rust function not written for the language the way compiled code calls it (`tenonc tenon`, `tenonc python`, section 10.1); only such code may be the code of an item with a `@rust TYPE` parameter (section 5).
+- `glue(full, Named { f, path })`: as `typed`, for glue code that calls a Rust function not written for the language the way compiled code calls it (`tenonc tenon`, `tenonc python`, section 10.1); only such code may be the code of an item with a `@rust TYPE`, `@mut` or `@closure` parameter (section 5).
 - `on_start(f)`: calls `f(&Start)` each time a program starts running, before the first step.
 
 <details>
@@ -210,6 +210,8 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 ### 2.3 Declaration-only libraries
 
 `Library::declared(name)` is a library that registers only sources and `opens`, with no code and no Rust types for its foreign types.
+
+`Library::declared_host(name)` is one whose functions are host functions written for the language (section 3), as the host registers them with `typed` where it runs programs; `tenon_rust::declared` makes one (section 10.2).
 
 - A process that installs it can read in, check and lower (`tenon_lang::ir`) programs, but not run them.
 - It is for build-time tools (`build.rs`) that read a host's sources in a process without the host's code.
@@ -302,6 +304,7 @@ The kinds of declared parameters and their Rust parameters:
 **Function parameters**
 
 - Function parameters, like dictionaries (below), are generic type parameters. Two function parameters each use their own type parameter (`retry<C, P, Q>`), because code compiled to Rust gives each argument its own closure type.
+- A function parameter's Rust parameter is one of these: `install` rejects a parameter of any value (`Value`) for it, which a call has no value for.
 - At registration they are instantiated on the core's `RunStep<A, B>` and `RunCond<A>`: `typed!(retry::<RunCond<List<Sym>>, Syms, Syms>)` (`type Syms = RunStep<List<Sym>, List<Sym>>`).
 - `RunStep` and `RunCond` record only the parameter's position, without the call's lifetime. They find this call through the `cx` the host function receives (section 4), so host functions that call function parameters take `cx`.
 
@@ -359,7 +362,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
 
 **Compiled code**
 
-- Code compiled to Rust does not go through `NativeFn`. It calls the same function directly by the Rust path its item declares, reading only the declaration, not `Typed` (section 10.6).
+- Code compiled to Rust does not go through `NativeFn`. It calls the same function directly by the Rust path its item declares, and converts by carrier as `Arg` and `Ret` do (section 10.6).
 - The function parameters it passes are generated closures. rustc monomorphizes the host function on the closure types, and per-element calls are direct calls.
 - The numbers `Step::id` gives differ from those in process, but which have numbers and which are equal is the same.
 
@@ -453,7 +456,7 @@ tenon_lang::run_dict! {
 **`x:a...` where each argument has its own type** (`(extern (print x:a...) where a: show)`)
 
 - A generic type parameter can be only one type, so this parameter is a slice of the core's `Apply<R>` objects, `&[&dyn Apply<R>]`.
-- `apply(cx, k)` applies the `k`th method (a method taking only this one value) of the constraint's trait for this argument's type to this argument. `R` is the Rust type of that method's result.
+- `apply(cx, k)` applies the `k`th method (a method taking only this one value) of the constraint's trait for this argument's type to this argument. `R` is a Rust type that takes that method's result (section 7): `Arc<str>` or `String` of `show`.
 - It is the last parameter of the host function (`EachArg`; the function has no declared last parameter), and this constraint gets no separate dictionary: `print` is `fn print(cx: &Cx, xs: &[&dyn Apply<Arc<str>>]) -> Result<(), Error>`.
 - In process each argument is a `RunApply` (the value and its `RunDict`), and the received value when no argument is written; one dynamic call per argument.
 
@@ -672,6 +675,8 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 - For `&RunCond<A>` only the carrier counts; `num` is not recognized by name. A function giving a `word` can take either, depending on whether the host wants the value or only true or false.
 - For `word`, `float` and `str` only the carrier counts, not the `TypeId`.
+- A host function's integers and floats are values of the declared type: where it gives one (its result, and what it gives a function parameter or a `@tail` one), the declared type holds every value of the Rust type. `num`, `i64` and any other type of 64 bits take every integer type; `u16` takes `bool`, `u8` and `u16`, `i16` takes `bool`, `u8`, `i8` and `i16`, and so on; `f64` takes `f32`, and `f32` only `f32`. What the host function takes is cut to its Rust type, whatever the declared one.
+- A Rust type of the host's own with carrier `word`, `float` or `str` (its `Shape` names a type `Rep` is not implemented for in `tenon-lang`) holds only the foreign type registered with it. A foreign type with carrier `str` held as another Rust type than `Arc<str>` is taken and given only as that type.
 - Shapes are written in error reports as: `a word`, `a float`, `a text`, `a tally` (the foreign type's name), `an array of ...` (a foreign type and the shapes of its type arguments; `an` before a name that starts with a, e, i or o, `a` before any other), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
 
 **Errors**
@@ -705,12 +710,14 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
 | At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
-| The code of a declaration with a `@rust TYPE` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` |
+| The code of a declaration with a `@rust TYPE`, `@mut` or `@closure` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`, `... @mut x: ...`, `... @closure f: ...` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
 | Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | Code with `Typed`: the number of parameters (not counting dictionaries) | `(extern ...): PATH (SIG) takes 2 parameters` |
 | Code with `Typed`: the shape of each parameter | `(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> u64) takes a text as parameter 1`, `... takes a tally as parameter 1` |
 | Code with `Typed`: the shape of the result | `(extern @pure (t1.f x:num) num): ... gives a text` |
+| Code with `Typed`: the Rust type of each word, float and text holds the values of the declared one (above) | `(extern (t1.f i:num) u8): PATH (SIG) gives u64 for u8: not every u64 is one of u8`, `... gives parameter 1 u64 for u8: not every u64 is one of u8` (what it gives a function parameter), `... takes as parameter 1 host::Millis for num: a Rust type of the host's own holds only the type registered with it`, `... takes as parameter 1 str for label: label is held as host::Label, not as Arc<str>` |
+| The `R` of `&[&dyn Apply<R>]`: what each method of one parameter of the constraint's trait gives | `... takes as parameter 1 a word for text, which show gives` |
 | Code with `Typed` takes `&Cx` only as the first parameter | `(extern (t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
 | The item of code with `Typed` declares a Rust path, equal to the one `typed!` gives (`crate::` is the crate that registers it; type arguments of generic functions are not compared) | `... is registered, and its item declares no Rust path: write (rust MODULE) in its source or @rust PATH on it`, `... is registered, and its item declares the Rust path crate::other::f` |
 | Each `foreign` item with a registered Rust type declares a Rust path, equal to the registered one | `library t: the foreign type thing declares no Rust path: write (foreign @rust host::Thing ...)`, `library t: the foreign type thing is declared @rust crate::Other, and its Rust type is host::Thing` |
@@ -996,7 +1003,7 @@ pub fn show_sym(s: &Sym) -> String {
 - `Option<T>`: `None` is none, `Some(x)` is the `some` of `x`.
 - `(A, B)`, ... (at most 12 positions).
 - `()`: declarations with no result (`print`, `assert`).
-- `Result<T, Error>`: the code's own failures.
+- `Result<T, Error>`: the code's own failures; the whole result, not a part of one.
 
 **Values do not cross threads**
 
@@ -1037,17 +1044,17 @@ pub fn show_sym(s: &Sym) -> String {
 
 **Rust types of parameters and results** (`NativeFn::of`)
 
-- Values of std's integer types of the same names store exactly these, so the value itself is given, signed for signed types. When declared as `num` the low bits are taken: `0x100000005` given to a `u32` parameter is 5.
+- Values of std's integer types of the same names store exactly these, so the value itself is given, signed for signed types. When declared as `num` the low bits are taken: `0x100000005` given to a `u32` parameter is 5. A result's Rust type is one whose every value the declared type holds (section 5).
 - `HostArg` is a parameter of a typed host function: each `Arg`, plus `&RunStep`, `&RunCond`, `&[RunStep]`, `TailParam`, `&Cx` and the dictionary `&RunDict` (section 3).
 - `EachArg` is the last parameter `&[&dyn Apply<R>]`.
 - Parameters of `word`, `float`, `str` and `obj` do not allocate.
 
-- `HostRet` is the result of a typed host function: each `Ret`, plus `Tail<A>` and `Result<Tail<A>, Error>` (section 3).
+- `HostRet` is the result of a typed host function: each `Ret`, `Tail<A>` (section 3), and a `Result<_, Error>` of those.
 
 Types that implement `Rep`:
 
 - `u64`, `usize`, `isize`, `u32`, `bool`, `u8`, `u16`, `i8`, `i16`, `i32`, `i64` (`word`; integers give back `x as u64`, `bool` gives back 1 and 0);
-- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Foreign + Clone` (`obj`); a library implements it for its own types (std's `List<T>`, `obj`).
+- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Foreign + Clone` (`obj`); a library implements it for its own types (std's `List<T>`, `obj`), and, for one with type parameters that compiled code holds at another Rust type of them (`List<u32>` for `[num]`), `rt::Each`, which makes each part anew (section 10.6).
 - `from_value` does not fail: the check already ensures the argument has the parameter's type.
 
 **Values do not cross threads**
@@ -1285,7 +1292,10 @@ toy.and_then(|toy| {
 .unwrap_or_else(|e| panic!("{e}"));
 ```
 
-- `tenon_rust::declared(name, sources, opens)` is the host's library with only sources registered: `Library::declared(name)` registers `sources` (modules and file paths, relative to the package root) and `opens` (section 2.3).
+- `tenon_rust::declared(name, sources, opens)` is the host's library with only sources registered: `Library::declared_host(name)` registers `sources` (modules and file paths, relative to the package root) and `opens` (section 2.3).
+  - The build script sees only the declarations, so the program's host functions take and give the Rust types of [Using Rust libraries: tenonc](tenonc.md#types) section 3, as rustc finds them, not each type of section 7: a declared `num` is `u64`, `usize`, `isize`, `u32` or `bool`, another integer type the Rust type of its own name, also in lists and options, and a function parameter takes and gives the Rust types of section 10.3 (`Step<u64, u64>`, `Step<Arc<str>, B>`). Another type of section 7 (`u8` for `num`, `List<u16>` for `[num]`, `Step<u32, u32>`) is an error of rustc in the host's crate, where the same function registered (`install`) is converted: declare such a parameter or result at the type of that name (`u8`), or write the host function at one of those.
+  - A function generic over types whose declaration writes a type where the type variable is (`fn turned<A>(l: List<A>)` for `l:[num]`) has its type arguments inferred by rustc; where it finds none (`type annotations needed`) write them on the path (`@rust PATH::<u64>`) or a type variable in the declaration.
+  - Only a function of any type takes a tuple of more than 12 positions, so a value that holds one is given and taken as compiled code holds it (section 10.3).
   - No host code runs in `build.rs`, and the host's crate is not a build-dependency.
 
 `build`:
@@ -1334,7 +1344,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - `l.foreign::<PATH>(PATH)` for `obj`, `l.word::<PATH>(NAME, PATH)` for `word`, `l.carried` for other carriers;
   - `l.typed(FULL, Named { f: PATH, path: PATH })` for items.
 - The item's function must be a host function written by the language's types (section 3).
-- Items that take functions, have type variables in their types, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
+- Items that take functions, have type variables in their types or a tuple of more than 12 positions, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
   - The generated code does not register them; the host registers them itself before calling `register`.
   - The same holds for foreign types with type parameters, and for items with a `@mut` or `@rust TYPE` parameter, which call a Rust function that does not know the language.
 - A function generic only over types can write its instantiation on the declared path (`@rust PATH::<crate::toy::Sym>`), and compiled code calls it by this path too.
@@ -1491,7 +1501,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`.
 
-- `PATH` is the Rust path the item declares. The generated code reads only the declaration, so a declaration-only library (`build.rs`) can generate it too.
+- `PATH` is the Rust path the item declares. A declaration is enough to generate the call, so a declaration-only library (`build.rs`) can generate it too.
 - When the process has its `Typed` and knows it does not take `&Cx`, it is called directly as `rt::wrap(PATH(args)).ok("M.NAME")?`, and the function that calls it does not need `cx` for it (all operator implementations are like this).
 
 **Context and result**
@@ -1515,11 +1525,15 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 
 **Value parameters**
 
-- They are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
+- Where the process has the function's `Typed`, each argument is made the Rust type its shape names, by carrier as in process (`Arg`), whatever the declared type of the carrier:
+  - numbers through `rt::Word` and `from_word`, floats through `rt::Float`, cut by `as`; texts to `&str`, `String` or `Arc<str>`; options and tuples part by part; a value of any type as it is, or a reference to it;
+  - a library's type with type parameters (`List<u32>` for `[num]`) through `rt::Each<K, B>`, which the library implements for its type and for a reference to it: `each(f)` makes a `B` of each part of the `K`th type parameter;
+  - where `rt::Pass` (next) makes that type, it is written `rt::Pass::pass(..)`.
+- Where only the declaration is known, they are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
 - `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
 - Values of type variables are passed as is (taken), also at a position of a tuple (`t:(a, num)`) and where the host function registered takes any value (`Value`) for a parameter of a written type.
-- A tuple of more than 12 positions is passed as `rt::Long` where its type is a type variable or a function's (`Step<rt::Long<..>, B>`). Where the declaration of a declaration-only library writes it for a parameter or the result, also inside another tuple, the Rust function takes and gives the Rust tuple of as many positions: each is converted on its own. Inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, it is an error of `tenonc` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- A tuple of more than 12 positions is passed as `rt::Long` where its type is a type variable or a function's (`Step<rt::Long<..>, B>`). Where the declaration of a declaration-only library writes it for a parameter or the result, also inside another tuple, the Rust function takes and gives the Rust tuple of as many positions: each is converted on its own. Inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, of a library declared by its source alone, it is an error of `tenonc`, and of a host's own (`Library::declared_host`) the value is given as `rt::Long` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
 - A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_argJ: TYPE;`. A host function written for the language takes no such parameter: `install` rejects it unless its code is registered by `Library::glue` (section 5).
@@ -1580,7 +1594,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Results**
 
-- A typed host function's result is converted back through `rt::Back::back`; tuples by position.
+- A typed host function's result is converted back by its shape, as its arguments are: through `rt::Back::back` where that makes the compiled type, else part by part (`rt::Each` for a library's type with type parameters); tuples by position. What a function parameter is given and gives, and what a `@tail` one is called on, is converted in the closure passed.
 - A declaration-only library's result is converted through `rt::Out::out`, wrapped in `rt::back_of("M.NAME", ..)` so the build's errors name the item (full table in [Using Rust libraries: tenonc](tenonc.md#results) section 3.2). `Out<A>` is implemented by the compiled type, made of the Rust value `A`, so a library implements it for its own type from any Rust type, generic ones included: rt implements it for numbers, text, foreign values, options and tuples, nested to any depth, from the values and from references to them (not to a value held in an `Rc`); std implements it for a list from anything Rust iterates over (`IntoIterator`) whose items `Out` converts. The result is converted inside the call's statement, so what it borrows from the temporaries of the arguments is still alive. Unlike `Back`, `Out` has no impl for every type, so options and tuples of any depth fit.
 - Not converted when the result type has type variables or is not read.
 

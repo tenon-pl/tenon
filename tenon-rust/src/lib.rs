@@ -70,10 +70,10 @@ pub struct Build<'a> {
     pub registration: Option<(&'a [&'a str], &'a str)>,
 }
 
-/// The library `name` declared by its sources alone (`Library::declared`): each module and the
+/// The host's library `name` declared by its sources alone (`Library::declared_host`): each module and the
 /// path of its file, relative to the package's root; `opens` the modules every program opens.
 pub fn declared(name: &'static str, sources: &[(&'static str, &str)], opens: &[&'static str]) -> Result<Library, Error> {
-    let mut lib = Library::declared(name);
+    let mut lib = Library::declared_host(name);
     for (module, path) in sources {
         lib.source(module, read_file(path)?.leak(), "");
     }

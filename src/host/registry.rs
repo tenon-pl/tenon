@@ -6,7 +6,7 @@ use super::builtins::Impl;
 use crate::error::Error;
 use crate::hash::FastMap;
 use super::builtins::NativeFn;
-use super::rep::{Carrier, Native, Shape};
+use super::rep::{Carrier, Native, Shape, of_carrier, word_ends};
 use crate::sym::{Full, Sym};
 use crate::types::{Sig, Ty};
 use super::value::Foreign;
@@ -59,6 +59,8 @@ pub struct Library {
     name: &'static str,
     /// Its sources alone, without code (`declared`).
     declared: bool,
+    /// Its functions are written for the language (`declared_host`).
+    host: bool,
     sources: Vec<(&'static str, &'static str, &'static str, Option<std::path::PathBuf>)>,
     opens: Vec<&'static str>,
     types: Vec<RustType>,
@@ -72,6 +74,7 @@ impl Library {
         Library {
             name,
             declared: false,
+            host: false,
             sources: Vec::new(),
             opens: Vec::new(),
             types: Vec::new(),
@@ -85,6 +88,12 @@ impl Library {
     /// Rust types.
     pub fn declared(name: &'static str) -> Library {
         Library { declared: true, ..Library::new(name) }
+    }
+
+    /// `declared`, of a library whose functions are host functions written for the language, as
+    /// `typed` takes them where the host runs programs: its `build.rs` compiles programs on it.
+    pub fn declared_host(name: &'static str) -> Library {
+        Library { host: true, ..Library::declared(name) }
     }
 
     /// The source `text` of the module `module`, read in the order sources are registered, and
@@ -473,6 +482,8 @@ pub struct Registry {
     defs: FastMap<Full, Impl>,
     /// The modules of the sources of the libraries registered without code.
     declared: Vec<&'static str>,
+    /// Those of `declared` of a host's own library (`Library::declared_host`).
+    hosts: Vec<&'static str>,
     paths: Paths,
     starts: Vec<OnStart>,
     types: Vec<RustType>,
@@ -517,6 +528,12 @@ impl Registry {
             return self.declared.contains(&full.module.as_str()).then_some(Impl::Declared);
         };
         Some(imp.clone())
+    }
+
+    /// Whether `module` is of a host's own library declared without code
+    /// (`Library::declared_host`).
+    pub fn declares_host(&self, module: Sym) -> bool {
+        self.hosts.contains(&module.as_str())
     }
 
     /// The Rust path the `extern` item declared `sig` declares.
@@ -729,6 +746,7 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<
         opened: Vec::new(),
         defs: FastMap::default(),
         declared: Vec::new(),
+        hosts: Vec::new(),
         paths,
         starts: Vec::new(),
         types: Vec::new(),
@@ -740,6 +758,9 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<
         for (module, text, about, file) in lib.sources {
             if lib.declared {
                 r.declared.push(module);
+            }
+            if lib.host {
+                r.hosts.push(module);
             }
             let items = sources.next().expect("the items of each source");
             r.sources.push(Source { module, text, about, file, items });
@@ -1033,7 +1054,7 @@ impl Paths {
     fn check(&self, full: Full, registered: &str) -> Result<(), Option<String>> {
         let m = self.0.get(&full.module).ok_or(None)?;
         if let Some(Some(p)) = m.externs.get(&full.name) {
-            return if same_path(p, registered) { Ok(()) } else { Err(Some(p.to_string())) };
+            return if same_path(without_args(p), registered) { Ok(()) } else { Err(Some(p.to_string())) };
         }
         let name = method_name(&full.name);
         let (module, name) = m.module.zip(rust_ident(name).ok().flatten()).ok_or(None)?;
@@ -1205,15 +1226,24 @@ fn read_names(
 }
 
 /// Checks that the code of the `extern` item declared `sig` fits it: it gives a `Tail` where a
-/// parameter is `@tail`, is glue (`Library::glue`) where a parameter is `@rust TYPE`, and runs a
+/// parameter is `@tail`, is glue (`Library::glue`) where a parameter is `@rust TYPE`, `@mut` or `@closure`, and runs a
 /// typed host function as `check_rust` checks.
 fn check_code(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Result<(), String> {
     let tails = sig.params.iter().any(|p| p.tail);
-    if let (Impl::Native(f), Some(p)) = (imp, sig.params.iter().chain(&sig.last).find(|p| p.rust.is_some()))
+    if let Impl::Native(f) = imp
         && !f.glue()
+        && let Some((attr, p)) = sig.params.iter().chain(&sig.last).find_map(|p| match p {
+            p if p.rust.is_some() => Some(("@rust", p)),
+            p if p.mutable => Some(("@mut", p)),
+            p if p.closure => Some(("@closure", p)),
+            _ => None,
+        })
     {
-        let how = "its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone";
-        return Err(format!("{}: @rust {}: {how}", sig.decl_full(), p.name));
+        return Err(format!(
+            "{}: {attr} {}: its code is a host function written for the language, which takes the language's values; {attr} is for a library declared by its source alone",
+            sig.decl_full(),
+            p.name
+        ));
     }
     match imp {
         Impl::Native(f) if tails && f.choose().is_none() => {
@@ -1270,6 +1300,17 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
     if !gives {
         return bad(format!("gives {}", typed.result));
     }
+    for (i, (s, p)) in given.iter().zip(&declared).enumerate() {
+        let applied = || sig.wheres.iter().find(|(v, _)| Some(*v) == each).and_then(|(_, t)| applied_misfit(s, t));
+        match misfit(s, &p.ty, false).or_else(applied) {
+            Some((false, what)) => return bad(format!("takes as parameter {} {what}", i + 1)),
+            Some((true, what)) => return bad(format!("gives parameter {} {what}", i + 1)),
+            None => {}
+        }
+    }
+    if let Some((_, what)) = misfit(&typed.result, &sig.result, true) {
+        return bad(format!("gives {what}"));
+    }
     match paths.check(full, typed.path) {
         Ok(()) => Ok(()),
         Err(None) => bad("is registered, and its item declares no Rust path: write (rust MODULE) in its source or @rust PATH on it".into()),
@@ -1283,13 +1324,19 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
 /// dictionaries.
 fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
     match (s, p.rep, &p.ty) {
-        _ if p.literal => *s == Shape::Str,
+        _ if p.literal => match s {
+            Shape::Ref(s) => matches!(**s, Shape::Str(..)),
+            Shape::Str(id, _) => of_carrier(*id),
+            _ => false,
+        },
         (Shape::TailParam(a), _, t) if let Some((x, _)) = t.one_param() => p.tail && fits(a, x),
         (Shape::TailParam(_), ..) => false,
         _ if p.tail => false,
         (Shape::Many(a), crate::types::Rep::Many, Ty::Var(v)) if Some(*v) == each => matches!(**a, Shape::Apply(_)),
         (Shape::Many(s), crate::types::Rep::Many, t) => fits(s, t),
         (Shape::Many(_), ..) | (_, crate::types::Rep::Many, _) => false,
+        // A call has no value of it.
+        (Shape::Any | Shape::Ref(_), _, Ty::Fn(..)) => false,
         (s, _, t) => fits(s, t),
     }
 }
@@ -1298,10 +1345,10 @@ fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
 fn has_opt(s: &Shape) -> bool {
     match s {
         Shape::Opt(_) => true,
-        Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) => has_opt(a),
+        Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) | Shape::Ref(a) => has_opt(a),
         Shape::Step(a, b) => has_opt(a) || has_opt(b),
         Shape::Tuple(ss) | Shape::Obj(_, _, ss) => ss.iter().any(has_opt),
-        Shape::Any | Shape::Word | Shape::Float | Shape::Str | Shape::Cx | Shape::Dict | Shape::Nothing => false,
+        Shape::Any | Shape::Word(..) | Shape::Float(..) | Shape::Str(..) | Shape::Cx | Shape::Dict | Shape::Nothing => false,
     }
 }
 
@@ -1318,14 +1365,15 @@ fn fits(s: &Shape, t: &Ty) -> bool {
     let carried = |c: Carrier| matches!(t, Ty::Foreign(e, _) if e.ty().carrier == c);
     match (s, t) {
         (Shape::Any, _) => true,
+        (Shape::Ref(s), t) => fits(s, t),
         (Shape::Nothing, t) => *t == Ty::Nothing,
         (Shape::Opt(s), t) => t.opt_of().is_some_and(|x| fits(s, x)),
         (Shape::Tuple(ss), Ty::Tuple(ts)) => {
             ss.len() == ts.len() && ss.iter().zip(ts.iter()).all(|(s, t)| fits(s, t))
         }
-        (Shape::Word, _) => carried(Carrier::Word),
-        (Shape::Float, _) => carried(Carrier::Float),
-        (Shape::Str, _) => carried(Carrier::Str),
+        (Shape::Word(..), _) => carried(Carrier::Word),
+        (Shape::Float(..), _) => carried(Carrier::Float),
+        (Shape::Str(..), _) => carried(Carrier::Str),
         (Shape::Obj(id, _, ss), Ty::Foreign(e, args)) => {
             let rust = installed().rust_type(*e);
             let args_fit = ss.is_empty() || ss.len() == args.len() && ss.iter().zip(args.iter()).all(|(s, a)| fits(s, a));
@@ -1336,6 +1384,51 @@ fn fits(s: &Shape, t: &Ty) -> bool {
         (Shape::Cond(a), Ty::Fn(ps, y)) => fits(a, &given(ps)) && y.carrier() == Some(Carrier::Word),
         _ => false,
     }
+}
+
+/// Where Rust values of the shape `s`, which fits the type `t` (`fits`), are not the values of `t`:
+/// the Rust type and why, and whether the host function gives them, as `gives` says of the whole:
+/// an integer or float given is a value of the declared type's Rust type; a Rust type of a
+/// library's own holds only the type registered with it; a type of the carrier `str` held as
+/// another Rust type than `Arc<str>` is only that.
+fn misfit(s: &Shape, t: &Ty, gives: bool) -> Option<(bool, String)> {
+    match (s, t) {
+        (Shape::Ref(s), _) => misfit(s, t, gives),
+        (Shape::Opt(s), _) => t.opt_of().and_then(|x| misfit(s, x, gives)),
+        (Shape::Tuple(ss), Ty::Tuple(ts)) | (Shape::Obj(_, _, ss), Ty::Foreign(_, ts)) => ss.iter().zip(ts.iter()).find_map(|(s, t)| misfit(s, t, gives)),
+        (Shape::Many(s), _) => misfit(s, t, gives),
+        (Shape::Step(a, b), Ty::Fn(ps, y)) => misfit(a, &given(ps), !gives).or_else(|| misfit(b, y, gives)),
+        (Shape::Cond(a), Ty::Fn(ps, _)) | (Shape::TailParam(a), Ty::Fn(ps, _)) => misfit(a, &given(ps), !gives),
+        (Shape::Word(id, name) | Shape::Float(id, name) | Shape::Str(id, name), Ty::Foreign(e, _)) => {
+            let held = installed().rust_type(*e).filter(|r| r.id != *id)?;
+            let why = match s {
+                _ if s.library_own() => "a Rust type of the host's own holds only the type registered with it".to_string(),
+                Shape::Str(..) if held.id != TypeId::of::<Arc<str>>() => format!("{t} is held as {}, not as Arc<str>", held.path),
+                Shape::Word(..) if gives => {
+                    // Each bit alone, since the greatest `u64` is the word of an `i8` too, -1.
+                    let [least, greatest] = word_ends(*id)?;
+                    let bits = (0..64).map(|k| 1 << k).filter(|n| *n <= greatest);
+                    bits.chain([least, greatest]).find(|n| held.in_width(*n) != *n)?;
+                    format!("not every {name} is one of {t}")
+                }
+                Shape::Float(..) if gives && !(*id == TypeId::of::<f32>() && held.id == TypeId::of::<f64>()) => format!("not every {name} is one of {t}"),
+                _ => return None,
+            };
+            Some((gives, format!("{name} for {t}: {why}")))
+        }
+        _ => None,
+    }
+}
+
+/// `misfit` of the `R` of the parameter `&[&dyn Apply<R>]` of shape `s`, what each method of one
+/// parameter of the trait `t` gives.
+fn applied_misfit(s: &Shape, t: &crate::types::traits::Trait) -> Option<(bool, String)> {
+    let Shape::Many(a) = s else { return None };
+    let Shape::Apply(r) = &**a else { return None };
+    t.methods.iter().filter(|m| m.sig.params.len() + m.sig.last.iter().count() == 1).find_map(|m| match fits(r, &m.sig.result) {
+        true => misfit(r, &m.sig.result, false),
+        false => Some((false, format!("{r} for {}, which {} gives", m.sig.result, m.name))),
+    })
 }
 
 /// What a library's `on_start` is given: the global variables of the program starting, those

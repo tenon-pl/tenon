@@ -313,17 +313,19 @@ fn a_prefix_operator_is_named_as_it_prints() {
 
 #[test]
 fn shapes_are_written_in_words() {
-    let (any, word) = (|| Box::new(Shape::Any), || Box::new(Shape::Word));
+    use tenon_lang::{Rep, RepRef};
+    let (any, word) = (|| Box::new(Shape::Any), || Box::new(u32::shape()));
     let obj = |n: &'static str, args: Vec<Shape>| Shape::Obj(std::any::TypeId::of::<()>(), n, args);
     for (s, text) in [
-        (Shape::Word, "a word"),
-        (Shape::Float, "a float"),
-        (Shape::Str, "a text"),
+        (u64::shape(), "a word"),
+        (f32::shape(), "a float"),
+        (String::shape(), "a text"),
+        (Shape::Ref(Box::new(str::shape())), "a text"),
         (obj("tally", vec![]), "a tally"),
-        (obj("array", vec![Shape::Word]), "an array of a word"),
+        (obj("array", vec![bool::shape()]), "an array of a word"),
         (Shape::Opt(word()), "none or a word"),
         (Shape::Any, "any value"),
-        (Shape::Tuple(vec![Shape::Word, Shape::Str]), "(a word, a text)"),
+        (Shape::Tuple(vec![i8::shape(), str::shape()]), "(a word, a text)"),
         (Shape::Step(any(), word()), "a function from any value to a word"),
         (Shape::Cond(word()), "a condition on a word"),
         (Shape::Many(Box::new(Shape::Cond(word()))), "several of a condition on a word"),
@@ -331,7 +333,7 @@ fn shapes_are_written_in_words() {
         (Shape::TailParam(any()), "a @tail parameter on any value"),
         (Shape::Tail(any()), "a @tail parameter's call on any value"),
         (Shape::Dict, "a dictionary"),
-        (Shape::Apply(Box::new(Shape::Str)), "a value with its dictionary giving a text"),
+        (Shape::Apply(Box::new(str::shape())), "a value with its dictionary giving a text"),
         (Shape::Nothing, "no value"),
     ] {
         assert_eq!(s.to_string(), text);

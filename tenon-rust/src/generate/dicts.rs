@@ -5,6 +5,7 @@ use tenon_lang::ir::*;
 use super::{R, Gen, Pass, pass_of, CX_ARG};
 use super::types::{head_matches, matches_ty, sum_of, unfold, word};
 use super::calls::host_path;
+use super::convert::{argument, lent_rc, out_makes, same, take, told, whole};
 use super::tuples::field;
 
 impl<'p> Gen<'p> {
@@ -79,8 +80,13 @@ impl<'p> Gen<'p> {
                     if extern_decl(full).is_none_or(|d| !d.wheres.is_empty()) {
                         return Err(format!("the method {full} of a trait without a role takes dictionaries"));
                     }
-                    let args: Vec<String> = xs.iter().map(|x| super::calls::pass(x)).collect();
-                    format!("rt::Out::out(rt::wrap(rt::host(cx, {}, ({},))).ok({:?})?)", host_path(full)?, args.join(", "), full.to_string())
+                    let sig = extern_sig(full);
+                    let mut args = Vec::new();
+                    for (j, (x, p)) in xs.iter().zip(&rm.params).enumerate() {
+                        args.push(method_arg(sig.as_ref(), j, &at_type(p, t), x, full));
+                    }
+                    let call = format!("rt::wrap(rt::host(cx, {}, ({},))).ok({:?})?", host_path(full)?, args.join(", "), full.to_string());
+                    self.method_result(sig.as_ref(), &at_type(&rm.result, t), &call)?
                 }
             };
             let r = self.rty(&at_type(&rm.result, t))?;
@@ -91,11 +97,11 @@ impl<'p> Gen<'p> {
     }
 
     /// The type of a reference to a value of type `t` with its dictionary of `tr`
-    /// (`tenon_lang::Apply`), whose `apply` runs the methods of one parameter, and their result's
-    /// Rust type.
-    pub(super) fn apply_type(&mut self, tr: Full, t: &Ty) -> R<(String, String)> {
+    /// (`tenon_lang::Apply`), whose `apply` runs the methods of one parameter, and the Rust type it
+    /// gives their result as: that of the shape `given`, where the host function's is known.
+    pub(super) fn apply_type(&mut self, tr: Full, t: &Ty, given: Option<&Shape>) -> R<(String, String)> {
         let rt = self.rty(t)?;
-        let key = (tr, self.type_key(t)?);
+        let key = (tr, format!("{} {}", self.type_key(t)?, given.map_or(String::new(), |s| format!("{s:?}"))));
         if let Some(n) = self.apply_types.get(&key) {
             return Ok(n.clone());
         }
@@ -103,15 +109,31 @@ impl<'p> Gen<'p> {
         let rust = rust_trait(tr).ok_or_else(|| format!("trait {tr} declares no Rust trait"))?;
         let ones: Vec<(usize, &RustMethod)> = rust.methods.iter().enumerate().filter(|(_, m)| m.params.len() == 1).collect();
         let Some((_, first)) = ones.first() else { return Err(format!("trait {tr} has no method of one parameter")) };
-        let r = self.rty(&at_type(&first.result, t))?;
+        let r = match given {
+            Some(s) => self.shape_ty(s, &at_type(&first.result, t))?,
+            None => self.rty(&at_type(&first.result, t))?,
+        };
         let n = format!("P{}", self.apply_types.len());
         let mut arms = String::new();
         for (k, m) in &ones {
-            writeln!(arms, "            {k} => <{d} as {}<{rt}>>::{}(&{d}, cx, self.0),", rust.path, m.name).unwrap();
+            let to = at_type(&m.result, t);
+            let made = match given {
+                Some(s) if !same(s, &to) => format!(".map(|v| {})", take(s, &to, "&v")),
+                _ => String::new(),
+            };
+            writeln!(arms, "            {k} => <{d} as {}<{rt}>>::{}(&{d}, cx, self.0){made},", rust.path, m.name).unwrap();
         }
         write!(self.dict_out, "pub struct {n}<'a>(pub &'a {rt});\n\nimpl tenon_lang::Apply<{r}> for {n}<'_> {{\n    fn apply(&self, cx: &Cx, k: usize) -> Result<{r}, Error> {{\n        match k {{\n{arms}            _ => unreachable!(\"a method of one parameter\"),\n        }}\n    }}\n}}\n\n").unwrap();
         self.apply_types.insert(key, (n.clone(), r.clone()));
         Ok((n, r))
+    }
+
+    /// The value of type `t` of the result `e` of an `extern` method of the signature `sig`.
+    fn method_result(&mut self, sig: Option<&HostSig>, t: &Ty, e: &str) -> R<String> {
+        match sig {
+            Some(s) if !out_makes(&s.result, t) => self.give(&s.result, t, e),
+            _ => Ok(format!("rt::Out::out({e})")),
+        }
     }
 
     fn dict_body(&mut self, m: Dm, t: &Ty) -> R<String> {
@@ -163,16 +185,15 @@ impl<'p> Gen<'p> {
                 Dm::Show => &["x"],
                 _ => &["a", "b"],
             };
-            for x in xs {
-                args.push(match in_rc(t) {
-                    true => super::calls::given(&format!("Rc::clone({x})"), full),
-                    false => super::calls::pass(x),
-                });
-            }
+            let sig = extern_sig(full);
+            args.extend(xs.iter().enumerate().map(|(k, x)| match decl.params.iter().chain(&decl.last).nth(k) {
+                Some(p) if sig.is_some() && told(&p.ty, &decl.wheres) => super::calls::pass(x),
+                _ => method_arg(sig.as_ref(), k, t, x, full),
+            }));
             let call = format!("rt::wrap(rt::host(cx, {path}, ({},))).ok({:?})?", args.join(", "), full.to_string());
             return Ok(match m {
-                Dm::Show => format!("    let r: Arc<str> = rt::Out::out({call});\n    Ok(r.to_string())"),
-                _ => format!("    let r: u64 = rt::Out::out({call});\n    Ok(r != 0)"),
+                Dm::Show => format!("    let r: Arc<str> = {};\n    Ok(r.to_string())", self.method_result(sig.as_ref(), &decl.result, &call)?),
+                _ => format!("    let r: u64 = {};\n    Ok(r != 0)", self.method_result(sig.as_ref(), &decl.result, &call)?),
             });
         }
         match first {
@@ -303,6 +324,18 @@ impl Dm {
 /// The trait of the role `m`, whose dictionaries `dict_fn` makes.
 fn trait_of(m: Role) -> R<Full> {
     role_trait(m).ok_or_else(|| format!("no trait has the role of {}", method_name(m)))
+}
+
+/// Argument `k` of the `extern` method `full` of the signature `sig`, the value of type `t` the
+/// reference `x` is.
+fn method_arg(sig: Option<&HostSig>, k: usize, t: &Ty, x: &str, full: Full) -> String {
+    match sig.and_then(|s| s.args().get(k)).map(|h| &h.shape) {
+        Some(s) if lent_rc(s, t) => super::calls::given(&format!("Rc::clone({x})"), full),
+        Some(s) if whole(s, t) => format!("Clone::clone({x})"),
+        Some(s) => argument(s, t, x, full),
+        None if in_rc(t) => super::calls::given(&format!("Rc::clone({x})"), full),
+        None => super::calls::pass(x),
+    }
 }
 
 /// `p`, a type in a trait's variable 0, at the type `t`.
