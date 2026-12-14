@@ -349,7 +349,7 @@ impl Solver {
 
     /// Whether a junction that told the type of a value was one of several with that type known from
     /// the start: what is read may then be an error with the types found written.
-    pub(crate) fn hangs_on_order(&mut self) -> bool {
+    pub(crate) fn told_by_step(&mut self) -> bool {
         let roles = self.roles.clone();
         std::mem::take(&mut self.loose).into_iter().any(|(id, readers, gives)| {
             let Kind::Join { from, .. } = self.all[id.0 as usize].kind else { return false };

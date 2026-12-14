@@ -18,24 +18,38 @@ def head(line):
     raise ValueError(f"no head: {line}")
 
 
+def is_function(t):
+    """Whether the type `t` is written with an arrow outside all parentheses."""
+    while "(" in t or "[" in t:
+        t = re.sub(r"\([^()\[\]]*\)|\[[^()\[\]]*\]", "", t)
+    return "->" in t
+
+
 def types(signatures):
     """The types of the parameters of each function by its name, each type variable a `_`."""
     found = {}
     for s in filter(lambda s: "(" in s, signatures):
         name, params, _ = head(s)
-        params = dict(p.split(":", 1) for p in params if ":" in p)
+        # The value at the call, the last one of an @inline function, may have the name of another.
+        params = dict(p.split(":", 1) for p in reversed(params) if ":" in p)
         found[re.split(r"[(.]", name)[-1]] = {p: re.sub(r"(?<![\w.])[a-z](?!\w)", "_", t) for p, t in params.items()}
     return found
 
 
 def written(program):
     """The source of `program` with the types found for the parameters of its own functions written where
-    none is; not a type variable, which says nothing of how the parameter is read."""
+    none is or where `_` is; not a type variable, which says nothing of how the parameter is read, nor a
+    function where `_` is the whole type, which says that it is read as a value."""
+    def full(p, of):
+        name, _, had = p.partition(":")
+        t = of.get(name, "_")
+        keep = t == "_" or had and not re.search(r"(?<!\w)_(?!\w)", had) or had == "_" and is_function(t)
+        return p if keep else f"{name}:{t}"
+
     found, lines = types(program.signatures), program.source.split("\n")
     for i, line in enumerate(lines):
         if line.startswith("(def ") and line not in generate.PRELUDE:
             start, params, rest = head(line)
             of = found.get(start.split("(")[-1], {})
-            params = [p if ":" in p or of.get(p, "_") == "_" else f"{p}:{of[p]}" for p in params]
-            lines[i] = " ".join([start, *params]) + rest
+            lines[i] = " ".join([start, *(full(p, of) for p in params)]) + rest
     return "\n".join(lines)

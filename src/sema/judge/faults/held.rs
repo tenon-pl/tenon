@@ -69,15 +69,22 @@ impl<'a> Faults<'_, 'a> {
         function_value(&format!("{from} gives {t}"), "a variable holds", &format!("({names}) = {all}"))
     }
 
-    /// The parameter at the node `i`, read as a value after `before`, is a function of type `t`.
-    pub(super) fn called(&mut self, i: u32, t: T, before: Stands) -> String {
+    /// The parameter at the node `i`, a function and read as a value, which with its type written is called
+    /// on the value before it, `at_call` that at the call; and the place of its function in the group.
+    pub(in crate::sema::judge) fn called(&mut self, i: u32, at_call: bool) -> (usize, String) {
         let n = self.text.node(i);
-        let (x, t) = (stage(n.p), self.ty(t));
-        let (value, or) = match before {
-            Stands::Call if matches!(n.p, Pipe::Var(x) if self.text.applied(x)) => ("at the call", format!("give {x} where a function is taken, for the one it holds")),
-            Stands::Call => ("at the call", format!("{x}:_ for the function it holds")),
-            _ => ("before it", format!("read {x} where no value stands before it")),
-        };
-        format!("{x} is {t} by its other uses, and with that type written it would be called here on the value {value}: write {x}:{} for that, or {or}", t.writable())
+        let Pipe::Var(x @ (Slot::Local(m, _) | Slot::Param(_, m, _))) = n.p else { unreachable!("a parameter alone") };
+        let k = self.text.root(i);
+        let t = self.ty(self.j.scopes[k].vars[m].1);
+        let called = self.text.applied(x) || self.j.called.iter().any(|(i, _)| matches!(self.text.node(*i).p, Pipe::Var(y) if text::same(x, y)));
+        let x = text::slot(x);
+        let value = if at_call { "at the call" } else { "before it" };
+        let or = if called { format!("give {x} where a function is taken, for the one it holds") } else { format!("{x}:_ for the function it holds") };
+        (k, format!("{x} is {t} by its other uses, and with that type written it would be called here on the value {value}: write {x}:{} for that, or {or}", t.writable()))
+    }
+
+    /// The node `i` as its stage writes it.
+    pub(in crate::sema::judge) fn stage(&self, i: u32) -> String {
+        stage(self.text.node(i).p)
     }
 }

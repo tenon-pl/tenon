@@ -520,7 +520,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 
 **The choice holds for the final types**
 
-- The `@junction` and the `@convert` chosen are the only ones the rules of sections 3.2 and 3.3 give for the final types. When the final types would give another, or several alike, it is an error: `(def (f p:[num]->[num] g) g |> id |> p)` finds `g` a `[num]`, and for a `[num]` before `id` both `apply` and `map` match.
+- The `@junction` and the `@convert` chosen are the only ones the rules of sections 3.2 and 3.3 give for the final types. When the final types would give another, or several alike, it is an error: `(def (f p:[num]->[num] g) g |> id |> p)` finds `g` a `[num]`, and for a `[num]` before `id` both `apply` and `map` match. It is the rule that writing the types found changes nothing ([Function definitions](functions.md#untyped-params) section 2.3).
 
 **Whether a value or a function is taken**
 
@@ -534,7 +534,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 
 - `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`: after `ll = (list.one (list.one 1))`, `ll |> (union id id)`.
 - `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`: after `(def (twice g:[num]) g |> (list.concat g))`, `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`.
-- `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: the `f` above.
+- `def (f p g): with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: the `f` above.
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`: `(def (f p:num->_ l:[num]) l |> p |> rows)`, for a `rows` that takes `[[num]]`.
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`: `(def (h p) 5 |> (p inc))`.
 - `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`: `(def (h p) (p (p inc)))`.
