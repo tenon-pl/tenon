@@ -9,6 +9,7 @@ use crate::interp::run::{Gives, Top};
 use crate::sema::check::Dropped;
 use crate::sema::core::draft::{Draft, Drafts, Item, TopDraft};
 use crate::sema::core::packed::Packed;
+use crate::sema::solve::Known;
 use crate::sym::Sym;
 use crate::types::traits::{Ob, Who};
 
@@ -154,10 +155,7 @@ impl Judge<'_> {
 /// leave, whose types nothing after them tells.
 pub(crate) struct Items<'a> {
     origin: Origin,
-    pub(crate) locals: Vec<TopLocal>,
-    /// The place of each in `locals`.
-    places: FastMap<Name, usize>,
-    pub(crate) previous: Option<Ty>,
+    pub(crate) top: TopTypes,
     /// One of the items gave a value.
     pub(crate) gave: bool,
     read: Vec<&'a Pipe>,
@@ -165,10 +163,20 @@ pub(crate) struct Items<'a> {
     unread: bool,
 }
 
+/// What the items of a top level so far leave to the later ones.
+#[derive(Clone, Default)]
+pub(crate) struct TopTypes {
+    pub(crate) locals: Vec<TopLocal>,
+    /// The place of each in `locals`.
+    places: FastMap<Name, usize>,
+    /// The type of the value they give; `None` before one gives one.
+    pub(crate) previous: Option<Ty>,
+    pub(crate) known: Known,
+}
+
 impl<'a> Items<'a> {
-    pub(crate) fn new(origin: Origin, locals: Vec<TopLocal>, previous: Option<Ty>) -> Items<'a> {
-        let places = locals.iter().enumerate().map(|(k, (n, _))| (*n, k)).collect();
-        Items { origin, locals, places, previous, gave: false, read: Vec::new(), unread: false }
+    pub(crate) fn new(origin: Origin, top: TopTypes) -> Items<'a> {
+        Items { origin, top, gave: false, read: Vec::new(), unread: false }
     }
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
@@ -183,21 +191,21 @@ impl<'a> Items<'a> {
         }
         let n = items.len();
         for (k, ps) in items.iter().enumerate() {
-            self.item(ps, if k + 1 == n && last == Last::Shown { last } else { Last::Dropped }, Some(to))?;
+            self.item(ps, if k + 1 == n && last == Last::Shown { last } else { Last::Dropped }, Some(to), true)?;
         }
         match last {
-            Last::Function(_) => self.item(&[], last, None).map(|_| ()),
+            Last::Function(_) => self.item(&[], last, None, true).map(|_| ()),
             _ => Ok(()),
         }
     }
 
     /// Checks the item of the steps `ps`; the type it gives the global variable it defines, where none is
-    /// recorded.
-    fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>) -> Result<Option<Ty>, String> {
+    /// recorded. Later items read what it leaves where `leaves`.
+    fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>, leaves: bool) -> Result<Option<Ty>, String> {
         let scope = Scope::now();
         Scope::forget();
         let reads = || ps.first().is_some_and(|p| marks::reads(p));
-        if let Some(t) = self.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
+        if let Some(t) = self.top.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
             && reads()
         {
             return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])));
@@ -207,17 +215,18 @@ impl<'a> Items<'a> {
         if let Last::Function(p) = last {
             text::names(p, &mut names);
         }
-        let mut named: Vec<usize> = names.iter().filter_map(|n| self.places.get(n).copied()).collect();
+        let mut named: Vec<usize> = names.iter().filter_map(|n| self.top.places.get(n).copied()).collect();
         named.sort_unstable();
-        let locals: Vec<TopLocal> = named.into_iter().map(|k| self.locals[k].clone()).collect();
-        let mut s = Solver::new(scope.roles.clone());
+        let locals: Vec<TopLocal> = named.into_iter().map(|k| self.top.locals[k].clone()).collect();
+        let mut s = Solver::after(scope.roles.clone(), &mut self.top.known);
         let before = if ps.is_empty() { &self.read[..] } else { &[] };
-        let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), before, ps);
+        let mut j = steps(&mut s, self.origin, &locals, self.top.previous.as_ref(), before, ps);
+        j.written = std::mem::take(&mut self.top.known.places);
         j.shows(last);
         let mut r = judged(&mut j, &mut s, &scope, last);
         if r.is_err() && !self.read.is_empty() {
             let mut s = Solver::new(scope.roles.clone());
-            let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), &self.read, ps);
+            let mut j = steps(&mut s, self.origin, &locals, self.top.previous.as_ref(), &self.read, ps);
             j.shows(last);
             r = judged(&mut j, &mut s, &scope, last).and(r);
         }
@@ -230,11 +239,13 @@ impl<'a> Items<'a> {
             if t.has_vars() && !n.is_fresh() && open.is_none() {
                 open = Some(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
             }
-            match self.places.get(&n) {
-                Some(k) => self.locals[*k].1 = t,
+            let top = &mut self.top;
+            match top.places.get(&n) {
+                _ if !leaves => {}
+                Some(k) => top.locals[*k].1 = t,
                 None => {
-                    self.places.insert(n, self.locals.len());
-                    self.locals.push((n, t));
+                    top.places.insert(n, top.locals.len());
+                    top.locals.push((n, t));
                 }
             }
         }
@@ -247,12 +258,16 @@ impl<'a> Items<'a> {
             _ => None,
         });
         self.gave |= j.left.map(|v| v.var) != j.steps.value;
-        self.previous = j.left.map(|v| w.ty(v.ty));
+        if leaves {
+            self.top.previous = j.left.map(|v| w.ty(v.ty));
+        }
         self.read.extend(ps);
         if let Some(to) = to {
             let drops = j.drops(&s, 0, &j.functions_taken(&s), &mut self.unread);
             to.push(j.draft(&s, &scope, ps, drops));
         }
+        let places = std::mem::take(&mut j.written);
+        s.leave(&mut self.top.known, places);
         Ok(defined)
     }
 }
@@ -265,23 +280,27 @@ fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope, last: Last) -> Result<()
     e.or_else(|| faults.unwritten().filter(|_| shown)).map_or(Ok(()), Err)
 }
 
-/// The types of the top-level local variables `locals` and of the value `previous` the steps before give,
-/// after the statement `tops`; `FAILED` after an error.
-pub(crate) fn top_types(locals: &mut Vec<TopLocal>, previous: &mut Option<Ty>, tops: &[Top]) {
+/// Makes `top` what the items leave after the statement `tops`, the value `FAILED` after an error.
+pub(crate) fn top_types(top: &mut TopTypes, tops: &[Top]) {
     let ps: Vec<&Pipe> = tops.iter().filter(|t| t.gives != Gives::Fn).map(|t| &*t.pipe).collect();
     if ps.is_empty() {
         return;
     }
-    let mut all = Items::new(Origin::default(), std::mem::take(locals), previous.take());
-    let r = all.item(&ps, Last::Dropped, None);
-    *locals = all.locals;
-    *previous = if r.is_ok() { all.previous } else { Some(FAILED) };
+    let mut all = Items::new(Origin::default(), std::mem::take(top));
+    let r = all.item(&ps, Last::Dropped, None, true);
+    *top = all.top;
+    if r.is_err() {
+        top.previous = Some(FAILED);
+    }
 }
 
 /// The type the top-level definition `p` of a global variable gives it where none is recorded yet; else
 /// `p` is checked against the type recorded, and `None`.
-pub(crate) fn defined_type(locals: &[TopLocal], previous: Option<&Ty>, p: &Pipe, module: Option<Sym>) -> Result<Option<Ty>, String> {
-    Items::new(Origin { module, session: false }, locals.to_vec(), previous.cloned()).item(&[p], Last::Dropped, None)
+pub(crate) fn defined_type(top: &mut TopTypes, p: &Pipe, module: Option<Sym>) -> Result<Option<Ty>, String> {
+    let mut all = Items::new(Origin { module, session: false }, std::mem::take(top));
+    let t = all.item(&[p], Last::Dropped, None, false);
+    *top = all.top;
+    t
 }
 
 impl<'a> Judge<'a> {
@@ -301,11 +320,11 @@ impl<'a> Judge<'a> {
     }
 
     /// The core of the steps `ps`, solved.
-    fn draft(mut self, s: &Solver, scope: &Scope, ps: &[&'a Pipe], drops: Vec<Dropped>) -> TopDraft {
+    fn draft(&mut self, s: &Solver, scope: &Scope, ps: &[&'a Pipe], drops: Vec<Dropped>) -> TopDraft {
         let steps = std::mem::take(&mut self.steps);
         let firsts: Vec<u32> = self.texts[self.texts.len() - ps.len()..].iter().map(|(i, _)| *i).collect();
         let needs = self.obligations(s, 0);
-        let mut fill = Fill::new(&mut self, s, scope, 0, needs);
+        let mut fill = Fill::new(self, s, scope, 0, needs);
         let mut items = Vec::with_capacity(ps.len());
         for ((p, first), (mut stmts, value)) in ps.iter().zip(firsts).zip(steps.items) {
             stmts.iter_mut().for_each(|s| fill.stmt(s));

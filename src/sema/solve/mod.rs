@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 pub(crate) use pairs::{fits, meet, unifiable};
 pub(crate) use roles::{Reader, Roles, Use};
-pub(crate) use types::{Among, Clash, Head, T, Types, Written};
+pub(crate) use types::{Among, Clash, Head, Known, T, Types, Written};
 
 /// A constraint of a `Solver`, by its place there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -220,6 +220,16 @@ pub(crate) struct Solver {
 impl Solver {
     pub(crate) fn new(roles: Rc<Roles>) -> Solver {
         Solver { roles, ..Solver::default() }
+    }
+
+    /// One for the next item of a top level, which knows the types of those before.
+    pub(crate) fn after(roles: Rc<Roles>, known: &mut Known) -> Solver {
+        Solver { roles, types: known.take(), ..Solver::default() }
+    }
+
+    /// Leaves its types to the next item, and `places` (`Known::places`).
+    pub(crate) fn leave(self, known: &mut Known, places: (Vec<u32>, u32)) {
+        known.keep(self.types, places);
     }
 
     /// One without constraints, the space of this one kept; none where that is large.

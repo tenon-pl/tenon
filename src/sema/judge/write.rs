@@ -105,8 +105,8 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        if j.written.0.is_empty() {
-            j.written.0 = vec![0; s.types.len()];
+        if j.written.0.len() < s.types.len() {
+            j.written.0.resize(s.types.len(), 0);
         }
         Fill { j, s, roles, w, types: Vec::new(), tys: order.len() as u32, mapped: Default::default(), body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
     }

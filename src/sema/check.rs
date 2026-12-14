@@ -118,9 +118,9 @@ impl Compiled {
             Some((Gives::Fn, f)) => Last::Function(f),
             _ => Last::Shown,
         };
-        let mut items = super::judge::Items::new(Default::default(), Vec::new(), None);
+        let mut items = super::judge::Items::new(Default::default(), Default::default());
         items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts)?;
-        if let Some(t) = items.previous {
+        if let Some(t) = items.top.previous {
             self.value_ty.set(t.clone());
             shown(t, &self.shows, "the program writes its value")?;
         }
@@ -131,7 +131,7 @@ impl Compiled {
     /// that apply in it (`roles::scope`).
     pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
         let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
-        let mut items = super::judge::Items::new(origin, Vec::new(), None);
+        let mut items = super::judge::Items::new(origin, Default::default());
         let tops = &mut self.program.iter().filter(|t| t.seq == seq);
         super::roles::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts))
     }
@@ -161,12 +161,12 @@ impl Compiled {
     fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool), String> {
         use crate::types::traits::{Core, core, has};
         let origin = super::judge::Origin { module: None, session: true };
-        let mut items = super::judge::Items::new(origin, top.types.clone(), top.previous.clone());
+        let mut items = super::judge::Items::new(origin, top.types.clone());
         let tops = || self.program[from..].iter().filter(|t| t.seq == 0);
         items.tops(&mut tops(), super::judge::Last::Dropped, &self.drafts)?;
         let value = match tops().next_back().map(|t| (&*t.pipe, t.gives)) {
-            Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
-            _ => items.previous.filter(|_| items.gave),
+            Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.top.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
+            _ => items.top.previous.filter(|_| items.gave),
         };
         let shows = super::ast::Cell::new();
         let by_type = write && value.as_ref().is_some_and(|t| holds_fn(t) && !core(Core::Show).is_some_and(|s| has(&s, t)));

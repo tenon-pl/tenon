@@ -155,10 +155,8 @@ pub(crate) struct Elab<'a> {
 #[derive(Clone, Default)]
 pub(crate) struct TopNames {
     values: crate::hash::ListSet<Sym>,
-    /// The types of the local variables by the check of the statements before.
-    pub(crate) types: Vec<super::judge::TopLocal>,
-    /// The type of the value the statements before give; `None` before one gives one.
-    pub(crate) previous: Option<Ty>,
+    /// The types of the local variables and of the value by the check of the statements before.
+    pub(crate) types: super::judge::TopTypes,
     fns: FnVars,
     /// The sequence the statements are steps of (`Top::seq`).
     pub(crate) seq: usize,
@@ -168,6 +166,24 @@ impl TopNames {
     /// The start of the sequence `seq`: no local variables and no previous output.
     pub(crate) fn start(seq: usize) -> TopNames {
         TopNames { seq, ..TopNames::default() }
+    }
+
+    /// What `f` reads with `p` after the statements so far, the local variables it binds added to theirs,
+    /// and the names it uses.
+    fn read<R>(&mut self, mut p: Elab, f: impl FnOnce(&mut Elab) -> Result<R, String>) -> Result<(R, Vec<Sym>), String> {
+        std::mem::swap(&mut p.values, &mut self.values);
+        std::mem::swap(&mut p.fns, &mut self.fns);
+        p.earlier_fns = p.fns.len();
+        p.top = true;
+        let r = f(&mut p);
+        (self.values, self.fns) = (p.values, p.fns);
+        Ok((r?, p.used))
+    }
+
+    /// Forgets the local variables but the first `values` and `fns`.
+    fn forget(&mut self, values: usize, fns: usize) {
+        self.values.truncate(values);
+        self.fns.truncate(fns);
     }
 
     /// Whether `n` is a value variable of the statements so far.
@@ -183,7 +199,7 @@ impl TopNames {
 
     /// The type of the function variable `n` of the statements so far by their check.
     pub(crate) fn fn_type(&self, n: Sym) -> Option<&Ty> {
-        self.types.iter().find(|(m, t)| matches!(t, Ty::Fn(..)) && *m == Name::from(n)).map(|(_, t)| t)
+        self.types.locals.iter().find(|(m, t)| matches!(t, Ty::Fn(..)) && *m == Name::from(n)).map(|(_, t)| t)
     }
 }
 
@@ -768,7 +784,8 @@ pub(crate) fn known_name(n: Sym) -> bool {
 
 /// The assignment `name = val`, `name:ty = val`, as a top-level item of a program: the names of `defs` and the local
 /// variables of the statements before (`top`) are known. The names of the functions it calls are added to `used`.
-pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
+pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
+    let (values, fns) = (top.values.len(), top.fns.len());
     let go = || {
         assignable(name)?;
         let ty = match ty {
@@ -777,16 +794,14 @@ pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Def
         };
         let toks = lex(val)?;
         let rhs = crate::parse::reader::value(&toks, val)?;
-        let mut p = Elab::new(&toks, val, defs);
-        rhs.assigned(&mut p.assigned);
-        p.values = top.values.clone();
-        p.fns = top.fns.clone();
-        p.earlier_fns = top.fns.len();
-        p.top = true;
-        let a = p.assign(name, ty, &rhs)?;
-        Ok::<_, String>((a, p.used))
+        top.read(Elab::new(&toks, val, defs), |p| {
+            rhs.assigned(&mut p.assigned);
+            p.assign(name, ty, &rhs)
+        })
     };
-    let (a, names) = crate::parse::names::checked(go)?;
+    let r = crate::parse::names::checked(go);
+    top.forget(values, fns);
+    let (a, names) = r?;
     used.extend(names);
     Ok(a)
 }
@@ -803,23 +818,22 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
             &lexed
         }
     };
+    let (values, fns) = (top.values.len(), top.fns.len());
     let go = || {
         let pl = crate::parse::reader::statement(toks, s)?;
-        let mut p = Elab::new(toks, s, defs);
-        pl.assigned(&mut p.assigned);
-        p.values = top.values.clone();
-        p.fns = top.fns.clone();
-        p.earlier_fns = top.fns.len();
-        p.top = true;
-        let tops = p.statement(&pl)?;
-        Ok::<_, String>((tops, p.used, p.values, p.fns))
+        top.read(Elab::new(toks, s, defs), |p| {
+            pl.assigned(&mut p.assigned);
+            p.statement(&pl)
+        })
     };
-    let (mut tops, names, values, fns) = crate::parse::names::checked(go)?;
+    let r = crate::parse::names::checked(go);
+    if r.is_err() {
+        top.forget(values, fns);
+    }
+    let (mut tops, names) = r?;
     tops.iter_mut().for_each(|t| t.seq = top.seq);
     used.extend(names);
-    let (mut types, mut previous) = (std::mem::take(&mut top.types), top.previous.take());
-    super::roles::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
-    *top = TopNames { values, types, previous, fns, seq: top.seq };
+    super::roles::scope(defs.roles(), || super::judge::top_types(&mut top.types, &tops));
     Ok(tops)
 }
 
