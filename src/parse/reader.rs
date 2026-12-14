@@ -205,10 +205,7 @@ pub(crate) fn definition<'t>(toks: &'t [Token<'t>], s: &'t str) -> Result<DefIte
     r.expect(Tok::Close, ")")?;
     r.end()?;
     if let Some(role) = head.role {
-        let what = || {
-            let written: Vec<_> = std::iter::once(&head.name).chain(&head.params).map(|s| s.as_str()).collect();
-            format!("def {} ({})", role.attr(), written.join(" "))
-        };
+        let what = || format!("def {} {}", role.attr(), lexer::shown_head(&head.name, &head.params));
         if head.params.len() != role.arity() {
             return Err(format!("{}: {}", what(), role.shape()));
         }

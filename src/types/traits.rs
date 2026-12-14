@@ -1582,10 +1582,9 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     let mut out = Vec::new();
     for (k, (b, sub)) in tr.methods.iter().zip(written).enumerate() {
         let Some((j, stoks, _)) = sub else {
-            let ps: Vec<&str> = b.sig.params.iter().chain(&b.sig.last).map(|p| p.name.as_str()).collect();
+            let head = crate::parse::lexer::shown_head(&b.name, b.sig.params.iter().chain(&b.sig.last).map(|p| p.name.as_str()));
             let name = crate::parse::lexer::written_name(&b.name);
-            let attr = if b.sig.op == Some(crate::types::Operator::Prefix) { "@prefix " } else { "" };
-            return Err(format!("{} has no {name}: write (def {attr}({name} {}) ...)", shown(), ps.join(" ")));
+            return Err(format!("{} has no {name}: write (def {head} ...)", shown()));
         };
         if is_extern(j, &stoks) {
             if !registered {

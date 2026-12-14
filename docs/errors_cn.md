@@ -30,6 +30,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 只报第一个错误；一个源里按读的次序。
 - 第一个错误后面的项仍读完，好定下签名的约束，但它们的错误不报（《[trait 和实现](traits_cn.md#constraints)》 第 3 节）。
+- 报错和警告写 `def` 的头时写出各参数的名字，`def (f p q)`；参数多于 12 个时写前 4 个和总数：`def (f p0 p1 p2 p3 ... (4000 parameters))`。打印出的程序和签名仍写整个头。
 
 <a id="top-level"></a>
 ### 1.1 顶层和定义次序
@@ -409,7 +410,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 两条警告找出程序自己的模块里没人用的定义。
 
 - 没用到的 `def`：`(def (f p n) ...) is never used: it runs only where a later item calls it`
-  - 头照写下的样子写出全部参数，最后一个参数也写。
+  - 头的写法和别的消息一样（第 1 节），最后一个参数也写。
 - 宿主的代码和任何管线、语句都不读的全局变量：`NAME is defined and never read`
   - 和某个有人读的全局变量相近（按第 3.2 节的距离）时加上 `; did you mean keep?`。
   - 写错的名字（`kep = 3`）由它发现。

@@ -135,3 +135,20 @@ fn a_function_takes_many_parameters() {
     let taken = each(&|k| format!("(h p{k})"), " + ");
     assert_eq!(gives(format!("(def (h l:[num]) l == (list.one 5))\n(def (f {lists}) {taken})\n(def (g x:num) (f {made}))\n(g 5)")), n.to_string());
 }
+
+#[test]
+fn many_parameters_never_used_are_warned_of() {
+    super::install();
+    let n = 20000;
+    let names: String = (0..n).map(|k| format!(" p{k}")).collect();
+    let mut p = Program::new();
+    p.read(format!("(def (f{names}) p0)\n1")).unwrap();
+    let (c, notes) = p.finish().unwrap();
+    assert_eq!(notes.len(), n);
+    assert_eq!(notes[0], "(def (f p0 p1 p2 p3 ... (20000 parameters)) ...) is never used: it runs only where a later item calls it");
+    assert_eq!(notes[n - 1], "def (f p0 p1 p2 p3 ... (20000 parameters)): parameter p19999 is never used in the body");
+    // What prints the program writes the whole head.
+    let f = c.defs.iter().find(|d| d.name == "f").unwrap();
+    assert!(crate::sema::defs::show_def(f).contains(&format!("{names}) p0)")));
+    assert!(c.signature("f").unwrap().contains(" p19999:"));
+}

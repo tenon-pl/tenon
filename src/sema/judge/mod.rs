@@ -287,7 +287,7 @@ struct Judge<'a> {
     origin: Origin,
     /// What is wrong where it is that a parameter, at this place of a function of the group, has no type
     /// written.
-    by_text: Vec<(String, usize, usize)>,
+    by_text: Option<faults::ByText>,
     /// The node where the first thing wrong is.
     failed: Option<u32>,
 }

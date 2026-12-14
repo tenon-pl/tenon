@@ -30,6 +30,7 @@ The check runs after the program is read; on an error it rejects the whole progr
 
 - Only the first error is reported; within one source, errors come in reading order.
 - The items after the first error are still read, to settle the constraints of signatures, but their errors are not reported ([Traits and impls](traits.md#constraints) section 3).
+- Errors and warnings write the head of a `def` with the names of its parameters, `def (f p q)`; with more than 12 parameters, the first 4 and how many there are: `def (f p0 p1 p2 p3 ... (4000 parameters))`. Printed programs and signatures keep the whole head.
 
 <a id="top-level"></a>
 ### 1.1 Top level and definition order
@@ -409,7 +410,7 @@ Warnings do not stop the program: it runs as usual.
 Two warnings find definitions in the program's own module that nothing uses.
 
 - A `def` never used: `(def (f p n) ...) is never used: it runs only where a later item calls it`
-  - The head is written as defined, with all parameters, the last one included.
+  - The head is written as in other messages (section 1), the last parameter included.
 - A global variable that neither host code nor any pipeline or statement reads: `NAME is defined and never read`
   - `; did you mean keep?` is added when it is near a global variable that is read, by the distance of section 3.2.
   - It finds misspelled names (`kep = 3`).
