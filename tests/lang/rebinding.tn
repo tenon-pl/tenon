@@ -89,14 +89,14 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f d) y = (some d) |> y = d |> y)
 (print (f 3))
 
-# expect error: def (f d): parameter d goes where y holds a?; the types written do not tell which it is: write d:TYPE
+# expect error: def (f d): y holds a?, so it cannot be bound to a: d is a, and no type holds itself: write d:TYPE
 
 # ---
 (import imports.flow)
 (def (f d) (list.concat d (list.one d)))
 (print (f 3))
 
-# expect error: def (f d): parameter d goes where concat takes x:[a]; the types written do not tell which it is: write d:TYPE
+# expect error: def (f d): concat takes x:[a]; d is a, and no type holds itself: write d:TYPE
 
 # ---
 # A conversion is found for the type given, the most specific.
@@ -113,7 +113,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def @convert (wrap x) (opt.some x))
 (print (y = (some 2) |> y = 3 |> y))
 
-# expect error: @convert imports.flow.some and wrap both convert a to a?; keep one
+# expect error: @convert some and wrap each turn num into num?: keep one
 
 # ---
 # At most one conversion.
@@ -126,14 +126,14 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (import imports.flow)
 (print (y = 3 |> y = (some 4) |> y))
 
-# expect error: y holds num, so it cannot be bound to num?: (some 4) gives num?; write (else D (some 4))
+# expect error: y holds num, so it cannot be bound to num?: (some 4) gives num?: write (else D (some 4))
 
 # ---
 (import imports.flow)
 (def (f r) t = r |> t = (some 3) |> t + 1)
 (print (f 1))
 
-# expect error: def (f r): t holds num, so it cannot be bound to num?: (some 3) gives num?; write (else D (some 3))
+# expect error: def (f r): t holds num, so it cannot be bound to num?: (some 3) gives num?: write (else D (some 3))
 
 # ---
 (import imports.flow)
@@ -148,7 +148,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f r) y = 1 |> y = r |> (print (opt_of r)) |> y)
 (print (f 1))
 
-# expect error: def (f r): parameter r goes where opt_of takes x:num? and where y holds num; the types written do not tell which it is: write r:TYPE
+# expect error: def (f r): r goes where y holds num and where opt_of takes x:num?: write r:TYPE
 
 # ---
 (import imports.flow)

@@ -34,7 +34,7 @@
 (import toy)
 (sym "x") |> (retry vowels id id)
 
-# expect error: vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
+# expect error: retry takes c:[sym]->num; vowels is sym->num
 
 # ---
 (import toy)
@@ -124,13 +124,13 @@
 (import toy)
 (sym "x") |> main |> (if any id id)
 
-# expect error: any takes (c:a->num, l:[a]); here it gets sym?: (any c:a->num l:[a]) num
+# expect error: if takes c:sym?->num here, for c:a->num; any is (a->num)->[a]->num
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (same) id id)
 
-# expect error: same takes (r:a?, x:a?); here it gets sym?: (same r:a? x:a?) num where a: eq
+# expect error: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
 # ---
 (import toy)

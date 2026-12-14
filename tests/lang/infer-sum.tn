@@ -51,7 +51,7 @@ f3:text->result = err
 (def (g x:(opt num)) x |> (case (some v) v none 0))
 (print (g (imports.back.some 4)) (g imports.back.none))
 
-# expect error: g takes x:num?; here it gets (imports.back.back num): (g x:num?) num
+# expect error: g takes x:num?; (imports.back.some 4) gives (imports.back.back num)
 
 # ---
 # Types of values print by the type definition their tags belong to.
@@ -74,7 +74,7 @@ f3:text->result = err
 (print (f (cons (stop, nil))))
 (g (cons (stop, nil)))
 
-# expect error: g takes x:(list num); here it gets (list twice): (g x:(list num)) (list num)
+# expect error: g takes x:(list num); (cons (stop, nil)) gives (list twice)
 
 # ---
 # A type definition's arguments are part of its type, also one no tag carries.
@@ -82,14 +82,14 @@ f3:text->result = err
 (def (f y:(tagged num)) 1)
 (def (g y:(tagged text)) (f y))
 
-# expect error: def (g y): f takes y:(tagged num); here it gets (tagged text): (f y:(tagged num)) num
+# expect error: def (g y): f takes y:(tagged num); y is (tagged text)
 
 # ---
 # A constructor given the wrong type.
 (type @derive eq @derive show result <ok: num | err: text>)
 (ok "x")
 
-# expect error: ok takes v:num; here it gets a text: (ok v:num) result
+# expect error: ok takes v:num; "x" gives text, not a num
 
 # ---
 # case on a value of no sum, or of another sum.
@@ -147,7 +147,7 @@ f3:text->result = err
 # expect signature f: (none)
 # expect signature g: (none)
 # expect signature k: (none)
-# expect error: def (f x): the branches of case give (maybe num) and num
+# expect error: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
 
 # ---
 # none and some of the module opt are seen in every program, and the program's own are a
@@ -165,7 +165,7 @@ f3:text->result = err
 (def (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: def (p x): v holds num, not a text
+# expect error: def (p x): k takes n:text; v is num, not a text
 
 # ---
 (import imports.flow)
@@ -173,7 +173,7 @@ f3:text->result = err
 (def @inline (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: def @inline (p x): v holds num, not a text
+# expect error: def @inline (p x): k takes n:text; v is num, not a text
 
 # ---
 # A type of a type definition of a module the program does not open prints by its full name.

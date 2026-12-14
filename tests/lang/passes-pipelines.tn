@@ -2,7 +2,7 @@
 (import toy)
 (def (toy.pipeline g) g |> (if (else 0 (vowels main)) (list.flat_map chars) id))
 
-# expect error: def (toy.pipeline g): main gives sym?, where a sym is needed: write (else D main)
+# expect error: def (toy.pipeline g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
@@ -63,7 +63,7 @@ toy.keep = 1
 (import toy)
 (def (toy.steps g) g |> (scope id id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
@@ -188,10 +188,10 @@ toy.keep = 1
 (import toy)
 (def (toy.pipeline g) g |> (if vowels id id id))
 
-# expect error: def (toy.pipeline g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.pipeline g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (retry vowels id id))
 
-# expect error: def (toy.pipeline g): vowels takes s:sym; here it gets [sym]: (vowels s:sym) num
+# expect error: def (toy.pipeline g): retry takes c:[sym]->num; vowels is sym->num

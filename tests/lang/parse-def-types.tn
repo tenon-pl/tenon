@@ -24,7 +24,7 @@
 (def (f a:[sym] p:[sym]->[sym] g) g |> p |> (a |> id))
 
 # expect signature f: (none)
-# expect error: def (f a p g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (f a p g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)

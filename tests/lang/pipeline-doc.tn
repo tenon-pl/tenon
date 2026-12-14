@@ -24,7 +24,7 @@
 (def (f x:(opt num)) x)
 (f "a")
 
-# expect error: f takes x:num?; here it gets a text: (f x:num?) num?
+# expect error: f takes x:num?; "a" gives text
 
 # ---
 # X?? is another type: some none is not none.
@@ -92,7 +92,7 @@
 (def (f x:[num]) x)
 (def (g y:[text]) (f y))
 
-# expect error: def (g y): f takes x:[num]; here it gets [text]: (f x:[num]) [num]
+# expect error: def (g y): f takes x:[num]; y is [text]
 
 # ---
 # Equality: tuples and X? position by position, a type definition by @derive eq; printing.

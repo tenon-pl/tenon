@@ -64,7 +64,7 @@ t |> size |> double
 (def (double n:num) n * 2)
 size |> double
 
-# expect error: size gives sym->num here, where double takes n:num (the program starts with no previous output)
+# expect error: double takes n:num; size is sym->num (the program starts with no previous output)
 
 # ---
 # A function variable alone at the start of the top level is its function value too.
@@ -73,7 +73,7 @@ size |> double
 f:sym->num = size
 f |> double
 
-# expect error: f gives sym->num here, where double takes n:num (the program starts with no previous output)
+# expect error: double takes n:num; f is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
@@ -99,4 +99,4 @@ f |> double
 (import toy)
 (print (size main))
 
-# expect error: main gives [a]->a? here, where size takes s:sym (the program starts with no previous output)
+# expect error: size takes s:sym; main is [a]->a? (the program starts with no previous output)

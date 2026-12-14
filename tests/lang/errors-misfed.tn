@@ -47,7 +47,7 @@
 (def (~~ a:num b:num) a * b)
 "a" |> id ~~ 2
 
-# expect error: id gives text, not a num
+# expect error: ~~ needs a num; id gives text
 
 # ---
 # A trait's method whose implementation's type is known by another argument.
@@ -56,7 +56,7 @@
 (impl (near num) (def (near_to x y) x == y))
 "a" |> (near_to 1)
 
-# expect error: 1 gives num, not a text
+# expect error: near_to takes y:num; here it gets a text: (near_to x:a y:a) num where a: near
 
 # ---
 # A tag and a case.
@@ -96,7 +96,7 @@ g:num->num->num = add
 (def (ap f:num->num x:text) (print (x |> f)))
 (ap id "a")
 
-# expect error: def (ap f x): parameter f is used as num->num and as a step on a text
+# expect error: def (ap f x): f takes num; here it gets a text
 
 # ---
 # Several parameters are left: what they take together.
@@ -168,7 +168,7 @@ inc |> tk
 (def (add k:num n:num) n + k)
 (add 1) |> inc
 
-# expect error: add got 1 of its 2 arguments, so it gives num->num; inc takes n:num
+# expect error: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -178,21 +178,22 @@ inc |> tk
 # expect error: print writes the previous step's output: num->num has no show: function values have no impls
 
 # ---
-# A type the value holds no more than in part is taken as it is.
+# A list of a type nothing tells goes where [num] is taken.
 (import imports.flow)
 (def (len l:[num]) 1)
 empty |> len
 
-# expect error: len takes l:[num]; here it gets [a]: (len l:[num]) num (no @junction here hands it the value it reads)
+# expect warning: def (len l): parameter l is never used in the body
+# expect value: 1
 
 # ---
-# A type variable: the value of a def polymorphic in it.
+# A parameter whose type only a list of it tells.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (f g) (list.one g) |> inc)
 (f 1)
 
-# expect error: def (f g): inc takes n:num; here it gets [a]: (inc n:num) num
+# expect value: [2]
 
 # ---
 (import imports.flow)
@@ -200,7 +201,7 @@ empty |> len
 (def (f g) g |> list.one |> (list.map inc))
 (print (f 1))
 
-# expect error: def (f g): map takes l:[num]; here it gets [a]: (map f:a->b l:[a]) [b] (no @junction here hands it the value it reads)
+# expect stderr: [2]
 
 # ---
 # Whatever the next step does with it.
@@ -385,7 +386,7 @@ f:num->num->num = ("a" |> add)
 (def (inc n:num) n + 1)
 "a" |> (if 1 inc id)
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: if takes p:text->a here, for p:a->b; inc is num->num
 
 # ---
 (import imports.flow)
@@ -401,7 +402,7 @@ f:num->num->num = ("a" |> add)
 o = (opt.some inc)
 (print (tk (case (some f:num->num) f none inc o)))
 
-# expect error: f takes num; here it gets a function
+# expect error: f takes num; here it gets the function num->num
 
 # ---
 # A branch gives the function its tag carries by a function that takes it.
@@ -446,7 +447,7 @@ o = (opt.some inc)
 (def (r t n) (t |> inc) + (q "a" (n - 1)))
 (q "a" 1)
 
-# expect error: def (r t n): "a" gives text, not a num
+# expect error: def (r t n): q takes t:num; "a" gives text, not a num
 
 # ---
 # In the body of an @inline def: the call is named.
@@ -455,7 +456,7 @@ o = (opt.some inc)
 (def @inline (bad x) x |> inc)
 (print (bad "a"))
 
-# expect error: bad takes x:num; here it gets a text: (bad x:num) num
+# expect error: bad takes x:num; "a" gives text, not a num
 
 # ---
 # Where the value fits by a @convert alone, no @junction hands it on.
@@ -463,7 +464,7 @@ o = (opt.some inc)
 (def (len l:[num]) 1)
 3 |> len
 
-# expect error: len takes l:[num]; here it gets a num: (len l:[num]) num (no @junction here hands it the value it reads)
+# expect error: len takes l:[num]; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # A @junction that takes no such value is none.
@@ -471,7 +472,7 @@ o = (opt.some inc)
 (def @junction (each step l) (list.map step l))
 1 |> inc
 
-# expect error: inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
+# expect error: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # With no previous output a call with parameters left is its function value.
@@ -545,7 +546,7 @@ x:num = ("a" |> inc)
 (def @inline (z x) (h:num->num = inc |> (x |> h)))
 (print (z "a"))
 
-# expect error: z takes x:num; here it gets a text: (z x:num) num
+# expect error: z takes x:num; "a" gives text, not a num
 
 # ---
 # A name a branch binds, read as an argument where a function is not taken.
@@ -553,4 +554,4 @@ x:num = ("a" |> inc)
 (def (inc n:num) n + 1)
 (case (some v:num->num) (else 1 v) none (inc, 5))
 
-# expect error: v takes num; here it gets a function
+# expect error: v takes num; here it gets the function num->num

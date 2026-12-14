@@ -345,7 +345,7 @@ c:nope->num = (case (ok v) v)
 (def (f x:(maybe num)) x)
 (f 3)
 
-# expect error: f takes x:(maybe num); here it gets a num: (f x:(maybe num)) (maybe num)
+# expect error: f takes x:(maybe num); 3 gives num
 
 # ---
 # case and type are words of the language; _ names no tag.
@@ -418,4 +418,4 @@ type = 3
 (def (f n:num) n)
 (f (just 3))
 
-# expect error: (just 3) gives (maybe num), where a num is needed: write (pick D (just 3))
+# expect error: f takes n:num; (just 3) gives (maybe num), not a num: write (pick D (just 3))

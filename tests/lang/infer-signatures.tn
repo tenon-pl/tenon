@@ -21,11 +21,11 @@
 # expect warning: f: variable x is bound and never read
 
 # ---
-# g fits both as an element (clip) and as a list (main): its type is left open.
+# Nothing tells what the list that main takes g as holds, so what main gives is no sym.
 (import toy)
 (def (f g) g |> x = (size main) |> (clip cap))
 
-# expect error: def (f g): parameter g goes where clip takes s:sym and where main takes l:[a]; the types written do not tell which it is: write g:TYPE
+# expect error: def (f g): size takes s:sym; main gives a?, not a sym: write (else D main)
 
 # ---
 (import toy)

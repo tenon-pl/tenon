@@ -23,7 +23,7 @@
 (def (add k:num n:num) n + k)
 5 |> inc
 
-# expect error: inc takes n:num; here it gets a num: (inc n:num) num (no @junction here hands it the value it reads)
+# expect error: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # A name is a call: f and (f) are the same.
@@ -231,7 +231,7 @@ l |> dup
 l = (list.concat (list.one 1) (list.one 2))
 l |> id
 
-# expect error: id gets [num] by @junction apply and @junction map alike: write the type it takes
+# expect error: id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
 
 # ---
 # Junctions without a @convert first.
@@ -716,7 +716,7 @@ l = (list.concat (list.one 1) (list.one 2))
 l = (list.concat (list.one 1) (list.one 2))
 l |> (add inc 10)
 
-# expect error: inc takes n:num and gives num; here it gets [num]: write (inc X), X one num of it
+# expect error: add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 
 # ---
 # Junction bodies are the library's: a Result passes its error on.
@@ -886,7 +886,7 @@ l = (list.concat (list.one 1) (list.one 2))
 l = (list.concat (list.one 1) (list.one 2))
 (ap inc)
 
-# expect error: ap takes f:num->[num]; inc gives num
+# expect error: ap takes f:num->[num]; inc is num->num
 
 # ---
 (type @derive show (res a) <err: text | ok: a>)
@@ -1020,7 +1020,7 @@ l |> inc2
 l = (list.concat (list.one 1) (list.one 2))
 (inc (list.index 0 l))
 
-# expect error: (index 0 l) gives num?, where a num is needed: write (else D (index 0 l))
+# expect error: inc takes n:num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 
 # ---
 # Top-level items are steps of one sequence.

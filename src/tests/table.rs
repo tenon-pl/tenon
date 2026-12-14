@@ -235,9 +235,9 @@ fn errors_of_types_with_parameters() {
     let e = error("(def (f t:(text num)) t)\n0");
     assert!(e.contains("text has no type parameters; found (text num)"), "{e}");
     let e = error("(def (f t:(table num text)) (count t))\n(f (new_table |> (put 1 2)))");
-    assert!(e.contains("f takes t:(table num text); here it gets (table num num): (f t:(table num text)) num"), "{e}");
+    assert!(e.contains("f takes t:(table num text); (new_table |> (put 1 2)) gives (table num num)"), "{e}");
     let e = error("t = (new_table |> (put 1 \"x\"))\nt |> (put \"k\" \"y\")");
-    assert!(e.contains("\"k\" gives text, not a num"), "{e}");
+    assert!(e.contains("put takes t:(table text text); here it gets (table num text): (put k:a v:b t:(table a b)) (table a b) where a: eq"), "{e}");
     let e = error("t = new_table\n0");
     assert!(e.contains("(table a b)"), "{e}");
     let e = error("(foreign (pair a b) obj)");

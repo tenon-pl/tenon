@@ -103,7 +103,7 @@ x = 1 |> (print "program binds x")
 # A module's statements start with no previous output; the error names the module.
 (import imports.nostart)
 
-# expect error: imports/nostart.tn: add gives num->num->num here, where double takes n:num (module imports.nostart starts with no previous output)
+# expect error: imports/nostart.tn: double takes n:num; add is num->num->num (module imports.nostart starts with no previous output)
 
 # ---
 # The sites of a module take the junctions of that module and of those it reads, never those

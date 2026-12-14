@@ -99,7 +99,7 @@ fn types_named_like_variables_are_types() {
         ("(def (f x) (held x))", "(f x:a) (e1 a)"),
         ("(def (f x) (boxed x))", "(f x:a) (d a)"),
         ("(def (f x:e y:(e1 num) z:(d e) p:(pair e)) (x, y, z, p))", "(f x:e y:(e1 num) z:(d e) p:(pair e)) (e, (e1 num), (d e), (pair e))"),
-        ("(def (f x:num) (pick x 1))", "def (f x): pick takes x:e; parameter x is num"),
+        ("(def (f x:num) (pick x 1))", "def (f x): pick takes x:e; x is num, not an e"),
     ] {
         assert_eq!(signature(source), sig, "{source}");
     }

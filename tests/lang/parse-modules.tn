@@ -4,7 +4,7 @@ t = (sym "xy")
 (print (sym.size (list.index 0 t)) toy.keep)
 t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 
-# expect error: (index 0 t) gives sym?, where a sym is needed: write (else D (index 0 t))
+# expect error: size takes s:sym; (index 0 t) gives sym?, not a sym: write (else D (index 0 t))
 
 # ---
 # Everything before the last '.' is the module: a.b.c is c of a module a.b.

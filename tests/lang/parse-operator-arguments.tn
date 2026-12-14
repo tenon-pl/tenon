@@ -29,4 +29,4 @@ sub |> c7 |> r = id |> (print "(f size / 3 rewrite):" r)
 toy.keep = 2
 (sym "x") |> k
 
-# expect error: def (k g): size > 0 && !vowels takes sym; here it gets a?
+# expect error: def (k g): filter takes l:[sym]; here it gets a?: (filter c:a->num l:[a]) [a]

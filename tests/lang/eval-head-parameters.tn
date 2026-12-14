@@ -2,13 +2,13 @@
 (import toy)
 (def (under k) size <= k)
 
-# expect error: def (under k): size gives sym->num here, where <= needs a value (the body starts with no previous output)
+# expect error: def (under k): <= needs a value; size is sym->num (the body starts with no previous output)
 
 # ---
 (import toy)
 (def (twice) rewrite |> rewrite)
 
-# expect error: def (twice): rewrite gives [sym]->[sym] here, where rewrite takes g:[sym] (the body starts with no previous output)
+# expect error: def (twice): rewrite takes g:[sym]; rewrite is [sym]->[sym] (the body starts with no previous output)
 
 # ---
 # A body that starts from its last parameter takes the previous output there.
@@ -49,7 +49,7 @@ fv |> (sym q) |> (union id)
 (def (under k t) (size t) <= k)
 (sym "x + y") |> (union id (sym "x")) |> (filter under)
 
-# expect error: under takes (k:num, t:sym); here it gets a sym: (under k:num t:sym) num
+# expect error: filter takes c:sym->num here, for c:a->num; under is num->sym->num
 
 # ---
 (import imports.flow)
@@ -61,13 +61,13 @@ fv |> (sym q) |> (union id)
 (import toy)
 (sym "x") |> (best 1 repeat)
 
-# expect error: repeat takes (n:num, p:[sym]->[sym], g:[sym]); here it gets [sym]: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
+# expect error: best takes p:[sym]->[sym]...; repeat is num->([sym]->[sym])->[sym]->[sym]
 
 # ---
 (import imports.flow)
 (sym "x") |> (index 0) |> (if same id id)
 
-# expect error: same takes (r:a?, x:a?); here it gets sym?: (same r:a? x:a?) num where a: eq
+# expect error: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
 # ---
 # An @inline function is put in place: its body's first step reads the caller's previous output.

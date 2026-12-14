@@ -90,13 +90,13 @@ limit
 (def (f x:i64) x)
 (f 3)
 
-# expect error: f takes x:i64; here it gets a num: (f x:i64) i64; write 3i64
+# expect error: f takes x:i64; 3 gives num, not an i64; write 3i64
 
 # ---
 (def (f x:num) x)
 (f 3i64)
 
-# expect error: f takes x:num; here it gets an i64: (f x:num) num
+# expect error: f takes x:num; 3i64 gives i64, not a num
 
 # ---
 x = 5u8

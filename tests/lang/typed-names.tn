@@ -360,7 +360,7 @@ x:num = "a"
 # ---
 (def (f g:num?) x:num = g |> x)
 
-# expect error: def (f g): x holds num, so it cannot be bound to num?: g gives num?; write (else D g)
+# expect error: def (f g): x holds num, so it cannot be bound to num?: g is num?: write (else D g)
 
 # ---
 x:num? = 3
@@ -375,7 +375,7 @@ x:num? = 3
 # ---
 (a:num, b:num) = (1, "a")
 
-# expect error: position 1 of the tuple takes num; "a" gives text, not a num
+# expect error: b holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (a:num, b:num, c:num) = (1, 2)
@@ -390,12 +390,12 @@ x:num? = 3
 # ---
 (def (f o:text?) (case (some v:num) v none 0 o))
 
-# expect error: def (f o): v holds num, so it cannot be bound to text
+# expect error: def (f o): v holds num; the value it is bound to is text
 
 # ---
 (def (f o:(num, text)?) (case (some (a:num, b:num)) a none 0 o))
 
-# expect error: def (f o): b holds num; position 1 of the previous step's output gives text
+# expect error: def (f o): case takes x:(num, num)? here, for x:a?; o is (num, text)?
 
 # ---
 # Each position of a tuple written out takes a @convert.
@@ -435,7 +435,7 @@ t:(num?, num) = (1, 2)
 # ---
 (def (f) a:num = 3 |> (a:_, b) = ("a", 2) |> b)
 
-# expect error: def (f): position 0 of the tuple takes num; "a" gives text, not a num
+# expect error: def (f): a holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 x:num = 3
@@ -543,7 +543,7 @@ keep = (add 1)
 # ---
 (def (f o:(num->num)?) (case (some v:num) 1 none 0 o))
 
-# expect error: def (f o): v holds num, so it cannot be bound to num->num
+# expect error: def (f o): v holds num; the value it is bound to is num->num
 
 # ---
 (def (f n:num) x:num = n |> (x 1))
@@ -748,7 +748,7 @@ f
 (def @inline (m x) y:num = x |> (print y))
 (def (f) 1 |> (m "a"))
 
-# expect error: def (f): m takes x:num; here it gets a text: (m x:num)
+# expect error: def (f): m takes x:num; "a" gives text, not a num
 
 # ---
 # Operator expressions, strings and calls on the right, and a comment after.

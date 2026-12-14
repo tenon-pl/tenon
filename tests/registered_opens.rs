@@ -105,7 +105,7 @@ fn a_registered_source_opens_nothing_it_does_not_import() {
     let e = run("(import short)\n(go 3)").unwrap_err();
     assert!(e.starts_with("short: ") && e.contains("unknown name inc"), "{e}");
     let e = run("(import piped)\n(go 3)").unwrap_err();
-    assert!(e.ends_with("(no @junction here hands it the value it reads)"), "j's junction, which every program opens, hands j.inc no value in go: {e}");
+    assert!(e.contains("j.inc takes n:num; the value before it, a num, fits, but no @junction here hands it on"), "j's junction, which every program opens, hands j.inc no value in go: {e}");
 }
 
 /// What `check` reports on a library `t` of the sources `sources`, with no code.

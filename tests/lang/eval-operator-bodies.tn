@@ -213,7 +213,7 @@
 (def (~~ a:num b:num) b)
 (print (1 ~~ "x"))
 
-# expect error: "x" gives text, not a num
+# expect error: ~~ needs a num; "x" gives text
 
 # ---
 (infix left 5 ~~)
@@ -221,7 +221,7 @@
 (print (1 ~~ 3))
 (print (1 ~~ "x"))
 
-# expect error: ~~ takes f:num->num; "x" gives text, not a num
+# expect error: ~~ needs a num; "x" gives text
 
 # ---
 # A @junction def with an operator name is called by no name, so the value that flows in is its

@@ -3,31 +3,31 @@
 (import toy)
 clip
 
-# expect error: the program writes its value clip (the program starts with no previous output): tally->sym->sym has no show: function values have no impls
+# expect error: the program writes its value, and clip is tally->sym->sym (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 rewrite
 
-# expect error: the program writes its value rewrite (the program starts with no previous output): [sym]->[sym] has no show: function values have no impls
+# expect error: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 t = (sym "x")
 rewrite
 
-# expect error: the program writes its value rewrite (the program starts with no previous output): [sym]->[sym] has no show: function values have no impls
+# expect error: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 t = ((clip cap) |> upper)
 
-# expect error: t = ((clip cap) |> upper): clip gives sym->sym here, where upper takes s:sym (the program starts with no previous output)
+# expect error: t = ((clip cap) |> upper): upper takes s:sym; (clip cap) gives sym->sym (the program starts with no previous output)
 
 # ---
 show
 
-# expect error: show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: the program writes its value, and show is a->text (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
@@ -50,4 +50,4 @@ show
 (import toy)
 (sym "x") |> (repeat 2 show)
 
-# expect error: repeat takes p:[sym]->[sym]; show gives text
+# expect error: repeat takes p:[sym]->[sym]; show is a->text

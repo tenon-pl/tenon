@@ -479,7 +479,7 @@ t = (tell 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
 
-# expect error: (tell 1) gives a function without a result, which is no value
+# expect error: (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where b is bound
 
 # ---
 # A function without a result as an operand.
@@ -487,14 +487,14 @@ t = (tell 1)
 x = 3
 (x + f)
 
-# expect error: f has no result, and a function without a result is no value, where + takes x:a
+# expect error: f is a function without a result, which is no value, where + needs a value
 
 # ---
 # A tuple holding a function without a result, written by print.
 (def (f a:num b:text) (print a b))
 (print (1, f))
 
-# expect error: f has no result, and a function without a result is no value, where a position of the tuple takes a value
+# expect error: f is a function without a result, which is no value, where a position of the tuple takes a value
 
 # ---
 # A function without a result given to a parameter of a function type.
@@ -502,7 +502,7 @@ x = 3
 (def (g h:num->text->num) 0)
 (g f)
 
-# expect error: g takes h:num->text->num; f is a function without a result
+# expect error: f is a function without a result, which is no value, where g takes h:num->text->num
 
 # ---
 # A variable with no written type holds a value of the type the check gives it: in a
@@ -538,7 +538,7 @@ g:num->num->num = (hold add)
 (def (inc n:num) n + 1)
 (def (hold r:num->num) t = r |> t)
 
-# expect error: def (hold r): r gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
+# expect error: def (hold r): r is num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (def (add k:num n:num) n + k)

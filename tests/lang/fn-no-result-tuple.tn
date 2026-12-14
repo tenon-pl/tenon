@@ -123,7 +123,7 @@
 # With no @junction in view the tuple is not handed over.
 (1, "a") |> assert
 
-# expect error: assert takes (c:num, msg:text); here it gets (num, text): (assert c:num msg:text) (no @junction here hands it the value it reads)
+# expect error: assert takes (c:num, msg:text); the value before it, (num, text), fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # It is still no function value.
@@ -131,20 +131,20 @@
 (def (ap f x) (f x))
 (ap assert (1, "a"))
 
-# expect error: assert has no result, and a function without a result is no value, where ap takes f:a->b
+# expect error: assert is a function without a result, which is no value, where ap takes f:a->b
 
 # ---
 (import imports.flow)
 (def (ap f x) (f x))
 (ap assert 1)
 
-# expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
+# expect error: assert is a function without a result, which is no value, where ap takes f:a->b
 
 # ---
 (import imports.flow)
 (1, "a") |> assert + 1
 
-# expect error: assert gives no value, where + takes x:a
+# expect error: assert gives no value, where + needs a value
 
 # ---
 # A @convert that gives the tuple, for one with a result and one without.

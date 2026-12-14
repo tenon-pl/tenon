@@ -24,14 +24,21 @@
 (import toy)
 (def (f n) (repeat n n))
 
-# expect error: def (f n): repeat takes p:[sym]->[sym]; n gives num
+# expect error: def (f n): n goes where repeat takes n:num and where repeat takes p:[sym]->[sym]
 
 # ---
 (import toy)
-(def (f n g) g |> (repeat n id) |> n)
+(def (f n:num g) g |> (repeat n id) |> n)
 
 # expect warning: (def (f n g) ...) is never used: it runs only where a later item calls it
 # expect warning: f: n does not read the previous step's output, which is dropped
+
+# ---
+# Without its type written n alone as a step is a function.
+(import toy)
+(def (f n g) g |> (repeat n id) |> n)
+
+# expect error: def (f n g): repeat takes n:num; n is a->b: n alone as a step is a function where no type is written for it; write n:TYPE
 
 # ---
 (import toy)
@@ -51,7 +58,7 @@
 (def (f n p g) g |> (repeat n p))
 (def (toy.steps g) g |> (f id id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
@@ -114,13 +121,13 @@
 (import toy)
 (def (f p g) g |> id |> p |> (filter (same (main p))))
 
-# expect error: def (f p g): filter takes l:[a]; here it gets a: (filter c:a->num l:[a]) [a]
+# expect error: def (f p g): filter takes l:[(a->b)?]; here it gets a, and no type holds itself: write p:TYPE
 
 # ---
 (import toy)
 (def (f r) r |> (tag r id))
 
-# expect error: def (f r): tag takes n:text; parameter r is [sym]
+# expect error: def (f r): r goes where tag takes g:[sym] and where tag takes n:text
 
 # ---
 (import toy)
@@ -196,14 +203,14 @@
 (def (f p:[sym]->[sym] g) g |> p)
 (def (toy.steps g) g |> (f id id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
 (def (f r:[sym] p:[sym]->[sym]) r |> p)
 (def (toy.steps g) g |> (f (id) id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
@@ -217,7 +224,7 @@
 (def (f p:[sym]->[sym] g) g |> p)
 (def (toy.steps g) g |> (if f id id))
 
-# expect error: def (toy.steps g): if takes x:([sym]->[sym], [sym]); here it gets [sym]: (if c:a->num p:a->b q:a->b x:a) b
+# expect error: def (toy.steps g): if takes c:a->num; f is ([sym]->[sym])->[sym]->[sym]
 
 # ---
 (import toy)
@@ -254,10 +261,17 @@
 
 # ---
 (import toy)
-(def (f p:[sym]->[sym] g) g |> id |> p)
+(def (f p:[sym]->[sym] g) g |> p)
 (def (toy.steps g) g |> (f (filter (same (main t)))))
 
 # expect error: unknown name t
+
+# ---
+(import toy)
+(def (f p:[sym]->[sym] g) g |> id |> p)
+(def (toy.steps g) g |> (f (filter (same (main t)))))
+
+# expect error: def (f p g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)

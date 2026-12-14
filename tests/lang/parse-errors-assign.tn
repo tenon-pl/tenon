@@ -56,7 +56,7 @@
 (import toy)
 (sym "x") |> main |> (if same id id)
 
-# expect error: same takes (r:a?, x:a?); here it gets sym?: (same r:a? x:a?) num where a: eq
+# expect error: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
 # ---
 (import toy)

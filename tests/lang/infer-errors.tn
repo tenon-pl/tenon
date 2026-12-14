@@ -39,31 +39,31 @@
 (def (f g) g |> (best 1 g))
 
 # expect signature f: (none)
-# expect error: def (f g): best takes g:[sym]; here it gets a function: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
+# expect error: def (f g): g goes where best takes g:[sym] and where best takes p:[sym]->[sym]...
 
 # ---
 (import toy)
 (def (f p g) g |> (best 1 p) |> (filter p))
 
-# expect error: def (f p g): filter takes c:a->num; p gives [sym], not a num
+# expect error: def (f p g): p goes where best takes p:[sym]->[sym]... and where filter takes c:sym->num here, for c:a->num
 
 # ---
 (import toy)
 (def (f p g) g |> id |> p |> (filter (same (main p))))
 
-# expect error: def (f p g): filter takes l:[a]; here it gets a: (filter c:a->num l:[a]) [a]
+# expect error: def (f p g): filter takes l:[(a->b)?]; here it gets a, and no type holds itself: write p:TYPE
 
 # ---
 (import toy)
 (def (f r) r |> (tag r id))
 
-# expect error: def (f r): tag takes n:text; parameter r is [sym]
+# expect error: def (f r): r goes where tag takes g:[sym] and where tag takes n:text
 
 # ---
 (import toy)
 (def (f p q) q |> (best 1 p) |> p |> (clip cap) |> (filter p))
 
-# expect error: def (f p q): filter takes c:a->num; p gives [sym], not a num
+# expect error: def (f p q): filter takes c:a->num; p is [sym]->[sym]
 
 # ---
 # A function given where a function of a function is taken is checked against that type.
@@ -77,7 +77,7 @@
 (def (ap f) (f size))
 (ap list.any)
 
-# expect error: the program writes its value (ap any) (the program starts with no previous output): [sym]->num has no show: function values have no impls
+# expect error: the program writes its value, and (ap any) gives [sym]->num: function values have no show
 
 # ---
 # A function of the right type is taken.

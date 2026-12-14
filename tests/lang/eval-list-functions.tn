@@ -5,7 +5,7 @@ b = (concat a (2 |> one))
 (print a b (concat b b) (b |> (concat a)) (b |> one))
 
 # expect signature a: (none)
-# expect error: one gets [num] by @junction apply and @junction each and @junction map alike: write the type it takes
+# expect error: one gets [num] by @junction apply and @junction each alike: write (one X), X the whole [num]
 
 # ---
 # map calls its function on each element; a list it gives stays one element.
@@ -34,7 +34,7 @@ b = (concat (1 |> one) (2 |> one))
 c = (b |> (map (union id id)) |> (concat (3 |> one |> one)))
 (print c (c |> (filter_map (index 1))) (c |> (filter_map (index 2))) (c |> (map (index 1))))
 
-# expect error: c = (b |> (map (union id id)) |> (concat (3 |> one |> one))): concat gets [[num]] by @junction apply and @junction each and @junction map alike: write the type it takes
+# expect error: c = (b |> (map (union id id)) |> (concat (3 |> one |> one))): concat gets [[num]] by @junction apply and @junction each alike: write (concat (3 |> one |> one) X), X the whole [[num]]
 
 # ---
 # The function of map runs once per element, in order.

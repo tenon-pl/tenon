@@ -116,7 +116,7 @@ f:num->num = (say 1)
 (def @inline (inc n) n + 1)
 (inc "a")
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: inc takes n:num; "a" gives text, not a num
 
 # ---
 # The infix @inline operators of num: errors name the call and operands as written.
@@ -137,42 +137,42 @@ o = (index 0 (list.one 1))
 # An operand meeting a type the body fixes is named alone, as an argument of a builtin is.
 (print (1.0 && 1))
 
-# expect error: 1.0 gives f64, not a num
+# expect error: && needs a num; 1.0 gives f64
 
 # ---
 (print (1 && 1.0))
 
-# expect error: 1.0 gives f64, not a num
+# expect error: && needs a num; 1.0 gives f64
 
 # ---
 (print (1.0 || 1))
 
-# expect error: 1.0 gives f64, not a num
+# expect error: || needs a num; 1.0 gives f64
 
 # ---
 (print (1 || "a"))
 
-# expect error: "a" gives text, not a num
+# expect error: || needs a num; "a" gives text
 
 # ---
 x = 1.0
 (print (1 && x))
 
-# expect error: x holds f64, not a num
+# expect error: && needs a num; x is f64
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (o || 1))
 
-# expect error: o gives num?, where a num is needed: write (else D o)
+# expect error: || needs a num; o is num?: write (else D o)
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (1 && o))
 
-# expect error: o gives num?, where a num is needed: write (else D o)
+# expect error: && needs a num; o is num?: write (else D o)
 
 # ---
 (print (1 >= 1.0))
@@ -186,14 +186,14 @@ o = (index 0 (list.one 1))
 (def @inline (<+> a b) a > 1)
 (print ("s" <+> 2))
 
-# expect error: "s" gives text, not a num
+# expect error: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
 (def @inline (<+> a b) (a && 1) + b)
 (print (1 <+> "s"))
 
-# expect error: "s" gives text, not a num
+# expect error: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
@@ -209,14 +209,14 @@ o = (index 0 (list.one 1))
 (def @inline (<+> a b) 1 || a)
 (print ("s" <+> 2))
 
-# expect error: "s" gives text, not a num
+# expect error: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
 (def @inline (<+> a b) 0 || (a && b))
 (print ("s" <+> 2))
 
-# expect error: "s" gives text, not a num
+# expect error: <+> needs a num; "s" gives text
 
 # ---
 (import imports.flow)
@@ -341,7 +341,7 @@ g
 (print ((list.one 1) |> m))
 (m (list.one 1))
 
-# expect error: m takes x:num; here it gets [num]: (m x:num) num
+# expect error: m takes x:num; (one 1) gives [num], not a num
 
 # ---
 (import imports.flow)
@@ -352,18 +352,39 @@ g
 # expect stderr: [2]
 
 # ---
-# A parameter with no type that is called takes what its body gives it, read once at the definition.
+# A function parameter that is called takes what its body gives it, read once at the definition.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (tk g:num->num) (g 1))
 (def (kk g) g)
-(def @inline (app f k) (print (f (kk inc)) k))
-(def (app2 f k) (print (f (kk inc)) k))
+(def @inline (app f:(num->num)->num k) (print (f (kk inc)) k))
+(def (app2 f:(num->num)->num k) (print (f (kk inc)) k))
 (app tk 5)
 (app2 tk 5)
 
 # expect stderr: 2 5
 # expect stderr: 2 5
+
+# ---
+# With no type written nothing tells whether it is given the function or what that gives.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def @inline (app f k) (print (f (kk inc)) k))
+(app tk 5)
+
+# expect error: def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (app2 f k) (print (f (kk inc)) k))
+(app2 tk 5)
+
+# expect error: def (app2 f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
 
 # ---
 # A body that starts with a function parameter calls it on the value at the call; a def has none there.

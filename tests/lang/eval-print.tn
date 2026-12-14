@@ -27,7 +27,7 @@ x3 |> main |> t = id |> (print t)
 two = (sym "(x & y) + (x | y)")
 two |> main |> (union id rewrite) |> u = id |> (print u)
 
-# expect error: rewrite takes g:[sym]; here it gets [sym?]: (rewrite g:[sym]) [sym]
+# expect error: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 (import toy)
@@ -60,7 +60,7 @@ x3 |> main |> (print k)
 x3 = (sym "x + 253")
 x3 |> main |> t = id |> (print t) |> (assert (else 0 (size (main t))) "m")
 
-# expect error: size takes s:sym; here it gets sym??: (size s:sym) num
+# expect error: size takes s:sym; (main t) gives sym??, not a sym
 
 # ---
 # At the top-level start, before any value, a function written alone is a function value.

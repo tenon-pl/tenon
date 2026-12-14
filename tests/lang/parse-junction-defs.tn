@@ -39,27 +39,27 @@
 # No step of a @junction or @convert body is handed the value before it.
 (def @junction (j step x) x |> step)
 
-# expect error: def @junction (j step x): parameter step is used as a->b and as a step on a (no @junction here hands it the value it reads)
+# expect error: def @junction (j step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @junction (j step l) l |> (list.map step))
 
-# expect error: def @junction (j step l): map takes l:[a]; here it gets [a]: (map f:a->b l:[a]) [b] (no @junction here hands it the value it reads)
+# expect error: def @junction (j step l): map takes l:[a], but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @convert (c x) x |> list.one)
 
-# expect error: def @convert (c x): one takes x:a; here it gets a: (one x:a) [a] (no @junction here hands it the value it reads)
+# expect error: def @convert (c x): one takes x:a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @junction (j step o) o |> (case (some v) (step v) none none))
 
-# expect error: def @junction (j step o): case takes x:a?; here it gets a?: (case some:a->b none:b x:a?) b (no @junction here hands it the value it reads)
+# expect error: def @junction (j step o): case takes x:a?, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @junction (j step x) (step x) |> id * 2)
 
-# expect error: def @junction (j step x): id * 2 takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: def @junction (j step x): id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @junction (j step x) (j step x))

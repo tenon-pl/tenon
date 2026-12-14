@@ -127,7 +127,7 @@ fn assignments() {
     same("(limit=4)", "limit   =   4");
     same("limit = size * 2 + 1 |> (on_chars rewrite)", "limit = ((size * 2) + 1) |> (on_chars rewrite)");
     let e = probe_on("sym", "budget = unlimited").unwrap_err();
-    assert!(e.contains("budget holds tally, so it cannot be bound to num: unlimited gives num"), "{e}");
+    assert!(e.contains("budget holds tally, so it cannot be bound to num: unlimited is num"), "{e}");
     assert_eq!(written("use_upper = unlimited").unwrap(), "use_upper = unlimited");
     assert_eq!(written("limit = unlimited + 1").unwrap(), "limit = unlimited + 1");
     same("limit = -keep * 2", "limit = ((-keep) * 2)");

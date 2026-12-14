@@ -86,12 +86,32 @@ h:_->_->_ = add
 (def (inc n:num) n + 1)
 (def (even n:_ f:_->_) (if (n == 0) (f 1) (odd (n - 1) f) 0))
 (def (odd n:_ f:_->_) (if (n == 0) (f 0) (even (n - 1) f) 0))
-(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
+(def (again x:_ f:_->_ n:num) (if (n == 0) (id x) (again (f x) f (n - 1)) 0))
 (print (even 10 inc) (even 3 inc) (again 1 (id * 2) 5) (again "a" id 3))
 
 # expect stderr: 2 1 32 a
 # expect signature even: (even n:num f:num->a) a
+# expect signature odd: (odd n:num f:num->a) a
 # expect signature again: (again x:a f:a->a n:num) a
+
+# ---
+# A parameter alone where a function is taken is that function, so a value given for it is
+# one that gives it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
+(print (again 1 (id * 2) 5))
+
+# expect signature again: (none)
+# expect error: * needs a num; id is a->a (what is written for a function that takes a function is that function, and reads no value)
+
+# ---
+(import imports.flow)
+(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
+1
+
+# expect signature again: (again x:num->a f:(num->a)->a n:num) a
+# expect value: 1
 
 # ---
 # In a group a tuple given for a type with `_` at a position is read by the type inferred there,
@@ -247,7 +267,7 @@ g:num->(lz _) = (count 5)
 (def (inc n:num) n + 1)
 (def (f x) h:num->_ = inc |> y = (h x) |> h:_->_ = show |> (h y))
 
-# expect error: def (f x): h holds num->num; show gives text, not a num
+# expect error: def (f x): h holds num->num; show is a->text
 
 # ---
 (import imports.flow)
@@ -264,12 +284,12 @@ f:text->num = 3
 # expect error: f holds num->num, so it cannot be bound to text->num
 
 # ---
-# A part nothing fixes is an error only where the type is needed, as of a type not written.
+# A part that the item that binds the variable does not tell is an error.
 (import imports.flow)
 f:_->_ = id
 (print (f 1) (f "a"))
 
-# expect error: "a" gives text, not a num
+# expect error: f holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -454,7 +474,7 @@ f:_->foo = 3
 (type (lz a) <nil | cons: (a, num->(lz a))>)
 (def (f l) (case nil 0 (cons (x, next)) 1 l))
 
-# expect error: def (f l): position 1 of the previous step's output gives num->(lz a), a function value: a variable holds one where a function type is written for it, as in (x, next:num->(lz _)) = the previous step's output
+# expect error: def (f l): position 1 of the value gives num->(lz a), a function value: a variable holds one where a function type is written for it, as in (x, next:num->(lz _)) = ...
 
 # ---
 (import imports.flow)
@@ -541,7 +561,7 @@ f:_->foo = 3
 (print (f 1 2) (f 1.5 2.0))
 (print (f 1 2.0))
 
-# expect error: 1 gives num, not an f64
+# expect error: f takes y:num here, for y:a; 2.0 gives f64, not a num: write a value of type num
 
 # ---
 # The right side of a variable of one parameter that lacks none is the function it gives, so
@@ -552,4 +572,4 @@ f:_->foo = 3
 (def (g x:text) h:_->_ = (f 2) |> j:text->num->num = h |> (j x 3))
 (print (g "any"))
 
-# expect error: def (g x): j holds text->num->num; h gives num->num
+# expect error: def (g x): j holds text->num->num; h is num->num

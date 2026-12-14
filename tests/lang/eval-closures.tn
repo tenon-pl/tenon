@@ -26,4 +26,4 @@ sub |> c8 |> r7 = id |> (print "and its sequence:" r7)
 (def (c9 g) g |> main |> (g9 id) |> (if (limit == 3) id empty))
 sub |> c9 |> r8 = id |> (print "a def's assignment ends with its run:" r8)
 
-# expect error: def (c1 g): rewrite takes g:[sym]; here it gets a?: (rewrite g:[sym]) [sym]
+# expect error: def (f1 p g): id gets [a] by @junction apply and @junction each and @junction keep_some and @junction map alike: write (id X), X the whole [a]

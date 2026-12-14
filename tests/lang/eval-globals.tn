@@ -20,7 +20,7 @@ s = "y"
 t = (sym "x")
 (sym "y") |> (index 0) |> t = id
 
-# expect error: t holds sym, so it cannot be bound to sym?: id gives sym?; write (else D id)
+# expect error: t holds sym, so it cannot be bound to sym?: id gives sym?: write (else D id)
 
 # ---
 # A later definition replaces the earlier in place, with the same type.
@@ -49,14 +49,14 @@ xs
 ts = ((sym "x") |> (union id (sym "y")) |> show)
 ts
 
-# expect error: ts = ((sym "x") |> (union id (sym "y")) |> show): show gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: ts = ((sym "x") |> (union id (sym "y")) |> show): show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # A number function on none gives none: the global holds num?.
 n = ((sym "x") |> (filter 0) |> (index 0) |> size)
 n
 
-# expect error: n = ((sym "x") |> (filter 0) |> (index 0) |> size): filter takes l:[a]; here it gets a sym: (filter c:a->num l:[a]) [a] (no @junction here hands it the value it reads)
+# expect error: n = ((sym "x") |> (filter 0) |> (index 0) |> size): filter takes l:[a]; here it gets a sym: (filter c:a->num l:[a]) [a] (no @junction here hands a step the value before it)
 
 # ---
 # A local of the same right side.
@@ -80,21 +80,21 @@ f
 k = 3
 k = ((sym "x") |> (union id (sym "y")) |> size)
 
-# expect error: k = ((sym "x") |> (union id (sym "y")) |> size): k holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]
+# expect error: k = ((sym "x") |> (union id (sym "y")) |> size): k holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]: write (size X), X one sym of [sym]
 
 # ---
 # A redefined global of the library that holds a number takes no list.
 (import toy)
 toy.limit = ((sym "x") |> (union id (sym "y")) |> size)
 
-# expect error: toy.limit = ((sym "x") |> (union id (sym "y")) |> size): limit holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]
+# expect error: toy.limit = ((sym "x") |> (union id (sym "y")) |> size): limit holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]: write (size X), X one sym of [sym]
 
 # ---
 # Bound in a pipeline, the same.
 (import toy)
 (def (toy.steps g) g |> limit = ((sym "x") |> (union id (sym "y")) |> size) |> g)
 
-# expect error: def (toy.steps g): limit holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]
+# expect error: def (toy.steps g): limit holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]: write (size X), X one sym of [sym]
 
 # ---
 # A def body that assigns a name the source defines later as a global variable binds that global,

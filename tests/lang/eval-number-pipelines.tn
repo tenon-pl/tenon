@@ -38,4 +38,4 @@ n = (t |> (limit = 3 |> (vowels main)))
 (print "B" n (t |> (vowels main)))
 t |> k = ((u = (union id) |> main |> size |> (else 0)) > 0) |> (print k u limit)
 
-# expect error: n = (t |> (limit = 3 |> (vowels main))): main gives sym?, where a sym is needed: write (else D main)
+# expect error: n = (t |> (limit = 3 |> (vowels main))): vowels takes s:sym; main gives sym?, not a sym: write (else D main)

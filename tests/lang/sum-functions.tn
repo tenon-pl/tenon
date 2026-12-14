@@ -429,7 +429,7 @@ v = (mk 4)
 (def (inc n:num) n + 1)
 (on inc)
 
-# expect error: on takes v:num->num->num: (on v:num->num->num) sw; inc is num->num
+# expect error: on takes v:num->num->num; inc is num->num
 
 # ---
 # A carried function type is written with a result.
@@ -444,7 +444,7 @@ v = (mk 4)
 (def (say n:num) (print n))
 (b say)
 
-# expect error: say has no result, and a function without a result is no value, where b takes v:a
+# expect error: say is a function without a result, which is no value, where b takes v:a
 
 # ---
 # A sum that carries a function derives no impl, however deep the function is.
@@ -615,4 +615,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: def (f g): position 0 of the tuple takes text->text; g gives num, not a text: write a value of type text
+# expect error: def (f g): position 0 of the tuple takes num->num; g is text->num

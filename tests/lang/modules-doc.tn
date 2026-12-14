@@ -22,7 +22,7 @@ inc = 3
 (import imports.flow)
 (print ("a" && 1))
 
-# expect error: "a" gives text, not a num
+# expect error: && needs a num; "a" gives text
 
 # ---
 # modules.md section 2: module names are apart from the names of variables; the tags of a
@@ -106,7 +106,7 @@ list = 3
 (import imports.md_plain)
 (print (md_plain (list.one 1)))
 
-# expect error: imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; here it gets a num: (md_inc n:num) num (no @junction here hands it the value it reads)
+# expect error: imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # modules.md section 3: a function of another module redefined by its full name takes the

@@ -87,28 +87,28 @@ o = (list.index 5 l)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l < l))
 
-# expect error: l holds [num], not a num
+# expect error: l < l: [num] has no ord, though num has
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l + 1))
 
-# expect error: l holds [num], not a num
+# expect error: l + 1 has operands of two types: [num] and num
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 (print (inc == inc))
 
-# expect error: inc == inc: num->num has no eq: function values have no impls
+# expect error: == needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 # ! && || take only num.
 (import imports.flow)
 (print (!(1.0)))
 
-# expect error: 1.0 gives f64, not a num
+# expect error: ! needs a num; 1.0 gives f64
 
 # ---
 # Numeric functions, else, same, any and all.
@@ -163,14 +163,14 @@ e = (l |> (filter 0))
 l = (list.concat (list.one 1) (list.one 2))
 (print ((list.index 5 l) + 1))
 
-# expect error: (index 5 l) gives num?, where a num is needed: write (else D (index 5 l))
+# expect error: (index 5 l) + 1 has operands of two types: num? and num: write (else D (index 5 l))
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> (filter (list.index 0 l))))
 
-# expect error: (index 0 l) gives num?, where a num is needed: write (else D (index 0 l))
+# expect error: filter takes c:num->num here, for c:a->num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 
 # ---
 # Pipelines in parentheses.

@@ -8,7 +8,7 @@
 (import toy)
 (def (toy.steps g) g |> main |> (if ((else 0 (rewrite |> main |> size)) < (else 0 size)) id id))
 
-# expect error: def (toy.steps g): size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: def (toy.steps g): in (else 0 (rewrite |> main |> size)) < (else 0 size): rewrite takes [sym], size takes sym; here it gets sym?, which no @junction makes a value that goes to all of them
 
 # ---
 (import toy)
@@ -20,7 +20,7 @@
 (import toy)
 (def (toy.steps g) g |> (if ((else 0 (size (main (rewrite)))) < (else 0 (vowels (main ((clip cap) |> upper))))) id id))
 
-# expect error: def (toy.steps g): (main rewrite) gives sym?, where a sym is needed: write (else D (main rewrite))
+# expect error: def (toy.steps g): size takes s:sym; (main rewrite) gives sym?, not a sym: write (else D (main rewrite))
 
 # ---
 (import toy)
@@ -44,13 +44,13 @@
 (import toy)
 (def (toy.steps g) g |> (if ((rewrite |> id) < 3) id id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
 (def (f g:[sym]) (on_main 0 size g) > (g |> rewrite |> size))
 
-# expect error: def (f g): size takes s:sym and gives num; here it gets [sym]: write (size X), X one sym of it
+# expect error: def (f g): (on_main 0 size g) > (g |> rewrite |> size) has operands of two types: num and [num]: write (size X), X one sym of [sym]
 
 # ---
 (import toy)
@@ -63,7 +63,7 @@
 (import toy)
 (def (toy.steps g) g |> id |> t = (rewrite |> size) |> t = id)
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
@@ -111,14 +111,14 @@
 (def (h r g) g |> (repeat 2 r))
 (def (toy.steps g) g |> (f rewrite) |> (h id))
 
-# expect error: def (toy.steps g): f gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): f gets [sym] by @junction apply and @junction each alike: write (f rewrite X), X the whole [sym]
 
 # ---
 (import toy)
 (def (h r) r)
 (def (toy.steps g) g |> (h id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 # An expression whose operand is a pipeline in parentheses is a step on each element of a list,

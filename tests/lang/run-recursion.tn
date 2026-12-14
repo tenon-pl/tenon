@@ -60,9 +60,17 @@
 # ---
 (import toy)
 (def (f t) t |> f |> id)
-(sym "x") |> f
+(sym "x") |> n:num = f |> n
 
 # expect error: recursion deeper than 2000 calls in f, the run's limit
+
+# ---
+# Nothing tells the type of what it gives.
+(import toy)
+(def (f t) t |> f |> id)
+(sym "x") |> f
+
+# expect error: the program writes its value f, and nothing tells its type: write it, as in x:TYPE = f
 
 # ---
 (import toy)
@@ -89,9 +97,16 @@
 # ---
 (import toy)
 (def (f n:num t) t |> (f (n + 1)) |> id)
-(sym "x") |> (f 0)
+(sym "x") |> n:num = (f 0) |> n
 
 # expect error: recursion deeper than 2000 calls in f, the run's limit
+
+# ---
+(import toy)
+(def (f n:num t) t |> (f (n + 1)) |> id)
+(sym "x") |> (f 0)
+
+# expect error: the program writes its value (f 0), and nothing tells its type: write it, as in x:TYPE = (f 0)
 
 # ---
 # A call's value arguments are evaluated before it counts a level: pred, called for the last deep, is as deep as that deep, at the limit.

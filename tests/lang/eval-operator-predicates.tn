@@ -19,11 +19,11 @@ xs = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 xs = (list.concat (list.one 1) (list.one 2))
 (list.filter (id == 2) xs)
 
-# expect error: id == 2 takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # The same with an operator defined @inline (> is (< y x)), for all.
 xs = (list.concat (list.one 1) (list.one 2))
 (list.all (id > 0) xs)
 
-# expect error: id > 0 takes num; here it gets a num (no @junction here hands it the value it reads)
+# expect error: id > 0 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))

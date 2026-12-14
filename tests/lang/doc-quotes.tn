@@ -21,7 +21,7 @@ b = 2
 (def (inc n:num) n + 1)
 (print (inc "a"))
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: inc takes n:num; "a" gives text, not a num
 
 # ---
 # errors.md, tuples.md: the step at a function-type position of a tuple does not fit.
@@ -29,7 +29,7 @@ b = 2
 (def (f t:(num->num, num)) 1)
 (print (f (show, 1)))
 
-# expect error: position 0 of the tuple takes num->num; show gives text, not a num
+# expect error: position 0 of the tuple takes num->num; show is a->text
 
 # ---
 # errors.md, expressions.md, traits.md: X? on one side and X on the other.
@@ -231,7 +231,7 @@ x = 1
 (import imports.flow)
 (list.one 1) |> show
 
-# expect error: show gets [num] by @junction apply and @junction map alike: write the type it takes
+# expect error: show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]
 
 # ---
 # traits.md: attributes of a program's trait.

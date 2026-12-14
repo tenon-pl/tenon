@@ -63,7 +63,7 @@
 (def (f) g = "a" |> (n, g) = (1, 2) |> n)
 (f)
 
-# expect error: def (f): g holds text, so it cannot be bound to num: position 1 of (1, 2) gives num
+# expect error: def (f): g holds text, so it cannot be bound to num: 2 gives num
 
 # ---
 # tuples.md section 4: the examples.

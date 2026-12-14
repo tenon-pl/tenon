@@ -73,7 +73,7 @@ q |> (assert 1)
 (def (sq n:num) n * n)
 (def (under k) sq <= k)
 
-# expect error: def (under k): sq gives num->num here, where <= needs a value (the body starts with no previous output)
+# expect error: def (under k): <= needs a value; sq is num->num (the body starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -178,4 +178,4 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (say x:num) (print "v" x))
 (id say)
 
-# expect error: say has no result, and a function without a result is no value, where id takes x:a
+# expect error: say is a function without a result, which is no value, where id takes x:a

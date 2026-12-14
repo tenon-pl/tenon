@@ -4,4 +4,4 @@ tenon -e "(assert 0 1)"
 1
 ==== stdout
 ==== stderr
-error: 1 gives num, not a text
+error: assert takes msg:text; 1 gives num, not a text

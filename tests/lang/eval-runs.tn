@@ -4,7 +4,7 @@
 sub = (sym "(x | y) - (x & y)")
 sub |> main |> p = id |> (scope steps) |> p |> r1 = id |> (print "a def has its own list variables:" r1)
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
@@ -21,4 +21,4 @@ sub |> p = id |> f |> p |> r3 = id |> (print "a def has its own list variables:"
 sub |> (union id) |> q = id |> g |> q |> r6 = id |> (print "an @inline def binds its own list variables, not the caller's:" r6)
 (sub |> s4 = empty |> g |> (if (limit == 3) (s4 = id) id) |> s4) |> r7 = id |> (print "and its sequence: the assignment reaches the steps after it:" r7)
 
-# expect error: def (f g2): id gets [sym] by @junction apply and @junction map alike: write the type it takes
+# expect error: def (f g2): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]

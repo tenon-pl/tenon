@@ -59,7 +59,7 @@ toy.keep = "a"
 q |> sym |> (shown main) |> sym |> (assert 1 q) |> (tag q id) |> main |> show
 
 # expect signature shown: (none)
-# expect error: main gives sym?, where a sym is needed: write (else D main)
+# expect error: shown takes t:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
@@ -89,7 +89,7 @@ f:sym->text = show
 (def (ap h:sym->text t:sym) (h t))
 (sym "x") |> (print (f main) (ap show main) (ap f main)) |> main |> f
 
-# expect error: main gives sym?, where a sym is needed: write (else D main)
+# expect error: f takes sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
