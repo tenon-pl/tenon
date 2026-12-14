@@ -396,6 +396,14 @@ pub fn cond_name<C: Cond<Sym>>(cx: &Cx, c: &C, _: &Sym) -> Arc<str> {
     c.name(cx).into()
 }
 
+pub fn same_cond<C: Cond<Sym>, D: Cond<Sym>>(cx: &Cx, c: &C, d: &D, _: &Sym) -> bool {
+    c.id(cx).is_some() && c.id(cx) == d.id(cx)
+}
+
+pub fn place(c: &str, s: &Sym) -> Option<usize> {
+    s.0.chars().position(|x| c.starts_with(x))
+}
+
 pub fn pair_name<A, P: Step<A, u64>>(cx: &Cx, p: &P, _: u64) -> Arc<str> {
     p.name(cx).into()
 }
@@ -448,6 +456,7 @@ pub fn library() -> Library {
     l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));
     l.typed("toy.step_name", typed!(step_name::<RunStep<List<Sym>, List<Sym>>>));
     l.typed("toy.cond_name", typed!(cond_name::<RunCond<Sym>>));
+    l.typed("toy.same_cond", typed!(same_cond::<RunCond<Sym>, RunCond<Sym>>));
     l.typed("toy.pair_name", typed!(pair_name::<Value, RunStep<Value, u64>>));
     l.typed("toy.step_names", typed!(step_names::<RunStep<List<Sym>, List<Sym>>>));
     l.on_start(start);

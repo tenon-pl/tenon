@@ -1023,8 +1023,8 @@ struct Bound {
 impl Bound {
     /// Whether code of `facts` may bind a global variable: it binds or defines one itself (its
     /// closures included), calls a function that may, or, where `any`, runs code it cannot name
-    /// (a function value, a function argument, a dictionary's method other than an `extern` of an
-    /// implementation without constraints).
+    /// (a function value, a function argument, a dictionary's method other than a `@pure` one or an
+    /// `extern` of an implementation without constraints).
     fn may(&self, facts: &Binds) -> bool {
         facts.sets || facts.defines || (self.any && facts.unknown) || facts.calls.iter().any(|&h| self.fns[h as usize])
     }
@@ -1121,6 +1121,12 @@ impl Binds {
     }
 }
 
+/// Whether a method of the dictionary `d` may bind a global variable: not where every method of
+/// its trait is `@pure`.
+fn runs_code(d: &DictExpr) -> bool {
+    !d.tr().is_some_and(super::lower::pure_trait)
+}
+
 /// `Binds` of `stmts` of `f`. A function argument that is a closure of `f` is code it names:
 /// `closures` holds the `Binds` of the body of each met so far, which a call passing it takes
 /// in. `scopes` gets those of each sequence scope met.
@@ -1154,25 +1160,24 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Op
             Rhs::Call(c) => {
                 out.calls.insert(c.f);
                 let u = unnamed(&mut c.args.iter(), &mut out, closures);
-                out.unknown |= u || !c.dicts.is_empty();
+                out.unknown |= u;
             }
             Rhs::Builtin(c) => {
                 let u = unnamed(&mut c.args.iter().chain(&c.last), &mut out, closures);
-                out.unknown |= u || !c.dicts.is_empty();
+                out.unknown |= u || c.dicts.iter().any(runs_code);
             }
             Rhs::Method(m) => {
                 let named = matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && externs[*imp as usize][m.index]);
                 let u = unnamed(&mut m.args.iter().chain(&m.last), &mut out, closures);
-                out.unknown |= u || !named;
+                out.unknown |= u || !named && runs_code(&m.dict);
             }
             Rhs::Apply(_) => out.unknown = true,
             Rhs::Define(..) => out.defines = true,
             Rhs::Convert(c, _) => match c {
-                Conv::Fn { f: h, dicts, .. } => {
+                Conv::Fn { f: h, .. } => {
                     out.calls.insert(*h);
-                    out.unknown |= !dicts.is_empty();
                 }
-                Conv::Builtin { dicts, .. } => out.unknown |= !dicts.is_empty(),
+                Conv::Builtin { dicts, .. } => out.unknown |= dicts.iter().any(runs_code),
             },
             _ => {}
         }
@@ -1202,9 +1207,9 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Op
 /// statements in between neither bind nor move `y`, or for a global
 /// cannot bind a global variable. A copy is not made where the copy is the last read of `y`, and
 /// the statement reading `x` does not read `y`. A global is borrowed where nothing in that
-/// statement can bind a global variable: a builtin given no function or only closures that
-/// cannot, a function that borrows `x` (`lends`) and cannot bind one (`binds`), or a case where
-/// no code binds one, and the statement makes no self tail call, which would leave the borrow.
+/// statement can bind a global variable: a builtin given only closures
+/// that cannot and dictionaries of traits whose methods are all `@pure`, a function that borrows
+/// `x` (`lends`) and cannot bind one (`binds`), or a case where no code binds one, and the statement makes no self tail call, which would leave the borrow.
 fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bound) {
     let (_, closure_facts, _) = binds.of(f);
     let mut reads = vec![0u32; f.locals.len()];
@@ -1339,7 +1344,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             StmtKind::SetGlobal(..) => return false,
         };
         match r {
-            Rhs::Builtin(c) => !global || !binds.any || c.args.iter().chain(&c.last).all(quiet),
+            Rhs::Builtin(c) => !global || !binds.any || c.args.iter().chain(&c.last).all(quiet) && !c.dicts.iter().any(runs_code),
             Rhs::Case(_) => !global || !binds.any,
             Rhs::Call(c) if c.tail == Tail::No => {
                 !global || (!binds.fns[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))

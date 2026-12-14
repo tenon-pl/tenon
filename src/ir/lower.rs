@@ -775,6 +775,11 @@ fn registered_trait(full: Full) -> Option<&'static Arc<crate::types::traits::Tra
     crate::types::traits::registered().iter().find(|t| t.full_name() == full)
 }
 
+/// Whether every method of the registered trait of full name `full` is `@pure`.
+pub(super) fn pure_trait(full: Full) -> bool {
+    registered_trait(full).is_some_and(|t| t.methods.iter().all(|m| m.sig.pure))
+}
+
 /// The Rust trait the registered trait of full name `full` declares (`@rust PATH`), with each
 /// method's Rust name and its parameter and result types in the trait's variable 0.
 pub fn rust_trait(full: Full) -> Option<RustTrait> {

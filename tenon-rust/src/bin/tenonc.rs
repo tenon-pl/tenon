@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use tenon_lang::shell::{note, put};
 use tenon_rust::cargo::{plain_path, toml_string};
 
 const USAGE: &str = "usage: tenonc FILE.tn [-o OUT.rs] [--ir] [--main]\n       tenonc build FILE.tn [-o DIR] [--debug]\n       tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]\n       tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]";
@@ -53,13 +54,13 @@ fn main() -> ExitCode {
             "--debug" if command != Command::Module => debug = true,
             f if !f.starts_with('-') && (files.is_empty() || matches!(command, Command::Tenon | Command::Python)) => files.push(f.to_string()),
             _ => {
-                eprintln!("{USAGE}");
+                note(format_args!("{USAGE}\n"));
                 return ExitCode::from(2);
             }
         }
     }
     let Some(file) = files.first().cloned() else {
-        eprintln!("{USAGE}");
+        note(format_args!("{USAGE}\n"));
         return ExitCode::from(2);
     };
     let built = match command {
@@ -70,12 +71,9 @@ fn main() -> ExitCode {
     };
     if let Some(built) = built {
         return match built {
-            Ok(exe) => {
-                println!("{}", exe.display());
-                ExitCode::SUCCESS
-            }
+            Ok(exe) => put(&format!("{}\n", exe.display())),
             Err(e) => {
-                eprintln!("error: {e}");
+                note(format_args!("error: {e}\n"));
                 ExitCode::from(1)
             }
         };
@@ -85,17 +83,14 @@ fn main() -> ExitCode {
             Some(o) => match std::fs::write(&o, text) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
-                    eprintln!("error: cannot write {o}: {}", e.kind());
+                    note(format_args!("error: cannot write {o}: {}\n", e.kind()));
                     ExitCode::from(1)
                 }
             },
-            None => {
-                print!("{text}");
-                ExitCode::SUCCESS
-            }
+            None => put(&text),
         },
         Err(e) => {
-            eprintln!("error: {e}");
+            note(format_args!("error: {e}\n"));
             ExitCode::from(1)
         }
     }
@@ -235,7 +230,7 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
         std::thread::spawn(move || {
             for line in std::io::BufRead::lines(std::io::BufReader::new(err)).map_while(Result::ok) {
                 if !line.starts_with("error: could not compile") {
-                    eprintln!("{line}");
+                    note(format_args!("{line}\n"));
                 }
             }
         })
@@ -249,7 +244,7 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
         Kind::Python(lib) => ("lib.rs", lib),
     };
     let (messages, errors) = tenon_rust::diagnose::diagnose(&String::from_utf8_lossy(&built.stdout), &dir.join("src").join(src), text);
-    eprint!("{messages}");
+    note(format_args!("{messages}"));
     if !built.status.success() {
         return Err(match errors {
             0 => format!("cargo build of {} failed", dir.display()),

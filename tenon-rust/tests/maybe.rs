@@ -1,5 +1,5 @@
 //! A library without std putting `@rust Option` on `(maybe a) <nothing | just: a>` in a source
-//! that declares `(rust crate::lib)`: a program on it, compiled to Rust (a crate under
+//! that declares `(rust crate::lib)`: a program on it, compiled to Rust (each a crate under
 //! `target/tenon-rust-maybe`) and run, writes what the closure compilation writes, and only its
 //! `extern` items have Rust paths; its foreign type `w` and m2's, also named `w`, are each their
 //! own Rust type. A process installs one set of libraries, so this is a binary of its own.
@@ -32,6 +32,18 @@ const PROGRAM: &str = "\
 
 const WRITES: &str = "5\n5\n4\nnothing\n8\n7\n7\n";
 
+/// The implementation of `eq` binds the global variable the host function comparing it is given.
+const BINDS: &str = "\
+(type bag <full: w | empty>)
+p = (full 1)
+(def (held) (case (full n) n empty 0 p))
+(impl (eq bag) (def (== x:bag y:bag) p = empty |> (held) + (case (full n) n empty 0 x)))
+(note (alike p))
+(note (held))
+(def (f x:bag) (alike x))
+(note (f p))
+";
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
@@ -50,22 +62,32 @@ fn only_extern_items_have_rust_paths() {
 
 #[test]
 fn compiled_code_holds_the_declared_option_tags_as_rust_option() {
+    both_paths("option", PROGRAM, WRITES);
+}
+
+#[test]
+fn a_comparison_binds_the_global_variable_a_host_function_compares() {
+    both_paths("binds", BINDS, "1\n1\n1\n");
+}
+
+/// `program` writes `writes` in process, and compiled to Rust in the crate `name` and run.
+fn both_paths(name: &str, program: &str, writes: &str) {
     tenon_lang::install(vec![lib::library()]).unwrap_or_else(|e| panic!("{e}"));
     let mut prog = Program::new();
-    prog.read(PROGRAM.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    prog.read(program.to_string()).unwrap_or_else(|e| panic!("{e}"));
     let (c, _) = prog.finish().unwrap_or_else(|e| panic!("{e}"));
     let out = Rc::new(RefCell::new(String::new()));
     let o = out.clone();
     let options = Options { output: Some(Rc::new(move |s: &str| o.borrow_mut().push_str(s))), ..Options::default() };
     execute(&c, &options).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(*out.borrow(), WRITES);
+    assert_eq!(*out.borrow(), writes);
 
     let module = tenon_rust::compile(&c).unwrap_or_else(|e| panic!("{}", e.message()));
     let root = root();
-    let dir = root.join("target/tenon-rust-maybe");
+    let dir = root.join("target/tenon-rust-maybe").join(name);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     let manifest = format!(
-        "[package]\nname = \"tenon-rust-maybe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntenon-lang = {{ path = {:?}, default-features = false }}\n\n[workspace]\n",
+        "[package]\nname = \"tenon-rust-maybe-{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntenon-lang = {{ path = {:?}, default-features = false }}\n\n[workspace]\n",
         root.display().to_string().replace('\\', "/")
     );
     std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
@@ -77,11 +99,11 @@ fn compiled_code_holds_the_declared_option_tags_as_rust_option() {
     );
     std::fs::write(dir.join("src/main.rs"), main).unwrap();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let target = dir.join("target");
+    let target = root.join("target/tenon-rust-maybe/target");
     let built = std::process::Command::new(&cargo).args(["build", "--quiet"]).current_dir(&dir).env("CARGO_TARGET_DIR", &target).output().unwrap();
     assert!(built.status.success(), "the generated crate does not build:\n{}", String::from_utf8_lossy(&built.stderr));
-    let exe = target.join("debug").join(format!("tenon-rust-maybe{}", std::env::consts::EXE_SUFFIX));
+    let exe = target.join("debug").join(format!("tenon-rust-maybe-{name}{}", std::env::consts::EXE_SUFFIX));
     let ran = std::process::Command::new(&exe).output().unwrap();
     assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"), WRITES);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"), writes);
 }

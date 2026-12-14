@@ -117,11 +117,15 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 
 - The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
 - Warnings (`warning: ...`), the error (`error: ...`) and what `print` writes go to stderr.
+- Where nothing reads stdout any more (`tenon prog.tn | head -1`), the value is dropped without a message, and the exit status is what it is otherwise.
+- Any other failure to write to stdout (a full disk) is `error: cannot write to stdout: ` and the system's reason, with exit status 1.
+- What cannot be written to stderr is dropped: the program goes on, and its value and exit status are what they are otherwise.
+- `tenon repl` ends at a failed write to stdout, with the exit status these rules give.
 
 | Exit status | When |
 |---|---|
 | 0 | the program ran to its end, with warnings or not; a session ended |
-| 1 | the program could not be read, a check error, a runtime failure |
+| 1 | the program could not be read, a check error, a runtime failure, stdout that cannot be written |
 | 2 | any other command line |
 
 <details>

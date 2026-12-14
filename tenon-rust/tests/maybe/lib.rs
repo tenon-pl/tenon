@@ -1,9 +1,9 @@
 //! The library `m` of the test `maybe`, without std: words, `@rust Option` on
-//! `(maybe a) <nothing | just: a>`, a trait and a definition, in a source that declares
+//! `(maybe a) <nothing | just: a>`, a trait, one whose methods are not `@pure`, and a definition, in a source that declares
 //! `(rust crate::lib)`; and the module `m2`, whose 32-bit words are also named `w`. The test and
 //! the crate it generates both include it as `crate::lib`.
 
-use tenon_lang::{Cx, Library, typed};
+use tenon_lang::{Cx, Error, Library, RunDict, Value, typed};
 
 pub const SOURCE: &str = "\
 # The module m: words and values that may be missing, without std.
@@ -26,6 +26,14 @@ pub const SOURCE: &str = "\
 
 # A word twice.
 (impl (twice w) (extern @pure (twice x:w) w))
+
+(infix none 4 ==)
+
+# Values compared; a comparison may bind global variables.
+(trait @equality @rust crate::lib::Eq (eq a) @rust eq (== x:a y:a) w)
+
+# 1 where x equals itself.
+(extern (alike x:a) w where a: eq)
 
 # n plus one.
 (def (inc n:w) n + 1)
@@ -54,6 +62,19 @@ pub const SOURCE2: &str = "\
 # x written to the output in decimal, on a line of its own.
 (extern @rust crate::lib::note32 (note x:m2.w))
 ";
+
+/// The Rust trait of `eq`.
+pub trait Eq<A> {
+    fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<u64, Error>;
+}
+
+tenon_lang::run_dict! {
+    impl<A> Eq<A> { fn eq(x: &A, y: &A) -> u64; }
+}
+
+pub fn alike<A, E: Eq<A>>(cx: &Cx, eq: &E, x: A) -> Result<u64, Error> {
+    eq.eq(cx, &x, &x)
+}
 
 pub fn seven() -> u32 {
     7
@@ -91,6 +112,7 @@ pub fn library() -> Library {
     l.typed("m2.note", typed!(note32));
     l.typed("m.+", typed!(add));
     l.typed("m.(twice w).twice", typed!(twice));
+    l.typed("m.alike", typed!(alike::<Value, RunDict>));
     l.typed("m.note", typed!(note));
     l.typed("m.note_maybe", typed!(note_maybe));
     l

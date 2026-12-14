@@ -428,7 +428,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个按它的路径名装成一个只有声明的库（同所有 import 一样从 `FILE` 的目录数起），和 std 一起装上，再读、查程序。
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
-- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`，流关闭了或写不进去时也一样（《[程序](program_cn.md#command)》第 4 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#tenonc)》 第 10.1 节）。
 
 <details>

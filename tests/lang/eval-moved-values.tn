@@ -226,3 +226,25 @@ a
 (mk f)
 
 # expect value: [2, 3, 4, 0]
+
+# ---
+# A copy read after a function argument assigns what it copies.
+(import imports.flow)
+(def (hd l:[num]) (else 0 (list.index 0 l)))
+(def (h3 f:num->num l:[num]) (f 1) + (hd l))
+(def (t n:num) xs = (list.one n) |> r = (h3 (y:num = id |> xs = (list.one 9) |> y + (hd xs)) xs) |> (r, xs))
+(def (t2 n:num) xs = (list.one n) |> ys = xs |> r = (h3 (y:num = id |> xs = (list.one 9) |> y + (hd xs)) ys) |> (r, xs))
+(def (t3 n:num) xs = (list.one n) |> r = (list.map (y = id |> xs = (list.concat xs (list.one y)) |> y) xs) |> (r, xs))
+(print (t 3) (t2 3) (t3 3))
+
+# expect stderr: (13, [9]) (13, [9]) ([3], [3, 3])
+
+# ---
+# A copy read after what it copies is given away.
+(def (hd l:[num]) (opt.else 0 (list.index 0 l)))
+(def (keep l:[num]) l)
+(def (u n:num) xs = (list.one n) |> ys = xs |> zs = (keep xs) |> (list.concat zs (list.one (hd ys) + (hd ys))))
+(def (u2 n:num) xs = (list.one n) |> ys = xs |> a = (hd ys) |> zs = (keep xs) |> (zs, a, (hd ys)))
+(print (u 3) (u2 4))
+
+# expect stderr: [3, 6] ([4], 4, 4)

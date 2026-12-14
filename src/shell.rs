@@ -1,7 +1,7 @@
 //! The command line `tenon`, for any set of libraries: `tenon FILE`, `tenon -e SOURCE`, `tenon -`
 //! (the program from stdin) or `tenon repl` (`docs/repl.md`).
 
-use crate::{Library, Options, Program, Ran, Session, execute, install};
+use crate::{Library, Options, Program, Session, execute, install};
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -15,7 +15,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
         return repl(libs);
     }
     if let Err(e) = install(libs) {
-        eprintln!("error: {e}");
+        note(format_args!("error: {e}\n"));
         return ExitCode::from(1);
     }
     let mut prog = Program::new();
@@ -24,7 +24,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
         [dash] if dash == "-" => {
             let mut t = String::new();
             if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut t) {
-                eprintln!("error: cannot read stdin: {}", e.kind());
+                note(format_args!("error: cannot read stdin: {}\n", e.kind()));
                 return ExitCode::from(1);
             }
             t
@@ -34,7 +34,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             let t = match std::fs::read_to_string(path) {
                 Ok(t) => t,
                 Err(e) => {
-                    eprintln!("error: cannot read {}: {}", path.display(), e.kind());
+                    note(format_args!("error: cannot read {}: {}\n", path.display(), e.kind()));
                     return ExitCode::from(1);
                 }
             };
@@ -44,31 +44,89 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             t
         }
         _ => {
-            eprintln!("usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl");
+            note(format_args!("usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl\n"));
             return ExitCode::from(2);
         }
     };
     let (compiled, warnings) = match prog.read(text).and_then(|_| prog.finish()) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("error: {e}");
+            note(format_args!("error: {e}\n"));
             return ExitCode::from(1);
         }
     };
     for w in warnings {
-        eprintln!("warning: {w}");
+        note(format_args!("warning: {w}\n"));
     }
-    match execute(&compiled, &Options::default()) {
-        Ok(Ran { written, .. }) => {
-            if let Some(v) = written {
-                println!("{v}");
-            }
-            ExitCode::SUCCESS
-        }
+    end(execute(&compiled, &Options::default()).map(|ran| ran.written))
+}
+
+/// What a command does with `ran`, what a program's run gave: its value, on a line, goes to
+/// stdout (`put`), its error to stderr with exit code 1.
+pub fn end(ran: Result<Option<String>, crate::Error>) -> ExitCode {
+    match ran {
+        Ok(Some(v)) => put(&format!("{v}\n")),
+        Ok(None) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("error: {e}");
+            note(format_args!("error: {e}\n"));
             ExitCode::from(1)
         }
+    }
+}
+
+/// Writes `text` to stdout; gives the exit code (`wrote`).
+pub fn put(text: &str) -> ExitCode {
+    let mut out = std::io::stdout().lock();
+    wrote(out.write_all(text.as_bytes()).and_then(|()| out.flush()))
+}
+
+/// The exit code after writing to stdout gave `r`: success too where nothing reads stdout any
+/// more, an error on stderr and 1 where writing failed otherwise.
+fn wrote(r: std::io::Result<()>) -> ExitCode {
+    match r {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+            note(format_args!("error: cannot write to stdout: {e}\n"));
+            ExitCode::from(1)
+        }
+        _ => ExitCode::SUCCESS,
+    }
+}
+
+/// Writes `text` to stderr, dropped where it cannot be written.
+pub fn note(text: std::fmt::Arguments) {
+    let _ = std::io::stderr().write_fmt(text);
+}
+
+/// Stdout, whose first failed write each later `flush` gives again.
+#[derive(Default)]
+struct Stdout(Option<std::io::Error>);
+
+impl Stdout {
+    fn keep<T>(&mut self, r: std::io::Result<T>) -> std::io::Result<T> {
+        r.map_err(|e| {
+            let again = copied(&e);
+            self.0.get_or_insert(e);
+            again
+        })
+    }
+}
+
+fn copied(e: &std::io::Error) -> std::io::Error {
+    e.raw_os_error().map_or_else(|| e.kind().into(), std::io::Error::from_raw_os_error)
+}
+
+impl Write for Stdout {
+    fn write(&mut self, text: &[u8]) -> std::io::Result<usize> {
+        let r = std::io::stdout().write(text);
+        self.keep(r)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if let Some(e) = &self.0 {
+            return Err(copied(e));
+        }
+        let r = std::io::stdout().flush();
+        self.keep(r)
     }
 }
 
@@ -133,7 +191,7 @@ impl Lines for Plain {
         match std::io::BufRead::read_line(&mut self.0, &mut line) {
             Ok(0) => Input::End,
             Err(e) => {
-                eprintln!("error: cannot read stdin: {}", e.kind());
+                note(format_args!("error: cannot read stdin: {}\n", e.kind()));
                 Input::End
             }
             Ok(_) => Input::Line(line.trim_end_matches(['\n', '\r']).to_string()),
@@ -254,16 +312,17 @@ fn repl(libs: Vec<Library>) -> ExitCode {
     let mut session = match Session::new(libs) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("error: {e}");
+            note(format_args!("error: {e}\n"));
             return ExitCode::from(1);
         }
     };
     let mut input = lines();
-    session_loop(&mut session, &mut *input, &mut std::io::stdout(), &mut std::io::stderr());
-    ExitCode::SUCCESS
+    let mut out = Stdout::default();
+    session_loop(&mut session, &mut *input, &mut out, &mut std::io::stderr());
+    wrote(out.flush())
 }
 
-/// The items and commands `input` reads until it ends or `:q`, fed to `session`: values and the
+/// The items and commands `input` reads until it ends, `:q` or a failed write to `out`, fed to `session`: values and the
 /// output of commands written to `out`, warnings and errors to `err`.
 pub(crate) fn session_loop(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, err: &mut dyn Write) {
     input.names(&|| session.complete(""));
@@ -281,7 +340,7 @@ struct State {
 
 fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, err: &mut dyn Write, st: &mut State) {
     let (mut text, mut block) = (String::new(), false);
-    loop {
+    while out.flush().is_ok() {
         let prompt = if block || !text.is_empty() { MORE } else { PROMPT };
         let line = match input.read(prompt) {
             Input::Line(l) => l,

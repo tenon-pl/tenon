@@ -839,7 +839,7 @@ let closure = run(|o| {
 **`Options { max_depth, output }`**
 
 - Depth is counted per run: a run started by `execute` again inside native code counts from 0, and `Fun::call` is counted together with the run it is in.
-- `None` (the default) is the output sink of the run that started this run. A run started by `execute` again inside a run from native code writes to the outer run's output sink, and the outermost is the process's stderr.
+- `None` (the default) is the output sink of the run that started this run. A run started by `execute` again inside a run from native code writes to the outer run's output sink, and the outermost is the process's stderr, where what cannot be written is dropped.
 - The output sink is thread state, restored when the run ends.
 - The core itself writes nothing to the output sink: a failed `assert` is an error, and warnings are returned.
 
@@ -907,7 +907,7 @@ Queries that do not change the session:
 
 - `repl` reads lines and writes output on a `Session` ([Interactive sessions](repl.md)); with feature `repl` on there is line editing in the terminal.
 - The program is in module `program`. The imports of `FILE` are searched from its directory, the others from the current directory.
-- Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`.
+- Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`. Closed streams and failed writes follow [Programs](program.md#command) section 4; `shell::end`, which the generated `main.rs` calls too, does this with what a run gave.
 
 **Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
 
@@ -1070,7 +1070,7 @@ Reading a `Global`:
 
 - `word()`: the number bound in the current scope, `Option<u64>`. `None` when the variable has no value yet (not in a run, before its definition). Global variables have no default value.
 - `value()`: the currently bound value; `Value::Nothing` when it has no value yet.
-- `with(v, f)`: the variable is `v` during `f`, like a sequence with only an assignment, and is restored after (for tests).
+- `with(v, f)`: the variable is `v` during `f`, like a sequence with only an assignment, and is restored after (for tests). A host function does not call it on a variable whose value the program gives it: compiled code lends the value in place (section 10.5), and the call panics.
 
 The toy host reads its time limit and other variables:
 
@@ -1205,7 +1205,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - `--ir` writes its IR (`ir::dump`).
-- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
+- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, by the same `shell::end` as `tenon`.
 - When `tenonc` itself fails it writes `error: ...` with exit code 1; on wrong usage, 2.
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
@@ -1476,8 +1476,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - a "has a value" flag that only `Global::word` reads, so `Global::word` gives `None` when there is no value.
 - Others are `Cell<Option<T>>` where `T` is `Copy`, else `RefCell<Option<T>>`; `None` means no value yet, and reading it is an internal error. Literals the program converts when it starts are held the same way.
 - An assignment records the value it hides in the innermost scope (`rt::scope`), which puts it back when the scope ends; dynamic scope follows [Variables and scope](variables.md).
-- A scope is opened only where something inside may bind a global variable: the ownership pass drops a call's scope (that of its body, or of the rounds of a self tail call loop) and a sequence's scope where nothing inside assigns one, calls a `def` that may, or (where any function binds one) runs code it cannot name: a function value, a function argument, or a trait method other than an `extern` of an implementation without constraints (a closure written in the same function, passed to a call, is read as part of it); the statements of a dropped sequence scope run in the block around it. A scope with nothing kept ends, or hands over to a self tail call, without touching what is kept.
-- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the statement of the same block that reads it once only borrows it, and nothing from the read up to there can bind a global variable. That statement is a builtin, a `def` that borrows that parameter and cannot bind one, or a case; what can bind follows the rule for scopes above. Where any code of the program binds a global variable, a builtin's function arguments must be closures of the function that cannot bind one, and a case is not borrowed in place; a statement that makes a self tail call never borrows one. There it is borrowed where it is (`with_gN`). A copy `let x = y` read once by such a statement of the same block, or by an unpack, which does not read `y` itself, is marked the same way where nothing in between binds or moves `y`, and that statement reads `y`.
+- A scope is opened only where something inside may bind a global variable: the ownership pass drops a call's scope (that of its body, or of the rounds of a self tail call loop) and a sequence's scope where nothing inside assigns one, calls a `def` that may, or (where any function binds one) runs code it cannot name: a function value, a function argument, or a trait method, other than a `@pure` one or an `extern` of an implementation without constraints (a closure written in the same function, passed to a call, is read as part of it); the statements of a dropped sequence scope run in the block around it. A scope with nothing kept ends, or hands over to a self tail call, without touching what is kept.
+- Reading a variable of the second kind clones it, except where the ownership pass marks the read in place: the statement of the same block that reads it once only borrows it, and nothing from the read up to there can bind a global variable. That statement is a builtin, a `def` that borrows that parameter and cannot bind one, or a case; what can bind follows the rule for scopes above. Where any code of the program binds a global variable, a builtin's function arguments must be closures of the function that cannot bind one, the traits of its constraints must have `@pure` methods only, and a case is not borrowed in place; a statement that makes a self tail call never borrows one. There it is borrowed where it is (`with_gN`). A copy `let x = y` read once by such a statement of the same block, or by an unpack, which does not read `y` itself, is marked the same way where nothing in between binds or moves `y`, and that statement reads `y`.
 
 **Errors**
 
