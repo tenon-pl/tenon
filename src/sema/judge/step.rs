@@ -411,8 +411,8 @@ impl<'a> Judge<'a> {
     fn instance(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args) -> Inst {
         let at = self.needs.len() as u32;
         let cell = Some(&args.cell);
-        if let Some(k) = self.own_at(f) {
-            self.needs.push((self.body, cell, Need::Own(k)));
+        if let Some(k) = self.own.at(f) {
+            self.need(cell, Need::Own(k));
             let o = &self.own[k];
             return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, vars: Vec::new(), needs: vec![DictSrc::Slot(at)], nothing: !o.gives, own: true };
         }
@@ -423,11 +423,11 @@ impl<'a> Judge<'a> {
         let result = of(&sig.result);
         match f {
             Fun::Def(_) if vars.is_empty() => {}
-            Fun::Def(c) => self.needs.push((self.body, cell, Need::Def(c, vars.clone()))),
-            Fun::Builtin(b) if compares(b) => self.needs.push((self.body, cell, Need::Compare(vars[0], Full::new(b.module, b.name)))),
+            Fun::Def(c) => self.need(cell, Need::Def(c, vars.clone())),
+            Fun::Builtin(b) if compares(b) => self.need(cell, Need::Compare(vars[0], Full::new(b.module, b.name))),
             Fun::Builtin(b) => {
                 for (k, t) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) != b.sig.each()) {
-                    self.needs.push((self.body, cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name))));
+                    self.need(cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name)));
                 }
             }
         }
@@ -489,7 +489,7 @@ impl<'a> Judge<'a> {
         let all = self.exprs.pop().expect("an expression");
         if all.is_empty() {
             s.equal(at(i), fills, v.ty);
-            self.codes[self.body][x as usize].same = v.var;
+            self.codes[self.body].vars[x as usize].same = v.var;
             out.append(&mut inner);
             return t;
         }
@@ -562,7 +562,7 @@ impl<'a> Judge<'a> {
         // The place of a parameter that holds a function as a value, not one of the run of the call.
         let kept = match f {
             Fun::Builtin(b) => b.last_at(args).or(b.last_fn(args)),
-            Fun::Def(c) => match self.own_at(f) {
+            Fun::Def(c) => match self.own.at(f) {
                 Some(k) => Some(self.own[k].params.len()),
                 None => Some(c.def.params.len()),
             },
@@ -667,7 +667,7 @@ impl<'a> Judge<'a> {
     fn each(&mut self, b: &'a BuiltinRef, args: &'a Args, t: T, needs: &mut Vec<DictSrc>) {
         for (_, tr) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) == b.sig.each()) {
             needs.push(DictSrc::Slot(self.needs.len() as u32));
-            self.needs.push((self.body, Some(&args.cell), Need::Trait(tr.clone(), t, Full::new(b.module, b.name))));
+            self.need(Some(&args.cell), Need::Trait(tr.clone(), t, Full::new(b.module, b.name)));
         }
     }
 

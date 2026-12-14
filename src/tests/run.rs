@@ -95,3 +95,17 @@ fn what_is_written_nests_to_any_depth() {
     let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();
     assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
 }
+
+#[test]
+fn many_functions_call_each_other() {
+    super::install();
+    let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();
+    let n = 4000;
+    let ring: String = (0..n).map(|k| format!("(def (f{k}n x:num) (if (x < 1) {k} (f{}n (x - 1)) 0))\n", (k + 1) % n)).collect();
+    assert_eq!(gives(format!("{ring}(f{}n 5)", n - 2)), "3");
+    // None of them gives a value, which only the last of the chain tells.
+    let silent: String = (0..n).map(|k| format!("(def (g{k}n x:num) (g{}n x))\n", k + 1)).collect();
+    let last = format!("(def (g{n}n x:num) y = (h x) |> (print y))\n(def (h x:num) (if (x < 1) 7 ((g{}n (x - 1)) |> 8) 0))\n", n - 3);
+    let p = passes(&format!("{silent}{last}(h 1)"));
+    assert_eq!(p.signature("g0n").as_deref(), Some("(g0n x:num)"));
+}

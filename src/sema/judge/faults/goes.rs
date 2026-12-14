@@ -68,7 +68,7 @@ impl<'a> Faults<'_, 'a> {
             _ => String::new(),
         };
         let start = if matches!(g, Ty::Fn(..)) && !matches!(taken, Ty::Fn(..)) { self.text.unfilled(&e) } else { String::new() };
-        let declared = |f: &Fun| self.j.own_at(f).is_none();
+        let declared = |f: &Fun| self.j.own.at(f).is_none();
         let write = self.holds_itself(n.i, have, want).or_else(|| self.hint(&e, &g, &to)).or_else(|| self.write_function(at, &e, &g, taken)).or_else(|| match (self.untyped(e.i, e.p), &g, taken) {
             (Some(x), Ty::Fn(..), w) if !matches!(w, Ty::Fn(..)) && self.text.calls(x, None).contains(&1) => Some(self.as_step(x)),
             (Some(x), Ty::Fn(ps, _), Ty::Fn(qs, _)) if ps.len() != qs.len() => Some(format!(": write {}:TYPE", slot(x))),

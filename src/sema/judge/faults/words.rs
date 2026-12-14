@@ -87,7 +87,7 @@ impl<'a> Faults<'_, 'a> {
     pub(super) fn sig(&mut self, f: &Fun) -> Sig {
         let mut s = sig(f).clone();
         let Fun::Def(c) = f else { return s };
-        match self.j.own_at(f) {
+        match self.j.own.at(f) {
             Some(k) => {
                 let o = &self.j.own[k];
                 for (p, t) in s.params.iter_mut().chain(&mut s.last).zip(o.params.iter().chain(&o.last)) {
