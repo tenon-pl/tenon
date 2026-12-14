@@ -2,6 +2,7 @@
 //! dictionaries of its calls, its calls of `@inline` functions as they are, and a scope wherever
 //! one may be needed. `def` and `tops` make it the core, once the source it is in is read.
 
+use super::expand::{Given, acts, runs};
 use super::writer::{Writer, global_ty};
 use super::packed::Packed;
 use super::uses::parts;
@@ -95,6 +96,15 @@ impl std::fmt::Debug for Drafts {
 /// The core of the function `d`, whose program defines `defs`, its calls of `@inline` functions
 /// expanded by those of `inlines`; the body of an `@inline` one in no scope.
 pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+    written(defs, d, inlines, false)
+}
+
+/// The core of the `@inline` function `d`, its calls of such functions left as `Callee::Inline`.
+pub(super) fn layer(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
+    written(defs, d, inlines, true)
+}
+
+fn written(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines, layer: bool) -> R<Code> {
     let draft = d.wheres.1.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
     let Draft { text, first, params, needs, .. } = &**draft;
     let mut body = draft.body.term(&draft.types);
@@ -116,7 +126,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
     }
     let mut tr = Writer::new(defs, d.sig.vars(), inlines);
     (tr.vars, tr.params) = (vars, params.clone());
-    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, tr };
+    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, layer, tr };
     f.value(&mut body)?;
     Ok(f.tr.finish(d.text, d.wheres.get(), params.clone(), d.sig.result.clone(), body))
 }
@@ -144,7 +154,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
     let mut modules: Vec<(usize, Sym)> = Vec::new();
     let mut out = Vec::new();
     let mut now: Vec<Option<(*const TopDraft, Vec<VarId>)>> = vec![None; c.seqs.len() + 1];
-    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, tr };
+    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, layer: false, tr };
     for t in c.program[from..].iter().filter(|t| t.run) {
         if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
             modules.push((out.len(), module(t.seq)));
@@ -256,6 +266,8 @@ struct Finish<'d, 'c> {
     /// The nodes of the text under way, and the number of the first.
     text: Vec<&'d Pipe>,
     first: u32,
+    /// The calls of `@inline` functions are left as `Callee::Inline`.
+    layer: bool,
 }
 
 impl Finish<'_, '_> {
@@ -292,7 +304,7 @@ impl Finish<'_, '_> {
                 let (binds, from) = (self.tr.binds, out.len());
                 let x = self.step(take(inner), out)?;
                 // To make a function value runs nothing.
-                let made = out.len() == from && matches!(&x, Some(Term { kind: Kind::Fn(f), .. }) if f.holds == Holds::Copies);
+                let made = !out[from..].iter().any(acts) && x.as_ref().is_some_and(|x| !runs(x) && self.tr.gives(x) == Given::Fn(Holds::Copies));
                 if made {
                     self.tr.binds = binds;
                 }
@@ -323,6 +335,16 @@ impl Finish<'_, '_> {
                         let now = self.latest(d);
                         if now.inline {
                             let nothing = now.sig.gives_nothing();
+                            if self.layer {
+                                c.callee = Callee::Inline(Box::new(self.tr.site(&now, &mut c.args)?));
+                                c.dicts = dicts.into();
+                                t.from = self.node(t.from);
+                                if nothing {
+                                    out.push(Stmt::Do(t));
+                                    return Ok(None);
+                                }
+                                return Ok(Some(t));
+                            }
                             let x = self.tr.expand(&now, &c.types, &dicts, std::mem::take(&mut c.args), out)?;
                             return Ok(match x {
                                 Some(x) if !nothing => Some(x),

@@ -543,6 +543,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             }
             Calls::Builtin(b) => self.builtin(t, c, b, tail),
             Calls::Def(d) => self.def_call(t, c, d, tail),
+            Calls::Inline(_) => unreachable!("a call expanded"),
         }
     }
 
