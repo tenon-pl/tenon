@@ -285,7 +285,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - **种类由类型定，类型由用法定。**写在步骤位置读上一步的输出（`g |> p`）、带参数调用（`(p x)`）、交给别的函数的函数参数时是函数参数；它给出的值去到要函数的地方时也是：`(def (kk g) g)`、`tk` 要 `g:num->num` 时，`(kk h) |> tk` 里的 `h`。否则是值参数。
 - **调用定下它的参数个数。** `(f a b)` 有写出的两个，`x |> f` 有一个，不管别的用处是什么，写了 `_` 时也一样。别的用处要的个数不同就是错误：`(def (u f) (f 1) + (t2 f))`（`t2` 见第 2.2 节）报 `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`。写了 `f:num->num->num` 时，`(f 1)` 是另一个参数的函数。所以把检查给出的类型写上，不会改变这样的调用的读法。
 - 交给值参数，或写在别的放值的地方时，它给出它存的东西。它所有的用法，作值的和作函数的，必须定出同一个类型。单独写成一步、没有上一步的输出可读时也是值：`(def (f x) (inc (x |> inc)))` 的 `x` 是 `num`。
-- **在给出值的一步之后当值读的，不是函数。**写了函数类型时，这个名字在那里会拿那个值被调用。所以别的用法说它是函数时是错误，要写出类型：`(def (f p g) g |> p |> (print p))`（见下）。前面没有值时，它就是它存的函数值。
+- **在给出值的一步之后当值读的，不是函数。**写了函数类型时，这个名字在那里会拿那个值被调用。所以别的用法说它是函数时是错误，要写出类型：`(def (f p g) g |> p |> (print p))`（见下）。前面没有值时，它就是它存的函数值。在 `@inline` 的函数体里，前面没有步骤给出值时，站在它前面的是调用处的值（第 4 节）。
 - **类型由检查定**，只从函数体推出：不看调用处，没有默认类型。函数体里所有用法一起解：交给 `sq` 是 `num`；`(def (f n) n + 1)` 是 `(f n:num) num`。
 - 函数体查完后还没定下的类型成为签名的类型变量，按出现的先后写成 `a b c ...`，跳过看得见的类型的名字（《[词法和语法](syntax_cn.md#types)》 第 4 节）。函数是多态的，每个调用处各自实例化。程序里不写类型变量。
 - 写的类型里可以用 `_` 把一部分留给检查（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）：不管推成什么类型，`p:_->_` 是一个参数的函数，`x:_` 是值，单独写在取函数的地方（第 2.2 节）和给出值的一步之后也一样。`(def (ap p:_->_ x:_) (p x))` 是 `(ap p:a->b x:a) b`。
@@ -514,7 +514,13 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
   isay                   # 在程序开头报错：`@inline` 函数不是函数值
   ```
 
-- 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。没写类型的参数的实参里，调用是读前面的值，还是作函数给出，看那个参数的类型；`(def (kk g) g)` 之后，`(def @inline (app f k) (print (f (kk inc)) k))` 是错误，要写出 `f` 的类型（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
+- 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。`x:_` 也是值。
+- 所以没写类型的参数，在写了函数类型就会对调用处的值调用的地方当值读时，不是函数；别的用法说它是函数时是错误，要写出类型。凡是读调用处的值的地方都一样：函数体开头，不给值的一步（赋值、`print`）之后，实参、操作数、元组位置里的调用、交给 `case` 的值，加不加括号都算。`(def (tk g:num->num) (g 1))`、`(def (inc n:num) n + 1)` 之后：
+  - `(def @inline (z x) x |> tk)` 是这个错误；
+  - `(def @inline (z x:_) x |> tk)` 把 `x` 存的函数给 `tk`，`(z inc)` 是 2；
+  - `(def @inline (z x:num->num) x |> inc)` 对调用处的值调用 `x`，`5 |> (z inc)` 是 7；
+  - `(def @inline (z x) (tk x))` 不是错误：取函数的地方，写不写类型 `x` 都是那个函数；单独写在元组位置上的 `x` 也一样。
+- 没写类型的参数的实参里，调用是读前面的值，还是作函数给出，看那个参数的类型；`(def (kk g) g)` 之后，`(def @inline (app f k) (print (f (kk inc)) k))` 是错误，要写出 `f` 的类型（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
 - 这是函数体露出来的唯一地方。它的参数仍只是头里写的，定义前的注释照头写。
 
 **检查**
@@ -541,7 +547,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 - 任何类型的参数都可以。
 - 参数的种类和调用处怎么读实参由签名定，和别的 `def` 一样（2.1 到 2.3）。给函数参数写的、给出函数值的东西在调用时求一次值，和值实参一样；函数体则放到读它的地方。
 - 函数体以最后一个参数单独开头时（没写类型或写的不是函数类型，同第 2 节），调用少写它时它是调用处上一步的输出，写出时是写出的值。
-- 值参数存实参给出的东西，也可以是函数值：`(def @inline (k g) g |> tk)` 之后，`(def (u h) (k h))` 是 `(u h:num->num) num`，`5 |> (k inc)` 给 `k` 的是函数 `inc`，和不带 `@inline` 时一样。
+- 值参数存实参给出的东西，也可以是函数值：`(def @inline (k g:_) g |> tk)` 之后，`(def (u h) (k h))` 是 `(u h:num->num) num`，`5 |> (k inc)` 给 `k` 的是函数 `inc`，和不带 `@inline` 时一样。
 - 以值、表达式或别的调用开头时，最后一个参数和别的参数一样，不管类型。
 - 开头的赋值的右边是值时（`x = t`、`(a, b) = (t, t)`），看它后面的第一步：`(def @inline (f t) x = t |> x)` 以值开头，`(f 1)` 写在没有上一步的输出的地方给出 1，同写在那里的 `x = 1 |> x`。没有值、什么都不读的一步也跳过：`(def @inline (log x:num) (print x) |> x)`。
 - 表达式、元组或调用里没有东西读上一步的输出时就是值，有没有括号都一样：`(def @inline (up x:num) (x + 1))` 和 `(def @inline (up x:num) x + 1)` 相同，`(up 7)` 在程序开头也是 8。
@@ -555,6 +561,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 
 - `unknown name x`：`(f 1) |> x`，调用之后读函数体绑定的变量。
 - `def @inline (never x): x + "a" + 1 has operands of two types: text and num`：函数体里的错误，在定义处报。
+- `x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds`：`(def @inline (z x) x |> tk)`，站在前面的是调用处的值，把是函数的参数当值读。还带着参数调用它时，如 `(def @inline (z x) x |> tk |> (x 4) + id)`，它不能写成 `x:_`，结尾是 `write x:num->num for that, or give x where a function is taken, for the one it holds`。
 - `h is @inline, a macro put in place where it is written, which is no function value: ...`：`(list.map h xs)`。
 
 </details>

@@ -349,3 +349,303 @@ f:num->num = (tell 1)
 (print (10 |> (z 2)))
 
 # expect stderr: 13
+
+# ---
+# A parameter without a type that is a function is not read as a value in an `@inline` body where its type
+# written would have it called on the value at the call. `x:_` is the function it holds.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) x |> tk)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+# With its type written it is called there.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:num->num) x |> tk)
+5 |> (z inc)
+
+# expect error: def @inline (z x): tk takes g:num->num; here it gets a num: (tk g:num->num) num
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) x |> tk)
+(def @inline (w x:num->num) x |> inc)
+(print (z inc) (5 |> (z inc)) (5 |> (w inc)))
+
+# expect stderr: 2 2 7
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect warning: (z inc) does not read the previous step's output, which is dropped
+
+# ---
+# The same in parentheses.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (kk x) |> tk)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) (kk x) |> tk)
+(def @inline (w x:num->num) ((kk x) |> inc))
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 2 7
+
+# ---
+# The same as an argument.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (nop n g) g)
+(def @inline (z x) (kk (nop 1 x)) |> tk)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (nop n g) g)
+(def @inline (z x:_) (kk (nop 1 x)) |> tk)
+(def @inline (w x:num->num) (nop 1 x) |> inc)
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 2 7
+# expect warning: def (nop n g): parameter n is never used in the body
+
+# ---
+# The same in a position of a tuple.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) ((kk x), 1) |> (f:num->num, n) = id |> (f n))
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) ((kk x), 1) |> (f:num->num, n) = id |> (f n))
+(def @inline (w x:num->num) ((kk x), 1) |> (m, n) = id |> m + n)
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 2 7
+# expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The same after an assignment.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) q:_ = 2 |> x |> tk)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) q:_ = 2 |> x |> tk)
+(def @inline (w x:num->num) q:_ = 2 |> x |> inc)
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 2 7
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+# expect warning: z: variable q is bound and never read
+# expect warning: w: variable q is bound and never read
+
+# ---
+# The same after a step that gives no value.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (print "a") |> x |> tk)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) (print "a") |> x |> tk)
+(def @inline (w x:num->num) (print "a") |> x |> inc)
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: a
+# expect stderr: a
+# expect stderr: 2 7
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The same in an operand.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (x |> tk) + 1)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) (x |> tk) + 1)
+(def @inline (w x:num->num) (x |> inc) + 1)
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 3 8
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The same in the value given to `case`.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (opt.some x) |> (case (some f:num->num) (f 1) none 2))
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x:_) (opt.some x) |> (case (some f:num->num) (f 1) none 2))
+(def @inline (w x:num->num) (opt.some x) |> (case (some n) n none 2))
+(print (z inc) (5 |> (w inc)))
+
+# expect stderr: 2 6
+# expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The same for a parameter that is not the last one, and for an operand of an `@inline` operator.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x y) x |> tk |> (id + y))
+(z inc 3)
+
+# expect error: def @inline (z x y): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def (tk g:num->num) (g 1))
+(def @inline (~~ n x) x |> tk |> (id + n))
+1
+
+# expect error: def @inline (~~ n x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or x:_ for the function it holds
+
+# ---
+# One called with arguments too is no `x:_`: the function it holds is read where a function is taken.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) x |> tk |> (x 4) + id)
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value at the call: write x:num->num for that, or give x where a function is taken, for the one it holds
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (tk x) |> (x 4) + id)
+(def @inline (w x:num->num) (tk x) |> (x 4) + id)
+(print (z inc) (w inc))
+
+# expect stderr: 7 7
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# Where no value stands before it, its type written changes nothing: where a function is taken, alone in a
+# position of a tuple and in a branch of a `case` that carries none.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (a x) (tk x))
+(def @inline (b x) (x, 1) |> (f:num->num, n) = id |> (f n))
+(def @inline (c x) (case (some f:num->num) (f 1) none (x |> tk) (list.index 0 (list.empty))))
+(def @inline (at x:num->num) (tk x))
+(def @inline (bt x:num->num) (x, 1) |> (f:num->num, n) = id |> (f n))
+(def @inline (ct x:num->num) (case (some f:num->num) (f 1) none (x |> tk) (list.index 0 (list.empty))))
+(print (a inc) (b inc) (c inc) (at inc) (bt inc) (ct inc))
+
+# expect stderr: 2 2 2 2 2 2
+# expect warning: (def (kk g) ...) is never used: it runs only where a later item calls it
+
+# ---
+# In a branch that carries a value, that one stands before it.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def @inline (z x) (case (some v) ((kk x) |> tk) + (x v) none 1 (opt.some 4)))
+(z inc)
+
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or read x where no value stands before it
+
+# ---
+# A `def` without `@inline` starts with no value, so the parameter is the function it holds there.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (a x) x |> tk)
+(def (b x) ((kk x) |> tk) + (x 1))
+(def (at x:num->num) x |> tk)
+(def (bt x:num->num) ((kk x) |> tk) + (x 1))
+(print (a inc) (b inc) (at inc) (bt inc))
+
+# expect stderr: 2 4 2 4
+
+# ---
+# No value stands before the body of a `@junction`, though its steps join those of the call.
+(import imports.flow)
+(def (nop g n) n)
+(def @junction (tell step x:text) (nop step 1) |> (step x))
+"a" |> (print id)
+
+# expect stderr: a
+# expect warning: def (nop g n): parameter g is never used in the body
+# expect value: a

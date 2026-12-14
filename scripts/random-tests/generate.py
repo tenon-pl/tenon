@@ -477,7 +477,7 @@ class Maker:
         else:
             body = self.fill(f"<{self.one(['num', 'num', 'num', 'pair', 'list', 'opt'])}>", self.one([2, 3]), names)
         calls = ["(print (z <num> <num>))", "(<num> |> (print (z <num^>)))"] if second == "num" else ["(print (z <num> <f>))"]
-        head = self.one(["x y", f"x:num y:{TYPES[second]}", "x:_ y:_" if second == "num" else "x:_ y"])
+        head = self.one(["x y", f"x:num y:{TYPES[second]}", "x:_ y:_"])
         return self.twins(head, body, self.fill(self.one(calls), 1, []))
 
 

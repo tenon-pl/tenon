@@ -149,12 +149,14 @@ impl<'a> Judge<'a> {
         read(v, t)
     }
 
-    /// Notes the variable `p` of type `t`, read as a value, where it is a parameter without a type.
-    fn untyped(&mut self, p: &Pipe, t: T, i: u32) {
+    /// Notes the variable `p` of type `t`, read as a value after `v`, where it is a parameter without a type.
+    fn untyped(&mut self, p: &Pipe, t: T, i: u32, v: Option<Before>) {
+        let before = if v.is_some() { stands(v) } else { self.unread };
         if let Pipe::Var(x) = p
+            && before != Stands::Nothing
             && written_for(self.def(), x) == Some(None)
         {
-            self.names.push((i, t));
+            self.names.push((i, t, before));
         }
     }
 
@@ -166,9 +168,7 @@ impl<'a> Judge<'a> {
             && !(v.is_some() && typed_fn(self.def(), x))
         {
             let t = self.slot(s, x).from(i);
-            if v.is_some() || self.unread {
-                self.untyped(p, type_of(&t), i);
-            }
+            self.untyped(p, type_of(&t), i, v);
             return t;
         }
         let mut out = Vec::new();
@@ -239,9 +239,7 @@ impl<'a> Judge<'a> {
                 match v {
                     Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, None, i, v, out)),
                     v => {
-                        if v.is_some() || self.unread {
-                            self.untyped(p, type_of(&f), i);
-                        }
+                        self.untyped(p, type_of(&f), i, v);
                         Some(f)
                     }
                 }
@@ -683,7 +681,7 @@ impl<'a> Judge<'a> {
         };
         let bind = carried.map(|t| (self.made(self.body, t), t));
         let v = bind.and_then(|(v, t)| Before::of(v, t));
-        let unread = std::mem::replace(&mut self.unread, false);
+        let unread = std::mem::replace(&mut self.unread, Stands::Nothing);
         let body = match c.nothing {
             true => {
                 let mut out = Vec::new();

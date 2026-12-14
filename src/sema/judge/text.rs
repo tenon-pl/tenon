@@ -100,6 +100,11 @@ pub(super) struct Text<'t, 'a> {
     j: &'t Judge<'a>,
 }
 
+/// Whether `x` and `y` are one variable of a body.
+fn same(x: &Slot, y: &Slot) -> bool {
+    matches!((x, y), (Slot::Local(n, _) | Slot::Param(_, n, _), Slot::Local(m, _) | Slot::Param(_, m, _)) if n == m)
+}
+
 impl<'t, 'a> Text<'t, 'a> {
     pub(super) fn of(j: &'t Judge<'a>) -> Text<'t, 'a> {
         Text { j }
@@ -331,9 +336,14 @@ impl<'t, 'a> Text<'t, 'a> {
         cases(call(c)?.0)?.branches.get(k)?.fields.as_deref()
     }
 
+    /// Whether `x` is called with arguments written.
+    pub(super) fn applied(&self, x: &Slot) -> bool {
+        self.search(&mut |p| matches!(p, Pipe::Apply(y, _) if same(x, y))).is_some()
+    }
+
     /// With how many arguments `x` is called, but by `but`.
     pub(super) fn calls(&self, x: &Slot, but: Option<&Pipe>) -> Vec<usize> {
-        let same = |y: &Slot| matches!((x, y), (Slot::Local(n, _) | Slot::Param(_, n, _), Slot::Local(m, _) | Slot::Param(_, m, _)) if n == m);
+        let same = |y: &Slot| same(x, y);
         let named = |p: &Pipe| matches!(p, Pipe::Var(y) if same(y));
         let mut out = Vec::new();
         self.search(&mut |p| {
@@ -350,7 +360,7 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// Whether the variable `x` is read as a value: not as the step of a sequence.
     pub(super) fn read(&self, x: &Slot) -> bool {
-        let is = |p: &Pipe| matches!((x, p), (Slot::Local(n, _) | Slot::Param(_, n, _), Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _))) if n == m);
+        let is = |p: &Pipe| matches!(p, Pipe::Var(y) if same(x, y));
         let within = |p: &'a Pipe| {
             let mut found = false;
             each_part(p, &mut |q| found |= is(q));

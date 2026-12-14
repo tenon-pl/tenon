@@ -242,3 +242,12 @@ assert
 (check)
 
 # expect error: check takes (c:num, m:text); here it gets a function without a result, which is no value
+
+# ---
+# A parameter of an `@inline` function without a type, read as a value where its type written would have it
+# called on the value at the call, is an error.
+(import imports.flow)
+(def @inline (z x y) x |> 1 |> x)
+(print (z 7 id))
+
+# expect error: def @inline (z x y): x is num->a by its other uses, and with that type written it would be called here on the value at the call: write x:num->_ for that, or x:_ for the function it holds
