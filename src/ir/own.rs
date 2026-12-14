@@ -934,32 +934,19 @@ impl Moves<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
-        let def = match &s.kind {
-            StmtKind::Let(d, _) => Some(*d),
-            _ => None,
-        };
         let from = self.held.len();
-        let (mut arms, mut def_kills) = (0, 0);
         let mut closure = None;
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             match r {
-                Rhs::Case(c) => {
-                    for a in &c.arms {
-                        def_kills += self.arm(&a.body, def, &[]);
-                        arms += 1;
-                    }
-                }
-                Rhs::Scope(b) | Rhs::Define(_, b) => {
-                    def_kills += self.arm(b, def, &[]);
-                    arms = 1;
-                }
+                Rhs::Case(c) => c.arms.iter().for_each(|a| self.arm(&a.body, a.bind.as_slice())),
+                Rhs::Scope(b) | Rhs::Define(_, b) => self.arm(b, &[]),
                 Rhs::Builtin(bc) => {
                     let branches: Vec<&Closure> = bc.args.iter().filter_map(|a| match a {
                         Atom::Local(l) => self.branches.get(l).copied(),
                         _ => None,
                     }).collect();
                     for c in branches {
-                        self.arm(&c.body, None, &c.params);
+                        self.arm(&c.body, &c.params);
                     }
                 }
                 Rhs::Closure(c) if c.branch => {}
@@ -1032,7 +1019,7 @@ impl Moves<'_> {
         moved.dedup();
         (self.put)(s, moved);
         for l in walk::defines(s) {
-            if self.movable(l) && !(arms > 0 && self.live.has(l) && def_kills < arms) {
+            if self.movable(l) {
                 self.live.remove(l);
             }
         }
@@ -1047,32 +1034,25 @@ impl Moves<'_> {
         self.direct = direct;
     }
 
-    /// Walks `b`, an arm of a case, a scope or the body of a branch binding `params`, adds to
-    /// `held` what it reads that is not read after it and puts back `live`; gives 1 where it
-    /// binds `def` read after it, else 0.
-    fn arm(&mut self, b: &Block, def: Option<LocalId>, params: &[LocalId]) -> u32 {
+    /// Walks `b`, a scope, or an arm of a case or the body of a branch binding `params`, adds to
+    /// `held` what it reads that is not read after it and puts back `live`.
+    fn arm(&mut self, b: &Block, params: &[LocalId]) {
         let to = self.live.log.len();
         self.block(b);
         params.iter().for_each(|p| self.live.remove(*p));
         self.stamp += 1;
         let seen = self.stamp;
-        let mut kills = 0;
         for i in to..self.live.log.len() {
             let (l, old) = self.live.log[i];
             if self.mark[l as usize] == seen {
                 continue;
             }
             self.mark[l as usize] = seen;
-            let (was, now) = (old == self.live.epoch, self.live.has(l));
-            if !was && now {
+            if old != self.live.epoch && self.live.has(l) {
                 self.held.push(l);
-            }
-            if was && !now && def == Some(l) {
-                kills = 1;
             }
         }
         self.live.undo(to);
-        kills
     }
 
     /// Walks the body of `c` with its free locals read after it, then puts back `live`.
