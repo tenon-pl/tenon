@@ -84,6 +84,12 @@ PRELUDE = """\
 xs = (list.concat (list.one 1) (list.one 2))
 ox = (opt.some 4)
 fo = (opt.some inc)
+el:[num] = (list.empty)
+(def (ck c:num x:num) (print "ck" c) |> (assert c "zero") |> x)
+(def (lp p:num->num n:num a:num) (if (n == 0) (p a) (lp p (n - 1) (p a)) 0))
+(def (lw p:num->num l:[num] n:num) (if (n == 0) l (lw (add n) (list.concat l (list.map p l)) (n - 1)) 0))
+(def (gb n:num) xs = (list.concat xs (list.one n)) |> (else n (list.index 1 xs)))
+(def (gl p:num->num n:num) xs = (list.concat xs (list.one n)) |> (if (n == 0) (p (else 0 (list.index 2 xs))) (gl p (n - 1)) 0))
 fl = (list.concat (list.one inc) (list.one (add 3)))
 """.splitlines()
 
@@ -122,7 +128,7 @@ def whole(source):
 
 TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "ffn": "num->(num->num)", "list": "[num]", "opt": "num?", "pair": "(num, num)"}
 
-LEAVES = {"num": ["1", "2", "7"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs"], "opt": ["ox"], "pair": ["(1, 2)"]}
+LEAVES = {"num": ["1", "2", "7", "1", "2", "7", "0", "18446744073709551615"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs", "xs", "el"], "opt": ["ox", "ox", "(list.index 0 el)"], "pair": ["(1, 2)"]}
 
 ANY_TYPE = """
 (kk <it>)
@@ -215,6 +221,19 @@ BY_TYPE = {
 (u = (<opt>, <num>) |> u = (<num>, <num>) |> (op u))
 ((a2, b2) = (<opt>, <num>) |> (a2, b2) = (<num>, <num>) |> (else 0 a2) + b2)
 ((a3:num?, b3) = (<num>, <num>) |> (else b3 a3))
+(<num> / <num>)
+(<num> * <num>)
+(num ((i64 <num>) / (i64 <num>)))
+(num ((i8 <num>) * (i8 <num>)))
+(num ((f64 <num>) / (f64 <num>)))
+((f64 <num>) / (f64 <num>) <= (f64 <num>))
+(ck <num> <num>)
+(lp <f> 3 <num>)
+(gb <num>)
+(gl <f> 2)
+(c1:num = <num> |> (list.map (v1:num = id |> c1 = c1 + v1 |> <num^ v1:num>) <list>) |> c1)
+(l1:[num] = <list> |> l2:[num] = l1 |> (list.map (v2:num = id |> l1 = (list.concat l2 l1) |> <num^ v2:num>) l2) |> l3 = (list.concat l1 l2) |> (else 7 (list.index <num-> (list.concat l3 l1))))
+(distinct <list> |> (else <num-> (list.index 0)))
 """,
     "fn": """
 (hu <f2> <num>)
@@ -251,6 +270,10 @@ BY_TYPE = {
 (each_of <f> <list>)
 (filter <f> <list>)
 (list.one <num>)
+(list.concat <list> <list>)
+(distinct <list>)
+(lw <f> <list> 2)
+(l4:[num] = <list> |> (list.map (v4:num = id |> l4 = (list.concat l4 (list.one v4)) |> <num^ v4:num l4:list>) l4) |> (list.concat l4 l4))
 (<list> |> inc)
 (<list> |> (add 2))
 (<list> |> (list.map <f>))

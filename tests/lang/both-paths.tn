@@ -93,13 +93,13 @@ ys:[num] = (empty)
 
 # ---
 (import imports.flow)
-(def (turn a:num b:num c:num d:num e:num f:num n:num) (if (n == 0) ((a, b, c, d, e, f)) (turn b c d e f a (n - 1)) 0))
-(def (texts a:text b:text c:text d:text e:text f:text n:num) (if (n == 0) ((a, b, c, d, e, f)) (texts b c d e f a (n - 1)) 0))
+(def (turn a:num b:num c:num d:num e:num f:num n:num) (if (n == 0) ((a, b, c, d, e, f)) (turn f a b c d e (n - 1)) 0))
+(def (texts a:text b:text c:text d:text e:text f:text n:num) (if (n == 0) ((a, b, c, d, e, f)) (texts f a b c d e (n - 1)) 0))
 (print (turn 1 2 3 4 5 6 4) (texts "a" "b" "c" "d" "e" "f" 4))
 (def (steps p:num->num q:num->num a:num b:num c:num d:num e:num n:num) (if (n == 0) ((a, b, c, d, e, (p 1), (q 1))) (steps q (x:num = id |> a * 10 + (p x)) b c d e a (n - 1)) 0))
 (print (steps (id + 1) (id * 7) 1 2 3 4 5 4))
 
-# expect stderr: (5, 6, 1, 2, 3, 4) (e, f, a, b, c, d)
+# expect stderr: (3, 4, 5, 6, 1, 2) (c, d, e, f, a, b)
 # expect stderr: (5, 1, 2, 3, 4, 42, 67)
 
 # ---
@@ -189,3 +189,20 @@ name = "start"
 # expect stderr: show 0
 # expect stderr: b
 # expect error: boom " ü z
+
+# ---
+# A function value applied in the block that makes it, over a number, a text, a list and a function.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (mk2 a:num) (add3 a))
+(def (gv g:num->(num->num) a b) h:num->num = (g a) |> (h b))
+(print (gv (if 2 (mk2 1) (add3 7)) 1 1))
+(def (put l:[num] t:text p:num->num k:num n:num) (p n) + k + (list.index 0 l |> (else 0)) + (t == "a"))
+(def (gt g:num->(num->num) a b) h:num->num = (g a) |> r = (h b) |> (r, (h (b + 1))))
+(def (fed l:[num] t:text p:num->num n:num) l2 = (list.one n) |> (list.map (v:num = id |> l2 = (list.concat l l2) |> v) l) |> m = n |> (list.map (v:num = id |> m = m + v |> v) l) |> r = (gv (if n (put l2 t p) (put l t p)) m n) |> (r, (gt (if n (put l2 t p) (put l t p)) m n), l2, m))
+(print (fed (list.one 5) "a" (id * 2) 3) (fed (list.one 5) "b" (id * 2) 0))
+
+# expect stderr: 3
+# expect stderr: (20, (20, 22), [5, 3], 8) (10, (10, 12), [5, 0], 5)
+# expect warning: fed: (map (v:num = id |> m = m + v |> v) l) does not read the previous step's output, which is dropped
+# expect warning: fed: (r, (gt (if n (put l2 t p) (put l t p)) m n), l2, m) does not read the previous step's output, which is dropped
