@@ -166,8 +166,14 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s, scope);
     if r.is_ok() && s.hangs_on_order() {
-        let params: Vec<_> = (0..read.len()).map(|k| j.written(&s, k)).collect();
-        let typed: Vec<DefCheck> = read.iter().zip(&params).map(|(d, params)| DefCheck { params, link: true, ..*d }).collect();
+        let found = |(k, d): (usize, &DefCheck)| {
+            let params = j.written(&s, k);
+            let hole = |t: &&Option<Ty>| t.as_ref().is_some_and(Ty::is_hole);
+            let written: Vec<_> = d.written.iter().zip(&params).map(|(w, t)| Some(w).filter(hole).unwrap_or(t).clone()).collect();
+            (params, written)
+        };
+        let found: Vec<_> = read.iter().enumerate().map(found).collect();
+        let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, link: true, ..*d }).collect();
         let mut t = Solver::new(scope.roles.clone());
         let mut k = group(&mut t, &typed);
         let r = k.solved(&mut t, scope);

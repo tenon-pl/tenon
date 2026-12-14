@@ -646,10 +646,13 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
                 return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}"));
             }
         }
-        item.head.types = want.iter().cloned().map(Some).collect();
+        for (t, w) in item.head.types.iter_mut().zip(&want).filter(|(t, _)| !t.as_ref().is_some_and(Ty::is_hole)) {
+            *t = Some(w.clone());
+        }
         let mut r = read_as(&item, &toks, s, defs, false, Some(sig)).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
         r.what = what.clone();
         r.link = true;
+        r.seeds = want.iter().cloned().map(Some).collect();
         if sig.result != Ty::Nothing {
             r.result = Some(sig.result.clone());
         }
@@ -838,7 +841,7 @@ impl<'a> Read<'a> {
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(),
-            names: &self.names, params: &self.seeds, lead: self.lead_at,
+            names: &self.names, params: &self.seeds, written: &self.written, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
         }
     }

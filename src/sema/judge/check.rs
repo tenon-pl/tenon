@@ -29,6 +29,8 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) infix: bool,
     pub(crate) names: &'a [Sym],
     pub(crate) params: &'a [Option<Ty>],
+    /// The types written for them, which alone say how each is read.
+    pub(crate) written: &'a [Option<Ty>],
     pub(crate) lead: Option<usize>,
     pub(crate) last: Option<&'a Ty>,
     pub(crate) result: Option<&'a Ty>,
