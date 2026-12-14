@@ -819,7 +819,7 @@ fn written_for<'a>(def: Option<&'a DefCheck<'a>>, x: &Slot) -> Option<Option<&'a
     let d = def?;
     let k = match x {
         Slot::Param(k, ..) => *k,
-        Slot::Local(n, Holds::Value) => d.names.iter().position(|m| Name::from(*m) == *n)?,
+        Slot::Local(n, Holds::Value) => d.places.of(d.names, |m| Name::from(*m).base, n.base).filter(|_| !n.is_fresh())?,
         _ => return None,
     };
     Some(d.written.get(k)?.as_ref())

@@ -129,6 +129,7 @@ pub(crate) struct Elab<'a> {
     pub(crate) used: Vec<Sym>,
     /// The parameters of the function whose body is read, each with the type written for it.
     pub(crate) params: Vec<(Sym, Option<Ty>)>,
+    pub(crate) places: crate::hash::Places<Sym>,
     /// The value variables bound so far in the text, which a name reads as its value; the
     /// check gives each its type.
     pub(crate) values: crate::hash::ListSet<Sym>,
@@ -194,6 +195,7 @@ impl<'a> Elab<'a> {
             defs,
             used: Vec::new(),
             params: Vec::new(),
+            places: Default::default(),
             values: Default::default(),
             fns: FnVars::default(),
             earlier_fns: 0,
@@ -275,7 +277,7 @@ impl<'a> Elab<'a> {
 
     /// The position of the parameter `n`.
     pub(crate) fn param(&self, n: Sym) -> Option<usize> {
-        self.params.iter().position(|(p, _)| *p == n)
+        self.places.of(&self.params, |(p, _)| *p, n)
     }
 
     /// The parameter `n` read.
