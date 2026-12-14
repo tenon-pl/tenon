@@ -23,13 +23,16 @@ mod tests;
 mod types;
 
 use crate::hash::FastMap;
+use crate::types::Ty;
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub(crate) use pairs::{fits, meet, unifiable};
 pub(crate) use roles::{Reader, Roles, Use};
-pub(crate) use types::{Clash, Head, T, Types, Written};
+pub(crate) use types::{Among, Clash, Head, T, Types, Written};
 
 /// A constraint of a `Solver`, by its place there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -47,6 +50,24 @@ pub(crate) enum Kind {
     /// `on`, the type of the place or those that its reading hangs on.
     Read { on: Rc<[T]>, untold: Untold },
     Lacks { lacks: T, first: T, gives: T, to: T },
+    Field(Rc<Field>),
+}
+
+/// What `Solver::field` asks.
+#[derive(Debug)]
+pub(crate) struct Field {
+    pub(super) of: T,
+    owners: Arc<[Owner]>,
+    types: Vec<T>,
+    /// Nothing but the uses of what the fields hold tells its type any more.
+    by_uses: Cell<bool>,
+}
+
+/// A type that has the fields asked for, and the type of each, in its type variables.
+#[derive(Debug)]
+pub(crate) struct Owner {
+    pub(crate) ty: Ty,
+    pub(crate) fields: Vec<Ty>,
 }
 
 /// How a `read` whose place no other use tells the type of is answered.
@@ -119,6 +140,8 @@ pub(crate) enum Fault {
     Untold { given: T },
     /// What is written reads a value before it, and nothing tells whether a function is taken.
     UntoldPlace { place: T },
+    /// Nothing tells which of several types with the field is `of`, or the uses of the field fit `none`.
+    UntoldField { of: T, none: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +180,15 @@ struct Constraint {
     listed: Vec<T>,
 }
 
+/// What is kept of an unknown that a `Field` asks for.
+#[derive(Default)]
+struct OfFields {
+    /// Those of `Solver::blocked` that wait for it, one of `Types::among`.
+    held_up: Vec<Id>,
+    /// The `Field`s that the uses of what the fields hold are to tell, it being in what one holds.
+    by_uses: Vec<Id>,
+}
+
 #[derive(Default)]
 pub(crate) struct Solver {
     pub(crate) types: Types,
@@ -168,6 +200,7 @@ pub(crate) struct Solver {
     stuck: BinaryHeap<Reverse<(stuck::Rank, At, Id, u32)>>,
     /// Those of them that wait for another.
     blocked: Vec<Id>,
+    of_fields: FastMap<T, OfFields>,
     /// The constraints that change with an unknown, and those that give it.
     waits: FastMap<T, Vec<Id>>,
     givers: FastMap<T, Vec<Id>>,
@@ -200,6 +233,7 @@ impl Solver {
         self.stuck.clear();
         self.blocked.clear();
         self.waits.clear();
+        self.of_fields.clear();
         self.givers.clear();
         self.errors.clear();
         self.assumed.clear();
@@ -248,6 +282,21 @@ impl Solver {
         self.add(at, Kind::Lacks { lacks, first, gives, to })
     }
 
+    /// `of`, one of the types of `owners` (`Types::one_of`), has fields of the types `types`; what asks
+    /// is read (`Reads::read`) once it is known.
+    pub(crate) fn field(&mut self, at: At, of: T, owners: &Arc<[Owner]>, types: &[T]) -> Id {
+        self.add(at, Kind::Field(Rc::new(Field { of, owners: owners.clone(), types: types.into(), by_uses: Cell::new(false) })))
+    }
+
+    /// The place that `id` takes a value to turned out to be declared a type variable (`equal`).
+    pub(crate) fn as_it_is(&mut self, id: Id) {
+        let c = &mut self.all[id.0 as usize];
+        if let (Kind::Put { from, to } | Kind::Give { from, to, .. }, None) = (&c.kind, &c.outcome) {
+            c.kind = Kind::Equal { have: *from, want: *to };
+            self.look_again([id]);
+        }
+    }
+
     fn add(&mut self, at: At, kind: Kind) -> Id {
         let id = Id(self.all.len() as u32);
         self.all.push(Constraint { at, by: None, kind, outcome: None, queued: false, rank: stuck::Rank::Untold, on: Vec::new(), blocked: false, turn: 0, listed: Vec::new() });
@@ -263,9 +312,21 @@ impl Solver {
         }
     }
 
+    /// `look_at` of each of `ids`, kept out of the way of the others.
+    #[cold]
+    #[inline(never)]
+    fn look_again(&mut self, ids: impl IntoIterator<Item = Id>) {
+        ids.into_iter().for_each(|id| self.look_at(id));
+    }
+
     /// What `id` was decided as, once solved.
     pub(crate) fn outcome(&self, id: Id) -> &Outcome {
         self.all[id.0 as usize].outcome.as_ref().unwrap_or(&Outcome::Failed)
+    }
+
+    /// Whether `id` was not decided when it was first looked at.
+    pub(crate) fn was_stuck(&self, id: Id) -> bool {
+        self.all[id.0 as usize].turn > 0
     }
 
     /// What `id` asks, or the constraint whose answer asked it: its number, its place in the text and

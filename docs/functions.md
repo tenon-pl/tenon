@@ -325,6 +325,7 @@ A parameter with no written type gets its kind from its type, which the check in
   - when nothing fixes it, the signature carries a constraint: `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`.
 - Passed as an argument to another function's function parameter, it has that parameter's type: `f` in `(list.map f l)` is `a->b`, `c` in `(filter c)` is `a->num`, `h` in `(use4 h xs)` is `num->[num]->([num]->[num])->[num]`.
 - Written in step position it is a function: its last parameter is the type of the value the step before gives, and its result is the type the next step wants.
+- A field read or changed of it, `(.name a)` or `a |> (.age = 1)`, says that it is of a type that has the field. Where several have it, its other uses tell which ([Sum types, case and type definitions](sums.md#fields) section 8).
 - The last parameter's type is the type the step that receives it wants, by the junction rules (section 1).
 - When the choice of junction depends on a parameter type not yet fixed, it waits for other uses to fix it. In the end the definition must fix it uniquely; otherwise it is an error asking for a type to be written ([Evaluation](evaluation.md#pending-types) section 3.5).
 

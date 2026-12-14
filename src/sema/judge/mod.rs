@@ -170,6 +170,20 @@ struct Later<'a> {
     is: Is,
 }
 
+/// The call of a field read or changed, the node at `i`, whose type is not known when it is read.
+struct OpenCall<'a> {
+    f: &'a crate::types::sums::OpenField,
+    i: u32,
+    /// The type, and those of the fields.
+    vars: Vec<T>,
+    /// The place of what the function that reads the field needs, where it may need something.
+    need: Option<usize>,
+    body: usize,
+    gives: T,
+    /// All its arguments and where its term goes; none where no value goes to it.
+    filled: Option<(Vec<Term>, u32)>,
+}
+
 /// What is read later.
 #[derive(Clone, Copy)]
 enum Is {
@@ -199,6 +213,8 @@ enum Need<'a> {
     Own(usize),
     /// What the `@junction` or `@convert` does.
     Role(Arc<Def>, Vec<T>),
+    /// What the function that reads a field needs, once its type is known.
+    Field(Option<Arc<Def>>, Vec<T>),
 }
 
 /// The steps of one sequence: each with the value after it.
@@ -244,6 +260,13 @@ struct Judge<'a> {
     /// The readers of each expression under way, with the cell of each.
     exprs: Vec<Vec<Read<'a>>>,
     later: FastMap<Id, Later<'a>>,
+    fields: FastMap<Id, OpenCall<'a>>,
+    /// Those whose arguments are read and whose term is not made yet, the last one last.
+    unfilled: Vec<Id>,
+    /// What the definition of its type, once told, says that a field takes, by the term of what it is given.
+    declared: FastMap<u32, &'a Ty>,
+    /// The type of a field was not known when it was first asked for.
+    field_waited: bool,
     /// The variables that only what is read later binds.
     foreseen: rustc_hash::FxHashSet<VarId>,
     /// The expressions that take one value before them, each with the nodes of its readers.
@@ -328,7 +351,10 @@ impl Place<'_> {
 
 impl<'a> Reads for Judge<'a> {
     fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
-        let Some(l) = self.later.get(&id).copied() else { return };
+        let Some(mut l) = self.later.get(&id).copied() else { return self.read_field(s, id) };
+        if !self.declared.is_empty() {
+            l.to.decl = l.to.decl.or(self.declared.get(&l.open).copied());
+        }
         (self.scope, self.body) = (l.scope, l.body);
         let told = how == Reading::Told;
         if !matches!(l.is, Is::Lacks { .. }) {
@@ -512,7 +538,7 @@ impl<'a> Judge<'a> {
             return self.goes(s, i, t, to, false, p);
         }
         match s.types.head(to.ty) {
-            None => self.place_open(s, p, i, v, to),
+            None if s.types.untold(to.ty) => self.place_open(s, p, i, v, to),
             Some(Con::Fn) if let Some(n) = self.macro_alone(p) => self.wrong(s, i, Wrong::Macro(n, Some(to.ty))),
             Some(Con::Fn) => match one_param(&s.types, to.ty) {
                 Some((a, r)) => self.place_function(s, p, i, to, a, r, true),
@@ -522,7 +548,8 @@ impl<'a> Judge<'a> {
                 }
             },
             Some(Con::Tuple) if ends_in_tuple(p) => self.place_tuple(s, p, i, v, to),
-            Some(_) => {
+            // One of several types with a field is no function.
+            _ => {
                 let t = self.value_at(s, p, i, v, to.body);
                 self.goes(s, i, t, to, false, p)
             }
@@ -644,7 +671,7 @@ impl<'a> Judge<'a> {
         let several = self.lacks_several(p);
         if wait {
             let mut on = self.hangs(s, p, i, None, Some(&to), several);
-            if to.decl.is_none() && s.types.head(a).is_none() && self.is_body(p, i, several) {
+            if to.decl.is_none() && s.types.untold(a) && self.is_body(p, i, several) {
                 on.push(a);
             }
             if !on.is_empty() {

@@ -628,9 +628,13 @@ impl<'a> Elab<'a> {
 
     /// The call of the function the field `.w` is, with the arguments `xs`.
     fn field_call(&mut self, w: Sym, xs: &[Syn]) -> Result<Pipe, String> {
-        let d = crate::types::sums::getter(w)?;
-        let args = self.args(Sym::of(&d.shown()), &d.sig, &d.sig, xs)?;
-        Ok(Pipe::App(Fun::Def(Arc::new(Call::new(&d))), args.into()))
+        let f = crate::types::sums::read(w)?;
+        let (name, sig) = match &f {
+            Fun::Def(c) => (Sym::of(&c.def.shown()), &c.def.sig),
+            Fun::Builtin(b) => (b.name, &b.sig),
+        };
+        let args = self.args(name, sig, sig, xs)?;
+        Ok(Pipe::App(f, args.into()))
     }
 
     /// `(.FIELD = VALUE, ...)` of the positions `ps`.

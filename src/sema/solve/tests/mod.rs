@@ -8,11 +8,12 @@ mod rows;
 mod size;
 
 use super::roles::Pattern;
-use super::{Error, Fault, Id, Outcome, Reader, Reading, Roles, Solver, T, Untold};
+use super::{Error, Fault, Id, Kind, Outcome, Owner, Reader, Reading, Roles, Solver, T, Untold};
 use crate::sym::Sym;
 use crate::types::Ty;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// A constraint on types whose variables stand for the unknowns of one problem.
 #[derive(Clone)]
@@ -25,6 +26,25 @@ enum C {
     /// The constraints of what is written: as a value, and as the body of a function.
     Read { on: Ty, untold: Untold, value: Vec<C>, function: Vec<C> },
     Lacks { lacks: Vec<Ty>, gives: Ty, to: Ty, step: Vec<C>, function: Vec<C> },
+    /// The type is one of those of `FIELDS` at this place, its fields of the types.
+    Field { of: Ty, owners: usize, types: Vec<Ty> },
+}
+
+/// Types that have the same fields, and the type of each field.
+const FIELDS: &[&[(&str, &[&str])]] = &[
+    &[("num", &["num"]), ("[a]", &["a"]), ("text", &["[num]"])],
+    &[("a?", &["a"]), ("[a]", &["num"])],
+    &[("(a, b)", &["b"]), ("num", &["num->num"]), ("text", &["text"])],
+    &[("num", &["num", "num"]), ("[a]", &["a", "text"]), ("text", &["num->num", "num"])],
+    &[("num", &["num"]), ("(a, b)", &["num->a"])],
+    &[("a?", &["a?"]), ("text", &["num?"]), ("num", &["text"])],
+];
+
+fn owners(k: usize) -> Arc<[Owner]> {
+    FIELDS[k].iter().map(|(t, fs)| {
+        let vars = &mut Vec::new();
+        Owner { ty: ty(t, vars), fields: fs.iter().map(|f| ty(f, vars)).collect() }
+    }).collect()
 }
 
 /// `name: from, step or to, gives` of each definition, junctions first.
@@ -61,6 +81,7 @@ impl std::fmt::Debug for C {
                 write!(f, "join {} to {} -> {} giving {}", named(from), readers.join(" and "), named(gives), named(out))
             }
             C::Read { on, untold, value, function } => write!(f, "read at {} ({untold:?}) {value:?} or {function:?}", named(on)),
+            C::Field { of, owners, types } => write!(f, "{} of {owners} has {}", named(of), all(types)),
             C::Lacks { lacks, gives, to, step, function } => write!(f, "lacks {} -> {} at {} {step:?} or {function:?}", all(lacks), named(gives), named(to)),
         }
     }
@@ -137,6 +158,14 @@ impl Run<'_> {
                 let (gives, to) = (self.ty(s, gives), self.ty(s, to));
                 s.lacks(at, &lacks, gives, to)
             }
+            C::Field { of, owners: k, types } => {
+                let owners = owners(*k);
+                let one = s.types.one_of(&owners.iter().map(|o| o.ty.clone()).collect());
+                let of = self.ty(s, of);
+                s.equal(at, of, one);
+                let types: Vec<T> = types.iter().map(|t| self.ty(s, t)).collect();
+                s.field(at, of, &owners, &types)
+            }
         };
         self.added.insert(id, (path, c.clone()));
     }
@@ -153,6 +182,9 @@ impl Run<'_> {
         self.add_all(s, cs, &[]);
         s.solve(&mut |s: &mut Solver, id: Id, how: Reading| {
             let (path, c) = self.added[&id].clone();
+            if let C::Field { .. } = c {
+                return;
+            }
             let (C::Read { value, function, .. } | C::Lacks { step: value, function, .. }) = &c else { unreachable!("a reading") };
             let as_function = match (how, &c) {
                 (Reading::Function, _) => true,
@@ -204,5 +236,6 @@ fn fault(s: &Solver, e: &Error) -> String {
         Fault::Later { of } => format!("{} told too late", w.ty(*of)),
         Fault::Untold { .. } => "write the type of the value given".into(),
         Fault::UntoldPlace { .. } => "write the type of the place".into(),
+        Fault::UntoldField { .. } => "write the type that has the field".into(),
     }
 }

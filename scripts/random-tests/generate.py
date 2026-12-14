@@ -7,7 +7,8 @@ two, of one that gives a function,
 <apply> a function that applies one of two to what it is given,
 <any> an expression of no known type. After the type, ^ says that a value comes from the step before
 it, - that none does, and NAME:TYPE a variable the expression may read. Now and then a number is read
-from a tuple of 13 to 30 positions (LONG).
+from a tuple of 13 to 30 positions (LONG). About a third of the programs also make, read, change and
+take apart values of types with fields, of which several types have each (FIELDS).
 """
 import random
 import re
@@ -92,6 +93,20 @@ el:[num] = (list.empty)
 (def (gb n:num) xs = (list.concat xs (list.one n)) |> (else n (list.index 1 xs)))
 (def (gl p:num->num n:num) xs = (list.concat xs (list.one n)) |> (if (n == 0) (p (else 0 (list.index 2 xs))) (gl p (n - 1)) 0))
 fl = (list.concat (list.one inc) (list.one (add 3)))
+(type @derive eq @derive show ya <ya: (vx: num, vy: num)>)
+(type @derive show (yb a) <yb: (vx: a, vn: num)>)
+(type @derive show yv <yv: (vy: num, vx: num) | yw: (vx: num, vn: num, vy: num)>)
+(type yf <yf: (vr: num->num, vn: num)>)
+(type @derive show yj <yj: (vr: num, vx: [num])>)
+(type yp <yp: (vn: num, vx: text) | yq>)
+(def (dx a:ya) (.vx a) + 1)
+(def (dr a) ((.vx a), (.vn a)))
+(def (cx a) a |> (.vx = .vx + .vn))
+(def @inline (ix a:yv) (.vx a) + (.vy a))
+(def @inline (iy a) (.vr a) |> inc)
+(def @inline (iz a) a |> (.vn = .vn + (.vx a)))
+(def (ey a:ya) a)
+(def (ev a:yv) a)
 """.splitlines()
 
 NAME = re.compile(r"[A-Za-z_]\w*|~~|\^\^|<\+>|~!")
@@ -127,9 +142,11 @@ def whole(source):
             names.update(NAME.findall(PRELUDE[i]))
 
 
-TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "ffn": "num->(num->num)", "list": "[num]", "opt": "num?", "pair": "(num, num)"}
+TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "ffn": "num->(num->num)", "list": "[num]", "opt": "num?", "pair": "(num, num)",
+         "ya": "ya", "yb": "(yb num)", "yv": "yv", "yf": "yf", "yj": "yj"}
 
-LEAVES = {"num": ["1", "2", "7", "1", "2", "7", "0", "18446744073709551615"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs", "xs", "el"], "opt": ["ox", "ox", "(list.index 0 el)"], "pair": ["(1, 2)"]}
+LEAVES = {"num": ["1", "2", "7", "1", "2", "7", "0", "18446744073709551615"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs", "xs", "el"], "opt": ["ox", "ox", "(list.index 0 el)"], "pair": ["(1, 2)"],
+          "ya": ["(ya (1, 2))", "(ya (.vy = 1, .vx = 7))"], "yb": ["(yb (3, 4))"], "yv": ["(yv (1, 2))", "(yw (1, 2, 3))"], "yf": ["(yf ((mk 2), 5))", "(yf (.vn = 1, .vr = inc))"], "yj": ["(yj (3, xs))"]}
 
 ANY_TYPE = """
 (kk <it>)
@@ -289,6 +306,142 @@ BY_TYPE = {
 }
 BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
 
+# As BY_TYPE, of the types with fields.
+FIELDS = {
+    "num": """
+(.vx <ya>)
+(.vx <yv>)
+(.vx <yb>)
+(<ya> |> .vy)
+(<yv> |> .vy)
+(<yb> |> .vx)
+(<yb> |> .vn)
+(<yj> |> .vr)
+(.vr <yj>)
+(.vn <yf>)
+(<yv> |> .vx |> <num^>)
+(sm (<ya> |> (.vx, .vy)))
+((<yb> |> (.vn, .vx)) |> sm)
+(<ya> |> .vx + .vy)
+(<yb> |> (.vx + .vn) |> inc)
+(ix <yv>)
+(dx <ya>)
+(<ya> |> dx)
+(s1 = <ya> |> (.vx s1) + (.vy s1))
+(s1:yv = <yv> |> (.vx s1) * (.vy s1))
+(s1 = <yb> |> s2 = (.vx s1) |> (<num s2:num> + s2))
+(g7 = <yf> |> f1:num->num = (.vr g7) |> (f1 (.vn g7)))
+(h7:num->num = (.vr <yf>) |> (h7 <num>))
+(iy <yj>)
+(<yj> |> iy)
+(case (ya (v5 = .vy)) <num v5:num> <ya>)
+(case (yv (v5 = .vx)) <num v5:num> (yw (v5 = .vn, v6 = .vx)) v5 + v6 <yv>)
+(case (yb (v5, v6)) v5 + v6 <yb>)
+(case (yf (g5:num->num = .vr)) (g5 <num>) <yf>)
+(case (yp (v5 = .vn)) v5 yq <num-> (if <num> (yp (1, "a")) yq 1))
+((list.one <ya>) |> .vx |> (list.index 0) |> (else 0))
+(<list> |> (list.map (v7:num = id |> (ya (v7, 1)) |> .vy)) |> (else 0 (list.index 0)))
+(else 0 (list.index 0 (.vx <yj>)))
+""",
+    "fn": """
+(.vr <yf>)
+(dr (yb (inc, 1)) |> (g6:num->num, _) = id |> (fn_of g6))
+""",
+    "list": """
+(.vx <yj>)
+(<yj> |> .vx)
+((list.one <ya>) |> .vx)
+(list.map .vr (list.one <yj>))
+((list.one <yb>) |> (.vx = .vn) |> .vx)
+(<list> |> (list.map (ya (id, 2))) |> .vx)
+""",
+    "pair": """
+(dr <yb>)
+(<ya> |> (.vy, .vx))
+((.vn <yb>), (.vx <ya>))
+""",
+    "ya": """
+(ya <pair>)
+(<pair> |> ya)
+(ya (<num>, <num>))
+(ya (.vx = <num>, .vy = <num>))
+(ya (.vy = <num>, .vx = <num>))
+(<ya> |> (.vx = <num->))
+(<ya> |> (.vy = .vx, .vx = .vy))
+(<ya> |> (.vy = .vy + <num->))
+(<ya> |> (.vx = (.vy |> <num^>)))
+((.vx = <num->) <ya>)
+((<ya> == <ya>) |> (ya (id, 1)))
+(ey <ya>)
+(s3 = <ya> |> s3 |> (.vx = (.vy s3)) |> ey)
+((list.one <ya>) |> (.vx = .vy + 1) |> (list.index 0) |> (else <ya->))
+(case (yb (v5 = .vn)) (ya (v5, v5)) <yb>)
+""",
+    "yb": """
+(yb (<num>, <num>))
+(yb (.vn = <num>, .vx = <num>))
+(<yb> |> (.vx = .vn + .vx))
+(<yb> |> (.vn = <num->, .vx = .vn))
+(cx <yb>)
+(<yb> |> cx)
+(iz <yb>)
+(<yb> |> iz)
+""",
+    "yv": """
+(yv <pair>)
+(yw (.vx = <num>, .vn = <num>, .vy = <num>))
+(<yv> |> (.vx = .vy, .vy = .vx + <num->))
+(<yv> |> (.vy = <num->))
+(<yv> |> (.vy = .vx, .vx = .vy + 2))
+(<yv> |> ev |> (.vx = .vx + 1))
+(if <num> <yv> <yv> <num>)
+""",
+    "yf": """
+(yf (<f>, <num>))
+(yf (.vn = <num>, .vr = <fn->))
+(<yf> |> (.vr = <fn->))
+(<yf> |> (.vn = .vn + 1, .vr = inc))
+(g8 = <yf> |> g8 |> (.vr = (.vr g8), .vn = <num->))
+(g9 = <yf> |> h8:num->num = (.vr g9) |> g9 |> (.vn = (h8 <num->)))
+""",
+    "yj": """
+(yj (<num>, <list>))
+(yj (.vx = <list>, .vr = <num>))
+(<yj> |> (.vx = (list.one 1), .vr = .vr * 2))
+(<yj> |> (.vx = (.vx |> <list^>)))
+""",
+}
+FIELDS = {t: text.strip().splitlines() for t, text in FIELDS.items()}
+# The bodies of functions of x, a number, and y, which has fields.
+OF_FIELDS = """
+(.vx y) + <num>
+y |> .vn |> <num^>
+y |> (.vx = x)
+y |> (.vx = .vx + x)
+y |> (.vn = <num->) |> .vn
+((.vx y), (.vn y))
+((.vy y), (.vx y)) |> sm
+s4 = y |> (.vr s4) + x
+(.vy y) + (.vx (ey y))
+(ev y) |> .vy
+((.vy y), (y == (ya (x, 2))))
+((.vy y), (dx y))
+y |> (.vy = .vx, .vx = x)
+(if x (.vx y) <num> 1)
+(list.one y) |> .vx
+(list.one y) |> (.vn = x) |> .vn
+h9:num->num = (.vr y) |> (h9 x)
+y |> (.vr = .vr + x)
+y |> (.vn = x, .vr = (mk 1))
+(y |> (.vx = x)) |> cx |> .vx
+(.vn (y |> (.vx = (.vn y))))
+(y == (ya (x, 1)))
+(iz (y |> (.vx = x))) |> .vn
+(iy y) + x
+(<num y:any>, (.vy y))
+""".strip().splitlines()
+FIELD_NAMES = ["vx", "vx", "vy", "vn", "vr"]
+
 # A number read from a tuple of 13 to 30 positions: <long> the tuple, <names> what takes it apart,
 # <sum> the sum of the positions named.
 LONG = """
@@ -328,15 +481,17 @@ FUNCTIONS = {
 }
 FUNCTIONS = [(f, n) for n, names in FUNCTIONS.items() for f in names.split()]
 OPERATORS = "+ - * ~~ ^^ <+> && || == != < >=".split()
+FIELD_ATOMS = LEAVES["ya"] + LEAVES["yb"] + LEAVES["yv"] + LEAVES["yf"] + LEAVES["yj"] + [".vx", ".vn", "yq"]
 ATOMS = '1 2 5 0 xs ox id "a" fo none empty inc add mk kk add3 (inc) (id)'.split()
 
-PLACE = re.compile(r"<(any|it|apply|f2|ff|f|num|fn2|ffn|fn|list|opt|pair)([\^-]?)((?: \w+:\w+)*)>")
+PLACE = re.compile(r"<(any|it|apply|f2|ff|f|num|fn2|ffn|fn|list|opt|pair|y[abvfj])([\^-]?)((?: \w+:\w+)*)>")
 
 
 class Maker:
     def __init__(self, seed):
         self.random = random.Random(seed)
         self.group = []
+        self.fields = False
 
     def one(self, options):
         return self.random.choice(options)
@@ -368,7 +523,10 @@ class Maker:
             return self.one(LEAVES[t] + (["id", "inc"] if fed and t == "num" else []) + own * 3)
         if t == "num" and self.chance(0.01):
             return self.long(depth, names, fed)
-        options = BY_TYPE[t] if self.chance(0.75) else ANY_TYPE + [f"(q:{TYPES[t]} = <it> |> <it q:{t}>)"]
+        if self.fields and t in FIELDS and self.chance(0.5 if t in BY_TYPE else 0.85):
+            options = FIELDS[t]
+        else:
+            options = BY_TYPE[t] if t in BY_TYPE and self.chance(0.75) else ANY_TYPE + [f"(q:{TYPES[t]} = <it> |> <it q:{t}>)"]
         return self.fill(self.one(options), depth - 1, names, fed, t)
 
     def long(self, depth, names, fed):
@@ -389,8 +547,10 @@ class Maker:
     def untyped(self, depth, names):
         r = self.random.random()
         if depth <= 0 or self.chance(0.18):
-            return self.one(ATOMS + names * 5)
-        if r < 0.55:
+            return self.one(ATOMS + names * 5 + (FIELD_ATOMS if self.fields else []))
+        if self.fields and self.chance(0.3):
+            template = self.field_template(names)
+        elif r < 0.55:
             f, n = self.one(self.group if self.group and self.chance(0.3) else FUNCTIONS)
             given = n if self.chance(0.6) else self.random.randint(0, n)
             template = f"({' '.join([f] + ['<any>'] * given)})" if given else self.one([f, f"({f})"])
@@ -412,6 +572,14 @@ class Maker:
             branch = "<any>" if name == "_" else "<any v:any>"
             template = f"(case (some {name}) {branch} none <any>{self.one([' <any>', ' <any>', ''])})"
         return self.fill(template, depth - 1, [(n, "any") for n in names])
+
+    def field_template(self, names):
+        """An expression that reads or changes fields, whatever the types."""
+        f, g = self.one(FIELD_NAMES), self.one(FIELD_NAMES)
+        x = self.one(names) if names and self.chance(0.5) else "<any>"
+        changes = [f".{f} = <any>", f".{f} = <any>", f".{f} = .{g}", f".{f} = .{f} + 1", f".{f} = <any>, .{g} = <any>", f".{f} = .{g}, .{g} = .{f}"]
+        change = f"({self.one(changes)})"
+        return self.one([f"(.{f} {x})", f"(.{f} {x})", f"({x} |> .{f})", f"({x} |> (.{f}, .{g}))", f"({x} |> {change})", f"({x} |> {change})", change, f"(list.map .{f} {x})", f"({x} |> .{f} + .{g})"])
 
     def twins(self, head, body, call):
         """The program with its function a def and an @inline def."""
@@ -445,7 +613,7 @@ class Maker:
             return [self.fill(f"{name} = <any>\n(print (f 1))", 3, [])]
         names = self.one([["x"], ["x", "y"], ["x", "g"], ["x", "y", "z"]])
         typed = self.chance(0.45)
-        head = " ".join(n + (self.one(["", ":_", ":_", ":num", ":num->num", ":_->_", ":[num]"]) if typed else "") for n in names)
+        head = " ".join(n + (self.one(["", ":_", ":_", ":num", ":num->num", ":_->_", ":[num]", *([":ya", ":yv", ":(yb _)"] if self.fields else [])]) if typed else "") for n in names)
         body = ("", f"{self.one(names)} |> ")[self.chance(0.4)] + self.untyped(3, names)
         given = len(names) if self.chance(0.7) else self.random.randint(0, len(names))
         call = f"({' '.join(['z'] + ['<any>'] * given)})" if given else "z"
@@ -465,9 +633,11 @@ class Maker:
             return [self.fill("(say <f>)\n(tk3 <f>)", 4, [])]
         if r < 0.55:
             return [self.fill("<num>\n", 2, []) + self.fill(f"(print <{self.one(['num', 'list'])}^>)", 3, [])]
-        second = self.one(["num", "fn"])
+        second = self.one(["num", "fn"] + (["ya", "yb", "yv", "yf", "yj"] if self.fields else []))
         names = [("x", "num"), ("y", second)]
-        if self.chance(0.35):
+        if second in FIELDS and second not in BY_TYPE and self.chance(0.6):
+            body = self.fill(self.one(OF_FIELDS), 2, names)
+        elif self.chance(0.35):
             last = self.one(["(<num>, <num>)", "(<num>, <num>)", "(opt.some <num>)", "(list.one <num>)", "<pair>"])
             steps = ["<num->", *self.one([[], [], ["<num^>"]]), last.replace("num>", "num^>").replace("pair>", "pair^>")]
             body = self.fill(" |> ".join(steps), self.one([1, 2]), names)
@@ -476,7 +646,8 @@ class Maker:
             body = self.fill(f"{self.one(['x', 'y' if second == 'num' else 'x'])} |> <num^>", 2, names)
         else:
             body = self.fill(f"<{self.one(['num', 'num', 'num', 'pair', 'list', 'opt'])}>", self.one([2, 3]), names)
-        calls = ["(print (z <num> <num>))", "(<num> |> (print (z <num^>)))"] if second == "num" else ["(print (z <num> <f>))"]
+        calls = {"num": ["(print (z <num> <num>))", "(<num> |> (print (z <num^>)))"], "fn": ["(print (z <num> <f>))"]}
+        calls = calls.get(second, [f"(print (z <num> <{second}>))", f"(<{second}> |> (z <num->) |> print)"])
         head = self.one(["x y", f"x:num y:{TYPES[second]}", "x:_ y:_"])
         return self.twins(head, body, self.fill(self.one(calls), 1, []))
 
@@ -485,6 +656,7 @@ def programs(seed, count):
     """`count` programs or a few more, in lists: one, or the twins of a def and an @inline def."""
     maker, made, out = Maker(seed), 0, []
     while made < count:
+        maker.fields = maker.chance(0.35)
         group = maker.typed_program() if maker.chance(0.55) else maker.any_program()
         out.append([whole(p) for p in group])
         made += len(group)

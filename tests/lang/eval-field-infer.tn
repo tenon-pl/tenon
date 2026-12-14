@@ -1,0 +1,410 @@
+# The written type of a parameter tells the type of a field, read or changed.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a:person) (.name a))
+(def (g a:account) a |> .name)
+(def (h a:person) a |> (.name = "x"))
+(def (k l:[account]) l |> (.name = .name) |> .name)
+(def (m) (a:person = ann |> (.name a)))
+(print (f ann) (g bob) (h ann) (k (list.one bob)) (m))
+
+# expect stderr: ann bob (per (x, 30)) [bob] ann
+
+# ---
+# The value before it does: of a tag, a variable, a call, a field, through apply and map.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type @derive show dog <dog: (name: text, owner: person)>)
+(type @derive show shop <shop: (name: text, owner: account, staff: [person])>)
+rex = (dog ("rex", ann))
+s = (shop ("s", bob, (list.one ann)))
+(print (.name ann) (bob |> .name) (ann |> (.name = "z")) (.name (per ("new", 1))) ((acc ("a", 1)) |> .name))
+(print (.name (.owner rex)) (.name (.owner s)) (s |> .owner |> .name) (s |> .staff |> .name))
+(print (rex |> (.owner = (.owner |> (.name = "eve")))) (s |> (.staff = (.staff |> (.name = "new")))))
+(print ((list.one ann) |> .name) ((list.one s) |> .staff |> .name) ((list.one s) |> .staff |> (.name = "q")))
+(print (list.map .name (list.one bob)) (list.map (.name = "w") (list.one ann)) (list.filter (.name == "ann") (list.one ann)))
+(def (f d:dog) (.name (.owner d)))
+(def (g l:[shop]) l |> (.owner = (.owner |> (.name = "new"))))
+(print (f rex) (g (list.one s)))
+
+# expect stderr: ann bob (per (z, 30)) new a
+# expect stderr: ann bob bob [ann]
+# expect stderr: (dog (rex, (per (eve, 30)))) (shop (s, (acc (bob, 5)), [(per (new, 30))]))
+# expect stderr: [ann] [ann] [(per (q, 30))]
+# expect stderr: [bob] [(per (w, 30))] [(per (ann, 30))]
+# expect stderr: ann [(shop (s, (acc (new, 5)), [(per (ann, 30))]))]
+
+# ---
+# Other fields of the same value do, in any order and in the same change.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) ((.name a), (.age a)))
+(def (g a) ((.age a), (.name a)))
+(def (h a) a |> (.name = "x", .age = 1))
+(def (k a) a |> (.balance = 1, .name = "x"))
+(def (m a) a |> (.name = "x") |> (.age = 1))
+(def (n a) (b = a |> (.name b)) |> (c = id |> (c, (.balance a))))
+(print (f ann) (g ann) (h ann) (k bob) (m ann) (n bob))
+
+# expect stderr: (ann, 30) (30, ann) (per (x, 1)) (acc (x, 1)) (per (x, 1)) (bob, 5)
+# expect signature f: (f a:person) (text, num)
+# expect signature g: (g a:person) (num, text)
+# expect signature h: (h a:person) person
+# expect signature k: (k a:account) account
+# expect signature m: (m a:person) person
+# expect signature n: (n a:account) (text, num)
+
+# ---
+# So do the fields that what a field is given reads, of the whole old value.
+(import imports.flow)
+(type @derive show ya <ya: (x: num, y: num)>)
+(type @derive show yb <yb: (x: num, z: num)>)
+(type @derive show yc <yc: (p: (num, num), z: num)>)
+(type @derive show yd <yd: (p: (num, num), t: text)>)
+(def (f a) a |> (.x = .x + .y))
+(def (g a) a |> (.x = .z, .z = .x))
+(def (h a) a |> (.x = (.y a) + (.x a)))
+(def (k a) a |> (.p = ((.z a), 7)))
+(print (f (ya (1, 2))) (g (yb (1, 2))) (h (ya (1, 2))) (k (yc ((1, 2), 3))))
+(def (m a:yb) a |> (.x = .x + 1, .z = .x))
+(print (m (yb (4, 5))))
+
+# expect stderr: (ya (3, 2)) (yb (2, 1)) (ya (3, 2)) (yc ((3, 7), 3))
+# expect stderr: (yb (5, 4))
+# expect signature f: (f a:ya) ya
+# expect signature g: (g a:yb) yb
+# expect signature h: (h a:ya) ya
+# expect signature k: (k a:yc) yc
+
+# ---
+# Other uses of the value do, before and after the field, as do the calls of its group and what it is compared with.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (takes p:person) (.age p))
+(def (f a) ((.name a), (takes a)))
+(def (g a) ((takes a), (a |> (.name = "g"))))
+(def (h x y) ((.name x), (x == y), (.age y)))
+(def (k a) (if (a == bob) (.name a) (.name ann) 0))
+(def (m l a) ((.name a), (list.map .age (list.concat l (list.one a)))))
+(print (f ann) (g ann) (h ann ann) (k bob) (m (list.one ann) ann))
+(def (s a) (.age a) + (n_of (.name a)))
+(def (n_of t:text) (t == "ann") * 10)
+(print (s ann))
+
+# expect stderr: (ann, 30) (30, (per (g, 30))) (ann, 1, 30) bob (ann, [30, 30])
+# expect stderr: 40
+# expect signature f: (f a:person) (text, num)
+# expect signature g: (g a:person) (num, person)
+# expect signature h: (h x:person y:person) (text, num, num)
+# expect signature k: (k a:account) text
+# expect signature m: (m l:[person] a:person) (text, [num])
+# expect signature s: (s a:person) num
+
+# ---
+# The defs of a group: one tells the type for all.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (p a n:num) (if (n > 0) (q a (n - 1)) (.name a) 0))
+(def (q b n:num) c = (b |> (.name = "q")) |> (if (n > 5) (r c) (p c n) 0))
+(def (r c) (p (c |> (.age = 3)) 0))
+(print (p ann 3) (p ann 0) (p ann 9))
+
+# expect stderr: q ann q
+# expect signature p: (p a:person n:num) text
+# expect signature q: (q b:person n:num) text
+# expect signature r: (r c:person) text
+
+# ---
+# The uses of what the field holds tell it last, what it is given too.
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def (inc n:num) n + 1)
+(def (txt t:text) t)
+(def (f a) (.v a) + 1)
+(def (g a) (.v a) |> id |> inc)
+(def (h a) a |> (.v = "x"))
+(def (k a) (txt (.v a)))
+(def (m a) n:num = (.v a) |> n)
+(def (p a) (x = (.v a) |> (if (x > 1) x 0 0)))
+(def (q a) a |> (.v = .v + 1))
+(def (r a) (a |> .v + .v) |> inc)
+(def (s a) ((.v a) == "q"))
+(def (u a) (list.concat (list.one (.v a)) (list.one 4)))
+(print (f (b1 2)) (g (b1 3)) (h (b2 "q")) (k (b2 "z")) (m (b1 4)) (p (b1 5)) (q (b1 6)) (r (b1 4)) (s (b2 "q")) (u (b1 3)))
+
+# expect stderr: 3 4 (b2 x) z 4 5 (b1 7) 9 1 [3, 4]
+# expect signature f: (f a:b1) num
+# expect signature g: (g a:b1) num
+# expect signature h: (h a:b2) b2
+# expect signature k: (k a:b2) text
+# expect signature q: (q a:b1) b1
+
+# ---
+# What it gives is told by that of another field, through two values.
+(import imports.flow)
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(type @derive show up <up: (w: b1, u: num)>)
+(type @derive show to <to: (w: b2, o: num)>)
+(def (f a) (.v (.w a)) + 1)
+(def (g a) (.o a) + ((.v (.w a)) == "x"))
+(def (h a) a |> .w |> .v |> (id + 2))
+(print (f (up ((b1 2), 3))) (g (to ((b2 "x"), 3))) (h (up ((b1 5), 1))))
+
+# expect stderr: 3 4 7
+# expect signature f: (f a:up) num
+# expect signature g: (g a:to) num
+# expect signature h: (h a:up) num
+
+# ---
+# Types with parameters: those of the one told are found as for any call.
+(import imports.flow)
+(type @derive show (box a) <box: (w: a, n: num)>)
+(type @derive show (bag a) <bag: (w: [a], t: text)>)
+(def (f x a) a |> (.w = x, .n = .n + 1))
+(def (g a:(box _)) (.w a))
+(def (h a) ((.w a), (.t a)))
+(def (k x a:(bag _)) a |> (.w = x))
+(def (m a) (.w a) |> (b = id |> (b, (.n a))))
+(def (p a) (.n a) + (.w a))
+(print (f "q" (box ("p", 2))) (g (box ("q", 2))) (h (bag ((list.one 2), "t"))) (k (list.one 3) (bag ((list.one 2), "u"))) (m (box (1, 2))) (p (box (3, 4))))
+(print ((list.one (bag ((list.one 2), "t"))) |> .w) ((box ((box (1, 2)), 3)) |> .w |> .w))
+
+# expect stderr: (box (q, 3)) q ([2], t) (bag ([3], u)) (1, 2) 7
+# expect stderr: [2] 1
+# expect signature f: (f x:a a:(box a)) (box a)
+# expect signature g: (g a:(box a)) a
+# expect signature h: (h a:(bag a)) ([a], text)
+# expect signature k: (k x:[a] a:(bag a)) (bag a)
+# expect signature m: (m a:(box a)) (a, num)
+# expect signature p: (p a:(box num)) num
+
+# ---
+# What the function that reads it needs of the type: an impl by the type variable.
+(import imports.flow)
+(type @derive eq @derive show (box a) <box: (w: a, n: num)>)
+(type @derive eq @derive show (bag a) <bag: (w: a, t: text)>)
+(def (alike a b) ((.w a) == (.w b)) + (.n a) * (.n b) * 0)
+(def (tell a) (print (.w a) (.t a)))
+(print (alike (box ("x", 1)) (box ("x", 2))) (alike (box (1, 1)) (box (2, 2))))
+(tell (bag (7, "t")))
+
+# expect stderr: 1 0
+# expect stderr: 7 t
+# expect signature alike: (alike a:(box a) b:(box a)) num where a: eq
+# expect signature tell: (tell a:(bag a)) where a: show
+
+# ---
+# In @inline functions: by the body, by a written type, and of the value at the call.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type @derive show b1 <b1: (v: num)>)
+(type @derive show b2 <b2: (v: text)>)
+(def @inline (nm a:person) (.name a))
+(def @inline (both a) ((.name a), (.age a)))
+(def @inline (older n:num a) a |> (.age = .age + n, .name = .name))
+(def @inline (here) (.balance + 1))
+(def @inline (named t:text) (.account.name = t))
+(def @inline (plus a) (.v a) + 1)
+(print (nm ann) (both ann) (ann |> (older 2)) (bob |> here) (plus (b1 4)) ((b1 4) |> plus))
+(print (older 1 ann) ((list.one ann) |> .name) (bob |> (named "n")))
+
+# expect stderr: ann (ann, 30) (per (ann, 32)) 6 5 5
+# expect stderr: (per (ann, 31)) [ann] (acc (n, 5))
+
+# ---
+# Fields that hold functions: what they are given waits for the type where a type holds none.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(type job <job: (name: text, run: num)>)
+(def (inc n:num) n + 1)
+(def (f r:rule) r |> (.run = inc))
+(def (g r:rule) r |> (.run = id * 2))
+(def (h r:job) r |> (.run = .run * 2))
+(def (k r) ((r |> (.run = id * 3)), (m r)))
+(def (m r:rule) (.name r))
+(def (p r) (r |> (.run = inc)) |> m)
+(def (q r) r |> (.run = 4))
+(def (s n:num r) go:num->num = (.run r) |> (go n) + (n_of (m r)))
+(def (n_of t:text) 0)
+r = (rule ("a", inc))
+go:num->num = (.run (f r))
+to:num->num = (.run (g r))
+(r3, _) = (k r)
+th:num->num = (.run r3)
+(print (go 1) (to 4) (.run (h (job ("j", 4)))) (th 5) (p r) (.run (q (job ("j", 1)))) (s 8 r))
+
+# expect stderr: 2 8 8 15 a 4 9
+# expect signature k: (k r:rule) (rule, text)
+# expect signature p: (p r:rule) text
+# expect signature q: (q r:job) job
+# expect signature s: (s n:num r:rule) num
+# expect warning: def (n_of t): parameter t is never used in the body
+
+# ---
+# As function values: where a function type is taken, through list.map, carried by a tag.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type act <act: person->person>)
+age_of:person->num = .age
+name_of:account->text = .name
+blank:person->person = (.name = "")
+(def (does c) (case (act g:person->person) (g ann) c))
+(def (on f:account->text) (f bob))
+(def (whole l) ((list.map .name l), (list.map .balance l)))
+(print (age_of ann) (name_of bob) (blank ann) (does (act (.name = "q"))) (on .name) (whole (list.one bob)) (list.map .name (list.one ann)))
+
+# expect stderr: 30 bob (per (, 30)) (per (q, 30)) bob ([bob], [5]) [ann]
+# expect signature whole: (whole l:[account]) ([text], [num])
+
+# ---
+# Written with its type it is that type, whatever else is seen.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def (f a) (.person.name a))
+(def (g a) a |> (.account.name = "x"))
+(def (h a) a |> (.name = "x", .person.age = 1))
+(print (f ann) (g bob) (h ann))
+
+# expect stderr: ann (acc (x, 5)) (per (x, 1))
+# expect signature f: (f a:person) text
+# expect signature g: (g a:account) account
+# expect signature h: (h a:person) person
+
+# ---
+# A type that has the field only in some tags, or with other types, is none of those it may be.
+(import imports.flow)
+(type @derive show ring <ring: (r: num)>)
+(type shape <circle: (r: num) | dot>)
+(type mix <ma: (r: num) | mb: (r: text)>)
+(type @derive show two <ta: (s: num, r: num) | tb: (r: num, s: num, q: num)>)
+(def (f a) a |> (.r = 2) |> (.s = .r + .s))
+(print (f (ta (1, 2))) (f (tb (1, 2, 3))))
+(def (only a) ((.r a), (ring_of a)))
+(def (ring_of a:ring) 1)
+(print (only (ring 3)))
+
+# expect stderr: (ta (3, 2)) (tb (2, 4, 3))
+# expect stderr: (3, 1)
+# expect signature f: (f a:two) two
+# expect warning: def (ring_of a): parameter a is never used in the body
+
+# ---
+(import imports.flow)
+(type @derive show ring <ring: (r: num)>)
+(type shape <circle: (r: num) | dot>)
+(def (f a) (.r a))
+(def (g a) a |> (.r = 5))
+(print (f (ring 3)) (g (ring 3)))
+
+# expect stderr: 3 (ring 5)
+# expect signature f: (f a:ring) num
+
+# ---
+# A value goes through a @convert to the type that has the field, where one only does.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(type @derive show team <team: (title: text, lead: person)>)
+(type @derive show dog <dog: (name: text, owner: person)>)
+(def @convert (lead_of t:team) (.lead t))
+(def @convert (owner_of d:dog) (.owner d))
+few = (team ("t", ann))
+rex = (dog ("rex", ann))
+(def (f t:team) (.name t))
+(def (g t:team) t |> .name)
+(def (h d:dog) (.age d))
+(def (k d:dog) ((.name d), (d |> .name)))
+(print (f few) (g few) (h rex) (k rex) (few |> (.age = 3)))
+
+# expect stderr: ann ann 30 (rex, rex) (per (ann, 3))
+
+# ---
+# A change takes what it is given by the definition of the type told: a type variable takes it as it is.
+(import imports.flow)
+(type @derive show may <may: (x: num?)>)
+(type @derive show (pot a) <pot: (x: a, y: num)>)
+(def (f a:may) a |> (.x = 3))
+(def (g a:(pot (num?))) a |> (.x = (opt.some 4)))
+(print (f (may none)) (g (pot (none, 1))))
+
+# expect stderr: (may 3) (pot (4, 1))
+
+# ---
+# The junctions may be those of the program, each handed the function that reads or changes.
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+(def @junction (go step x) (step x))
+(def @junction (each step l) (list.map step l))
+(def @junction (first step t) (a, _) = t |> (step a))
+(print (ann |> .name) ((list.one bob) |> .name) ((ann, 1) |> (.name = "f")) ((list.one ann) |> (.name = "l")))
+(def (f a:person) a |> .name)
+(def (g t:(account, num)) t |> .name)
+(print (f ann) (g (bob, 2)))
+
+# expect stderr: ann [bob] (per (f, 30)) [(per (l, 30))]
+# expect stderr: ann bob
+
+# ---
+# The modules opened and those imported with @qualified count.
+(import imports.flow)
+(import imports.accounts)
+(import @qualified imports.zoo)
+(type @derive show cat <cat: (name: text, lives: num)>)
+(def (f c:cat) (.name c))
+(def (g d:imports.zoo.dog) (.name d))
+(def (h a) ((.name a), (.balance a)))
+(def (k a) (.age a) + 1)
+(def (m a) a |> (.name = "m", .lives = 9))
+rex = (imports.zoo.dog ("rex", 3))
+(print (f (cat ("tom", 9))) (g rex) (h (new "ann")) (k rex) (rex |> (.name = "max")) (m (cat ("tom", 1))))
+
+# expect stderr: tom rex (ann, 0) 4 (dog (max, 3)) (cat (m, 9))
+# expect signature h: (h a:account) (text, num)
+# expect signature m: (m a:cat) cat
+
+# ---
+# At the top level a variable or the value before tells it to the items after it.
+(import imports.flow)
+(type @derive eq @derive show person <per: (name: text, age: num)>)
+(type @derive eq @derive show account <acc: (name: text, balance: num)>)
+ann = (per ("ann", 30))
+bob = (acc ("bob", 5))
+x = ann
+(.name x)
+(print id)
+y = (list.one bob)
+y |> .name |> print
+
+# expect stderr: ann
+# expect stderr: [bob]
+# expect value: [bob]

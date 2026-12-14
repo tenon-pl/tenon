@@ -16,7 +16,7 @@ fn linear(name: &str, looks: usize, add: impl Fn(&mut Solver, usize)) -> Solver 
     let t = std::time::Instant::now();
     add(&mut s, n);
     let added = t.elapsed();
-    s.solve(&mut |_: &mut Solver, _: Id, _: Reading| unreachable!("no reading")).unwrap_or_else(|e| panic!("{:?}", fault(&s, &e[0])));
+    s.solve(&mut |s: &mut Solver, id: Id, _: Reading| assert!(matches!(s.asks(id), Kind::Field(_)), "no reading")).unwrap_or_else(|e| panic!("{:?}", fault(&s, &e[0])));
     eprintln!("{name}: {n} steps added in {added:?}, solved in {:?}, {} looks at {} constraints", t.elapsed() - added, s.looks, s.all.len());
     assert!(s.looks <= looks * s.all.len(), "{name}: {} looks at {} constraints", s.looks, s.all.len());
     s
@@ -114,6 +114,61 @@ fn one_type_at_many_places() {
             if i % 2 == 0 { s.put(i as u64, x, num) } else { s.put(i as u64, num, x) };
         }
     });
+}
+
+/// A value of type `of` has a field that the types at `types` in `FIELDS` have, of the type given.
+fn field(s: &mut Solver, at: usize, of: T, types: usize) -> T {
+    let (owners, holds) = (owners(types), s.types.unknown());
+    let one = s.types.one_of(&owners.iter().map(|o| o.ty.clone()).collect());
+    s.put(at as u64, of, one);
+    s.field(at as u64, one, &owners, &[holds]);
+    holds
+}
+
+/// A field read of one value again and again, its type told after all of them, or before.
+#[test]
+fn one_value_with_many_fields() {
+    for at in [10_000_000, 0] {
+        let s = linear("fields of one value", 5, |s, n| {
+            let (x, text) = (s.types.unknown(), of(s, "text"));
+            for i in 1..=n {
+                field(s, i, x, 0);
+            }
+            s.put(at, x, text);
+        });
+        assert_eq!(s.written(0).ty(T(0)).to_string(), "text");
+    }
+}
+
+/// The uses of the fields tell the types of as many values.
+#[test]
+fn fields_told_by_their_uses() {
+    let s = linear("fields told by uses", 5, |s, n| {
+        let x = s.types.unknown();
+        for i in 0..n {
+            let x = if i == 0 { x } else { s.types.unknown() };
+            let (holds, to) = (field(s, 2 * i, x, 5), of(s, "text"));
+            s.put((2 * i + 1) as u64, holds, to);
+        }
+    });
+    assert_eq!(s.written(0).ty(T(0)).to_string(), "num");
+}
+
+/// `x |> (.f = V) |> (.f = V) ...`, told by what its end goes to.
+#[test]
+fn pipeline_of_changes() {
+    let s = linear("changes", 8, |s, n| {
+        let from = s.types.unknown();
+        let end = pipeline(s, n, from, |i| 2 * i, |s, i| {
+            let owners = owners(0);
+            let (one, holds) = (s.types.one_of(&owners.iter().map(|o| o.ty.clone()).collect()), s.types.unknown());
+            s.field((2 * i + 1) as u64, one, &owners, &[holds]);
+            (Reader { takes: one, equal: false }, one)
+        });
+        let to = of(s, "num");
+        s.put(2 * n as u64, end, to);
+    });
+    assert_eq!(s.written(0).ty(T(0)).to_string(), "num");
 }
 
 /// `x |> list.one |> list.one ...`, then the type of its end against one as deep.

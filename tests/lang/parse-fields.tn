@@ -457,7 +457,7 @@ make:(text, num)->account = acc
 (type dog <dog: (name: text, age: num)>)
 (def (f p) (.name p))
 
-# expect error: .name is a field of person and of dog: write .person.name or .dog.name
+# expect error: def (f p): .name is a field of person and dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (type person <per: (name: text) | nobody>)
@@ -465,21 +465,21 @@ make:(text, num)->account = acc
 (type cat <cat: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: .name is a field of person, of dog and of cat: write .person.name or .dog.name or .cat.name
+# expect error: def (f p): .name is a field of dog and cat, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import @qualified imports.zoo)
 (type person <per: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: .name is a field of imports.zoo.dog and of person: write .imports.zoo.dog.name or .person.name
+# expect error: def (f p): .name is a field of imports.zoo.dog and person, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import imports.zoo)
 (type dog <dog2: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: .name is a field of imports.zoo.dog and of program.dog: write .imports.zoo.dog.name or .program.dog.name
+# expect error: def (f p): .name is a field of imports.zoo.dog and program.dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import imports.zoo)

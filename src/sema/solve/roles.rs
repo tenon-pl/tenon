@@ -6,7 +6,7 @@
 //! `@convert` before one that does, then the more specific. More known types only take candidates
 //! away, so a single one left is the answer, or the types written are an error.
 
-use super::types::{T, Types};
+use super::types::{Among, T, Types};
 use crate::hash::FastMap;
 use crate::sema::defs::{Def, Role};
 use crate::sema::roles::instance_of;
@@ -204,7 +204,7 @@ impl Roles {
 
     /// Whether `from` and `to` are known to be of different outermost constructors.
     fn apart(&self, types: &Types, from: T, to: T) -> bool {
-        !types.is_open(from) && !types.is_open(to) && !types.alike(from, to)
+        !types.is_open(from) && !types.is_open(to) && !types.alike(from, to) || types.barred(from, to)
     }
 
     /// The `@convert`s one of which makes `from` a `to`, types known to be apart.
@@ -234,7 +234,7 @@ impl Roles {
         if r.equal || types.alike(from, r.takes) {
             return Some(Way::Equal);
         }
-        if types.is_open(from) || types.is_open(r.takes) {
+        if (types.is_open(from) || types.is_open(r.takes)) && !types.barred(from, r.takes) {
             return Some(Way::Open);
         }
         match self.converts(types, from, r.takes)[..] {
@@ -311,6 +311,34 @@ impl Roles {
         let n = self.junctions.all.len();
         let above = |j: usize| self.junctions.above[j][def];
         (0..n).any(|j| (above(j) || !plain) && self.always(types, j, s, true)) || !plain && (0..n).any(|j| above(j) && self.always(types, j, s, false))
+    }
+
+    /// What the reader `r` of `s` takes by the junctions `found`, where they leave fewer of the types it may
+    /// be, those of them that need no `@convert` before the others.
+    pub(super) fn narrow(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader) -> Option<Among> {
+        let all = types.among(r.takes)?.clone();
+        let plain = found.iter().any(|c| c.plain);
+        let mut may = vec![false; all.len()];
+        for c in found.iter().filter(|c| c.plain == plain) {
+            types.trial(|types| {
+                let o = self.junctions.all[c.def].open(types);
+                let (takes, _) = step(types, o.to);
+                if types.unify(o.from, s.from).is_err() {
+                    return;
+                }
+                for (may, t) in may.iter_mut().zip(&*all).filter(|(may, _)| !**may) {
+                    *may = types.trial(|types| {
+                        let t = types.fresh(t);
+                        match plain {
+                            true => types.unify(takes, t).is_ok(),
+                            false => types.alike(takes, t) || types.is_open(takes) || !self.converts(types, takes, t).is_empty(),
+                        }
+                    });
+                }
+            });
+        }
+        let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| *may).map(|(t, _)| t.clone()).collect();
+        (!left.is_empty() && left.len() < all.len()).then(|| left.into())
     }
 
     /// Makes the types of the junction `def` those of `s`: its use, what it fills the step with

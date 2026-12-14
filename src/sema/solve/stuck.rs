@@ -27,6 +27,10 @@ pub(super) enum Rank {
     Constant,
     /// What is written at a known place, whose reading hangs on types that nothing tells.
     Written,
+    /// Nothing tells which of several types has the field: the uses of what the field holds are to.
+    Field,
+    /// They have told all they do.
+    Which,
     /// Nothing tells, and the answers differ.
     Untold,
 }
@@ -37,29 +41,53 @@ impl Solver {
         for rank in [Rank::Wanted, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant, Rank::Written] {
             let ids = self.of_rank(rank);
             let (blocked, free): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| self.waits_for_others(*id));
-            for id in blocked {
-                self.all[id.0 as usize].blocked = true;
-                self.blocked.push(id);
-            }
+            self.hold_up(blocked);
             if !free.is_empty() {
                 return free;
             }
         }
         let cycles = self.sources();
         let rank = cycles.iter().map(|id| self.all[id.0 as usize].rank).min();
-        if let Some(rank) = rank.filter(|r| *r != Rank::Untold) {
+        if let Some(rank) = rank.filter(|r| *r < Rank::Field) {
             return cycles.into_iter().filter(|id| self.all[id.0 as usize].rank == rank).collect();
         }
-        let ids = self.of_rank(Rank::Untold);
-        let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
-        if free.is_empty() {
-            return blocked;
+        for rank in [Rank::Field, Rank::Which, Rank::Untold].into_iter().skip(if self.types.any_among() { 0 } else { 2 }) {
+            let mut ids = self.of_rank(rank);
+            ids.extend(cycles.iter().filter(|id| self.all[id.0 as usize].rank == rank && self.all[id.0 as usize].blocked));
+            if ids.is_empty() {
+                continue;
+            }
+            let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
+            if free.is_empty() {
+                return blocked;
+            }
+            self.hold_up(blocked);
+            return free;
         }
-        for id in blocked {
-            let c = &self.all[id.0 as usize];
-            self.stuck.push(Reverse((c.rank, c.at, id, c.turn)));
+        Vec::new()
+    }
+
+    /// Notes that the constraints `ids` wait for others.
+    #[inline]
+    fn hold_up(&mut self, ids: Vec<Id>) {
+        if self.types.any_among() {
+            self.hold_up_among(&ids);
         }
-        free
+        for id in ids {
+            self.all[id.0 as usize].blocked = true;
+            self.blocked.push(id);
+        }
+    }
+
+    #[cold]
+    fn hold_up_among(&mut self, ids: &[Id]) {
+        for id in ids {
+            for u in self.waited(*id) {
+                if self.types.among(u).is_some() {
+                    self.of_fields.entry(u).or_default().held_up.push(*id);
+                }
+            }
+        }
     }
 
     /// Takes the stuck constraints of `rank`, which is the first left, in the order of the text.
@@ -171,6 +199,13 @@ impl Solver {
             }
             Rank::Value => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Value), reads)),
             Rank::Written => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Written), reads)),
+            Rank::Field => self.tell_by_uses(batch),
+            Rank::Which => {
+                for id in batch {
+                    let Kind::Field(f) = &self.all[id.0 as usize].kind else { unreachable!("a field") };
+                    self.fail(id, Fault::UntoldField { of: f.of, none: false });
+                }
+            }
             Rank::Constant => {
                 for id in batch {
                     let Kind::Give { from, to, equal, .. } = self.all[id.0 as usize].kind else { unreachable!("a value given") };

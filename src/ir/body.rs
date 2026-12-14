@@ -11,7 +11,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sema::ast::{Lit, Pipe, RoleCall};
 use crate::sema::core::{self, Callee as Calls, Code, Fn, Holds, Kind, Left, Stmt as CoreStmt, Term, Tops, VarId};
 use crate::sema::defs::Def;
-use crate::types::sums::{Changes, place_read};
+use crate::types::sums::{Changed, place_read};
 
 type R<T> = Result<T, String>;
 
@@ -126,7 +126,7 @@ enum Apart<'t> {
     Whole(VarId),
     Positions(&'t [Option<VarId>]),
     /// What a change around changes, its fields read by `Body::fields`.
-    Changed(&'t Changes),
+    Changed(&'t Changed),
 }
 
 /// A change of fields being lowered: the value changed, and each field its values read of that, read
@@ -504,7 +504,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     }
 
     /// The change `ch` of fields, called as `t` with `c`.
-    fn change(&mut self, t: &'t Term, c: &'t core::Call, ch: &'t Changes) -> R<Atom> {
+    fn change(&mut self, t: &'t Term, c: &'t core::Call, ch: &'t Changed) -> R<Atom> {
         let (of, values) = c.args.split_last().expect("the value changed");
         let on = self.value(of, false)?;
         let from = self.blocks.last().expect("a block").len();
@@ -694,7 +694,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn builtin(&mut self, t: &'t Term, c: &'t core::Call, b: &'t BuiltinRef, tail: bool) -> R<Atom> {
         if let Impl::Change(ch) = &b.imp {
-            return self.change(t, c, ch);
+            return self.change(t, c, ch.of.as_ref().ok_or("a change of no type")?);
         }
         let sig = &b.sig;
         let nothing = sig.gives_nothing();

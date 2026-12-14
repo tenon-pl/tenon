@@ -15,15 +15,15 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: .name is a field of account and of person: write .account.name or .person.name
+# expect error: def (f a): .name is a field of account and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
-# Each field tells its type alone.
+# The fields of one change tell its type together.
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x", .balance = 1))
 
-# expect error: .name is a field of account and of person: write .account.name or .person.name
+# expect error: def (f a): (.name = ..., .balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)
@@ -39,7 +39,7 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: .name is a field of imports.zoo.dog and of person: write .imports.zoo.dog.name or .person.name
+# expect error: def (f a): .name is a field of imports.zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (type account <acc: (name: text, balance: num)>)

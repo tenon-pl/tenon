@@ -501,12 +501,14 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **造**：`(TAG (.NAME = VALUE, ...))` 每个字段恰好写一次，次序随意。各个值照写的次序求值。每个值是一项，照 `(TAG (A, B))` 的那个位置读（第 3 节）。
 - 这种写法只能作有这些字段的标签的实参，标签写 `TAG` 或 `MODULE.TAG`；在没有字段名的标签后面，同样的括号是普通实参，即换字段（见下）。`(acc ("ann", 0))` 和 `("ann", 0) |> acc` 同别的标签一样能用。
 - **取**：`.FIELD` 是函数 `T->F`，`T` 是有这个字段的类型，`F` 是字段的类型：`.balance` 是 `account->num`。能写函数的地方都能写它，规则也一样：`(.balance a)`、`a |> .balance`、`(list.filter (.balance > 4))`。
-- 类型由字段定，同标签定 `case` 的类型。看得见的几个类型都有这个字段时，在前面写出类型，`.TYPE.FIELD` 或 `.MODULE.TYPE.FIELD`：`.person.name`。
+- **属于哪个类型**：看得见的类型里只有一个有这个字段时，类型由字段定，同标签定 `case` 的类型。几个类型都有时，由关于这个值的一切说法定：给它写的类型、它前面的一步、它在前后的别的用法、对它取或换的别的字段。
+  - 这样还剩几个时，由字段里的值的用法定：`v` 在一个类型里是 `num`、在另一个里是 `text` 时，`(.v a) + 1` 的 `a` 是前一个。
+  - 最后必须只剩一个类型，否则是错误，要写出类型：写在值上，`a:person`；或写在字段前面，`.TYPE.FIELD` 或 `.MODULE.TYPE.FIELD`，如 `.person.name`。
 - 类型有几个标签时，每个标签都有这个字段而且类型相同，才有 `.FIELD`；否则写 `case`。
 - **换**：`(.FIELD = VALUE, ...)` 是一步 `T->T`：取一个值，给出除了这些字段都相同的值，类型和标签不变。原来的值不变。
   - 它是缺最后一个参数的调用，规则也一样：`a |> (.balance = 0)`；前面没有值时是函数值，`(list.map (.balance = 0) l)`；遇到列表时经 `map` 对每个元素换，`l |> (.balance = 0)`。
   - 每个 `VALUE` 是一项，照造值时那个字段的位置读。它要读前一步的值时，读到的是整个旧值：`(.balance = .balance + n)`。同一步里换的每个字段都读旧值，所以 `(.x = .y, .y = .x)` 是交换。
-  - 换的是哪个类型，照 `.FIELD` 的规则查找，每个字段各自查找；几个类型都有时写出类型：`(.person.name = "x")`。一步里的字段属于同一个类型，每个只写一次。
+  - 换的是哪个类型，同 `.FIELD` 一样定，写出的字段合在一起算，各个值里读旧值的字段也算：`(.name = "x", .age = 1)` 是两个字段都有的那个类型。每个字段只写一次。
   - 直接写在标签后面时，是哪一种由标签的定义定：标签有字段名，`(acc (.name = "ann", .balance = 0))` 就是造值；没有，比如 `(type act <run: account->account>)`，括号就是普通实参，`(run (.balance = 0))` 带的是换字段的函数。
 - **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
 - 一个值、一个模式要么按字段写，要么按位置写，不能混用。
@@ -535,8 +537,10 @@ double = (rule (.run = (id * 2), .name = "double"))
 
 p = (per ("ann", 30))
 (.age p)                                                                   # 30
-(.person.name p)                                                           # ann
-(p |> (.person.name, .age))                                                # (ann, 30)
+(.name p)                                                                  # ann：p 是 person
+(p |> (.name, .age))                                                       # (ann, 30)
+(def (first_name a) (.person.name a))                                      # (first_name a:person) text：只写 .name 也可能是 dog 的
+(def (about a) ((.name a), (.age a)))                                      # (about a:person) (text, num)：dog 没有 age
 (def (held b) (.v b))                                                      # (held b:(box a)) a
 (.at (stop ("done", 7)))                                                   # 7
 age_of:person->num = .age
@@ -550,7 +554,7 @@ age_of:person->num = .age
 (type event <start: (at: num) | stop: (why: text, at: num)>)
 
 rex = (dog ("rex", (per ("ann", 30))))
-(rex |> (.dog.name = "max"))                                               # (dog (max, (per (ann, 30))))
+(rex |> (.name = "max"))                                                   # (dog (max, (per (ann, 30))))
 (rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (rex, (per (ann, 31))))：字段里的字段
 ((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (ann, 0))]
 (def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
@@ -588,13 +592,23 @@ older:person->person = (.age = .age + 1)
 **取**
 
 - `.FIELD` 在这些模块的类型里查找，某个标签有这个字段的都算：本模块、本模块导入的模块（带 `@qualified` 的也算）、每个程序都打开的模块；只由别的模块导入的不算。同标签一样，要写在类型定义的后面。
-- 只有一部分标签有这个字段的类型也算：所以有没有歧义只看有哪些类型，和写在哪里无关。
+- 几个类型都有它时，只有一部分标签有它、或各标签里类型不同的那些类型不算在内。值已知是这种类型时是错误，提示用 `case`。
 - `.TYPE.FIELD` 里的 `TYPE` 照类型名查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：`@qualified` 导入的模块的类型要写模块，`.zoo.dog.name`。
 - 类型带参数时，它是对每个实例都能用的函数，`(.v x:(box a)) a`。
 - 字段是函数时，它给出这个函数，同任何给出函数值的调用：`(type rule <rule: (name: text, run: num->num)>)` 之后，`f:num->num = (.run r)`。
 - 它不是模块的名字：不能定义、导入或替换，也不占变量和参数的名字：有字段 `name` 时照样能写 `(def (new name:text) ...)`。
 - `a.balance` 是模块 `a` 的名字 `balance`（《[名字和模块](modules_cn.md#modules)》 第 2 节），从来不是 `a` 的字段。
-- 打印程序和报错时，看得见的类型里只有一个有这个字段就写 `.FIELD`，否则带上类型。
+- 打印程序和报错时写 `.FIELD`；原来写了类型，而写在一起的字段自己说不出是哪个类型时，带上类型。
+
+**字段属于哪个类型**
+
+- 在运行前定下，然后这个字段就像在前面写了类型一样取或换。
+- 说法写在哪里都一样，写在同一组互相调用的哪个 `def` 里也一样（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
+- `(.name a)` 说的是 `a` 是其中一个类型的值，不是它们的列表：`a` 的另一个用法要 `[person]` 时是错误。`a |> .name` 才对列表的每个元素取。
+- 别的类型的值，只有一个 `@convert` 能把它变成这些类型之一时，经它变过去。
+- 字段里的值的用法最后才算。同别的没有东西说出类型的值一样，它照原样取它去的地方的类型：去加 `1` 就是 `num`，不算要经 `@convert` 变成 `num` 的。
+- 去的地方要函数时，比如 `(list.map (.run r) l)`，如果这个字段在一些类型里是函数、在另一些里不是，就什么也说不出：不是函数的值在那里也行，作常函数。
+- 换字段时，这些类型里都没有在这个字段放函数的，写出元组时也都没有放元组的，给它的值就马上读。否则怎么读要等类型定下，在这以前写在里面的什么也不说：有 `(type rule <rule: (name: text, run: num->num)>)` 和 `(type job <job: (name: text, run: num, pay: num)>)` 时，`(def (f a) a |> (.run = .run + .pay))` 要写出 `a:TYPE`。
 
 **换**
 
@@ -626,7 +640,11 @@ older:person->person = (.age = .age + 1)
 - `.owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))`
 - `(.balance = ...) takes x:account; here it gets a num`（`3 |> (.balance = 1)`）
 - `no type here has a field balanc; did you mean .balance?`
-- `.name is a field of person and of dog: write .person.name or .dog.name`
+- `.name is a field of person and dog, and nothing tells which it is here: write a:TYPE or .TYPE.name`（`(def (f a) (.name a))`）。类型多于四个时只列四个：`.name is a field of person, dog, cat, cow and 2 others`
+- `.name is a field of person and dog, and none of them fits the uses of it here: write a:TYPE or .TYPE.name`（`(def (f a) (.name a) + 1)`）
+- `.name is a field of person and dog; 3 gives num`（`(.name 3)`）；`.name is a field of person and dog; here it gets a num`（`3 |> .name`）；`.name is a field of person and dog; a is [person]: write a:TYPE`（`a` 的另一个用法要 `[person]`）
+- `.name is a field of person and dog, and @convert lead_of and pet_of each turn team into one: write .TYPE.name`
+- `.r is a field of shape and form, and none of them has it in every tag with one type: read it with case`
 - `.r: shape has the field r only in its tag circle: read it with case`；`.r: the field r of shape is num in circle and text in ring: read it with case`；`(.r = ...)` 时是 `change it with case`
 - `person has no field nam; did you mean .name?`（`.person.nam`）；`.persn.name: no type persn is seen here; did you mean person?`；`.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
 - `.balance takes x:account; 3 gives num`

@@ -503,7 +503,7 @@ l |> (double + 1)          # [11, 15]: map
 <a id="pending-types"></a>
 ### 3.5 Waiting for undecided types
 
-When a choice depends on a type not yet decided (which junction, which conversion, whether an argument is read as a function), it waits until other uses in the same item, or in the same group of `def`s that call each other, decide the type.
+When a choice depends on a type not yet decided (which junction, which conversion, whether an argument is read as a function, which of several types a field is of), it waits until other uses in the same item, or in the same group of `def`s that call each other, decide the type.
 
 - Every choice is decided before the run, regardless of the order of writing; the runtime does not look up types by value.
 - What nothing decides is an error that asks for a type to be written. So is a choice that does not stay the only one once all types are known.
@@ -517,6 +517,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 - When only choices that wait are left, a value whose type nothing tells gets the type of the place it goes to, as it is: `(def (f n) (inc n))` is `(f n:num) num`, and `(def (f g) (list.one g) |> inc)` is `(f g:num) [num]`. Then a place whose type nothing tells gets the type of the value.
 - A value of unknown type is one of any type the place takes, so the empty list goes where any list is taken: with `(def (len l:[num]) 1)`, both `(len empty)` and `empty |> len` are 1, and `(def (first_of l) l |> (index 0) |> (else 0))` is `(first_of l:[num]) num`.
 - A value that goes to two such places takes one type for both, or it is an error (below).
+- A field that several types have waits for the type of the value it is read or changed of. The uses of what it holds tell that type only where nothing else does, after all of the above ([Sum types, case and type definitions](sums.md#fields) section 8).
 
 **The choice holds for the final types**
 

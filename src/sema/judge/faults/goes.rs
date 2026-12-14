@@ -20,6 +20,11 @@ impl<'a> Faults<'_, 'a> {
         }
         let (g, w) = (self.ty(have), self.ty(want));
         let (at, e) = self.text.place(n);
+        if let Where::Param(f, _) = at
+            && let Some(text) = sums::not_in_every_tag(f, &g)
+        {
+            return text;
+        }
         if let Some(text) = self.arity(&e, &g, &w) {
             return text;
         }
@@ -74,6 +79,7 @@ impl<'a> Faults<'_, 'a> {
         let write = self.holds_itself(n.i, have, want).or_else(|| self.hint(&e, &g, &to)).or_else(|| self.write_function(at, &e, &g, taken)).or_else(|| match (self.untyped(e.i, e.p), &g, taken) {
             (Some(x), Ty::Fn(..), w) if !matches!(w, Ty::Fn(..)) && self.text.calls(x, None).contains(&1) => Some(self.as_step(x)),
             (Some(x), Ty::Fn(ps, _), Ty::Fn(qs, _)) if ps.len() != qs.len() => Some(format!(": write {}:TYPE", slot(x))),
+            (Some(x), ..) if self.s.types.among(want).is_some() => Some(format!(": write {}:TYPE", slot(x))),
             _ => None,
         }).or_else(|| match at {
             Where::Param(f, _) if inner && !to.has_vars() && declared(f) => Some(format!(": write a value of type {to}")),

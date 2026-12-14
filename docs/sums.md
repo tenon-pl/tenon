@@ -501,12 +501,14 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **Making**: `(TAG (.NAME = VALUE, ...))` writes each field exactly once, in any order. The values are evaluated in the order written. Each is one item, read as at that position of `(TAG (A, B))` (section 3).
 - It is written only as the argument of a tag that has the fields, `TAG` or `MODULE.TAG`; after a tag without field names the same parentheses are an ordinary argument, a change (below). `(acc ("ann", 0))` and `("ann", 0) |> acc` work as for any tag.
 - **Reading**: `.FIELD` is a function `T->F`, `T` the type that has the field and `F` the type of the field: `.balance` is `account->num`. It is written wherever a function is, with the same rules: `(.balance a)`, `a |> .balance`, `(list.filter (.balance > 4))`.
-- The field tells the type, as a tag tells that of `case`. Where several types seen have the field, the type is written before it, `.TYPE.FIELD` or `.MODULE.TYPE.FIELD`: `.person.name`.
+- **Which type**: where one type seen has the field, the field tells the type, as a tag tells that of `case`. Where several have it, all that is said of the value tells which: the type written for it, the step before it, its other uses, before or after, and the other fields read or changed of it.
+  - Where that leaves several, the uses of what the field holds tell it: with a `v` that is a `num` in one type and a `text` in another, `(.v a) + 1` takes the first.
+  - One type must be left. Else it is an error that asks for one: write it for the value, `a:person`, or before the field, `.TYPE.FIELD` or `.MODULE.TYPE.FIELD`, as in `.person.name`.
 - A type with several tags has `.FIELD` where every tag has the field, of one type; otherwise write `case`.
 - **Changing**: `(.FIELD = VALUE, ...)` is a step `T->T`: it takes a value and gives one equal but for those fields, of the same type and the same tag. The value it takes stays as it is.
   - It is a call that lacks its last parameter, and works as one: `a |> (.balance = 0)`; with no value before it, a function value, `(list.map (.balance = 0) l)`; on a list, each element through `map`, `l |> (.balance = 0)`.
   - Each `VALUE` is one item, read as at the place of that field when the value is made. Where it reads the value before it, it reads the whole old one: `(.balance = .balance + n)`. So does every field of one change, and `(.x = .y, .y = .x)` swaps them.
-  - Which type it changes is found as for `.FIELD`, for each field by itself, with the type written where several have it: `(.person.name = "x")`. All fields of one change are of one type, each written once.
+  - Which type it changes is found as for `.FIELD`, for all the fields written together, also those that the values read of the old one: `(.name = "x", .age = 1)` is of the type that has both. Each field is written once.
   - Right after a tag, the definition of the tag tells what it is: where the tag has field names, `(acc (.name = "ann", .balance = 0))` makes a value; where it has none, as after `(type act <run: account->account>)`, the parentheses are an ordinary argument, and `(run (.balance = 0))` carries the change.
 - **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
 - One value or pattern is written by fields or by position, not both.
@@ -535,8 +537,10 @@ double = (rule (.run = (id * 2), .name = "double"))
 
 p = (per ("ann", 30))
 (.age p)                                                                   # 30
-(.person.name p)                                                           # ann
-(p |> (.person.name, .age))                                                # (ann, 30)
+(.name p)                                                                  # ann: p is a person
+(p |> (.name, .age))                                                       # (ann, 30)
+(def (first_name a) (.person.name a))                                      # (first_name a:person) text: .name alone may be of a dog too
+(def (about a) ((.name a), (.age a)))                                      # (about a:person) (text, num): a dog has no age
 (def (held b) (.v b))                                                      # (held b:(box a)) a
 (.at (stop ("done", 7)))                                                   # 7
 age_of:person->num = .age
@@ -550,7 +554,7 @@ age_of:person->num = .age
 (type event <start: (at: num) | stop: (why: text, at: num)>)
 
 rex = (dog ("rex", (per ("ann", 30))))
-(rex |> (.dog.name = "max"))                                               # (dog (max, (per (ann, 30))))
+(rex |> (.name = "max"))                                                   # (dog (max, (per (ann, 30))))
 (rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (rex, (per (ann, 31)))): a field of a field
 ((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (ann, 0))]
 (def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
@@ -588,13 +592,23 @@ older:person->person = (.age = .age + 1)
 **Reading**
 
 - `.FIELD` is looked up among the types with that field in some tag, of this module, the modules it imports, also with `@qualified`, and the modules every program opens; not of modules that only another module imports. Like a tag, it is read after the type's definition.
-- Every such type counts, also one that has the field only in some tags: so it is ambiguous by what the types are, not by where it stands.
+- Where several types have it, one that has it only in some tags, or with other types in them, is none of those it may be of. A value known to be of that type is an error that says to use `case`.
 - `TYPE` in `.TYPE.FIELD` is looked up as any type's name ([Names and modules](modules.md#lookup) section 4): the type of a module imported with `@qualified` is written with its module, `.zoo.dog.name`.
 - For a type with parameters it is a function of every instance, `(.v x:(box a)) a`.
 - A field that holds a function gives it as any call gives a function value: after `(type rule <rule: (name: text, run: num->num)>)`, `f:num->num = (.run r)`.
 - It is not a name of the module: it is no name to define, import or replace, and needs none of its own for a variable or a parameter: `(def (new name:text) ...)` beside the field `name`.
 - `a.balance` is the name `balance` of a module `a` ([Names and modules](modules.md#modules) section 2), never a field of `a`.
-- Printed programs and messages write `.FIELD` where one type seen has the field, else with the type.
+- Printed programs and messages write `.FIELD`, with its type where that was written and the fields written together do not tell it.
+
+**Which type a field is of**
+
+- It is told before the run, and the field is then read or changed as if the type was written before it.
+- It does not matter where in the text something is said, nor in which `def` of a group that call each other ([Evaluation](evaluation.md#pending-types) section 3.5).
+- `(.name a)` says that `a` is of one of the types, not a list of them: a use of `a` that takes `[person]` is an error. `a |> .name` reads each element of a list.
+- A value of another type goes to it through a `@convert` where only one makes it one of the types.
+- The uses of what the field holds count last. As for any value whose type nothing tells, it is of the type of its place as it is: where `1` is added, a `num`, and not what a `@convert` makes one.
+- Where a function is taken, as in `(list.map (.run r) l)`, a field that holds a function in some of the types and no function in others tells nothing: a value would go there too, as the constant function.
+- In a change, what a field is given is read at once where none of the types has a function there, nor a tuple where a tuple is written. Else how it is read waits for the type, and what is written in it tells nothing before that: after `(type rule <rule: (name: text, run: num->num)>)` and `(type job <job: (name: text, run: num, pay: num)>)`, `(def (f a) a |> (.run = .run + .pay))` asks for `a:TYPE`.
 
 **Changing**
 
@@ -626,7 +640,11 @@ older:person->person = (.age = .age + 1)
 - `.owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))`
 - `(.balance = ...) takes x:account; here it gets a num` (`3 |> (.balance = 1)`)
 - `no type here has a field balanc; did you mean .balance?`
-- `.name is a field of person and of dog: write .person.name or .dog.name`
+- `.name is a field of person and dog, and nothing tells which it is here: write a:TYPE or .TYPE.name` (`(def (f a) (.name a))`). Of more than four types it names four: `.name is a field of person, dog, cat, cow and 2 others`
+- `.name is a field of person and dog, and none of them fits the uses of it here: write a:TYPE or .TYPE.name` (`(def (f a) (.name a) + 1)`)
+- `.name is a field of person and dog; 3 gives num` (`(.name 3)`); `.name is a field of person and dog; here it gets a num` (`3 |> .name`); `.name is a field of person and dog; a is [person]: write a:TYPE` (another use of `a` takes `[person]`)
+- `.name is a field of person and dog, and @convert lead_of and pet_of each turn team into one: write .TYPE.name`
+- `.r is a field of shape and form, and none of them has it in every tag with one type: read it with case`
 - `.r: shape has the field r only in its tag circle: read it with case`; `.r: the field r of shape is num in circle and text in ring: read it with case`; `change it with case` for `(.r = ...)`
 - `person has no field nam; did you mean .name?` (`.person.nam`); `.persn.name: no type persn is seen here; did you mean person?`; `.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
 - `.balance takes x:account; 3 gives num`

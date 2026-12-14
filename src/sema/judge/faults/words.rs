@@ -195,6 +195,9 @@ impl<'a> Faults<'_, 'a> {
             },
             Where::Param(f, k) => {
                 let s = self.sig(f);
+                if let Some(o) = open_field(f) {
+                    return t.map_or_else(|| o.said(), |t| format!("{} takes {t}", name(f)));
+                }
                 let Some(p) = s.param(k) else { return format!("{} takes a value", name(f)) };
                 // The types found say more than the signature where it is no instance of them.
                 match t.filter(|t| **t != p.ty && !crate::sema::roles::instance_of(&p.ty, t)) {

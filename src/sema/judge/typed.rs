@@ -40,7 +40,7 @@ impl Judge<'_> {
     /// parameter read as a value is a function, or where a value goes told its type. All else is read by the
     /// text and the types written, and more known types only narrow what its constraints leave.
     pub(super) fn may_change(&self, s: &mut Solver) -> bool {
-        !self.later.is_empty() || self.alone_values.iter().any(|t| s.types.function(*t).is_some()) || s.told_by_use()
+        !self.later.is_empty() || self.field_waited || self.alone_values.iter().any(|t| s.types.function(*t).is_some()) || s.told_by_use()
     }
 }
 

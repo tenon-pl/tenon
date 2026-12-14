@@ -19,8 +19,42 @@ struct Inst {
     needs: Vec<DictSrc>,
     /// It gives no value.
     nothing: bool,
-    /// It is of the group, whose types are not declared.
-    own: bool,
+    of: Of,
+}
+
+/// What is called.
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    /// One whose signature declares its types.
+    Declared,
+    /// One of the group, whose types are not declared.
+    Own,
+    /// A field whose type is to be told (`OpenCall`).
+    Field,
+}
+
+/// What `f` is, where it is a field whose type is to be told.
+pub(super) fn open_field(f: &Fun) -> Option<&crate::types::sums::OpenField> {
+    match f {
+        Fun::Builtin(b) => crate::types::sums::open_field(b),
+        Fun::Def(_) => None,
+    }
+}
+
+/// Whether `p`, the argument `k` of the field `f`, is read in the same way whichever type has the field: as a
+/// value.
+pub(super) fn reads_alike(f: &crate::types::sums::OpenField, k: usize, p: &Pipe) -> bool {
+    f.reads() || f.owners.iter().filter_map(|o| o.fields.get(k)).all(|t| !t.is_function() && (t.positions().is_none() || !ends_in_tuple(p)))
+}
+
+/// `Judge::instance` of the field `f`, whose type is to be told.
+#[cold]
+fn open_instance(s: &mut Solver, f: &crate::types::sums::OpenField) -> Inst {
+    let mut vars = vec![s.types.one_of(&f.among)];
+    vars.extend(f.owners[0].fields.iter().map(|_| s.types.unknown()));
+    let (of, fields) = (vars[0], &vars[1..]);
+    let (params, result) = if f.reads() { (vec![of], fields[0]) } else { (fields.iter().copied().chain([of]).collect(), of) };
+    Inst { params, result, vars, needs: Vec::new(), nothing: false, of: Of::Field }
 }
 
 /// Whether `b` is `==`.
@@ -403,13 +437,46 @@ impl<'a> Judge<'a> {
 
     // Calls.
 
+    /// The call of the field that `id` asked the type of, now known: as if that was written.
+    #[cold]
+    pub(super) fn read_field(&mut self, s: &mut Solver, id: Id) {
+        let Some(OpenCall { f, i, mut vars, need, body, gives, filled }) = self.fields.remove(&id) else { return };
+        self.field_waited |= s.was_stuck(id);
+        let Some((args, open)) = filled else { return };
+        self.body = body;
+        let (of, given) = (vars[0], vars.split_off(1));
+        let Some(Con::Sum(sum) | Con::Rec(sum)) = s.types.head(of) else { return };
+        let (to, owner) = f.of(sum.def);
+        for (t, declared) in args.iter().zip(&owner.fields).filter(|_| !f.reads()) {
+            let Kind::Later(k) = t.kind else { continue };
+            self.declared.insert(k, declared);
+            if let (Open::Goes(g), Ty::Var(_)) = (&self.open[k as usize], declared) {
+                s.as_it_is(g.id);
+            }
+        }
+        let vars = s.types.parts(of).to_vec();
+        let mut needs = Vec::new();
+        if let (Fun::Def(d), Some(k)) = (&to, need) {
+            self.needs[k].1 = Need::Field(Some(d.def.clone()), vars.clone());
+            if !vars.is_empty() {
+                needs.push(DictSrc::Slot(k as u32));
+            }
+        }
+        let mut inst = Inst { params: given.into_iter().chain([of]).collect(), result: gives, vars, needs, nothing: false, of: Of::Declared };
+        let t = self.filled(i, &to, &mut inst, args, None);
+        self.open[open as usize] = Open::Is(t);
+    }
+
     fn instance(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args) -> Inst {
         let at = self.needs.len() as u32;
         let cell = Some(&args.cell);
         if let Some(k) = self.own.at(f) {
             self.need(cell, Need::Own(k));
             let o = &self.own[k];
-            return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, vars: Vec::new(), needs: vec![DictSrc::Slot(at)], nothing: !o.gives, own: true };
+            return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, vars: Vec::new(), needs: vec![DictSrc::Slot(at)], nothing: !o.gives, of: Of::Own };
+        }
+        if let Some(o) = open_field(f) {
+            return open_instance(s, o);
         }
         let sig: &'a Sig = sig(f);
         let vars: Vec<T> = (0..sig.vars()).map(|_| s.types.unknown()).collect();
@@ -427,11 +494,49 @@ impl<'a> Judge<'a> {
             }
         }
         let needs = (at..self.needs.len() as u32).map(DictSrc::Slot).collect();
-        Inst { params, result, vars, needs, nothing: sig.gives_nothing(), own: false }
+        Inst { params, result, vars, needs, nothing: sig.gives_nothing(), of: Of::Declared }
+    }
+
+    /// `place` of `p`, the argument `n` of the field `f`, whose type is to be told.
+    #[cold]
+    #[allow(clippy::too_many_arguments)]
+    fn open_place(&mut self, s: &mut Solver, f: &Fun, n: usize, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
+        if !reads_alike(open_field(f).expect("a field"), n, p) {
+            return self.place(s, p, i, v, to);
+        }
+        deep(|| {
+            let t = self.value_at(s, p, i, v, false);
+            self.goes(s, i, t, to, false, p)
+        })
+    }
+
+    /// Asks for the type of the field `f`, the node at `i`, whose arguments `args` are read.
+    #[cold]
+    fn ask_field(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst) {
+        let f = open_field(f).expect("a field");
+        let id = s.field(self.after(i), inst.vars[0], &f.owners, &inst.vars[1..]);
+        let need = (f.reads() && f.owners.iter().any(|o| o.ty.has_vars())).then(|| {
+            self.need(Some(&args.cell), Need::Field(None, Vec::new()));
+            self.needs.len() - 1
+        });
+        self.fields.insert(id, OpenCall { f, i, vars: std::mem::take(&mut inst.vars), need, body: self.body, gives: inst.result, filled: None });
+        self.unfilled.push(id);
+    }
+
+    /// `filled`, of a field whose type is to be told.
+    #[cold]
+    fn open_filled(&mut self, args: Vec<Term>, gives: T) -> Term {
+        let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), gives);
+        let id = self.unfilled.pop().expect("a field asked for");
+        self.fields.get_mut(&id).expect("a field asked for").filled = Some((args, self.open.len() as u32 - 1));
+        t
     }
 
     /// The call of `f`, the node at `i`, with every argument.
-    fn filled(&self, i: u32, f: &Fun, inst: &mut Inst, args: Vec<Term>, arms: Option<Vec<Arm>>) -> Term {
+    fn filled(&mut self, i: u32, f: &Fun, inst: &mut Inst, args: Vec<Term>, arms: Option<Vec<Arm>>) -> Term {
+        if inst.of == Of::Field {
+            return self.open_filled(args, inst.result);
+        }
         let mut types: Vec<Ty> = inst.vars.iter().map(|t| ty(*t)).collect();
         let callee = match f {
             Fun::Builtin(b) => {
@@ -507,7 +612,7 @@ impl<'a> Judge<'a> {
         let sig: &'a Sig = sig(f);
         let mut inst = self.instance(s, f, args);
         let n = args.len();
-        let left = if inst.own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
+        let left = if inst.of == Of::Own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
         let each = sig.each().is_some();
         let on = self.handed(s, v, left > 0 && !each);
         let binds = self.binds;
@@ -540,7 +645,7 @@ impl<'a> Judge<'a> {
             all.push(read(v.var, v.ty));
             return gives(self.filled(i, f, &mut inst, all, arms), true, out);
         }
-        let equal = left == 1 && !inst.own && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
+        let equal = left == 1 && inst.of == Of::Declared && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
         let result = if nothing { s.types.own() } else { inst.result };
         let params = std::mem::take(&mut inst.params);
         self.feed(s, i, v, &params[first..], equal, (result, nothing), on, feed_cell(p), out, all, |j, all| j.filled(i, f, &mut inst, all, arms))
@@ -554,7 +659,7 @@ impl<'a> Judge<'a> {
         let branches = cases.map_or(0, |c| c.branches.len());
         let mut arms = cases.map(|_| Vec::with_capacity(branches));
         let operands = matches!(f, Fun::Def(c) if infix(&c.def));
-        let many = !inst.own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
+        let many = inst.of != Of::Own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
         // The place of a parameter that holds a function as a value, not one of the run of the call.
         let kept = match f {
             Fun::Builtin(b) => b.last_at(args).or(b.last_fn(args)),
@@ -577,7 +682,7 @@ impl<'a> Judge<'a> {
                     arms.as_mut().expect("the branches of a case").push(arm);
                 }
                 _ => {
-                    let param = sig.param(n).filter(|_| !inst.own);
+                    let param = sig.param(n).filter(|_| inst.of == Of::Declared);
                     let ty = inst.params[if many { n.min(sig.params.len() - 1) } else { n }];
                     let holds = if kept == Some(n) || changes { Kept::Copies } else { Kept::Shares };
                     let place = Place { ty, decl: param.map(|p| &p.ty), at: Some((&args.cell, n)), body: false, scope: false, holds, tail: param.is_some_and(|p| p.tail) };
@@ -587,11 +692,17 @@ impl<'a> Judge<'a> {
                         if operands || matches!(f, Fun::Builtin(b) if b.sig.is_op()) {
                             self.values.push((k, ty));
                         }
-                        self.place(s, a, k, on, place)
+                        match inst.of {
+                            Of::Field => self.open_place(s, f, n, a, k, on, place),
+                            _ => self.place(s, a, k, on, place),
+                        }
                     });
                 }
             }
             k = self.mark(k).end;
+        }
+        if inst.of == Of::Field {
+            self.ask_field(s, f, args, i, inst);
         }
         (ts, arms)
     }

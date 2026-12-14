@@ -353,6 +353,8 @@ pub(crate) enum Impl {
     Case(Arc<crate::types::sums::Cases>),
     /// A change of fields: its arguments are the values they are given.
     Change(Arc<crate::types::sums::Changes>),
+    /// A field read or changed whose type the check tells: one of the code has none.
+    OpenField(Arc<crate::types::sums::OpenField>),
     /// The method at this place of its trait, run by the implementation the call's dictionary
     /// holds.
     Method(usize),
@@ -531,8 +533,10 @@ impl Builtin {
 
     /// The name as the parse under way writes it (`names::shown`), or the step without its values.
     pub(crate) fn shown(&self) -> String {
-        if let Impl::Change(c) = &self.imp {
-            return c.shown();
+        match &self.imp {
+            Impl::Change(c) => return c.shown(),
+            Impl::OpenField(o) => return o.shown(),
+            _ => {}
         }
         crate::parse::names::shown(self.module, self.name)
     }
@@ -659,6 +663,8 @@ pub(crate) enum Maker {
     /// The change of these fields of the type of the number `seq` (`Alias::seq`), which tell its
     /// signature.
     Change(u64, Vec<Sym>),
+    /// A field read, or changed, of one of the types of these numbers.
+    OpenField(bool, Vec<u64>),
     /// The method `k` of the trait of the number `seq` (`Trait::seq`), whatever its signature.
     Method(usize, u64),
 }
