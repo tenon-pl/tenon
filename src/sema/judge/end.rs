@@ -63,7 +63,8 @@ impl Judge<'_> {
     pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), String> {
         let all = s.solve(self).err().unwrap_or_default();
         let mut faults = Faults::new(self, s, roles);
-        let (e, undecided) = (faults.first(&all), faults.undecided);
+        let (e, undecided, by_text, failed) = (faults.first(&all), faults.undecided, faults.by_text, faults.failed);
+        (self.by_text, self.failed) = (by_text, failed);
         let Some(e) = e else { return Ok(()) };
         Err(match undecided {
             Some(u) if self.function_as_value(s, u.id, u.place) => u.said,
@@ -195,6 +196,19 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
             return f(&t, &mut k, r);
         }
     }
+    let r = r.map_err(|e| {
+        // The first whose type, written too, leaves no error or one elsewhere.
+        let mut found: Vec<_> = read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
+        let said = std::mem::take(&mut j.by_text).into_iter().find(|(_, k, n)| {
+            let t = j.written(&s, *k).swap_remove(*n);
+            (found[*k].0[*n], found[*k].1[*n]) = (t.clone(), t);
+            let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, ..*d }).collect();
+            let mut t = Solver::new(scope.roles.clone());
+            let mut with = group(&mut t, &typed);
+            with.solved(&mut t, scope).is_ok() || with.failed != j.failed
+        });
+        said.map_or(e, |(said, ..)| said)
+    });
     let r = f(&s, &mut j, r);
     scope.done(s);
     r

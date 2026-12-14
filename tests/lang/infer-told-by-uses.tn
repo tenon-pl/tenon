@@ -367,4 +367,47 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> id)))
 (h tk id)
 
-# expect error: def (h p q): p takes num->num; on the num it is given, ((q inc) |> w = (tk2 q) |> id) gives num->num, not a num
+# expect error: def (h p q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
+
+# ---
+# So where the use comes first there, in an operand, and for a parameter of another function of the group.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h p:(num->num)->num q:_->_) (p (w = (tk2 q) |> (q inc))))
+(h tk id)
+
+# expect error: def (h p q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def @inline (~~ a:num f:num->num) (f a))
+(def (inc n:num) n + 1)
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h q) 1 ~~ (w = (tk2 q) |> (q inc)))
+1
+
+# expect error: def (h q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (g f n) w = (h tk inc n) |> f)
+(def (h p:(num->num)->num k n) (p ((g inc n) |> w = (tk k) + (tk (g k n)) |> id)))
+1
+
+# expect error: def (h p k n): nothing outside ((g inc n) |> w = (tk k) + (tk (g k n)) |> id) tells the type of k, which says how it is read: write k:TYPE
+
+# ---
+# A fault that the type written leaves is said as it is.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> u = (inc "a") |> id)))
+1
+
+# expect error: def (h p q): inc takes n:num; "a" gives text, not a num
