@@ -2,7 +2,7 @@
 //! dictionaries of its calls, its calls of `@inline` functions as they are, and a scope wherever
 //! one may be needed. `def` and `tops` make it the core, once the source it is in is read.
 
-use super::translate::{Translate, global_ty};
+use super::writer::{Writer, global_ty};
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -108,7 +108,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
             };
         }
     }
-    let mut tr = Translate::new(defs, d.sig.vars(), inlines);
+    let mut tr = Writer::new(defs, d.sig.vars(), inlines);
     (tr.vars, tr.params) = (vars, params.clone());
     let mut f = Finish { needs: &needs, wheres: &d.wheres.get(), tr };
     f.value(&mut body)?;
@@ -120,7 +120,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
 pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines) -> R<Tops> {
     let drafts = c.drafts.all();
     let items: FastMap<usize, (&TopDraft, usize)> = drafts.iter().flat_map(|d| d.items.iter().enumerate().map(|(i, t)| (t.at, (&**d, i)))).collect();
-    let mut tr = Translate::new(&c.defs, 0, inlines);
+    let mut tr = Writer::new(&c.defs, 0, inlines);
     let mut params = Vec::new();
     let mut seqs: Vec<(Option<VarId>, FastMap<Name, VarId>)> = Vec::new();
     for seq in 0..=c.seqs.len() {
@@ -239,7 +239,7 @@ pub(crate) fn close(out: Vec<Stmt>, t: Option<Term>) -> Term {
 }
 
 struct Finish<'d, 'c> {
-    tr: Translate<'c>,
+    tr: Writer<'c>,
     needs: &'d [Need],
     wheres: &'d Wheres,
 }

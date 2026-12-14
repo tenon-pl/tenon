@@ -268,7 +268,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Fault::Junctions { from, defs, .. } => {
                 let by = self.role_names(defs, &self.roles.junctions);
                 let from = self.ty(*from);
-                let whole = defs.iter().any(|d| crate::sema::select::applies(&self.roles.defs[self.roles.junctions[*d]]));
+                let whole = defs.iter().any(|d| crate::sema::roles::applies(&self.roles.defs[self.roles.junctions[*d]]));
                 let write = match call(n.p) {
                     Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(&show_expr(n.p, ATOM))),
                     _ => "write the type it takes".into(),

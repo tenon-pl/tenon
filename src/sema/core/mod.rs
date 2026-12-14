@@ -8,9 +8,11 @@
 mod check;
 pub(crate) mod draft;
 mod expand;
+#[cfg(any(debug_assertions, test))]
+pub(crate) mod pick;
 #[cfg(debug_assertions)]
 mod show;
-mod translate;
+mod writer;
 pub(super) mod uses;
 
 use super::ast::{Lit, Pipe, RoleCall};
@@ -23,17 +25,18 @@ use std::sync::Arc;
 
 pub(crate) use expand::Inlines;
 pub(crate) use draft::{def, tops};
-pub(crate) use translate::{Ends, Left, Tops, value_of};
+pub(crate) use writer::{Ends, Left, Tops, value_of};
 
 /// A variable of a `Code`, by its place in `Code::vars`.
 pub(crate) type VarId = u32;
 
-/// The type of what nothing tells the type of.
-pub(crate) const UNTOLD: Ty = Ty::Var(1 << 20);
+/// The type of what no value reaches, which nothing tells: what a call that never gives one would
+/// give, and what is made of it.
+pub(crate) const UNREACHED: Ty = Ty::Var(1 << 20);
 
 #[derive(Clone)]
 pub(crate) struct Var {
-    /// Empty for a variable the translation makes.
+    /// Empty for a variable the judgement makes.
     pub(crate) name: Name,
     pub(crate) ty: Ty,
 }
@@ -98,7 +101,7 @@ pub(crate) enum Stmt {
 #[derive(Clone)]
 pub(crate) struct Call {
     pub(crate) callee: Callee,
-    /// What the variables of the signature are; `UNTOLD` for the one of a parameter that takes
+    /// What the variables of the signature are; `UNREACHED` for the one of a parameter that takes
     /// values each of a type of its own (`Sig::each`).
     pub(crate) types: Vec<Ty>,
     /// One for each constraint of the signature, then for each value of such a parameter.
@@ -144,7 +147,7 @@ pub(crate) struct Fn {
     /// The number of the node it is written as (`host::fun::node`), where that is the same
     /// function wherever it is put.
     pub(crate) node: Option<u64>,
-    /// The variable whose function value it is, taken by other parameters (`Translate::taken`).
+    /// The variable whose function value it is, taken by other parameters (`Writer::taken`).
     pub(crate) of: Option<VarId>,
 }
 
@@ -225,7 +228,7 @@ impl Callee {
 /// `t` of a signature with its variables what `types` says.
 pub(crate) fn put(t: &Ty, types: &[Ty]) -> Ty {
     match t.has_vars() {
-        true => t.map_vars(&mut |k| types.get(k as usize).cloned().unwrap_or(UNTOLD)),
+        true => t.map_vars(&mut |k| types.get(k as usize).cloned().unwrap_or(UNREACHED)),
         false => t.clone(),
     }
 }
@@ -233,7 +236,7 @@ pub(crate) fn put(t: &Ty, types: &[Ty]) -> Ty {
 /// `t` with each variable past the first `tys` one that nothing tells.
 fn known(t: &Ty, tys: u32) -> Ty {
     match t.has_vars() {
-        true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNTOLD }),
+        true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNREACHED }),
         false => t.clone(),
     }
 }

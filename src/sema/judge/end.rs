@@ -31,7 +31,7 @@ impl Scope {
 
     /// Those the check under way chooses from, the last ones asked for kept.
     pub(super) fn now() -> Rc<Scope> {
-        let defs = crate::sema::select::roles();
+        let defs = crate::sema::roles::roles();
         let same = |s: &Rc<Scope>| s.defs.len() == defs.len() && s.defs.iter().zip(defs.iter()).all(|(a, b)| Arc::ptr_eq(a, b));
         if let Some(s) = LAST.with_borrow(|l| l.as_ref().filter(|s| same(s)).cloned()) {
             return s;
@@ -43,7 +43,7 @@ impl Scope {
     }
 
     pub(super) fn call(&self, at: usize) -> Called {
-        use crate::sema::select::{applies, shared};
+        use crate::sema::roles::{applies, shared};
         self.calls.borrow_mut()[at].get_or_insert_with(|| (shared(&self.defs[at]), applies(&self.defs[at]))).clone()
     }
 }

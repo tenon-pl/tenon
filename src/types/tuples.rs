@@ -40,9 +40,8 @@ impl<'a> Elab<'a> {
     pub(crate) fn tuple_subject(&mut self, x: &Syn, want: Option<&Ty>) -> Result<Pipe, String> {
         match &x.node {
             Node::Name(n) if self.param(*n).is_some() => {
-                match self.tuple_var(*n) {
-                    Some(t) => self.use_param(*n, t)?,
-                    None => self.count_param(*n),
+                if let Some(t) = self.tuple_var(*n) {
+                    self.use_param(*n, t)?;
                 }
                 Ok(name_read(*n))
             }
@@ -115,7 +114,6 @@ impl<'a> Elab<'a> {
             }
             Node::Name(n) if alone && held && self.param(*n).is_some_and(|i| self.params[i].ty.as_ref().is_some_and(Ty::is_function)) => {
                 let i = self.param(*n).unwrap();
-                self.count_param(*n);
                 (Pipe::Var(Slot::Param(i, (*n).into(), Default::default())), self.params[i].ty.clone().unwrap())
             }
             Node::Name(n) if alone && !held && let Wanted::Type(w) | Wanted::Written(w) = want
@@ -144,7 +142,6 @@ impl<'a> Elab<'a> {
     fn held_function(&mut self, n: Sym) -> Option<Pipe> {
         match self.param(n) {
             Some(i) if self.params[i].ty.as_ref().is_some_and(Ty::is_function) => {
-                self.count_param(n);
                 Some(param_var(i, n))
             }
             Some(_) => None,
@@ -166,7 +163,6 @@ impl<'a> Elab<'a> {
                 (name_read(*n), some_value())
             }
             Node::Name(n) if alone && self.param(*n).is_some_and(|i| self.params[i].ty.is_none()) => {
-                self.count_param(*n);
                 self.holes.push(*n);
                 (Pipe::Var(Slot::Param(self.param(*n).unwrap(), (*n).into(), Default::default())), some_value())
             }

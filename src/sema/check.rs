@@ -15,7 +15,7 @@ impl Compiled {
         let tops = self.seqs.len() + 1;
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
-        super::select::scope(self.defs.iter(), || self.check_flow())?;
+        super::roles::scope(self.defs.iter(), || self.check_flow())?;
         unsaved_in_defs(&all[tops..])
     }
 
@@ -125,12 +125,12 @@ impl Compiled {
     }
 
     /// Checks the items of the module read as the sequence `seq`, once as it is read, with the junctions
-    /// that apply in it (`select::scope`).
+    /// that apply in it (`roles::scope`).
     pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
         let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
         let mut items = super::judge::Items::new(origin, Vec::new(), None);
         let tops = &mut self.program.iter().filter(|t| t.seq == seq);
-        super::select::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts))
+        super::roles::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts))
     }
 
     /// The check of the top-level steps from `from` on and of the functions at `changed` in
@@ -147,7 +147,7 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, by_type) = super::select::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let (value, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
         let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);
         Ok(Checked { warnings, value, shows, by_type })
     }

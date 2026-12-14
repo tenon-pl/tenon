@@ -44,7 +44,7 @@ pub(super) fn holds(t: &Ty, v: &Ty) -> bool {
 
 /// `p` at a call that makes it the type `t`.
 pub(super) fn param_at(p: &Param, t: &Ty) -> Param {
-    match p.ty.has_vars() && !crate::sema::select::instance_of(&p.ty, t) {
+    match p.ty.has_vars() && !crate::sema::roles::instance_of(&p.ty, t) {
         true => Param { ty: t.clone(), ..p.clone() },
         false => p.clone(),
     }
@@ -197,7 +197,7 @@ impl<'a> Faults<'_, 'a> {
                 let s = self.sig(f);
                 let Some(p) = s.param(k) else { return format!("{} takes a value", name(f)) };
                 // The types found say more than the signature where it is no instance of them.
-                match t.filter(|t| **t != p.ty && !crate::sema::select::instance_of(&p.ty, t)) {
+                match t.filter(|t| **t != p.ty && !crate::sema::roles::instance_of(&p.ty, t)) {
                     Some(t) => format!("{} takes {} here, for {p}", name(f), Param { ty: t.clone(), ..p.clone() }),
                     None => format!("{} takes {p}", name(f)),
                 }
@@ -246,7 +246,7 @@ impl<'a> Faults<'_, 'a> {
         let (Outcome::Join(u, _), Asks::Join { from, readers, gives, .. }) = (self.s.outcome(id), self.s.asks(id)) else { return None };
         let [r] = &readers[..] else { return None };
         let (gives, from, takes) = (self.ty(*gives), self.ty(*from), self.ty(r.takes));
-        if crate::sema::select::applies(&self.roles.defs[self.roles.junctions[u.def]]) || !unifiable(&gives, w) {
+        if crate::sema::roles::applies(&self.roles.defs[self.roles.junctions[u.def]]) || !unifiable(&gives, w) {
             return None;
         }
         let one = if takes.has_vars() { "value".into() } else { takes.to_string() };

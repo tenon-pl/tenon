@@ -38,6 +38,6 @@ pub(crate) fn fits(have: &Ty, want: &Ty) -> bool {
     }
     let mut types = Types::default();
     let (have, want) = (fresh(&mut types, have), fresh(&mut types, want));
-    let (roles, ..) = Roles::of(&crate::sema::select::roles());
+    let (roles, ..) = Roles::of(&crate::sema::roles::roles());
     !types.alike(have, want) && roles.converts(&mut types, have, want).len() == 1
 }

@@ -552,7 +552,7 @@ impl<'a> Elab<'a> {
             match &self.params[i].ty {
                 _ if self.params[i].untyped() => self.step_param(n)?,
                 // The check tells how one that lacks several parameters goes there.
-                Some(t @ Ty::Fn(..)) if want.reads_given() && lacks_several(t) => self.count_param(n),
+                Some(t @ Ty::Fn(..)) if want.reads_given() && lacks_several(t) => {}
                 Some(Ty::Fn(..)) => self.use_param(n, want.clone())?,
                 _ => return Ok(None),
             }
@@ -957,7 +957,6 @@ impl<'a> Elab<'a> {
             }
             // With no previous step's output to read it is what it holds.
             if (!self.has_previous || self.at_call) && self.params[i].untyped() {
-                self.count_param(n);
                 return Ok(name_read(n));
             }
             self.step_param(n)?;
@@ -1085,7 +1084,6 @@ impl<'a> Elab<'a> {
                 self.value_call(param_var(i, n), Some(t), &mut c)?
             }
             _ if self.param(n).is_some_and(|i| self.params[i].untyped()) && !(st.items.len() == 2 && self.explicit_next(&c, false)) => {
-                self.count_param(n);
                 self.called_param(n);
                 let i = self.param(n).unwrap();
                 self.value_call(param_var(i, n), None, &mut c)?
@@ -1228,7 +1226,7 @@ impl<'a> Elab<'a> {
             && !self.params[i].ty.as_ref().is_some_and(|t| matches!(t, Ty::Fn(..)))
         {
             match want {
-                _ if want.has_vars() => self.count_param(n),
+                _ if want.has_vars() => {}
                 _ => self.use_param(n, want.clone())?,
             }
             return Ok(name_read(n));
@@ -1859,7 +1857,7 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
     used.extend(names);
     let value = top.value || tops.iter().any(|t| matches!(t.gives, Gives::Value) && starts_with_value(&t.pipe));
     let (mut types, mut previous) = (std::mem::take(&mut top.types), top.previous.take());
-    super::select::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
+    super::roles::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
     *top = TopNames { values, types, previous, fns, value, seq: top.seq };
     Ok(tops)
 }

@@ -587,7 +587,7 @@ fn elaborate(
 ) -> Result<Definition, String> {
     let r = read(item, toks, s, defs, redefines)?;
     let check = || super::judge::check_defs(&[r.check()]);
-    let types = super::select::scope(defs.roles(), check)?;
+    let types = super::roles::scope(defs.roles(), check)?;
     let types = types.into_iter().next().expect("the types of the definition");
     let what = r.what.clone();
     let mut d = r.finish(types, used)?;
@@ -618,7 +618,7 @@ fn role_sig(
         return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}"));
     }
     if let (Role::Convert, Some(p)) = (role, &sig.last)
-        && super::select::same_constructor(&p.ty, &sig.result)
+        && super::roles::same_constructor(&p.ty, &sig.result)
     {
         return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result));
     }
@@ -663,7 +663,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             r.result = Some(sig.result.clone());
         }
         let check = || super::judge::check_defs(&[r.check()]);
-        let types = super::select::scope(defs.roles(), check)?;
+        let types = super::roles::scope(defs.roles(), check)?;
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
         let got: Vec<Ty> = (0..want.len()).map(|i| if Some(i) == r.lead_at { types.last.clone() } else { others.next().cloned().unwrap_or(Ty::Nothing) }).collect();
@@ -818,7 +818,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if let Some(b) = &item.body {
         b.assigned(&mut p.assigned);
     }
-    p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), uses: 0, function: false }).collect();
+    p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), function: false }).collect();
     // The body of a function that runs on its own starts with no previous step's output; an
     // `@inline` one runs in the caller's sequence on its output.
     let inline = kind == DefKind::Inline;
@@ -830,7 +830,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         let lead = starts_from(item, op.is_some());
         let pipe = match lead {
             Some(g) => {
-                p.count_param(g);
                 let first = vec![list(g.into())];
                 let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
                 seq_of(stages)

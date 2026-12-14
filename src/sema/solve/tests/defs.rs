@@ -1,9 +1,9 @@
-//! The choices of the solver on known types, against those of `sema::select` on the definitions of
+//! The choices of the solver on known types, against those of `core::pick` on the definitions of
 //! a program.
 
 use super::*;
 use crate::sema::defs::Def;
-use crate::sema::select::{self, Pick};
+use crate::sema::core::pick::{self, Pick};
 use std::sync::Arc;
 
 const FLOW_TEXT: &str = include_str!("../../../../tests/lang/imports/flow.tn");
@@ -11,7 +11,7 @@ const FLOW_TEXT: &str = include_str!("../../../../tests/lang/imports/flow.tn");
 const TYPES: &[&str] = &["num", "text", "[num]", "[[num]]", "num?", "[num?]", "[num]?", "(num, num)", "num->num", "[num]->num"];
 
 #[test]
-fn as_select_chooses() {
+fn as_pick_chooses() {
     crate::tests::install();
     let mut p = crate::Program::new();
     p.read(FLOW_TEXT.to_string()).expect("the definitions");
@@ -25,7 +25,7 @@ fn as_select_chooses() {
     for g in &types {
         for p in &types {
             for r in &types {
-                let want = match select::junction(&defs, g, p, r, true) {
+                let want = match pick::junction(&defs, g, p, r) {
                     Pick::One(c) => format!("{} {}", c.junction.name, c.convert.map_or("=".into(), |c| c.name.to_string())),
                     _ => "none".into(),
                 };

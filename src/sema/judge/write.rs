@@ -6,7 +6,7 @@ use super::end::Scope as Roles;
 use super::*;
 use crate::sema::ast::{Held, Lit};
 use crate::sema::core::draft::{self, Draft, close, take};
-use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNTOLD, Var, VarId, put};
+use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNREACHED, Var, VarId, put};
 use crate::sema::solve::{Outcome, Use, Written};
 use crate::types::traits::DictSrc;
 
@@ -120,7 +120,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let t = self.w.ty(t);
         let tys = self.tys;
         match t.has_vars() {
-            true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNTOLD }),
+            true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNREACHED }),
             false => t,
         }
     }
@@ -283,7 +283,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         } else {
             for t in &mut c.types {
                 match t {
-                    Ty::Nothing => *t = UNTOLD,
+                    Ty::Nothing => *t = UNREACHED,
                     t => self.ty(t),
                 }
             }

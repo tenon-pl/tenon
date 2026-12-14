@@ -112,7 +112,7 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
         let want = Ty::function(&[Ty::Var(0), a.ty.clone()], Ty::Var(0));
         let fits = |s: &crate::types::Sig| {
             let ps: Vec<Ty> = s.params.iter().chain(&s.last).map(|p| p.ty.clone()).collect();
-            ps.len() == 2 && crate::sema::select::instance_of(&want, &Ty::function(&ps, s.result.clone()))
+            ps.len() == 2 && crate::sema::roles::instance_of(&want, &Ty::function(&ps, s.result.clone()))
         };
         let found = match defs.iter().rfind(|d| d.is_full(f) && d.role.is_none()) {
             Some(d) => Some((fits(&d.sig), d.sig.to_string())),

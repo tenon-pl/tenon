@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::interp::eval::{on_new_stack, stack_low};
-use crate::sema::select::{self, Pick};
+use super::pick::{self, Pick};
+use crate::sema::roles;
 use crate::types::Rep;
 use crate::types::traits::{Dict, ImplDef, Trait};
 
@@ -20,7 +21,7 @@ pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
 }
 
 fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
-    let cx = &mut Check { c, roles: select::applying(defs, c.module), owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
+    let cx = &mut Check { c, roles: roles::applying(defs, c.module), owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
     for v in &c.vars {
         if known(&v.ty, c.tys) != v.ty {
             return Err(format!("the variable {} is {}, of no type variable of the signature", v.name, v.ty));
@@ -33,7 +34,7 @@ fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
         Kind::Block(ss, t) if !modules.is_empty() => {
             for (i, s) in ss.iter().enumerate() {
                 if let Some((_, m)) = modules.iter().rfind(|(k, _)| *k == i) {
-                    cx.roles = select::applying(defs, *m);
+                    cx.roles = roles::applying(defs, *m);
                 }
                 cx.stmt(s)?;
             }
@@ -277,10 +278,10 @@ impl<'c> Check<'c> {
 
     /// The `@convert` chosen from `from` to `to` is `r`.
     fn converts(&self, r: &RoleCall, from: &Ty, to: &Ty) -> R<()> {
-        if untold(from) || untold(to) {
+        if unreached(from) || unreached(to) {
             return Ok(());
         }
-        match select::convert(&self.roles, from, to) {
+        match pick::convert(&self.roles, from, to) {
             Pick::One(d) if d.full() == r.def.full() => Ok(()),
             p => Err(format!("@convert {} is chosen for {from} to {to}, not {}", picked(p, |d| d.full().to_string()), r.def.full())),
         }
@@ -307,14 +308,14 @@ impl<'c> Check<'c> {
         };
         let takes = convert.map_or(self.var(*v), |(_, t)| t);
         let gives = &f.body.ty;
-        if untold(&x.ty) || untold(takes) || untold(gives) || *gives == Ty::Nothing {
+        if unreached(&x.ty) || unreached(takes) || unreached(gives) || *gives == Ty::Nothing {
             return Ok(());
         }
-        let is = |j: &select::Chosen| j.junction.full() == r.def.full() && j.convert.as_ref().map(|d| d.full()) == convert.map(|(r, _)| r.def.full());
-        match select::junction(&self.roles, &x.ty, takes, gives, true) {
+        let is = |j: &pick::Chosen| j.junction.full() == r.def.full() && j.convert.as_ref().map(|d| d.full()) == convert.map(|(r, _)| r.def.full());
+        match pick::junction(&self.roles, &x.ty, takes, gives) {
             Pick::One(j) if is(&j) => Ok(()),
             p => {
-                let name = |j: select::Chosen| format!("{}{}", j.junction.full(), j.convert.map_or(String::new(), |d| format!(" and @convert {}", d.full())));
+                let name = |j: pick::Chosen| format!("{}{}", j.junction.full(), j.convert.map_or(String::new(), |d| format!(" and @convert {}", d.full())));
                 Err(format!("@junction {} is chosen for {} to {takes}->{gives}, not {}{}", picked(p, name), x.ty, r.def.full(), convert.map_or(String::new(), |(r, _)| format!(" and @convert {}", r.def.full()))))
             }
         }
@@ -366,12 +367,12 @@ fn needs(t: &Arc<Trait>, imp: Option<&ImplDef>, tr: &Arc<Trait>, ty: &Ty) -> R<V
     };
     let mut got = vec![None; i.letters.len()];
     match crate::types::traits::matches(&i.head, ty, &mut got) {
-        true => Ok(i.context().into_iter().map(|(k, t)| (t, got[k as usize].clone().unwrap_or(UNTOLD))).collect()),
+        true => Ok(i.context().into_iter().map(|(k, t)| (t, got[k as usize].clone().unwrap_or(UNREACHED))).collect()),
         false => Err(format!("the implementation of {} for {} is not of {ty}", tr.full_name(), i.head)),
     }
 }
 
-fn untold(t: &Ty) -> bool {
+fn unreached(t: &Ty) -> bool {
     t.holds_var(1 << 20)
 }
 
@@ -379,6 +380,6 @@ fn picked<T>(p: Pick<T>, name: impl std::ops::Fn(T) -> String) -> String {
     match p {
         Pick::One(t) => name(t),
         Pick::Zero => "none".into(),
-        Pick::Many(ns) | Pick::Converts(ns, ..) => format!("one of {}", ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
+        Pick::Many(ns) => format!("one of {}", ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
     }
 }

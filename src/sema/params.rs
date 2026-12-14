@@ -9,7 +9,6 @@ pub(crate) struct ParamUse {
     pub(crate) name: crate::sym::Sym,
     pub(crate) ty: Option<Ty>,
     pub(crate) annotated: bool,
-    pub(crate) uses: usize,
     /// Used as a function where its type is not written: a step, or called with arguments.
     pub(crate) function: bool,
 }
@@ -38,7 +37,6 @@ impl<'a> Elab<'a> {
     pub(crate) fn use_param(&mut self, n: crate::sym::Sym, ty: Ty) -> Result<(), String> {
         let Some(i) = self.param(n) else { return Ok(()) };
         let p = &mut self.params[i];
-        p.uses += 1;
         match &p.ty {
             Some(t) if *t == ty || matches!(t, Ty::Fn(..)) && t.fits(&ty) => Ok(()),
             Some(t) if t.is_argument() && ty.is_argument() => Ok(()),
@@ -55,13 +53,9 @@ impl<'a> Elab<'a> {
     /// its type from the check of the body.
     pub(crate) fn step_param(&mut self, n: crate::sym::Sym) -> Result<(), String> {
         match self.param(n).filter(|i| !self.params[*i].untyped()).and_then(|i| self.params[i].ty.clone()) {
-            Some(Ty::Fn(..)) => {
-                self.count_param(n);
-                Ok(())
-            }
+            Some(Ty::Fn(..)) => Ok(()),
             Some(t) => Err(format!("parameter {n} is used as {t} and as a function")),
             None => {
-                self.count_param(n);
                 self.called_param(n);
                 Ok(())
             }
@@ -72,13 +66,6 @@ impl<'a> Elab<'a> {
     pub(crate) fn called_param(&mut self, n: crate::sym::Sym) {
         if let Some(i) = self.param(n) {
             self.params[i].function = true;
-        }
-    }
-
-    /// Counts a use of the parameter `n` whose type the check of the body gives.
-    pub(crate) fn count_param(&mut self, n: crate::sym::Sym) {
-        if let Some(i) = self.param(n) {
-            self.params[i].uses += 1;
         }
     }
 }
