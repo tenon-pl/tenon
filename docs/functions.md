@@ -610,7 +610,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Names**
 
-- `def @inline` can redefine an existing `@inline` function: later items use the new definition, and calls already read do not change.
+- `def @inline` can redefine an existing `@inline` function, with another signature too: items after it use the new definition, and those before it the earlier one, also where they call each other.
 - Definitions with and without `@inline` cannot replace each other.
 
 **A `def` without `@inline` is global by full name and takes its definition at call time**

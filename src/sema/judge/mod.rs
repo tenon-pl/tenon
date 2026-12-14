@@ -595,7 +595,7 @@ impl<'a> Judge<'a> {
     /// The place in the group of the function `f` is.
     fn own_at(&self, f: &Fun) -> Option<usize> {
         match f {
-            Fun::Def(c) if !self.own.is_empty() => self.own.iter().position(|o| c.def.is_full(o.full)),
+            Fun::Def(c) if c.def.open => self.own.iter().position(|o| o.def.is(&c.def)),
             _ => None,
         }
     }

@@ -396,9 +396,8 @@ impl Finish<'_, '_> {
 
     /// The definition a call of `d` runs, which may stand for one read with it.
     fn latest(&self, d: &Arc<Def>) -> Arc<Def> {
-        let named = |e: &&Arc<Def>| e.module == d.module && e.name == d.name;
         match d.open && d.inline {
-            true => self.tr.defs.iter().rfind(named).unwrap_or(d).clone(),
+            true => d.real.get().unwrap_or(d).clone(),
             false => self.tr.latest(d),
         }
     }

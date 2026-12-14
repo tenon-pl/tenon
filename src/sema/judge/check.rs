@@ -35,9 +35,20 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) last: Option<&'a Ty>,
     pub(crate) result: Option<&'a Ty>,
     pub(crate) body: &'a Pipe,
+    /// What the calls in the group name, of an `@inline` one.
+    pub(crate) declared: Option<&'a Def>,
 }
 
 impl DefCheck<'_> {
+    /// Whether a call of `d` is one of this function.
+    pub(super) fn is(&self, d: &Def) -> bool {
+        d.open
+            && match self.declared {
+                Some(own) => std::ptr::eq(own, d),
+                None => !d.inline && d.is_full(self.full),
+            }
+    }
+
     /// What stands before its body.
     pub(super) fn stands(&self) -> Stands {
         match self.lead.is_some() || self.last == Some(&Ty::Nothing) {

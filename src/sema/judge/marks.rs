@@ -222,7 +222,7 @@ impl<'o> Marks<'o> {
             reads |= value && takes;
         }
         let own = match f {
-            Fun::Def(c) if c.def.open => self.own.iter().find(|o| c.def.is_full(o.full)),
+            Fun::Def(c) if c.def.open => self.own.iter().find(|o| o.def.is(&c.def)),
             _ => None,
         };
         let lacks = lacks(s, args.len()) > 0;
