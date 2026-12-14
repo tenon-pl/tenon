@@ -126,6 +126,29 @@ fn many_blocks_and_function_bodies_nest() {
 }
 
 #[test]
+fn lists_are_read_and_bound_many_times() {
+    let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<String>();
+    let defs = "(def (ap f:num->num x:num) (f x))\n(def (put xs:[num] k:num) (list.concat xs (list.one k)))";
+    let shared = |body: String| _ = module(&format!("{defs}\n(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x){body} |> xs)\n(f 1)"));
+    let global = |body: String| _ = module(&format!("{defs}\nxs = (list.one 1)\n(def (f x:num) x{body} |> xs)\n(f 1)"));
+    shared(each(1500, &|k| format!(" |> xs = (put xs {k})")));
+    shared(each(800, &|k| format!(" |> (ap (xs = (put xs id) |> {k}) x)")));
+    shared(format!(" |> {}x{}", "(ap (xs = (put xs id) |> 1) ".repeat(800), ")".repeat(800)));
+    shared(format!(" |> (print{})", " xs".repeat(3000)));
+    global(each(1500, &|k| format!(" |> xs = (put xs {k})")));
+    global(format!(" |> (print{}) |> x", " xs".repeat(3000)));
+}
+
+#[test]
+fn many_functions_call_the_one_before() {
+    let chain = |first: &str, last: &str| module(&format!("xs = (list.one 1)\n{first}\n{}\n(f2000n {last})", (1..=2000).map(|k| format!("(def (f{k}n x) (f{}n x))\n", k - 1)).collect::<String>()));
+    assert!(chain("(def (f0n x:[num]) x)", "xs").contains("fn f2000("));
+    chain("(def (f0n x:num) xs = (list.one x) |> x)", "1");
+    let ifs = (0..1000).map(|k| format!("(def (g{k}n x:num) x + {k})\n")).collect::<String>();
+    module(&format!("{ifs}(def (f x:num) {}x{})\n(f 1)", (0..1000).map(|k| format!("(if (x > {k}) (g{k}n ")).collect::<String>(), ") 0 x)".repeat(1000)));
+}
+
+#[test]
 fn many_inline_functions_wrap_a_function_argument() {
     let n = 3000;
     let calls: String = (1..=n).map(|k| format!("(def @inline (f{k}n p:num->num x:num) x |> (f{}n (p |> inc)))\n", k - 1)).collect();

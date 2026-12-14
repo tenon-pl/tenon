@@ -142,7 +142,7 @@ pub(crate) struct Elab<'a> {
     pub(crate) top: bool,
     /// The names the assignments of the item read bind, anywhere in it: a name that names
     /// nothing else is a local variable only where one of them binds it.
-    pub(crate) assigned: Vec<Sym>,
+    pub(crate) assigned: crate::hash::ListSet<Sym>,
     /// The value variables the branches of a `case` read so far bound and then left: the step
     /// the case is in binds them in the run (`stage`).
     pub(crate) dropped: Vec<Sym>,
@@ -216,7 +216,7 @@ impl<'a> Elab<'a> {
             fns: FnVars::default(),
             earlier_fns: 0,
             top: false,
-            assigned: Vec::new(),
+            assigned: Default::default(),
             dropped: Vec::new(),
             apart: Vec::new(),
         }
@@ -238,7 +238,7 @@ impl<'a> Elab<'a> {
 
     /// Whether an assignment of the item read binds `n`.
     fn assigned_here(&self, n: Sym) -> bool {
-        self.assigned.contains(&n)
+        self.assigned.has(&n)
     }
 
     /// Where the item `x` is written.

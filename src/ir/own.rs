@@ -31,31 +31,33 @@ pub fn ownership(p: &Program) -> Program {
             f.input_own = if is_word(&f.locals[l as usize].ty) { Own::Take } else { Own::Borrow };
         }
     }
-    loop {
-        let takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
+    let callers_of = std::cell::OnceCell::new();
+    let mut takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
+    let (mut left, mut waits): (Vec<usize>, _) = ((0..p.fns.len()).rev().collect(), vec![true; p.fns.len()]);
+    while let Some(i) = left.pop() {
+        waits[i] = false;
+        let taken = taken(&p.fns[i], &takes);
+        let f = &mut p.fns[i];
         let mut changed = false;
-        for i in 0..p.fns.len() {
-            let taken = taken(&p.fns[i], &takes);
-            let f = &mut p.fns[i];
-            for q in &mut f.params {
-                if q.kind == ParamKind::Value && q.own == Own::Borrow && taken.contains(&q.local) && !is_word(&f.locals[q.local as usize].ty) {
-                    q.own = Own::Take;
-                    changed = true;
-                }
-            }
-            if let Some(l) = f.input
-                && f.input_own == Own::Borrow
-                && taken.contains(&l)
-            {
-                f.input_own = Own::Take;
+        for q in &mut f.params {
+            if q.kind == ParamKind::Value && q.own == Own::Borrow && taken.contains(&q.local) && !is_word(&f.locals[q.local as usize].ty) {
+                q.own = Own::Take;
                 changed = true;
             }
         }
-        if !changed {
-            break;
+        if let Some(l) = f.input
+            && f.input_own == Own::Borrow
+            && taken.contains(&l)
+        {
+            f.input_own = Own::Take;
+            changed = true;
+        }
+        if changed {
+            takes[i] = takes_of(f);
+            let callers = &callers_of.get_or_init(|| callers(&p.fns))[i];
+            left.extend(callers.iter().map(|c| *c as usize).filter(|c| !std::mem::replace(&mut waits[*c], true)));
         }
     }
-    let takes: Vec<Vec<bool>> = p.fns.iter().map(takes_of).collect();
     for f in p.fns.iter_mut().chain([&mut p.main]) {
         closure_params(f, &takes);
         arm_binds(f, &takes);
@@ -95,6 +97,22 @@ pub fn ownership(p: &Program) -> Program {
     p.fns = fns;
     p.stage = Stage::Owned;
     p
+}
+
+/// For each of `fns`, those that call it, each once.
+pub(super) fn callers(fns: &[FnDef]) -> Vec<Vec<FnId>> {
+    let mut out: Vec<Vec<FnId>> = vec![Vec::new(); fns.len()];
+    for (i, f) in (0..).zip(fns) {
+        walk_stmts(&f.body, &mut |s| {
+            if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind
+                && let Rhs::Call(Call { f: g, .. }) | Rhs::Convert(Conv::Fn { f: g, .. }, _) = r
+                && out[*g as usize].last() != Some(&i)
+            {
+                out[*g as usize].push(i);
+            }
+        });
+    }
+    out
 }
 
 /// Marks shared each local of `f` bound again while a by-reference closure that reads it is still
@@ -1187,25 +1205,52 @@ struct Bound {
 }
 
 impl Bound {
-    /// Whether code of `facts` may bind a global variable: it binds or defines one itself (its
-    /// closures included), calls a function that may, or, where `any`, runs code it cannot name
-    /// (a function value, a function argument, a dictionary's method other than a `@pure` one or an
-    /// `extern` of an implementation without constraints).
+    /// Whether code of `facts` may bind a global variable: it binds or defines one itself, calls a function
+    /// that may, or, where `any`, runs code it cannot name (a function value, a function argument, a
+    /// dictionary's method other than a `@pure` one or an `extern` of an implementation without
+    /// constraints).
     fn may(&self, facts: &Binds) -> bool {
         facts.sets || facts.defines || (self.any && facts.unknown) || facts.calls.iter().any(|&h| self.fns[h as usize])
     }
 
-    /// `Binds` of the body of `f`, of each closure of it by the local bound to it, and of each
-    /// sequence scope in it, in order, those inside one after it.
-    fn of(&self, f: &FnDef) -> (Binds, Vec<Option<Binds>>, Vec<Binds>) {
+    /// Whether running the body of `f` may bind a global variable, that of each closure of it by the local
+    /// bound to it, and each sequence scope in it, in order, those inside one after it.
+    fn of(&self, f: &FnDef) -> (bool, Vec<Option<bool>>, Vec<bool>) {
         let (mut closures, mut scopes) = (vec![None; f.locals.len()], Vec::new());
-        let body = binds_in(f, &f.body.stmts, &self.externs, &mut closures, &mut scopes);
+        let body = self.block(f, &f.body, &mut closures, &mut scopes);
         (body, closures, scopes)
     }
 
-    /// Whether running `stmts` of `f` may bind a global variable, `closures` as `of` gives them.
-    fn stmts(&self, f: &FnDef, stmts: &[Stmt], closures: &[Option<Binds>]) -> bool {
-        self.may(&binds_in(f, stmts, &self.externs, &mut closures.to_vec(), &mut Vec::new()))
+    /// `of` for `b`, `closures` and `scopes` given those in it.
+    fn block(&self, f: &FnDef, b: &Block, closures: &mut [Option<bool>], scopes: &mut Vec<bool>) -> bool {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.block(f, b, closures, scopes));
+        }
+        let mut may = false;
+        for s in &b.stmts {
+            may |= self.stmt(f, s, closures);
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            let at = matches!(r, Rhs::Scope(_)).then(|| {
+                scopes.push(false);
+                scopes.len() - 1
+            });
+            let inner = walk::blocks(r).fold(false, |may, b| self.block(f, b, closures, scopes) | may);
+            if let Some(k) = at {
+                scopes[k] = inner;
+            }
+            if let StmtKind::Let(l, Rhs::Closure(_)) = &s.kind {
+                closures[*l as usize] = Some(inner);
+            }
+            may |= inner;
+        }
+        may
+    }
+
+    /// Whether `s` itself, not its blocks, may bind a global variable.
+    fn stmt(&self, f: &FnDef, s: &Stmt, closures: &[Option<bool>]) -> bool {
+        let mut facts = Binds::default();
+        facts.stmt(f, s, &self.externs, closures);
+        self.may(&facts)
     }
 }
 
@@ -1213,27 +1258,37 @@ impl Bound {
 fn binds(p: &Program) -> Bound {
     let externs: Vec<Vec<bool>> = p.impls.iter().map(|i| i.methods.iter().map(|m| matches!(m, MethodImpl::Extern(_))).collect()).collect();
     let mut bound = Bound { fns: vec![false; p.fns.len()], any: false, externs };
-    let facts: Vec<Binds> = p.fns.iter().map(|f| bound.of(f).0).collect();
-    if !bound.of(&p.main).0.sets && !facts.iter().any(|b| b.sets) {
+    let of = |f: &FnDef| {
+        let mut closures = vec![None; f.locals.len()];
+        let mut facts = Binds::default();
+        // The code of a closure is among the statements walked, so nothing is added where one is given.
+        walk_stmts(&f.body, &mut |s| {
+            facts.stmt(f, s, &bound.externs, &closures);
+            if let StmtKind::Let(l, Rhs::Closure(_)) = &s.kind {
+                closures[*l as usize] = Some(false);
+            }
+        });
+        facts
+    };
+    let facts: Vec<Binds> = p.fns.iter().map(of).collect();
+    if !of(&p.main).sets && !facts.iter().any(|b| b.sets) {
         return bound;
     }
     bound.any = true;
     bound.fns = facts.iter().map(|b| b.sets || b.unknown).collect();
-    loop {
-        let more: Vec<usize> = (0..bound.fns.len()).filter(|&i| !bound.fns[i] && facts[i].calls.iter().any(|&h| bound.fns[h as usize])).collect();
-        if more.is_empty() {
-            return bound;
-        }
-        more.into_iter().for_each(|i| bound.fns[i] = true);
+    let callers = callers(&p.fns);
+    let mut left: Vec<usize> = (0..p.fns.len()).filter(|i| bound.fns[*i]).collect();
+    while let Some(i) = left.pop() {
+        left.extend(callers[i].iter().map(|c| *c as usize).filter(|c| !std::mem::replace(&mut bound.fns[*c], true)));
     }
+    bound
 }
 
 /// Drops the scopes of `f` nothing inside can bind a global variable in (`Bound::may`): the
 /// call's own, and each sequence's, whose statements then run in the block around it.
 fn unscope(f: &mut FnDef, bound: &Bound) {
-    let (body, _, scopes) = bound.of(f);
-    f.scope = f.scope && bound.may(&body);
-    let keep: Vec<bool> = scopes.iter().map(|b| bound.may(b)).collect();
+    let (body, _, keep) = bound.of(f);
+    f.scope = f.scope && body;
     if keep.iter().all(|k| *k) {
         return;
     }
@@ -1241,7 +1296,7 @@ fn unscope(f: &mut FnDef, bound: &Bound) {
 }
 
 /// Puts the statements of each `let x = scope` of `b` that does not stay (`keep`, in the order
-/// `binds_in` meets them) in its place, followed by `let x = ` its result.
+/// `Bound::of` gives them) in its place, followed by `let x = ` its result.
 fn splice_scopes(b: &mut Block, keep: &mut impl Iterator<Item = bool>) {
     let stmts = std::mem::take(&mut b.stmts);
     b.stmts.reserve_exact(stmts.len());
@@ -1274,22 +1329,13 @@ fn spliced(stmts: Vec<Stmt>, keep: &mut impl Iterator<Item = bool>, out: &mut Ve
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 struct Binds {
     sets: bool,
     /// A top-level definition, which binds a global variable too.
     defines: bool,
     unknown: bool,
-    calls: BTreeSet<FnId>,
-}
-
-impl Binds {
-    fn add(&mut self, o: &Binds) {
-        self.sets |= o.sets;
-        self.defines |= o.defines;
-        self.unknown |= o.unknown;
-        self.calls.extend(&o.calls);
-    }
+    calls: Vec<FnId>,
 }
 
 /// Whether a method of the dictionary `d` may bind a global variable: not where every method of
@@ -1298,77 +1344,171 @@ fn runs_code(d: &DictExpr) -> bool {
     !d.tr().is_some_and(super::lower::pure_trait)
 }
 
-/// `Binds` of `stmts` of `f`. A function argument that is a closure of `f` is code it names:
-/// `closures` holds the `Binds` of the body of each met so far, which a call passing it takes
-/// in. `scopes` gets those of each sequence scope met.
-fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Option<Binds>], scopes: &mut Vec<Binds>) -> Binds {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| binds_in(f, stmts, externs, closures, scopes));
-    }
-    let mut out = Binds::default();
-    let unnamed = |args: &mut dyn Iterator<Item = &Atom>, out: &mut Binds, closures: &[Option<Binds>]| {
-        args.fold(false, |u, a| match a {
-            Atom::Local(l) if matches!(f.local(*l).ty, Ty::Fn(..)) => match &closures[*l as usize] {
-                Some(c) => {
-                    out.add(c);
-                    u
+impl Binds {
+    /// Adds the facts of `s` of `f` itself, not of its blocks. A function argument that is a closure of `f`
+    /// is code it names: `closures` holds whether each of them may bind a global variable.
+    fn stmt(&mut self, f: &FnDef, s: &Stmt, externs: &[Vec<bool>], closures: &[Option<bool>]) {
+        let mut given = |a: &Atom| {
+            if let Atom::Local(l) = a
+                && matches!(f.local(*l).ty, Ty::Fn(..))
+            {
+                match closures[*l as usize] {
+                    Some(sets) => self.sets |= sets,
+                    None => self.unknown = true,
                 }
-                None => true,
-            },
-            _ => u,
-        })
-    };
-    for s in stmts {
-        let r = match &s.kind {
-            StmtKind::SetGlobal(..) => {
-                out.sets = true;
-                continue;
             }
-            StmtKind::Unpack(..) => continue,
-            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
         };
-        match r {
-            Rhs::Call(c) => {
-                out.calls.insert(c.f);
-                let u = unnamed(&mut c.args.iter(), &mut out, closures);
-                out.unknown |= u;
-            }
-            Rhs::Builtin(c) => {
-                let u = unnamed(&mut c.args.iter().chain(&c.last), &mut out, closures);
-                out.unknown |= u || c.dicts.iter().any(runs_code);
-            }
-            Rhs::Method(m) => {
-                let named = matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && externs[*imp as usize][m.index]);
-                let u = unnamed(&mut m.args.iter().chain(&m.last), &mut out, closures);
-                out.unknown |= u || !named && runs_code(&m.dict);
-            }
-            Rhs::Apply(_) => out.unknown = true,
-            Rhs::Define(..) => out.defines = true,
-            Rhs::Convert(c, _) => match c {
-                Conv::Fn { f: h, .. } => {
-                    out.calls.insert(*h);
+        match &s.kind {
+            StmtKind::SetGlobal(..) => self.sets = true,
+            StmtKind::Unpack(..) => {}
+            StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
+                Rhs::Call(c) => {
+                    c.args.iter().for_each(given);
+                    self.calls.push(c.f);
                 }
-                Conv::Builtin { dicts, .. } => out.unknown |= dicts.iter().any(runs_code),
+                Rhs::Builtin(c) => {
+                    c.args.iter().chain(&c.last).for_each(given);
+                    self.unknown |= c.dicts.iter().any(runs_code);
+                }
+                Rhs::Method(m) => {
+                    m.args.iter().chain(&m.last).for_each(&mut given);
+                    let named = matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && externs[*imp as usize][m.index]);
+                    self.unknown |= !named && runs_code(&m.dict);
+                }
+                Rhs::Apply(_) => self.unknown = true,
+                Rhs::Define(..) => self.defines = true,
+                Rhs::Convert(Conv::Fn { f: h, .. }, _) => self.calls.push(*h),
+                Rhs::Convert(Conv::Builtin { dicts, .. }, _) => self.unknown |= dicts.iter().any(runs_code),
+                _ => {}
             },
-            _ => {}
         }
-        let at = matches!(r, Rhs::Scope(_)).then(|| {
-            scopes.push(Binds::default());
-            scopes.len() - 1
-        });
-        let mut inner = Binds::default();
-        for blk in walk::blocks(r) {
-            inner.add(&binds_in(f, &blk.stmts, externs, closures, scopes));
-        }
-        if let Some(k) = at {
-            scopes[k] = inner.clone();
-        }
-        if let StmtKind::Let(l, Rhs::Closure(_)) = &s.kind {
-            closures[*l as usize] = Some(inner.clone());
-        }
-        out.add(&inner);
     }
-    out
+}
+
+/// The places in a function that read, bind or move each local, or may bind a global variable. Its
+/// statements are numbered in the order of the walk, and after those of a block its result, so that a
+/// statement and all inside it are a span of numbers.
+#[derive(Default)]
+struct Sites {
+    /// By number: for a statement its block, its place there and the end of its span.
+    stmts: Vec<(usize, u32, u32)>,
+    /// By number, the local of the closure the place is in.
+    inside: Vec<Option<LocalId>>,
+    /// The number of each statement, by its place.
+    number: crate::hash::FastMap<usize, u32>,
+    /// Each local with the places that read it, and which of the atoms read there it is; a closure reads
+    /// what it copies.
+    reads: Vec<(LocalId, u32, u32)>,
+    /// Those bound as `walk::any_bound` meets them.
+    bound: Vec<(LocalId, u32)>,
+    moved: Vec<(LocalId, u32)>,
+    sets: Vec<u32>,
+    loops: Vec<u32>,
+}
+
+impl Sites {
+    /// Those of `f`, `sets` whether a statement itself may bind a global variable.
+    fn of(f: &FnDef, sets: &dyn Fn(&Stmt) -> bool) -> Sites {
+        let mut w = Sites::default();
+        w.block(&f.body, None, sets);
+        w.reads.sort_unstable();
+        w.bound.sort_unstable();
+        w.moved.sort_unstable();
+        w
+    }
+
+    fn place(&mut self, of: (usize, u32, u32), inside: Option<LocalId>) -> u32 {
+        self.stmts.push(of);
+        self.inside.push(inside);
+        self.stmts.len() as u32 - 1
+    }
+
+    fn block(&mut self, b: &Block, inside: Option<LocalId>, sets: &dyn Fn(&Stmt) -> bool) {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.block(b, inside, sets));
+        }
+        for (i, s) in b.stmts.iter().enumerate() {
+            let at = self.place((std::ptr::from_ref(b) as usize, i as u32, 0), inside);
+            self.number.insert(std::ptr::from_ref(s) as usize, at);
+            let mut k = 0;
+            let mut read = |a: &Atom| {
+                if let Atom::Local(l) = a {
+                    self.reads.push((*l, at, k));
+                }
+                k += 1;
+            };
+            match &s.kind {
+                StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut read),
+                StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a),
+            }
+            self.bound.extend(walk::defines(s).map(|l| (l, at)));
+            self.moved.extend(s.moves.iter().map(|l| (*l, at)));
+            if sets(s) {
+                self.sets.push(at);
+            }
+            if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+                let mut inside = inside;
+                match r {
+                    Rhs::Case(c) => self.bound.extend(c.arms.iter().filter_map(|a| a.bind).map(|l| (l, at))),
+                    Rhs::Closure(_) => inside = walk::defines(s).next(),
+                    Rhs::Field(Field { on: Atom::Local(y), takes: true, .. }) => self.moved.push((*y, at)),
+                    Rhs::Call(Call { tail: Tail::Loop { .. }, .. }) | Rhs::Builtin(BuiltinCall { tail: true, .. }) => self.loops.push(at),
+                    _ => {}
+                }
+                walk::blocks(r).for_each(|b| self.block(b, inside, sets));
+            }
+            self.stmts[at as usize].2 = self.stmts.len() as u32;
+        }
+        let at = self.place((0, 0, 0), inside);
+        if let Atom::Local(l) = b.ret {
+            self.reads.push((l, at, 0));
+            if b.moves_ret {
+                self.moved.push((l, at));
+            }
+        }
+    }
+
+    /// The span of `s`.
+    fn span(&self, s: &Stmt) -> std::ops::Range<u32> {
+        let at = self.number[&(std::ptr::from_ref(s) as usize)];
+        at..self.stmts[at as usize].2
+    }
+
+    /// Whether `places` has `l` in `span`.
+    fn has(places: &[(LocalId, u32)], l: LocalId, span: &std::ops::Range<u32>) -> bool {
+        places.get(places.partition_point(|p| *p < (l, span.start))).is_some_and(|p| p.0 == l && p.1 < span.end)
+    }
+
+    fn within(places: &[u32], span: &std::ops::Range<u32>) -> bool {
+        places.get(places.partition_point(|p| *p < span.start)).is_some_and(|p| *p < span.end)
+    }
+
+    fn reads(&self, l: LocalId) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.reads[self.reads.partition_point(|r| r.0 < l)..].iter().take_while(move |r| r.0 == l).map(|r| (r.1, r.2))
+    }
+
+    fn read_at(&self, l: LocalId, at: u32) -> bool {
+        self.reads.get(self.reads.partition_point(|r| *r < (l, at, 0))).is_some_and(|r| (r.0, r.1) == (l, at))
+    }
+
+    fn bound(&self, l: LocalId) -> impl Iterator<Item = u32> + '_ {
+        self.bound[self.bound.partition_point(|b| b.0 < l)..].iter().take_while(move |b| b.0 == l).map(|b| b.1)
+    }
+
+    /// `places`, and in order those that read a closure whose body has one of them, and so on.
+    fn run(&self, mut places: Vec<u32>) -> Vec<u32> {
+        let (mut k, mut met) = (0, FxHashSet::default());
+        while k < places.len() {
+            let mut at = self.inside[places[k] as usize];
+            while let Some(c) = at.filter(|c| met.insert(*c)) {
+                places.extend(self.reads(c).map(|r| r.0));
+                at = self.bound(c).next().and_then(|b| self.inside[b as usize]);
+            }
+            k += 1;
+        }
+        places.sort_unstable();
+        places
+    }
 }
 
 /// Marks `in_place` the copies `let x = y` and global reads `let x = global` of `f` whose `x` is
@@ -1382,7 +1522,17 @@ fn binds_in(f: &FnDef, stmts: &[Stmt], externs: &[Vec<bool>], closures: &mut [Op
 /// that cannot and dictionaries of traits whose methods are all `@pure`, a function that borrows
 /// `x` (`lends`) and cannot bind one (`binds`), or a case where no code binds one, and the statement makes no self tail call, which would leave the borrow.
 fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bound) {
-    let (_, closure_facts, _) = binds.of(f);
+    let (_, closures_may, _) = binds.of(f);
+    let sites = std::cell::OnceCell::new();
+    let sites = || {
+        sites.get_or_init(|| {
+            Sites::of(f, &|s| binds.stmt(f, s, &closures_may))
+        })
+    };
+    let assigned = std::cell::RefCell::new(crate::hash::FastMap::<LocalId, Vec<u32>>::default());
+    // Whether running what is in `span` may bind `y`, also by a closure it runs.
+    let assigns = |y: LocalId, span: &std::ops::Range<u32>| Sites::within(assigned.borrow_mut().entry(y).or_insert_with(|| sites().run(sites().bound(y).collect())), span);
+    let quiets = std::cell::RefCell::new(crate::hash::FastMap::<u32, bool>::default());
     let mut reads = vec![0u32; f.locals.len()];
     let mut captured = vec![false; f.locals.len()];
     count_reads(&f.body, &mut reads, &mut captured);
@@ -1424,7 +1574,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         matches!(f.locals[y as usize].ty, Ty::Fn(..)) && bound[y as usize] == 1 && !params.contains(&y) && closures.get(&y).is_none_or(|c| c.kind == ClosureKind::Copy)
     };
     let quiet = |a: &Atom| match a {
-        Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closure_facts[*l as usize].as_ref().is_some_and(|b| !binds.may(b)),
+        Atom::Local(l) if matches!(f.locals[*l as usize].ty, Ty::Fn(..)) => closures_may[*l as usize] == Some(false),
         _ => true,
     };
     let mut marks = Vec::new();
@@ -1435,7 +1585,10 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             && bound[*x as usize] == 1
             && reads[*x as usize] == 1
             && !captured[*x as usize]
-            && b.stmts[i + 1..].iter().any(|s| matches!(&s.kind, StmtKind::Let(_, Rhs::Apply(a)) | StmtKind::Do(Rhs::Apply(a)) if a.f == Atom::Local(*x)))
+            && let Some((at, 0)) = sites().reads(*x).next()
+            && let (of, k, _) = sites().stmts[at as usize]
+            && of == std::ptr::from_ref(b) as usize
+            && let StmtKind::Let(_, Rhs::Apply(_)) | StmtKind::Do(Rhs::Apply(_)) = &b.stmts[k as usize].kind
         {
             return true;
         }
@@ -1464,37 +1617,23 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         if !held(x) || captured[x as usize] || reads[x as usize] != 1 {
             return false;
         }
-        let me = Atom::Local(x);
-        let reads_me = |s: &Stmt| {
-            let mut n = 0;
-            match &s.kind {
-                StmtKind::Let(_, r) | StmtKind::Do(r) => walk::operands(r, &mut |a| n += u32::from(*a == me)),
-                StmtKind::Unpack(_, a) => n += u32::from(*a == me),
-                StmtKind::SetGlobal(..) => {}
-            }
-            n
-        };
-        let Some(at) = b.stmts[i + 1..].iter().position(|s| reads_me(s) > 0) else { return false };
-        let (between, next) = (&b.stmts[i + 1..i + 1 + at], &b.stmts[i + 1 + at]);
-        if reads_me(next) != 1 {
+        let Some((at, nth)) = sites().reads(x).next() else { return false };
+        let (of, k, end) = sites().stmts[at as usize];
+        if of != std::ptr::from_ref(b) as usize {
             return false;
         }
-        let mut here = Vec::new();
-        match &next.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::operands(r, &mut |a| here.push(a.clone())),
-            StmtKind::Unpack(_, a) => here.push(a.clone()),
-            StmtKind::SetGlobal(..) => {}
-        }
+        let next = &b.stmts[k as usize];
+        let (between, inner) = (sites().span(s).end..at, at..end);
         match from {
             Some(y) => {
-                if here.contains(&Atom::Local(y)) || between.iter().any(|s| walk::any_bound(s, &mut |l| l == y) || moves_in(s, y)) {
+                if sites().read_at(y, at) || Sites::has(&sites().bound, y, &between) || Sites::has(&sites().moved, y, &between) {
                     return false;
                 }
                 // What `next` lends of `y` is read after it, or in its arms.
                 let again = match &next.kind {
                     StmtKind::Unpack(..) => !next.lends.is_empty() && (bound[y as usize] > 1 || moved[y as usize] > 0),
                     StmtKind::Let(_, Rhs::Case(c)) | StmtKind::Do(Rhs::Case(c)) if c.arms.iter().any(|a| a.own == Own::Borrow) => {
-                        (bound[y as usize] > 1 && walk::any_bound(next, &mut |l| l == y)) || (moved[y as usize] > 0 && moves_in(next, y))
+                        Sites::has(&sites().bound, y, &inner) || Sites::has(&sites().moved, y, &inner)
                     }
                     _ => false,
                 };
@@ -1502,11 +1641,11 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
                     return false;
                 }
                 // A shared local is borrowed in its cell while `next` runs, which then must not assign it.
-                if shared(y) && (!matches!(&next.kind, StmtKind::Let(_, Rhs::Builtin(_) | Rhs::Call(_)) | StmtKind::Do(Rhs::Builtin(_) | Rhs::Call(_))) || may_assign(between, y, &closures, &mut Vec::new()) || may_assign(std::slice::from_ref(next), y, &closures, &mut Vec::new())) {
+                if shared(y) && (!matches!(&next.kind, StmtKind::Let(_, Rhs::Builtin(_) | Rhs::Call(_)) | StmtKind::Do(Rhs::Builtin(_) | Rhs::Call(_))) || assigns(y, &(between.start..end))) {
                     return false;
                 }
             }
-            None if (f.loops && loops_in(next)) || binds.stmts(f, between, &closure_facts) => return false,
+            None if (f.loops && Sites::within(&sites().loops, &inner)) || Sites::within(&sites().sets, &between) => return false,
             None => {}
         }
         let r = match &next.kind {
@@ -1515,10 +1654,10 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             StmtKind::SetGlobal(..) => return false,
         };
         match r {
-            Rhs::Builtin(c) => !global || !binds.any || c.args.iter().chain(&c.last).all(quiet) && !c.dicts.iter().any(runs_code),
+            Rhs::Builtin(c) => !global || !binds.any || *quiets.borrow_mut().entry(at).or_insert_with(|| c.args.iter().chain(&c.last).all(quiet) && !c.dicts.iter().any(runs_code)),
             Rhs::Case(_) => !global || !binds.any,
             Rhs::Call(c) if c.tail == Tail::No => {
-                !global || (!binds.fns[c.f as usize] && c.args.iter().chain([&c.input]).zip(&lends[c.f as usize]).any(|(a, l)| *a == me && *l))
+                !global || (!binds.fns[c.f as usize] && lends[c.f as usize].get(nth as usize) == Some(&true))
             }
             _ => false,
         }
@@ -1550,34 +1689,6 @@ fn closure_reads(b: &Block, inside: bool, out: &mut [bool]) {
     }
 }
 
-/// Whether running `stmts` of a function may bind its local `y`: a statement binds it, inside
-/// its blocks too, or runs a closure of the function (`closures`) whose body may.
-fn may_assign(stmts: &[Stmt], y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closure>, seen: &mut Vec<LocalId>) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| may_assign(stmts, y, closures, seen));
-    }
-    stmts.iter().any(|s| {
-        if walk::any_bound(s, &mut |l| l == y) {
-            return true;
-        }
-        let r = match &s.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
-            StmtKind::Unpack(..) | StmtKind::SetGlobal(..) => return false,
-        };
-        let mut run = Vec::new();
-        walk::atoms(r, &mut |a| {
-            if let Atom::Local(l) = a
-                && closures.contains_key(l)
-                && !seen.contains(l)
-            {
-                run.push(*l);
-            }
-        });
-        seen.extend(&run);
-        run.iter().any(|l| may_assign(&closures[l].body.stmts, y, closures, seen)) || walk::blocks(r).any(|b| may_assign(&b.stmts, y, closures, seen))
-    })
-}
-
 /// Marks a move of each shared local, not a word or a function, at its last read in `f`: a
 /// copy `let x = y` of the body's own statements after which nothing reads or binds `y`, or
 /// runs a closure that may. Not in a function that loops.
@@ -1589,23 +1700,14 @@ fn shared_moves(f: &mut FnDef) {
     if shared.is_empty() {
         return;
     }
-    let mut closures = Default::default();
-    collect_closures(&f.body, &mut closures);
-    let mut last: Vec<Option<usize>> = vec![None; f.locals.len()];
-    for (i, s) in f.body.stmts.iter().enumerate() {
-        for y in &shared {
-            if touches(s, *y, &closures, &mut Vec::new()) {
-                last[*y as usize] = Some(i);
-            }
-        }
-    }
+    let sites = Sites::of(f, &|_| false);
+    let ends: Vec<u32> = f.body.stmts.iter().map(|s| sites.span(s).end).collect();
     let mut at = Vec::new();
-    for (y, i) in last.iter().enumerate() {
-        let y = y as LocalId;
-        if let Some(i) = *i
-            && f.body.ret != Atom::Local(y)
-            && matches!(&f.body.stmts[i].kind, StmtKind::Let(_, Rhs::Atom(Atom::Local(z))) if *z == y)
-        {
+    for y in shared {
+        let touched = sites.run(sites.bound(y).chain(sites.reads(y).map(|r| r.0)).collect());
+        let i = touched.last().map_or(ends.len(), |last| ends.partition_point(|end| end <= last));
+        // The result of the body is past its statements.
+        if i < ends.len() && matches!(&f.body.stmts[i].kind, StmtKind::Let(_, Rhs::Atom(Atom::Local(z))) if *z == y) {
             at.push((i, y));
         }
     }
@@ -1639,35 +1741,6 @@ pub(super) fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<Loca
     seen.extend(&run);
     let block = |b: &Block, seen: &mut Vec<LocalId>| b.ret == Atom::Local(y) || b.stmts.iter().any(|s| touches(s, y, closures, seen));
     hit || run.iter().any(|l| block(&closures[l].body, seen)) || walk::blocks(r).any(|b| block(b, seen))
-}
-
-/// Whether `s` makes a self tail call: in an arm of it, or in a branch given to it.
-fn loops_in(s: &Stmt) -> bool {
-    fn block(b: &Block) -> bool {
-        b.stmts.iter().any(loops_in)
-    }
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| loops_in(s));
-    }
-    let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { return false };
-    match r {
-        Rhs::Call(c) => matches!(c.tail, Tail::Loop { .. }),
-        Rhs::Builtin(c) => c.tail,
-        r => walk::blocks(r).any(block),
-    }
-}
-
-/// Whether `s` moves `y` or a field out of it, inside its blocks too.
-fn moves_in(s: &Stmt, y: LocalId) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| moves_in(s, y));
-    }
-    s.moves.contains(&y)
-        || match &s.kind {
-            StmtKind::Let(_, Rhs::Field(x)) => x.takes && x.on == Atom::Local(y),
-            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::blocks(r).any(|b| (b.moves_ret && b.ret == Atom::Local(y)) || b.stmts.iter().any(|s| moves_in(s, y))),
-            _ => false,
-        }
 }
 
 /// The closures bound in `b` and the blocks inside it, by the local each is bound to.

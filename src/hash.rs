@@ -75,7 +75,8 @@ impl<T> IntoIterator for ListSet<T> {
 
 /// Finds where a list that does not change first has a key: a short list by a scan, a longer one in a
 /// table made at the first search.
-pub(crate) struct Places<K>(std::cell::OnceCell<FastMap<K, usize>>);
+#[derive(Debug)]
+pub(crate) struct Places<K>(std::sync::OnceLock<FastMap<K, usize>>);
 
 impl<K> Default for Places<K> {
     fn default() -> Self {
