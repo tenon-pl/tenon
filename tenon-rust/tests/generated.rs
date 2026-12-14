@@ -110,6 +110,17 @@ fn what_is_written_nests_to_any_depth() {
 }
 
 #[test]
+fn many_blocks_and_function_bodies_nest() {
+    let nest = |open: &str, x: &str, close: &str, n: usize| format!("{}{x}{}", open.repeat(n), close.repeat(n));
+    let ap = "(def (ap f:num->num x:num) (f x))";
+    module(&format!("x = 1\n{}", nest("(x && ", "x", ")", 2000)));
+    module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap ", "(id + 1)", " id)", 1500)));
+    // Each body binds a variable of the function; each binds one of its own, which a body inside it reads.
+    module(&format!("{ap}\n(def (g x:num) y = x |> {})\n(g 1)", nest("(if (x > 1) (y = y + 1 |> ", "y", ") 0 0)", 700)));
+    module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap (y = id |> z = (ap (id + y) 1) |> y = z + 1 |> y |> ", "id", ") id)", 400)));
+}
+
+#[test]
 fn many_inline_functions_wrap_a_function_argument() {
     let n = 3000;
     let calls: String = (1..=n).map(|k| format!("(def @inline (f{k}n p:num->num x:num) x |> (f{}n (p |> inc)))\n", k - 1)).collect();
