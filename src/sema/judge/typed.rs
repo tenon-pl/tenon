@@ -4,6 +4,7 @@
 use super::check::DefTypes;
 use super::end::Scope;
 use super::faults::Faults;
+use super::text::Text;
 use super::*;
 use crate::sema::core::draft::Draft;
 use crate::sema::core::same::differ;
@@ -18,8 +19,10 @@ enum Change {
     Called(u32, bool),
     /// This is wrong in the function.
     Wrong(String),
-    /// What is read in another way, where the text tells.
-    Read(usize, Option<u32>),
+    /// This node, in the function, is read in another way.
+    Read(usize, u32),
+    /// The `@inline` function reads the value at the call, by this node.
+    AtCall(usize, u32),
 }
 
 pub(super) struct Typed<'j, 'a> {
@@ -88,8 +91,10 @@ impl<'j, 'a> Typed<'j, 'a> {
             Ok(()) => {
                 let again = j.found(&s, self.scope);
                 let mut all = self.found.iter().zip(&again).enumerate();
-                let (k, at) = all.find_map(|(k, ((_, a), (_, b)))| differ(a, b).map(|at| (k, at)))?;
-                Change::Read(k, at)
+                all.find_map(|(k, ((_, a), (_, b)))| match a.params.len() == b.params.len() {
+                    true => differ(a, b).map(|at| Change::Read(k, at.unwrap_or(j.texts[k].0))),
+                    false => Some(Change::AtCall(k, reader(&j, &s, k))),
+                })?
             }
         };
         let before: rustc_hash::FxHashSet<u32> = self.j.called.iter().map(|(i, _)| *i).collect();
@@ -123,6 +128,7 @@ impl<'j, 'a> Typed<'j, 'a> {
     fn said(&self, of: Vec<Param>, c: Change) -> String {
         let (of, c) = self.fewest(of, c);
         let mut faults = Faults::new(self.j, self.s, self.scope);
+        let them = if of.len() == 1 { "it" } else { "them" };
         let (k, e) = match c {
             Change::Called(i, at_call) => {
                 let (k, e) = faults.called(i, at_call);
@@ -132,7 +138,8 @@ impl<'j, 'a> Typed<'j, 'a> {
                 Some(k) => (k, e[self.read[k].what.len() + 2..].to_string()),
                 None => (of[0].0, e),
             },
-            Change::Read(k, at) => (k, format!("{} is read in another way: write {}", at.map_or("the body".into(), |i| faults.stage(i)), if of.len() == 1 { "it" } else { "them" })),
+            Change::Read(k, i) => (k, format!("{} is read in another way: write {them}", faults.stage(i))),
+            Change::AtCall(k, i) => (k, format!("{} reads the value at the call: write {them}", faults.stage(i))),
         };
         let names = of.iter().map(|(j, n)| {
             let t = format!("{}:{}", self.read[*j].names[*n], self.types[*j][*n].as_ref().expect("a type found").writable());
@@ -143,5 +150,43 @@ impl<'j, 'a> Typed<'j, 'a> {
         // It asks for the type of another one, which tells nothing alone.
         let too = if e.ends_with(":TYPE") { format!(" and {names}") } else { String::new() };
         format!("{}: with {names} written, {found}, {e}{too}", self.read[k].what)
+    }
+}
+
+/// The innermost node of the body `k`, as `j` and `s` read it, that reads the value at the call.
+fn reader(j: &Judge, s: &Solver, k: usize) -> u32 {
+    let (text, (mut i, mut p)) = (Text::of(j), j.texts[k]);
+    loop {
+        let mut parts = text.parts(i, p);
+        if matches!(p, Pipe::Seq(_)) {
+            let to = parts.iter().position(|(i, _)| j.mark(*i).gives).map_or(parts.len(), |n| n + 1);
+            parts.truncate(to);
+        }
+        let reads = |n: usize, i: u32, q: &Pipe| {
+            let m = j.mark(i);
+            match p {
+                Pipe::Seq(_) => m.reads.any(),
+                Pipe::Tuple(_, _, None) if matches!(q, Pipe::Var(_)) => false,
+                _ => (m.reads.any() || !m.gives) && !takes_function(j, s, k, p, n) && !j.whole.contains(&i) && !j.places.iter().any(|(at, _)| *at == i),
+            }
+        };
+        match parts.iter().enumerate().find(|(n, (i, q))| reads(*n, *i, q)) {
+            Some((_, (at, q))) => (i, p) = (*at, q),
+            None => return i,
+        }
+    }
+}
+
+/// Whether the part `n` of `p`, in the body `k`, is the branch of a `case` or goes where a value is not
+/// known to be taken: it reads no value at the call.
+fn takes_function(j: &Judge, s: &Solver, k: usize, p: &Pipe, n: usize) -> bool {
+    let value = |t: T| s.types.head(t).is_some() && s.types.function(t).is_none();
+    match (p, text::call(p)) {
+        (Pipe::Apply(x, _), _) => j.argument(s, k, x, n).is_some_and(|t| !value(t)),
+        (_, Some((f, _))) => match j.own.at(f).map(|o| &j.own[o]) {
+            Some(o) => o.params.iter().chain(&o.last).nth(n).is_some_and(|t| !value(*t)),
+            None => marks::cases(f).is_some_and(|c| n < c.branches.len()) || marks::sig(f).param(n).is_some_and(|q| matches!(q.ty, Ty::Fn(..))),
+        },
+        _ => false,
     }
 }
