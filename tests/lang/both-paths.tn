@@ -87,9 +87,9 @@ ys:[num] = (empty)
 # expect stderr: none 1 [] [] 0 0 none [] []
 
 # ---
-(print "" "ü" (show "") ("a" < "ü") ("" == "") ("z" < "é") ((list.one "") == (list.one "")) (some ""))
+(print "" "ü" (show "") ("a" < "ü") ("" == "") ("z" < "é") ((list.one "") == (list.one "")) (some "") ".")
 
-# expect stderr:  ü  1 1 1 1
+# expect stderr:  ü  1 1 1 1  .
 
 # ---
 (import imports.flow)
