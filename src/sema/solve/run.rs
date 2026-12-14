@@ -83,7 +83,13 @@ impl Solver {
             Kind::Field(f) => self.look_field(id, f),
         };
         match found {
-            Look::Wait { rank, on, gives } => self.wait(id, rank, &on, &gives),
+            Look::Wait { rank, on, gives } => {
+                self.wait(id, rank, &on, &gives);
+                // A place may be left fewer types.
+                if self.types.any_among() {
+                    self.wake();
+                }
+            }
             Look::Done(o) => self.done(id, o, reads),
             Look::Fail(f) => {
                 self.types.unlink(m);
@@ -137,7 +143,13 @@ impl Solver {
         if self.types.barred(from, to) {
             return Some(self.convert(from, to));
         }
-        (!self.types.is_open(from) && self.types.among(to).is_some()).then(|| self.equals(from, to, from, to))
+        if self.types.is_open(from) {
+            return None;
+        }
+        let one = self.roles.clone().narrow_to(&mut self.types, from, to)?;
+        let one = self.types.one_of(&one);
+        let _ = self.types.unify(to, one);
+        Some(self.look_put(from, to))
     }
 
     /// Those of `ts`, the types of places, that a `Field` waits for, which what goes there tells.
@@ -484,10 +496,16 @@ impl Solver {
     }
 
     /// The unknown `u` was made equal to the unknown `to`: the constraints `ids` at `u` have a new answer
-    /// where `u` may be fewer types there.
+    /// where `u` may be fewer types there, and those at each where a field is to be told by the uses of the
+    /// other, as `rank_held` has.
     #[cold]
     fn wake_among<'i>(&mut self, u: T, to: T, ids: impl Iterator<Item = &'i Id>) {
-        if self.types.fewer(u, to) {
+        let by_uses = |s: &Solver, t: T| s.of_fields.get(&t).is_some_and(|of| !of.by_uses.is_empty());
+        if by_uses(self, u) {
+            let waits = self.waits.get(&to).cloned().unwrap_or_default();
+            self.look_again(waits);
+        }
+        if self.types.fewer(u, to) || by_uses(self, to) {
             self.look_again(ids.copied());
         }
         if let Some(mut of) = self.of_fields.remove(&u) {
