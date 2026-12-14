@@ -236,7 +236,7 @@ A name without a module is looked up in every visible module; a full name only i
 - When only one module has the name, it is that one. When several do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
 - A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
 - Local names, such as parameters and local variables, cannot have the same name as a visible global name, so they never conflict with one.
-- A field read, `.FIELD`, is looked up among the types of this module, of the open modules and of every module this one imports, also with `@qualified`; it conflicts with no other name ([Sum types, case and type definitions](sums.md#fields) section 8).
+- A field read or changed, `.FIELD` or `(.FIELD = VALUE)`, is looked up among the types of this module, of the open modules and of every module this one imports, also with `@qualified`; it conflicts with no other name ([Sum types, case and type definitions](sums.md#fields) section 8).
 
 <details>
 <summary>Examples</summary>
@@ -320,7 +320,7 @@ m.keep = 5
 
 - The short name when the name's module is visible and no other visible module has this name; otherwise the full name. So `index`, but `list.index` and `program.index` when the program defines its own `index`.
 - Type definition names are the same: the short name only where the type definition's module is visible (this module or an opened one) and no other visible module has a type definition of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule, counting type definitions, traits and foreign types alike: `tally`, but `toy.tally` where toy is read in by `@qualified`, and `program.num`, `num.num` where the program defines its own `num`. Outside any program (a message of a tool that reads none), every type name is short.
-- A field read is written `.FIELD` where one type has the field among those it is looked up in (section 4), otherwise with the type's name as above: `.person.name`, `.zoo.dog.name`.
+- A field read or changed is written `.FIELD` where one type has the field among those it is looked up in (section 4), otherwise with the type's name as above: `.person.name`, `.zoo.dog.name`.
 - Operator names are the same: `a + b`, and `a ops.<+> b` where `ops` is read in by `@qualified`.
 - Calls of operators are parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - The head of a definition follows the definition rules: a name not of this module is written in full (`(def (m.step n) ...)`).

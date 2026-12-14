@@ -196,7 +196,7 @@ t:(a: num, b: num) = (1, 2)
 (type account <acc: (name: text, balance: num)>)
 (acc (.name = "a", .balance = show 1))
 
-# expect error: expected , or ) in a tuple, found 1
+# expect error: expected , or ) after what a field is given, found 1
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -205,49 +205,49 @@ t:(a: num, b: num) = (1, 2)
 # expect error: expected an expression, found )
 
 # ---
-# Fields are written only right after a tag that has them.
+# Elsewhere than right after a tag they change a value, so alone they are a function.
 (type account <acc: (name: text, balance: num)>)
 x = (.name = "a", .balance = 1)
 
-# expect error: x = (.name = "a", .balance = 1): .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: x = (.name = "a", .balance = 1): (.name = "a", .balance = 1) gives account->account, a function value: a variable holds one where a function type is written for it, as in x:account->account = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (.name = "a", .balance = 1) |> acc
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: acc takes v:(text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc ((.name = "a", .balance = 1)))
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: acc takes v:(text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a)
 (f (.name = "a", .balance = 1))
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: the program writes its value, and (f (.name = "a", .balance = 1)) gives account->account: function values have no show
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 make:(text, num)->account = acc
 (make (.name = "a", .balance = 1))
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: make takes (text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc .name = "a" .balance = 1)
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: write .name = ... in parentheses: (.name = ...)
 
 # ---
 (type shape <circle: (r: num)>)
 (circle .r = 1)
 
-# expect error: .r = ... is written only in what a tag with field names carries: (TAG (.r = ...))
+# expect error: write .r = ... in parentheses: (.r = ...)
 
 # ---
 (type shape <circle: (r: num)>)
@@ -258,7 +258,7 @@ make:(text, num)->account = acc
 # ---
 .name = 3
 
-# expect error: .name = ... is written only in what a tag with field names carries: (TAG (.name = ...))
+# expect error: write .name = ... in parentheses: (.name = ...)
 
 # ---
 (print .name)

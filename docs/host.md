@@ -1456,7 +1456,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - Each level the IR marks is one `rt::deeper(cx, NAME, ..)`:
   - a call of a `def`, by its own name;
-  - one level for applying a function value (one more for one written `(f x)`, with the name as written);
+  - one level for applying a function value (one more for one written `(f x)`, with the name as written), none where it runs a part of the code it is in (`Apply::part`: the values of a change of fields in a type with several tags);
   - one level for a conversion through a function.
 - The limit, the error when it is exceeded, and switching stack segments when the remaining stack is too small are the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6).
 

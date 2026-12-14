@@ -109,6 +109,14 @@ pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
     }
 }
 
+/// The change of fields `f` is.
+pub(super) fn changes(f: &Fun) -> Option<&crate::types::sums::Changes> {
+    match f {
+        Fun::Builtin(b) => crate::types::sums::changes(b),
+        Fun::Def(_) => None,
+    }
+}
+
 /// Whether the operand `p` in the body of an operator is one of its own, given on as it is.
 pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
     def.is_some_and(|d| d.infix) && matches!(p, Pipe::Var(x) if written_for(def, x).is_some())

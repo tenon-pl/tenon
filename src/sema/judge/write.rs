@@ -514,12 +514,44 @@ fn written_as(mut f: Term, from: Option<u32>, node: Option<u64>) -> Term {
     f
 }
 
-/// The call of `callee`, or the `case` `arms`, on every argument; `types` the variables of its
+/// The arms of a `case`, and the variables that hold the arguments before the value taken apart.
+pub(super) struct Arms {
+    pub(super) held: Vec<VarId>,
+    pub(super) arms: Vec<Arm>,
+    /// What gives those arguments where several arms take the value apart.
+    pub(super) values: Option<Values>,
+}
+
+/// The function value of `params`, of type `ty`, bound to `var`, that gives `gives` of the arguments held.
+pub(super) struct Values {
+    pub(super) var: VarId,
+    pub(super) ty: T,
+    pub(super) params: Vec<VarId>,
+    pub(super) gives: Term,
+}
+
+/// The call of `callee`, or the `case` `arms`, the node `i`, on every argument; `types` the variables of its
 /// signature, `dicts` the places of its needs.
-pub(super) fn called(callee: Callee, types: Vec<Ty>, dicts: Arc<[DictSrc]>, mut args: Vec<Term>, arms: Option<Vec<Arm>>, gives: Ty) -> Term {
-    let kind = match arms {
-        Some(arms) => Kind::Case(Box::new(Case { of: args.pop().expect("a value taken apart"), arms })),
-        None => Kind::Call(Box::new(CoreCall { callee, types, dicts, args })),
+pub(super) fn called(callee: Callee, types: Vec<Ty>, dicts: Arc<[DictSrc]>, mut args: Vec<Term>, arms: Option<Box<Arms>>, gives: Ty, i: u32) -> Term {
+    let Some(arms) = arms else {
+        return Term::new(Kind::Call(Box::new(CoreCall { callee, types, dicts, args })), gives).from(i);
     };
-    Term::new(kind, gives)
+    let Arms { held, mut arms, values } = *arms;
+    let of = args.pop().expect("a value taken apart");
+    let mut held: Vec<Stmt> = held.into_iter().zip(args).map(|(v, t)| Stmt::Let(v, t)).collect();
+    if let Some(Values { var, ty: t, params, gives }) = values {
+        let body = close(std::mem::take(&mut held), Some(gives));
+        held.push(Stmt::Let(var, function(Kept::Shares, params, body, ty(t)).from(i)));
+    } else if let [Arm { body, .. }] = &mut arms[..]
+        && !held.is_empty()
+    {
+        let mut made = take(body);
+        let (mut ss, last) = match &mut made.kind {
+            Kind::Block(ss, Some(t)) => (std::mem::take(ss), take(t)),
+            _ => (Vec::new(), made),
+        };
+        ss.append(&mut held);
+        *body = close(ss, Some(last));
+    }
+    close(held, Some(Term::new(Kind::Case(Box::new(Case { of, arms })), gives).from(i))).from(i)
 }

@@ -384,6 +384,50 @@ pub struct Cases {
 impl Cases {
 }
 
+/// The step `(.FIELD = VALUE, ...)`, whose arguments are the values in the order written.
+#[derive(Debug)]
+pub struct Changes {
+    pub alias: Arc<Alias>,
+    pub fields: Vec<Sym>,
+    /// For each tag, the argument that each position of what it carries is given.
+    pub(crate) places: Vec<Vec<Option<usize>>>,
+    /// The fields that every tag has with one type, where there are several.
+    pub(crate) common: Vec<Common>,
+}
+
+#[derive(Debug)]
+pub struct Common {
+    pub(crate) name: Sym,
+    pub(crate) ty: Ty,
+    /// Its place in what each tag carries.
+    pub(crate) at: Vec<usize>,
+}
+
+impl Changes {
+    /// How its field `k` is written here, with the dot.
+    pub(crate) fn field(&self, k: usize) -> String {
+        crate::parse::names::shown(self.alias.module, self.alias.getter_name(self.fields[k]))
+    }
+
+    /// The step without its values, for messages.
+    pub(crate) fn shown(&self) -> String {
+        const MOST: usize = 4;
+        let mut all: Vec<String> = (0..self.fields.len().min(MOST)).map(|k| format!("{} = ...", self.field(k))).collect();
+        if self.fields.len() > MOST {
+            all.push("...".into());
+        }
+        format!("({})", all.join(", "))
+    }
+}
+
+/// The `Changes` of the built-in `b`, where it changes fields.
+pub(crate) fn changes(b: &Builtin) -> Option<&Changes> {
+    match &b.imp {
+        Impl::Change(c) => Some(c),
+        _ => None,
+    }
+}
+
 /// The `Cases` of the built-in `b`, where it is a `case`.
 pub(crate) fn cases(b: &Builtin) -> Option<&Cases> {
     match &b.imp {
@@ -446,9 +490,13 @@ fn no_field(what: &str, f: Sym, known: &[Sym]) -> String {
 impl TagDef {
     /// The type of what it carries as `f`.
     fn field(&self, f: Sym) -> Option<&Ty> {
-        let k = self.fields.iter().position(|g| *g == f)?;
+        self.fields.iter().position(|g| *g == f).map(|k| self.place(k))
+    }
+
+    /// The type of its field `k`.
+    fn place(&self, k: usize) -> &Ty {
         let carried = self.carries.as_ref().expect("fields name what a tag carries");
-        Some(if self.fields.len() == 1 { carried } else { &carried.positions().expect("several fields name a tuple")[k] })
+        if self.fields.len() == 1 { carried } else { &carried.positions().expect("several fields name a tuple")[k] }
     }
 }
 
@@ -463,24 +511,45 @@ impl Alias {
         self.tags.iter().flat_map(|t| t.fields.iter().copied()).collect()
     }
 
-    /// The function `.f` is: it takes a value apart as a `case` on every tag does. Its name
-    /// `.TYPE.f` is no name of the module.
+    /// The fields that every tag has with one type.
+    fn common(&self) -> Vec<Common> {
+        let at: Vec<crate::hash::FastMap<Sym, usize>> = self.tags.iter().map(|t| t.fields.iter().enumerate().map(|(k, f)| (*f, k)).collect()).collect();
+        let first = &self.tags[0];
+        let one = |(k, f): (usize, &Sym)| {
+            let at: Vec<usize> = at.iter().map(|m| m.get(f).copied()).collect::<Option<_>>()?;
+            let ty = first.place(k);
+            self.tags.iter().zip(&at).all(|(t, k)| t.place(*k) == ty).then(|| Common { name: *f, ty: ty.clone(), at })
+        };
+        first.fields.iter().enumerate().filter_map(one).collect()
+    }
+
+    /// The name of the function `.f` is, `.TYPE.f`, which is no name of the module.
+    pub(crate) fn getter_name(&self, f: Sym) -> Sym {
+        Sym::of_fmt(format_args!(".{}.{f}", self.name))
+    }
+
+    /// The type of the field `f`, which every tag has with that type; `verb`, what is done with it.
+    fn field_type(&self, f: Sym, verb: &str) -> Result<&Ty, String> {
+        let of: Vec<(Sym, &Ty)> = self.tags.iter().filter_map(|t| Some((t.name, t.field(f)?))).collect();
+        let shown = || shown_alias(self.full());
+        let (_, ty) = of[0];
+        if of.len() < self.tags.len() {
+            let tags = listed(of.iter().map(|(t, _)| t.to_string()));
+            return Err(format!(".{f}: {} has the field {f} only in its tag{} {tags}: {verb} it with case", shown(), if of.len() == 1 { "" } else { "s" }));
+        }
+        if of.iter().any(|(_, t)| *t != ty) {
+            let mut letters = Vec::new();
+            return Err(format!(".{f}: the field {f} of {} is {}: {verb} it with case", shown(), listed(of.iter().map(|(n, t)| format!("{} in {n}", t.shown(&mut letters))))));
+        }
+        Ok(ty)
+    }
+
+    /// The function `.f` is: it takes a value apart as a `case` on every tag does.
     fn getter(&self, f: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
         if let Some((_, d)) = self.getters.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(g, _)| *g == f) {
             return Ok(d.clone());
         }
-        let of: Vec<(Sym, &Ty)> = self.tags.iter().filter_map(|t| Some((t.name, t.field(f)?))).collect();
-        let shown = shown_alias(self.full());
-        let (_, ty) = of[0];
-        if of.len() < self.tags.len() {
-            let tags = listed(of.iter().map(|(t, _)| t.to_string()));
-            return Err(format!(".{f}: {shown} has the field {f} only in its tag{} {tags}: read it with case", if of.len() == 1 { "" } else { "s" }));
-        }
-        if of.iter().any(|(_, t)| *t != ty) {
-            let mut letters = Vec::new();
-            return Err(format!(".{f}: the field {f} of {shown} is {}: read it with case", listed(of.iter().map(|(n, t)| format!("{} in {n}", t.shown(&mut letters))))));
-        }
-        let d = Arc::new(self.read_field(f, ty)?);
+        let d = Arc::new(self.read_field(f, self.field_type(f, "read")?)?);
         self.getters.lock().unwrap_or_else(|e| e.into_inner()).push((f, d.clone()));
         Ok(d)
     }
@@ -506,7 +575,7 @@ impl Alias {
         }
         let x = Pipe::Var(Slot::Param(0, Sym::X.into(), Cell::new()));
         let body = case_on(self, branches, false, false, Some(x));
-        let (wheres, name) = (crate::types::traits::WhereCell::default(), Sym::of_fmt(format_args!(".{}.{f}", self.name)));
+        let (wheres, name) = (crate::types::traits::WhereCell::default(), self.getter_name(f));
         let seeds = [Some(self.ty.clone())];
         let what = name.to_string();
         let types = crate::sema::judge::check_defs(&[crate::sema::judge::DefCheck {
@@ -523,13 +592,61 @@ impl Alias {
     }
 }
 
-/// The function the field written `.w` is here, `w` being `FIELD`, `TYPE.FIELD` or
-/// `MODULE.TYPE.FIELD`.
+/// The function the field written `.w` is here.
 pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
+    let (a, f) = field_here(w, "read")?;
+    a.getter(f)
+}
+
+/// The place of the field that `d`, a function `.f`, reads of what `tag` carries, and of how many;
+/// none for another function.
+pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<(usize, usize)> {
+    if !crate::parse::lexer::is_field(&d.name) {
+        return None;
+    }
+    let Pipe::App(Fun::Builtin(b), args) = &*d.body else { return None };
+    let k = cases(b)?.branches.iter().position(|b| b.tag == Some(tag))?;
+    let Pipe::Seq(ps) = &args[k] else { return None };
+    match &ps[0] {
+        Pipe::Unpack(xs, ..) => Some((xs.iter().position(|x| !matches!(x, Slot::Blank))?, xs.len())),
+        _ => Some((0, 1)),
+    }
+}
+
+/// The step that changes the fields written `.w` for each `w` of `ws`.
+pub(crate) fn change(ws: &[Sym]) -> Result<crate::host::builtins::BuiltinRef, String> {
+    let mut alias: Option<Arc<Alias>> = None;
+    let mut at: crate::hash::FastMap<Sym, usize> = Default::default();
+    let (mut fields, mut params) = (Vec::with_capacity(ws.len()), Vec::with_capacity(ws.len()));
+    for w in ws {
+        let (a, f) = field_here(*w, "change")?;
+        let had = alias.get_or_insert_with(|| a.clone());
+        if had.full() != a.full() {
+            return Err(format!("{} is a field of {} and .{f} of {}: one change is of one type", format_args!(".{}", fields[0]), shown_alias(had.full()), shown_alias(a.full())));
+        }
+        params.push(Param { name: f, ty: a.field_type(f, "change")?.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+        if at.insert(f, fields.len()).is_some() {
+            return Err(format!(".{f} is written twice in one change"));
+        }
+        fields.push(f);
+    }
+    let alias = alias.expect("a field");
+    let places = alias.tags.iter().map(|t| t.fields.iter().map(|f| at.get(f).copied()).collect()).collect();
+    let common = if alias.tags.len() > 1 { alias.common() } else { Vec::new() };
+    let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+    let name = alias.getter_name(Sym::UNDERSCORE);
+    let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+    let maker = crate::host::builtins::Maker::Change(alias.seq);
+    Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { alias, fields, places, common })), false))
+}
+
+/// The type that has the field written `.w` here, `w` being `FIELD`, `TYPE.FIELD` or
+/// `MODULE.TYPE.FIELD`, and the field; `verb`, what is done with it.
+fn field_here(w: Sym, verb: &str) -> Result<(Arc<Alias>, Sym), String> {
     let Some((t, f)) = crate::parse::names::split_sym(w) else {
         let found = crate::parse::names::with(|s| s.with_field(w));
         return match &found[..] {
-            [a] => a.getter(w),
+            [a] => Ok((a.clone(), w)),
             [] => {
                 let known = crate::parse::names::with(|s| s.seen_fields());
                 let near = crate::sema::warn::nearest(&w, known.iter().map(|g| g.as_str())).map_or_else(String::new, |g| format!("; did you mean .{g}?"));
@@ -548,6 +665,10 @@ pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
             let all: Vec<_> = s.fielded().into_iter().filter(|a| !a.fields().is_empty()).collect();
             (all.iter().find(|a| a.name == t).map(|a| a.full()), all.iter().map(|a| s.shown_type(a.full())).collect::<Vec<_>>())
         });
+        if crate::parse::names::with(|s| !s.with_field(t).is_empty()) {
+            let step = if verb == "change" { format!("(.{t} = (.{t} |> (.{f} = ...)))") } else { format!(".{t} |> .{f}") };
+            return Err(format!(".{w}: {t} is a field, not a type: write {step}"));
+        }
         let said = format!(".{w}: no type {t} is seen here");
         return Err(match named {
             Some(g) => format!("{said}; {t} is not opened: write .{g}.{f}"),
@@ -555,8 +676,8 @@ pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
         });
     };
     match a.fields()[..] {
-        [] => Err(format!("{t} has no fields with names: read it with case")),
-        _ if a.has_field(f) => a.getter(f),
+        [] => Err(format!("{t} has no fields with names: {verb} it with case")),
+        _ if a.has_field(f) => Ok((a, f)),
         ref known => Err(no_field(&t, f, known)),
     }
 }

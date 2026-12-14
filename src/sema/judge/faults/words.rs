@@ -50,8 +50,12 @@ pub(super) fn param_at(p: &Param, t: &Ty) -> Param {
     }
 }
 
-/// The step written `call` with `X` after it.
-pub(super) fn with_x(call: &str) -> String {
+/// The step `p` on `X`.
+pub(super) fn with_x(p: &Pipe) -> String {
+    let call = show_expr(p, ATOM);
+    if ast::is_change(p) {
+        return format!("(X |> {call})");
+    }
     match call.strip_suffix(')') {
         Some(c) if call.starts_with('(') => format!("{c} X)"),
         _ => format!("({call} X)"),
@@ -211,6 +215,9 @@ impl<'a> Faults<'_, 'a> {
 
     /// What is written at `n`, of type `g`: `x is num`, `(f 1) gives num`.
     pub(super) fn gives(&self, n: &Node<'a>, g: &Ty) -> String {
+        if matches!(n.p, Pipe::Bind(..) | Pipe::Unpack(..)) {
+            return format!("{} passes on the value before it, {}", self.text.shown(n), what(g));
+        }
         // A name that is a call gives what that does, unless it is the function itself.
         let called = !matches!(g, Ty::Fn(..)) && call(n.p).is_some_and(|(f, args)| self.j.lacking(f, args.len()) > 0);
         let verb = if alone(n.p) && !called { "is" } else { "gives" };
@@ -253,7 +260,7 @@ impl<'a> Faults<'_, 'a> {
             return None;
         }
         let one = if takes.has_vars() { "value".into() } else { takes.to_string() };
-        Some(format!(": write {}, X one {one} of {from}", with_x(&show_expr(n.p, ATOM))))
+        Some(format!(": write {}, X one {one} of {from}", with_x(n.p)))
     }
 
     /// How to write the function of type `w` that what is at `e`, a `g`, is to be, or the variable

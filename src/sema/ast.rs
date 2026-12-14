@@ -842,6 +842,7 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
             }
         },
         (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
+        (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
         (Pipe::App(Fun::Builtin(b), args), _) if args.is_empty() => o.s.push_str(&b.shown()),
         (Pipe::App(Fun::Builtin(b), args), _) => w_form(o, &b.shown(), args, |o, _, a| match a {
             Pipe::Name(n) => {
@@ -855,6 +856,7 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
         }
         (Pipe::Seq(ps), _) => match &ps[..] {
             [g, f] if let Some(r) = value_name(g)
+                && !is_change(f)
                 && (matches!(f, Pipe::App(Fun::Builtin(b), _) if b.sig.last.as_ref().is_some_and(|i| i.ty.is_value())) || matches!(f, Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))))) =>
             {
                 let at = o.s.len();
@@ -1000,6 +1002,32 @@ fn w_cases(o: &mut Out, c: &crate::types::sums::Cases, args: &[Pipe]) {
     o.s.push(')');
 }
 
+/// Whether `p` is a change of fields, whose last parameter is never written.
+pub(crate) fn is_change(p: &Pipe) -> bool {
+    matches!(p, Pipe::App(Fun::Builtin(b), _) if crate::types::sums::changes(b).is_some())
+}
+
+/// The change `c` of fields to `args`.
+fn w_change(o: &mut Out, c: &crate::types::sums::Changes, args: &[Pipe]) {
+    o.s.push('(');
+    for (k, a) in args.iter().enumerate() {
+        if k > 0 {
+            o.s.push_str(", ");
+        }
+        let _ = write!(o.s, "{} = ", c.field(k));
+        w_position(o, a);
+    }
+    o.s.push(')');
+}
+
+/// A position of a tuple.
+fn w_position(o: &mut Out, q: &Pipe) {
+    match written_value(q) {
+        true => w_expr(o, q, 0),
+        false => w_bound(o, q),
+    }
+}
+
 /// An argument of a step that is not a pipeline.
 fn w_fixed(o: &mut Out, a: &Pipe) {
     match a {
@@ -1037,6 +1065,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
     match p {
         p if is_op(p) => w_expr(o, p, 0),
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
+        Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if b.sig.params.is_empty() && !args.is_empty() => w_form(o, &b.shown(), args, |o, _, a| w_expr(o, a, ATOM)),
         Pipe::App(Fun::Builtin(b), args) if args.is_empty() => o.s.push_str(&b.shown()),
         Pipe::App(Fun::Builtin(b), args) => w_form(o, &b.shown(), args, |o, i, a| match b.sig.param(i).is_some_and(|p| p.ty.is_step()) {
@@ -1062,10 +1091,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
                 if let Some(fs) = fields {
                     let _ = write!(o.s, ".{} = ", fs[i].0);
                 }
-                match written_value(q) {
-                    true => w_expr(o, q, 0),
-                    false => w_bound(o, q),
-                }
+                w_position(o, q);
             }
             o.s.push(')');
         }
@@ -1167,7 +1193,7 @@ pub(crate) fn names_written(types: Vec<Option<Ty>>) -> Written {
 /// (`(f x g)`), else as a stage.
 fn w_taken(o: &mut Out, q: &Pipe) {
     match q {
-        Pipe::Seq(ps) if matches!(&ps[..], [g, Pipe::App(..)] if value_name(g).is_some()) => {
+        Pipe::Seq(ps) if matches!(&ps[..], [g, f @ Pipe::App(..)] if value_name(g).is_some() && !is_change(f)) => {
             let g = value_name(&ps[0]).expect("a value's name");
             let at = o.s.len();
             w_show(o, &ps[1]);
@@ -1258,7 +1284,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
             lines.join(&format!("\n{}|> ", " ".repeat(indent)))
         }
         Pipe::Seq(ps) => format!("({})", pretty_at(&ps[0], indent + 1)),
-        Pipe::App(Fun::Builtin(b), _) if crate::types::sums::cases(b).is_some() => one,
+        Pipe::App(Fun::Builtin(b), _) if crate::types::sums::cases(b).is_some() || crate::types::sums::changes(b).is_some() => one,
         Pipe::App(Fun::Builtin(b), args) if b.sig.params.iter().any(|q| nests(&q.ty)) => {
             let step = |i: usize| b.sig.param(i).is_some_and(|p| nests(&p.ty));
             // The arguments after the first on a line of its own each get one, in order.

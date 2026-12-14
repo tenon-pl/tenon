@@ -412,12 +412,15 @@ o = (some inc)
 (import imports.flow)
 (type @derive show account <acc: (name: text, balance: num)>)
 ann = (acc (.name = "ann", .balance = 0))
-(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
+(def (deposit n:num a) a |> (.balance = .balance + n))
 (def (rich a) (.balance a) > 100)
 (print ann (ann |> (deposit 5)) (acc ("bob", 7)) (.balance ann) ((list.one ann) |> .name) (rich ann))
+(print (ann |> (.name = "bob", .balance = 7)) (case (acc (who = .name)) who ann) (list.map (.balance = 1) (list.one ann)) ((list.one ann) |> (.balance = 2)))
 
 # expect stderr: (acc (ann, 0)) (acc (ann, 5)) (acc (bob, 7)) 0 [ann] 0
+# expect stderr: (acc (bob, 7)) ann [(acc (ann, 1))] [(acc (ann, 2))]
 # expect signature rich: (rich a:account) num
+# expect signature deposit: (deposit n:num a:account) account
 
 # ---
 # sums.md section 8: the examples.
@@ -447,4 +450,20 @@ age_of:person->num = .age
 (print (.age p) (.person.name p) (p |> (.person.name, .age)) (.at (stop ("done", 7))) (list.map age_of (list.one p)) (held (box (1, 2))))
 
 # expect stderr: 30 ann (ann, 30) 7 [30] 1
-# expect signature held: (held b:(box a)) a
+
+# ---
+(import imports.flow)
+(type @derive show person <per: (name: text, age: num)>)
+(type @derive show dog <dog: (name: text, owner: person)>)
+(type @derive show (box a) <box: (v: a, n: num)>)
+(type @derive show event <start: (at: num) | stop: (why: text, at: num)>)
+rex = (dog ("rex", (per ("ann", 30))))
+(print (rex |> (.dog.name = "max")) (rex |> (.owner = (.owner |> (.age = .age + 1)))) ((list.one (per ("ann", 30))) |> (.age = 0)))
+(def (put x b) b |> (.v = x))
+older:person->person = (.age = .age + 1)
+(print (put "a" (box ("b", 1))) ((stop ("done", 7)) |> (.at = .at + 1)) (older (per ("bob", 3))))
+
+# expect stderr: (dog (max, (per (ann, 30)))) (dog (rex, (per (ann, 31)))) [(per (ann, 0))]
+# expect stderr: (box (a, 1)) (stop (done, 8)) (per (bob, 4))
+# expect signature put: (put x:a b:(box a)) (box a)
+# expect signature held: (none)

@@ -1,12 +1,13 @@
 //! What each way of writing gives, and what it asks of what it is made of.
 
-use super::marks::{cases, sig};
+use super::marks::sig;
+use super::write::{Arms, Values};
 use super::*;
 use crate::host::builtins::BuiltinRef;
 use crate::interp::eval::infix;
 use crate::sema::core::{Arm, Callee};
 use crate::types::Sig;
-use crate::types::sums::Form;
+use crate::types::sums::{Changes, Common, Form};
 use crate::types::traits::DictSrc;
 
 /// The types of a callee at one call: its parameters, the last one last, and its result.
@@ -431,7 +432,7 @@ impl<'a> Judge<'a> {
     }
 
     /// The call of `f`, the node at `i`, with every argument.
-    fn filled(&self, i: u32, f: &Fun, inst: &mut Inst, args: Vec<Term>, arms: Option<Vec<Arm>>) -> Term {
+    fn filled(&self, i: u32, f: &Fun, inst: &mut Inst, args: Vec<Term>, arms: Option<Box<Arms>>) -> Term {
         let mut types: Vec<Ty> = inst.vars.iter().map(|t| ty(*t)).collect();
         let callee = match f {
             Fun::Builtin(b) => {
@@ -445,12 +446,12 @@ impl<'a> Judge<'a> {
         let gives = if inst.nothing { Ty::Nothing } else { ty(inst.result) };
         let needs = std::mem::take(&mut inst.needs);
         let needs = if needs.is_empty() { Arc::default() } else { needs.into() };
-        write::called(callee, types, needs, args, arms, gives).from(i)
+        write::called(callee, types, needs, args, arms, gives, i)
     }
 
     /// The function value of the call of `f`, the node at `i`, its last `left` parameters those of the function.
     #[allow(clippy::too_many_arguments)]
-    fn function_of(&mut self, s: &mut Solver, i: u32, f: &Fun, mut inst: Inst, mut args: Vec<Term>, arms: Option<Vec<Arm>>, left: usize) -> Term {
+    fn function_of(&mut self, s: &mut Solver, i: u32, f: &Fun, mut inst: Inst, mut args: Vec<Term>, arms: Option<Box<Arms>>, left: usize) -> Term {
         let sig = sig(f);
         let n = inst.params.len() - left;
         let mut names = sig.params.iter().chain(&sig.last).skip(n).map(|p| Name::from(p.name));
@@ -547,11 +548,15 @@ impl<'a> Judge<'a> {
     }
 
     /// The arguments written of a call of `f` after the value `on`, and the branches of a `case`.
-    fn call_args(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst, on: Option<Before>) -> (Vec<Term>, Option<Vec<Arm>>) {
+    fn call_args(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst, on: Option<Before>) -> (Vec<Term>, Option<Box<Arms>>) {
         let sig: &'a Sig = sig(f);
         let each = sig.each().map(|_| sig.params.len() - 1);
-        let branches = cases(f).map_or(0, |c| c.branches.len());
-        let mut arms = cases(f).map(|_| Vec::with_capacity(branches));
+        let (cases, changed) = match f {
+            Fun::Builtin(b) => (crate::types::sums::cases(b), crate::types::sums::changes(b)),
+            Fun::Def(_) => (None, None),
+        };
+        let branches = cases.map_or(0, |c| c.branches.len());
+        let mut arms = cases.map(|_| Box::new(Arms { held: Vec::new(), arms: Vec::with_capacity(branches), values: None }));
         let operands = matches!(f, Fun::Def(c) if infix(&c.def));
         let many = !inst.own && sig.params.last().is_some_and(|p| p.rep == Rep::Many);
         // The place of a parameter that holds a function as a value, not one of the run of the call.
@@ -573,12 +578,12 @@ impl<'a> Judge<'a> {
                 }
                 Fun::Builtin(b) if n < branches => {
                     let arm = self.branch(s, b, a, k, inst, n);
-                    arms.as_mut().expect("the branches of a case").push(arm);
+                    arms.as_mut().expect("the branches of a case").arms.push(arm);
                 }
                 _ => {
                     let param = sig.param(n).filter(|_| !inst.own);
                     let ty = inst.params[if many { n.min(sig.params.len() - 1) } else { n }];
-                    let holds = if kept == Some(n) { Kept::Copies } else { Kept::Shares };
+                    let holds = if kept == Some(n) || changed.is_some() { Kept::Copies } else { Kept::Shares };
                     let place = Place { ty, decl: param.map(|p| &p.ty), at: Some((&args.cell, n)), body: false, scope: false, holds, tail: param.is_some_and(|p| p.tail) };
                     ts.push(if operands && one_param(&s.types, ty).is_some() {
                         self.operand(s, a, k, on, place, true)
@@ -592,7 +597,60 @@ impl<'a> Judge<'a> {
             }
             k = self.mark(k).end;
         }
-        (ts, arms)
+        let reads = changed.is_some() && std::iter::successors(Some(i + 1), |k| Some(self.mark(*k).end)).take(args.len()).any(|k| self.mark(k).reads.any());
+        (ts, arms.or_else(|| changed.map(|c| Box::new(self.changed(s, c, i, inst, reads)))))
+    }
+
+    /// The change `c` of fields, the node `i`: each arm takes apart what its tag carries and makes it again.
+    /// The values it is given, where they may read the old one and there are several arms, are those of a
+    /// function value of the fields that every tag has.
+    #[inline(never)]
+    fn changed(&mut self, s: &mut Solver, c: &Changes, i: u32, inst: &Inst, reads: bool) -> Arms {
+        let given = &inst.params[..c.fields.len()];
+        let hold = |j: &mut Self| -> Vec<VarId> { given.iter().map(|t| j.made(j.body, *t)).collect() };
+        let held = hold(self);
+        let values = (reads && c.places.len() > 1).then(|| {
+            let ts: Vec<T> = c.common.iter().map(|f| s.types.of(&f.ty, &mut |_, k| inst.vars[k as usize])).collect();
+            let params = c.common.iter().zip(&ts).map(|(f, t)| self.variable(self.body, Name::from(c.alias.getter_name(f.name)), *t)).collect();
+            let gives = match given {
+                [t] => read(held[0], *t),
+                given => Term::new(Kind::Tuple(held.iter().zip(given).map(|(v, t)| read(*v, *t)).collect()), ty(s.types.tuple(given))),
+            };
+            let of = s.types.func(&ts, type_of(&gives));
+            (Values { var: self.made(self.body, of), ty: of, params, gives }, ts)
+        });
+        let mut arms = Vec::with_capacity(c.places.len());
+        for (n, (tag, places)) in c.alias.tags.iter().zip(&c.places).enumerate() {
+            let held = if values.is_some() { hold(self) } else { held.clone() };
+            let value = |k: usize| read(held[k], given[k]);
+            let carried = tag.carries.as_ref().expect("a tag with fields carries a value");
+            let t = s.types.of(carried, &mut |_, k| inst.vars[k as usize]);
+            let x = self.made(self.body, t);
+            let mut apart = Vec::new();
+            let mut old = vec![(x, t)];
+            let carries = match places[..] {
+                [Some(k)] => value(k),
+                _ => {
+                    let ts = s.types.parts(t).to_vec();
+                    old = ts.iter().map(|t| (self.made(self.body, *t), *t)).collect();
+                    let all = places.iter().zip(&old).map(|(p, (v, t))| p.map_or_else(|| read(*v, *t), value)).collect();
+                    apart.push(Stmt::Unpack(old.iter().map(|(v, _)| Some(*v)).collect(), read(x, t)));
+                    Term::new(Kind::Tuple(all), ty(t))
+                }
+            };
+            if let Some((f, _)) = &values {
+                let read_old = |f: &Common| read(old[f.at[n]].0, old[f.at[n]].1);
+                let all = applied(read(f.var, f.ty), c.common.iter().map(read_old).collect(), type_of(&f.gives));
+                apart.push(match held[..] {
+                    [v] => Stmt::Let(v, all),
+                    _ => Stmt::Unpack(held.iter().map(|v| Some(*v)).collect(), all),
+                });
+            }
+            let types = inst.vars.iter().map(|t| ty(*t)).collect();
+            let made = write::called(Callee::Builtin(tag.ctor.clone()), types, Arc::default(), vec![carries], None, ty(inst.result), i);
+            arms.push(Arm { tag: Some(tag.name), bind: Some(x), body: close(apart, Some(made)) });
+        }
+        Arms { held, arms, values: values.map(|(f, _)| f) }
     }
 
     /// What the arguments of a step read, the value `v` before it: what the step is handed, where a

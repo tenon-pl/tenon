@@ -480,17 +480,19 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 <a id="fields"></a>
 ## 8. 字段
 
-标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、取值、拆值都可以按字段写，也可以照旧按位置写。
+标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、取值、换值、拆值都可以按字段写，也可以照旧按位置写。
 
 ```
 (type @derive show account <acc: (name: text, balance: num)>)
 
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
-(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
-(ann |> (deposit 5))                                                       # (acc (ann, 5))
 (.balance ann)                                                             # 0
 (def (rich a) (.balance a) > 100)                                          # (rich a:account) num
 ((list.one ann) |> .name)                                                  # [ann]
+(def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
+(ann |> (deposit 5))                                                       # (acc (ann, 5))
+(ann |> (.name = "bob", .balance = 7))                                     # (acc (bob, 7))
+(case (acc (who = .name)) who ann)                                         # ann
 (acc ("bob", 7))                                                           # 按位置写，同没有名字时
 ```
 
@@ -501,6 +503,11 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **取**：`.FIELD` 是函数 `T->F`，`T` 是有这个字段的类型，`F` 是字段的类型：`.balance` 是 `account->num`。能写函数的地方都能写它，规则也一样：`(.balance a)`、`a |> .balance`、`(list.filter (.balance > 4))`。
 - 类型由字段定，同标签定 `case` 的类型。看得见的几个类型都有这个字段时，在前面写出类型，`.TYPE.FIELD` 或 `.MODULE.TYPE.FIELD`：`.person.name`。
 - 类型有几个标签时，每个标签都有这个字段而且类型相同，才有 `.FIELD`；否则写 `case`。
+- **换**：`(.FIELD = VALUE, ...)` 是一步 `T->T`：取一个值，给出除了这些字段都相同的值，类型和标签不变。原来的值不变。
+  - 它是缺最后一个参数的调用，规则也一样：`a |> (.balance = 0)`；前面没有值时是函数值，`(list.map (.balance = 0) l)`；遇到列表时经 `map` 对每个元素换，`l |> (.balance = 0)`。
+  - 每个 `VALUE` 是一项，照造值时那个字段的位置读。它要读前一步的值时，读到的是整个旧值：`(.balance = .balance + n)`。同一步里换的每个字段都读旧值，所以 `(.x = .y, .y = .x)` 是交换。
+  - 换的是哪个类型，照 `.FIELD` 的规则查找，每个字段各自查找；几个类型都有时写出类型：`(.person.name = "x")`。一步里的字段属于同一个类型，每个只写一次。
+  - 直接写在标签后面的 `(acc (.name = "ann", .balance = 0))` 总是造值，从来不是换。标签要带一个换字段的函数时，给它自己的括号：`(act ((.balance = 0)))`。
 - **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
 - 一个值、一个模式要么按字段写，要么按位置写，不能混用。
 - `.` 后面紧接着名字是一个字段（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
@@ -536,6 +543,22 @@ age_of:person->num = .age
 (list.map age_of (list.one p))                                             # [30]
 ```
 
+```
+(type person <per: (name: text, age: num)>)
+(type dog <dog: (name: text, owner: person)>)
+(type (box a) <box: (v: a, n: num)>)
+(type event <start: (at: num) | stop: (why: text, at: num)>)
+
+rex = (dog ("rex", (per ("ann", 30))))
+(rex |> (.dog.name = "max"))                                               # (dog (max, (per (ann, 30))))
+(rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (rex, (per (ann, 31))))：字段里的字段
+((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (ann, 0))]
+(def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
+((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (done, 8))
+older:person->person = (.age = .age + 1)
+(older (per ("bob", 3)))                                                   # (per (bob, 4))
+```
+
 </details>
 
 <details>
@@ -568,6 +591,15 @@ age_of:person->num = .age
 - `a.balance` 是模块 `a` 的名字 `balance`（《[名字和模块](modules_cn.md#modules)》 第 2 节），从来不是 `a` 的字段。
 - 打印程序和报错时，看得见的类型里只有一个有这个字段就写 `.FIELD`，否则带上类型。
 
+**换**
+
+- 各个值照写的次序求值，然后才造新值。一个值里绑定的名字，写在它后面的值读得到，这一步之后读不到。
+- 类型不变：`(box num)` 不会变成 `(box text)`。要别的类型的值，就用标签重新造一个。
+- 类型有几个标签时，标签和取到的值的一样；同 `.FIELD`，每个标签都要有这个字段而且类型相同。
+- 字段里的字段一层一层换，没有 `.owner.age = ...`。
+- 它写在括号里，要换的值不写在括号里：`x |> (.age = 0)`。
+- 开销和拆开再造的 `case` 差不多；算递归层数时它不是调用。
+
 **拆**
 
 - `_ = .FIELD` 不绑定，同位置上的 `_`，也不能写类型。
@@ -583,10 +615,14 @@ age_of:person->num = .age
 - `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`；`a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
 - `a pattern writes the new name first: (acc (NAME = .balance))`（`(acc (.balance = b))`）
 - `two has no fields with names: write what it carries by position`（`(type pair <two: (num, num)>)`）
-- `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))`（`x = (.name = "a", .balance = 1)`）
+- `write .name = ... in parentheses: (.name = ...)`（`a |> .name = "x"`）
+- `every part of a change writes its field: (.FIELD = VALUE, ...)`（`(.balance = 1, 2)`）
+- `.balance is written twice in one change`；`.balance is a field of account and .age of person: one change is of one type`
+- `.owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))`
+- `(.balance = ...) takes x:account; here it gets a num`（`3 |> (.balance = 1)`）
 - `no type here has a field balanc; did you mean .balance?`
 - `.name is a field of person and of dog: write .person.name or .dog.name`
-- `.r: shape has the field r only in its tag circle: read it with case`；`.r: the field r of shape is num in circle and text in ring: read it with case`
+- `.r: shape has the field r only in its tag circle: read it with case`；`.r: the field r of shape is num in circle and text in ring: read it with case`；`(.r = ...)` 时是 `change it with case`
 - `person has no field nam; did you mean .name?`（`.person.nam`）；`.persn.name: no type persn is seen here; did you mean person?`；`.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
 - `.balance takes x:account; 3 gives num`
 - `a.balance is balance of a module a: a field is read as (.balance a)`：`a` 是参数或变量

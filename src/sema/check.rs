@@ -483,6 +483,9 @@ impl Uses {
             self.pending = self.unread_since(before, n);
             return;
         }
+        if crate::types::sums::changes(b).is_some() {
+            return self.arg(|u| args.iter().for_each(|a| u.walk(a)));
+        }
         if let Some(k) = b.last_at(args) {
             self.arg(|u| u.walk(&args[k]));
             return self.app(b, &args[..k]);

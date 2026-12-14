@@ -420,6 +420,8 @@ pub struct Apply {
     /// An application written `(f x)`: `f` as written, a call of its own before the function
     /// value's (`Run::deeper`).
     pub written: Option<Text>,
+    /// It runs a part of the code it is in, which is no call: no deeper.
+    pub part: bool,
 }
 
 /// A `@convert` applied to a value.

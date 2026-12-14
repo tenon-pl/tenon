@@ -2214,7 +2214,7 @@ mod tests {
                 let n = match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => full_name(n),
                     Lhs::Names(ns) => ns.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(","),
-                    Lhs::Field(n) => format!(".{n}"),
+                    Lhs::Field(n) => format!(".{}", crate::parse::names::split(n).1),
                 };
                 Shape::Assign(n, Box::new(item(rhs)))
             }
@@ -2257,6 +2257,10 @@ mod tests {
             Pipe::Var(s) => leaf(&slot(s)),
             p if crate::sema::ast::is_op(p) => leaf("E"),
             Pipe::App(Fun::Builtin(b), _) if crate::types::sums::cases(b).is_some() => leaf("case"),
+            Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::changes(b) => {
+                let mut all: Vec<Shape> = c.fields.iter().zip(args.iter()).map(|(n, q)| Shape::Assign(format!(".{n}"), Box::new(built(q)))).collect();
+                if all.len() == 1 { all.swap_remove(0) } else { Shape::Tuple(all) }
+            }
             Pipe::App(Fun::Builtin(b), args) => applied(&b.sig.full(), args),
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
             Pipe::Seq(ps) => steps(ps.iter().map(built).collect::<Vec<_>>()),

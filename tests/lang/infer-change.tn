@@ -1,0 +1,316 @@
+# The field tells the type of what is changed, which stays the same.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type (box a) <box: (v: a, n: num)>)
+(type (two a b) <x1: (v1: a, w: b) | x2: (w: b, v1: a)>)
+(type (op a) <run: (f: num->a, again: num)>)
+(def (set n a) a |> (.balance = n))
+(def (add n a) a |> (.balance = .balance + n))
+(def (put x b) b |> (.v = x))
+(def (up b) b |> (.n = .n + 1))
+(def (both x b) b |> (.v = x, .n = x))
+(def (swap t) t |> (.v1 = .w, .w = .v1))
+(def (set_f g o) o |> (.f = g))
+(def (reset) (.balance = 0))
+(def (all l) (list.map (.balance = 0) l))
+(def (by f:num->num a) a |> (.balance = (f .balance)))
+(def (named f a) a |> (.name = (f a)))
+(def (even n a:account) (if (n == 0) a (odd (n - 1) (a |> (.balance = 1))) 0))
+(def (odd n a) (even (n - 1) (a |> (.balance = 2))))
+(def @inline (bal n) (.balance = n))
+(def (via n a) a |> (bal n))
+(print 1)
+
+# expect stderr: 1
+# expect signature set: (set n:num a:account) account
+# expect signature add: (add n:num a:account) account
+# expect signature put: (put x:a b:(box a)) (box a)
+# expect signature up: (up b:(box a)) (box a)
+# expect signature both: (both x:num b:(box num)) (box num)
+# expect signature swap: (swap t:(two a a)) (two a a)
+# expect signature set_f: (set_f g:num->a o:(op a)) (op a)
+# expect signature reset: (reset) account->account
+# expect signature all: (program.all l:[account]) [account]
+# expect signature by: (by f:num->num a:account) account
+# expect signature named: (named f:account->text a:account) account
+# expect signature even: (even n:num a:account) account
+# expect signature odd: (odd n:num a:account) account
+# expect signature via: (via n:num a:account) account
+# expect warning: (def (set n a) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (add n a) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (put x b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (up b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (both x b) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (swap t) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (set_f g o) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (reset) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (all l) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (by f a) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (named f a) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (via n a) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The type stays: the value is of the type the field has there.
+(import imports.flow)
+(type (box a) <box: (v: a, n: num)>)
+(def (f b:(box num)) b |> (.v = "a"))
+
+# expect error: def (f b): (.v = ...) takes x:(box text); here it gets (box num)
+
+# ---
+(import imports.flow)
+(type (box a) <box: (v: a, n: num)>)
+(def (f b) b |> (.v = (show .v)))
+(print (.v (f (box (1, 2)))))
+
+# expect error: f takes b:(box text); (box (1, 2)) gives (box num)
+
+# ---
+# The wrong type of a value, with its field.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = "a"))
+
+# expect error: def (f a): the field balance takes num; "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.name = "x", .balance = .name))
+
+# expect error: def (f a): the field balance takes num; .name gives text, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f g a) a |> (.balance = (g .balance)))
+
+# expect error: def (f g a): nothing tells whether g takes a value or a function, and .balance is read in another way for each: write g:TYPE
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a b:text) a |> (.balance = b))
+
+# expect error: def (f a b): the field balance takes num; b is text, not a num
+
+# ---
+(import imports.flow)
+(type shape <circle: (r: num)>)
+((circle 1) |> (.r = 1.5))
+
+# expect error: the field r takes num; 1.5 gives f64, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = (b = 2)))
+
+# expect error: def (f a): the field balance takes num; b = 2 passes on the value before it, account, not a num
+
+# ---
+(import imports.flow)
+(def (add k:num n:text) k)
+(def (f x:text) x |> (add (b = 2)))
+
+# expect error: def (f x): add takes k:num; b = 2 passes on the value before it, a text, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = ((b, c) = (1, 2))))
+
+# expect error: def (f a): the field balance takes num; (b, c) = (1, 2) passes on the value before it, account, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = (print 1)))
+
+# expect error: def (f a): print gives no value, where the field balance takes a value
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = id))
+
+# expect error: def (f a): the field balance takes num; id gives account, not a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (inc n:num) n + 1)
+(def (f a) a |> (.balance = inc))
+
+# expect error: def (f a): inc takes n:num; here it gets account: (inc n:num) num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (add k:num n:num) k + n)
+g:account->account = (.balance = add)
+
+# expect error: add takes (k:num, n:num); here it gets account: (add k:num n:num) num
+
+# ---
+# A field of a function type.
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(def (f r) r |> (.run = "a"))
+
+# expect error: def (f r): the field run takes num->num; "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(def (two a:num b:num) a + b)
+(def (f r) r |> (.run = two))
+
+# expect error: def (f r): the field run takes num->num; two is num->num->num
+
+# ---
+(import imports.flow)
+(type rule <rule: (name: text, run: num->num)>)
+(def @inline (m n:num) n + 1)
+(def (f r) r |> (.run = m))
+
+# expect error: def (f r): m is @inline, a macro put in place where it is written, which is no function value: the field run takes num->num; write the steps it stands for, or define m without @inline
+
+# ---
+# A step that takes another type.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+3 |> (.balance = 1)
+
+# expect error: (.balance = ...) takes x:account; here it gets a num
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f p:text) p |> (.name = "a", .balance = 1))
+
+# expect error: def (f p): (.name = ..., .balance = ...) takes x:account; here it gets a text
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(list.map (.balance = 0) (list.one 1))
+
+# expect error: (.balance = ...) takes x:account; here it gets a num
+
+# ---
+(import imports.flow)
+(type (wide a) <w: (a: a, b: num, c: num, d: num, e: num)>)
+3 |> (.a = 1, .b = 2, .c = 3, .d = 4, .e = 5)
+
+# expect error: (.a = ..., .b = ..., .c = ..., .d = ..., ...) takes x:(wide num); here it gets a num
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = 1))
+
+# expect error: def (f a): (.balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+# With no value before it, where a value is taken.
+(type account <acc: (name: text, balance: num)>)
+(print (.balance = 1))
+
+# expect error: print writes (.balance = 1): account->account has no show: function values have no impls
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+f = (.balance = 1)
+
+# expect error: f = (.balance = 1): (.balance = 1) gives account->account, a function value: a variable holds one where a function type is written for it, as in f:account->account = ...
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f) (.balance = .balance + 1))
+
+# expect error: def (f): + needs a num; .balance is account->num (the body starts with no previous output)
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(def (f a) (.balance = 1))
+(print (f 1))
+
+# expect error: print writes (f 1): account->account has no show: function values have no impls
+
+# ---
+(type account <acc: (name: text, balance: num)>)
+(.balance = 1)
+
+# expect error: the program writes its value, and (.balance = 1) gives account->account (the program starts with no previous output): function values have no show
+
+# ---
+# A list where one value is taken.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (one_name a:account) (.name a))
+(def (f l:[account]) (one_name (l |> (.balance = 1))))
+
+# expect error: def (f l): one_name takes a:account; (l |> (.balance = 1)) gives [account]: write (X |> (.balance = 1)), X one account of [account]
+
+# ---
+# A value of two types, and one nothing tells.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(type p <p: (x: num)>)
+(def (f a) (b = (a |> (.x = 1)) |> (.balance a)))
+
+# expect error: def (f a): a goes where (.x = ...) takes x:p and where .balance takes x:account
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a + 1 |> (.balance = 1))
+
+# expect error: def (f a): (.balance = ...) takes x:account; here it gets a num
+
+# ---
+# Two junctions that give the same.
+(import toy)
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = 1))
+
+# expect error: def (f a): (.balance = ...) gets account by @junction imports.flow.apply and @junction toy.apply alike: write f:account->account = (.balance = 1), then (f X), X the whole account
+
+# ---
+# What a change reads of a parameter does not hang on its type being written.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f g a) a |> (.balance = (g .balance)) |> (.name = (g .name)))
+
+# expect error: def (f g a): the type of g is told in two ways: the field balance takes num and the field name takes text: write g:TYPE
+
+# ---
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f x a) a |> (.balance = x))
+(def (g x a) (x a) |> (.balance = x))
+
+# expect error: def (g x a): the field balance takes num; x is a->b: x alone as a step is a function where no type is written for it; write x:TYPE
+
+# ---
+# A variable bound in a value is not read after the change.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+(def (f a) a |> (.balance = (m = 3 |> m)) |> .balance + m)
+
+# expect error: f reads variable m where it may be unbound: bind it (m = ...) before the read, not in an argument of a call
+
+# ---
+# A change that does not read the value before, and one nobody reads.
+(import imports.flow)
+(type account <acc: (name: text, balance: num)>)
+a = (acc ("a", 1))
+(def (f n:num) n |> (acc ("b", 1)) |> (.balance = 2))
+(print (.balance (f 1)))
+(a |> (.balance = 3)) |> 4
+
+# expect stderr: 2
+# expect warning: 4 does not read the previous step's output, which is dropped
+# expect warning: f: (acc ("b", 1)) does not read the previous step's output, which is dropped
+# expect value: 4

@@ -18,7 +18,8 @@ impl<'a> Faults<'_, 'a> {
                 (ps, Ty::Tuple(ts)) if ps.len() == ts.len() => format!("({})", ps.iter().zip(ts.iter()).map(|(p, t)| shown(p, t)).collect::<Vec<_>>().join(", ")),
                 _ => t.to_string(),
             };
-            return (format!("{name} takes {takes}"), format!(": {s}"));
+            let sig = if changes(f).is_some() { String::new() } else { format!(": {s}") };
+            return (format!("{name} takes {takes}"), sig);
         }
         if ts.iter().all(|t| *t == ts[0]) {
             return (format!("{name} takes {}", ts[0]), String::new());

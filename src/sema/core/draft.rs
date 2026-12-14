@@ -126,7 +126,7 @@ fn written(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines, layer: bool) -> R
     }
     let mut tr = Writer::new(defs, d.sig.vars(), inlines);
     (tr.vars, tr.params) = (vars, params.clone());
-    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, layer, tr };
+    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, layer, here: None, tr };
     f.value(&mut body)?;
     Ok(f.tr.finish(d.text, d.wheres.get(), params.clone(), d.sig.result.clone(), body))
 }
@@ -154,7 +154,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
     let mut modules: Vec<(usize, Sym)> = Vec::new();
     let mut out = Vec::new();
     let mut now: Vec<Option<(*const TopDraft, Vec<VarId>)>> = vec![None; c.seqs.len() + 1];
-    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, layer: false, tr };
+    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, layer: false, here: None, tr };
     for t in c.program[from..].iter().filter(|t| t.run) {
         if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
             modules.push((out.len(), module(t.seq)));
@@ -268,6 +268,8 @@ struct Finish<'d, 'c> {
     first: u32,
     /// The calls of `@inline` functions are left as `Callee::Inline`.
     layer: bool,
+    /// The variable bound last to a function value that shares this run.
+    here: Option<VarId>,
 }
 
 impl Finish<'_, '_> {
@@ -367,7 +369,10 @@ impl Finish<'_, '_> {
                 }
             }
             Kind::Apply(f, args) => {
-                self.tr.binds += 1;
+                // What a function value made here binds is counted where it is written.
+                if !matches!(f.kind, Kind::Var(v) if self.here == Some(v)) {
+                    self.tr.binds += 1;
+                }
                 self.value(f)?;
                 args.iter_mut().try_for_each(|a| self.value(a))?;
             }
@@ -391,6 +396,9 @@ impl Finish<'_, '_> {
         match s {
             Stmt::Let(v, t) => {
                 let t = self.given(t, out)?;
+                if matches!(&t.kind, Kind::Fn(f) if f.holds == Holds::Shares) {
+                    self.here = Some(v);
+                }
                 out.push(Stmt::Let(v, t));
             }
             Stmt::Global(i, t) => {

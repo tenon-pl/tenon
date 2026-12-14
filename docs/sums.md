@@ -480,17 +480,19 @@ A value of a sum type is a tag and the value it carries.
 <a id="fields"></a>
 ## 8. Fields
 
-The positions of the tuple a tag carries may have names, its fields; a value is then made, read and taken apart by them as well as by position.
+The positions of the tuple a tag carries may have names, its fields; a value is then made, read, changed and taken apart by them as well as by position.
 
 ```
 (type @derive show account <acc: (name: text, balance: num)>)
 
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
-(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
-(ann |> (deposit 5))                                                       # (acc (ann, 5))
 (.balance ann)                                                             # 0
 (def (rich a) (.balance a) > 100)                                          # (rich a:account) num
 ((list.one ann) |> .name)                                                  # [ann]
+(def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
+(ann |> (deposit 5))                                                       # (acc (ann, 5))
+(ann |> (.name = "bob", .balance = 7))                                     # (acc (bob, 7))
+(case (acc (who = .name)) who ann)                                         # ann
 (acc ("bob", 7))                                                           # by position, as without names
 ```
 
@@ -501,6 +503,11 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - **Reading**: `.FIELD` is a function `T->F`, `T` the type that has the field and `F` the type of the field: `.balance` is `account->num`. It is written wherever a function is, with the same rules: `(.balance a)`, `a |> .balance`, `(list.filter (.balance > 4))`.
 - The field tells the type, as a tag tells that of `case`. Where several types seen have the field, the type is written before it, `.TYPE.FIELD` or `.MODULE.TYPE.FIELD`: `.person.name`.
 - A type with several tags has `.FIELD` where every tag has the field, of one type; otherwise write `case`.
+- **Changing**: `(.FIELD = VALUE, ...)` is a step `T->T`: it takes a value and gives one equal but for those fields, of the same type and the same tag. The value it takes stays as it is.
+  - It is a call that lacks its last parameter, and works as one: `a |> (.balance = 0)`; with no value before it, a function value, `(list.map (.balance = 0) l)`; on a list, each element through `map`, `l |> (.balance = 0)`.
+  - Each `VALUE` is one item, read as at the place of that field when the value is made. Where it reads the value before it, it reads the whole old one: `(.balance = .balance + n)`. So does every field of one change, and `(.x = .y, .y = .x)` swaps them.
+  - Which type it changes is found as for `.FIELD`, for each field by itself, with the type written where several have it: `(.person.name = "x")`. All fields of one change are of one type, each written once.
+  - Right after a tag, `(acc (.name = "ann", .balance = 0))` always makes a value and never changes one. A change that a tag carries has parentheses of its own: `(act ((.balance = 0)))`.
 - **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
 - One value or pattern is written by fields or by position, not both.
 - A `.` and a name right after it is a field ([Lexical structure and syntax](syntax.md#lexical) section 1).
@@ -536,6 +543,22 @@ age_of:person->num = .age
 (list.map age_of (list.one p))                                             # [30]
 ```
 
+```
+(type person <per: (name: text, age: num)>)
+(type dog <dog: (name: text, owner: person)>)
+(type (box a) <box: (v: a, n: num)>)
+(type event <start: (at: num) | stop: (why: text, at: num)>)
+
+rex = (dog ("rex", (per ("ann", 30))))
+(rex |> (.dog.name = "max"))                                               # (dog (max, (per (ann, 30))))
+(rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (rex, (per (ann, 31)))): a field of a field
+((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (ann, 0))]
+(def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
+((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (done, 8))
+older:person->person = (.age = .age + 1)
+(older (per ("bob", 3)))                                                   # (per (bob, 4))
+```
+
 </details>
 
 <details>
@@ -568,6 +591,15 @@ age_of:person->num = .age
 - `a.balance` is the name `balance` of a module `a` ([Names and modules](modules.md#modules) section 2), never a field of `a`.
 - Printed programs and messages write `.FIELD` where one type seen has the field, else with the type.
 
+**Changing**
+
+- The values run in the order written, before the new value is made. A name bound in one is read in those written after it, and not after the change.
+- The type stays: a `(box num)` does not become a `(box text)`. To make a value of another type, make it with its tag.
+- A type with several tags keeps the tag of the value it takes; every tag has the field with one type, as for `.FIELD`.
+- A field of a field is changed layer by layer; there is no `.owner.age = ...`.
+- It is written in parentheses, and the value it changes is never written in them: `x |> (.age = 0)`.
+- It costs about what the `case` that takes the value apart and makes it again costs, and is no call for the limit of recursion.
+
 **Taking apart**
 
 - `_ = .FIELD` binds nothing, as `_` at a position does, and takes no type.
@@ -583,10 +615,14 @@ age_of:person->num = .age
 - `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`; `a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
 - `a pattern writes the new name first: (acc (NAME = .balance))` (`(acc (.balance = b))`)
 - `two has no fields with names: write what it carries by position` (`(type pair <two: (num, num)>)`)
-- `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))` (`x = (.name = "a", .balance = 1)`)
+- `write .name = ... in parentheses: (.name = ...)` (`a |> .name = "x"`)
+- `every part of a change writes its field: (.FIELD = VALUE, ...)` (`(.balance = 1, 2)`)
+- `.balance is written twice in one change`; `.balance is a field of account and .age of person: one change is of one type`
+- `.owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))`
+- `(.balance = ...) takes x:account; here it gets a num` (`3 |> (.balance = 1)`)
 - `no type here has a field balanc; did you mean .balance?`
 - `.name is a field of person and of dog: write .person.name or .dog.name`
-- `.r: shape has the field r only in its tag circle: read it with case`; `.r: the field r of shape is num in circle and text in ring: read it with case`
+- `.r: shape has the field r only in its tag circle: read it with case`; `.r: the field r of shape is num in circle and text in ring: read it with case`; `change it with case` for `(.r = ...)`
 - `person has no field nam; did you mean .name?` (`.person.nam`); `.persn.name: no type persn is seen here; did you mean person?`; `.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
 - `.balance takes x:account; 3 gives num`
 - `a.balance is balance of a module a: a field is read as (.balance a)`: `a` is a parameter or variable

@@ -1,7 +1,7 @@
 //! The text that was judged, for messages: the node of a number (`marks`), what it is in and what
 //! stands before it.
 
-use super::marks::cases;
+use super::marks::{cases, changes};
 use super::*;
 use crate::sema::ast::{self, is_given, show_expr, stage};
 use crate::types::sums::Form;
@@ -313,6 +313,7 @@ impl<'t, 'a> Text<'t, 'a> {
                 Pipe::Apply(x, _) => Where::Given(x),
                 p => match call(p) {
                     Some((f, _)) if cases(f).is_some_and(|c| k < c.branches.len()) => Where::Branch,
+                    Some((f, _)) if let Some(c) = changes(f) => Where::Field(c.fields[k]),
                     Some((f, _)) => Where::Param(f, k),
                     None => Where::Body,
                 },

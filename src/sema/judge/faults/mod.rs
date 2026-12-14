@@ -19,7 +19,7 @@ mod step;
 mod words;
 
 use super::end::Scope as Roles;
-use super::marks::{cases, sig};
+use super::marks::{cases, changes, sig};
 use super::text::{Node, Where, Text, call, operator, slot};
 use super::*;
 use words::{listed, name, what, with_x};
@@ -340,7 +340,8 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let from = self.ty(*from);
                 let whole = defs.iter().any(|d| crate::sema::roles::applies(&self.roles.defs[self.roles.junctions[*d]]));
                 let write = match call(n.p) {
-                    Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(&show_expr(n.p, ATOM))),
+                    Some(_) if whole && ast::is_change(n.p) => format!("write f:{0} = {1}, then (f X), X the whole {from}", Ty::func(from.clone(), from.clone()), show_expr(n.p, ATOM)),
+                    Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(n.p)),
                     _ => "write the type it takes".into(),
                 };
                 return format!("{} gets {from} by @junction {} alike: {write}", self.step_name(&n), by.join(" and @junction "));
