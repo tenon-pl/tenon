@@ -583,35 +583,30 @@ pub(crate) fn infix(d: &crate::sema::defs::Def) -> bool {
 }
 
 /// The names `p` may read as variables of the run, not those a sequence in it binds before, and
-/// the parameters it reads, by position.
-pub(crate) fn reads(p: &Pipe, names: &mut Vec<Name>, params: &mut Vec<usize>) {
+/// notes the parameters it reads, by position, in `params`.
+pub(crate) fn reads(p: &Pipe, names: &mut Vec<Name>, params: &mut [bool]) {
     let mut seen = names.iter().copied().collect();
     reads_in(p, names, &mut seen, params);
 }
 
 /// `reads`, `seen` the names in `names`.
-fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Name>, params: &mut Vec<usize>) {
+fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Name>, params: &mut [bool]) {
     if stack_low() {
         return on_new_stack(|| reads_in(p, names, seen, params));
     }
     match p {
         Pipe::Name(n) if *n == crate::sema::ast::given() => {}
         Pipe::Name(n) | Pipe::Var(Slot::Local(n, _)) if seen.insert(*n) => names.push(*n),
-        Pipe::Var(Slot::Param(i, _, _)) if !params.contains(i) => params.push(*i),
-        Pipe::Name(_) | Pipe::Var(Slot::Local(..) | Slot::Param(..)) => {}
+        Pipe::Var(Slot::Param(i, _, _)) => params[*i] = true,
+        Pipe::Name(_) | Pipe::Var(Slot::Local(..)) => {}
         Pipe::App(_, ps) => {
             ps.iter().for_each(|q| reads_in(q, names, seen, params));
         }
         Pipe::Seq(ps) => {
             let mut bound: rustc_hash::FxHashSet<Name> = Default::default();
             for q in ps.iter() {
-                let (mut step, mut given) = (Vec::new(), Vec::new());
-                reads(q, &mut step, &mut given);
-                for i in &given {
-                    if !params.contains(i) {
-                        params.push(*i);
-                    }
-                }
+                let mut step = Vec::new();
+                reads(q, &mut step, params);
                 for n in &step {
                     if !bound.contains(n) && seen.insert(*n) {
                         names.push(*n);

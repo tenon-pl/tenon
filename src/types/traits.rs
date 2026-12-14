@@ -928,7 +928,10 @@ fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, who: &(impl std::fmt::Display +
         return crate::interp::eval::on_new_stack(|| src(t, ty, wheres, who));
     }
     if let Ty::Var(k) = ty {
-        return wheres.iter().position(|(j, s)| j == k && s == t).map(|i| DictSrc::Slot(i as u32)).ok_or_else(|| ambiguous(t, who));
+        debug_assert!(wheres.is_sorted_by_key(|(j, _)| *j));
+        let first = wheres.partition_point(|(j, _)| j < k);
+        let i = wheres[first..].iter().take_while(|(j, _)| j == k).position(|(_, s)| s == t);
+        return i.map(|i| DictSrc::Slot((first + i) as u32)).ok_or_else(|| ambiguous(t, who));
     }
     let (imp, subs) = match ty {
         Ty::Tuple(ts) if t.core.is_some() => (None, ts.iter().map(|u| src(t, u, wheres, who)).collect::<Result<Vec<_>, _>>()?),

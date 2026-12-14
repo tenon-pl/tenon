@@ -112,9 +112,9 @@ impl<'t, 'a> Faults<'t, 'a> {
         let mut found: Vec<(At, Found)> = Vec::new();
         found.extend(j.wrong.iter().enumerate().map(|(k, (i, w))| (if matches!(w, Wrong::Before(_)) { at(*i) } else { j.after(*i) }, Found::Wrong(k))));
         let held = j.values.iter().enumerate().filter(|(_, (_, t))| function(*t));
-        found.extend(held.map(|(k, (i, _))| {
-            let bound = matches!(self.text.node(*i).p, Pipe::Bind(..) | Pipe::Unpack(..));
-            (j.after(*i), if bound { Found::Bound(k) } else { Found::Operand(k) })
+        found.extend(held.map(|(k, (i, _))| (j.after(*i), k, *i)).min().map(|(at, k, i)| {
+            let bound = matches!(self.text.node(i).p, Pipe::Bind(..) | Pipe::Unpack(..));
+            (at, if bound { Found::Bound(k) } else { Found::Operand(k) })
         }));
         found.extend(all.iter().enumerate().map(|(k, e)| (e.at, Found::Fault(k))));
         if all.is_empty() {

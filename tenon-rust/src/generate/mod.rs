@@ -28,7 +28,7 @@ use tenon_lang::ir::*;
 use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
-use uses::{cycles, gives_new};
+use uses::{cycles, given_new};
 
 pub use register::{Source, host_registration, registration};
 pub(crate) use types::CHECK;
@@ -379,8 +379,12 @@ impl<'p> Gen<'p> {
         if f.scope && me.is_some() {
             body += "let _scope = rt::scope::Scope::open();\n";
         }
-        for (k, q) in f.params.iter().enumerate() {
-            if q.kind == ParamKind::Fn && me.is_some_and(|i| gives_new(&f.body, i, k, q.local)) {
+        let mut new = vec![false; f.params.len()];
+        if let Some(i) = me.filter(|_| f.params.iter().any(|q| q.kind == ParamKind::Fn)) {
+            given_new(&f.body, i, &f.params, &mut new);
+        }
+        for (q, new) in f.params.iter().zip(new) {
+            if q.kind == ParamKind::Fn && new {
                 fc.repr[q.local as usize] = Repr::FnArg;
                 let (a, b) = self.fn_parts(&f.local(q.local).ty)?;
                 writeln!(body, "let mut l{0}: rt::FnArg<'_, F{0}, {a}, {b}> = rt::FnArg::Given(l{0});", q.local).unwrap();

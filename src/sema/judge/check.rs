@@ -30,6 +30,7 @@ pub(crate) struct DefCheck<'a> {
     /// It is an `@inline` one named by an operator.
     pub(crate) infix: bool,
     pub(crate) names: &'a [Sym],
+    pub(crate) places: &'a crate::hash::Places<Sym>,
     pub(crate) params: &'a [Option<Ty>],
     /// The types written for them, which alone say how each is read.
     pub(crate) written: &'a [Option<Ty>],

@@ -214,7 +214,11 @@ impl Types {
 
     /// `root`, the way there made short for later ones.
     pub(super) fn short(&mut self, t: T) -> T {
-        let r = self.root(t);
+        let next = self.nodes[t.0 as usize].link;
+        if self.nodes[next.0 as usize].link == next {
+            return next;
+        }
+        let r = self.root(next);
         if self.trials == 0 && self.trail.is_empty() {
             let mut t = t;
             while t != r {
@@ -222,6 +226,27 @@ impl Types {
             }
         }
         r
+    }
+
+    /// Makes every link go to the root, outside trials, as no link is undone any more; not in a small
+    /// store, where no way there is long.
+    pub(super) fn shorten(&mut self) {
+        const SMALL: usize = 1000;
+        debug_assert_eq!(self.trials, 0);
+        if self.nodes.len() < SMALL {
+            return;
+        }
+        for i in 0..self.nodes.len() as u32 {
+            let mut t = T(i);
+            let next = self.nodes[i as usize].link;
+            if self.nodes[next.0 as usize].link == next {
+                continue;
+            }
+            let r = self.root(next);
+            while t != r {
+                t = std::mem::replace(&mut self.nodes[t.0 as usize].link, r);
+            }
+        }
     }
 
     /// The innermost part of `t` known to hold all the unknowns in it, the way there made short for
@@ -470,6 +495,7 @@ impl Types {
     /// Makes `a` and `b` equal as far as they can be; where they cannot, the caller goes back to
     /// its mark.
     pub(super) fn unify(&mut self, a: T, b: T) -> Result<(), Clash> {
+        let (a, b) = (self.short(a), self.short(b));
         let mut left = std::mem::take(&mut self.pairs);
         left.clear();
         left.push((a, b, false));

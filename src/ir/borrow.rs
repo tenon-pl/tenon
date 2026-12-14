@@ -154,7 +154,58 @@ struct Check<'a> {
     lent: Vec<bool>,
 }
 
-type Live = BTreeSet<LocalId>;
+type Locals = BTreeSet<LocalId>;
+
+/// The locals read after a place, in a set whose changes can be undone.
+struct Live {
+    /// `now` for those in it.
+    at: Vec<u32>,
+    now: u32,
+    /// The last `now` so far, as each of them stands for one clear set.
+    made: u32,
+    /// What `at` was at each change.
+    log: Vec<(LocalId, u32)>,
+}
+
+impl Live {
+    fn contains(&self, l: &LocalId) -> bool {
+        self.at[*l as usize] == self.now
+    }
+
+    fn set(&mut self, l: LocalId, to: u32) {
+        let was = std::mem::replace(&mut self.at[l as usize], to);
+        if was != to {
+            self.log.push((l, was));
+        }
+    }
+
+    fn insert(&mut self, l: LocalId) {
+        self.set(l, self.now);
+    }
+
+    fn remove(&mut self, l: &LocalId) {
+        if self.contains(l) {
+            self.set(*l, 0);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.made += 1;
+        self.now = self.made;
+    }
+
+    /// What `f` does to the set, undone after it; gives the locals it put in that are still there.
+    fn trial(&mut self, f: impl FnOnce(&mut Live) -> R) -> Result<Vec<LocalId>, String> {
+        let (now, mark) = (self.now, self.log.len());
+        f(self)?;
+        let added = self.log[mark..].iter().map(|(l, _)| *l).filter(|l| self.contains(l)).collect();
+        for (l, was) in self.log.drain(mark..).rev() {
+            self.at[l as usize] = was;
+        }
+        self.now = now;
+        Ok(added)
+    }
+}
 
 /// Checks the function `f`, which `binding` covers.
 pub(super) fn check(f: &FnDef, binding: &Binding) -> R {
@@ -164,7 +215,7 @@ pub(super) fn check(f: &FnDef, binding: &Binding) -> R {
     let borrowed = f.params.iter().filter(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).map(|q| q.local);
     borrowed.chain(f.input.filter(|_| f.input_own == Own::Borrow)).for_each(|l| c.lent[l as usize] = true);
     c.places(&f.body)?;
-    c.block(&f.body, &mut Live::new())
+    c.block(&f.body, &mut Live { at: vec![0; n], now: 1, made: 1, log: Vec::new() })
 }
 
 impl<'a> Check<'a> {
@@ -244,7 +295,7 @@ impl<'a> Check<'a> {
     /// A local of `live` that refers into `y`, through others too.
     fn reader(&self, y: LocalId, live: &dyn Fn(LocalId) -> bool) -> Option<LocalId> {
         let mut todo: Vec<LocalId> = self.into[y as usize].clone();
-        let mut seen = Live::new();
+        let mut seen = Locals::new();
         while let Some(x) = todo.pop() {
             if live(x) {
                 return Some(x);
@@ -348,52 +399,42 @@ impl<'a> Check<'a> {
                 false => self.assign(l, &|x| live.contains(&x))?,
             }
         }
-        let after = live.clone();
         // What runs in this statement binds while what it reads and what is read after it are in use.
-        let held = |x: LocalId| after.contains(&x) || here.contains(&x);
+        let held = |x: LocalId| live.contains(&x) || here.contains(&x);
         let given: Vec<&Closure> = match r {
             Some(Rhs::Closure(_)) | None => Vec::new(),
             Some(_) => here.iter().filter_map(|l| self.run.closures.get(l).copied()).collect(),
         };
         for c in given.iter().filter(|c| !c.branch) {
-            let mut bound = Live::new();
+            let mut bound = Locals::new();
             self.bound_by(c, &mut bound, &mut Vec::new());
             bound.iter().filter(|y| self.f.local(**y).shared).try_for_each(|y| self.assign(*y, &held))?;
         }
         if self.run.stmt(s) || r.is_some_and(|r| self.loops(r)) {
-            let inner = |x: &&LocalId| here.contains(x) || after.contains(x) || self.reader(**x, &held).is_some();
+            let inner = |x: &&LocalId| here.contains(x) || live.contains(x) || self.reader(**x, &held).is_some();
             if let Some(x) = self.globals.iter().find(inner) {
                 return Err(format!("a global variable may be bound, or its borrow left, while {}, which refers into it, may be read", self.name(*x)));
             }
         }
         match r {
             Some(Rhs::Case(c)) => {
-                for a in &c.arms {
-                    let mut arm = after.clone();
-                    self.block(&a.body, &mut arm)?;
-                    a.bind.iter().for_each(|l| {
-                        arm.remove(l);
-                    });
-                    live.append(&mut arm);
-                }
+                let arms: Vec<_> = c.arms.iter().map(|a| self.arm(&a.body, a.bind.as_slice(), live)).collect::<Result<_, _>>()?;
+                arms.into_iter().flatten().for_each(|l| live.insert(l));
             }
             Some(Rhs::Scope(b) | Rhs::Define(_, b)) => self.block(b, live)?,
             Some(Rhs::Closure(c)) if !c.branch => {
-                let mut end: Live = self.reads.reads(c).iter().copied().collect();
-                let free = end.clone();
-                self.block(&c.body, &mut end)?;
-                live.extend(free);
+                let free = self.reads.reads(c);
+                live.trial(|end| {
+                    end.clear();
+                    free.iter().for_each(|l| end.insert(*l));
+                    self.block(&c.body, end)
+                })?;
+                free.iter().for_each(|l| live.insert(*l));
             }
             _ => {}
         }
-        for c in given.iter().filter(|c| c.branch) {
-            let mut arm = after.clone();
-            self.block(&c.body, &mut arm)?;
-            c.params.iter().for_each(|l| {
-                arm.remove(l);
-            });
-            live.append(&mut arm);
-        }
+        let arms: Vec<_> = given.iter().filter(|c| c.branch).map(|c| self.arm(&c.body, &c.params, live)).collect::<Result<_, _>>()?;
+        arms.into_iter().flatten().for_each(|l| live.insert(l));
         if let Some(Rhs::Call(c @ Call { tail: Tail::Loop { .. }, .. })) = r {
             for (q, a) in self.params.iter().zip(c.args.iter().chain([&c.input])) {
                 let same = match a {
@@ -406,18 +447,28 @@ impl<'a> Check<'a> {
                 }
             }
         }
+        here.sort_unstable();
         if !s.in_place {
             for m in s.moves.iter().filter(|m| !self.in_place.contains_key(m)) {
-                match here.iter().filter(|l| *l == m).count() {
+                match here.partition_point(|l| l <= m) - here.partition_point(|l| l < m) {
                     0 => return Err(format!("{} moved where it is not read", self.name(*m))),
                     1 => {}
                     _ => return Err(format!("{} moved by a statement that reads it twice", self.name(*m))),
                 }
-                self.moved(*m, &|x| live.contains(&x) || x != *m && here.contains(&x))?;
+                self.moved(*m, &|x| live.contains(&x) || x != *m && here.binary_search(&x).is_ok())?;
             }
         }
-        live.extend(here);
+        here.into_iter().for_each(|l| live.insert(l));
         Ok(())
+    }
+
+    /// Checks `b`, an arm that binds `bind`: the locals read in it that are not in `live`.
+    fn arm(&self, b: &Block, bind: &[LocalId], live: &mut Live) -> Result<Vec<LocalId>, String> {
+        live.trial(|live| {
+            self.block(b, live)?;
+            bind.iter().for_each(|l| live.remove(l));
+            Ok(())
+        })
     }
 
     /// Whether `r` makes a self tail call, in its arms or the branches given to it too.
@@ -440,7 +491,7 @@ impl<'a> Check<'a> {
     }
 
     /// Adds to `out` the locals that running the closure `c` binds, by the closures it reads too.
-    fn bound_by(&self, c: &Closure, out: &mut Live, seen: &mut Vec<LocalId>) {
+    fn bound_by(&self, c: &Closure, out: &mut Locals, seen: &mut Vec<LocalId>) {
         walk::block_any_bound(&c.body, &mut |l| {
             out.insert(l);
             false

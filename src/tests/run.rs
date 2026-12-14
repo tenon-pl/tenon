@@ -109,3 +109,29 @@ fn many_functions_call_each_other() {
     let p = passes(&format!("{silent}{last}(h 1)"));
     assert_eq!(p.signature("g0n").as_deref(), Some("(g0n x:num)"));
 }
+
+#[test]
+fn a_function_takes_many_parameters() {
+    super::install();
+    let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();
+    let n = 2000;
+    let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
+    let (names, sum) = (each(&|k| format!("p{k}"), " "), each(&|k| format!("p{k}"), " + "));
+    let ones = each(&|_| "1".into(), " ");
+    assert_eq!(gives(format!("(def (f {names}) {sum})\n(f {ones})")), n.to_string());
+    assert_eq!(gives(format!("(def @inline (f {names}) {sum})\n(f {ones})")), n.to_string());
+    let calls = each(&|k| format!("(p{k} 1)"), " + ");
+    let h = "(def (h x:num) x + 1)";
+    assert_eq!(gives(format!("(def (f {names}) {calls})\n{h}\n(f {})", each(&|_| "h".into(), " "))), (2 * n).to_string());
+    // A self tail call that gives each parameter a new value, and one that moves each to the next.
+    let typed = each(&|k| format!("p{k}:num"), " ");
+    let less = each(&|k| format!("(p{k} - 1)"), " ");
+    assert_eq!(gives(format!("(def (f {typed}) (if (p0 < 1) {sum} (f {less}) 0))\n(f {ones})")), "0");
+    let next = each(&|k| format!("p{}", (k + 1) % n), " ");
+    let some = each(&|k| u8::from(k < 3).to_string(), " ");
+    assert_eq!(gives(format!("(def (f {typed}) (if (p0 < 1) {sum} (f {next}) 0))\n(f {some})")), "3");
+    let lists = each(&|k| format!("p{k}:[num]"), " ");
+    let made = each(&|_| "(list.one x)".into(), " ");
+    let taken = each(&|k| format!("(h p{k})"), " + ");
+    assert_eq!(gives(format!("(def (h l:[num]) l == (list.one 5))\n(def (f {lists}) {taken})\n(def (g x:num) (f {made}))\n(g 5)")), n.to_string());
+}

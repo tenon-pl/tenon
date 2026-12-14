@@ -651,13 +651,16 @@ impl Scoped for FreeWalk {
         {
             self.free.by_ref.push((l, std::ptr::from_ref::<Closure>(c) as usize));
         }
+        let before = self.at;
         closure_binds(c).for_each(|l| self.bind(l));
         let start = self.at;
+        // The parameters are the first it binds.
+        let params = before + 1..before + 1 + c.params.len() as u32;
         let mark = self.reads.len();
         self.inside += 1;
         self.block(&c.body);
         self.inside -= 1;
-        let mut free: Vec<LocalId> = self.reads.drain(mark..).filter(|l| self.bound.get(*l as usize).is_none_or(|at| *at <= start) && !c.params.contains(l)).collect();
+        let mut free: Vec<LocalId> = self.reads.drain(mark..).filter(|l| self.bound.get(*l as usize).is_none_or(|at| *at <= start && !params.contains(at))).collect();
         free.sort_unstable();
         free.dedup();
         if self.inside > 0 {
@@ -1518,12 +1521,14 @@ fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'
 /// on as it is.
 fn handed_on(f: &FnDef, reads: &[u32], captured: &[bool]) -> BTreeSet<LocalId> {
     let params: Vec<LocalId> = f.params.iter().map(|q| q.local).chain(f.input).collect();
+    let mut param = vec![false; f.locals.len()];
+    params.iter().for_each(|q| param[*q as usize] = true);
     let mut bound = vec![0u32; f.locals.len()];
     count_binds(&f.body, &mut bound);
     let mut copies: crate::hash::FastMap<LocalId, LocalId> = Default::default();
     let mut out = BTreeSet::new();
     walk_stmts(&f.body, &mut |s| match &s.kind {
-        StmtKind::Let(x, Rhs::Atom(Atom::Local(q))) if params.contains(q) && bound[*q as usize] == 0 && bound[*x as usize] == 1 && reads[*x as usize] == 1 && !captured[*x as usize] => {
+        StmtKind::Let(x, Rhs::Atom(Atom::Local(q))) if param[*q as usize] && bound[*q as usize] == 0 && bound[*x as usize] == 1 && reads[*x as usize] == 1 && !captured[*x as usize] => {
             copies.insert(*x, *q);
         }
         StmtKind::Let(_, Rhs::Call(c)) | StmtKind::Do(Rhs::Call(c)) if matches!(c.tail, Tail::Loop { .. }) => {
