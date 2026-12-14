@@ -1,0 +1,134 @@
+# Each item of the top level is checked alone: a later one does not tell the types it leaves.
+(import imports.flow)
+(def (len l:[num]) l |> 1)
+t = empty
+(len t)
+
+# expect error: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+
+# ---
+(import imports.flow)
+(def (len l:[num]) l |> 1)
+t:[num] = empty
+(len t)
+
+# expect warning: len: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# Nor that of the value it gives, which the next item reads.
+(import imports.flow)
+(def (len l:[num]) l |> (list.index 0) |> (else 0))
+empty
+len
+
+# expect error: len reads the value before it, whose type [a] the item that gives it does not decide: write its type there, as in x:TYPE = ...
+
+# ---
+(import imports.flow)
+(def (len l:[num]) l |> (list.index 0) |> (else 0))
+t:[num] = empty
+t
+len
+
+# expect value: 0
+
+# ---
+# The steps of one item tell each other's.
+(import imports.flow)
+(def (len l:[num]) l |> (list.index 0) |> (else 0))
+empty |> t = (list.filter 1) |> (len t)
+
+# expect value: 0
+
+# ---
+# A value that no item reads may be of any type.
+(import imports.flow)
+empty
+1
+
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# A local variable of the top level.
+(import imports.flow)
+1 |> t = empty
+(list.concat t (list.one 1))
+
+# expect error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+
+# ---
+(import imports.flow)
+1 |> t = empty |> (list.concat t (list.one 2))
+t
+
+# expect warning: (concat t (one 2)) does not read the previous step's output, which is dropped
+# expect warning: t does not read the previous step's output, which is dropped
+# expect value: []
+
+# ---
+# A function variable.
+(import imports.flow)
+f:_->_ = id
+(f 1)
+
+# expect error: f holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write f:TYPE
+
+# ---
+(import imports.flow)
+f:num->_ = id
+(f 1)
+
+# expect value: 1
+
+# ---
+# The value of a call that gives none, of any type.
+(import imports.flow)
+(def (f n:num) (f n) |> id)
+(def (inc n:num) n + 1)
+(f 1)
+inc
+
+# expect error: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
+
+# ---
+# In a module.
+(import imports.open_item)
+1
+
+# expect error: imports/open_item.tn: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+
+# ---
+# What the program writes as its value has a type told.
+(import imports.flow)
+(opt.some none)
+
+# expect error: the program writes its value (some none), and nothing tells its type a?? in full: write it, as in x:TYPE = (some none)
+
+# ---
+(import imports.flow)
+x:num?? = (opt.some none)
+x
+
+# expect value: none
+
+# ---
+# The junction is that of the type the step gives, whatever a later item takes: each, as dup gives a
+# list, where a list of lists is taken.
+(import imports.flow)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (rows l:[[num]]) (list.index 0 l))
+l = ((list.one 1) |> dup)
+(rows l)
+
+# expect error: rows takes l:[[num]]; l is [num]
+
+# ---
+(import imports.flow)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (rows l:[[num]]) (list.index 0 l))
+l = ((list.one 1) |> (list.map dup))
+(rows l)
+
+# expect value: [1, 1]

@@ -1,0 +1,176 @@
+# What is written for a parameter of a function without a type is a value where no value stands
+# before it: a function's name that function.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p) (p inc))
+(h tk)
+
+# expect signature h: (h p:(num->num)->a) a
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p) (p (p inc)))
+(h tk)
+
+# expect signature h: (h p:(num->num)->num) num
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p:(num->num)->num) (p (p inc)))
+(h tk)
+
+# expect value: 2
+
+# ---
+# Where one stands before it nothing tells whether it reads that.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (h p) 5 |> (p inc))
+1
+
+# expect error: def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p:(num->num)->num) 5 |> (p inc))
+(h tk)
+
+# expect warning: h: (p inc) does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (h p:num->num) 5 |> (p inc))
+(h (id * 2))
+
+# expect value: 12
+
+# ---
+# `_` tells no more than no type.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (h p:_->_) 5 |> (p inc))
+1
+
+# expect error: def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE
+
+# ---
+# Where another use tells what it takes, that decides it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (th p:(num->num)->num) (p inc))
+(def (h p) 5 |> (p inc) + (th p))
+(h tk)
+
+# expect signature h: (h p:(num->num)->num) num
+# expect warning: h: (p inc) + (th p) does not read the previous step's output, which is dropped
+# expect value: 4
+
+# ---
+# What does not read the value is read in one way only.
+(import imports.flow)
+(def (h p n:num) 5 |> (p (n + 1)))
+(h (id * 2) 3)
+
+# expect signature h: (h p:num->a n:num) a
+# expect warning: h: (p (n + 1)) does not read the previous step's output, which is dropped
+# expect value: 8
+
+# ---
+# A parameter alone where a function is taken is that function; what a call gives there is not.
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (f x) (tk x))
+(def (g x) (tk (kk x)))
+(print (f (id + 1)) (f 7) (g 7))
+
+# expect stderr: 2 7 7
+# expect signature f: (f x:num->num) num
+# expect signature g: (g x:num) num
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (kk g) g)
+(def (g x) (tk (kk x)))
+(g (id + 1))
+
+# expect error: + needs a num; id is a->a (the program starts with no previous output)
+
+# ---
+# The function operand of an @inline operator, a parameter without a type, is a value.
+(import imports.flow)
+(def (both x y) x && y)
+(print (both 2 0) (both 2 3))
+
+# expect stderr: 0 1
+# expect signature both: (both x:num y:num) num
+
+# ---
+(import imports.flow)
+(def (both x y) x && y)
+(def (inc n:num) n + 1)
+(both 2 inc)
+
+# expect error: both takes y:num; inc is num->num (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (both x y:num->num) 5 |> x && y)
+(print (both 2 (id - 5)) (both 2 (id - 4)))
+
+# expect stderr: 0 1
+
+# ---
+# A @junction is chosen by the final types: each, as p gives a list.
+(import imports.flow)
+(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (f p:num->[_] l:[num]) l |> p |> (list.concat (list.one 7)))
+(f dup (list.one 1))
+
+# expect value: [7, 1, 1]
+
+# ---
+# Where the types found would fit several, one is written.
+(import imports.flow)
+(def (f p:[num]->[num] g) g |> id |> p)
+1
+
+# expect error: def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
+
+# ---
+(import imports.flow)
+(def (rows l:[[num]]) (list.index 0 l))
+(def (f p:num->_ l:[num]) l |> p |> rows)
+1
+
+# expect error: def (f p l): p gives [num], which only what follows tells: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (rows l:[[num]]) (list.index 0 l))
+(def (ap p x) (p x))
+(def (f p:num->_ l:[num]) l |> (ap p) |> rows)
+1
+
+# expect error: def (f p l): (ap p) gives [num], which only what follows tells: write the type of the parameter or variable that tells it, as in x:TYPE
+
+# ---
+(import imports.flow)
+(def (rows l:[[num]]) (list.index 0 l))
+(def (f p:num->[num] l:[num]) l |> (list.map p) |> rows)
+(f list.one (list.one 1))
+
+# expect value: [1]
