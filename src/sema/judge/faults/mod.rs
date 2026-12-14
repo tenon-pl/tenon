@@ -38,6 +38,8 @@ pub(super) enum Wrong<'a> {
     NoResult,
     /// It reads a value, and none stands before it.
     Reads,
+    /// The name of this `@inline` function where a function is taken.
+    Macro(crate::sym::Sym),
     /// A value of this type given where the definition before gives none.
     Gives(T),
     /// The body gives a function without a result.
@@ -153,6 +155,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let at = self.text.place(&q).0;
                 format!("{}; {}{}", self.takes(at, None), self.gives(&q, &t), self.text.unfilled(&q))
             }
+            Wrong::Macro(n) => crate::sema::elab::macro_value(&n, &self.takes(at, None)),
             Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
             Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
             Wrong::Shown(p, t) => {
@@ -265,7 +268,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Fault::Junctions { from, defs, .. } => {
                 let by = self.role_names(defs, &self.roles.junctions);
                 let from = self.ty(*from);
-                let whole = defs.iter().any(|d| crate::sema::select::applies(&self.roles.defs[self.roles.junctions[*d]]));
+                let whole = defs.iter().any(|d| crate::sema::roles::applies(&self.roles.defs[self.roles.junctions[*d]]));
                 let write = match call(n.p) {
                     Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(&show_expr(n.p, ATOM))),
                     _ => "write the type it takes".into(),

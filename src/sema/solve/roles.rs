@@ -8,7 +8,7 @@
 
 use super::types::{T, Types};
 use crate::sema::defs::{Def, Role};
-use crate::sema::select::instance_of;
+use crate::sema::roles::instance_of;
 use crate::types::{Ty, Tys};
 use std::sync::Arc;
 

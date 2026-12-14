@@ -872,9 +872,6 @@ fn write(obs: &[Ob], wheres: &Wheres) -> Result<(), String> {
     let mut at: crate::hash::FastMap<usize, usize> = Default::default();
     for ob in obs {
         let srcs = sources(&ob.want, &ob.args, &ob.who, wheres)?;
-        if srcs.is_empty() && matches!(ob.want, Want::Compare) {
-            ob.cell.set_compares_structurally();
-        }
         if srcs.is_empty() {
             continue;
         }

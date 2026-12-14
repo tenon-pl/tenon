@@ -113,7 +113,7 @@
 (f 1)
 
 # expect warning: f: variable t is bound again before its value is read
-# expect warning: f: t = 2 |> (else 0 t) does not read the previous step's output, which is dropped
+# expect warning: f: (else 0 t) does not read the previous step's output, which is dropped
 # expect value: 2
 
 # ---
@@ -144,7 +144,7 @@
 (f 1)
 
 # expect warning: f: variable t is bound again before its value is read
-# expect warning: f: t = n |> (else 0 t) does not read the previous step's output, which is dropped
+# expect warning: f: (else 0 t) does not read the previous step's output, which is dropped
 # expect value: 1
 
 # ---

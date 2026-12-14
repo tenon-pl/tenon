@@ -1,7 +1,7 @@
 //! The calls of `@inline` functions expanded: the core of the function put at the call, its type
 //! variables and dictionaries those of the call, its variables new ones.
 
-use super::translate::Translate;
+use super::writer::Writer;
 use super::uses::parts;
 use super::*;
 use crate::hash::FastMap;
@@ -30,7 +30,7 @@ struct Reads {
     copied: bool,
 }
 
-impl Translate<'_> {
+impl Writer<'_> {
     /// The call of the `@inline` function `d` with `args`, its type variables `types` and its
     /// dictionaries `dicts`: what it gives, `out` taking what runs before.
     pub(super) fn expand(&mut self, d: &Arc<Def>, types: &[Ty], dicts: &[DictSrc], args: Vec<Term>, out: &mut Vec<Stmt>) -> Result<Option<Term>, String> {
@@ -92,7 +92,7 @@ enum Place {
 }
 
 struct Put<'t, 'c, 'f> {
-    tr: &'t mut Translate<'c>,
+    tr: &'t mut Writer<'c>,
     code: &'f Code,
     types: &'f [Ty],
     dicts: &'f [DictSrc],

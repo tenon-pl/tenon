@@ -6,7 +6,7 @@ use crate::sema::defs::Call as DefCall;
 
 type R<T> = Result<T, String>;
 
-pub(super) struct Translate<'c> {
+pub(super) struct Writer<'c> {
     pub(super) defs: &'c [Arc<Def>],
     pub(super) inlines: &'c Inlines,
     tys: u32,
@@ -44,10 +44,10 @@ pub(crate) struct Ends {
 
 /// The function value of `d`, whose one parameter is its last, as an argument naming it is.
 pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
-    let mut tr = Translate::new(defs, 0, inlines);
+    let mut tr = Writer::new(defs, 0, inlines);
     let last = d.sig.last.as_ref().ok_or_else(|| format!("{} without a last parameter", d.full()))?;
     let x = tr.var(last.name.into(), known(&last.ty, 0));
-    let types = vec![UNTOLD; d.sig.vars() as usize];
+    let types = vec![UNREACHED; d.sig.vars() as usize];
     let call = Call { callee: Callee::Def(tr.latest(d)), types, dicts: Arc::from([]), args: vec![tr.read(x)] };
     let name = DefCall::bare(d);
     let body = Term::new(Kind::Call(call), known(&d.sig.result, 0)).from(&name);
@@ -55,9 +55,9 @@ pub(crate) fn value_of(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<
     Ok(tr.finish(d.text, Vec::new(), Vec::new(), f.ty.clone(), f))
 }
 
-impl<'c> Translate<'c> {
-    pub(super) fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Translate<'c> {
-        Translate { defs, inlines, tys, vars: Vec::new(), params: Vec::new(), binds: 0 }
+impl<'c> Writer<'c> {
+    pub(super) fn new(defs: &'c [Arc<Def>], tys: u32, inlines: &'c Inlines) -> Writer<'c> {
+        Writer { defs, inlines, tys, vars: Vec::new(), params: Vec::new(), binds: 0 }
     }
 
     pub(super) fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {

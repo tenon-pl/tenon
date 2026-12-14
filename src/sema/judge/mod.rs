@@ -29,7 +29,7 @@ use crate::sym::{Full, Name};
 use crate::types::traits::Trait;
 use crate::types::{Rep, Ty};
 use faults::Wrong;
-use marks::{Mark, Marks, lacks, only, written};
+use marks::{Mark, Marks, lacks, written};
 use std::sync::Arc;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
@@ -167,7 +167,7 @@ struct Judge<'a> {
     unread: bool,
     /// The bindings of the function variables, by body and variable, in the order of the text: the node
     /// and the type it is bound with.
-    functions: FastMap<(usize, VarId), Vec<(&'a Cell, &'a Cell)>>,
+    functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
     /// The value the steps read leave.
     left: Option<Before>,
     /// What is wrong whatever the types are.
@@ -255,7 +255,7 @@ fn node_at(at: At) -> u32 {
 
 /// Whether `p` is a name written alone.
 fn alone(p: &Pipe) -> bool {
-    match only(p) {
+    match p {
         Pipe::Var(_) | Pipe::FnValue(_) => true,
         Pipe::App(_, args) => args.is_empty(),
         Pipe::Apply(a) => match &a.head {
@@ -269,7 +269,7 @@ fn alone(p: &Pipe) -> bool {
 
 /// The cell that says how the value before goes to the step `p`.
 fn feed_cell(p: &Pipe) -> Option<&Cell> {
-    match only(p) {
+    match p {
         Pipe::App(_, args) => Some(&args.cell),
         Pipe::Apply(a) => Some(&a.feed),
         Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
@@ -279,7 +279,7 @@ fn feed_cell(p: &Pipe) -> Option<&Cell> {
 
 /// Whether what `p` gives is a tuple written out.
 fn ends_in_tuple(p: &Pipe) -> bool {
-    match only(p) {
+    match p {
         Pipe::Tuple(..) => true,
         Pipe::Seq(ps) => ps.last().is_some_and(|q| deep(|| ends_in_tuple(q))),
         _ => false,
@@ -304,7 +304,7 @@ impl<'a> Judge<'a> {
     /// Whether `p` is a name alone that may hold a function: not a variable without a type written.
     fn alone(&self, p: &Pipe) -> bool {
         let value = |x: &Slot| matches!(x, Slot::Local(_, Holds::Value)) && written_for(self.own.get(self.body).map(|o| o.def), x).is_none();
-        alone(p) && !matches!(only(p), Pipe::Var(x) if value(x))
+        alone(p) && !matches!(p, Pipe::Var(x) if value(x))
     }
 
     fn opened(&mut self, k: u32) -> Open<'a> {
@@ -375,7 +375,7 @@ impl<'a> Judge<'a> {
 
     /// What `p`, the node at `i`, is at the place `to`, after the value `v`.
     fn place(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
-        deep(|| self.place_in(s, only(p), i, v, to))
+        deep(|| self.place_in(s, p, i, v, to))
     }
 
     fn place_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
@@ -385,6 +385,7 @@ impl<'a> Judge<'a> {
         }
         match s.types.head(to.ty) {
             None => self.place_open(s, p, i, v, to),
+            Some(Con::Fn) if let Some(n) = self.macro_alone(p) => self.wrong(s, i, Wrong::Macro(n)),
             Some(Con::Fn) => match one_param(&s.types, to.ty) {
                 Some((a, r)) => self.place_function(s, p, i, to, a, r),
                 None => {
@@ -405,8 +406,8 @@ impl<'a> Judge<'a> {
         let m = self.mark(i);
         let reads = m.reads || !m.gives;
         if !reads && !ends_in_tuple(p) {
-            let t = match only(p) {
-                Pipe::Var(_) => self.itself(s, only(p), i),
+            let t = match p {
+                Pipe::Var(_) => self.itself(s, p, i),
                 _ => self.value_at(s, p, i, v, to.body),
             };
             return self.goes(s, i, t, to, self.alone(p), p);
@@ -427,7 +428,7 @@ impl<'a> Judge<'a> {
 
     /// Binds the variables `p`, read later, binds, for what follows it.
     fn foresee(&mut self, s: &mut Solver, p: &'a Pipe) {
-        deep(|| match only(p) {
+        deep(|| match p {
             Pipe::Bind(x, q, ..) => {
                 self.foresee(s, q);
                 if let Slot::Local(n, _) = x {
@@ -560,6 +561,19 @@ impl<'a> Judge<'a> {
         }
         let t = self.value_at(s, p, i, v, true);
         self.goes(s, i, t, to, false, p)
+    }
+
+    /// The `@inline` function `p` is the name of, written alone and lacking parameters.
+    fn macro_alone(&self, p: &Pipe) -> Option<crate::sym::Sym> {
+        match p {
+            Pipe::App(f, args) => Some((f, args)),
+            Pipe::Apply(a) => a.written_call(),
+            _ => None,
+        }
+        .and_then(|(f, args)| match f {
+            Fun::Def(c) if c.def.inline && written(args).is_empty() && self.lacking(f, 0) > 0 => Some(c.def.name),
+            _ => None,
+        })
     }
 
     /// Whether `p` is a call with arguments written that lacks several parameters.

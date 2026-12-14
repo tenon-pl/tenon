@@ -1,10 +1,11 @@
 //! Elaboration: the syntax tree (`syntax`) of a pipeline, a statement, an assignment or a
 //! definition made into `ast::Pipe`. Names are resolved by what they name, and each position
 //! is read by whether its type is a function type (`reading_of`, `docs/evaluation.md`):
-//! a value, a step, or a function value.
+//! a value, a step, or a function value. Where only the check finds that type it is read as a
+//! value, which the check takes as any of the three (`judge::marks`).
 
 use super::ast::Lit;
-use super::ast::{Apply, Cell, Choice, Fun, Head, Holds, On, Pipe, Slot, stage, starts_with_value};
+use super::ast::{Apply, Cell, Fun, Head, Holds, Pipe, Slot, stage, starts_with_value};
 use crate::host::builtins::names;
 use crate::parse::names::{get, step as resolve};
 use super::defs::{Call, Defs, Named, def_sig};
@@ -31,14 +32,24 @@ pub(crate) enum Arg {
     Hole,
 }
 
-/// How an argument for a parameter of type `t` is read (`Choice`): a value, unless `t` is a
-/// function type: a step on the value it is given where it takes one value, else a function
-/// value. A type variable is no function.
-pub(crate) fn reading_of(t: &Ty) -> usize {
+/// How an argument is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reading {
+    Value,
+    /// A step on the value the function is given.
+    Step,
+    /// A function value.
+    Whole,
+}
+
+/// How an argument for a parameter of type `t` is read: a value, unless `t` is a function type:
+/// a step on the value it is given where it takes one value, else a function value. A type
+/// variable is no function.
+pub(crate) fn reading_of(t: &Ty) -> Reading {
     match t {
-        t if t.reads_given() => Choice::STEP,
-        Ty::Fn(..) => Choice::WHOLE,
-        _ => Choice::VALUE,
+        t if t.reads_given() => Reading::Step,
+        Ty::Fn(..) => Reading::Whole,
+        _ => Reading::Value,
     }
 }
 
@@ -198,47 +209,6 @@ impl PartialEq for FnVars {
     }
 }
 
-/// The names in scope while an item is read, which reading an argument starts from: the value
-/// and function variables by how many there are and the number of the last one pushed
-/// (`Elab::value_ids`), since they are only pushed and cut back.
-#[derive(Clone)]
-struct Scope {
-    params: Vec<ParamUse>,
-    values: (usize, u64),
-    fns: (usize, u64),
-    holes: Vec<Sym>,
-}
-
-/// What reading an item added to the scope it started from: the parameters and holes as they
-/// are after it, and the value and function variables pushed, with their numbers.
-#[derive(Clone)]
-struct Added {
-    params: Vec<ParamUse>,
-    values: Vec<(Sym, u64)>,
-    fns: Vec<((Sym, Ty), u64)>,
-    holes: Vec<Sym>,
-}
-
-/// An argument read (`Elab::open_arg`), or the steps after a call of the group read with the
-/// previous step's output (`Elab::stages_on`): the scope it started from and what it added to
-/// it, the names it added to `used` (once each) and to `dropped`, and what it read.
-struct ArgRead {
-    from: Scope,
-    to: Added,
-    used: Vec<Sym>,
-    dropped: Vec<Sym>,
-    read: Result<Pipe, String>,
-}
-
-/// What reading an argument depends on besides the scope: the item, whether the call has the
-/// previous step's output, and `has_previous`, `top`, `body`, `open_args`,
-/// `earlier_fns`.
-type ArgKey = (usize, [bool; 5], usize);
-
-/// What reading the steps after a call depends on besides the scope: the first of them, how many
-/// there are, and `top`, `body`, `open_args`, `earlier_fns`.
-type RestKey = (usize, usize, [bool; 3], usize);
-
 impl FnVars {
     pub(crate) fn push(&mut self, f: (Sym, Ty)) {
         self.at.entry(f.0).or_default().push(self.list.len());
@@ -321,18 +291,6 @@ pub(crate) struct Elab<'a> {
     pub(crate) dropped: Vec<Sym>,
     /// What the steps read so far give.
     pub(crate) kinds: super::check::Previous,
-    /// The arguments of calls of the group read together read so far, by `ArgKey`: an argument
-    /// read again from the same scope (a reading of the argument around it) takes them.
-    args_read: crate::hash::FastMap<ArgKey, Vec<ArgRead>>,
-    /// The steps after calls of the group read with the previous step's output, by `RestKey`:
-    /// read again from the same scope (the reading of the call before them), they are the same
-    /// node.
-    rests_read: crate::hash::FastMap<RestKey, Vec<ArgRead>>,
-    /// A number for each of the last `value_ids.len()` of `values` and `fn_ids.len()` of `fns`,
-    /// from `pushes`: those this reading pushed, which a reading of an item cuts back.
-    value_ids: Vec<u64>,
-    fn_ids: Vec<u64>,
-    pushes: u64,
 }
 
 /// The local variables the top-level statements of a program bound so far, which the later
@@ -394,11 +352,6 @@ impl<'a> Elab<'a> {
             assigned: Vec::new(),
             dropped: Vec::new(),
             kinds: Default::default(),
-            args_read: Default::default(),
-            rests_read: Default::default(),
-            value_ids: Vec::new(),
-            fn_ids: Vec::new(),
-            pushes: 0,
         }
     }
 
@@ -542,17 +495,14 @@ impl<'a> Elab<'a> {
         match &x.node {
             _ if open && leaves_reading(&p.ty) => {
                 c.k += 1;
-                let outer = self.has_previous;
-                let q = self.open_arg(x, outer, &p.ty);
-                self.has_previous = outer;
-                q.map(Some)
+                self.open_arg(x, &p.ty).map(Some)
             }
             _ if p.ty.is_step() => {
                 c.k += 1;
                 let whose = || format!("{} takes {p}: {s}", s.name);
                 self.no_macro_value(x, whose)?;
                 let outer = self.has_previous;
-                let f = self.arg_read(x, outer, &p.ty, reading_of(&p.ty), &whose);
+                let f = self.arg_read(x, outer, &p.ty, &whose);
                 self.has_previous = outer;
                 f.map(Some)
             }
@@ -602,7 +552,7 @@ impl<'a> Elab<'a> {
             match &self.params[i].ty {
                 _ if self.params[i].untyped() => self.step_param(n)?,
                 // The check tells how one that lacks several parameters goes there.
-                Some(t @ Ty::Fn(..)) if want.reads_given() && lacks_several(t) => self.count_param(n),
+                Some(t @ Ty::Fn(..)) if want.reads_given() && lacks_several(t) => {}
                 Some(Ty::Fn(..)) => self.use_param(n, want.clone())?,
                 _ => return Ok(None),
             }
@@ -756,7 +706,7 @@ impl<'a> Elab<'a> {
             let whose = || format!("{} takes {t}; it is {ty}", super::ast::show(&f));
             let x = c.next().expect("an argument before the )");
             let outer = self.has_previous;
-            let q = self.arg_read(x, outer, &t, reading_of(&t), &whose);
+            let q = self.arg_read(x, outer, &t, &whose);
             self.has_previous = outer;
             let q = q?;
             args.push((q, t));
@@ -854,7 +804,7 @@ impl<'a> Elab<'a> {
         {
             return Err(replaced_kind(&n, &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
         }
-        self.push_fn((n, ty.clone()));
+        self.fns.push((n, ty.clone()));
         Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
     }
 
@@ -865,7 +815,7 @@ impl<'a> Elab<'a> {
         }
         self.local_name(n)?;
         if !self.value_var(n) {
-            self.push_value(n);
+            self.values.push(n);
         }
         Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))
     }
@@ -919,43 +869,13 @@ impl<'a> Elab<'a> {
         let value = stages.iter().any(starts_with_value);
         self.has_previous |= value;
         self.at_call &= !value;
-        let r = self.stages_on(ss, stages, false);
+        let r = self.stages_on(ss, stages);
         (self.has_previous, self.at_call) = outer;
         r
     }
 
-    /// The steps `rest` after a call of the group read with the previous step's output, as one
-    /// node: the steps from the second on are the node read for them before from the same scope,
-    /// where the call before them was the first to maybe give a value (`stages_on`).
-    fn rest_with_previous(&mut self, rest: Stages) -> Result<Pipe, String> {
-        let key = self.rest_key(rest);
-        let r = self.noted(|e| {
-            let outer = (e.has_previous, e.at_call);
-            (e.has_previous, e.at_call) = (true, false);
-            let r = e.stages_on(rest, Vec::new(), true);
-            (e.has_previous, e.at_call) = outer;
-            Ok(seq_of(r?))
-        });
-        let read = r.read.clone();
-        self.rests_read.entry(key).or_default().push(r);
-        read
-    }
-
-    fn rest_key(&self, ss: Stages) -> RestKey {
-        (ss.first.as_ptr() as usize, ss.len(), [self.top, self.body, self.open_args], self.earlier_fns)
-    }
-
-    /// The stages `ss` after `stages`; where `shares`, read with the previous step's output, the
-    /// steps from one on that were read so before (`rest_with_previous`) are that node.
-    fn stages_on(&mut self, ss: Stages, mut stages: Vec<Pipe>, shares: bool) -> Result<Vec<Pipe>, String> {
+    fn stages_on(&mut self, ss: Stages, mut stages: Vec<Pipe>) -> Result<Vec<Pipe>, String> {
         for i in 0..ss.len() {
-            if shares
-                && let Some(r) = self.rests_read.get(&self.rest_key(ss.from(i))).and_then(|rs| rs.iter().find(|r| self.in_scope(&r.from)))
-            {
-                let r = (r.to.clone(), r.used.clone(), r.dropped.clone(), r.read.clone());
-                stages.push(self.read_again(r)?);
-                return Ok(stages);
-            }
             let s = ss.at(i);
             let x = &s[0];
             let p = match self.value_step(x) {
@@ -963,26 +883,10 @@ impl<'a> Elab<'a> {
                 false => self.stage(x)?,
             };
             self.one_item(s)?;
-            let had = self.has_previous;
-            if !had || self.at_call {
+            if !self.has_previous || self.at_call {
                 let value = starts_with_value(&p) || self.kinds.kind(&p) != crate::interp::eval::StepKind::Nothing;
                 self.has_previous |= value;
                 self.at_call &= !value;
-            }
-            // Whether the steps after a call of a function of the group read together have the
-            // previous step's output is whether it gives a value, which the check tells.
-            if !had && i + 1 < ss.len() && matches!(&p, Pipe::App(Fun::Def(c), _) if c.def.open) {
-                stages.push(p);
-                let rest = ss.from(i + 1);
-                let q = self.readings(On::Previous, 2, &mut |e: &mut Self, k| match k {
-                    Choice::PREVIOUS => crate::interp::eval::deep(|| e.rest_with_previous(rest)),
-                    _ => {
-                        e.has_previous = false;
-                        Ok(seq_of(crate::interp::eval::deep(|| e.stages(rest, Vec::new()))?))
-                    }
-                })?;
-                stages.push(q);
-                return Ok(stages);
             }
             stages.push(p);
         }
@@ -1012,7 +916,7 @@ impl<'a> Elab<'a> {
         let left: Vec<Sym> = self.dropped.drain(mark..).collect();
         for n in left {
             if !self.value_var(n) && self.param(n).is_none() {
-                self.push_value(n);
+                self.values.push(n);
             }
         }
         Ok(p)
@@ -1053,7 +957,6 @@ impl<'a> Elab<'a> {
             }
             // With no previous step's output to read it is what it holds.
             if (!self.has_previous || self.at_call) && self.params[i].untyped() {
-                self.count_param(n);
                 return Ok(name_read(n));
             }
             self.step_param(n)?;
@@ -1181,7 +1084,6 @@ impl<'a> Elab<'a> {
                 self.value_call(param_var(i, n), Some(t), &mut c)?
             }
             _ if self.param(n).is_some_and(|i| self.params[i].untyped()) && !(st.items.len() == 2 && self.explicit_next(&c, false)) => {
-                self.count_param(n);
                 self.called_param(n);
                 let i = self.param(n).unwrap();
                 self.value_call(param_var(i, n), None, &mut c)?
@@ -1324,7 +1226,7 @@ impl<'a> Elab<'a> {
             && !self.params[i].ty.as_ref().is_some_and(|t| matches!(t, Ty::Fn(..)))
         {
             match want {
-                _ if want.has_vars() => self.count_param(n),
+                _ if want.has_vars() => {}
                 _ => self.use_param(n, want.clone())?,
             }
             return Ok(name_read(n));
@@ -1474,7 +1376,7 @@ impl<'a> Elab<'a> {
         let each = s.each().map(|_| s.params.len() - 1);
         for (i, p) in s.params.iter().enumerate() {
             let k = reading_of(&p.ty);
-            self.has_previous = k != Choice::WHOLE && (has_previous || k == Choice::STEP);
+            self.has_previous = k != Reading::Whole && (has_previous || k == Reading::Step);
             if holes && c.at_close() && p.rep == Rep::One {
                 args.push(Arg::Hole);
                 continue;
@@ -1483,7 +1385,8 @@ impl<'a> Elab<'a> {
             if open && leaves_reading(&p.ty)
                 && let Some(x) = c.next()
             {
-                args.push(Arg::Pipe(self.open_arg(x, has_previous, &p.ty)?));
+                self.has_previous = has_previous;
+                args.push(Arg::Pipe(self.open_arg(x, &p.ty)?));
                 continue;
             }
             if open && let Some(q) = self.open_tuple(c, &p.ty)? {
@@ -1503,15 +1406,15 @@ impl<'a> Elab<'a> {
                     }
                     Arg::Pipes(xs)
                 }
-                (_, Rep::Many) if k != Choice::VALUE => {
+                (_, Rep::Many) if k != Reading::Value => {
                     let mut out = Vec::new();
                     while let Some(x) = c.next() {
-                        out.push(self.arg_read(x, has_previous, &p.ty, k, &whose)?);
+                        out.push(self.arg_read(x, has_previous, &p.ty, &whose)?);
                     }
                     Arg::Pipes(out)
                 }
                 (t, _) => match c.next() {
-                    Some(x) => Arg::Pipe(self.arg_read(x, has_previous, t, k, &whose)?),
+                    Some(x) => Arg::Pipe(self.arg_read(x, has_previous, t, &whose)?),
                     None => return Err(arity()),
                 },
             });
@@ -1523,24 +1426,24 @@ impl<'a> Elab<'a> {
     }
 
     /// The argument `x` for a parameter (declared `ty`) of a function of the group read
-    /// together whose head leaves its type open: its readings as a value, a step on the value
-    /// a function is given and a function value (`ast::Choice`), on the previous step's output
-    /// where `has_previous`.
-    fn open_arg(&mut self, x: &Syn, has_previous: bool, ty: &Ty) -> Result<Pipe, String> {
-        let key = (x as *const Syn as usize, [has_previous, self.has_previous, self.top, self.body, self.open_args], self.earlier_fns);
-        if let Some(r) = self.args_read.get(&key).and_then(|rs| rs.iter().find(|r| self.in_scope(&r.from))) {
-            let r = (r.to.clone(), r.used.clone(), r.dropped.clone(), r.read.clone());
-            return self.read_again(r);
+    /// together whose type only the check finds: read as a value, or as a step where it is an
+    /// assignment, which is none.
+    fn open_arg(&mut self, x: &Syn, ty: &Ty) -> Result<Pipe, String> {
+        if let Some(n) = x.name()
+            && let Some(i) = self.param(n)
+        {
+            return Ok(self.param_read(i, n));
         }
-        let r = self.noted(|e| e.open_arg_read(x, has_previous, ty));
-        let read = r.read.clone();
-        self.args_read.entry(key).or_default().push(r);
-        read
+        match &x.node {
+            Node::Tuple(_) => Ok(self.tuple_literal(x, Wanted::Nothing)?.0.placed(self.at(x))),
+            Node::Assign(..) => self.reading(x, ty, Reading::Step),
+            _ => self.value_item(x, ty),
+        }
     }
 
     /// The next argument where it is a tuple written out for a parameter of a function of the
-    /// group read together whose written type `ty` leaves positions to the check: each of those
-    /// read in each way the type the check gives may pick; `None`, nothing read, for another.
+    /// group read together whose written type `ty` leaves positions to the check; `None`, nothing
+    /// read, for another.
     fn open_tuple(&mut self, c: &mut Items, ty: &Ty) -> Result<Option<Pipe>, String> {
         let Some(x) = c.peek().filter(|x| x.tuple().is_some() && ty.positions().is_some() && ty.has_vars()) else { return Ok(None) };
         c.k += 1;
@@ -1549,119 +1452,23 @@ impl<'a> Elab<'a> {
         Ok(Some(e.placed(self.at(x))))
     }
 
-    /// `read` from the scope now, with what it adds to `used` and `dropped` and to the scope.
-    fn noted(&mut self, read: impl FnOnce(&mut Self) -> Result<Pipe, String>) -> ArgRead {
-        let from = self.scope();
-        let (used, dropped) = (self.used.len(), self.dropped.len());
-        let read = read(self);
-        let mut seen = rustc_hash::FxHashSet::default();
-        let added: Vec<Sym> = self.used.drain(used..).filter(|n| seen.insert(*n)).collect();
-        self.used.extend_from_slice(&added);
-        ArgRead { to: self.added(&from), from, used: added, dropped: self.dropped[dropped..].to_vec(), read }
-    }
-
-    /// What an `ArgRead` read, taken again from the scope it started from: what it added, what
-    /// it read.
-    fn read_again(&mut self, (to, used, dropped, read): (Added, Vec<Sym>, Vec<Sym>, Result<Pipe, String>)) -> Result<Pipe, String> {
-        self.used.extend_from_slice(&used);
-        self.dropped.extend_from_slice(&dropped);
-        (self.params, self.holes) = (to.params, to.holes);
-        for (n, id) in to.values {
-            self.values.push(n);
-            self.value_ids.push(id);
-        }
-        for (f, id) in to.fns {
-            self.fns.push(f);
-            self.fn_ids.push(id);
-        }
-        read
-    }
-
-    fn scope(&self) -> Scope {
-        Scope { params: self.params.clone(), values: self.marks().0, fns: self.marks().1, holes: self.holes.clone() }
-    }
-
-    /// How many value and function variables there are and the number of the last of each.
-    fn marks(&self) -> ((usize, u64), (usize, u64)) {
-        let last = |ids: &[u64]| ids.last().copied().unwrap_or(0);
-        ((self.values.len(), last(&self.value_ids)), (self.fns.len(), last(&self.fn_ids)))
-    }
-
-    fn in_scope(&self, s: &Scope) -> bool {
-        (s.values, s.fns) == self.marks() && s.params == self.params && s.holes == self.holes
-    }
-
-    /// What was added to the scope since `from`, which it holds as its start.
-    fn added(&self, from: &Scope) -> Added {
-        let ids = |n: usize, ids: &[u64], from: usize| ids[ids.len() - (n - from)..].to_vec();
-        let values = self.values.as_slice()[from.values.0..].iter().copied().zip(ids(self.values.len(), &self.value_ids, from.values.0)).collect();
-        let fns = self.fns.iter().skip(from.fns.0).cloned().zip(ids(self.fns.len(), &self.fn_ids, from.fns.0)).collect();
-        Added { params: self.params.clone(), values, fns, holes: self.holes.clone() }
-    }
-
-    fn push_value(&mut self, n: Sym) {
-        self.pushes += 1;
-        self.values.push(n);
-        self.value_ids.push(self.pushes);
-    }
-
-    fn push_fn(&mut self, f: (Sym, Ty)) {
-        self.pushes += 1;
-        self.fns.push(f);
-        self.fn_ids.push(self.pushes);
-    }
-
-    /// The value and function variables cut back to the first `values` and `fns`, at least as
-    /// many as there were before this reading pushed any.
-    fn cut(&mut self, values: usize, fns: usize) {
-        let keep = |ids: &mut Vec<u64>, n: usize, to: usize| ids.truncate(ids.len() - (n - to));
-        keep(&mut self.value_ids, self.values.len(), values);
-        keep(&mut self.fn_ids, self.fns.len(), fns);
-        self.values.truncate(values);
-        self.fns.truncate(fns);
-    }
-
-    fn open_arg_read(&mut self, x: &Syn, has_previous: bool, ty: &Ty) -> Result<Pipe, String> {
-        self.readings(On::Arg, 3, &mut |e: &mut Self, k| {
-            e.has_previous = match k {
-                Choice::VALUE => has_previous,
-                Choice::STEP => true,
-                _ => false,
-            };
-            e.at_call &= k != Choice::STEP;
-            if let Some(n) = x.name() {
-                if let Some(i) = e.param(n) {
-                    e.count_param(n);
-                    return Ok(if k == Choice::VALUE { e.param_read(i, n) } else { param_var(i, n) });
-                }
-                if k != Choice::VALUE && e.fn_var(n).is_some() {
-                    return Ok(e.fn_read(n));
-                }
-            }
-            if k == Choice::VALUE && x.tuple().is_some() {
-                return Ok(e.tuple_literal(x, Wanted::Open)?.0);
-            }
-            e.reading(x, ty, k)
-        })
-    }
-
-    /// The argument `x` for a parameter of type `ty`, read by `k`, which that type picks
-    /// (`reading_of`), on the previous step's output where `has_previous`; `whose` names the
+    /// The argument `x` for a parameter of type `ty`, read as that type says (`reading_of`), on the previous step's output where `has_previous`; `whose` names the
     /// parameter. A parameter or function variable written alone where a function is taken is
     /// that function.
-    pub(crate) fn arg_read(&mut self, x: &Syn, has_previous: bool, ty: &Ty, k: usize, whose: &dyn Fn() -> String) -> Result<Pipe, String> {
+    pub(crate) fn arg_read(&mut self, x: &Syn, has_previous: bool, ty: &Ty, whose: &dyn Fn() -> String) -> Result<Pipe, String> {
+        let k = reading_of(ty);
         self.has_previous = match k {
-            Choice::VALUE => has_previous,
-            Choice::STEP => true,
-            _ => false,
+            Reading::Value => has_previous,
+            Reading::Step => true,
+            Reading::Whole => false,
         };
-        if k != Choice::VALUE
+        if k != Reading::Value
             && let Some(q) = self.function_name(x, ty, whose)?
         {
             return Ok(q);
         }
         let at_call = self.at_call;
-        self.at_call &= k != Choice::STEP;
+        self.at_call &= k != Reading::Step;
         let r = self.reading(x, ty, k);
         self.at_call = at_call;
         r
@@ -1669,13 +1476,13 @@ impl<'a> Elab<'a> {
 
     /// The item `x` read as `k` says: a value for a parameter of type `ty`, a step on the value
     /// a function is given, or a function value.
-    pub(crate) fn reading(&mut self, x: &Syn, ty: &Ty, k: usize) -> Result<Pipe, String> {
+    pub(crate) fn reading(&mut self, x: &Syn, ty: &Ty, k: Reading) -> Result<Pipe, String> {
         match k {
-            Choice::VALUE => self.value_item(x, ty),
-            Choice::STEP if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
-            Choice::STEP => self.inside(|e| e.item_steps(x)),
-            _ if self.value_step(x) => self.expr(x),
-            _ => self.stage(x),
+            Reading::Value => self.value_item(x, ty),
+            Reading::Step if [Some(x), x.paren().and_then(|p| p.single())].into_iter().flatten().any(|y| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n))) => Err(NO_ASSIGN.into()),
+            Reading::Step => self.inside(|e| e.item_steps(x)),
+            Reading::Whole if self.value_step(x) => self.expr(x),
+            Reading::Whole => self.stage(x),
         }
     }
 
@@ -1684,65 +1491,7 @@ impl<'a> Elab<'a> {
         Ok(seq_of(self.stages(Stages { first: std::slice::from_ref(x), rest: &[] }, Vec::new())?))
     }
 
-    /// The item read in each of the `n` ways `read` reads it, as a `Choice` on `on` the
-    /// check picks from: each from the state before; a parameter's uses kept where every
-    /// reading read gives them alike, as the check of the one picked tells the rest. An error
-    /// where no reading reads.
-    pub(crate) fn readings(&mut self, on: On, n: usize, read: &mut dyn FnMut(&mut Self, usize) -> Result<Pipe, String>) -> Result<Pipe, String> {
-        let from = self.scope();
-        let (params, holes) = (self.params.clone(), self.holes.clone());
-        let given = (self.has_previous, self.at_call, self.top, self.open_args);
-        let mark = self.dropped.len();
-        let mut dropped = Vec::new();
-        let mut out = Vec::with_capacity(n);
-        let mut read_by = Vec::new();
-        for k in 0..n {
-            self.cut(from.values.0, from.fns.0);
-            (self.params, self.holes) = (params.clone(), holes.clone());
-            (self.has_previous, self.at_call, self.top, self.open_args) = given;
-            let r = read(self, k);
-            let left = self.dropped.drain(mark..);
-            if r.is_ok() {
-                dropped.extend(left);
-                let added = self.added(&from);
-                read_by.push((added.params, added.values, added.fns, added.holes));
-            }
-            out.push(r);
-        }
-        self.dropped.extend(dropped);
-        (self.has_previous, self.at_call, self.top, self.open_args) = given;
-        self.cut(from.values.0, from.fns.0);
-        (self.params, self.holes) = (params, holes);
-        if read_by.is_empty() {
-            return Err(out.swap_remove(0).expect_err("an error"));
-        }
-        for (i, u) in self.params.iter_mut().enumerate() {
-            let (first, rest) = read_by.split_first().expect("a reading");
-            let p = &first.0[i];
-            if rest.iter().all(|r| r.0[i].ty == p.ty && r.0[i].function == p.function) {
-                (u.ty, u.function) = (p.ty.clone(), p.function);
-            }
-            u.uses = read_by.iter().map(|r| r.0[i].uses).max().unwrap_or(u.uses);
-        }
-        for (_, vs, fs, hs) in read_by {
-            for (v, _) in vs {
-                if !self.values.has(&v) {
-                    self.push_value(v);
-                }
-            }
-            for (f, _) in fs {
-                if self.fns.latest(f.0, usize::MAX).is_none() {
-                    self.push_fn(f);
-                }
-            }
-            for h in hs {
-                if !self.holes.contains(&h) {
-                    self.holes.push(h);
-                }
-            }
-        }
-        Ok(Pipe::Choice(Arc::new(Choice { on, readings: out, picked: super::ast::Cell::new() })))
-    }
+
     /// An argument of a type of its own (`Sig::each`): a string literal, a value's name, a
     /// function value, or an expression. A function written alone that lacks at most its last
     /// parameter is applied where it can be (the step has a previous output, or the function takes
@@ -1805,13 +1554,13 @@ impl<'a> Elab<'a> {
             let mut args = Vec::with_capacity(xs.len());
             for (x, p) in xs.iter().zip(&d.params) {
                 let a = match reading_of(&p.ty) {
-                    Choice::VALUE => self.operand(x, &Ty::Var(ELEM)),
+                    Reading::Value => self.operand(x, &Ty::Var(ELEM)),
                     // A step operand of an `@inline` operator reads the value of the step it is in.
-                    k @ Choice::STEP if d.def.as_ref().is_some_and(|d| d.inline) => match self.function_name(x, &p.ty, &|| format!("{o} takes {p}: {s}")) {
+                    k @ Reading::Step if d.def.as_ref().is_some_and(|d| d.inline) => match self.function_name(x, &p.ty, &|| format!("{o} takes {p}: {s}")) {
                         Ok(None) => self.reading(x, &p.ty, k),
                         q => q.map(|q| q.expect("a function read")),
                     },
-                    k => self.arg_read(x, outer, &p.ty, k, &|| format!("{o} takes {p}: {s}")),
+                    _ => self.arg_read(x, outer, &p.ty, &|| format!("{o} takes {p}: {s}")),
                 };
                 self.has_previous = outer;
                 args.push(Arg::Pipe(a?));
@@ -2108,7 +1857,7 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
     used.extend(names);
     let value = top.value || tops.iter().any(|t| matches!(t.gives, Gives::Value) && starts_with_value(&t.pipe));
     let (mut types, mut previous) = (std::mem::take(&mut top.types), top.previous.take());
-    super::select::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
+    super::roles::scope(defs.roles(), || super::judge::top_types(&mut types, &mut previous, &tops));
     *top = TopNames { values, types, previous, fns, value, seq: top.seq };
     Ok(tops)
 }
@@ -2124,7 +1873,7 @@ pub(crate) fn holds_other(n: &str, had: &Ty, now: &Ty) -> String {
 }
 
 /// The error for the `@inline` function `n` taken as a function value by `place`.
-fn macro_value(n: &str, place: &str) -> String {
+pub(crate) fn macro_value(n: &str, place: &str) -> String {
     format!("{n} is @inline, a macro put in place where it is written, which is no function value: {place}; write the steps it stands for, or define {n} without @inline")
 }
 

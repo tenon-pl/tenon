@@ -251,7 +251,7 @@ impl Compiled {
         }
         let checks: Vec<_> = reads.iter().map(|r| r.check()).collect();
         let check = || super::names::checked(|| crate::sema::judge::check_defs(&checks));
-        let types = crate::sema::select::scope(defs.roles(), check).map_err(|e| (items_read[0].0, e))?;
+        let types = crate::sema::roles::scope(defs.roles(), check).map_err(|e| (items_read[0].0, e))?;
         drop(checks);
         let mut definitions = Vec::with_capacity(reads.len());
         for ((k, ..), (r, t)) in items_read.iter().zip(reads.into_iter().zip(types)) {
@@ -678,7 +678,7 @@ impl Compiled {
         let Pipe::Bind(Slot::Global(i), e, ..) = &pipe else { unreachable!("a definition of a global variable") };
         let module = (top.seq != 0).then(super::names::own);
         let check = || crate::sema::judge::defined_type(&top.types, top.previous.as_ref(), &pipe, module);
-        if let Some(t) = crate::sema::select::scope(defs.roles(), check)? {
+        if let Some(t) = crate::sema::roles::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let write = if t.has_vars() { format!(": write {}:TYPE = ...", a.name) } else { String::new() };
                 return Err(format!("{} gives {t}: a variable holds a value of one type, which its definition decides{write}", crate::sema::ast::stage(e)));

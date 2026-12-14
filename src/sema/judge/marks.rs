@@ -19,16 +19,6 @@ pub(super) struct Mark {
     pub(super) end: u32,
 }
 
-/// The reading the walks take of one written in several: they differ only in what the value before
-/// is, which the walks know themselves. Where the check picked one its cells say how.
-pub(super) fn only(p: &Pipe) -> &Pipe {
-    match p {
-        Pipe::Choice(c) if let Some(Ok(r)) = c.pick().map(|k| &c.readings[k]) => only(r),
-        Pipe::Choice(c) => c.readings.iter().find_map(|r| r.as_ref().ok()).map_or(p, only),
-        p => p,
-    }
-}
-
 /// The arguments written of the call of `f` with `args`: the others are those a function value of it
 /// takes (`Slot::Given`).
 pub(super) fn written(args: &Args) -> &[Pipe] {
@@ -63,7 +53,7 @@ pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
 
 /// Whether the operand `p` in the body of an operator is one of its own, given on as it is.
 pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
-    def.is_some_and(|d| d.infix) && matches!(only(p), Pipe::Var(x) if written_for(def, x).is_some())
+    def.is_some_and(|d| d.infix) && matches!(p, Pipe::Var(x) if written_for(def, x).is_some())
 }
 
 pub(super) type Tell<'o> = dyn FnMut(&Pipe, Mark) + 'o;
@@ -99,11 +89,11 @@ impl<'o> Marks<'o> {
         deep(|| {
             let i = self.all.len();
             self.all.push(Mark::default());
-            let (reads, inner, gives) = self.node(only(p), to);
+            let (reads, inner, gives) = self.node(p, to);
             let m = Mark { reads, inner, gives, end: self.all.len() as u32 };
             self.all[i] = m;
             if let Some(tell) = &mut self.tell {
-                tell(only(p), m);
+                tell(p, m);
             }
             m
         })
@@ -123,7 +113,7 @@ impl<'o> Marks<'o> {
                 for (n, q) in ps.iter().enumerate() {
                     let m = self.mark(q, to.filter(|_| n + 1 == ps.len()));
                     // A parameter without a type written as a step is a function called on the value.
-                    let called = matches!(only(q), Pipe::Var(x) if written_for(self.def, x) == Some(None));
+                    let called = matches!(q, Pipe::Var(x) if written_for(self.def, x) == Some(None));
                     reads |= !gives && (m.reads || called);
                     inner |= !gives && m.reads;
                     gives |= m.gives;
@@ -135,7 +125,7 @@ impl<'o> Marks<'o> {
                 let mut reads = false;
                 for (n, (q, _)) in ps.iter().enumerate() {
                     let t = to.map(|ts| &ts[n]);
-                    reads |= self.value(q, t) && !matches!(t, Some(Ty::Fn(..))) && !matches!(only(q), Pipe::Var(_));
+                    reads |= self.value(q, t) && !matches!(t, Some(Ty::Fn(..))) && !matches!(q, Pipe::Var(_));
                 }
                 (reads, reads, true)
             }
@@ -179,7 +169,7 @@ impl<'o> Marks<'o> {
             Pipe::Var(x) => (super::typed_fn(self.def, x), false, true),
             // A function's name with no value before it, which would read one like any call that lacks.
             Pipe::FnValue(_) => (true, false, true),
-            Pipe::Lit(_) | Pipe::Choice(_) => (false, false, true),
+            Pipe::Lit(_) => (false, false, true),
         }
     }
 

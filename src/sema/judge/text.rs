@@ -54,7 +54,7 @@ fn parts(p: &Pipe) -> Vec<&Pipe> {
 
 /// Adds the local variables `p` names to `out`.
 pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
-    let mut left = vec![only(p)];
+    let mut left = vec![p];
     while let Some(p) = left.pop() {
         let mut add = |x: &Slot| if let Slot::Local(n, _) = x && !out.contains(n) { out.push(*n) };
         match p {
@@ -63,7 +63,7 @@ pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
             Pipe::Apply(a) if let Head::Value(Pipe::Var(x), _) = &a.head => add(x),
             _ => {}
         }
-        left.extend(parts(p).into_iter().map(only));
+        left.extend(parts(p));
     }
 }
 
@@ -119,12 +119,12 @@ impl<'t, 'a> Text<'t, 'a> {
             k = self.j.mark(i).end;
             i
         };
-        parts(p).into_iter().map(|q| (next(), only(q))).collect()
+        parts(p).into_iter().map(|q| (next(), q)).collect()
     }
 
     pub(super) fn node(&self, i: u32) -> Node<'a> {
         let (at, p) = self.j.texts[self.root(i)];
-        let mut n = Node { i: at, p: only(p), up: Vec::new() };
+        let mut n = Node { i: at, p, up: Vec::new() };
         while n.i < i {
             let parts = self.parts(n.i, n.p);
             let Some(k) = parts.iter().rposition(|(at, _)| *at <= i) else { break };
@@ -161,7 +161,7 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// `f` on each node of `texts`.
     pub(super) fn each(&self, texts: &[(u32, &'a Pipe)], f: &mut dyn FnMut(u32, &'a Pipe)) {
-        let mut left: Vec<(u32, &'a Pipe)> = texts.iter().map(|(i, p)| (*i, only(p))).collect();
+        let mut left: Vec<(u32, &'a Pipe)> = texts.to_vec();
         while let Some((i, p)) = left.pop() {
             f(i, p);
             left.extend(self.parts(i, p));
@@ -170,8 +170,8 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// The first node `f` holds for.
     pub(super) fn search(&self, f: &mut dyn FnMut(&'a Pipe) -> bool) -> Option<u32> {
-        for (at, p) in &self.j.texts {
-            let mut left = vec![(*at, only(p))];
+        for at in &self.j.texts {
+            let mut left = vec![*at];
             while let Some((i, p)) = left.pop() {
                 if f(p) {
                     return Some(i);
@@ -196,7 +196,7 @@ impl<'t, 'a> Text<'t, 'a> {
     /// The first step before `n` that is a function without a result, which nothing fills.
     fn silent(&self, n: &Node<'a>) -> Option<Node<'a>> {
         let tops = if self.j.own.is_empty() { self.root(n.i) } else { 0 };
-        let before = self.j.texts[..tops].iter().map(|(i, p)| (*i, only(p)));
+        let before = self.j.texts[..tops].iter().copied();
         let within = n.up.iter().filter(|(_, p, _)| matches!(p, Pipe::Seq(_))).flat_map(|(i, p, k)| self.parts(*i, p).into_iter().take(*k));
         let lacks = |p: &Pipe| call(p).is_some_and(|(f, args)| self.j.lacking(f, written(args).len()) > 0);
         before.chain(within).find(|(_, p)| lacks(p)).map(|(i, _)| self.node(i))
@@ -323,7 +323,7 @@ impl<'t, 'a> Text<'t, 'a> {
             match p {
                 p if but.is_some_and(|b| std::ptr::eq(b, p)) => {}
                 Pipe::Apply(a) if let Head::Value(f, args) = &a.head && named(f) => out.push(args.len().max(1)),
-                Pipe::Seq(ps) if ps.iter().skip(1).any(|q| named(only(q))) => out.push(1),
+                Pipe::Seq(ps) if ps.iter().skip(1).any(named) => out.push(1),
                 _ => {}
             }
             false
@@ -333,7 +333,7 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// Whether the variable `x` is read as a value: not as the step of a sequence.
     pub(super) fn read(&self, x: &Slot) -> bool {
-        let is = |p: &Pipe| matches!((x, only(p)), (Slot::Local(n, _) | Slot::Param(_, n, _), Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _))) if n == m);
+        let is = |p: &Pipe| matches!((x, p), (Slot::Local(n, _) | Slot::Param(_, n, _), Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _))) if n == m);
         self.search(&mut |p| !matches!(p, Pipe::Seq(_)) && parts(p).into_iter().any(is)).is_some()
     }
 

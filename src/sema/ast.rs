@@ -7,7 +7,6 @@ use crate::interp::vars::var;
 use std::fmt;
 use std::fmt::Write as _;
 use std::sync::{Arc, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// A term of Tenon (`crate`): a step, which maps the value it is given
 /// to another (`lowbits |> rewrite |> (repeat 3 egglog)`, `size + 1`). Every function, built-in
@@ -49,10 +48,6 @@ pub enum Pipe {
     /// A function applied to fewer arguments than it takes, or a function value applied to
     /// arguments (`docs/evaluation.md` section 8).
     Apply(std::sync::Arc<Apply>),
-    /// The readings of one item where how it is read depends on a type the check gives: an
-    /// argument of a function of the group read together, or the steps after a call of one
-    /// (`Choice`). Only the check sees it: the reading it picks takes its place before the run.
-    Choice(std::sync::Arc<Choice>),
 }
 
 impl Drop for Pipe {
@@ -64,22 +59,9 @@ impl Drop for Pipe {
 }
 
 /// A fact about nodes of programs, each found once for a pass that asks it of a node and of the
-/// nodes around it: a call by its arguments and function, a sequence by its steps, a choice by
-/// itself (readings share it, so it is found once however many readings hold it). The table holds
+/// nodes around it: a call by its arguments and function, a sequence by its steps. The table holds
 /// each node it has, so no other node takes the address it is found by while the table lives.
 pub(crate) struct Facts<V>(crate::hash::FastMap<(usize, usize), (Pipe, V)>);
-
-/// The shared nodes (`Pipe::shared`) a walk with `Pipe::each` has gone into: it goes into each
-/// once.
-#[derive(Default)]
-pub(crate) struct Walked(std::cell::RefCell<rustc_hash::FxHashSet<usize>>);
-
-impl Walked {
-    /// Whether the walk goes into `p`: a node no reading shares, or a shared one the first time.
-    fn first(&self, p: &Pipe) -> bool {
-        p.shared().is_none_or(|k| self.0.borrow_mut().insert(k))
-    }
-}
 
 impl<V: Copy> Default for Facts<V> {
     fn default() -> Self {
@@ -92,7 +74,6 @@ impl<V: Copy> Facts<V> {
         match p {
             Pipe::App(f, args) => Some((Arc::as_ptr(&args.list) as *const Pipe as usize, f.addr())),
             Pipe::Seq(ps) => Some((Arc::as_ptr(ps.arc()) as *const Pipe as usize, 0)),
-            Pipe::Choice(c) => Some((Arc::as_ptr(c) as usize, 0)),
             _ => None,
         }
     }
@@ -281,103 +262,6 @@ pub struct Literal {
     pub ty: Ty,
 }
 
-/// The readings of one item, the check picking one by a type (`On`): each read as the item
-/// is written, an error where it cannot be read so.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Choice {
-    pub on: On,
-    pub readings: Vec<Result<Pipe, String>>,
-    /// The reading picked, written by the check.
-    pub picked: Cell,
-}
-
-/// What a `Choice` is picked by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum On {
-    /// An argument for a parameter whose type the head leaves open: read as a value
-    /// (`VALUE`), a step on the value a function is given (`STEP`), or a function value
-    /// (`WHOLE`), by the type of the parameter.
-    Arg,
-    /// The steps after a call that is the first to maybe give a value: read without
-    /// (`NO_PREVIOUS`) and with (`PREVIOUS`) a previous step's output, by whether the call gives
-    /// one.
-    Previous,
-}
-
-impl Choice {
-    pub const VALUE: usize = 0;
-    pub const STEP: usize = 1;
-    pub const WHOLE: usize = 2;
-    pub const NO_PREVIOUS: usize = 0;
-    pub const PREVIOUS: usize = 1;
-
-    /// The reading taken for the item, the first that is one: they differ only in what the value before
-    /// is, which the check knows itself.
-    pub fn pick(&self) -> Option<usize> {
-        self.picked.pick().or_else(|| self.readings.iter().position(Result::is_ok))
-    }
-
-    /// The reading at `k`, or its error.
-    pub fn reading(&self, k: usize) -> Result<&Pipe, String> {
-        self.readings[k].as_ref().map_err(String::clone)
-    }
-
-    /// The reading taken where no type tells which.
-    pub fn default(&self) -> usize {
-        match self.on {
-            On::Arg => Choice::VALUE,
-            On::Previous => Choice::PREVIOUS,
-        }
-    }
-
-    /// A reading that is read, for printing: the one picked, else the first.
-    pub fn shown(&self) -> Option<&Pipe> {
-        self.pick().and_then(|k| self.readings[k].as_ref().ok()).or_else(|| self.readings.iter().find_map(|r| r.as_ref().ok()))
-    }
-
-    /// The reading at `k` with its steps in one list, as they were read: a reading with the
-    /// previous step's output ends in the one of the choice after it, which it shares
-    /// (`Elab::stages_on`).
-    pub(crate) fn steps(&self, k: usize) -> Result<Pipe, String> {
-        let q = self.reading(k)?;
-        Ok(match self.on == On::Previous && k == Choice::PREVIOUS {
-            true => spliced(q),
-            false => q.clone(),
-        })
-    }
-}
-
-/// `q` with the sequences written nowhere that end it, one in the next, put in its own list.
-fn spliced(q: &Pipe) -> Pipe {
-    let Pipe::Seq(ps) = q else { return q.clone() };
-    let mut out: Vec<Pipe> = Vec::new();
-    let mut at = ps;
-    while let Some((last, steps)) = at.split_last() {
-        out.extend_from_slice(steps);
-        match last {
-            Pipe::Seq(n) if n.at.get().is_none() => at = n,
-            last => {
-                out.push(last.clone());
-                break;
-            }
-        }
-    }
-    Pipe::Seq(Placed::new(out.into(), ps.at.clone()))
-}
-
-impl Pipe {
-    /// The address of a node the readings of an item may share (`Elab::open_arg`,
-    /// `Elab::stages_on`): a choice, or a sequence written nowhere. A walk over every reading
-    /// goes into each once.
-    pub(crate) fn shared(&self) -> Option<usize> {
-        match self {
-            Pipe::Choice(c) => Some(Arc::as_ptr(c) as usize),
-            Pipe::Seq(ps) if ps.at.get().is_none() => Some(Arc::as_ptr(ps.arc()) as *const Pipe as usize),
-            _ => None,
-        }
-    }
-}
-
 /// A function applied to the arguments written and, where `takes_previous`, the previous step's
 /// output: the parameters left (`holes`) make the function value the step gives; a function value
 /// applied so that none are left gives its result.
@@ -414,6 +298,14 @@ impl Apply {
     pub fn gives(&self) -> Ty {
         let left = if self.takes_previous { 0 } else { self.holes.len() };
         Ty::function(&self.holes[..left].iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), self.result.clone())
+    }
+
+    /// The call of a named function it is.
+    pub(crate) fn written_call(&self) -> Option<(&Fun, &Args)> {
+        match &self.head {
+            Head::Call { call: Pipe::App(f, args), .. } => Some((f, args)),
+            _ => None,
+        }
     }
 
     /// The function it calls where the previous step's output fills the parameters left.
@@ -474,162 +366,24 @@ impl fmt::Debug for RoleCall {
     }
 }
 
-/// Where the check writes how a node is fed (`Joint`), the `@convert` the results of its
-/// arguments take and the type it gives, and for a call of a function with constraints the
-/// dictionaries it passes: shared by the copies of the node, which the copies of inline bodies
-/// hold.
+/// Where the check writes, for a call of a function with constraints, the dictionaries it passes,
+/// and for the binding of a function variable what it holds: shared by the copies of the node.
 #[derive(Clone)]
 pub struct Cell(Arc<CellData>);
 
 pub struct CellData {
-    bits: AtomicU64,
-    dicts: Owned<CallDicts>,
-    structural: AtomicBool,
+    dicts: OnceLock<CallDicts>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: u64,
-    /// How each argument written for a function is read (`Cell::reads`, `Cell::evaluated`), three
-    /// bits each, those of the value fed to the node first; the rest in `Told::more`.
-    args: AtomicU64,
-    told: std::sync::Mutex<Told>,
+    held: std::sync::Mutex<Option<Held>>,
 }
 
-/// What the check decided at a node beside what a run reads of it, which the core is written
-/// from (`sema::core`).
-#[derive(Default)]
-pub(crate) struct Told {
-    /// What the variables of the signature called are; for a tuple or a function variable, the
-    /// type it is of.
-    pub(crate) types: Types,
-    fed: Option<Box<ToldFed>>,
-}
-
-/// `Told` of how values are fed to a node.
-#[derive(Default)]
-pub(crate) struct ToldFed {
-    /// What `CellData::args` has no room for, by argument.
-    more: Vec<(usize, u64)>,
-}
-
-/// Types said of a node, most often one.
-#[derive(Clone, Default)]
-pub(crate) enum Types {
-    #[default]
-    None,
-    One(Ty),
-    Many(Arc<[Ty]>),
-}
-
-impl std::ops::Deref for Types {
-    type Target = [Ty];
-
-    fn deref(&self) -> &[Ty] {
-        match self {
-            Types::None => &[],
-            Types::One(t) => std::slice::from_ref(t),
-            Types::Many(ts) => ts,
-        }
-    }
-}
-
-impl FromIterator<Ty> for Types {
-    fn from_iter<I: IntoIterator<Item = Ty>>(it: I) -> Types {
-        let mut it = it.into_iter();
-        match (it.next(), it.next()) {
-            (None, _) => Types::None,
-            (Some(t), None) => Types::One(t),
-            (Some(t), Some(u)) => Types::Many([t, u].into_iter().chain(it).collect()),
-        }
-    }
-}
-
-impl Told {
-    pub(crate) const FEED: usize = usize::MAX;
-
-    pub(crate) fn fed(&mut self) -> &mut ToldFed {
-        self.fed.get_or_insert_default()
-    }
-}
-
-/// The values written one after another, the last of which is read in place; those it took the
-/// place of are kept while it is, since a reader may hold one.
-struct Owned<T> {
-    first: OnceLock<Option<Arc<T>>>,
-    more: OnceLock<Box<Chunk<T>>>,
-}
-
-/// Written values after the first, each chunk twice as long as the one before, filled in order.
-struct Chunk<T> {
-    slots: Box<[OnceLock<Option<Arc<T>>>]>,
-    more: OnceLock<Box<Chunk<T>>>,
-}
-
-impl<T> Chunk<T> {
-    fn new(len: usize, v: Option<Arc<T>>) -> Box<Chunk<T>> {
-        let slots = std::iter::once(OnceLock::from(v)).chain((1..len).map(|_| OnceLock::new())).collect();
-        Box::new(Chunk { slots, more: OnceLock::new() })
-    }
-
-    fn into_first(self) -> Option<Arc<T>> {
-        self.slots.into_vec().into_iter().next().and_then(OnceLock::into_inner).flatten()
-    }
-
-    fn filled(&self) -> usize {
-        self.slots.partition_point(|s| s.get().is_some())
-    }
-}
-
-impl<T> Owned<T> {
-    const fn none() -> Owned<T> {
-        Owned { first: OnceLock::new(), more: OnceLock::new() }
-    }
-
-    #[inline]
-    fn last(&self) -> Option<&Arc<T>> {
-        let Some(mut c) = self.more.get() else { return self.first.get()?.as_ref() };
-        while let Some(n) = c.more.get() {
-            c = n;
-        }
-        c.slots[c.filled() - 1].get()?.as_ref()
-    }
-
-    #[inline]
-    fn get(&self) -> Option<&T> {
-        self.last().map(|a| &**a)
-    }
-
-    fn set(&self, v: Option<Arc<T>>) {
-        let mut v = match self.first.set(v) {
-            Ok(()) => return,
-            Err(v) => v,
-        };
-        let (mut at, mut len) = (&self.more, 2);
-        loop {
-            match at.get() {
-                None => match at.set(Chunk::new(len, v)) {
-                    Ok(()) => return,
-                    Err(c) => v = c.into_first(),
-                },
-                Some(c) => {
-                    let k = c.filled();
-                    if k < c.slots.len() {
-                        match c.slots[k].set(v) {
-                            Ok(()) => return,
-                            Err(back) => v = back,
-                        }
-                        continue;
-                    }
-                    (at, len) = (&c.more, 2 * len);
-                }
-            }
-        }
-    }
-
-    /// Sets `v` where none is set; else `v` is dropped.
-    fn set_once(&self, v: Arc<T>) {
-        if self.get().is_none() {
-            self.set(Some(v));
-        }
-    }
+/// What a function variable is bound to, as the check finds it.
+#[derive(Clone)]
+pub(crate) struct Held {
+    pub(crate) ty: Ty,
+    /// The right side is evaluated once and gives the function; else it is the body of one.
+    pub(crate) once: bool,
 }
 
 /// The dictionaries a call passes: how each is got.
@@ -641,82 +395,24 @@ impl Cell {
     pub fn new() -> Cell {
         crate::interp::live::made(crate::interp::live::Kind::Cell);
         Cell(Arc::new(CellData {
-            bits: AtomicU64::new(0),
-            dicts: Owned::none(),
-            structural: AtomicBool::new(false),
+            dicts: OnceLock::new(),
             serial: crate::host::fun::serial(),
-            args: AtomicU64::new(0),
-            told: Default::default(),
+            held: Default::default(),
         }))
     }
 
-    /// `f` writes what the check decided here.
-    pub(crate) fn tell(&self, f: impl FnOnce(&mut Told)) {
-        f(&mut self.0.told.lock().unwrap_or_else(|e| e.into_inner()));
+    pub(crate) fn set_held(&self, h: Held) {
+        *self.0.held.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
     }
 
-    /// `f` of what the check decided here.
-    pub(crate) fn told<T>(&self, f: impl FnOnce(&Told) -> T) -> T {
-        f(&self.0.told.lock().unwrap_or_else(|e| e.into_inner()))
+    pub(crate) fn held(&self) -> Option<Held> {
+        self.0.held.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// The number no other node made in the process has (`fun::serial`).
     #[inline]
     pub(crate) fn serial(&self) -> u64 {
         self.0.serial
-    }
-
-    const READ: u64 = 0b011;
-    const ONCE: u64 = 0b100;
-
-    /// Where `args` holds what is said of the argument `i`, `Told::FEED` for the value fed.
-    fn arg_at(i: usize) -> Option<u32> {
-        let k = i.wrapping_add(1);
-        (k < 21).then_some(3 * k as u32)
-    }
-
-    fn arg_bits(&self, i: usize) -> u64 {
-        match Cell::arg_at(i) {
-            Some(at) => self.0.args.load(Ordering::Relaxed) >> at & (Cell::READ | Cell::ONCE),
-            None => self.told(|t| t.fed.iter().flat_map(|f| &f.more).find(|(j, _)| *j == i).map_or(0, |(_, b)| *b)),
-        }
-    }
-
-    /// Writes `bits`, of those `of`, for the argument `i`.
-    fn set_arg_bits(&self, i: usize, of: u64, bits: u64) {
-        match Cell::arg_at(i) {
-            Some(at) => {
-                let old = self.0.args.load(Ordering::Relaxed);
-                self.0.args.store(old & !(of << at) | bits << at, Ordering::Relaxed);
-            }
-            None => self.tell(|t| {
-                let t = t.fed();
-                let k = t.more.iter().position(|(j, _)| *j == i).unwrap_or_else(|| {
-                    t.more.push((i, 0));
-                    t.more.len() - 1
-                });
-                t.more[k].1 = t.more[k].1 & !of | bits;
-            }),
-        }
-    }
-
-    /// Whether the argument `i`, written for a function parameter, is evaluated once and gives
-    /// the function; else it is the body of one.
-    pub(crate) fn evaluated(&self, i: usize) -> bool {
-        self.arg_bits(i) & Cell::ONCE != 0
-    }
-
-    pub(crate) fn set_evaluated(&self, i: usize, b: bool) {
-        self.set_arg_bits(i, Cell::ONCE, if b { Cell::ONCE } else { 0 });
-    }
-
-    /// The reading of a `Choice` the check picked.
-    pub fn pick(&self) -> Option<usize> {
-        (self.0.bits.load(Ordering::Relaxed) as usize).checked_sub(1)
-    }
-
-    pub fn set_pick(&self, k: usize) {
-        self.0.bits.store(k as u64 + 1, Ordering::Relaxed);
     }
 
     /// The dictionaries a call passes, one for each constraint of the function it calls.
@@ -734,12 +430,8 @@ impl Cell {
     pub fn set_dicts(&self, srcs: Arc<[crate::types::traits::DictSrc]>) {
         if self.dicts().is_none() {
             crate::interp::live::made(crate::interp::live::Kind::CallDicts);
-            self.0.dicts.set_once(Arc::new(CallDicts { srcs }));
+            _ = self.0.dicts.set(CallDicts { srcs });
         }
-    }
-
-    pub fn set_compares_structurally(&self) {
-        self.0.structural.store(true, Ordering::Relaxed);
     }
 }
 
@@ -914,12 +606,6 @@ pub enum Holds {
     Fn(crate::types::Ty, Cell),
 }
 
-/// The type a function variable bound as `Holds::Fn(t, at)` holds: `t`, or what the check gives
-/// where `t` leaves it a part.
-pub(crate) fn held_ty(t: &Ty, at: &Cell) -> Ty {
-    at.told(|t| t.types.first().cloned()).filter(|_| t.has_vars()).unwrap_or_else(|| t.clone())
-}
-
 impl Holds {
     /// The value it holds, for messages.
     pub fn what(&self) -> String {
@@ -992,7 +678,6 @@ impl Pipe {
             Pipe::Tuple(ps, _) => ps.at.get(),
             Pipe::FnValue(q) => q.at(),
             Pipe::Lit(l) => Some(l.written_as()),
-            Pipe::Choice(c) => c.shown().and_then(Pipe::at),
             Pipe::Var(_) | Pipe::Name(_) => None,
         }
     }
@@ -1014,7 +699,7 @@ impl Pipe {
                 let inner = (**q).clone().placed(at);
                 *q = Arc::new(inner);
             }
-            Pipe::Lit(_) | Pipe::Choice(_) | Pipe::Var(_) | Pipe::Name(_) => {}
+            Pipe::Lit(_) | Pipe::Var(_) | Pipe::Name(_) => {}
         }
         self
     }
@@ -1029,51 +714,46 @@ impl fmt::Display for Pipe {
 impl Pipe {
     /// `f` on each pipeline directly inside `self`, also inside its expressions: the
     /// pipeline arguments, the steps of a sequence and the last arguments written of calls, the
-    /// pipeline arguments of a call (not the body it calls); the readings of a choice only where
-    /// the walk has not gone into it before (`walked`).
-    pub(crate) fn each<'p>(&'p self, walked: &Walked, f: &mut dyn FnMut(&'p Pipe)) {
+    /// pipeline arguments of a call (not the body it calls).
+    pub(crate) fn each<'p>(&'p self, f: &mut dyn FnMut(&'p Pipe)) {
         match self {
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) | Pipe::FnValue(_) => {}
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.each(walked, f)),
+            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.each(f)),
             Pipe::App(fun, args) => {
                 for (i, a) in args.iter().enumerate() {
                     match fun.param_ty(args, i) {
-                        Some(t) if !t.is_step() => a.each_in_expr(walked, f),
+                        Some(t) if !t.is_step() => a.each_in_expr(f),
                         _ => f(a),
                     }
                 }
             }
-            Pipe::Seq(ps) if walked.first(self) => ps.iter().for_each(f),
-            Pipe::Seq(_) => {}
+            Pipe::Seq(ps) => ps.iter().for_each(f),
             Pipe::Bind(_, p, ..) => f(p),
             Pipe::Tuple(ps, _) => ps.iter().for_each(|(q, _)| f(q)),
             Pipe::Unpack(_, q, _) => f(q),
             Pipe::Apply(a) => match &a.head {
-                Head::Call { call, .. } => call.each(walked, f),
+                Head::Call { call, .. } => call.each(f),
                 Head::Value(h, args) => {
                     f(h);
                     args.iter().for_each(|(q, _)| f(q));
                 }
             },
-            Pipe::Choice(c) if walked.first(self) => c.readings.iter().flatten().for_each(f),
-            Pipe::Choice(_) => {}
         }
     }
 
     /// `each` for the value argument `self`: a sequence's steps before the last are pipelines,
     /// the last is read as a value argument again.
-    fn each_in_expr<'p>(&'p self, walked: &Walked, f: &mut dyn FnMut(&'p Pipe)) {
+    fn each_in_expr<'p>(&'p self, f: &mut dyn FnMut(&'p Pipe)) {
         if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.each_in_expr(walked, f));
+            return crate::interp::eval::on_new_stack(|| self.each_in_expr(f));
         }
         match self {
-            Pipe::Seq(_) if !walked.first(self) => {}
             Pipe::Seq(ps) => {
                 let (e, steps) = ps.split_last().expect("a sequence has a last step");
                 steps.iter().for_each(&mut *f);
-                e.each_in_expr(walked, f);
+                e.each_in_expr(f);
             }
-            e => e.each(walked, f),
+            e => e.each(f),
         }
     }
 }
@@ -1523,14 +1203,6 @@ fn w_show(o: &mut Out, p: &Pipe) {
         }),
         Pipe::Seq(ps) => w_steps(o, ps),
         Pipe::FnValue(q) => w_show(o, q),
-        Pipe::Choice(c) => {
-            if let Some(q) = c.shown() {
-                match c.on {
-                    On::Previous => w_show(o, &spliced(q)),
-                    On::Arg => w_show(o, q),
-                }
-            }
-        }
         Pipe::Apply(a) => match &a.head {
             Head::Call { written, .. } => w_show(o, written),
             Head::Value(h, args) if args.is_empty() => w_show(o, h),

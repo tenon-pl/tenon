@@ -2145,10 +2145,9 @@ mod tests {
             Pipe::App(Fun::Builtin(b), _) if crate::types::sums::cases(b).is_some() => leaf("case"),
             Pipe::App(Fun::Builtin(b), args) => applied(&b.sig.full(), args),
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
-            Pipe::Seq(ps) => steps(seq_shapes(&ps[..])),
+            Pipe::Seq(ps) => steps(ps.iter().map(built).collect::<Vec<_>>()),
             Pipe::Bind(s, rhs, ..) => Shape::Assign(slot(s), Box::new(built(rhs))),
             Pipe::FnValue(q) => built(q),
-            Pipe::Choice(c) => c.shown().map_or_else(|| leaf("?"), built),
             Pipe::Tuple(ps, _) => Shape::Tuple(ps.iter().map(|(q, _)| built(q)).collect()),
             Pipe::Unpack(ss, q, _) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
             Pipe::Apply(a) => match &a.head {
@@ -2156,23 +2155,6 @@ mod tests {
                 Applied::Value(f, args) => call(std::iter::once(built(f)).chain(args.iter().map(|(q, _)| built(q))).collect()),
             },
         }
-    }
-
-    /// The shapes of the steps `ps`, a sequence the text does not write as an item among them
-    /// read as its steps: the reading the check puts in place of the `ast::Choice` of the steps
-    /// after a call of a function of the group read together.
-    fn seq_shapes(ps: &[Pipe]) -> Vec<Shape> {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| seq_shapes(ps));
-        }
-        let mut out = Vec::new();
-        for p in ps {
-            match p {
-                Pipe::Seq(qs) if qs.at.get().is_none() => out.extend(seq_shapes(&qs[..])),
-                p => out.push(built(p)),
-            }
-        }
-        out
     }
 
     /// Where `text` reads, the division of its definitions' bodies and of its top-level

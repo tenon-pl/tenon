@@ -4,7 +4,7 @@ use super::marks::{cases, sig};
 use super::*;
 use crate::host::builtins::BuiltinRef;
 use crate::interp::eval::infix;
-use crate::sema::ast::{Apply, Told};
+use crate::sema::ast::Apply;
 use crate::sema::core::{Arm, Callee};
 use crate::types::Sig;
 use crate::types::sums::Form;
@@ -157,7 +157,6 @@ impl<'a> Judge<'a> {
 
     /// What `p` gives where a value is taken, the one before it where it gives none.
     pub(super) fn value(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> Term {
-        let p = only(p);
         if let Pipe::Var(x) = p
             && !(v.is_some() && typed_fn(self.def(), x))
         {
@@ -200,7 +199,7 @@ impl<'a> Judge<'a> {
                 v = Before::of(x, t);
                 // A variable whose value the next step drops is not read, as it may not be bound yet.
                 if matches!(out.last(), Some(Stmt::Let(_, Term { kind: Kind::Var(_), .. })))
-                    && !matches!(only(&ps[n + 1]), Pipe::Var(_))
+                    && !matches!(&ps[n + 1], Pipe::Var(_))
                     && self.mark(next).gives
                     && !self.mark(next).reads
                 {
@@ -214,7 +213,7 @@ impl<'a> Judge<'a> {
 
     /// The value the step `p` gives after `v`, none where it gives none; `out` takes what runs before.
     pub(super) fn step(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
-        deep(|| self.step_in(s, only(p), i, v, out))
+        deep(|| self.step_in(s, p, i, v, out))
     }
 
     fn step_in(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
@@ -258,8 +257,8 @@ impl<'a> Judge<'a> {
                 let mut ts = Vec::with_capacity(ps.len());
                 for (q, _) in ps.iter() {
                     // A function's name is that function there.
-                    ts.push(match only(q) {
-                        Pipe::Var(x) => self.slot(s, x).from(only(q)),
+                    ts.push(match q {
+                        Pipe::Var(x) => self.slot(s, x).from(q),
                         _ => self.value(s, q, k, v),
                     });
                     k = self.mark(k).end;
@@ -277,7 +276,6 @@ impl<'a> Judge<'a> {
                 self.unpack(s, xs, q, w.as_deref(), i, v, out);
                 None
             }
-            Pipe::Choice(_) => Some(self.wrong(s, i, Wrong::Never("no reading"))),
         }
     }
 
@@ -285,7 +283,7 @@ impl<'a> Judge<'a> {
     fn bind(&mut self, s: &mut Solver, x: &'a Slot, q: &'a Pipe, cell: &'a Cell, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
         self.binds += 1;
         let w = w.filter(|w| !w.is_hole());
-        let place = |ty: T| Place { at: Some((cell, Told::FEED)), scope: true, ..Place::of(ty) };
+        let place = |ty: T| Place { at: Some((cell, usize::MAX)), scope: true, ..Place::of(ty) };
         match x {
             Slot::Global(k) => {
                 let t = match crate::interp::vars::type_of(*k).as_ref().or(w) {
@@ -297,7 +295,7 @@ impl<'a> Judge<'a> {
                 };
                 out.push(Stmt::Global(*k, t));
             }
-            Slot::Local(n, Holds::Fn(t, held)) => {
+            Slot::Local(n, Holds::Fn(t, _)) => {
                 let ty = read_ty(s, t);
                 let t = match (crate::sema::ast::is_given(q), v) {
                     (true, Some(v)) => {
@@ -307,7 +305,7 @@ impl<'a> Judge<'a> {
                     _ => scope(self.place(s, q, i + 1, None, Place { scope: false, ..place(ty) })),
                 };
                 let v = self.bound_as(s, *n, ty, i);
-                self.functions.entry((self.body, v)).or_default().push((cell, held));
+                self.functions.entry((self.body, v)).or_default().push(cell);
                 out.push(Stmt::Let(v, t));
             }
             Slot::Local(n, _) => {
@@ -346,7 +344,7 @@ impl<'a> Judge<'a> {
             None => xs.iter().map(|_| s.types.unknown()).collect(),
         };
 
-        if let Pipe::Tuple(ps, at) = only(q)
+        if let Pipe::Tuple(ps, at) = q
             && !(0..xs.len()).any(typed)
             && ps.len() == xs.len()
             && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.held_here(*n).is_some()))
@@ -393,9 +391,9 @@ impl<'a> Judge<'a> {
         let mut vars = Vec::with_capacity(ps.len());
         for (n, (x, (p, _))) in xs.iter().zip(ps).enumerate() {
             let had = if let Slot::Local(x, _) = x { self.held_here(*x) } else { None };
-            ts.push(match (had, only(p)) {
+            ts.push(match (had, p) {
                 (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
-                (None, Pipe::Var(y)) => self.slot(s, y).from(only(p)),
+                (None, Pipe::Var(y)) => self.slot(s, y).from(p),
                 _ => self.value(s, p, k, v),
             });
             vars.push((x, had.map(|(x, _)| x), type_of(&ts[n]), k));
@@ -698,7 +696,7 @@ impl<'a> Judge<'a> {
                 out.extend(t.map(Stmt::Do));
                 close(out, None)
             }
-            false if matches!(only(p), Pipe::Var(_)) => {
+            false if matches!(p, Pipe::Var(_)) => {
                 let mut out = Vec::new();
                 let t = self.step(s, p, i, v, &mut out).expect("a value");
                 s.equal(self.after(i), type_of(&t), inst.result);
@@ -716,10 +714,10 @@ impl<'a> Judge<'a> {
     fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
         let m = self.mark(i);
         if marks::handed_on(self.def(), p) {
-            let t = self.itself(s, only(p), i);
+            let t = self.itself(s, p, i);
             return self.given(s, i, t, to, self.alone(p), p);
         }
-        let reads = if matches!(only(p), Pipe::Seq(_)) { m.inner } else { m.reads };
+        let reads = if matches!(p, Pipe::Seq(_)) { m.inner } else { m.reads };
         let reads = reads && v.is_none() && {
             let text = text::Text::of(self);
             text.lacking(&text.node(i)).is_some()

@@ -587,7 +587,7 @@ fn elaborate(
 ) -> Result<Definition, String> {
     let r = read(item, toks, s, defs, redefines)?;
     let check = || super::judge::check_defs(&[r.check()]);
-    let types = super::select::scope(defs.roles(), check)?;
+    let types = super::roles::scope(defs.roles(), check)?;
     let types = types.into_iter().next().expect("the types of the definition");
     let what = r.what.clone();
     let mut d = r.finish(types, used)?;
@@ -618,7 +618,7 @@ fn role_sig(
         return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}"));
     }
     if let (Role::Convert, Some(p)) = (role, &sig.last)
-        && super::select::same_constructor(&p.ty, &sig.result)
+        && super::roles::same_constructor(&p.ty, &sig.result)
     {
         return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result));
     }
@@ -663,7 +663,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             r.result = Some(sig.result.clone());
         }
         let check = || super::judge::check_defs(&[r.check()]);
-        let types = super::select::scope(defs.roles(), check)?;
+        let types = super::roles::scope(defs.roles(), check)?;
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
         let got: Vec<Ty> = (0..want.len()).map(|i| if Some(i) == r.lead_at { types.last.clone() } else { others.next().cloned().unwrap_or(Ty::Nothing) }).collect();
@@ -818,7 +818,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if let Some(b) = &item.body {
         b.assigned(&mut p.assigned);
     }
-    p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), uses: 0, function: false }).collect();
+    p.params = params.iter().zip(types).map(|(name, ty)| ParamUse { name: *name, annotated: ty.is_some(), ty: ty.clone(), function: false }).collect();
     // The body of a function that runs on its own starts with no previous step's output; an
     // `@inline` one runs in the caller's sequence on its output.
     let inline = kind == DefKind::Inline;
@@ -830,7 +830,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         let lead = starts_from(item, op.is_some());
         let pipe = match lead {
             Some(g) => {
-                p.count_param(g);
                 let first = vec![list(g.into())];
                 let stages = if ss.len() == 1 { first } else { p.stages(ss.from(1), first)? };
                 seq_of(stages)
@@ -1014,15 +1013,11 @@ pub(crate) fn renamed(p: &Pipe, names: Vec<(Name, Name)>) -> Result<Pipe, String
     if names.is_empty() {
         return Ok(p.clone());
     }
-    Subst { names, touches: Default::default(), copies: Default::default() }.pipe(p)
+    Subst { names }.pipe(p)
 }
 
-/// `renamed`: what it found of each node readings share (`Pipe::shared`), found once. Each holds
-/// its node, so no other takes its address meanwhile.
 struct Subst {
     names: Vec<(Name, Name)>,
-    touches: std::cell::RefCell<crate::hash::FastMap<usize, (Pipe, bool)>>,
-    copies: std::cell::RefCell<crate::hash::FastMap<usize, (Pipe, Pipe)>>,
 }
 
 impl Subst {
@@ -1044,18 +1039,8 @@ impl Subst {
 
     /// Whether `p` has one of the names.
     fn touches(&self, p: &Pipe) -> bool {
-        let Some(k) = p.shared() else { return self.touches_node(p) };
-        if let Some((_, b)) = self.touches.borrow().get(&k) {
-            return *b;
-        }
-        let b = self.touches_node(p);
-        self.touches.borrow_mut().insert(k, (p.clone(), b));
-        b
-    }
-
-    fn touches_node(&self, p: &Pipe) -> bool {
         if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.touches_node(p));
+            return crate::interp::eval::on_new_stack(|| self.touches(p));
         }
         let one = |q: &Pipe| self.touches(q);
         let named = |x: &Slot| matches!(x, Slot::Local(n, _) | Slot::Param(_, n, _) if self.renamed(*n).is_some());
@@ -1072,24 +1057,13 @@ impl Subst {
                 super::ast::Head::Call { call, written, .. } => one(call) || one(written),
                 super::ast::Head::Value(h, args) => one(h) || args.iter().any(|(q, _)| one(q)),
             },
-            Pipe::Choice(c) => c.readings.iter().flatten().any(one),
             Pipe::Lit(_) => false,
         }
     }
 
     fn pipe(&self, p: &Pipe) -> Result<Pipe, String> {
-        let Some(k) = p.shared() else { return self.pipe_node(p) };
-        if let Some((_, q)) = self.copies.borrow().get(&k) {
-            return Ok(q.clone());
-        }
-        let q = self.pipe_node(p)?;
-        self.copies.borrow_mut().insert(k, (p.clone(), q.clone()));
-        Ok(q)
-    }
-
-    fn pipe_node(&self, p: &Pipe) -> Result<Pipe, String> {
         if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.pipe_node(p));
+            return crate::interp::eval::on_new_stack(|| self.pipe(p));
         }
         if !self.touches(p) {
             return Ok(p.clone());
@@ -1104,16 +1078,6 @@ impl Subst {
             Pipe::Unpack(slots, q, w) => Pipe::Unpack(slots.iter().map(|x| self.slot(x)).collect(), q.with_value(self.pipe(q)?), w.clone()),
             Pipe::Bind(x, q, c, w) => Pipe::Bind(self.slot(x), q.with_value(self.pipe(q)?), c.clone(), w.clone()),
             Pipe::FnValue(q) => Pipe::FnValue(Arc::new(self.pipe(q)?)),
-            Pipe::Choice(c) => match c.pick() {
-                Some(k) => self.pipe(&c.steps(k)?)?,
-                None => {
-                    let readings = c.readings.iter().map(|r| match r {
-                        Ok(q) => self.pipe(q).map(Ok),
-                        Err(e) => Ok(Err(e.clone())),
-                    });
-                    Pipe::Choice(Arc::new(super::ast::Choice { on: c.on, readings: readings.collect::<Result<_, String>>()?, picked: c.picked.clone() }))
-                }
-            },
             Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| self.pipe(q))?)),
             Pipe::Lit(_) => p.clone(),
         })
@@ -1121,8 +1085,7 @@ impl Subst {
 }
 
 /// What a body read in a group of functions that call each other runs once the group is
-/// checked: each `ast::Choice` its reading the check picked, or for one no check picked the
-/// reading the types of the function as defined pick; each call of a function of the group (`Def::open`) a call of
+/// checked: each call of a function of the group (`Def::open`) a call of
 /// `real` at its place, each `@inline` function of the group one of `inline`.
 pub(crate) struct Settled<'s> {
     pub(crate) real: &'s [Arc<Def>],
@@ -1141,18 +1104,10 @@ impl Settled<'_> {
         Ok(self.changed(p)?.unwrap_or_else(|| p.clone()))
     }
 
-    /// `pipe` of each of `ps`, the steps of a sequence where `seq`; `None` where each is as it is.
-    fn list(&self, ps: &[Pipe], seq: bool) -> Result<Option<Vec<Pipe>>, String> {
+    /// `pipe` of each of `ps`; `None` where each is as it is.
+    fn list(&self, ps: &[Pipe]) -> Result<Option<Vec<Pipe>>, String> {
         let mut out: Option<Vec<Pipe>> = None;
         for (i, q) in ps.iter().enumerate() {
-            if seq
-                && let (Pipe::Choice(c), Some(Pipe::App(Fun::Def(f), _))) = (q, i.checked_sub(1).map(|j| &ps[j]))
-                && c.pick().is_none()
-                && f.def.open
-            {
-                let gives = self.def(&f.def).is_none_or(|d| !d.sig.gives_nothing());
-                c.picked.set_pick(if gives { super::ast::Choice::PREVIOUS } else { super::ast::Choice::NO_PREVIOUS });
-            }
             match (self.changed(q)?, &mut out) {
                 (Some(n), Some(o)) => o.push(n),
                 (Some(n), None) => {
@@ -1173,29 +1128,17 @@ impl Settled<'_> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.changed(p));
         }
-        let all = |ps: &[Pipe]| ps.iter().map(|q| self.pipe(q)).collect::<Result<Vec<_>, String>>();
         Ok(Some(match p {
-            Pipe::Choice(c) => self.pipe(&c.steps(c.pick().unwrap_or(c.default()))?)?,
-            Pipe::Seq(ps) => return Ok(self.list(ps, true)?.map(|v| Pipe::Seq(ps.with_value(v)))),
+            Pipe::Seq(ps) => return Ok(self.list(ps)?.map(|v| Pipe::Seq(ps.with_value(v)))),
             Pipe::App(Fun::Def(c), args) => {
-                let real = self.def(&c.def);
-                let args = match real.filter(|_| c.def.open) {
-                    Some(d) => {
-                        let types: Vec<&Ty> = d.params.iter().map(|p| &p.ty).chain(d.sig.last.iter().map(|l| &l.ty)).collect();
-                        args.iter().enumerate().map(|(i, a)| match types.get(i) {
-                            Some(t) => self.arg(a, t),
-                            None => self.pipe(a),
-                        }).collect::<Result<Vec<_>, String>>()?
-                    }
-                    None => all(args)?,
-                };
-                let call = match real {
+                let call = match self.def(&c.def) {
                     Some(d) => Call::new(d),
                     None => Call { def: c.def.clone() },
                 };
+                let args = args.iter().map(|q| self.pipe(q)).collect::<Result<Vec<_>, String>>()?;
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }
-            Pipe::App(f, args) => return Ok(self.list(args, false)?.map(|v| Pipe::App(f.clone(), args.with_list(v)))),
+            Pipe::App(f, args) => return Ok(self.list(args)?.map(|v| Pipe::App(f.clone(), args.with_list(v)))),
             Pipe::Tuple(ps, cell) => {
                 let new = ps.iter().map(|(q, _)| self.changed(q)).collect::<Result<Vec<_>, String>>()?;
                 if new.iter().all(Option::is_none) {
@@ -1210,42 +1153,6 @@ impl Settled<'_> {
             Pipe::Apply(a) => Pipe::Apply(Arc::new(a.map(|q| self.pipe(q))?)),
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => return Ok(None),
         }))
-    }
-
-    /// The argument `a` of a call of a function of the group for its parameter of type `t`,
-    /// each reading (`ast::Choice`) the one the check picked, or else the one `t` picks; in a
-    /// tuple written out, each position's by the type of that position.
-    fn arg(&self, a: &Pipe, t: &Ty) -> Result<Pipe, String> {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.arg(a, t));
-        }
-        // A parameter read as a value before the check gave it a function type is that function.
-        let named = |c: &super::ast::Choice| matches!(c.reading(super::ast::Choice::VALUE), Ok(Pipe::Var(Slot::Local(_, Holds::Value))));
-        let pick = |c: &super::ast::Choice, t: Option<&Ty>| match (c.pick(), t) {
-            (Some(super::ast::Choice::VALUE), Some(t @ Ty::Fn(..))) if named(c) => super::elab::reading_of(t),
-            (Some(k), _) => k,
-            (None, t) => t.map_or(c.default(), super::elab::reading_of),
-        };
-        let (ps, cell) = match a {
-            Pipe::Choice(c) if c.on == super::ast::On::Arg => return self.arg(c.reading(pick(c, Some(t)))?, t),
-            Pipe::Tuple(ps, cell) => (ps, cell.clone()),
-            a => return self.pipe(a),
-        };
-        let ts = t.positions();
-        let mut out = Vec::with_capacity(ps.len());
-        for (i, (q, held)) in ps.iter().enumerate() {
-            let w = ts.and_then(|ts| ts.get(i));
-            out.push(match (q, w) {
-                (Pipe::Choice(c), _) => match (pick(c, w), w) {
-                    (super::ast::Choice::VALUE, _) => (self.pipe(c.reading(super::ast::Choice::VALUE)?)?, held.clone()),
-                    (k, Some(w)) => (self.pipe(c.reading(k)?)?, w.clone()),
-                    (_, None) => return Err(format!("internal error: position {i} of {} is read as a function of no type", super::ast::show(a))),
-                },
-                (Pipe::Tuple(..), Some(w)) => (self.arg(q, w)?, held.clone()),
-                _ => (self.pipe(q)?, held.clone()),
-            });
-        }
-        Ok(Pipe::Tuple(ps.with_value(out), cell))
     }
 }
 
@@ -1270,35 +1177,26 @@ fn names(p: &Pipe, n: Name, reads: bool) -> bool {
 
 /// Whether `f` holds for `p` or a term inside it.
 fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
-    any_in(p, f, &mut Default::default())
-}
-
-/// `any`, `seen` the shared nodes walked (`Pipe::shared`): one walked found nothing.
-fn any_in(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| any_in(p, f, seen));
-    }
-    if p.shared().is_some_and(|k| !seen.insert(k)) {
-        return false;
+        return crate::interp::eval::on_new_stack(|| any(p, f));
     }
     if f(p) {
         return true;
     }
     match p {
-        Pipe::App(_, args) => any_of(args.iter(), f, seen),
-        Pipe::Seq(ps) => any_of(ps.iter(), f, seen),
-        Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), f, seen),
-        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any_in(q, f, seen),
-        Pipe::FnValue(q) => any_in(q, f, seen),
+        Pipe::App(_, args) => any_of(args.iter(), f),
+        Pipe::Seq(ps) => any_of(ps.iter(), f),
+        Pipe::Tuple(ps, _) => any_of(ps.iter().map(|(q, _)| q), f),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any(q, f),
+        Pipe::FnValue(q) => any(q, f),
         Pipe::Apply(a) => match &a.head {
-            super::ast::Head::Call { call, .. } => any_in(call, f, seen),
-            super::ast::Head::Value(h, args) => any_of(std::iter::once(h).chain(args.iter().map(|(q, _)| q)), f, seen),
+            super::ast::Head::Call { call, .. } => any(call, f),
+            super::ast::Head::Value(h, args) => any_of(std::iter::once(h).chain(args.iter().map(|(q, _)| q)), f),
         },
-        Pipe::Choice(c) => any_of(c.readings.iter().flatten(), f, seen),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
     }
 }
 
-fn any_of<'p>(mut ps: impl Iterator<Item = &'p Pipe>, f: &mut dyn FnMut(&Pipe) -> bool, seen: &mut rustc_hash::FxHashSet<usize>) -> bool {
-    ps.any(|q| any_in(q, f, seen))
+fn any_of<'p>(mut ps: impl Iterator<Item = &'p Pipe>, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
+    ps.any(|q| any(q, f))
 }
