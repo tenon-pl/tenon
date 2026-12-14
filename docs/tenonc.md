@@ -420,7 +420,7 @@ It compiles the program into a crate and builds it.
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only under its path name, counted from the directory of `FILE` as every import is, together with std, then reads and checks the program.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
-- The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
+- The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does, also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>

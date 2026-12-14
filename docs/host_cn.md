@@ -839,7 +839,7 @@ let closure = run(|o| {
 **`Options { max_depth, output }`**
 
 - 层数按这次运行数：原生代码里再 `execute` 的运行从 0 数起，`Fun::call` 和它所在的运行合起来数。
-- `None`（默认）是启动这次运行的运行的输出口。原生代码在运行里再 `execute` 的运行写到外面的运行的输出口，最外层是进程的 stderr。
+- `None`（默认）是启动这次运行的运行的输出口。原生代码在运行里再 `execute` 的运行写到外面的运行的输出口，最外层是进程的 stderr，那里写不进去的丢掉。
 - 输出口是线程的状态，运行结束时恢复。
 - 核心自己不往输出口写：`assert` 的失败是错误，警告是返回的。
 
@@ -907,7 +907,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 
 - `repl` 在 `Session` 上读行、写出（《[交互式会话](repl_cn.md)》）；feature `repl` 打开时终端上有行编辑。
 - 程序在模块 `program` 里。`FILE` 的 import 按它所在的目录找，别的按当前目录找。
-- 警告和错误写到 stderr（出错时退出码 1，用法不对时 2），程序的值照它的 `show` 写到 stdout。
+- 警告和错误写到 stderr（出错时退出码 1，用法不对时 2），程序的值照它的 `show` 写到 stdout。流关闭了或写不进去时照《[程序](program_cn.md#command)》第 4 节；`shell::end` 对一次运行的结果这样做，生成的 `main.rs` 也调用它。
 
 **Python**：crate `tenon-py` 的 `tenon_py::module(m, libs)` 把这些入口做成宿主的 Python 模块（《[Python 绑定](python_cn.md)》）。
 
@@ -1205,7 +1205,7 @@ fn past() -> bool {
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - `--ir` 写出它的 IR（`ir::dump`）。
-- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`。
+- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，和 `tenon` 用同一个 `shell::end`。
 - `tenonc` 自己出错时写 `error: ...`，退出码 1；用法不对时 2。
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**

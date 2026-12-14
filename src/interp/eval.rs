@@ -92,7 +92,7 @@ impl<'a> Cx<'a> {
     pub fn output(&self, text: &str) {
         match OUTPUT.with(|p| p.borrow().clone()) {
             Some(o) => o(text),
-            None => eprint!("{text}"),
+            None => crate::shell::note(format_args!("{text}")),
         }
     }
 }

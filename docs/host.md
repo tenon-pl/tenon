@@ -839,7 +839,7 @@ let closure = run(|o| {
 **`Options { max_depth, output }`**
 
 - Depth is counted per run: a run started by `execute` again inside native code counts from 0, and `Fun::call` is counted together with the run it is in.
-- `None` (the default) is the output sink of the run that started this run. A run started by `execute` again inside a run from native code writes to the outer run's output sink, and the outermost is the process's stderr.
+- `None` (the default) is the output sink of the run that started this run. A run started by `execute` again inside a run from native code writes to the outer run's output sink, and the outermost is the process's stderr, where what cannot be written is dropped.
 - The output sink is thread state, restored when the run ends.
 - The core itself writes nothing to the output sink: a failed `assert` is an error, and warnings are returned.
 
@@ -907,7 +907,7 @@ Queries that do not change the session:
 
 - `repl` reads lines and writes output on a `Session` ([Interactive sessions](repl.md)); with feature `repl` on there is line editing in the terminal.
 - The program is in module `program`. The imports of `FILE` are searched from its directory, the others from the current directory.
-- Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`.
+- Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`. Closed streams and failed writes follow [Programs](program.md#command) section 4; `shell::end`, which the generated `main.rs` calls too, does this with what a run gave.
 
 **Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
 
@@ -1205,7 +1205,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - `--ir` writes its IR (`ir::dump`).
-- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does.
+- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, by the same `shell::end` as `tenon`.
 - When `tenonc` itself fails it writes `error: ...` with exit code 1; on wrong usage, 2.
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**

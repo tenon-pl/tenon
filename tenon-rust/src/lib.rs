@@ -49,7 +49,7 @@ pub fn compile(c: &Compiled) -> Result<String, Error> {
 /// error to stderr, as `tenon` does.
 pub fn main_source(module: &str) -> String {
     format!(
-        "#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    match tenon_lang::rt::run(&tenon_lang::Options::default(), program::run) {{\n        Ok(v) => {{\n            if let Some(v) = v {{\n                println!(\"{{v}}\");\n            }}\n            std::process::ExitCode::SUCCESS\n        }}\n        Err(e) => {{\n            eprintln!(\"error: {{e}}\");\n            std::process::ExitCode::from(1)\n        }}\n    }}\n}}\n"
+        "#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    tenon_lang::shell::end(tenon_lang::rt::run(&tenon_lang::Options::default(), program::run))\n}}\n"
     )
 }
 

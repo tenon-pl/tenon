@@ -1,6 +1,6 @@
 //! A program run by `tenon` and as the executable of `tenonc --main` (`docs/tenonc.md`) gives the
-//! same: what it writes to stdout and stderr, in that order, and its exit code, also where one of
-//! them is closed.
+//! same: what it writes to stdout and stderr, in that order, and its exit code, also where
+//! nothing reads one of them or stdout cannot be written.
 
 #![forbid(unsafe_code)]
 
@@ -13,7 +13,7 @@ const FILES: [(&str, &str); 2] = [
     ("second.tn", "(import first)\n(print \"second\" k)\nm = 5\n(def (up n:num) n + m)\n"),
 ];
 
-const PROGRAMS: [&str; 16] = [
+const PROGRAMS: [&str; 17] = [
     "1 + 2",
     "x = 1",
     "(print 1)\nx = 2",
@@ -30,7 +30,31 @@ const PROGRAMS: [&str; 16] = [
     "(case (some v:num) v none 7 (list.index 5 (list.one 1)))",
     "k = ((print \"right\") |> 3)\n(print k)\nj = k + 1\n(print j)\nj",
     "(list.concat (list.one 1) (list.one 2))",
+    "(def (f x:num) (print \"f\") |> 1)\n(print (f 2))\n3",
 ];
+
+/// What the stdout or stderr of a command is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sink {
+    /// Read to its end.
+    Read,
+    /// A pipe nothing reads.
+    Closed,
+    /// `/dev/full`.
+    Full,
+}
+
+impl Sink {
+    fn stdio(self) -> Stdio {
+        match self {
+            Sink::Read => Stdio::piped(),
+            Sink::Closed => Stdio::from(std::io::pipe().unwrap().1),
+            Sink::Full => Stdio::from(std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap()),
+        }
+    }
+}
+
+const FULL: &str = "error: cannot write to stdout: No space left on device (os error 28)\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -45,10 +69,9 @@ fn put(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// What a command gives: its exit code, its stdout and its stderr; `closed` are ones nothing reads.
-fn ran(c: &mut Command, closed: &str) -> (Option<i32>, String, String) {
-    let shut = || Stdio::from(std::io::pipe().unwrap().1);
-    c.stdout(if closed == "stdout" { shut() } else { Stdio::piped() }).stderr(if closed == "stderr" { shut() } else { Stdio::piped() });
+/// What a command gives: its exit code, its stdout and its stderr.
+fn ran(c: &mut Command, stdout: Sink, stderr: Sink) -> (Option<i32>, String, String) {
+    c.stdout(stdout.stdio()).stderr(stderr.stdio());
     let out = c.spawn().unwrap().wait_with_output().unwrap();
     let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
     // A panic names its thread with a number of the process.
@@ -84,20 +107,41 @@ fn a_main_program_writes_and_exits_as_tenon_does() {
     let out = Command::new(cargo).args(["build", "--quiet"]).current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let exe = |name: &str| dir.join("target/debug").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let full = cfg!(target_os = "linux");
     for (k, source) in PROGRAMS.iter().enumerate() {
-        for closed in ["", "stdout", "stderr"] {
-            // `tenonc` writes the warnings, not the program it makes.
-            if closed == "stderr" && !warnings[k].is_empty() {
-                continue;
-            }
-            let (code, out, err) = ran(Command::new(exe("tenon")).arg(files.join(format!("p{k}.tn"))), closed);
-            let warned: String = warnings[k].iter().map(|w| format!("warning: {w}\n")).collect();
-            let err = err.strip_prefix(&warned).unwrap_or_else(|| panic!("{source}: no {warned} in {err}")).to_string();
-            let wants = (code, out, err);
-            assert_eq!(ran(&mut Command::new(exe(&format!("p{k}"))), closed), wants, "{source} ({closed} closed)");
-            if closed.is_empty() {
-                eprintln!("{source}\n=> {wants:?}\n");
-            }
+        let tenon = |out, err| ran(Command::new(exe("tenon")).arg(files.join(format!("p{k}.tn"))), out, err);
+        let made = |out, err| ran(&mut Command::new(exe(&format!("p{k}"))), out, err);
+        let warned: String = warnings[k].iter().map(|w| format!("warning: {w}\n")).collect();
+        let (code, value, err) = made(Sink::Read, Sink::Read);
+        eprintln!("{source}\n=> {code:?} {value:?} {err:?}\n");
+        assert_eq!(code, Some(i32::from(err.contains("error: "))), "{source}");
+        // `tenonc` writes the warnings, not the program it makes.
+        assert_eq!(tenon(Sink::Read, Sink::Read), (code, value.clone(), format!("{warned}{err}")), "{source}");
+        let (gone, no_value) = (String::new(), value.is_empty());
+        assert_eq!(made(Sink::Closed, Sink::Read), (code, gone.clone(), err.clone()), "{source}");
+        assert_eq!(tenon(Sink::Closed, Sink::Read), (code, gone.clone(), format!("{warned}{err}")), "{source}");
+        for run in [&tenon as &dyn Fn(Sink, Sink) -> _, &made] {
+            assert_eq!(run(Sink::Read, Sink::Closed), (code, value.clone(), gone.clone()), "{source}");
+            assert_eq!(run(Sink::Closed, Sink::Closed), (code, gone.clone(), gone.clone()), "{source}");
         }
+        if full {
+            let (code, why) = if no_value { (code, "") } else { (Some(1), FULL) };
+            assert_eq!(made(Sink::Full, Sink::Read), (code, gone.clone(), format!("{err}{why}")), "{source}");
+            assert_eq!(tenon(Sink::Full, Sink::Read), (code, gone.clone(), format!("{warned}{err}{why}")), "{source}");
+            assert_eq!(made(Sink::Full, Sink::Full), (code, gone.clone(), gone.clone()), "{source}");
+        }
+    }
+    let lines = files.join("lines.txt");
+    put(&lines, "1 + 2\n(print 4)\n5\n");
+    let repl = |out, err| ran(Command::new(exe("tenon")).arg("repl").stdin(std::fs::File::open(&lines).unwrap()), out, err);
+    let (code, text, err) = repl(Sink::Read, Sink::Read);
+    assert_eq!((code, err.as_str()), (Some(0), "4\n"), "{text}");
+    assert_eq!(repl(Sink::Read, Sink::Closed), (Some(0), text, String::new()));
+    assert_eq!(repl(Sink::Closed, Sink::Read), (Some(0), String::new(), String::new()));
+    let tenonc = |out, err| ran(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(files.join("p0.tn")), out, err);
+    assert_eq!(tenonc(Sink::Closed, Sink::Read), (Some(0), String::new(), String::new()));
+    if full {
+        assert_eq!(repl(Sink::Full, Sink::Read), (Some(1), String::new(), FULL.into()));
+        assert_eq!(tenonc(Sink::Full, Sink::Read), (Some(1), String::new(), FULL.into()));
     }
 }
