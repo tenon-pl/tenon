@@ -4,8 +4,9 @@ use tenon_lang::Carrier;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
-use super::calls::HostLast;
+use super::calls::{HostLast, declared};
 use super::closures::Env;
+use super::tuples::{field, spaced, tuple_of};
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
 /// What the code of one function needs while it is written.
@@ -589,6 +590,7 @@ impl<'f> Fc<'f> {
                 self.declared.head(tmp.clone(), "_".into());
                 for (k, l) in ls.iter().enumerate() {
                     let Some(l) = *l else { continue };
+                    let k = field(k, ls.len());
                     if s.lends.contains(&l) {
                         writeln!(out, "let {} = &{tmp}.{k};", self.name(l)).unwrap();
                         self.declared.insert(l);
@@ -642,12 +644,8 @@ impl<'f> Fc<'f> {
                 }
             }
             Rhs::Tuple(xs) => {
-                let mut s = String::from("(");
-                for x in xs {
-                    s += &self.read(g, x)?;
-                    s += ", ";
-                }
-                s + ")"
+                let xs: Vec<String> = xs.iter().map(|x| self.read(g, x)).collect::<R<_>>()?;
+                tuple_of(&xs, spaced)
             }
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
             Rhs::Apply(a) => self.apply(g, a)?,
@@ -704,7 +702,10 @@ impl<'f> Fc<'f> {
             }
             Conv::Builtin { callee, .. } => {
                 let b = BuiltinCall { callee: callee.clone(), types: Vec::new(), dicts: Vec::new(), args: Vec::new(), last: None, tail: false };
-                self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out)
+                let r = self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out)?;
+                let whole = declared(callee).and_then(|s| s.param(0)).is_some_and(|p| matches!(p.ty, Ty::Var(_)));
+                // What the call borrows of `v` ends with the statement, before `v` is dropped.
+                Ok(if whole { r } else { format!("{{ let r = {r}; r }}") })
             }
         }
     }

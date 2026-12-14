@@ -3,6 +3,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{R, Gen};
+use super::tuples::{FLAT, tuple_ty};
 
 /// The Rust types of a program: the shape of each type without a recursive sum, one node per
 /// shape however often or however the type is written, each written once.
@@ -428,15 +429,9 @@ impl<'p> Gen<'p> {
                 }
             }
             Node::Tuple(_) => {
-                if kids.len() > 12 {
-                    return Err(format!("a tuple of {} positions", kids.len()));
-                }
-                let mut s = String::from("(");
-                for (x, _) in kids {
-                    s += &x;
-                    s += ", ";
-                }
-                (s + ")", depth)
+                let long = (kids.len() > FLAT) as u8;
+                let kids: Vec<String> = kids.into_iter().map(|k| k.0).collect();
+                (tuple_ty(&kids), depth + long)
             }
             Node::Fn(ps, _) => {
                 let mut kids = kids;
@@ -454,14 +449,7 @@ impl<'p> Gen<'p> {
 fn params(args: Vec<Text>) -> String {
     match args.len() {
         1 => args.into_iter().next().unwrap().0,
-        _ => {
-            let mut s = String::from("(");
-            for (a, _) in args {
-                s += &a;
-                s += ", ";
-            }
-            s + ")"
-        }
+        _ => tuple_ty(&args.into_iter().map(|a| a.0).collect::<Vec<_>>()),
     }
 }
 

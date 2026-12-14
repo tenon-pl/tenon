@@ -1,0 +1,34 @@
+# The module long of plain-lib (tests/plain-lib): Rust tuples of more than 12 positions, and what
+# a conversion of a program calls.
+
+(import num)
+(import io)
+(import plain)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib::long)
+
+# The positions of t written, each passed as another Rust type.
+(extern (told t:(num, text, text, num, num, num, text?, [text], num, num, num, num, (num, num))) text)
+# n to n + 12.
+(extern (from n:num) (num, num, num, num, num, num, num, num, num, num, num, num, num))
+# What s holds, and its first word as a number; an error where it is none.
+(extern (pieces s:text) (text, text?, num, num, num, num, num, num, num, num, num, num, ([text], (num, num, num, num, num, num, num, num, num, num, num, num, num))))
+# The second of t, and the sum of a few of its numbers.
+(extern (both t:(num, (num, num, num, num, num, num, num, num, num, num, num, num, num))) ((num, num, num, num, num, num, num, num, num, num, num, num, num), num))
+# The first of t plus the count of the last.
+(extern (counted t:(num, num, num, num, num, num, num, num, num, num, num, num, tally)) num)
+# f of x to x + 12.
+(extern @rust plain_lib::long::apply (summed @closure f:num->num->num->num->num->num->num->num->num->num->num->num->num->num x:num) num)
+# n + 1 to n + 13, and n + 1.
+(extern (step @mut n:num) ((num, num, num, num, num, num, num, num, num, num, num, num, num), num))
+# 12, and each number plus 1.
+(extern (steps @mut a:num @mut b:num @mut c:num @mut d:num @mut e:num @mut f:num @mut g:num @mut h:num @mut i:num @mut j:num @mut k:num @mut l:num) (num, num, num, num, num, num, num, num, num, num, num, num, num))
+# The positions of t written.
+(extern (label t:(text, num)) text)
+# The labels of ts.
+(extern (labels ts:[(text, num)]) text)
+# xs and its length after them.
+(extern (pushed @mut xs:[num]) [num])
+# The length of xs written.
+(extern (size @rust &[u64] xs:[num]) text)

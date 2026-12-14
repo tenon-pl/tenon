@@ -154,6 +154,13 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 <summary>Details</summary>
 
 - A `num` given as `usize`, `isize`, `u32` or `bool` is cut by `as`: `bool` is true when not 0, and a negative `isize` is its bit pattern.
+- A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
+
+  ```
+  error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  ```
+
+  A type variable and a function without `@closure` take one of any length, held as `tenon_lang::rt::Long` ([How a host registers](host.md) section 10.3).
 - `@closure` is written before the parameter: `(extern (count_if @closure f:text->num xs:[text]) num)` for `fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize`. A function of several parameters, `f:num->num->num`, is a closure of as many: `FnMut(u64, u64) -> u64`.
 - The closure is called as often and in the order the Rust function calls it; it may not be kept after the call (`'static`).
 - When the function value fails (an `assert`, the depth limit, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
@@ -209,6 +216,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | no declared result | `()` |
 
 - A list is collected from all the items right after the call, in the order they come: an iterator that never ends makes the call never return, and a `HashMap` or `HashSet` gives its items in its own order.
+- A tuple of more than 12 positions is given by value, where section 3.1 takes one.
 - The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
 - A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 

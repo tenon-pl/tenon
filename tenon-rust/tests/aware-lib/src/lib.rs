@@ -30,6 +30,19 @@ pub fn either(k: u64, p: tenon_lang::TailParam<u64>, q: tenon_lang::TailParam<u6
     }
 }
 
+/// A tuple of 13 positions as compiled code holds it.
+type Thirteen = tenon_lang::rt::Long<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64), (u64,)>;
+
+/// `g` of `f` of `x`.
+pub fn chained<F: Step<u64, Thirteen>, G: Step<Thirteen, u64>>(cx: &Cx, f: &F, g: &G, x: u64) -> Result<u64, Error> {
+    g.call(cx, f.call(cx, x)?)
+}
+
+/// `f` of `x` and 2 to 13.
+pub fn thirteen<F: Step<Thirteen, u64>>(cx: &Cx, f: &F, x: u64) -> Result<u64, Error> {
+    f.call(cx, tenon_lang::rt::Long((x, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), (13,)))
+}
+
 /// A coin worth a number of cents, a library type the program copies by `Clone`.
 #[derive(Clone, Debug)]
 pub struct Coin(pub u64);

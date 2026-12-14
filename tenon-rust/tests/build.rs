@@ -34,8 +34,17 @@ const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
     1.5 -3 4 0 [amber, (green 4)] arc a� box path\n\
     4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n";
 
+/// What `tests/plain/long_prog.tn` writes to stderr.
+const LONG: &str = "4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14) 4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14)\n\
+    (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) 15 1 ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), 19)\n\
+    (7 up, up, 4, 1, 1, 2, 3, 4, 5, 6, 7, 8, ([7, up], (7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)))\n\
+    31 1378\n\
+    ((5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17), 5) (12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n\
+    a2 b3 [7, 1] size 1 6 [7]\n\
+    error: long.pieces: invalid digit found in string\n";
+
 /// What `tests/plain/aware_prog.tn` writes to stderr.
-const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n";
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
 const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";
@@ -138,6 +147,12 @@ fn values_are_passed_as_and_given_from_each_rust_type() {
 }
 
 #[test]
+fn a_rust_tuple_of_more_than_twelve_positions_is_taken_and_given() {
+    let (_, exe) = build("long_prog");
+    assert_eq!(failing(&exe, &[]), LONG);
+}
+
+#[test]
 fn a_value_held_in_an_rc_is_taken_only_at_its_last_use() {
     let (_, exe) = build("shared");
     assert_eq!(failing(&exe, &[]), SHARED);
@@ -167,6 +182,8 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
     assert_eq!(failing(&exe, &["tests/plain/shared.tn"]), SHARED);
     assert_eq!(failing(&exe, &["tests/plain/shared_mut.tn"]), SHARED_MUT);
     assert_eq!(failing(&exe, &["tests/plain/fails.tn"]), FAILS);
+    let (_, long) = tenonc("tenon", "tests/plain/long.tn", &["--name", "tenon-long"], "tenon-long", "tenon-long");
+    assert_eq!(failing(&long, &["tests/plain/long_prog.tn"]), LONG);
     let (_, named) = tenonc("tenon", "tests/plain/plain.tn", &["--name", "tenon-plain"], "tenon-plain", "tenon-plain");
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), SHARED);
     let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(add 2 3)"]).current_dir(root().join("tests/plain")));
@@ -250,6 +267,8 @@ fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
 #[test]
 fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
     let unfit = "the Rust function plain_lib::unfit";
+    let nums = "(num, num, num, num, num, num, num, num, num, num, num, num, num)";
+    let (texts, text_last) = (nums.replacen("num", "text", 1), "(num, num, num, num, num, num, num, num, num, num, num, num, text)");
     assert_eq!(
         tenonc_errors("build", "tests/plain/unfit_prog.tn", "unfit_prog"),
         [
@@ -283,6 +302,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
             "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
             "error: unfit.count_nums: the Rust function plain_lib::callbacks::count_if does not fit the declaration (count_nums @closure f:num->num xs:[text]) num: its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
+            format!("error: unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `u64`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `u64`, which is not taken as {text_last} (tenonc.md 3.2)"),
         ]
     );
     assert_eq!(
@@ -387,6 +408,45 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
             assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("error: {error}"), "{command} {name}");
         }
     }
+}
+
+/// Where a Rust library function has a tuple of more than 12 positions that is not converted,
+/// `tenonc` names the parameter or the result.
+#[test]
+fn a_long_tuple_inside_a_value_of_a_rust_library_is_named() {
+    let base = root().join("../target/tenon-rust-build/long-inside");
+    std::fs::create_dir_all(&base).unwrap();
+    let t = "(num, num, num, num, num, num, num, num, num, num, num, num, num)";
+    let cases = [
+        ("in_list", format!("(f xs:[{t}]) num"), "(f empty)", format!("its parameter xs:[{t}] holds a tuple of 13 positions inside a list, an option or a library type")),
+        ("in_option", format!("(f x:(num, {t}?)) num"), "(f (1, none))", format!("its parameter x:(num, {t}?) holds a tuple of 13 positions inside a list, an option or a library type")),
+        ("in_result", format!("(f x:num) [[{t}]]"), "(f 1)", format!("its result [[{t}]] holds a tuple of 13 positions inside a list, an option or a library type")),
+        ("changed", format!("(f @mut x:{t}) {t}"), "(f (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))", format!("its parameter x:{t} holds a tuple of 13 positions in a @mut parameter")),
+        ("closure", format!("(f @closure g:num->{t} x:num) num"), "(f (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1) 1)", format!("its parameter g:num->{t} holds a tuple of 13 positions in what a @closure function takes or gives")),
+    ];
+    for (name, head, call, error) in cases {
+        let error = format!("error: {name}.f: {error}, where a Rust library function has one of at most 12 (tenonc.md 3.1)");
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(rust plain_lib::none)\n# f.\n(extern {head})\n")).unwrap();
+        std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n{call}\n")).unwrap();
+        for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn"))] {
+            let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
+            assert!(!out.status.success(), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), error, "{command} {name}");
+        }
+    }
+}
+
+/// `tenonc build`: a generic Rust function takes and gives long tuples as compiled code holds them.
+#[test]
+fn long_tuples_go_to_generic_rust_functions() {
+    let base = root().join("../target/tenon-rust-build/long-generic");
+    std::fs::create_dir_all(&base).unwrap();
+    let lib = std::fs::canonicalize(root().join("tests/plain-lib")).unwrap();
+    let lib = lib.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
+    std::fs::write(base.join("pairs.tn"), format!("(crate \"plain-lib\" @path {lib:?})\n(rust plain_lib::long)\n# t turned.\n(extern (swap t:(a, b)) (b, a))\n")).unwrap();
+    std::fs::write(base.join("long_swap.tn"), "(import pairs)\nt = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n(print (swap (t, \"a\")) (swap ((swap (1, t)), (2, 3))))\n").unwrap();
+    let (_, exe) = tenonc_in(&base, "build", "long_swap.tn", &[], "long-swap", "long_swap");
+    assert_eq!(ran(&exe, &[]), "(a, (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)) ((2, 3), ((0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 1))\n");
 }
 
 /// `tenonc build`: a generic Rust function takes and gives sums that carry functions.

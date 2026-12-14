@@ -988,7 +988,7 @@ pub fn show_sym(s: &Sym) -> String {
 | `Value` | any value; generic functions are instantiated on it |
 | `&T` (`T: RepRef`) | borrowed, not copied: `&Sym`, `&str`, std's `&List<Value>`, `&Value` |
 | `Option<A>` | `X?` |
-| `(A, B)`, ... | tuples, at most 12 positions |
+| `(A, B)`, ... | tuples, at most 12 positions (Rust implements its traits for no longer ones); a generic function at `Value` takes longer ones |
 
 `Ret` (results):
 
@@ -1381,10 +1381,11 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | float literal without a suffix | the shortest Rust literal of its value (`1.5f64`, `1e20f64`); other `float` types through `rt::Float::from_float` |
 | literal with a suffix (`200u8`, `1.5_f32`), string literal | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
-| tuple (at most 12 positions) | a Rust tuple |
+| tuple | a Rust tuple; of more than 12 positions `rt::Long<H, T>`, `H` the Rust tuple of the first 12 and `T` that of the others, again an `rt::Long` where they are more than 12 (13 positions: `rt::Long<(A, .., L), (M,)>`) |
 | other sum types | one generated `enum` per type: variants in the order of the tag names, carried values in an `rt::Carried` (an `Rc`, dropped on a new stack segment where the stack runs low), `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
-| function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is a tuple) |
+| function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is the type of a tuple of them) |
 
+- An `rt::Long` nests one deeper for every 12 positions, so at more than about 1500 rustc reaches its limit (`queries overflow the depth limit!`) and the crate needs `#![recursion_limit = "256"]` or more.
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
 
 <details>
@@ -1396,7 +1397,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Other `show`, `==`, `<` and `<=` are written by the generated code as dictionary functions by type, one per method (`eq_K`, `lt_K`, `le_K`, `show_K`), types held as one Rust type each their own:
   - `num`, `text` and other foreign types call the `extern` methods of their implementations (like `tenon_std::io::show_num`);
   - lists and `X?` call their `extern`s (like `tenon_std::num::eq_list`, with the inner dictionary being a generated dictionary type, section 10.6);
-  - tuples by position;
+  - tuples by position (`a.2`; of an `rt::Long` `a.0.2`, `a.1.0.3`);
   - `@derive` sum types as in [Traits and impls](traits.md#builtin-traits) section 7;
   - methods written with `def` call their instance.
 - A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`).
@@ -1517,7 +1518,8 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 - They are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
 - `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
-- Values of type variables are passed as is (taken).
+- Values of type variables are passed as is (taken), also at a position of a tuple (`t:(a, num)`) and where the host function registered takes any value (`Value`) for a parameter of a written type.
+- A tuple of more than 12 positions is passed as `rt::Long` where its type is a type variable or a function's (`Step<rt::Long<..>, B>`). Where the declaration of a declaration-only library writes it for a parameter or the result, also inside another tuple, the Rust function takes and gives the Rust tuple of as many positions: each is converted on its own. Inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, it is an error of `tenonc` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - For a declaration-only library, a value of an option, or of a library type with type arguments, that holds options, tuples or such library types (`[(text, num)]`, `[text]?`, `[[num]]`) is passed through `rt::Deep::deep(&x, &mut Default::default())`. `Deep` builds the value whole through `rt::Part` (rt implements it for numbers, text, foreign values, options and tuples); a library implements `Part` and `Deep` for its own types (std: a `Vec` or `List` of parts, or a slice of parts held in the temporary). The generated code finds these values by their shape alone, not by the name of the type.
 - rustc infers the function's Rust types from the arguments, so generic library functions must write out their type arguments on the path, and methods are written with Rust's full path ([Using Rust libraries: tenonc](tenonc.md#sources) section 2).
 - A parameter written `@rust TYPE` has its argument converted as above and given as `rt::arg_as::<TYPE>(..)`, an identity function, so rustc takes `TYPE` for the conversion and the function's parameter (`impl Trait`, a type parameter) without inferring it; a `@mut` one declares `let mut mut_argJ: TYPE;`. A host function written for the language takes no such parameter: `install` rejects it unless its code is registered by `Library::glue` (section 5).

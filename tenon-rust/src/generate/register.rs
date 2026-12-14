@@ -9,7 +9,8 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Gen, R};
-use super::calls::{given, mut_index, mutable_arg, mutable_call, out_expr, pass_expr};
+use super::calls::{check_library, given, mut_index, mutable_arg, mutable_call, out_expr, pass_expr};
+use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
 /// A source of a library: its module, the canonical path of its file and its text.
@@ -100,6 +101,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     if !sig.wheres.is_empty() {
         return unsupported("a function with constraints");
     }
+    check_library(full, sig)?;
     let params: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).collect();
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
@@ -125,7 +127,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             let ts: Vec<String> = ps.iter().map(&mut rust_type).collect::<R<_>>()?;
             let pa = match ts.len() {
                 1 => ts[0].clone(),
-                _ => format!("({},)", ts.join(", ")),
+                _ => tuple_ty(&ts),
             };
             let pr = rust_type(r)?;
             let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id(f, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name(f, cx))");
@@ -148,7 +150,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                     let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
                     let x = match outs.len() {
                         1 => outs[0].clone(),
-                        _ => format!("({},)", outs.join(", ")),
+                        _ => tuple_of(&outs, joined),
                     };
                     let back = match holds_rc(r) {
                         true => format!("match rt::Given::given(v, &mut Default::default(), {:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}", full.to_string()),
@@ -173,7 +175,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         let e = match (p.mutable, holds_rc(&p.ty)) {
             (true, _) => mutable_arg(&format!("a{k}"), mut_index(sig, p), full),
             (false, true) => given(&format!("a{k}"), full),
-            (false, false) => pass_expr(&p.ty, &format!("&a{k}"), full, true),
+            (false, false) => pass_expr(&p.ty, None, &p.ty, &format!("&a{k}"), full, true),
         };
         args.push(match (p.mutable, p.rust) {
             (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
@@ -192,7 +194,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             let rt = rust_type(t)?;
             let r = match params.iter().any(|p| p.mutable) {
                 true => mutable_call(sig, t, &call, full),
-                false => out_expr(&call, full),
+                false => out_expr(t, &call, full),
             };
             (String::from("tenon_lang::Value"), format!("    let r: {rt} = {r};\n    Ok(rt::Conv::value(&r))"))
         }

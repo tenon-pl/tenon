@@ -5,6 +5,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::has_vars;
 use super::dicts::Dm;
 use super::body::{Fc, local};
+use super::tuples::{FLAT, bare, field, joined, tuple_of};
 
 impl<'f> Fc<'f> {
     pub(super) fn call(&mut self, g: &mut Gen, c: &Call) -> R<String> {
@@ -97,6 +98,9 @@ impl<'f> Fc<'f> {
     pub(super) fn host_call(&mut self, g: &mut Gen, b: &BuiltinCall, args: &[Atom], last: Option<HostLast>, ty: &Ty) -> R<String> {
         let host = b.callee.host.as_ref().ok_or_else(|| format!("the built-in {} without a Rust function", b.callee.name))?;
         let sig = declared(&b.callee).ok_or_else(|| format!("the built-in {} without a declaration", b.callee.name))?;
+        if host.sig.is_none() {
+            check_library(b.callee.name, sig)?;
+        }
         let path = host.path;
         let mut given = Vec::new();
         let mut tails: Vec<(usize, Atom)> = Vec::new();
@@ -159,12 +163,17 @@ impl<'f> Fc<'f> {
                 }
                 HostLast::Expr(v, vt) => {
                     let p = sig.last.as_ref().or_else(|| sig.param(k)).ok_or_else(|| format!("{} takes no last argument", b.callee.name))?;
-                    match p.ty {
+                    mutable |= p.mutable;
+                    let e = match p.ty {
                         Ty::Var(_) => v,
-                        _ => {
-                            let rt = g.rty(&vt)?;
-                            pass(&format!("&{{ let v: {rt} = {v}; v }}"))
-                        }
+                        _ if p.mutable => mutable_arg(&v, mut_index(sig, p), b.callee.name),
+                        _ if holds_rc(&p.ty) => self::given(&v, b.callee.name),
+                        _ if b.host_param(k).is_some_and(|h| !h.borrowed && h.shape == Shape::Any) => v,
+                        _ => pass_expr(&p.ty, b.host_param(k).filter(|h| !h.borrowed).map(|h| &h.shape), &vt, &format!("&{v}"), b.callee.name, host.sig.is_none()),
+                    };
+                    match (p.mutable, p.rust) {
+                        (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
+                        _ => e,
                     }
                 }
             };
@@ -195,7 +204,7 @@ impl<'f> Fc<'f> {
             return Ok(call);
         }
         Ok(match host.sig {
-            None => out_expr(&call, b.callee.name),
+            None => out_expr(ty, &call, b.callee.name),
             Some(_) => back_expr(ty, &call),
         })
     }
@@ -280,12 +289,13 @@ impl<'f> Fc<'f> {
             return Ok(given(&self.read(g, a)?, b.callee.name));
         }
         let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
-        let owned = b.host_param(k).is_some_and(|h| !h.borrowed && (h.takes || h.shape == Shape::Any));
-        if moved && owned {
+        let h = b.host_param(k);
+        if h.is_some_and(|h| !h.borrowed && (moved && h.takes || h.shape == Shape::Any)) {
             return self.read(g, a);
         }
         let deep = b.callee.host.as_ref().is_some_and(|h| h.sig.is_none());
-        Ok(pass_expr(&self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
+        let shape = h.filter(|h| !h.borrowed).map(|h| &h.shape);
+        Ok(pass_expr(&p.ty, shape, &self.atom_ty(a), &self.refer(g, a)?, b.callee.name, deep))
     }
 
     /// The function argument `a` of the `@closure` parameter of the Rust library function of
@@ -302,7 +312,7 @@ impl<'f> Fc<'f> {
         let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
         let x = match n {
             1 => outs[0].clone(),
-            _ => format!("({},)", outs.join(", ")),
+            _ => tuple_of(&outs, joined),
         };
         let call = self.call_fn(a, "x")?;
         let back = match holds {
@@ -357,13 +367,13 @@ impl<'f> Fc<'f> {
                 let t = self.atom_ty(a);
                 args.push(match holds_rc(&t) {
                     true => self::given(&self.read(g, a)?, *full),
-                    false => pass_expr(&t, &self.refer(g, a)?, *full, sig.is_none()),
+                    false => pass_expr(&t, None, &t, &self.refer(g, a)?, *full, sig.is_none()),
                 });
             }
             let call = self.host_expr(&path, *full, sig.as_ref(), &args);
             return Ok(match (*ty == Ty::Nothing, &sig) {
                 (true, _) => call,
-                (false, None) => out_expr(&call, *full),
+                (false, None) => out_expr(ty, &call, *full),
                 (false, Some(_)) => back_expr(ty, &call),
             });
         }
@@ -379,7 +389,7 @@ impl<'f> Fc<'f> {
 }
 
 /// The value of the last parameter of a host function's call: a local or literal, or a Rust
-/// expression of the type.
+/// variable of the type.
 pub(super) enum HostLast {
     Atom(Atom),
     Expr(String, Ty),
@@ -411,7 +421,6 @@ pub(super) fn mut_index(sig: &tenon_lang::Sig, p: &tenon_lang::Param) -> usize {
 /// them where `sig` gives only those (the function gives `()`), else the function's result and
 /// those values.
 pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Full) -> String {
-    let back = |e: &str| format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string());
     let muts: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).filter(|p| p.mutable).collect();
     let mut decls = String::new();
     for (j, p) in muts.iter().enumerate() {
@@ -420,32 +429,49 @@ pub(super) fn mutable_call(sig: &tenon_lang::Sig, ty: &Ty, call: &str, name: Ful
             None => write!(decls, "let mut mut_arg{j}; ").unwrap(),
         }
     }
-    let values: Vec<String> = (0..muts.len()).map(|j| back(&format!("mut_arg{j}"))).collect();
+    let values: Vec<String> = muts.iter().enumerate().map(|(j, p)| out_expr(&p.ty, &format!("mut_arg{j}"), name)).collect();
     match (*ty == Ty::Nothing, sig.mut_values_alone()) {
         (true, _) => format!("{{ {decls}let _ = {call}; }}"),
         (false, true) if values.len() == 1 => format!("{{ {decls}let _: () = {call}; {} }}", values[0]),
-        (false, true) => format!("{{ {decls}let _: () = {call}; ({}) }}", values.join(", ")),
-        (false, false) => format!("{{ {decls}let r = {call}; ({}, {}) }}", back("r"), values.join(", ")),
+        (false, true) => format!("{{ {decls}let _: () = {call}; {} }}", tuple_of(&values, bare)),
+        (false, false) => {
+            let Ty::Tuple(ts) = ty else { unreachable!("a result with the values of `@mut` parameters is a tuple") };
+            let all: Vec<String> = std::iter::once(out_expr(&ts[0], "r", name)).chain(values).collect();
+            format!("{{ {decls}let r = {call}; {} }}", tuple_of(&all, bare))
+        }
     }
 }
 
-/// The value parameter of the host function `name` made of the compiled value of type `t` the
-/// reference `r` reads: a tuple's positions each made one, without a block, since what a
+/// The value parameter of the host function `name` declared `p`, of the shape `s` where it is known
+/// to take it, made of the compiled value of type `t` the reference `r` reads: at a position of a
+/// tuple a value of any type (a type variable, `Shape::Any`) copied, a tuple's positions each made one, without a block, since what a
 /// position borrows lives in temporaries of the call's statement; for a Rust library function
-/// (`deep`), a value of nested shape (`nested`) made one as a whole (`rt::Deep`).
-pub(super) fn pass_expr(t: &Ty, r: &str, name: Full, deep: bool) -> String {
+/// (`deep`), a Rust tuple of any length (`check_library`) and a value of nested shape (`nested`) made one as a whole (`rt::Deep`).
+pub(super) fn pass_expr(p: &Ty, s: Option<&Shape>, t: &Ty, r: &str, name: Full, deep: bool) -> String {
     if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| pass_expr(t, r, name, deep));
+        return tenon_lang::rt::on_new_stack(|| pass_expr(p, s, t, r, name, deep));
     }
-    match t {
-        Ty::Tuple(ts) => {
+    match (p, t) {
+        (Ty::Tuple(ps), Ty::Tuple(ts)) => {
             let parts: Vec<String> = (0..ts.len())
-                .map(|k| match holds_rc(&ts[k]) {
-                    true => given(&format!("(*{r}).{k}.clone()"), name),
-                    false => pass_expr(&ts[k], &format!("&(*{r}).{k}"), name, deep),
+                .map(|k| {
+                    let at = format!("(*{r}).{}", field(k, ts.len()));
+                    let s = match s {
+                        Some(Shape::Tuple(ss)) => ss.get(k),
+                        _ => None,
+                    };
+                    match &ps[k] {
+                        Ty::Var(_) => format!("{at}.clone()"),
+                        _ if s == Some(&Shape::Any) => format!("{at}.clone()"),
+                        p if holds_rc(p) => given(&format!("{at}.clone()"), name),
+                        p => pass_expr(p, s, &ts[k], &format!("&{at}"), name, deep),
+                    }
                 })
                 .collect();
-            format!("({},)", parts.join(", "))
+            match deep {
+                true => joined(&parts),
+                false => tuple_of(&parts, joined),
+            }
         }
         _ if deep && nested(t) => format!("rt::Deep::deep({r}, &mut Default::default())"),
         _ => pass(r),
@@ -482,17 +508,65 @@ pub(super) fn back_expr(t: &Ty, e: &str) -> String {
     }
     match t {
         Ty::Tuple(ts) => {
-            let parts: Vec<String> = ts.iter().enumerate().map(|(k, x)| back_expr(x, &format!("r.{k}"))).collect();
-            format!("{{ let r = {e}; ({},) }}", parts.join(", "))
+            let parts: Vec<String> = ts.iter().enumerate().map(|(k, x)| back_expr(x, &format!("r.{}", field(k, ts.len())))).collect();
+            format!("{{ let r = {e}; {} }}", tuple_of(&parts, joined))
         }
         _ => format!("rt::Back::back({e})"),
     }
 }
 
-/// The compiled value of the result `e` of the Rust library function of the `extern` item `name`
-/// (`rt::Out`), marked with the item for the errors of the build (`rt::back_of`).
-pub(super) fn out_expr(e: &str, name: Full) -> String {
-    format!("rt::back_of({:?}, rt::Out::out({e}))", name.to_string())
+/// The compiled value of type `t` of the result `e` of the Rust library function of the `extern`
+/// item `name` (`rt::Out`), marked with the item for the errors of the build (`rt::back_of`).
+pub(super) fn out_expr(t: &Ty, e: &str, name: Full) -> String {
+    format!("rt::back_of({:?}, {})", name.to_string(), out_value(t, e))
+}
+
+/// A Rust tuple of more than 12 positions is taken apart, inside a `match` that keeps the
+/// temporaries it borrows.
+fn out_value(t: &Ty, e: &str) -> String {
+    fn long(t: &Ty) -> bool {
+        matches!(t, Ty::Tuple(ts) if ts.len() > FLAT || ts.iter().any(long))
+    }
+    match t {
+        Ty::Tuple(ts) if long(t) => {
+            let parts: Vec<String> = ts.iter().enumerate().map(|(k, x)| out_value(x, &format!("r.{k}"))).collect();
+            format!("match {e} {{ r => {} }}", tuple_of(&parts, joined))
+        }
+        _ => format!("rt::Out::out({e})"),
+    }
+}
+
+/// The error of the `extern` item `name` declared `sig` of a Rust library whose function takes or
+/// gives a tuple of more than 12 positions where only one as a whole is converted: inside a list,
+/// an option or another library type, as a value of a `@closure` function or a `@mut` parameter.
+pub(super) fn check_library(name: Full, sig: &tenon_lang::Sig) -> R<()> {
+    fn long(t: &Ty, apart: bool) -> Option<usize> {
+        match t {
+            Ty::Tuple(ts) if !apart && ts.len() > FLAT => Some(ts.len()),
+            Ty::Tuple(ts) => ts.iter().find_map(|t| long(t, apart)),
+            Ty::Foreign(_, ts) => ts.iter().find_map(|t| long(t, false)),
+            _ => t.opt_of().and_then(|t| long(t, false)),
+        }
+    }
+    let error = |what: String, n: usize, how: &str| Err(format!("{name}: {what} holds a tuple of {n} positions {how}, where a Rust library function has one of at most {FLAT} (tenonc.md 3.1)"));
+    for p in sig.params.iter().chain(&sig.last) {
+        let (found, how) = match &p.ty {
+            Ty::Fn(..) if p.closure => {
+                let (ps, r) = p.ty.params_of();
+                (ps.iter().chain([r]).find_map(|t| long(t, false)), "in what a @closure function takes or gives")
+            }
+            Ty::Fn(..) => (None, ""),
+            t if p.mutable => (long(t, false), "in a @mut parameter"),
+            t => (long(t, true), "inside a list, an option or a library type"),
+        };
+        if let Some(n) = found {
+            return error(format!("its parameter {}:{}", p.name, p.ty), n, how);
+        }
+    }
+    match long(&sig.result, true) {
+        Some(n) => error(format!("its result {}", sig.result), n, "inside a list, an option or a library type"),
+        None => Ok(()),
+    }
 }
 
 /// The Rust path of the `extern` item of full name `full`, as it declares it.

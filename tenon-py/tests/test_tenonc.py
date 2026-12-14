@@ -27,7 +27,7 @@ PROG = (
 )
 
 # What tests/plain/aware_prog.tn writes.
-AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n"
+AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n"
 
 
 def tenonc_python(source, name, dir):
@@ -89,6 +89,16 @@ def test_values_of_the_library(plain, monkeypatch):
     s.feed("(def (inc n:num) n + 1)\n(def (fn_of g:_->_) g)")
     _, t = s.feed("((fn_of inc), (tally 1))")
     assert (t.type_name, str(t), repr(t)) == ("tally", "tally", "<tally tally>"), "tally has no show"
+
+
+def test_tuples_of_more_than_twelve_positions(monkeypatch):
+    long = module_of("long.tn", "long_py", "py-long")
+    monkeypatch.chdir(PLAIN)
+    three = tuple(range(3, 16))
+    assert long.run("(import long)\n((from 3), (both (5, (from 3))))") == (three, (three, 23))
+    assert long.run('(import long)\n(pieces "3 up")') == ("3 up", "up", 4, 1, 1, 2, 3, 4, 5, 6, 7, 8, (["3", "up"], three))
+    with pytest.raises(long.Error, match="^long.pieces: invalid digit found in string$"):
+        long.run('(import long)\n(pieces "up")')
 
 
 def test_a_foreign_value_stays_in_its_thread(plain, monkeypatch):

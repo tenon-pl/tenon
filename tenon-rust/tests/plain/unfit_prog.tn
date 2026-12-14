@@ -5,3 +5,4 @@
 s = (first_spot empty)
 (print (shown s) (spot_area s))
 (print ~1 (tally 1) (norm_num id 1i64) (count_nums id empty) (one_odd 1))
+(print (wide_in ("a", 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)) (wide_out (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)))
