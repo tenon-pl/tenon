@@ -194,3 +194,52 @@ q = 2 |> ((h:num->num = (id * 10) |> 4) ^^ (h 3)) + ((l = (list.one 3) |> 5) ^^ 
 # expect warning: def (z x y): parameter y is never used in the body
 # expect warning: z: variable q is bound and never read
 # expect value: 2
+
+# ---
+# Parts of a tuple read after its variable is assigned again.
+(import imports.flow)
+(def (hd l:[num]) (opt.else 0 (list.index 0 l)))
+(def (g n:num) t = ((list.one n), (list.one 2)) |> (a, b) = t |> t = ((list.one 7), (list.one 8)) |> (c, d) = t |> ((hd a) + (hd d), (hd b) + (hd c)))
+(print (g 1))
+
+# expect stderr: (9, 9)
+
+# ---
+# What a case takes out of a variable read after the branch assigns the variable.
+(import imports.flow)
+(def (hd l:[num]) (opt.else 0 (list.index 0 l)))
+(def (h n:num) o = (opt.some (list.one n)) |> k = (case (some v) (o = none |> (hd v)) none 9 o) |> (k, o))
+(print (h 1))
+
+# expect stderr: (1, none)
+
+# ---
+# What a case takes out of a variable read after the branch gives the variable away.
+(import imports.flow)
+(def (hd l:[num]) (opt.else 0 (list.index 0 l)))
+(def (g n:num) t = (opt.some (list.one n)) |> (case (some v) (w = (list.one t) |> ((hd v), w)) none ((0, (list.one t))) t))
+(print (g 1))
+
+# expect stderr: (1, [[1]])
+
+# ---
+# A case on a global variable whose branch calls the function again in tail position.
+(import imports.flow)
+o = (opt.some (list.one 3))
+(def (hd l:[num]) (opt.else 0 (list.index 0 l)))
+(def (f n:num) (case (some v) (if (n == 0) (hd v) (f (n - 1)) 0) none n o))
+(print (f 3))
+
+# expect stderr: 3
+
+# ---
+# A tail branch, given a global variable, that calls the function again in tail position.
+(import toy)
+p = ((list.one 1), 2)
+(def (hd t:([num], num)) (l, k) = t |> k + (opt.else 0 (list.index 0 l)))
+(def (f n:num) (toy.alt n (y = id |> 8) (y = id |> (f (n + 1))) p))
+(def (g n:num) (toy.alt n (y = id |> (hd y)) (y = id |> (g (n + (hd y)))) p))
+(print (f 2) (f 1) (g 2) (g 1))
+
+# expect stderr: 8 8 3 3
+# expect warning: f: variable y is bound and never read
