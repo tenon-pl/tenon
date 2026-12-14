@@ -1403,6 +1403,7 @@ fn may_assign(stmts: &[Stmt], y: LocalId, closures: &crate::hash::FastMap<LocalI
 }
 
 /// Marks a move of each shared local, not a word or a function, at its last read in `f`: a
+/// copy `let x = y` of the body's own statements after which nothing reads or binds `y`, or
 /// runs a closure that may. Not in a function that loops.
 fn shared_moves(f: &mut FnDef) {
     if f.loops {

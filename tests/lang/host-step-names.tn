@@ -63,7 +63,13 @@ xs = (list.one (sym "x"))
 (print (pair_name two 1) (inl two) (param two) (local two) (held 1))
 (def (three c:num a:num b:num) a + b + c)
 (print (pair_name (three 1) 1) (inl (three 1)) (param (three 1)) (local (three 1)))
+(def @inline (both f:num->num->num) ((pair_name f 1), (f 1 2)))
+(def (shared n:num) f:num->num->num = two |> l = (list.map (v:num = id |> f:num->num->num = (three v) |> (pair_name f 1)) (list.one n)) |> (l, (pair_name f 1)))
+(print (both two) (both (three 1)))
+(print (shared 1))
 
-# expect stderr: two f two two two
-# expect stderr: (three 1) f (three 1) (three 1)
+# expect stderr: two two two two two
+# expect stderr: (three 1) (three 1) (three 1) (three 1)
+# expect stderr: (two, 3) ((three 1), 4)
+# expect stderr: ([(three v)], (three v))
 # expect warning: def (held n): parameter n is never used in the body
