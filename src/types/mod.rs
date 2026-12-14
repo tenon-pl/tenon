@@ -918,17 +918,10 @@ impl Ty {
 
     /// The type written with its variables named by `names`, which gives each new one the
     /// next letter.
-    pub(crate) fn shown(&self, names: &mut Vec<u32>) -> String {
+    pub(crate) fn shown(&self, names: &mut Letters) -> String {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.shown(names));
         }
-        let name = |k: u32, names: &mut Vec<u32>| {
-            let i = names.iter().position(|n| *n == k).unwrap_or_else(|| {
-                names.push(k);
-                names.len() - 1
-            });
-            var_name(i)
-        };
         match self {
             t if t.no_result() => "a function without a result".to_string(),
             Ty::Fn(ps, r) => {
@@ -954,7 +947,7 @@ impl Ty {
             }
             Ty::RecVar(k) => format!("^{k}"),
             Ty::Var(k) if is_hole(*k) => "_".to_string(),
-            Ty::Var(k) => name(*k, names),
+            Ty::Var(k) => names.of(*k).to_string(),
         }
     }
 }
@@ -983,10 +976,28 @@ pub(crate) fn with_article(what: &str) -> String {
     }
 }
 
-/// The name of the `i`-th type variable of a signature: the `i`-th of `a` to `z`, `a1` to `z1`,
+/// The names of the type variables of a signature, each new one the next of `a` to `z`, `a1` to `z1`,
 /// `a2`, ... that names no type seen here, so that the signature reads back.
-pub(crate) fn var_name(i: usize) -> String {
-    (0..).map(letter).filter(|l| !crate::parse::names::names_type(l)).nth(i).expect("letters without end")
+#[derive(Default)]
+pub(crate) struct Letters {
+    /// By variable, when it was first named and its name.
+    of: crate::hash::FastMap<u32, (usize, String)>,
+    /// The next letter to try.
+    next: usize,
+}
+
+impl Letters {
+    pub(crate) fn of(&mut self, k: u32) -> &str {
+        let at = self.of.len();
+        let next = &mut self.next;
+        &self.of.entry(k).or_insert_with(|| loop {
+            let l = letter(*next);
+            *next += 1;
+            if !crate::parse::names::names_type(&l) {
+                break (at, l);
+            }
+        }).1
+    }
 }
 
 fn letter(i: usize) -> String {
@@ -999,7 +1010,7 @@ fn letter(i: usize) -> String {
 
 impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.shown(&mut Vec::new()))
+        f.write_str(&self.shown(&mut Letters::default()))
     }
 }
 
@@ -1033,7 +1044,7 @@ pub struct Param {
 }
 
 impl Param {
-    fn shown(&self, names: &mut Vec<u32>) -> String {
+    fn shown(&self, names: &mut Letters) -> String {
         if self.literal {
             return format!("@literal {}", self.name);
         }
@@ -1047,7 +1058,7 @@ impl Param {
 
 impl fmt::Display for Param {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.shown(&mut Vec::new()))
+        f.write_str(&self.shown(&mut Letters::default()))
     }
 }
 
@@ -1313,7 +1324,7 @@ impl Sig {
                 return m;
             }
         }
-        let names = &mut Vec::new();
+        let names = &mut Letters::default();
         let at = if self.op == Some(Operator::Prefix) { PREFIX } else { "" };
         let mut s = format!("{at}({}", crate::parse::lexer::written_name(name));
         for p in self.params.iter().chain(&self.last) {
@@ -1344,12 +1355,12 @@ use crate::parse::lexer::PREFIX;
 
 /// ` where a: s + t, b: u` for the constraints `ws`, the variables named by `names`; nothing
 /// without constraints.
-pub(crate) fn where_text(ws: &crate::types::traits::Wheres, names: &mut Vec<u32>) -> String {
+pub(crate) fn where_text(ws: &crate::types::traits::Wheres, names: &mut Letters) -> String {
     if ws.is_empty() {
         return String::new();
     }
     let mut vars: Vec<u32> = ws.iter().map(|(k, _)| *k).collect();
-    vars.sort_by_key(|k| names.iter().position(|n| n == k).unwrap_or(usize::MAX));
+    vars.sort_by_key(|k| names.of.get(k).map_or(usize::MAX, |(at, _)| *at));
     vars.dedup();
     let parts: Vec<String> = vars
         .iter()

@@ -66,7 +66,9 @@ const FLOW: Defs = Defs {
 
 /// `t`, its unknowns named by number: 0 is `a`.
 fn named(t: &Ty) -> String {
-    t.shown(&mut (0..1000).collect())
+    let mut names = crate::types::Letters::default();
+    (0..1000).for_each(|k| _ = names.of(k));
+    t.shown(&mut names)
 }
 
 impl std::fmt::Debug for C {

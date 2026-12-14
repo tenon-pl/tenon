@@ -53,7 +53,7 @@ fn matched(role: Role, p: &Ty) -> String {
     let Some([x, y]) = p.positions().and_then(|ts| <&[Ty; 2]>::try_from(ts).ok()) else {
         unreachable!("a pair")
     };
-    let names = &mut Vec::new();
+    let names = &mut crate::types::Letters::default();
     let x = x.shown(names);
     match role {
         Role::Junction => format!("take a step {} on {x}", y.shown(names)),
