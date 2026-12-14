@@ -330,13 +330,13 @@ impl Compiled {
             p.space.next_text += 1;
             (p.space.next_text - 1, p.space.at)
         });
-        let r = self.apply_ordered(items, &lexed, text_at, defs, lets).map_err(|(k, e)| at(k, e));
+        let r = self.apply_ordered(items, lexed, text_at, defs, lets).map_err(|(k, e)| at(k, e));
         super::names::parsed_mut(|p| p.space.at = outer_at);
         r
     }
 
-    fn apply_ordered(&mut self, items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
-        let (groups, together, new, deps) = order(items, lexed, defs)?;
+    fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
+        let (groups, together, new, deps) = order(items, &lexed, defs)?;
         // After the imports the text starts with, which may be libraries (`import`).
         let mut new = Some(new);
         let mut first = None;
@@ -362,8 +362,9 @@ impl Compiled {
                     super::names::read_at((text_at, k));
                     self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (k, e))
                 }
-                true => self.forms(group, items, lexed, text_at, defs, lets),
+                true => self.forms(group, items, &lexed, text_at, defs, lets),
             };
+            group.iter().for_each(|k| lexed[*k] = Ok(Default::default()));
             if let Err(e) = r {
                 failed.resize(items.len(), false);
                 group.iter().for_each(|k| failed[*k] = true);
