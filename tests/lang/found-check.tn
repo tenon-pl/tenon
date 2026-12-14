@@ -318,3 +318,21 @@ assert
 1
 
 # expect error: def (z x y): nothing tells whether y takes a value or a function, and (x |> 0) is read in another way for each: write y:TYPE
+
+# ---
+# What waits for another one is decided after that.
+(import imports.flow)
+(def (k2 a b) a)
+(def (z p:_->_ q:_ x) (x p (k2 (k2 1) (x id x))))
+1
+
+# expect error: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
+
+# ---
+# An argument of `x` that is no function of several parameters is decided too where `x` itself cannot be one.
+(import imports.flow)
+(def (tk h:num->num k:num->num) 1)
+(def (z r x) (x (id + (x x r)) tk))
+1
+
+# expect error: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE

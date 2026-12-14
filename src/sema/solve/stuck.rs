@@ -51,8 +51,15 @@ impl Solver {
             return cycles.into_iter().filter(|id| self.all[id.0 as usize].rank == rank).collect();
         }
         let ids = self.of_rank(Rank::Untold);
-        let free: Vec<Id> = ids.iter().copied().filter(|id| !self.waits_for_others(*id)).collect();
-        if free.is_empty() { ids } else { free }
+        let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
+        if free.is_empty() {
+            return blocked;
+        }
+        for id in blocked {
+            let c = &self.all[id.0 as usize];
+            self.stuck.push(Reverse((c.rank, c.at, id, c.turn)));
+        }
+        free
     }
 
     /// Takes the stuck constraints of `rank`, which is the first left, in the order of the text.
@@ -273,7 +280,10 @@ impl Solver {
         let count = |s: &Solver, t: T| s.types.function(t).map_or(0, |(ps, _)| ps.len());
         let several: Vec<T> = uses.iter().filter(|(_, _, t)| count(self, *t) > 1).map(|(_, u, _)| self.types.root(*u)).collect();
         if !several.is_empty() {
-            uses.retain(|(_, u, t)| count(self, *t) != 1 || !several.contains(&self.types.root(*u)));
+            let (kept, left): (Vec<_>, Vec<_>) = uses.into_iter().partition(|(_, u, t)| count(self, *t) != 1 || !several.contains(&self.types.root(*u)));
+            uses = kept;
+            // Those kept may all fail and tell no type.
+            left.into_iter().for_each(|(id, ..)| self.look_at(id));
         }
         let mut by: FastMap<T, Vec<(Id, T)>> = FastMap::default();
         for (id, u, t) in &uses {
