@@ -987,6 +987,16 @@ back! {
     Option<std::path::PathBuf> => Option<Arc<str>>, |x| x.map(Back::back);
 }
 
+/// A value of a library's type with type parameters whose parts of the `K`th one `each` makes a
+/// `B` of, in order: a list of the Rust type a typed host function takes or gives from one of the
+/// type compiled code holds, and back. A library implements it for its type by value, and for a
+/// reference to it, whose parts are references.
+pub trait Each<const K: usize, B>: Sized {
+    type Part;
+    type Of;
+    fn each(self, f: impl FnMut(Self::Part) -> B) -> Self::Of;
+}
+
 /// A compiled value made of a Rust library function's result `a`: a number of the Rust number
 /// types `Pass` makes, a text of `String`, `&str`, `Box<str>`, `Cow<str>`, `Path`, `PathBuf`
 /// (lossy) or `Arc<str>`, a foreign value put in its `Rc` or as it is, a copy of what a
@@ -1004,8 +1014,9 @@ pub fn back_of<T>(name: &str, x: T) -> T {
     x
 }
 
-/// `x`, an argument of a Rust library function made the Rust type `T` its `@rust T` names, which
-/// rustc then infers the conversion from.
+/// `x` at the type `T`, which rustc then infers the rest from: an argument of a Rust library
+/// function at the type its `@rust T` names, a typed host function's result whose type no
+/// argument tells.
 #[inline(always)]
 pub fn arg_as<T>(x: T) -> T {
     x

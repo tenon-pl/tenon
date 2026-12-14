@@ -282,12 +282,13 @@ fn callee(c: &Callee) -> String {
 fn shape(s: &Shape) -> String {
     match s {
         Shape::Any => "any".into(),
-        Shape::Word => "word".into(),
-        Shape::Float => "float".into(),
-        Shape::Str => "str".into(),
+        Shape::Word(..) => "word".into(),
+        Shape::Float(..) => "float".into(),
+        Shape::Str(..) => "str".into(),
         Shape::Obj(_, n, args) if args.is_empty() => n.to_string(),
         Shape::Obj(_, n, args) => format!("({n} {})", args.iter().map(shape).collect::<Vec<_>>().join(" ")),
         Shape::Opt(s) => format!("{}?", shape(s)),
+        Shape::Ref(s) => shape(s),
         Shape::Tuple(ss) => format!("({})", ss.iter().map(shape).collect::<Vec<_>>().join(", ")),
         Shape::Step(a, b) => format!("{}->{}", shape(a), shape(b)),
         Shape::Cond(a) => format!("{}->bool", shape(a)),

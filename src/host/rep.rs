@@ -37,8 +37,9 @@ impl Carrier {
 }
 
 /// The values a Rust type stands for, which `install` checks against declared types: those of
-/// any type, of a type carried as a word, a float or a text, of the foreign type the Rust type
-/// of this id holds (with the shapes of its type arguments, where it says them), of the `@rust Option` alias, of a tuple; a function from
+/// any type, of a type carried as a word, a float or a text (the Rust type's id and name), of the
+/// foreign type the Rust type of this id holds (with the shapes of its type arguments, where it
+/// says them), of the `@rust Option` alias, of a tuple; a reference to such a value (`Ref`); a function from
 /// the first to the second (`Step`), a condition on the first (`Cond`), the functions of a
 /// parameter written `...` (`Many`), the run's context (`Cx`), a `@tail` parameter called on
 /// the first (`TailParam`), a result that has one called on the first (`Tail`), the dictionary
@@ -47,12 +48,13 @@ impl Carrier {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shape {
     Any,
-    Word,
-    Float,
-    Str,
+    Word(std::any::TypeId, &'static str),
+    Float(std::any::TypeId, &'static str),
+    Str(std::any::TypeId, &'static str),
     Obj(std::any::TypeId, &'static str, Vec<Shape>),
     Opt(Box<Shape>),
     Tuple(Vec<Shape>),
+    Ref(Box<Shape>),
     Step(Box<Shape>, Box<Shape>),
     Cond(Box<Shape>),
     Many(Box<Shape>),
@@ -64,19 +66,67 @@ pub enum Shape {
     Nothing,
 }
 
+impl Shape {
+    /// The shape of the Rust type `T` written `name`, a value of the carrier `c` without parts.
+    pub(crate) fn leaf<T: ?Sized + 'static>(c: fn(std::any::TypeId, &'static str) -> Shape, name: &'static str) -> Shape {
+        c(std::any::TypeId::of::<T>(), name)
+    }
+
+    /// Whether a word, float or text of it is of a Rust type of a library's own, which holds only
+    /// the type registered with it.
+    pub fn library_own(&self) -> bool {
+        match self {
+            Shape::Word(id, _) | Shape::Float(id, _) | Shape::Str(id, _) => !of_carrier(*id),
+            Shape::Opt(s) | Shape::Ref(s) | Shape::Cond(s) | Shape::Many(s) | Shape::TailParam(s) | Shape::Tail(s) | Shape::Apply(s) => s.library_own(),
+            Shape::Obj(_, _, ss) | Shape::Tuple(ss) => ss.iter().any(Shape::library_own),
+            Shape::Step(a, b) => a.library_own() || b.library_own(),
+            Shape::Any | Shape::Cx | Shape::Dict | Shape::Nothing => false,
+        }
+    }
+
+    /// Whether a value of any type is in it.
+    pub fn has_any(&self) -> bool {
+        match self {
+            Shape::Any => true,
+            Shape::Opt(s) | Shape::Ref(s) | Shape::Cond(s) | Shape::Many(s) | Shape::TailParam(s) | Shape::Tail(s) | Shape::Apply(s) => s.has_any(),
+            Shape::Obj(_, _, ss) | Shape::Tuple(ss) => ss.iter().any(Shape::has_any),
+            Shape::Step(a, b) => a.has_any() || b.has_any(),
+            Shape::Word(..) | Shape::Float(..) | Shape::Str(..) | Shape::Cx | Shape::Dict | Shape::Nothing => false,
+        }
+    }
+}
+
+/// Whether `id` is a Rust type `Rep` is implemented for here, which holds the values of every
+/// type of its carrier, not a library's own.
+pub(crate) fn of_carrier(id: std::any::TypeId) -> bool {
+    use std::any::TypeId;
+    word_ends(id).is_some() || [TypeId::of::<f64>(), TypeId::of::<f32>(), TypeId::of::<str>(), TypeId::of::<String>(), TypeId::of::<Arc<str>>()].contains(&id)
+}
+
+/// The words of the least and the greatest value of the Rust type `id`, an integer type or `bool`.
+pub(crate) fn word_ends(id: std::any::TypeId) -> Option<[u64; 2]> {
+    macro_rules! ends {
+        ($($t:ty),*) => {
+            [(std::any::TypeId::of::<bool>(), [0, 1]), $((std::any::TypeId::of::<$t>(), [<$t>::MIN as u64, <$t>::MAX as u64])),*]
+        };
+    }
+    ends!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(t, _)| *t == id).map(|(_, e)| e)
+}
+
 impl std::fmt::Display for Shape {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Shape::Any => f.write_str("any value"),
-            Shape::Word => f.write_str("a word"),
-            Shape::Float => f.write_str("a float"),
-            Shape::Str => f.write_str("a text"),
+            Shape::Word(..) => f.write_str("a word"),
+            Shape::Float(..) => f.write_str("a float"),
+            Shape::Str(..) => f.write_str("a text"),
             Shape::Obj(_, n, args) if args.is_empty() => f.write_str(&crate::types::with_article(n)),
             Shape::Obj(_, n, args) => {
                 let args: Vec<String> = args.iter().map(Shape::to_string).collect();
                 write!(f, "{} of {}", crate::types::with_article(n), args.join(", "))
             }
             Shape::Opt(s) => write!(f, "none or {s}"),
+            Shape::Ref(s) => s.fmt(f),
             Shape::Tuple(ss) => {
                 let ss: Vec<String> = ss.iter().map(Shape::to_string).collect();
                 write!(f, "({})", ss.join(", "))
@@ -130,7 +180,7 @@ pub(crate) fn word(v: &Value) -> u64 {
 impl Rep for u64 {
     const CARRIER: Carrier = Carrier::Word;
     fn shape() -> Shape {
-        Shape::Word
+        Shape::leaf::<u64>(Shape::Word, "u64")
     }
     #[inline(always)]
     fn from_word(n: u64) -> u64 {
@@ -154,7 +204,7 @@ impl Rep for u64 {
 impl Rep for bool {
     const CARRIER: Carrier = Carrier::Word;
     fn shape() -> Shape {
-        Shape::Word
+        Shape::leaf::<bool>(Shape::Word, "bool")
     }
     #[inline(always)]
     fn from_word(n: u64) -> bool {
@@ -181,7 +231,7 @@ macro_rules! int_reps {
         impl Rep for $t {
             const CARRIER: Carrier = Carrier::Word;
             fn shape() -> Shape {
-                Shape::Word
+                Shape::leaf::<$t>(Shape::Word, stringify!($t))
             }
             #[inline(always)]
             fn from_word(n: u64) -> $t {
@@ -209,7 +259,7 @@ int_reps!(usize, isize, u8, u16, u32, i8, i16, i32, i64);
 impl Rep for f32 {
     const CARRIER: Carrier = Carrier::Float;
     fn shape() -> Shape {
-        Shape::Float
+        Shape::leaf::<f32>(Shape::Float, "f32")
     }
     #[inline]
     fn from_value(v: &Value) -> f32 {
@@ -224,7 +274,7 @@ impl Rep for f32 {
 impl Rep for f64 {
     const CARRIER: Carrier = Carrier::Float;
     fn shape() -> Shape {
-        Shape::Float
+        Shape::leaf::<f64>(Shape::Float, "f64")
     }
     #[inline]
     fn from_value(v: &Value) -> f64 {
@@ -242,7 +292,7 @@ impl Rep for f64 {
 impl Rep for Arc<str> {
     const CARRIER: Carrier = Carrier::Str;
     fn shape() -> Shape {
-        Shape::Str
+        Shape::leaf::<Arc<str>>(Shape::Str, "Arc<str>")
     }
     #[inline]
     fn from_value(v: &Value) -> Arc<str> {
@@ -260,7 +310,7 @@ impl Rep for Arc<str> {
 impl Rep for String {
     const CARRIER: Carrier = Carrier::Str;
     fn shape() -> Shape {
-        Shape::Str
+        Shape::leaf::<String>(Shape::Str, "String")
     }
     fn from_value(v: &Value) -> String {
         str::from_ref(v).to_string()
@@ -314,7 +364,7 @@ impl<T: Foreign> RepRef for T {
 
 impl RepRef for str {
     fn shape() -> Shape {
-        Shape::Str
+        Shape::leaf::<str>(Shape::Str, "str")
     }
     #[inline]
     fn from_ref(v: &Value) -> &str {
@@ -368,7 +418,7 @@ impl<T: RepRef + ?Sized + 'static> Arg for &T {
     type Of<'a> = &'a T;
     const BORROWED: bool = true;
     fn shape() -> Shape {
-        T::shape()
+        Shape::Ref(Box::new(T::shape()))
     }
     #[inline]
     fn arg(v: &Value) -> &T {
@@ -481,10 +531,9 @@ tuple_args!(
     (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7, A8 8, A9 9, A10 10, A11 11)
 );
 
-/// The result of a built-in written as a Rust function.
+/// A value a built-in written as a Rust function gives: its result, the value of one that is a
+/// `Result` (`HostRet`), or a part of one.
 pub trait Ret {
-    /// It is a `Result`, whose error ends the run.
-    const FALLIBLE: bool = false;
     fn ret(self) -> Result<Value, Error>;
     fn shape() -> Shape;
     /// The word that holds it, for a result carried as `word`.
@@ -543,21 +592,6 @@ impl<T: Ret> Ret for Option<T> {
             Some(x) => Ok(Value::some(x.ret()?)),
             None => Ok(Value::none()),
         }
-    }
-}
-
-impl<T: Ret> Ret for Result<T, Error> {
-    const FALLIBLE: bool = true;
-    fn shape() -> Shape {
-        T::shape()
-    }
-    #[inline]
-    fn ret(self) -> Result<Value, Error> {
-        self?.ret()
-    }
-    #[inline(always)]
-    fn word(self) -> Result<u64, Error> {
-        self?.word()
     }
 }
 
@@ -953,7 +987,7 @@ impl<'s, R: Data + 'static> EachArg for &'s [&'s (dyn Apply<R> + 's)] {
 }
 
 /// What a typed host function gives: a value (`Ret`), or a `@tail` parameter's call (`Tail`),
-/// which the code that called it makes. `Out` is what the code of its built-in makes of it
+/// which the code that called it makes, or a `Result` of one, whose error ends the run. `Out` is what the code of its built-in makes of it
 /// (`out`), and `native` makes that code from `f`, the call and the value of its last parameter
 /// to `Out`.
 pub trait HostRet: Sized {
@@ -970,7 +1004,7 @@ pub trait HostRet: Sized {
 
 impl<T: Ret> HostRet for T {
     type Out = Value;
-    const FALLIBLE: bool = T::FALLIBLE;
+    const FALLIBLE: bool = false;
     #[inline(always)]
     fn out(self) -> Result<Value, Error> {
         self.ret()
@@ -978,6 +1012,25 @@ impl<T: Ret> HostRet for T {
     #[inline(always)]
     fn word_out(self) -> Result<u64, Error> {
         self.word()
+    }
+    fn native(f: impl Fn(&Call, Last<'_>) -> Result<Value, Error> + Send + Sync + 'static, typed: Typed) -> NativeFn {
+        NativeFn::with_typed(f, typed)
+    }
+    fn shape() -> Shape {
+        <T as Ret>::shape()
+    }
+}
+
+impl<T: Ret> HostRet for Result<T, Error> {
+    type Out = Value;
+    const FALLIBLE: bool = true;
+    #[inline(always)]
+    fn out(self) -> Result<Value, Error> {
+        self?.ret()
+    }
+    #[inline(always)]
+    fn word_out(self) -> Result<u64, Error> {
+        self?.word()
     }
     fn native(f: impl Fn(&Call, Last<'_>) -> Result<Value, Error> + Send + Sync + 'static, typed: Typed) -> NativeFn {
         NativeFn::with_typed(f, typed)
@@ -1039,7 +1092,7 @@ macro_rules! natives {
             fn native(self, path: &'static str) -> NativeFn {
                 let shapes = [$((<$a as HostArg>::shape(), <$a as HostArg>::BORROWED, <$a as HostArg>::WHOLE),)* $((<$last as Arg>::shape(), <$last as Arg>::BORROWED, <$last as Arg>::TAKES))?];
                 let typed = typed(path, std::any::type_name::<fn($($a,)* $($last)?) -> R>(), shapes, <R as HostRet>::shape(), <R as HostRet>::FALLIBLE);
-                let words = (!typed.takes_cx && typed.params.iter().all(|p| *p == Shape::Word) && typed.result == Shape::Word).then(|| Words {
+                let words = (!typed.takes_cx && typed.params.iter().all(|p| matches!(p, Shape::Word(..))) && matches!(typed.result, Shape::Word(..))).then(|| Words {
                     call: Box::new(move |ws: &[u64]| {
                         let mut k = 0;
                         $(let $a = <$a as HostArg>::of_word(ws[k]);
@@ -1162,7 +1215,7 @@ fn typed<const N: usize>(path: &'static str, sig: &'static str, shapes: [(Shape,
 }
 
 /// A function of the run's context alone.
-impl<F, R: Ret + 'static> Native<fn(&'static Cx<'static>) -> (R,)> for F
+impl<F, R: HostRet<Out = Value> + 'static> Native<fn(&'static Cx<'static>) -> (R,)> for F
 where
     F: for<'x> Fn(&'x Cx<'x>) -> R + Copy + Send + Sync + 'static,
 {
@@ -1177,7 +1230,7 @@ where
             fallible: R::FALLIBLE,
             takes_cx: true,
         };
-        NativeFn::with_typed(move |c, _| self(c.cx()).ret(), typed)
+        NativeFn::with_typed(move |c, _| self(c.cx()).out(), typed)
     }
 }
 

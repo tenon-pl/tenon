@@ -239,3 +239,19 @@ time_limit:num = unlimited
 
 # The round n.
 (extern @rust crate::toy::hour (lap n:num) lap)
+
+# The elements of l, the last first: a function of any type at a tuple of more than 12 positions,
+# as those below.
+(extern @rust crate::toy::turned (turned_long l:[(num, num, num, num, num, num, num, num, num, num, num, num, num)]) [(num, num, num, num, num, num, num, num, num, num, num, num, num)])
+
+# The number of elements of l.
+(extern @rust crate::toy::counts (counts_long l:[(num, num, num, num, num, num, num, num, num, num, num, num, num)]) num)
+
+# The second of t, then the first.
+(extern @rust crate::toy::swapped (swap_long t:((num, num, num, num, num, num, num, num, num, num, num, num, num), num)) (num, (num, num, num, num, num, num, num, num, num, num, num, num, num)))
+
+# What x holds, else y.
+(extern @rust crate::toy::or (or_long x:(num, num, num, num, num, num, num, num, num, num, num, num, num)? y:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (num, num, num, num, num, num, num, num, num, num, num, num, num))
+
+# x as it is.
+(extern @rust crate::toy::skip (keep_long x:([(num, num, num, num, num, num, num, num, num, num, num, num, num)], num)) ([(num, num, num, num, num, num, num, num, num, num, num, num, num)], num))

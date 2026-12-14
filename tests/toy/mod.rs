@@ -130,6 +130,23 @@ pub fn first_of_two<A, B>(t: (A, B)) -> A {
     t.0
 }
 
+pub fn turned<A>(mut l: List<A>) -> List<A> {
+    l.reverse();
+    l
+}
+
+pub fn counts<A>(l: &List<A>) -> usize {
+    l.len()
+}
+
+pub fn swapped<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+pub fn or<A>(x: Option<A>, y: A) -> A {
+    x.unwrap_or(y)
+}
+
 /// `x` where `f` gives a value for it.
 pub fn held_for<A: Clone, S: Step<A, A>>(cx: &Cx, f: &S, x: A) -> Result<A, Error> {
     f.call(cx, x.clone())?;
@@ -450,6 +467,11 @@ pub fn library() -> Library {
     l.typed("toy.skip", typed!(skip::<Value>));
     l.typed("toy.held_num", typed!(held_for::<Value, RunStep<Value, Value>>));
     l.typed("toy.held_long", typed!(held_for::<Value, RunStep<Value, Value>>));
+    l.typed("toy.turned_long", typed!(turned::<Value>));
+    l.typed("toy.counts_long", typed!(counts::<Value>));
+    l.typed("toy.swap_long", typed!(swapped::<Value, Value>));
+    l.typed("toy.or_long", typed!(or::<Value>));
+    l.typed("toy.keep_long", typed!(skip::<Value>));
     l.typed("toy.first_of_two", typed!(first_of_two::<Value, Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));

@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use tenon_lang::{Cx, Error, Options, Program, execute};
-use tenon_rust_toy::{binds, globals, limit, loops, memo, steps, toy, words};
+use tenon_rust_toy::{binds, globals, limit, longs, loops, memo, steps, toy, words};
 
 type Run = fn(&Cx) -> Result<Option<String>, Error>;
 
@@ -31,7 +31,7 @@ fn run(f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> String {
 #[test]
 fn compiled_programs_give_what_the_closure_compilation_gives() {
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
-    let programs: [(&str, Run); 7] = [("programs/memo.tn", memo::run), ("programs/steps.tn", steps::run), ("programs/limit.tn", limit::run), ("programs/loops.tn", loops::run), ("programs/globals.tn", globals::run), ("programs/binds.tn", binds::run), ("programs/words.tn", words::run)];
+    let programs: [(&str, Run); 8] = [("programs/memo.tn", memo::run), ("programs/steps.tn", steps::run), ("programs/limit.tn", limit::run), ("programs/loops.tn", loops::run), ("programs/globals.tn", globals::run), ("programs/binds.tn", binds::run), ("programs/words.tn", words::run), ("programs/longs.tn", longs::run)];
     for (path, compiled) in programs {
         let text = std::fs::read_to_string(path).unwrap();
         let closure = run(|o| {

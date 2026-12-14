@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Deep, Given, Out, Owned, Part, Pass, Same, Word};
+use tenon_lang::rt::{Conv, Deep, Each, Given, Out, Owned, Part, Pass, Same, Word};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::Eq;
 
@@ -341,6 +341,24 @@ impl<'a, X, A: Part<'a, X>> Deep<'a, List<X>> for &'a [A] {
     fn deep(x: &'a List<X>, s: &'a mut Vec<A>) -> &'a [A] {
         *s = x.iter().map(A::part).collect();
         s
+    }
+}
+
+impl<T, B> Each<0, B> for List<T> {
+    type Part = T;
+    type Of = List<B>;
+    #[inline(always)]
+    fn each(self, f: impl FnMut(T) -> B) -> List<B> {
+        self.into_iter().map(f).collect()
+    }
+}
+
+impl<'a, T, B> Each<0, B> for &'a List<T> {
+    type Part = &'a T;
+    type Of = List<B>;
+    #[inline(always)]
+    fn each(self, f: impl FnMut(&'a T) -> B) -> List<B> {
+        self.iter().map(f).collect()
     }
 }
 

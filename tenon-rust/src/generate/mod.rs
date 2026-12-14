@@ -7,12 +7,14 @@
 //! global variables thread-local cells bound in `rt::scope`s, listed for the hosts' `on_start`; a function calling itself in tail position a `loop`; the name
 //! of a closure a slice of a static of the source text it is written in, each emitted once. A built-in is
 //! called by the Rust path its item declares (`crate::` the crate the code is built in) through
-//! `rt::host`, its arguments and result made by `rt::Pass` and `rt::Back`, so the code fits any
-//! Rust signature the language takes for the declaration.
+//! `rt::host`, its arguments and result made the Rust types of its shapes where those are known
+//! (`convert`), else by `rt::Pass` and `rt::Out`, which fit any Rust signature of a library
+//! function that docs/tenonc.md 3 takes for the declaration.
 
 mod body;
 mod calls;
 mod closures;
+mod convert;
 mod dicts;
 mod register;
 mod tuples;
@@ -26,7 +28,6 @@ use tenon_lang::ir::*;
 use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
-use calls::back_expr;
 use uses::{cycles, gives_new};
 
 pub use register::{Source, host_registration, registration};
@@ -228,11 +229,19 @@ impl<'p> Gen<'p> {
             writeln!(globals, "fn lit{i}() -> {t} {{ L{i}.with(|l| {}.expect(\"the literals are converted when the program starts\")) }}", cell.read("l")).unwrap();
             let host = l.callee.host.as_ref().ok_or_else(|| format!("the built-in {} without a Rust function", l.callee.name))?;
             let text = format!("{:?}", l.text.to_string());
+            let text = match host.sig.as_ref().map(|s| &s.params[0].shape) {
+                Some(s @ Shape::Str(..)) => format!("<{}>::from({text})", self.shape_ty(s, &Ty::Nothing)?),
+                _ => text,
+            };
             let call = match &host.sig {
                 Some(s) if !s.takes_cx => format!("rt::wrap({}({text})).ok({:?})?", host.path, l.callee.name.to_string()),
                 _ => format!("rt::wrap(rt::host(cx, {}, ({text},))).ok({:?})?", host.path, l.callee.name.to_string()),
             };
-            writeln!(reset, "    let v: {t} = {};\n    L{i}.with(|l| {});", back_expr(&l.ty, &call), cell.put("l", "Some(v)")).unwrap();
+            let v = match &host.sig {
+                Some(s) => self.result(&s.result, &l.ty, &call, true)?,
+                None => format!("rt::Back::back({call})"),
+            };
+            writeln!(reset, "    let v: {t} = {v};\n    L{i}.with(|l| {});", cell.put("l", "Some(v)")).unwrap();
         }
         let mut read = Vec::new();
         for (i, g) in self.p.globals.iter().enumerate() {
