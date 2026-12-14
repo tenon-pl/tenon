@@ -115,6 +115,7 @@ fn many_blocks_and_function_bodies_nest() {
     let ap = "(def (ap f:num->num x:num) (f x))";
     module(&format!("x = 1\n{}", nest("(x && ", "x", ")", 2000)));
     module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap ", "(id + 1)", " id)", 1500)));
+    module(&format!("(def (inc x:num) x + 1)\n{} |> {}", nest("(list.one ", "1", ")", 200), nest("(list.map ", "inc", ")", 200)));
     // Each body binds a variable of the function; each binds one of its own, which a body inside it reads.
     module(&format!("{ap}\n(def (g x:num) y = x |> {})\n(g 1)", nest("(if (x > 1) (y = y + 1 |> ", "y", ") 0 0)", 700)));
     module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap (y = id |> z = (ap (id + y) 1) |> y = z + 1 |> y |> ", "id", ") id)", 400)));
