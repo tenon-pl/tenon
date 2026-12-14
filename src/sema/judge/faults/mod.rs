@@ -118,7 +118,7 @@ impl<'t, 'a> Faults<'t, 'a> {
         }));
         found.extend(all.iter().enumerate().map(|(k, e)| (e.at, Found::Fault(k))));
         if all.is_empty() {
-            found.extend(j.names.iter().enumerate().filter(|(_, (_, t))| function(*t)).map(|(k, (i, _))| (j.after(*i), Found::Called(k))));
+            found.extend(j.names.iter().enumerate().filter(|(_, (_, t, _))| function(*t)).map(|(k, (i, ..))| (j.after(*i), Found::Called(k))));
         }
         found.extend(j.own.iter().enumerate().filter(|(_, o)| nothing(o.result)).map(|(k, _)| (j.after(j.texts[k].0), Found::Body)));
         let (at, what) = found.into_iter().min()?;
@@ -129,7 +129,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Found::Wrong(k) => self.wrong(i, j.wrong[k].1),
             Found::Operand(k) | Found::Bound(k) => self.held(k, all),
             Found::Fault(k) => self.fault(&all[k]),
-            Found::Called(k) => self.called(i, j.names[k].1),
+            Found::Called(k) => self.called(i, j.names[k].1, j.names[k].2),
             Found::Body => self.wrong(i, Wrong::Body),
         };
         let whole = |e: String| match self.text.own(i) {

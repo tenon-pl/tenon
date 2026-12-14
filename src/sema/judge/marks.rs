@@ -45,8 +45,9 @@ pub(super) fn sig(f: &Fun) -> &Sig {
 }
 
 /// What stands before a node.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum Before {
+    #[default]
     Nothing,
     /// The value at the call of the `@inline` function whose body is read, which a parameter written
     /// alone does not read.
