@@ -388,7 +388,7 @@ pub struct Field {
     pub on: Atom,
     pub at: Places,
     /// After `ownership`: nothing reads this place of `on` until the `Change` that puts another value
-    /// there and moves `on`, so it may be moved out and left empty.
+    /// there and moves `on`, so it is moved out and the place left empty.
     pub takes: bool,
 }
 

@@ -113,6 +113,22 @@ w = (out ((mid2 (0, i)), "b"))
 # expect stderr: (4, [3, 3, 3, 3])
 
 # ---
+# One field is added to and another only read while that is made.
+(import imports.flow)
+(type @derive show in <in: (l: [num], n: num)>)
+(type @derive show p <p: (a: [num], b: [num], i: in, t: text)>)
+(type @derive show q <q1: (c: [num], d: [num], j: in) | q2: (j: in, n: num, d: [num], c: [num])>)
+(def (add v) v |> (.a = (list.concat .a (if (list.any (id > 1) .b) (list.one 5) empty)), .i = (.i |> (.in.n = (list.index 0 (.a v) |> (case (some e) e none 9))))))
+(def (add_in v) v |> (.j = (.j |> (.in.l = (list.concat .in.l .in.l))), .c = (if (list.any (id > 1) .d) (list.concat .c .d) .c)))
+(def (go k:num v) v |> (if (k < 1) id (add |> (go (k - 1)))))
+i = (in ((list.one 1), 2))
+(print (go 2 (p (empty, (list.one 2), i, "t"))) (go 1 (p ((list.one 3), empty, i, "t"))))
+(print (add_in (add_in (q1 (empty, (list.one 2), i)))) (add_in (q2 (i, 0, empty, (list.one 4)))) i)
+
+# expect stderr: (p ([5, 5], [2], (in ([1], 5)), t)) (p ([3], [], (in ([1], 3)), t))
+# expect stderr: (q1 ([2, 2], [2], (in ([1, 1, 1, 1], 2)))) (q2 ((in ([1, 1], 2)), 0, [], [4])) (in ([1], 2))
+
+# ---
 # A tag with one field carries the value itself.
 (import imports.flow)
 (type @derive show l <l: (xs: [num])>)

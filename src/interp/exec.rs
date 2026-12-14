@@ -1497,7 +1497,8 @@ impl<'f> Cc<'f> {
                     all
                 })
             };
-            let mut out = crate::ir::own::fields_out(stmts, &self.f.locals, closures, |i, x| self.moved(stmts[i], &all_ops[i], here).place(x).is_some());
+            let fields = crate::ir::own::fields_out(stmts, &self.f.locals, closures, |i, x| self.moved(stmts[i], &all_ops[i], here).place(x).is_some());
+            let mut out: Vec<usize> = fields.into_iter().flatten().filter(|(_, out)| *out).map(|(i, _)| i).collect();
             out.sort_unstable();
             out
         };

@@ -671,7 +671,7 @@ impl<'f> Fc<'f> {
     }
 
     /// Binds `l` to the field `x`: a reference to it where `lent`, or the value moved out, the rest then
-    /// held in a local of its own (`open`), where one held alone may be changed itself; else false.
+    /// held in a local of its own (`open`), where it may be; else false.
     fn field_at(&mut self, g: &mut Gen, l: LocalId, x: &Field, lent: bool, out: &mut String) -> R<bool> {
         if lent {
             let v = self.field_ref(g, x)?;
@@ -680,10 +680,8 @@ impl<'f> Fc<'f> {
             self.repr[l as usize] = borrowed(self.f, l);
             return Ok(true);
         }
-        let ty = &self.f.local(l).ty;
-        let alone = !matches!(ty, Ty::Fn(..)) && !matches!(ty.carrier(), Some(Carrier::Word | Carrier::Float | Carrier::Str));
         let Atom::Local(on) = x.on else { return Ok(false) };
-        if !x.takes || !alone || self.is_alias(on) {
+        if !x.takes {
             return Ok(false);
         }
         let had = self.open.get(&on).cloned();

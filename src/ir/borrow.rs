@@ -527,6 +527,11 @@ impl<'a> Check<'a> {
         }
         let arms: Vec<_> = given.iter().filter(|c| c.branch).map(|c| self.arm(&c.body, &c.params, live)).collect::<Result<_, _>>()?;
         arms.into_iter().flatten().for_each(|l| live.insert(l));
+        if let Some(Rhs::Field(Field { on: Atom::Local(y), takes: true, .. })) = r
+            && let Some(x) = self.reader(*y, &|x| live.contains(&x))
+        {
+            return Err(format!("a field taken out of {} while {}, which refers into it, may be read", self.name(*y), self.name(x)));
+        }
         if let Some(Rhs::Call(c @ Call { tail: Tail::Loop { .. }, .. })) = r {
             for (q, a) in self.params.iter().zip(c.args.iter().chain([&c.input])) {
                 let same = match a {

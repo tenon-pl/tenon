@@ -8,6 +8,7 @@
 
 use super::walk::{Scoped, closure_binds};
 use super::*;
+use crate::host::rep::Carrier;
 use rustc_hash::FxHashSet;
 use std::collections::BTreeSet;
 
@@ -614,7 +615,7 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
 
 /// Marks each read of a field of `f` that may move it out (`Field::takes`).
 fn take_fields(f: &mut FnDef) {
-    let mut found: FxHashSet<usize> = Default::default();
+    let mut found: crate::hash::FastMap<usize, bool> = Default::default();
     let closures = std::cell::OnceCell::new();
     each_block(&f.body, &mut |b| {
         let stmts: Vec<&Stmt> = b.stmts.iter().collect();
@@ -625,49 +626,57 @@ fn take_fields(f: &mut FnDef) {
                 all
             })
         };
-        let out = fields_out(&stmts, &f.locals, closures, |i, x| stmts[i].moves.contains(&x));
-        found.extend(out.into_iter().map(|i| std::ptr::from_ref(stmts[i]) as usize));
+        for fields in fields_out(&stmts, &f.locals, closures, |i, x| stmts[i].moves.contains(&x)) {
+            // No field read before one is moved out refers into the value.
+            let last = fields.iter().filter(|(i, out)| *out && stmts[*i].lends.is_empty()).map(|(i, _)| *i).max();
+            let before = fields.into_iter().filter(|(i, _)| last.is_some_and(|last| *i <= last));
+            found.extend(before.map(|(i, out)| (std::ptr::from_ref(stmts[i]) as usize, out)));
+        }
     });
     if found.is_empty() {
         return;
     }
     each_stmt_mut(&mut f.body, &mut |s| {
         let at = std::ptr::from_ref(&*s) as usize;
-        if let StmtKind::Let(_, Rhs::Field(x)) = &mut s.kind {
-            x.takes = s.lends.is_empty() && found.contains(&at);
+        if let StmtKind::Let(_, Rhs::Field(x)) = &mut s.kind
+            && let Some(out) = found.get(&at)
+        {
+            x.takes = *out;
+            s.lends.clear();
         }
     });
 }
 
-/// The places in `stmts`, the statements of a block, of those that read a field, not copied as a word, of
-/// a local which the next statement that touches it but to read other fields changes there and moves,
-/// as `moved` says of a place and a local.
-pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<usize> {
-    let (mut out, mut first): (_, crate::hash::FastMap<LocalId, usize>) = (Vec::new(), Default::default());
+/// For each change in `stmts`, the statements of a block, of a local that it moves (`moved`, of a place and
+/// a local), the places of those that read its fields before and after all others that touch it, and
+/// whether each may move the field out: it is the last to read it, the change fills it, and the value
+/// may be one that is changed itself where nothing else holds it.
+pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<Vec<(usize, bool)>> {
+    let alone = |t: &Ty| !matches!(t, Ty::Fn(..)) && !matches!(t.carrier(), Some(Carrier::Word | Carrier::Float | Carrier::Str));
+    let (mut all, mut first): (_, crate::hash::FastMap<LocalId, usize>) = (Vec::new(), Default::default());
     for (i, s) in stmts.iter().enumerate() {
         match &s.kind {
             StmtKind::Let(_, Rhs::Field(Field { on: Atom::Local(x), .. })) => _ = first.entry(*x).or_insert(i),
             StmtKind::Let(_, Rhs::Change(Change { on: Atom::Local(x), with })) => {
                 let Some(from) = first.remove(x).filter(|_| moved(i, *x)) else { continue };
                 let changed: FxHashSet<usize> = with.iter().map(|(_, at)| at[0].at).collect();
-                let mut read: FxHashSet<usize> = Default::default();
+                let (mut out, mut read): (_, FxHashSet<usize>) = (Vec::new(), Default::default());
                 for k in (from..i).rev() {
                     match &stmts[k].kind {
                         StmtKind::Let(l, Rhs::Field(f)) if f.on == Atom::Local(*x) => {
                             let at = f.at[0].at;
-                            if read.insert(at) && changed.contains(&at) && !is_word(&locals[*l as usize].ty) {
-                                out.push(k);
-                            }
+                            out.push((k, read.insert(at) && changed.contains(&at) && alone(&locals[*l as usize].ty)));
                         }
                         _ if touches(stmts[k], *x, closures(), &mut Vec::new()) => break,
                         _ => {}
                     }
                 }
+                all.push(out);
             }
             _ => {}
         }
     }
-    out
+    all
 }
 
 /// `f` on `b` and the blocks inside it.
@@ -763,7 +772,7 @@ fn branches_of<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Clo
 }
 
 fn is_word(t: &Ty) -> bool {
-    matches!(t, Ty::Foreign(e, _) if e.ty().carrier == crate::host::rep::Carrier::Word)
+    matches!(t, Ty::Foreign(e, _) if e.ty().carrier == Carrier::Word)
 }
 
 /// For each closure of a body, by its place, the locals its body reads that the body does not
@@ -1644,13 +1653,14 @@ fn loops_in(s: &Stmt) -> bool {
     }
 }
 
-/// Whether `s` moves `y`, inside its blocks too.
+/// Whether `s` moves `y` or a field out of it, inside its blocks too.
 fn moves_in(s: &Stmt, y: LocalId) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| moves_in(s, y));
     }
     s.moves.contains(&y)
         || match &s.kind {
+            StmtKind::Let(_, Rhs::Field(x)) => x.takes && x.on == Atom::Local(y),
             StmtKind::Let(_, r) | StmtKind::Do(r) => walk::blocks(r).any(|b| (b.moves_ret && b.ret == Atom::Local(y)) || b.stmts.iter().any(|s| moves_in(s, y))),
             _ => false,
         }

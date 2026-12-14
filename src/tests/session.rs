@@ -47,6 +47,17 @@ fn a_value_that_holds_a_function_is_written_by_a_show_it_has_else_as_its_type() 
 }
 
 #[test]
+fn a_value_that_a_session_holds_stays_as_it_was_when_it_is_changed() {
+    let mut s = session();
+    s.feed("(type @derive show r <r: (l: [num], n: num)>)\n(def (small n:num) (assert (n < 3) \"large\") |> n)\nv = (r ((list.one 1), 1))").unwrap();
+    let add = "(.l = (list.concat .l .l), .n = (small (.n + 1)))";
+    assert_eq!(shown(&mut s, &format!("v |> {add}")), "(r ([1, 1], 2))");
+    assert_eq!(shown(&mut s, add), "error: large");
+    assert_eq!(shown(&mut s, "(.n = 0)"), "(r ([1, 1], 0))", "the value before is the one before the error");
+    assert_eq!(shown(&mut s, "v"), "(r ([1], 1))");
+}
+
+#[test]
 fn a_definition_replaces_the_earlier_one_in_place() {
     let mut s = session();
     s.feed("(def (twice n:num) n |> inc |> inc)").unwrap();
