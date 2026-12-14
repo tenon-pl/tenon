@@ -374,8 +374,8 @@ A parameter with no written type gets its kind from its type, which the check in
 - `p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it`: `(def (f p g) g |> p |> (print p))`, a parameter that is a function read as a value after a step that gives one.
 - `h goes where tk takes g:num->num and where add takes k:num`: `(def (f h) ((kk h) |> tk) |> (add h))`.
 - `f is called with 2 arguments and with 1: write f:TYPE`: `(def (f3 f) (f 1 2) + (f 3))`, calls that give one parameter two numbers of parameters.
-- `parameter n is used as num and as a function`: `(def (f n:num g) (n g))`.
-- `parameter c:num->text is used where a->num is wanted`: with an annotation, `(def (f c:num->text g:[num]) g |> (filter c))`.
+- `n is num, and here it is called as a->b`: `(def (f n:num g) (n g))`.
+- `filter takes c:num->num here, for c:a->num; c is num->text`: with an annotation, `(def (f c:num->text g:[num]) g |> (filter c))`.
 - `g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE`: one value passed to two junctions that want different types, `(def (a3 g) (sq g) + (head (grow g)))`. It asks for a type only when one can solve it ([Evaluation](evaluation.md#junctions) section 3).
 - `unknown type`: a name in an annotation that names no visible type, such as a type variable.
 - `parameter a cannot be assigned`: `a = id`, `n = 3`.

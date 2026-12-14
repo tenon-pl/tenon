@@ -4,6 +4,7 @@
 
 use super::{DefCheck, Own, deep, written_for};
 use crate::sema::ast::{Args, Fun, Holds, Pipe, Slot};
+use crate::types::sums::Form;
 use crate::types::{Rep, Sig, Ty};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -122,12 +123,17 @@ impl<'o> Marks<'o> {
 
     /// Whether the value `p` gives where one of type `to` is taken depends on the one before.
     fn value(&mut self, p: &Pipe, to: Option<&Ty>) -> bool {
-        let i = self.all.len() as u32;
         let before = match to {
             Some(Ty::Fn(ps, _)) if ps.len() == 1 && !matches!(ps[0], Ty::Fn(..)) => Before::Value,
             Some(Ty::Fn(..)) => Before::Nothing,
             _ => self.before,
         };
+        self.value_after(before, p, to)
+    }
+
+    /// `value` after `before`.
+    fn value_after(&mut self, before: Before, p: &Pipe, to: Option<&Ty>) -> bool {
+        let i = self.all.len() as u32;
         let m = self.mark_after(before, p, to);
         (m.reads || !m.gives) && !self.functions.contains(&i)
     }
@@ -198,7 +204,16 @@ impl<'o> Marks<'o> {
         let operands = matches!(f, Fun::Def(c) if crate::interp::eval::infix(&c.def));
         let mut reads = false;
         for (k, a) in args.iter().enumerate() {
-            let value = self.value(a, s.param(k).map(|p| &p.ty).filter(|_| branches == 0));
+            let to = s.param(k).map(|p| &p.ty);
+            let value = match cases(f) {
+                Some(c) if k < branches => {
+                    let before = if c.branches[k].form == Form::Bare { Before::Nothing } else { Before::Value };
+                    self.value_after(before, a, None)
+                }
+                // The function an operand is reads what stands before the step the operator is in.
+                _ if operands => self.value_after(self.before, a, to),
+                _ => self.value(a, to.filter(|_| branches == 0)),
+            };
             let takes = match s.param(k) {
                 Some(_) if branches > 0 => k >= branches,
                 Some(p) => !matches!(p.ty, Ty::Fn(..)) || operands && !handed_on(self.def, a),

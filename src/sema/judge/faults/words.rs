@@ -228,6 +228,12 @@ impl<'a> Faults<'_, 'a> {
         {
             return Some(format!("; write {l}"));
         }
+        if let (Pipe::Var(x), Some(ts), None) = (n.p, g.positions(), w.positions())
+            && !matches!(w, Ty::Var(_) | Ty::Fn(..))
+        {
+            let names: Vec<String> = (0..ts.len()).map(|k| char::from(b'a' + (k % 26) as u8).to_string()).collect();
+            return Some(format!("; read its positions with ({}) = {}", names.join(", "), slot(x)));
+        }
         if let Some((x, f)) = sums::defaulted(g)
             && !matches!((&x, w), (_, Ty::Var(_)) | (Ty::Var(_), Ty::Fn(..)))
             && fits(&x, w)
