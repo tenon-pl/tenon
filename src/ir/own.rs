@@ -274,11 +274,7 @@ fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
         }
         let mut out = BTreeSet::new();
         taken_in(&c.body, &Taking { takes, params: &[], handed: &none, lent: &lent }, &mut out, true);
-        let mut alias = Vec::new();
-        aliases(&c.body, &f.locals, &mut alias);
-        while let Some(y) = alias.iter().find(|(a, b)| out.contains(a) && !out.contains(b)).map(|(_, b)| *b) {
-            out.insert(y);
-        }
+        through_aliases(&c.body, &f.locals, &mut out);
         if !out.contains(&x) {
             lent.insert(l);
         }
@@ -288,6 +284,9 @@ fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
 
 /// The closures bound in `b`, each after those inside it.
 fn post_order<'a>(b: &'a Block, out: &mut Vec<(LocalId, &'a Closure)>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| post_order(b, out));
+    }
     for s in &b.stmts {
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             walk::blocks(r).for_each(|b| post_order(b, out));
@@ -320,14 +319,19 @@ fn taken(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     let handed = handed_on(f, &reads, &captured);
     let lent = lent_closures(f, takes);
     taken_in(&f.body, &Taking { takes, params: &params, handed: &handed, lent: &lent }, &mut out, true);
+    through_aliases(&f.body, &f.locals, &mut out);
+    out
+}
+
+/// Adds to `out` what the locals in it are aliases of in `b` (`aliases`), and those of, and so on.
+fn through_aliases(b: &Block, locals: &[Local], out: &mut BTreeSet<LocalId>) {
     let mut alias = Vec::new();
-    aliases(&f.body, &f.locals, &mut alias);
-    loop {
-        let more: Vec<LocalId> = alias.iter().filter(|(x, y)| out.contains(x) && !out.contains(y)).map(|(_, y)| *y).collect();
-        if more.is_empty() {
-            return out;
-        }
-        out.extend(more);
+    aliases(b, locals, &mut alias);
+    alias.sort_unstable();
+    let mut left: Vec<LocalId> = out.iter().copied().collect();
+    while let Some(x) = left.pop() {
+        let from = alias.partition_point(|(a, _)| *a < x);
+        left.extend(alias[from..].iter().take_while(|(a, _)| *a == x).filter(|(_, y)| out.insert(*y)).map(|(_, y)| *y));
     }
 }
 
@@ -1167,13 +1171,11 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
     let mut bound = vec![0u32; f.locals.len()];
     count_binds(&f.body, &mut bound);
     let mut in_closures = vec![false; f.locals.len()];
+    closure_reads(&f.body, false, &mut in_closures);
     let mut moved = vec![0u32; f.locals.len()];
     walk_stmts(&f.body, &mut |s| {
         s.moves.iter().for_each(|l| moved[*l as usize] += 1);
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
-            if let Rhs::Closure(c) = r {
-                reads_into(&c.body, &mut in_closures);
-            }
             walk::blocks(r).filter(|b| b.moves_ret).for_each(|b| {
                 if let Atom::Local(l) = b.ret {
                     moved[l as usize] += 1;
@@ -1294,19 +1296,23 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
     put_in_place(&mut f.body, &mut marks);
 }
 
-/// Marks in `out` each local `b` or a block inside it reads.
-fn reads_into(b: &Block, out: &mut [bool]) {
-    fn mark(a: &Atom, out: &mut [bool]) {
-        if let Atom::Local(l) = a {
-            out[*l as usize] = true;
-        }
+/// Marks in `out` each local a closure in `b`, or where `inside` one `b` itself, reads.
+fn closure_reads(b: &Block, inside: bool, out: &mut [bool]) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| closure_reads(b, inside, out));
     }
+    let mark = |a: &Atom, out: &mut [bool]| {
+        if let Atom::Local(l) = a {
+            out[*l as usize] |= inside;
+        }
+    };
     mark(&b.ret, out);
     for s in &b.stmts {
         match &s.kind {
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
                 walk::atoms(r, &mut |a| mark(a, out));
-                walk::blocks(r).for_each(|b| reads_into(b, out));
+                let inside = inside || matches!(r, Rhs::Closure(_));
+                walk::blocks(r).for_each(|b| closure_reads(b, inside, out));
             }
             StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => mark(a, out),
         }
@@ -1342,19 +1348,22 @@ fn may_assign(stmts: &[Stmt], y: LocalId, closures: &crate::hash::FastMap<LocalI
 }
 
 /// Marks a move of each shared local, not a word or a function, at its last read in `f`: a
-/// copy `let x = y` of the body's own statements after which nothing reads or binds `y`, or
 /// runs a closure that may. Not in a function that loops.
 fn shared_moves(f: &mut FnDef) {
     if f.loops {
+        return;
+    }
+    let shared: Vec<LocalId> = (0..).zip(&f.locals).filter(|(_, l)| l.shared && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..))).map(|(y, _)| y).collect();
+    if shared.is_empty() {
         return;
     }
     let mut closures = Default::default();
     collect_closures(&f.body, &mut closures);
     let mut last: Vec<Option<usize>> = vec![None; f.locals.len()];
     for (i, s) in f.body.stmts.iter().enumerate() {
-        for (y, l) in f.locals.iter().enumerate() {
-            if l.shared && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..)) && touches(s, y as LocalId, &closures, &mut Vec::new()) {
-                last[y] = Some(i);
+        for y in &shared {
+            if touches(s, *y, &closures, &mut Vec::new()) {
+                last[*y as usize] = Some(i);
             }
         }
     }
@@ -1402,6 +1411,9 @@ fn touches(s: &Stmt, y: LocalId, closures: &crate::hash::FastMap<LocalId, &Closu
 
 /// Whether `s` moves `y`, inside its blocks too.
 fn moves_in(s: &Stmt, y: LocalId) -> bool {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| moves_in(s, y));
+    }
     s.moves.contains(&y)
         || match &s.kind {
             StmtKind::Let(_, r) | StmtKind::Do(r) => walk::blocks(r).any(|b| (b.moves_ret && b.ret == Atom::Local(y)) || b.stmts.iter().any(|s| moves_in(s, y))),
@@ -1411,6 +1423,9 @@ fn moves_in(s: &Stmt, y: LocalId) -> bool {
 
 /// The closures bound in `b` and the blocks inside it, by the local each is bound to.
 fn collect_closures<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Closure>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| collect_closures(b, out));
+    }
     for s in &b.stmts {
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             if let (StmtKind::Let(l, _), Rhs::Closure(c)) = (&s.kind, r) {

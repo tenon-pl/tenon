@@ -59,10 +59,10 @@ pub(crate) fn nodes(p: &Pipe) -> Vec<&Pipe> {
 }
 
 /// Adds the local variables `p` names to `out`.
-pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
+pub(super) fn names(p: &Pipe, out: &mut rustc_hash::FxHashSet<Name>) {
     let mut left = vec![p];
     while let Some(p) = left.pop() {
-        let mut add = |x: &Slot| if let Slot::Local(n, _) = x && !out.contains(n) { out.push(*n) };
+        let mut add = |x: &Slot| if let Slot::Local(n, _) = x { _ = out.insert(*n) };
         match p {
             Pipe::Var(x) | Pipe::Bind(x, ..) => add(x),
             Pipe::Unpack(xs, ..) => xs.iter().for_each(add),

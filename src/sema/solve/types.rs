@@ -60,6 +60,8 @@ struct Node {
     link: T,
     /// Whether no unknown is in it.
     closed: bool,
+    /// A part that all the unknowns in it are in, itself where none is known.
+    inner: T,
 }
 
 #[derive(Default)]
@@ -101,10 +103,13 @@ pub(crate) struct Clash(pub(crate) T, pub(crate) T);
 impl Types {
     fn add(&mut self, head: Option<Head>, args: &[T]) -> T {
         let t = T(self.nodes.len() as u32);
-        let closed = head.is_some() && args.iter().all(|a| self.nodes[self.root(*a).0 as usize].closed);
+        let mut open = args.iter().filter(|a| !self.nodes[self.root(**a).0 as usize].closed);
+        let first = open.next();
+        let closed = head.is_some() && first.is_none();
+        let inner = first.filter(|a| open.all(|b| b == *a)).map_or(t, |a| self.nodes[a.0 as usize].inner);
         let from = self.args.len() as u32;
         self.args.extend_from_slice(args);
-        self.nodes.push(Node { head, args: (from, self.args.len() as u32), link: t, closed });
+        self.nodes.push(Node { head, args: (from, self.args.len() as u32), link: t, closed, inner });
         t
     }
 
@@ -214,6 +219,27 @@ impl Types {
             let mut t = t;
             while t != r {
                 t = std::mem::replace(&mut self.nodes[t.0 as usize].link, r);
+            }
+        }
+        r
+    }
+
+    /// The innermost part of `t` known to hold all the unknowns in it, the way there made short for
+    /// later ones.
+    fn inner(&mut self, t: T) -> T {
+        let from = self.root(t);
+        let mut r = from;
+        while self.nodes[r.0 as usize].inner != r {
+            r = self.root(self.nodes[r.0 as usize].inner);
+        }
+        if self.trials == 0 && self.trail.is_empty() {
+            let mut t = from;
+            while t != r {
+                let closed = self.nodes[r.0 as usize].closed;
+                let n = &mut self.nodes[t.0 as usize];
+                n.closed = closed;
+                let next = std::mem::replace(&mut n.inner, r);
+                t = self.root(next);
             }
         }
         r
@@ -413,7 +439,7 @@ impl Types {
         let mut passed = Vec::new();
         let mut any = false;
         while let Some(t) = left.pop() {
-            let r = self.root(t);
+            let r = self.inner(t);
             let n = &self.nodes[r.0 as usize];
             if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) == self.stamp {
                 continue;
@@ -593,7 +619,7 @@ impl<'s> Written<'s> {
             Head::Rec(s) => self.sum(&Ty::Rec(s.clone()), &s.args, parts),
             Head::Fn => {
                 let (result, params) = parts.split_last().expect("a result");
-                Ty::Fn(self.all(params), Arc::new(self.ty(*result)))
+                Ty::Fn(self.all(params), self.ty(*result).into())
             }
             Head::Held(k) => Ty::Var(*k),
             Head::Nothing | Head::Wrong => Ty::Nothing,

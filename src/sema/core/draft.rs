@@ -289,20 +289,19 @@ impl Finish<'_, '_> {
                 };
             }
             Kind::Scope(inner) => {
-                let (binds, mut own) = (self.tr.binds, Vec::new());
-                let x = self.step(take(inner), &mut own)?;
+                let (binds, from) = (self.tr.binds, out.len());
+                let x = self.step(take(inner), out)?;
                 // To make a function value runs nothing.
-                let made = own.is_empty() && matches!(&x, Some(Term { kind: Kind::Fn(f), .. }) if f.holds == Holds::Copies);
+                let made = out.len() == from && matches!(&x, Some(Term { kind: Kind::Fn(f), .. }) if f.holds == Holds::Copies);
                 if made {
                     self.tr.binds = binds;
                 }
                 if self.tr.binds == binds {
-                    out.append(&mut own);
                     return Ok(x);
                 }
                 self.tr.binds = binds;
                 let nothing = x.is_none();
-                **inner = close(own, x);
+                **inner = close(out.split_off(from), x);
                 if nothing {
                     out.push(Stmt::Do(t));
                     return Ok(None);

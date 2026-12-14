@@ -969,11 +969,12 @@ fn branches_in(b: &Block, reads: &[u32], out: &mut [bool]) {
             }
         }
     }
+    tail.sort_unstable();
     for s in &b.stmts {
         if let StmtKind::Let(l, Rhs::Closure(c)) = &s.kind
             && c.kind == ClosureKind::ByRef
             && reads[*l as usize] == 1
-            && tail.contains(l)
+            && tail.binary_search(l).is_ok()
         {
             out[*l as usize] = true;
         }

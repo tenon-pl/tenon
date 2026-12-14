@@ -109,6 +109,31 @@ impl Tys {
     }
 }
 
+/// The one type a function gives, kept as `Tys` keep theirs.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Of(Tys);
+
+impl From<Ty> for Of {
+    fn from(t: Ty) -> Of {
+        Of(Tys::one(t))
+    }
+}
+
+impl std::ops::Deref for Of {
+    type Target = Ty;
+
+    #[inline]
+    fn deref(&self) -> &Ty {
+        &self.0[0]
+    }
+}
+
+impl fmt::Debug for Of {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
 impl std::ops::Deref for Tys {
     type Target = [Ty];
 
@@ -351,7 +376,7 @@ pub enum Ty {
     Var(u32),
     /// The parameters, one or more, and the result: `A->B->C` takes `A` and `B` and gives `C`,
     /// `A->(B->C)` takes `A` alone and gives `B->C`.
-    Fn(Tys, Arc<Ty>),
+    Fn(Tys, Of),
     /// `(A, B, ...)`: a tuple of two or more values, each position of its own type.
     Tuple(Tys),
     /// The result of a function declared without one (`print`, `assert`): a step that gives it
@@ -465,7 +490,7 @@ impl Sum {
 
     /// The type a tag carries: `None` for a tag it lacks, `Some(None)` for one without a value.
     pub fn tag(&self, n: Sym) -> Option<Option<&Ty>> {
-        self.tags.iter().find(|(t, _)| *t == n).map(|(_, t)| t.as_ref())
+        self.tags.binary_search_by_key(&n, |(t, _)| *t).ok().map(|k| self.tags[k].1.as_ref())
     }
 
     /// `X` where it is the `@rust Option` type given `X`, which compiled code holds as `Option<X>`.
@@ -508,7 +533,7 @@ impl Ty {
 
     /// `A->B`, of one parameter.
     pub(crate) fn func(a: Ty, b: Ty) -> Ty {
-        Ty::Fn(Tys::one(a), Arc::new(b))
+        Ty::Fn(Tys::one(a), b.into())
     }
 
     /// `X` where it is the `@rust Option` type given `X`.
@@ -590,7 +615,7 @@ impl Ty {
     pub(crate) fn function(params: &[Ty], result: Ty) -> Ty {
         match params {
             [] => result,
-            ps => Ty::Fn(ps.iter().cloned().collect(), Arc::new(result)),
+            ps => Ty::Fn(ps.iter().cloned().collect(), result.into()),
         }
     }
 
@@ -625,8 +650,7 @@ impl Ty {
             Ty::Var(_) => true,
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.has_vars(),
             Ty::Sum(s) | Ty::Rec(s) => s.vars,
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.has_vars()),
-            Ty::Fn(ps, r) => ps.has_vars() || r.has_vars(),
+            Ty::Fn(ps, r) => ps.has_vars() || r.0.has_vars(),
             _ => false,
         }
     }
@@ -641,8 +665,7 @@ impl Ty {
             Ty::Rec(s) => mix(5, s.hash),
             Ty::RecVar(k) => mix(6, *k as u64),
             Ty::Nothing => 7,
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.shape_hash()),
-            Ty::Fn(ps, r) => mix(mix(8, ps.hash()), r.shape_hash()),
+            Ty::Fn(ps, r) => mix(mix(8, ps.hash()), r.0.hash()),
         }
     }
 
@@ -739,7 +762,7 @@ impl Ty {
         }
         match self {
             Ty::Var(k) => f(*k),
-            Ty::Fn(ps, r) => Ty::Fn(ps.mapped(done, lists, f), Arc::new(r.mapped(done, lists, f))),
+            Ty::Fn(ps, r) => Ty::Fn(ps.mapped(done, lists, f), Of(r.0.mapped(done, lists, f))),
             Ty::Tuple(ts) => Ty::Tuple(ts.mapped(done, lists, f)),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.mapped(done, lists, f)),
             Ty::Sum(s) => Ty::Sum(s.mapped(done, lists, f)),
@@ -758,7 +781,7 @@ impl Ty {
             return t;
         }
         match self {
-            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.walk(depth, f)).collect(), Arc::new(r.walk(depth, f))),
+            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.walk(depth, f)).collect(), r.walk(depth, f).into()),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.walk(depth, f)).collect()),
             Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, f)).collect()),

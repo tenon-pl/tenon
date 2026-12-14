@@ -1542,7 +1542,7 @@ impl<'f> Cc<'f> {
     /// the code of the temporary `l` reads.
     fn taken_before(&self, l: LocalId, ops: &[Option<LocalId>]) -> bool {
         let reads = |m: &LocalId| self.fused_reads[l as usize].as_ref().is_none_or(|ls| ls.contains(m));
-        ops.iter().flatten().any(|m| self.moving.0.contains(m) && reads(m))
+        !self.moving.0.is_empty() && ops.iter().flatten().any(|m| self.moving.0.contains(m) && reads(m))
     }
 
     /// How the closure of the rule `id` made here finds its number.
@@ -1576,10 +1576,11 @@ impl<'f> Cc<'f> {
     fn consumable(&self, pending: &[(LocalId, Opd)], ops: &[Option<LocalId>]) -> usize {
         let first_var = ops.iter().position(|o| o.is_some_and(|l| self.mutable(l)));
         let mut k = 0;
-        let mut before = usize::MAX;
+        let mut before = ops.len();
         for (l, _) in pending.iter().rev() {
-            match ops.iter().position(|o| *o == Some(*l)) {
-                Some(p) if p < before && first_var.is_none_or(|v| p < v) && !self.taken_before(*l, &ops[..p]) => {
+            // Nothing reads it a second time.
+            match ops[..before].iter().rposition(|o| *o == Some(*l)) {
+                Some(p) if first_var.is_none_or(|v| p < v) && !self.taken_before(*l, &ops[..p]) => {
                     k += 1;
                     before = p;
                 }

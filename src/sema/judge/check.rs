@@ -127,6 +127,8 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
 pub(crate) struct Items<'a> {
     origin: Origin,
     pub(crate) locals: Vec<TopLocal>,
+    /// The place of each in `locals`.
+    places: FastMap<Name, usize>,
     pub(crate) previous: Option<Ty>,
     /// One of the items gave a value.
     pub(crate) gave: bool,
@@ -137,7 +139,8 @@ pub(crate) struct Items<'a> {
 
 impl<'a> Items<'a> {
     pub(crate) fn new(origin: Origin, locals: Vec<TopLocal>, previous: Option<Ty>) -> Items<'a> {
-        Items { origin, locals, previous, gave: false, read: Vec::new(), unread: false }
+        let places = locals.iter().enumerate().map(|(k, (n, _))| (*n, k)).collect();
+        Items { origin, locals, places, previous, gave: false, read: Vec::new(), unread: false }
     }
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
@@ -171,12 +174,14 @@ impl<'a> Items<'a> {
         {
             return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])));
         }
-        let mut names: Vec<Name> = Vec::new();
+        let mut names = rustc_hash::FxHashSet::default();
         ps.iter().for_each(|p| text::names(p, &mut names));
         if let Last::Function(p) = last {
             text::names(p, &mut names);
         }
-        let locals: Vec<TopLocal> = self.locals.iter().filter(|(n, _)| names.contains(n)).cloned().collect();
+        let mut named: Vec<usize> = names.iter().filter_map(|n| self.places.get(n).copied()).collect();
+        named.sort_unstable();
+        let locals: Vec<TopLocal> = named.into_iter().map(|k| self.locals[k].clone()).collect();
         let mut s = Solver::new(scope.roles.clone());
         let before = if ps.is_empty() { &self.read[..] } else { &[] };
         let mut j = steps(&mut s, self.origin, &locals, self.previous.as_ref(), before, ps);
@@ -197,9 +202,12 @@ impl<'a> Items<'a> {
             if t.has_vars() && !n.is_fresh() && open.is_none() {
                 open = Some(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
             }
-            match self.locals.iter_mut().find(|(m, _)| *m == n) {
-                Some(l) => l.1 = t,
-                None => self.locals.push((n, t)),
+            match self.places.get(&n) {
+                Some(k) => self.locals[*k].1 = t,
+                None => {
+                    self.places.insert(n, self.locals.len());
+                    self.locals.push((n, t));
+                }
             }
         }
         r?;

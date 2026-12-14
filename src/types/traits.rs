@@ -188,11 +188,29 @@ impl PartialEq for WhereCell {
     }
 }
 
-/// The implementations of every module read, in the order read, and the places of each trait's.
+/// The implementations of every module read, in the order read, and the places of those of each
+/// trait for the types one constructor makes.
 #[derive(Clone, Default)]
 pub(crate) struct Impls {
     all: Vec<Arc<ImplDef>>,
-    by_trait: crate::hash::FastMap<Full, Vec<u32>>,
+    places: crate::hash::FastMap<(Full, Con), Vec<u32>>,
+}
+
+/// What makes a type an implementation can be for.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Con {
+    Foreign(super::Elem),
+    Sum(Full),
+}
+
+impl Con {
+    fn of(t: &Ty) -> Option<Con> {
+        match t {
+            Ty::Foreign(e, _) => Some(Con::Foreign(*e)),
+            Ty::Sum(s) | Ty::Rec(s) => Some(Con::Sum(s.def)),
+            _ => None,
+        }
+    }
 }
 
 impl PartialEq for Impls {
@@ -209,7 +227,8 @@ impl std::fmt::Debug for Impls {
 
 impl Impls {
     pub(crate) fn push(&mut self, i: Arc<ImplDef>) {
-        self.by_trait.entry(Full::new(i.tr.module, i.tr.name)).or_default().push(self.all.len() as u32);
+        let con = Con::of(&i.head).expect("the type of an impl");
+        self.places.entry((Full::new(i.tr.module, i.tr.name), con)).or_default().push(self.all.len() as u32);
         self.all.push(i);
     }
 
@@ -217,9 +236,9 @@ impl Impls {
         self.all.iter()
     }
 
-    /// The implementations of `t`, in the order read.
-    pub(crate) fn of<'a>(&'a self, t: &Trait) -> impl Iterator<Item = &'a Arc<ImplDef>> {
-        self.by_trait.get(&Full::new(t.module, t.name)).into_iter().flatten().map(|k| &self.all[*k as usize])
+    /// The implementations of `t` whose type the constructor of `ty` makes, in the order read.
+    fn of<'a>(&'a self, t: &Trait, ty: &Ty) -> impl Iterator<Item = &'a Arc<ImplDef>> {
+        Con::of(ty).and_then(|c| self.places.get(&(Full::new(t.module, t.name), c))).into_iter().flatten().map(|k| &self.all[*k as usize])
     }
 }
 
@@ -999,7 +1018,7 @@ fn find_for(t: &Arc<Trait>, ty: &Ty, who: &(impl std::fmt::Display + ?Sized)) ->
 /// letters stand for; `None` for a letter no part of `ty` fixes.
 pub(crate) fn find(t: &Arc<Trait>, ty: &Ty) -> Option<(Arc<ImplDef>, Vec<Option<Ty>>)> {
     crate::parse::names::with(|s| {
-        s.impls.of(t).find_map(|i| {
+        s.impls.of(t, ty).find_map(|i| {
             let mut got = vec![None; i.letters.len()];
             matches(&i.head, ty, &mut got).then(|| (i.clone(), got))
         })
@@ -1488,7 +1507,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     if own != tr.module && own != module {
         return Err(format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module));
     }
-    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr).find(|i| overlaps(&i.head, &head)).cloned()) {
+    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
         return Err(format!("{} {} is implemented in {} and in {own}: one impl for a type", tr.shown(), pattern(&head), o.module));
     }
     let seq = next_seq();
@@ -1737,7 +1756,7 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: Vec<
         };
         return Err(format!("@derive takes {takes}; found {w}: write (impl ({w} {alias}) ...)"));
     }
-    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr).find(|i| overlaps(&i.head, head)).cloned()) {
+    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr, head).find(|i| overlaps(&i.head, head)).cloned()) {
         return match o.derived {
             true => Ok(None),
             false => Err(format!("{} {} is implemented in {} and by @derive in {}: one impl for a type", tr.shown(), pattern(head), o.module, crate::parse::names::own())),

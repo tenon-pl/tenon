@@ -11,14 +11,14 @@ pub(super) fn uses(t: &mut Term, vars: usize, params: &[VarId]) {
     w.meet(t);
     let Walk { of, fns, .. } = w;
     let mut lists: Vec<Vec<VarId>> = vec![Vec::new(); fns.len()];
-    for (f, (_, met)) in fns.iter().enumerate() {
-        for v in met {
-            let of = of[*v as usize].expect("a variable met");
-            let mut at = Some(f);
-            while let Some(f) = at.filter(|_| at != of) {
-                lists[f].push(*v);
-                at = fns[f].0;
-            }
+    let mut met: Vec<(VarId, usize)> = fns.iter().enumerate().flat_map(|(f, x)| x.met.iter().map(move |v| (*v, f))).collect();
+    met.sort_unstable();
+    for (v, f) in met {
+        let of = of[v as usize].expect("a variable met");
+        let mut at = Some(f);
+        while let Some(f) = at.filter(|f| at != of && lists[*f].last() != Some(&v)) {
+            lists[f].push(v);
+            at = fns[f].up;
         }
     }
     write(t, &mut lists.into_iter());
@@ -30,25 +30,28 @@ struct Walk {
     of: Vec<Option<Option<usize>>>,
     /// The function value under way, by the order of their starts.
     inside: Option<usize>,
-    /// The one each is in, and the variables met in it itself.
-    fns: Vec<(Option<usize>, rustc_hash::FxHashSet<VarId>)>,
+    fns: Vec<Function>,
+}
+
+struct Function {
+    /// The one it is in.
+    up: Option<usize>,
+    /// It is under way: `inside` or one around that.
+    open: bool,
+    /// The variables met in it itself.
+    met: rustc_hash::FxHashSet<VarId>,
 }
 
 impl Walk {
     fn met(&mut self, v: VarId) {
         if let Some(f) = self.inside {
-            self.fns[f].1.insert(v);
+            self.fns[f].met.insert(v);
         }
-        let mut b = self.inside;
-        let mut a = self.of[v as usize].unwrap_or(b);
-        // A function value inside another starts after it.
-        while a != b {
-            match a > b {
-                true => a = a.and_then(|f| self.fns[f].0),
-                false => b = b.and_then(|f| self.fns[f].0),
-            }
+        let mut of = self.of[v as usize].unwrap_or(self.inside);
+        while let Some(f) = of.map(|f| &self.fns[f]).filter(|f| !f.open) {
+            of = f.up;
         }
-        self.of[v as usize] = Some(a);
+        self.of[v as usize] = Some(of);
     }
 
     fn meet(&mut self, t: &mut Term) {
@@ -58,10 +61,12 @@ impl Walk {
         match &mut t.kind {
             Kind::Var(v) => self.met(*v),
             Kind::Fn(f) => {
-                self.fns.push((self.inside, Default::default()));
-                let outer = self.inside.replace(self.fns.len() - 1);
+                let here = self.fns.len();
+                self.fns.push(Function { up: self.inside, open: true, met: Default::default() });
+                let outer = self.inside.replace(here);
                 f.params.iter().for_each(|p| self.met(*p));
                 self.meet(&mut f.body);
+                self.fns[here].open = false;
                 self.inside = outer;
             }
             k => {
@@ -87,8 +92,6 @@ fn write(t: &mut Term, lists: &mut std::vec::IntoIter<Vec<VarId>>) {
     }
     if let Kind::Fn(f) = &mut t.kind {
         f.uses = lists.next().expect("a list for each function value");
-        f.uses.sort_unstable();
-        f.uses.dedup();
     }
     parts(&mut t.kind, &mut |t| write(t, lists));
 }

@@ -484,13 +484,13 @@ impl<'a> crate::sema::elab::Elab<'a> {
             if !self.values.has(&n) {
                 self.values.push(n);
             }
-            return Ok(Slot::Local(n.into(), Holds::Value));
+            return Ok(Slot::Local(self.local(n), Holds::Value));
         };
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
             return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
         }
         self.fns.push((n, ty.clone()));
-        Ok(Slot::Local(n.into(), Holds::Fn(ty.clone(), Default::default())))
+        Ok(Slot::Local(self.local(n), Holds::Fn(ty.clone(), Default::default())))
     }
 
     /// `(case PAT BODY ... [X])`, the items after `case` in `x`.
@@ -508,7 +508,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let Some((_, alias, _)) = pats.iter().find_map(|p| p.tag.clone()) else { return Err(whole()) };
         let sum = alias.ty.sum().expect("an alias names a sum");
         let names: Vec<Sym> = sum.tags.iter().map(|(n, _)| *n).collect();
-        let mut seen: Vec<usize> = Vec::new();
+        let mut seen = vec![false; names.len()];
         for (k, p) in pats.iter().enumerate() {
             let Some((full, a, i)) = &p.tag else {
                 if k + 1 < pats.len() {
@@ -520,34 +520,33 @@ impl<'a> crate::sema::elab::Elab<'a> {
             if a.full() != alias.full() {
                 return Err(format!("case takes {}; {} is a tag of {}", alias.shown(), crate::parse::names::shown(full.module, full.name), a.shown()));
             }
-            let at = names.iter().position(|n| t == n).expect("a tag of the sum");
-            if seen.contains(&at) {
+            let at = names.binary_search(t).expect("a tag of the sum");
+            if std::mem::replace(&mut seen[at], true) {
                 return Err(format!("case has two branches for {t}"));
             }
-            seen.push(at);
             if sum.tags[at].1.is_none() && !p.binds.is_empty() {
                 return Err(format!("{t} carries no value: write {t}, not {}", p.text));
             }
         }
         let default = pats.last().is_some_and(|p| p.tag.is_none());
-        let missing: Vec<&str> = names.iter().enumerate().filter(|(i, _)| !seen.contains(i)).map(|(_, n)| n.as_str()).collect();
+        let missing: Vec<&str> = names.iter().zip(&seen).filter(|(_, s)| !**s).map(|(n, _)| n.as_str()).collect();
         if !default && let Some(first) = missing.first() {
             return Err(format!("case on {} has no branch for {}: write {first} BODY, or _ BODY", alias.shown(), missing.join(" and ")));
         }
         let r = Ty::Var(alias.params.len() as u32);
-        let (values, fns) = (self.values.len(), self.fns.len());
+        let (values, fns, outer) = (self.values.len(), self.fns.len(), self.apart.len());
         let mut out = Vec::with_capacity(pats.len() + 1);
         let mut params = Vec::with_capacity(pats.len() + 1);
         let mut shape = Vec::with_capacity(pats.len());
         for (p, pair) in pats.iter().zip(branches.chunks(2)) {
-            let carries = p.tag.as_ref().map(|(_, a, i)| alias.tags[names.iter().position(|n| a.tags[*i].name == *n).expect("a tag of the sum")].carries.clone());
+            let carries = p.tag.as_ref().map(|(_, a, i)| alias.tags[names.binary_search(&a.tags[*i].name).expect("a tag of the sum")].carries.clone());
             let (form, on) = match &carries {
                 Some(Some(c)) => (Form::Carried, Some(c.clone())),
                 Some(None) => (Form::Bare, None),
                 None => (Form::Whole, Some(alias.ty.clone())),
             };
             let mut steps = Vec::new();
-            let mut renamed = Vec::new();
+            self.apart.extend(p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE).map(|(n, _)| (*n, apart((*n).into()))));
             match (p.binds.as_slice(), p.tuple) {
                 ([], _) => {}
                 ([(v, None)], false) if *v == Sym::UNDERSCORE => {}
@@ -568,7 +567,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
                         let t = self.branch_type(*n, *t, &p.text)?;
                         slots.push(self.branch_slot(*n, t.as_ref())?);
                         types.push(t);
-                        renamed.push(((*n).into(), apart((*n).into())));
                     }
                     steps.push(Pipe::Unpack(slots.into(), crate::sema::ast::given_value().into(), crate::sema::ast::names_written(types)));
                 }
@@ -578,7 +576,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
                         Some(t) if t.is_function() => Pipe::Bind(self.branch_slot(*v, Some(&t))?, given.into(), Default::default(), None),
                         t => self.bind(*v, t, given)?,
                     });
-                    renamed.push(((*v).into(), apart((*v).into())));
                 }
                 _ => unreachable!("one name or a tuple"),
             }
@@ -588,7 +585,8 @@ impl<'a> crate::sema::elab::Elab<'a> {
             }
             steps.push(self.inside(|e| e.stage(&pair[1]))?);
             let binds = steps.len() > 1;
-            let body = crate::sema::defs::renamed(&crate::sema::elab::seq_of(steps), renamed)?;
+            self.apart.truncate(outer);
+            let body = crate::sema::elab::seq_of(steps);
             if self.values.len() > bound {
                 fn walk(p: &Pipe, f: &mut dyn FnMut(&Pipe)) {
                     f(p);

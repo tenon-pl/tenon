@@ -50,11 +50,11 @@ impl Compiled {
                 *e = Some(d);
             }
         }
-        let spelled = std::cell::OnceCell::new();
+        let prefixes = std::cell::OnceCell::new();
         for (name, uses) in defs {
             let at = |w: String| format!("{name}: {w}");
             let params = Sym::find(name).and_then(|n| last[&n]).map_or_else(Vec::new, |d| d.bound());
-            let [unread, again, named] = locals(uses, &params, true, &spelled, globals, &at);
+            let [unread, again, named] = locals(uses, &params, true, &prefixes, globals, &at);
             out.extend(unread);
             out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
             out.extend(again);
@@ -73,12 +73,8 @@ impl Compiled {
         self.def_warnings(&all[tops..], &globals, &mut out);
         let unread = self.unread_globals();
         let skip: rustc_hash::FxHashSet<&str> = unread.iter().map(String::as_str).collect();
-        let globals: Vec<Spelled> = globals.iter().filter(|g| !skip.contains(*g)).map(|g| Spelled::of(g)).collect();
-        let known = |n: &str| {
-            let r = Spelled::of(n);
-            globals.iter().filter(|g| typo_distance(r, **g).is_some()).map(|g| g.text).collect::<Vec<_>>()
-        };
-        out.extend(unread.iter().map(|n| unknown(format!("{n} is defined and never read"), n, known(n))));
+        let read = Prefixes::of(globals.iter().copied().filter(|g| !skip.contains(g)));
+        out.extend(unread.iter().map(|n| unknown(format!("{n} is defined and never read"), n, read.nearest(n))));
         out
     }
 
@@ -111,7 +107,7 @@ fn seq_warnings(tops: &[(String, super::check::Uses)], drops: &[Vec<Dropped>], o
 /// statements may read it), one bound again or assigned again before a read, and a new one, not
 /// of `params`, named nearly as a global variable of `globals`. The names a session's earlier
 /// statements bound get none. Each kind apart, in that order.
-fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, spelled: &std::cell::OnceCell<Vec<Spelled<'a>>>, globals: &[&'a str], at: &dyn Fn(String) -> String) -> [Vec<String>; 3] {
+fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, prefixes: &std::cell::OnceCell<Prefixes<'a>>, globals: &[&'a str], at: &dyn Fn(String) -> String) -> [Vec<String>; 3] {
     let mut out: [Vec<String>; 3] = Default::default();
     let bound = &uses.bound[uses.earlier..];
     if unread {
@@ -131,34 +127,111 @@ fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, spelled: 
     out[1].extend(uses.idle_assign.iter().map(|t| at(format!("{} {t} is bound and never read", uses.kind_text(t)))));
     out[1].extend(uses.reassigned.iter().map(|v| at(format!("{v} is assigned again before anything reads it"))));
     let earlier = &uses.bound[..uses.earlier];
-    let named = bound.iter().filter(|r| !params.iter().any(|p| **r == *p) && !earlier.contains(r));
+    let params: rustc_hash::FxHashSet<Name> = params.iter().map(|p| (*p).into()).collect();
+    let named = bound.iter().filter(|r| !params.contains(r) && !earlier.contains(r));
     let mut named: Vec<(std::borrow::Cow<str>, &Name)> = named.map(|r| (r.written(), r)).collect();
     named.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
     named.dedup_by(|a, b| a.0 == b.0);
     for (r, bound) in named {
-        let (r, globals) = (Spelled::of(&r), spelled.get_or_init(|| spelled_all(globals)));
-        if let Some(g) = globals.iter().find(|g| typo_distance(r, **g).is_some()) {
-            out[2].push(at(format!("{} {} is a new local variable; did you mean {}?", uses.kind(*bound), r.text, g.text)));
+        if let Some(g) = prefixes.get_or_init(|| Prefixes::of(globals.iter().copied())).first(&r) {
+            out[2].push(at(format!("{} {r} is a new local variable; did you mean {g}?", uses.kind(*bound))));
         }
     }
     out
 }
 
-/// A name and the characters it has, by a hash of 128 bits.
-#[derive(Clone, Copy)]
-struct Spelled<'a> {
-    text: &'a str,
-    chars: u128,
+/// Names as a tree of their prefixes, each with its place among those given: a walk for the ones a
+/// name may be a typo of leaves all names of a prefix too far from it at once.
+struct Prefixes<'a> {
+    names: Vec<(&'a str, usize)>,
+    /// By text; the first is the empty prefix.
+    nodes: Vec<Prefix>,
 }
 
-impl<'a> Spelled<'a> {
-    fn of(text: &'a str) -> Spelled<'a> {
-        Spelled { text, chars: text.chars().fold(0, |m, c| m | 1 << (c as u32 % 128)) }
+struct Prefix {
+    last: char,
+    chars: usize,
+    /// The first node after all that start with it.
+    past: usize,
+    name: Option<usize>,
+}
+
+/// The distances of a prefix of so many characters, `d`, to those of `d - MOST` to `d + MOST`
+/// characters of the name looked for.
+type Near = [u8; 2 * MOST + 1];
+const MOST: usize = 2;
+const FAR: u8 = u8::MAX / 2;
+
+impl<'a> Prefixes<'a> {
+    fn of(names: impl Iterator<Item = &'a str>) -> Prefixes<'a> {
+        let mut names: Vec<(&str, usize)> = names.enumerate().map(|(i, n)| (n, i)).collect();
+        names.sort_unstable();
+        names.dedup_by_key(|(n, _)| *n);
+        let mut nodes = vec![Prefix { last: '\0', chars: 0, past: 0, name: None }];
+        let mut open = vec![0];
+        for (k, (n, _)) in names.iter().enumerate() {
+            let kept = open[1..].iter().zip(n.chars()).take_while(|(o, c)| nodes[**o].last == *c).count();
+            for o in open.drain(kept + 1..) {
+                nodes[o].past = nodes.len();
+            }
+            for (chars, last) in n.chars().enumerate().skip(kept) {
+                open.push(nodes.len());
+                nodes.push(Prefix { last, chars: chars + 1, past: 0, name: None });
+            }
+            nodes[open[open.len() - 1]].name = Some(k);
+        }
+        for o in open {
+            nodes[o].past = nodes.len();
+        }
+        Prefixes { names, nodes }
     }
-}
 
-fn spelled_all<'a>(names: &[&'a str]) -> Vec<Spelled<'a>> {
-    names.iter().map(|n| Spelled::of(n)).collect()
+    /// The nearest name `n` may be a typo of, the first by text of those as near.
+    fn nearest(&self, n: &str) -> Option<&'a str> {
+        (1..=most_edits(n)?).find_map(|most| self.walk(n, most).next().map(|(g, _)| g))
+    }
+
+    /// The first of the names given that `n` may be a typo of.
+    fn first(&self, n: &str) -> Option<&'a str> {
+        self.walk(n, most_edits(n)?).min_by_key(|(_, i)| *i).map(|(g, _)| g)
+    }
+
+    /// The names `n` may be a typo of by `most` edits or fewer, by their text.
+    fn walk(&self, n: &str, most: usize) -> impl Iterator<Item = (&'a str, usize)> {
+        let (bytes, longest) = (n.len(), most_edits(n).unwrap_or(0));
+        let n: Vec<char> = n.chars().collect();
+        let mut rows: Vec<Near> = vec![std::array::from_fn(|o| if o < MOST || o - MOST > n.len() { FAR } else { (o - MOST) as u8 })];
+        let mut at = 1;
+        std::iter::from_fn(move || {
+            while let Some(p) = self.nodes.get(at) {
+                let above = rows[p.chars - 1];
+                let mut row = [FAR; 2 * MOST + 1];
+                for o in 0..row.len() {
+                    // The characters of `n` it is the distance to.
+                    let Some(j) = (p.chars + o).checked_sub(MOST).filter(|j| *j <= n.len()) else { continue };
+                    let same = if j == 0 { FAR } else { above[o] + u8::from(n[j - 1] != p.last) };
+                    let more = above.get(o + 1).map_or(FAR, |d| d + 1);
+                    let less = if o == 0 { FAR } else { row[o - 1] + 1 };
+                    row[o] = same.min(more).min(less).min(FAR);
+                }
+                if row.iter().all(|d| usize::from(*d) > most) {
+                    at = p.past;
+                    continue;
+                }
+                at += 1;
+                rows.truncate(p.chars);
+                rows.push(row);
+                let whole = (n.len() + MOST).checked_sub(p.chars).and_then(|o| row.get(o)).is_some_and(|d| (1..=most).contains(&usize::from(*d)));
+                if let Some(k) = p.name.filter(|_| whole) {
+                    let (g, place) = self.names[k];
+                    if bytes.abs_diff(g.len()) <= longest {
+                        return Some((g, place));
+                    }
+                }
+            }
+            None
+        })
+    }
 }
 
 /// The error `said` about the unknown name `n`, with the module that has it where the program
@@ -176,42 +249,56 @@ pub fn unknown<'k>(said: String, n: &str, known: impl IntoIterator<Item = &'k st
 
 /// The nearest of `known` the name `n` may be a typo of.
 pub(crate) fn nearest<'k>(n: &str, known: impl IntoIterator<Item = &'k str>) -> Option<&'k str> {
-    let n = Spelled::of(n);
-    known.into_iter().filter_map(|g| typo_distance(n, Spelled::of(g)).map(|d| (d, g))).min().map(|(_, g)| g)
+    Prefixes::of(known.into_iter()).nearest(n)
 }
 
-/// The edit distance from `r` to `g` where it makes `r` a likely typo of `g`: 1 for names of 3
-/// or 4 characters, 1 or 2 for longer ones.
-fn typo_distance(r: Spelled, g: Spelled) -> Option<usize> {
-    let most = match r.text.len() {
-        0..=2 => return None,
-        3 | 4 => 1,
-        _ => 2,
-    };
-    // Each character one name has and the other lacks takes an edit of its own.
-    let lacks = |a: u128, b: u128| (0..most).fold(a & !b, |x, _| x & x.wrapping_sub(1)) != 0;
-    let (rc, gc, r, g) = (r.chars, g.chars, r.text, g.text);
-    if r.len().abs_diff(g.len()) > most || lacks(rc, gc) || lacks(gc, rc) || r.contains('#') {
-        return None;
+/// The edits that make the name `n` a likely typo of another: 1 for names of 3 or 4 bytes, up to 2
+/// for longer ones.
+fn most_edits(n: &str) -> Option<usize> {
+    match n.len() {
+        _ if n.contains('#') => None,
+        0..=2 => None,
+        3 | 4 => Some(1),
+        _ => Some(MOST),
     }
-    if !(r.is_ascii() && g.is_ascii()) {
-        let (a, b): (Vec<char>, Vec<char>) = (r.chars().collect(), g.chars().collect());
-        return Some(edits(&a, &b)).filter(|d| (1..=most).contains(d));
-    }
-    Some(edits(r.as_bytes(), g.as_bytes())).filter(|d| (1..=most).contains(d))
 }
 
-/// The edit distance from `a` to `b`.
-fn edits<T: PartialEq>(a: &[T], b: &[T]) -> usize {
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut prev = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let cur = row[j + 1];
-            row[j + 1] = (prev + usize::from(ca != cb)).min(row[j] + 1).min(cur + 1);
-            prev = cur;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edits(a: &[char], b: &[char]) -> usize {
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, x) in a.iter().enumerate() {
+            let above = std::mem::replace(&mut row, vec![i + 1]);
+            for (j, y) in b.iter().enumerate() {
+                row.push((above[j] + usize::from(x != y)).min(above[j + 1] + 1).min(row[j] + 1));
+            }
+        }
+        row[b.len()]
+    }
+
+    #[test]
+    fn a_walk_finds_the_names_a_full_search_does() {
+        let mut seed = 7u64;
+        let mut below = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        for round in 0..60 {
+            let letters = [&['a', 'b'][..], &['a', 'b', 'c', '1', 'é', '式']][round % 2];
+            let mut name = |longest| (0..=below(longest)).map(|_| letters[below(letters.len() as u64) as usize]).collect::<String>();
+            let known: Vec<String> = (0..60).map(|_| name(8)).collect();
+            let prefixes = Prefixes::of(known.iter().map(String::as_str));
+            for n in (0..40).map(|_| name(8)) {
+                let far = |g: &str| {
+                    let most = most_edits(&n).filter(|m| n.len().abs_diff(g.len()) <= *m)?;
+                    Some(edits(&n.chars().collect::<Vec<_>>(), &g.chars().collect::<Vec<_>>())).filter(|d| (1..=most).contains(d))
+                };
+                let near = known.iter().filter_map(|g| far(g).map(|d| (d, g.as_str()))).min().map(|(_, g)| g);
+                assert_eq!(prefixes.nearest(&n), near, "{n} in {known:?}");
+                assert_eq!(prefixes.first(&n), known.iter().map(String::as_str).find(|g| far(g).is_some()), "{n} in {known:?}");
+            }
         }
     }
-    row[b.len()]
 }

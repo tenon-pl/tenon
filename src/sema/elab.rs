@@ -58,14 +58,6 @@ impl<'s> Stages<'s> {
     }
 }
 
-/// The global variable `n` read where there is one, else the local variable `n`.
-pub(crate) fn name_read(n: Sym) -> Pipe {
-    match var_index(n) {
-        Some(i) => Pipe::global(i),
-        None => Pipe::Var(Slot::Local(n.into(), Holds::Value)),
-    }
-}
-
 fn unimplemented(s: &Sig) -> String {
     format!("{s} is declared but nothing implements it")
 }
@@ -153,6 +145,8 @@ pub(crate) struct Elab<'a> {
     /// The value variables the branches of a `case` read so far bound and then left: the step
     /// the case is in binds them in the run (`stage`).
     pub(crate) dropped: Vec<Sym>,
+    /// The names the branches of `case` being read bind, each renamed apart from all others.
+    pub(crate) apart: Vec<(Sym, Name)>,
 }
 
 /// The local variables the top-level statements of a program bound so far, which the later
@@ -206,6 +200,7 @@ impl<'a> Elab<'a> {
             top: false,
             assigned: Vec::new(),
             dropped: Vec::new(),
+            apart: Vec::new(),
         }
     }
 
@@ -299,6 +294,19 @@ impl<'a> Elab<'a> {
         !(self.defs.contains_key(n) || known_name(n) || resolve(n).is_some() || ["def", "extern", "case", "type"].contains(&n.as_str()))
     }
 
+    /// The local variable `n` here.
+    pub(crate) fn local(&self, n: Sym) -> Name {
+        self.apart.iter().rev().find(|(m, _)| *m == n).map_or_else(|| n.into(), |(_, to)| *to)
+    }
+
+    /// The global variable `n` read where there is one, else the local variable `n`.
+    pub(crate) fn name_read(&self, n: Sym) -> Pipe {
+        match var_index(n) {
+            Some(i) => Pipe::global(i),
+            None => Pipe::Var(Slot::Local(self.local(n), Holds::Value)),
+        }
+    }
+
     /// The type of the function variable `n` bound before in the text.
     pub(crate) fn fn_var(&self, n: Sym) -> Option<Ty> {
         self.fns.latest(n, usize::MAX).cloned()
@@ -307,7 +315,7 @@ impl<'a> Elab<'a> {
     /// The function variable `n` read.
     pub(crate) fn fn_read(&self, n: Sym) -> Pipe {
         let t = self.fn_var(n).expect("a function variable");
-        Pipe::Var(Slot::Local(n.into(), Holds::Fn(t, Cell::new())))
+        Pipe::Var(Slot::Local(self.local(n), Holds::Fn(t, Cell::new())))
     }
 
     /// The call of `f`, a parameter or a function variable, with the arguments `xs`; `ty`, the type
@@ -379,7 +387,7 @@ impl<'a> Elab<'a> {
             return Err(replaced_kind(&n, &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
         }
         self.fns.push((n, ty.clone()));
-        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
+        Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
     }
 
     /// `n = p`: the value of `p` bound to the value variable `n`, the type `ty` written for it.
@@ -391,7 +399,7 @@ impl<'a> Elab<'a> {
         if !self.value_var(n) {
             self.values.push(n);
         }
-        Ok(Pipe::Bind(Slot::Local(n.into(), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))
+        Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))
     }
 
     /// The call of the function `n` defined with `args`.
@@ -471,7 +479,7 @@ impl<'a> Elab<'a> {
             return Ok(self.fn_read(n));
         }
         if self.value_var(n) || self.unknown(n) && self.assigned_here(n) {
-            return Ok(name_read(n));
+            return Ok(self.name_read(n));
         }
         if let Some(d) = self.defs.get(n) {
             if d.sig.params.iter().any(|p| p.rep == Rep::Many) {
@@ -504,7 +512,7 @@ impl<'a> Elab<'a> {
             _ if let Some(i) = self.param(n) => {
                 self.value_call(Slot::Param(i, n.into(), Cell::new()), self.params[i].1.clone(), args)?
             }
-            _ if let Some(t) = self.fn_var(n) => self.value_call(Slot::Local(n.into(), Holds::Fn(t.clone(), Cell::new())), Some(t), args)?,
+            _ if let Some(t) = self.fn_var(n) => self.value_call(Slot::Local(self.local(n), Holds::Fn(t.clone(), Cell::new())), Some(t), args)?,
             _ if self.defs.contains_key(n) => self.def_call(n, args)?,
             _ if n == "import" => return Err(NO_IMPORT.into()),
             _ if self.value_var(n) && !args.is_empty() => {
