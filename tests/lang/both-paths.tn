@@ -206,3 +206,30 @@ name = "start"
 # expect stderr: (20, (20, 22), [5, 3], 8) (10, (10, 12), [5, 0], 5)
 # expect warning: fed: (map (v:num = id |> m = m + v |> v) l) does not read the previous step's output, which is dropped
 # expect warning: fed: (r, (gt (if n (put l2 t p) (put l t p)) m n), l2, m) does not read the previous step's output, which is dropped
+
+# ---
+# A global variable given to a call with functions that assign it, read by them and after.
+(import imports.flow)
+xs = (list.one 1)
+(def (n0) (else 0 (list.index 0 xs)))
+(def (h f) (list.map f xs))
+(def (h2 f l) a = (list.map f l) |> (list.concat a (list.map f l)))
+(def (h3 f:num->num l:[num]) (f 1) + (else 0 (list.index 0 l)))
+(def (st y:num) xs = (list.one 7) |> y + (n0))
+(def (st2 y:num) xs = (list.one 5) |> y + (n0))
+g:num->num = st2
+(print (h (y:num = id |> xs = (list.one 9) |> y + (n0))) (h st) (h2 st xs) (h3 st xs) (h3 (y:num = id |> xs = (list.one 9) |> (n0)) xs))
+(print (h g) (h2 g xs) (list.map g xs) (list.map st xs) (list.filter (y:num = id |> xs = empty |> (n0) == 0) xs))
+(def (k b:num f:num->num) ys = xs |> r = (if b (xs = (list.one 4) |> (f (n0))) (f 2) b) |> (r, ys, xs))
+(print (k 1 st) (k 0 st) (k 1 g))
+(print (case (some v) (xs = (list.one 3) |> v + (n0)) none 0 (list.index 0 xs)) (n0))
+(type (bx a) <b: a | e>)
+gb = (b (list.one 1))
+(def (m f) (case (b l) (r = (f 1) |> (list.concat l (list.one r))) e xs gb))
+(print (m (y:num = id |> gb = e |> y)) (m st))
+
+# expect stderr: [10] [8] [8, 8] 9 10
+# expect stderr: [6] [6, 6] [6] [8] [1]
+# expect stderr: (11, [1], [1]) (9, [1], [1]) (9, [1], [1])
+# expect stderr: 4 1
+# expect stderr: [1, 1] [1, 8]
