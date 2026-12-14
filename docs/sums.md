@@ -35,7 +35,7 @@ A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type
 
 - `(type color <red | green>)` defines the type `color` and its tags `red` and `green`; everywhere else the type is written by its name: the types of parameters and variables, the parameters and results of `extern`, the tags of other type definitions.
 - `TAG` is a name (without `.`, not `_`). `: TYPE` is the type of the value this option carries, any type, a function type or a type that holds one too; an option that carries no value writes only the tag.
-- To carry several values, write a tuple: `cons: (a, (list a))`.
+- To carry several values, write a tuple: `cons: (a, (list a))`. Its positions may have names, **fields**: `acc: (name: text, balance: num)` (section 8).
 - A sum has at least one tag, and no tag repeats within it. The order of tags does not matter.
 - A tag belongs to the type definition that declares it. Two type definitions are two types, also when their tags are written alike, in one module or in two: a value of one does not go where the other is needed, and `case` on one takes no tag of the other.
 - `(list num)` and `(list text)` are two types; a type definition's arguments are compared like a foreign type's, also a parameter that no tag carries.
@@ -176,6 +176,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
   - in `x |> some` and `x |> (some)` the previous step's output fills it in;
   - `some` alone, with no previous step's output, is the function value `a->a?`, which can be stored in a function variable (`f:num->(opt num) = some`, the type written as `num->num?`) or passed to a parameter of function type;
   - `none` is a value, the same wherever it is written;
+  - one whose tag has fields may be written by them, `(acc (.name = "ann", .balance = 0))` (section 8);
   - one carrying a tuple is written `(cons (1, nil))` or `(1, (cons (2, nil))) |> cons`. `(1, nil) |> cons` is an error: the type variable of `nil` is fixed in the value handed over, and junctions match one way ([Evaluation](evaluation.md#choosing) section 3.2).
 - A tag may carry a function, alone or inside a tuple, an `X?`, a list or another sum:
 
@@ -270,10 +271,11 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 ```
 
 - The value taken apart is the last parameter. The items after `case` form branches two by two: when the number of items is odd, the last item is `X` (the written value); when even, the previous step's output fills in `X`.
-- **PAT** is one of three:
+- **PAT** is one of four:
   - `TAG`: the branch of this tag, not binding the value it carries;
   - `(TAG NAME)`: binds the carried value to the local variable `NAME`;
   - `(TAG (a, b, ...))`: when the carried value is a tuple, takes it apart and binds one name to each position (rules as for `(a, b) = t`, [Tuples](tuples.md#binding) section 3).
+  - `(TAG (NAME = .FIELD, ...))`: where the tag has fields, binds those named (section 8).
   - In place of a name, `_` binds nothing: `(TAG _)` is the branch of `TAG` like `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 - `_` is the **default branch**, covering the tags not written, and may only be written last. **Complete**: each tag has exactly one branch, or there is `_`.
 - **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
@@ -472,5 +474,88 @@ A value of a sum type is a tag and the value it carries.
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)` (`(type @default else (two a b) ...)`)
 - `a type has @default once`
 - `the branches of case give num->num and num` (`1 |> (else inc o)`)
+
+</details>
+
+<a id="fields"></a>
+## 8. Fields
+
+The positions of the tuple a tag carries may have names, its fields; a value is then made and taken apart by them as well as by position.
+
+```
+(type @derive show account <acc: (name: text, balance: num)>)
+
+ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
+(def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
+(ann |> (deposit 5))                                                       # (acc (ann, 5))
+(def (balance_of a) (case (acc (b = .balance)) b a))                       # (balance_of a:account) num
+(acc ("bob", 7))                                                           # by position, as without names
+```
+
+- **Definition**: `TAG: (NAME: TYPE, ...)` names every position, or none is named; no name is written twice in one tag. One value may have a name too, `circle: (r: num)`: the tag carries that `num`, not a tuple.
+- The names belong to the tag, not to the type of what it carries: `acc` is a function of a `(text, num)`, and a tuple type has no names anywhere else.
+- **Making**: `(TAG (.NAME = VALUE, ...))` writes each field exactly once, in any order. The values are evaluated in the order written. Each is one item, read as at that position of `(TAG (A, B))` (section 3).
+- It is written only as the argument of a tag that has the fields, `TAG` or `MODULE.TAG`. `(acc ("ann", 0))` and `("ann", 0) |> acc` work as for any tag.
+- **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
+- One value or pattern is written by fields or by position, not both.
+- A `.` and a name right after it is a field ([Lexical structure and syntax](syntax.md#lexical) section 1).
+
+<details>
+<summary>Examples</summary>
+
+```
+(type rule <rule: (name: text, run: num->num)>)
+(type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | dot>)
+
+double = (rule (.run = (id * 2), .name = "double"))
+(def (go n:num r) (case (rule (f:num->num = .run)) (f n) r))               # (go n:num r:rule) num
+(go 4 double)                                                              # 8
+3 |> (circle (.r = inc))                                                   # (circle 4)
+(def (area s) (case (circle (r = .r)) 3 * r * r (rect (h = .h, w = .w)) w * h dot 0 s))
+(area (rect (.h = 2, .w = 5)))                                             # 10
+```
+
+</details>
+
+<details>
+<summary>Details</summary>
+
+**Names**
+
+- A field is a name without a module, and not `_`. Fields are apart from all other names: a field may have the name of a function, variable, parameter, module, type or word of the language, and several tags may have fields of one name.
+- A field is looked up in the tag it is written with, so it needs no module.
+
+**Definitions**
+
+- The types of two definitions with fields are two types as always (section 1), and the names do not count where the types a tag carries are compared.
+- A printed type definition writes its names as written.
+
+**Making**
+
+- A name bound in one field is read in those written after it.
+- `print` and an impl by `@derive show` write the value by position: `(acc (ann, 0))`.
+- Printed programs and messages write it by fields, in the order written.
+
+**Taking apart**
+
+- `_ = .FIELD` binds nothing, as `_` at a position does, and takes no type.
+- Each field is written at most once.
+
+**Errors**
+
+- `acc names some of its positions: name all of them or none` (`<acc: (name: text, num)>`)
+- `acc has the field name twice`, in a definition, a value or a pattern
+- `acc needs the field balance`; `t3 needs the fields a and c`
+- `acc has no field balanc; did you mean .balance?`; `acc has no field size; it has .name and .balance`
+- `write a field with its dot: .name = ...` (`(acc (name = "a", balance = 1))`); in a pattern `write a field with its dot: b = .balance` (`(acc (b = balance))`)
+- `acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))`; `a pattern takes every position by its field or none: (acc (NAME = .FIELD, ...))`
+- `a pattern writes the new name first: (acc (NAME = .balance))` (`(acc (.balance = b))`)
+- `two has no fields with names: write what it carries by position` (`(type pair <two: (num, num)>)`)
+- `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))` (`x = (.name = "a", .balance = 1)`)
+- `.name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart` (`(print .name)`)
+- `what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))`
+- `the field balance takes num; "a" gives text, not a num`
+- `the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))`
+- `expected ) after a tuple type, found :`: names in any other tuple type (`(def (f t:(a: num, b: num)) 1)`)
 
 </details>

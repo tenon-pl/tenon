@@ -22,8 +22,9 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   | `@` | writes an attribute |
   | `->` | writes a function type |
   | `...` | writes a parameter that takes several arguments |
-  | `.` | alone, no use |
+  | `.` | right before a name, a field; alone, no use |
 
+- A **field** is a `.` with a name right after it, one token: `.balance` ([Sum types, case and type definitions](sums.md#fields) section 8). The `.` is a run of its own only where no other symbol character stands beside it: `|>.x` is the operator name `|>.` and `x`; write `|> .x`.
 - Every other run is an **operator name**: `+`, `==`, `||`, `|`, `+.`, `<=>`, `=-` are each one operator name. So:
   ```
   a+b       # three words: a, +, b
@@ -195,7 +196,7 @@ step    := NAME                            # a function without parameters (incl
          | '(' BIND (',' BIND)+ ')' '=' item   # take a tuple apart ([Tuples](tuples.md#binding) section 3)
          | '(' FUNC arg* last? ')'         # a function call ([Function definitions](functions.md#calls-closures) section 3)
          | '(' program ')'                 # a group: a nested sequence
-         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', BODY and X are each one item
+         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', TAKE := BIND '=' FIELD, BODY and X are each one item
 last    := NAME | '(' program ')'          # the last argument written out ([Function definitions](functions.md#calls-closures) section 3)
 expr    := operand (OP operand)*          # an operator expression: calls written infix and prefix ([Expressions](expressions.md#operators) section 1); first read only literally as a flat run, its structure given by the visible declarations (sections 5 and 7)
 operand := OP* atom                        # an operator right next to its operand is prefix
@@ -203,7 +204,9 @@ atom    := NUM | STRING                    # literals
          | item                            # an operand: the argument of a value parameter, its type given by the check
 item    := NAME | NUM | STRING | TUPLE     # an item: a name, a literal, a tuple ([Tuples](tuples.md))
          | '(' FUNC arg* last? ')'         # a call
+         | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # the call of a tag that has these fields ([Sum types, case and type definitions](sums.md#fields) section 8)
          | '(' program ')'                 # a pipeline in parentheses: a sequence, giving the value of its last step
+FIELD   := '.' NAME                        # one token, no white space after the '.' (section 1)
 OP      := operator name, may have a module M.SYM   # a symbol string that is not a reserved symbol string (section 1)
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a function ([Function definitions](functions.md)); with no body there is no result
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)
@@ -211,7 +214,8 @@ param   := NAME | NAME ':' TYPE            # for TYPE see the types below ([Func
 body    := program                         # there is only one kind of function body; its result type is given by the check
 TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' a part the check infers (section 4), only in the types of `param`, of a `step` and an `item` that bind a name, and of `BIND`
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # a type's notation as its source declares it (section 4): closed, [X], or postfix, X?
-SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # sum types, only as the right side of a typedef ([Sum types, case and type definitions](sums.md#sum-types) section 1)
+SUM     := '<' TAG (':' CARRIED)? ('|' TAG (':' CARRIED)?)* '>'   # sum types, only as the right side of a typedef ([Sum types, case and type definitions](sums.md#sum-types) section 1)
+CARRIED := TYPE | '(' NAME ':' TYPE (',' NAME ':' TYPE)* ')'   # what a tag carries, its positions with names or without ([Sum types, case and type definitions](sums.md#fields) section 8)
 ATYPE   := TYPE                            # type parameters of a foreign type ([Values, types and pipelines](pipeline.md#foreign) section 4): not a type A->B; function types are written in parentheses
 ```
 

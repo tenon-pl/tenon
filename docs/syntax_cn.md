@@ -22,8 +22,9 @@
   | `@` | 写属性 |
   | `->` | 写函数类型 |
   | `...` | 写取多个实参的参数 |
-  | `.` | 单独没有用处 |
+  | `.` | 紧接在名字前面是字段；单独没有用处 |
 
+- **字段**是 `.` 加紧接着的名字，是一个记号：`.balance`（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。`.` 旁边有别的符号字符时不自成一串：`|>.x` 是运算符名 `|>.` 和 `x`；写 `|> .x`。
 - 别的串都是**运算符名**：`+`、`==`、`||`、`|`、`+.`、`<=>`、`=-` 各是一个运算符名。所以：
   ```
   a+b       # 三个词：a、+、b
@@ -195,7 +196,7 @@ step    := NAME                            # 不带参数的函数（包括 def 
          | '(' BIND (',' BIND)+ ')' '=' item   # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
          | '(' FUNC arg* last? ')'         # 函数调用（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | '(' program ')'                 # 分组：一条嵌套的序列
-         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，BODY 和 X 各是一项
+         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，TAKE := BIND '=' FIELD，BODY 和 X 各是一项
 last    := NAME | '(' program ')'          # 写出的最后一个参数（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
 expr    := operand (OP operand)*          # 运算符表达式：写成中缀和前缀的调用（《[表达式](expressions_cn.md#operators)》 第 1 节）；先只按字面读成一串，结构由看得见的声明给（第 5、7 节）
 operand := OP* atom                        # 紧挨着操作数的运算符是前缀的
@@ -203,7 +204,9 @@ atom    := NUM | STRING                    # 字面量
          | item                            # 操作数：值参数的实参，类型由检查给
 item    := NAME | NUM | STRING | TUPLE     # 一项：名字、字面量、元组（《[元组](tuples_cn.md)》）
          | '(' FUNC arg* last? ')'         # 调用
+         | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # 有这些字段的标签的调用（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | '(' program ')'                 # 括号里的管线：一条序列，给出最后一步的值
+FIELD   := '.' NAME                        # 一个记号，'.' 后面没有空白（第 1 节）
 OP      := 运算符名，可带模块 M.SYM          # 不是保留的符号串的符号串（第 1 节）
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函数（《[函数定义](functions_cn.md)》）；没有 body 时没有结果
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）
@@ -211,7 +214,8 @@ param   := NAME | NAME ':' TYPE            # TYPE 见下面的类型（《[函�
 body    := program                         # 函数体只有一种，结果类型由检查给
 TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' 是由检查推断的部分（第 4 节），只写在 `param`、绑定名字的 `step` 和 `item`、`BIND` 的类型里
 NOTATION := OPEN (TYPE | SYMS)* CLOSE | TYPE SYMS   # 源声明的类型的写法（第 4 节）：封闭的 [X]，或后缀的 X?
-SUM     := '<' TAG (':' TYPE)? ('|' TAG (':' TYPE)?)* '>'   # 和类型，只写在 typedef 的右边（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）
+SUM     := '<' TAG (':' CARRIED)? ('|' TAG (':' CARRIED)?)* '>'   # 和类型，只写在 typedef 的右边（《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）
+CARRIED := TYPE | '(' NAME ':' TYPE (',' NAME ':' TYPE)* ')'   # 标签带的值，位置有名字或没有（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
 ATYPE   := TYPE                            # 外部类型的类型参数（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：不是 A->B 的类型，函数类型写在括号里
 ```
 

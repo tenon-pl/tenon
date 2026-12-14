@@ -274,10 +274,15 @@ impl<'o> Marks<'o> {
                 self.before = outer;
                 (reads, inner, gives)
             }
-            Pipe::Tuple(ps, _) => {
+            Pipe::Tuple(ps, _, Some(_)) if ps.len() == 1 => {
+                let k = self.all.len();
+                let reads = self.value(&ps[0], to);
+                (reads, reads, self.all[k].gives)
+            }
+            Pipe::Tuple(ps, _, fields) => {
                 let mut reads = Depends::No;
                 for (n, q) in ps.iter().enumerate() {
-                    let r = self.placed(q, to.position(ps.len(), n));
+                    let r = self.placed(q, to.position(ps.len(), position(fields, n)));
                     if !matches!(q, Pipe::Var(_)) {
                         reads = reads.max(r);
                     }
@@ -345,6 +350,11 @@ impl<'o> Marks<'o> {
         let lacks = lacks(s, args.len()) > 0;
         (if lacks { Depends::Yes } else { reads }, reads, own.map_or(!s.gives_nothing(), |o| self.own[o].gives) || lacks && self.before == Before::Nothing)
     }
+}
+
+/// The position of the part written as the `n`th of a tuple of `fields`.
+pub(super) fn position(fields: &crate::sema::ast::Fields, n: usize) -> usize {
+    fields.as_ref().map_or(n, |fs| fs[n].1)
 }
 
 /// What a variable takes for which `w` is written.

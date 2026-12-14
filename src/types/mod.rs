@@ -435,6 +435,14 @@ impl Drop for Ty {
     }
 }
 
+/// The body of a type definition as read: its type, whether it refers to itself, and for each tag
+/// that names the positions of what it carries their names.
+pub(crate) struct AliasBody {
+    pub(crate) ty: Ty,
+    pub(crate) recursive: bool,
+    pub(crate) fields: Vec<(Sym, Vec<Sym>)>,
+}
+
 /// A sum type: the type definition `(type ...)` that defines it, by its full name, with its
 /// arguments, and its tags, sorted by name, each with the type of the value it carries. Two sums
 /// are the same type when their definitions and arguments are the same.
@@ -857,22 +865,22 @@ impl Ty {
 
     /// The body `t` of the type definition `def` with the parameters `params` (as variables in
     /// order), and whether it refers to itself (`RecVar(0)`).
-    pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
+    pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<AliasBody, String> {
         let mut vars: Vec<Sym> = params.to_vec();
         let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), ..TypeCx::default() };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
-        let recursive = cx.recursive;
+        let (recursive, fields) = (cx.recursive, cx.fields);
         if vars.len() > params.len() {
             return Err(format!("unknown type {}; known: {}", vars[params.len()], known_types()));
         }
-        Ok((ty, recursive))
+        Ok(AliasBody { ty, recursive, fields })
     }
 
     /// `read_alias` of the text `s`.
     #[cfg(test)]
     pub(crate) fn parse_alias(s: &str, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
         let toks = crate::parse::lexer::lex(s)?;
-        Ty::read_alias(&TypeToks::whole(&toks, s), def, params)
+        Ty::read_alias(&TypeToks::whole(&toks, s), def, params).map(|b| (b.ty, b.recursive))
     }
 
     /// The tuple type of `ts`.

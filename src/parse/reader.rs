@@ -61,6 +61,8 @@ pub(crate) struct TypeCx<'v> {
     pub(crate) recursive: bool,
     /// Where the body of `this` starts: the one place a sum `<...>` is written.
     pub(crate) sum_at: Option<usize>,
+    /// The names written for what the tags of that sum carry.
+    pub(crate) fields: Vec<(Sym, Vec<Sym>)>,
 }
 
 /// What a name in a type names besides a foreign type.
@@ -772,13 +774,18 @@ fn last_operand(x: &Syn) -> usize {
 }
 
 fn starts_item(t: Option<&Tok<'_>>) -> bool {
-    matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Sym(..) | Tok::Open))
+    matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Field(_) | Tok::Sym(..) | Tok::Open))
 }
 
 /// The length of the run of a notation's symbols `run` starts with, not taking the `-` of `->`.
 fn fixed_len(run: &str) -> usize {
     let n = run.chars().take_while(|c| crate::types::notation::fixed_char(*c)).count();
     if run[..n].ends_with('-') && run[n..].starts_with('>') { n - 1 } else { n }
+}
+
+/// The error of a field of the tag `tag` written twice.
+pub(crate) fn has_twice(tag: &str, field: Sym) -> String {
+    format!("{tag} has the field {field} twice")
 }
 
 /// The symbols of a reserved token.
@@ -1077,6 +1084,7 @@ impl<'t> Reader<'t> {
         }
         let lhs = match &e.node {
             Node::Name(n) => Lhs::Name(*n),
+            Node::Field(n) => Lhs::Field(*n),
             Node::Tuple(ps) => Lhs::Names(self.names(ps)?),
             _ => return Err(NO_ASSIGN.into()),
         };
@@ -1199,6 +1207,8 @@ impl<'t> Reader<'t> {
             Some(Tok::Str(s)) => Node::Str(s),
             Some(Tok::Name(n)) if *n == "where" => return Err("a program writes no constraints: the check gives them".into()),
             Some(Tok::Name(n)) => Node::Name(self.sym_at(self.at, n)),
+            Some(Tok::Field("_")) => return Err(blank("a field after .")),
+            Some(Tok::Field(n)) => Node::Field(Sym::of(n)),
             Some(Tok::Open) => return crate::interp::eval::deep(|| self.paren()),
             _ => return Err(format!("expected an expression, found {}", self.found())),
         };
@@ -1485,7 +1495,13 @@ impl<'t> Reader<'t> {
             }
             self.bump();
             let t = match self.type_sym(":") {
-                true => Some(self.ty(cx.as_deref_mut(), "a type after :")?.0),
+                true => {
+                    let (t, names) = self.carried(cx.as_deref_mut(), w)?;
+                    if let Some(cx) = cx.as_mut().filter(|_| !names.is_empty()) {
+                        cx.fields.push((self.sym_at(at, w), names));
+                    }
+                    Some(t)
+                }
                 false => None,
             };
             if cx.is_some() {
@@ -1512,6 +1528,75 @@ impl<'t> Reader<'t> {
         tags.sort_by_key(|t| t.0);
         let (def, n) = cx.and_then(|cx| cx.this).expect("a sum is read in the body of its definition");
         Ok(Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), def, (0..n as u32).map(Ty::Var).collect()))))
+    }
+
+    /// The type of what the tag `tag` carries, and the names of its positions where they have some.
+    fn carried(&mut self, mut cx: Option<&mut TypeCx<'_>>, tag: &str) -> Result<(Ty, Vec<Sym>), String> {
+        if !self.names_positions() {
+            return Ok((self.ty(cx, "a type after :")?.0, Vec::new()));
+        }
+        self.bump();
+        let (mut names, mut ts): (Vec<Sym>, Vec<Ty>) = Default::default();
+        loop {
+            let Some(Tok::Name(n)) = self.tok(self.at).filter(|_| self.typed_at(self.at + 1)) else {
+                return Err(format!("{tag} names some of its positions: name all of them or none"));
+            };
+            if !super::names::is_part(n) {
+                return Err(match *n {
+                    "_" => blank(&format!("the name of a field of {tag}")),
+                    n => format!("the name of a field has no '.': {n}"),
+                });
+            }
+            let name = self.sym_at(self.at, n);
+            if names.contains(&name) {
+                return Err(has_twice(tag, name));
+            }
+            names.push(name);
+            self.bump();
+            self.type_sym(":");
+            ts.push(self.ty(cx.as_deref_mut(), "a type after :")?.0);
+            if !self.type_sym(",") {
+                break;
+            }
+        }
+        if !matches!(self.peek(), Some(Tok::Close)) {
+            return Err(self.bad(cx.is_some(), &format!(", or ) after a field of {tag}")));
+        }
+        self.bump();
+        let t = match ts.len() {
+            _ if cx.is_none() => Ty::Nothing,
+            1 => ts.swap_remove(0),
+            _ => Ty::tuple(ts)?,
+        };
+        Ok((t, names))
+    }
+
+    /// Whether the parentheses at the reader write a name with a `:` for one of their positions.
+    fn names_positions(&self) -> bool {
+        if self.rest.is_some() || !matches!(self.peek(), Some(Tok::Open)) {
+            return false;
+        }
+        let mut depth = 0;
+        for k in self.at.. {
+            match self.tok(k) {
+                Some(Tok::Open) => depth += 1,
+                Some(Tok::Close) if depth == 1 => return false,
+                Some(Tok::Close) => depth -= 1,
+                Some(Tok::Name(_)) if depth == 1 && self.typed_at(k + 1) => {
+                    let starts = match self.tok(k - 1) {
+                        Some(Tok::Open | Tok::Comma) => true,
+                        Some(Tok::Sym(s, _)) => s.ends_with(','),
+                        _ => false,
+                    };
+                    if starts {
+                        return true;
+                    }
+                }
+                None => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// What the name `w` names besides a foreign type or a type variable of the item read: the
@@ -2093,6 +2178,7 @@ mod tests {
             Node::Num(_) => leaf("N"),
             Node::Str(_) => leaf("S"),
             Node::Name(n) | Node::Typed(n, _) => leaf(&full_name(n)),
+            Node::Field(n) => leaf(&format!(".{n}")),
             Node::Ops(_) | Node::Applied { .. } => leaf("E"),
             Node::Paren(_) if x.head_stage().is_some_and(|s| matches!(&s.items[0].node, Node::Name(n) if *n == "case")) => leaf("case"),
             Node::Paren(p) => written(p),
@@ -2101,6 +2187,7 @@ mod tests {
                 let n = match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => full_name(n),
                     Lhs::Names(ns) => ns.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(","),
+                    Lhs::Field(n) => format!(".{n}"),
                 };
                 Shape::Assign(n, Box::new(item(rhs)))
             }
@@ -2147,7 +2234,11 @@ mod tests {
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
             Pipe::Seq(ps) => steps(ps.iter().map(built).collect::<Vec<_>>()),
             Pipe::Bind(s, rhs, ..) => Shape::Assign(slot(s), Box::new(built(rhs))),
-            Pipe::Tuple(ps, _) => Shape::Tuple(ps.iter().map(built).collect()),
+            Pipe::Tuple(ps, _, Some(fields)) => {
+                let mut all: Vec<Shape> = fields.iter().zip(ps.iter()).map(|((n, _), q)| Shape::Assign(format!(".{n}"), Box::new(built(q)))).collect();
+                if all.len() == 1 { all.swap_remove(0) } else { Shape::Tuple(all) }
+            }
+            Pipe::Tuple(ps, ..) => Shape::Tuple(ps.iter().map(built).collect()),
             Pipe::Unpack(ss, q, _) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
             Pipe::Apply(x, args) => applied(&slot(x), args),
         }

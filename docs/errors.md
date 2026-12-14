@@ -105,7 +105,7 @@ The type of a function without a result (`print`, `assert`, a `def` whose body g
 
 - It writes the place first, then what is written there: `PLACE; E gives G`, or `E is G` where `E` is a name alone.
   - an argument: `inc takes n:num; ...`; `s2 takes y:num? here, for y:a; ...` where the declared type has type variables
-  - a position of a tuple: `position 0 of the tuple takes num; ...`; a function variable: `h holds num->num; ...`; an operand: `+ needs a num; ...`
+  - a position of a tuple: `position 0 of the tuple takes num; ...`; a field: `the field balance takes num; ...`; a function variable: `h holds num->num; ...`; an operand: `+ needs a num; ...`
 - A variable: `x holds T, so it cannot be bound to G: E gives G`.
 - Two operands of one type: `E has operands of two types: A and B`, and for `==` and `!=` `E compares A and B`.
 - A step that does not take the value before it: `inc takes n:num; here it gets a text: ` and the signature.
@@ -339,6 +339,13 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 
 - A tag with the same name as a function, variable, `def` or another tag of this module.
 - A redefined tag.
+
+**Fields** ([Sum types, case and type definitions](sums.md#fields) section 8)
+
+- A definition that names only some of the positions a tag carries, or two of them alike; names in another tuple type.
+- A value without one of the fields, with one twice or with one the tag does not have; fields for a tag without names, or not as the argument of a tag.
+- Fields and positions in one value or pattern; a field without its `.`.
+- A pattern with a field the tag does not have, or with one twice.
 
 **`case`**
 

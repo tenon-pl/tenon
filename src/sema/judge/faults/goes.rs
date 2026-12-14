@@ -10,7 +10,7 @@ impl<'a> Faults<'_, 'a> {
         let equal = matches!(asks, Asks::Equal { .. });
         match n.p {
             Pipe::Bind(x, q, _, w) => return self.bound(n, asks, x, (q, w), have, want),
-            Pipe::Unpack(xs, q, w) => return self.unpacked(equal, xs, q, w, have, want),
+            Pipe::Unpack(xs, q, w) => return self.unpacked(equal, xs, q, (w, self.text.fields(n)), have, want),
             _ => {}
         }
         if equal && let Some(e) = self.called_as(n, have, want) {
@@ -56,7 +56,7 @@ impl<'a> Faults<'_, 'a> {
         };
         let takes = self.takes(at, Some(taken));
         if let (Where::Names(xs, w), Asks::Put { .. } | Asks::Give { .. }) = (at, asks) {
-            return self.unpacked(true, xs, e.p, w, have, want);
+            return self.unpacked(true, xs, e.p, (w, None), have, want);
         }
         let given = match &whole {
             Some(Ty::Fn(ps, _)) if matches!(g, Ty::Fn(..)) => format!("on the {} it is given, ", ps[0]),
@@ -117,14 +117,15 @@ impl<'a> Faults<'_, 'a> {
     }
 
     /// So does `(a, b) = q`.
-    pub(super) fn unpacked(&mut self, equal: bool, xs: &'a [Slot], q: &'a Pipe, w: &ast::Written, have: T, want: T) -> String {
+    pub(super) fn unpacked(&mut self, equal: bool, xs: &'a [Slot], q: &'a Pipe, (w, fields): (&ast::Written, Option<&[crate::sym::Sym]>), have: T, want: T) -> String {
+        let from = |k: usize, of: &str| fields.map_or_else(|| format!("position {k} of {of}"), |fs| format!("the field {}", fs[k]));
         let of = if is_given(q) { "the value".to_string() } else { stage(q) };
         let (g, t) = (self.ty(have), self.ty(want));
         let names = shown_names(xs, w);
         match (&g, &t) {
             (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && gs.len() == ts.len() && ts.len() == xs.len() => {
                 let k = gs.iter().zip(ts.iter()).position(|(g, t)| !unifiable(g, t)).unwrap_or(0);
-                format!("{} holds {}; position {k} of {of} gives {}", slot(&xs[k]), ts[k], gs[k])
+                format!("{} holds {}; {} gives {}", slot(&xs[k]), ts[k], from(k, &of), gs[k])
             }
             (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && ts.len() == xs.len() => {
                 format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len())
@@ -136,7 +137,7 @@ impl<'a> Faults<'_, 'a> {
                 let here = |x: &Slot| matches!(x, Slot::Local(n, _) if self.j.scopes.iter().any(|s| s.vars.get(n).is_some_and(|(_, t)| *t == want)));
                 let k = xs.iter().position(here).unwrap_or(0);
                 let holds = holds_other(&slot(&xs[k]), &t, &g);
-                if equal { holds } else { format!("{holds}: position {k} of {of} gives {g}") }
+                if equal { holds } else { format!("{holds}: {} gives {g}", from(k, &of)) }
             }
         }
     }

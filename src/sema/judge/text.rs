@@ -28,6 +28,8 @@ pub(super) enum Where<'a> {
     /// An argument of this function value.
     Given(&'a Slot),
     Position(usize),
+    /// The field of a tag.
+    Field(crate::sym::Sym),
     Bound(&'a Slot),
     Names(&'a [Slot], &'a ast::Written),
     Branch,
@@ -40,7 +42,7 @@ pub(super) enum Where<'a> {
 fn each_part<'a>(p: &'a Pipe, f: &mut dyn FnMut(&'a Pipe)) {
     match p {
         Pipe::Seq(ps) => ps.iter().for_each(f),
-        Pipe::Tuple(ps, _) => ps.iter().for_each(f),
+        Pipe::Tuple(ps, ..) => ps.iter().for_each(f),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => f(q),
         Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(f),
         _ => {}
@@ -296,6 +298,7 @@ impl<'t, 'a> Text<'t, 'a> {
                     continue;
                 }
                 Pipe::Seq(_) => Where::Step,
+                Pipe::Tuple(.., Some(fields)) => Where::Field(fields[k].0),
                 Pipe::Tuple(..) => match n.up.iter().rev().nth(1) {
                     Some((_, Pipe::Unpack(xs, ..), _)) if !matches!(xs.get(k), None | Some(Slot::Blank)) => Where::Bound(&xs[k]),
                     _ => Where::Position(k),
@@ -319,6 +322,13 @@ impl<'t, 'a> Text<'t, 'a> {
             Some((_, p, _)) if call(p).is_some_and(|(f, _)| operator(f)) => show_expr(n.p, 0),
             _ => stage(n.p),
         }
+    }
+
+    /// The fields of the tag whose branch of a `case` starts with the binding `n`, where its pattern
+    /// takes them by name.
+    pub(super) fn fields(&self, n: &Node<'a>) -> Option<&'a [crate::sym::Sym]> {
+        let [.., (_, c, k), (_, Pipe::Seq(_), 0)] = n.up[..] else { return None };
+        cases(call(c)?.0)?.branches.get(k)?.fields.as_deref()
     }
 
     /// With how many arguments `x` is called, but by `but`.

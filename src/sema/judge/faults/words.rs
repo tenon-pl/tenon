@@ -179,6 +179,7 @@ impl<'a> Faults<'_, 'a> {
     pub(super) fn takes(&mut self, at: Where<'a>, t: Option<&Ty>) -> String {
         match (at, t) {
             (Where::Given(f), Some(t)) => return format!("{} takes {t}", text::slot(f)),
+            (Where::Field(n), Some(t)) => return format!("the field {n} takes {t}"),
             (Where::Position(k), Some(t)) => return format!("position {k} of the tuple takes {t}"),
             _ => {}
         }
@@ -198,6 +199,7 @@ impl<'a> Faults<'_, 'a> {
                 }
             }
             Where::Given(f) => format!("{} takes a value", text::slot(f)),
+            Where::Field(n) => format!("the field {n} takes a value"),
             Where::Position(_) => "a position of the tuple takes a value".into(),
             Where::Bound(x) => t.map_or_else(|| format!("{} is bound", slot(x)), |t| format!("{} holds {t}", slot(x))),
             Where::Names(xs, w) => t.map_or_else(|| format!("{} is bound", shown_names(xs, w)), |t| format!("{} holds {t}", shown_names(xs, w))),

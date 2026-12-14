@@ -442,6 +442,7 @@ impl<'a> Elab<'a> {
             Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, None, rhs),
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
             Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
+            Node::Assign(Lhs::Field(n), _) => return Err(format!(".{n} = ... is written only in what a tag with field names carries: (TAG (.{n} = ...))")),
             _ => {}
         }
         let mark = self.dropped.len();
@@ -465,6 +466,7 @@ impl<'a> Elab<'a> {
             Node::Applied { sym, prefix: true, operands } => self.infix(crate::parse::lexer::prefix_sym(*sym), operands),
             Node::Num(n) => Ok(Pipe::Lit(number(n)?)),
             Node::Str(t) => Ok(Pipe::Lit(string(t)?)),
+            Node::Field(n) => Err(format!(".{n} is written only with a =: (TAG (.{n} = VALUE)) makes a value, the pattern (TAG (NAME = .{n})) of case takes one apart")),
             Node::Typed(n, t) => Err(format!("expected = after {n}:{}: a type is written after a name where it binds a variable", t.text())),
             _ => Err(format!("expected a name or (, found {}", self.tok(x.at))),
         }
@@ -597,10 +599,14 @@ impl<'a> Elab<'a> {
             let Some(p) = s.param(args.len()) else {
                 return Err(self.loose_prefix(x).unwrap_or_else(arity));
             };
+            if let Some(p) = self.by_fields(n, s, x)? {
+                args.push(p);
+                continue;
+            }
             // An assignment is a step, which only a function taken runs; to a function's name it is none.
             let step = matches!(p.ty, Ty::Fn(..)) || open && matches!(p.ty, Ty::Var(_));
             let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n));
-            if matches!(x.node, Node::Assign(..)) && !step || function(x) || x.paren().and_then(|p| p.single()).is_some_and(function) {
+            if matches!(&x.node, Node::Assign(lhs, _) if !matches!(lhs, Lhs::Field(_))) && !step || function(x) || x.paren().and_then(|p| p.single()).is_some_and(function) {
                 return Err(NO_ASSIGN.into());
             }
             args.push(self.stage(x)?);

@@ -396,6 +396,25 @@ fn a_statement_shows_as_one_line() {
 }
 
 #[test]
+fn a_program_shown_writes_fields_by_name() {
+    let mut s = session();
+    let items = [
+        "(type @derive show account <acc: (name: text, balance: num) | gone: (why: text) | none2>)",
+        "(def (make n:num) (acc (.balance = n + 1, .name = (n |> inc |> show))))",
+        "(def (bal a:account) a |> (case (acc (b:num = .balance)) b (gone (_ = .why)) 0 _ 1))",
+    ];
+    s.feed(items.join("\n")).unwrap();
+    s.feed("(def (why w:text) (gone (.why = w)))\n(acc (.balance = 1, .name = \"a\"))\n5 |> ((k = 2), 1)").unwrap();
+    let shown = s.show();
+    for l in [items[0], items[1], items[2], "(def (why w:text) (gone (.why = w)))", "(acc (.balance = 1, .name = \"a\"))", "5 |> ((k = 2), 1)"] {
+        assert!(shown.lines().any(|x| x == l), "{l} in\n{shown}");
+    }
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(shown.clone()).unwrap();
+    assert_eq!(again.show(), shown, "the program shown reads back to itself");
+}
+
+#[test]
 fn a_redefinition_leaves_one_definition() {
     let mut s = session();
     s.feed("(def @inline (tw x) x + x)\n(def (u n:num) (tw n))\n(def @convert (one x) (list.one x))").unwrap();

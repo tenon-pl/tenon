@@ -35,8 +35,10 @@ pub enum Pipe {
     /// takes. The right side holds where the whole assignment is written.
     Bind(Slot, Placed<Pipe>, Cell, Written),
     /// A tuple `(a, b, ...)`: its positions, and the cell of the `@convert`s of the results of those
-    /// of function type.
-    Tuple(Placed<[Pipe]>, Cell),
+    /// of function type. What a tag carries written by its fields holds them as `fields`, its
+    /// positions in the order written; the one field of a tag that carries one value is that value,
+    /// not a tuple.
+    Tuple(Placed<[Pipe]>, Cell, Fields),
     /// `(a, b, ...) = t`: each local variable bound to its position of the tuple `t`, the value
     /// it is given passing on. The right side holds where the whole assignment is written.
     /// What is written is the tuple's type (`names_written`).
@@ -53,6 +55,9 @@ impl Drop for Pipe {
         }
     }
 }
+
+/// The fields a `Pipe::Tuple` is written by, in the order written, each with its position.
+pub type Fields = Option<Arc<[(Sym, usize)]>>;
 
 /// A fact about nodes of programs, each found once for a pass that asks it of a node and of the
 /// nodes around it: a call by its arguments and function, a sequence by its steps. The table holds
@@ -576,7 +581,7 @@ impl Pipe {
             Pipe::Seq(ps) => ps.at.get(),
             Pipe::Apply(_, args) => args.at.get(),
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at.get(),
-            Pipe::Tuple(ps, _) => ps.at.get(),
+            Pipe::Tuple(ps, ..) => ps.at.get(),
             Pipe::Lit(l) => Some(l.written_as()),
             Pipe::Var(_) | Pipe::Name(_) => None,
         }
@@ -594,7 +599,7 @@ impl Pipe {
             Pipe::Seq(ps) => ps.at = at,
             Pipe::Apply(_, args) => args.at = at,
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at = at,
-            Pipe::Tuple(ps, _) => ps.at = at,
+            Pipe::Tuple(ps, ..) => ps.at = at,
             Pipe::Lit(_) | Pipe::Var(_) | Pipe::Name(_) => {}
         }
         self
@@ -625,7 +630,7 @@ impl Pipe {
             }
             Pipe::Seq(ps) => ps.iter().for_each(f),
             Pipe::Bind(_, p, ..) => f(p),
-            Pipe::Tuple(ps, _) => ps.iter().for_each(f),
+            Pipe::Tuple(ps, ..) => ps.iter().for_each(f),
             Pipe::Unpack(_, q, _) => f(q),
             Pipe::Apply(_, args) => args.iter().for_each(f),
         }
@@ -1048,15 +1053,18 @@ fn w_show(o: &mut Out, p: &Pipe) {
             }
             o.s.push(')');
         }
-        Pipe::Tuple(ps, _) => {
+        Pipe::Tuple(ps, _, fields) => {
             o.s.push('(');
             for (i, q) in ps.iter().enumerate() {
                 if i > 0 {
                     o.s.push_str(", ");
                 }
+                if let Some(fs) = fields {
+                    let _ = write!(o.s, ".{} = ", fs[i].0);
+                }
                 match written_value(q) {
                     true => w_expr(o, q, 0),
-                    false => w_stage(o, q),
+                    false => w_bound(o, q),
                 }
             }
             o.s.push(')');
@@ -1183,7 +1191,7 @@ fn w_tuple_taken(o: &mut Out, q: &Pipe) {
     }
 }
 
-/// The right side `q` of a `Bind` as a stage: an assignment in parentheses.
+/// The right side `q` of a `Bind`, or a position of a tuple, as a stage: an assignment in parentheses.
 fn w_bound(o: &mut Out, q: &Pipe) {
     if o.elided(q) {
         return;

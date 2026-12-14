@@ -246,7 +246,8 @@ impl<'a> Judge<'a> {
                     }
                 }
             }
-            Pipe::Tuple(ps, _) => {
+            Pipe::Tuple(.., Some(_)) => unreachable!("fields are written only where a tag takes them"),
+            Pipe::Tuple(ps, ..) => {
                 let mut k = i + 1;
                 let mut ts = Vec::with_capacity(ps.len());
                 for q in ps.iter() {
@@ -338,7 +339,7 @@ impl<'a> Judge<'a> {
             None => xs.iter().map(|_| s.types.unknown()).collect(),
         };
 
-        if let Pipe::Tuple(ps, at) = q
+        if let Pipe::Tuple(ps, at, _) = q
             && !(0..xs.len()).any(typed)
             && ps.len() == xs.len()
             && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.had(*n).is_some()))
