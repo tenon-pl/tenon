@@ -331,3 +331,25 @@ h:(num->num->num)->num->num = one_and
 
 # expect stderr: 12
 # expect warning: 1 does not read the previous step's output, which is dropped
+
+# ---
+# A global variable given to a host function whose function argument puts function values in a tuple, a sum and a list.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (lmk n:num) (print "mk" n) |> (add n))
+(def (held l:[num->num] n:num) n)
+xs = (list.one 1)
+(def (gb n:num) xs = (list.one n) |> n)
+(print (list.map (1, (lmk 3)) xs |> 3))
+(print (list.map (opt.some (lmk 4)) xs |> 4))
+(print (list.map (held (lmk 5)) xs) (gb 2) xs)
+
+# expect stderr: mk 3
+# expect stderr: 3
+# expect stderr: mk 4
+# expect stderr: 4
+# expect stderr: mk 5
+# expect stderr: [1] 2 [1]
+# expect warning: def (held l n): parameter l is never used in the body
+# expect warning: 3 does not read the previous step's output, which is dropped
+# expect warning: 4 does not read the previous step's output, which is dropped
