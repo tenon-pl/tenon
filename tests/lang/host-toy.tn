@@ -90,3 +90,15 @@ ns = (list.concat (list.one 1) (list.one 13))
 
 # expect stderr: 1 1h a lap [1, 13] [1h, 13h] [a lap] 2h (1h, 1, a lap)
 # expect stderr: [1, 13] [1h] 1 0
+
+# ---
+# A tuple given to a host function and read again after.
+(import toy)
+(def (two ss:[sym]) (list.concat ss ss))
+k = (3, 4)
+(print (relate (new_tally 9) k two (sym "abcdefghijk")) k)
+(def (assigned s:sym) m = (1, 1) |> a = (relate (new_tally 9) (m) two s) |> m = (2, 2) |> b = (relate (new_tally 9) m two s) |> (a, b, m))
+(print (assigned (sym "hello")))
+
+# expect stderr: abcdefgabcdefg (3, 4)
+# expect stderr: (hehe, hellhell, (2, 2))
