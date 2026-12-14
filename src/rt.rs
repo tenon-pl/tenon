@@ -24,11 +24,6 @@ pub fn deeper<R>(cx: &Cx, name: &str, f: impl FnOnce() -> Result<R, Error>) -> R
     cx.shared.deeper(|| name.to_string(), f)
 }
 
-#[inline]
-pub fn text(s: &str) -> Arc<str> {
-    Arc::from(s)
-}
-
 /// The `@tail` parameter at position `i` of a call.
 #[inline]
 pub fn tail_param<A>(i: usize) -> TailParam<A> {
@@ -147,12 +142,6 @@ impl<A, B> Clone for FnVal<A, B> {
     #[inline]
     fn clone(&self) -> Self {
         FnVal(self.0.clone(), self.1, self.2)
-    }
-}
-
-impl<A, B> PartialEq for FnVal<A, B> {
-    fn eq(&self, o: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &o.0)
     }
 }
 

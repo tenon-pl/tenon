@@ -80,6 +80,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.budget_seen") {
         l.typed("toy.budget_seen", tenon_lang::Named { f: crate::toy::budget_seen, path: "crate::toy::budget_seen" });
     }
+    if !l.has_code("toy.place") {
+        l.typed("toy.place", tenon_lang::Named { f: crate::toy::place, path: "crate::toy::place" });
+    }
     if !l.has_code("toy.new_tally") {
         l.typed("toy.new_tally", tenon_lang::Named { f: crate::toy::new_tally, path: "crate::toy::new_tally" });
     }

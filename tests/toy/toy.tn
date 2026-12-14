@@ -189,6 +189,12 @@ time_limit:num = unlimited
 # The name a host reads of c.
 (extern (cond_name c:sym->num s:sym) text)
 
+# 1 where a host reads the same number of c and d.
+(extern (same_cond c:sym->num d:sym->num s:sym) num)
+
+# The place of the first character c of s.
+(extern (place c:text s:sym) num?)
+
 # The name a host reads of p, which takes a pair.
 (extern (pair_name p:(num, num)->num n:num) text)
 
