@@ -46,7 +46,7 @@ fn gives(t: Term, nothing: bool, out: &mut Vec<Stmt>) -> Option<Term> {
 impl<'a> Judge<'a> {
     // Variables.
 
-    fn held(&self, n: Name) -> Option<(VarId, T)> {
+    pub(super) fn held(&self, n: Name) -> Option<(VarId, T)> {
         let mut at = Some(self.scope);
         while let Some(k) = at {
             if let Some(v) = self.scopes[k].vars.get(&n) {
@@ -66,10 +66,15 @@ impl<'a> Judge<'a> {
         self.held(n).unwrap_or_else(|| self.bound(s, n).0)
     }
 
+    /// The variable `n` bound here by what is read already.
+    fn had(&self, n: Name) -> Option<(VarId, T)> {
+        self.held_here(n).filter(|(v, _)| !self.foreseen.contains(v))
+    }
+
     /// The variable `n` bound here, and whether it was bound before.
     fn bound(&mut self, s: &mut Solver, n: Name) -> ((VarId, T), bool) {
         match self.held_here(n) {
-            Some(v) => (v, true),
+            Some(v) => (v, !self.foreseen.remove(&v.0)),
             None => {
                 let t = s.types.unknown();
                 (self.new_here(n, t), false)
@@ -102,6 +107,7 @@ impl<'a> Judge<'a> {
         match self.held_here(n) {
             Some((v, had)) => {
                 s.equal(self.after(i), ty, had);
+                self.foreseen.remove(&v);
                 v
             }
             None => self.new_here(n, ty).0,
@@ -303,7 +309,7 @@ impl<'a> Judge<'a> {
                         let t = self.place(s, q, i + 1, v, place(ty));
                         (self.bound_as(s, *n, ty, i), t)
                     }
-                    None => match self.held_here(*n).filter(|_| ends_in_tuple(q)) {
+                    None => match self.had(*n).filter(|_| ends_in_tuple(q)) {
                         Some((x, had)) => (x, self.place(s, q, i + 1, v, place(had))),
                         None => {
                             let t = scope(self.value(s, q, i + 1, v));
@@ -335,7 +341,7 @@ impl<'a> Judge<'a> {
         if let Pipe::Tuple(ps, at) = q
             && !(0..xs.len()).any(typed)
             && ps.len() == xs.len()
-            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.held_here(*n).is_some()))
+            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.had(*n).is_some()))
         {
             return self.unpack_tuple(s, xs, ps, at, i, v, out);
         }
@@ -378,7 +384,7 @@ impl<'a> Judge<'a> {
         let (mut k, mut ts) = (i + 2, Vec::with_capacity(ps.len()));
         let mut vars = Vec::with_capacity(ps.len());
         for (n, (x, p)) in xs.iter().zip(ps).enumerate() {
-            let had = if let Slot::Local(x, _) = x { self.held_here(*x) } else { None };
+            let had = if let Slot::Local(x, _) = x { self.had(*x) } else { None };
             ts.push(match (had, p) {
                 (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
                 (None, Pipe::Var(y)) => self.slot(s, y).from(k),

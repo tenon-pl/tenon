@@ -153,6 +153,8 @@ struct Judge<'a> {
     /// The readers of each expression under way, with the cell of each.
     exprs: Vec<Vec<Read<'a>>>,
     later: FastMap<Id, Later<'a>>,
+    /// The variables that only what is read later binds.
+    foreseen: rustc_hash::FxHashSet<VarId>,
     /// The expressions that take one value before them, each with the nodes of its readers.
     made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
     /// Each with the function whose body needs it and the cell of the call.
@@ -487,23 +489,26 @@ impl<'a> Judge<'a> {
         deep(|| match p {
             Pipe::Bind(x, q, ..) => {
                 self.foresee(s, q);
-                if let Slot::Local(n, _) = x {
-                    self.var(s, *n);
-                }
+                self.foresee_var(s, x);
             }
             Pipe::Unpack(xs, q, _) => {
                 self.foresee(s, q);
-                for x in xs.iter() {
-                    if let Slot::Local(n, _) = x {
-                        self.var(s, *n);
-                    }
-                }
+                xs.iter().for_each(|x| self.foresee_var(s, x));
             }
             Pipe::Seq(ps) => ps.iter().for_each(|q| self.foresee(s, q)),
             Pipe::Tuple(ps, _) => ps.iter().for_each(|q| self.foresee(s, q)),
             Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(|q| self.foresee(s, q)),
             _ => {}
         })
+    }
+
+    fn foresee_var(&mut self, s: &mut Solver, x: &Slot) {
+        if let Slot::Local(n, _) = x
+            && self.held(*n).is_none()
+        {
+            let (v, _) = self.var(s, *n);
+            self.foreseen.insert(v);
+        }
     }
 
     /// `p` where a function of `a` giving `r` is taken; it may `wait` for the types its reading hangs on.

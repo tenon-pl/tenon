@@ -285,6 +285,22 @@ f:num->num = (h id)
 # expect value: 6
 
 # ---
+# A variable bound in an argument that is read later is bound there first.
+(import imports.flow)
+(def (f6 t:(num, num)) (a, b) = t |> a + b)
+(def (tk g:num->num) (g 1))
+(def (tk6 g:(num, num)->num) (g (3, 4)))
+(def (h p) (tk6 p) |> (p (z = (2, id) |> z)))
+(def (h2 p) (tk6 p) |> (p ((z, y) = (2, id) |> (y, z))))
+(def (h3 p) (tk6 p) |> (p ((z, y) = (2, id) |> z = y + 1 |> (y, z))))
+(print (h f6) (h2 f6) (h3 f6))
+
+# expect stderr: 9 9 15
+# expect signature h: (h p:(num, num)->num) num
+# expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
+# expect warning: h3: variable z is bound again before its value is read
+
+# ---
 # What nothing tells stays an error.
 (import imports.flow)
 (def (inc n:num) n + 1)
