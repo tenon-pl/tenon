@@ -10,14 +10,30 @@
 # expect value: 2
 
 # ---
+# Such an argument in one that is of such a function again can be read in two ways.
 (import imports.flow)
 (def (inc n:num) n + 1)
-(def (tk g:num->num) (g 1))
 (def (h p) (p (p inc)))
-(h tk)
+1
 
-# expect signature h: (h p:(num->num)->num) num
-# expect value: 2
+# expect error: def (h p): nothing tells whether p takes a value or a function, and (p inc) is read in another way for each: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (h p) (p (kk inc)))
+1
+
+# expect error: def (h p): nothing tells whether p takes a value or a function, and (kk inc) is read in another way for each: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (h p q) (p (q (add 1))))
+1
+
+# expect error: def (h p q): nothing tells whether p takes a value or a function, and (q (add 1)) is read in another way for each: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -26,6 +42,16 @@
 (def (h p:(num->num)->num) (p (p inc)))
 (h tk)
 
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p:(num->num)->(num->num)) f:num->num = (p (p inc)) |> (f 1))
+(h id)
+
+# expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
 # expect value: 2
 
 # ---

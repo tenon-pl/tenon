@@ -112,7 +112,11 @@ impl Judge<'_> {
                 // A call without a result that nothing stands before is a function value.
                 let gives = m.gives || *first && m.reads && !text.unfilled(&text.node(i)).is_empty();
                 *first &= !m.gives && !m.reads;
-                let reads = m.reads || matches!(p, Pipe::Var(x) if written_for(def, x) == Some(None));
+                let reads = match p {
+                    Pipe::FnValue(_) => false,
+                    Pipe::Var(x) => m.reads || written_for(def, x) == Some(None),
+                    _ => m.reads,
+                };
                 if gives && *unread && !reads && !fresh.reads_fresh(p) {
                     out.push((i, Dropped::of(p)));
                 }

@@ -162,21 +162,24 @@ impl<'o> Marks<'o> {
                     (m.reads, m.inner, m.gives)
                 }
                 Head::Value(f, args) => {
-                    let typed = match f {
-                        Pipe::Var(x) => written_for(self.def, x).flatten().map(Ty::params_of),
+                    let written = match f {
+                        Pipe::Var(x) => written_for(self.def, x),
                         _ => None,
                     };
+                    let typed = written.flatten().map(Ty::params_of);
                     let mut reads = false;
                     for (n, (q, t)) in args.iter().enumerate() {
-                        let t = typed.and_then(|(ps, _)| ps.get(n)).unwrap_or(t);
-                        reads |= self.value(q, Some(t)) && !matches!(t, Ty::Fn(..));
+                        let t = typed.and_then(|(ps, _)| ps.get(n)).or((written != Some(None)).then_some(t));
+                        reads |= self.value(q, t) && !matches!(t, Some(Ty::Fn(..)));
                     }
                     (reads || !a.holes.is_empty() || args.is_empty(), reads, a.result != Ty::Nothing)
                 }
             },
             Pipe::Name(_) => (true, true, false),
             Pipe::Var(x) => (super::typed_fn(self.def, x), false, true),
-            Pipe::Lit(_) | Pipe::FnValue(_) | Pipe::Choice(_) => (false, false, true),
+            // A function's name with no value before it, which would read one like any call that lacks.
+            Pipe::FnValue(_) => (true, false, true),
+            Pipe::Lit(_) | Pipe::Choice(_) => (false, false, true),
         }
     }
 
