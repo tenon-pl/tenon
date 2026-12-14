@@ -7,9 +7,12 @@
 //! away, so a single one left is the answer, or the types written are an error.
 
 use super::types::{T, Types};
+use crate::hash::FastMap;
 use crate::sema::defs::{Def, Role};
 use crate::sema::roles::instance_of;
 use crate::types::{Ty, Tys};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The types of a `@junction` or `@convert` definition, its type variables numbered from 0.
@@ -39,12 +42,17 @@ impl Set {
     }
 }
 
+type Found = FastMap<Box<[u32]>, Rc<[Candidate]>>;
+
 /// The definitions the constraints of one module choose from, each by its place in the list they
 /// were given in.
 #[derive(Default)]
 pub(crate) struct Roles {
     junctions: Set,
     converts: Set,
+    /// The candidates found, by the shape of the types asked for (`Types::shape`), which alone
+    /// decides them.
+    found: RefCell<Found>,
 }
 
 /// A definition of `Roles` at one place: its place in its list and what its type variables are.
@@ -154,7 +162,7 @@ impl Roles {
     }
 
     pub(crate) fn new(junctions: Vec<Pattern>, converts: Vec<Pattern>) -> Roles {
-        Roles { junctions: Set::new(junctions), converts: Set::new(converts) }
+        Roles { junctions: Set::new(junctions), converts: Set::new(converts), found: RefCell::default() }
     }
 
     /// Whether the junction `def` matches `s` whatever the unknowns of `s` are, with no
@@ -237,7 +245,19 @@ impl Roles {
     }
 
     /// The candidates for `s`; `plain` only those that need no `@convert`.
-    pub(super) fn junctions(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
+    pub(super) fn junctions(&self, types: &mut Types, s: &Site, plain: bool) -> Rc<[Candidate]> {
+        let equal = s.readers.iter().fold(u32::from(plain) + 2, |n, r| n << 1 | u32::from(r.equal));
+        let all = [s.from, s.gives].into_iter().chain(s.readers.iter().map(|r| r.takes));
+        let Some(key) = types.shape(equal, all).filter(|_| s.readers.len() < 16) else { return self.junctions_of(types, s, plain).into() };
+        if let Some(found) = self.found.borrow().get(key) {
+            return found.clone();
+        }
+        let (key, found): (Box<[u32]>, Rc<[Candidate]>) = (key.into(), self.junctions_of(types, s, plain).into());
+        self.found.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    fn junctions_of(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
         let mut out = Vec::new();
         for def in 0..self.junctions.all.len() {
             if self.junctions.all[def].out_of_step(types, s.from, s.gives) {

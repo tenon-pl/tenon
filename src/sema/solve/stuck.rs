@@ -6,6 +6,7 @@ use super::roles::{self, Candidate, Roles, Site, one_param, ways};
 use super::run::Look;
 use super::{Error, Fault, Id, Kind, Outcome, Reader, Reading, Reads, Solver, T, Types};
 use crate::hash::FastMap;
+use std::rc::Rc;
 use std::cmp::Reverse;
 
 /// How a stuck constraint is decided, those of the first rank present before all others.
@@ -226,14 +227,14 @@ impl Solver {
                 continue;
             }
             let s = Site { from: *from, readers, gives: *gives };
-            let mut found = roles.junctions(&mut self.types, &s, false);
-            found.retain(|c| {
+            let found = roles.junctions(&mut self.types, &s, false);
+            let mut left = found.iter().filter(|c| {
                 self.types.trial(|types| match roles.join(types, c.def, &s) {
                     Some((_, takes, _)) => types.unify(takes, on).is_ok() && possible(types, &roles, &kind),
                     None => false,
                 })
             });
-            if let [c] = found[..] {
+            if let (Some(c), None) = (left.next(), left.next()) {
                 out.push((j, c.def));
             }
         }
@@ -311,7 +312,7 @@ impl Solver {
             roles::hold_all(types, &open);
             match readers.iter().all(|r| types.alike(from, r.takes) && types.unify(from, r.takes).is_ok()) {
                 true => self.roles.junctions(types, &Site { from, readers: &readers, gives }, true),
-                false => Vec::new(),
+                false => Rc::default(),
             }
         });
         if let [c] = same[..] {
@@ -323,7 +324,7 @@ impl Solver {
         own.retain(|u| !shared.contains(u));
         let s = Site { from, readers: &readers, gives };
         let roles = self.roles.clone();
-        let mut left: Vec<Candidate> = Vec::new();
+        let mut left: Rc<[Candidate]> = Rc::default();
         for (held, plain) in [(true, false), (true, true), (false, true), (false, false)] {
             let found = self.types.trial(|types| {
                 if held {

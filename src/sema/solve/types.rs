@@ -77,6 +77,7 @@ pub(crate) struct Types {
     seen: Vec<u32>,
     stamp: u32,
     held: u32,
+    shape: Vec<u32>,
 }
 
 /// A state of the store to go back to.
@@ -309,6 +310,43 @@ impl Types {
                 false => left.extend(self.own_parts(r).iter().rev()),
             }
         }
+    }
+
+    /// The types `ts` in the order written, each unknown and each type of its own by when it is first
+    /// met, after `first`: the same for lists of types that differ only in those; none for long ones.
+    pub(super) fn shape(&mut self, first: u32, ts: impl DoubleEndedIterator<Item = T>) -> Option<&[u32]> {
+        const MOST: usize = 64;
+        let mut out = std::mem::take(&mut self.shape);
+        out.clear();
+        out.push(first);
+        let mut met: Vec<(bool, u32)> = Vec::new();
+        let mut left: Vec<T> = ts.rev().collect();
+        while let Some(t) = left.pop().filter(|_| out.len() < MOST) {
+            let r = self.root(t);
+            let parts = self.own_parts(r);
+            let mut own = |tag: u32, x: (bool, u32)| {
+                let k = met.iter().position(|m| *m == x).unwrap_or_else(|| {
+                    met.push(x);
+                    met.len() - 1
+                });
+                out.push(tag | (k as u32) << 4);
+            };
+            let n = (parts.len() as u32) << 4;
+            match &self.nodes[r.0 as usize].head {
+                None => own(0, (false, r.0)),
+                Some(Head::Held(k)) => own(1, (true, *k)),
+                Some(Head::Foreign(e)) => out.extend([2 | n, e.number()]),
+                Some(Head::Sum(s)) => out.extend([3 | n, s.def.module.0, s.def.name.0]),
+                Some(Head::Rec(s)) => out.extend([4 | n, s.def.module.0, s.def.name.0]),
+                Some(Head::Tuple) => out.push(5 | n),
+                Some(Head::Fn) => out.push(6 | n),
+                Some(Head::Nothing) => out.push(7),
+                Some(Head::Wrong) => out.push(8),
+            }
+            left.extend(parts.iter().rev());
+        }
+        self.shape = out;
+        (self.shape.len() < MOST).then_some(&self.shape)
     }
 
     /// `t` with an unknown of its own for each of it, which `vars` gives.

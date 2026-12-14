@@ -300,6 +300,10 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
 pub struct Elem(u8);
 
 impl Elem {
+    pub(crate) fn number(self) -> u32 {
+        self.0.into()
+    }
+
     pub fn name(self) -> Sym {
         self.ty().name
     }
