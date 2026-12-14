@@ -5,6 +5,7 @@
 
 use super::lower::{Lowering, atom_ty, find_branches, put_branches, tag_of_ctor};
 use super::*;
+use std::collections::BTreeSet;
 use crate::host::builtins::{BuiltinRef, Impl};
 use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sema::ast::{Lit, Pipe, RoleCall};
@@ -113,8 +114,8 @@ pub(super) fn value_of(lw: &mut Lowering, code: &Code, id: IdRule) -> R<FnDef> {
 /// A function value being lowered.
 enum Around<'t> {
     /// It runs in the run it is written in (`ClosureKind::ByRef`): the variables from outside it
-    /// uses, and the locals of those it binds.
-    Run(&'t [VarId], Vec<LocalId>),
+    /// uses, and those it binds, with their locals.
+    Run(&'t [VarId], BTreeSet<(VarId, LocalId)>),
     /// What it copies: each local of the run it is written in and its own.
     Copy(Vec<(LocalId, LocalId)>),
 }
@@ -254,7 +255,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         }
     }
 
-    /// The local a binding of `v` binds, noted for the closures around that run in the run `v` is of.
+    /// The local a binding of `v` binds, noted for the closure around where it runs in the run `v`
+    /// is of, and for those around that one at its end (`closure`).
     fn place(&mut self, v: VarId) -> LocalId {
         let l = match &self.at[v as usize] {
             Some(Atom::Local(l)) => *l,
@@ -266,11 +268,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                 l
             }
         };
-        for f in self.around.iter_mut().rev() {
-            match f {
-                Around::Run(uses, binds) if uses.binary_search(&v).is_ok() => binds.push(l),
-                _ => break,
-            }
+        if let Some(Around::Run(uses, binds)) = self.around.last_mut()
+            && uses.binary_search(&v).is_ok()
+        {
+            binds.insert((v, l));
         }
         l
     }
@@ -452,7 +453,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         }
         let mut outer = Vec::new();
         let around = match kind {
-            ClosureKind::ByRef => Around::Run(&f.uses, Vec::new()),
+            ClosureKind::ByRef => Around::Run(&f.uses, BTreeSet::new()),
             ClosureKind::Copy => {
                 let mut copies: Vec<(LocalId, LocalId)> = Vec::new();
                 for v in &f.uses {
@@ -487,8 +488,11 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             (None, None) => IdRule::None,
         };
         let name = of.from.map_or_else(|| Text::plain("step"), |n| self.node(n));
+        if let (Around::Run(_, binds), Some(Around::Run(uses, outer))) = (&around, self.around.last_mut()) {
+            outer.extend(binds.iter().filter(|(v, _)| uses.binary_search(v).is_ok()));
+        }
         let (captures, binds) = match around {
-            Around::Run(_, binds) => (Vec::new(), binds),
+            Around::Run(_, binds) => (Vec::new(), binds.into_iter().map(|(_, l)| l).collect()),
             Around::Copy(copies) => (copies, Vec::new()),
         };
         let c = Closure { kind, params, captures, id, name, body: body?, branch: false, own: Own::Unknown };

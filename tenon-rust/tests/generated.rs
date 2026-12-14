@@ -108,3 +108,35 @@ fn what_is_written_nests_to_any_depth() {
     module(&format!("(def (f x:num?) {})\n(f none)", nest("(case (some v) v none ", "1", " x)", 5000)));
     module(&format!("x = 1\nx{}", " && x".repeat(5000)));
 }
+
+#[test]
+fn many_blocks_and_function_bodies_nest() {
+    let nest = |open: &str, x: &str, close: &str, n: usize| format!("{}{x}{}", open.repeat(n), close.repeat(n));
+    let ap = "(def (ap f:num->num x:num) (f x))";
+    module(&format!("x = 1\n{}", nest("(x && ", "x", ")", 2000)));
+    module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap ", "(id + 1)", " id)", 1500)));
+    module(&format!("(def (f x:[num]? y:[num]) {})\n(f (some (list.one 5)) (list.one 1))", nest("(case (some v) (list.concat v ", "y", ") none y x)", 1500)));
+    module(&format!("(def (inc x:num) x + 1)\n{} |> {}", nest("(list.one ", "1", ")", 200), nest("(list.map ", "inc", ")", 200)));
+    // Each body binds a variable of the function; each binds one of its own, which a body inside it reads.
+    module(&format!("{ap}\n(def (g x:num) y = x |> {})\n(g 1)", nest("(if (x > 1) (y = y + 1 |> ", "y", ") 0 0)", 700)));
+    module(&format!("{ap}\n(def (g x:num) x |> {})\n(g 1)", nest("(ap (y = id |> z = (ap (id + y) 1) |> y = z + 1 |> y |> ", "id", ") id)", 400)));
+}
+
+#[test]
+fn many_inline_functions_wrap_a_function_argument() {
+    let n = 3000;
+    let calls: String = (1..=n).map(|k| format!("(def @inline (f{k}n p:num->num x:num) x |> (f{}n (p |> inc)))\n", k - 1)).collect();
+    module(&format!("(def (inc n:num) n + 1)\n(def @inline (f0n p:num->num x:num) x |> p)\n{calls}(f{n}n inc 1)"));
+}
+
+#[test]
+fn the_text_of_a_tuple_grows_with_its_length() {
+    let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<Vec<_>>().join(", ");
+    let program = |n: usize| {
+        let (names, words) = (each(n, &|k| format!("v{k}")), each(n, &|k| format!("x + {k}")));
+        let texts = format!("(def (t x:text) ({}))\n(def (u x:text) ({names}) = (t x) |> ({names}))", each(n, &|_| "x".into()));
+        module(&format!("(def (f x:num) ({words}))\n{texts}\n(print (f 1) ((f 1) < (f 2)) (u \"a\"))")).len()
+    };
+    let (one, two) = (program(1500), program(3000));
+    assert!(two < one * 9 / 4, "{one} {two}");
+}

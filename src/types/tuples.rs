@@ -43,8 +43,9 @@ impl<'a> Elab<'a> {
     /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
     /// for it, a function variable where that is a function type.
     pub(crate) fn unpack(&mut self, names: &[(Sym, Option<crate::parse::syntax::TypeToks>)], rhs: &Syn) -> Result<Pipe, String> {
+        let mut seen: crate::hash::FastMap<Sym, ()> = Default::default();
         for (i, (n, _)) in names.iter().enumerate() {
-            if *n != Sym::UNDERSCORE && names[..i].iter().any(|(m, _)| m == n) {
+            if *n != Sym::UNDERSCORE && seen.insert(*n, ()).is_some() {
                 let before: Vec<&str> = names[..i].iter().map(|(m, _)| m.as_str()).collect();
                 return Err(format!("{n} is written twice in ({}, {n}, ...) = ...", before.join(", ")));
             }

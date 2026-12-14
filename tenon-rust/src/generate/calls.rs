@@ -323,7 +323,7 @@ impl<'f> Fc<'f> {
     fn value_arg(&mut self, g: &mut Gen, b: &BuiltinCall, sig: &tenon_lang::Sig, k: usize, p: &tenon_lang::Param, a: &Atom) -> R<String> {
         let t = self.atom_ty(a);
         if let Some(h) = b.host_param(k) {
-            let moved = matches!(a, Atom::Local(l) if self.moves.contains(l) && self.repr[*l as usize] == Repr::Plain);
+            let moved = matches!(a, Atom::Local(l) if self.moved(*l) && self.repr[*l as usize] == Repr::Plain);
             return Ok(match &h.shape {
                 s if lent_rc(s, &t) => given(&self.read(g, a)?, b.callee.name),
                 s if moved && h.takes && same(s, &t) => self.read(g, a)?,

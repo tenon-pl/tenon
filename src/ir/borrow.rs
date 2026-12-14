@@ -54,20 +54,45 @@ struct Run<'a> {
     closures: crate::hash::FastMap<LocalId, &'a Closure>,
     /// By closure, `None` for one being found.
     known: std::cell::RefCell<crate::hash::FastMap<LocalId, Option<bool>>>,
+    /// How many closures are being found.
+    open: std::cell::Cell<u32>,
+    blocks: Answers,
+}
+
+/// What was found of blocks, by the place of each.
+#[derive(Default)]
+struct Answers(std::cell::RefCell<crate::hash::FastMap<usize, bool>>);
+
+impl Answers {
+    fn get(&self, b: &Block) -> Option<bool> {
+        self.0.borrow().get(&(std::ptr::from_ref(b) as usize)).copied()
+    }
+
+    fn put(&self, b: &Block, is: bool) {
+        self.0.borrow_mut().insert(std::ptr::from_ref(b) as usize, is);
+    }
 }
 
 impl<'a> Run<'a> {
     fn new(binding: &'a Binding, f: &'a FnDef) -> Run<'a> {
         let mut closures = Default::default();
         closures_of(&f.body, &mut closures);
-        Run { binding, f, closures, known: Default::default() }
+        Run { binding, f, closures, known: Default::default(), open: Default::default(), blocks: Default::default() }
     }
 
     fn block(&self, b: &Block) -> bool {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.block(b));
         }
-        b.stmts.iter().any(|s| self.stmt(s))
+        if let Some(is) = self.blocks.get(b) {
+            return is;
+        }
+        let is = b.stmts.iter().any(|s| self.stmt(s));
+        // `function` gives false for a closure being found, whatever it will be.
+        if is || self.open.get() == 0 {
+            self.blocks.put(b, is);
+        }
+        is
     }
 
     fn stmt(&self, s: &Stmt) -> bool {
@@ -113,7 +138,9 @@ impl<'a> Run<'a> {
             return k.unwrap_or(false);
         }
         self.known.borrow_mut().insert(l, None);
+        self.open.set(self.open.get() + 1);
         let k = self.block(&c.body);
+        self.open.set(self.open.get() - 1);
         self.known.borrow_mut().insert(l, Some(k));
         k
     }
@@ -130,6 +157,46 @@ fn closures_of<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Clo
             out.insert(*l, c);
         }
         walk::blocks(r).for_each(|b| closures_of(b, out));
+    }
+}
+
+/// The shared locals the statements of a function bind, inside blocks and closures too, in the
+/// order of the walk, and by the place of each closure those its body binds.
+#[derive(Default)]
+struct SharedBinds {
+    order: Vec<LocalId>,
+    of: crate::hash::FastMap<usize, std::ops::Range<usize>>,
+}
+
+impl SharedBinds {
+    fn of(f: &FnDef) -> SharedBinds {
+        let mut s = SharedBinds::default();
+        if f.locals.iter().any(|l| l.shared) {
+            s.block(f, &f.body);
+        }
+        s
+    }
+
+    fn block(&mut self, f: &FnDef, b: &Block) {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.block(f, b));
+        }
+        for s in &b.stmts {
+            self.order.extend(walk::defines(s).filter(|l| f.local(*l).shared));
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            if let Rhs::Case(c) = r {
+                self.order.extend(c.arms.iter().filter_map(|a| a.bind).filter(|l| f.local(*l).shared));
+            }
+            let from = self.order.len();
+            walk::blocks(r).for_each(|b| self.block(f, b));
+            if let Rhs::Closure(c) = r {
+                self.of.insert(std::ptr::from_ref::<Closure>(c) as usize, from..self.order.len());
+            }
+        }
+    }
+
+    fn get(&self, c: &Closure) -> &[LocalId] {
+        &self.order[self.of[&(std::ptr::from_ref(c) as usize)].clone()]
     }
 }
 
@@ -152,6 +219,8 @@ struct Check<'a> {
     in_place: crate::hash::FastMap<LocalId, Place>,
     /// The references given by what is outside the body, or into a value of the body.
     lent: Vec<bool>,
+    binds: SharedBinds,
+    looping: Answers,
 }
 
 type Locals = BTreeSet<LocalId>;
@@ -211,7 +280,7 @@ impl Live {
 pub(super) fn check(f: &FnDef, binding: &Binding) -> R {
     let n = f.locals.len();
     let params = f.params.iter().map(|q| q.local).chain(f.input).collect();
-    let mut c = Check { run: Run::new(binding, f), f, params, reads: walk::Closures::reads_of(f), into: vec![Vec::new(); n], globals: Vec::new(), in_place: Default::default(), lent: vec![false; n] };
+    let mut c = Check { run: Run::new(binding, f), f, params, reads: walk::Closures::reads_of(f), into: vec![Vec::new(); n], globals: Vec::new(), in_place: Default::default(), lent: vec![false; n], binds: SharedBinds::of(f), looping: Default::default() };
     let borrowed = f.params.iter().filter(|q| q.kind == ParamKind::Value && q.own == Own::Borrow).map(|q| q.local);
     borrowed.chain(f.input.filter(|_| f.input_own == Own::Borrow)).for_each(|l| c.lent[l as usize] = true);
     c.places(&f.body)?;
@@ -388,12 +457,14 @@ impl<'a> Check<'a> {
         if matches!(r, Some(Rhs::Call(Call { tail: Tail::Loop { .. }, .. }))) {
             live.clear();
         }
+        let mut lends = s.lends.clone();
+        lends.sort_unstable();
         for l in walk::defines(s) {
             live.remove(&l);
             if self.in_place.contains_key(&l) || self.run.closures.contains_key(&l) {
                 continue;
             }
-            match s.lends.contains(&l) {
+            match lends.binary_search(&l).is_ok() {
                 true if live.contains(&l) && self.params.contains(&l) => return Err(format!("{}, a parameter, bound to a reference", self.name(l))),
                 true => {}
                 false => self.assign(l, &|x| live.contains(&x))?,
@@ -405,10 +476,10 @@ impl<'a> Check<'a> {
             Some(Rhs::Closure(_)) | None => Vec::new(),
             Some(_) => here.iter().filter_map(|l| self.run.closures.get(l).copied()).collect(),
         };
-        for c in given.iter().filter(|c| !c.branch) {
+        for c in given.iter().filter(|c| !c.branch && !self.binds.order.is_empty()) {
             let mut bound = Locals::new();
             self.bound_by(c, &mut bound, &mut Vec::new());
-            bound.iter().filter(|y| self.f.local(**y).shared).try_for_each(|y| self.assign(*y, &held))?;
+            bound.iter().try_for_each(|y| self.assign(*y, &held))?;
         }
         if self.run.stmt(s) || r.is_some_and(|r| self.loops(r)) {
             let inner = |x: &&LocalId| here.contains(x) || live.contains(x) || self.reader(**x, &held).is_some();
@@ -477,10 +548,15 @@ impl<'a> Check<'a> {
             if crate::interp::eval::stack_low() {
                 return crate::interp::eval::on_new_stack(|| block(c, b));
             }
-            b.stmts.iter().any(|s| match &s.kind {
+            if let Some(is) = c.looping.get(b) {
+                return is;
+            }
+            let is = b.stmts.iter().any(|s| match &s.kind {
                 StmtKind::Let(_, r) | StmtKind::Do(r) => c.loops(r),
                 _ => false,
-            })
+            });
+            c.looping.put(b, is);
+            is
         }
         match r {
             Rhs::Call(c) => c.tail != Tail::No,
@@ -490,12 +566,9 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Adds to `out` the locals that running the closure `c` binds, by the closures it reads too.
+    /// Adds to `out` the shared locals that running the closure `c` binds, by the closures it reads too.
     fn bound_by(&self, c: &Closure, out: &mut Locals, seen: &mut Vec<LocalId>) {
-        walk::block_any_bound(&c.body, &mut |l| {
-            out.insert(l);
-            false
-        });
+        out.extend(self.binds.get(c));
         for l in self.reads.reads(c) {
             if let Some(k) = self.run.closures.get(l)
                 && !seen.contains(l)

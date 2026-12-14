@@ -308,22 +308,86 @@ fn lent_closures(f: &FnDef, takes: &[Vec<bool>]) -> BTreeSet<LocalId> {
     count_binds(&f.body, &mut bound);
     let mut all = Vec::new();
     post_order(&f.body, &mut all);
-    let mut lent = BTreeSet::new();
-    let none = BTreeSet::new();
-    for (l, c) in all {
-        let [x] = c.params[..] else { continue };
+    let one = |c: &Closure| {
+        let [x] = c.params[..] else { return None };
         let t = &f.locals[x as usize];
-        if t.shared || bound[x as usize] != 1 || is_word(&t.ty) || matches!(t.ty, Ty::Fn(..) | Ty::Nothing) {
-            continue;
-        }
-        let mut out = BTreeSet::new();
-        taken_in(&c.body, &Taking { takes, params: &[], handed: &none, lent: &lent }, &mut out, true);
-        through_aliases(&c.body, &f.locals, &mut out);
-        if !out.contains(&x) {
-            lent.insert(l);
+        (!t.shared && bound[x as usize] == 1 && !is_word(&t.ty) && !matches!(t.ty, Ty::Fn(..) | Ty::Nothing)).then_some(x)
+    };
+    let (mut lent, none) = (BTreeSet::new(), BTreeSet::new());
+    if !all.iter().any(|(_, c)| one(c).is_some()) {
+        return lent;
+    }
+    let mut bodies = Bodies::default();
+    bodies.block(&f.body, &f.locals, &Taking { takes, params: &[], handed: &none, lent: &none }, false);
+    bodies.taken.sort_unstable();
+    bodies.copies.sort_unstable();
+    for ((l, c), span) in all.iter().zip(&bodies.spans) {
+        if let Some(x) = one(c)
+            && !bodies.takes(x, span, &lent)
+        {
+            lent.insert(*l);
         }
     }
     lent
+}
+
+/// What the bodies of the closures of a function take (`taken_here`) and copy (`aliases_here`), at
+/// places numbered in the order of the walk, so that each body is a span of them.
+#[derive(Default)]
+struct Bodies {
+    at: u32,
+    /// In the order `post_order` gives the closures.
+    spans: Vec<std::ops::Range<u32>>,
+    /// Each local taken, the place, and the function applied where it is an argument of one.
+    taken: Vec<(LocalId, u32, Option<LocalId>)>,
+    /// Each local with an alias, the place that binds the alias, and the alias.
+    copies: Vec<(LocalId, u32, LocalId)>,
+}
+
+impl Bodies {
+    fn block(&mut self, b: &Block, locals: &[Local], cx: &Taking, inside: bool) {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.block(b, locals, cx, inside));
+        }
+        for s in &b.stmts {
+            self.at += 1;
+            let at = self.at;
+            if inside {
+                taken_here(s, cx, &mut |l, by| self.taken.push((l, at, by)));
+                aliases_here(s, locals, &mut |x, y| self.copies.push((y, at, x)));
+            }
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            let inside = inside || matches!(r, Rhs::Closure(_));
+            for b in walk::blocks(r) {
+                self.block(b, locals, cx, inside);
+                self.at += 1;
+                if let Atom::Local(l) = b.ret
+                    && inside
+                    && gives_up(r)
+                {
+                    self.taken.push((l, self.at, None));
+                }
+            }
+            if let StmtKind::Let(_, Rhs::Closure(_)) = &s.kind {
+                self.spans.push(at + 1..self.at + 1);
+            }
+        }
+    }
+
+    /// Whether the body at `span` takes `x` or an alias of it, the functions of `lent` borrowing
+    /// their argument.
+    fn takes(&self, x: LocalId, span: &std::ops::Range<u32>, lent: &BTreeSet<LocalId>) -> bool {
+        let (mut left, mut seen) = (vec![x], BTreeSet::from([x]));
+        while let Some(y) = left.pop() {
+            let from = self.taken.partition_point(|(l, at, _)| (*l, *at) < (y, span.start));
+            if self.taken[from..].iter().take_while(|(l, at, _)| *l == y && *at < span.end).any(|(_, _, by)| by.is_none_or(|g| !lent.contains(&g))) {
+                return true;
+            }
+            let from = self.copies.partition_point(|(l, at, _)| (*l, *at) < (y, span.start));
+            left.extend(self.copies[from..].iter().take_while(|(l, at, _)| *l == y && *at < span.end).map(|(_, _, a)| *a).filter(|a| seen.insert(*a)));
+        }
+        false
+    }
 }
 
 /// The closures bound in `b`, each after those inside it.
@@ -386,25 +450,30 @@ fn aliases(b: &Block, locals: &[Local], out: &mut Vec<(LocalId, LocalId)>) {
         return crate::interp::eval::on_new_stack(|| aliases(b, locals, out));
     }
     for s in &b.stmts {
-        match &s.kind {
-            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => out.push((*x, *y)),
-            StmtKind::Unpack(ls, Atom::Local(y)) => ls.iter().flatten().filter(|x| !is_word(&locals[**x as usize].ty)).for_each(|x| out.push((*x, *y))),
-            StmtKind::Let(x, Rhs::Scope(b)) => {
-                if let Atom::Local(y) = b.ret {
-                    out.push((*x, y));
-                }
-            }
-            StmtKind::Let(x, Rhs::Case(c)) => c.arms.iter().filter_map(|a| match a.body.ret {
-                Atom::Local(y) => Some(y),
-                _ => None,
-            }).for_each(|y| out.push((*x, y))),
-            _ => {}
-        }
+        aliases_here(s, locals, &mut |x, y| out.push((x, y)));
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             for inner in walk::blocks(r) {
                 aliases(inner, locals, out);
             }
         }
+    }
+}
+
+/// `f` on the `aliases` that `s` makes itself, not in its blocks.
+fn aliases_here(s: &Stmt, locals: &[Local], f: &mut impl FnMut(LocalId, LocalId)) {
+    match &s.kind {
+        StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => f(*x, *y),
+        StmtKind::Unpack(ls, Atom::Local(y)) => ls.iter().flatten().filter(|x| !is_word(&locals[**x as usize].ty)).for_each(|x| f(*x, *y)),
+        StmtKind::Let(x, Rhs::Scope(b)) => {
+            if let Atom::Local(y) = b.ret {
+                f(*x, y);
+            }
+        }
+        StmtKind::Let(x, Rhs::Case(c)) => c.arms.iter().filter_map(|a| match a.body.ret {
+            Atom::Local(y) => Some(y),
+            _ => None,
+        }).for_each(|y| f(*x, y)),
+        _ => {}
     }
 }
 
@@ -423,41 +492,56 @@ fn taken_in(b: &Block, cx: &Taking, out: &mut BTreeSet<LocalId>, ret: bool) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| taken_in(b, cx, out, ret));
     }
-    let Taking { takes, params, handed, lent } = *cx;
-    let take = |a: &Atom, out: &mut BTreeSet<LocalId>| {
-        if let Atom::Local(l) = a {
-            out.insert(*l);
-        }
-    };
     for s in &b.stmts {
-        match &s.kind {
-            StmtKind::SetGlobal(_, a) => take(a, out),
-            StmtKind::Unpack(..) | StmtKind::Let(_, Rhs::Atom(Atom::Local(_))) => {}
-            StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
-                Rhs::Closure(c) => {
-                    c.captures.iter().for_each(|(o, _)| {
-                        out.insert(*o);
-                    });
-                    taken_in(&c.body, cx, out, true);
-                }
-                Rhs::Case(c) => c.arms.iter().for_each(|a| taken_in(&a.body, cx, out, false)),
-                Rhs::Scope(b) => taken_in(b, cx, out, false),
-                Rhs::Define(_, b) => taken_in(b, cx, out, true),
-                Rhs::Apply(a) if matches!(a.f, Atom::Local(l) if lent.contains(&l)) => {}
-                Rhs::Call(c) if matches!(c.tail, Tail::Loop { .. }) => {
-                    for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
-                        if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains(x)) {
-                            out.insert(*q);
-                        }
-                    }
-                    consumed(r, takes, &mut |a| take(a, out));
-                }
-                r => consumed(r, takes, &mut |a| take(a, out)),
-            },
+        taken_here(s, cx, &mut |l, by| {
+            if by.is_none_or(|g| !cx.lent.contains(&g)) {
+                out.insert(l);
+            }
+        });
+        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+            walk::blocks(r).for_each(|b| taken_in(b, cx, out, gives_up(r)));
         }
     }
-    if ret {
-        take(&b.ret, out);
+    if let Atom::Local(l) = b.ret
+        && ret
+    {
+        out.insert(l);
+    }
+}
+
+/// Whether the results of the blocks of `r` are taken.
+fn gives_up(r: &Rhs) -> bool {
+    matches!(r, Rhs::Closure(_) | Rhs::Define(..))
+}
+
+/// `f` on each local `s` takes itself, not in its blocks, and for an argument of the function a
+/// local holds, that local: one of `Taking::lent` does not take it.
+fn taken_here(s: &Stmt, cx: &Taking, f: &mut impl FnMut(LocalId, Option<LocalId>)) {
+    let Taking { takes, params, handed, .. } = *cx;
+    let mut take = |a: &Atom, by: Option<LocalId>| {
+        if let Atom::Local(l) = a {
+            f(*l, by);
+        }
+    };
+    match &s.kind {
+        StmtKind::SetGlobal(_, a) => take(a, None),
+        StmtKind::Unpack(..) | StmtKind::Let(_, Rhs::Atom(Atom::Local(_))) => {}
+        StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
+            Rhs::Closure(c) => c.captures.iter().for_each(|(o, _)| f(*o, None)),
+            Rhs::Apply(Apply { f: Atom::Local(g), args, .. }) => args.iter().for_each(|a| take(a, Some(*g))),
+            r => {
+                if let Rhs::Call(c) = r
+                    && matches!(c.tail, Tail::Loop { .. })
+                {
+                    for (q, a) in params.iter().zip(c.args.iter().chain([&c.input])) {
+                        if *a != Atom::Local(*q) && !matches!(a, Atom::Local(x) if handed.contains(x)) {
+                            take(&Atom::Local(*q), None);
+                        }
+                    }
+                }
+                consumed(r, takes, &mut |a| take(a, None));
+            }
+        },
     }
 }
 
@@ -498,11 +582,16 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>]) {
     let (mut found, mut rets) = (crate::hash::FastMap::default(), crate::hash::FastMap::default());
     let once = |s: &Stmt, mut m: Vec<LocalId>| {
         let mut here = Vec::new();
+        let mut read = |a: &Atom| here.extend(match a {
+            Atom::Local(l) => Some(*l),
+            _ => None,
+        });
         match &s.kind {
-            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut |a| here.push(a.clone())),
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => here.push(a.clone()),
+            StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut read),
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a),
         }
-        m.retain(|l| here.iter().filter(|a| **a == Atom::Local(*l)).count() == 1);
+        here.sort_unstable();
+        m.retain(|l| here.partition_point(|x| x <= l) - here.partition_point(|x| x < l) == 1);
         m
     };
     last_reads(f, borrowed, takes, &mut |s, m| {
@@ -845,32 +934,19 @@ impl Moves<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
-        let def = match &s.kind {
-            StmtKind::Let(d, _) => Some(*d),
-            _ => None,
-        };
         let from = self.held.len();
-        let (mut arms, mut def_kills) = (0, 0);
         let mut closure = None;
         if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
             match r {
-                Rhs::Case(c) => {
-                    for a in &c.arms {
-                        def_kills += self.arm(&a.body, def, &[]);
-                        arms += 1;
-                    }
-                }
-                Rhs::Scope(b) | Rhs::Define(_, b) => {
-                    def_kills += self.arm(b, def, &[]);
-                    arms = 1;
-                }
+                Rhs::Case(c) => c.arms.iter().for_each(|a| self.arm(&a.body, a.bind.as_slice())),
+                Rhs::Scope(b) | Rhs::Define(_, b) => self.arm(b, &[]),
                 Rhs::Builtin(bc) => {
                     let branches: Vec<&Closure> = bc.args.iter().filter_map(|a| match a {
                         Atom::Local(l) => self.branches.get(l).copied(),
                         _ => None,
                     }).collect();
                     for c in branches {
-                        self.arm(&c.body, None, &c.params);
+                        self.arm(&c.body, &c.params);
                     }
                 }
                 Rhs::Closure(c) if c.branch => {}
@@ -943,7 +1019,7 @@ impl Moves<'_> {
         moved.dedup();
         (self.put)(s, moved);
         for l in walk::defines(s) {
-            if self.movable(l) && !(arms > 0 && self.live.has(l) && def_kills < arms) {
+            if self.movable(l) {
                 self.live.remove(l);
             }
         }
@@ -958,32 +1034,25 @@ impl Moves<'_> {
         self.direct = direct;
     }
 
-    /// Walks `b`, an arm of a case, a scope or the body of a branch binding `params`, adds to
-    /// `held` what it reads that is not read after it and puts back `live`; gives 1 where it
-    /// binds `def` read after it, else 0.
-    fn arm(&mut self, b: &Block, def: Option<LocalId>, params: &[LocalId]) -> u32 {
+    /// Walks `b`, a scope, or an arm of a case or the body of a branch binding `params`, adds to
+    /// `held` what it reads that is not read after it and puts back `live`.
+    fn arm(&mut self, b: &Block, params: &[LocalId]) {
         let to = self.live.log.len();
         self.block(b);
         params.iter().for_each(|p| self.live.remove(*p));
         self.stamp += 1;
         let seen = self.stamp;
-        let mut kills = 0;
         for i in to..self.live.log.len() {
             let (l, old) = self.live.log[i];
             if self.mark[l as usize] == seen {
                 continue;
             }
             self.mark[l as usize] = seen;
-            let (was, now) = (old == self.live.epoch, self.live.has(l));
-            if !was && now {
+            if old != self.live.epoch && self.live.has(l) {
                 self.held.push(l);
-            }
-            if was && !now && def == Some(l) {
-                kills = 1;
             }
         }
         self.live.undo(to);
-        kills
     }
 
     /// Walks the body of `c` with its free locals read after it, then puts back `live`.
@@ -1080,30 +1149,35 @@ fn unscope(f: &mut FnDef, bound: &Bound) {
 /// Puts the statements of each `let x = scope` of `b` that does not stay (`keep`, in the order
 /// `binds_in` meets them) in its place, followed by `let x = ` its result.
 fn splice_scopes(b: &mut Block, keep: &mut impl Iterator<Item = bool>) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| splice_scopes(b, keep));
-    }
     let stmts = std::mem::take(&mut b.stmts);
-    let mut out = Vec::with_capacity(stmts.len());
+    b.stmts.reserve_exact(stmts.len());
+    spliced(stmts, keep, &mut b.stmts);
+}
+
+/// `splice_scopes` of `stmts`, put after those in `out`.
+fn spliced(stmts: Vec<Stmt>, keep: &mut impl Iterator<Item = bool>, out: &mut Vec<Stmt>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| spliced(stmts, keep, out));
+    }
     for mut s in stmts {
         let stays = match &s.kind {
             StmtKind::Let(_, Rhs::Scope(_)) | StmtKind::Do(Rhs::Scope(_)) => keep.next().unwrap_or(true),
             _ => true,
         };
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
-            walk::blocks_mut(r).for_each(|b| splice_scopes(b, keep));
-        }
         match s.kind {
             StmtKind::Let(x, Rhs::Scope(mut inner)) if !stays => {
-                out.append(&mut inner.stmts);
-                let ret = std::mem::take(&mut inner.ret);
-                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(ret)), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
+                spliced(std::mem::take(&mut inner.stmts), keep, out);
+                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(std::mem::take(&mut inner.ret))), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
             }
-            StmtKind::Do(Rhs::Scope(mut inner)) if !stays => out.append(&mut inner.stmts),
-            kind => out.push(Stmt { kind, ..s }),
+            StmtKind::Do(Rhs::Scope(mut inner)) if !stays => spliced(std::mem::take(&mut inner.stmts), keep, out),
+            _ => {
+                if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+                    walk::blocks_mut(r).for_each(|b| splice_scopes(b, keep));
+                }
+                out.push(s);
+            }
         }
     }
-    b.stmts = out;
 }
 
 #[derive(Clone, Default)]
