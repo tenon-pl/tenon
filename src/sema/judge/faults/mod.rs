@@ -86,7 +86,7 @@ pub(super) struct Faults<'t, 'a> {
     roles: &'t Roles,
     w: Written<'t>,
     pub(super) undecided: Option<Undecided>,
-    pub(super) by_text: Vec<(String, usize, usize)>,
+    pub(super) by_text: Option<ByText>,
     pub(super) failed: Option<u32>,
 }
 
@@ -98,9 +98,30 @@ pub(super) struct Undecided {
     pub(super) said: String,
 }
 
+/// The parameters whose types only what is written in an argument told (`Faults::by_text`).
+pub(super) struct ByText {
+    /// What the error starts with: the function it is in, or nothing.
+    start: String,
+    /// The argument as written.
+    argument: String,
+    /// The function of the group it is in.
+    body: usize,
+    /// Each with its function.
+    pub(super) found: Vec<(usize, usize)>,
+}
+
+impl ByText {
+    /// The error that asks for the type of the parameter `n` of the function `k` of `own`.
+    pub(super) fn said(&self, own: &[super::Own], (k, n): (usize, usize)) -> String {
+        let d = own[k].def;
+        let of = if k == self.body { String::new() } else { format!(" in {}", d.what) };
+        format!("{}nothing outside {} tells the type of {2}, which says how it is read: write {2}:TYPE{of}", self.start, self.argument, d.names[n])
+    }
+}
+
 impl<'t, 'a> Faults<'t, 'a> {
     pub(super) fn new(j: &'t Judge<'a>, s: &'t Solver, roles: &'t Roles) -> Faults<'t, 'a> {
-        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None, by_text: Vec::new(), failed: None }
+        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None, by_text: None, failed: None }
     }
 
     /// The message of the first of what is wrong in the text, `all` found by the solver, with the
@@ -140,14 +161,14 @@ impl<'t, 'a> Faults<'t, 'a> {
             u.said = whole(std::mem::take(&mut u.said));
         }
         if !named {
-            self.by_text = self.by_text(i).unwrap_or_default().into_iter().map(|(e, k, n)| (whole(e), k, n)).collect();
+            self.by_text = self.by_text(i, whole(String::new()));
         }
         Some(whole(e))
     }
 
     /// Where the node `i` is in an argument read as the text says, as only what is written there told the types
     /// of some parameters: so of each, and which it is.
-    fn by_text(&self, i: u32) -> Option<Vec<(String, usize, usize)>> {
+    fn by_text(&self, i: u32, start: String) -> Option<ByText> {
         let (j, types) = (self.j, &self.s.types);
         let read = |id: &Id| matches!(self.s.outcome(*id), Outcome::Read(Reading::Written));
         let (id, l) = j.later.iter().filter(|(id, l)| read(id) && (l.i..j.mark(l.i).end).contains(&i)).max_by_key(|(_, l)| l.i)?;
@@ -160,13 +181,8 @@ impl<'t, 'a> Faults<'t, 'a> {
             found.extend(hung.map(|(n, _)| (k, n)));
         }
         found.sort_by_key(|(k, _)| *k != l.body);
-        let e = stage(self.text.place(&self.text.node(l.i)).1.p);
-        let said = |(k, n): (usize, usize)| {
-            let d = j.own[k].def;
-            let of = if k == l.body { String::new() } else { format!(" in {}", d.what) };
-            (format!("nothing outside {e} tells the type of {0}, which says how it is read: write {0}:TYPE{of}", d.names[n]), k, n)
-        };
-        Some(found.into_iter().map(said).collect())
+        let argument = stage(self.text.place(&self.text.node(l.i)).1.p);
+        Some(ByText { start, argument, body: l.body, found })
     }
 
     fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {

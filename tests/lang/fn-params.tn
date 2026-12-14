@@ -273,22 +273,22 @@ cap = 0
 (def (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:(opt num) rr:result pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) n)
 
 # expect signature f: (f p:[num]->[num] r:[num] ns:[text] n:num s:text x:text? k:num? u:(num, text) o:num? rr:result pred:text->num c:[num]->num fo:num->num? fn:num->num ff:num->(([num]->[num])->[num]) y:result) num
-# expect warning: (def (f p r ns n s x k u o rr pred c fo fn ff y) ...) is never used: it runs only where a later item calls it
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter p is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter r is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter ns is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter s is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter x is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter k is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter u is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter o is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter rr is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter pred is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter c is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter fo is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter fn is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter ff is never used in the body
-# expect warning: def (f p r ns n s x k u o rr pred c fo fn ff y): parameter y is never used in the body
+# expect warning: (def (f p r ns n ... (16 parameters)) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f p r ns n ... (16 parameters)): parameter p is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter r is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter ns is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter s is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter x is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter k is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter u is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter o is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter rr is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter pred is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter c is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter fo is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter fn is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter ff is never used in the body
+# expect warning: def (f p r ns n ... (16 parameters)): parameter y is never used in the body
 
 # ---
 # A parameter's name cannot be a variable's, a function's (inf too), a def's, def, extern or the

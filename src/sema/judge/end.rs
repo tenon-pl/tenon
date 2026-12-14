@@ -209,7 +209,8 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
     let r = r.map_err(|e| {
         // The first whose type, written too, leaves no error or one elsewhere.
         let mut found: Vec<_> = read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
-        let said = std::mem::take(&mut j.by_text).into_iter().find(|(_, k, n)| {
+        let Some(b) = j.by_text.take() else { return e };
+        let said = b.found.iter().find(|(k, n)| {
             let t = j.written(&s, *k).swap_remove(*n);
             (found[*k].0[*n], found[*k].1[*n]) = (t.clone(), t);
             let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, ..*d }).collect();
@@ -217,7 +218,7 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
             let mut with = group(&mut t, &typed);
             with.solved(&mut t, scope).is_ok() || with.failed != j.failed
         });
-        said.map_or(e, |(said, ..)| said)
+        said.map_or(e, |at| b.said(&j.own, *at))
     });
     let r = f(&s, &mut j, r);
     scope.done(s);

@@ -272,15 +272,24 @@ pub(crate) fn name_of_shown(s: &str) -> crate::sym::Sym {
     if s.starts_with(PREFIX) { prefix_sym(name) } else { name }
 }
 
-/// The head of a definition of the name `f` with the parameters `params`: `(f a b)`, or
-/// `@prefix (SYM a)` for a prefix operator's key.
-pub(crate) fn shown_head(f: &str, params: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+/// The head of a definition of the name `f` with the parameters `params` as messages write it:
+/// `(f a b)`, or `@prefix (SYM a)` for a prefix operator's key; of more than `HEAD_WHOLE`
+/// parameters the first `HEAD_FIRST` and how many there are.
+pub(crate) fn shown_head(f: &str, params: impl IntoIterator<Item = impl AsRef<str>, IntoIter: Clone>) -> String {
+    const HEAD_WHOLE: usize = 12;
+    const HEAD_FIRST: usize = 4;
+    let params = params.into_iter();
+    let n = params.clone().count();
+    let written = if n > HEAD_WHOLE { HEAD_FIRST } else { n };
     let mut s = String::from(if is_prefix(f) { PREFIX } else { "" });
     s.push('(');
     s.push_str(written_name(f));
-    for p in params {
+    for p in params.take(written) {
         s.push(' ');
         s.push_str(p.as_ref());
+    }
+    if written < n {
+        s.push_str(&format!(" ... ({n} parameters)"));
     }
     s.push(')');
     s
