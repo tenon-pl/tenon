@@ -394,18 +394,19 @@ impl Cases {
 pub struct Changes {
     pub alias: Arc<Alias>,
     pub fields: Vec<Sym>,
-    /// For each tag, the argument that each position of what it carries is given.
-    pub(crate) places: Vec<Vec<Option<usize>>>,
-    /// The fields that every tag has with one type, where there are several.
-    pub(crate) common: Vec<Common>,
+    /// Where each field stands.
+    pub(crate) places: Vec<Places>,
 }
 
-#[derive(Debug)]
-pub struct Common {
-    pub(crate) name: Sym,
-    pub(crate) ty: Ty,
-    /// Its place in what each tag carries.
-    pub(crate) at: Vec<usize>,
+/// Where a field stands in a value of each tag of its type, in the order of the tags.
+pub type Places = Arc<[Place]>;
+
+/// The position `at` of the `of` ones of what `tag` carries; the whole of it where `of` is 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub tag: Sym,
+    pub at: usize,
+    pub of: usize,
 }
 
 impl Changes {
@@ -508,6 +509,11 @@ impl TagDef {
         self.fields.iter().position(|g| *g == f).map(|k| self.place(k))
     }
 
+    /// Where its field `f` stands.
+    fn place_of(&self, f: Sym) -> Option<Place> {
+        self.fields.iter().position(|g| *g == f).map(|at| Place { tag: self.name, at, of: self.fields.len() })
+    }
+
     /// The type of its field `k`.
     fn place(&self, k: usize) -> &Ty {
         let carried = self.carries.as_ref().expect("fields name what a tag carries");
@@ -524,18 +530,6 @@ impl Alias {
     /// The fields of its tags.
     pub(crate) fn fields(&self) -> Vec<Sym> {
         self.tags.iter().flat_map(|t| t.fields.iter().copied()).collect()
-    }
-
-    /// The fields that every tag has with one type.
-    fn common(&self) -> Vec<Common> {
-        let at: Vec<crate::hash::FastMap<Sym, usize>> = self.tags.iter().map(|t| t.fields.iter().enumerate().map(|(k, f)| (*f, k)).collect()).collect();
-        let first = &self.tags[0];
-        let one = |(k, f): (usize, &Sym)| {
-            let at: Vec<usize> = at.iter().map(|m| m.get(f).copied()).collect::<Option<_>>()?;
-            let ty = first.place(k);
-            self.tags.iter().zip(&at).all(|(t, k)| t.place(*k) == ty).then(|| Common { name: *f, ty: ty.clone(), at })
-        };
-        first.fields.iter().enumerate().filter_map(one).collect()
     }
 
     /// The name of the function `.f` is, `.TYPE.f`, which is no name of the module.
@@ -613,9 +607,9 @@ pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
     a.getter(f)
 }
 
-/// The place of the field that `d`, a function `.f`, reads of what `tag` carries, and of how many;
-/// none for another function.
-pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<(usize, usize)> {
+/// The place of the field that `d`, a function `.f`, reads in a value of the tag `tag`; none for
+/// another function.
+pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<Place> {
     if !crate::parse::lexer::is_field(&d.name) {
         return None;
     }
@@ -623,15 +617,15 @@ pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<(usize,
     let k = cases(b)?.branches.iter().position(|b| b.tag == Some(tag))?;
     let Pipe::Seq(ps) = &args[k] else { return None };
     match &ps[0] {
-        Pipe::Unpack(xs, ..) => Some((xs.iter().position(|x| !matches!(x, Slot::Blank))?, xs.len())),
-        _ => Some((0, 1)),
+        Pipe::Unpack(xs, ..) => Some(Place { tag, at: xs.iter().position(|x| !matches!(x, Slot::Blank))?, of: xs.len() }),
+        _ => Some(Place { tag, at: 0, of: 1 }),
     }
 }
 
 /// The step that changes the fields written `.w` for each `w` of `ws`.
 pub(crate) fn change(ws: &[Sym]) -> Result<crate::host::builtins::BuiltinRef, String> {
     let mut alias: Option<Arc<Alias>> = None;
-    let mut at: crate::hash::FastMap<Sym, usize> = Default::default();
+    let mut written: rustc_hash::FxHashSet<Sym> = Default::default();
     let (mut fields, mut params) = (Vec::with_capacity(ws.len()), Vec::with_capacity(ws.len()));
     for w in ws {
         let (a, f) = field_here(*w, "change")?;
@@ -640,19 +634,18 @@ pub(crate) fn change(ws: &[Sym]) -> Result<crate::host::builtins::BuiltinRef, St
             return Err(format!("{} is a field of {} and .{f} of {}: one change is of one type", format_args!(".{}", fields[0]), shown_alias(had.full()), shown_alias(a.full())));
         }
         params.push(Param { name: f, ty: a.field_type(f, "change")?.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
-        if at.insert(f, fields.len()).is_some() {
+        if !written.insert(f) {
             return Err(format!(".{f} is written twice in one change"));
         }
         fields.push(f);
     }
     let alias = alias.expect("a field");
-    let places = alias.tags.iter().map(|t| t.fields.iter().map(|f| at.get(f).copied()).collect()).collect();
-    let common = if alias.tags.len() > 1 { alias.common() } else { Vec::new() };
+    let places = fields.iter().map(|f| alias.tags.iter().map(|t| t.place_of(*f).expect("a field of every tag")).collect()).collect();
     let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
     let name = alias.getter_name(Sym::UNDERSCORE);
     let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
-    let maker = crate::host::builtins::Maker::Change(alias.seq);
-    Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { alias, fields, places, common })), false))
+    let maker = crate::host::builtins::Maker::Change(alias.seq, fields.clone());
+    Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { alias, fields, places })), false))
 }
 
 /// The type that has the field written `.w` here, `w` being `FIELD`, `TYPE.FIELD` or

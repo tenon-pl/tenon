@@ -1,8 +1,9 @@
 //! The check of what `ownership` marks as borrowed, from the marks alone: where a local refers
-//! into another local or a global variable (a copy read `in_place`, the positions an unpack
-//! `lends`, what an arm of a case or a by-reference closure reads without taking), that one is
-//! not assigned, moved or left by a self tail call while the local may still be read; and what
-//! belongs to a caller is never moved or assigned.
+//! into another local or a global variable (a copy read `in_place`, the positions an unpack or a
+//! read of a field `lends`, what an arm of a case or a by-reference closure reads without taking),
+//! that one is not assigned, moved or left by a self tail call while the local may still be read;
+//! what belongs to a caller is never moved or assigned; and a place a field is taken out of is not
+//! read before a change fills it.
 
 use super::*;
 use std::collections::BTreeSet;
@@ -124,7 +125,7 @@ impl<'a> Run<'a> {
                 b.any && (!host && method(&m.dict) || given())
             }
             Rhs::Case(_) | Rhs::Scope(_) => walk::blocks(r).any(|b| self.block(b)),
-            Rhs::Atom(_) | Rhs::Global(_) | Rhs::Closure(_) | Rhs::Freeze(_) | Rhs::Same(..) | Rhs::Tuple(_) | Rhs::Tag(_) => false,
+            Rhs::Atom(_) | Rhs::Global(_) | Rhs::Closure(_) | Rhs::Freeze(_) | Rhs::Same(..) | Rhs::Tuple(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) => false,
         }
     }
 
@@ -297,7 +298,7 @@ impl<'a> Check<'a> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.places(b));
         }
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
             let owned = |c: &Check, a: &Atom| matches!(a, Atom::Local(l) if s.moves.contains(l) && !c.in_place.contains_key(l));
             match &s.kind {
                 StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if s.in_place => {
@@ -325,6 +326,14 @@ impl<'a> Check<'a> {
                         self.lend(*l, a, owned(self, a))?;
                     }
                 }
+                StmtKind::Let(_, Rhs::Field(x)) => {
+                    for l in &s.lends {
+                        self.lend(*l, &x.on, false)?;
+                    }
+                    if x.takes {
+                        self.filled(x, &b.stmts[i + 1..])?;
+                    }
+                }
                 _ if s.in_place => return Err("a statement in place that is no copy of a local or a global variable".into()),
                 _ => {}
             }
@@ -333,6 +342,18 @@ impl<'a> Check<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Checks that of the statements `after` the one that takes the field `x` out, the first to touch its
+    /// value but to read other fields changes that one and moves the value.
+    fn filled(&self, x: &Field, after: &[Stmt]) -> R {
+        let Atom::Local(y) = x.on else { return Err("a field taken out of no local".into()) };
+        let other = |s: &Stmt| matches!(&s.kind, StmtKind::Let(_, Rhs::Field(z)) if z.on == x.on && z.at != x.at);
+        let next = after.iter().find(|s| !other(s) && super::own::touches(s, y, &self.run.closures, &mut Vec::new()));
+        match next.map(|s| (&s.kind, s)) {
+            Some((StmtKind::Let(_, Rhs::Change(c)), s)) if c.on == x.on && s.moves.contains(&y) && c.with.iter().any(|(_, at)| *at == x.at) => Ok(()),
+            _ => Err(format!("a field taken out of {}, which is read before a change fills it", self.name(y))),
+        }
     }
 
     fn refer(&mut self, x: LocalId, to: &Atom) {
@@ -506,6 +527,11 @@ impl<'a> Check<'a> {
         }
         let arms: Vec<_> = given.iter().filter(|c| c.branch).map(|c| self.arm(&c.body, &c.params, live)).collect::<Result<_, _>>()?;
         arms.into_iter().flatten().for_each(|l| live.insert(l));
+        if let Some(Rhs::Field(Field { on: Atom::Local(y), takes: true, .. })) = r
+            && let Some(x) = self.reader(*y, &|x| live.contains(&x))
+        {
+            return Err(format!("a field taken out of {} while {}, which refers into it, may be read", self.name(*y), self.name(x)));
+        }
         if let Some(Rhs::Call(c @ Call { tail: Tail::Loop { .. }, .. })) = r {
             for (q, a) in self.params.iter().zip(c.args.iter().chain([&c.input])) {
                 let same = match a {

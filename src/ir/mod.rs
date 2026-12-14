@@ -19,6 +19,7 @@ pub mod walk;
 
 pub use crate::host::rep::Shape;
 pub use crate::types::{Elem, Rep as ParamRep, Sum, Ty};
+pub use crate::types::sums::{Place, Places};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
 pub(crate) use crate::sema::core::Left;
@@ -236,8 +237,8 @@ pub struct Stmt {
     /// After `ownership`, on `let x = y` or `let x = global`: `x` is not a copy but its right
     /// side itself, which the one statement reading `x` borrows in place.
     pub in_place: bool,
-    /// After `ownership`, on an unpack: the locals it binds that nothing takes, bound to
-    /// references into the tuple.
+    /// After `ownership`, on an unpack or a read of a field: the locals it binds that nothing takes,
+    /// bound to references into the value.
     pub lends: Vec<LocalId>,
 }
 
@@ -273,6 +274,11 @@ pub enum Rhs {
     Global(GlobalId),
     Call(Call),
     Builtin(BuiltinCall),
+    /// A field of a value that a `Change` of the same block changes.
+    Field(Field),
+    /// A value of a sum with other values at some positions of what its tag carries: the value itself
+    /// where the statement moves it and nothing else holds it, else a copy.
+    Change(Change),
     /// `==` compared structurally.
     Same(Atom, Atom),
     Method(MethodCall),
@@ -376,6 +382,23 @@ pub struct TagMake {
     pub value: Option<Atom>,
 }
 
+/// The value at the place of the tag of `on`.
+#[derive(Clone, Debug)]
+pub struct Field {
+    pub on: Atom,
+    pub at: Places,
+    /// After `ownership`: nothing reads this place of `on` until the `Change` that puts another value
+    /// there and moves `on`, so it is moved out and the place left empty.
+    pub takes: bool,
+}
+
+/// `on` with each of these values at its places, no two the same.
+#[derive(Clone, Debug)]
+pub struct Change {
+    pub on: Atom,
+    pub with: Vec<(Atom, Places)>,
+}
+
 /// A function value or a function argument.
 #[derive(Clone, Debug)]
 pub struct Closure {
@@ -420,8 +443,6 @@ pub struct Apply {
     /// An application written `(f x)`: `f` as written, a call of its own before the function
     /// value's (`Run::deeper`).
     pub written: Option<Text>,
-    /// It runs a part of the code it is in, which is no call: no deeper.
-    pub part: bool,
 }
 
 /// A `@convert` applied to a value.

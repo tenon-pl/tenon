@@ -221,6 +221,10 @@ time_limit:num = unlimited
 # A tally of n.
 (extern (new_tally n:num) tally)
 
+# How many copies of tallies were made so far, which a value that holds one makes where it is copied
+# itself, not shared.
+(extern (copies) num)
+
 # A tally of at most n and what from has left, taking from from too.
 (extern (tally n:num from:tally) tally)
 

@@ -1,4 +1,5 @@
-# The IR of changes of fields beside the same ones written with case, and in a type of two tags.
+# The IR of changes of fields beside the same ones written with case, in a type of two tags, in a loop,
+# and where the old value is read after.
 (def @junction (apply step x) (step x))
 (type account <acc: (name: text, balance: num)>)
 (type bank <bank: (owner: account, n: num)>)
@@ -12,7 +13,12 @@
 (def (pay_by_case k:num b) (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b))
 (def (push k:num b) b |> (.bag.xs = (list.concat .xs (list.one k))))
 (def (clear b) b |> (.xs = empty))
+(def (count k:num a) a |> (if (k < 1) id ((.account.balance = .account.balance + 1) |> (count (k - 1)))))
+(def (kept a) (b = (a |> (.name = "b")) |> (a, b)))
+(def (split k:num b) b |> (.bag.xs = (if (k < 1) .bag.xs (list.concat .bag.xs .bag.xs)), .bag.n = (list.any (id > k) .bag.xs)))
 
 one_acc = ((acc ("a", 1)) |> (set 2) |> (set_by_case 3) |> (add 4) |> (add_by_case 5))
 one_bank = ((bank (one_acc, 1)) |> (pay 6) |> (pay_by_case 7))
 (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
+(print (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
+(print (list.map .balance (kept one_acc |> ((a, b) = id |> (list.concat (list.one a) (list.one b))))))

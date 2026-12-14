@@ -11,6 +11,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sema::ast::{Lit, Pipe, RoleCall};
 use crate::sema::core::{self, Callee as Calls, Code, Fn, Holds, Kind, Left, Stmt as CoreStmt, Term, Tops, VarId};
 use crate::sema::defs::Def;
+use crate::types::sums::{Changes, place_read};
 
 type R<T> = Result<T, String>;
 
@@ -124,9 +125,21 @@ enum Around<'t> {
 enum Apart<'t> {
     Whole(VarId),
     Positions(&'t [Option<VarId>]),
-    /// The parameters of a function value every arm calls, each with the name of the function that reads
-    /// the field.
-    Fields(&'t [VarId]),
+    /// What a change around changes, its fields read by `Body::fields`.
+    Changed(&'t Changes),
+}
+
+/// A change of fields being lowered: the value changed, and each field its values read of that, read
+/// once and before them.
+struct Fields {
+    on: Atom,
+    /// By the position in the first tag.
+    at: crate::hash::FastMap<usize, Atom>,
+    reads: Vec<Stmt>,
+}
+
+fn stmt(kind: StmtKind, span: Option<Span>) -> Stmt {
+    Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new() }
 }
 
 struct Body<'a, 'c, 't> {
@@ -142,11 +155,8 @@ struct Body<'a, 'c, 't> {
     /// The locals taken apart by the arms around: the tag, and the variables of the positions of what it
     /// carries, or the one of all of it.
     apart: crate::hash::FastMap<LocalId, (Sym, Apart<'t>)>,
-    /// The function value of fields bound last and not made yet, which the next `case` takes what it is
-    /// given apart for.
-    fields: Option<(VarId, &'t Term)>,
-    /// For the variables such ones are bound to, which of their parameters they read.
-    kept: crate::hash::FastMap<VarId, Vec<bool>>,
+    /// Those of the changes around, innermost last.
+    fields: Vec<Fields>,
     locals: Vec<Local>,
     /// The locals that hold a function of the run, a function parameter or a `ClosureKind::ByRef`:
     /// where one is kept it is `Rhs::Freeze`.
@@ -171,8 +181,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             again: Binds::of(code),
             read: vec![false; n],
             apart: Default::default(),
-            fields: None,
-            kept: Default::default(),
+            fields: Vec::new(),
             locals: Vec::new(),
             in_run: Vec::new(),
             around: Vec::new(),
@@ -216,7 +225,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     }
 
     fn emit(&mut self, kind: StmtKind, span: Option<Span>) {
-        self.blocks.last_mut().expect("a block").push(Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new() });
+        self.blocks.last_mut().expect("a block").push(stmt(kind, span));
     }
 
     fn let_(&mut self, ty: Ty, rhs: Rhs, span: Option<Span>) -> Atom {
@@ -349,20 +358,14 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     self.put(g, args, tail)?
                 }
                 _ => {
-                    // Only the function values of fields are no calls of the program.
-                    let kept = if let Kind::Var(v) = f.kind { self.kept.get(&v).cloned() } else { None };
                     let f = self.term(f, false)?;
-                    let part = kept.is_some();
-                    let args = match kept {
-                        Some(kept) => args.iter().zip(kept).filter(|(_, k)| *k).map(|(a, _)| self.value(a, false)).collect::<R<_>>()?,
-                        None => self.values(args)?,
-                    };
+                    let args = self.values(args)?;
                     // One written `(f x)` is a call of its own before the function value's.
                     let written = match t.from.map(|n| &self.code.nodes[n as usize]) {
                         Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone()))),
                         _ => None,
                     };
-                    self.apply(f, args, written, part, self.span(t))
+                    self.apply(f, args, written, self.span(t))
                 }
             },
             Kind::Fn(f) => self.closure(t, f, ClosureKind::Copy, false)?,
@@ -389,12 +392,6 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     fn stmt(&mut self, s: &'t CoreStmt) -> R<()> {
         match s {
             CoreStmt::Let(v, t) if self.code.vars[*v as usize].name.base.is_empty() && !self.again[*v as usize] => {
-                if let Kind::Fn(f) = &t.kind
-                    && f.params.first().is_some_and(|p| self.of_field(*p))
-                {
-                    self.fields = Some((*v, t));
-                    return Ok(());
-                }
                 let a = self.function(t, false)?;
                 self.at[*v as usize] = Some(a);
             }
@@ -422,9 +419,6 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn case(&mut self, t: &'t Term, c: &'t core::Case, tail: bool) -> R<Atom> {
         let on = self.value(&c.of, false)?;
-        if let Some((v, f)) = self.fields.take() {
-            self.function_of_fields(v, f, &on)?;
-        }
         let mut arms = Vec::new();
         for a in &c.arms {
             let mut form = match (a.tag, a.bind) {
@@ -462,30 +456,6 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         r
     }
 
-    /// Whether `v` is named as the function that reads a field.
-    fn of_field(&self, v: VarId) -> bool {
-        crate::parse::lexer::is_field(&self.code.vars[v as usize].name.base)
-    }
-
-    /// The function value `of`, bound to `v`, of the fields that its body reads of `on`.
-    fn function_of_fields(&mut self, v: VarId, of: &'t Term, on: &Atom) -> R<()> {
-        let Kind::Fn(f) = &of.kind else { unreachable!("a function value") };
-        let a = self.taken_apart(on, Some((Sym::EMPTY, Apart::Fields(&f.params))), |s| s.closure(of, f, ClosureKind::ByRef, false))?;
-        self.at[v as usize] = Some(a.clone());
-        let mut kept: Vec<bool> = f.params.iter().map(|p| self.read[*p as usize]).collect();
-        if !kept.contains(&true) {
-            kept[0] = true;
-        }
-        let Some(StmtKind::Let(l, Rhs::Closure(c))) = self.blocks.last_mut().and_then(|b| b.last_mut()).map(|s| &mut s.kind) else { return Ok(()) };
-        let mut k = kept.iter();
-        c.params.retain(|_| *k.next().expect("a parameter"));
-        let params: Vec<Ty> = c.params.iter().map(|p| self.locals[*p as usize].ty.clone()).collect();
-        let local = &mut self.locals[*l as usize];
-        local.ty = Ty::function(&params, local.ty.params_of().1.clone());
-        self.kept.insert(v, kept);
-        Ok(())
-    }
-
     /// Whether `body`, the arm that takes its value `apart`, reads nothing of it: the positions without a
     /// name that it does not read are left out.
     fn unread(&self, apart: Apart, body: &mut Block) -> bool {
@@ -502,20 +472,48 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         none
     }
 
-    /// The field that the function `d` reads of `x`, where an arm around took that apart.
-    fn field(&mut self, d: &Def, x: &Atom) -> R<Option<Atom>> {
+    /// The field that the function `d`, called as `t`, reads of `x`, where an arm around took that
+    /// apart or a change around changes it.
+    fn field(&mut self, t: &'t Term, d: &Def, x: &Atom) -> R<Option<Atom>> {
         let Atom::Local(l) = x else { return Ok(None) };
         let Some((tag, apart)) = self.apart.get(l).copied() else { return Ok(None) };
-        if let Apart::Fields(vs) = apart {
-            let v = vs.iter().find(|v| self.code.vars[**v as usize].name.base == d.name);
-            return v.map(|v| self.var(*v)).transpose();
-        }
-        let v = match (crate::types::sums::place_read(d, tag), apart) {
-            (Some((0, 1)), Apart::Whole(v)) => Some(v),
-            (Some((k, n)), Apart::Positions(vs)) if vs.len() == n => vs[k],
+        let v = match apart {
+            Apart::Changed(c) => {
+                let at: Option<Places> = c.alias.tags.iter().map(|t| place_read(d, t.name)).collect();
+                return Ok(at.map(|at| self.read_first(t, x, at)));
+            }
+            Apart::Whole(v) if place_read(d, tag).is_some_and(|p| p.of == 1) => Some(v),
+            Apart::Positions(vs) => place_read(d, tag).filter(|p| p.of == vs.len()).and_then(|p| vs[p.at]),
             _ => None,
         };
         v.filter(|v| !self.again[*v as usize]).map(|v| self.var(v)).transpose()
+    }
+
+    /// The field at the places `at` of `x`, which the change around of that reads before its values run.
+    fn read_first(&mut self, t: &'t Term, x: &Atom, at: Places) -> Atom {
+        let k = self.fields.iter().rposition(|f| f.on == *x).expect("a change around");
+        if let Some(a) = self.fields[k].at.get(&at[0].at) {
+            return a.clone();
+        }
+        let l = self.local(Sym::EMPTY, t.ty.clone(), LocalKind::Temp);
+        let span = self.span(t);
+        let f = &mut self.fields[k];
+        f.at.insert(at[0].at, Atom::Local(l));
+        f.reads.push(stmt(StmtKind::Let(l, Rhs::Field(Field { on: x.clone(), at, takes: false })), span));
+        Atom::Local(l)
+    }
+
+    /// The change `ch` of fields, called as `t` with `c`.
+    fn change(&mut self, t: &'t Term, c: &'t core::Call, ch: &'t Changes) -> R<Atom> {
+        let (of, values) = c.args.split_last().expect("the value changed");
+        let on = self.value(of, false)?;
+        let from = self.blocks.last().expect("a block").len();
+        self.fields.push(Fields { on: on.clone(), at: Default::default(), reads: Vec::new() });
+        let values = self.taken_apart(&on, Some((Sym::EMPTY, Apart::Changed(ch))), |s| s.values(values));
+        let reads = self.fields.pop().expect("the fields read").reads;
+        self.blocks.last_mut().expect("a block").splice(from..from, reads);
+        let with = values?.into_iter().zip(ch.places.iter().cloned()).collect();
+        Ok(self.let_(t.ty.clone(), Rhs::Change(Change { on, with }), self.span(t)))
     }
 
     // Functions.
@@ -632,9 +630,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     }
 
     /// The function value `f` applied to `args`, all its parameters.
-    fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, part: bool, span: Option<Span>) -> Atom {
+    fn apply(&mut self, f: Atom, args: Vec<Atom>, written: Option<Text>, span: Option<Span>) -> Atom {
         let r = self.ty(&f).params_of().1.clone();
-        self.let_(r, Rhs::Apply(Apply { f, args, written, part }), span)
+        self.let_(r, Rhs::Apply(Apply { f, args, written }), span)
     }
 
     // Calls.
@@ -694,7 +692,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         Ok(self.let_(t.ty.clone(), rhs, span))
     }
 
-    fn builtin(&mut self, t: &'t Term, c: &'t core::Call, b: &BuiltinRef, tail: bool) -> R<Atom> {
+    fn builtin(&mut self, t: &'t Term, c: &'t core::Call, b: &'t BuiltinRef, tail: bool) -> R<Atom> {
+        if let Impl::Change(ch) = &b.imp {
+            return self.change(t, c, ch);
+        }
         let sig = &b.sig;
         let nothing = sig.gives_nothing();
         let tail = tail && !nothing && sig.params.iter().any(|p| p.tail);
@@ -722,7 +723,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let mut args = self.args(&c.args, |i| d.params.get(i).filter(|p| matches!(p.ty, Ty::Fn(..))).map(|_| false))?;
         if !self.apart.is_empty()
             && let [x] = &args[..]
-            && let Some(x) = self.field(d, x)?
+            && let Some(x) = self.field(t, d, x)?
         {
             return Ok(x);
         }

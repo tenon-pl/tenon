@@ -107,3 +107,59 @@ fn snapshots_of_the_benchmark_programs() {
     }
     assert!(differ.is_empty(), "IR snapshots differ (UPDATE_GOLDEN=1 rewrites them): {differ:?}");
 }
+
+/// The one statement of `b`, a block without blocks, that `is` holds for.
+fn the(b: &mut ir::Block, is: impl Fn(&ir::Rhs) -> bool) -> &mut ir::Stmt {
+    b.stmts.iter_mut().find(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if is(r))).unwrap()
+}
+
+/// What `lint` says of `f` of the program `src` once `change` has changed its body.
+fn changed(src: &str, change: impl FnOnce(&mut ir::Block)) -> String {
+    let mut prog = Program::new();
+    let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).unwrap();
+    let mut p = ir::compile(&c).unwrap();
+    ir::lint(&p).unwrap();
+    change(&mut p.fns.iter_mut().find(|f| &*f.name == "program.f").unwrap().body);
+    ir::lint(&p).unwrap_err().to_string()
+}
+
+#[test]
+fn a_field_is_taken_out_only_until_a_change_fills_it() {
+    install();
+    let src = "(def @junction (apply step x) (step x))\n(type r <r: (a: [num], b: [num], n: num)>)\n(def (f v:r w:r) (x = v |> w |> (.n = (.n x) + (list.any (id > 1) .b), .a = (list.concat .a (list.one 1)))))\n(.n (f (r (empty, empty, 1)) (r (empty, empty, 2))))";
+    let field = |r: &ir::Rhs, at: usize| matches!(r, ir::Rhs::Field(x) if x.at[0].at == at);
+    let takes = |b: &mut ir::Block, at: usize| match &mut the(b, |r| field(r, at)).kind {
+        ir::StmtKind::Let(_, ir::Rhs::Field(x)) => std::mem::replace(&mut x.takes, true),
+        _ => unreachable!("a field"),
+    };
+    let change = |r: &ir::Rhs| matches!(r, ir::Rhs::Change(_));
+    let read = "which is read before a change fills it";
+    let not_changed = changed(src, |b| {
+        assert!(takes(b, 0), "the field changed is taken out");
+        assert!(!takes(b, 1), "the field that stays is not");
+    });
+    assert!(not_changed.contains(read), "{not_changed}");
+    let lent = changed(src, |b| {
+        let s = the(b, |r| field(r, 1));
+        let ir::StmtKind::Let(l, _) = s.kind else { unreachable!("a field") };
+        s.lends.push(l);
+    });
+    assert!(lent.contains("a field taken out of"), "{lent}");
+    let kept = changed(src, |b| the(b, change).moves.clear());
+    assert!(kept.contains(read), "{kept}");
+    let twice = changed(src, |b| {
+        let ir::StmtKind::Let(_, ir::Rhs::Change(c)) = &mut the(b, change).kind else { unreachable!("a change") };
+        c.with[1] = c.with[0].clone();
+    });
+    assert!(twice.contains("a change of r.2 twice"), "{twice}");
+    let wrong = changed(src, |b| {
+        let ir::StmtKind::Let(_, ir::Rhs::Change(c)) = &mut the(b, change).kind else { unreachable!("a change") };
+        c.with[0].0 = c.with[1].0.clone();
+    });
+    assert!(wrong.contains("a change: "), "{wrong}");
+    let after = changed(src, |b| {
+        let s = the(b, |r| field(r, 1)).clone();
+        b.stmts.push(s);
+    });
+    assert!(after.contains("moved and read after"), "{after}");
+}

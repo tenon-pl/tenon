@@ -352,9 +352,6 @@ impl<'f> Fc<'f> {
             true => format!("{}({cx}, {arg})", self.name(fl)),
             false => self.call_fn(&a.f, &arg)?,
         };
-        if a.part {
-            return Ok(call);
-        }
         let name = match self.repr[fl as usize] {
             Repr::ByRef => self.closure_name(g, fl),
             Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),

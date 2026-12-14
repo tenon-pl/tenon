@@ -363,6 +363,24 @@ impl Lint<'_> {
                 t
             }
             Rhs::Tag(_) => None,
+            Rhs::Field(x) => {
+                let on = self.atom_ty(&x.on);
+                let mut ts = self.places(&on, &x.at)?.into_iter();
+                let t = ts.next().ok_or("a field of no tag")?;
+                ts.try_for_each(|u| self.same(&u, &t))?;
+                Some(t)
+            }
+            Rhs::Change(c) => {
+                let on = self.atom_ty(&c.on);
+                let mut met = rustc_hash::FxHashSet::default();
+                for (a, at) in &c.with {
+                    self.places(&on, at)?.iter().try_for_each(|t| self.same(&self.atom_ty(a), t)).map_err(|e| format!("a change: {e}"))?;
+                    if let Some(p) = at.iter().find(|p| !met.insert((p.tag, p.at))) {
+                        return Err(format!("a change of {}.{} twice", p.tag, p.at));
+                    }
+                }
+                Some(on)
+            }
             Rhs::Tuple(xs) => Some(Ty::Tuple(xs.iter().map(|x| self.atom_ty(x)).collect())),
             Rhs::Closure(c) => self.closure(c, defined, loops)?,
             Rhs::Apply(a) => self.apply(a)?,
@@ -469,6 +487,20 @@ impl Lint<'_> {
             (Some(None), None) => Ok(()),
             (Some(_), v) => Err(format!("tag {} with{} a value", m.name, if v.is_some() { "" } else { "out" })),
         }
+    }
+
+    /// The type at each of the places `at`, one in each tag of the sum `t`.
+    fn places(&self, t: &Ty, at: &[Place]) -> Result<Vec<Ty>, String> {
+        let s = t.sum().ok_or_else(|| format!("a field of {}", super::dump::ty_text(t)))?;
+        if s.tags.len() != at.len() {
+            return Err(format!("a field of {} of the {} tags of {}", at.len(), s.tags.len(), super::dump::ty_text(t)));
+        }
+        let one = |p: &Place| match s.tag(p.tag) {
+            Some(Some(c)) if p.of == 1 => Ok(c),
+            Some(Some(Ty::Tuple(ts))) if p.of == ts.len() && p.at < p.of => Ok(&ts[p.at]),
+            _ => Err(format!("no position {} of {} in the tag {} of {}", p.at, p.of, p.tag, super::dump::ty_text(t))),
+        };
+        at.iter().map(|p| one(p).map(|c| super::lower::unfold(c, t))).collect()
     }
 
     fn free(&self, t: &Ty) -> bool {

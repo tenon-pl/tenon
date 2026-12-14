@@ -24,6 +24,11 @@ pub fn operands(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
         Rhs::Method(m) => m.args.iter().chain(&m.last).for_each(f),
         Rhs::Case(c) => f(&c.on),
         Rhs::Tag(t) => t.value.iter().for_each(f),
+        Rhs::Field(x) => f(&x.on),
+        Rhs::Change(c) => {
+            c.with.iter().for_each(|(a, _)| f(a));
+            f(&c.on);
+        }
         Rhs::Apply(a) => {
             f(&a.f);
             a.args.iter().for_each(f);
