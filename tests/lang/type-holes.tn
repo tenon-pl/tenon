@@ -95,23 +95,228 @@ h:_->_->_ = add
 # expect signature again: (again x:a f:a->a n:num) a
 
 # ---
-# A parameter alone where a function is taken is that function, so a value given for it is
-# one that gives it.
+# A parameter written `x:_` alone where a function is taken is a value, whatever its type comes out
+# as: the function that always gives it.
 (import imports.flow)
+(def (dbl n:num) n * 2)
 (def (inc n:num) n + 1)
-(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
-(print (again 1 (id * 2) 5))
+(def (comp2 g:num->num p:num->num n:num) (g (p n)))
+(def (fn_of g:_->_) g)
+(def (then g:num->num p:num->num) (comp2 g p))
+(def (again x:_ f n) (if (n == 0) x (again (f x) f (n - 1)) 0))
+(print (again 1 dbl 5) (again 1 (id * 2) 5) (again "a" id 3))
+g:num->num = (again (fn_of inc) (then (id * 2)) 2)
+(print (g 4))
 
-# expect signature again: (none)
-# expect error: * needs a num; id is a->a (what is written for a function that takes a function is that function, and reads no value)
+# expect stderr: 32 32 a
+# expect stderr: 20
+
+# ---
+# With nothing written it is that function.
+(import imports.flow)
+(def (dbl n:num) n * 2)
+(def (again x f n) (if (n == 0) x (again (f x) f (n - 1)) 0))
+(print (again 1 dbl 5))
+
+# expect error: again takes f:(num->num)->num here, for f:(num->a)->a; dbl is num->num
+
+# ---
+# Every place that takes a function: parameters of a def and of a function value, one that takes a
+# function, function variables, positions of tuples, several positions of one call, branches of `if`
+# and `case`, a position of a group's def.
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def (apv g x) (g x))
+(def (tkk g:(num->num)->num) (g (id + 1)))
+(def (both f:num->num g:num->num) (f 1) + (g 2))
+(def (tup t:(num->num, num)) (g:num->num, k) = t |> (g k))
+(def (h1 x:_) (ap x 1))
+(def (h2 x:_) (apv x "a"))
+(def (h3 x:_ q:(num->num)->num) (q x))
+(def (h4 x:_) (tkk x))
+(def (h5 x:_) f:num->num = x |> (f 1))
+(def (h6 x:_) (f:num->_, k) = (x, 2) |> (f k))
+(def (h7 x:_) (tup (x, 2)))
+(def (h8 x:_) (both x x))
+(def (h9 x:_ y:_ c) (if c x y 0))
+(def (h10 x:_ o) (case (some _) x none x o))
+(def (h11 x:_ o) (case (some v) (ap x v) none (ap x 0) o))
+(def (g1 x:_ n) (if (n == 0) (ap x 1) (g2 x (n - 1)) 0))
+(def (g2 y:_ n) (if (n == 0) (ap y 2) (g1 y (n - 1)) 0))
+(print (h1 1) (h2 2) (h3 3 (ap id 1)) (h4 4) (h5 5) (h6 6) (h7 7) (h8 8) (h9 9 0 1) (h9 "a" "b" 0))
+(print (h10 "c" none) (h10 10 (some "d")) (h11 11 (some 3)) (g1 12 3) (g2 13 2))
+
+# expect stderr: 1 2 1 4 5 6 7 16 9 b
+# expect stderr: c 10 11 12 13
+
+# ---
+# The types written in a tuple or a list are no function types, so a name that holds one is a value.
+(import imports.flow)
+(def (ap g:num->[num] n) (g n))
+(def (apo g:num->num? n) (g n))
+(def (a x:[_]) (ap x 1))
+(def (b x:_?) (apo x 1))
+(print (a (list.one 2)) (b (some 3)))
+
+# expect stderr: [2] 3
+
+# ---
+# A variable bound as `q:_` is one too.
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def (f y) p:_ = y |> (ap p 1))
+(def (g o) (case (some p:_) (ap p 1) none 0 o))
+(def (h t) (p:_, r) = t |> (ap p 1) + r)
+q:_ = 4
+(print (f 2) (g (some 3)) (h (5, 1)) (ap q 1))
+
+# expect stderr: 2 3 6 4
+
+# ---
+# In an @inline def, as an operand of an @inline operator and in the def of one.
+(import imports.flow)
+(infix left 2 &&&)
+(infix left 2 |||)
+(def @inline (&&& a b) (if (a == 0) 0 (if b 1 0 a) a))
+(def @inline (||| a:_ b:_) (if (a == 0) (if b 1 0 a) 1 a))
+(def (ap g:num->num n) (g n))
+(def @inline (m x:_) (ap x 1))
+(def @inline (pick x:_ y:_ c:num) (if c x y 0))
+(def (f x:_ y:_) x &&& y)
+(def (g x:_ y:_) x ||| y)
+(print (m 2) (pick "a" "b" 0) (f 1 2) (f 1 0) (g 0 3) (g 0 0))
+(print (5 |> (1 &&& id > 2)) (5 |> (0 ||| id > 7)))
+
+# expect stderr: 2 b 1 0 1 0
+# expect stderr: 1 0
+
+# ---
+# In a method of an implementation, whose type may be a function type there, and a conversion.
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(type box <boxed: num>)
+(trait (held a) (get x:a) num)
+(trait (runs a) (run f:num->num x:a) num)
+(impl (held num) (def (get x:_) (ap x 1)))
+(impl (runs num) (def (run f:_ x:_) g:num->num = f |> (g x) + (ap x 1)))
+(def @convert (unbox b:_) (case (boxed n) n b))
+(def (inc n:num) n + 1)
+(print (get 3) (run (id + 1) 4) (inc (boxed 5)))
+
+# expect stderr: 3 9 6
+
+# ---
+(trait (runs a) (run f:num->num x:a) num)
+(impl (runs num) (def (run f:_ x) (f x)))
+
+# expect error: parameter f:_ is a value, which takes no arguments: write f alone, or f:_->_ for a function
+
+# ---
+# After a step that gives a value it is not called on that.
+(import imports.flow)
+(trait (runs a) (run f:num->num x:a) num)
+(impl (runs num) (def (run f:_ x) x |> f |> g:num->num = f |> (g x)))
+(print (run (id + 1) 2))
+
+# expect stderr: 3
+# expect warning: run: f does not read the previous step's output, which is dropped
+# expect warning: run: (g x) does not read the previous step's output, which is dropped
 
 # ---
 (import imports.flow)
-(def (again x:_ f:_->_ n:num) (if (n == 0) x (again (f x) f (n - 1)) 0))
-1
+(def @junction (when step:_ o:_?) o)
 
-# expect signature again: (again x:num->a f:(num->a)->a n:num) a
-# expect value: 1
+# expect error: def @junction (when step o): its first parameter step is the step, a function; here a
+
+# ---
+# The step of a junction written `_` is no function.
+(import imports.flow)
+(type pot <full: num | bare>)
+(def @junction (poured step:_->_ p:_) (case (full n) (step n) bare (step 0) p))
+(def (inc n:num) n + 1)
+(print ((full 1) |> inc) (bare |> inc))
+
+# expect stderr: 2 1
+
+# ---
+# A definition again reads the parameter by what it writes, not by the type it had.
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def (f x) (ap x 1))
+(print (f (id + 1)))
+(def (f x:_) (ap x 1))
+
+# expect error: f is defined before as (f x:num->num) num; a later definition replaces it only with the same signature, not (f x:num) num
+
+# ---
+(import imports.flow)
+(def (f x:num g) g |> h:num->num = g |> (h x))
+(print (f 1 (id + 1)))
+(def (f x:num g:_) g |> h:num->num = g |> (h (x + 1)))
+(print (f 1 (id + 1)))
+
+# expect stderr: 3
+# expect stderr: 3
+# expect warning: f: (h (x + 1)) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (f x:num g) g |> h:num->num = g |> (h x))
+(def (f x:num g:_) g |> h:num->num = g |> (h x) |> g)
+(print (f 1 (id + 1)))
+
+# expect error: def (f x g): the body gives num->num, where its definition before gives num
+
+# ---
+# Another use that takes a function of several parameters, which no value gives, makes the parameter one.
+(import imports.flow)
+(def (add k:num n:num) n + k * 10)
+(def (t2 g:num->num->num) (g 1 2))
+(def (f x:_) (t2 x))
+(print (f add))
+
+# expect stderr: 12
+
+# ---
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def (t2 g:num->num->num) (g 1 2))
+(def (f x:_) (ap x 1) + (t2 x))
+
+# expect error: def (f x): ap takes g:num->num; x is num->num->num
+
+# ---
+# A type only what follows tells is to be written.
+(import imports.flow)
+(def (apv g x) (g x))
+(def (t2 g:num->num->num) (g 1 2))
+(def (f x:_) (t2 (apv x 1)))
+
+# expect error: def (f x): x is num->num->num, which only what follows tells: write x:TYPE
+
+# ---
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def (inc n:num) n + 1)
+(def (f x:_) (ap x 1))
+(f inc)
+
+# expect error: f takes x:num; inc is num->num (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (ap g:num->num n) (g n))
+(def @inline (m x:_) (ap x 1))
+(m (id + 1))
+
+# expect error: + needs a num; id is a->a (the program starts with no previous output)
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (f x:_) (tk x) + (x 2))
+
+# expect error: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
 
 # ---
 # In a group a tuple given for a type with `_` at a position is read by the type inferred there,

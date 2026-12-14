@@ -88,6 +88,8 @@ pub(super) struct Fill<'s, 'j, 'a> {
     places: Vec<u32>,
     /// The type variables of the signature.
     tys: u32,
+    /// The types without the others (`known`).
+    mapped: crate::types::Mapped,
     body: usize,
     /// What it needs, first that of the calls in the text, whose places in `Judge::needs` are `asked`.
     needs: Vec<Ob>,
@@ -105,7 +107,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
+        Fill { j, s, roles, w, types: Vec::new(), places: vec![0; s.types.len()], tys: order.len() as u32, mapped: Default::default(), body, needs, asked, own: FastMap::default(), lits: FastMap::default() }
     }
 
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
@@ -153,7 +155,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let t = self.w.ty(t);
         let tys = self.tys;
         match t.has_vars() {
-            true => t.map_vars(&mut |k| if k < tys { Ty::Var(k) } else { UNREACHED }),
+            true => t.map_shared(&mut self.mapped, &mut |k| if k < tys { Ty::Var(k) } else { UNREACHED }),
             false => t,
         }
     }

@@ -16,7 +16,7 @@
 (def (h p) (p (p inc)))
 1
 
-# expect error: def (h p): nothing tells whether p takes a value or a function, and (p inc) is read in another way for each: write p:TYPE
+# expect error: def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -25,7 +25,7 @@
 (def (h p) (p (kk inc)))
 1
 
-# expect error: def (h p): nothing tells whether p takes a value or a function, and (kk inc) is read in another way for each: write p:TYPE
+# expect error: def (h p): p takes a function, and nothing tells whether (kk inc) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -53,6 +53,48 @@
 
 # expect warning: (def (tk g) ...) is never used: it runs only where a later item calls it
 # expect value: 2
+
+# ---
+# What the function before gives may be any: `(q (add 1))` is a value or what a function p takes gives.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (h1 p:num->num q:(num->num)->num) (p (q (add 1))))
+(def (h2 p:(num->num)->num q:(num->num)->num) (p (q (add 1))))
+(def (tk g:num->num) (g 1))
+(print (h1 (id * 2) tk) (h2 tk tk))
+
+# expect stderr: 4 2
+
+# ---
+# With `_` for what p gives, its type has what p takes, so `(p inc)` is what that function gives.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (tk g:num->num) (g 1))
+(def (h1 p:(num->num)->_) (p (p inc)))
+(def (h2 p:(num->num)->_) (p (kk inc)))
+(print (h1 tk) (h2 tk))
+
+# expect stderr: 2 2
+
+# ---
+# So in a group; in a branch of `if`, which is given a value, inc may read that.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (a p) (p (p inc)) |> (b p))
+(def (b p) (a p))
+1
+
+# expect error: def (a p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (a n p) (if (n == 0) (p (p inc)) (b n p) 0))
+(def (b n p) (a (n - 1) p))
+1
+
+# expect error: def (a n p): nothing tells whether p takes a value or a function, and (p inc) is read in another way for each: write p:TYPE
 
 # ---
 # Where one stands before it nothing tells whether it reads that.

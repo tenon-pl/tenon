@@ -251,7 +251,8 @@ Whether a position is a value or a function is decided by the called function's 
 - Whether a function value fits that function type is up to the check (error below).
 - Which of the three cases holds is decided before the run. Whether a call lacks a parameter is read from how it is written. Whether what lacks nothing gives the function taken is told by the types:
   - A type still unknown waits for the other uses to decide it, like a junction ([Evaluation](evaluation.md#pending-types) section 3.5).
-  - A parameter with no written type, written alone, is the function taken when nothing else tells its type; any other form whose type nothing tells is a constant. After `(def (kk g) g)` and `(def (tk g:num->num) (g 1))`, `(def (f x) (tk x))` is `(f x:num->num) num`, and `(def (g x) (tk (kk x)))` is `(g x:num) num`. So a parameter alone in a branch of `if` is a function; for a branch that gives it as a value, write `(id x)`.
+  - A parameter with no written type, written alone, is the function taken when nothing else tells its type; any other form whose type nothing tells is a constant. After `(def (kk g) g)` and `(def (tk g:num->num) (g 1))`, `(def (f x) (tk x))` is `(f x:num->num) num`, and `(def (g x) (tk (kk x)))` is `(g x:num) num`. So a parameter alone in a branch of `if` is a function; for a branch that gives it as a value, write `x:_` for the parameter, or `(id x)` in the branch.
+  - A parameter written `x:_` is a value here too, whatever its type comes out as: `(def (f x:_) (tk x))` is `(f x:num) num`. So `(def (again x:_ f n) (if (n == 0) x (again (f x) f (n - 1)) 0))` is `(again x:a f:a->a n:num) a`, and `(again 1 (id * 2) 5)` is 32. Where its type comes out as a function type, it gives the function it holds, as any value does.
   - A function it gives decides a type variable or a `_` in `A->R`: `(list.map (mk 2) xs)` calls `(mk 2)` on each element, and `(if c (mk 2) (mk 3) x)` calls the one chosen on `x`. A `num->(num->num)` is an `A->R` too, its `R` a `num->num`: after `(def (deep a:num) mk)`, `(ap (deep 1) 9)` is the `num->num` that adds 9.
   - Other uses do not change which case it is: in `(if c mk (mk 2) x)`, `mk` makes `R` a `num->num`, and `(mk 2)` is an error there, a `num->num` where a `num->num->num` is taken.
   - There is no conversion between function types. A value that is no function goes to `R` as it is or through one `@convert`.
@@ -286,7 +287,7 @@ A parameter with no written type gets its kind from its type, which the check in
 - **Read as a value after a step that gives one, it is no function.** With a function type written, the name would be called there on that value. So where its other uses make it a function, it is an error that asks for the type: `(def (f p g) g |> p |> (print p))` (below). Where no value stands before it, it is the function value it holds.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
-- A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.
+- A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as, also alone where a function is taken (section 2.2) and after a step that gives a value. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.
 - Types can be written: `n:num`, `s:text`, `r:[num]`, `p:[num]->[num]` (the full list is below; how types are written: [Lexical structure and syntax](syntax.md#types) section 4). A written type is the parameter's type, and uses must still fit it.
 - Parameters are visible only in the body (lexical binding), take no part in global variable lookup, and cannot be assigned.
 
@@ -609,7 +610,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Names**
 
-- `def @inline` can redefine an existing `@inline` function: later items use the new definition, and calls already read do not change.
+- `def @inline` can redefine an existing `@inline` function, with another signature too: items after it use the new definition, and those before it the earlier one, also where they call each other.
 - Definitions with and without `@inline` cannot replace each other.
 
 **A `def` without `@inline` is global by full name and takes its definition at call time**

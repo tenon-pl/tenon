@@ -78,3 +78,17 @@ fn the_run_sets_the_recursion_limit() {
     let msg = "recursion deeper than 20 calls in down, the run's limit";
     assert_eq!(deeper.as_ref().map(|e| e.message()), Some(msg));
 }
+
+#[test]
+fn what_is_written_nests_to_any_depth() {
+    super::install();
+    let nest = |open: &str, x: &str, close: &str, n: usize| format!("{}{x}{}", open.repeat(n), close.repeat(n));
+    let gives = |source: String| execute(&passes(&source), &Options::default()).unwrap().written.unwrap();
+    assert_eq!(gives(nest("(", "1", ")", 5000)), "1");
+    assert_eq!(gives(format!("(def (f x) x)\n{}", nest("(f ", "1", ")", 5000))), "1");
+    let tuple = nest("(", "1", ", 1)", 5000);
+    assert_eq!(gives(format!("(def (f x) {})\n(f 1)", nest("(", "x", ", 1)", 5000))), tuple);
+    assert_eq!(gives(tuple.clone()), tuple);
+    // Each sum holds its argument in its tag too.
+    gives(format!("(def (f x) {})\n(f 1)", nest("(opt.some ", "x", ")", 200)));
+}

@@ -262,3 +262,188 @@ cap = 0
 (imports.deep.down (id + imports.deep.one) 1)
 
 # expect error: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit
+
+# ---
+# An @inline name defined several times: each use runs the definition before it, whose types it has.
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def @inline (w x) (m x))
+(def (a n) (w n))
+(def @inline (m x:text) (x, 5))
+(def @inline (w x) (m x))
+(def (b n) (w n))
+(print (a 1) (b "z"))
+(print (a 1) (w "y"))
+(def @inline (m x) 0)
+(print (a 1) (w "y") (m 3))
+
+# expect stderr: 2 (z, 5)
+# expect stderr: 2 (y, 5)
+# expect stderr: 2 (y, 5) 0
+# expect warning: def @inline (m x): parameter x is never used in the body
+
+# ---
+# So do the items of a group, also one whose @inline definitions stand between them.
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def (a n:num) (if (n == 0) (m n) (b n) 0))
+(def @inline (m x:num) x + 100)
+(def (b n:num) (m n) |> (a 0))
+(print (a 1) (m 1))
+
+# expect stderr: 1 101
+# expect warning: b: (a 0) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def (a n:num) (if (n == 0) (m n) (b n) 0))
+(def @inline (m x:text) x)
+(def (b n:num) (m "a") |> (a 0))
+(print (a 1))
+
+# expect stderr: 1
+# expect warning: def (b n): parameter n is never used in the body
+# expect warning: b: (a 0) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def (a n:num k) (if (n == 0) (m k) (b (n - 1) "q" k) 0))
+(def @inline (m x:text) (x, 5))
+(def (b n:num t k) (c:text, d) = (m t) |> (a n k) + d)
+(print (a 1 10) (b 0 "z" 3))
+
+# expect stderr: 16 9
+# expect warning: b: variable c is bound and never read
+
+# ---
+(import imports.flow)
+(def @inline (m x) (go x))
+(def (go x:num) (if (x == 0) 0 (g2 (x - 1)) 0))
+(def (g1 x:num) (m x))
+(def @inline (m x:text) (g1 0))
+(def (g2 x:num) (m "a") + x)
+(def (g3 x:num) (m "b") + x)
+(def @inline (m x) (x, (go 1)))
+(print (m 3))
+
+# expect stderr: (3, 0)
+# expect warning: (def (g3 x) ...) is never used: it runs only where a later item calls it
+# expect warning: def @inline (m x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(def (f x:num) (if (x == 0) 7 (h x) 0))
+(def @inline (m x:num) (f x))
+(def (g x:num) (m x))
+(def @inline (m x:text) (m 0) + (m 0))
+(def (h x:num) (m "a"))
+(print (f 1) (g 2) (h 5) (m "q"))
+
+# expect stderr: 14 14 14 14
+# expect warning: def @inline (m x): parameter x is never used in the body
+# expect warning: def (h x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def @inline (~~ a:num b) a + b)
+(def (f x:num) (if (x ~~ 1 == 1) 7 (h x) 0))
+(def @inline (~~ a:text b) (f b))
+(def (h x:num) "a" ~~ 0)
+(print (f 1) ("b" ~~ 0))
+
+# expect stderr: 7 7
+# expect warning: def @inline (~~ a b): parameter a is never used in the body
+# expect warning: def (h x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def (f x:num) (if (x == 0) (m x) (h (x - 1)) 0))
+(def @inline (m x:text) (f 0))
+(def (h x:num) (m "a"))
+(def @inline (m x) (m "b") + x)
+(def (f x:num) (if (x == 0) 1 (h (x - 1)) 0) + 100)
+(print (f 0) (f 2) (m 5))
+
+# expect stderr: 101 201 106
+# expect warning: def @inline (m x): parameter x is never used in the body
+# expect warning: def (h x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(def @inline (m x) x + 1)
+(def (go n) (if (n == 0) (m n) (go (n - 1)) 0))
+(def @inline (m x) (go x))
+(def (go2 n) (if (n == 0) (m n) (go2 (n - 1)) 0))
+(print (go 3) (go2 2) (m 5))
+
+# expect stderr: 1 1 1
+
+# ---
+# An @inline definition may call the one before it, of other types.
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def @inline (m x:text) (m 3))
+(print (m "a"))
+
+# expect stderr: 4
+# expect warning: def @inline (m x): parameter x is never used in the body
+
+# ---
+(import imports.flow)
+(def @inline (m x) x + 1)
+(def @inline (m x) (m (m x)))
+(def @inline (m x) (m (m x)))
+(print (m 1))
+(def (s) (m 1))
+(def @inline (m x) "t")
+(print s (m 1))
+
+# expect stderr: 5
+# expect stderr: 5 t
+# expect warning: def @inline (m x): parameter x is never used in the body
+
+# ---
+# Methods and operators.
+(import imports.flow)
+(trait (t a) (g x:a) num)
+(def @inline (m x:num) x + 1)
+(impl (t num) (def (g x) (m x)))
+(def @inline (m x:text) x)
+(impl (t text) (def (g x) (m x) |> 7))
+(print (g 1) (g "a"))
+
+# expect stderr: 2 7
+# expect warning: g: 7 does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def @inline (~~ a b) a + b)
+(def (f) 1 ~~ 2)
+(def @inline (~~ a b) (a, b))
+(def (h) 1 ~~ "x")
+(print f h)
+
+# expect stderr: 3 (1, x)
+
+# ---
+# The call in the group that does not fit the definition before it.
+(import imports.flow)
+(def @inline (m x:num) x + 1)
+(def (a n:num) (if (n == 0) (m "a") (b n) 0))
+(def @inline (m x:text) 0)
+(def (b n:num) (m "a") + (a 0))
+
+# expect error: def (a n): m takes x:num; "a" gives text, not a num
+
+# ---
+(import imports.flow)
+(def (a n:num) (if (n == 0) (m n) (b n) 0))
+(def @inline (m x:num) x)
+(def (b n:num) (m n) + (a 0))
+
+# expect error: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline

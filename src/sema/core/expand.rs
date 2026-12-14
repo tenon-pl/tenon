@@ -51,7 +51,7 @@ impl Writer<'_> {
             }
         }
         self.binds += usize::from(f.code.binds);
-        let mut put = Put { tr: self, code: &f.code, types, dicts, places, functions };
+        let mut put = Put { tr: self, code: &f.code, types, mapped: Default::default(), dicts, places, functions };
         Ok(match &f.code.body.kind {
             Kind::Block(ss, t) => {
                 for s in ss {
@@ -95,14 +95,15 @@ struct Put<'t, 'c, 'f> {
     tr: &'t mut Writer<'c>,
     code: &'f Code,
     types: &'f [Ty],
+    mapped: crate::types::Mapped,
     dicts: &'f [DictSrc],
     places: Vec<Option<Place>>,
     functions: Vec<Option<Term>>,
 }
 
 impl Put<'_, '_, '_> {
-    fn ty(&self, t: &Ty) -> Ty {
-        put(t, self.types)
+    fn ty(&mut self, t: &Ty) -> Ty {
+        t.map_shared(&mut self.mapped, &mut |k| self.types.get(k as usize).cloned().unwrap_or(UNREACHED))
     }
 
     fn var(&mut self, v: VarId) -> VarId {
@@ -111,7 +112,8 @@ impl Put<'_, '_, '_> {
             Some(Place::Term(_)) => unreachable!("a parameter is not bound again"),
             None => {
                 let of = &self.code.vars[v as usize];
-                let w = self.tr.var(of.name, put(&of.ty, self.types));
+                let ty = self.ty(&of.ty);
+                let w = self.tr.var(of.name, ty);
                 self.places[v as usize] = Some(Place::Var(w));
                 w
             }

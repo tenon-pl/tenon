@@ -3,7 +3,7 @@
 pub type FastMap<K, V> = rustc_hash::FxHashMap<K, V>;
 
 /// A list that tells whether it holds an element without a scan.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct ListSet<T> {
     list: Vec<T>,
     count: FastMap<T, u32>,

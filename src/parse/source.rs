@@ -194,8 +194,8 @@ impl Compiled {
     /// `@inline` one once its body is read, which tells whether it takes the value at the call,
     /// so that the bodies read call them; then the bodies are checked together
     /// (`judge::check_defs`), which picks how what depends on the types left open is read; then
-    /// they call the functions as defined (`defs::Settled`), an `@inline` one those `@inline`
-    /// ones before it. An error gives the item it is for.
+    /// they call the functions as defined (`defs::Settled`). An `@inline` one is seen from what
+    /// stands after it, up to the next one of its name. An error gives the item it is for.
     fn forms(&mut self, group: &[usize], items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
         use crate::sema::defs::{self, Settled};
         let toks = |k: usize| lexed[k].as_deref().map_err(|e| (k, e.clone()));
@@ -211,6 +211,7 @@ impl Compiled {
         items_read.sort_by_key(|(_, item, _)| item.head.kind != DefKind::Inline);
         let inline = items_read.iter().take_while(|(_, item, _)| item.head.kind == DefKind::Inline).count();
         let mut slots = vec![0; items_read.len()];
+        let mut declared = vec![None; inline];
         let declare = |p: &mut Compiled, i: usize, implicit: bool, defs: &mut Defs, lets: &mut Lets| {
             let (k, item, name) = &items_read[i];
             super::names::read_at((text_at, *k));
@@ -222,11 +223,11 @@ impl Compiled {
                 true => p.push_def(def.clone()),
                 false => p.replace_def(slot, def.clone(), lets.importing.is_empty()),
             }
-            defs.insert(*name, Named::of(run, def.params.clone(), def));
-            Ok(slot)
+            defs.insert(*name, Named::of(run, def.params.clone(), def.clone()));
+            Ok((slot, def))
         };
         for (i, slot) in slots.iter_mut().enumerate().skip(inline) {
-            *slot = declare(self, i, false, defs, lets)?;
+            *slot = declare(self, i, false, defs, lets)?.0;
         }
         for (k, _) in &roles {
             super::names::read_at((text_at, *k));
@@ -240,14 +241,18 @@ impl Compiled {
             super::names::read_at((text_at, *k));
             let step = super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, defs, false).map(|r| r.step)).map_err(|e| (*k, e))?;
             seen[i] = Some(defs.clone());
-            slots[i] = declare(self, i, step, defs, lets)?;
+            let (slot, def) = declare(self, i, step, defs, lets)?;
+            (slots[i], declared[i]) = (slot, Some(def));
         }
         seen[inline] = Some(defs.clone());
         let mut reads = Vec::with_capacity(items_read.len());
         for (i, (k, item, _)) in items_read.iter().enumerate() {
             super::names::read_at((text_at, *k));
-            let seen = seen[i.min(inline)].as_ref().expect("the functions declared before");
-            reads.push(super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, seen, false)).map_err(|e| (*k, e))?);
+            let before = items_read[..inline].partition_point(|(j, ..)| j < k);
+            let seen = seen[before].as_ref().expect("the functions declared before");
+            let mut r = super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, seen, false)).map_err(|e| (*k, e))?;
+            r.declared = declared.get(i).cloned().flatten();
+            reads.push(r);
         }
         let checks: Vec<_> = reads.iter().map(|r| r.check()).collect();
         let check = || super::names::checked(|| crate::sema::judge::check_defs(&checks));
@@ -258,21 +263,19 @@ impl Compiled {
             definitions.push(r.finish(t, &mut used).map_err(|e| (*k, e))?);
         }
         let real: Vec<_> = definitions.iter().zip(&slots).skip(inline).map(|(d, slot)| std::sync::Arc::new(Def::of(d, std::sync::Arc::new(crate::sema::ast::given_value()), Some(*slot)))).collect();
-        let mut inlines = Vec::with_capacity(inline + roles.len());
         for (k, name) in &roles {
             let d = defs.get_role(*name).and_then(|n| n.def.clone()).expect("the function read");
-            let def = std::sync::Arc::new(d.settled(&Settled { real: &real, inline: &[] }).map_err(|e| (*k, e))?);
+            let def = std::sync::Arc::new(d.settled(&Settled { real: &real }).map_err(|e| (*k, e))?);
             if let Some(i) = def.slot {
                 self.replace_def(i, def.clone(), lets.importing.is_empty());
             }
             defs.insert(*name, Named::of(false, def.params.clone(), def));
         }
-        for ((k, ..), d) in items_read.iter().zip(definitions) {
-            let inline = d.kind == DefKind::Inline;
-            let d = d.settled(&Settled { real: &real, inline: &inlines }).map_err(|e| (*k, e))?;
+        for (i, ((k, ..), d)) in items_read.iter().zip(definitions).enumerate() {
+            let d = d.settled(&Settled { real: &real }).map_err(|e| (*k, e))?;
             let def = self.define(d, true, defs, lets).map_err(|e| (*k, e))?;
-            if inline {
-                inlines.push(def);
+            if let Some(d) = declared.get(i).and_then(|d| d.as_ref()) {
+                let _ = d.real.set(def);
             }
         }
         lets.used.extend(used);
@@ -352,7 +355,7 @@ impl Compiled {
                 && let Some(new) = new.take()
             {
                 for f in new {
-                    lets.reserved.push((f, self.defs.len()));
+                    lets.reserved.entry(f).or_default().push_back(self.defs.len());
                     self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
                 }
             }
@@ -695,7 +698,12 @@ impl Compiled {
             }
             crate::interp::vars::set_type(*i, t);
         }
-        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false })
+        let t = Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false };
+        match new {
+            true => self.program.push(t),
+            false => self.place(t)?,
+        }
+        Ok(())
     }
 }
 
@@ -1561,7 +1569,7 @@ fn components(deps: &Lists) -> Lists {
             for &w in self.deps.get(v) {
                 match self.index[w] {
                     None => {
-                        self.visit(w);
+                        crate::interp::eval::deep(|| self.visit(w));
                         self.low[v] = self.low[v].min(self.low[w]);
                     }
                     Some(i) if self.on[w] => self.low[v] = self.low[v].min(i),
@@ -1653,7 +1661,7 @@ pub(crate) struct Lets {
     /// The directory the paths of imported files are counted from; the current one where none.
     pub(crate) root: Option<std::path::PathBuf>,
     /// The places in the program kept for the functions the source read defines, by full name.
-    pub(crate) reserved: Vec<(Full, usize)>,
+    pub(crate) reserved: FastMap<Full, std::collections::VecDeque<usize>>,
     /// The functions and implementations of the source read whose constraints it settles once
     /// read (`traits::solve`).
     pub(crate) owners: Vec<crate::types::traits::Owner>,
@@ -1680,8 +1688,7 @@ impl Lets {
 
     /// The place kept for the function `f` (`reserved`), taken.
     fn reserve(&mut self, f: Full) -> Option<usize> {
-        let i = self.reserved.iter().position(|(n, _)| *n == f)?;
-        Some(self.reserved.remove(i).1)
+        self.reserved.get_mut(&f)?.pop_front()
     }
 
     /// Whether the item read is in a library: an import at the start of the program, or the prelude.

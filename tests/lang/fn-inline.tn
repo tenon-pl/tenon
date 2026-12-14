@@ -376,7 +376,7 @@ g
 (def @inline (app f k) (print (f (kk inc)) k))
 (app tk 5)
 
-# expect error: def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
+# expect error: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -386,7 +386,7 @@ g
 (def (app2 f k) (print (f (kk inc)) k))
 (app2 tk 5)
 
-# expect error: def (app2 f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
+# expect error: def (app2 f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 # A body that starts with a function parameter calls it on the value at the call; a def has none there.

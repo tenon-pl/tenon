@@ -50,6 +50,8 @@ pub struct Def {
     /// Declared for the calls of the bodies of a group read together, before their check: the
     /// types its head leaves open are the check's to give (`declared`).
     pub open: bool,
+    /// What an `@inline` one declared so is, once its group is checked.
+    pub(crate) real: std::sync::OnceLock<Arc<Def>>,
     /// Its constraints, which the source it is in settles.
     pub wheres: crate::types::traits::WhereCell,
     /// A method of an implementation, not a name of its module.
@@ -157,7 +159,7 @@ impl Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, last: d.last,
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
-            open: false, wheres: d.wheres.clone(), method: false, role: d.role.clone(),
+            open: false, real: Default::default(), wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
     }
@@ -170,7 +172,7 @@ impl Def {
         Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, last: None,
-            sig, takes: None, slot: None, written: Vec::new(), open: false,
+            sig, takes: None, slot: None, written: Vec::new(), open: false, real: Default::default(),
             wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }
@@ -183,7 +185,7 @@ impl Def {
         Ok(Def {
             name: self.name, module: self.module, text: self.text, params: self.params.clone(), body,
             pipeline, inline: self.inline, last: self.last, sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
-            written: self.written.clone(), open: false, wheres: self.wheres.clone(),
+            written: self.written.clone(), open: false, real: Default::default(), wheres: self.wheres.clone(),
             method: self.method, role: self.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         })
@@ -512,7 +514,10 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
         Ty::Var(next - 1)
     };
     let mut open = |t: &Option<Ty>| match t {
-        Some(t) => t.map_vars(&mut |_| unknown()),
+        Some(t) => {
+            let mut holes: crate::hash::FastMap<u32, Ty> = Default::default();
+            t.map_vars(&mut |k| holes.entry(k).or_insert_with(&mut unknown).clone())
+        }
         None => unknown(),
     };
     let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
@@ -646,10 +651,13 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
                 return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}"));
             }
         }
-        item.head.types = want.iter().cloned().map(Some).collect();
+        for (t, w) in item.head.types.iter_mut().zip(&want).filter(|(t, _)| !t.as_ref().is_some_and(Ty::is_hole)) {
+            *t = Some(w.clone());
+        }
         let mut r = read_as(&item, &toks, s, defs, false, Some(sig)).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
         r.what = what.clone();
         r.link = true;
+        r.seeds = want.iter().cloned().map(Some).collect();
         if sig.result != Ty::Nothing {
             r.result = Some(sig.result.clone());
         }
@@ -692,6 +700,8 @@ pub(crate) struct Read<'a> {
     in_seed: Option<Ty>,
     result: Option<Ty>,
     written: Vec<Option<Ty>>,
+    /// What the calls in its group name, of an `@inline` one.
+    pub(crate) declared: Option<Arc<Def>>,
     op: Option<crate::types::Operator>,
 }
 
@@ -820,7 +830,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     }
     let written = types.clone();
     let none = Some(Ty::Nothing);
-    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, op };
+    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, declared: None, op };
     let (reads, gives) = r.check().marks();
     r.step = last.is_some() || inline && reads;
     let before = r.before.as_ref();
@@ -838,15 +848,15 @@ impl<'a> Read<'a> {
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(),
-            names: &self.names, params: &self.seeds, lead: self.lead_at,
-            last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
+            names: &self.names, params: &self.seeds, written: &self.written, lead: self.lead_at,
+            last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe, declared: self.declared.as_deref(),
         }
     }
 
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
+    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op } = self;
     let mut others = types.params.into_iter();
     for (i, (_, t)) in p.params.iter_mut().enumerate() {
         *t = Some(match Some(i) == lead_at {
@@ -1031,17 +1041,17 @@ impl Subst {
 
 /// What a body read in a group of functions that call each other runs once the group is
 /// checked: each call of a function of the group (`Def::open`) a call of
-/// `real` at its place, each `@inline` function of the group one of `inline`.
+/// `real` at its place, each of an `@inline` one of what that is (`Def::real`).
 pub(crate) struct Settled<'s> {
     pub(crate) real: &'s [Arc<Def>],
-    pub(crate) inline: &'s [Arc<Def>],
 }
 
 impl Settled<'_> {
-    fn def(&self, d: &Def) -> Option<&Arc<Def>> {
-        match d.open {
-            true if !d.inline => self.real.iter().find(|r| r.slot == d.slot),
-            _ => self.inline.iter().rfind(|r| r.module == d.module && r.name == d.name),
+    fn def<'d>(&'d self, d: &'d Def) -> Option<&'d Arc<Def>> {
+        match (d.open, d.inline) {
+            (true, false) => self.real.iter().find(|r| r.slot == d.slot),
+            (true, true) => d.real.get(),
+            _ => None,
         }
     }
 

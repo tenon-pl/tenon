@@ -145,7 +145,8 @@ impl Insts {
     /// dictionaries put in place and its calls made calls of instances.
     fn instantiate(&mut self, src: &mut dyn Polys, f: &mut FnDef, types: &[Ty], dicts: &[DictExpr]) -> Result<(), String> {
         let vars = f.vars;
-        let ty = |t: &Ty| t.map_vars(&mut |k| if k < vars { types.get(k as usize).cloned().unwrap_or(Ty::Nothing) } else { Ty::Nothing });
+        let mapped = std::cell::RefCell::new(crate::types::Mapped::default());
+        let ty = |t: &Ty| t.map_shared(&mut mapped.borrow_mut(), &mut |k| if k < vars { types.get(k as usize).cloned().unwrap_or(Ty::Nothing) } else { Ty::Nothing });
         let dict = |d: &DictExpr| put_dicts(d, dicts);
         for l in &mut f.locals {
             l.ty = ty(&l.ty);

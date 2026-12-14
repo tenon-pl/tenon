@@ -380,7 +380,7 @@ o > 3
 (def (kk g) g)
 (def @inline (app f k) (print (f (kk inc)) k))
 
-# expect error: def @inline (app f k): nothing tells whether f takes a value or a function, and (kk inc) is read in another way for each: write f:TYPE
+# expect error: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 # sums.md 4: the carried value has another type.

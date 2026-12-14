@@ -85,11 +85,20 @@ pub(super) struct Faults<'t, 'a> {
     s: &'t Solver,
     roles: &'t Roles,
     w: Written<'t>,
+    pub(super) undecided: Option<Undecided>,
+}
+
+/// What `Faults::first` said nothing tells how it is read: its constraint, the type of its place and what is
+/// said instead where that is a function's whichever way it is read.
+pub(super) struct Undecided {
+    pub(super) id: Id,
+    pub(super) place: T,
+    pub(super) said: String,
 }
 
 impl<'t, 'a> Faults<'t, 'a> {
     pub(super) fn new(j: &'t Judge<'a>, s: &'t Solver, roles: &'t Roles) -> Faults<'t, 'a> {
-        Faults { j, text: Text::of(j), s, roles, w: s.written(0) }
+        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None }
     }
 
     /// The message of the first of what is wrong in the text, `all` found by the solver, with the
@@ -119,10 +128,14 @@ impl<'t, 'a> Faults<'t, 'a> {
             Found::Called(k) => self.called(i, j.names[k].1),
             Found::Body => self.wrong(i, Wrong::Body),
         };
-        Some(match self.text.own(i) {
+        let whole = |e: String| match self.text.own(i) {
             Some(o) => format!("{}: {e}", o.def.what),
             None => e,
-        })
+        };
+        if let Some(u) = &mut self.undecided {
+            u.said = whole(std::mem::take(&mut u.said));
+        }
+        Some(whole(e))
     }
 
     fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {
@@ -266,7 +279,10 @@ impl<'t, 'a> Faults<'t, 'a> {
                     (None, Where::Given(x)) => format!("write {}:TYPE", text::slot(x)),
                     _ => self.write_type(n.i, *place),
                 };
-                return format!("nothing tells whether {who} takes a value or a function, and {} is read in another way for each: {write}", stage(e.p));
+                let e = stage(e.p);
+                let said = format!("{who} takes a function, and nothing tells whether {e} is that function or what it gives: {write}");
+                self.undecided = Some(Undecided { id, place: *place, said });
+                return format!("nothing tells whether {who} takes a value or a function, and {e} is read in another way for each: {write}");
             }
             Fault::Later { of } => {
                 let t = self.ty(*of);

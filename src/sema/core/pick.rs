@@ -54,7 +54,7 @@ impl M {
             Ty::Var(j) => *j == k,
             Ty::Fn(ps, r) => ps.iter().any(|t| self.occurs(k, t)) || self.occurs(k, r),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| self.occurs(k, t)),
-            Ty::Sum(s) | Ty::Rec(s) => s.parts().any(|t| self.occurs(k, t)),
+            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().any(|t| self.occurs(k, t)),
             _ => false,
         }
     }

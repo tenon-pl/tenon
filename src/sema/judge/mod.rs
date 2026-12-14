@@ -302,9 +302,13 @@ impl<'a> Judge<'a> {
         self.marks[i as usize]
     }
 
-    /// Whether `p` is a name alone that may hold a function: not a variable without a type written.
+    /// Whether `p` is a name alone that may hold a function: not a variable without a type written,
+    /// nor a parameter written `x:_`.
     fn alone(&self, p: &Pipe) -> bool {
-        let value = |x: &Slot| matches!(x, Slot::Local(_, Holds::Value)) && written_for(self.own.get(self.body).map(|o| o.def), x).is_none();
+        let value = |x: &Slot| match written_for(self.own.get(self.body).map(|o| o.def), x) {
+            None => matches!(x, Slot::Local(_, Holds::Value)),
+            Some(t) => t.is_some_and(Ty::is_hole),
+        };
         alone(p) && !matches!(p, Pipe::Var(x) if value(x))
     }
 
@@ -591,7 +595,7 @@ impl<'a> Judge<'a> {
     /// The place in the group of the function `f` is.
     fn own_at(&self, f: &Fun) -> Option<usize> {
         match f {
-            Fun::Def(c) if !self.own.is_empty() => self.own.iter().position(|o| c.def.is_full(o.full)),
+            Fun::Def(c) if c.def.open => self.own.iter().position(|o| o.def.is(&c.def)),
             _ => None,
         }
     }
@@ -637,7 +641,7 @@ fn written_for<'a>(def: Option<&'a DefCheck<'a>>, x: &Slot) -> Option<Option<&'a
         Slot::Local(n, Holds::Value) => d.names.iter().position(|m| Name::from(*m) == *n)?,
         _ => return None,
     };
-    Some(d.params.get(k)?.as_ref())
+    Some(d.written.get(k)?.as_ref())
 }
 
 /// The function type written for the variable `x`.

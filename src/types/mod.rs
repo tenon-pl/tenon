@@ -37,6 +37,14 @@ pub(crate) fn no_args() -> Tys {
 #[derive(Clone, Default)]
 pub struct Tys(Option<Arc<TysData>>);
 
+/// The lists and the sums mapped (`Ty::map_shared`), by their places: each, held so that its place stays
+/// its own, and what it became.
+#[derive(Default)]
+pub(crate) struct Mapped {
+    lists: crate::hash::FastMap<usize, (Tys, Tys)>,
+    sums: crate::hash::FastMap<usize, (Arc<Sum>, Arc<Sum>)>,
+}
+
 struct TysData {
     vars: bool,
     hash: u64,
@@ -75,6 +83,18 @@ impl Tys {
     /// The place of the list they share, for a table keyed by it while it holds them; 0 for none.
     pub fn place(&self) -> usize {
         self.0.as_ref().map_or(0, |d| Arc::as_ptr(d) as usize)
+    }
+
+    fn mapped(&self, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Tys {
+        if !lists || !self.has_vars() {
+            return self.iter().map(|t| t.mapped(done, lists, f)).collect();
+        }
+        if let Some((_, to)) = done.lists.get(&self.place()) {
+            return to.clone();
+        }
+        let to: Tys = self.iter().map(|t| t.mapped(done, lists, f)).collect();
+        done.lists.insert(self.place(), (self.clone(), to.clone()));
+        to
     }
 
     /// Whether they hold a type variable.
@@ -433,6 +453,16 @@ impl Sum {
         Sum::new(tags, self.def, args)
     }
 
+    fn mapped(self: &Arc<Sum>, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Arc<Sum> {
+        let at = Arc::as_ptr(self) as usize;
+        if let Some((_, to)) = done.sums.get(&at) {
+            return to.clone();
+        }
+        let to = Arc::new(self.map(&mut |t, _| t.mapped(done, lists, f)));
+        done.sums.insert(at, (self.clone(), to.clone()));
+        to
+    }
+
     /// The type a tag carries: `None` for a tag it lacks, `Some(None)` for one without a value.
     pub fn tag(&self, n: Sym) -> Option<Option<&Ty>> {
         self.tags.iter().find(|(t, _)| *t == n).map(|(_, t)| t.as_ref())
@@ -665,7 +695,7 @@ impl Ty {
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.holds_var(k)),
             Ty::Fn(ps, r) => ps.iter().any(|t| t.holds_var(k)) || r.holds_var(k),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| t.holds_var(k)),
-            Ty::Sum(s) | Ty::Rec(s) => s.parts().any(|t| t.holds_var(k)),
+            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().any(|t| t.holds_var(k)),
             _ => false,
         }
     }
@@ -678,26 +708,42 @@ impl Ty {
             _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.var_count()),
             Ty::Fn(ps, r) => ps.iter().map(Ty::var_count).fold(r.var_count(), u32::max),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().map(Ty::var_count).max().unwrap_or(0),
-            Ty::Sum(s) | Ty::Rec(s) => s.parts().map(Ty::var_count).max().unwrap_or(0),
+            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().map(Ty::var_count).max().unwrap_or(0),
             _ => 0,
         }
     }
 
-    /// `f` on each variable, bottom up.
+    /// `f` on each variable, bottom up, where `f` says the same of a variable each time.
     pub fn map_vars(&self, f: &mut dyn FnMut(u32) -> Ty) -> Ty {
+        match self {
+            Ty::Var(k) => f(*k),
+            _ if !self.has_vars() => self.clone(),
+            _ => self.mapped(&mut Mapped::default(), false, f),
+        }
+    }
+
+    /// `map_vars` of types that share parts, each of which is walked once for all that are mapped
+    /// with the same `done`.
+    pub(crate) fn map_shared(&self, done: &mut Mapped, f: &mut dyn FnMut(u32) -> Ty) -> Ty {
+        self.mapped(done, true, f)
+    }
+
+    /// `map_vars`, each sum walked once, as it holds its arguments in its tags too, and with `lists`
+    /// each list of types.
+    fn mapped(&self, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Ty {
         if !self.has_vars() {
             return self.clone();
         }
         if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.map_vars(f));
+            return crate::interp::eval::on_new_stack(|| self.mapped(done, lists, f));
         }
         match self {
             Ty::Var(k) => f(*k),
-            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.map_vars(f)).collect(), Arc::new(r.map_vars(f))),
-            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.map_vars(f)).collect()),
-            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.map_vars(f)).collect()),
-            Ty::Sum(s) => Ty::Sum(Arc::new(s.map(&mut |t, _| t.map_vars(f)))),
-            Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, _| t.map_vars(f)))),
+            Ty::Fn(ps, r) => Ty::Fn(ps.mapped(done, lists, f), Arc::new(r.mapped(done, lists, f))),
+            Ty::Tuple(ts) => Ty::Tuple(ts.mapped(done, lists, f)),
+            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.mapped(done, lists, f)),
+            Ty::Sum(s) => Ty::Sum(s.mapped(done, lists, f)),
+            Ty::Rec(s) => Ty::Rec(s.mapped(done, lists, f)),
             t => t.clone(),
         }
     }

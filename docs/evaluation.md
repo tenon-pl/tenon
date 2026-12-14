@@ -524,8 +524,9 @@ When a choice depends on a type not yet decided (which junction, which conversio
 
 **Whether a value or a function is taken**
 
-- An argument of a parameter with no written type, or with `_` where its type is, can be read in two ways where it has a call that lacks its last argument: as a value, the call reading the value before it, or as the body of a function, reading what that function is given. The uses of the parameter decide which. When nothing does, it is an error: `(def (h p) 5 |> (p inc))`, and `(def (h p) (p (p inc)))`.
-- With no value before it, `(p inc)` is read in one way: `inc` is the function value `num->num`.
+- An argument of a parameter with no written type, or with `_` where its type is, can be read in two ways where it has a call that lacks its last argument: as a value, the call reading the value before it, or as the body of a function, reading what that function is given. The uses of the parameter decide which. When nothing does, it is an error: `(def (h p) 5 |> (p inc))`, where `inc` gives 6 or is the function `p` takes.
+- With no value before it, `(p inc)` is read in one way: `inc` is the function value `num->num`, so `p` takes a function.
+- In `(def (h p) (p (p inc)))` what `p` gives is not told, and it is an error too. With `p:(num->num)->num`, the inner `(p inc)` is a `num`, and the outer call is given the function that always gives it; with `p:(num->num)->(num->num)`, the inner `(p inc)` is itself the function the outer call takes. Write the one that is meant.
 
 **Errors**
 
@@ -534,6 +535,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 - `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: the `f` above.
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`: `(def (f p:num->_ l:[num]) l |> p |> rows)`, for a `rows` that takes `[[num]]`.
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`: `(def (h p) 5 |> (p inc))`.
+- `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`: `(def (h p) (p (p inc)))`.
 
 </details>
 

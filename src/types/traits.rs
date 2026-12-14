@@ -404,6 +404,12 @@ struct DictBody {
     structural: OnceLock<bool>,
 }
 
+impl Drop for DictBody {
+    fn drop(&mut self) {
+        crate::interp::eval::drop_deep(&mut self.subs, Default::default);
+    }
+}
+
 impl Dict {
     fn of(tr: Arc<Trait>, imp: ImplRef, subs: Arc<[Dict]>) -> Dict {
         Dict(Arc::new(DictBody { tr, imp, subs, structural: OnceLock::new() }))
@@ -582,6 +588,14 @@ pub enum DictSrc {
     Built(Dict),
     Slot(u32),
     Impl(Arc<Trait>, ImplRef, Box<[DictSrc]>),
+}
+
+impl Drop for DictSrc {
+    fn drop(&mut self) {
+        if let DictSrc::Impl(_, _, subs) = self {
+            crate::interp::eval::drop_deep(subs, Default::default);
+        }
+    }
 }
 
 /// The implementation a dictionary runs (none for a tuple's), held by the program that has it:
@@ -882,7 +896,7 @@ pub(crate) fn sources(want: &Want, args: &[Ty], who: &impl std::fmt::Display, wh
     Ok(match want {
         Want::Trait(t) => vec![src(t, &args[0], wheres, who)?],
         Want::Compare => match src(&core_for(Core::Eq, who)?, &args[0], wheres, who)? {
-            DictSrc::Built(d) if d.structural() => Vec::new(),
+            DictSrc::Built(ref d) if d.structural() => Vec::new(),
             s => vec![s],
         },
         Want::Def(w) => w.get().iter().map(|(k, t)| src(t, &args[*k as usize], wheres, who)).collect::<Result<_, _>>()?,

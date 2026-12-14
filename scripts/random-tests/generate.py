@@ -343,7 +343,7 @@ class Maker:
             name = self.one(["q", "q:num", "q:num->num", "q:_->_", "q:_", "q:num->num->num", "q:num->(num->num)"])
             template = f"({name} = <any> |> <any q:any>)"
         else:
-            name = self.one(["v", "v:num", "v:num->num", "_", "v:_->_"])
+            name = self.one(["v", "v:num", "v:num->num", "_", "v:_->_", "v:_"])
             branch = "<any>" if name == "_" else "<any v:any>"
             template = f"(case (some {name}) {branch} none <any>{self.one([' <any>', ' <any>', ''])})"
         return self.fill(template, depth - 1, [(n, "any") for n in names])
@@ -356,7 +356,7 @@ class Maker:
         """Two defs that may call each other, in a place that is never run: they need not end."""
         params = [self.one([["x"], ["x", "y"], ["x", "g", "n"]]) for _ in "zw"]
         self.group = list(zip("zw", map(len, params)))
-        heads = [" ".join([f] + [n + self.one(["", "", "", ":num", ":_->_"]) for n in ns]) for f, ns in zip("zw", params)]
+        heads = [" ".join([f] + [n + self.one(["", "", ":_", ":_", ":num", ":_->_"]) for n in ns]) for f, ns in zip("zw", params)]
         defs = [f"(def ({h}) {self.untyped(2, ns)})" for h, ns in zip(heads, params)]
         call = self.fill(f"(case (some v:num) (({' '.join(['z'] + ['<any>'] * len(params[0]))}) |> 0) none 1 (list.index 9 xs))", 1, [])
         self.group = []
@@ -380,7 +380,7 @@ class Maker:
             return [self.fill(f"{name} = <any>\n(print (f 1))", 3, [])]
         names = self.one([["x"], ["x", "y"], ["x", "g"], ["x", "y", "z"]])
         typed = self.chance(0.45)
-        head = " ".join(n + (self.one(["", "", ":num", ":num->num", ":_->_", ":[num]"]) if typed else "") for n in names)
+        head = " ".join(n + (self.one(["", ":_", ":_", ":num", ":num->num", ":_->_", ":[num]"]) if typed else "") for n in names)
         body = ("", f"{self.one(names)} |> ")[self.chance(0.4)] + self.untyped(3, names)
         given = len(names) if self.chance(0.7) else self.random.randint(0, len(names))
         call = f"({' '.join(['z'] + ['<any>'] * given)})" if given else "z"
@@ -412,7 +412,7 @@ class Maker:
         else:
             body = self.fill(f"<{self.one(['num', 'num', 'num', 'pair', 'list', 'opt'])}>", self.one([2, 3]), names)
         calls = ["(print (z <num> <num>))", "(<num> |> (print (z <num^>)))"] if second == "num" else ["(print (z <num> <f>))"]
-        head = self.one(["x y", f"x:num y:{TYPES[second]}"])
+        head = self.one(["x y", f"x:num y:{TYPES[second]}", "x:_ y:_" if second == "num" else "x:_ y"])
         return self.twins(head, body, self.fill(self.one(calls), 1, []))
 
 
