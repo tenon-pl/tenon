@@ -503,8 +503,8 @@ fn put_rec(t: &Ty, depth: u32, whole: &Ty) -> Ty {
     }
     match t {
         Ty::RecVar(k) if *k == depth => whole.clone(),
-        Ty::Rec(s) => Ty::Rec(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth + 1, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()))),
-        Ty::Sum(s) => Ty::Sum(std::sync::Arc::new(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()))),
+        Ty::Rec(s) => Ty::Rec(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth + 1, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()).shared()),
+        Ty::Sum(s) => Ty::Sum(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()).shared()),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|x| put_rec(x, depth, whole)).collect(), put_rec(r, depth, whole).into()),

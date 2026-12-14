@@ -2,6 +2,7 @@
 
 pub(crate) mod declared;
 pub mod notation;
+mod shared;
 pub(crate) mod sums;
 pub(crate) mod traits;
 pub(crate) mod tuples;
@@ -47,6 +48,7 @@ pub(crate) struct Mapped {
 
 struct TysData {
     vars: bool,
+    size: u32,
     hash: u64,
     items: Items,
 }
@@ -56,6 +58,15 @@ enum Items {
     Many(Box<[Ty]>),
 }
 
+impl Items {
+    fn all(&self) -> &[Ty] {
+        match self {
+            Items::One(t) => std::slice::from_ref(t),
+            Items::Many(ts) => ts,
+        }
+    }
+}
+
 impl Tys {
     /// The list of the one type `t`.
     pub fn one(t: Ty) -> Tys {
@@ -63,16 +74,14 @@ impl Tys {
     }
 
     fn made(items: Items) -> Tys {
-        let ts: &[Ty] = match &items {
-            Items::One(t) => std::slice::from_ref(t),
-            Items::Many(ts) => ts,
-        };
+        let ts = items.all();
         if ts.is_empty() {
             return Tys(None);
         }
         let vars = ts.iter().any(Ty::has_vars);
-        let hash = ts.iter().fold(ts.len() as u64, |h, t| mix(h, t.shape_hash()));
-        Tys(Some(Arc::new(TysData { vars, hash, items })))
+        let (hash, size) = ts.iter().fold((ts.len() as u64, 0u32), |(h, n), t| (mix(h, t.shape_hash()), n.saturating_add(t.size())));
+        let data = TysData { vars, size, hash, items };
+        Tys(Some(if size < shared::SIZE { Arc::new(data) } else { shared::list(data) }))
     }
 
     #[inline]
@@ -107,6 +116,11 @@ impl Tys {
     fn hash(&self) -> u64 {
         self.0.as_ref().map_or(0, |d| d.hash)
     }
+
+    #[inline]
+    fn size(&self) -> u32 {
+        self.0.as_ref().map_or(0, |d| d.size)
+    }
 }
 
 /// The one type a function gives, kept as `Tys` keep theirs.
@@ -139,11 +153,7 @@ impl std::ops::Deref for Tys {
 
     #[inline]
     fn deref(&self) -> &[Ty] {
-        match self.0.as_deref() {
-            None => &[],
-            Some(TysData { items: Items::One(t), .. }) => std::slice::from_ref(t),
-            Some(TysData { items: Items::Many(ts), .. }) => ts,
-        }
+        self.0.as_ref().map_or(&[], |d| d.items.all())
     }
 }
 
@@ -451,8 +461,9 @@ pub struct Sum {
     pub tags: Arc<[(Sym, Option<Ty>)]>,
     pub def: Full,
     pub args: Arc<[Ty]>,
-    /// Whether the types it holds hold a type variable, and the hash of its definition and arguments.
+    /// Whether the types it holds hold a type variable, their size, and the hash of its definition and arguments.
     vars: bool,
+    size: u32,
     hash: u64,
 }
 
@@ -468,10 +479,14 @@ impl Sum {
     /// The sum of the definition `def` given `args`, its tags `tags`.
     pub fn new(tags: Arc<[(Sym, Option<Ty>)]>, def: Full, args: Arc<[Ty]>) -> Sum {
         let hash = args.iter().fold(mix(mix(args.len() as u64, def.module.0 as u64), def.name.0 as u64), |h, t| mix(h, t.shape_hash()));
-        let mut s = Sum { tags, def, args, vars: false, hash };
-        let vars = s.parts().any(Ty::has_vars);
-        s.vars = vars;
+        let mut s = Sum { tags, def, args, vars: false, size: 0, hash };
+        (s.vars, s.size) = s.parts().fold((false, 0u32), |(v, n), t| (v || t.has_vars(), n.saturating_add(t.size())));
         s
+    }
+
+    /// The sum, one for all that are equal where it is large.
+    pub fn shared(self) -> Arc<Sum> {
+        if self.size < shared::SIZE { Arc::new(self) } else { shared::sum(self) }
     }
 
     /// The types it holds: those its tags carry, then its arguments.
@@ -491,7 +506,7 @@ impl Sum {
         if let Some((_, to)) = done.sums.get(&at) {
             return to.clone();
         }
-        let to = Arc::new(self.map(&mut |t, _| t.mapped(done, lists, f)));
+        let to = self.map(&mut |t, _| t.mapped(done, lists, f)).shared();
         done.sums.insert(at, (self.clone(), to.clone()));
         to
     }
@@ -663,6 +678,16 @@ impl Ty {
         }
     }
 
+    /// The number of its parts, the types the tags of a sum carry among them.
+    fn size(&self) -> u32 {
+        1u32.saturating_add(match self {
+            Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.size(),
+            Ty::Sum(s) | Ty::Rec(s) => s.size,
+            Ty::Fn(ps, r) => ps.size().saturating_add(r.0.size()),
+            _ => 0,
+        })
+    }
+
     /// A hash of its structure, as `==` compares: a sum by its definition and arguments.
     pub(crate) fn shape_hash(&self) -> u64 {
         match self {
@@ -793,8 +818,8 @@ impl Ty {
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.walk(depth, f)).collect()),
             Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
             Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, f)).collect()),
-            Ty::Sum(s) => Ty::Sum(Arc::new(s.map(&mut |t, _| t.walk(depth, f)))),
-            Ty::Rec(s) => Ty::Rec(Arc::new(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, f)))),
+            Ty::Sum(s) => Ty::Sum(s.map(&mut |t, _| t.walk(depth, f)).shared()),
+            Ty::Rec(s) => Ty::Rec(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, f)).shared()),
             t => t.clone(),
         }
     }
