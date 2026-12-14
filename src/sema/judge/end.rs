@@ -115,7 +115,7 @@ impl Judge<'_> {
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
     /// which none read; `unread`, whether those of a top level before them leave one so.
     pub(super) fn drops(&self, s: &Solver, k: usize, unread: &mut bool) -> Vec<Dropped> {
-        let function = |l: &Later| l.several.is_none() && matches!(s.types.head(l.to.ty), Some(Con::Fn));
+        let function = |l: &Later| matches!(l.is, Is::Placed) && matches!(s.types.head(l.to.ty), Some(Con::Fn));
         let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
         let def = self.own.get(k).map(|o| o.def);
@@ -128,7 +128,7 @@ impl Judge<'_> {
                 None => Stands::Nothing,
             };
             for (i, p) in texts {
-                all = Marks::solved(&self.own, def, &functions, before, all, p);
+                all = Marks::solved(self, s, def, &functions, before, all, p);
                 if all[*i as usize].gives {
                     before = Stands::Value;
                 }
@@ -141,8 +141,8 @@ impl Judge<'_> {
             for (i, p) in ps {
                 let m = marks[i as usize];
                 let reads = match p {
-                    Pipe::Var(x) => m.reads || written_for(def, x) == Some(None),
-                    _ => m.reads,
+                    Pipe::Var(x) => m.reads.any() || written_for(def, x) == Some(None),
+                    _ => m.reads.any(),
                 };
                 if m.gives && *unread && !reads {
                     out.push((i, Dropped::of(p)));

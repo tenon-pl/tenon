@@ -25,6 +25,8 @@ pub(super) enum Rank {
     Free,
     /// What is written where a function is taken is no function, so the constant one.
     Constant,
+    /// What is written at a known place, whose reading hangs on types that nothing tells.
+    Written,
     /// Nothing tells, and the answers differ.
     Untold,
 }
@@ -32,7 +34,7 @@ pub(super) enum Rank {
 impl Solver {
     /// The stuck constraints to decide next, all of one rank.
     pub(super) fn next_stuck(&mut self) -> Vec<Id> {
-        for rank in [Rank::Wanted, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant] {
+        for rank in [Rank::Wanted, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant, Rank::Written] {
             let ids = self.of_rank(rank);
             let (blocked, free): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| self.waits_for_others(*id));
             for id in blocked {
@@ -161,6 +163,7 @@ impl Solver {
                 found.into_iter().for_each(|(id, f)| self.take(id, f, reads));
             }
             Rank::Value => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Value), reads)),
+            Rank::Written => batch.into_iter().for_each(|id| self.done(id, Outcome::Read(Reading::Written), reads)),
             Rank::Constant => {
                 for id in batch {
                     let Kind::Give { from, to, equal, .. } = self.all[id.0 as usize].kind else { unreachable!("a value given") };

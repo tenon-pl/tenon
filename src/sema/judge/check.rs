@@ -60,7 +60,7 @@ impl DefCheck<'_> {
     /// Whether its body reads the value at a call of it, and whether it gives one.
     pub(crate) fn marks(&self) -> (bool, bool) {
         let m = Marks::of(&[], Some(self), self.stands(), Vec::new(), self.body).0;
-        (m.reads, m.gives)
+        (m.reads.any(), m.gives)
     }
 }
 

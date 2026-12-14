@@ -46,7 +46,7 @@ fn gives(t: Term, nothing: bool, out: &mut Vec<Stmt>) -> Option<Term> {
 impl<'a> Judge<'a> {
     // Variables.
 
-    fn held(&self, n: Name) -> Option<(VarId, T)> {
+    pub(super) fn held(&self, n: Name) -> Option<(VarId, T)> {
         let mut at = Some(self.scope);
         while let Some(k) = at {
             if let Some(v) = self.scopes[k].vars.get(&n) {
@@ -66,10 +66,15 @@ impl<'a> Judge<'a> {
         self.held(n).unwrap_or_else(|| self.bound(s, n).0)
     }
 
+    /// The variable `n` bound here by what is read already.
+    fn had(&self, n: Name) -> Option<(VarId, T)> {
+        self.held_here(n).filter(|(v, _)| !self.foreseen.contains(v))
+    }
+
     /// The variable `n` bound here, and whether it was bound before.
     fn bound(&mut self, s: &mut Solver, n: Name) -> ((VarId, T), bool) {
         match self.held_here(n) {
-            Some(v) => (v, true),
+            Some(v) => (v, !self.foreseen.remove(&v.0)),
             None => {
                 let t = s.types.unknown();
                 (self.new_here(n, t), false)
@@ -93,7 +98,7 @@ impl<'a> Judge<'a> {
         r
     }
 
-    fn def(&self) -> Option<&'a DefCheck<'a>> {
+    pub(super) fn def(&self) -> Option<&'a DefCheck<'a>> {
         self.own.get(self.body).map(|o| o.def)
     }
 
@@ -102,6 +107,7 @@ impl<'a> Judge<'a> {
         match self.held_here(n) {
             Some((v, had)) => {
                 s.equal(self.after(i), ty, had);
+                self.foreseen.remove(&v);
                 v
             }
             None => self.new_here(n, ty).0,
@@ -200,7 +206,7 @@ impl<'a> Judge<'a> {
                 if matches!(out.last(), Some(Stmt::Let(_, Term { kind: Kind::Var(_), .. })))
                     && !matches!(&ps[n + 1], Pipe::Var(_))
                     && self.mark(next).gives
-                    && !self.mark(next).reads
+                    && !self.mark(next).reads.any()
                 {
                     out.pop();
                 }
@@ -303,7 +309,7 @@ impl<'a> Judge<'a> {
                         let t = self.place(s, q, i + 1, v, place(ty));
                         (self.bound_as(s, *n, ty, i), t)
                     }
-                    None => match self.held_here(*n).filter(|_| ends_in_tuple(q)) {
+                    None => match self.had(*n).filter(|_| ends_in_tuple(q)) {
                         Some((x, had)) => (x, self.place(s, q, i + 1, v, place(had))),
                         None => {
                             let t = scope(self.value(s, q, i + 1, v));
@@ -335,7 +341,7 @@ impl<'a> Judge<'a> {
         if let Pipe::Tuple(ps, at) = q
             && !(0..xs.len()).any(typed)
             && ps.len() == xs.len()
-            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.held_here(*n).is_some()))
+            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.had(*n).is_some()))
         {
             return self.unpack_tuple(s, xs, ps, at, i, v, out);
         }
@@ -378,7 +384,7 @@ impl<'a> Judge<'a> {
         let (mut k, mut ts) = (i + 2, Vec::with_capacity(ps.len()));
         let mut vars = Vec::with_capacity(ps.len());
         for (n, (x, p)) in xs.iter().zip(ps).enumerate() {
-            let had = if let Slot::Local(x, _) = x { self.held_here(*x) } else { None };
+            let had = if let Slot::Local(x, _) = x { self.had(*x) } else { None };
             ts.push(match (had, p) {
                 (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
                 (None, Pipe::Var(y)) => self.slot(s, y).from(k),
@@ -580,7 +586,7 @@ impl<'a> Judge<'a> {
                     let holds = if kept == Some(n) { Kept::Copies } else { Kept::Shares };
                     let place = Place { ty, decl: param.map(|p| &p.ty), at: Some((&args.cell, n)), body: false, scope: false, holds, tail: param.is_some_and(|p| p.tail) };
                     ts.push(if operands && one_param(&s.types, ty).is_some() {
-                        self.operand(s, a, k, on, place)
+                        self.operand(s, a, k, on, place, true)
                     } else {
                         if operands || matches!(f, Fun::Builtin(b) if b.sig.is_op()) {
                             self.values.push((k, ty));
@@ -699,21 +705,24 @@ impl<'a> Judge<'a> {
     /// An operand of an `@inline` operator where a function is taken: what that function gives, read
     /// after the value before the step it is written in, not after the one the operator's body gives it;
     /// or a function value, which is that function.
-    fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
-        let m = self.mark(i);
+    pub(super) fn operand(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>, wait: bool) -> Term {
         if marks::handed_on(self.def(), p) {
             let t = self.itself(s, p, i);
             return self.given(s, i, t, to, self.alone(p), p);
         }
+        if wait && let on = self.hangs(s, p, i, v, None, false) && !on.is_empty() {
+            return self.read_later(s, on, Untold::Written, p, i, v, to, Is::Operand);
+        }
+        let m = self.mark(i);
         let reads = if matches!(p, Pipe::Seq(_)) { m.inner } else { m.reads };
-        let reads = reads && v.is_none() && {
+        let reads = reads.any() && v.is_none() && {
             let text = text::Text::of(self);
             text.lacking(&text.node(i)).is_some()
         };
         if reads || !m.gives {
             return self.wrong(s, i, if m.gives { Wrong::Reads } else { Wrong::Nothing });
         }
-        if !m.reads {
+        if !m.reads.any() {
             let t = self.beside(|j| j.value(s, p, i, None));
             return self.given(s, i, t, Place { scope: true, ..to }, false, p);
         }
@@ -752,10 +761,10 @@ impl<'a> Judge<'a> {
     }
 
     /// The parameters and the result of the function type `f` called with `n` arguments, as many as it
-    /// has where no type is written for it.
+    /// is to have where no type is written for it.
     fn function(&mut self, s: &mut Solver, f: T, typed: bool, n: usize, i: u32) -> (Vec<T>, T) {
         match s.types.function(f) {
-            Some((ps, r)) if typed => (ps.to_vec(), r),
+            Some((ps, r)) if typed || ps.len() == n => (ps.to_vec(), r),
             _ => {
                 let ps: Vec<T> = (0..n).map(|_| s.types.unknown()).collect();
                 let r = s.types.unknown();

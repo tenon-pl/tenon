@@ -346,7 +346,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let q = self.text.previous(n).map_or_else(|_| "what it is given".into(), |q| self.text.shown(&q));
                 (params(*from), q, self.step_takes(n, readers, false).0)
             }
-            Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. } | Asks::Read { on: to, .. } => {
+            Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. } => {
                 let all = match asks {
                     Asks::Lacks { lacks, .. } => self.s.types.parts(*lacks).to_vec(),
                     Asks::Give { from, .. } | Asks::Put { from, .. } => params(*from),
@@ -356,6 +356,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let to = self.ty(*to);
                 (all, stage(e.p), self.takes(at, Some(&to)))
             }
+            Asks::Read { .. } => unreachable!("what is read later"),
         };
         let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
         let write = self.write_type(n.i, given);
