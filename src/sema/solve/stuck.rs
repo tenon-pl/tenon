@@ -357,13 +357,29 @@ impl Solver {
         Err(Fault::Junctions { from, readers: takes, defs: left.iter().map(|c| c.def).collect() })
     }
 
-    /// Whether a junction that told the type of a value was one of several with that type known from
-    /// the start: what is read may then be an error with the types found written.
-    pub(crate) fn told_by_step(&mut self) -> bool {
+    /// Whether where a value goes told its type and may do otherwise with the types found written: a
+    /// junction that was one of several with that type known from the start, or a constraint that waited
+    /// for both the value and its place and would be decided by what one of them is then.
+    pub(crate) fn told_by_use(&mut self) -> bool {
         let roles = self.roles.clone();
         std::mem::take(&mut self.loose).into_iter().any(|(id, readers, gives)| {
             let Kind::Join { from, .. } = self.all[id.0 as usize].kind else { return false };
             !self.types.is_open(from) && roles.junctions(&mut self.types, &Site { from, readers: &readers, gives }, false).len() != 1
+        }) || std::mem::take(&mut self.untold).into_iter().any(|id| {
+            let c = &self.all[id.0 as usize];
+            match (&c.kind, &c.outcome) {
+                // A value of a type nothing tells is the constant function there, unless a name.
+                (Kind::Give { to, alone, .. }, Some(Outcome::Equal)) => !alone && one_param(&self.types, *to).is_some(),
+                (_, Some(Outcome::Equal)) => false,
+                (Kind::Join { from, readers, .. }, _) => {
+                    let types = &mut self.types;
+                    !types.trial(|types| {
+                        types.hold();
+                        readers.iter().all(|r| types.unify(*from, r.takes).is_ok())
+                    })
+                }
+                _ => true,
+            }
         })
     }
 

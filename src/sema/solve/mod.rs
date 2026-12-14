@@ -177,6 +177,8 @@ pub(crate) struct Solver {
     /// The junctions that took the type of a value from the step it goes to, with what the step took
     /// and gave then, its unknowns others.
     loose: Vec<(Id, Vec<Reader>, T)>,
+    /// Those that waited for the type of the value and for that of its place.
+    untold: Vec<Id>,
     /// The times a constraint was looked at.
     #[cfg(test)]
     looks: usize,
@@ -202,6 +204,7 @@ impl Solver {
         self.errors.clear();
         self.assumed.clear();
         self.loose.clear();
+        self.untold.clear();
         Some(self)
     }
 

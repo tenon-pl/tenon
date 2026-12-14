@@ -269,8 +269,6 @@ struct Judge<'a> {
     called: Vec<(u32, bool)>,
     /// The types of the parameters without one written that are read alone as a value.
     alone_values: Vec<T>,
-    /// The types not known yet where what hangs on them was read.
-    untold: Vec<T>,
     /// The bindings of the function variables, by body and variable, in the order of the text: the node
     /// and the type it is bound with.
     functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
@@ -334,10 +332,7 @@ impl<'a> Reads for Judge<'a> {
         (self.scope, self.body) = (l.scope, l.body);
         let told = how == Reading::Told;
         if !matches!(l.is, Is::Lacks { .. }) {
-            let on = self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(&l.to));
-            if !told {
-                self.untold.extend(on);
-            }
+            self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(&l.to));
         }
         let t = match (l.is, one_param(&s.types, l.to.ty)) {
             (Is::Lacks { takes, gives }, _) => {
@@ -647,11 +642,16 @@ impl<'a> Judge<'a> {
             return t;
         }
         let several = self.lacks_several(p);
-        if wait && let on = self.hangs(s, p, i, None, Some(&to), several) && !on.is_empty() {
-            return self.read_later(s, on, Untold::Written, p, i, None, to, Is::Placed);
+        if wait {
+            let mut on = self.hangs(s, p, i, None, Some(&to), several);
+            if to.decl.is_none() && s.types.head(a).is_none() && self.is_body(p, i, several) {
+                on.push(a);
+            }
+            if !on.is_empty() {
+                return self.read_later(s, on, Untold::Written, p, i, None, to, Is::Placed);
+            }
         }
-        let m = self.mark(i);
-        if several && !m.inner.any() {
+        if several && !self.mark(i).inner.any() {
             let t = self.value(s, p, i, None);
             let Some((ps, gives)) = s.types.function(type_of(&t)).map(|(ps, r)| (ps.to_vec(), r)) else { return self.given(s, i, t, to, false, p) };
             let takes = s.types.tuple(&ps);
@@ -660,8 +660,9 @@ impl<'a> Judge<'a> {
             self.wait(id, p, i, None, to, Is::Lacks { takes, gives });
             return t;
         }
-        let reads = m.reads.any() || !m.gives;
-        if reads || ends_in_tuple(p) {
+        if self.is_body(p, i, several) {
+            let m = self.mark(i);
+            let reads = m.reads.any() || !m.gives;
             let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
             let x = self.made(self.body, a);
             self.places.push((i, to.ty));
@@ -675,6 +676,13 @@ impl<'a> Judge<'a> {
         }
         let t = self.value(s, p, i, None);
         self.given(s, i, t, to, false, p)
+    }
+
+    /// Whether `p`, where a function of a value is taken, is the body of one; not a call that lacks `several`
+    /// parameters and is one function either way.
+    fn is_body(&self, p: &Pipe, i: u32, several: bool) -> bool {
+        let m = self.mark(i);
+        !(several && !m.inner.any()) && (m.reads.any() || !m.gives || ends_in_tuple(p))
     }
 
     /// `f`, what it binds its own where the function value it writes copies the variables around it.
