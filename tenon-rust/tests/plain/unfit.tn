@@ -10,6 +10,10 @@
 (extern (bump x:num) num)
 # The length of s, declared with a number.
 (extern (len s:num) num)
+# t, its first position declared a text.
+(extern @rust plain_lib::unfit::wide (wide_in t:(text, num, num, num, num, num, num, num, num, num, num, num, num)) (num, num, num, num, num, num, num, num, num, num, num, num, num))
+# t, its last position declared a text.
+(extern @rust plain_lib::unfit::wide (wide_out t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) (num, num, num, num, num, num, num, num, num, num, num, num, text))
 # Pairs of a text and a number, declared with two texts.
 (extern (pairs) [(text, text)])
 # The sum of the length of each text times its number, declared with two numbers.

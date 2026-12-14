@@ -22,6 +22,10 @@ def test_values():
     assert tenon.run("0xffffffffffffffff") == big
     assert tenon.run("(0xffffffffffffffff, (one 0xffffffffffffffff), (some 0xffffffffffffffff), 0 - 1, 5 / 0, -1)") == (big, [big], big, big, big, big)
     assert tenon.run("0x1f") == 31
+    for n in (12, 13, 25, 30):
+        t = tuple(range(n))
+        assert tenon.run(f"{t}") == t
+        assert tenon.run(f"(({t}, 1), (one {t}))") == ((t, 1), [t])
     assert tenon.run("x = 3") is None
 
 

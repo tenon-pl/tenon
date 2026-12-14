@@ -4,7 +4,7 @@ use tenon_lang::Carrier;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
-use super::calls::HostLast;
+use super::calls::{HostLast, declared};
 use super::closures::Env;
 use super::tuples::{field, spaced, tuple_of};
 use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
@@ -702,7 +702,10 @@ impl<'f> Fc<'f> {
             }
             Conv::Builtin { callee, .. } => {
                 let b = BuiltinCall { callee: callee.clone(), types: Vec::new(), dicts: Vec::new(), args: Vec::new(), last: None, tail: false };
-                self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out)
+                let r = self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out)?;
+                let whole = declared(callee).and_then(|s| s.param(0)).is_some_and(|p| matches!(p.ty, Ty::Var(_)));
+                // What the call borrows of `v` ends with the statement, before `v` is dropped.
+                Ok(if whole { r } else { format!("{{ let r = {r}; r }}") })
             }
         }
     }
