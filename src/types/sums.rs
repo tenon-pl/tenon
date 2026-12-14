@@ -401,11 +401,6 @@ pub(crate) fn apart(n: Name) -> Name {
     Name::new(n.base, Fresh::Case(RENAMED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
-/// Whether the local name `n` is one a branch of a `case` binds.
-pub(crate) fn branch_local(n: Name) -> bool {
-    matches!(n.fresh, Fresh::Case(_))
-}
-
 impl<'a> crate::sema::elab::Elab<'a> {
     /// The item that starts at token `at` as written.
     fn item_text(&self, at: usize) -> String {

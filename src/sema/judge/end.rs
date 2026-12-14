@@ -93,8 +93,8 @@ impl Judge<'_> {
     }
 
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
-    /// which none read; `at`, what those of a top level before them leave.
-    pub(super) fn drops(&self, s: &Solver, k: usize, at: &mut super::check::Dropping) -> Vec<Dropped> {
+    /// which none read; `unread`, whether those of a top level before them leave one so.
+    pub(super) fn drops(&self, s: &Solver, k: usize, unread: &mut bool) -> Vec<Dropped> {
         let function = |l: &Later| l.several.is_none() && matches!(s.types.head(l.to.ty), Some(Con::Fn));
         let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
@@ -113,28 +113,25 @@ impl Judge<'_> {
         }
         let mut out = Vec::new();
         let text = text::Text::of(self);
-        let mut steps = |ps: Vec<(u32, &'_ Pipe)>, at: &mut super::check::Dropping| {
-            let super::check::Dropping { unread, first } = at;
+        let mut steps = |ps: Vec<(u32, &'_ Pipe)>, unread: &mut bool| {
             for (i, p) in ps {
                 let m = marks[i as usize];
-                let gives = m.gives;
-                *first &= !m.gives && !m.reads;
                 let reads = match p {
                     Pipe::Var(x) => m.reads || written_for(def, x) == Some(None),
                     _ => m.reads,
                 };
-                if gives && *unread && !reads {
+                if m.gives && *unread && !reads {
                     out.push((i, Dropped::of(p)));
                 }
-                *unread = gives || *unread && !reads;
+                *unread = m.gives || *unread && !reads;
             }
         };
         if self.own.is_empty() {
-            steps(texts.to_vec(), at);
+            steps(texts.to_vec(), unread);
         }
         text.each(texts, &mut |i, p| {
             if let Pipe::Seq(_) = p {
-                steps(text.parts(i, p), &mut super::check::Dropping::default());
+                steps(text.parts(i, p), &mut false);
             }
         });
         out.sort_by_key(|(i, _)| *i);

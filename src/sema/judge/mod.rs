@@ -738,7 +738,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             j.made(k, t);
         }
         let params = ps.iter().enumerate().filter(|(i, _)| Some(*i) != d.lead).map(|(_, t)| *t).collect();
-        j.own.push(Own { full: d.full, params, last, result, gives: !d.silent && d.result != Some(&Ty::Nothing), def: d });
+        j.own.push(Own { full: d.full, params, last, result, gives: d.result != Some(&Ty::Nothing), def: d });
     }
     let starts = loop {
         j.marks.clear();
@@ -771,10 +771,7 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
             let mut out = Vec::new();
             let t = j.step(s, d.body, i, v, &mut out);
             if let Some(t) = &t {
-                if !j.own[k].gives && !d.silent && !j.mark(i).gives {
-                    j.wrong(s, i, Wrong::Body);
-                }
-                match d.result == Some(&Ty::Nothing) && !d.silent {
+                match d.result == Some(&Ty::Nothing) {
                     true => _ = j.wrong(s, i, Wrong::Gives(type_of(t))),
                     false if j.own[k].gives => _ = s.equal(j.after(i), result, type_of(t)),
                     false => {}

@@ -75,15 +75,11 @@ pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
     def.is_some_and(|d| d.infix) && matches!(p, Pipe::Var(x) if written_for(def, x).is_some())
 }
 
-pub(super) type Tell<'o> = dyn FnMut(&Pipe, Mark) + 'o;
-
 pub(super) struct Marks<'o> {
     own: &'o [Own<'o>],
     def: Option<&'o DefCheck<'o>>,
     before: Before,
     pub(super) all: Vec<Mark>,
-    /// Told each node marked.
-    tell: Option<&'o mut Tell<'o>>,
     /// The nodes found to be where a function is taken.
     functions: &'o [u32],
 }
@@ -92,14 +88,14 @@ impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
     pub(super) fn of(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, before: Before, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
-        let mut m = Marks { own, def, before, all, tell: None, functions: &[] };
+        let mut m = Marks { own, def, before, all, functions: &[] };
         let r = m.mark(p, None);
         (r, m.all)
     }
 
     /// Those of `p`, after the nodes `all`, once it is known which nodes are `functions`.
     pub(super) fn solved(own: &'o [Own<'o>], def: Option<&'o DefCheck<'o>>, functions: &'o [u32], before: Before, all: Vec<Mark>, p: &Pipe) -> Vec<Mark> {
-        let mut m = Marks { own, def, before, all, tell: None, functions };
+        let mut m = Marks { own, def, before, all, functions };
         m.mark(p, None);
         m.all
     }
@@ -112,9 +108,6 @@ impl<'o> Marks<'o> {
             let (reads, inner, gives) = self.node(p, to);
             let m = Mark { reads, inner, gives, end: self.all.len() as u32 };
             self.all[i] = m;
-            if let Some(tell) = &mut self.tell {
-                tell(p, m);
-            }
             m
         })
     }

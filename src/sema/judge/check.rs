@@ -26,8 +26,6 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) full: Full,
     /// It is an `@inline` one named by an operator.
     pub(crate) infix: bool,
-    /// Its body gives no value, whatever value it is given.
-    pub(crate) silent: bool,
     pub(crate) names: &'a [Sym],
     pub(crate) params: &'a [Option<Ty>],
     pub(crate) lead: Option<usize>,
@@ -100,26 +98,13 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
                     ob.who = Who::Text(Faults::new(j, s, &scope).who(n).1.into());
                 }
             }
-            let drops = j.drops(s, k, &mut Dropping::default());
+            let drops = j.drops(s, k, &mut false);
             let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, vars) };
             let _ = d.wheres.2.set(Box::new(draft));
             out.push(DefTypes { params, last, result, obs });
         }
         Ok(out)
     })
-}
-
-/// Whether a step before gave a value that none read, and whether none gave or read one yet.
-#[derive(Clone, Copy)]
-pub(super) struct Dropping {
-    pub(super) unread: bool,
-    pub(super) first: bool,
-}
-
-impl Default for Dropping {
-    fn default() -> Dropping {
-        Dropping { unread: false, first: true }
-    }
 }
 
 /// The items of a top level, each read and solved alone on the variables and the value that those before
@@ -131,12 +116,13 @@ pub(crate) struct Items<'a> {
     /// One of the items gave a value.
     pub(crate) gave: bool,
     read: Vec<&'a Pipe>,
-    dropping: Dropping,
+    /// A step before gave a value that none read.
+    unread: bool,
 }
 
 impl<'a> Items<'a> {
     pub(crate) fn new(origin: Origin, locals: Vec<TopLocal>, previous: Option<Ty>) -> Items<'a> {
-        Items { origin, locals, previous, gave: false, read: Vec::new(), dropping: Dropping::default() }
+        Items { origin, locals, previous, gave: false, read: Vec::new(), unread: false }
     }
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
@@ -213,7 +199,7 @@ impl<'a> Items<'a> {
         self.previous = j.left.map(|v| w.ty(v.ty));
         self.read.extend(ps);
         if let Some(to) = to {
-            let drops = j.drops(&s, 0, &mut self.dropping);
+            let drops = j.drops(&s, 0, &mut self.unread);
             to.push(j.draft(&s, &scope, ps, drops));
         }
         Ok(defined)

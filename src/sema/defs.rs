@@ -8,6 +8,7 @@ use crate::parse::names::{get, step as resolve};
 use crate::parse::lexer::{Token, lex};
 use crate::sym::{Full, Name, Sym};
 use crate::parse::syntax::{DefItem, Head, Node, Syn};
+use crate::types::traits::matches;
 use crate::types::{Param, Rep, Sig, Ty};
 use crate::interp::vars::var_index;
 use std::sync::Arc;
@@ -657,45 +658,19 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
         let got: Vec<Ty> = (0..want.len()).map(|i| if Some(i) == r.lead_at { types.last.clone() } else { others.next().cloned().unwrap_or(Ty::Nothing) }).collect();
-        let mut vars: Vec<Option<u32>> = Vec::new();
-        for (g, w) in got.iter().zip(&want).chain([(&types.result, &sig.result)]) {
-            if !same_up_to_vars(w, g, &mut vars) {
+        let pairs = || got.iter().zip(&want).chain([(&types.result, &sig.result)]);
+        // The variables of each stand for those of the other, one for one.
+        let mut vars: Vec<Option<Ty>> = vec![None; pairs().map(|(g, _)| g.var_count()).max().unwrap_or(0) as usize];
+        let mut back: Vec<Option<Ty>> = vec![None; pairs().map(|(_, w)| w.var_count()).max().unwrap_or(0) as usize];
+        for (g, w) in pairs() {
+            if !matches(g, w, &mut vars) || !matches(w, g, &mut back) {
                 return Err(format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name));
             }
         }
-        let vars = vars.into_iter().map(|v| v.unwrap_or(0)).collect();
+        let vars = vars.into_iter().map(|v| if let Some(Ty::Var(k)) = v { k } else { 0 }).collect();
         Ok((r.finish(types, used)?, vars))
     };
     crate::parse::names::checked(go)
-}
-
-/// Whether `got` is `want` with its variables renamed one to one: `vars[k]`, the variable of
-/// `want` the variable `k` of `got` stands for.
-pub(crate) fn same_up_to_vars(want: &Ty, got: &Ty, vars: &mut Vec<Option<u32>>) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| same_up_to_vars(want, got, vars));
-    }
-    match (want, got) {
-        (Ty::Var(w), Ty::Var(g)) => {
-            let i = *g as usize;
-            if vars.len() <= i {
-                vars.resize(i + 1, None);
-            }
-            match vars[i] {
-                Some(v) => v == *w,
-                None if vars.contains(&Some(*w)) => false,
-                None => {
-                    vars[i] = Some(*w);
-                    true
-                }
-            }
-        }
-        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)) && same_up_to_vars(r, s, vars),
-        (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| same_up_to_vars(x, y, vars)),
-        (a, b) => a == b,
-    }
 }
 
 /// A definition item read, its types not yet checked (`judge::check_defs`).
@@ -715,7 +690,6 @@ pub(crate) struct Read<'a> {
     lead_at: Option<usize>,
     before: Option<Arc<Def>>,
     in_seed: Option<Ty>,
-    silent: bool,
     result: Option<Ty>,
     written: Vec<Option<Ty>>,
     op: Option<crate::types::Operator>,
@@ -846,7 +820,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     }
     let written = types.clone();
     let none = Some(Ty::Nothing);
-    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), silent: false, result: None, op };
+    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, op };
     let (reads, gives) = r.check().marks();
     r.step = last.is_some() || inline && reads;
     let before = r.before.as_ref();
@@ -855,7 +829,6 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         false => none.clone(),
     };
     // A body whose steps give no value makes a function without a result.
-    r.silent = !gives;
     r.result = if gives { before.map(|d| d.result().clone()) } else { none };
     Ok(r)
 }
@@ -864,7 +837,7 @@ impl<'a> Read<'a> {
     /// What the check of the types takes.
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
-            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(), silent: self.silent,
+            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(), 
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
         }
@@ -873,7 +846,7 @@ impl<'a> Read<'a> {
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, silent: _, result: _, op } = self;
+    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, op } = self;
     let mut others = types.params.into_iter();
     for (i, (_, t)) in p.params.iter_mut().enumerate() {
         *t = Some(match Some(i) == lead_at {

@@ -686,10 +686,10 @@ pub(crate) fn pure_body(e: &Pipe, defs: &[std::sync::Arc<super::defs::Def>]) -> 
     Pure::default().pure_in(e, defs, &mut Vec::new(), true)
 }
 
-/// Whether `x` is a local renamed apart for the expression that binds it (a branch of a `case`,
-/// a copy of an `@inline` body), which nothing outside that expression reads.
+/// Whether `x` is a local renamed apart for the expression that binds it (a branch of a `case`),
+/// which nothing outside that expression reads.
 fn own_local(x: &Slot) -> bool {
-    matches!(x, Slot::Local(n, _) if crate::types::sums::branch_local(*n))
+    matches!(x, Slot::Local(n, _) if n.is_fresh())
 }
 
 /// `pure_in` of the nodes asked so far, for a pass in which no cell of a call and no definition

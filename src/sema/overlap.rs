@@ -1,7 +1,8 @@
 //! The check that the `@junction` definitions, and the `@convert` ones, of a program leave no
 //! types where two of them match and neither is more specific (`docs/functions.md` 10).
 
-use super::defs::{Def, Role, same_up_to_vars};
+use super::defs::{Def, Role};
+use super::roles::instance_of;
 use super::solve::meet;
 use crate::types::Ty;
 use std::sync::Arc;
@@ -43,7 +44,7 @@ fn pair((x, y): (Ty, Ty)) -> Ty {
 
 /// Whether `a` and `b` are the same type up to the names of their variables.
 fn variant(a: &Ty, b: &Ty) -> bool {
-    same_up_to_vars(a, b, &mut Vec::new())
+    instance_of(a, b) && instance_of(b, a)
 }
 
 /// What a definition of `role` matching the pair `p` matches: `take a step S on G`,
