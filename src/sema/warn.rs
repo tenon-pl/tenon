@@ -73,10 +73,10 @@ impl Compiled {
         self.def_warnings(&all[tops..], &globals, &mut out);
         let unread = self.unread_globals();
         let skip: rustc_hash::FxHashSet<&str> = unread.iter().map(String::as_str).collect();
-        let globals = spelled_all(&globals);
+        let globals: Vec<Spelled> = globals.iter().filter(|g| !skip.contains(*g)).map(|g| Spelled::of(g)).collect();
         let known = |n: &str| {
             let r = Spelled::of(n);
-            globals.iter().filter(|g| g.text != n && !skip.contains(g.text) && typo_distance(r, **g).is_some()).map(|g| g.text).collect::<Vec<_>>()
+            globals.iter().filter(|g| typo_distance(r, **g).is_some()).map(|g| g.text).collect::<Vec<_>>()
         };
         out.extend(unread.iter().map(|n| unknown(format!("{n} is defined and never read"), n, known(n))));
         out
@@ -86,7 +86,7 @@ impl Compiled {
     /// the program writes them.
     pub(crate) fn unread_globals(&self) -> Vec<String> {
         let own = &self.globals.space.own;
-        let defined: Vec<usize> = self.globals.vars[self.default_globals..].iter().copied().filter(|i| var(*i).module == *own).collect();
+        let defined: Vec<usize> = self.globals.vars.as_slice()[self.default_globals..].iter().copied().filter(|i| var(*i).module == *own).collect();
         if defined.is_empty() {
             return Vec::new();
         }

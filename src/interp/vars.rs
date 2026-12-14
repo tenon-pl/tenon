@@ -44,7 +44,7 @@ pub fn var(i: usize) -> Var {
 /// definition gives one), and the modules (`names::Space`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Parsed {
-    pub vars: Vec<usize>,
+    pub(crate) vars: crate::hash::ListSet<usize>,
     pub types: std::sync::Arc<Vec<Option<Ty>>>,
     pub space: crate::parse::names::Space,
     /// The literals the program converts when it starts, by number, in the order first read.
@@ -88,9 +88,9 @@ pub fn var_index(w: Sym) -> Option<usize> {
 
 /// Whether the parse under way, else the prelude, defines the variable at `i`.
 pub(crate) fn is_defined(i: usize) -> bool {
-    match PARSED.with(|p| p.borrow().as_ref().map(|g| g.vars.contains(&i))) {
+    match PARSED.with(|p| p.borrow().as_ref().map(|g| g.vars.has(&i))) {
         Some(found) => found,
-        None => prelude_names().vars.contains(&i),
+        None => prelude_names().vars.has(&i),
     }
 }
 
@@ -122,7 +122,7 @@ pub(crate) fn position(f: Full) -> Option<usize> {
 /// Whether the parse under way has defined the variable of the full name `f`.
 pub(crate) fn parsed_defines(f: Full) -> bool {
     let Some(i) = position(f) else { return false };
-    PARSED.with(|p| p.borrow().as_ref().is_some_and(|g| g.vars.contains(&i)))
+    PARSED.with(|p| p.borrow().as_ref().is_some_and(|g| g.vars.has(&i)))
 }
 
 /// `f` with what `globals` holds defined, as a parse that defines it sees it; `f` may add more.
@@ -183,8 +183,8 @@ pub(crate) fn defined_vars() -> Vec<Var> {
     let mut defined = vec![false; globals.len()];
     let mut mark = |g: &[usize]| g.iter().for_each(|i| defined[*i] = true);
     PARSED.with(|p| match p.borrow().as_ref() {
-        Some(g) => mark(&g.vars),
-        None => mark(&prelude_names().vars),
+        Some(g) => mark(g.vars.as_slice()),
+        None => mark(prelude_names().vars.as_slice()),
     });
     let at = globals.iter().zip(defined).filter(|(_, d)| *d);
     at.map(|(f, _)| Var { name: f.name, module: f.module }).collect()

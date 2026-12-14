@@ -355,7 +355,7 @@ impl Compiled {
                 && let Some(new) = new.take()
             {
                 for f in new {
-                    lets.reserved.push((f, self.defs.len()));
+                    lets.reserved.entry(f).or_default().push_back(self.defs.len());
                     self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
                 }
             }
@@ -698,7 +698,12 @@ impl Compiled {
             }
             crate::interp::vars::set_type(*i, t);
         }
-        self.place(Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false })
+        let t = Top { pipe: std::sync::Arc::new(pipe), gives: Gives::Nothing, defines: true, run: true, seq: top.seq, joins: false };
+        match new {
+            true => self.program.push(t),
+            false => self.place(t)?,
+        }
+        Ok(())
     }
 }
 
@@ -1564,7 +1569,7 @@ fn components(deps: &Lists) -> Lists {
             for &w in self.deps.get(v) {
                 match self.index[w] {
                     None => {
-                        self.visit(w);
+                        crate::interp::eval::deep(|| self.visit(w));
                         self.low[v] = self.low[v].min(self.low[w]);
                     }
                     Some(i) if self.on[w] => self.low[v] = self.low[v].min(i),
@@ -1656,7 +1661,7 @@ pub(crate) struct Lets {
     /// The directory the paths of imported files are counted from; the current one where none.
     pub(crate) root: Option<std::path::PathBuf>,
     /// The places in the program kept for the functions the source read defines, by full name.
-    pub(crate) reserved: Vec<(Full, usize)>,
+    pub(crate) reserved: FastMap<Full, std::collections::VecDeque<usize>>,
     /// The functions and implementations of the source read whose constraints it settles once
     /// read (`traits::solve`).
     pub(crate) owners: Vec<crate::types::traits::Owner>,
@@ -1683,8 +1688,7 @@ impl Lets {
 
     /// The place kept for the function `f` (`reserved`), taken.
     fn reserve(&mut self, f: Full) -> Option<usize> {
-        let i = self.reserved.iter().position(|(n, _)| *n == f)?;
-        Some(self.reserved.remove(i).1)
+        self.reserved.get_mut(&f)?.pop_front()
     }
 
     /// Whether the item read is in a library: an import at the start of the program, or the prelude.

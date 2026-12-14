@@ -24,7 +24,13 @@ impl Compiled {
     /// before the variable's definition, or by that definition.
     fn check_top(&self, tops: &[(String, Uses)], from: usize) -> Result<(), String> {
         let run: Vec<&crate::interp::run::Top> = self.program.iter().filter(|t| t.run).collect();
-        let defined_at = |i: usize| run.iter().position(|t| matches!(*t.pipe, Pipe::Bind(Slot::Global(j), ..) if t.defines && j == i));
+        let mut defined: crate::hash::FastMap<usize, usize> = Default::default();
+        for (k, t) in run.iter().enumerate() {
+            if let (true, Pipe::Bind(Slot::Global(i), ..)) = (t.defines, &*t.pipe) {
+                defined.entry(*i).or_insert(k);
+            }
+        }
+        let defined_at = |i: usize| defined.get(&i).copied();
         let first = self.program[..from].iter().filter(|t| t.run).count();
         for (k, t) in run.iter().enumerate().skip(first) {
             let (mut read, mut bound, mut seen) = (Vec::new(), Vec::new(), rustc_hash::FxHashSet::default());
