@@ -92,7 +92,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 The positions of a tuple are read by a destructuring binding or a `case` branch; there is no indexing.
 
 - Write `(a, b) = t` (section 3) or a branch of `case` such as `(cons (h, t))` ([Sum types, case and type definitions](sums.md#case) section 4).
-- There is no way to take a position by index; `tuple.index` is not a name.
+- There is no way to take a position by index; `tuple.index` is not a name. Where a tag names the positions of the tuple it carries, its value is read by field, `.FIELD` ([Sum types, case and type definitions](sums.md#fields) section 8); a tuple itself has no fields.
 - `t` is anything that gives a value: a variable, parameter, tuple, call, or pipeline in parentheses.
 - Each name has the type of that position of the tuple, once the type of `t` is known from a written type, a call's signature or a use elsewhere, in any order.
 

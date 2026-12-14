@@ -336,6 +336,7 @@ impl std::fmt::Display for Full {
         use crate::parse::lexer::{PREFIX, is_prefix, written_name};
         let at = if is_prefix(&self.name) { PREFIX } else { "" };
         match self.module.is_empty() {
+            false if crate::parse::lexer::is_field(&self.name) => write!(f, ".{}{}", self.module, self.name),
             true => write!(f, "{at}{}", written_name(&self.name)),
             false => write!(f, "{at}{}.{}", self.module, written_name(&self.name)),
         }

@@ -137,7 +137,7 @@ const HELP: &str = "\
 Each item entered is the next item of one program, its statements on the value the one before gave.
 An item continues on the next line while a parenthesis is open or the line ends in |>.
   :t EXPR        the type of EXPR on its own, not run
-  :i NAME        what NAME is: a function, a variable, a type, a trait or a module, or several
+  :i NAME        what NAME is: a function, a field (.f), a variable, a type, a trait or a module, or several
   :browse [M]    the functions, types and variables of module M (the program's own by default)
   :load M        read module M as (import M) does, again where read before; :reload reads them again
   :show          the program so far, each name once with its latest definition

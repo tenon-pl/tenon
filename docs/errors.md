@@ -347,6 +347,9 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 - A value without one of the fields, with one twice or with one the tag does not have; fields for a tag without names, or not as the argument of a tag.
 - Fields and positions in one value or pattern; a field without its `.`.
 - A pattern with a field the tag does not have, or with one twice.
+- A field read, `.FIELD`, that no type seen has, that several have without the type written, or that only some tags of its type have or have with other types; `.TYPE.FIELD` of a type not seen or without the field.
+- `a.FIELD` for a parameter or variable `a`, and `.FIELD` right after a value, `(f x).FIELD`.
+- Symbols right before the `.` of a field, `|>.x` or `1,.x`, where they are no operator.
 
 **`case`**
 

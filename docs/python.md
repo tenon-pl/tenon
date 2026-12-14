@@ -174,7 +174,7 @@ The program's value and a session's values are converted to Python values by the
 | `browse(module=None)` | Same as `:browse` |
 | `show()` | Same as `:show` |
 | `history` | The items read successfully, the same as what `:save` writes |
-| `complete(prefix)` | The names visible to the program that start with `prefix`, sorted |
+| `complete(prefix)` | The names visible to the program that start with `prefix`, fields (`.FIELD`) too, sorted |
 
 <a id="host-module"></a>
 ## 5. A host's module

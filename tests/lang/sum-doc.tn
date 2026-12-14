@@ -413,11 +413,11 @@ o = (some inc)
 (type @derive show account <acc: (name: text, balance: num)>)
 ann = (acc (.name = "ann", .balance = 0))
 (def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
-(def (balance_of a) (case (acc (b = .balance)) b a))
-(print ann (ann |> (deposit 5)) (acc ("bob", 7)) (balance_of ann))
+(def (rich a) (.balance a) > 100)
+(print ann (ann |> (deposit 5)) (acc ("bob", 7)) (.balance ann) ((list.one ann) |> .name) (rich ann))
 
-# expect stderr: (acc (ann, 0)) (acc (ann, 5)) (acc (bob, 7)) 0
-# expect signature balance_of: (balance_of a:account) num
+# expect stderr: (acc (ann, 0)) (acc (ann, 5)) (acc (bob, 7)) 0 [ann] 0
+# expect signature rich: (rich a:account) num
 
 # ---
 # sums.md section 8: the examples.
@@ -434,3 +434,17 @@ double = (rule (.run = (id * 2), .name = "double"))
 # expect stderr: 8 (circle 4)
 # expect stderr: 10
 # expect signature go: (go n:num r:rule) num
+
+# ---
+(import imports.flow)
+(type person <per: (name: text, age: num)>)
+(type dog <dog: (name: text)>)
+(type (box a) <box: (v: a, n: num)>)
+(type event <start: (at: num) | stop: (why: text, at: num)>)
+p = (per ("ann", 30))
+(def (held b) (.v b))
+age_of:person->num = .age
+(print (.age p) (.person.name p) (p |> (.person.name, .age)) (.at (stop ("done", 7))) (list.map age_of (list.one p)) (held (box (1, 2))))
+
+# expect stderr: 30 ann (ann, 30) 7 [30] 1
+# expect signature held: (held b:(box a)) a

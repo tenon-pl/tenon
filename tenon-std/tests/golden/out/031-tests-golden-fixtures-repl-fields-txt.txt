@@ -48,9 +48,61 @@ a
 > .balance
 > (.balance a)
 > (type pair <two: (a: num, num)>)
+> (type person <per: (name: text, age: num)>)
+> (type @derive show (box a) <box: (v: a, name: text)>)
+> p = (per ("bob", 3))
+> .age p
+> (.age p)
+3
+> p |> (.age)
+> :t .age
+person->num
+> :t (.v (box (1, "x")))
+num
+> :t .v
+(box a)->a
+> :i .age
+.age is a field of a type of module program
+# (.age x:person) num
+> :i .person.name
+.person.name is a field of a type of module program
+# (.person.name x:person) text
+> :i .name
+> :i .nam
+> (.name p)
+> (.person.name p)
+"bob"
+> (def (older n:num q) (per (.name = (.person.name q), .age = (.age q) + n)))
+> (.age (older 2 p))
+5
+> :i older
+older is a function of module program
+# (older n:num q:person) person
+(def (older n:num q:person) (per (.name = (.person.name q), .age = (.age q) + n)))
+> :show
+(type @derive show account <acc: (name: text, balance: num) | closed: (why: text)>)
+(type person <per: (name: text, age: num)>)
+(type @derive show (box a) <box: (v: a, name: text)>)
+a = (acc (.balance = 3, .name = "ann"))
+a
+# (balance x:account) num
+(def (balance x:account) (case (acc (b = .balance)) b _ 0 x))
+(balance a)
+(acc (.name = "b", .balance = 1))
+p = (per ("bob", 3))
+(.age p)
+(.person.name p)
+# (older n:num q:person) person
+(def (older n:num q:person) (per (.name = (.person.name q), .age = (.age q) + n)))
+(.age (older 2 p))
 ==== stderr
 error: acc needs the field balance
 error: closed has no field wy; it has .why
-error: .balance is written only with a =: (TAG (.balance = VALUE)) makes a value, the pattern (TAG (NAME = .balance)) of case takes one apart
-error: .balance is written only with a =: (TAG (.balance = VALUE)) makes a value, the pattern (TAG (NAME = .balance)) of case takes one apart
+error: .balance: account has the field balance only in its tag acc: read it with case
+error: .balance: account has the field balance only in its tag acc: read it with case
 error: two names some of its positions: name all of them or none
+error: unexpected p after the pipeline
+error: .age takes x:person; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name
+error: no type here has a field nam; did you mean .name?
+error: .name is a field of account, of person and of box: write .account.name or .person.name or .box.name

@@ -212,6 +212,9 @@ fn names_and_listings() {
     s.feed("# The answer.\nanswer = 42\n(def (tw n:num) n |> inc |> inc)").unwrap();
     assert_eq!(s.complete("in"), ["inc", "index", "inf"]);
     assert_eq!(s.complete("answ"), ["answer"]);
+    s.feed("(type person <per: (name: text, age: num)>)").unwrap();
+    s.feed("(type dog <dog: (name: text)>)").unwrap();
+    assert_eq!(s.complete("."), [".age", ".dog.name", ".name", ".person.name"]);
     assert_eq!(s.info("answer").unwrap(), "answer is a variable of module program\n# The answer.\nanswer:num = 42\n");
     assert!(s.info("tw").unwrap().ends_with("# (tw n:num) num\n(def (tw n:num) n |> inc |> inc)\n"));
     assert!(s.info("put").unwrap().starts_with("put is a built-in function of module table\n# The table t"));

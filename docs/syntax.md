@@ -24,7 +24,7 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   | `...` | writes a parameter that takes several arguments |
   | `.` | right before a name, a field; alone, no use |
 
-- A **field** is a `.` with a name right after it, one token: `.balance` ([Sum types, case and type definitions](sums.md#fields) section 8). The `.` is a run of its own only where no other symbol character stands beside it: `|>.x` is the operator name `|>.` and `x`; write `|> .x`.
+- A **field** is a `.` with a name right after it, one token: `.balance`, or with its type before it `.account.balance`, with no white space inside ([Sum types, case and type definitions](sums.md#fields) section 8). The `.` is a run of its own only where no other symbol character stands beside it: `|>.x` is the operator name `|>.` and `x`; write `|> .x`, and `, .x`, `-(.x)`. A field stands apart from a value before it: `(f x).b` is an error; write `(.b (f x))`.
 - Every other run is an **operator name**: `+`, `==`, `||`, `|`, `+.`, `<=>`, `=-` are each one operator name. So:
   ```
   a+b       # three words: a, +, b
@@ -191,6 +191,7 @@ HEAD    := FOREIGN | DEFINED | '(' (FOREIGN | DEFINED) NAME+ ')' | NOTATION   # 
 statement := program
 program := step ('|>' step)*               # a sequence, giving the value the last step gives, whatever its type
 step    := NAME                            # a function without parameters (including one defined by def), or the value of a variable or parameter ([Function definitions](functions.md#calls-closures) section 3)
+         | READ                            # the function that reads a field ([Sum types, case and type definitions](sums.md#fields) section 8)
          | expr                            # a written value: a literal or an operator expression ([Expressions](expressions.md#operators) section 1)
          | NAME (':' TYPE)? '=' item       # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6); the type is checked against the value, a function type binds a function variable ([Variables and scope](variables.md#typed-names) section 8)
          | '(' BIND (',' BIND)+ ')' '=' item   # take a tuple apart ([Tuples](tuples.md#binding) section 3)
@@ -204,9 +205,11 @@ atom    := NUM | STRING                    # literals
          | item                            # an operand: the argument of a value parameter, its type given by the check
 item    := NAME | NUM | STRING | TUPLE     # an item: a name, a literal, a tuple ([Tuples](tuples.md))
          | '(' FUNC arg* last? ')'         # a call
+         | READ                            # a function value, as a function's name
          | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # the call of a tag that has these fields ([Sum types, case and type definitions](sums.md#fields) section 8)
          | '(' program ')'                 # a pipeline in parentheses: a sequence, giving the value of its last step
 FIELD   := '.' NAME                        # one token, no white space after the '.' (section 1)
+READ    := FIELD | '.' TYPENAME FIELD      # one token; TYPENAME a type definition's name, may have a module M.NAME; FUNC may be a READ
 OP      := operator name, may have a module M.SYM   # a symbol string that is not a reserved symbol string (section 1)
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a function ([Function definitions](functions.md)); with no body there is no result
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)

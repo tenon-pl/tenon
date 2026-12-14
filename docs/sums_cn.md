@@ -480,7 +480,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 <a id="fields"></a>
 ## 8. 字段
 
-标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、拆值都可以按字段写，也可以照旧按位置写。
+标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、取值、拆值都可以按字段写，也可以照旧按位置写。
 
 ```
 (type @derive show account <acc: (name: text, balance: num)>)
@@ -488,7 +488,9 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (ann, 0))
 (def (deposit n:num a) (case (acc (who = .name, b = .balance)) (acc (.name = who, .balance = b + n)) a))
 (ann |> (deposit 5))                                                       # (acc (ann, 5))
-(def (balance_of a) (case (acc (b = .balance)) b a))                       # (balance_of a:account) num
+(.balance ann)                                                             # 0
+(def (rich a) (.balance a) > 100)                                          # (rich a:account) num
+((list.one ann) |> .name)                                                  # [ann]
 (acc ("bob", 7))                                                           # 按位置写，同没有名字时
 ```
 
@@ -496,6 +498,9 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 - 名字属于标签，不属于它带的值的类型：`acc` 是取 `(text, num)` 的函数；别处的元组类型都没有名字。
 - **造**：`(TAG (.NAME = VALUE, ...))` 每个字段恰好写一次，次序随意。各个值照写的次序求值。每个值是一项，照 `(TAG (A, B))` 的那个位置读（第 3 节）。
 - 这种写法只能作有这些字段的标签的实参，标签写 `TAG` 或 `MODULE.TAG`。`(acc ("ann", 0))` 和 `("ann", 0) |> acc` 同别的标签一样能用。
+- **取**：`.FIELD` 是函数 `T->F`，`T` 是有这个字段的类型，`F` 是字段的类型：`.balance` 是 `account->num`。能写函数的地方都能写它，规则也一样：`(.balance a)`、`a |> .balance`、`(list.filter (.balance > 4))`。
+- 类型由字段定，同标签定 `case` 的类型。看得见的几个类型都有这个字段时，在前面写出类型，`.TYPE.FIELD` 或 `.MODULE.TYPE.FIELD`：`.person.name`。
+- 类型有几个标签时，每个标签都有这个字段而且类型相同，才有 `.FIELD`；否则写 `case`。
 - **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
 - 一个值、一个模式要么按字段写，要么按位置写，不能混用。
 - `.` 后面紧接着名字是一个字段（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
@@ -515,6 +520,22 @@ double = (rule (.run = (id * 2), .name = "double"))
 (area (rect (.h = 2, .w = 5)))                                             # 10
 ```
 
+```
+(type person <per: (name: text, age: num)>)
+(type dog <dog: (name: text)>)
+(type (box a) <box: (v: a, n: num)>)
+(type event <start: (at: num) | stop: (why: text, at: num)>)
+
+p = (per ("ann", 30))
+(.age p)                                                                   # 30
+(.person.name p)                                                           # ann
+(p |> (.person.name, .age))                                                # (ann, 30)
+(def (held b) (.v b))                                                      # (held b:(box a)) a
+(.at (stop ("done", 7)))                                                   # 7
+age_of:person->num = .age
+(list.map age_of (list.one p))                                             # [30]
+```
+
 </details>
 
 <details>
@@ -523,7 +544,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 **名字**
 
 - 字段是不带模块的名字，不能是 `_`。字段和别的名字都分开：它可以和函数、变量、参数、模块、类型、语言的词同名，几个标签也可以有同名的字段。
-- 字段在和它写在一起的标签里查找，所以不用写模块。
+- 造值、拆值时，字段在和它写在一起的标签里查找，所以不用写模块。
 
 **定义**
 
@@ -535,6 +556,17 @@ double = (rule (.run = (id * 2), .name = "double"))
 - 一个字段里绑定的名字，写在它后面的字段读得到。
 - `print` 和 `@derive show` 生成的实现按位置写出值：`(acc (ann, 0))`。
 - 打印程序和报错时按字段写，次序照写下的。
+
+**取**
+
+- `.FIELD` 在这些模块的类型里查找，某个标签有这个字段的都算：本模块、本模块导入的模块（带 `@qualified` 的也算）、每个程序都打开的模块；只由别的模块导入的不算。同标签一样，要写在类型定义的后面。
+- 只有一部分标签有这个字段的类型也算：所以有没有歧义只看有哪些类型，和写在哪里无关。
+- `.TYPE.FIELD` 里的 `TYPE` 照类型名查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：`@qualified` 导入的模块的类型要写模块，`.zoo.dog.name`。
+- 类型带参数时，它是对每个实例都能用的函数，`(.v x:(box a)) a`。
+- 字段是函数时，它给出这个函数，同任何给出函数值的调用：`(type rule <rule: (name: text, run: num->num)>)` 之后，`f:num->num = (.run r)`。
+- 它不是模块的名字：不能定义、导入或替换，也不占变量和参数的名字：有字段 `name` 时照样能写 `(def (new name:text) ...)`。
+- `a.balance` 是模块 `a` 的名字 `balance`（《[名字和模块](modules_cn.md#modules)》 第 2 节），从来不是 `a` 的字段。
+- 打印程序和报错时，看得见的类型里只有一个有这个字段就写 `.FIELD`，否则带上类型。
 
 **拆**
 
@@ -552,7 +584,13 @@ double = (rule (.run = (id * 2), .name = "double"))
 - `a pattern writes the new name first: (acc (NAME = .balance))`（`(acc (.balance = b))`）
 - `two has no fields with names: write what it carries by position`（`(type pair <two: (num, num)>)`）
 - `.name = ... is written only in what a tag with field names carries: (TAG (.name = ...))`（`x = (.name = "a", .balance = 1)`）
-- `.name is written only with a =: (TAG (.name = VALUE)) makes a value, the pattern (TAG (NAME = .name)) of case takes one apart`（`(print .name)`）
+- `no type here has a field balanc; did you mean .balance?`
+- `.name is a field of person and of dog: write .person.name or .dog.name`
+- `.r: shape has the field r only in its tag circle: read it with case`；`.r: the field r of shape is num in circle and text in ring: read it with case`
+- `person has no field nam; did you mean .name?`（`.person.nam`）；`.persn.name: no type persn is seen here; did you mean person?`；`.dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name`
+- `.balance takes x:account; 3 gives num`
+- `a.balance is balance of a module a: a field is read as (.balance a)`：`a` 是参数或变量
+- `(...).balance reads no field: write (.balance (...)) or (...) |> .balance`（`(f x).balance`）
 - `what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))`
 - `the field balance takes num; "a" gives text, not a num`
 - `the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))`

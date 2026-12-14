@@ -239,6 +239,11 @@ pub(crate) fn is_operator_name(name: &str) -> bool {
     n.starts_with(|c: char| symbol_char(c))
 }
 
+/// Whether `name` is of a function that reads a field (`.TYPE.FIELD`).
+pub(crate) fn is_field(name: &str) -> bool {
+    name.strip_prefix('.').is_some_and(|n| n.starts_with(name_start))
+}
+
 /// Whether `name` is the key of a function written before its operand (`prefix_sym`).
 pub(crate) fn is_prefix(name: &str) -> bool {
     name.ends_with(PREFIX_MARK)

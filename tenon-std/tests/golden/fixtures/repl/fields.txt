@@ -18,3 +18,22 @@ a
 .balance
 (.balance a)
 (type pair <two: (a: num, num)>)
+(type person <per: (name: text, age: num)>)
+(type @derive show (box a) <box: (v: a, name: text)>)
+p = (per ("bob", 3))
+.age p
+(.age p)
+p |> (.age)
+:t .age
+:t (.v (box (1, "x")))
+:t .v
+:i .age
+:i .person.name
+:i .name
+:i .nam
+(.name p)
+(.person.name p)
+(def (older n:num q) (per (.name = (.person.name q), .age = (.age q) + n)))
+(.age (older 2 p))
+:i older
+:show
