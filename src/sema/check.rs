@@ -27,7 +27,7 @@ impl Compiled {
         let defined_at = |i: usize| run.iter().position(|t| matches!(*t.pipe, Pipe::Bind(Slot::Global(j), ..) if t.defines && j == i));
         let first = self.program[..from].iter().filter(|t| t.run).count();
         for (k, t) in run.iter().enumerate().skip(first) {
-            let (mut read, mut bound, mut seen) = (Vec::new(), Vec::new(), Seen::default());
+            let (mut read, mut bound, mut seen) = (Vec::new(), Vec::new(), rustc_hash::FxHashSet::default());
             match &*t.pipe {
                 Pipe::Bind(Slot::Global(_), e, ..) if t.defines => globals_read(e, &self.defs, &mut read, &mut bound, &mut seen),
                 p => globals_read(p, &self.defs, &mut read, &mut bound, &mut seen),
@@ -257,15 +257,12 @@ fn holds_fn(t: &crate::types::Ty) -> bool {
 }
 
 /// The global variables `p` reads into `read` and binds into `bound`, also in the bodies of the
-/// functions it calls (`seen`, each once, and each shared node once: `Pipe::shared`).
-fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut Vec<usize>, bound: &mut Vec<usize>, seen: &mut Seen) {
+/// functions it calls (`seen`, each once).
+fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut Vec<usize>, bound: &mut Vec<usize>, seen: &mut rustc_hash::FxHashSet<Sym>) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| globals_read(p, defs, read, bound, seen));
     }
-    if p.shared().is_some_and(|k| !seen.shared.insert(k)) {
-        return;
-    }
-    let all = |ps: &[Pipe], read: &mut Vec<usize>, bound: &mut Vec<usize>, seen: &mut Seen| ps.iter().for_each(|q| globals_read(q, defs, read, bound, seen));
+    let all = |ps: &[Pipe], read: &mut Vec<usize>, bound: &mut Vec<usize>, seen: &mut rustc_hash::FxHashSet<Sym>| ps.iter().for_each(|q| globals_read(q, defs, read, bound, seen));
     match p {
         Pipe::Var(Slot::Global(i)) => read.push(*i),
         Pipe::Bind(x, q, ..) => {
@@ -277,7 +274,7 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut 
         Pipe::App(f, ps) => {
             all(ps, read, bound, seen);
             if let Fun::Def(c) = f
-                && seen.names.insert(c.def.name)
+                && seen.insert(c.def.name)
             {
                 let d = c.latest_def(defs);
                 let body = if std::sync::Arc::ptr_eq(d, &c.def) { c.def.body.clone() } else { d.body.clone() };
@@ -295,16 +292,8 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], read: &mut 
                 args.iter().for_each(|(q, _)| globals_read(q, defs, read, bound, seen));
             }
         },
-        Pipe::Choice(c) => c.readings.iter().flatten().for_each(|q| globals_read(q, defs, read, bound, seen)),
         Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => {}
     }
-}
-
-/// The functions and the shared nodes `globals_read` walked.
-#[derive(Default)]
-struct Seen {
-    names: rustc_hash::FxHashSet<Sym>,
-    shared: rustc_hash::FxHashSet<usize>,
 }
 
 /// How to bind `r` before its read: outside the arguments of calls, which may not run.
@@ -414,7 +403,7 @@ impl Uses {
             Pipe::Bind(Slot::Local(r, Holds::Fn(t, _)), p, cell, _) => {
                 let start = self.bound.len();
                 self.walk(p);
-                if t.reads_given() && !super::ast::is_given(p) && !cell.evaluated(super::ast::Told::FEED) {
+                if t.reads_given() && !super::ast::is_given(p) && !cell.held().is_some_and(|h| h.once) {
                     self.closures.push((*r, start..self.bound.len()));
                 }
                 self.bound_as(*r, FUNCTION);
@@ -763,7 +752,6 @@ impl Previous {
                 super::ast::Head::Call { call, .. } => self.reads_fresh(call),
                 super::ast::Head::Value(h, args) => self.reads_fresh(h) || args.iter().any(|(q, _)| self.reads_fresh(q)),
             },
-            Pipe::Choice(c) => c.readings.iter().flatten().any(|q| self.reads_fresh(q)),
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
         };
         self.fresh.put(p, b);
@@ -909,7 +897,6 @@ impl Pure {
                 super::ast::Head::Call { call, .. } => self.pure_in(call, defs, seen, run),
                 super::ast::Head::Value(..) => false,
             },
-            Pipe::Choice(c) => c.pick().and_then(|k| c.reading(k).ok()).is_some_and(|q| self.pure_in(q, defs, seen, run)),
             Pipe::Bind(x, q, ..) if run && matches!(x, Slot::Local(..)) || own_local(x) => self.pure_in(q, defs, seen, run),
             Pipe::Unpack(xs, q, _) if run || xs.iter().all(own_local) => self.pure_in(q, defs, seen, run),
             Pipe::Bind(..) | Pipe::Unpack(..) => false,

@@ -4,7 +4,7 @@
 
 use super::end::Scope as Roles;
 use super::*;
-use crate::sema::ast::{Lit, Told};
+use crate::sema::ast::{Held, Lit};
 use crate::sema::core::draft::{self, Draft, close, take};
 use crate::sema::core::{Arm, Call as CoreCall, Callee, Case, Fn, Holds as Kept, Joins, Kind, Stmt, Term, UNTOLD, Var, VarId, put};
 use crate::sema::solve::{Outcome, Use, Written};
@@ -152,9 +152,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     while let Kind::Scope(t) | Kind::Block(_, Some(t)) = &f.kind {
                         f = t;
                     }
-                    let (cell, held) = cells.remove(0);
-                    cell.set_evaluated(Told::FEED, !matches!(f.kind, Kind::Fn(_)));
-                    held.tell(|h| h.types = std::iter::once(t.ty.clone()).collect());
+                    cells.remove(0).set_held(Held { ty: t.ty.clone(), once: !matches!(f.kind, Kind::Fn(_)) });
                 }
             }
             Stmt::Global(_, t) | Stmt::Unpack(_, t) | Stmt::Do(t) => self.term(t),

@@ -124,7 +124,7 @@ impl Judge<'_> {
             }
         };
         if self.own.is_empty() {
-            steps(texts.iter().map(|(i, p)| (*i, only(p))).collect(), at);
+            steps(texts.to_vec(), at);
         }
         text.each(texts, &mut |i, p| {
             if let Pipe::Seq(_) = p {
