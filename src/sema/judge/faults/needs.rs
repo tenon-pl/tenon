@@ -8,15 +8,14 @@ impl<'a> Faults<'_, 'a> {
     pub(in crate::sema::judge) fn unmet(&mut self) -> Option<String> {
         let mut open = None;
         for k in 0..self.j.own.len().max(1) {
-            let at = (0..self.j.needs.len()).filter(|n| self.j.needs[*n].0 == k);
-            for (mut ob, n) in self.j.obligations(self.s, k).into_iter().zip(at) {
+            for (mut ob, n) in self.j.obligations(self.s, k).into_iter().zip(self.j.codes[k].asked.iter().copied()) {
                 if missing(&ob).is_ok() {
                     continue;
                 }
-                if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].1, &ob.args[..], self.text.value()) {
+                if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].0, &ob.args[..], self.text.value()) {
                     return Some(self.unshown(&v, t));
                 }
-                if let ((_, None, Need::Trait(_, t, _)), true) = (&self.j.needs[n], ob.args[0].has_vars())
+                if let ((None, Need::Trait(_, t, _)), true) = (&self.j.needs[n], ob.args[0].has_vars())
                     && let Some(v) = self.text.value()
                 {
                     return Some(self.untold_value(&v, *t));
@@ -41,7 +40,7 @@ impl<'a> Faults<'_, 'a> {
 
     /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
     pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String) {
-        let (_, cell, need) = &self.j.needs[n];
+        let (cell, need) = &self.j.needs[n];
         let Some(cell) = cell else {
             return (None, self.text.value().map_or_else(String::new, |n| self.value_of(&n)));
         };
@@ -63,7 +62,7 @@ impl<'a> Faults<'_, 'a> {
         };
         // Those for the arguments that each have a type of their own come last, in their order.
         let s = sig(f);
-        let before = self.j.needs[..n].iter().filter(|(_, c, _)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
+        let before = self.j.needs[..n].iter().filter(|(c, _)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
         let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named) };
         let of = match args.get(k / each + s.params.len() - 1) {
             Some(a) => stage(a),

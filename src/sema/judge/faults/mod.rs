@@ -301,7 +301,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                     _ => "the place".into(),
                 };
                 let own = match at {
-                    Where::Param(f, k) => self.j.own_at(f).and_then(|o| Some((o, self.sig(f).param(k)?.name.to_string()))),
+                    Where::Param(f, k) => self.j.own.at(f).and_then(|o| Some((o, self.sig(f).param(k)?.name.to_string()))),
                     _ => None,
                 };
                 let write = match (own, at) {
@@ -411,7 +411,7 @@ impl<'t, 'a> Faults<'t, 'a> {
         let named: Vec<T> = [of].into_iter().chain(uses.iter().flat_map(|(id, _)| side(id))).collect();
         let held = self.names().into_iter().find(|(.., t)| named.contains(t)).map(|(n, k, _)| (n, k)).or_else(|| self.holder(of, None));
         if let (None, Some((x, Some(k)))) = (&bound, held)
-            && nodes.iter().all(|n| matches!(self.text.place(n).0, Where::Param(f, _) if self.j.own_at(f) == Some(k)))
+            && nodes.iter().all(|n| matches!(self.text.place(n).0, Where::Param(f, _) if self.j.own.at(f) == Some(k)))
         {
             let mut at: Vec<(At, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *t)).collect();
             at.sort_unstable();

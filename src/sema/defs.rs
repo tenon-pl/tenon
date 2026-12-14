@@ -970,14 +970,16 @@ pub fn pretty_def(d: &Def) -> String {
 /// What a body read in a group of functions that call each other runs once the group is
 /// checked: each call of a function of the group (`Def::open`) a call of
 /// `real` at its place, each of an `@inline` one of what that is (`Def::real`).
-pub(crate) struct Settled<'s> {
-    pub(crate) real: &'s [Arc<Def>],
+#[derive(Default)]
+pub(crate) struct Settled {
+    /// By `Def::slot`.
+    pub(crate) real: crate::hash::FastMap<Option<usize>, Arc<Def>>,
 }
 
-impl Settled<'_> {
+impl Settled {
     fn def<'d>(&'d self, d: &'d Def) -> Option<&'d Arc<Def>> {
         match (d.open, d.inline) {
-            (true, false) => self.real.iter().find(|r| r.slot == d.slot),
+            (true, false) => self.real.get(&d.slot),
             (true, true) => d.real.get(),
             _ => None,
         }

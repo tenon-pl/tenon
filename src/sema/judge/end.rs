@@ -110,27 +110,37 @@ impl Judge<'_> {
         let order = if self.own.is_empty() { Vec::new() } else { self.order(s, k) };
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        self.needs.iter().filter(|n| n.0 == k).map(|(.., need)| self.obligation(s, &mut w, order.len() as u32, need)).collect()
+        self.codes[k].asked.iter().map(|n| self.obligation(s, &mut w, order.len() as u32, &self.needs[*n].1)).collect()
+    }
+
+    /// The nodes read later that turned out to be where a function is taken, in order.
+    pub(super) fn functions_taken(&self, s: &Solver) -> Vec<u32> {
+        let function = |l: &Later| matches!(l.is, Is::Placed) && matches!(s.types.head(l.to.ty), Some(Con::Fn));
+        let mut out: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
+        out.sort_unstable();
+        out
     }
 
     /// The steps of the function `k` of the group, or of the top level, that drop the value before them,
     /// which none read; `unread`, whether those of a top level before them leave one so.
-    pub(super) fn drops(&self, s: &Solver, k: usize, unread: &mut bool) -> Vec<Dropped> {
-        let function = |l: &Later| matches!(l.is, Is::Placed) && matches!(s.types.head(l.to.ty), Some(Con::Fn));
-        let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
+    /// `functions` is `functions_taken`.
+    pub(super) fn drops(&self, s: &Solver, k: usize, functions: &[u32], unread: &mut bool) -> Vec<Dropped> {
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
         let def = self.own.get(k).map(|o| o.def);
-        let mut marks = Cow::Borrowed(&self.marks[..]);
+        let first = texts.first().map_or(0, |(i, _)| *i);
+        let mut marks = Cow::Borrowed(&self.marks[first as usize..]);
+        let end = texts.last().map_or(0, |(i, _)| self.mark(*i).end);
+        let functions = &functions[functions.partition_point(|i| *i < first)..functions.partition_point(|i| *i < end)];
         if !functions.is_empty() {
-            let mut all = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
+            let mut all = Vec::new();
             let mut before = match def {
                 Some(d) => d.stands(),
                 None if self.steps.value.is_some() => Stands::Value,
                 None => Stands::Nothing,
             };
             for (i, p) in texts {
-                all = Marks::solved(self, s, def, &functions, before, all, p);
-                if all[*i as usize].gives {
+                all = Marks::solved(self, s, k, functions, before, (first, all), p);
+                if all[(*i - first) as usize].gives {
                     before = Stands::Value;
                 }
             }
@@ -140,7 +150,7 @@ impl Judge<'_> {
         let text = text::Text::of(self);
         let mut steps = |ps: Vec<(u32, &'_ Pipe)>, unread: &mut bool| {
             for (i, p) in ps {
-                let m = marks[i as usize];
+                let m = marks[(i - first) as usize];
                 let reads = match p {
                     Pipe::Var(x) => m.reads.any() || written_for(def, x) == Some(None),
                     _ => m.reads.any(),

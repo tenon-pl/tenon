@@ -107,7 +107,7 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// The place in `Judge::texts` of the one the node `i` is in.
     fn root(&self, i: u32) -> usize {
-        self.j.texts.iter().rposition(|(start, _)| *start <= i).unwrap_or(0)
+        self.j.texts.partition_point(|(start, _)| *start <= i).saturating_sub(1)
     }
 
     /// The function of the group whose body the node `i` is in.
