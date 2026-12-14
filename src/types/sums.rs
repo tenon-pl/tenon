@@ -511,7 +511,7 @@ impl Alias {
         let what = name.to_string();
         let types = crate::sema::judge::check_defs(&[crate::sema::judge::DefCheck {
             wheres: &wheres, link: true, what: &what, full: Full::new(self.module, name), at_call: false, infix: false,
-            names: &[Sym::X], params: &seeds, written: &seeds, lead: None, last: Some(&Ty::Nothing), result: Some(ty), body: &body, declared: None,
+            names: &[Sym::X], places: &Default::default(), params: &seeds, written: &seeds, lead: None, last: Some(&Ty::Nothing), result: Some(ty), body: &body, declared: None,
         }])?;
         let types = types.into_iter().next().expect("the types of the function");
         let params = types.params.into_iter().map(|ty| Param { name: Sym::X, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();

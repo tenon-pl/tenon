@@ -217,19 +217,22 @@ fn calls_in(b: &Block, out: &mut FxHashSet<FnId>) {
     }
 }
 
-/// Whether a call of the function `me` in `b` calls it in tail position giving its function
-/// parameter `q`, its `k`-th, an argument other than `q`.
-pub(super) fn gives_new(b: &Block, me: FnId, k: usize, q: LocalId) -> bool {
+/// Notes in `new` which of the parameters `params` of the function `me` a call of it in tail position in
+/// `b` gives an argument other than the parameter itself.
+pub(super) fn given_new(b: &Block, me: FnId, params: &[Param], new: &mut [bool]) {
     if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| gives_new(b, me, k, q));
+        return tenon_lang::rt::on_new_stack(|| given_new(b, me, params, new));
     }
-    b.stmts.iter().any(|s| match &s.kind {
-        StmtKind::Let(_, r) | StmtKind::Do(r) => {
-            let here = matches!(r, Rhs::Call(c) if c.f == me && c.tail == Tail::Loop { through: false } && c.args.get(k) != Some(&Atom::Local(q)));
-            here || walk::blocks(r).any(|b| gives_new(b, me, k, q))
+    for s in &b.stmts {
+        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+        if let Rhs::Call(c) = r
+            && c.f == me
+            && c.tail == (Tail::Loop { through: false })
+        {
+            params.iter().zip(&mut *new).enumerate().for_each(|(k, (q, new))| *new |= c.args.get(k) != Some(&Atom::Local(q.local)));
         }
-        _ => false,
-    })
+        walk::blocks(r).for_each(|b| given_new(b, me, params, new));
+    }
 }
 
 /// Whether the statement `s` binds the local `l`, inside its blocks too.

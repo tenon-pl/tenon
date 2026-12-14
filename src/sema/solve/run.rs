@@ -36,6 +36,7 @@ impl Solver {
                 debug_assert!(self.all.iter().all(|c| c.outcome.is_some()), "a constraint not decided");
                 self.look_back();
                 if self.errors.is_empty() {
+                    self.types.shorten();
                     return Ok(());
                 }
                 continue;

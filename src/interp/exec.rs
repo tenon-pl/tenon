@@ -1316,8 +1316,10 @@ struct Cc<'f> {
     /// The locals the code of each temporary made part of the statement reading it reads; none
     /// where it may read any.
     fused_reads: Vec<Option<Box<[LocalId]>>>,
+    /// The temporaries in the `fused` of a statement being made, which holds the last read first.
+    fusing: Vec<bool>,
     /// The locals the statement being made takes out of their places, and its block.
-    moving: (Vec<LocalId>, u32),
+    moving: Moving,
     /// The locals a function value applied in place copies when it runs (`inline`).
     pinned: Vec<bool>,
     /// The locals a call of a built-in may borrow where they are (`lend`).
@@ -1326,6 +1328,27 @@ struct Cc<'f> {
     /// it or put early,
     /// and no function value is applied in place (`naively`).
     naive: bool,
+}
+
+/// The locals a statement takes out of their places, and the block it is in.
+struct Moving {
+    /// Each with which operand of the statement it is, by the local.
+    locals: Vec<(LocalId, usize)>,
+    /// The first of those operands.
+    first: usize,
+    block: u32,
+}
+
+impl Default for Moving {
+    fn default() -> Self {
+        Moving { locals: Vec::new(), first: usize::MAX, block: 0 }
+    }
+}
+
+impl Moving {
+    fn place(&self, l: LocalId) -> Option<usize> {
+        self.locals.binary_search_by_key(&l, |(m, _)| *m).ok().map(|i| self.locals[i].1)
+    }
 }
 
 /// The block whose statements are being made, as `Cc::blk` numbers it; 0 for none.
@@ -1340,15 +1363,16 @@ impl<'f> Cc<'f> {
         count(&f.body, &mut uses);
         let mut moves = FastMap::default();
         let naive = naive();
-        crate::ir::own::last_reads(f, &Default::default(), &[], &mut |s, m| {
+        crate::ir::own::last_reads(f, &Default::default(), &[], &mut |s, mut m| {
             if !m.is_empty() && !naive {
+                m.sort_unstable();
                 moves.insert(std::ptr::from_ref(s) as usize, m);
             }
         }, &mut |_, _| {});
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], moving: (Vec::new(), 0), pinned: vec![false; n], lendable, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1464,7 +1488,7 @@ impl<'f> Cc<'f> {
         let mut i = 0;
         while i < stmts.len() {
             let st = stmts[i];
-            self.moving = (self.moved(st, &all_ops[i]), here.0);
+            self.moving = self.moved(st, &all_ops[i], here);
             i += 1;
             match &st.kind {
                 StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
@@ -1489,13 +1513,14 @@ impl<'f> Cc<'f> {
                 self.store(&mut pending, &mut out)?;
                 nest = 1;
             }
+            self.fuse(&mut fused);
             let deferred = match &st.kind {
                 StmtKind::Let(l, _) => (!self.naive || *ret == Atom::Local(*l)) && self.local(*l).kind == LocalKind::Temp && self.uses[*l as usize] == 1 && direct.binary_search(l).is_ok() && !self.is_static(*l),
                 _ => false,
             };
             let code: Option<S> = match &st.kind {
                 StmtKind::Let(l, r) if deferred => {
-                    self.fused_reads[*l as usize] = self.reads_of(r, &all_ops[i - 1], &fused);
+                    self.fused_reads[*l as usize] = self.reads_of(r, &all_ops[i - 1]);
                     let ex = self.rhs(r, &mut fused, here)?;
                     pending.push((*l, ex));
                     self.nest[*l as usize] = nest;
@@ -1557,15 +1582,20 @@ impl<'f> Cc<'f> {
         let mut fused = pending.split_off(pending.len() - k);
         self.store(&mut pending, &mut out)?;
         self.moving = outer;
+        self.fuse(&mut fused);
         let ret = self.operand(ret, &mut fused, here)?;
         Ok(BlockCode { stmts: out.into(), ret })
     }
 
-    /// Whether the statement being made takes one of `ops`, which it reads first, out of a place
-    /// the code of the temporary `l` reads.
-    fn taken_before(&self, l: LocalId, ops: &[Option<LocalId>]) -> bool {
-        let reads = |m: &LocalId| self.fused_reads[l as usize].as_ref().is_none_or(|ls| ls.contains(m));
-        !self.moving.0.is_empty() && ops.iter().flatten().any(|m| self.moving.0.contains(m) && reads(m))
+    /// Whether the statement being made takes a local out of a place the code of the temporary `l` reads,
+    /// before the operand `before` of it.
+    fn taken_before(&self, l: LocalId, before: usize) -> bool {
+        let m = &self.moving;
+        m.first < before
+            && match &self.fused_reads[l as usize] {
+                Some(ls) => ls.iter().any(|l| m.place(*l).is_some_and(|p| p < before)),
+                None => true,
+            }
     }
 
     /// How the closure of the rule `id` made here finds its number.
@@ -1583,6 +1613,12 @@ impl<'f> Cc<'f> {
                 IdCode::Slot(self.slot(l))
             }
         }
+    }
+
+    /// Makes the values `pending` waited with, in order, the `fused` of a statement.
+    fn fuse(&mut self, fused: &mut [(LocalId, Opd)]) {
+        fused.reverse();
+        fused.iter().for_each(|(l, _)| self.fusing[*l as usize] = true);
     }
 
     /// The statements that store the values `pending` waits with, in order.
@@ -1603,7 +1639,7 @@ impl<'f> Cc<'f> {
         for (l, _) in pending.iter().rev() {
             // Nothing reads it a second time.
             match ops[..before].iter().rposition(|o| *o == Some(*l)) {
-                Some(p) if first_var.is_none_or(|v| p < v) && !self.taken_before(*l, &ops[..p]) => {
+                Some(p) if first_var.is_none_or(|v| p < v) && !self.taken_before(*l, p) => {
                     k += 1;
                     before = p;
                 }
@@ -1613,15 +1649,14 @@ impl<'f> Cc<'f> {
         k
     }
 
-    /// The locals of the frame the code of `r`, reading `ops` with `fused` made part of it,
-    /// reads; none where it may read any.
-    fn reads_of(&self, r: &Rhs, ops: &[Option<LocalId>], fused: &[(LocalId, Opd)]) -> Option<Box<[LocalId]>> {
+    /// The locals of the frame the code of `r`, reading `ops`, reads; none where it may read any.
+    fn reads_of(&self, r: &Rhs, ops: &[Option<LocalId>]) -> Option<Box<[LocalId]>> {
         if !matches!(r, Rhs::Atom(_) | Rhs::Global(_) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
             return None;
         }
         let mut out = Vec::new();
         for l in ops.iter().flatten() {
-            match self.touch(&Atom::Local(*l), fused) {
+            match self.touch(&Atom::Local(*l)) {
                 Touch::Locals(ls) => out.extend(ls),
                 Touch::Any => return None,
             }
@@ -1667,9 +1702,17 @@ impl<'f> Cc<'f> {
     /// The locals `st`, which reads `ops`, takes out of their places: those `own::last_reads`
     /// finds it may move that it reads once and that no function value applied in place copies,
     /// since that one reads them where it is applied.
-    fn moved(&self, st: &ir::Stmt, ops: &[Option<LocalId>]) -> Vec<LocalId> {
-        let Some(ms) = self.moves.get(&(std::ptr::from_ref(st) as usize)) else { return Vec::new() };
-        ms.iter().copied().filter(|l| !self.pinned[*l as usize] && ops.iter().filter(|o| **o == Some(*l)).count() == 1).collect()
+    fn moved(&self, st: &ir::Stmt, ops: &[Option<LocalId>], here: Here) -> Moving {
+        let mut out = Moving { block: here.0, ..Moving::default() };
+        let Some(ms) = self.moves.get(&(std::ptr::from_ref(st) as usize)) else { return out };
+        let moved = |l: &LocalId| !self.pinned[*l as usize] && ms.binary_search(l).is_ok();
+        out.locals = ops.iter().enumerate().filter_map(|(i, o)| o.filter(moved).map(|l| (l, i))).collect();
+        out.locals.sort_unstable();
+        if out.locals.windows(2).any(|w| w[0].0 == w[1].0) {
+            out.locals = out.locals.chunk_by(|a, b| a.0 == b.0).filter(|r| r.len() == 1).map(|r| r[0]).collect();
+        }
+        out.first = out.locals.iter().map(|(_, i)| *i).min().unwrap_or(usize::MAX);
+        out
     }
 
     /// The locals a statement reads itself, in the order it reads them; `None` for a literal.
@@ -1722,7 +1765,10 @@ impl<'f> Cc<'f> {
             Atom::Nothing => return Ok(Opd::Ex(Ex::V(Box::new(|_| Ok(Value::Nothing))))),
             Atom::Local(l) => *l,
         };
-        if let Some(i) = fused.iter().position(|(x, _)| *x == l) {
+        if self.fusing[l as usize]
+            && let Some(i) = fused.iter().rposition(|(x, _)| *x == l)
+        {
+            self.fusing[l as usize] = false;
             return Ok(fused.remove(i).1);
         }
         if self.is_fn(l) && (self.statics[l as usize].is_some() || self.fnp[l as usize].is_some()) {
@@ -1749,7 +1795,7 @@ impl<'f> Cc<'f> {
 
     fn fn_src(&mut self, a: &Atom, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<FnSrc> {
         if let Atom::Local(l) = a
-            && !fused.iter().any(|(x, _)| x == l)
+            && !self.fusing[*l as usize]
         {
             if let Some(c) = &self.statics[*l as usize] {
                 return Ok(FnSrc::Static(c.clone()));
@@ -1838,7 +1884,7 @@ impl<'f> Cc<'f> {
 
     /// Whether the statement being made, in the block `here`, takes `l` out of its place.
     fn takes(&self, l: LocalId, here: Here) -> bool {
-        (!self.naive && self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.1 == here.0 && self.moving.0.contains(&l))
+        (!self.naive && self.uses[l as usize] == 1 && self.blk[l as usize] == here.0 && self.local(l).kind == LocalKind::Temp) || (self.moving.block == here.0 && self.moving.place(l).is_some())
     }
 
     /// The place in the frame of what `a` reads, for a call of a built-in that only borrows
@@ -1870,7 +1916,7 @@ impl<'f> Cc<'f> {
 
     fn call(&mut self, c: &'f ir::Call, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let reads: Vec<Touch> = match c.tail {
-            Tail::Loop { .. } => c.args.iter().chain([&c.input]).map(|a| self.touch(a, fused)).collect(),
+            Tail::Loop { .. } => c.args.iter().chain([&c.input]).map(|a| self.touch(a)).collect(),
             Tail::No => Vec::new(),
         };
         let mut args = Vec::new();
@@ -1913,10 +1959,10 @@ impl<'f> Cc<'f> {
     }
 
     /// What evaluating `a` as an operand of the statement being made may read of the frame.
-    fn touch(&self, a: &Atom, fused: &[(LocalId, Opd)]) -> Touch {
+    fn touch(&self, a: &Atom) -> Touch {
         match a {
             Atom::Local(l) if self.is_fn(*l) => Touch::Any,
-            Atom::Local(l) if fused.iter().any(|(x, _)| x == l) => self.fused_reads[*l as usize].as_ref().map_or(Touch::Any, |ls| Touch::Locals(ls.to_vec())),
+            Atom::Local(l) if self.fusing[*l as usize] => self.fused_reads[*l as usize].as_ref().map_or(Touch::Any, |ls| Touch::Locals(ls.to_vec())),
             Atom::Local(l) => Touch::Locals(vec![*l]),
             _ => Touch::Locals(Vec::new()),
         }
@@ -1941,14 +1987,26 @@ impl<'f> Cc<'f> {
             (Atom::Nothing, None) => Put::Keep,
             (_, None) => Put::Drop,
         };
-        let evaluated: Vec<bool> = puts.iter().chain([&input]).map(|p| !matches!(p, Put::Keep)).collect();
+        // What those evaluated after one may read.
+        let (mut any, mut read) = (false, vec![false; f.locals.len()]);
+        let add = |t: &Touch, any: &mut bool, read: &mut [bool]| match t {
+            Touch::Locals(ls) => ls.iter().for_each(|l| read[*l as usize] = true),
+            Touch::Any => *any = true,
+        };
+        if !matches!(input, Put::Keep) {
+            add(&reads[puts.len()], &mut any, &mut read);
+        }
         let mut later = 0;
-        for (k, put) in puts.iter_mut().enumerate() {
-            let Put::Now(at) = *put else { continue };
-            let l = f.params[k].local;
-            if !matches!(at, At::Own(_)) || (k + 1..evaluated.len()).any(|j| evaluated[j] && reads[j].may_read(l)) {
+        for (k, put) in puts.iter_mut().enumerate().rev() {
+            let evaluated = !matches!(put, Put::Keep);
+            if let Put::Now(at) = *put
+                && (!matches!(at, At::Own(_)) || any || read[f.params[k].local as usize])
+            {
                 *put = Put::Later(at);
                 later += 1;
+            }
+            if evaluated {
+                add(&reads[k], &mut any, &mut read);
             }
         }
         (later <= LATER).then(|| (puts.into(), input))
@@ -2520,15 +2578,6 @@ enum Put {
 enum Touch {
     Locals(Vec<LocalId>),
     Any,
-}
-
-impl Touch {
-    fn may_read(&self, l: LocalId) -> bool {
-        match self {
-            Touch::Locals(ls) => ls.contains(&l),
-            Touch::Any => true,
-        }
-    }
 }
 
 fn deeper_by(env: &Run, name: crate::sym::Sym, k: u8, f: &mut dyn FnMut() -> Result<Value, Error>) -> Result<Value, Error> {

@@ -72,3 +72,30 @@ impl<T> IntoIterator for ListSet<T> {
         self.list.into_iter()
     }
 }
+
+/// Finds where a list that does not change first has a key: a short list by a scan, a longer one in a
+/// table made at the first search.
+pub(crate) struct Places<K>(std::cell::OnceCell<FastMap<K, usize>>);
+
+impl<K> Default for Places<K> {
+    fn default() -> Self {
+        Places(Default::default())
+    }
+}
+
+impl<K: Copy + Eq + std::hash::Hash> Places<K> {
+    const SHORT: usize = 16;
+
+    #[inline]
+    pub(crate) fn of<T>(&self, list: &[T], key: impl Fn(&T) -> K, k: K) -> Option<usize> {
+        if list.len() <= Self::SHORT {
+            return list.iter().position(|x| key(x) == k);
+        }
+        let table = self.0.get_or_init(|| {
+            let mut out = FastMap::default();
+            list.iter().enumerate().for_each(|(i, x)| _ = out.entry(key(x)).or_insert(i));
+            out
+        });
+        table.get(&k).copied()
+    }
+}

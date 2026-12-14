@@ -362,8 +362,9 @@ impl ClosureWalk {
         let reads = self.once(reads);
         let binds = self.once(binds.into_iter().filter(|l| self.first[*l as usize] <= start || self.last[*l as usize] > end).collect());
         if let Some(m) = outer {
-            let own = |l: &LocalId| c.captures.iter().any(|(_, i)| i == l);
-            self.reads.extend(reads.iter().filter(|l| !own(l) && self.effect[**l as usize] <= m));
+            self.serial += 1;
+            c.captures.iter().for_each(|(_, i)| self.seen[*i as usize] = self.serial);
+            self.reads.extend(reads.iter().filter(|l| self.seen[**l as usize] != self.serial && self.effect[**l as usize] <= m));
             self.binds.extend_from_slice(&binds);
         }
         self.of.insert(std::ptr::from_ref(c) as usize, (reads, binds));

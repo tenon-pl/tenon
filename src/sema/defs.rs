@@ -773,6 +773,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         }
         _ => {}
     }
+    let places = crate::hash::Places::default();
     for (i, n) in params.iter().enumerate() {
         if n.contains('.') {
             return Err(format!("{what}: a local name has no '.': {n}"));
@@ -784,7 +785,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         if taken {
             return Err(format!("{what}: parameter {n} is the name of a variable, function or definition"));
         }
-        if *n == name || params[..i].contains(n) {
+        if *n == name || places.of(params, |p| *p, *n) != Some(i) {
             return Err(format!("{what}: parameter {n} is written twice"));
         }
     }
@@ -793,6 +794,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         b.assigned(&mut p.assigned);
     }
     p.params = params.iter().zip(types).map(|(n, t)| (*n, t.clone())).collect();
+    p.places = places;
     let inline = kind == DefKind::Inline;
     let read = (|| -> Result<_, String> {
         let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None)) };
@@ -809,9 +811,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     })();
     let (pipe, lead) = read?;
     let last = lead.filter(|_| op.is_none());
-    let (mut read_names, mut read_params) = (Vec::new(), Vec::new());
+    let (mut read_names, mut read_params) = (Vec::new(), vec![false; params.len()]);
     crate::interp::eval::reads(&pipe, &mut read_names, &mut read_params);
-    let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, (n, _))| !read_params.contains(i) && lead != Some(*n)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.0)).collect();
+    let notes: Vec<String> = p.params.iter().enumerate().filter(|(i, (n, _))| !read_params[*i] && lead != Some(*n)).map(|(_, u)| format!("{what}: parameter {} is never used in the body", u.0)).collect();
     let names: Vec<Sym> = params.clone();
     let mut seeds = types.clone();
     let lead_at = last.as_ref().map(|_| names.len() - 1);
@@ -849,7 +851,7 @@ impl<'a> Read<'a> {
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, at_call: self.at_call, infix: self.kind == DefKind::Inline && self.op.is_some(),
-            names: &self.names, params: &self.seeds, written: &self.written, lead: self.lead_at,
+            names: &self.names, places: &self.p.places, params: &self.seeds, written: &self.written, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe, declared: self.declared.as_deref(),
         }
     }
