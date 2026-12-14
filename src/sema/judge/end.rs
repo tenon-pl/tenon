@@ -7,6 +7,7 @@ use crate::sema::core::draft::Need as Needed;
 use crate::sema::check::Dropped;
 use crate::sema::solve::{Roles, Written};
 use crate::types::traits::{FREE, Ob, Want, Who};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 type Called = (Arc<crate::sema::ast::RoleCall>, bool);
@@ -99,17 +100,21 @@ impl Judge<'_> {
         let functions: Vec<u32> = self.later.values().filter(|l| function(l)).map(|l| l.i).collect();
         let texts = if self.own.is_empty() { &self.texts[..] } else { std::slice::from_ref(&self.texts[k]) };
         let def = self.own.get(k).map(|o| o.def);
-        let mut marks = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
-        let mut before = match def {
-            Some(d) => d.stands(),
-            None if self.steps.value.is_some() => Stands::Value,
-            None => Stands::Nothing,
-        };
-        for (i, p) in texts {
-            marks = Marks::solved(&self.own, def, &functions, before, marks, p);
-            if marks[*i as usize].gives {
-                before = Stands::Value;
+        let mut marks = Cow::Borrowed(&self.marks[..]);
+        if !functions.is_empty() {
+            let mut all = self.marks[..texts.first().map_or(0, |(i, _)| *i as usize)].to_vec();
+            let mut before = match def {
+                Some(d) => d.stands(),
+                None if self.steps.value.is_some() => Stands::Value,
+                None => Stands::Nothing,
+            };
+            for (i, p) in texts {
+                all = Marks::solved(&self.own, def, &functions, before, all, p);
+                if all[*i as usize].gives {
+                    before = Stands::Value;
+                }
             }
+            marks = Cow::Owned(all);
         }
         let mut out = Vec::new();
         let text = text::Text::of(self);
