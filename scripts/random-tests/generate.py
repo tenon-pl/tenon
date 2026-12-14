@@ -6,7 +6,8 @@ TYPES), <it> of the type asked for, <f>, <f2>, <ff> what is written for a parame
 two, of one that gives a function,
 <apply> a function that applies one of two to what it is given,
 <any> an expression of no known type. After the type, ^ says that a value comes from the step before
-it, - that none does, and NAME:TYPE a variable the expression may read.
+it, - that none does, and NAME:TYPE a variable the expression may read. Now and then a number is read
+from a tuple of 13 to 30 positions (LONG).
 """
 import random
 import re
@@ -288,6 +289,30 @@ BY_TYPE = {
 }
 BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
 
+# A number read from a tuple of 13 to 30 positions: <long> the tuple, <names> what takes it apart,
+# <sum> the sum of the positions named.
+LONG = """
+(<names> = <long> |> <sum>)
+(w = <long> |> <names> = w |> <sum>)
+(w = <long> |> <names> = (kk w) |> <sum>)
+(w = <long> |> (print w) |> <names> = w |> <sum>)
+(w = <long> |> w = (if <num> w <long> 0) |> <names> = w |> <sum>)
+(w = <long> |> (w == <long>) + (w < <long>) + (w == (nop w)))
+(w = (<long>, <num>) |> (w1, w2) = (ap kk w) |> <names> = w1 |> <sum> + w2)
+(w = (list.one <long>) |> (case (some w1) (<names> = w1 |> <sum>) none <num-> (list.index 0 (distinct (list.concat w w)))))
+(w = <long> |> c2:num = 0 |> (list.map (v:num = id |> <names> = w |> w = <long> |> c2 = c2 + <sum>) <list>) |> <names> = w |> c2 + <sum>)
+(w = <long> |> (list.map (v:num = id |> <names> = w |> v + <sum>) <list>) |> (else 0 (list.index 1)))
+""".strip().splitlines()
+
+# What a position of a long tuple is, how its name is written and the number read from it.
+POSITIONS = {
+    "num": ("{}", "{}"),
+    "pair": ("{}", "(sm {})"),
+    "opt": ("{}", "(else 1 {})"),
+    "list": ("{}", "(else 2 (list.index 0 {}))"),
+    "fn": ("{}:num->num", "({} 3)"),
+}
+
 FOR_PARAMETER = {
     "f": ["inc", "id", "(add <num^>)", "<num^>", "<fn->", "<fn->", "(<num^> |> inc)", "(<num^> |> (add 2))"],
     "apply": ["hp", "hq", "hw", "ap"],
@@ -341,8 +366,25 @@ class Maker:
             own = [f"(fn_of {n})" for n in own]
         if depth <= 0 or self.chance(0.15):
             return self.one(LEAVES[t] + (["id", "inc"] if fed and t == "num" else []) + own * 3)
+        if t == "num" and self.chance(0.01):
+            return self.long(depth, names, fed)
         options = BY_TYPE[t] if self.chance(0.75) else ANY_TYPE + [f"(q:{TYPES[t]} = <it> |> <it q:{t}>)"]
         return self.fill(self.one(options), depth - 1, names, fed, t)
+
+    def long(self, depth, names, fed):
+        """A number read from a tuple of 13 to 30 positions (LONG)."""
+        template = self.one(LONG)
+        kinds = ["num"] * 6 + ["pair", "opt", "list"] + ([] if any(s in template for s in ("==", "print", "distinct")) else ["fn"])
+        kinds = [self.one(kinds) for _ in range(self.random.randint(13, 30))]
+        read = sorted(self.random.sample(range(len(kinds)), self.random.randint(1, 4)))
+        named = [POSITIONS[t][0].format(f"p{k}") if k in read else "_" for k, t in enumerate(kinds)]
+        total = " + ".join(POSITIONS[kinds[k]][1].format(f"p{k}") for k in read)
+
+        def made(_):
+            return "(" + ", ".join(f"<{t}>" if self.chance(0.1) else self.one(LEAVES[t]) for t in kinds) + ")"
+
+        template = template.replace("<names>", f"({', '.join(named)})").replace("<sum>", total)
+        return self.fill(re.sub("<long>", made, template), depth - 1, names, fed)
 
     def untyped(self, depth, names):
         r = self.random.random()

@@ -400,6 +400,11 @@ pub mod unfit {
         s.len()
     }
 
+    #[allow(clippy::type_complexity)]
+    pub fn wide(x: (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64)) -> (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) {
+        x
+    }
+
     pub fn pairs() -> Vec<(String, usize)> {
         Vec::new()
     }
@@ -723,6 +728,84 @@ pub mod forms {
 
     pub fn queue(n: u64) -> VecDeque<(usize, Option<bool>)> {
         (0..n).map(|k| (k as usize, (k > 0).then_some(k % 2 == 0))).collect()
+    }
+}
+
+/// Functions whose Rust tuples have more than 12 positions.
+pub mod long {
+    use super::Tally;
+    use std::fmt::Write;
+
+    type Nums = (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64);
+
+    /// Each position passed as another Rust type.
+    #[allow(clippy::type_complexity)]
+    pub fn told(t: (&u64, &str, String, usize, bool, u32, Option<&str>, Vec<String>, u64, u64, u64, u64, (u64, isize))) -> String {
+        let mut s = format!("{} {} {} {} {} {}", t.0, t.1, t.2, t.3, t.4, t.5);
+        write!(s, " {:?} {:?} {} {} {} {} {:?}", t.6, t.7, t.8, t.9, t.10, t.11, t.12).unwrap();
+        s
+    }
+
+    pub fn from(n: u64) -> Nums {
+        (n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n + 9, n + 10, n + 11, n + 12)
+    }
+
+    /// Positions borrowed from `s`.
+    #[allow(clippy::type_complexity)]
+    pub fn pieces(s: &str) -> Result<(&str, Option<&str>, usize, bool, u64, u64, u64, u64, u64, u64, u64, u64, (Vec<&str>, Nums)), std::num::ParseIntError> {
+        let n = s.split(' ').next().unwrap_or("").parse()?;
+        Ok((s, s.split(' ').nth(1), s.len(), true, 1, 2, 3, 4, 5, 6, 7, 8, (s.split(' ').collect(), from(n))))
+    }
+
+    /// The sum of both, the long one inside a short one.
+    pub fn both(t: (u64, Nums)) -> (Nums, u64) {
+        let n = t.1;
+        (n, t.0 + n.0 + n.12)
+    }
+
+    /// The count of the last position, a value held in an `Rc`.
+    pub fn counted(t: (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, &Tally)) -> u64 {
+        t.0 + super::count(t.12)
+    }
+
+    pub fn swap<A, B>(t: (A, B)) -> (B, A) {
+        (t.1, t.0)
+    }
+
+    pub fn apply(f: impl Fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> u64, x: u64) -> u64 {
+        f(x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6, x + 7, x + 8, x + 9, x + 10, x + 11, x + 12)
+    }
+
+    /// A long tuple beside the value after the call of a `&mut`.
+    pub fn step(n: &mut u64) -> Nums {
+        *n += 1;
+        from(*n)
+    }
+
+    /// Values after the call that make a long tuple with the result.
+    #[allow(clippy::too_many_arguments)]
+    pub fn steps(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64, e: &mut u64, f: &mut u64, g: &mut u64, h: &mut u64, i: &mut u64, j: &mut u64, k: &mut u64, l: &mut u64) -> usize {
+        let all = [a, b, c, d, e, f, g, h, i, j, k, l];
+        let n = all.len();
+        all.into_iter().for_each(|x| *x += 1);
+        n
+    }
+
+    /// A label of `t`, which a conversion of a program calls.
+    pub fn label(t: (&str, usize)) -> String {
+        format!("{}{}", t.0, t.1)
+    }
+
+    pub fn labels(ts: &[(&str, usize)]) -> String {
+        ts.iter().map(|t| label(*t)).collect()
+    }
+
+    pub fn pushed(xs: &mut Vec<u64>) {
+        xs.push(xs.len() as u64)
+    }
+
+    pub fn size(xs: impl AsRef<[u64]>) -> String {
+        format!("size {}", xs.as_ref().len())
     }
 }
 

@@ -126,6 +126,16 @@ pub fn shorter(k: i32, s: &Sym) -> i32 {
     (size(s) as i32).wrapping_sub(k)
 }
 
+pub fn first_of_two<A, B>(t: (A, B)) -> A {
+    t.0
+}
+
+/// `x` where `f` gives a value for it.
+pub fn held_for<A: Clone, S: Step<A, A>>(cx: &Cx, f: &S, x: A) -> Result<A, Error> {
+    f.call(cx, x.clone())?;
+    Ok(x)
+}
+
 pub fn low32(n: u32) -> u32 {
     n
 }
@@ -438,6 +448,9 @@ pub fn library() -> Library {
     l.typed("toy.memo", typed!(memo::<Syms>));
     l.typed("toy.kept", typed!(kept::<RunCond<Sym>>));
     l.typed("toy.skip", typed!(skip::<Value>));
+    l.typed("toy.held_num", typed!(held_for::<Value, RunStep<Value, Value>>));
+    l.typed("toy.held_long", typed!(held_for::<Value, RunStep<Value, Value>>));
+    l.typed("toy.first_of_two", typed!(first_of_two::<Value, Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
     l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));

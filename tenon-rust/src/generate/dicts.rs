@@ -5,6 +5,7 @@ use tenon_lang::ir::*;
 use super::{R, Gen, Pass, pass_of, CX_ARG};
 use super::types::{head_matches, matches_ty, sum_of, unfold, word};
 use super::calls::host_path;
+use super::tuples::field;
 
 impl<'p> Gen<'p> {
     // Dictionaries: eq, ord and show of a type, each a function.
@@ -115,6 +116,7 @@ impl<'p> Gen<'p> {
 
     fn dict_body(&mut self, m: Dm, t: &Ty) -> R<String> {
         if let Ty::Tuple(ts) = t {
+            let field = |k| field(k, ts.len());
             let mut ds = Vec::new();
             for x in ts.iter() {
                 ds.push(self.dict_fn(m, x)?);
@@ -123,6 +125,7 @@ impl<'p> Gen<'p> {
             match m {
                 Dm::Eq => {
                     for (k, d) in ds.iter().enumerate() {
+                        let k = field(k);
                         writeln!(s, "    if !{d}(cx, &a.{k}, &b.{k})? {{ return Ok(false); }}").unwrap();
                     }
                     s += "    Ok(true)";
@@ -130,12 +133,13 @@ impl<'p> Gen<'p> {
                 Dm::Lt | Dm::Le => {
                     for (k, x) in ts.iter().enumerate() {
                         let (lt, le) = (self.dict_fn(Dm::Lt, x)?, self.dict_fn(Dm::Le, x)?);
+                        let k = field(k);
                         writeln!(s, "    if {lt}(cx, &a.{k}, &b.{k})? {{ return Ok(true); }}\n    if !{le}(cx, &a.{k}, &b.{k})? {{ return Ok(false); }}").unwrap();
                     }
                     write!(s, "    Ok({})", m == Dm::Le).unwrap();
                 }
                 Dm::Show => {
-                    let parts: Vec<String> = ds.iter().enumerate().map(|(k, d)| format!("{d}(cx, &x.{k})?")).collect();
+                    let parts: Vec<String> = ds.iter().enumerate().map(|(k, d)| format!("{d}(cx, &x.{})?", field(k))).collect();
                     write!(s, "    Ok(format!(\"({})\", {}))", vec!["{}"; parts.len()].join(", "), parts.join(", ")).unwrap();
                 }
             }

@@ -2,6 +2,7 @@ use rustc_hash::FxHashSet;
 use std::fmt::Write;
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr};
+use super::tuples::{bare, joined, tuple_of};
 use super::types::{copy, sum_of, word};
 use super::body::{Fc, borrowed, local};
 
@@ -247,7 +248,7 @@ impl<'f> Fc<'f> {
     pub(super) fn closure_params(&self, c: &Closure) -> String {
         match c.params.len() {
             1 => self.name(c.params[0]),
-            _ => format!("({})", c.params.iter().map(|p| format!("mut {}", self.name(*p))).collect::<Vec<_>>().join(", ")),
+            _ => tuple_of(&c.params.iter().map(|p| format!("mut {}", self.name(*p))).collect::<Vec<_>>(), bare),
         }
     }
 
@@ -344,7 +345,7 @@ impl<'f> Fc<'f> {
         }
         let arg = match xs.len() {
             1 => xs.pop().unwrap(),
-            _ => format!("({},)", xs.join(", ")),
+            _ => tuple_of(&xs, joined),
         };
         let cx = self.cx();
         let call = match lent {

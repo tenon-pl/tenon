@@ -437,6 +437,7 @@ macro_rules! same_tuples {
 }
 
 same_tuples!(
+    (A0 0),
     (A0 0, A1 1),
     (A0 0, A1 1, A2 2),
     (A0 0, A1 1, A2 2, A3 3),
@@ -874,6 +875,7 @@ macro_rules! owned_tuples {
 }
 
 owned_tuples!(
+    (C0 X0 0),
     (C0 X0 0, C1 X1 1),
     (C0 X0 0, C1 X1 1, C2 X2 2),
     (C0 X0 0, C1 X1 1, C2 X2 2, C3 X3 3),
@@ -1445,10 +1447,26 @@ macro_rules! conv_tuples {
                 }
             }
         }
+
+        impl<$($a: Conv),*> Positions for ($($a,)*) {
+            fn values(&self, out: &mut Vec<crate::interp::eval::Value>) {
+                $(out.push(self.$k.value());)*
+            }
+            fn read(vs: &[crate::interp::eval::Value], only: bool) -> Self {
+                ($($a::of_taken(&vs[$k], only),)*)
+            }
+        }
+
+        impl<$($a: std::fmt::Debug),*> Fields for ($($a,)*) {
+            fn fields(&self, d: &mut std::fmt::DebugTuple) {
+                $(d.field(&self.$k);)*
+            }
+        }
     )*};
 }
 
 conv_tuples!(
+    (A0 0),
     (A0 0, A1 1),
     (A0 0, A1 1, A2 2),
     (A0 0, A1 1, A2 2, A3 3),
@@ -1461,6 +1479,100 @@ conv_tuples!(
     (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7, A8 8, A9 9, A10 10),
     (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7, A8 8, A9 9, A10 10, A11 11)
 );
+
+/// The Rust type of a tuple type of more than 12 positions: `H` the Rust tuple of the first 12, `T`
+/// that of the others, of 1 to 12 or a `Long`. It compares, orders, hashes and is written as one
+/// tuple of all the positions.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Long<H, T>(pub H, pub T);
+
+impl<H: Same, T: Same> Same for Long<H, T> {
+    fn same(&self, o: &Self) -> bool {
+        self.0.same(&o.0) && self.1.same(&o.1)
+    }
+}
+
+impl<'a, X, Y, H: Part<'a, X>, T: Part<'a, Y>> Part<'a, Long<X, Y>> for Long<H, T> {
+    #[inline(always)]
+    fn part(x: &'a Long<X, Y>) -> Long<H, T> {
+        Long(H::part(&x.0), T::part(&x.1))
+    }
+}
+
+impl<C, D, H: Owned<C>, T: Owned<D>> Owned<Long<C, D>> for Long<H, T> {
+    #[inline(always)]
+    fn owned(c: Long<C, D>, name: &str) -> Result<Long<H, T>, Error> {
+        Ok(Long(H::owned(c.0, name)?, T::owned(c.1, name)?))
+    }
+}
+
+impl<A, B, H: Out<A>, T: Out<B>> Out<Long<A, B>> for Long<H, T> {
+    #[inline(always)]
+    fn out(a: Long<A, B>) -> Long<H, T> {
+        Long(H::out(a.0), T::out(a.1))
+    }
+}
+
+impl<'a, A, B, H: Out<&'a A>, T: Out<&'a B>> Out<&'a Long<A, B>> for Long<H, T> {
+    #[inline(always)]
+    fn out(a: &'a Long<A, B>) -> Long<H, T> {
+        Long(H::out(&a.0), T::out(&a.1))
+    }
+}
+
+/// The positions of a compiled tuple among those of the tuple it is part of (`Long`).
+pub trait Positions: Sized {
+    fn values(&self, out: &mut Vec<crate::interp::eval::Value>);
+    /// The positions from the first of `vs` on, `only` as `Conv::of_taken`.
+    fn read(vs: &[crate::interp::eval::Value], only: bool) -> Self;
+}
+
+impl<H: Positions, T: Positions> Positions for Long<H, T> {
+    fn values(&self, out: &mut Vec<crate::interp::eval::Value>) {
+        self.0.values(out);
+        self.1.values(out);
+    }
+    fn read(vs: &[crate::interp::eval::Value], only: bool) -> Self {
+        Long(H::read(vs, only), T::read(&vs[12..], only))
+    }
+}
+
+impl<H: Positions, T: Positions> Conv for Long<H, T> {
+    fn value(&self) -> crate::interp::eval::Value {
+        let mut vs = Vec::new();
+        self.values(&mut vs);
+        crate::interp::eval::Value::Tuple(Rc::new(vs.into()))
+    }
+    fn of(v: &crate::interp::eval::Value) -> Self {
+        Self::of_taken(v, false)
+    }
+    fn of_taken(v: &crate::interp::eval::Value, only: bool) -> Self {
+        match v {
+            crate::interp::eval::Value::Tuple(vs) => Self::read(vs, only && Rc::strong_count(vs) == 1),
+            _ => unreachable!("a tuple, which the check gives"),
+        }
+    }
+}
+
+/// The positions of a tuple written by `Debug` among those of the tuple it is part of (`Long`).
+pub trait Fields {
+    fn fields(&self, d: &mut std::fmt::DebugTuple);
+}
+
+impl<H: Fields, T: Fields> Fields for Long<H, T> {
+    fn fields(&self, d: &mut std::fmt::DebugTuple) {
+        self.0.fields(d);
+        self.1.fields(d);
+    }
+}
+
+impl<H: Fields, T: Fields> std::fmt::Debug for Long<H, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let mut d = f.debug_tuple("");
+        self.fields(&mut d);
+        d.finish()
+    }
+}
 
 /// What a value of a compiled sum carries, shared: dropped on a new stack where this one runs
 /// low, so no depth of nesting of a value overflows it.
