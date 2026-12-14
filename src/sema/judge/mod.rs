@@ -269,6 +269,8 @@ struct Judge<'a> {
     called: Vec<(u32, bool)>,
     /// The types of the parameters without one written that are read alone as a value.
     alone_values: Vec<T>,
+    /// The types not known yet where what hangs on them was read.
+    untold: Vec<T>,
     /// The bindings of the function variables, by body and variable, in the order of the text: the node
     /// and the type it is bound with.
     functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
@@ -332,7 +334,10 @@ impl<'a> Reads for Judge<'a> {
         (self.scope, self.body) = (l.scope, l.body);
         let told = how == Reading::Told;
         if !matches!(l.is, Is::Lacks { .. }) {
-            self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(l.to.ty));
+            let on = self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(l.to.ty));
+            if !told {
+                self.untold.extend(on);
+            }
         }
         let t = match (l.is, one_param(&s.types, l.to.ty)) {
             (Is::Lacks { takes, gives }, _) => {

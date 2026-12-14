@@ -299,3 +299,12 @@ assert
 # expect warning: def (z x): parameter x is never used in the body
 # expect warning: def (y x f): parameter x is never used in the body
 # expect value: 1
+
+# ---
+# `(z g x 1)` is read before the type of `g` is known, which its own place `x` tells.
+(import imports.flow)
+(def (z x:_->_ g n) (w (z g x 1)))
+(def (w x:_->_) id)
+1
+
+# expect error: def (z x g n): with g:_->_ written, the type found for it, (z g x 1) is read in another way: write it

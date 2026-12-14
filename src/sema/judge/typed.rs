@@ -34,12 +34,12 @@ pub(super) struct Typed<'j, 'a> {
 
 impl Judge<'_> {
     /// Whether the types found, once written, may change how a body is read: a parameter read as a value
-    /// is a function, what was taken for one is at the place of a value and would read that at the call, or
-    /// a junction told the type of a value.
+    /// is a function, what was read before a type was known hangs on one, what was taken for one is at the
+    /// place of a value and would read that at the call, or a junction told the type of a value.
     pub(super) fn may_change(&self, s: &mut Solver) -> bool {
         let function = |t: T| s.types.function(t).is_some();
         let value = |l: &Later| matches!(l.is, Is::Placed) && l.v.is_none() && self.own[l.body].def.at_call && s.types.head(l.to.ty).is_some() && !function(l.to.ty);
-        self.alone_values.iter().any(|t| function(*t)) || self.later.values().any(value) || s.told_by_step()
+        self.alone_values.iter().chain(&self.untold).any(|t| function(*t)) || self.later.values().any(value) || s.told_by_step()
     }
 }
 
@@ -100,18 +100,21 @@ impl<'j, 'a> Typed<'j, 'a> {
     /// The fewest of `of`, whose types change `c`, that do, and what they change.
     fn fewest(&self, mut of: Vec<Param>, mut c: Change) -> (Vec<Param>, Change) {
         let mut size = of.len().div_ceil(2);
-        while of.len() > 1 {
-            let part = (0..of.len()).step_by(size).find_map(|k| {
+        loop {
+            let mut k = 0;
+            while k < of.len() {
                 let mut left = of.clone();
                 left.drain(k..(k + size).min(of.len()));
-                Some((self.change(&left)?, left))
-            });
-            match part {
-                Some((d, left)) => (of, c) = (left, d),
-                None if size == 1 => break,
-                None => {}
+                let part = if left.is_empty() { None } else { self.change(&left) };
+                match part {
+                    Some(d) => (of, c) = (left, d),
+                    None => k += size,
+                }
             }
-            size = size.div_ceil(2).min(of.len());
+            if size == 1 {
+                break;
+            }
+            size = size.div_ceil(2);
         }
         (of, c)
     }
