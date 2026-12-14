@@ -101,7 +101,7 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
             }
             let drops = j.drops(s, k, &mut false);
             let draft = Draft { drops, ..Fill::new(j, s, &scope, k).draft(body, vars) };
-            let _ = d.wheres.2.set(Box::new(draft));
+            let _ = d.wheres.1.set(Box::new(draft));
             out.push(DefTypes { params, last, result, obs });
         }
         Ok(out)

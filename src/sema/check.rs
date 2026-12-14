@@ -233,10 +233,11 @@ pub(crate) struct Checked {
 
 /// Writes to `cell` the dictionary of `show` for a value of type `t`, `who` what writes it.
 fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), String> {
-    use crate::types::traits::{Core, Ob, Owner, Want, Who, core_for, solve};
-    let want = Want::Trait(core_for(Core::Show, who)?);
-    let ob = Ob { want, args: vec![t], cell: cell.clone(), who: Who::Text(who.into()) };
-    solve(&[Owner { what: String::new(), wheres: Default::default(), obs: vec![ob], before: None }], &[])
+    use crate::types::traits::{Core, Ob, Want, Who, core_for, missing, sources};
+    let ob = Ob { want: Want::Trait(core_for(Core::Show, who)?), args: vec![t], who: Who::Text(who.into()) };
+    missing(&ob)?;
+    cell.set_dicts(sources(&ob.want, &ob.args, &ob.who, &Vec::new())?.into());
+    Ok(())
 }
 
 /// Whether a value of type `t` is or holds a function value, which has no `show`.

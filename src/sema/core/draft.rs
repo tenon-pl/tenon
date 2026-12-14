@@ -103,7 +103,7 @@ impl std::fmt::Debug for Drafts {
 /// The core of the function `d`, whose program defines `defs`, its calls of `@inline` functions
 /// expanded by those of `inlines`; the body of an `@inline` one in no scope.
 pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
-    let draft = d.wheres.2.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
+    let draft = d.wheres.1.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
     let Draft { text, first, params, needs, .. } = &**draft;
     let mut body = draft.body.term(&draft.types);
     let mut vars: Vec<Var> = typed(&draft.vars, &draft.types).collect();

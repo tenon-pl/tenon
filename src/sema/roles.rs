@@ -82,7 +82,7 @@ pub(crate) fn applies(d: &Def) -> bool {
 /// its parameters in order and none of them converted; a run calls it in place of the body.
 fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
     use super::core::{Callee, Kind};
-    let draft = run.wheres.2.get()?;
+    let draft = run.wheres.1.get()?;
     let body = draft.body.term(&draft.types);
     let mut t = &body;
     while let Kind::Scope(b) = &t.kind {

@@ -99,7 +99,7 @@ impl Judge<'_> {
         order.iter().for_each(|t| _ = w.ty(*t));
         (0..self.needs.len()).filter(|n| self.needs[*n].0 == k).map(|n| {
             let Needed { want, args, who } = self.obligation(s, &mut w, order.len() as u32, n);
-            Ob { want, args, cell: self.needs[n].1.cloned().unwrap_or_default(), who: Who::Named(who) }
+            Ob { want, args, who: Who::Named(who) }
         }).collect()
     }
 
