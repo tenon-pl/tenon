@@ -81,7 +81,6 @@ pub(crate) enum Kind {
     /// An assignment to a global variable in it holds until its end.
     Scope(Box<Term>),
     /// What the types decide, by its place in the list of the judgement that writes it (`judge`).
-    #[cfg(debug_assertions)]
     Later(u32),
 }
 
@@ -113,6 +112,7 @@ pub(crate) enum Callee {
     /// A built-in, a tag or the method of a trait.
     Builtin(BuiltinRef),
     /// `==` of a type whose values compare by their structure, with no dictionary.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     Same(BuiltinRef),
     /// A `@junction`, its first argument the step, a function value of one parameter.
     Join(Arc<RoleCall>, Joins),
@@ -201,6 +201,7 @@ impl Callee {
         }
     }
 
+    #[cfg(debug_assertions)]
     /// The signature it is called by.
     pub(crate) fn sig(&self) -> &crate::types::Sig {
         match self {

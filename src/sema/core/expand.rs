@@ -165,7 +165,6 @@ impl Put<'_, '_, '_> {
                 Kind::Block(ss, t.as_ref().map(|t| Box::new(self.term(t))))
             }
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
-            #[cfg(debug_assertions)]
             Kind::Later(_) => unreachable!("a function written"),
         };
         Term { kind, ty: self.ty(&t.ty), from: t.from.clone() }

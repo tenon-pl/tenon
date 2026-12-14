@@ -938,7 +938,6 @@ fn needs(ob: &Ob, set: &mut Wheres) -> Result<(), String> {
 }
 
 /// The error where `ob`, of the top level or of a checked function, needs what no implementation has.
-#[cfg(debug_assertions)]
 pub(crate) fn missing(ob: &Ob) -> Result<(), String> {
     needs(ob, &mut Vec::new())
 }
