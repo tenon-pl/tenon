@@ -252,11 +252,12 @@ impl<'a> Judge<'a> {
     /// The core of the steps `ps`, solved.
     fn draft(mut self, s: &Solver, scope: &Scope, ps: &[&'a Pipe], drops: Vec<Dropped>) -> TopDraft {
         let steps = std::mem::take(&mut self.steps);
+        let firsts: Vec<u32> = self.texts[self.texts.len() - ps.len()..].iter().map(|(i, _)| *i).collect();
         let mut fill = Fill::new(&mut self, s, scope, 0);
         let mut items = Vec::with_capacity(ps.len());
-        for (p, (mut stmts, value)) in ps.iter().zip(steps.items) {
+        for ((p, first), (mut stmts, value)) in ps.iter().zip(firsts).zip(steps.items) {
             stmts.iter_mut().for_each(|s| fill.stmt(s));
-            items.push(Item { at: std::ptr::from_ref(*p) as usize, stmts, value });
+            items.push(Item { at: std::ptr::from_ref(*p) as usize, first, stmts, value });
         }
         let (vars, needs) = fill.done();
         let after = self.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();

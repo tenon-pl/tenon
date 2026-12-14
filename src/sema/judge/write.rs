@@ -11,32 +11,32 @@ use crate::sema::solve::{Outcome, Use, Written};
 use crate::types::traits::DictSrc;
 
 /// What a term is once the constraint of it is decided.
-pub(super) enum Open<'a> {
+pub(super) enum Open {
     Is(Term),
     /// A value at a place.
-    Goes(Goes<'a>),
+    Goes(Goes),
     /// The variable, handed to a step, as the reader at this place of the `join` takes it.
     Fed { join: Id, reader: usize, of: VarId, have: T, takes: T },
     /// The variable handed to a step by a junction, and whether the step gives what it was given.
     Join { id: Id, of: VarId, step: Term, passes: bool },
 }
 
-pub(super) struct Goes<'a> {
+pub(super) struct Goes {
     pub(super) id: Id,
     pub(super) term: Term,
     pub(super) to: T,
-    pub(super) how: How<'a>,
+    pub(super) how: How,
 }
 
 /// The function value made of what is written at a place that takes one.
-pub(super) struct How<'a> {
+pub(super) struct How {
     pub(super) holds: Kept,
     /// What gives the function is evaluated where that is called.
     pub(super) tail: bool,
     /// So does one that is a function written out, not as it says itself.
     pub(super) all: bool,
     pub(super) node: Option<u64>,
-    pub(super) from: Option<&'a Pipe>,
+    pub(super) from: Option<u32>,
 }
 
 pub(super) fn ty(t: T) -> Ty {
@@ -65,13 +65,13 @@ pub(super) fn scope(t: Term) -> Term {
     Term::new(Kind::Scope(Box::new(t)), ty)
 }
 
-impl How<'_> {
+impl How {
     /// The function value `f` written as this says.
     pub(super) fn on(&self, mut f: Term) -> Term {
         if let Kind::Fn(g) = &mut f.kind {
             g.node = self.node;
         }
-        f.from = self.from.cloned();
+        f.from = self.from;
         f
     }
 }
@@ -101,9 +101,10 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     }
 
     pub(super) fn draft(mut self, mut body: Term, params: Vec<VarId>) -> Draft {
+        let (first, text) = self.j.texts[self.body];
         self.term(&mut body);
         let (vars, needs) = self.done();
-        Draft { vars, params, body, needs, drops: Vec::new() }
+        Draft { text: text.clone(), first, vars, params, body, needs, drops: Vec::new() }
     }
 
     /// The variables and what is needed, once every term is filled.
@@ -175,7 +176,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     *v = *w;
                 }
                 if let Some((l, ty)) = self.lits.get(v) {
-                    *t = Term::new(Kind::Lit(l.clone()), ty.clone());
+                    *t = Term::new(Kind::Lit(Box::new(l.clone())), ty.clone());
                     return;
                 }
             }
@@ -220,7 +221,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let made = |v: VarId| vars[v as usize].name.base.is_empty();
         match s {
             Stmt::Let(v, Term { kind: Kind::Lit(l), ty, .. }) if made(*v) => {
-                self.lits.insert(*v, (l.clone(), ty.clone()));
+                self.lits.insert(*v, ((**l).clone(), ty.clone()));
                 false
             }
             Stmt::Let(v, Term { kind: Kind::Var(w), .. }) if made(*v) && made(*w) => {
@@ -294,7 +295,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         }
     }
 
-    fn opened(&mut self, open: Open<'a>) -> Term {
+    fn opened(&mut self, open: Open) -> Term {
         match open {
             Open::Is(mut t) => {
                 self.term(&mut t);
@@ -348,7 +349,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             true => Callee::Join(r, Joins { applies }),
             false => Callee::Convert(r),
         };
-        Term::new(Kind::Call(CoreCall { callee, types, dicts, args }), ty)
+        Term::new(Kind::Call(Box::new(CoreCall { callee, types, dicts, args })), ty)
     }
 
     /// `t`, filled, of the type `have`, as the constraint `id` took it to the type `to`.
@@ -392,12 +393,12 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
             }
             _ => match (wrapped(self), &t.kind) {
                 (Some(whole), _) => {
-                    let (from, node) = (t.from.clone().or_else(|| how.from.cloned()), how.node);
+                    let (from, node) = (t.from.or(how.from), how.node);
                     let f = self.taken(t, have, to, whole, how.holds);
                     written_as(f, from, node)
                 }
                 (None, Kind::Fn(_)) => {
-                    let from = t.from.clone();
+                    let from = t.from;
                     written_as(t, from, how.node)
                 }
                 (None, _) => t,
@@ -409,7 +410,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     /// the tuple of them where `whole`, else of the first one.
     fn taken(&mut self, mut f: Term, have: T, to: T, whole: bool, holds: Kept) -> Term {
         let (ps, r) = self.s.types.function(have).map(|(ps, r)| (ps.to_vec(), r)).expect("a function");
-        let from = f.from.clone();
+        let from = f.from;
         let mut out = Vec::new();
         while let Kind::Block(ss, Some(t)) = &mut f.kind {
             out.append(ss);
@@ -457,7 +458,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
 }
 
 /// The function value `f`, or the one it gives last, written as `from`; `node` where it is one.
-fn written_as(mut f: Term, from: Option<Pipe>, node: Option<u64>) -> Term {
+fn written_as(mut f: Term, from: Option<u32>, node: Option<u64>) -> Term {
     if let Kind::Fn(g) = &mut f.kind
         && g.of.is_none()
     {
@@ -479,7 +480,7 @@ fn written_as(mut f: Term, from: Option<Pipe>, node: Option<u64>) -> Term {
 pub(super) fn called(callee: Callee, types: Vec<Ty>, dicts: Arc<[DictSrc]>, mut args: Vec<Term>, arms: Option<Vec<Arm>>, gives: Ty) -> Term {
     let kind = match arms {
         Some(arms) => Kind::Case(Box::new(Case { of: args.pop().expect("a value taken apart"), arms })),
-        None => Kind::Call(CoreCall { callee, types, dicts, args }),
+        None => Kind::Call(Box::new(CoreCall { callee, types, dicts, args })),
     };
     Term::new(kind, gives)
 }

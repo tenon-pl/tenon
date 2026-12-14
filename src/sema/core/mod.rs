@@ -55,16 +55,20 @@ pub(crate) struct Code {
     /// `Ty::Nothing` for no result, whatever the body gives.
     pub(crate) result: Ty,
     pub(crate) body: Term,
+    /// The nodes of the text its terms are written from (`Term::from`).
+    pub(crate) nodes: Vec<Pipe>,
     /// It may assign a global variable no scope in it ends.
     pub(crate) binds: bool,
 }
 
-/// A term, its type, and the node it is written from, which names it in messages.
+/// A term and its type.
 pub(crate) struct Term {
     pub(crate) kind: Kind,
     /// `Ty::Nothing` where it gives no value.
     pub(crate) ty: Ty,
-    pub(crate) from: Option<Pipe>,
+    /// The node it is written from, which names it in messages: its place in `Code::nodes`, in a `Draft`
+    /// its number in the text.
+    pub(crate) from: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -72,8 +76,8 @@ pub(crate) enum Kind {
     Var(VarId),
     /// A global variable, by its place in `vars::VARS`.
     Global(usize),
-    Lit(Lit),
-    Call(Call),
+    Lit(Box<Lit>),
+    Call(Box<Call>),
     /// A function value called on all its parameters.
     Apply(Box<Term>, Vec<Term>),
     Fn(Box<Fn>),
@@ -170,7 +174,7 @@ impl Clone for Term {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.clone());
         }
-        Term { kind: self.kind.clone(), ty: self.ty.clone(), from: self.from.clone() }
+        Term { kind: self.kind.clone(), ty: self.ty.clone(), from: self.from }
     }
 }
 
@@ -179,8 +183,8 @@ impl Term {
         Term { kind, ty, from: None }
     }
 
-    pub(crate) fn from(mut self, p: &Pipe) -> Term {
-        self.from = Some(p.clone());
+    pub(crate) fn from(mut self, node: u32) -> Term {
+        self.from = Some(node);
         self
     }
 }

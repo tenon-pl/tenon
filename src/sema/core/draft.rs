@@ -10,6 +10,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::interp::run::Gives;
 use crate::sema::ast::Slot;
 use crate::sema::check::Dropped;
+use crate::sema::judge::nodes;
 use crate::sema::program::Compiled;
 use crate::types::traits::{Want, sources};
 use std::sync::Mutex;
@@ -25,8 +26,10 @@ pub(crate) struct Need {
 }
 
 /// A function; the variable `k` of its types is that of its signature.
-#[derive(Clone)]
 pub(crate) struct Draft {
+    /// What it is written from and the number of its first node.
+    pub(crate) text: Pipe,
+    pub(crate) first: u32,
     pub(crate) vars: Vec<Var>,
     pub(crate) params: Vec<VarId>,
     pub(crate) body: Term,
@@ -51,6 +54,8 @@ pub(crate) struct TopDraft {
 pub(crate) struct Item {
     /// The address of the step (`Top::pipe`).
     pub(crate) at: usize,
+    /// The number of its first node.
+    pub(crate) first: u32,
     pub(crate) stmts: Vec<Stmt>,
     /// The value before the next step.
     pub(crate) value: Option<VarId>,
@@ -92,7 +97,8 @@ impl std::fmt::Debug for Drafts {
 /// expanded by those of `inlines`; the body of an `@inline` one in no scope.
 pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
     let draft = d.wheres.2.get().ok_or_else(|| format!("{}: its body is not checked", d.full()))?;
-    let Draft { mut vars, params, mut body, needs, .. } = (**draft).clone();
+    let Draft { text, first, params, needs, .. } = &**draft;
+    let (mut vars, mut body) = (draft.vars.clone(), draft.body.clone());
     for (v, n) in params.iter().zip(d.params.iter().map(|p| p.name).chain(d.last)) {
         vars[*v as usize].name = n.into();
     }
@@ -110,9 +116,9 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
     }
     let mut tr = Writer::new(defs, d.sig.vars(), inlines);
     (tr.vars, tr.params) = (vars, params.clone());
-    let mut f = Finish { needs: &needs, wheres: &d.wheres.get(), tr };
+    let mut f = Finish { needs, wheres: &d.wheres.get(), text: nodes(text), first: *first, tr };
     f.value(&mut body)?;
-    Ok(f.tr.finish(d.text, d.wheres.get(), params, d.sig.result.clone(), body))
+    Ok(f.tr.finish(d.text, d.wheres.get(), params.clone(), d.sig.result.clone(), body))
 }
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each
@@ -134,7 +140,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
     let mut modules: Vec<(usize, Sym)> = Vec::new();
     let mut out = Vec::new();
     let mut now: Vec<Option<(*const TopDraft, Vec<VarId>)>> = vec![None; c.seqs.len() + 1];
-    let mut f = Finish { needs: &[], wheres: &Vec::new(), tr };
+    let mut f = Finish { needs: &[], wheres: &Vec::new(), text: Vec::new(), first: 0, tr };
     for t in c.program[from..].iter().filter(|t| t.run) {
         if modules.last().is_none_or(|(_, m)| *m != module(t.seq)) {
             modules.push((out.len(), module(t.seq)));
@@ -164,6 +170,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         let at = &now[t.seq].as_ref().expect("a draft begun").1;
         f.needs = &d.needs;
         let item = &d.items[i];
+        (f.text, f.first) = (nodes(&t.pipe), item.first);
         for s in &item.stmts {
             let mut s = s.clone();
             renumber_stmt(&mut s, at);
@@ -242,12 +249,16 @@ struct Finish<'d, 'c> {
     tr: Writer<'c>,
     needs: &'d [Need],
     wheres: &'d Wheres,
+    /// The nodes of the text under way, and the number of the first.
+    text: Vec<&'d Pipe>,
+    first: u32,
 }
 
 impl Finish<'_, '_> {
     /// `t` with the statements it runs before its value in it.
     fn value(&mut self, t: &mut Term) -> R<()> {
         if matches!(t.kind, Kind::Var(_) | Kind::Global(_) | Kind::Lit(_)) {
+            t.from = self.node(t.from);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -342,7 +353,13 @@ impl Finish<'_, '_> {
                 c.arms.iter_mut().try_for_each(|a| self.value(&mut a.body))?;
             }
         }
+        t.from = self.node(t.from);
         Ok(Some(t))
+    }
+
+    /// The place in the `Code` of the node of this number.
+    fn node(&mut self, n: Option<u32>) -> Option<u32> {
+        n.map(|n| self.tr.node(self.text[(n - self.first) as usize]))
     }
 
     fn stmt(&mut self, s: Stmt, out: &mut Vec<Stmt>) -> R<()> {

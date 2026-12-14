@@ -47,6 +47,17 @@ fn each_part<'a>(p: &'a Pipe, f: &mut dyn FnMut(&'a Pipe)) {
     }
 }
 
+/// The nodes of `p` by their number, that of `p` the first.
+pub(crate) fn nodes(p: &Pipe) -> Vec<&Pipe> {
+    fn add<'a>(p: &'a Pipe, out: &mut Vec<&'a Pipe>) {
+        out.push(p);
+        each_part(p, &mut |q| deep(|| add(q, out)));
+    }
+    let mut out = Vec::new();
+    add(p, &mut out);
+    out
+}
+
 /// Adds the local variables `p` names to `out`.
 pub(super) fn names(p: &Pipe, out: &mut Vec<Name>) {
     let mut left = vec![p];

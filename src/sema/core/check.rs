@@ -58,20 +58,20 @@ struct Check<'c> {
     fns: usize,
 }
 
-/// `t` as written, else the term itself, on one short line.
-fn at(t: &Term) -> String {
-    let mut s = t.from.as_ref().map_or_else(|| t.to_string(), crate::sema::ast::show);
-    if let Some((i, _)) = s.char_indices().nth(160) {
-        s.truncate(i);
-    }
-    s
-}
-
 impl<'c> Check<'c> {
+    /// `t` as written, else the term itself, on one short line.
+    fn at(&self, t: &Term) -> String {
+        let mut s = t.from.map_or_else(|| t.to_string(), |n| crate::sema::ast::show(&self.c.nodes[n as usize]));
+        if let Some((i, _)) = s.char_indices().nth(160) {
+            s.truncate(i);
+        }
+        s
+    }
+
     fn same(&self, t: &Term, want: &Ty, what: impl std::ops::FnOnce() -> String) -> R<()> {
         match t.ty == *want {
             true => Ok(()),
-            false => Err(format!("{} is {}, where {} is {want}", at(t), t.ty, what())),
+            false => Err(format!("{} is {}, where {} is {want}", self.at(t), t.ty, what())),
         }
     }
 
@@ -108,7 +108,7 @@ impl<'c> Check<'c> {
         let ty = self.ty(t)?;
         match ty == t.ty {
             true => Ok(()),
-            false => Err(format!("{} is {}, not {} as written", at(t), ty, t.ty)),
+            false => Err(format!("{} is {}, not {} as written", self.at(t), ty, t.ty)),
         }
     }
 
@@ -125,11 +125,11 @@ impl<'c> Check<'c> {
                 self.term(f)?;
                 let (ps, r) = f.ty.params_of();
                 if args.is_empty() || args.len() != ps.len() {
-                    return Err(format!("{} is {}, called with {} arguments", at(f), f.ty, args.len()));
+                    return Err(format!("{} is {}, called with {} arguments", self.at(f), f.ty, args.len()));
                 }
                 for (a, p) in args.iter().zip(ps) {
                     self.term(a)?;
-                    self.same(a, p, || format!("a parameter of {}: {}", at(f), f.ty))?;
+                    self.same(a, p, || format!("a parameter of {}: {}", self.at(f), f.ty))?;
                 }
                 r.clone()
             }
@@ -164,7 +164,7 @@ impl<'c> Check<'c> {
                 self.term(t)?;
                 t.ty.clone()
             }
-            Kind::Later(_) => return Err(format!("{} is not decided", at(t))),
+            Kind::Later(_) => return Err(format!("{} is not decided", self.at(t))),
         })
     }
 
@@ -182,12 +182,12 @@ impl<'c> Check<'c> {
             }
             Stmt::Unpack(vs, t) => {
                 self.term(t)?;
-                let ts = t.ty.positions().filter(|ts| ts.len() == vs.len()).ok_or_else(|| format!("{} is {}, no tuple of {}", at(t), t.ty, vs.len()))?;
+                let ts = t.ty.positions().filter(|ts| ts.len() == vs.len()).ok_or_else(|| format!("{} is {}, no tuple of {}", self.at(t), t.ty, vs.len()))?;
                 for (v, p) in vs.iter().zip(ts) {
                     let Some(v) = v else { continue };
                     self.binds(*v)?;
                     if self.var(*v) != p {
-                        return Err(format!("{} holds {}, its position of {} is {p}", self.c.vars[*v as usize].name, self.var(*v), at(t)));
+                        return Err(format!("{} holds {}, its position of {} is {p}", self.c.vars[*v as usize].name, self.var(*v), self.at(t)));
                     }
                 }
                 Ok(())
@@ -199,12 +199,12 @@ impl<'c> Check<'c> {
     fn case(&mut self, t: &'c Term, c: &'c Case) -> R<Ty> {
         self.term(&c.of)?;
         let whole = &c.of.ty;
-        let sum = whole.sum().ok_or_else(|| format!("{} is {whole}, no sum", at(&c.of)))?;
+        let sum = whole.sum().ok_or_else(|| format!("{} is {whole}, no sum", self.at(&c.of)))?;
         let mut seen: Vec<Sym> = Vec::new();
         for a in &c.arms {
             let carried = match a.tag {
                 None => Some(whole.clone()),
-                Some(n) if seen.contains(&n) => return Err(format!("{} takes the tag {n} twice", at(t))),
+                Some(n) if seen.contains(&n) => return Err(format!("{} takes the tag {n} twice", self.at(t))),
                 Some(n) => {
                     seen.push(n);
                     sum.tag(n).ok_or_else(|| format!("{whole} has no tag {n}"))?.map(|t| crate::ir::unfold(t, whole))
@@ -213,24 +213,24 @@ impl<'c> Check<'c> {
             if let Some(v) = a.bind {
                 self.binds(v)?;
                 if Some(self.var(v)) != carried.as_ref() {
-                    return Err(format!("{}: the arm of {:?} binds {}, not {carried:?}", at(t), a.tag, self.var(v)));
+                    return Err(format!("{}: the arm of {:?} binds {}, not {carried:?}", self.at(t), a.tag, self.var(v)));
                 }
             }
             self.term(&a.body)?;
             if t.ty != Ty::Nothing {
-                self.same(&a.body, &t.ty, || format!("what {} gives", at(t)))?;
+                self.same(&a.body, &t.ty, || format!("what {} gives", self.at(t)))?;
             }
         }
         if c.arms.iter().all(|a| a.tag.is_some()) && seen.len() != sum.tags.len() {
-            return Err(format!("{} leaves out a tag of {whole}", at(t)));
+            return Err(format!("{} leaves out a tag of {whole}", self.at(t)));
         }
         Ok(t.ty.clone())
     }
 
     fn call(&mut self, t: &'c Term, c: &'c Call) -> R<Ty> {
         let sig = c.callee.sig();
-        let who = || format!("{} in {}", c.callee.name(), at(t));
-        c.args.iter().try_for_each(|a| self.term(a))?;
+                c.args.iter().try_for_each(|a| self.term(a))?;
+        let who = || format!("{} in {}", c.callee.name(), self.at(t));
         if c.types.len() != sig.vars() as usize {
             return Err(format!("{}: {} types for {} variables", who(), c.types.len(), sig.vars()));
         }
@@ -263,13 +263,13 @@ impl<'c> Check<'c> {
             self.source(d, tr, ty).map_err(|e| format!("{}: {e}", who()))?;
         }
         match &c.callee {
-            Callee::Join(r, _) => self.joins(r, c).map_err(|e| format!("{}: {e}", at(t)))?,
+            Callee::Join(r, _) => self.joins(r, c).map_err(|e| format!("{}: {e}", self.at(t)))?,
             Callee::Convert(r) => {
                 let [x] = &c.args[..] else { return Err(format!("{} takes one value", who())) };
                 if matches!(&x.kind, Kind::Call(c) if matches!(c.callee, Callee::Convert(_))) {
-                    return Err(format!("{} converts twice", at(t)));
+                    return Err(format!("{} converts twice", self.at(t)));
                 }
-                self.converts(r, &x.ty, &t.ty).map_err(|e| format!("{}: {e}", at(t)))?;
+                self.converts(r, &x.ty, &t.ty).map_err(|e| format!("{}: {e}", self.at(t)))?;
             }
             _ => {}
         }
