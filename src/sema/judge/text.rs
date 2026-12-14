@@ -229,7 +229,7 @@ impl<'t, 'a> Text<'t, 'a> {
                     }
                 }
             }
-            if self.j.mark(inner).reads && self.j.places.iter().any(|(i, _)| *i == inner) {
+            if self.j.mark(inner).reads.any() && self.j.places.iter().any(|(i, _)| *i == inner) {
                 return Err(true);
             }
             inner = *at;

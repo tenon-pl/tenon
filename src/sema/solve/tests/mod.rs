@@ -130,7 +130,7 @@ impl Run<'_> {
             }
             C::Read { on, untold, .. } => {
                 let on = self.ty(s, on);
-                s.read(at, on, *untold)
+                s.read(at, [on].into(), *untold)
             }
             C::Lacks { lacks, gives, to, .. } => {
                 let lacks: Vec<T> = lacks.iter().map(|t| self.ty(s, t)).collect();

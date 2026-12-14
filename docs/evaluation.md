@@ -525,6 +525,8 @@ When a choice depends on a type not yet decided (which junction, which conversio
 **Whether a value or a function is taken**
 
 - An argument of a parameter with no written type, or with `_` where its type is, can be read in two ways where it has a call that lacks its last argument: as a value, the call reading the value before it, or as the body of a function, reading what that function is given. The uses of the parameter decide which. When nothing does, it is an error: `(def (h p) 5 |> (p inc))`, where `inc` gives 6 or is the function `p` takes.
+- What the uses tell is as if it were written, in whatever order they stand: with a `tk2` that takes `g:(num->num)->(num->num)`, the `p` of `(def (h p) (tk2 p) |> (p (p inc)))` has that type, so the inner `(p inc)` is the function the outer call takes.
+- An argument that waits is read once the types it waits for are told, so a use inside it tells nothing before that.
 - With no value before it, `(p inc)` is read in one way: `inc` is the function value `num->num`, so `p` takes a function.
 - In `(def (h p) (p (p inc)))` what `p` gives is not told, and it is an error too. With `p:(num->num)->num`, the inner `(p inc)` is a `num`, and the outer call is given the function that always gives it; with `p:(num->num)->(num->num)`, the inner `(p inc)` is itself the function the outer call takes. Write the one that is meant.
 

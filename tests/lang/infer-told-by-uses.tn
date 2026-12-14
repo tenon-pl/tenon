@@ -1,0 +1,354 @@
+# A type that the uses of a parameter tell reads what is written as that type written does: `(p inc)` is
+# the function p takes where p gives one, and what a function p takes gives where p gives a number.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h p) (tk2 p) |> (p (p inc)))
+f:num->num = (h id)
+(f 1)
+
+# expect warning: h: (p (p inc)) does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 p) f:num->num = (p (p inc)) |> (tk2 p) + (f 1))
+(def (h2 p) a = (tk2 p) |> f:num->num = (p (p inc)) |> a + (f 1))
+(def (h3 p:(num->num)->(num->num)) f:num->num = (p (p inc)) |> (tk2 p) + (f 1))
+(print (h1 twice) (h2 twice) (h3 twice))
+
+# expect stderr: 8 8 8
+# expect signature h1: (h1 p:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->(num->num)) num
+
+# ---
+# After the use, which gives a value, as before it.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 p) (tk2 p) |> (tk (p (p inc))))
+(def (h2 p) (tk (p (p inc))) |> (tk2 p) + id)
+(print (h1 twice) (h2 twice))
+
+# expect stderr: 5 8
+# expect signature h1: (h1 p:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->(num->num)) num
+# expect warning: h1: (tk (p (p inc))) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g inc))
+(def (h1 p) (tk1 p) |> id + (p (p inc)))
+(def (h2 p) a = (p (p inc)) |> (tk1 p) + a)
+(print (h1 tk) (h2 tk))
+
+# expect stderr: 4 4
+# expect signature h1: (h1 p:(num->num)->num) num
+# expect signature h2: (h2 p:(num->num)->num) num
+
+# ---
+# Only the type of the inner function is told: what takes the argument takes what that gives.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 p q) a = (tk2 q) |> (p (q inc)) + a)
+(def (h2 p q) a = (p (q inc)) |> a + (tk2 q))
+(print (h1 tk twice) (h2 tk twice))
+
+# expect stderr: 6 6
+# expect signature h1: (h1 p:(num->num)->num q:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->num q:(num->num)->(num->num)) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 q) (tk (q inc)) + (tk2 q))
+(def (h2 p:(num->num)->num q) (p (q inc)) + (tk2 q))
+(def (h4 p:(num->num)->_ q:_->_) (p (q inc)) + (tk2 q))
+(print (h1 twice) (h2 tk twice) (h4 tk twice))
+
+# expect stderr: 6 6 6
+# expect signature h1: (h1 q:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->num q:(num->num)->(num->num)) num
+# expect signature h4: (h4 p:(num->num)->num q:(num->num)->(num->num)) num
+
+# ---
+# In a group: told by another function, and a parameter of another one.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (a n p) (if (n == 0) (tk (p (p inc))) (b n p) 0))
+(def (b n p) (tk2 p) + (a (n - 1) p))
+(def (c n p) (if (n == 0) 0 (d (p (p inc)) n p) 0))
+(def (d f n p) (tk f) + (tk2 p) + (c (n - 1) p))
+(print (a 0 twice) (a 1 twice) (c 1 twice))
+
+# expect stderr: 5 8 8
+# expect signature a: (a n:num p:(num->num)->(num->num)) num
+# expect signature b: (b n:num p:(num->num)->(num->num)) num
+# expect signature c: (c n:num p:(num->num)->(num->num)) num
+# expect signature d: (d f:num->num n:num p:(num->num)->(num->num)) num
+
+# ---
+# In a tuple, and a tuple given to a function.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (both t:(num, num->num)) (n, g:num->num) = t |> (g n))
+(def (h1 p) ((tk (p (p inc))), (tk2 p)))
+(def (h2 p) ((tk2 p), (both (2, (p (p inc))))))
+(def (h3 q p) ((q (2, (p (p inc)))), (both (3, (p inc))), (tk2 p), (tk4 q)))
+(def (tk4 g:(num, num->num)->num) (g (1, inc)))
+(print (h1 twice) (h2 twice) (h3 both twice))
+
+# expect stderr: (5, 3) (3, 6) (6, 5, 3, 2)
+# expect signature h1: (h1 p:(num->num)->(num->num)) (num, num)
+# expect signature h2: (h2 p:(num->num)->(num->num)) (num, num)
+# expect signature h3: (h3 q:(num, num->num)->num p:(num->num)->(num->num)) (num, num, num, num)
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def @inline (h1 p) (tk2 p) |> (tk (p (p inc))) + id)
+(def @inline (h2 p) a = (tk (p (p inc))) |> a + (tk2 p))
+(print (h1 twice) (h2 twice))
+
+# expect stderr: 8 8
+# expect signature h1: @inline (h1 p:(num->num)->(num->num)) num
+# expect signature h2: @inline (h2 p:(num->num)->(num->num)) num
+
+# ---
+# `_` tells no more than no type, so neither reads the value at the call.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g inc))
+(def @inline (h1 p) (tk1 p) + (p inc))
+(def @inline (h2 p:_->num) (tk1 p) + (p inc))
+(print (h1 tk) (h2 tk))
+
+# expect stderr: 4 4
+# expect signature h1: @inline (h1 p:(num->num)->num) num
+# expect signature h2: @inline (h2 p:(num->num)->num) num
+
+# ---
+# A branch is the body of a function, which a call that reads no value does not read: it is that function.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 n p) (if (n == (tk2 p)) (p inc) (p (p inc)) 1))
+(def (h2 n p:(num->num)->(num->num)) (if (n == (tk2 p)) (p inc) (p (p inc)) 1))
+(def (h3 x p) (x |> (case (some v) (tk (p (p inc))) none (tk2 p))))
+(def (h4 x p) (x |> (case (some v) v + (tk2 p) none (tk (p (p inc))))))
+(print (h1 3 twice) (h1 0 twice) (h2 3 twice) (h2 0 twice) (h3 (some 1) twice) (h3 none twice) (h4 none twice))
+
+# expect stderr: 3 5 3 5 5 3 5
+# expect signature h1: (h1 n:num p:(num->num)->(num->num)) num
+# expect signature h3: (h3 x:a? p:(num->num)->(num->num)) num
+# expect signature h4: (h4 x:num? p:(num->num)->(num->num)) num
+# expect warning: h3: variable v is bound and never read
+
+# ---
+# Where a function that takes a function is taken no value stands before what is written, in a branch too.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (kk g) g)
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 p) (if (tk2 p) (3 |> (tk2 (kk p))) 0 1))
+(def (h2 p) (if (tk2 p) ((p inc) |> g:num->num = id |> (g (tk2 (kk p)))) 0 1))
+(def (h3 p:(num->num)->(num->num)) (if (tk2 p) ((p inc) |> g:num->num = id |> (g (tk2 (kk p)))) 0 1))
+(print (h1 id) (h2 id) (h3 id))
+
+# expect stderr: 2 2 2
+# expect signature h1: (h1 p:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->(num->num)) num
+# expect warning: h1: (tk2 (kk p)) does not read the previous step's output, which is dropped
+# expect warning: h2: (g (tk2 (kk p))) does not read the previous step's output, which is dropped
+# expect warning: h3: (g (tk2 (kk p))) does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (tk g:num->num) (g 1))
+(def (tk3 g:((num->num)->num)->num) (g tk))
+(def (tk1 g:(num->num)->num) (g (id * 2)))
+(def (ap3 f:(num->num)->num) (f (id + 3)))
+(def (h1 p q) w = (tk3 p) + (tk1 q) |> (if (w > 0) (p (z = 1 |> q)) 1 2))
+(def (h2 p:((num->num)->num)->num q:(num->num)->num) w = (tk3 p) + (tk1 q) |> (if (w > 0) (p (z = 1 |> q)) 1 2))
+(print (h1 ap3 tk) (h2 ap3 tk))
+
+# expect stderr: 4 4
+# expect signature h1: (h1 p:((num->num)->num)->num q:(num->num)->num) num
+# expect warning: h1: variable z is bound and never read
+# expect warning: h2: variable z is bound and never read
+
+# ---
+# An operand of an `@inline` operator that is a function is that function.
+(import imports.flow)
+(infix left 5 ~~)
+(def @inline (~~ a:num f:num->num) (f a))
+(def (inc n:num) n + 1)
+(def (twice f:num->num n:num) (f (f n)))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h1 p) (tk2 p) |> id ~~ (p inc))
+(def (h2 p) a = 2 ~~ (p (p inc)) |> a + (tk2 p))
+(def (h3 p:(num->num)->(num->num)) (tk2 p) |> id ~~ (p inc))
+(print (h1 twice) (h2 twice) (h3 twice))
+
+# expect stderr: 5 9 5
+# expect signature h1: (h1 p:(num->num)->(num->num)) num
+# expect signature h2: (h2 p:(num->num)->(num->num)) num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g inc))
+(def (add3 a:num b:num c:num) a * 100 + (b * 10) + c)
+(def (ap g:(num, num)->num) (g (2, 3)))
+(def (h1 q) (tk1 q) + (ap (add3 (q inc))))
+(def (h2 q) (ap (add3 (q inc))) + (tk1 q))
+(def (h3 q:(num->num)->num) (ap (add3 (q inc))) + (tk1 q))
+(print (h1 tk) (h2 tk) (h3 tk))
+
+# expect stderr: 225 225 225
+# expect signature h1: (h1 q:(num->num)->num) num
+# expect signature h2: (h2 q:(num->num)->num) num
+
+# ---
+# A parameter without a type that comes first in the argument is called where a value stands before it,
+# and is its value where none does, even if a use then tells that a function is taken there.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g inc))
+(def (h1 p x) (tk1 p) + (tk x) |> (p (x |> inc)))
+(def (h2 p x) (p (x |> inc)) |> (tk1 p) + x)
+(print (h1 tk (id * 2)) (h2 tk 5))
+
+# expect stderr: 3 7
+# expect signature h1: (h1 p:(num->num)->num x:num->num) num
+# expect signature h2: (h2 p:(num->num)->num x:num) num
+# expect warning: h1: (p (x |> inc)) does not read the previous step's output, which is dropped
+# expect warning: h2: (tk1 p) + x does not read the previous step's output, which is dropped
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g inc))
+(def (h p x) a = (p (x |> inc)) |> a + (tk1 p) + (tk x))
+(h tk inc)
+
+# expect error: def (h p x): x goes where inc takes n:num and where tk takes g:num->num
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (h p x) (p (x |> inc)))
+(h (id * 2) 4)
+
+# expect signature h: (h p:num->a x:num) a
+# expect value: 10
+
+# ---
+# A function without a result at such a place hands on what that is given.
+(import imports.flow)
+(def (tell n:num) (print n))
+(def (tk g:num->num) (g 1))
+(def (tk1 g:(num->num)->num) (g (id * 5)))
+(def (h p) (p (tell 3)) + (tk1 p))
+(h tk)
+
+# expect stderr: 3
+# expect signature h: (h p:(num->num)->num) num
+# expect value: 6
+
+# ---
+# What nothing tells stays an error.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h p q) (tk2 p) |> (q (q inc)))
+1
+
+# expect error: def (h p q): nothing tells whether q takes a value or a function, and (q inc) is read in another way for each: write q:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (h p:(num->num)->num q) (p (q inc)))
+1
+
+# expect error: def (h p q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+
+# ---
+(import imports.flow)
+(infix left 5 ~~)
+(def @inline (~~ a:num f:num->num) (f a))
+(def (inc n:num) n + 1)
+(def (h q) 1 |> 2 ~~ (q inc))
+1
+
+# expect error: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (add3 a:num b:num c:num) a * 100 + (b * 10) + c)
+(def (ap g:(num, num)->num) (g (2, 3)))
+(def (h q) (ap (add3 (q inc))))
+1
+
+# expect error: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (h p) 5 |> (p inc))
+1
+
+# expect error: def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk1 g:(num->num)->num) (g inc))
+(def (tk g:num->num) (g 1))
+(def (h p) (tk1 p) |> f:num->num = (p (p inc)) |> (f 1))
+(h tk)
+
+# expect warning: h: (f 1) does not read the previous step's output, which is dropped
+# expect value: 2
+
+# ---
+# An argument that is read once the type of its place is known tells nothing before that, here that of q.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk2 g:(num->num)->(num->num)) f:num->num = (g inc) |> (f 1))
+(def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> id)))
+(h tk id)
+
+# expect error: def (h p q): p takes num->num; on the num it is given, ((q inc) |> w = (tk2 q) |> id) gives num->num, not a num

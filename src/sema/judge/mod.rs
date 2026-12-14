@@ -29,7 +29,7 @@ use crate::sym::{Full, Name};
 use crate::types::traits::Trait;
 use crate::types::{Rep, Ty};
 use faults::Wrong;
-use marks::{Mark, Marks, lacks};
+use marks::{Depends, Mark, Marks, lacks};
 use std::sync::Arc;
 use write::{Goes, How, Open, function, read, scope, ty, type_of};
 
@@ -84,15 +84,18 @@ struct Later<'a> {
     unread: bool,
     /// Where its term goes.
     open: u32,
-    /// For a call that lacks several parameters where a function is taken.
-    several: Option<Several>,
+    is: Is,
 }
 
+/// What is read later.
 #[derive(Clone, Copy)]
-struct Several {
-    /// The tuple of them.
-    takes: T,
-    gives: T,
+enum Is {
+    /// What is written at a place.
+    Placed,
+    /// An operand of an `@inline` operator (`Judge::operand`).
+    Operand,
+    /// A call that lacks several parameters, `takes` the tuple of them, where a function is taken.
+    Lacks { takes: T, gives: T },
 }
 
 /// The variables of a run, or of a function value that keeps copies of those around it.
@@ -225,18 +228,24 @@ impl<'a> Reads for Judge<'a> {
     fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
         let Some(l) = self.later.get(&id).copied() else { return };
         (self.scope, self.body, self.unread) = (l.scope, l.body, l.unread);
-        let t = match (l.several, how) {
-            (None, Reading::Told) => self.place(s, l.p, l.i, l.v, l.to),
-            (None, _) => {
-                let t = self.value_at(s, l.p, l.i, l.v, l.to.body);
-                self.goes(s, l.i, t, l.to, self.alone(l.p), l.p)
-            }
-            (Some(c), how) => {
+        let told = how == Reading::Told;
+        if !matches!(l.is, Is::Lacks { .. }) {
+            self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(l.to.ty));
+        }
+        let t = match (l.is, one_param(&s.types, l.to.ty)) {
+            (Is::Lacks { takes, gives }, _) => {
                 let Open::Is(t) = self.opened(l.open) else { unreachable!("the function of what a call lacks") };
                 match how {
-                    Reading::Step => self.lacking_step(s, t, c, &l),
+                    Reading::Step => self.lacking_step(s, t, takes, gives, &l),
                     _ => self.given(s, l.i, t, l.to, false, l.p),
                 }
+            }
+            (Is::Operand, _) => self.operand(s, l.p, l.i, l.v, l.to, told),
+            (Is::Placed, Some((a, r))) if how == Reading::Written => self.place_function(s, l.p, l.i, l.to, a, r, false),
+            (Is::Placed, _) if told => self.place(s, l.p, l.i, l.v, l.to),
+            (Is::Placed, _) => {
+                let t = self.value_at(s, l.p, l.i, l.v, l.to.body);
+                self.goes(s, l.i, t, l.to, self.alone(l.p), l.p)
             }
         };
         self.open[l.open as usize] = Open::Is(t);
@@ -393,7 +402,7 @@ impl<'a> Judge<'a> {
             None => self.place_open(s, p, i, v, to),
             Some(Con::Fn) if let Some(n) = self.macro_alone(p) => self.wrong(s, i, Wrong::Macro(n, Some(to.ty))),
             Some(Con::Fn) => match one_param(&s.types, to.ty) {
-                Some((a, r)) => self.place_function(s, p, i, to, a, r),
+                Some((a, r)) => self.place_function(s, p, i, to, a, r, true),
                 None => {
                     let t = self.itself(s, p, i);
                     self.goes(s, i, t, to, self.alone(p), p)
@@ -409,8 +418,10 @@ impl<'a> Judge<'a> {
 
     /// A place whose type is not known: where that decides how `p` is read, it waits.
     fn place_open(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
+        let mut on = self.hangs(s, p, i, v, Some(to.ty), false);
+        on.insert(0, to.ty);
         let m = self.mark(i);
-        let reads = m.reads || !m.gives;
+        let reads = m.reads.any() || !m.gives;
         if !reads && !ends_in_tuple(p) {
             let t = match p {
                 Pipe::Var(_) => self.itself(s, p, i),
@@ -418,18 +429,57 @@ impl<'a> Judge<'a> {
             };
             return self.goes(s, i, t, to, self.alone(p), p);
         }
-        let untold = if !reads || to.body || v.is_none() && !m.inner { Untold::Value } else { Untold::Error };
+        let untold = if !reads || to.body || v.is_none() && !m.inner.any() { Untold::Value } else { Untold::Error };
+        self.read_later(s, on, untold, p, i, v, to, Is::Placed)
+    }
+
+    /// `p` is read once one of the types `on` is known.
+    #[allow(clippy::too_many_arguments)]
+    fn read_later(&mut self, s: &mut Solver, on: Vec<T>, untold: Untold, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>, is: Is) -> Term {
         self.foresee(s, p);
-        let id = s.read(self.after(i), to.ty, untold);
+        let id = s.read(self.after(i), on.into(), untold);
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), to.ty);
-        self.wait(id, p, i, v, to, None);
+        self.wait(id, p, i, v, to, is);
         t
     }
 
+    /// The types not known yet that the reading of `p` hangs on, or that of its arguments where it lacks
+    /// `several` parameters.
+    fn hangs(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<T>, several: bool) -> Vec<T> {
+        let hangs = |j: &Self| Depends::Hangs == if several { j.mark(i).inner } else { j.mark(i).reads };
+        if ends_in_tuple(p) || !hangs(self) {
+            return Vec::new();
+        }
+        let on = self.again(s, p, i, v, to);
+        if hangs(self) { on } else { Vec::new() }
+    }
+
+    /// Finds the marks of `p` again, after `v` at a place of the type `to`, or where the step around
+    /// it is, by the types known now: the open ones met.
+    fn again(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<T>) -> Vec<T> {
+        let (all, on) = Marks::again(self, s, i, stands(v), to, p);
+        let i = i as usize;
+        self.marks[i..i + all.len()].copy_from_slice(&all);
+        on
+    }
+
+    /// The type that the variable `x`, called in the body of `def`, takes for the argument `n`, or its
+    /// own where that is not known.
+    fn argument(&self, s: &Solver, def: Option<&DefCheck>, x: &Slot, n: usize) -> Option<T> {
+        written_for(def, x)?;
+        let (Slot::Param(_, name, _) | Slot::Local(name, _)) = x else { return None };
+        let k = self.own.iter().position(|o| def.is_some_and(|d| std::ptr::eq(o.def, d)))?;
+        let (_, t) = *self.scopes[k].vars.get(name)?;
+        match s.types.function(t) {
+            Some((ps, _)) => ps.get(n).copied(),
+            None => s.types.head(t).is_none().then_some(t),
+        }
+    }
+
     /// `p` is read, as the term made last, once the constraint `id` tells how.
-    fn wait(&mut self, id: Id, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>, several: Option<Several>) {
+    fn wait(&mut self, id: Id, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>, is: Is) {
         let open = self.open.len() as u32 - 1;
-        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, unread: self.unread, open, several });
+        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, unread: self.unread, open, is });
     }
 
     /// Binds the variables `p`, read later, binds, for what follows it.
@@ -456,9 +506,9 @@ impl<'a> Judge<'a> {
         })
     }
 
-    /// `p` where a function of `a` giving `r` is taken.
-    fn place_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T) -> Term {
-        let m = self.mark(i);
+    /// `p` where a function of `a` giving `r` is taken; it may `wait` for the types its reading hangs on.
+    #[allow(clippy::too_many_arguments)]
+    fn place_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T, wait: bool) -> Term {
         // A function's name is that function.
         let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_)));
         let takes = matches!(s.types.head(a), Some(Con::Fn));
@@ -473,16 +523,21 @@ impl<'a> Judge<'a> {
             }
             return t;
         }
-        if self.lacks_several(p) && !m.inner {
+        let several = self.lacks_several(p);
+        if wait && let on = self.hangs(s, p, i, None, Some(to.ty), several) && !on.is_empty() {
+            return self.read_later(s, on, Untold::Written, p, i, None, to, Is::Placed);
+        }
+        let m = self.mark(i);
+        if several && !m.inner.any() {
             let t = self.beside(|j| j.value(s, p, i, None));
             let Some((ps, gives)) = s.types.function(type_of(&t)).map(|(ps, r)| (ps.to_vec(), r)) else { return self.given(s, i, t, to, false, p) };
             let takes = s.types.tuple(&ps);
             let id = s.lacks(self.after(i), &ps, gives, to.ty);
             let t = self.later(Open::Is(t), to.ty);
-            self.wait(id, p, i, None, to, Some(Several { takes, gives }));
+            self.wait(id, p, i, None, to, Is::Lacks { takes, gives });
             return t;
         }
-        let reads = m.reads || !m.gives;
+        let reads = m.reads.any() || !m.gives;
         if reads || ends_in_tuple(p) {
             let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
             let x = self.made(self.body, a);
@@ -508,13 +563,13 @@ impl<'a> Judge<'a> {
     }
 
     /// The function `whole` of what a call lacks, as a step on the value the function taken is given.
-    fn lacking_step(&mut self, s: &mut Solver, mut whole: Term, c: Several, l: &Later<'a>) -> Term {
+    fn lacking_step(&mut self, s: &mut Solver, mut whole: Term, takes: T, gives: T, l: &Later<'a>) -> Term {
         let Some((a, r)) = one_param(&s.types, l.to.ty) else { return whole };
         let (out, fills) = (s.types.unknown(), s.types.unknown());
-        let id = s.join(at(l.i), a, &[Reader { takes: c.takes, equal: false }], c.gives, fills, out);
+        let id = s.join(at(l.i), a, &[Reader { takes, equal: false }], gives, fills, out);
         let (x, p) = (self.made(self.body, a), self.made(self.body, fills));
         let mut stmts = Vec::new();
-        let y = self.later(Open::Fed { join: id, reader: 0, of: p, have: fills, takes: c.takes }, c.takes);
+        let y = self.later(Open::Fed { join: id, reader: 0, of: p, have: fills, takes }, takes);
         while let Kind::Block(ss, Some(t)) = &mut whole.kind {
             stmts.append(ss);
             whole = take(t);
@@ -543,7 +598,13 @@ impl<'a> Judge<'a> {
     pub(super) fn itself(&mut self, s: &mut Solver, p: &'a Pipe, i: u32) -> Term {
         match p {
             Pipe::Var(x) => self.slot(s, x).from(i),
-            _ => self.value(s, p, i, None),
+            _ => {
+                // No value stands before it, whatever it is written in does.
+                let unread = std::mem::replace(&mut self.unread, false);
+                let t = self.value(s, p, i, None);
+                self.unread = unread;
+                t
+            }
         }
     }
 

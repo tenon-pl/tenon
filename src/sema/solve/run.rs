@@ -60,11 +60,15 @@ impl Solver {
             Kind::Put { from, to } => self.look_put(*from, *to),
             Kind::Give { from, to, equal, alone } => self.look_give(id, *from, *to, *equal, *alone),
             Kind::Join { from, readers, gives, fills, out } => self.look_join(id, *from, readers, *gives, *fills, *out),
-            Kind::Read { on, untold } => match self.types.is_open(*on) {
+            Kind::Read { on, untold } => match on.iter().all(|t| self.types.is_open(*t)) {
                 false => Look::Done(Outcome::Read(Reading::Told)),
                 true => {
-                    let rank = if *untold == Untold::Value { Rank::Value } else { Rank::Untold };
-                    Look::Wait { rank, on: vec![*on], gives: Vec::new() }
+                    let rank = match untold {
+                        Untold::Value => Rank::Value,
+                        Untold::Error => Rank::Untold,
+                        Untold::Written => Rank::Written,
+                    };
+                    Look::Wait { rank, on: on.to_vec(), gives: Vec::new() }
                 }
             },
             Kind::Lacks { lacks, first, gives, to } => self.look_lacks(*lacks, *first, *gives, *to),

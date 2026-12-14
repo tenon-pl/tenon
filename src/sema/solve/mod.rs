@@ -44,7 +44,8 @@ pub(crate) enum Kind {
     Put { from: T, to: T },
     Give { from: T, to: T, equal: bool, alone: bool },
     Join { from: T, readers: Rc<[Reader]>, gives: T, fills: T, out: T },
-    Read { on: T, untold: Untold },
+    /// `on`, the type of the place or those that its reading hangs on.
+    Read { on: Rc<[T]>, untold: Untold },
     Lacks { lacks: T, first: T, gives: T, to: T },
 }
 
@@ -55,6 +56,8 @@ pub(crate) enum Untold {
     Value,
     /// The ways to read it differ: an error that asks for the type.
     Error,
+    /// The place is known, and what is open in it is asked there: as the text alone says.
+    Written,
 }
 
 /// How to read what is written at a place (`Reads::read`).
@@ -62,6 +65,8 @@ pub(crate) enum Untold {
 pub(crate) enum Reading {
     /// By the outermost constructor of the type of the place, which is known.
     Told,
+    /// As the text says, what tells more not being known.
+    Written,
     /// As a value, nothing telling that type.
     Value,
     /// A call that lacks parameters, as a step that the value given fills.
@@ -226,8 +231,8 @@ impl Solver {
         self.add(at, Kind::Join { from, readers: readers.into(), gives, fills, out })
     }
 
-    /// Asks how what is written at a place of type `on` is read.
-    pub(crate) fn read(&mut self, at: At, on: T, untold: Untold) -> Id {
+    /// Asks how what is written at a place of type `on[0]`, or one known, is read: once one of `on` is told.
+    pub(crate) fn read(&mut self, at: At, on: Rc<[T]>, untold: Untold) -> Id {
         self.add(at, Kind::Read { on, untold })
     }
 
