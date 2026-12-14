@@ -1080,30 +1080,35 @@ fn unscope(f: &mut FnDef, bound: &Bound) {
 /// Puts the statements of each `let x = scope` of `b` that does not stay (`keep`, in the order
 /// `binds_in` meets them) in its place, followed by `let x = ` its result.
 fn splice_scopes(b: &mut Block, keep: &mut impl Iterator<Item = bool>) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| splice_scopes(b, keep));
-    }
     let stmts = std::mem::take(&mut b.stmts);
-    let mut out = Vec::with_capacity(stmts.len());
+    b.stmts.reserve_exact(stmts.len());
+    spliced(stmts, keep, &mut b.stmts);
+}
+
+/// `splice_scopes` of `stmts`, put after those in `out`.
+fn spliced(stmts: Vec<Stmt>, keep: &mut impl Iterator<Item = bool>, out: &mut Vec<Stmt>) {
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| spliced(stmts, keep, out));
+    }
     for mut s in stmts {
         let stays = match &s.kind {
             StmtKind::Let(_, Rhs::Scope(_)) | StmtKind::Do(Rhs::Scope(_)) => keep.next().unwrap_or(true),
             _ => true,
         };
-        if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
-            walk::blocks_mut(r).for_each(|b| splice_scopes(b, keep));
-        }
         match s.kind {
             StmtKind::Let(x, Rhs::Scope(mut inner)) if !stays => {
-                out.append(&mut inner.stmts);
-                let ret = std::mem::take(&mut inner.ret);
-                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(ret)), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
+                spliced(std::mem::take(&mut inner.stmts), keep, out);
+                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(std::mem::take(&mut inner.ret))), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
             }
-            StmtKind::Do(Rhs::Scope(mut inner)) if !stays => out.append(&mut inner.stmts),
-            kind => out.push(Stmt { kind, ..s }),
+            StmtKind::Do(Rhs::Scope(mut inner)) if !stays => spliced(std::mem::take(&mut inner.stmts), keep, out),
+            _ => {
+                if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+                    walk::blocks_mut(r).for_each(|b| splice_scopes(b, keep));
+                }
+                out.push(s);
+            }
         }
     }
-    b.stmts = out;
 }
 
 #[derive(Clone, Default)]

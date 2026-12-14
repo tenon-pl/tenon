@@ -108,3 +108,10 @@ fn what_is_written_nests_to_any_depth() {
     module(&format!("(def (f x:num?) {})\n(f none)", nest("(case (some v) v none ", "1", " x)", 5000)));
     module(&format!("x = 1\nx{}", " && x".repeat(5000)));
 }
+
+#[test]
+fn many_inline_functions_wrap_a_function_argument() {
+    let n = 3000;
+    let calls: String = (1..=n).map(|k| format!("(def @inline (f{k}n p:num->num x:num) x |> (f{}n (p |> inc)))\n", k - 1)).collect();
+    module(&format!("(def (inc n:num) n + 1)\n(def @inline (f0n p:num->num x:num) x |> p)\n{calls}(f{n}n inc 1)"));
+}
