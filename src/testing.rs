@@ -6,7 +6,7 @@
 //! captured. What a program gives is compared with the `# expect ...` lines that end it, and each
 //! `# expect signature NAME: SIGNATURE` line with the signature the check gave the `def` or the
 //! type of the global variable `NAME`. `UPDATE_GOLDEN=1` rewrites them, keeping the names of the
-//! signature lines.
+//! signature lines. A program that runs longer than `LIMIT` is ended, as a crash.
 //!
 //! A snapshot file `cases.txt` holds command lines (arguments only, `#` comments; `[full]`,
 //! `[status]` and `[repl]` start a group). Each case's exit code, stdout and stderr are kept in
@@ -18,10 +18,12 @@ use crate::{Library, Options, Program, execute, install};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::Mutex;
+use std::time::Duration;
 
 const EXPECT: &str = "# expect ";
 const SEPARATOR: &str = "# ---";
 const SIGNATURE: &str = "signature ";
+const LIMIT: Duration = Duration::from_secs(60);
 
 /// The language files of a test: every `*.tn` in `dir`, run with the libraries `libs` gives
 /// installed, a program's value written by its `show`.
@@ -55,6 +57,11 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let len = source.len();
     let mut source = parts.swap_remove(section);
     source.truncate(len);
+    std::thread::spawn(|| {
+        std::thread::sleep(LIMIT);
+        eprintln!("ended after {LIMIT:?}");
+        std::process::exit(1);
+    });
     install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
     let mut program = Program::new();
     let read = program.read(source).and_then(|_| program.finish());
