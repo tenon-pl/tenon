@@ -837,7 +837,7 @@ impl<'a> Read<'a> {
     /// What the check of the types takes.
     pub(crate) fn check(&self) -> super::judge::DefCheck<'_> {
         super::judge::DefCheck {
-            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(), 
+            wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, infix: self.kind == DefKind::Inline && self.op.is_some(),
             names: &self.names, params: &self.seeds, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe,
         }
