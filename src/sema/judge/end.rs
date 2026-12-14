@@ -2,7 +2,10 @@
 //! what the calls need of the implementations.
 
 use super::faults::Faults;
+use super::typed::Typed;
+use super::check::DefTypes;
 use super::*;
+use crate::sema::core::draft::Draft;
 use crate::sema::check::Dropped;
 use crate::sema::solve::{Roles, Written};
 use crate::types::traits::{FREE, Ob, Want, Who};
@@ -184,29 +187,12 @@ impl Judge<'_> {
     }
 }
 
-/// Reads and solves `read`, once more with the types found written where a choice hangs on their
-/// not being so; `f` with the one that says what is wrong, or with the first.
-pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solver, &mut Judge, Result<(), String>) -> R) -> R {
+/// The types and the bodies of the functions `read`, which are the same once the types found for their
+/// parameters are written: else an error.
+pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes, Draft)>, String> {
     let mut s = scope.solver();
     let mut j = group(&mut s, read);
-    let r = j.solved(&mut s, scope);
-    if r.is_ok() && s.hangs_on_order() {
-        let found = |(k, d): (usize, &DefCheck)| {
-            let params = j.written(&s, k);
-            let hole = |t: &&Option<Ty>| t.as_ref().is_some_and(Ty::is_hole);
-            let written: Vec<_> = d.written.iter().zip(&params).map(|(w, t)| Some(w).filter(hole).unwrap_or(t).clone()).collect();
-            (params, written)
-        };
-        let found: Vec<_> = read.iter().enumerate().map(found).collect();
-        let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, link: true, ..*d }).collect();
-        let mut t = Solver::new(scope.roles.clone());
-        let mut k = group(&mut t, &typed);
-        let r = k.solved(&mut t, scope);
-        if r.is_err() {
-            return f(&t, &mut k, r);
-        }
-    }
-    let r = r.map_err(|e| {
+    let r = j.solved(&mut s, scope).map_err(|e| {
         // The first whose type, written too, leaves no error or one elsewhere.
         let mut found: Vec<_> = read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
         let Some(b) = j.by_text.take() else { return e };
@@ -220,7 +206,16 @@ pub(super) fn checked<R>(scope: &Scope, read: &[DefCheck], f: impl FnOnce(&Solve
         });
         said.map_or(e, |at| b.said(&j.own, *at))
     });
-    let r = f(&s, &mut j, r);
+    let r = r.and_then(|()| {
+        let may = j.may_change(&mut s);
+        let found = j.found(&s, scope);
+        if may || cfg!(debug_assertions) {
+            let same = Typed::new(scope, read, &j, &s, &found).check();
+            debug_assert!(may || same.is_ok(), "`may_change` passes over this: {same:?}");
+            same?;
+        }
+        Ok(found)
+    });
     scope.done(s);
     r
 }

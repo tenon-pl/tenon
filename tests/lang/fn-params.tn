@@ -382,7 +382,7 @@ v = 1
 (import imports.flow)
 (def (f p g) g |> p |> (print p))
 
-# expect error: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or read p where no value stands before it
+# expect error: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)

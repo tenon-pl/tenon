@@ -250,4 +250,52 @@ assert
 (def @inline (z x y) x |> 1 |> x)
 (print (z 7 id))
 
-# expect error: def @inline (z x y): x is num->a by its other uses, and with that type written it would be called here on the value at the call: write x:num->_ for that, or x:_ for the function it holds
+# expect error: def @inline (z x y): x is num->a by its other uses, and with that type written it would be called here on the value at the call: write x:num->_ for that, or give x where a function is taken, for the one it holds
+
+# ---
+# The type found for `n`, written, has `(hv g 1 n)` read in another way for each type of `x`.
+(import imports.flow)
+(def (ap f x) (f x))
+(def (hv f a b) (ap (f a) b))
+(def (z x g:_ n) (z (hv g 1 n) x id))
+1
+
+# expect error: def (z x g n): with n:_->_ written, the type found for it, nothing tells whether z takes a value or a function, and (hv g 1 n) is read in another way for each: write x:TYPE and n:_->_
+
+# ---
+# `x` is called on what the function taken there is given once its type is written.
+(import imports.flow)
+(def (z x) (x 5))
+(def (w x y) (w (q:num->(num->num) = x |> x) (z x)))
+1
+
+# expect error: def (w x y): x is num->(num->num) by its other uses, and with that type written it would be called here on the value before it: write x:num->(num->num) for that, or x:_ for the function it holds
+
+# ---
+# So is `(w x n n)`, a place of `w` that nothing tells the type of.
+(import imports.flow)
+(def (w x:_->_ g:_ n) (w n (w x n n) (g |> id)))
+1
+
+# expect error: def (w x g n): with n:_->_ written, the type found for it, nothing tells whether w takes a value or a function, and (w x n n) is read in another way for each: write g:TYPE and n:_->_
+
+# ---
+# A parameter that is a function alone in a tuple that is taken apart.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (z x y) (case (some v) y none 7 x) |> ((f:num->num, _) = (inc, y) |> (f 1)))
+1
+
+# expect error: def (z x y): y is a->num by its other uses, and with that type written it would be called here on the value before it: write y:_->num for that, or give y where a function is taken, for the one it holds
+
+# ---
+# At a parameter of the function itself a call that lacks a parameter is the same function whenever the
+# type of that is told.
+(import imports.flow)
+(def (z x) (z (case (some v:_) v none 0)))
+(def (y x:_ f) (y 0 (union 2 f)))
+1
+
+# expect warning: def (z x): parameter x is never used in the body
+# expect warning: def (y x f): parameter x is never used in the body
+# expect value: 1

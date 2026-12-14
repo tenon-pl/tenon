@@ -101,7 +101,7 @@ pub(super) struct Text<'t, 'a> {
 }
 
 /// Whether `x` and `y` are one variable of a body.
-fn same(x: &Slot, y: &Slot) -> bool {
+pub(super) fn same(x: &Slot, y: &Slot) -> bool {
     matches!((x, y), (Slot::Local(n, _) | Slot::Param(_, n, _), Slot::Local(m, _) | Slot::Param(_, m, _)) if n == m)
 }
 
@@ -111,7 +111,7 @@ impl<'t, 'a> Text<'t, 'a> {
     }
 
     /// The place in `Judge::texts` of the one the node `i` is in.
-    fn root(&self, i: u32) -> usize {
+    pub(super) fn root(&self, i: u32) -> usize {
         self.j.texts.partition_point(|(start, _)| *start <= i).saturating_sub(1)
     }
 

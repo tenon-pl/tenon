@@ -8,6 +8,7 @@
 //! - `write.rs`: the core of it.
 //! - `end.rs`: the signatures and what is needed, once solved.
 //! - `faults.rs`: what is wrong; `text.rs`: the text it names.
+//! - `typed.rs`: whether the types found, written, change how the text is read.
 //! - `check.rs`: what is checked, a group of functions or an item of a top level.
 
 mod check;
@@ -16,6 +17,7 @@ mod faults;
 mod marks;
 mod step;
 mod text;
+mod typed;
 mod write;
 
 use super::ast::{Args, Cell, Fields, Fun, Holds, Pipe, Slot};
@@ -163,7 +165,6 @@ struct Later<'a> {
     to: Place<'a>,
     scope: usize,
     body: usize,
-    unread: Stands,
     /// Where its term goes.
     open: u32,
     is: Is,
@@ -263,11 +264,11 @@ struct Judge<'a> {
     open: Vec<Open>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
-    /// Those of parameters read as values where one with a function type written would be called on what
-    /// stands there.
-    names: Vec<(u32, T, Stands)>,
-    /// What stands before what is read on no value, though nothing written in it reads that.
-    unread: Stands,
+    /// The parameters written alone that are called on what stands before them, and whether that is the
+    /// value at the call.
+    called: Vec<(u32, bool)>,
+    /// The types of the parameters without one written that are read alone as a value.
+    alone_values: Vec<T>,
     /// The bindings of the function variables, by body and variable, in the order of the text: the node
     /// and the type it is bound with.
     functions: FastMap<(usize, VarId), Vec<&'a Cell>>,
@@ -328,7 +329,7 @@ impl Place<'_> {
 impl<'a> Reads for Judge<'a> {
     fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
         let Some(l) = self.later.get(&id).copied() else { return };
-        (self.scope, self.body, self.unread) = (l.scope, l.body, l.unread);
+        (self.scope, self.body) = (l.scope, l.body);
         let told = how == Reading::Told;
         if !matches!(l.is, Is::Lacks { .. }) {
             self.again(s, l.p, l.i, l.v, matches!(l.is, Is::Placed).then_some(l.to.ty));
@@ -536,7 +537,7 @@ impl<'a> Judge<'a> {
         let reads = m.reads.any() || !m.gives;
         if !reads && !ends_in_tuple(p) {
             let t = match p {
-                Pipe::Var(_) => self.itself(s, p, i),
+                Pipe::Var(x) => self.alone_read(s, x, i),
                 _ => self.value_at(s, p, i, v, to.body),
             };
             return self.goes(s, i, t, to, self.alone(p), p);
@@ -590,7 +591,7 @@ impl<'a> Judge<'a> {
     /// `p` is read, as the term made last, once the constraint `id` tells how.
     fn wait(&mut self, id: Id, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>, is: Is) {
         let open = self.open.len() as u32 - 1;
-        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, unread: self.unread, open, is });
+        self.later.insert(id, Later { p, i, v, to, scope: self.scope, body: self.body, open, is });
     }
 
     /// Binds the variables `p`, read later, binds, for what follows it.
@@ -643,7 +644,7 @@ impl<'a> Judge<'a> {
         }
         let m = self.mark(i);
         if several && !m.inner.any() {
-            let t = self.beside(|j| j.value(s, p, i, None));
+            let t = self.value(s, p, i, None);
             let Some((ps, gives)) = s.types.function(type_of(&t)).map(|(ps, r)| (ps.to_vec(), r)) else { return self.given(s, i, t, to, false, p) };
             let takes = s.types.tuple(&ps);
             let id = s.lacks(self.after(i), &ps, gives, to.ty);
@@ -660,11 +661,11 @@ impl<'a> Judge<'a> {
             let body = Place { ty: r, decl, body: true, scope, holds: Kept::Copies, tail: false, ..to };
             let t = self.copied(to.holds, |j| match reads {
                 true => j.body(s, p, i, Before::of(x, a), body),
-                false => j.beside(|j| j.place(s, p, i, None, body)),
+                false => j.place(s, p, i, None, body),
             });
             return self.how(p, i, &to).on(function(to.holds, vec![x], t, ty(to.ty)));
         }
-        let t = self.beside(|j| j.value(s, p, i, None));
+        let t = self.value(s, p, i, None);
         self.given(s, i, t, to, false, p)
     }
 
@@ -712,22 +713,8 @@ impl<'a> Judge<'a> {
     pub(super) fn itself(&mut self, s: &mut Solver, p: &'a Pipe, i: u32) -> Term {
         match p {
             Pipe::Var(x) => self.slot(s, x).from(i),
-            _ => {
-                // No value stands before it, whatever it is written in does.
-                let unread = std::mem::replace(&mut self.unread, Stands::Nothing);
-                let t = self.value(s, p, i, None);
-                self.unread = unread;
-                t
-            }
+            _ => self.value(s, p, i, None),
         }
-    }
-
-    /// `f`, what it reads beside a value that it does not take.
-    pub(super) fn beside<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let unread = std::mem::replace(&mut self.unread, Stands::Value);
-        let r = f(self);
-        self.unread = unread;
-        r
     }
 
     /// What `p`, the body of a function, gives on `v` goes to `to`: it is no body once more where that
@@ -946,7 +933,6 @@ fn group<'a>(s: &mut Solver, group: &'a [DefCheck<'a>]) -> Judge<'a> {
     }
     for (k, d) in group.iter().enumerate() {
         (j.body, j.scope) = (k, k);
-        j.unread = if d.at_call { Stands::Call } else { Stands::Nothing };
         j.texts.push((starts[k], d.body));
         let (result, i) = (j.own[k].result, starts[k]);
         let x = j.own[k].params.len() as VarId;

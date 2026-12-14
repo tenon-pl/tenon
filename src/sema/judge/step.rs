@@ -149,15 +149,13 @@ impl<'a> Judge<'a> {
         read(v, t)
     }
 
-    /// Notes the variable `p` of type `t`, read as a value after `v`, where it is a parameter without a type.
-    fn untyped(&mut self, p: &Pipe, t: T, i: u32, v: Option<Before>) {
-        let before = if v.is_some() { stands(v) } else { self.unread };
-        if let Pipe::Var(x) = p
-            && before != Stands::Nothing
-            && written_for(self.def(), x) == Some(None)
-        {
-            self.names.push((i, t, before));
+    /// The variable `x` alone, the node at `i`, read as a value.
+    pub(super) fn alone_read(&mut self, s: &mut Solver, x: &'a Slot, i: u32) -> Term {
+        let t = self.slot(s, x).from(i);
+        if written_for(self.def(), x) == Some(None) {
+            self.alone_values.push(type_of(&t));
         }
+        t
     }
 
     // Steps.
@@ -167,9 +165,7 @@ impl<'a> Judge<'a> {
         if let Pipe::Var(x) = p
             && !(v.is_some() && typed_fn(self.def(), x))
         {
-            let t = self.slot(s, x).from(i);
-            self.untyped(p, type_of(&t), i, v);
-            return t;
+            return self.alone_read(s, x, i);
         }
         let mut out = Vec::new();
         let t = match (self.step(s, p, i, v, &mut out), v) {
@@ -234,14 +230,14 @@ impl<'a> Judge<'a> {
             Pipe::Lit(l) => Some(Term::new(Kind::Lit(Box::new(l.clone())), ty(read_ty(s, l.ty()))).from(i)),
             Pipe::Name(_) => None,
             Pipe::Var(x) => {
-                let f = self.slot(s, x).from(i);
                 let typed = typed_fn(self.def(), x);
                 match v {
-                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => Some(self.called(s, p, f, typed, None, i, v, out)),
-                    v => {
-                        self.untyped(p, type_of(&f), i, v);
-                        Some(f)
+                    Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => {
+                        self.called.push((i, v.at_call));
+                        let f = self.slot(s, x).from(i);
+                        Some(self.called(s, p, f, typed, None, i, v, out))
                     }
+                    _ => Some(self.alone_read(s, x, i)),
                 }
             }
             Pipe::Tuple(.., Some(_)) => unreachable!("fields are written only where a tag takes them"),
@@ -681,7 +677,6 @@ impl<'a> Judge<'a> {
         };
         let bind = carried.map(|t| (self.made(self.body, t), t));
         let v = bind.and_then(|(v, t)| Before::of(v, t));
-        let unread = std::mem::replace(&mut self.unread, Stands::Nothing);
         let body = match c.nothing {
             true => {
                 let mut out = Vec::new();
@@ -697,7 +692,6 @@ impl<'a> Judge<'a> {
             }
             false => self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) }),
         };
-        self.unread = unread;
         Arm { tag: br.tag.filter(|_| br.form != Form::Whole), bind: bind.map(|(v, _)| v), body }
     }
 
@@ -722,7 +716,7 @@ impl<'a> Judge<'a> {
             return self.wrong(s, i, if m.gives { Wrong::Reads } else { Wrong::Nothing });
         }
         if !m.reads.any() {
-            let t = self.beside(|j| j.value(s, p, i, None));
+            let t = self.value(s, p, i, None);
             return self.given(s, i, t, Place { scope: true, ..to }, false, p);
         }
         let (a, r) = one_param(&s.types, to.ty).expect("a function taken");

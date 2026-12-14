@@ -271,7 +271,7 @@
 (def (f p:[sym]->[sym] g) g |> id |> p)
 (def (toy.steps g) g |> (f (filter (same (main t)))))
 
-# expect error: def (f p g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
+# expect error: def (f p g): with g:[sym] written, the type found for it, id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)

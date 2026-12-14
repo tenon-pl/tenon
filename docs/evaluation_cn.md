@@ -520,7 +520,7 @@ l |> (double + 1)          # [11, 15]：map
 
 **选择对最后的类型成立**
 
-- 选中的 `@junction` 和 `@convert` 是第 3.2、3.3 节的规则对最后的类型给出的唯一一个。最后的类型会给出另一个，或者几个一样具体时，是错误：`(def (f p:[num]->[num] g) g |> id |> p)` 里找出 `g` 是 `[num]`，而 `id` 前面是 `[num]` 时 `apply` 和 `map` 都配得上。
+- 选中的 `@junction` 和 `@convert` 是第 3.2、3.3 节的规则对最后的类型给出的唯一一个。最后的类型会给出另一个，或者几个一样具体时，是错误：`(def (f p:[num]->[num] g) g |> id |> p)` 里找出 `g` 是 `[num]`，而 `id` 前面是 `[num]` 时 `apply` 和 `map` 都配得上。这也是“把找到的类型写出来不改变读法”的规则（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）。
 
 **要的是值还是函数**
 
@@ -534,7 +534,7 @@ l |> (double + 1)          # [11, 15]：map
 
 - `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`：`ll = (list.one (list.one 1))` 之后 `ll |> (union id id)`。
 - `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`：`(def (twice g:[num]) g |> (list.concat g))` 之后 `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`。
-- `def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：上面的 `f`。
+- `def (f p g): with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：上面的 `f`。
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`：`(def (f p:num->_ l:[num]) l |> p |> rows)`，`rows` 要 `[[num]]`。
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`：`(def (h p) 5 |> (p inc))`。
 - `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`：`(def (h p) (p (p inc)))`。

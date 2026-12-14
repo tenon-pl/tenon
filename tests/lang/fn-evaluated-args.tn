@@ -315,7 +315,7 @@ h:num->num = (f4 inc)
 (def (f1 x) (tk (kk x)) + (x 1))
 (print (f1 inc))
 
-# expect error: def (f1 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or read x where no value stands before it
+# expect error: def (f1 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -325,7 +325,7 @@ h:num->num = (f4 inc)
 (def (f2 x) (x 1) + (tk (kk x)))
 (print (f2 inc))
 
-# expect error: def (f2 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or read x where no value stands before it
+# expect error: def (f2 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
 
 # ---
 # In a group: the parameter has a type written, or one its body gives.

@@ -9,7 +9,7 @@ import typed
 
 LIMIT = 300
 # What only an @inline def is refused for.
-INLINE = "is @inline, a macro", "would be called here on the value at the call"
+INLINE = "is @inline, a macro", "would be called here on the value at the call", "is read in another way: write"
 
 
 class Failure:

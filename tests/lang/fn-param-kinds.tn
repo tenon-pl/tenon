@@ -161,7 +161,7 @@ n = 3
 (def (u h) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
 (print (u inc))
 
-# expect error: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or read h where no value stands before it
+# expect error: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or h:_ for the function it holds
 
 # ---
 # A parameter of a value type.
@@ -222,7 +222,7 @@ n = 3
 (def (c g) (g 3) |> (add ((kk g) |> tk)))
 (print (c inc))
 
-# expect error: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
+# expect error: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -286,7 +286,7 @@ n = 3
 (def @inline (b g) (if 1 ((kk g) |> tk) (g 1) 0))
 (print (b inc))
 
-# expect error: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
+# expect error: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -295,7 +295,7 @@ n = 3
 (def @inline (c g) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
 (print (c inc))
 
-# expect error: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or read g where no value stands before it
+# expect error: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 # A function parameter read as a value is a function value, with a copy of the variables it reads.

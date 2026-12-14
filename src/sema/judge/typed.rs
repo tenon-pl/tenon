@@ -1,0 +1,144 @@
+//! The rule that the types found for the parameters of a group, written for them, change nothing in how
+//! its bodies are read.
+
+use super::check::DefTypes;
+use super::end::Scope;
+use super::faults::Faults;
+use super::*;
+use crate::sema::core::draft::Draft;
+use crate::sema::core::same::differ;
+
+/// A parameter: the place of its function in the group and its own there.
+type Param = (usize, usize);
+
+/// What the types written change.
+enum Change {
+    /// The parameter at this node, where it is read as a value, is called on what stands before it, the
+    /// value at the call or not.
+    Called(u32, bool),
+    /// This is wrong in the function.
+    Wrong(String),
+    /// What is read in another way, where the text tells.
+    Read(usize, Option<u32>),
+}
+
+pub(super) struct Typed<'j, 'a> {
+    scope: &'j Scope,
+    read: &'a [DefCheck<'a>],
+    j: &'j Judge<'a>,
+    s: &'j Solver,
+    found: &'j [(DefTypes, Draft)],
+    /// The types found for the parameters of each function, in the order of their names.
+    types: Vec<Vec<Option<Ty>>>,
+}
+
+impl Judge<'_> {
+    /// Whether the types found, once written, may change how a body is read: a parameter read as a value
+    /// is a function, what was taken for one is at the place of a value and would read that at the call, or
+    /// a junction told the type of a value.
+    pub(super) fn may_change(&self, s: &mut Solver) -> bool {
+        let function = |t: T| s.types.function(t).is_some();
+        let value = |l: &Later| matches!(l.is, Is::Placed) && l.v.is_none() && self.own[l.body].def.at_call && s.types.head(l.to.ty).is_some() && !function(l.to.ty);
+        self.alone_values.iter().any(|t| function(*t)) || self.later.values().any(value) || s.told_by_step()
+    }
+}
+
+impl<'j, 'a> Typed<'j, 'a> {
+    /// Of the functions `read`, read as `j` and solved as `s`, whose types and bodies are `found`.
+    pub(super) fn new(scope: &'j Scope, read: &'a [DefCheck<'a>], j: &'j Judge<'a>, s: &'j Solver, found: &'j [(DefTypes, Draft)]) -> Typed<'j, 'a> {
+        let types = (0..read.len()).map(|k| j.written(s, k)).collect();
+        Typed { scope, read, j, s, found, types }
+    }
+
+    /// An error where the types found, written, change how a body is read.
+    pub(super) fn check(&self) -> Result<(), String> {
+        let all: Vec<Param> = self.read.iter().enumerate().flat_map(|(k, d)| (0..d.written.len()).map(move |n| (k, n))).filter(|p| self.open(*p)).collect();
+        if all.is_empty() {
+            return Ok(());
+        }
+        match self.change(&all) {
+            None => Ok(()),
+            Some(c) => Err(self.said(all, c)),
+        }
+    }
+
+    /// Whether `p` has a type to write that leaves it read as it is: not a type variable, which says nothing
+    /// of that, nor that of a function where `_` is written, which is a value.
+    fn open(&self, (k, n): Param) -> bool {
+        match (&self.read[k].written[n], &self.types[k][n]) {
+            (_, Some(Ty::Var(_))) => false,
+            (Some(w), t) if w.is_hole() => !matches!(t, Some(Ty::Fn(..))),
+            (w, _) => w.as_ref().is_none_or(Ty::has_vars),
+        }
+    }
+
+    /// What the types found of the parameters `of` change, where they alone are written.
+    fn change(&self, of: &[Param]) -> Option<Change> {
+        let mut written: Vec<_> = self.read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
+        for (k, n) in of {
+            let t = &self.types[*k][*n];
+            (written[*k].0[*n], written[*k].1[*n]) = (t.clone(), t.clone());
+        }
+        let typed: Vec<DefCheck> = self.read.iter().zip(&written).map(|(d, (params, written))| DefCheck { params, written, link: true, ..*d }.typed()).collect();
+        let mut s = Solver::new(self.scope.roles.clone());
+        let mut j = group(&mut s, &typed);
+        let r = j.solved(&mut s, self.scope);
+        let changed = match r {
+            Err(e) => Change::Wrong(e),
+            Ok(()) => {
+                let again = j.found(&s, self.scope);
+                let mut all = self.found.iter().zip(&again).enumerate();
+                let (k, at) = all.find_map(|(k, ((_, a), (_, b)))| differ(a, b).map(|at| (k, at)))?;
+                Change::Read(k, at)
+            }
+        };
+        let before: rustc_hash::FxHashSet<u32> = self.j.called.iter().map(|(i, _)| *i).collect();
+        let called = j.called.iter().filter(|(i, _)| !before.contains(i)).min();
+        Some(called.map_or(changed, |(i, at_call)| Change::Called(*i, *at_call)))
+    }
+
+    /// The fewest of `of`, whose types change `c`, that do, and what they change.
+    fn fewest(&self, mut of: Vec<Param>, mut c: Change) -> (Vec<Param>, Change) {
+        let mut size = of.len().div_ceil(2);
+        while of.len() > 1 {
+            let part = (0..of.len()).step_by(size).find_map(|k| {
+                let mut left = of.clone();
+                left.drain(k..(k + size).min(of.len()));
+                Some((self.change(&left)?, left))
+            });
+            match part {
+                Some((d, left)) => (of, c) = (left, d),
+                None if size == 1 => break,
+                None => {}
+            }
+            size = size.div_ceil(2).min(of.len());
+        }
+        (of, c)
+    }
+
+    /// The message of the change `c` that the types of `of` make.
+    fn said(&self, of: Vec<Param>, c: Change) -> String {
+        let (of, c) = self.fewest(of, c);
+        let mut faults = Faults::new(self.j, self.s, self.scope);
+        let (k, e) = match c {
+            Change::Called(i, at_call) => {
+                let (k, e) = faults.called(i, at_call);
+                return format!("{}: {e}", self.read[k].what);
+            }
+            Change::Wrong(e) => match self.read.iter().position(|d| e.strip_prefix(d.what).is_some_and(|e| e.starts_with(": "))) {
+                Some(k) => (k, e[self.read[k].what.len() + 2..].to_string()),
+                None => (of[0].0, e),
+            },
+            Change::Read(k, at) => (k, format!("{} is read in another way: write {}", at.map_or("the body".into(), |i| faults.stage(i)), if of.len() == 1 { "it" } else { "them" })),
+        };
+        let names = of.iter().map(|(j, n)| {
+            let t = format!("{}:{}", self.read[*j].names[*n], self.types[*j][*n].as_ref().expect("a type found").writable());
+            if *j == k { t } else { format!("{t} in {}", self.read[*j].what) }
+        });
+        let names = names.collect::<Vec<_>>().join(" and ");
+        let found = if of.len() == 1 { "the type found for it" } else { "the types found for them" };
+        // It asks for the type of another one, which tells nothing alone.
+        let too = if e.ends_with(":TYPE") { format!(" and {names}") } else { String::new() };
+        format!("{}: with {names} written, {found}, {e}{too}", self.read[k].what)
+    }
+}

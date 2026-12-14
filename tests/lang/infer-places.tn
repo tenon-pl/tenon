@@ -216,7 +216,7 @@
 (def (f p:[num]->[num] g) g |> id |> p)
 1
 
-# expect error: def (f p g): id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
+# expect error: def (f p g): with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
 
 # ---
 (import imports.flow)
@@ -251,7 +251,7 @@
 (def (h p) f:num->num = p |> 5 |> (kk p))
 1
 
-# expect error: def (h p): p is num->num by its other uses, and with that type written it would be called here on the value before it: write p:num->num for that, or read p where no value stands before it
+# expect error: def (h p): p is num->num by its other uses, and with that type written it would be called here on the value before it: write p:num->num for that, or p:_ for the function it holds
 
 # ---
 (import imports.flow)
@@ -259,21 +259,21 @@
 (def (h p) u = (5 |> (kk p)) |> f:num->num = p |> u)
 1
 
-# expect error: def (h p): p is num->num by its other uses, and with that type written it would be called here on the value before it: write p:num->num for that, or read p where no value stands before it
+# expect error: def (h p): (5 |> (kk p)) gives num->num, a function value: a variable holds one where a function type is written for it, as in u:num->num = ...
 
 # ---
 (import imports.flow)
 (def (h p) f:num->num = p |> 5 |> w = p |> w)
 1
 
-# expect error: def (h p): p is num->num by its other uses, and with that type written it would be called here on the value before it: write p:num->num for that, or read p where no value stands before it
+# expect error: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
 
 # ---
 (import imports.flow)
 (def (h p) 5 |> w = p |> f:num->num = p |> w)
 1
 
-# expect error: def (h p): p is num->num by its other uses, and with that type written it would be called here on the value before it: write p:num->num for that, or read p where no value stands before it
+# expect error: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
 
 # ---
 (import imports.flow)
@@ -623,7 +623,7 @@ f:num->num = (tell 1)
 (def @inline (z x) (case (some v) ((kk x) |> tk) + (x v) none 1 (opt.some 4)))
 (z inc)
 
-# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or read x where no value stands before it
+# expect error: def @inline (z x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
 
 # ---
 # A `def` without `@inline` starts with no value, so the parameter is the function it holds there.
@@ -649,3 +649,131 @@ f:num->num = (tell 1)
 # expect stderr: a
 # expect warning: def (nop g n): parameter g is never used in the body
 # expect value: a
+
+# ---
+# The types found for the parameters, written, change nothing in how a body is read: where they would, the
+# body without them is an error. `(kk n)` is a value here, and the body of a function where both are written.
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z p n) (p (kk n)) + (n 1))
+(z call inc)
+
+# expect error: def (z p n): with n:num->_ written, the type found for it, p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE and n:num->_
+
+# ---
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z p:(num->num)->num n:num->num) (p (kk n)) + (n 1))
+(z call inc)
+
+# expect stderr: kk
+# expect stderr: kk
+# expect value: 34
+
+# ---
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z p n:num->num) (p (kk n)) + (n 1))
+(z call inc)
+
+# expect error: def (z p n): p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE
+
+# ---
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z p:(num->num)->num n) (p (kk n)) + (n 1))
+(z call inc)
+
+# expect error: def (z p n): n is num->num by its other uses, and with that type written it would be called here on the value before it: write n:num->num for that, or give n where a function is taken, for the one it holds
+
+# ---
+# The same at a parameter of a function that calls itself, and of another one of the group.
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z p n) (if (n 1) 0 (z (kk n) n) 0))
+1
+
+# expect error: def (z p n): n is num->num by its other uses, and with that type written it would be called here on the value before it: write n:num->num for that, or give n where a function is taken, for the one it holds
+
+# ---
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (a p n) (b p (kk n)) + (n 1))
+(def (b p f) (p f) + (a p f))
+1
+
+# expect error: def (a p n): n is num->a by its other uses, and with that type written it would be called here on the value before it: write n:num->_ for that, or give n where a function is taken, for the one it holds
+
+# ---
+(import imports.flow)
+(def (w x) (w (q:num->(num->num) = x |> x)))
+1
+
+# expect error: def (w x): x is num->(num->num) by its other uses, and with that type written it would be called here on the value before it: write x:num->(num->num) for that, or x:_ for the function it holds
+
+# ---
+# An argument that the place of a value would have read the value at the call.
+(import imports.flow)
+(def (ap f x) (f x))
+xs = (list.one 1)
+(def @inline (z x g) (case (some v) xs none (list.map (ap id 5) (union g x)) (g (g (id)))))
+1
+
+# expect error: def @inline (z x g): with g:[_->_]->[_->_] written, the type found for it, the body is read in another way: write it
+
+# ---
+# A value whose type only the step after it tells, with `_` written too.
+(import imports.flow)
+(def (kk g) g)
+(def (z x:_) x |> (opt.some ((kk |> kk) |> distinct)))
+1
+
+# expect error: def (z x): with x:[_] written, the type found for it, kk gets [a] by @junction apply and @junction each and @junction keep_some and @junction map alike: write (kk X), X the whole [a]
+
+# ---
+# The fewest parameters whose types change it are named.
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (z a b p c n d) (p (kk n)) + (n 1) + a + (b c) + (d 2))
+1
+
+# expect error: def (z a b p c n d): with n:num->_ written, the type found for it, p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE and n:num->_
+
+# ---
+# Nothing changes: a call that lacks a parameter, whose arguments run for each call of it, at a parameter
+# with and without a type; an argument alone; a parameter held by a function variable.
+(import imports.flow)
+(def (kk g) (print "kk") |> g)
+(def (inc n:num) n + 1)
+(def (call f:num->num) (f 10) + (f 20))
+(def (add k:num n:num) n + k)
+(def (a p) (p (add (kk 5))))
+(def (b p:(num->num)->num) (p (add (kk 5))))
+(print (a call) (b call))
+(def (c p n) (p n) + (n 1))
+(def (d p:(num->num)->num n:num->num) (p n) + (n 1))
+(print (c call inc) (d call inc))
+(def (e n x) h:num->num = n |> (h x))
+(print (e inc 1))
+
+# expect stderr: kk
+# expect stderr: kk
+# expect stderr: kk
+# expect stderr: kk
+# expect stderr: 40 40
+# expect stderr: 34 34
+# expect stderr: 2

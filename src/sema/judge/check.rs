@@ -69,6 +69,16 @@ impl DefCheck<'_> {
         }
     }
 
+    /// It with types written for its parameters, which tell what its body starts from.
+    pub(super) fn typed(self) -> Self {
+        if !self.at_call {
+            return self;
+        }
+        let lead = self.lead.filter(|i| !matches!(self.written[*i], Some(Ty::Fn(..))));
+        let d = DefCheck { lead, last: if lead.is_some() { self.last } else { None }, ..self };
+        DefCheck { last: d.last.or((lead.is_none() && !d.marks().0).then_some(&crate::types::NOTHING)), ..d }
+    }
+
     /// Whether its body reads the value at a call of it, and whether it gives one.
     pub(crate) fn marks(&self) -> (bool, bool) {
         let m = Marks::of(&Owns::default(), Some(self), self.stands(), Vec::new(), self.body).0;
@@ -107,31 +117,37 @@ pub(crate) enum Last<'a> {
 /// body of each is left in its `DefCheck::wheres`.
 pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let scope = Scope::now();
-    checked(&scope, read, |s, j, r| {
-        r?;
-        let mut out = Vec::with_capacity(read.len());
-        let functions = j.functions_taken(s);
-        for (k, (d, body)) in read.iter().zip(std::mem::take(&mut j.bodies)).enumerate() {
-            let o = &j.own[k];
+    let all = checked(&scope, read)?;
+    Ok(read.iter().zip(all).map(|(d, (types, draft))| {
+        let _ = d.wheres.1.set(Box::new(draft));
+        types
+    }).collect())
+}
+
+impl Judge<'_> {
+    /// The types found for the functions of the group and their bodies.
+    pub(super) fn found(&mut self, s: &Solver, scope: &Scope) -> Vec<(DefTypes, Draft)> {
+        let functions = self.functions_taken(s);
+        let bodies = std::mem::take(&mut self.bodies);
+        bodies.into_iter().enumerate().map(|(k, body)| {
+            let o = &self.own[k];
             let mut w = s.written(0);
             let params: Vec<Ty> = o.params.iter().map(|t| w.ty(*t)).collect();
             let last = o.last.map_or(Ty::Nothing, |t| w.ty(t));
             let result = w.ty(o.result);
-            let vars = (0..(d.params.len() + usize::from(d.lead.is_none() && o.last.is_some())) as VarId).collect();
-            let mut obs = j.obligations(s, k);
+            let vars = (0..(o.def.params.len() + usize::from(o.def.lead.is_none() && o.last.is_some())) as VarId).collect();
+            let mut obs = self.obligations(s, k);
             let needs = obs.clone();
-            for (ob, n) in obs.iter_mut().zip(&j.codes[k].asked) {
+            for (ob, n) in obs.iter_mut().zip(&self.codes[k].asked) {
                 if crate::types::traits::missing(ob).is_err() {
-                    ob.who = Who::Text(Faults::new(j, s, &scope).who(*n).1.into());
+                    ob.who = Who::Text(Faults::new(self, s, scope).who(*n).1.into());
                 }
             }
-            let drops = j.drops(s, k, &functions, &mut false);
-            let draft = Draft { drops, ..Fill::new(j, s, &scope, k, needs).draft(body, vars) };
-            let _ = d.wheres.1.set(Box::new(draft));
-            out.push(DefTypes { params, last, result, obs });
-        }
-        Ok(out)
-    })
+            let drops = self.drops(s, k, &functions, &mut false);
+            let draft = Draft { drops, ..Fill::new(self, s, scope, k, needs).draft(body, vars) };
+            (DefTypes { params, last, result, obs }, draft)
+        }).collect()
+    }
 }
 
 /// The items of a top level, each read and solved alone on the variables and the value that those before
