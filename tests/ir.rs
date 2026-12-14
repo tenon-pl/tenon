@@ -163,3 +163,35 @@ fn a_field_is_taken_out_only_until_a_change_fills_it() {
     });
     assert!(after.contains("moved and read after"), "{after}");
 }
+
+/// Puts a copy of the call that reads the copy in place number `n` of `b`, which moves nothing, before the
+/// last `left` statements of `b`.
+fn read_again(b: &mut ir::Block, n: usize, left: usize) {
+    let copies: Vec<ir::LocalId> = b.stmts.iter().filter(|s| s.in_place).map(|s| ir::walk::defines(s).next().unwrap()).collect();
+    let reads = |s: &&ir::Stmt| matches!(&s.kind, ir::StmtKind::Let(_, ir::Rhs::Call(c)) if c.args.contains(&ir::Atom::Local(copies[n])));
+    let mut s = b.stmts.iter().find(reads).unwrap().clone();
+    s.moves.clear();
+    b.stmts.insert(b.stmts.len() - left, s);
+}
+
+#[test]
+fn what_is_read_in_place_is_not_assigned_before_the_read() {
+    install();
+    let defs = "(def @junction (apply step x) (step x))\n(def (ap f:num->num x:num) (f x))\n(def (count xs:[num] k:num) (if (list.any (id > k) xs) 1 0 k))\n";
+    let shared = format!("{defs}(def (f x:num) xs = (list.one x) |> (count xs 1) |> (ap (xs = (list.one id) |> 1)) |> (count xs 2) |> xs = (list.one x) |> (count xs 3))\n(f 1)");
+    let held = "xs%2 assigned while";
+    for n in [0, 1] {
+        let again = changed(&shared, |b| read_again(b, n, 2));
+        assert!(again.contains(held), "{n}: {again}");
+    }
+    let inner = format!("{defs}(def (f x:num) xs = (list.one x) |> (ap (k = id |> (count xs k) |> (ap (xs = (list.one id) |> (ap (xs = (list.one id) |> 2))))) x) |> xs)\n(f 1)");
+    let again = changed(&inner, |b| {
+        let closure = the(b, |r| matches!(r, ir::Rhs::Closure(_)));
+        let ir::StmtKind::Let(_, ir::Rhs::Closure(c)) = &mut closure.kind else { unreachable!("a closure") };
+        read_again(&mut c.body, 0, 0);
+    });
+    assert!(again.contains(held), "in a closure: {again}");
+    let global = format!("{defs}xs = (list.one 1)\n(def (set k:num) xs = (list.one k) |> k)\n(def (f x:num) (count xs x) |> set |> (count xs id))\n(f 1)");
+    let again = changed(&global, |b| read_again(b, 0, 0));
+    assert!(again.contains("a global variable may be bound, or its borrow left, while"), "{again}");
+}
