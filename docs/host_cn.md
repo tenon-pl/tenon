@@ -988,7 +988,7 @@ pub fn show_sym(s: &Sym) -> String {
 | `Value` | 任何值，泛型的函数在它上面实例化 |
 | `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、std 的 `&List<Value>`、`&Value` |
 | `Option<A>` | `X?` |
-| `(A, B)`…… | 元组，至多 12 个位置 |
+| `(A, B)`…… | 元组，至多 12 个位置（更长的 Rust 没有实现它的 trait）；在 `Value` 上的泛型函数收更长的 |
 
 `Ret`（结果）：
 
@@ -1381,10 +1381,11 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 不带后缀的浮点字面量 | 它的值的最短的 Rust 字面量（`1.5f64`、`1e20f64`）；别的 `float` 类型经 `rt::Float::from_float` |
 | 带后缀的字面量（`200u8`、`1.5_f32`）、字符串字面量 | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
-| 元组（至多 12 个位置） | Rust 的元组 |
+| 元组 | Rust 的元组；多于 12 个位置时是 `rt::Long<H, T>`，`H` 是前 12 个位置的 Rust 元组，`T` 是其余位置的，其余多于 12 个时又是 `rt::Long`（13 个位置：`rt::Long<(A, .., L), (M,)>`） |
 | 别的和类型 | 每个类型一个生成的 `enum`：变体按标签名的顺序，带的值放在 `rt::Carried` 里（一个 `Rc`，栈快用完时在新的栈段上丢弃），`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
-| 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是元组） |
+| 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是它们的元组的类型） |
 
+- `rt::Long` 每 12 个位置多嵌套一层，所以多于约 1500 个位置时 rustc 到达它的上限（`queries overflow the depth limit!`），crate 要写 `#![recursion_limit = "256"]` 或更大。
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
 
 <details>
@@ -1396,7 +1397,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 别的 `show`、`==`、`<` 和 `<=` 由生成的代码按类型写成字典函数，每个方法一个（`eq_K`、`lt_K`、`le_K`、`show_K`），存成同一个 Rust 类型的几个类型各有各的：
   - `num`、`text` 和别的外部类型调用实现的 `extern` 方法（`tenon_std::io::show_num` 这样）；
   - 列表、`X?` 调用它们的 `extern`（`tenon_std::num::eq_list` 这样，内层的字典是生成的字典类型，第 10.6 节）；
-  - 元组按位置；
+  - 元组按位置（`a.2`；`rt::Long` 的是 `a.0.2`、`a.1.0.3`）；
   - `@derive` 的和类型照《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；
   - `def` 写的方法调用它的实例。
 - 实现是结构化的 `==`（IR 的 `Same`）是 `rt::Same`（`f64`、`f32` 的按 IEEE 754 的 `==`）。
@@ -1517,7 +1518,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 经 `rt::Pass::pass(&x, &mut Default::default())` 换成函数要的 Rust 类型。
 - `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置；类型实现了 `Display`、`Debug` 时编译后的值的 `&dyn Display`、`&dyn Debug`（std：列表的 `&dyn Debug` 是它的 `Vec`）。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
-- 类型变量的值原样交（拿走）。
+- 类型变量的值原样交（拿走），元组里的位置也是（`t:(a, num)`）；参数写了类型而登记的宿主函数在那里收任何值（`Value`）时也是。
+- 多于 12 个位置的元组，类型是类型变量或在函数的类型里时，作为 `rt::Long` 交（`Step<rt::Long<..>, B>`）。只有声明的库在参数或结果的声明里写出它时（也包括在别的元组里），Rust 函数收和给出位置一样多的 Rust 元组：每个位置各自转换。在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，是 `tenonc` 的错误（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 - 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
 - 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
 - 写了 `@rust TYPE` 的参数，实参照上面转换，再作为 `rt::arg_as::<TYPE>(..)` 交出；这是恒等函数，rustc 就把 `TYPE` 当作转换的目标和函数参数的类型（`impl Trait`、类型参数），不用推断；`@mut` 的参数声明 `let mut mut_argJ: TYPE;`。为语言写的宿主函数不收这种参数：代码不是由 `Library::glue` 登记的，`install` 就拒绝（第 5 节）。

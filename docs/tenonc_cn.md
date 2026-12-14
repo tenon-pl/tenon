@@ -154,6 +154,13 @@ r = (compile "a+b")
 <summary>细节</summary>
 
 - `num` 交给 `usize`、`isize`、`u32`、`bool` 时按 `as` 截取：`bool` 不是 0 为真，`isize` 的负数是它的位模式。
+- 元组就是参数、或是别的元组的一个位置时，多长都行：Rust 函数收位置一样多的 Rust 元组。Rust 只为至多 12 个位置的元组实现它的 trait，所以在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，声明的元组至多 12 个位置；更多时 `tenonc` 指出是哪个参数或结果：
+
+  ```
+  error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  ```
+
+  类型变量和不带 `@closure` 的函数收任意长的，存成 `tenon_lang::rt::Long`（《[宿主怎样登记](host_cn.md)》 第 10.3 节）。
 - `@closure` 写在参数前：`fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize` 声明成 `(extern (count_if @closure f:text->num xs:[text]) num)`。几个参数的函数 `f:num->num->num` 是同样多参数的闭包：`FnMut(u64, u64) -> u64`。
 - 闭包被调用的次数和顺序由 Rust 函数决定；调用之后不能留着它（`'static`）。
 - 函数值失败时（`assert`、层数上限、库的错误），闭包展开穿过 Rust 函数，调用以那个错误结束；Rust 函数自己的状态是展开留下的样子。
@@ -209,6 +216,7 @@ r = (compile "a+b")
 | 不声明结果 | `()` |
 
 - 列表在调用后马上照各项来的顺序收齐：迭代器不结束时调用也不返回，`HashMap`、`HashSet` 照它们自己的顺序给出各项。
+- 多于 12 个位置的元组按值给出，在第 3.1 节收它的那些地方。
 - 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, usize)>`，`[text]?` 可以是 `Option<Vec<String>>`。
 - 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、实现 `Clone` 的类型（带 `@clone` 的库的类型，第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
 
