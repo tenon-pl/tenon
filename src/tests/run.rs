@@ -169,6 +169,24 @@ fn a_list_assigned_again_round_by_round_is_not_copied() {
 }
 
 #[test]
+fn a_variable_assigned_again_is_moved_only_into_a_copy_that_is_taken() {
+    super::install();
+    let p = passes("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> xs = (put xs 1) |> (print xs xs xs) |> x)\n(f 1)");
+    let ir = crate::ir::compile(&p).unwrap();
+    let f = ir.fns.iter().find(|f| crate::ir::short_name(f.name) == "f").unwrap();
+    let copies: Vec<(bool, bool)> = f
+        .body
+        .stmts
+        .iter()
+        .filter_map(|s| match &s.kind {
+            crate::ir::StmtKind::Let(_, crate::ir::Rhs::Atom(crate::ir::Atom::Local(y))) if f.locals[*y as usize].name == "xs" => Some((s.moves.contains(y), s.in_place)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [(true, false), (false, true), (false, true), (false, true)]);
+}
+
+#[test]
 fn closures_of_steps_are_kept_among_thousands_of_function_arguments() {
     super::install();
     let n = 2000;

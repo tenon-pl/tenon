@@ -712,7 +712,8 @@ fn each_block(b: &Block, f: &mut dyn FnMut(&Block)) {
 }
 
 /// `put` on each statement of `f` and the locals read there for the last time that it may move: not one borrowed, shared with a function argument, read inside a closure, of a type
-/// copied as a word; a branch's body is walked as an arm of
+/// copied as a word, nor a variable bound more than once other than into a copy something takes;
+/// a branch's body is walked as an arm of
 /// the call given it (`Closure::branch`). `put_ret` on each block and whether its result is such
 /// a local.
 pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], handed: &BTreeMap<LocalId, LocalId>, put: &mut dyn FnMut(&Stmt, Vec<LocalId>), put_ret: &mut dyn FnMut(&Block, bool)) {
@@ -723,12 +724,20 @@ pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<b
         .enumerate()
         .map(|(i, l)| l.kind != LocalKind::Capture && !l.shared && !borrowed.contains(&(i as LocalId)) && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..) | Ty::Nothing))
         .collect();
+    let mut bound = vec![0u32; n];
+    count_binds(&f.body, &mut bound);
+    // Its other copies are borrowed in place (`in_place`), which moving it into one only read would stop.
+    let copied: Vec<bool> = f.locals.iter().zip(&bound).zip(&movable).map(|((l, b), m)| *m && l.kind == LocalKind::Var && *b > 1).collect();
+    let taken = match copied.contains(&true) {
+        true => taken(f, takes),
+        false => BTreeSet::new(),
+    };
     let free = Free::of(&f.body, n);
     let refs = Refs::of(&free, &movable);
     let live = Live { on: vec![0; n], epoch: 1, log: Vec::new() };
     let mut branches = crate::hash::FastMap::default();
     branches_of(&f.body, &mut branches);
-    let mut w = Moves { movable, refs, free, branches, takes, handed, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
+    let mut w = Moves { movable, copied, taken, refs, free, branches, takes, handed, live, epochs: 1, mark: vec![0; n], stamp: 0, held: Vec::new(), direct: Vec::new(), put, put_ret };
     w.block(&f.body);
 }
 
@@ -997,6 +1006,9 @@ impl Live {
 /// after it); `mark` numbers by `stamp` what is already in `held`.
 struct Moves<'a> {
     movable: Vec<bool>,
+    /// The variables bound more than once, moved only into a copy in `taken`.
+    copied: Vec<bool>,
+    taken: BTreeSet<LocalId>,
     refs: Refs,
     free: Free,
     branches: crate::hash::FastMap<LocalId, &'a Closure>,
@@ -1094,11 +1106,13 @@ impl Moves<'_> {
             }
         }
         let mut moved = Vec::new();
+        let into_taken = |l: LocalId| matches!(&s.kind, StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if *y == l && self.taken.contains(x));
         let mut keep = |a: &Atom| {
             if let Atom::Local(l) = a
                 && self.movable(*l)
                 && !self.live.has(*l)
                 && self.mark[*l as usize] != st
+                && (!self.copied[*l as usize] || into_taken(*l))
             {
                 moved.push(*l);
             }
