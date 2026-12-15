@@ -16,7 +16,7 @@ impl<'f> Fc<'f> {
     pub(super) fn id_of(&self, a: &Atom) -> R<String> {
         let Atom::Local(l) = a else { return Ok("None".into()) };
         match self.repr[*l as usize] {
-            Repr::FnRef | Repr::FnVal | Repr::Frozen | Repr::FnArg => Ok(format!("{}.id()", self.name(*l))),
+            Repr::FnRef | Repr::FnVal | Repr::FnValRef | Repr::Frozen | Repr::FnArg => Ok(format!("{}.id()", self.name(*l))),
             Repr::RefCell => Ok(format!("{}.borrow().id()", self.name(*l))),
             _ => match self.all.get(l) {
                 Some(c) => self.rule_id(c),
@@ -30,7 +30,7 @@ impl<'f> Fc<'f> {
     pub(super) fn name_of(&self, g: &mut Gen, a: &Atom) -> R<String> {
         let l = local(a)?;
         match self.repr[l as usize] {
-            Repr::FnRef | Repr::FnVal | Repr::Frozen | Repr::FnArg => Ok(format!("{}.name()", self.name(l))),
+            Repr::FnRef | Repr::FnVal | Repr::FnValRef | Repr::Frozen | Repr::FnArg => Ok(format!("{}.name()", self.name(l))),
             Repr::RefCell => Ok(format!("{}.borrow().name()", self.name(l))),
             _ => match self.all.get(&l).map(|c| c.id) {
                 Some(IdRule::Same(x)) => self.name_of(g, &Atom::Local(x)),
@@ -181,7 +181,7 @@ impl<'f> Fc<'f> {
             let r = self.repr[l as usize];
             let kind = match (ty, r) {
                 (Ty::Fn(..), Repr::FnRef) => EnvKind::Generic,
-                (Ty::Fn(..), Repr::FnVal) => EnvKind::FnVal,
+                (Ty::Fn(..), Repr::FnVal | Repr::FnValRef) => EnvKind::FnVal,
                 (Ty::Fn(..), Repr::Frozen | Repr::FnArg) => EnvKind::Dyn,
                 (_, Repr::RefCell) => EnvKind::RefCell,
                 (Ty::Fn(..), r) => return Err(format!("a frozen closure reading {n} held as {r:?}")),
@@ -433,7 +433,7 @@ impl<'f> Fc<'f> {
         let n = self.name(o);
         Ok(match self.repr[o as usize] {
             Repr::Plain if self.moved(o) && !self.is_alias(o) => n,
-            Repr::FnVal | Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
+            Repr::FnVal | Repr::FnValRef | Repr::Plain | Repr::Borrowed => format!("{n}.clone()"),
             Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
             Repr::Cell => format!("{n}.get()"),
             Repr::RefCell => format!("{n}.borrow().clone()"),
@@ -481,7 +481,8 @@ enum EnvKind {
 impl Env {
     fn inner(&self) -> Repr {
         match self.kind {
-            EnvKind::Generic | EnvKind::FnVal | EnvKind::Dyn => Repr::FnRef,
+            EnvKind::Generic | EnvKind::Dyn => Repr::FnRef,
+            EnvKind::FnVal => Repr::FnValRef,
             EnvKind::Cell => Repr::Cell,
             EnvKind::RefCell => Repr::RefCell,
             EnvKind::Word => Repr::Plain,
@@ -492,7 +493,7 @@ impl Env {
     /// The argument the closure gives for it, `n` its name.
     fn by_ref(&self, n: &str) -> String {
         match (self.kind, self.outer) {
-            (EnvKind::Generic, _) | (EnvKind::Ref, Repr::Borrowed) => n.to_string(),
+            (EnvKind::Generic, _) | (EnvKind::Ref, Repr::Borrowed) | (EnvKind::FnVal, Repr::FnValRef) => n.to_string(),
             (EnvKind::Word, Repr::Borrowed) => format!("{n}.clone()"),
             (EnvKind::Word, _) => n.to_string(),
             _ => format!("&{n}"),
