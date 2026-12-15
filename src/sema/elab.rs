@@ -132,7 +132,7 @@ pub(crate) struct Elab<'a> {
     pub(crate) places: crate::hash::Places<Sym>,
     /// The value variables bound so far in the text, which a name reads as its value; the
     /// check gives each its type.
-    pub(crate) values: crate::hash::ListSet<Sym>,
+    pub(crate) values: super::scope::Values,
     /// The function variables bound so far in the text (`f:num->num = inc`) and their types.
     pub(crate) fns: FnVars,
     /// How many of `fns` the top-level items before bound, which a later item replaces only
@@ -143,9 +143,6 @@ pub(crate) struct Elab<'a> {
     /// The names the assignments of the item read bind, anywhere in it: a name that names
     /// nothing else is a local variable only where one of them binds it.
     pub(crate) assigned: crate::hash::ListSet<Sym>,
-    /// The value variables the branches of a `case` read so far bound and then left: the step
-    /// the case is in binds them in the run (`stage`).
-    pub(crate) dropped: Vec<Sym>,
     /// The names the branches of `case` being read bind, each renamed apart from all others.
     pub(crate) apart: Apart,
 }
@@ -187,7 +184,7 @@ impl Apart {
 /// ones read.
 #[derive(Clone, Default)]
 pub(crate) struct TopNames {
-    values: crate::hash::ListSet<Sym>,
+    values: super::scope::Values,
     /// The types of the local variables and of the value by the check of the statements before.
     pub(crate) types: super::judge::TopTypes,
     fns: FnVars,
@@ -214,7 +211,7 @@ impl TopNames {
     }
 
     /// Forgets the local variables but the first `values` and `fns`.
-    fn forget(&mut self, values: usize, fns: usize) {
+    fn forget(&mut self, values: super::scope::Mark, fns: usize) {
         self.values.truncate(values);
         self.fns.truncate(fns);
     }
@@ -226,7 +223,7 @@ impl TopNames {
 
     /// The local variables of the statements so far, each with whether it is a function variable.
     pub(crate) fn names(&self) -> Vec<(Sym, bool)> {
-        let values = self.values.iter().map(|n| (*n, false));
+        let values = self.values.seen().into_iter().map(|n| (n, false));
         values.chain(self.fns.iter().map(|(n, _)| (*n, true))).collect()
     }
 
@@ -250,7 +247,6 @@ impl<'a> Elab<'a> {
             earlier_fns: 0,
             top: false,
             assigned: Default::default(),
-            dropped: Vec::new(),
             apart: Apart::default(),
         }
     }
@@ -265,7 +261,8 @@ impl<'a> Elab<'a> {
         known.extend(self.defs.names().map(Sym::as_str));
         crate::parse::names::with(|s| known.extend(s.tags.keys().map(|k| k.name.as_str())));
         known.extend(self.params.iter().map(|(p, _)| p.as_str()));
-        known.extend(self.values.iter().map(|v| v.as_str()).chain(self.fns.iter().map(|(f, _)| f.as_str())));
+        let seen = self.values.seen();
+        known.extend(seen.iter().map(|v| v.as_str()).chain(self.fns.iter().map(|(f, _)| f.as_str())));
         super::warn::unknown(format!("unknown name {n}"), &n, known)
     }
 
@@ -499,15 +496,7 @@ impl<'a> Elab<'a> {
             Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)")),
             _ => {}
         }
-        let mark = self.dropped.len();
-        let p = self.stage_of(x)?;
-        let left: Vec<Sym> = self.dropped.drain(mark..).collect();
-        for n in left {
-            if !self.value_var(n) && self.param(n).is_none() {
-                self.values.push(n);
-            }
-        }
-        Ok(p)
+        self.stage_of(x)
     }
 
     fn stage_of(&mut self, x: &Syn) -> Result<Pipe, String> {
@@ -818,7 +807,7 @@ pub(crate) fn known_name(n: Sym) -> bool {
 /// The assignment `name = val`, `name:ty = val`, as a top-level item of a program: the names of `defs` and the local
 /// variables of the statements before (`top`) are known. The names of the functions it calls are added to `used`.
 pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
-    let (values, fns) = (top.values.len(), top.fns.len());
+    let (values, fns) = (top.values.mark(), top.fns.len());
     let go = || {
         assignable(name)?;
         let ty = match ty {
@@ -851,7 +840,7 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
             &lexed
         }
     };
-    let (values, fns) = (top.values.len(), top.fns.len());
+    let (values, fns) = (top.values.mark(), top.fns.len());
     let go = || {
         let pl = crate::parse::reader::statement(toks, s)?;
         top.read(Elab::new(toks, s, defs), |p| {

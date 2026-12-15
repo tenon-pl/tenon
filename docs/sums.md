@@ -338,6 +338,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 - Other branches are not evaluated.
 - A branch is neither a scope nor a run. Assignments and bindings in a branch count only in that branch (like bindings written in a call's arguments, [Checks and warnings](errors.md)), so they cannot be read after the `case`.
+- After the `case`, such a name is still the name of a local variable: reading it is the check's error `reads variable z where it may be unbound: ...`, and `(z 1)` the error that a value variable takes no arguments, also after every `case` around it. Not so for the names of the pattern, the names bound by `(a, b) = ...`, and a binding written directly as an argument of a value parameter (`(two 1 (v = p))`; the only argument of a call of one parameter, `(idn (v = p))`, is a step before the call and counts). A binding that is the body of a branch of a tag that carries nothing, or the last step of that body (`b (z = 5)`), counts after its own `case` but not after the one around it.
 - The names each branch binds are its own; several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
 - A `case` in an `@inline` function body is expanded once at each call site, each binding apart.
 - A name bound but never read is warned about as usual.

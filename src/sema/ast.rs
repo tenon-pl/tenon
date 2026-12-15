@@ -641,42 +641,64 @@ impl fmt::Display for Pipe {
 }
 
 impl Pipe {
-    /// `f` on each pipeline directly inside `self`, also inside its expressions: the
-    /// pipeline arguments, the steps of a sequence and the last arguments written of calls, the
-    /// pipeline arguments of a call (not the body it calls).
-    pub(crate) fn each<'p>(&'p self, f: &mut dyn FnMut(&'p Pipe)) {
+    /// The value variables that the bindings in `self`, the body of a branch of `case`, bind
+    /// and that its `case` keeps, each with whether the binding is the body or its last step.
+    /// A binding counts where it is a step, not where it is written directly as a value
+    /// argument or as the last step of one; an enclosing branch's walk reaches the body and its
+    /// last step only where the branch is in a function-type position (`Values::close_case`).
+    /// The bodies of the `case`s inside are left out: their own branches give theirs.
+    pub(crate) fn branch_binds(&self) -> Vec<(Sym, bool)> {
+        let mut out = Vec::new();
+        self.reached(true, &mut out);
+        out
+    }
+
+    /// `branch_binds` of `self` reached as a step, `last` where it is the body or its last step.
+    fn reached(&self, last: bool, out: &mut Vec<(Sym, bool)>) {
+        if let Pipe::Bind(Slot::Local(n, Holds::Value), ..) = self
+            && !n.is_fresh()
+        {
+            out.push((n.base, last));
+        }
+        crate::interp::eval::deep(|| self.inside(last, out));
+    }
+
+    /// `branch_binds` of what is directly inside `self`.
+    fn inside(&self, last: bool, out: &mut Vec<(Sym, bool)>) {
         match self {
             Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => {}
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.each(f)),
             Pipe::App(fun, args) => {
-                for (i, a) in args.iter().enumerate() {
+                let branches = match fun {
+                    Fun::Builtin(b) => match &b.imp {
+                        crate::host::builtins::Impl::Case(c) => c.branches.len(),
+                        _ => 0,
+                    },
+                    Fun::Def(_) => 0,
+                };
+                for (i, a) in args.iter().enumerate().skip(branches) {
                     match fun.param_ty(args, i) {
-                        Some(t) if !t.is_step() => a.each_in_expr(f),
-                        _ => f(a),
+                        Some(t) if !t.is_step() => a.in_value(out),
+                        _ => a.reached(false, out),
                     }
                 }
             }
-            Pipe::Seq(ps) => ps.iter().for_each(f),
-            Pipe::Bind(_, p, ..) => f(p),
-            Pipe::Tuple(ps, ..) => ps.iter().for_each(f),
-            Pipe::Unpack(_, q, _) => f(q),
-            Pipe::Apply(_, args) => args.iter().for_each(f),
+            Pipe::Seq(ps) => ps.iter().enumerate().for_each(|(k, q)| q.reached(last && k + 1 == ps.len(), out)),
+            Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.reached(false, out),
+            Pipe::Tuple(ps, ..) => ps.iter().for_each(|q| q.reached(false, out)),
+            Pipe::Apply(_, args) => args.iter().for_each(|q| q.reached(false, out)),
         }
     }
 
-    /// `each` for the value argument `self`: a sequence's steps before the last are pipelines,
-    /// the last is read as a value argument again.
-    fn each_in_expr<'p>(&'p self, f: &mut dyn FnMut(&'p Pipe)) {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.each_in_expr(f));
-        }
+    /// `branch_binds` of the value argument `self`: a sequence's steps before the last are
+    /// steps, the last is read as a value argument again.
+    fn in_value(&self, out: &mut Vec<(Sym, bool)>) {
         match self {
             Pipe::Seq(ps) => {
                 let (e, steps) = ps.split_last().expect("a sequence has a last step");
-                steps.iter().for_each(&mut *f);
-                e.each_in_expr(f);
+                steps.iter().for_each(|q| q.reached(false, out));
+                crate::interp::eval::deep(|| e.in_value(out));
             }
-            e => e.each(f),
+            e => crate::interp::eval::deep(|| e.inside(false, out)),
         }
     }
 }

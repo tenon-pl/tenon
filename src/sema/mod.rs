@@ -7,6 +7,7 @@ pub(crate) mod judge;
 pub(crate) mod overlap;
 pub(crate) mod program;
 pub(crate) mod roles;
+pub(crate) mod scope;
 pub(crate) mod solve;
 pub(crate) mod view;
 pub(crate) mod warn;
