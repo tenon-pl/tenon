@@ -9,10 +9,11 @@ use super::calls::declared;
 #[derive(Default)]
 pub(super) struct Uses {
     count: Vec<u32>,
-    /// Some use is not a call: not a function argument of a built-in, nor the function of an
-    /// application, or one in a closure's body that the closure does not only call it in.
+    /// For a local a closure is bound to, some use is not a call: not a function argument of a
+    /// built-in, nor the function of an application, or one in a closure's body that the closure
+    /// does not only call it in.
     other: Vec<bool>,
-    /// (a by-reference closure's local, a local of a closure it only calls).
+    /// (a by-reference closure's local, the local of a closure it only calls).
     pub(super) inner: Vec<(LocalId, LocalId)>,
 }
 
@@ -133,13 +134,15 @@ impl UseWalk {
         let mut out = Uses { count: vec![0; size], other: vec![false; size], inner: Vec::new() };
         let (mut seen, mut other) = (vec![u32::MAX; self.nodes.len()], vec![false; self.nodes.len()]);
         let mut visited = Vec::new();
+        let mut closure = vec![false; size];
+        self.nodes.iter().filter_map(|n| n.at).filter(|l| (*l as usize) < size).for_each(|l| closure[l as usize] = true);
         let mut i = 0;
         while i < self.uses.len() {
             let l = self.uses[i].0;
             let j = i + self.uses[i..].partition_point(|u| u.0 == l);
             let uses = &self.uses[i..j];
             out.count[l as usize] = uses.len() as u32;
-            if !uses.iter().any(|u| u.2) {
+            if !closure[l as usize] || !uses.iter().any(|u| u.2) {
                 out.other[l as usize] = true;
                 i = j;
                 continue;

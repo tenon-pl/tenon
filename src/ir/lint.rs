@@ -622,7 +622,7 @@ impl Lint<'_> {
         defined.floor = floor;
         body?;
         if c.kind == ClosureKind::Copy
-            && let Some(l) = self.free.get_or_init(|| super::own::Free::of(&self.f.body, self.f.locals.len())).get(c).iter().find(|l| !c.captures.iter().any(|(_, i)| i == *l))
+            && let Some(l) = self.free.get_or_init(|| super::own::Free::of(&self.f.body, self.f.locals.len(), None)).get(c).iter().find(|l| !c.captures.iter().any(|(_, i)| i == *l))
         {
             return Err(format!("a function value reads {} of the run it is written in without copying it", self.name(*l)));
         }
