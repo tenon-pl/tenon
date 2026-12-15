@@ -125,7 +125,7 @@ fn share_lent(f: &mut FnDef) {
     if !again.contains(&true) {
         return;
     }
-    let free = Free::of(&f.body, n);
+    let free = Free::of(&f.body, n, Some(&again));
     let refs = Refs::of(&free, &again);
     if refs.sets.iter().all(|s| s.is_empty()) {
         return;
@@ -735,7 +735,7 @@ pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<b
         true => taken(f, takes),
         false => BTreeSet::new(),
     };
-    let free = Free::of(&f.body, n);
+    let free = Free::of(&f.body, n, Some(&movable));
     let refs = Refs::of(&free, &movable);
     let live = Live { on: vec![0; n], epoch: 1, log: Vec::new() };
     let mut branches = crate::hash::FastMap::default();
@@ -798,17 +798,19 @@ pub(super) fn is_word(t: &Ty) -> bool {
 }
 
 /// For each closure of a body, by its place, the locals its body reads that the body does not
-/// bind, its parameters left out, in order; and the by-reference
-/// closures by the local each is bound to.
+/// bind, its parameters left out, in order, of those kept; and the by-reference closures by the
+/// local each is bound to.
 pub(super) struct Free {
     of: crate::hash::FastMap<usize, Vec<LocalId>>,
     by_ref: Vec<(LocalId, usize)>,
 }
 
 impl Free {
-    /// The closures of `b`, a body of a function of `n` locals.
-    pub(super) fn of(b: &Block, n: usize) -> Free {
-        let mut w = FreeWalk { at: 0, bound: vec![0; n], inside: 0, reads: Vec::new(), free: Free { of: Default::default(), by_ref: Vec::new() } };
+    /// The closures of `b`, a body of a function of `n` locals; `keep` the locals kept, those bound
+    /// to by-reference closures too, else all.
+    pub(super) fn of(b: &Block, n: usize, keep: Option<&[bool]>) -> Free {
+        let keep = keep.map(|k| k.to_vec());
+        let mut w = FreeWalk { at: 0, bound: vec![0; n], inside: 0, keep, reads: Vec::new(), free: Free { of: Default::default(), by_ref: Vec::new() } };
         w.block(b);
         w.free
     }
@@ -825,6 +827,7 @@ struct FreeWalk {
     at: u32,
     bound: Vec<u32>,
     inside: u32,
+    keep: Option<Vec<bool>>,
     reads: Vec<LocalId>,
     free: Free,
 }
@@ -833,6 +836,7 @@ impl Scoped for FreeWalk {
     fn read(&mut self, a: &Atom) {
         if let Atom::Local(l) = a
             && self.inside > 0
+            && self.keep.as_ref().is_none_or(|k| k.get(*l as usize).copied().unwrap_or(false))
         {
             self.reads.push(*l);
         }
@@ -851,6 +855,12 @@ impl Scoped for FreeWalk {
             && c.kind == ClosureKind::ByRef
         {
             self.free.by_ref.push((l, std::ptr::from_ref::<Closure>(c) as usize));
+            if let Some(k) = &mut self.keep {
+                if l as usize >= k.len() {
+                    k.resize(l as usize + 1, false);
+                }
+                k[l as usize] = true;
+            }
         }
         let before = self.at;
         closure_binds(c).for_each(|l| self.bind(l));

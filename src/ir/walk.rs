@@ -201,10 +201,12 @@ pub trait Scoped {
     }
 }
 
-/// What the body of each closure of a function reads and binds, by the closure's place, found in
-/// one walk of the function (and one before it numbering the places that bind each local).
+/// What the body of each closure of a function other than a branch reads and binds, and the
+/// closures the body of each closure reads, by the closure's place, found in one walk of the
+/// function (and one before it numbering the places that bind each local).
 pub struct Closures {
     of: crate::hash::FastMap<usize, (Vec<LocalId>, Vec<LocalId>)>,
+    closures: crate::hash::FastMap<usize, Vec<LocalId>>,
 }
 
 impl Closures {
@@ -230,34 +232,45 @@ impl Closures {
             inside: None,
             reads: Vec::new(),
             binds: Vec::new(),
+            run: None,
+            closure: vec![false; n],
+            read_closures: Vec::new(),
             seen: vec![0; n],
             serial: 0,
             of: Default::default(),
+            closures: Default::default(),
         };
         if binds {
             w.function(f);
             w.count = false;
         }
         w.function(f);
-        Closures { of: w.of }
+        Closures { of: w.of, closures: w.closures }
     }
 
-    /// The locals the body of `c` reads that it does not bind, its parameters bound, each once,
-    /// in the order first read.
+    /// The locals the body of `c`, no branch, reads that it does not bind, its parameters bound,
+    /// each once, in the order first read.
     pub fn reads(&self, c: &Closure) -> &[LocalId] {
         &self.of[&(std::ptr::from_ref(c) as usize)].0
     }
 
-    /// The locals the body of `c` binds, inside its blocks too, that are also bound outside it,
-    /// each once, in the order `block_any_bound` meets them.
+    /// The locals the body of `c`, no branch, binds, inside its blocks too, that are also bound
+    /// outside it, each once, in the order `block_any_bound` meets them.
     pub fn binds(&self, c: &Closure) -> &[LocalId] {
         &self.of[&(std::ptr::from_ref(c) as usize)].1
+    }
+
+    /// Those of `reads` that closures are bound to, of any closure.
+    pub fn closures_read(&self, c: &Closure) -> &[LocalId] {
+        &self.closures[&(std::ptr::from_ref(c) as usize)]
     }
 }
 
 /// `Closures::of`: what a closure's body reads that it does not bind is found with the bindings in
 /// effect kept with their places in `log`, so that a binding made in the body is one after the
-/// body's start; each closure gives the reads of the run around it on to the closure around it.
+/// body's start. A read or binding goes to the innermost closure around that is no branch, and each
+/// such closure gives those of the run around it on to the one around it; the reads of locals
+/// closures are bound to go so through every closure.
 struct ClosureWalk {
     /// The places that bind locals, numbered in the order of the walk; `count` notes the first
     /// and last of each local.
@@ -269,13 +282,18 @@ struct ClosureWalk {
     /// The place in `log` of each local's binding in effect, 0 for none.
     effect: Vec<u32>,
     log: Vec<(LocalId, u32)>,
-    /// The length of `log` where the body of the closure walked starts.
+    /// The length of `log` where the body of the innermost closure walked that is no branch starts.
     inside: Option<u32>,
     reads: Vec<LocalId>,
     binds: Vec<LocalId>,
+    /// The same for the innermost closure walked, and the locals closures are bound to.
+    run: Option<u32>,
+    closure: Vec<bool>,
+    read_closures: Vec<LocalId>,
     seen: Vec<u32>,
     serial: u32,
     of: crate::hash::FastMap<usize, (Vec<LocalId>, Vec<LocalId>)>,
+    closures: crate::hash::FastMap<usize, Vec<LocalId>>,
 }
 
 impl ClosureWalk {
@@ -314,10 +332,17 @@ impl ClosureWalk {
     }
 
     fn read(&mut self, a: &Atom) {
-        if let (Atom::Local(l), Some(m)) = (a, self.inside)
+        let Atom::Local(l) = a else { return };
+        if let Some(m) = self.inside
             && self.effect[*l as usize] <= m
         {
             self.reads.push(*l);
+        }
+        if let Some(m) = self.run
+            && self.closure[*l as usize]
+            && self.effect[*l as usize] <= m
+        {
+            self.read_closures.push(*l);
         }
     }
 
@@ -349,7 +374,10 @@ impl ClosureWalk {
                 at.into_iter().for_each(|l| self.bound(l));
                 atoms(r, &mut |a| self.read(a));
                 match r {
-                    Rhs::Closure(c) => self.closure(c),
+                    Rhs::Closure(c) => {
+                        at.into_iter().for_each(|l| self.closure[l as usize] = true);
+                        self.closure(c);
+                    }
                     Rhs::Case(c) => {
                         c.arms.iter().filter_map(|a| a.bind).for_each(|l| self.bound(l));
                         for a in &c.arms {
@@ -387,16 +415,34 @@ impl ClosureWalk {
             self.bind(*p);
         }
         let start = self.at;
-        let outer = self.inside.replace(mark);
-        let (r, b) = (self.reads.len(), self.binds.len());
+        let outer = match c.branch {
+            true => self.inside,
+            false => self.inside.replace(mark),
+        };
+        let outer_run = self.run.replace(mark);
+        let (r, b, k) = (self.reads.len(), self.binds.len(), self.read_closures.len());
         self.block(&c.body);
         self.inside = outer;
+        self.run = outer_run;
         self.back(before);
-        let reads = self.reads.split_off(r);
-        let binds = self.binds.split_off(b);
+        let read_closures = self.read_closures.split_off(k);
         if self.count {
+            self.reads.truncate(r);
+            self.binds.truncate(b);
             return;
         }
+        let read_closures = self.once(read_closures);
+        if let Some(m) = outer_run {
+            self.serial += 1;
+            c.captures.iter().for_each(|(_, i)| self.seen[*i as usize] = self.serial);
+            self.read_closures.extend(read_closures.iter().filter(|l| self.seen[**l as usize] != self.serial && self.effect[**l as usize] <= m));
+        }
+        self.closures.insert(std::ptr::from_ref(c) as usize, read_closures);
+        if c.branch {
+            return;
+        }
+        let reads = self.reads.split_off(r);
+        let binds = self.binds.split_off(b);
         let end = self.at;
         let reads = self.once(reads);
         let binds = self.once(binds.into_iter().filter(|l| self.first[*l as usize] <= start || self.last[*l as usize] > end).collect());
