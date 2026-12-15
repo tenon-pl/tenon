@@ -11,6 +11,7 @@ mod body;
 mod borrow;
 mod dump;
 mod lint;
+mod live;
 mod lower;
 mod mono;
 pub(crate) mod own;
