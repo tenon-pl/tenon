@@ -184,6 +184,35 @@ fn a_field_of_one_tag_is_read_where_a_case_tells_the_tag() {
     assert!(other.contains("where no case tells its tag"), "{other}");
 }
 
+#[test]
+fn a_global_read_is_taken_only_where_its_block_assigns_it_again_with_no_read_between() {
+    install();
+    let src = "(def @junction (apply step x) (step x))\n(def (put xs:[num] k:num) (list.concat xs (list.one k)))\nxs = (list.one 1)\n(def (peek k:num) (print xs) |> k)\n(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (peek 3)) |> (print xs) |> x)\n(f 1)";
+    let mut prog = Program::new();
+    let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).unwrap();
+    let p = ir::compile(&c).unwrap();
+    let f = p.fns.iter().find(|f| &*f.name == "program.f").unwrap();
+    let reads: Vec<bool> = f.body.stmts.iter().filter_map(|s| match &s.kind {
+        ir::StmtKind::Let(_, ir::Rhs::Global(_, take)) => Some(*take),
+        _ => None,
+    }).collect();
+    assert_eq!(reads, [true, false, false], "peek reads xs before the second assignment, print after the last");
+    let taken = |r: &ir::Rhs| matches!(r, ir::Rhs::Global(_, true));
+    let read = changed(src, |b| {
+        let k = b.stmts.iter().position(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if taken(r))).unwrap();
+        let ir::StmtKind::Let(_, ir::Rhs::Global(g, _)) = b.stmts[k].kind else { unreachable!("a read") };
+        let mut s = b.stmts[k].clone();
+        s.kind = ir::StmtKind::Do(ir::Rhs::Global(g, false));
+        b.stmts.insert(k + 1, s);
+    });
+    assert!(read.contains("taken, then one that may read it before it is assigned"), "{read}");
+    let unset = changed(src, |b| {
+        let k = b.stmts.iter().position(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if taken(r))).unwrap();
+        b.stmts.truncate(k + 2);
+    });
+    assert!(unset.contains("taken, not assigned again in its block"), "{unset}");
+}
+
 /// Puts a copy of the call that reads the copy in place number `n` of `b`, which moves nothing, before the
 /// last `left` statements of `b`.
 fn read_again(b: &mut ir::Block, n: usize, left: usize) {

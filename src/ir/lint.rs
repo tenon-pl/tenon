@@ -264,8 +264,8 @@ impl Lint<'_> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.block(b, defined, loops, scope));
         }
-        for s in &b.stmts {
-            self.stmt(s, defined, loops, scope).map_err(|e| match &s.span {
+        for (k, s) in b.stmts.iter().enumerate() {
+            self.stmt(s, defined, loops, scope).and_then(|()| taken(&b.stmts[k..])).map_err(|e| match &s.span {
                 Some(sp) => format!("{e} (at {})", sp.text),
                 None => e,
             })?;
@@ -330,7 +330,7 @@ impl Lint<'_> {
         err?;
         Ok(match r {
             Rhs::Atom(a) => Some(self.atom_ty(a)),
-            Rhs::Global(g) => Some(self.p.global(*g).ok_or("an unknown global")?.ty.clone()),
+            Rhs::Global(g, _) => Some(self.p.global(*g).ok_or("an unknown global")?.ty.clone()),
             Rhs::Call(c) => Some(self.call(c, loops, scope)?),
             Rhs::Builtin(b) => {
                 if self.mono() {
@@ -709,4 +709,27 @@ fn contains_rec(t: &Ty) -> bool {
         Ty::Sum(s) => s.parts().any(contains_rec),
         _ => false,
     }
+}
+
+/// Where `ss` starts with a global read taken out of its variable, a later statement assigns the
+/// variable and none between reads a global variable, applies a function value or calls itself.
+fn taken(ss: &[Stmt]) -> R {
+    let Some(StmtKind::Let(_, Rhs::Global(g, true))) = ss.first().map(|s| &s.kind) else { return Ok(()) };
+    fn reads(s: &Stmt) -> bool {
+        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { return false };
+        match r {
+            Rhs::Global(..) | Rhs::Apply(_) => true,
+            Rhs::Call(c) => c.tail != Tail::No,
+            Rhs::Closure(_) => false,
+            r => walk::blocks(r).any(|b| b.stmts.iter().any(reads)),
+        }
+    }
+    for s in &ss[1..] {
+        match &s.kind {
+            StmtKind::SetGlobal(h, _) if h == g => return Ok(()),
+            _ if reads(s) => return Err(format!("a read of global g{g} taken, then one that may read it before it is assigned")),
+            _ => {}
+        }
+    }
+    Err(format!("a read of global g{g} taken, not assigned again in its block"))
 }

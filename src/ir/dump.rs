@@ -178,8 +178,8 @@ fn places(at: &[Place]) -> String {
 fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
     match r {
         Rhs::Atom(a) => out.push_str(&atom(f, a)),
-        Rhs::Global(g) => {
-            let _ = write!(out, "global g{g} {}", p.globals[*g as usize].name);
+        Rhs::Global(g, take) => {
+            let _ = write!(out, "{}global g{g} {}", if *take { "take " } else { "" }, p.globals[*g as usize].name);
         }
         Rhs::Call(c) => {
             let tail = match c.tail {

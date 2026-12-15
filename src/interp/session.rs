@@ -41,7 +41,9 @@ impl Session {
     /// Installs `libs` (`install`) and starts a program in the module `program`, its prelude run.
     pub fn new(libs: Vec<Library>) -> Result<Session, Error> {
         install(libs)?;
-        let mut s = Session { prog: Program::new(), globals: Vec::new(), left: Vec::new(), left_values: Vec::new(), history: String::new(), library: None, output: None };
+        let mut prog = Program::new();
+        crate::interp::exec::reads_apart(&mut prog.passes);
+        let mut s = Session { prog, globals: Vec::new(), left: Vec::new(), left_values: Vec::new(), history: String::new(), library: None, output: None };
         let before = s.prog.snapshot();
         s.advance(&before, 0)?;
         Ok(s)
@@ -106,6 +108,9 @@ impl Session {
         let changed: Vec<usize> = (0..p.defs.len()).filter(|&k| before.passes.defs.get(k).is_none_or(|d| !std::sync::Arc::ptr_eq(d, &p.defs[k]))).collect();
         if changed.iter().any(|&k| k < before.passes.defs.len()) {
             crate::interp::exec::redefined(p);
+        }
+        if changed.iter().any(|&k| k < before.passes.defs.len() && crate::sema::core::reads::may_read(&p.defs, &p.defs[k])) {
+            crate::interp::exec::reads_changed(p);
         }
         let names = || p.globals.clone();
         let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), true)).map_err(Error::new)?;

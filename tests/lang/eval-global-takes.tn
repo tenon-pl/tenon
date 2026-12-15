@@ -1,0 +1,123 @@
+# A global variable assigned again from its own value: a call's first assignment leaves the
+# caller's binding as it was, and later ones in the same scope see the value before them.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+xs = (list.one 1)
+(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs 3) |> (print "in f:" xs) |> x)
+(def (g x:num) x |> xs = (put xs 4) |> (f x) |> xs = (put xs 5) |> (print "in g:" xs) |> x)
+(f 1)
+(g 1)
+(print "after:" xs)
+xs
+
+# expect stderr: in f: [1, 2, 3]
+# expect stderr: in f: [1, 4, 2, 3]
+# expect stderr: in g: [1, 4, 5]
+# expect stderr: after: [1]
+# expect warning: (g 1) does not read the previous step's output, which is dropped
+# expect warning: xs does not read the previous step's output, which is dropped
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect warning: g: (f x) does not read the previous step's output, which is dropped
+# expect warning: g: x does not read the previous step's output, which is dropped
+# expect value: [1]
+
+# ---
+# A function the right side calls reads the variable before it is assigned.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+xs = (list.one 1)
+(def (peek k:num) (print "peek:" xs) |> k)
+(def (twice k:num) (peek k) + (peek k))
+(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (peek 3)) |> xs = (put xs (twice 4)) |> (print "in f:" xs) |> x)
+(f 1)
+
+# expect stderr: peek: [1, 2]
+# expect stderr: peek: [1, 2, 3]
+# expect stderr: peek: [1, 2, 3]
+# expect stderr: in f: [1, 2, 3, 8]
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# So does a function value it applies, one it passes, and a method of a trait.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (ap h:num->num x:num) (h x))
+xs = (list.one 1)
+(def (peek k:num) (print "peek:" xs) |> k)
+(trait (peeks a) (peek_of x:a) num)
+(impl (peeks num) (def (peek_of x) (print "method:" xs) |> x))
+(def (f h:num->num x:num) x |> xs = (put xs 2) |> xs = (put xs (h 3)) |> xs = (put xs (ap peek 4)) |> xs = (put xs (ap ((peek id) + 1) 5)) |> xs = (put xs (peek_of 7)) |> (print "in f:" xs) |> x)
+(f peek 1)
+
+# expect stderr: peek: [1, 2]
+# expect stderr: peek: [1, 2, 3]
+# expect stderr: peek: [1, 2, 3, 4]
+# expect stderr: method: [1, 2, 3, 4, 6]
+# expect stderr: in f: [1, 2, 3, 4, 6, 7]
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# A sequence at the top level, and where a function the top level calls reads the variable.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+xs = (list.one 1)
+(def (peek k:num) (print "peek:" xs) |> k)
+xs |> xs = (put xs 2) |> xs = (put xs (peek 3)) |> xs = (put xs 4) |> (print "in a sequence:" xs)
+(print "after it:" xs)
+
+# expect stderr: peek: [1, 2]
+# expect stderr: in a sequence: [1, 2, 3, 4]
+# expect stderr: after it: [1, 2, 3, 4]
+# expect value: [1]
+
+# ---
+# A read before the one taken, which a call after it only borrows, is a copy of its own.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (first_on a:[num] b:[num]) (list.concat b (list.one (else 0 (list.index 0 a)))))
+xs = (list.one 1)
+(def (f x:num) x |> xs = (put xs 2) |> xs = (first_on xs (put xs 3)) |> (print "in f:" xs) |> x)
+(f 1)
+
+# expect stderr: in f: [1, 2, 3, 1]
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# Round by round in a loop: the first round's assignment leaves the caller's binding.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+xs = (list.one 0)
+(def (go k:num) (if (k < 1) xs (xs = (put xs k) |> (go (k - 1))) 0))
+(print (go 3) xs)
+
+# expect stderr: [0, 3, 2, 1] [0]
+
+# ---
+# A failure between the read and the assignment ends the run.
+(def @junction (apply step x) (step x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (bad k:num) (assert (k < 3) "too big") |> k)
+xs = (list.one 1)
+(def (f x:num) x |> xs = (put xs (bad 2)) |> xs = (put xs (bad 3)) |> x)
+(f 1)
+
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect error: too big
+
+# ---
+# A host function reads the variable during the call (`mode_seen`).
+(import toy)
+(def (pick a:text b:text) b)
+(def (f x:num) x |> toy.mode = "first" |> toy.mode = (pick toy.mode (mode_seen)) |> (print "in f:" toy.mode) |> x)
+toy.mode |> toy.mode = "second" |> toy.mode = (pick toy.mode (mode_seen)) |> (print "in a sequence:" toy.mode)
+(f 1)
+
+# expect stderr: in a sequence: second
+# expect stderr: in f: first
+# expect warning: def (pick a b): parameter a is never used in the body
+# expect warning: (f 1) does not read the previous step's output, which is dropped
+# expect warning: f: x does not read the previous step's output, which is dropped
+# expect value: 1

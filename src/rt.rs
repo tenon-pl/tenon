@@ -1181,9 +1181,10 @@ pub const fn global(i: usize, cell: &'static std::thread::LocalKey<WordCell>) ->
 }
 
 /// The global variable `i` of compiled code of any type without function values, read as a
-/// value by `read` and bound to one by `bind` (`Start::global`).
-pub const fn global_value(i: usize, read: fn() -> crate::interp::eval::Value, bind: fn(crate::interp::eval::Value)) -> crate::host::registry::Global {
-    crate::host::registry::Global::compiled_value(i, read, bind)
+/// value by `read` and bound to one by `bind` (`Start::global`); `handed` is set once a host
+/// holds it.
+pub const fn global_value(i: usize, read: fn() -> crate::interp::eval::Value, bind: fn(crate::interp::eval::Value), handed: &'static std::sync::atomic::AtomicBool) -> crate::host::registry::Global {
+    crate::host::registry::Global::compiled_value(i, read, bind, handed)
 }
 
 /// A compiled value as a run in process holds it, and back: what `Global` reads and
@@ -1741,6 +1742,7 @@ impl<const N: usize> Globals<N> {
             Some(all) => all.iter().find(|(f, _)| *f == full).map(|(_, g)| *g),
             None => self.named.iter().find(|(m, n, _)| full.module() == *m && full.name() == *n).map(|(.., g)| *g),
         }
+        .map(crate::host::registry::Global::handed)
     }
 }
 

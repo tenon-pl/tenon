@@ -227,10 +227,43 @@ pub fn value(i: usize) -> Value {
     GLOBAL_VALS.with(|g| g.borrow().get(i).cloned().unwrap_or(Value::Nothing))
 }
 
+/// The value of variable `i` for a read whose block assigns it again before anything may read a
+/// global variable: taken out where no binding of it has to keep the value now (`keeps`), no host
+/// reads it and the calls of the code are as it was made (`changed` false), else a copy.
+pub fn take(i: usize, changed: bool) -> Value {
+    if changed || keeps(i) || host_reads(i) {
+        return value(i);
+    }
+    GLOBAL_VALS.with(|g| g.borrow_mut().get_mut(i).map_or(Value::Nothing, |v| std::mem::replace(v, Value::Nothing)))
+}
+
+/// Whether a binding of variable `i` now has to keep the value it hides: inside a scope that has
+/// not kept one of it.
+fn keeps(i: usize) -> bool {
+    let d = DEPTH.with(|d| d.get());
+    d > 0 && (TOP.with(|t| t.get()) < d || KEPT.with(|k| k.borrow().get(i) != Some(&d)))
+}
+
+/// By position, the variables a host may read during a run through a `Global`.
+static HOST_READS: std::sync::RwLock<Vec<bool>> = std::sync::RwLock::new(Vec::new());
+
+/// Records that a host may read variable `i` (`Global`), which `take` then copies.
+pub(crate) fn read_by_host(i: usize) {
+    let mut h = HOST_READS.write().unwrap_or_else(|e| e.into_inner());
+    if i >= h.len() {
+        h.resize(i + 1, false);
+    }
+    h[i] = true;
+}
+
+fn host_reads(i: usize) -> bool {
+    HOST_READS.read().unwrap_or_else(|e| e.into_inner()).get(i) == Some(&true)
+}
+
 /// Binds variable `i` to `v` in the innermost scope (`in_scope`) until it ends.
 pub fn bind(i: usize, v: Value) {
     let d = DEPTH.with(|d| d.get());
-    let keeps = d > 0 && (TOP.with(|t| t.get()) < d || KEPT.with(|k| k.borrow().get(i) != Some(&d)));
+    let keeps = keeps(i);
     let old = GLOBAL_VALS.with(|g| {
         let mut g = g.borrow_mut();
         if i >= g.len() {

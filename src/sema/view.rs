@@ -123,7 +123,7 @@ impl Compiled {
     /// The variable of full name `full` where this program defines it.
     pub fn global(&self, full: &str) -> Option<crate::host::registry::Global> {
         let at = || crate::sym::Full::find(full).and_then(crate::interp::vars::position).filter(|i| crate::interp::vars::is_defined(*i));
-        self.in_names(at).map(|i| crate::host::registry::Global(crate::host::registry::GlobalAt::Var(i)))
+        self.in_names(at).map(|i| crate::host::registry::Global(crate::host::registry::GlobalAt::Var(i)).handed())
     }
 
     /// The names of the variables of the module `m` this program defines, in the order they

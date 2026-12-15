@@ -10,7 +10,7 @@ use super::*;
 pub fn operands(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
     match r {
         Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Convert(_, a) => f(a),
-        Rhs::Global(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
+        Rhs::Global(..) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
         Rhs::Call(c) => {
             c.args.iter().for_each(&mut *f);
             f(&c.input);
@@ -49,7 +49,7 @@ pub fn atoms(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
 pub fn atoms_mut(r: &mut Rhs, f: &mut dyn FnMut(&mut Atom)) {
     match r {
         Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Convert(_, a) => f(a),
-        Rhs::Global(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
+        Rhs::Global(..) | Rhs::Scope(_) | Rhs::Define(..) => {}
         Rhs::Closure(c) => c.captures.iter_mut().for_each(|(o, _)| {
             let mut a = Atom::Local(*o);
             f(&mut a);

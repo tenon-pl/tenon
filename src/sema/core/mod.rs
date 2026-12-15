@@ -9,6 +9,7 @@ mod check;
 pub(crate) mod draft;
 mod expand;
 pub(crate) mod packed;
+pub(crate) mod reads;
 pub(crate) mod same;
 #[cfg(any(debug_assertions, test))]
 pub(crate) mod pick;
