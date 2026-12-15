@@ -1463,7 +1463,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - IR 标出的每一层是一层 `rt::enter` 或 `rt::deeper`：
   - `def` 的调用，按它自己的名字，和经函数的转换：`{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`，守卫 `rt::Up` 丢掉时退回一层；
   - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）：`rt::deeper(cx, NAME, || ..)`。
-- 每个 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，`rt::deeper` 则在跑它的闭包之前换栈。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
+- 每个取上下文的 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，`rt::deeper` 则在跑它的闭包之前换栈。不取上下文的函数不做算层的调用，所以经过它的递归在下一个取上下文的函数里检查。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
 - 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 
 **全局变量**

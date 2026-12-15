@@ -386,10 +386,6 @@ impl<'p> Gen<'p> {
         }
         let result = self.rty(&f.result)?;
         let mut body = String::new();
-        if let Some(i) = me {
-            let args: Vec<String> = f.params.iter().map(|q| q.local).chain(f.input).map(|l| format!("l{l}")).collect();
-            writeln!(body, "if rt::run_low() {{\nreturn rt::again(|| f{i}({CX_ARG}{i}{CX_ARG}{}));\n}}", args.join(", ")).unwrap();
-        }
         if f.scope && me.is_some() {
             body += "let _scope = rt::scope::Scope::open();\n";
         }
@@ -429,7 +425,16 @@ impl<'p> Gen<'p> {
             true => String::new(),
             false => format!("<{}>", generics.join(", ")),
         };
-        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{body}}}\n\n");
+        // One without the context makes no call that counts a level, so a recursion through it is
+        // checked in the next function that switches stacks.
+        let check = match me {
+            Some(i) if fc.used_cx => {
+                let args: Vec<String> = f.params.iter().map(|q| q.local).chain(f.input).map(|l| format!("l{l}")).collect();
+                format!("if rt::run_low() {{\nreturn rt::again(|| f{i}(cx, {}));\n}}\n", args.join(", "))
+            }
+            _ => String::new(),
+        };
+        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{check}{body}}}\n\n");
         Ok((text, fc.used_cx))
     }
 }

@@ -1463,7 +1463,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Each level the IR marks is one level of `rt::enter` or `rt::deeper`:
   - a call of a `def`, by its own name, and a conversion through a function: `{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`, the guard `rt::Up` stepping back when dropped;
   - applying a function value, one level (one more for one written `(f x)`, with the name as written): `rt::deeper(cx, NAME, || ..)`.
-- The function of each `def` starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, where `rt::deeper` switches stacks before the closure it runs. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
+- The function of each `def` that takes the context starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, where `rt::deeper` switches stacks before the closure it runs. One without the context makes no call that counts a level, so a recursion through it is checked in the next function that does. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
 - The limit, the error when it is exceeded, and switching stack segments when the remaining stack is too small are the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**
