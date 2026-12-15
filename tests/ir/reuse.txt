@@ -48,8 +48,8 @@ fn f1 program.ins(x%0: num, t%1: program.tree) -> program.tree
         ret %16
       end  # (node ((ins x l), v, r))
       let %22: fn(num) -> program.tree = closure by_ref branch id none(x%18) "(node (l, v, (ins x r)))"
-        let r%28: program.tree = field node.2 of t%1
-        let %19: program.tree = call f1 program.ins(x%0, r%28) on nothing depth 1  # (ins x r)
+        let r%26: program.tree = field node.2 of t%1
+        let %19: program.tree = call f1 program.ins(x%0, r%26) on nothing depth 1  # (ins x r)
         let %21: program.tree = change t%1 with node.2 = %19  # (node (l, v, (ins x r)))
         ret %21
       end  # (node (l, v, (ins x r)))
@@ -169,8 +169,8 @@ fn f1 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
         ret %16  ; moves it
       end  # (node ((ins x l), v, r))
       let %22: fn(num) -> program.tree = closure by_ref branch id none(x%18) "(node (l, v, (ins x r)))"
-        let r%28: program.tree = take node.2 of t%1
-        let %19: program.tree = call f1 program.ins(x%0, r%28) on nothing depth 1  ; moves r%28  # (ins x r)
+        let r%26: program.tree = take node.2 of t%1
+        let %19: program.tree = call f1 program.ins(x%0, r%26) on nothing depth 1  ; moves r%26  # (ins x r)
         let %21: program.tree = change t%1 with node.2 = %19  ; moves t%1 %19  # (node (l, v, (ins x r)))
         ret %21  ; moves it
       end  # (node (l, v, (ins x r)))
