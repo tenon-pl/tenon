@@ -5,54 +5,70 @@ use super::calls::declared;
 
 // The structure of the IR.
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Use {
-    /// A function argument of a built-in, which calls it.
-    Builtin,
-    /// The function of an application given all its parameters.
-    Apply,
-    /// A `@tail` argument of a built-in.
-    Tail,
-    Other,
+/// How a function body uses each local, from `collect_uses`.
+#[derive(Default)]
+pub(super) struct Uses {
+    count: Vec<u32>,
+    /// Some use is not a call: not a function argument of a built-in, nor the function of an
+    /// application, or one in a closure's body that the closure does not only call it in.
+    other: Vec<bool>,
+    /// (a by-reference closure's local, a local of a closure it only calls).
+    pub(super) inner: Vec<(LocalId, LocalId)>,
 }
 
-/// How `b` uses each local; in a closure's body, a local bound outside it is a value read there,
-/// but a by-reference closure's call of another stays a call, the closures it calls so recorded
-/// in `inner`; `f` the function `b` is of.
-pub(super) fn collect_uses(b: &Block, out: &mut FxHashMap<LocalId, Vec<Use>>, inner: &mut FxHashMap<LocalId, Vec<LocalId>>) {
-    let mut w = UseWalk { at: 0, bound: FxHashMap::default(), out, inner };
-    let mut here = FxHashMap::default();
-    w.block(b, &mut here);
-    for (l, us) in here {
-        w.out.entry(l).or_default().extend(us);
+impl Uses {
+    pub(super) fn count(&self, l: LocalId) -> u32 {
+        self.count.get(l as usize).copied().unwrap_or(0)
+    }
+
+    pub(super) fn only_calls(&self, l: LocalId) -> bool {
+        !self.other.get(l as usize).copied().unwrap_or(false)
     }
 }
 
-/// `collect_uses`: each binding numbered in the order of the walk, so that a closure's body binds
-/// a local where the local's last binding so far is numbered after the body's start; the uses of
-/// a local a closure binds are final there, the others go on to the closure around it.
-struct UseWalk<'a> {
-    at: u32,
-    bound: FxHashMap<LocalId, u32>,
-    out: &'a mut FxHashMap<LocalId, Vec<Use>>,
-    inner: &'a mut FxHashMap<LocalId, Vec<LocalId>>,
+/// How `b` uses each local. In a closure's body a local bound outside it is used as a value,
+/// unless the closure is by reference and every use of the local in it is such a call, kept so
+/// through each closure around until one that binds the local.
+pub(super) fn collect_uses(b: &Block) -> Uses {
+    let mut w = UseWalk { nodes: vec![Node { parent: 0, by_ref: true, at: None, end: 0 }], here: 0, uses: Vec::new(), binds: Vec::new() };
+    w.block(b);
+    w.nodes[0].end = w.nodes.len() as u32;
+    w.finish()
 }
 
-impl UseWalk<'_> {
+/// A closure of the body walked, numbered in the order the walk starts them, 0 the body itself;
+/// those inside it are numbered from it to `end`.
+struct Node {
+    parent: u32,
+    by_ref: bool,
+    at: Option<LocalId>,
+    end: u32,
+}
+
+/// `collect_uses`: each use of a local with the closure it is in and whether it is a call, and
+/// each binding with the closure it is in.
+struct UseWalk {
+    nodes: Vec<Node>,
+    here: u32,
+    uses: Vec<(LocalId, u32, bool)>,
+    binds: Vec<(LocalId, u32)>,
+}
+
+impl UseWalk {
     fn bind(&mut self, l: LocalId) {
-        self.at += 1;
-        self.bound.insert(l, self.at);
+        self.binds.push((l, self.here));
     }
 
-    fn block(&mut self, b: &Block, here: &mut FxHashMap<LocalId, Vec<Use>>) {
-        if tenon_lang::rt::stack_low() {
-            return tenon_lang::rt::on_new_stack(|| self.block(b, here));
+    fn add(&mut self, a: &Atom, call: bool) {
+        if let Atom::Local(l) = a {
+            self.uses.push((*l, self.here, call));
         }
-        let add = |a: &Atom, u: Use, here: &mut FxHashMap<LocalId, Vec<Use>>| {
-            if let Atom::Local(l) = a {
-                here.entry(*l).or_default().push(u);
-            }
-        };
+    }
+
+    fn block(&mut self, b: &Block) {
+        if tenon_lang::rt::stack_low() {
+            return tenon_lang::rt::on_new_stack(|| self.block(b));
+        }
         for s in &b.stmts {
             let at = match &s.kind {
                 StmtKind::Let(l, _) => Some(*l),
@@ -63,55 +79,39 @@ impl UseWalk<'_> {
                     Rhs::Builtin(c) => {
                         let sig = declared(&c.callee);
                         for (k, a) in c.args.iter().enumerate() {
-                            let u = match sig.and_then(|s| s.param(k)).is_some_and(|p| p.tail) {
-                                true => Use::Tail,
-                                false => Use::Builtin,
-                            };
-                            add(a, u, here);
+                            self.add(a, !sig.and_then(|s| s.param(k)).is_some_and(|p| p.tail));
                         }
                         if let Some(a) = &c.last {
-                            add(a, Use::Other, here);
+                            self.add(a, false);
                         }
                     }
                     Rhs::Apply(a) => {
-                        add(&a.f, Use::Apply, here);
-                        for x in &a.args {
-                            add(x, Use::Other, here);
-                        }
+                        self.add(&a.f, true);
+                        a.args.iter().for_each(|x| self.add(x, false));
                     }
                     Rhs::Closure(c) => {
-                        for (o, _) in &c.captures {
-                            add(&Atom::Local(*o), Use::Other, here);
-                        }
-                        let start = self.at;
+                        c.captures.iter().for_each(|(o, _)| self.add(&Atom::Local(*o), false));
+                        let outer = self.here;
+                        self.here = self.nodes.len() as u32;
+                        self.nodes.push(Node { parent: outer, by_ref: c.kind == ClosureKind::ByRef, at, end: 0 });
                         walk::closure_binds(c).for_each(|l| self.bind(l));
-                        let mut more = FxHashMap::default();
-                        self.block(&c.body, &mut more);
-                        for (l, us) in more {
-                            if self.bound.get(&l).is_some_and(|b| *b > start) {
-                                self.out.entry(l).or_default().extend(us);
-                                continue;
-                            }
-                            let calls = c.kind == ClosureKind::ByRef && us.iter().all(|u| matches!(u, Use::Builtin | Use::Apply));
-                            if calls && let Some(at) = at {
-                                self.inner.entry(at).or_default().push(l);
-                            }
-                            here.entry(l).or_default().extend(us.into_iter().map(|u| if calls { u } else { Use::Other }));
-                        }
+                        self.block(&c.body);
+                        self.nodes[self.here as usize].end = self.nodes.len() as u32;
+                        self.here = outer;
                     }
                     r => {
-                        atoms(r, &mut |a| add(a, Use::Other, here));
+                        atoms(r, &mut |a| self.add(a, false));
                         if let Rhs::Case(c) = r {
                             c.arms.iter().filter_map(|a| a.bind).for_each(|l| self.bind(l));
                         }
                         for blk in walk::blocks(r) {
-                            self.block(blk, here);
+                            self.block(blk);
                         }
                     }
                 },
-                StmtKind::SetGlobal(_, a) => add(a, Use::Other, here),
+                StmtKind::SetGlobal(_, a) => self.add(a, false),
                 StmtKind::Unpack(ls, a) => {
-                    add(a, Use::Other, here);
+                    self.add(a, false);
                     ls.iter().flatten().for_each(|l| self.bind(*l));
                 }
             }
@@ -119,7 +119,65 @@ impl UseWalk<'_> {
                 self.bind(l);
             }
         }
-        add(&b.ret, Use::Other, here);
+        self.add(&b.ret, false);
+    }
+
+    /// A use in a closure goes on to the closure around it while the closure does not bind the
+    /// local; a closure only calls a local where it is by reference and so are those between it
+    /// and each use there, each a call. Each local's closures are visited once, or twice where
+    /// found not only calling it.
+    fn finish(mut self) -> Uses {
+        self.uses.sort_unstable_by_key(|u| u.0);
+        self.binds.sort_unstable();
+        let size = self.uses.last().map_or(0, |u| u.0 as usize + 1);
+        let mut out = Uses { count: vec![0; size], other: vec![false; size], inner: Vec::new() };
+        let (mut seen, mut other) = (vec![u32::MAX; self.nodes.len()], vec![false; self.nodes.len()]);
+        let mut visited = Vec::new();
+        let mut i = 0;
+        while i < self.uses.len() {
+            let l = self.uses[i].0;
+            let j = i + self.uses[i..].partition_point(|u| u.0 == l);
+            let uses = &self.uses[i..j];
+            out.count[l as usize] = uses.len() as u32;
+            if !uses.iter().any(|u| u.2) {
+                out.other[l as usize] = true;
+                i = j;
+                continue;
+            }
+            let at = self.binds.partition_point(|b| b.0 < l);
+            let binds = &self.binds[at..at + self.binds[at..].partition_point(|b| b.0 == l)];
+            let binds_in = |c: u32| {
+                let k = binds.partition_point(|b| b.1 < c);
+                k < binds.len() && binds[k].1 < self.nodes[c as usize].end
+            };
+            visited.clear();
+            for &(_, site, call) in uses {
+                let (mut c, mut bad) = (site, !call);
+                out.other[l as usize] |= bad;
+                while c != 0 && !binds_in(c) {
+                    let n = &self.nodes[c as usize];
+                    bad |= !n.by_ref;
+                    out.other[l as usize] |= bad;
+                    if seen[c as usize] == i as u32 {
+                        if !bad || other[c as usize] {
+                            break;
+                        }
+                    } else {
+                        seen[c as usize] = i as u32;
+                        visited.push(c);
+                    }
+                    other[c as usize] = bad;
+                    c = n.parent;
+                }
+            }
+            for &c in &visited {
+                if let (false, Some(a)) = (other[c as usize], self.nodes[c as usize].at) {
+                    out.inner.push((a, l));
+                }
+            }
+            i = j;
+        }
+        out
     }
 }
 
