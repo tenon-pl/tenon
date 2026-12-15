@@ -146,7 +146,7 @@ fn stmt(out: &mut String, s: &Stmt, f: &FnDef, p: &Program, depth: usize) {
             (format!("unpack ({}) = {}", names.join(", "), atom(f, a)), None)
         }
     };
-    let _ = write!(out, "{at}{head}");
+    let _ = write!(out, "{at}{head}{}", if s.take { "take " } else { "" });
     if let Some(r) = rhs {
         rhs_text(out, r, f, p, depth);
     }
@@ -178,8 +178,8 @@ fn places(at: &[Place]) -> String {
 fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
     match r {
         Rhs::Atom(a) => out.push_str(&atom(f, a)),
-        Rhs::Global(g, take) => {
-            let _ = write!(out, "{}global g{g} {}", if *take { "take " } else { "" }, p.globals[*g as usize].name);
+        Rhs::Global(g) => {
+            let _ = write!(out, "global g{g} {}", p.globals[*g as usize].name);
         }
         Rhs::Call(c) => {
             let tail = match c.tail {

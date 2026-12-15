@@ -243,6 +243,11 @@ pub struct Stmt {
     /// After `ownership`, on an unpack or a read of a field: the locals it binds that nothing takes,
     /// bound to references into the value.
     pub lends: Vec<LocalId>,
+    /// On `let x = global g`, or `let x = y` of a local a closure run by reference reads or binds:
+    /// a later statement of the block assigns the variable again before anything may read it, so
+    /// the value is taken out of it (`take`); a global one only where the innermost scope has
+    /// already kept the value its first assignment hid.
+    pub take: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -273,10 +278,8 @@ pub enum Atom {
 #[derive(Clone, Debug)]
 pub enum Rhs {
     Atom(Atom),
-    /// The value a global variable holds in the scope under way; where `true`, its block assigns the
-    /// variable again before anything may read one (`take`), and the value is taken out where the
-    /// innermost scope has already kept the value its first assignment hid.
-    Global(GlobalId, bool),
+    /// The value a global variable holds in the scope under way.
+    Global(GlobalId),
     Call(Call),
     Builtin(BuiltinCall),
     /// A field of a value of a sum: one read, or one that a `Change` of the same block changes.

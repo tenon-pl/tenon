@@ -189,6 +189,16 @@ fn a_list_in_a_global_variable_assigned_again_round_by_round_is_not_copied() {
 }
 
 #[test]
+fn a_list_a_closure_assigns_assigned_again_step_by_step_is_not_copied() {
+    super::install();
+    let n = 20000;
+    let steps: String = (0..n).map(|k| format!(" |> xs = (put xs {k})")).collect();
+    let source = format!("(def @junction (apply step x) (step x))\n(def (ap f:num->num x:num) (f x))\n(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x){steps} |> xs)\n(list.index {} (f 1))", n + 1);
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some((n - 1).to_string()));
+}
+
+#[test]
 fn a_variable_assigned_again_is_moved_only_into_a_copy_that_is_taken() {
     super::install();
     let p = passes("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> xs = (put xs 1) |> (print xs xs xs) |> x)\n(f 1)");

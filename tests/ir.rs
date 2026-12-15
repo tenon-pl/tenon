@@ -193,21 +193,55 @@ fn a_global_read_is_taken_only_where_its_block_assigns_it_again_with_no_read_bet
     let p = ir::compile(&c).unwrap();
     let f = p.fns.iter().find(|f| &*f.name == "program.f").unwrap();
     let reads: Vec<bool> = f.body.stmts.iter().filter_map(|s| match &s.kind {
-        ir::StmtKind::Let(_, ir::Rhs::Global(_, take)) => Some(*take),
+        ir::StmtKind::Let(_, ir::Rhs::Global(_)) => Some(s.take),
         _ => None,
     }).collect();
     assert_eq!(reads, [true, false, false], "peek reads xs before the second assignment, print after the last");
-    let taken = |r: &ir::Rhs| matches!(r, ir::Rhs::Global(_, true));
     let read = changed(src, |b| {
-        let k = b.stmts.iter().position(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if taken(r))).unwrap();
-        let ir::StmtKind::Let(_, ir::Rhs::Global(g, _)) = b.stmts[k].kind else { unreachable!("a read") };
+        let k = b.stmts.iter().position(|s| s.take).unwrap();
+        let ir::StmtKind::Let(_, ir::Rhs::Global(g)) = b.stmts[k].kind else { unreachable!("a read") };
         let mut s = b.stmts[k].clone();
-        s.kind = ir::StmtKind::Do(ir::Rhs::Global(g, false));
+        (s.kind, s.take) = (ir::StmtKind::Do(ir::Rhs::Global(g)), false);
         b.stmts.insert(k + 1, s);
     });
     assert!(read.contains("taken, then one that may read it before it is assigned"), "{read}");
     let unset = changed(src, |b| {
-        let k = b.stmts.iter().position(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if taken(r))).unwrap();
+        let k = b.stmts.iter().position(|s| s.take).unwrap();
+        b.stmts.truncate(k + 2);
+    });
+    assert!(unset.contains("taken, not assigned again in its block"), "{unset}");
+}
+
+#[test]
+fn a_shared_local_read_is_taken_only_where_its_block_binds_it_again_with_nothing_between_reaching_it() {
+    install();
+    let src = "(def @junction (apply step x) (step x))\n(def (ap f:num->num x:num) (f x))\n(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x) |> xs = (put xs 2) |> xs = (put xs (ap (xs = (put xs 9) |> id) 3)) |> (print xs) |> x)\n(f 1)";
+    let mut prog = Program::new();
+    let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).unwrap();
+    let p = ir::compile(&c).unwrap();
+    let f = p.fns.iter().find(|f| &*f.name == "program.f").unwrap();
+    let xs = |a: &ir::Atom| matches!(a, ir::Atom::Local(l) if &*f.local(*l).name == "xs");
+    let reads = |b: &ir::Block| b.stmts.iter().filter_map(|s| match &s.kind {
+        ir::StmtKind::Let(_, ir::Rhs::Atom(a)) if xs(a) => Some(s.take),
+        _ => None,
+    }).collect::<Vec<bool>>();
+    assert_eq!(reads(&f.body), [true, false, false], "the closure that assigns xs runs before the second assignment, print after the last");
+    let closure = f.body.stmts.iter().find_map(|s| match &s.kind {
+        ir::StmtKind::Let(_, ir::Rhs::Closure(c)) if c.body.stmts.iter().any(|s| matches!(&s.kind, ir::StmtKind::Let(_, ir::Rhs::Atom(a)) if xs(a))) => Some(c),
+        _ => None,
+    });
+    assert_eq!(reads(&closure.unwrap().body), [true], "the closure's own assignment");
+    let taken = |b: &ir::Block| b.stmts.iter().position(|s| s.take).unwrap();
+    let read = changed(src, |b| {
+        let k = taken(b);
+        let ir::StmtKind::Let(_, r) = &b.stmts[k].kind else { unreachable!("a read") };
+        let mut s = b.stmts[k].clone();
+        (s.kind, s.take) = (ir::StmtKind::Do(r.clone()), false);
+        b.stmts.insert(k + 1, s);
+    });
+    assert!(read.contains("taken, then one that may read it before it is assigned again"), "{read}");
+    let unset = changed(src, |b| {
+        let k = taken(b);
         b.stmts.truncate(k + 2);
     });
     assert!(unset.contains("taken, not assigned again in its block"), "{unset}");
@@ -227,7 +261,7 @@ fn read_again(b: &mut ir::Block, n: usize, left: usize) {
 fn what_is_read_in_place_is_not_assigned_before_the_read() {
     install();
     let defs = "(def @junction (apply step x) (step x))\n(def (ap f:num->num x:num) (f x))\n(def (count xs:[num] k:num) (if (list.any (id > k) xs) 1 0 k))\n";
-    let shared = format!("{defs}(def (f x:num) xs = (list.one x) |> (count xs 1) |> (ap (xs = (list.one id) |> 1)) |> (count xs 2) |> xs = (list.one x) |> (count xs 3))\n(f 1)");
+    let shared = format!("{defs}(def (f x:num) xs = (list.one x) |> (count xs 1) |> (ap (xs = (list.one id) |> 1)) |> (count xs 2) |> xs = (list.one (count xs 4)) |> (count xs 3))\n(f 1)");
     let held = "xs%2 assigned while";
     for n in [0, 1] {
         let again = changed(&shared, |b| read_again(b, n, 2));

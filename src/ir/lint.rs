@@ -330,7 +330,7 @@ impl Lint<'_> {
         err?;
         Ok(match r {
             Rhs::Atom(a) => Some(self.atom_ty(a)),
-            Rhs::Global(g, _) => Some(self.p.global(*g).ok_or("an unknown global")?.ty.clone()),
+            Rhs::Global(g) => Some(self.p.global(*g).ok_or("an unknown global")?.ty.clone()),
             Rhs::Call(c) => Some(self.call(c, loops, scope)?),
             Rhs::Builtin(b) => {
                 if self.mono() {
@@ -711,25 +711,35 @@ fn contains_rec(t: &Ty) -> bool {
     }
 }
 
-/// Where `ss` starts with a global read taken out of its variable, a later statement assigns the
-/// variable and none between reads a global variable, applies a function value or calls itself.
+/// Where `ss` starts with a read taken out of its variable, a later statement assigns the variable
+/// and none between reads it or makes a tail call, nor, for a global variable, reads another one or
+/// applies a function value.
 fn taken(ss: &[Stmt]) -> R {
-    let Some(StmtKind::Let(_, Rhs::Global(g, true))) = ss.first().map(|s| &s.kind) else { return Ok(()) };
-    fn reads(s: &Stmt) -> bool {
-        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { return false };
-        match r {
-            Rhs::Global(..) | Rhs::Apply(_) => true,
-            Rhs::Call(c) => c.tail != Tail::No,
-            Rhs::Closure(_) => false,
-            r => walk::blocks(r).any(|b| b.stmts.iter().any(reads)),
+    let Some(first) = ss.first().filter(|s| s.take) else { return Ok(()) };
+    let Some(var) = super::take::Var::read_by(first) else { return Err("a statement taken that reads no variable".into()) };
+    fn reads(s: &Stmt, var: super::take::Var) -> bool {
+        use super::take::Var;
+        let r = match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => r,
+            StmtKind::Unpack(_, a) | StmtKind::SetGlobal(_, a) => return matches!(var, Var::Local(y) if *a == Atom::Local(y)),
+        };
+        let mut hit = matches!(r, Rhs::Call(c) if c.tail != Tail::No) || matches!((var, r), (Var::Global(_), Rhs::Global(_) | Rhs::Apply(_)));
+        if let Var::Local(y) = var {
+            walk::atoms(r, &mut |a| hit |= *a == Atom::Local(y));
         }
+        hit || (!matches!(r, Rhs::Closure(_)) && walk::blocks(r).any(|b| matches!(var, Var::Local(y) if b.ret == Atom::Local(y)) || b.stmts.iter().any(|s| reads(s, var))))
     }
+    let name = match var {
+        super::take::Var::Global(g) => format!("global g{g}"),
+        super::take::Var::Local(y) => format!("local {y}"),
+    };
     for s in &ss[1..] {
-        match &s.kind {
-            StmtKind::SetGlobal(h, _) if h == g => return Ok(()),
-            _ if reads(s) => return Err(format!("a read of global g{g} taken, then one that may read it before it is assigned")),
-            _ => {}
+        if reads(s, var) {
+            return Err(format!("a read of {name} taken, then one that may read it before it is assigned again"));
+        }
+        if var.assigned_by(s) {
+            return Ok(());
         }
     }
-    Err(format!("a read of global g{g} taken, not assigned again in its block"))
+    Err(format!("a read of {name} taken, not assigned again in its block"))
 }

@@ -200,7 +200,7 @@ impl<'f> Fc<'f> {
                     }
                 }
                 EnvKind::Cell => (format!("&Cell<{}>", g.rty(ty)?), None),
-                EnvKind::RefCell => (format!("&RefCell<{}>", g.rty(ty)?), None),
+                EnvKind::RefCell => (format!("&rt::Shared<{}>", g.rty(ty)?), None),
                 EnvKind::Word => (g.rty(ty)?, None),
                 EnvKind::Ref => (format!("&{}", g.rty(ty)?), None),
             };
@@ -225,14 +225,14 @@ impl<'f> Fc<'f> {
             match e.kind {
                 EnvKind::Generic | EnvKind::Dyn => writeln!(pre, "let {n} = {n}.freeze();").unwrap(),
                 EnvKind::Cell if keep => writeln!(pre, "let {n} = Rc::new(Cell::new({n}.get()));").unwrap(),
-                EnvKind::RefCell if keep => writeln!(pre, "let {n} = Rc::new(RefCell::new({n}.borrow().clone()));").unwrap(),
+                EnvKind::RefCell if keep => writeln!(pre, "let {n} = Rc::new(rt::Shared::new({n}.borrow().clone()));").unwrap(),
                 EnvKind::Cell => {
                     writeln!(pre, "let {n} = {n}.get();").unwrap();
                     writeln!(prelude, "let {n} = Cell::new({n});").unwrap();
                 }
                 EnvKind::RefCell => {
                     writeln!(pre, "let {n} = {n}.borrow().clone();").unwrap();
-                    writeln!(prelude, "let {n} = RefCell::new({n}.clone());").unwrap();
+                    writeln!(prelude, "let {n} = rt::Shared::new({n}.clone());").unwrap();
                 }
                 _ => writeln!(pre, "let {n} = {n}.clone();").unwrap(),
             }
@@ -284,7 +284,7 @@ impl<'f> Fc<'f> {
                     Repr::Cell
                 }
                 _ if local.shared => {
-                    writeln!(prelude, "let {n} = RefCell::new({n}.clone());").unwrap();
+                    writeln!(prelude, "let {n} = rt::Shared::new({n}.clone());").unwrap();
                     Repr::RefCell
                 }
                 _ if self.bodies().binds(c).contains(i) => {
@@ -383,7 +383,7 @@ impl<'f> Fc<'f> {
             };
             match self.repr[*i as usize] {
                 Repr::Cell => writeln!(pre, "let {n} = Cell::new({src});").unwrap(),
-                Repr::RefCell => writeln!(pre, "let {n} = RefCell::new({src});").unwrap(),
+                Repr::RefCell => writeln!(pre, "let {n} = rt::Shared::new({src});").unwrap(),
                 _ => writeln!(pre, "let mut {n} = {src};").unwrap(),
             }
         }

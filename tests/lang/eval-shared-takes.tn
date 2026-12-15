@@ -1,0 +1,107 @@
+# A local a closure assigns, assigned again from its own value step by step.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> xs = (put xs (id + 1)) |> 1) x) |> xs = (put xs 3) |> xs = (put xs 4) |> xs)
+(f 1)
+
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect value: [1, 1, 2, 3, 4]
+
+# ---
+# A closure that assigns it, or reads it, runs between the read and the assignment: the read is a copy.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (at k:num xs:[num]) (else 0 (list.index k xs)))
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x) |> xs = (put xs (ap (xs = (put xs 9) |> id) 2)) |> (print "assigned:" xs) |> xs = (put xs (ap ((at 2 xs) + id) 10)) |> xs)
+(f 1)
+
+# expect stderr: assigned: [1, 1, 2]
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect value: [1, 1, 2, 12]
+
+# ---
+# A function parameter, a function value made before the read, and a trait method run between.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (at k:num xs:[num]) (else 0 (list.index k xs)))
+(trait (sized a) (size_of x:a) num)
+(impl (sized num) (def (size_of x) x * 100))
+(def (f h:num->num x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x) |> g:num->num = (id + (at 1 xs)) |> xs = (put xs (h 3)) |> xs = (put xs (g 10)) |> xs = (put xs (size_of 2)) |> xs)
+(f (id + 1) 1)
+
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect value: [1, 1, 4, 11, 200]
+
+# ---
+# A closure that assigns the local, passed to a function that keeps it, is called after the function
+# that made it ends: it starts from what the local held when it was kept.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (at k:num xs:[num]) (else 0 (list.index k xs)))
+(def (keep f:num->num) f)
+(def (mk x:num) xs = (list.one x) |> g:num->num = (keep (xs = (put xs id) |> xs = (put xs id) |> (at 2 xs))) |> xs = (put xs 5) |> xs = (put xs 6) |> (print "in mk:" xs) |> g)
+g:num->num = (mk 1) |> (print (ap g 7) (ap g 8))
+
+# expect stderr: in mk: [1, 5, 6]
+# expect stderr: 7 8
+
+# ---
+# A failure between the read and the assignment ends the run, in the function and in a closure.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (bad k:num) (assert (k < 3) "too big") |> k)
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs (bad id)) |> 1) x) |> xs = (put xs (bad 2)) |> xs = (put xs (bad 3)) |> xs)
+(f 1)
+
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect error: too big
+
+# ---
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (bad k:num) (assert (k < 3) "too big") |> k)
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs (bad id)) |> 1) x) |> xs)
+(f 5)
+
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect error: too big
+
+# ---
+# Inside the branches of an `if`, and around one that assigns the local.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x) |> (if (x > 0) (xs = (put xs 2) |> xs = (put xs 3) |> 1) 0 x) |> xs = (put xs (if (x > 0) (xs = (put xs 7) |> 4) 0 x)) |> xs)
+(f 1)
+
+# expect warning: f: (if (x > 0) (xs = (put xs 2) |> xs = (put xs 3) |> 1) 0 x) does not read the previous step's output, which is dropped
+# expect warning: f: xs does not read the previous step's output, which is dropped
+# expect value: [1, 1, 2, 3, 4]
+
+# ---
+# Inside the arms of a case.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (f x:num) xs = (list.one x) |> (ap (xs = (put xs id) |> 1) x) |> (case (some v) (xs = (put xs v) |> xs = (put xs (v + 1)) |> v) none 0 (list.index 1 xs)) |> xs = (put xs id) |> xs)
+(f 5)
+
+# expect warning: f: (case (some v) (xs = (put xs v) |> xs = (put xs (v + 1)) |> v) none 0 (index 1 xs)) does not read the previous step's output, which is dropped
+# expect value: [5, 5, 5, 6, 5]
+
+# ---
+# Round by round in a loop.
+(def @junction (apply step x) (step x))
+(def (ap f:num->num x:num) (f x))
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (go k:num acc:[num]) xs = acc |> (ap (xs = (put xs id) |> 1) k) |> xs = (put xs 0) |> xs = (put xs 0) |> (if (k < 2) xs (go (k - 1) xs) 0))
+(go 3 (list.one 9))
+
+# expect warning: go: (if (k < 2) xs (go (k - 1) xs) 0) does not read the previous step's output, which is dropped
+# expect value: [9, 3, 0, 0, 2, 0, 0, 1, 0, 0]
