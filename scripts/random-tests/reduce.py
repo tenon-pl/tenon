@@ -73,12 +73,16 @@ def of_typed(p, q):
 
 
 def with_types(ps, tool, workers):
-    """The failures of the programs `ps` with the types found for their parameters written, by number, and
-    how many have one to write."""
-    sources = {i: typed.written(p) for i, p in enumerate(ps) if p.status == "ok"}
-    qs = {i: running.Program(s) for i, s in sources.items() if s != ps[i].source}
-    running.examine(tool, list(qs.values()), workers)
-    return {i: f for i, q in qs.items() if (f := of_typed(ps[i], q))}, len(qs)
+    """The failures of the programs `ps` with the types found for their parameters written, all of them or
+    those a printed program writes, by number, and how many have one to write."""
+    found, count = {}, 0
+    for printed in (False, True):
+        sources = {i: typed.written(p, printed) for i, p in enumerate(ps) if p.status == "ok" and i not in found}
+        qs = {i: running.Program(s) for i, s in sources.items() if s != ps[i].source}
+        running.examine(tool, list(qs.values()), workers)
+        found |= {i: f for i, q in qs.items() if (f := of_typed(ps[i], q))}
+        count = max(count, len(qs))
+    return found, count
 
 
 def of_rust(p, error):

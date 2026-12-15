@@ -1,0 +1,9 @@
+# A module that defines a type, a trait, an impl and declarations, which reloading keeps.
+(def @junction (apply step x) (step x))
+(type @derive show account <acc: (name: text, balance: num)>)
+(trait (sized a) (bulk x:a) num)
+(impl (sized account) (def (bulk x) (.balance x)))
+(infix left 5 ~~)
+(def (~~ m:num n:num) m + n)
+(literal integer w num.u8_literal)
+(def (open n:text) (acc (.name = n, .balance = 1)))

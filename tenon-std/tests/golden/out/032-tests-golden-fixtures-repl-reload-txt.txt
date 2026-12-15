@@ -1,0 +1,24 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/reload.txt
+==== exit
+0
+==== stdout
+> :load tests.golden.fixtures.repl.kinds
+> a = (open "ann")
+> (type point <pt: num>)
+> (type point <pt: num>)
+> (type point <pt: text>)
+> :reload
+> :load tests.golden.fixtures.repl.kinds
+> a
+(acc (.name = ann, .balance = 1))
+> (bulk a)
+1
+> 2 ~~ 3
+5
+> 7w
+7
+> (pt 1)
+==== stderr
+error: type point is defined again in module program, and differently: the tag pt carries text, not num
+error: the session writes its value: point has no show: write (impl (show point) ...)

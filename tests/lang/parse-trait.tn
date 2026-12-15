@@ -76,7 +76,7 @@
 (trait (eg a) (m x:a) num)
 (trait (eg a) (n x:a) num)
 
-# expect error: trait eg is defined twice in module program
+# expect error: trait eg is defined again in module program, and differently: it adds the method n
 
 # ---
 # A method is a function of the module: no other function, def, variable or tag has its name.

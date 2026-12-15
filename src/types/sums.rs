@@ -28,6 +28,16 @@ pub struct Alias {
     /// The full name of the function its `@default` names, which the hint for a value of it
     /// where what it holds is needed writes: `(else D X)`.
     pub default: Option<Full>,
+    pub(crate) attrs: TypeAttrs,
+}
+
+/// The attributes a type definition writes besides `@default`, which a definition again writes alike.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct TypeAttrs {
+    /// In the order of their names.
+    pub(crate) derives: Vec<Sym>,
+    pub(crate) written: Option<String>,
+    pub(crate) rust: Option<Sym>,
 }
 
 /// A tag of an alias: the type of the value it carries, unfolded (a `Rec` alias in place of
@@ -73,6 +83,56 @@ impl Alias {
     /// The item that defines it, as listings write it.
     pub(crate) fn decl(&self) -> String {
         crate::parse::source::shown(self.item.as_str())
+    }
+
+    /// What a definition of it again changes, of `params` parameters, the type `ty` whose tags name the
+    /// fields `fields`, with `attrs` and `default`; `None` where it is the same.
+    fn changed(&self, params: usize, ty: &Ty, fields: &[(Sym, Vec<Sym>)], attrs: &TypeAttrs, default: Option<Full>) -> Option<String> {
+        if params != self.params.len() {
+            let n = |k: usize| if k == 1 { "1 parameter".to_string() } else { format!("{k} parameters") };
+            return Some(format!("it has {}, not {}", n(params), n(self.params.len())));
+        }
+        let tags: Vec<Sym> = ty.sum().map_or_else(Vec::new, |s| s.tags.iter().map(|(t, _)| *t).collect());
+        let had: Vec<Sym> = self.tags.iter().map(|t| t.name).collect();
+        if let Some(t) = tags.iter().find(|t| !had.contains(t)) {
+            return Some(format!("it adds the tag {t}"));
+        }
+        if let Some(t) = had.iter().find(|t| !tags.contains(t)) {
+            return Some(format!("it has no tag {t}"));
+        }
+        let carried = |t: &Option<Ty>| t.as_ref().map_or_else(|| "nothing".to_string(), Ty::to_string);
+        let named = |fs: &[Sym]| match fs {
+            [] => "no fields".to_string(),
+            fs => format!("the fields {}", fs.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")),
+        };
+        for tag in &self.tags {
+            let carries = ty.carried(tag.name);
+            if carries != tag.carries {
+                return Some(format!("the tag {} carries {}, not {}", tag.name, carried(&carries), carried(&tag.carries)));
+            }
+            let fs = fields.iter().find(|(t, _)| *t == tag.name).map_or(&[][..], |(_, f)| &f[..]);
+            if *fs != *tag.fields {
+                return Some(format!("the tag {} has {}, not {}", tag.name, named(fs), named(&tag.fields)));
+            }
+        }
+        let derives = |ds: &[Sym]| match ds {
+            [] => "nothing".to_string(),
+            ds => ds.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" and "),
+        };
+        if attrs.derives != self.attrs.derives {
+            return Some(format!("it derives {}, not {}", derives(&attrs.derives), derives(&self.attrs.derives)));
+        }
+        let or_none = |f: Option<String>| f.unwrap_or_else(|| "none".into());
+        if default != self.default {
+            return Some(format!("its @default is {}, not {}", or_none(default.map(|f| f.to_string())), or_none(self.default.map(|f| f.to_string()))));
+        }
+        if attrs.written != self.attrs.written {
+            return Some(format!("its @written is {}, not {}", or_none(attrs.written.clone()), or_none(self.attrs.written.clone())));
+        }
+        if attrs.rust != self.attrs.rust {
+            return Some(format!("its @rust is {}, not {}", or_none(attrs.rust.map(|r| r.to_string())), or_none(self.attrs.rust.map(|r| r.to_string()))));
+        }
+        None
     }
 }
 
@@ -296,9 +356,6 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         None => Full::new(own, f),
     });
     let full = Full::new(own, name);
-    if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
-        return Err(format!("type {name} is defined twice in module {own}"));
-    }
     let crate::types::AliasBody { ty, recursive, mut fields } = Ty::read_alias(&body, full, &letters).map_err(|e| match e.split_once("; known:") {
         Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
         None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
@@ -315,6 +372,15 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
     if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
         return Err(format!("{name} has no finite value: some tag must carry no {name}"));
+    }
+    let mut sorted = derives.clone();
+    sorted.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    let attrs = TypeAttrs { derives: sorted, written: notation.clone(), rust };
+    if let Some(had) = crate::parse::names::with(|s| s.aliases.get(&full).cloned()) {
+        return match had.changed(letters.len(), &ty, &fields, &attrs, default) {
+            None => Ok(Vec::new()),
+            Some(what) => Err(format!("type {name} is defined again in module {own}, and differently: {what}")),
+        };
     }
     let mut tags = Vec::with_capacity(sum.tags.len());
     let mut derived = Vec::with_capacity(sum.tags.len());
@@ -345,7 +411,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     }
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: crate::parse::source::written(item), seq, default });
+    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: crate::parse::source::written(item), seq, default, attrs });
     crate::parse::names::parsed_mut(|p| p.space.add_alias(own, alias));
     let mut made = Vec::new();
     for (i, w) in derives.iter().enumerate() {

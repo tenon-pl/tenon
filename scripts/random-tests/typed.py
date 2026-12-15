@@ -36,19 +36,25 @@ def types(signatures):
     return found
 
 
-def written(program):
+def written(program, printed=False):
     """The source of `program` with the types found for the parameters of its own functions written where
     none is or where `_` is; not a type variable, which says nothing of how the parameter is read, nor a
-    function where `_` is the whole type, which says that it is read as a value."""
+    function where `_` is the whole type, which says that it is read as a value. Where `printed`, only those a
+    printed program writes: the types without type variables where none is written, of the functions that
+    are no @inline, @junction or @convert."""
+    hole = r"(?<!\w)_(?!\w)"
+
     def full(p, of):
         name, _, had = p.partition(":")
         t = of.get(name, "_")
-        keep = t == "_" or had and not re.search(r"(?<!\w)_(?!\w)", had) or had == "_" and is_function(t)
+        keep = t == "_" or had and not re.search(hole, had) or had == "_" and is_function(t)
+        keep = keep or printed and (had or re.search(hole, t))
         return p if keep else f"{name}:{t}"
 
     found, lines = types(program.signatures), program.source.split("\n")
     for i, line in enumerate(lines):
-        if line.startswith("(def ") and line not in generate.PRELUDE:
+        as_written = printed and re.match(r"\(def (@\w+ )*@(inline|junction|convert)\b", line)
+        if line.startswith("(def ") and line not in generate.PRELUDE and not as_written:
             start, params, rest = head(line)
             of = found.get(start.split("(")[-1], {})
             lines[i] = " ".join([start, *(full(p, of) for p in params)]) + rest

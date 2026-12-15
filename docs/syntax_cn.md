@@ -548,7 +548,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `unknown name +.`：有声明没有函数，照一般的名字查找报
 - 报错把前缀运算符的函数写成 `@prefix SYM`，带模块时 `@prefix M.SYM`：`unknown name @prefix ~~`、`ops has no @prefix <+>: ...`；`tenon repl` 里的 `:i @prefix ~~` 也这样写
 - `num.!: a declaration names the operators of its own module, without one`
-- `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`
+- `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`；模块自己照原样再声明一次时，就是已有的那个声明（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）
 - `~~ is written twice in one declaration`：一项里同一个符号写两次
 
 </details>
@@ -652,6 +652,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `3: integer literals are bound twice here: num (literal integer num) and lits2 (literal integer num)`：一个源里看得见的 `(literal integer TYPE)` 多于一个
 - `12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and lits (literal integer s toy.sym_of)`
 - `1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)`；`string literals are bound twice here`
+- `(literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)`：一个模块把一种字面量换个样子再绑定一次；照原样再绑定时，这一项就是已有的那一项（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）
 - `unknown literal suffix u7 in 3u7`：后缀没有看得见的绑定；只有整数的写法绑定 `t` 时也报 `unknown literal suffix t in 1.5_t`
 - `no (literal integer ...) is visible: 3 has no type`；浮点数、字符串同样：`no (literal float ...) is visible: 1.5 has no type`、`no (literal string ...) is visible: "abc" has no type`
 

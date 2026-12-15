@@ -425,8 +425,7 @@ impl Compiled {
                 };
                 let item = super::reader::literal_item(toks, item)?;
                 let binds = literal_binds(&item)?;
-                super::names::with_mut(|s| s.bind_literals(binds, item.written));
-                return Ok(());
+                return super::names::with_mut(|s| s.bind_literals(binds, item.written));
             }
             Some(ItemWord::Impl) => return self.impl_item(item, toks, defs, lets),
             None => {}
@@ -471,7 +470,10 @@ impl Compiled {
     fn impl_item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
         let r = crate::types::traits::impl_item(item, toks, defs, self.defs.len(), lets.registered(), &mut lets.used)?;
         for (d, o) in r.defs {
-            self.push_def(d);
+            match d.slot.filter(|i| *i < self.defs.len()) {
+                Some(i) => self.replace_def(i, d, lets.importing.is_empty()),
+                None => self.push_def(d),
+            }
             lets.owe(o);
         }
         lets.impls.push(r.imp);

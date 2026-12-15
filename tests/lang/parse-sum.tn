@@ -157,7 +157,7 @@ c:nope->num = (case (ok v) v)
 (type (maybe a) <nothing | just: a>)
 (type maybe <z>)
 
-# expect error: type maybe is defined twice in module program
+# expect error: type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter
 
 # ---
 # A program may name its own type like a foreign type of another module; where both are seen, the

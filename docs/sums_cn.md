@@ -119,7 +119,7 @@
 - `(type cons ...)` 和标签 `cons` 不冲突。
 - 查找同函数名：不带模块的 `list` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.list`。
 - 程序可以定义自己的 `opt`；之后不带模块写 `opt` 报歧义。
-- 类型定义不能和外部类型（`num`、`text` ……）同名，一个模块里不能定义两次，不能重新定义。
+- 类型定义不能和外部类型（`num`、`text` ……）同名，不重新定义：在它的模块里再定义一次要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 
 **用在后面**
 
@@ -148,7 +148,7 @@
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)`（只写 `opt` 时 `found opt`）；`result has no type parameters; found (result num)`
 - `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
-- `type num is a foreign type`；`type maybe is defined twice in module program`
+- `type num is a foreign type`；`type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)`（`(type t <x: u>)` 在 `(type u ...)` 之前）
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
 - `t refers to itself outside a sum: (type t t)`

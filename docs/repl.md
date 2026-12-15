@@ -161,7 +161,7 @@ num is a module
 **`:load M`**
 
 - `M` is a module's name, as an import writes it ([Names and modules](modules.md#import) section 3): a session counts the paths of files from the current directory, so `:load lib.util` reads `lib/util.tn`. Without `M` it is an error.
-- A file already read is read again: `def`s are replaced in place and statements run again. A registered source is not read again: `:load` of one is `(import M)`, an error for a module every program opens (`import list: every program opens list`).
+- A file already read is read again: `def`s and the methods of `impl`s are replaced in place and statements run again. Its types, traits and declarations written alike are the ones the session has, and values of them go on; one written otherwise, or an `impl` whose methods need more than before, is an error, and the session stays as it was ([Names and modules](modules.md#define-in-module) section 5). A registered source is not read again: `:load` of one is `(import M)`, an error for a module every program opens (`import list: every program opens list`).
 
 **`:show`**
 
