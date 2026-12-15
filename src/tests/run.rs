@@ -131,6 +131,18 @@ fn a_value_is_made_again_in_its_memory_in_branches_nested_thousands_deep() {
 }
 
 #[test]
+fn thousands_of_closures_of_steps_are_kept_as_function_values() {
+    super::install();
+    let n = 3000;
+    let puts: String = (0..n).map(|k| format!(" |> (put id (id + x + {k}))")).collect();
+    let go = format!("(def (go k:num x:num fs:[num->num]) (if (k < 1) (list.map step fs) (go (k - 1) x (fs{puts})) 0))");
+    let source = format!("(def @junction (apply step x) (step x))\n(def (step f:num->num) (f 1))\n(def (put xs:[num->num] f:num->num) (list.concat xs (list.one f)))\n{go}\n(go 3 1 (list.one id))");
+    let round = (0..n).map(|k| (k + 2).to_string()).collect::<Vec<_>>().join(", ");
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some(format!("[1, {round}, {round}, {round}]")));
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");

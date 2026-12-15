@@ -619,29 +619,82 @@ pub(crate) fn call_closure(env: &Run, c: &Closure, v: Value) -> Result<Value, Er
     c.0.call(env, v)
 }
 
-/// A frame a closure of a step froze: the values it reads, and the cells, the copies of those it
-/// reads among them.
+/// What a closure of a step froze of its frame: the values it reads by place, its cells
+/// (`ByRef::cells`, copies of those it reads), and the sizes of the frame.
 pub(crate) struct Frozen {
-    plain: Rc<[Value]>,
-    cells: Rc<[Slot]>,
+    plain: Box<[(u32, Value)]>,
+    cells: Box<[Slot]>,
+    size: Size,
+    /// Where shared, the cells of the call under way, which a call of it made in that one runs on.
+    running: RefCell<Option<Rc<Vec<Slot>>>>,
+}
+
+thread_local! {
+    /// Frames for calls of frozen closures, no longer in use and cleared.
+    static FROZEN_PLAIN: RefCell<Vec<Vec<Value>>> = const { RefCell::new(Vec::new()) };
+    static FROZEN_CELLS: RefCell<Vec<Vec<Slot>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn cell(at: At) -> usize {
+    match at {
+        At::Word(s) | At::Cell(s) => s as usize,
+        At::Own(_) => unreachable!("a cell"),
+    }
+}
+
+fn copy_cell(from: &Slot, to: &Slot) {
+    to.word.set(from.word.get());
+    to.set(from.get());
+}
+
+fn cleared(c: &Slot) -> bool {
+    c.word.get() == 0 && matches!(*c.val.borrow(), Value::Nothing)
 }
 
 impl Frozen {
-    /// The cells a call runs on: these where `shared`, else new ones holding copies of those
-    /// of `free`, the others bound before they are read.
-    fn with_cells<T>(&self, shared: bool, free: &[At], f: impl FnOnce(&[Slot]) -> T) -> T {
-        if shared {
-            return f(&self.cells);
+    /// `f` on a frame of the thread's holding what it froze: each call starts from the copies, or
+    /// where `shared`, from what the last one left. Only the places of `code` are cleared after.
+    fn run<T>(&self, code: &ByRef, shared: bool, f: impl FnOnce(&[Value], &[Slot]) -> T) -> T {
+        let (own, n) = (self.size.own as usize, self.size.cells as usize);
+        let mut plain = FROZEN_PLAIN.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+        if plain.len() < own {
+            plain.resize_with(own, || Value::Nothing);
         }
-        let cells: Vec<Slot> = (0..self.cells.len()).map(|_| Slot::new()).collect();
-        for at in free {
-            match *at {
-                At::Word(s) => cells[s as usize].word.set(self.cells[s as usize].word.get()),
-                At::Cell(s) => *cells[s as usize].val.borrow_mut() = self.cells[s as usize].get(),
-                At::Own(_) => {}
+        self.plain.iter().for_each(|(s, v)| plain[*s as usize] = v.clone());
+        let running = if shared { self.running.borrow().clone() } else { None };
+        let r = match running {
+            Some(cells) => f(&plain[..own], &cells[..n]),
+            None => {
+                let mut cells = FROZEN_CELLS.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+                if cells.len() < n {
+                    cells.resize_with(n, Slot::new);
+                }
+                code.cells.iter().zip(&self.cells).for_each(|((at, _), c)| copy_cell(c, &cells[cell(*at)]));
+                let (r, cells) = match shared {
+                    true => {
+                        let cells = Rc::new(cells);
+                        *self.running.borrow_mut() = Some(cells.clone());
+                        let r = f(&plain[..own], &cells[..n]);
+                        self.running.borrow_mut().take();
+                        let Ok(cells) = Rc::try_unwrap(cells) else { unreachable!("the cells of the call that ends") };
+                        code.cells.iter().zip(&self.cells).for_each(|((at, _), c)| copy_cell(&cells[cell(*at)], c));
+                        (r, cells)
+                    }
+                    false => (f(&plain[..own], &cells[..n]), cells),
+                };
+                for (at, _) in code.cells.iter() {
+                    let c = &cells[cell(*at)];
+                    c.word.set(0);
+                    drop_value(c.take());
+                }
+                debug_assert!(cells.iter().all(cleared), "{} binds a cell it does not list", code.name);
+                FROZEN_CELLS.with(|p| p.borrow_mut().push(cells));
+                r
             }
-        }
-        f(&cells)
+        };
+        self.plain.iter().for_each(|(s, _)| plain[*s as usize] = Value::Nothing);
+        FROZEN_PLAIN.with(|p| p.borrow_mut().push(plain));
+        r
     }
 }
 
@@ -682,8 +735,8 @@ impl FnValue {
             }),
             FnValue::Frozen { code, frame, fns, shared, table, .. } => {
                 let fns: Vec<FnRef> = fns.iter().map(|c| c.clone().map_or(FnRef::Gone, FnRef::Val)).collect();
-                frame.with_cells(*shared, &code.free, |cells| {
-                    let view = View { env, table, plain: &frame.plain, cells, fns: &fns, next: None };
+                frame.run(code, *shared, |plain, cells| {
+                    let view = View { env, table, plain, cells, fns: &fns, next: None };
                     code.call(&view, v)
                 })
             }
@@ -855,6 +908,8 @@ pub(crate) struct ByRef {
     name: ir::Text,
     /// The locals and function arguments of its frame it reads, which its function value copies.
     free: Box<[At]>,
+    /// The cells it reads or binds, inside its closures of steps too, each with whether it reads it.
+    cells: Box<[(At, bool)]>,
     free_fns: Box<[u32]>,
     /// How it finds the number `Fun::id` gives, as the code made before it left it.
     id: IdCode,
@@ -926,16 +981,19 @@ impl ByRef {
 
     fn freeze(self: &Arc<ByRef>, cx: &View, shared: bool) -> Closure {
         let id = self.id.eval(cx);
-        let mut plain = vec![Value::Nothing; cx.plain.len()];
-        let cells: Rc<[Slot]> = (0..cx.cells.len()).map(|_| Slot::new()).collect();
-        for &at in self.free.iter() {
-            match at {
-                At::Own(s) => plain[s as usize] = cx.plain[s as usize].clone(),
-                At::Word(s) => cells[s as usize].word.set(cx.cells[s as usize].word.get()),
-                At::Cell(s) => cells[s as usize].set(cx.cells[s as usize].get()),
+        let plain = self.free.iter().filter_map(|at| match *at {
+            At::Own(s) => Some((s, cx.plain[s as usize].clone())),
+            _ => None,
+        });
+        let cells = self.cells.iter().map(|(at, free)| {
+            let c = Slot::new();
+            if *free {
+                copy_cell(&cx.cells[cell(*at)], &c);
             }
-        }
-        let frame = Frozen { plain: plain.into(), cells };
+            c
+        });
+        let size = Size { own: cx.plain.len() as u32, cells: cx.cells.len() as u32 };
+        let frame = Frozen { plain: plain.collect(), cells: cells.collect(), size, running: RefCell::new(None) };
         let mut fns: Vec<Option<Closure>> = vec![None; cx.fns.len()];
         for &k in self.free_fns.iter() {
             fns[k as usize] = Some(cx.fns[k as usize].freeze(false));
@@ -1294,6 +1352,8 @@ struct Cc<'f> {
     cells: Vec<bool>,
     /// The code being made is the closure of a step: it writes only cells.
     byref: bool,
+    /// The cells the closures of steps being made bind, those of the innermost last.
+    bound: Vec<At>,
     /// Where each local is in the frame of the code it belongs to.
     slot: Vec<Option<At>>,
     /// The sizes of the frames being made, innermost last.
@@ -1377,7 +1437,7 @@ impl<'f> Cc<'f> {
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1433,7 +1493,12 @@ impl<'f> Cc<'f> {
     fn target(&mut self, l: LocalId) -> R<At> {
         match self.slot(l) {
             At::Own(_) if self.byref => Err(format!("the closure of a step binds the local {l} of its frame, which is no cell")),
-            at => Ok(at),
+            at => {
+                if self.byref {
+                    self.bound.push(at);
+                }
+                Ok(at)
+            }
         }
     }
 
@@ -2310,8 +2375,9 @@ impl<'f> Cc<'f> {
             _ => None,
         };
         self.sizes.push(Size::default());
-        let byref = std::mem::replace(&mut self.byref, false);
+        let (byref, mark) = (std::mem::replace(&mut self.byref, false), self.bound.len());
         let code = self.copy_code(c);
+        self.bound.truncate(mark);
         self.byref = byref;
         let size = self.sizes.pop().expect("a frame");
         let code = Arc::new(CopyCode { size, ..code? });
@@ -2340,13 +2406,17 @@ impl<'f> Cc<'f> {
     }
 
     fn by_ref(&mut self, c: &'f ir::Closure) -> R<ByRef> {
-        let byref = std::mem::replace(&mut self.byref, true);
-        let r = self.by_ref_code(c);
+        let (byref, mark) = (std::mem::replace(&mut self.byref, true), self.bound.len());
+        let r = self.by_ref_code(c, mark);
+        if !byref {
+            self.bound.truncate(mark);
+        }
         self.byref = byref;
         r
     }
 
-    fn by_ref_code(&mut self, c: &'f ir::Closure) -> R<ByRef> {
+    /// The code of `c`, whose cells are bound from `mark` of `bound` on.
+    fn by_ref_code(&mut self, c: &'f ir::Closure, mark: usize) -> R<ByRef> {
         let params: Box<[Option<At>]> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let id = self.id_code(c.id);
         let f = self.f;
@@ -2375,7 +2445,14 @@ impl<'f> Cc<'f> {
         free.dedup();
         free_fns.sort_unstable();
         free_fns.dedup();
-        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, name: c.name.clone(), free: free.into(), free_fns: free_fns.into(), id, through })
+        let mut cells: Vec<(At, bool)> = free.iter().filter(|at| !matches!(at, At::Own(_))).map(|at| (*at, true)).chain(self.bound[mark..].iter().map(|at| (*at, false))).collect();
+        cells.sort_unstable();
+        cells.dedup_by(|(at, free), (kept, reads)| {
+            let same = at == kept;
+            *reads |= same && *free;
+            same
+        });
+        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, name: c.name.clone(), free: free.into(), cells: cells.into(), free_fns: free_fns.into(), id, through })
     }
 
     fn conv(&mut self, c: &Conv) -> R<ConvCode> {
