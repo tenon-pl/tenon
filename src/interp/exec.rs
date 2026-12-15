@@ -24,9 +24,10 @@ pub(crate) type W = Box<dyn Fn(&mut Ctx) -> Result<u64, Error> + Send + Sync>;
 type S = Box<dyn Fn(&mut Ctx) -> Result<(), Error> + Send + Sync>;
 type R<T> = Result<T, String>;
 
-/// The code made so far for a program (`Table`), made where it first runs.
+/// The code made so far for a program (`Table`), made where it first runs, and its
+/// `Table::reads_changed`.
 #[derive(Default)]
-pub(crate) struct Made(OnceLock<Arc<Table>>);
+pub(crate) struct Made(OnceLock<Arc<Table>>, Arc<std::sync::atomic::AtomicBool>);
 
 /// The code made for a program, its only owner: its instances by `InstId` and the instances
 /// of the methods that are `def`s a dictionary runs by dictionary and place. Code names other
@@ -39,10 +40,14 @@ pub(crate) struct Table {
     /// A session put a definition in the place of one whose code it may hold: until then every
     /// `Target` runs the definition it was lowered with.
     redefined: std::sync::atomic::AtomicBool,
+    /// A session put a definition that may read a global variable in the place of one that code
+    /// made before calls: a read that code takes out of its variable is copied instead
+    /// (`vars::take`). Shared by the copies of the program, whose tables are new.
+    reads_changed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn table(p: &Compiled) -> &Arc<Table> {
-    p.made.0.get_or_init(Default::default)
+    p.made.0.get_or_init(|| Arc::new(Table { reads_changed: p.made.1.clone(), ..Default::default() }))
 }
 
 #[cfg(feature = "testing")]
@@ -136,9 +141,11 @@ impl<K: std::hash::Hash + Eq, T> Keyed<K, T> {
     }
 }
 
+/// A copy makes its own code but shares `Table::reads_changed`: code a session made before an
+/// item failed is still told of a later change.
 impl Clone for Made {
     fn clone(&self) -> Made {
-        Made::default()
+        Made(OnceLock::new(), self.1.clone())
     }
 }
 
@@ -1139,6 +1146,17 @@ pub(crate) fn redefined(p: &Compiled) {
     table(p).redefined.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Notes that a session put a definition of `p` that may read a global variable in the place of
+/// one that code made before calls (`Table::reads_changed`).
+pub(crate) fn reads_changed(p: &Compiled) {
+    p.made.1.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Gives `p` a `Table::reads_changed` of its own, which copies made after share.
+pub(crate) fn reads_apart(p: &mut Compiled) {
+    p.made = Made::default();
+}
+
 /// The function arguments of a call without arguments.
 /// The arguments of a call without function arguments: the frame values lent to it are in and
 /// the dictionaries it is given.
@@ -1916,7 +1934,7 @@ impl<'f> Cc<'f> {
             }
             Rhs::Global(g, true) => {
                 let i = self.st.global_var(*g);
-                Ex::V(Box::new(move |_| Ok(super::vars::take(i))))
+                Ex::V(Box::new(move |cx| Ok(super::vars::take(i, cx.table.reads_changed.load(std::sync::atomic::Ordering::Relaxed)))))
             }
             Rhs::Call(c) => self.call(c, fused, here)?,
             Rhs::Builtin(b) => self.builtin(b, fused, here)?,

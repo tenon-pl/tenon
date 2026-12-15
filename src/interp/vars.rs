@@ -228,10 +228,10 @@ pub fn value(i: usize) -> Value {
 }
 
 /// The value of variable `i` for a read whose block assigns it again before anything may read a
-/// global variable: taken out where no binding of it has to keep the value now (`keeps`) and no
-/// host reads it, else a copy.
-pub fn take(i: usize) -> Value {
-    if keeps(i) || host_reads(i) || CALLS_CHANGED.get() {
+/// global variable: taken out where no binding of it has to keep the value now (`keeps`), no host
+/// reads it and the calls of the code are as it was made (`changed` false), else a copy.
+pub fn take(i: usize, changed: bool) -> Value {
+    if changed || keeps(i) || host_reads(i) {
         return value(i);
     }
     GLOBAL_VALS.with(|g| g.borrow_mut().get_mut(i).map_or(Value::Nothing, |v| std::mem::replace(v, Value::Nothing)))
@@ -258,17 +258,6 @@ pub(crate) fn read_by_host(i: usize) {
 
 fn host_reads(i: usize) -> bool {
     HOST_READS.read().unwrap_or_else(|e| e.into_inner()).get(i) == Some(&true)
-}
-
-thread_local! {
-    /// A session put a function that may read a global variable in the place of one that code
-    /// already lowered calls, whose reads `take` then copies.
-    static CALLS_CHANGED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Records that a function code already lowered calls may now read a global variable.
-pub(crate) fn calls_changed() {
-    CALLS_CHANGED.set(true);
 }
 
 /// Binds variable `i` to `v` in the innermost scope (`in_scope`) until it ends.

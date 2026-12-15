@@ -117,13 +117,14 @@ fn an_item_that_fails_after_taking_a_value_out_of_a_variable_leaves_it_as_it_was
 #[test]
 fn a_function_defined_again_to_read_a_variable_reads_it_where_code_made_before_calls_it() {
     let mut s = session();
-    s.feed("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (k n:num) n)\nxs = (list.one 1)").unwrap();
+    s.feed("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (k n:num) (else 0 (list.index 0 (list.one n))) + n)\nxs = (list.one 1)").unwrap();
     s.feed("(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (k 3)) |> xs)").unwrap();
-    assert_eq!(shown(&mut s, "(f 1)"), "[1, 2, 3]");
+    assert_eq!(shown(&mut s, "(f 1)"), "[1, 2, 6]");
     s.feed("(def (k n:num) (else 0 (list.index 1 xs)) + n)").unwrap();
-    // The first call of a definition put in place of one that code made before calls fails on its own (an internal error).
-    shown(&mut s, "(f 1)");
     assert_eq!(shown(&mut s, "(f 1)"), "[1, 2, 5]");
+    let p = &s.prog.passes;
+    let other = std::thread::scope(|t| t.spawn(|| crate::interp::run::execute(p, &Default::default()).map(|r| r.written)).join().unwrap());
+    assert_eq!(other, Ok(Some("[1, 2, 5]".to_string())), "the code made before, run on another thread");
 }
 
 #[test]
