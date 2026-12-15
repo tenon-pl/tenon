@@ -94,6 +94,8 @@ fn what_is_written_nests_to_any_depth() {
     assert_eq!(gives(nest("(list.one ", "1", ")", 10000)), nest("[", "1", "]", 10000));
     let taken: String = (1..3000).map(|k| format!("(a{k}, b{k}) = a{}\n", k - 1)).collect();
     assert_eq!(gives(format!("(def (f x) {})\na0 = (f 1) |> id\n{taken}a2999", nest("(", "x", ", 1)", 3000))), "(1, 1)");
+    let parts: String = (0..2000).map(|k| format!("(_, a{}) = a{k} |> ", k + 1)).collect();
+    assert_eq!(gives(format!("(def (f x) a0 = {} |> {parts}a2000)\n(f 1)", nest("((list.one 1), ", "x", ")", 2000))), "1");
     let maps = format!("(def @junction (apply step x) (step x))\n(def @junction (map step l) (list.map step l))\n(def (inc x:num) x + 1)\n{} |> {}", nest("(list.one ", "1", ")", 4000), nest("(list.map ", "inc", ")", 4000));
     assert_eq!(gives(maps), nest("[", "2", "]", 4000));
     let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();

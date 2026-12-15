@@ -97,8 +97,11 @@ pub(crate) struct Types {
     stamp: u32,
     held: u32,
     shape: Vec<u32>,
-    /// Lists of the walks, kept for the next one.
+    /// Lists of the walks, kept for the next one; in `walks` each with whether its parts are passed.
     left: Vec<T>,
+    walks: Vec<(T, bool)>,
+    /// The `inner` parts set while links may be undone, and what they were.
+    moved: Vec<(T, T)>,
     pairs: Vec<(T, T, bool)>,
     /// The parts of the types being read (`of`).
     parts: Vec<T>,
@@ -132,6 +135,7 @@ impl Known {
         let mut t = std::mem::take(&mut self.types);
         t.before = t.nodes.len() as u32;
         t.trail.clear();
+        t.moved.clear();
         t.among.clear();
         (t.floor, t.held) = (0, 0);
         t
@@ -241,6 +245,7 @@ pub(super) struct Mark {
     nodes: usize,
     args: usize,
     trail: usize,
+    moved: usize,
     floor: u32,
 }
 
@@ -417,6 +422,7 @@ impl Types {
         self.nodes.clear();
         self.args.clear();
         self.trail.clear();
+        self.moved.clear();
         self.read.clear();
         self.written.get_mut().clear();
         self.seen.clear();
@@ -735,39 +741,67 @@ impl Types {
         }
     }
 
-    /// `f` on each unknown in `ts`; notes the types found without any.
+    /// `f` on each unknown in `ts`; notes the types found without any, and of each other one the part
+    /// that holds all its unknowns (`Node::inner`).
     fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
         if ts.iter().all(|t| self.nodes[self.root(*t).0 as usize].closed) {
             return;
         }
-        self.stamp += 1;
+        // `seen` is the stamp where a walk came to a node, one more where it holds no unknown.
+        self.stamp += 2;
         self.seen.resize(self.nodes.len(), 0);
-        let mut left = std::mem::take(&mut self.left);
+        let mut left = std::mem::take(&mut self.walks);
         left.clear();
-        left.extend(ts.iter().rev());
-        let mut passed = Vec::new();
-        let mut any = false;
-        while let Some(t) = left.pop() {
+        left.extend(ts.iter().rev().map(|t| (*t, false)));
+        while let Some((t, done)) = left.pop() {
+            if done {
+                self.passed(t);
+                continue;
+            }
             let r = self.inner(t);
             let n = &self.nodes[r.0 as usize];
-            if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) == self.stamp {
+            if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) >= self.stamp {
                 continue;
             }
             match n.head {
-                None => {
-                    any = true;
-                    f(r);
-                }
+                None => f(r),
                 Some(_) => {
-                    passed.push(r);
-                    left.extend(self.own_parts(r).iter().rev());
+                    left.push((r, true));
+                    left.extend(self.own_parts(r).iter().rev().map(|p| (*p, false)));
                 }
             }
         }
-        if !any && self.trials == 0 && self.trail.is_empty() {
-            passed.iter().for_each(|r| self.nodes[r.0 as usize].closed = true);
+        self.walks = left;
+    }
+
+    /// `walk` came to all the parts of `r`: it is closed where none holds an unknown, and where one holds all,
+    /// that is its `inner` one, to be undone with the links it rests on.
+    fn passed(&mut self, r: T) {
+        let (from, to) = self.nodes[r.0 as usize].args;
+        let mut open = None;
+        for k in from..to {
+            let q = self.inner(self.args[k as usize]);
+            if self.nodes[q.0 as usize].closed || self.seen[q.0 as usize] == self.stamp + 1 {
+                continue;
+            }
+            match open {
+                Some(o) if o != q => return,
+                _ => open = Some(q),
+            }
         }
-        self.left = left;
+        let stable = self.trials == 0 && self.trail.is_empty();
+        match open {
+            None => {
+                self.seen[r.0 as usize] = self.stamp + 1;
+                self.nodes[r.0 as usize].closed |= stable;
+            }
+            Some(q) => {
+                if !stable {
+                    self.moved.push((r, self.nodes[r.0 as usize].inner));
+                }
+                self.nodes[r.0 as usize].inner = q;
+            }
+        }
     }
 
     fn occurs(&mut self, u: T, t: T) -> bool {
@@ -896,7 +930,7 @@ impl Types {
     }
 
     pub(super) fn mark(&mut self) -> Mark {
-        Mark { nodes: self.nodes.len(), args: self.args.len(), trail: self.trail.len(), floor: self.floor }
+        Mark { nodes: self.nodes.len(), args: self.args.len(), trail: self.trail.len(), moved: self.moved.len(), floor: self.floor }
     }
 
     /// Undoes the links made since `m`; what was made since stays.
@@ -906,6 +940,15 @@ impl Types {
         }
         // What was made since may hold an unknown that was linked to a type without.
         self.numbers.of.truncate(m.nodes);
+        if self.moved.len() > m.moved {
+            for (t, inner) in self.moved.drain(m.moved..).rev() {
+                self.nodes[t.0 as usize].inner = inner;
+            }
+            // What was made since may have taken the `inner` of a part.
+            for (k, n) in self.nodes.iter_mut().enumerate().skip(m.nodes) {
+                n.inner = T(k as u32);
+            }
+        }
     }
 
     /// Goes back to `m`, without what was made and linked since.
@@ -937,6 +980,7 @@ impl Types {
     /// The unknowns bound since the last call, whose links stay; the list is given back by `kept`.
     pub(super) fn settled(&mut self) -> Vec<T> {
         let mut bound = std::mem::take(&mut self.trail);
+        self.moved.clear();
         bound.retain(|t| self.nodes[t.0 as usize].head.is_none());
         bound
     }
