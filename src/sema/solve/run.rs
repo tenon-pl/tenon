@@ -192,7 +192,7 @@ impl Solver {
             let (rank, gives) = if by_uses { (Rank::Which, Vec::new()) } else { (Rank::Field, types.to_vec()) };
             return Look::Wait { rank, on: vec![of], gives };
         }
-        let Some(o) = owners.iter().find(|o| !self.types.unlike(of, &o.ty)).filter(|_| !self.types.is_wrong(of)) else {
+        let Some(o) = self.types.like(of, owners.types()).map(|k| &owners[k]).filter(|_| !self.types.is_wrong(of)) else {
             let wrong = self.types.made(super::Head::Wrong, &[]);
             types.iter().for_each(|t| _ = self.types.unify(*t, wrong));
             return Look::Done(Outcome::Failed);

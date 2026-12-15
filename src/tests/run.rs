@@ -103,6 +103,16 @@ fn what_is_written_nests_to_any_depth() {
 }
 
 #[test]
+fn a_field_of_one_name_is_changed_through_thousands_of_types() {
+    super::install();
+    let n = 1500;
+    let types: String = (0..n).map(|k| format!("(type t{0} <t{0}: (a: t{k}, n: num)>)\n", k + 1)).collect();
+    let change = format!("{}(.n = .n + 1){}", "(.a = (.a |> ".repeat(n), "))".repeat(n));
+    let p = passes(&format!("(def @junction (apply step x) (step x))\n(type t0 <t0: (n: num, a: num)>)\n{types}(def (g x:t{n}) x |> {change})\n1"));
+    assert_eq!(execute(&p, &Options::default()).unwrap().written.as_deref(), Some("1"));
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");

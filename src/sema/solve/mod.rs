@@ -57,7 +57,7 @@ pub(crate) enum Kind {
 #[derive(Debug)]
 pub(crate) struct Field {
     pub(super) of: T,
-    owners: Arc<[Owner]>,
+    owners: Owners,
     types: Vec<T>,
     /// Nothing but the uses of what the fields hold tells its type any more.
     by_uses: Cell<bool>,
@@ -68,6 +68,34 @@ pub(crate) struct Field {
 pub(crate) struct Owner {
     pub(crate) ty: Ty,
     pub(crate) fields: Vec<Ty>,
+}
+
+/// The types that have the fields asked for, and those types as one `Among`, in one order.
+#[derive(Clone, Debug)]
+pub(crate) struct Owners {
+    all: Arc<[Owner]>,
+    types: Among,
+}
+
+impl Owners {
+    pub(crate) fn types(&self) -> &Among {
+        &self.types
+    }
+}
+
+impl FromIterator<Owner> for Owners {
+    fn from_iter<I: IntoIterator<Item = Owner>>(all: I) -> Owners {
+        let all: Arc<[Owner]> = all.into_iter().collect();
+        let types = all.iter().map(|o| o.ty.clone()).collect();
+        Owners { all, types }
+    }
+}
+
+impl std::ops::Deref for Owners {
+    type Target = [Owner];
+    fn deref(&self) -> &[Owner] {
+        &self.all
+    }
 }
 
 /// How a `read` whose place no other use tells the type of is answered.
@@ -294,7 +322,7 @@ impl Solver {
 
     /// `of`, one of the types of `owners` (`Types::one_of`), has fields of the types `types`; what asks
     /// is read (`Reads::read`) once it is known.
-    pub(crate) fn field(&mut self, at: At, of: T, owners: &Arc<[Owner]>, types: &[T]) -> Id {
+    pub(crate) fn field(&mut self, at: At, of: T, owners: &Owners, types: &[T]) -> Id {
         self.add(at, Kind::Field(Rc::new(Field { of, owners: owners.clone(), types: types.into(), by_uses: Cell::new(false) })))
     }
 

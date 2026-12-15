@@ -478,9 +478,12 @@ pub struct OpenField {
     /// As a change; none where it reads its one field.
     change: Option<Changes>,
     fields: Vec<Sym>,
-    pub(crate) among: crate::sema::solve::Among,
-    pub(crate) owners: Arc<[crate::sema::solve::Owner]>,
+    pub(crate) owners: crate::sema::solve::Owners,
+    /// For each field, whether some owner holds a function there, and whether some holds a tuple.
+    holds: Vec<(bool, bool)>,
     aliases: Vec<Arc<Alias>>,
+    /// The place of each of `aliases` by its full name.
+    at: crate::hash::FastMap<Full, usize>,
 }
 
 impl std::fmt::Debug for OpenField {
@@ -504,19 +507,30 @@ impl OpenField {
                 let types = fields.iter().map(|f| a.field_type(*f, "read").expect("a field every tag has").clone()).collect();
                 crate::sema::solve::Owner { ty: a.ty.clone(), fields: types }
             };
+            let owners: crate::sema::solve::Owners = aliases.iter().map(owner).collect();
+            let holds = (0..fields.len()).map(|k| {
+                let at = || owners.iter().map(|o| &o.fields[k]);
+                (at().any(Ty::is_function), at().any(|t| t.positions().is_some()))
+            }).collect();
             Impl::OpenField(Arc::new(OpenField {
                 change: change.then(|| Changes { fields: fields.to_vec(), of: None }),
                 fields: fields.to_vec(),
-                among: aliases.iter().map(|a| a.ty.clone()).collect(),
-                owners: aliases.iter().map(owner).collect(),
+                owners,
+                holds,
+                at: aliases.iter().enumerate().map(|(k, a)| (a.full(), k)).collect(),
                 aliases,
             }))
         }, false)
     }
 
+    /// Whether some owner holds a function at the field `k`, and whether some holds a tuple.
+    pub(crate) fn holds(&self, k: usize) -> (bool, bool) {
+        self.holds.get(k).copied().unwrap_or_default()
+    }
+
     /// The function it is where its type is that of the definition `def`, and what that declares.
     pub(crate) fn of(&self, def: Full) -> (Fun, &crate::sema::solve::Owner) {
-        let k = self.aliases.iter().position(|a| a.full() == def).expect("one of its types");
+        let k = self.at[&def];
         let a = &self.aliases[k];
         let f = match self.change {
             Some(_) => Fun::Builtin(change_of(a.clone(), self.fields.clone()).expect("fields every tag has")),
@@ -781,9 +795,14 @@ pub(crate) fn getter(w: Sym) -> Result<crate::host::builtins::BuiltinRef, String
 
 /// The function `.w` is, whichever type has the field.
 pub(crate) fn read(w: Sym) -> Result<Fun, String> {
+    if let Some(b) = crate::parse::names::kept_field(&[w], false) {
+        return Ok(Fun::Builtin(b));
+    }
     let (mut all, f) = owners(w, "read")?;
     if all.len() > 1 {
-        return Ok(Fun::Builtin(OpenField::made(&[f], false, all)));
+        let b = OpenField::made(&[f], false, all);
+        crate::parse::names::keep_field(&[w], false, &b);
+        return Ok(Fun::Builtin(b));
     }
     Ok(Fun::Builtin(all.pop().expect("a type").getter(f)?))
 }
@@ -818,12 +837,19 @@ fn not_of_one(fields: &[Sym], f: Sym, had: &[Arc<Alias>], of: &[Arc<Alias>]) -> 
 
 /// The step that changes the fields written `.w` for each `w` of `ws`.
 pub(crate) fn change(ws: &[Sym]) -> Result<crate::host::builtins::BuiltinRef, String> {
+    if let Some(b) = crate::parse::names::kept_field(ws, true) {
+        return Ok(b);
+    }
     let (mut all, at) = together(ws)?;
     let mut fields = vec![Sym::EMPTY; ws.len()];
     at.iter().for_each(|(f, k)| fields[*k] = *f);
     match all.len() {
         1 => change_of(all.pop().expect("a type"), fields),
-        _ => Ok(OpenField::made(&fields, true, all)),
+        _ => {
+            let b = OpenField::made(&fields, true, all);
+            crate::parse::names::keep_field(ws, true, &b);
+            Ok(b)
+        }
     }
 }
 
@@ -836,7 +862,8 @@ fn together(ws: &[Sym]) -> Result<(Vec<Arc<Alias>>, FieldPlaces), String> {
         if at.is_empty() {
             all = of;
         } else {
-            let both = |a: &Arc<Alias>| of.iter().any(|b| a.full() == b.full());
+            let has: crate::hash::FastMap<Full, ()> = of.iter().map(|b| (b.full(), ())).collect();
+            let both = |a: &Arc<Alias>| has.contains_key(&a.full());
             if !all.iter().any(both) {
                 let before: Vec<Sym> = ws.iter().take(at.len()).map(|w| crate::parse::names::split_sym(*w).map_or(*w, |(_, f)| f)).collect();
                 return Err(not_of_one(&before, f, &all, &of));

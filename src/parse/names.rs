@@ -421,6 +421,7 @@ impl Space {
             self.define(m, t.name);
             std::sync::Arc::make_mut(&mut self.tags).insert(Full::new(m, t.name), (a.clone(), i));
         }
+        RESOLVED.with(|r| r.borrow_mut().fields.clear());
         let all = std::sync::Arc::make_mut(&mut self.aliases);
         for f in a.fields() {
             let of = all.with_field.entry(f).or_default();
@@ -845,6 +846,8 @@ pub(crate) fn parsed_mut<R>(f: impl FnOnce(&mut Parsed) -> R) -> R {
 /// What `resolve` found for each name written.
 struct Resolved {
     found: FastMap<Sym, Option<Full>>,
+    /// The field functions of several types that `keep_field` kept, by the fields written and whether a change.
+    fields: FastMap<(Box<[Sym]>, bool), crate::host::builtins::BuiltinRef>,
 }
 
 impl Resolved {
@@ -862,12 +865,29 @@ impl Resolved {
 thread_local! {
     /// What `resolve` found since the modules of the parse under way were last replaced or
     /// changed other than by `Space::define`, which forgets its name.
-    static RESOLVED: std::cell::RefCell<Resolved> = const { std::cell::RefCell::new(Resolved { found: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher) }) };
+    static RESOLVED: std::cell::RefCell<Resolved> = const {
+        std::cell::RefCell::new(Resolved { found: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher), fields: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher) })
+    };
 }
 
-/// Forgets what `resolve` found: the modules of the parse under way are replaced or change.
+/// Forgets what `resolve` found and `keep_field` kept: the modules of the parse under way are replaced or change.
 pub(crate) fn forget_all() {
-    RESOLVED.with(|m| m.borrow_mut().found.clear());
+    RESOLVED.with(|m| {
+        let mut m = m.borrow_mut();
+        m.found.clear();
+        m.fields.clear();
+    });
+}
+
+/// The function of several types that `keep_field` kept for the fields `ws`, a change where `change`.
+pub(crate) fn kept_field(ws: &[Sym], change: bool) -> Option<crate::host::builtins::BuiltinRef> {
+    RESOLVED.with(|m| m.borrow().fields.get(&(ws.into(), change)).cloned())
+}
+
+/// Keeps `b`, the function of several types that the fields `ws` written alone are, a change where `change`,
+/// until the types or the modules seen change.
+pub(crate) fn keep_field(ws: &[Sym], change: bool, b: &crate::host::builtins::BuiltinRef) {
+    RESOLVED.with(|m| m.borrow_mut().fields.insert((ws.into(), change), b.clone()));
 }
 
 /// The module of the text being read.
