@@ -816,3 +816,22 @@ fn an_extern_takes_at_most_twenty_parameters() {
         "check reads the declarations with the traits installed"
     );
 }
+
+#[test]
+fn types_of_the_host_nest_hundreds_deep() {
+    let n = 500;
+    let duos = |x: &str| format!("{}{x}{}", "(duo (".repeat(n), ", 1))".repeat(n));
+    let lefts: String = (0..n).map(|k| format!(" |> a{} = (.left a{k})", k + 1)).collect();
+    let source = format!(
+        "(def (f x) {}x{})\n(def (g x:num{}) 1)\n(def (d x) {})\n(def (h x) a0 = (d x){lefts} |> a{n})\n(def (k x:{}num{}) (.right x))\n(g (f 1)) + (h 1) + (k (d 1))",
+        "(done ".repeat(n),
+        ")".repeat(n),
+        "!".repeat(n),
+        duos("x"),
+        "{".repeat(n),
+        " ^ num}".repeat(n)
+    );
+    let c = read(&source).unwrap();
+    assert_eq!(execute(&c, &Options::default()).unwrap().written.as_deref(), Some("3"));
+    tenon_lang::ir::compile(&c).unwrap();
+}
