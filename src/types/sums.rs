@@ -1138,7 +1138,8 @@ impl<'a> crate::sema::elab::Elab<'a> {
         if !default && let Some(first) = missing.first() {
             return Err(format!("case on {} has no branch for {}: write {first} BODY, or _ BODY", alias.shown(), missing.join(" and ")));
         }
-        let (values, fns, outer) = (self.values.len(), self.fns.len(), self.apart.len());
+        let (fns, outer) = (self.fns.len(), self.apart.len());
+        let mut case = self.values.open_case();
         let mut out: Vec<(Branch, Option<Ty>, Pipe)> = Vec::with_capacity(pats.len());
         for (p, pair) in pats.iter().zip(branches.chunks(2)) {
             let carries = p.tag.as_ref().map(|(_, a, i)| alias.tags[names.binary_search(&a.tags[*i].name).expect("a tag of the sum")].carries.clone());
@@ -1148,7 +1149,10 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 None => (Form::Whole, Some(alias.ty.clone())),
             };
             let mut steps = Vec::new();
-            self.apart.extend(p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE).map(|(n, _)| (*n, apart((*n).into()))));
+            self.values.open_branch();
+            for (n, _) in p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE) {
+                self.apart.push(*n, apart((*n).into()));
+            }
             match (p.binds.as_slice(), p.tuple) {
                 ([], _) => {}
                 ([(v, None)], false) if *v == Sym::UNDERSCORE => {}
@@ -1181,7 +1185,6 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 }
                 _ => unreachable!("one name or a tuple"),
             }
-            let bound = self.values.len();
             if matches!(form, Form::Bare) && matches!(pair[1].node, Node::Assign(..)) {
                 return Err(crate::parse::reader::NO_ASSIGN.into());
             }
@@ -1189,23 +1192,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             let binds = steps.len() > 1;
             self.apart.truncate(outer);
             let body = crate::sema::elab::seq_of(steps);
-            if self.values.len() > bound {
-                fn walk(p: &Pipe, f: &mut dyn FnMut(&Pipe)) {
-                    f(p);
-                    crate::interp::eval::deep(|| p.each(&mut |q| walk(q, f)));
-                }
-                let mut left: rustc_hash::FxHashSet<Sym> = self.values.as_slice()[values..].iter().copied().collect();
-                let dropped = &mut self.dropped;
-                walk(&body, &mut |q| {
-                    if let Pipe::Bind(Slot::Local(n, Holds::Value), ..) = q
-                        && !n.is_fresh()
-                        && left.remove(&n.base)
-                    {
-                        dropped.push(n.base);
-                    }
-                });
-            }
-            self.values.truncate(values);
+            self.values.close_branch(&mut case, body.branch_binds());
             self.fns.truncate(fns);
             out.push((Branch { tag: p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, pat: p.text.clone(), binds, fields: p.fields.clone() }, on, body));
         }
@@ -1216,7 +1203,11 @@ impl<'a> crate::sema::elab::Elab<'a> {
         }
         let idle = default && missing.is_empty();
         let value = value.map(|v| self.stage(v)).transpose()?;
-        Ok(case_on(&alias, out, nothing, idle, value))
+        let p = case_on(&alias, out, nothing, idle, value);
+        let Pipe::App(fun, args) = &p else { unreachable!("a case is a call") };
+        let reached: Vec<bool> = (0..case.branches()).map(|i| !matches!(fun.param_ty(args, i), Some(t) if !t.is_step())).collect();
+        self.values.close_case(case, &reached);
+        Ok(p)
     }
 }
 

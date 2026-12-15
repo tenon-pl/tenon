@@ -1,0 +1,75 @@
+# Where the names bound in the branches of a case are seen after it. `(NAME 1)` tells: a name
+# seen as a value variable is an error of its own; one not seen reads as a group.
+# A name bound in a branch is a variable after the case, which the check finds may be unbound.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) (z = p) b (z = 5) x) |> z)
+(f b)
+
+# expect error: f reads variable z where it may be unbound: bind it (z = ...) before the read, not in an argument of a call
+
+# ---
+# It is seen after every case around it.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((case (a q) ((case (a r) (y = r) b (y = 1) x) |> 1) b 2 x) |> 3) b 4 x) |> (y 1))
+(f b)
+
+# expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
+
+# ---
+# A binding that is the last step of the body of a branch of a tag that carries nothing is seen
+# after its own case...
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((case (a r) (y = r) b (z = 5) x) |> (z 1)) b 2 x))
+(f b)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# ...but not after the case around it.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((case (a r) (y = r) b (z = 5) x) |> 1) b 2 x) |> (z 1))
+(f b)
+
+# expect error: expected ), found 1
+
+# ---
+# Names bound by taking a tuple apart are not seen after the case.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((u, w) = (p, 1) |> u) b 2 x) |> (w 1))
+(f b)
+
+# expect error: expected ), found 1
+
+# ---
+# Nor are the names of the pattern.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) p b 2 x) |> p)
+(f b)
+
+# expect error: unknown name p
+
+# ---
+# Nor a binding written directly as an argument of a value parameter.
+(type t <a: num | b>)
+(def (two v:num w:num) v + w)
+(def (f x:t) (case (a p) (two 1 (v = p)) b 2 x) |> (v 1))
+(f b)
+
+# expect error: expected ), found 1
+
+# ---
+# The only argument of a call of one parameter is a step before it, which counts.
+(type t <a: num | b>)
+(def (idn v:num) v)
+(def (f x:t) (case (a p) (idn (v = p)) b 2 x) |> (v 1))
+(f b)
+
+# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+
+# ---
+# A name bound in a branch of a top-level case is seen by the later statements.
+(type t <a: num | b>)
+(case (a p) (y = p) b (y = 2) (a 1))
+(y 1)
+
+# expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)

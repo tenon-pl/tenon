@@ -61,6 +61,7 @@ error: no
 - Only new items are checked: the new `def`s (with the group read together in the same block), the new statements and what they use. Types are inferred further from the types earlier statements were checked to have.
 - An item decides the types of the variables it binds, since it runs before the later ones are read: `1 |> t = empty` and `g:_->_ = id` report `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE`; `1 |> t:[num] = empty` writes it.
 - A variable bound only in a branch or an argument is not left for the later items.
+  - The name bound in a branch of `case` is still a variable's name there ([Sum types, case and type definitions](sums.md#case) section 4): `(y 1)` is the error that a value variable takes no arguments, and reading `y` the error that it may be unbound.
 - Each item is one run: each library's `on_start` is called before it, and nested calls use the default depth of 2000 ([Programs](program.md#run-api) section 3).
 
 **Redefinition**

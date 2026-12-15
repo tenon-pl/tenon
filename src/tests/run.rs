@@ -131,6 +131,17 @@ fn a_value_is_made_again_in_its_memory_in_branches_nested_thousands_deep() {
 }
 
 #[test]
+fn cases_on_different_values_nest_thousands_deep() {
+    super::install();
+    let n = 3000;
+    let open: String = (0..n).map(|k| format!("(y{} = (a (p{k} + 1)) |> (case (a p{}) ", k + 1, k + 1)).collect();
+    let close: String = (0..n).map(|k| format!(" b b y{}))", n - k)).collect();
+    let f = format!("(def (f k:num x:t) (case (a p0) {open}(a (k + 1)){close} b b x))");
+    let p = passes(&format!("(type t <a: num | b>)\n{f}\n(case (a u) u b 0 (f 1 (a 2)))"));
+    assert_eq!(execute(&p, &Options::default()).unwrap().written.as_deref(), Some("2"));
+}
+
+#[test]
 fn thousands_of_closures_of_steps_are_kept_as_function_values() {
     super::install();
     let n = 3000;
