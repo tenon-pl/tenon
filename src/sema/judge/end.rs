@@ -102,10 +102,6 @@ impl Judge<'_> {
             Need::Compare(of, who) => (Want::Compare, all(&[*of]), *who),
             Need::Def(c, vars) => (Want::Def(c.def.wheres.alone()), all(vars), c.def.full()),
             Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
-            Need::Field(d, vars) => {
-                let d = d.as_ref().expect("a field of a known type");
-                (Want::Def(d.wheres.alone()), all(vars), d.full())
-            }
             Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
         };
         Ob { want, args, who: Who::Named(who) }

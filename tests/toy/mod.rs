@@ -428,6 +428,10 @@ pub fn same_cond<C: Cond<Sym>, D: Cond<Sym>>(cx: &Cx, c: &C, d: &D, _: &Sym) -> 
     c.id(cx).is_some() && c.id(cx) == d.id(cx)
 }
 
+pub fn same_step<A, B, F: Step<A, B>, G: Step<A, B>>(cx: &Cx, f: &F, g: &G, _: A) -> bool {
+    f.id(cx).is_some() && f.id(cx) == g.id(cx)
+}
+
 pub fn place(c: &str, s: &Sym) -> Option<usize> {
     s.0.chars().position(|x| c.starts_with(x))
 }
@@ -490,6 +494,7 @@ pub fn library() -> Library {
     l.typed("toy.step_name", typed!(step_name::<RunStep<List<Sym>, List<Sym>>>));
     l.typed("toy.cond_name", typed!(cond_name::<RunCond<Sym>>));
     l.typed("toy.same_cond", typed!(same_cond::<RunCond<Sym>, RunCond<Sym>>));
+    l.typed("toy.same_step", typed!(same_step::<Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
     l.typed("toy.pair_name", typed!(pair_name::<Value, RunStep<Value, u64>>));
     l.typed("toy.step_names", typed!(step_names::<RunStep<List<Sym>, List<Sym>>>));
     l.on_start(start);

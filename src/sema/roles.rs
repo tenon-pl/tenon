@@ -79,7 +79,7 @@ pub(crate) fn applies(d: &Def) -> bool {
 }
 
 /// The built-in the body of `run`, a role definition's function, is one call of, its arguments
-/// its parameters in order and none of them converted; a run calls it in place of the body.
+/// its parameters in order and none of them converted, run by its code; a run calls it in place of the body.
 fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
     use super::core::{Callee, Kind};
     let draft = run.wheres.1.get()?;
@@ -92,7 +92,8 @@ fn direct(run: &Def) -> Option<crate::host::builtins::BuiltinRef> {
     let Callee::Builtin(b) = &c.callee else { return None };
     let reads = c.args.len() == draft.params.len() && c.args.iter().zip(&draft.params).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p));
     let shape = b.sig.last.is_some() && b.sig.params.len() + 1 == c.args.len();
-    (reads && shape && !b.constrained && c.dicts.is_empty()).then(|| b.clone())
+    let code = matches!(b.imp, crate::host::builtins::Impl::Native(_) | crate::host::builtins::Impl::Declared);
+    (reads && shape && code && !b.constrained && c.dicts.is_empty()).then(|| b.clone())
 }
 
 /// How a run calls the role definition `d`: one while any cell holds it.

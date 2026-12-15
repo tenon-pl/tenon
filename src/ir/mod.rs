@@ -275,7 +275,7 @@ pub enum Rhs {
     Global(GlobalId),
     Call(Call),
     Builtin(BuiltinCall),
-    /// A field of a value that a `Change` of the same block changes.
+    /// A field of a value of a sum: one read, or one that a `Change` of the same block changes.
     Field(Field),
     /// A value of a sum with other values at some positions of what its tag carries: the value itself
     /// where the statement moves it and nothing else holds it, else a copy.

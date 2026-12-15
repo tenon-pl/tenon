@@ -351,6 +351,8 @@ pub(crate) enum Impl {
     Native(NativeFn),
     /// A `case`: its arguments are its branches, then the value it takes apart where written.
     Case(Arc<crate::types::sums::Cases>),
+    /// `.FIELD`: where the field stands in a value of each tag of its type.
+    Field(crate::types::sums::Places),
     /// A change of fields: its arguments are the values they are given.
     Change(Arc<crate::types::sums::Changes>),
     /// A field read or changed whose type the check tells: one of the code has none.
@@ -663,6 +665,8 @@ pub(crate) enum Maker {
     /// The change of these fields of the type of the number `seq` (`Alias::seq`), which tell its
     /// signature.
     Change(u64, Vec<Sym>),
+    /// The read of a field at these places.
+    Field(crate::types::sums::Places),
     /// A field read, or changed, of one of the types of these numbers.
     OpenField(bool, Vec<u64>),
     /// The method `k` of the trait of the number `seq` (`Trait::seq`), whatever its signature.
@@ -670,7 +674,7 @@ pub(crate) enum Maker {
 }
 
 /// The built-in function of the signature `sig` that `imp` runs, made while a program is read
-/// (a tag's constructor, a `case`, a change of fields, a method of a trait); one made before by the same `maker` for
+/// (a tag's constructor, a `case`, a read or change of fields, a method of a trait); one made before by the same `maker` for
 /// a signature written the same (`Debug`, its types' hints too) that is still held is given again.
 pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: bool) -> BuiltinRef {
     struct Entry {

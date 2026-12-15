@@ -195,7 +195,7 @@ impl Session {
         if let Some(f) = name.strip_prefix('.').filter(|f| crate::parse::names::is_module(f)) {
             return p.in_names(|| {
                 let d = crate::types::sums::getter(crate::Sym::of(f)).map_err(Error::new)?;
-                Ok(format!("{name} is a field of a type of module {}\n# {}\n", d.module, d.sig))
+                Ok(format!("{name} is a field of a type of module {}\n# {}\n", d.sig.module, d.sig))
             });
         }
         let mut out = self.local(name, w)?;

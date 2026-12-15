@@ -21,7 +21,7 @@ pub struct Alias {
     pub ty: Ty,
     pub tags: Vec<TagDef>,
     /// What `.f` for each field read so far is (`getter`).
-    pub(crate) getters: std::sync::Mutex<crate::hash::FastMap<Sym, Arc<crate::sema::defs::Def>>>,
+    pub(crate) getters: std::sync::Mutex<crate::hash::FastMap<Sym, crate::host::builtins::BuiltinRef>>,
     /// The item that defines it, and its place among the aliases of the process.
     pub item: crate::parse::source::Written,
     pub seq: u64,
@@ -454,7 +454,7 @@ impl OpenField {
         let a = &self.aliases[k];
         let f = match self.change {
             Some(_) => Fun::Builtin(change_of(a.clone(), self.fields.clone()).expect("fields every tag has")),
-            None => Fun::Def(Arc::new(crate::sema::defs::Call::new(&a.getter(self.fields[0]).expect("a field every tag has")))),
+            None => Fun::Builtin(a.getter(self.fields[0]).expect("a field every tag has")),
         };
         (f, &self.owners[k])
     }
@@ -497,11 +497,11 @@ fn shown_types(all: &[Arc<Alias>]) -> String {
 pub(crate) fn not_in_every_tag(f: &Fun, t: &Ty) -> Option<String> {
     let a = t.sum().and_then(|s| crate::parse::names::with(|n| n.aliases.get(&s.def).cloned()))?;
     let (fields, verb) = match f {
+        Fun::Builtin(b) if let Impl::Field(_) = &b.imp => (vec![Sym::of(crate::parse::names::split(&b.name[1..]).1)], "read"),
         Fun::Builtin(b) => match (changes(b), open_field(b)) {
             (Some(c), _) => (c.fields.clone(), "change"),
             (None, o) => (o?.fields.clone(), "read"),
         },
-        Fun::Def(c) if crate::parse::lexer::is_field(&c.def.name) => (vec![Sym::of(crate::parse::names::split(&c.def.name[1..]).1)], "read"),
         Fun::Def(_) => return None,
     };
     fields.into_iter().filter(|f| a.has_field(*f)).find_map(|f| a.field_type(f, verb).err())
@@ -519,7 +519,7 @@ pub(crate) fn open_field(b: &Builtin) -> Option<&OpenField> {
 pub type Places = Arc<[Place]>;
 
 /// The position `at` of the `of` ones of what `tag` carries; the whole of it where `of` is 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub tag: Sym,
     pub at: usize,
@@ -680,56 +680,23 @@ impl Alias {
         Ok(ty)
     }
 
-    /// The function `.f` is: it takes a value apart as a `case` on every tag does.
-    fn getter(&self, f: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
-        if let Some(d) = self.getters.lock().unwrap_or_else(|e| e.into_inner()).get(&f) {
-            return Ok(d.clone());
+    /// The function `.f` is.
+    fn getter(&self, f: Sym) -> Result<crate::host::builtins::BuiltinRef, String> {
+        if let Some(b) = self.getters.lock().unwrap_or_else(|e| e.into_inner()).get(&f) {
+            return Ok(b.clone());
         }
-        let d = Arc::new(self.read_field(f, self.field_type(f, "read")?)?);
-        self.getters.lock().unwrap_or_else(|e| e.into_inner()).insert(f, d.clone());
-        Ok(d)
-    }
-
-    fn read_field(&self, f: Sym, ty: &Ty) -> Result<crate::sema::defs::Def, String> {
-        use crate::sema::ast::{Cell, given_value, names_written};
-        use crate::sema::defs::{Def, DefKind, Definition};
-        let holds = || if ty.is_function() { Holds::Fn(ty.clone(), Cell::new()) } else { Holds::Value };
-        let mut branches = Vec::with_capacity(self.tags.len());
-        for t in &self.tags {
-            let v = Name::from(Sym::V);
-            let take = match t.fields.len() {
-                1 => Pipe::Bind(Slot::Local(v, holds()), given_value().into(), Cell::new(), None),
-                _ => {
-                    let slots: Vec<Slot> = t.fields.iter().map(|g| if *g == f { Slot::Local(v, holds()) } else { Slot::Blank }).collect();
-                    let types = t.fields.iter().map(|g| (*g == f && ty.is_function()).then(|| ty.clone())).collect();
-                    Pipe::Unpack(slots.into(), given_value().into(), names_written(types))
-                }
-            };
-            let shape = Branch { tag: Some(t.name), form: Form::Carried, pat: format!("({} (v = .{f}))", t.name), binds: true, fields: Some(t.fields.clone()) };
-            // Read as a value variable, a function is given on and not called with what the branch takes.
-            branches.push((shape, t.carries.clone(), Pipe::Seq(vec![take, Pipe::Var(Slot::Local(v, Holds::Value))].into())));
-        }
-        let x = Pipe::Var(Slot::Param(0, Sym::X.into(), Cell::new()));
-        let body = case_on(self, branches, false, false, Some(x));
-        let (wheres, name) = (crate::types::traits::WhereCell::default(), self.getter_name(f));
-        let seeds = [Some(self.ty.clone())];
-        let what = name.to_string();
-        let types = crate::sema::judge::check_defs(&[crate::sema::judge::DefCheck {
-            wheres: &wheres, link: true, what: &what, full: Full::new(self.module, name), at_call: false, infix: false,
-            names: &[Sym::X], places: &Default::default(), params: &seeds, written: &seeds, lead: None, last: Some(&Ty::Nothing), result: Some(ty), body: &body, declared: None,
-        }])?;
-        let types = types.into_iter().next().expect("the types of the function");
-        let params = types.params.into_iter().map(|ty| Param { name: Sym::X, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
-        let d = Definition {
-            name, module: self.module, kind: DefKind::Run, params, pipe: given_value(), last: None, step: false, in_ty: Ty::Nothing, result: types.result,
-            notes: Vec::new(), wheres, obs: Vec::new(), before: None, written: Vec::new(), role: None, role_obs: Vec::new(), op: None,
-        };
-        Ok(Def { text: self.module, ..Def::of(&d, Arc::new(body), None) })
+        let ty = self.field_type(f, "read")?.clone();
+        let last = Some(Param { name: Sym::X, ty: self.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+        let sig = Sig { name: self.getter_name(f), module: self.module, params: Vec::new(), last, result: ty, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+        let places: Places = self.tags.iter().map(|t| t.place_of(f).expect("a field of every tag")).collect();
+        let b = crate::host::builtins::made(crate::host::builtins::Maker::Field(places.clone()), sig, || Impl::Field(places), false);
+        self.getters.lock().unwrap_or_else(|e| e.into_inner()).insert(f, b.clone());
+        Ok(b)
     }
 }
 
 /// The function the field written `.w` is here.
-pub(crate) fn getter(w: Sym) -> Result<Arc<crate::sema::defs::Def>, String> {
+pub(crate) fn getter(w: Sym) -> Result<crate::host::builtins::BuiltinRef, String> {
     let (a, f) = field_here(w, "read")?;
     a.getter(f)
 }
@@ -740,8 +707,7 @@ pub(crate) fn read(w: Sym) -> Result<Fun, String> {
     if all.len() > 1 {
         return Ok(Fun::Builtin(OpenField::made(&[f], false, all)));
     }
-    let d = all.pop().expect("a type").getter(f)?;
-    Ok(Fun::Def(Arc::new(crate::sema::defs::Call::new(&d))))
+    Ok(Fun::Builtin(all.pop().expect("a type").getter(f)?))
 }
 
 /// The types that the field written `.w` may be of, and the field: the one written with it or the only one
@@ -770,21 +736,6 @@ fn not_of_one(fields: &[Sym], f: Sym, had: &[Arc<Alias>], of: &[Arc<Alias>]) -> 
     let all = |a: &Arc<Alias>| a.has_field(f) && fields.iter().all(|g| a.has_field(*g));
     let in_part = had.iter().chain(of).filter(|a| all(a)).find_map(|a| fields.iter().chain([&f]).find_map(|g| a.field_type(*g, "change").err()));
     in_part.unwrap_or_else(|| format!(".{} is a field of {} and .{f} of {}: one change is of one type", fields[0], shown_types(had), shown_types(of)))
-}
-
-/// The place of the field that `d`, a function `.f`, reads in a value of the tag `tag`; none for
-/// another function.
-pub(crate) fn place_read(d: &crate::sema::defs::Def, tag: Sym) -> Option<Place> {
-    if !crate::parse::lexer::is_field(&d.name) {
-        return None;
-    }
-    let Pipe::App(Fun::Builtin(b), args) = &*d.body else { return None };
-    let k = cases(b)?.branches.iter().position(|b| b.tag == Some(tag))?;
-    let Pipe::Seq(ps) = &args[k] else { return None };
-    match &ps[0] {
-        Pipe::Unpack(xs, ..) => Some(Place { tag, at: xs.iter().position(|x| !matches!(x, Slot::Blank))?, of: xs.len() }),
-        _ => Some(Place { tag, at: 0, of: 1 }),
-    }
 }
 
 /// The step that changes the fields written `.w` for each `w` of `ws`.

@@ -2205,7 +2205,7 @@ mod tests {
             Node::Num(_) => leaf("N"),
             Node::Str(_) => leaf("S"),
             Node::Name(n) | Node::Typed(n, _) => leaf(&full_name(n)),
-            Node::Field(n) => leaf(&crate::types::sums::getter(*n).map_or_else(|_| format!(".{n}"), |d| d.full().to_string())),
+            Node::Field(n) => leaf(&crate::types::sums::getter(*n).map_or_else(|_| format!(".{n}"), |d| d.sig.full_name().to_string())),
             Node::Ops(_) | Node::Applied { .. } => leaf("E"),
             Node::Paren(_) if x.head_stage().is_some_and(|s| matches!(&s.items[0].node, Node::Name(n) if *n == "case")) => leaf("case"),
             Node::Paren(p) => written(p),

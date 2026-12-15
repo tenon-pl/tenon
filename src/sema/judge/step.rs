@@ -440,7 +440,7 @@ impl<'a> Judge<'a> {
     /// The call of the field that `id` asked the type of, now known: as if that was written.
     #[cold]
     pub(super) fn read_field(&mut self, s: &mut Solver, id: Id) {
-        let Some(OpenCall { f, i, mut vars, need, body, gives, filled }) = self.fields.remove(&id) else { return };
+        let Some(OpenCall { f, i, mut vars, body, gives, filled }) = self.fields.remove(&id) else { return };
         self.field_waited |= s.was_stuck(id);
         let Some((args, open)) = filled else { return };
         self.body = body;
@@ -455,14 +455,7 @@ impl<'a> Judge<'a> {
             }
         }
         let vars = s.types.parts(of).to_vec();
-        let mut needs = Vec::new();
-        if let (Fun::Def(d), Some(k)) = (&to, need) {
-            self.needs[k].1 = Need::Field(Some(d.def.clone()), vars.clone());
-            if !vars.is_empty() {
-                needs.push(DictSrc::Slot(k as u32));
-            }
-        }
-        let mut inst = Inst { params: given.into_iter().chain([of]).collect(), result: gives, vars, needs, nothing: false, of: Of::Declared };
+        let mut inst = Inst { params: given.into_iter().chain([of]).collect(), result: gives, vars, needs: Vec::new(), nothing: false, of: Of::Declared };
         let t = self.filled(i, &to, &mut inst, args, None);
         self.open[open as usize] = Open::Is(t);
     }
@@ -512,14 +505,10 @@ impl<'a> Judge<'a> {
 
     /// Asks for the type of the field `f`, the node at `i`, whose arguments `args` are read.
     #[cold]
-    fn ask_field(&mut self, s: &mut Solver, f: &'a Fun, args: &'a Args, i: u32, inst: &mut Inst) {
+    fn ask_field(&mut self, s: &mut Solver, f: &'a Fun, i: u32, inst: &mut Inst) {
         let f = open_field(f).expect("a field");
         let id = s.field(self.after(i), inst.vars[0], &f.owners, &inst.vars[1..]);
-        let need = (f.reads() && f.owners.iter().any(|o| o.ty.has_vars())).then(|| {
-            self.need(Some(&args.cell), Need::Field(None, Vec::new()));
-            self.needs.len() - 1
-        });
-        self.fields.insert(id, OpenCall { f, i, vars: std::mem::take(&mut inst.vars), need, body: self.body, gives: inst.result, filled: None });
+        self.fields.insert(id, OpenCall { f, i, vars: std::mem::take(&mut inst.vars), body: self.body, gives: inst.result, filled: None });
         self.unfilled.push(id);
     }
 
@@ -702,7 +691,7 @@ impl<'a> Judge<'a> {
             k = self.mark(k).end;
         }
         if inst.of == Of::Field {
-            self.ask_field(s, f, args, i, inst);
+            self.ask_field(s, f, i, inst);
         }
         (ts, arms)
     }

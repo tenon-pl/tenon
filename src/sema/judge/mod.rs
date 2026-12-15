@@ -176,8 +176,6 @@ struct OpenCall<'a> {
     i: u32,
     /// The type, and those of the fields.
     vars: Vec<T>,
-    /// The place of what the function that reads the field needs, where it may need something.
-    need: Option<usize>,
     body: usize,
     gives: T,
     /// All its arguments and where its term goes; none where no value goes to it.
@@ -213,8 +211,6 @@ enum Need<'a> {
     Own(usize),
     /// What the `@junction` or `@convert` does.
     Role(Arc<Def>, Vec<T>),
-    /// What the function that reads a field needs, once its type is known.
-    Field(Option<Arc<Def>>, Vec<T>),
 }
 
 /// The steps of one sequence: each with the value after it.
