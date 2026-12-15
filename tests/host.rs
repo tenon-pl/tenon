@@ -308,6 +308,16 @@ fn a_library_is_read_once() {
 }
 
 #[test]
+fn a_field_is_read_where_its_type_has_it() {
+    let first = "(type account <acc: (name: text, balance: num)>)\n(.balance (acc (\"ann\", 5)))";
+    let a = read(first).unwrap();
+    let b = read("(type account <acc: (balance: num, name: text)>)\n(.balance (acc (6, \"bob\")))").unwrap();
+    let run = |c: &Compiled| execute(c, &Options::default()).map(|r| r.written).unwrap();
+    assert_eq!((run(&a).as_deref(), run(&b).as_deref()), (Some("5"), Some("6")));
+    assert_eq!(read(first).unwrap(), a, "the same text read again is the same program");
+}
+
+#[test]
 fn tuples_print_back_as_written() {
     let spec = "(def (mk n t:sym) (n + 1, (t |> (clip cap) |> upper), n))\n(def (swap t:(num, num)) (a, b) = t |> (b, a))\n(def (f g) g |> u = (swap (2, 3)) |> (a, b) = u |> (if (a > b) ((c, d, e) = (mk a) |> d) id))\n(def (toy.steps g) g |> f)";
     let p = read(spec).unwrap();

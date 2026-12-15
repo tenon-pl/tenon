@@ -1617,6 +1617,17 @@ impl<T> Carried<T> {
         self
     }
 
+    /// One that carries `t`: itself where no other value shares it.
+    pub fn put(mut self, t: T) -> Carried<T> {
+        match self.alone() {
+            Some(at) => {
+                *at = t;
+                self
+            }
+            None => Carried::new(t),
+        }
+    }
+
     /// A copy of it with what `f` writes in what it carries.
     #[inline(always)]
     pub fn copied(&self, f: impl FnOnce(&mut T)) -> Carried<T>

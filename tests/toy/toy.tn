@@ -203,6 +203,9 @@ time_limit:num = unlimited
 # 1 where a host reads the same number of c and d.
 (extern (same_cond c:sym->num d:sym->num s:sym) num)
 
+# 1 where a host reads the same number of f and g.
+(extern (same_step f:arg->res g:arg->res x:arg) num)
+
 # The place of the first character c of s.
 (extern (place c:text s:sym) num?)
 

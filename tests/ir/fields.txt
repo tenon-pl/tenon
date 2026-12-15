@@ -17,10 +17,8 @@ fn f0 program.set(k%0: num) on a%1: program.account -> program.account
 
 fn f1 program.set_by_case(k%0: num, a%1: program.account) -> program.account
   let %6: program.account = case a%1
-    acc acc%2 =>
-      unpack (who%3, _) = acc%2
-      let %4: (text, num) = tuple(who%3, k%0)  # (who, k)
-      let %5: program.account = tag acc(%4)  # (acc (who, k))
+    acc bare =>
+      let %5: program.account = change a%1 with acc.1 = k%0  # (acc (who, k))
       ret %5
   end  # (case (acc (who, _)) (acc (who, k)) a)
   ret %6
@@ -33,11 +31,10 @@ fn f2 program.add(k%0: num) on a%1: program.account -> program.account
 
 fn f3 program.add_by_case(k%0: num, a%1: program.account) -> program.account
   let %8: program.account = case a%1
-    acc acc%2 =>
-      unpack (who%3, m%4) = acc%2
+    acc bare =>
+      let m%4: num = field acc.1 of a%1
       let %5: num = method num.arith.+#0[num] by i5(m%4) on k%0  # m + k
-      let %6: (text, num) = tuple(who%3, %5)  # (who, m + k)
-      let %7: program.account = tag acc(%6)  # (acc (who, m + k))
+      let %7: program.account = change a%1 with acc.1 = %5  # (acc (who, m + k))
       ret %7
   end  # (case (acc (who, m)) (acc (who, m + k)) a)
   ret %8
@@ -52,57 +49,33 @@ fn f4 program.pay(k%0: num) on b%1: program.bank -> program.bank
 
 fn f5 program.pay_by_case(k%0: num, b%1: program.bank) -> program.bank
   let %14: program.bank = case b%1
-    bank bank%2 =>
-      unpack (o%3, n%4) = bank%2
+    bank bare =>
+      let o%3: program.account = field bank.0 of b%1
       let %11: program.account = case o%3
-        acc acc%5 =>
-          unpack (who%6, m%7) = acc%5
+        acc bare =>
+          let m%7: num = field acc.1 of o%3
           let %8: num = method num.arith.+#0[num] by i5(m%7) on k%0  # m + k
-          let %9: (text, num) = tuple(who%6, %8)  # (who, m + k)
-          let %10: program.account = tag acc(%9)  # (acc (who, m + k))
+          let %10: program.account = change o%3 with acc.1 = %8  # (acc (who, m + k))
           ret %10
       end  # (case (acc (who, m)) (acc (who, m + k)) o)
-      let %12: (program.account, num) = tuple(%11, n%4)  # ((case (acc (who, m)) (acc (who, m + k)) o), n)
-      let %13: program.bank = tag bank(%12)  # (bank ((case (acc (who, m)) (acc (who, m + k)) o), n))
+      let %13: program.bank = change b%1 with bank.0 = %11  # (bank ((case (acc (who, m)) (acc (who, m + k)) o), n))
       ret %13
   end  # (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b)
   ret %14
 
-fn f6 .program.bank.n(x%0: program.bank) -> num
-  let %3: num = case x%0
-    bank bank%1 =>
-      unpack (_, v%2) = bank%1
-      ret v%2
-  end  # (case (bank (v = .n)) v x)
-  ret %3
-
-fn f7 program.push(k%0: num) on b%1: program.bag -> program.bag
+fn f6 program.push(k%0: num) on b%1: program.bag -> program.bag
   let %2: [num] = field bag.0|sack.2 of b%1  # .xs
   let %3: [num] = builtin list.one <one(any) -> (array any)>[num]() on k%0  # (list.one k)
   let %4: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%2) on %3  # (list.concat .xs (list.one k))
   let %5: program.bag = change b%1 with bag.0|sack.2 = %4  # (.bag.xs = (list.concat .xs (list.one k)))
   ret %5
 
-fn f8 program.clear() on b%0: program.bag -> program.bag
+fn f7 program.clear() on b%0: program.bag -> program.bag
   let %1: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %2: program.bag = change b%0 with bag.0|sack.2 = %1  # (.xs = empty)
   ret %2
 
-fn f9 .program.bag.n(x%0: program.bag) -> num
-  let %7: num = case x%0
-    bag bag%1 =>
-      unpack (_, v%2) = bag%1
-      let %3: num = v%2
-      ret %3
-    sack sack%4 =>
-      unpack (%5, _, _) = sack%4
-      let v%2: num = %5
-      let %6: num = v%2
-      ret %6
-  end  # (case (bag (v = .n)) v (sack (v = .n)) v x)
-  ret %7
-
-fn f10 program.count(k%0: num) on a%1: program.account -> program.account [scope; loops]
+fn f8 program.count(k%0: num) on a%1: program.account -> program.account [scope; loops]
   let %4: fn(program.account) -> num = closure by_ref id none(x%2) "(k < 1)"
     let %3: num = method num.ord.<#0[num] by i4(k%0) on 1  # (k < 1)
     ret %3
@@ -116,33 +89,25 @@ fn f10 program.count(k%0: num) on a%1: program.account -> program.account [scope
     let %10: num = method num.arith.+#0[num] by i5(%9) on 1  # .account.balance + 1
     let %11: program.account = change x%8 with acc.1 = %10  # (.account.balance = .account.balance + 1)
     let %12: num = method num.arith.-#1[num] by i5(k%0) on 1  # (k - 1)
-    let %13: program.account = call f10 program.count(%12) on %11 depth 0 loop through  # (count (k - 1))
+    let %13: program.account = call f8 program.count(%12) on %11 depth 0 loop through  # (count (k - 1))
     ret %13
   end  # ((.account.balance = .account.balance + 1) |> (count (k - 1)))
   let %15: program.account = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[program.account, program.account](%4, %7, %14) on a%1 tail  # (if (k < 1) id ((.account.balance = .account.balance + 1) |> (count (k - 1))))
   ret %15
 
-fn f11 .program.account.balance(x%0: program.account) -> num
-  let %3: num = case x%0
-    acc acc%1 =>
-      unpack (_, v%2) = acc%1
-      ret v%2
-  end  # (case (acc (v = .balance)) v x)
-  ret %3
-
-fn f12 program.split(k%0: num) on b%1: program.bag -> program.bag
+fn f9 program.split(k%0: num) on b%1: program.bag -> program.bag
   let %14: [num] = field bag.0|sack.2 of b%1  # .bag.xs
   let %4: fn(program.bag) -> num = closure by_ref id none(x%2) "(k < 1)"
     let %3: num = method num.ord.<#0[num] by i4(k%0) on 1  # (k < 1)
     ret %3
   end  # (k < 1)
   let %7: fn(program.bag) -> [num] = closure by_ref branch id #1(x%5) ".bag.xs"
-    let %6: [num] = call f14 .program.bag.xs(x%5) on nothing depth 1  # .bag.xs
+    let %6: [num] = field bag.0|sack.2 of x%5  # .bag.xs
     ret %6
   end  # .bag.xs
   let %12: fn(program.bag) -> [num] = closure by_ref branch id #2(x%8) "(list.concat .bag.xs .bag.xs)"
-    let %9: [num] = call f14 .program.bag.xs(x%8) on nothing depth 1  # .bag.xs
-    let %10: [num] = call f14 .program.bag.xs(x%8) on nothing depth 1  # .bag.xs
+    let %9: [num] = field bag.0|sack.2 of x%8  # .bag.xs
+    let %10: [num] = field bag.0|sack.2 of x%8  # .bag.xs
     let %11: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%9) on %10  # (list.concat .bag.xs .bag.xs)
     ret %11
   end  # (list.concat .bag.xs .bag.xs)
@@ -156,25 +121,11 @@ fn f12 program.split(k%0: num) on b%1: program.bag -> program.bag
   let %20: program.bag = change b%1 with bag.0|sack.2 = %13, bag.1|sack.0 = %19  # (.bag.xs = (if (k < 1) .bag.xs (list.concat .bag.xs .bag.xs)), .bag.n = (list.any (id > k) .bag.xs))
   ret %20
 
-fn f13 program.kept(a%0: program.account) -> (program.account, program.account)
+fn f10 program.kept(a%0: program.account) -> (program.account, program.account)
   let %1: program.account = change a%0 with acc.0 = lit0  # (.name = "b")
   let b%2: program.account = %1
   let %3: (program.account, program.account) = tuple(a%0, b%2)  # (a, b)
   ret %3
-
-fn f14 .program.bag.xs(x%0: program.bag) -> [num]
-  let %7: [num] = case x%0
-    bag bag%1 =>
-      unpack (v%2, _) = bag%1
-      let %3: [num] = v%2
-      ret %3
-    sack sack%4 =>
-      unpack (_, _, %5) = sack%4
-      let v%2: [num] = %5
-      let %6: [num] = v%2
-      ret %6
-  end  # (case (bag (v = .xs)) v (sack (v = .xs)) v x)
-  ret %7
 
 fn main main() -> nothing [scope]
   let %0: (text, num) = tuple(lit1, 1)  # ("a", 1)
@@ -195,33 +146,33 @@ fn main main() -> nothing [scope]
     ret %10
   end
   let %11: program.bank = global g1 program.one_bank
-  let %12: num = call f6 .program.bank.n(%11) on nothing depth 1  # (.bank.n one_bank)
+  let %12: num = field bank.1 of %11  # (.bank.n one_bank)
   let %13: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %14: (num, text, [num]) = tuple(1, lit2, %13)  # (1, "t", empty)
   let %15: program.bag = tag sack(%14)  # (sack (1, "t", empty))
-  let %16: program.bag = call f7 program.push(8) on %15 depth 1  # (push 8 (sack (1, "t", empty)))
-  let %17: program.bag = call f8 program.clear() on %16 depth 1  # (clear (push 8 (sack (1, "t", empty))))
-  let %18: num = call f9 .program.bag.n(%17) on nothing depth 1  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
+  let %16: program.bag = call f6 program.push(8) on %15 depth 1  # (push 8 (sack (1, "t", empty)))
+  let %17: program.bag = call f7 program.clear() on %16 depth 1  # (clear (push 8 (sack (1, "t", empty))))
+  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
   do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
   let %19: program.account = global g0 program.one_acc
   let %20: program.account = global g0 program.one_acc
-  let %21: program.account = call f10 program.count(3) on %20 depth 1  # (count 3 one_acc)
-  let %22: num = call f11 .program.account.balance(%21) on nothing depth 1  # (.balance (count 3 one_acc))
+  let %21: program.account = call f8 program.count(3) on %20 depth 1  # (count 3 one_acc)
+  let %22: num = field acc.1 of %21  # (.balance (count 3 one_acc))
   let %23: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %24: ([num], num) = tuple(%23, 0)  # (empty, 0)
   let %25: program.bag = tag bag(%24)  # (bag (empty, 0))
-  let %26: program.bag = call f12 program.split(1) on %25 depth 1  # (split 1 (bag (empty, 0)))
-  let %27: num = call f9 .program.bag.n(%26) on nothing depth 1  # (.bag.n (split 1 (bag (empty, 0))))
+  let %26: program.bag = call f9 program.split(1) on %25 depth 1  # (split 1 (bag (empty, 0)))
+  let %27: num = field bag.1|sack.0 of %26  # (.bag.n (split 1 (bag (empty, 0))))
   do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i1, i0, i0}(%19, %22, %27)  # (print one_acc (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
   let %28: program.account = global g0 program.one_acc
-  let %29: (program.account, program.account) = call f13 program.kept(%28) on nothing depth 1  # kept one_acc
+  let %29: (program.account, program.account) = call f10 program.kept(%28) on nothing depth 1  # kept one_acc
   let %30: (program.account, program.account) = builtin pipe.id <id(any) -> any>[(program.account, program.account)]() on %29  # id
   unpack (a%31, b%32) = %30
   let %33: [program.account] = builtin list.one <one(any) -> (array any)>[program.account]() on a%31  # (list.one a)
   let %34: [program.account] = builtin list.one <one(any) -> (array any)>[program.account]() on b%32  # (list.one b)
   let %35: [program.account] = builtin list.concat <concat((array any), (array any)) -> (array any)>[program.account](%33) on %34  # (list.concat (list.one a) (list.one b))
   let %38: fn(program.account) -> num = closure by_ref id #0(x%36) ".balance"
-    let %37: num = call f11 .program.account.balance(x%36) on nothing depth 1  # .balance
+    let %37: num = field acc.1 of x%36  # .balance
     ret %37
   end  # .balance
   let %39: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[program.account, num](%38) on %35  # (list.map .balance (kept one_acc |> ((a, b) = id |> (list.concat (list.one a) (list.one b)))))
@@ -245,12 +196,10 @@ fn f0 program.set(k%0: num take) on a%1: program.account take -> program.account
   let %2: program.account = change a%1 with acc.1 = k%0  ; moves a%1  # (.balance = k)
   ret %2  ; moves it
 
-fn f1 program.set_by_case(k%0: num take, a%1: program.account borrow) -> program.account
+fn f1 program.set_by_case(k%0: num take, a%1: program.account take) -> program.account
   let %6: program.account = case a%1
-    acc acc%2 =>
-      unpack (who%3, _) = acc%2  ; moves acc%2
-      let %4: (text, num) = tuple(who%3, k%0)  ; moves who%3  # (who, k)
-      let %5: program.account = tag acc(%4)  ; moves %4  # (acc (who, k))
+    acc bare =>
+      let %5: program.account = change a%1 with acc.1 = k%0  ; moves a%1  # (acc (who, k))
       ret %5  ; moves it
   end  # (case (acc (who, _)) (acc (who, k)) a)
   ret %6  ; moves it
@@ -261,13 +210,12 @@ fn f2 program.add(k%0: num take) on a%1: program.account take -> program.account
   let %4: program.account = change a%1 with acc.1 = %3  ; moves a%1  # (.balance = .balance + k)
   ret %4  ; moves it
 
-fn f3 program.add_by_case(k%0: num take, a%1: program.account borrow) -> program.account
+fn f3 program.add_by_case(k%0: num take, a%1: program.account take) -> program.account
   let %8: program.account = case a%1
-    acc acc%2 =>
-      unpack (who%3, m%4) = acc%2  ; moves acc%2
+    acc bare =>
+      let m%4: num = field acc.1 of a%1
       let %5: num = method num.arith.+#0[num] by i5(m%4) on k%0  # m + k
-      let %6: (text, num) = tuple(who%3, %5)  ; moves who%3  # (who, m + k)
-      let %7: program.account = tag acc(%6)  ; moves %6  # (acc (who, m + k))
+      let %7: program.account = change a%1 with acc.1 = %5  ; moves a%1  # (acc (who, m + k))
       ret %7  ; moves it
   end  # (case (acc (who, m)) (acc (who, m + k)) a)
   ret %8  ; moves it
@@ -280,59 +228,35 @@ fn f4 program.pay(k%0: num take) on b%1: program.bank take -> program.bank
   let %6: program.bank = change b%1 with bank.0 = %5  ; moves b%1 %5  # (.owner = (.owner |> (.balance = .balance + k)))
   ret %6  ; moves it
 
-fn f5 program.pay_by_case(k%0: num take, b%1: program.bank borrow) -> program.bank
+fn f5 program.pay_by_case(k%0: num take, b%1: program.bank take) -> program.bank
   let %14: program.bank = case b%1
-    bank bank%2 borrow =>
-      unpack (o%3, n%4) = bank%2  ; lends o%3
+    bank bare =>
+      let o%3: program.account = take bank.0 of b%1
       let %11: program.account = case o%3
-        acc acc%5 =>
-          unpack (who%6, m%7) = acc%5  ; moves acc%5
+        acc bare =>
+          let m%7: num = field acc.1 of o%3
           let %8: num = method num.arith.+#0[num] by i5(m%7) on k%0  # m + k
-          let %9: (text, num) = tuple(who%6, %8)  ; moves who%6  # (who, m + k)
-          let %10: program.account = tag acc(%9)  ; moves %9  # (acc (who, m + k))
+          let %10: program.account = change o%3 with acc.1 = %8  ; moves o%3  # (acc (who, m + k))
           ret %10  ; moves it
       end  # (case (acc (who, m)) (acc (who, m + k)) o)
-      let %12: (program.account, num) = tuple(%11, n%4)  ; moves %11  # ((case (acc (who, m)) (acc (who, m + k)) o), n)
-      let %13: program.bank = tag bank(%12)  ; moves %12  # (bank ((case (acc (who, m)) (acc (who, m + k)) o), n))
+      let %13: program.bank = change b%1 with bank.0 = %11  ; moves b%1 %11  # (bank ((case (acc (who, m)) (acc (who, m + k)) o), n))
       ret %13  ; moves it
   end  # (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b)
   ret %14  ; moves it
 
-fn f6 .program.bank.n(x%0: program.bank borrow) -> num
-  let %3: num = case x%0
-    bank bank%1 borrow =>
-      unpack (_, v%2) = bank%1
-      ret v%2
-  end  # (case (bank (v = .n)) v x)
-  ret %3
-
-fn f7 program.push(k%0: num take) on b%1: program.bag take -> program.bag
+fn f6 program.push(k%0: num take) on b%1: program.bag take -> program.bag
   let %2: [num] = take bag.0|sack.2 of b%1  # .xs
   let %3: [num] = builtin list.one <one(any) -> (array any)>[num]() on k%0  # (list.one k)
   let %4: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%2) on %3  ; moves %2 %3  # (list.concat .xs (list.one k))
   let %5: program.bag = change b%1 with bag.0|sack.2 = %4  ; moves b%1 %4  # (.bag.xs = (list.concat .xs (list.one k)))
   ret %5  ; moves it
 
-fn f8 program.clear() on b%0: program.bag take -> program.bag
+fn f7 program.clear() on b%0: program.bag take -> program.bag
   let %1: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %2: program.bag = change b%0 with bag.0|sack.2 = %1  ; moves b%0 %1  # (.xs = empty)
   ret %2  ; moves it
 
-fn f9 .program.bag.n(x%0: program.bag borrow) -> num
-  let %7: num = case x%0
-    bag bag%1 borrow =>
-      unpack (_, v%2) = bag%1
-      let %3: num = v%2
-      ret %3
-    sack sack%4 borrow =>
-      unpack (%5, _, _) = sack%4
-      let v%2: num = %5
-      let %6: num = v%2
-      ret %6
-  end  # (case (bag (v = .n)) v (sack (v = .n)) v x)
-  ret %7
-
-fn f10 program.count(k%0: num take) on a%1: program.account take -> program.account [loops]
+fn f8 program.count(k%0: num take) on a%1: program.account take -> program.account [loops]
   let %4: fn(program.account) -> num = closure by_ref id none(x%2 borrow) "(k < 1)"
     let %3: num = method num.ord.<#0[num] by i4(k%0) on 1  # (k < 1)
     ret %3
@@ -346,33 +270,25 @@ fn f10 program.count(k%0: num take) on a%1: program.account take -> program.acco
     let %10: num = method num.arith.+#0[num] by i5(%9) on 1  # .account.balance + 1
     let %11: program.account = change x%8 with acc.1 = %10  ; moves x%8  # (.account.balance = .account.balance + 1)
     let %12: num = method num.arith.-#1[num] by i5(k%0) on 1  # (k - 1)
-    let %13: program.account = call f10 program.count(%12) on %11 depth 0 loop through  ; moves %11  # (count (k - 1))
+    let %13: program.account = call f8 program.count(%12) on %11 depth 0 loop through  ; moves %11  # (count (k - 1))
     ret %13  ; moves it
   end  # ((.account.balance = .account.balance + 1) |> (count (k - 1)))
   let %15: program.account = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[program.account, program.account](%4, %7, %14) on a%1 tail  ; moves a%1  # (if (k < 1) id ((.account.balance = .account.balance + 1) |> (count (k - 1))))
   ret %15  ; moves it
 
-fn f11 .program.account.balance(x%0: program.account borrow) -> num
-  let %3: num = case x%0
-    acc acc%1 borrow =>
-      unpack (_, v%2) = acc%1
-      ret v%2
-  end  # (case (acc (v = .balance)) v x)
-  ret %3
-
-fn f12 program.split(k%0: num take) on b%1: program.bag take -> program.bag
+fn f9 program.split(k%0: num take) on b%1: program.bag take -> program.bag
   let %14: [num] = field bag.0|sack.2 of b%1  ; lends %14  # .bag.xs
   let %4: fn(program.bag) -> num = closure by_ref id none(x%2 borrow) "(k < 1)"
     let %3: num = method num.ord.<#0[num] by i4(k%0) on 1  # (k < 1)
     ret %3
   end  # (k < 1)
   let %7: fn(program.bag) -> [num] = closure by_ref branch id #1(x%5 borrow) ".bag.xs"
-    let %6: [num] = call f14 .program.bag.xs(x%5) on nothing depth 1  # .bag.xs
+    let %6: [num] = field bag.0|sack.2 of x%5  # .bag.xs
     ret %6  ; moves it
   end  # .bag.xs
   let %12: fn(program.bag) -> [num] = closure by_ref branch id #2(x%8 borrow) "(list.concat .bag.xs .bag.xs)"
-    let %9: [num] = call f14 .program.bag.xs(x%8) on nothing depth 1  # .bag.xs
-    let %10: [num] = call f14 .program.bag.xs(x%8) on nothing depth 1  # .bag.xs
+    let %9: [num] = field bag.0|sack.2 of x%8  # .bag.xs
+    let %10: [num] = field bag.0|sack.2 of x%8  # .bag.xs
     let %11: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%9) on %10  ; moves %9 %10  # (list.concat .bag.xs .bag.xs)
     ret %11  ; moves it
   end  # (list.concat .bag.xs .bag.xs)
@@ -386,34 +302,20 @@ fn f12 program.split(k%0: num take) on b%1: program.bag take -> program.bag
   let %20: program.bag = change b%1 with bag.0|sack.2 = %13, bag.1|sack.0 = %19  ; moves b%1 %13  # (.bag.xs = (if (k < 1) .bag.xs (list.concat .bag.xs .bag.xs)), .bag.n = (list.any (id > k) .bag.xs))
   ret %20  ; moves it
 
-fn f13 program.kept(a%0: program.account take) -> (program.account, program.account)
+fn f10 program.kept(a%0: program.account take) -> (program.account, program.account)
   let %1: program.account = change a%0 with acc.0 = lit0  # (.name = "b")
   let b%2: program.account = %1  ; moves %1
   let %3: (program.account, program.account) = tuple(a%0, b%2)  ; moves a%0 b%2  # (a, b)
   ret %3  ; moves it
 
-fn f14 .program.bag.xs(x%0: program.bag borrow) -> [num]
-  let %7: [num] = case x%0
-    bag bag%1 =>
-      unpack (v%2, _) = bag%1  ; moves bag%1
-      let %3: [num] = v%2
-      ret %3  ; moves it
-    sack sack%4 =>
-      unpack (_, _, %5) = sack%4  ; moves sack%4
-      let v%2: [num] = %5  ; moves %5
-      let %6: [num] = v%2
-      ret %6  ; moves it
-  end  # (case (bag (v = .xs)) v (sack (v = .xs)) v x)
-  ret %7  ; moves it
-
 fn main main() -> nothing [scope]
   let %0: (text, num) = tuple(lit1, 1)  # ("a", 1)
   let %1: program.account = tag acc(%0)  ; moves %0  # (acc ("a", 1))
   let %2: program.account = call f0 program.set(2) on %1 depth 1  ; moves %1  # (set 2)
-  let %3: program.account = call f1 program.set_by_case(3, %2) on nothing depth 1  # (set_by_case 3)
+  let %3: program.account = call f1 program.set_by_case(3, %2) on nothing depth 1  ; moves %2  # (set_by_case 3)
   let %4: program.account = call f2 program.add(4) on %3 depth 1  ; moves %3  # (add 4)
   do define g0 program.one_acc
-    let %5: program.account = call f3 program.add_by_case(5, %4) on nothing depth 1  # (add_by_case 5)
+    let %5: program.account = call f3 program.add_by_case(5, %4) on nothing depth 1  ; moves %4  # (add_by_case 5)
     ret %5  ; moves it
   end
   let %6: program.account = global g0 program.one_acc
@@ -421,37 +323,37 @@ fn main main() -> nothing [scope]
   let %8: program.bank = tag bank(%7)  ; moves %7  # (bank (one_acc, 1))
   let %9: program.bank = call f4 program.pay(6) on %8 depth 1  ; moves %8  # (pay 6)
   do define g1 program.one_bank
-    let %10: program.bank = call f5 program.pay_by_case(7, %9) on nothing depth 1  # (pay_by_case 7)
+    let %10: program.bank = call f5 program.pay_by_case(7, %9) on nothing depth 1  ; moves %9  # (pay_by_case 7)
     ret %10  ; moves it
   end
-  let %11: program.bank = global g1 program.one_bank  ; in place
-  let %12: num = call f6 .program.bank.n(%11) on nothing depth 1  # (.bank.n one_bank)
+  let %11: program.bank = global g1 program.one_bank
+  let %12: num = field bank.1 of %11  # (.bank.n one_bank)
   let %13: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %14: (num, text, [num]) = tuple(1, lit2, %13)  ; moves %13  # (1, "t", empty)
   let %15: program.bag = tag sack(%14)  ; moves %14  # (sack (1, "t", empty))
-  let %16: program.bag = call f7 program.push(8) on %15 depth 1  ; moves %15  # (push 8 (sack (1, "t", empty)))
-  let %17: program.bag = call f8 program.clear() on %16 depth 1  ; moves %16  # (clear (push 8 (sack (1, "t", empty))))
-  let %18: num = call f9 .program.bag.n(%17) on nothing depth 1  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
+  let %16: program.bag = call f6 program.push(8) on %15 depth 1  ; moves %15  # (push 8 (sack (1, "t", empty)))
+  let %17: program.bag = call f7 program.clear() on %16 depth 1  ; moves %16  # (clear (push 8 (sack (1, "t", empty))))
+  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
   do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
   let %19: program.account = global g0 program.one_acc  ; in place
   let %20: program.account = global g0 program.one_acc
-  let %21: program.account = call f10 program.count(3) on %20 depth 1  ; moves %20  # (count 3 one_acc)
-  let %22: num = call f11 .program.account.balance(%21) on nothing depth 1  # (.balance (count 3 one_acc))
+  let %21: program.account = call f8 program.count(3) on %20 depth 1  ; moves %20  # (count 3 one_acc)
+  let %22: num = field acc.1 of %21  # (.balance (count 3 one_acc))
   let %23: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %24: ([num], num) = tuple(%23, 0)  ; moves %23  # (empty, 0)
   let %25: program.bag = tag bag(%24)  ; moves %24  # (bag (empty, 0))
-  let %26: program.bag = call f12 program.split(1) on %25 depth 1  ; moves %25  # (split 1 (bag (empty, 0)))
-  let %27: num = call f9 .program.bag.n(%26) on nothing depth 1  # (.bag.n (split 1 (bag (empty, 0))))
+  let %26: program.bag = call f9 program.split(1) on %25 depth 1  ; moves %25  # (split 1 (bag (empty, 0)))
+  let %27: num = field bag.1|sack.0 of %26  # (.bag.n (split 1 (bag (empty, 0))))
   do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i1, i0, i0}(%19, %22, %27)  # (print one_acc (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
   let %28: program.account = global g0 program.one_acc
-  let %29: (program.account, program.account) = call f13 program.kept(%28) on nothing depth 1  ; moves %28  # kept one_acc
+  let %29: (program.account, program.account) = call f10 program.kept(%28) on nothing depth 1  ; moves %28  # kept one_acc
   let %30: (program.account, program.account) = builtin pipe.id <id(any) -> any>[(program.account, program.account)]() on %29  ; moves %29  # id
   unpack (a%31, b%32) = %30  ; moves %30
   let %33: [program.account] = builtin list.one <one(any) -> (array any)>[program.account]() on a%31  ; moves a%31  # (list.one a)
   let %34: [program.account] = builtin list.one <one(any) -> (array any)>[program.account]() on b%32  ; moves b%32  # (list.one b)
   let %35: [program.account] = builtin list.concat <concat((array any), (array any)) -> (array any)>[program.account](%33) on %34  ; moves %33 %34  # (list.concat (list.one a) (list.one b))
   let %38: fn(program.account) -> num = closure by_ref id #0(x%36 borrow) ".balance"
-    let %37: num = call f11 .program.account.balance(x%36) on nothing depth 1  # .balance
+    let %37: num = field acc.1 of x%36  # .balance
     ret %37
   end  # .balance
   let %39: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[program.account, num](%38) on %35  ; moves %35  # (list.map .balance (kept one_acc |> ((a, b) = id |> (list.concat (list.one a) (list.one b)))))

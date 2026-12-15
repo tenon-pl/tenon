@@ -1,0 +1,85 @@
+# A value a case takes apart and makes again is the same value as one made anew; the value taken
+# apart stays as it was where it is still held.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(def (pay a:account) (case (acc (name, balance)) (acc (name, balance + 1)) a))
+ann = (acc ("ann", 5))
+(print (pay ann) ann (pay (pay ann)))
+(print (pay (acc ("bob", 1))))
+
+# expect stderr: (acc (.name = ann, .balance = 6)) (acc (.name = ann, .balance = 5)) (acc (.name = ann, .balance = 7))
+# expect stderr: (acc (.name = bob, .balance = 2))
+
+# ---
+# Positions swapped, all put back, none put back, and a tag that carries one value.
+(import imports.flow)
+(type @derive show p <p: (num, num, num)>)
+(type @derive show box <box: num | shut>)
+(def (swap v:p) (case (p (a, b, c)) (p (b, a, c)) v))
+(def (back v:p) (case (p (a, b, c)) (p (a, b, c)) v))
+(def (fresh v:p) (case (p (a, b, c)) (p (c + 1, a + 1, b + 1)) v))
+(def (up b:box) (case (box n) (box n + 1) shut shut b))
+v = (p (1, 2, 3))
+(print (swap v) (back v) (fresh v) v (up (box 4)) (up shut))
+
+# expect stderr: (p (2, 1, 3)) (p (1, 2, 3)) (p (4, 2, 3)) (p (1, 2, 3)) (box 5) shut
+
+# ---
+# A list of one's own mapped, summed, copied and its elements paired, by values of each type and
+# of a type variable; and the same list mapped where the old one is still read.
+(import imports.flow)
+(type @derive show (lst a) <nil | cons: (a, (lst a))>)
+(def (mp f:num->num l:(lst num)) (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l))
+(def (mk n:num l:(lst num)) (if (n == 0) l (mk (n - 1) (cons (n, l))) 0))
+(def (sum l:(lst num) s:num) (case nil s (cons (h, t)) (sum t (s + h)) l))
+(def (keep l) (case nil nil (cons (h, t)) (cons (h, (keep t))) l))
+(def (len l) (case nil 0 (cons (_, t)) (len t) + 1 l))
+(def (texts l:(lst num)) (case nil nil (cons (h, t)) (cons ((show h), (texts t))) l))
+(def (pairs l:(lst num)) (case nil nil (cons (h, t)) (case nil (cons (h, nil)) (cons (k, u)) (cons (h + k, (pairs u))) t) l))
+xs = (mk 4 nil)
+(print (mp (id + 1) xs) xs (sum (mp (id * 2) (mk 100 nil)) 0))
+(print (keep xs) (len (keep (cons ("a", nil)))) (texts xs) (pairs (mk 5 nil)))
+
+# expect stderr: (cons (2, (cons (3, (cons (4, (cons (5, nil)))))))) (cons (1, (cons (2, (cons (3, (cons (4, nil)))))))) 10100
+# expect stderr: (cons (1, (cons (2, (cons (3, (cons (4, nil)))))))) 1 (cons (1, (cons (2, (cons (3, (cons (4, nil)))))))) (cons (3, (cons (7, (cons (5, nil))))))
+
+# ---
+# A tree that a value is put in: the arm that makes the node is one of two branches, after a
+# condition that reads a number of it.
+(import imports.flow)
+(type @derive show tree <leaf | node: (tree, num, tree)>)
+(def (ins x:num t:tree) (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (if (x == v) t (node (l, v, (ins x r))) 0) 0) t))
+(def (count t:tree) (case leaf 0 (node (l, _, r)) (count l) + 1 + (count r) t))
+t1 = (ins 2 (ins 1 (ins 3 leaf)))
+t2 = (ins 5 t1)
+(print t1 t2 (count (ins 2 t2)))
+
+# expect stderr: (node ((node (leaf, 1, (node (leaf, 2, leaf)))), 3, leaf)) (node ((node (leaf, 1, (node (leaf, 2, leaf)))), 3, (node (leaf, 5, leaf)))) 4
+
+# ---
+# A branch that does not make the value takes it apart itself, as does a branch of another tag;
+# the default branch reads the whole value.
+(import imports.flow)
+(type @derive show shape <rect: (num, num) | circle: num | named: (text, num)>)
+(def (grow s:shape) (case (rect (w, h)) (if (w > 9) (rect (w, h + 1)) (circle w + h) 0) (circle r) (circle r * 2) (named (n, k)) (named (n, k)) s))
+(def (wide s:shape) (case (rect (w, h)) (rect (w * 2, h)) _ (case (named (n, k)) (named (n, k + 1)) _ s) s))
+(print (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (circle 4)))
+(print (wide (rect (2, 3))) (wide (named ("a", 1))) (wide (circle 1)))
+
+# expect stderr: (rect (10, 2)) (circle 5) (circle 8)
+# expect stderr: (rect (4, 3)) (named (a, 2)) (circle 1)
+
+# ---
+# A position read after the value is made, a value made again in a loop by a self tail call, and
+# one made in a function value given each element of a list.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(def (seen a:account) (case (acc (name, balance)) (b = (acc (name, balance + 1)) |> (name, b)) a))
+(def (count k:num a:account) (case (acc (n, b)) (if (k < 1) (acc (n, b)) (count (k - 1) (acc (n, b + 1))) 0) a))
+(def (tens l:[account]) (list.map (case (acc (n, b)) (acc (n, b * 10))) l))
+ann = (acc ("ann", 5))
+(print (seen ann) (count 3 ann) ann)
+(print (tens (list.concat (list.one ann) (list.one (acc ("bob", 2))))))
+
+# expect stderr: (ann, (acc (.name = ann, .balance = 6))) (acc (.name = ann, .balance = 8)) (acc (.name = ann, .balance = 5))
+# expect stderr: [(acc (.name = ann, .balance = 50)), (acc (.name = bob, .balance = 20))]

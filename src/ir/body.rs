@@ -11,7 +11,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::sema::ast::{Lit, Pipe, RoleCall};
 use crate::sema::core::{self, Callee as Calls, Code, Fn, Holds, Kind, Left, Stmt as CoreStmt, Term, Tops, VarId};
 use crate::sema::defs::Def;
-use crate::types::sums::{Changed, place_read};
+use crate::types::sums::Changed;
 
 type R<T> = Result<T, String>;
 
@@ -168,6 +168,10 @@ struct Body<'a, 'c, 't> {
     /// The definition lowered and its parameters' locals.
     me: Option<(Arc<Def>, Vec<LocalId>)>,
     loops: bool,
+    /// The arms of cases around that bind what a tag carries, and whether one makes a value of a tag
+    /// (`reuse`).
+    arms: u32,
+    makes: bool,
 }
 
 impl<'a, 'c, 't> Body<'a, 'c, 't> {
@@ -189,6 +193,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             blocks: vec![Vec::new()],
             me: None,
             loops: false,
+            arms: 0,
+            makes: false,
         }
     }
 
@@ -203,6 +209,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             if !branch[*c as usize] {
                 ls.iter().for_each(|l| self.locals[*l as usize].shared = true);
             }
+        }
+        if self.makes {
+            super::reuse::reuse(&mut self.locals, &mut body);
         }
         FnDef { name, span, vars: self.code.tys, inst: Vec::new(), dicts: Vec::new(), params, input: None, input_own: Own::Unknown, result, scope: false, loops: false, locals: self.locals, body }
     }
@@ -432,7 +441,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                 Kind::Block(ss, _) if let Some(CoreStmt::Unpack(vs, Term { kind: Kind::Var(x), .. })) = ss.first() && *x == v => Apart::Positions(vs),
                 _ => Apart::Whole(v),
             });
-            let mut body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)))?;
+            self.arms += u32::from(bind.is_some());
+            let body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)));
+            self.arms -= u32::from(bind.is_some());
+            let mut body = body?;
             if let Some(apart) = apart
                 && self.unread(apart, &mut body)
             {
@@ -472,21 +484,23 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         none
     }
 
-    /// The field that the function `d`, called as `t`, reads of `x`, where an arm around took that
-    /// apart or a change around changes it.
-    fn field(&mut self, t: &'t Term, d: &Def, x: &Atom) -> R<Option<Atom>> {
-        let Atom::Local(l) = x else { return Ok(None) };
-        let Some((tag, apart)) = self.apart.get(l).copied() else { return Ok(None) };
-        let v = match apart {
-            Apart::Changed(c) => {
-                let at: Option<Places> = c.alias.tags.iter().map(|t| place_read(d, t.name)).collect();
-                return Ok(at.map(|at| self.read_first(t, x, at)));
+    /// The field at the places `at` of `x`, read as `t`.
+    fn field(&mut self, t: &'t Term, x: &Atom, at: &Places) -> R<Atom> {
+        if let Atom::Local(l) = x
+            && let Some((tag, apart)) = self.apart.get(l).copied()
+        {
+            let place = at.iter().find(|p| p.tag == tag);
+            let v = match apart {
+                Apart::Changed(c) if c.alias.tags.iter().zip(at.iter()).all(|(t, p)| t.name == p.tag) => return Ok(self.read_first(t, x, at.clone())),
+                Apart::Whole(v) if place.is_some_and(|p| p.of == 1) => Some(v),
+                Apart::Positions(vs) => place.filter(|p| p.of == vs.len()).and_then(|p| vs[p.at]),
+                _ => None,
+            };
+            if let Some(v) = v.filter(|v| !self.again[*v as usize]) {
+                return self.var(v);
             }
-            Apart::Whole(v) if place_read(d, tag).is_some_and(|p| p.of == 1) => Some(v),
-            Apart::Positions(vs) => place_read(d, tag).filter(|p| p.of == vs.len()).and_then(|p| vs[p.at]),
-            _ => None,
-        };
-        v.filter(|v| !self.again[*v as usize]).map(|v| self.var(v)).transpose()
+        }
+        Ok(self.let_(t.ty.clone(), Rhs::Field(Field { on: x.clone(), at: at.clone(), takes: false }), self.span(t)))
     }
 
     /// The field at the places `at` of `x`, which the change around of that reads before its values run.
@@ -677,7 +691,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let (types, dicts) = (c.types.clone(), self.dicts(c));
         let span = self.role_span("@junction", r);
         let rhs = match &r.direct {
-            Some(b) if b.values_end(1) == 0 && matches!(b.imp, Impl::Native(_) | Impl::Declared) => {
+            Some(b) if b.values_end(1) == 0 => {
                 Rhs::Builtin(BuiltinCall { callee: self.lw.callee(b), types, dicts, args: vec![step], last: Some(x), tail: false })
             }
             _ => {
@@ -696,6 +710,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         if let Impl::Change(ch) = &b.imp {
             return self.change(t, c, ch.of.as_ref().ok_or("a change of no type")?);
         }
+        if let Impl::Field(at) = &b.imp {
+            let x = self.value(c.args.last().ok_or("a field of nothing")?, false)?;
+            return self.field(t, &x, at);
+        }
         let sig = &b.sig;
         let nothing = sig.gives_nothing();
         let tail = tail && !nothing && sig.params.iter().any(|p| p.tail);
@@ -712,6 +730,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             let params = sig.params.iter().chain(&sig.last).map(|p| p.ty.clone()).collect();
             Rhs::Method(MethodCall { tr, method: b.name, index: *m, dict, types, params, result: sig.result.clone(), args, last })
         } else if let Some(name) = tag_of_ctor(b) {
+            self.makes |= self.arms > 0 && last.is_some();
             Rhs::Tag(TagMake { name, value: last })
         } else {
             Rhs::Builtin(BuiltinCall { callee: self.lw.callee(b), types, dicts, args, last, tail })
@@ -721,12 +740,6 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn def_call(&mut self, t: &'t Term, c: &'t core::Call, d: &Arc<Def>, tail: bool) -> R<Atom> {
         let mut args = self.args(&c.args, |i| d.params.get(i).filter(|p| matches!(p.ty, Ty::Fn(..))).map(|_| false))?;
-        if !self.apart.is_empty()
-            && let [x] = &args[..]
-            && let Some(x) = self.field(t, d, x)?
-        {
-            return Ok(x);
-        }
         let input = if args.len() > d.params.len() { args.pop().unwrap_or_default() } else { Atom::Nothing };
         let looping = match &self.me {
             Some((me, params)) if tail && Arc::ptr_eq(me, d) => {

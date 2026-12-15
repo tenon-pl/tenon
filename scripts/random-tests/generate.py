@@ -107,6 +107,10 @@ fl = (list.concat (list.one inc) (list.one (add 3)))
 (def @inline (iz a) a |> (.vn = .vn + (.vx a)))
 (def (ey a:ya) a)
 (def (ev a:yv) a)
+(def (rx a:ya) (case (ya (x, y)) (ya (y, x + 1)) a))
+(def (rv a:yv) (case (yv (y, x)) (if (x > y) (yv (y, x)) (yw (x, y, 1)) 0) (yw (x, n, y)) (yw (x + n, n, y)) a))
+(def (rb a) (case (yb (x, n)) (yb (x, n + 1)) a))
+(def (rj a:yj) (case (yj (r, xs)) (yj (r + 1, (list.concat xs xs))) a))
 """.splitlines()
 
 NAME = re.compile(r"[A-Za-z_]\w*|~~|\^\^|<\+>|~!")
@@ -376,6 +380,9 @@ FIELDS = {
 (s3 = <ya> |> s3 |> (.vx = (.vy s3)) |> ey)
 ((list.one <ya>) |> (.vx = .vy + 1) |> (list.index 0) |> (else <ya->))
 (case (yb (v5 = .vn)) (ya (v5, v5)) <yb>)
+(rx <ya>)
+(case (ya (v5, v6)) (ya (v6, v5 + <num->)) <ya>)
+(case (ya (v5, v6)) (if <num> (ya (v5, <num>)) (ya (v6, v6)) 0) <ya>)
 """,
     "yb": """
 (yb (<num>, <num>))
@@ -386,6 +393,8 @@ FIELDS = {
 (<yb> |> cx)
 (iz <yb>)
 (<yb> |> iz)
+(rb <yb>)
+(case (yb (v5, v6)) (yb (v5, v6 + <num->)) <yb>)
 """,
     "yv": """
 (yv <pair>)
@@ -395,6 +404,8 @@ FIELDS = {
 (<yv> |> (.vy = .vx, .vx = .vy + 2))
 (<yv> |> ev |> (.vx = .vx + 1))
 (if <num> <yv> <yv> <num>)
+(rv <yv>)
+(case (yv (v5, v6)) (yv (v6, v5)) (yw (v5, v6, v7)) (yw (v5, v6 + <num->, v7)) <yv>)
 """,
     "yf": """
 (yf (<f>, <num>))
@@ -409,6 +420,8 @@ FIELDS = {
 (yj (.vx = <list>, .vr = <num>))
 (<yj> |> (.vx = (list.one 1), .vr = .vr * 2))
 (<yj> |> (.vx = (.vx |> <list^>)))
+(rj <yj>)
+(case (yj (v5, v6)) (yj (v5 * 2, v6)) <yj>)
 """,
 }
 FIELDS = {t: text.strip().splitlines() for t, text in FIELDS.items()}

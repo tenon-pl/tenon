@@ -790,7 +790,7 @@ fn branches_of<'a>(b: &'a Block, out: &mut crate::hash::FastMap<LocalId, &'a Clo
     }
 }
 
-fn is_word(t: &Ty) -> bool {
+pub(super) fn is_word(t: &Ty) -> bool {
     matches!(t, Ty::Foreign(e, _) if e.ty().carrier == Carrier::Word)
 }
 

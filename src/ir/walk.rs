@@ -45,6 +45,40 @@ pub fn atoms(r: &Rhs, f: &mut dyn FnMut(&Atom)) {
     }
 }
 
+/// `atoms`, to change.
+pub fn atoms_mut(r: &mut Rhs, f: &mut dyn FnMut(&mut Atom)) {
+    match r {
+        Rhs::Atom(a) | Rhs::Freeze(a) | Rhs::Convert(_, a) => f(a),
+        Rhs::Global(_) | Rhs::Scope(_) | Rhs::Define(..) => {}
+        Rhs::Closure(c) => c.captures.iter_mut().for_each(|(o, _)| {
+            let mut a = Atom::Local(*o);
+            f(&mut a);
+            if let Atom::Local(l) = a {
+                *o = l;
+            }
+        }),
+        Rhs::Call(c) => c.args.iter_mut().chain([&mut c.input]).for_each(f),
+        Rhs::Builtin(c) => c.args.iter_mut().chain(&mut c.last).for_each(f),
+        Rhs::Tuple(xs) => xs.iter_mut().for_each(f),
+        Rhs::Same(a, b) => {
+            f(a);
+            f(b);
+        }
+        Rhs::Method(m) => m.args.iter_mut().chain(&mut m.last).for_each(f),
+        Rhs::Case(c) => f(&mut c.on),
+        Rhs::Tag(t) => t.value.iter_mut().for_each(f),
+        Rhs::Field(x) => f(&mut x.on),
+        Rhs::Change(c) => {
+            c.with.iter_mut().for_each(|(a, _)| f(a));
+            f(&mut c.on);
+        }
+        Rhs::Apply(a) => {
+            f(&mut a.f);
+            a.args.iter_mut().for_each(f);
+        }
+    }
+}
+
 /// The blocks right inside `r`.
 pub fn blocks(r: &Rhs) -> impl Iterator<Item = &Block> {
     let (one, arms): (Option<&Block>, &[Arm]) = match r {

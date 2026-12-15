@@ -647,7 +647,7 @@ impl<'a> Elab<'a> {
         let f = crate::types::sums::read(w)?;
         let (name, sig) = match &f {
             Fun::Def(c) => (Sym::of(&c.def.shown()), &c.def.sig),
-            Fun::Builtin(b) => (b.name, &b.sig),
+            Fun::Builtin(b) => (Sym::of(&b.shown()), &b.sig),
         };
         let args = self.args(name, sig, sig, xs)?;
         Ok(Pipe::App(f, args.into()))

@@ -662,7 +662,7 @@ impl<'f> Fc<'f> {
             return Ok(format!("(match &{h} {{ {} }})", arms.join(", ")));
         }
         let vs = self.variants(g, &self.atom_ty(&x.on), &x.at)?;
-        let arms: Vec<String> = vs.iter().zip(x.at.iter()).map(|(v, p)| format!("{v}(p) => {}", path("**p", p))).collect();
+        let arms: Vec<String> = vs.iter().zip(x.at.iter()).map(|(v, p)| format!("{v}(p) => {}", path("**p", p))).chain(self.others(&x.on, &x.at)).collect();
         let of = match &x.on {
             Atom::Local(l) if let Some(o) = self.open.get(l) => format!("&{}", o.name),
             on => self.refer(g, on)?,
@@ -701,7 +701,7 @@ impl<'f> Fc<'f> {
             let arms: Vec<String> = vs.iter().zip(x.at.iter()).map(|(v, p)| {
                 let path = if p.of == 1 { String::new() } else { format!(".{}", field(p.at, p.of)) };
                 format!("{v}(p) => match rt::Carried::alone(p) {{ Some(t) => std::mem::replace(&mut (*t){path}, {left}), None => (**p){path}.clone() }}")
-            }).collect();
+            }).chain(self.others(&x.on, &x.at)).collect();
             self.bind(g, l, &format!("match &mut {name} {{ {} }}", arms.join(", ")), out)?;
             return Ok(true);
         }
@@ -711,7 +711,7 @@ impl<'f> Fc<'f> {
             Some(Open { whole: false, .. }) => puts.iter().enumerate().map(|(k, (p, e))| format!("{} => (v, {})", one_of(k, n, p), one_of(k, n, e))).collect(),
             _ => {
                 let vs = self.variants(g, &self.atom_ty(&x.on), &x.at)?;
-                vs.iter().zip(&puts).enumerate().map(|(k, (v, (p, e)))| format!("{v}(p) => {{ let {p} = rt::Carried::into_inner(p); (v, {}) }}", one_of(k, n, e))).collect()
+                vs.iter().zip(&puts).enumerate().map(|(k, (v, (p, e)))| format!("{v}(p) => {{ let {p} = rt::Carried::into_inner(p); (v, {}) }}", one_of(k, n, e))).chain(self.others(&x.on, &x.at)).collect()
             }
         };
         let of = had.map_or_else(|| self.name(on), |o| o.name);
@@ -737,6 +737,11 @@ impl<'f> Fc<'f> {
         }))
     }
 
+    /// The arm of a `match` on `on` for the tags without a place in `at`, which the value has not.
+    fn others(&self, on: &Atom, at: &[Place]) -> Option<String> {
+        (sum_of(&self.atom_ty(on))?.tags.len() > at.len()).then(|| "_ => unreachable!(\"a field of another tag\")".to_string())
+    }
+
     fn change(&mut self, g: &mut Gen, c: &Change) -> R<String> {
         let (_, first) = c.with.first().ok_or("a change of nothing")?;
         let vs = self.variants(g, &self.atom_ty(&c.on), first)?;
@@ -759,12 +764,23 @@ impl<'f> Fc<'f> {
                     let (p, e) = put_in(of, &puts);
                     format!("{} => {v}(rt::Carried::new({e}))", one_of(k, vs.len(), &p))
                 }
+                _ if puts.len() == of => {
+                    let puts: Vec<_> = puts.iter().map(|(p, x)| (p.at, String::new(), x.to_string())).collect();
+                    let e = put_in(of, &puts).1;
+                    match moved {
+                        true => format!("{v}(p) => {v}(rt::Carried::put(p, {e}))"),
+                        false => format!("{v}(_) => {v}(rt::Carried::new({e}))"),
+                    }
+                }
                 _ => {
                     let path = |p: &Place| if of == 1 { String::new() } else { format!(".{}", field(p.at, of)) };
                     let sets: String = puts.iter().map(|(p, x)| format!(" (*t){} = {x};", path(p))).collect();
                     format!("{v}(p) => {v}(rt::Carried::{how}(p, |t| {{{sets} }}))")
                 }
             });
+        }
+        if !matches!(open, Some(Open { whole: false, .. })) {
+            arms.extend(self.others(&c.on, first));
         }
         let of = match open {
             Some(h) => h.name,

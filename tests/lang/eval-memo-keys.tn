@@ -67,3 +67,15 @@ s = (list.one (sym "ab"))
 # expect stderr: [ab, ab] 1
 # expect stderr: [ab, ab] 1
 # expect stderr: [ab, ab] 1
+
+# ---
+# A field written alone is a function of the item it is written in: each .balance written has a
+# number of its own, kept wherever it is passed on.
+(import toy)
+(type account <acc: (name: text, balance: num)>)
+a = (acc ("ann", 5))
+(def (alike f:account->num g:account->num x:account) (same_step f g x))
+(def (twice f:account->num x:account) (same_step f f x))
+(print (same_step .balance .balance a) (alike .balance .balance a) (twice .balance a))
+
+# expect stderr: 0 0 1
