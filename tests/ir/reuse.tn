@@ -1,0 +1,12 @@
+# The IR of values a case takes apart and makes again: a list mapped, a tree a value is put in by
+# one of two branches, a branch that does not make the value and another tag beside.
+(def @junction (apply step x) (step x))
+(type @derive show (lst a) <nil | cons: (a, (lst a))>)
+(type @derive show tree <leaf | node: (tree, num, tree)>)
+(type @derive show shape <rect: (num, num) | named: (text, num)>)
+
+(def (mp f:num->num l:(lst num)) (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l))
+(def (ins x:num t:tree) (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t))
+(def (grow s:shape) (case (rect (w, h)) (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0) (named (n, k)) (named (n, k + 1)) s))
+
+(print (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))

@@ -515,7 +515,8 @@ pub(crate) fn open_field(b: &Builtin) -> Option<&OpenField> {
     }
 }
 
-/// Where a field stands in a value of each tag of its type, in the order of the tags.
+/// Where a field stands in a value of each tag it names: every tag of its type, in their order, but in an arm
+/// of a `case` that tells the tag (`ir::reuse`).
 pub type Places = Arc<[Place]>;
 
 /// The position `at` of the `of` ones of what `tag` carries; the whole of it where `of` is 1.

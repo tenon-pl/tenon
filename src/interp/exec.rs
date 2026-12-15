@@ -19,6 +19,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
 
 type E = Box<dyn Fn(&mut Ctx) -> Result<Value, Error> + Send + Sync>;
+type TagCode = Box<dyn Fn(&Ctx) -> Option<crate::sym::Sym> + Send + Sync>;
 pub(crate) type W = Box<dyn Fn(&mut Ctx) -> Result<u64, Error> + Send + Sync>;
 type S = Box<dyn Fn(&mut Ctx) -> Result<(), Error> + Send + Sync>;
 type R<T> = Result<T, String>;
@@ -2163,7 +2164,14 @@ impl<'f> Cc<'f> {
     }
 
     fn case(&mut self, c: &'f ir::Case, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let on = self.operand(&c.on, fused, here)?.e();
+        let tag = match c.on {
+            Atom::Local(l) if !self.fusing[l as usize] && c.arms.iter().all(|a| a.bind.is_none()) && !self.takes(l, here) => self.tag_of(l),
+            _ => None,
+        };
+        let on = match tag {
+            Some(_) => None,
+            None => Some(self.operand(&c.on, fused, here)?.e()),
+        };
         let mut arms: Vec<(Option<crate::sym::Sym>, Form, Option<At>, BlockCode)> = Vec::new();
         for a in &c.arms {
             let bind = match a.bind {
@@ -2173,6 +2181,16 @@ impl<'f> Cc<'f> {
             let body = self.block(&a.body)?;
             arms.push((a.tag, a.form, bind, body));
         }
+        if let Some(tag) = tag {
+            return Ok(Ex::V(Box::new(move |cx| {
+                let t = tag(cx);
+                match arms.iter().find(|a| a.0.is_some() && a.0 == t).or_else(|| arms.iter().find(|a| a.0.is_none())) {
+                    Some((.., body)) => body.run(cx),
+                    None => Err(Error::new("internal error: a case without the branch")),
+                }
+            })));
+        }
+        let on = on.expect("the value taken apart");
         Ok(Ex::V(Box::new(move |cx| {
             let v = on(cx)?;
             let Value::Sum(t, _) = &v else { return Err(Error::new("internal error: case takes apart a value of no sum")) };
@@ -2188,6 +2206,17 @@ impl<'f> Cc<'f> {
             }
             body.run(cx)
         })))
+    }
+
+    /// The code that reads the tag of the value of a sum `l` holds, where it can without a copy.
+    fn tag_of(&mut self, l: LocalId) -> Option<TagCode> {
+        let tag = |v: &Value| if let Value::Sum(t, _) = v { Some(*t) } else { None };
+        Some(match (self.slot(l), self.byref) {
+            (At::Own(s), false) => Box::new(move |cx| tag(&cx.own[s as usize])),
+            (At::Own(s), true) => Box::new(move |cx| tag(&cx.plain[s as usize])),
+            (At::Cell(s), _) => Box::new(move |cx| tag(&cx.cells[s as usize].val.borrow())),
+            (At::Word(_), _) => return None,
+        })
     }
 
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {

@@ -14,6 +14,7 @@ mod lint;
 mod lower;
 mod mono;
 pub(crate) mod own;
+mod reuse;
 mod text;
 pub mod walk;
 

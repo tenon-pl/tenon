@@ -112,6 +112,8 @@ struct Lint<'p> {
     me: Option<FnId>,
     top: bool,
     free: std::cell::OnceCell<super::own::Free>,
+    /// The locals whose tag the arms of cases around tell.
+    tags: std::cell::RefCell<Vec<(LocalId, Sym)>>,
 }
 
 type R = Result<(), String>;
@@ -161,7 +163,7 @@ impl Defined {
 
 impl<'p> Lint<'p> {
     fn new(p: &'p dyn Env, f: &'p FnDef, me: Option<FnId>, top: bool) -> Lint<'p> {
-        Lint { p, f, me, top, free: std::cell::OnceCell::new() }
+        Lint { p, f, me, top, free: std::cell::OnceCell::new(), tags: Default::default() }
     }
 }
 
@@ -350,7 +352,17 @@ impl Lint<'_> {
                         self.exists(l)?;
                         defined.insert(l);
                     }
-                    self.block(&a.body, defined, loops, scope)?;
+                    let told = if let (Atom::Local(l), Some(t)) = (&c.on, a.tag) {
+                        self.tags.borrow_mut().push((*l, t));
+                        true
+                    } else {
+                        false
+                    };
+                    let r = self.block(&a.body, defined, loops, scope);
+                    if told {
+                        self.tags.borrow_mut().pop();
+                    }
+                    r?;
                     defined.undo(mark);
                     let at = self.atom_ty(&a.body.ret);
                     match &t {
@@ -365,6 +377,7 @@ impl Lint<'_> {
             Rhs::Tag(_) => None,
             Rhs::Field(x) => {
                 let on = self.atom_ty(&x.on);
+                self.of_tag(&x.on, &on, &x.at)?;
                 let mut ts = self.places(&on, &x.at)?.into_iter();
                 let t = ts.next().ok_or("a field of no tag")?;
                 ts.try_for_each(|u| self.same(&u, &t))?;
@@ -374,6 +387,10 @@ impl Lint<'_> {
                 let on = self.atom_ty(&c.on);
                 let mut met = rustc_hash::FxHashSet::default();
                 for (a, at) in &c.with {
+                    self.of_tag(&c.on, &on, at)?;
+                    if at.iter().map(|p| p.tag).ne(c.with[0].1.iter().map(|p| p.tag)) {
+                        return Err("a change of places in other tags".into());
+                    }
                     self.places(&on, at)?.iter().try_for_each(|t| self.same(&self.atom_ty(a), t)).map_err(|e| format!("a change: {e}"))?;
                     if let Some(p) = at.iter().find(|p| !met.insert((p.tag, p.at))) {
                         return Err(format!("a change of {}.{} twice", p.tag, p.at));
@@ -489,11 +506,24 @@ impl Lint<'_> {
         }
     }
 
-    /// The type at each of the places `at`, one in each tag of the sum `t`.
+    /// Places `at` in some of the tags of `t`, the sum of `on`, have the tag of `on`: an arm of a case on
+    /// `on` around tells it.
+    fn of_tag(&self, on: &Atom, t: &Ty, at: &[Place]) -> R {
+        if t.sum().is_none_or(|s| at.len() >= s.tags.len()) {
+            return Ok(());
+        }
+        let told = |l: LocalId| self.tags.borrow().iter().rev().find(|(m, _)| *m == l).map(|(_, t)| *t);
+        match on {
+            Atom::Local(l) if told(*l).is_some_and(|t| at.iter().any(|p| p.tag == t)) => Ok(()),
+            _ => Err(format!("a field in {} of the tags of {}, where no case tells its tag", at.len(), super::dump::ty_text(t))),
+        }
+    }
+
+    /// The type at each of the places `at`, in tags of the sum `t`, each in one.
     fn places(&self, t: &Ty, at: &[Place]) -> Result<Vec<Ty>, String> {
         let s = t.sum().ok_or_else(|| format!("a field of {}", super::dump::ty_text(t)))?;
-        if s.tags.len() != at.len() {
-            return Err(format!("a field of {} of the {} tags of {}", at.len(), s.tags.len(), super::dump::ty_text(t)));
+        if at.is_empty() || at.iter().enumerate().any(|(k, p)| at[..k].iter().any(|q| q.tag == p.tag)) {
+            return Err(format!("a field of {} places in the {} tags of {}", at.len(), s.tags.len(), super::dump::ty_text(t)));
         }
         let one = |p: &Place| match s.tag(p.tag) {
             Some(Some(c)) if p.of == 1 => Ok(c),

@@ -1,7 +1,7 @@
 //! The IR (`tenon_lang::ir`): every program of the language files that passes the check is
 //! lowered, made monomorphic and given ownership, `lint` passing after each pass, and its
 //! instances made one at a time are those made whole; and the IR of
-//! the benchmark programs and of `tests/ir/methods.tn` and `fields.tn`, kept as snapshots in `tests/ir/`
+//! the benchmark programs and of `tests/ir/methods.tn`, `fields.tn` and `reuse.tn`, kept as snapshots in `tests/ir/`
 //! (`UPDATE_GOLDEN=1` writes them).
 
 #![forbid(unsafe_code)]
@@ -87,7 +87,7 @@ fn snapshots_of_the_benchmark_programs() {
     install();
     let update = std::env::var("UPDATE_GOLDEN").is_ok_and(|v| !v.is_empty() && v != "0");
     let mut differ = Vec::new();
-    for (name, d) in [("fib", "tests/bench"), ("junc", "tests/bench"), ("tree", "tests/bench"), ("tuples", "tests/bench"), ("traits", "tests/bench"), ("methods", "tests/ir"), ("fields", "tests/ir")] {
+    for (name, d) in [("fib", "tests/bench"), ("junc", "tests/bench"), ("tree", "tests/bench"), ("tuples", "tests/bench"), ("traits", "tests/bench"), ("methods", "tests/ir"), ("fields", "tests/ir"), ("reuse", "tests/ir")] {
         let src = std::fs::read_to_string(dir(d).join(format!("{name}.tn"))).unwrap().replace("\r\n", "\n");
         let mut prog = Program::new();
         prog.read(src).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -162,6 +162,26 @@ fn a_field_is_taken_out_only_until_a_change_fills_it() {
         b.stmts.push(s);
     });
     assert!(after.contains("moved and read after"), "{after}");
+}
+
+#[test]
+fn a_field_of_one_tag_is_read_where_a_case_tells_the_tag() {
+    install();
+    let src = "(type @derive show s <a: (num, [num]) | b: num>)\n(def (f v:s) (case (a (n, xs)) (a (n + 1, xs)) (b k) (b k) v))\n(f (a (1, empty)))";
+    let case = |r: &ir::Rhs| matches!(r, ir::Rhs::Case(_));
+    let out = changed(src, |b| {
+        let ir::StmtKind::Let(_, ir::Rhs::Case(c)) = &mut the(b, case).kind else { unreachable!("a case") };
+        let arm = c.arms.iter_mut().find(|a| a.tag.is_some_and(|t| &*t == "a")).unwrap();
+        let k = arm.body.stmts.iter().position(|s| matches!(&s.kind, ir::StmtKind::Let(_, ir::Rhs::Field(_)))).unwrap();
+        let read = arm.body.stmts.remove(k);
+        b.stmts.insert(0, read);
+    });
+    assert!(out.contains("where no case tells its tag"), "{out}");
+    let other = changed(src, |b| {
+        let ir::StmtKind::Let(_, ir::Rhs::Case(c)) = &mut the(b, case).kind else { unreachable!("a case") };
+        c.arms.iter_mut().for_each(|a| a.tag = a.tag.map(|t| if &*t == "a" { tenon_lang::Sym::of("b") } else { tenon_lang::Sym::of("a") }));
+    });
+    assert!(other.contains("where no case tells its tag"), "{other}");
 }
 
 /// Puts a copy of the call that reads the copy in place number `n` of `b`, which moves nothing, before the

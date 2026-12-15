@@ -168,6 +168,10 @@ struct Body<'a, 'c, 't> {
     /// The definition lowered and its parameters' locals.
     me: Option<(Arc<Def>, Vec<LocalId>)>,
     loops: bool,
+    /// The arms of cases around that bind what a tag carries, and whether one makes a value of a tag
+    /// (`reuse`).
+    arms: u32,
+    makes: bool,
 }
 
 impl<'a, 'c, 't> Body<'a, 'c, 't> {
@@ -189,6 +193,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             blocks: vec![Vec::new()],
             me: None,
             loops: false,
+            arms: 0,
+            makes: false,
         }
     }
 
@@ -203,6 +209,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             if !branch[*c as usize] {
                 ls.iter().for_each(|l| self.locals[*l as usize].shared = true);
             }
+        }
+        if self.makes {
+            super::reuse::reuse(&mut self.locals, &mut body);
         }
         FnDef { name, span, vars: self.code.tys, inst: Vec::new(), dicts: Vec::new(), params, input: None, input_own: Own::Unknown, result, scope: false, loops: false, locals: self.locals, body }
     }
@@ -432,7 +441,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                 Kind::Block(ss, _) if let Some(CoreStmt::Unpack(vs, Term { kind: Kind::Var(x), .. })) = ss.first() && *x == v => Apart::Positions(vs),
                 _ => Apart::Whole(v),
             });
-            let mut body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)))?;
+            self.arms += u32::from(bind.is_some());
+            let body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)));
+            self.arms -= u32::from(bind.is_some());
+            let mut body = body?;
             if let Some(apart) = apart
                 && self.unread(apart, &mut body)
             {
@@ -718,6 +730,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             let params = sig.params.iter().chain(&sig.last).map(|p| p.ty.clone()).collect();
             Rhs::Method(MethodCall { tr, method: b.name, index: *m, dict, types, params, result: sig.result.clone(), args, last })
         } else if let Some(name) = tag_of_ctor(b) {
+            self.makes |= self.arms > 0 && last.is_some();
             Rhs::Tag(TagMake { name, value: last })
         } else {
             Rhs::Builtin(BuiltinCall { callee: self.lw.callee(b), types, dicts, args, last, tail })
