@@ -281,6 +281,13 @@ impl Live {
     }
 
     fn note(&mut self, l: LocalId, into: &[Vec<LocalId>]) {
+        if self.noted.get(l as usize).is_none_or(|n| *n) {
+            return;
+        }
+        if into[l as usize].is_empty() {
+            self.noted[l as usize] = true;
+            return;
+        }
         let mut todo = vec![l];
         while let Some(x) = todo.pop() {
             if self.noted.get(x as usize).is_some_and(|n| !n) {

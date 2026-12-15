@@ -637,6 +637,9 @@ fn take_fields(f: &mut FnDef) {
     let mut found: crate::hash::FastMap<usize, bool> = Default::default();
     let closures = std::cell::OnceCell::new();
     each_block(&f.body, &mut |b| {
+        if !b.stmts.iter().any(|s| matches!(s.kind, StmtKind::Let(_, Rhs::Change(_)))) {
+            return;
+        }
         let stmts: Vec<&Stmt> = b.stmts.iter().collect();
         let closures = || {
             closures.get_or_init(|| {
@@ -1214,8 +1217,8 @@ impl Bound {
     /// that may, or, where `any`, runs code it cannot name (a function value, a function argument, a
     /// dictionary's method other than a `@pure` one or an `extern` of an implementation without
     /// constraints).
-    fn may(&self, facts: &Binds) -> bool {
-        facts.sets || facts.defines || (self.any && facts.unknown) || facts.calls.iter().any(|&h| self.fns[h as usize])
+    fn may(&self, facts: &Binds, calls: bool) -> bool {
+        facts.sets || facts.defines || (self.any && facts.unknown) || calls
     }
 
     /// Whether running the body of `f` may bind a global variable, that of each closure of it by the local
@@ -1253,9 +1256,9 @@ impl Bound {
 
     /// Whether `s` itself, not its blocks, may bind a global variable.
     fn stmt(&self, f: &FnDef, s: &Stmt, closures: &[Option<bool>]) -> bool {
-        let mut facts = Binds::default();
-        facts.stmt(f, s, &self.externs, closures);
-        self.may(&facts)
+        let (mut facts, mut calls) = (Binds::default(), false);
+        facts.stmt(f, s, &self.externs, closures, &mut |h| calls |= self.fns[h as usize]);
+        self.may(&facts, calls)
     }
 }
 
@@ -1268,7 +1271,7 @@ fn binds(p: &Program) -> Bound {
         let mut facts = Binds::default();
         // The code of a closure is among the statements walked, so nothing is added where one is given.
         walk_stmts(&f.body, &mut |s| {
-            facts.stmt(f, s, &bound.externs, &closures);
+            facts.stmt(f, s, &bound.externs, &closures, &mut |_| {});
             if let StmtKind::Let(l, Rhs::Closure(_)) = &s.kind {
                 closures[*l as usize] = Some(false);
             }
@@ -1340,7 +1343,6 @@ struct Binds {
     /// A top-level definition, which binds a global variable too.
     defines: bool,
     unknown: bool,
-    calls: Vec<FnId>,
 }
 
 /// Whether a method of the dictionary `d` may bind a global variable: not where every method of
@@ -1351,8 +1353,9 @@ fn runs_code(d: &DictExpr) -> bool {
 
 impl Binds {
     /// Adds the facts of `s` of `f` itself, not of its blocks. A function argument that is a closure of `f`
-    /// is code it names: `closures` holds whether each of them may bind a global variable.
-    fn stmt(&mut self, f: &FnDef, s: &Stmt, externs: &[Vec<bool>], closures: &[Option<bool>]) {
+    /// is code it names: `closures` holds whether each of them may bind a global variable. `call` is given
+    /// each function it calls.
+    fn stmt(&mut self, f: &FnDef, s: &Stmt, externs: &[Vec<bool>], closures: &[Option<bool>], call: &mut impl FnMut(FnId)) {
         let mut given = |a: &Atom| {
             if let Atom::Local(l) = a
                 && matches!(f.local(*l).ty, Ty::Fn(..))
@@ -1369,7 +1372,7 @@ impl Binds {
             StmtKind::Let(_, r) | StmtKind::Do(r) => match r {
                 Rhs::Call(c) => {
                     c.args.iter().for_each(given);
-                    self.calls.push(c.f);
+                    call(c.f);
                 }
                 Rhs::Builtin(c) => {
                     c.args.iter().chain(&c.last).for_each(given);
@@ -1382,7 +1385,7 @@ impl Binds {
                 }
                 Rhs::Apply(_) => self.unknown = true,
                 Rhs::Define(..) => self.defines = true,
-                Rhs::Convert(Conv::Fn { f: h, .. }, _) => self.calls.push(*h),
+                Rhs::Convert(Conv::Fn { f: h, .. }, _) => call(*h),
                 Rhs::Convert(Conv::Builtin { dicts, .. }, _) => self.unknown |= dicts.iter().any(runs_code),
                 _ => {}
             },
