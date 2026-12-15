@@ -1194,13 +1194,12 @@ impl<'a> crate::sema::elab::Elab<'a> {
                     f(p);
                     crate::interp::eval::deep(|| p.each(&mut |q| walk(q, f)));
                 }
-                let left = &self.values.as_slice()[values..];
+                let mut left: rustc_hash::FxHashSet<Sym> = self.values.as_slice()[values..].iter().copied().collect();
                 let dropped = &mut self.dropped;
                 walk(&body, &mut |q| {
                     if let Pipe::Bind(Slot::Local(n, Holds::Value), ..) = q
                         && !n.is_fresh()
-                        && left.contains(&n.base)
-                        && !dropped.contains(&n.base)
+                        && left.remove(&n.base)
                     {
                         dropped.push(n.base);
                     }

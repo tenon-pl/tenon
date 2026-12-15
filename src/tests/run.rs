@@ -143,6 +143,62 @@ fn thousands_of_closures_of_steps_are_kept_as_function_values() {
 }
 
 #[test]
+fn values_taken_apart_by_cases_nested_hundreds_deep_are_each_made_again_in_their_memory() {
+    super::install();
+    let n = 800;
+    let opens: String = (0..n).map(|k| format!("(y{} = (a (p{k} + 1)) |> (case (a p{}) ", k + 1, k + 1)).collect();
+    let closes: String = (0..n).map(|k| format!(" b b y{}))", n - k)).collect();
+    let f = format!("(def (f k:num x:t) (case (a p0) {opens}(a (k + 1)){closes} b b x))");
+    let p = passes(&format!("(type t <a: num | b>)\n{f}\n(case (a u) u b 0 (f 1 (a 2)))"));
+    assert_eq!(execute(&p, &Options::default()).unwrap().written.as_deref(), Some("2"));
+    fn changes(b: &crate::ir::Block) -> usize {
+        use crate::ir::{Rhs, StmtKind, walk};
+        let inside = |r: &Rhs| usize::from(matches!(r, Rhs::Change(_))) + walk::blocks(r).map(changes).sum::<usize>();
+        crate::interp::eval::deep(|| b.stmts.iter().map(|s| if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind { inside(r) } else { 0 }).sum())
+    }
+    assert_eq!(crate::ir::compile(&p).unwrap().fns.iter().map(|f| changes(&f.body)).sum::<usize>(), n + 1);
+}
+
+#[test]
+fn a_list_assigned_again_round_by_round_is_not_copied() {
+    super::install();
+    let n = 10000;
+    let source = format!("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (go k:num xs:[num]) (if (k < 1) xs (ys = (put xs k) |> ys = (put ys k) |> (go (k - 1) ys)) 0))\n(list.index {} (go {n} (list.one 0)))", 2 * n);
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some("1".to_string()));
+}
+
+#[test]
+fn a_variable_assigned_again_is_moved_only_into_a_copy_that_is_taken() {
+    super::install();
+    let p = passes("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> xs = (put xs 1) |> (print xs xs xs) |> x)\n(f 1)");
+    let ir = crate::ir::compile(&p).unwrap();
+    let f = ir.fns.iter().find(|f| crate::ir::short_name(f.name) == "f").unwrap();
+    let copies: Vec<(bool, bool)> = f
+        .body
+        .stmts
+        .iter()
+        .filter_map(|s| match &s.kind {
+            crate::ir::StmtKind::Let(_, crate::ir::Rhs::Atom(crate::ir::Atom::Local(y))) if f.locals[*y as usize].name == "xs" => Some((s.moves.contains(y), s.in_place)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [(true, false), (false, true), (false, true), (false, true)]);
+}
+
+#[test]
+fn closures_of_steps_are_kept_among_thousands_of_function_arguments() {
+    super::install();
+    let n = 2000;
+    let ps: String = (0..n).map(|k| format!(" p{k}:num->num")).collect();
+    let sum = (0..n).map(|k| format!("(p{k} 1)")).collect::<Vec<_>>().join(" + ");
+    let again: String = (0..n).map(|k| if k % 2 == 1 { " (id + 1)".to_string() } else { format!(" p{k}") }).collect();
+    let source = format!("(def @junction (apply step x) (step x))\n(def (f{ps} x:num) (if (x < 1) {sum} (f{again} (x - 1)) 0))\n(def (h x:num) x + 1)\n(f{} 400)", " h".repeat(n));
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some((2 * n).to_string()));
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");
