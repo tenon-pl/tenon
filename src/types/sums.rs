@@ -1148,7 +1148,9 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 None => (Form::Whole, Some(alias.ty.clone())),
             };
             let mut steps = Vec::new();
-            self.apart.extend(p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE).map(|(n, _)| (*n, apart((*n).into()))));
+            for (n, _) in p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE) {
+                self.apart.push(*n, apart((*n).into()));
+            }
             match (p.binds.as_slice(), p.tuple) {
                 ([], _) => {}
                 ([(v, None)], false) if *v == Sym::UNDERSCORE => {}

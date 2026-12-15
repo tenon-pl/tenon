@@ -147,7 +147,40 @@ pub(crate) struct Elab<'a> {
     /// the case is in binds them in the run (`stage`).
     pub(crate) dropped: Vec<Sym>,
     /// The names the branches of `case` being read bind, each renamed apart from all others.
-    pub(crate) apart: Vec<(Sym, Name)>,
+    pub(crate) apart: Apart,
+}
+
+/// Names renamed apart, latest last, with the latest renaming of each name at hand.
+#[derive(Default)]
+pub(crate) struct Apart {
+    list: Vec<Sym>,
+    by: crate::hash::FastMap<Sym, Vec<Name>>,
+}
+
+impl Apart {
+    pub(crate) fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    pub(crate) fn push(&mut self, n: Sym, to: Name) {
+        self.list.push(n);
+        self.by.entry(n).or_default().push(to);
+    }
+
+    pub(crate) fn truncate(&mut self, len: usize) {
+        while self.list.len() > len {
+            let n = self.list.pop().expect("a name");
+            let v = self.by.get_mut(&n).expect("a renamed name");
+            v.pop();
+            if v.is_empty() {
+                self.by.remove(&n);
+            }
+        }
+    }
+
+    fn of(&self, n: Sym) -> Option<Name> {
+        self.by.get(&n).and_then(|v| v.last().copied())
+    }
 }
 
 /// The local variables the top-level statements of a program bound so far, which the later
@@ -218,7 +251,7 @@ impl<'a> Elab<'a> {
             top: false,
             assigned: Default::default(),
             dropped: Vec::new(),
-            apart: Vec::new(),
+            apart: Apart::default(),
         }
     }
 
@@ -314,7 +347,7 @@ impl<'a> Elab<'a> {
 
     /// The local variable `n` here.
     pub(crate) fn local(&self, n: Sym) -> Name {
-        self.apart.iter().rev().find(|(m, _)| *m == n).map_or_else(|| n.into(), |(_, to)| *to)
+        self.apart.of(n).unwrap_or_else(|| n.into())
     }
 
     /// The global variable `n` read where there is one, else the local variable `n`.
