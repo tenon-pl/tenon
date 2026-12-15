@@ -115,6 +115,22 @@ fn a_field_of_one_name_is_changed_through_thousands_of_types() {
 }
 
 #[test]
+fn a_value_is_made_again_in_its_memory_in_branches_nested_thousands_deep() {
+    super::install();
+    let n = 2000;
+    let ifs: String = (0..n).map(|k| format!("(if (k > {k}) ")).collect();
+    let f = format!("(def (f k:num x:t) (case (a (p, q)) {ifs}(a (p, q + 1)){} b b x))", " b 0)".repeat(n));
+    let p = passes(&format!("(type t <a: (num, num) | b>)\n{f}\n(case (a (u, v)) u + v b 0 (f {n} (a (1, 2))))"));
+    assert_eq!(execute(&p, &Options::default()).unwrap().written.as_deref(), Some("4"));
+    fn changes(b: &crate::ir::Block) -> usize {
+        use crate::ir::{Rhs, StmtKind, walk};
+        let inside = |r: &Rhs| usize::from(matches!(r, Rhs::Change(_))) + walk::blocks(r).map(changes).sum::<usize>();
+        crate::interp::eval::deep(|| b.stmts.iter().map(|s| if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind { inside(r) } else { 0 }).sum())
+    }
+    assert_eq!(crate::ir::compile(&p).unwrap().fns.iter().map(|f| changes(&f.body)).sum::<usize>(), 1);
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");
