@@ -8,7 +8,7 @@
 use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
-use super::{Gen, R};
+use super::{Budget, Gen, R};
 use super::calls::{check_library, given, holds_long, mut_index, mutable_arg, mutable_call, out_expr, pass_expr};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
@@ -28,7 +28,7 @@ pub fn registration(sources: &[Source]) -> R<String> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
     let c = read_impls(&modules)?;
     let p = tenon_lang::ir::compile(&c).map_err(|e| e.to_string())?;
-    p.with_names(|| libraries(&mut Gen::new(&p), sources))
+    p.with_names(|| libraries(&mut Gen::new(&p, Budget::DEFAULT), sources))
 }
 
 /// `registration`, the Rust types of the values `g` gives, each sum's `enum` written once before

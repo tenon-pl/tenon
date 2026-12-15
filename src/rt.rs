@@ -248,6 +248,29 @@ impl<A, B, F: Func<A, B> + ?Sized> Func<A, B> for FnArg<'_, F, A, B> {
     }
 }
 
+impl<A, B, F: Func<A, B> + ?Sized> Func<A, B> for &F {
+    #[inline]
+    fn call(&self, cx: &Cx, x: A) -> Result<B, Error> {
+        (**self).call(cx, x)
+    }
+    fn freeze(&self) -> FnVal<A, B> {
+        (**self).freeze()
+    }
+    fn name(&self) -> &'static str {
+        (**self).name()
+    }
+    fn id(&self) -> Option<u64> {
+        (**self).id()
+    }
+}
+
+/// What a part cut out of a function's code gives: the value of the rest of its block, or the
+/// arguments of the function's call of itself in tail position, which the function makes.
+pub enum Next<T, A> {
+    Done(T),
+    Again(A),
+}
+
 /// A function of the run's context as a `Step`, its number (`Step::id`) and what gives its name
 /// (`Step::name`).
 pub struct StepFn<F, N>(pub F, pub Option<u64>, pub N);

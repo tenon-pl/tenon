@@ -6,6 +6,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
 use super::calls::{HostLast, declared};
 use super::closures::Env;
+use super::cut::Cutting;
 use super::tuples::{field, named, put_in, spaced, tuple_of};
 use super::uses::{all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
@@ -24,27 +25,28 @@ pub(super) struct Fc<'f> {
     /// The function values applied where they are made, written in place.
     pub(super) inline_apply: FxHashMap<LocalId, &'f Closure>,
     /// The copies marked `in_place`, read as the local they copy.
-    alias: FxHashMap<LocalId, LocalId>,
+    pub(super) alias: FxHashMap<LocalId, LocalId>,
     /// The global reads marked `in_place`, borrowed where they are (`with_gN`).
-    global_alias: FxHashMap<LocalId, GlobalId>,
+    pub(super) global_alias: FxHashMap<LocalId, GlobalId>,
     /// What holds each local that a field is taken out of, until a change fills it.
-    open: FxHashMap<LocalId, Open>,
+    pub(super) open: FxHashMap<LocalId, Open>,
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
     /// What the statement being written moves, in order.
-    moves: Vec<LocalId>,
+    pub(super) moves: Vec<LocalId>,
     /// Every closure of the function by the local it is bound to.
     pub(super) all: FxHashMap<LocalId, &'f Closure>,
     /// What the function of each frozen closure takes of the run, by the local it is bound to.
     pub(super) envs: FxHashMap<LocalId, Vec<Env>>,
     /// What the body of each closure reads and binds, found when first asked.
     pub(super) bodies: std::cell::OnceCell<walk::Closures>,
+    pub(super) cut: Cutting<'f>,
 }
 
 /// A value that a field is taken out of, held in the Rust variable `name`.
 #[derive(Clone)]
-struct Open {
+pub(super) struct Open {
     name: String,
     /// The value itself, a value without use in the place of the field; else what it carries, `()` in
     /// that place.
@@ -113,6 +115,26 @@ impl Declared {
 
     pub(super) fn any(&self, l: LocalId) -> bool {
         !self.at[l as usize].is_empty()
+    }
+
+    pub(super) fn depth(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// The innermost block `l` is declared in.
+    pub(super) fn level(&self, l: LocalId) -> Option<usize> {
+        self.at[l as usize].last().copied()
+    }
+
+    /// The locals declared innermost in block `k` or one inside it.
+    pub(super) fn since(&self, k: usize) -> impl Iterator<Item = LocalId> + '_ {
+        self.blocks[k..].iter().flatten().copied().filter(move |l| self.level(*l) >= Some(k))
+    }
+
+    /// The locals declared innermost in the innermost block.
+    pub(super) fn innermost(&self) -> Vec<LocalId> {
+        let k = self.blocks.len() - 1;
+        self.blocks[k].iter().copied().filter(|l| self.level(*l) == Some(k)).collect()
     }
 
 
@@ -191,6 +213,7 @@ impl<'f> Fc<'f> {
             all: FxHashMap::default(),
             envs: FxHashMap::default(),
             bodies: std::cell::OnceCell::new(),
+            cut: Cutting::new(g.budget),
         };
         let mut lets = Vec::new();
         walk_closures(&f.body, &mut lets);
@@ -289,7 +312,7 @@ impl<'f> Fc<'f> {
 
     /// Whether the statement being written moves `l`.
     pub(super) fn moved(&self, l: LocalId) -> bool {
-        self.moves.binary_search(&l).is_ok()
+        self.moves.binary_search(&l).is_ok() && (self.cut.pinned.is_empty() || !self.cut.pinned.contains(&l))
     }
 
     /// Whether `l` is read as the local it copies (`Stmt::in_place`).
@@ -319,9 +342,18 @@ impl<'f> Fc<'f> {
         for (l, _) in &ls {
             self.repr[*l as usize] = borrowed(self.f, *l);
         }
+        let below = self.cut.captured_below;
+        if !ls.is_empty() && below == 0 {
+            self.cut.captured_below = self.declared.depth();
+        }
+        for (l, _) in &ls {
+            self.declared.insert(*l);
+        }
         let r = e(self);
+        self.cut.captured_below = below;
         for (l, _) in &ls {
             self.repr[*l as usize] = Repr::Plain;
+            self.declared.hide(*l);
         }
         let mut e = r?;
         for (l, gi) in ls.into_iter().rev() {
@@ -458,6 +490,9 @@ impl<'f> Fc<'f> {
         let n = self.name(l);
         let ty = self.f.local(l).ty.clone();
         if self.is_declared(l) {
+            if self.declared.level(l) < Some(self.cut.piece_base) && !matches!(self.repr[l as usize], Repr::Plain | Repr::FnVal | Repr::Cell | Repr::RefCell) {
+                return Err(format!("a part cut out of a function binds {n} of the code around it"));
+            }
             match self.repr[l as usize] {
                 Repr::Cell => writeln!(out, "{n}.set({v});").unwrap(),
                 Repr::RefCell => writeln!(out, "{n}.set({v});").unwrap(),
@@ -500,25 +535,6 @@ impl<'f> Fc<'f> {
 
     // Blocks and statements.
 
-    /// The statements of `b` and the expression of its value.
-    pub(super) fn block_parts(&mut self, g: &mut Gen, b: &'f Block) -> R<(String, String)> {
-        if tenon_lang::rt::stack_low() {
-            return tenon_lang::rt::on_new_stack(|| self.block_parts(g, b));
-        }
-        let mut out = String::new();
-        for s in &b.stmts {
-            self.stmt(g, s, &mut out)?;
-        }
-        self.moves.clear();
-        if let Atom::Local(l) = b.ret
-            && b.moves_ret
-        {
-            self.moves.push(l);
-        }
-        let ret = self.read(g, &b.ret)?;
-        Ok((g.piece(out), ret))
-    }
-
     /// `b` as a Rust block expression, its locals its own.
     fn block_expr(&mut self, g: &mut Gen, b: &'f Block) -> R<String> {
         self.declared.push([]);
@@ -529,7 +545,7 @@ impl<'f> Fc<'f> {
         Ok(format!("{{\n{head}{stmts}{ret}\n}}"))
     }
 
-    fn stmt(&mut self, g: &mut Gen, s: &'f Stmt, out: &mut String) -> R<()> {
+    pub(super) fn stmt(&mut self, g: &mut Gen, s: &'f Stmt, out: &mut String) -> R<()> {
         if tenon_lang::rt::stack_low() {
             return tenon_lang::rt::on_new_stack(|| self.stmt(g, s, out));
         }
@@ -539,27 +555,6 @@ impl<'f> Fc<'f> {
             StmtKind::Let(l, r) => {
                 if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) || self.global_alias.contains_key(l) {
                     return Ok(());
-                }
-                if let Rhs::Scope(b) = r {
-                    let guard = self.fresh("scope");
-                    writeln!(out, "{guard} = rt::scope::Scope::open();").unwrap();
-                    self.declared.head(guard.clone(), "_".into());
-                    self.guards.push(guard.clone());
-                    for st in &b.stmts {
-                        self.stmt(g, st, out)?;
-                    }
-                    self.moves.clear();
-                    if let Atom::Local(r) = b.ret
-                        && b.moves_ret
-                    {
-                        self.moves.push(r);
-                    }
-                    let v = self.read(g, &b.ret)?;
-                    let tmp = self.fresh("v");
-                    writeln!(out, "{tmp} = {v};\ndrop({guard});").unwrap();
-                    self.declared.head(tmp.clone(), "_".into());
-                    self.guards.pop();
-                    return self.bind(g, *l, &tmp, out);
                 }
                 if let Rhs::Closure(c) = r
                     && c.kind == ClosureKind::ByRef
@@ -633,6 +628,9 @@ impl<'f> Fc<'f> {
                     let Some(l) = *l else { continue };
                     if lends.binary_search(&l).is_ok() {
                         writeln!(out, "let {} = {}{part};", self.name(l), at[0]).unwrap();
+                        if let (false, Atom::Local(o)) = (moved, a) {
+                            self.cut.lent.insert(l, *o);
+                        }
                         self.declared.insert(l);
                         self.repr[l as usize] = borrowed(self.f, l);
                         continue;
@@ -680,6 +678,9 @@ impl<'f> Fc<'f> {
         if lent {
             let v = self.field_ref(g, x)?;
             writeln!(out, "let {} = {v};", self.name(l)).unwrap();
+            if let Atom::Local(o) = x.on {
+                self.cut.lent.insert(l, o);
+            }
             self.declared.insert(l);
             self.repr[l as usize] = borrowed(self.f, l);
             return Ok(true);
