@@ -115,7 +115,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         let (first, text) = self.j.texts[self.body];
         self.term(&mut body);
         let (types, vars, needs) = self.done();
-        Draft { text: text.clone(), first, types, vars, params, body: Packed::of(&body), needs, drops: Vec::new() }
+        Draft { text: text.clone(), first, types, vars, params, body: Packed::of(&body), needs, drops: Vec::new(), reads: Default::default() }
     }
 
     /// The types, the variables and what is needed, once every term is filled.

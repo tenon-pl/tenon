@@ -1443,6 +1443,7 @@ impl Start {
             None => crate::interp::vars::position(full).filter(|i| crate::interp::vars::is_defined(*i)).map(|i| Global(GlobalAt::Var(i))),
             Some(gs) => gs.iter().find(|(n, _)| *n == full).map(|(_, g)| *g),
         }
+        .map(Global::handed)
     }
 }
 
@@ -1456,8 +1457,9 @@ pub(crate) enum GlobalAt {
     Var(usize),
     /// The variable of that number of compiled code, a number in the cell.
     Word(usize, &'static std::thread::LocalKey<crate::rt::WordCell>),
-    /// The variable of that number of compiled code of another type, read and bound as a value.
-    Value(usize, fn() -> crate::interp::eval::Value, fn(crate::interp::eval::Value)),
+    /// The variable of that number of compiled code of another type, read and bound as a value,
+    /// and whether a host was handed it (`Global::handed`).
+    Value(usize, fn() -> crate::interp::eval::Value, fn(crate::interp::eval::Value), &'static std::sync::atomic::AtomicBool),
 }
 
 impl std::fmt::Debug for GlobalAt {
@@ -1475,8 +1477,19 @@ impl Global {
         Global(GlobalAt::Word(i, cell))
     }
 
-    pub(crate) const fn compiled_value(i: usize, read: fn() -> crate::interp::eval::Value, bind: fn(crate::interp::eval::Value)) -> Global {
-        Global(GlobalAt::Value(i, read, bind))
+    pub(crate) const fn compiled_value(i: usize, read: fn() -> crate::interp::eval::Value, bind: fn(crate::interp::eval::Value), handed: &'static std::sync::atomic::AtomicBool) -> Global {
+        Global(GlobalAt::Value(i, read, bind, handed))
+    }
+
+    /// It, noted as handed to a host, which may read it during any call: a run then copies the
+    /// variable where it would take its value out (`docs/host.md` 10.5).
+    pub(crate) fn handed(self) -> Global {
+        match self.0 {
+            GlobalAt::Var(i) => crate::interp::vars::read_by_host(i),
+            GlobalAt::Value(.., h) => h.store(true, std::sync::atomic::Ordering::Relaxed),
+            GlobalAt::Word(..) => {}
+        }
+        self
     }
 
     /// The number it holds in the scope under way; `None` where it holds none, as outside any
@@ -1486,7 +1499,7 @@ impl Global {
         match self.0 {
             GlobalAt::Var(i) => crate::interp::vars::get(i),
             GlobalAt::Word(_, c) => c.with(crate::rt::WordCell::held),
-            GlobalAt::Value(_, read, _) => match read() {
+            GlobalAt::Value(_, read, ..) => match read() {
                 crate::interp::eval::Value::Word(n) => Some(n),
                 _ => None,
             },
@@ -1498,7 +1511,7 @@ impl Global {
         match self.0 {
             GlobalAt::Var(i) => crate::interp::vars::value(i),
             GlobalAt::Word(..) => self.word().map_or(crate::interp::eval::Value::Nothing, crate::interp::eval::Value::Word),
-            GlobalAt::Value(_, read, _) => read(),
+            GlobalAt::Value(_, read, ..) => read(),
         }
     }
 
@@ -1515,7 +1528,7 @@ impl Global {
                 crate::rt::scope::set_word(i, c, super::rep::word(&v));
                 f()
             }
-            GlobalAt::Value(_, _, bind) => {
+            GlobalAt::Value(_, _, bind, _) => {
                 let _scope = crate::rt::scope::Scope::open();
                 bind(v);
                 f()

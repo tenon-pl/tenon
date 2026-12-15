@@ -513,14 +513,17 @@ impl<'c> Lowering<'c> {
         }
         let (d, name) = self.st.named[f as usize].clone();
         let code = core::def(&self.c.defs, &d, &self.inlines)?;
-        let made = super::body::def(self, &d, name, &code)?;
+        let mut made = super::body::def(self, &d, name, &code)?;
+        self.mark_takes(&mut made);
         self.st.fns[f as usize] = Some(made);
         Ok(())
     }
 
     fn main(&mut self) -> R<FnDef> {
         let t = core::tops(self.c, 0, &[], &self.inlines)?;
-        Ok(super::body::tops(self, &t, false)?.0)
+        let mut main = super::body::tops(self, &t, false)?.0;
+        self.mark_takes(&mut main);
+        Ok(main)
     }
 
     /// The top-level steps from `from` on, after steps that left `before` in their sequences: a
@@ -529,7 +532,14 @@ impl<'c> Lowering<'c> {
     /// after its steps, as the `Left` it gives lists them.
     fn items(&mut self, from: usize, before: &[Left]) -> R<(FnDef, Vec<Left>)> {
         let t = core::tops(self.c, from, before, &self.inlines)?;
-        super::body::tops(self, &t, true)
+        let (mut items, left) = super::body::tops(self, &t, true)?;
+        self.mark_takes(&mut items);
+        Ok((items, left))
+    }
+
+    /// Marks the global reads of `f` taken out of their variable (`take::mark`).
+    fn mark_takes(&self, f: &mut FnDef) {
+        super::take::mark(f, &|g| crate::sema::core::reads::may_read(&self.c.defs, self.st.def_of(g)));
     }
 
     /// The function value of the function `d` whose one parameter is its last, as an argument
@@ -776,7 +786,7 @@ fn registered_trait(full: Full) -> Option<&'static Arc<crate::types::traits::Tra
 }
 
 /// Whether every method of the registered trait of full name `full` is `@pure`.
-pub(super) fn pure_trait(full: Full) -> bool {
+pub(crate) fn pure_trait(full: Full) -> bool {
     registered_trait(full).is_some_and(|t| t.methods.iter().all(|m| m.sig.pure))
 }
 

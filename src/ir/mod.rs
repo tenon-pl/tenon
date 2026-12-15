@@ -15,6 +15,7 @@ mod lower;
 mod mono;
 pub(crate) mod own;
 mod reuse;
+mod take;
 mod text;
 pub mod walk;
 
@@ -24,7 +25,7 @@ pub use crate::types::sums::{Place, Places};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
 pub(crate) use crate::sema::core::Left;
-pub(crate) use lower::{Lowered, State};
+pub(crate) use lower::{Lowered, State, pure_trait};
 #[cfg(debug_assertions)]
 pub(crate) use lower::unfold;
 pub(crate) use mono::InstKey;
@@ -272,8 +273,10 @@ pub enum Atom {
 #[derive(Clone, Debug)]
 pub enum Rhs {
     Atom(Atom),
-    /// The value a global variable holds in the scope under way.
-    Global(GlobalId),
+    /// The value a global variable holds in the scope under way; where `true`, its block assigns the
+    /// variable again before anything may read one (`take`), and the value is taken out where the
+    /// innermost scope has already kept the value its first assignment hid.
+    Global(GlobalId, bool),
     Call(Call),
     Builtin(BuiltinCall),
     /// A field of a value of a sum: one read, or one that a `Change` of the same block changes.

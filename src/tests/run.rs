@@ -180,6 +180,15 @@ fn a_list_assigned_again_round_by_round_is_not_copied() {
 }
 
 #[test]
+fn a_list_in_a_global_variable_assigned_again_round_by_round_is_not_copied() {
+    super::install();
+    let n = 20000;
+    let source = format!("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\nxs = (list.one 0)\n(def (go k:num) (if (k < 1) xs (xs = (put xs k) |> (go (k - 1))) 0))\n(list.index {n} (go {n}))");
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some("1".to_string()));
+}
+
+#[test]
 fn a_variable_assigned_again_is_moved_only_into_a_copy_that_is_taken() {
     super::install();
     let p = passes("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (f x:num) xs = (list.one x) |> xs = (put xs 1) |> (print xs xs xs) |> x)\n(f 1)");

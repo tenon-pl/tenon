@@ -603,7 +603,7 @@ fn consumed(r: &Rhs, takes: &[Vec<bool>], f: &mut dyn FnMut(&Atom)) {
             f(&c.on);
         }
         Rhs::Apply(a) => a.args.iter().for_each(f),
-        Rhs::Global(_) | Rhs::Same(..) | Rhs::Case(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) | Rhs::Field(_) => {}
+        Rhs::Global(..) | Rhs::Same(..) | Rhs::Case(_) | Rhs::Closure(_) | Rhs::Scope(_) | Rhs::Define(..) | Rhs::Field(_) => {}
     }
 }
 
@@ -1347,7 +1347,7 @@ struct Binds {
 
 /// Whether a method of the dictionary `d` may bind a global variable: not where every method of
 /// its trait is `@pure`.
-fn runs_code(d: &DictExpr) -> bool {
+pub(super) fn runs_code(d: &DictExpr) -> bool {
     !d.tr().is_some_and(super::lower::pure_trait)
 }
 
@@ -1614,7 +1614,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             return true;
         }
         let (x, global, from) = match &s.kind {
-            StmtKind::Let(x, Rhs::Global(_)) => (*x, true, None),
+            StmtKind::Let(x, Rhs::Global(..)) => (*x, true, None),
             StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && (held(*y) || shared(*y)) => (*x, false, Some(*y)),
             _ => return false,
         };
@@ -1631,6 +1631,12 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
             return false;
         }
         let next = &b.stmts[k as usize];
+        // A read of the variable taken out before `next` leaves nothing to borrow there.
+        if let StmtKind::Let(_, Rhs::Global(g, _)) = &s.kind
+            && b.stmts[i + 1..k as usize].iter().any(|t| matches!(&t.kind, StmtKind::Let(_, Rhs::Global(h, true)) if h == g))
+        {
+            return false;
+        }
         let (between, inner) = (sites().span(s).end..at, at..end);
         match from {
             Some(y) => {

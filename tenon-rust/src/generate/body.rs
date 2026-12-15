@@ -284,7 +284,7 @@ impl<'f> Fc<'f> {
         all_blocks(b, &mut blocks);
         for st in blocks.iter().flat_map(|b| &b.stmts).filter(|s| s.in_place) {
             match &st.kind {
-                StmtKind::Let(x, Rhs::Global(gi)) => {
+                StmtKind::Let(x, Rhs::Global(gi, _)) => {
                     self.global_alias.insert(*x, *gi);
                 }
                 StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => {
@@ -802,7 +802,8 @@ impl<'f> Fc<'f> {
                 Atom::Local(l) if matches!(self.f.local(*l).ty, Ty::Fn(..)) => self.frozen(*l),
                 a => self.read(g, a)?,
             },
-            Rhs::Global(i) => format!("g{i}()"),
+            Rhs::Global(i, false) => format!("g{i}()"),
+            Rhs::Global(i, true) => format!("take_g{i}()"),
             Rhs::Call(c) => self.call(g, c)?,
             Rhs::Builtin(b) => self.builtin(g, b, ty)?,
             Rhs::Same(a, b) => {

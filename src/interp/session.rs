@@ -107,6 +107,9 @@ impl Session {
         if changed.iter().any(|&k| k < before.passes.defs.len()) {
             crate::interp::exec::redefined(p);
         }
+        if changed.iter().any(|&k| k < before.passes.defs.len() && crate::sema::core::reads::may_read(&p.defs, &p.defs[k])) {
+            crate::interp::vars::calls_changed();
+        }
         let names = || p.globals.clone();
         let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), true)).map_err(Error::new)?;
         parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(Error::new)?;

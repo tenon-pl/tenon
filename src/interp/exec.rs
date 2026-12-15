@@ -1751,7 +1751,7 @@ impl<'f> Cc<'f> {
 
     /// The locals of the frame the code of `r`, reading `ops`, reads; none where it may read any.
     fn reads_of(&self, r: &Rhs, ops: &[Option<LocalId>]) -> Option<Box<[LocalId]>> {
-        if !matches!(r, Rhs::Atom(_) | Rhs::Global(_) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
+        if !matches!(r, Rhs::Atom(_) | Rhs::Global(..) | Rhs::Call(_) | Rhs::Builtin(_) | Rhs::Same(..) | Rhs::Method(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) | Rhs::Tuple(_) | Rhs::Convert(..)) {
             return None;
         }
         let mut out = Vec::new();
@@ -1910,9 +1910,13 @@ impl<'f> Cc<'f> {
     fn rhs(&mut self, r: &'f Rhs, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Opd> {
         Ok(Opd::Ex(match r {
             Rhs::Atom(a) => return self.opd(a, fused, here),
-            Rhs::Global(g) => {
+            Rhs::Global(g, false) => {
                 let i = self.st.global_var(*g);
                 Ex::V(Box::new(move |_| Ok(super::vars::value(i))))
+            }
+            Rhs::Global(g, true) => {
+                let i = self.st.global_var(*g);
+                Ex::V(Box::new(move |_| Ok(super::vars::take(i))))
             }
             Rhs::Call(c) => self.call(c, fused, here)?,
             Rhs::Builtin(b) => self.builtin(b, fused, here)?,

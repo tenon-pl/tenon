@@ -184,6 +184,14 @@ impl<'p> Gen<'p> {
                     let c = cell.name();
                     writeln!(globals, "thread_local! {{ static G{i}: {c}<Option<{t}>> = const {{ {c}::new(None) }}; }}").unwrap();
                     writeln!(globals, "fn g{i}() -> {t} {{ G{i}.with(|g| {}.{unbound}) }}", cell.read("g")).unwrap();
+                    let handed = match self.valueless(&g.ty)? {
+                        true => String::new(),
+                        false => {
+                            writeln!(globals, "static H{i}: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);").unwrap();
+                            format!(" || H{i}.load(std::sync::atomic::Ordering::Relaxed)")
+                        }
+                    };
+                    writeln!(globals, "fn take_g{i}() -> {t} {{ if rt::scope::keeps({i}){handed} {{ g{i}() }} else {{ G{i}.with(|g| g.take()).{unbound} }} }}").unwrap();
                     writeln!(globals, "fn with_g{i}<T>(f: impl FnOnce(&{t}) -> T) -> T {{ G{i}.with(|g| f({}.{unbound})) }}", cell.at("g")).unwrap();
                 }
             }
@@ -260,7 +268,7 @@ impl<'p> Gen<'p> {
             let t = self.rty(&g.ty)?;
             writeln!(globals, "fn value_g{i}() -> tenon_lang::Value {{ rt::Conv::value(&g{i}()) }}").unwrap();
             writeln!(globals, "fn bind_g{i}(v: tenon_lang::Value) {{ set_g{i}(<{t} as rt::Conv>::of(&v)) }}").unwrap();
-            read.push(format!("({:?}, {:?}, rt::global_value({i}, value_g{i}, bind_g{i}))", g.name.module().as_str(), g.name.name().as_str()));
+            read.push(format!("({:?}, {:?}, rt::global_value({i}, value_g{i}, bind_g{i}, &H{i}))", g.name.module().as_str(), g.name.name().as_str()));
         }
         writeln!(globals, "/// The global variables hosts read, by full name.\npub static GLOBALS: rt::Globals<{}> = rt::Globals::new([{}]);", read.len(), read.join(", ")).unwrap();
         writeln!(globals, "/// The global variable of full name `full` that hosts read, as `Start::global` gives it.\npub fn global(full: tenon_lang::Full) -> Option<tenon_lang::Global> {{\n    GLOBALS.get(full)\n}}\n").unwrap();

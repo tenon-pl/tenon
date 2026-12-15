@@ -127,7 +127,7 @@ impl<'a> Run<'a> {
                 b.any && (!host && method(&m.dict) || given())
             }
             Rhs::Case(_) | Rhs::Scope(_) => walk::blocks(r).any(|b| self.block(b)),
-            Rhs::Atom(_) | Rhs::Global(_) | Rhs::Closure(_) | Rhs::Freeze(_) | Rhs::Same(..) | Rhs::Tuple(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) => false,
+            Rhs::Atom(_) | Rhs::Global(..) | Rhs::Closure(_) | Rhs::Freeze(_) | Rhs::Same(..) | Rhs::Tuple(_) | Rhs::Tag(_) | Rhs::Field(_) | Rhs::Change(_) => false,
         }
     }
 
@@ -366,7 +366,7 @@ impl<'a> Check<'a> {
                     self.in_place.insert(*x, Place::Local(*y));
                     self.refer(*x, &Atom::Local(*y));
                 }
-                StmtKind::Let(x, Rhs::Global(_)) if s.in_place => {
+                StmtKind::Let(x, Rhs::Global(..)) if s.in_place => {
                     self.in_place.insert(*x, Place::Global);
                     self.into[*x as usize].push(self.global);
                     self.globals = true;

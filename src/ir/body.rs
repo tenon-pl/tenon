@@ -353,7 +353,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             }
             Kind::Global(i) => {
                 let g = self.lw.global(*i);
-                self.let_(t.ty.clone(), Rhs::Global(g), None)
+                self.let_(t.ty.clone(), Rhs::Global(g, false), None)
             }
             Kind::Lit(l) => match &**l {
                 Lit::Word(n, t, _) => Atom::Word(*n, t.clone()),

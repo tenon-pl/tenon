@@ -35,6 +35,7 @@ pub(crate) struct Draft {
     pub(crate) needs: Box<[Ob]>,
     /// The steps that drop the value before them.
     pub(crate) drops: Vec<Dropped>,
+    pub(crate) reads: std::sync::OnceLock<super::reads::Reads>,
 }
 
 /// Steps of one sequence.

@@ -103,6 +103,30 @@ fn an_item_that_fails_leaves_the_session_as_it_was() {
 }
 
 #[test]
+fn an_item_that_fails_after_taking_a_value_out_of_a_variable_leaves_it_as_it_was() {
+    let mut s = session();
+    s.feed("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (bad k:num) (assert (k < 3) \"too big\") |> k)\nxs = (list.one 1)").unwrap();
+    assert_eq!(shown(&mut s, "xs = (put xs (bad 2))\nxs = (put xs (bad 3))"), "error: too big", "at the top level");
+    assert_eq!(shown(&mut s, "xs"), "[1]");
+    s.feed("(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (bad x)) |> xs)").unwrap();
+    assert_eq!(shown(&mut s, "(f 2)"), "[1, 2, 2]");
+    assert_eq!(shown(&mut s, "(f 3)"), "error: too big", "in a call");
+    assert_eq!(shown(&mut s, "xs"), "[1]");
+}
+
+#[test]
+fn a_function_defined_again_to_read_a_variable_reads_it_where_code_made_before_calls_it() {
+    let mut s = session();
+    s.feed("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (k n:num) n)\nxs = (list.one 1)").unwrap();
+    s.feed("(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (k 3)) |> xs)").unwrap();
+    assert_eq!(shown(&mut s, "(f 1)"), "[1, 2, 3]");
+    s.feed("(def (k n:num) (else 0 (list.index 1 xs)) + n)").unwrap();
+    // The first call of a definition put in place of one that code made before calls fails on its own (an internal error).
+    shown(&mut s, "(f 1)");
+    assert_eq!(shown(&mut s, "(f 1)"), "[1, 2, 5]");
+}
+
+#[test]
 fn a_function_variable_holds_the_type_inferred_for_its_parts() {
     let mut s = session();
     s.feed("f:_->_ = inc").unwrap();
