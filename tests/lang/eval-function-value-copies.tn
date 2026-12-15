@@ -57,3 +57,20 @@
 # expect stderr: 23
 # expect stderr: [5]
 # expect value: 5
+
+# ---
+# A closure a self tail call is given, called again inside its own call through a global
+# variable: each call binds its own variables, and what it assigns of the run it was made in is
+# seen by the call around it.
+(def @junction (apply step x) (step x))
+(def (zero x:num) x)
+(def (keep f:num->num) (list.one f))
+fs = (keep zero)
+(def (ap0 n:num) (case (some h:num->num) (h n) none 0 (list.index 0 fs)))
+(def (go k:num f:num->num) (if (k < 1) (fs = (keep f) |> (f 3)) (go (k - 1) (n:num = id |> (if (n > 0) ((ap0 (n - 1)) + n) 0 n))) 0))
+(print (go 2 (id + 0)))
+(def (go2 k:num f:num->num) (if (k < 1) (fs = (keep f) |> (f 3)) (c = k |> (go2 (k - 1) (n:num = id |> c = c + n |> (if (n > 0) ((ap0 (n - 1)) + c) 0 n)))) 0))
+(go2 2 (id + 0))
+
+# expect stderr: 6
+# expect value: 21
