@@ -86,37 +86,39 @@ impl Open {
         matches!(a, Atom::Local(l) if self.index.get(l).is_some_and(|k| !self.word[*k]))
     }
 
-    fn atom(&self, a: &Atom, read: &[bool], out: &mut Vec<usize>) {
+    fn atom(&self, a: &Atom, seen: &mut Seen) {
         if let Atom::Local(l) = a
             && let Some(k) = self.index.get(l)
-            && !read[*k]
+            && !seen.at[*k]
         {
-            out.push(*k);
+            seen.at[*k] = true;
+            seen.left -= 1;
         }
     }
 
     /// The positions not `read` yet that `b` reads, in order.
     fn read_in(&self, b: &Block, read: &[bool]) -> Vec<usize> {
-        let mut out = Vec::new();
-        self.reads(b, read, &mut out);
-        out.sort_unstable();
-        out.dedup();
-        out
+        let mut seen = Seen::of(read);
+        self.reads(b, &mut seen);
+        seen.found(read)
     }
 
-    fn reads(&self, b: &Block, read: &[bool], out: &mut Vec<usize>) {
-        self.atom(&b.ret, read, out);
-        b.stmts.iter().for_each(|s| self.stmt_reads(s, true, read, out));
+    fn reads(&self, b: &Block, seen: &mut Seen) {
+        self.atom(&b.ret, seen);
+        b.stmts.iter().for_each(|s| self.stmt_reads(s, true, seen));
     }
 
     /// The positions not `read` yet that `s` reads, in its blocks too where `inside`.
-    fn stmt_reads(&self, s: &Stmt, inside: bool, read: &[bool], out: &mut Vec<usize>) {
+    fn stmt_reads(&self, s: &Stmt, inside: bool, seen: &mut Seen) {
+        if seen.left == 0 {
+            return;
+        }
         match &s.kind {
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => self.atom(a, read, out),
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => self.atom(a, seen),
             StmtKind::Let(_, r) | StmtKind::Do(r) => {
-                walk::atoms(r, &mut |a| self.atom(a, read, out));
+                walk::atoms(r, &mut |a| self.atom(a, seen));
                 if inside {
-                    deep(|| walk::blocks(r).for_each(|b| self.reads(b, read, out)));
+                    deep(|| walk::blocks(r).for_each(|b| self.reads(b, seen)));
                 }
             }
         }
@@ -125,12 +127,27 @@ impl Open {
     /// The positions not `read` yet that `b` reads outside the blocks of the statements at `paths`, both in
     /// order.
     fn outside(&self, b: &Block, paths: &[usize], read: &[bool]) -> Vec<usize> {
-        let mut out = Vec::new();
-        b.stmts.iter().enumerate().for_each(|(k, s)| self.stmt_reads(s, paths.binary_search(&k).is_err(), read, &mut out));
-        self.atom(&b.ret, read, &mut out);
-        out.sort_unstable();
-        out.dedup();
-        out
+        let mut seen = Seen::of(read);
+        b.stmts.iter().enumerate().for_each(|(k, s)| self.stmt_reads(s, paths.binary_search(&k).is_err(), &mut seen));
+        self.atom(&b.ret, &mut seen);
+        seen.found(read)
+    }
+}
+
+/// The positions found read so far, those read before included, and how many are still to find.
+struct Seen {
+    at: Vec<bool>,
+    left: usize,
+}
+
+impl Seen {
+    fn of(read: &[bool]) -> Seen {
+        Seen { at: read.to_vec(), left: read.iter().filter(|r| !**r).count() }
+    }
+
+    /// The positions found that were not `read` before, in order.
+    fn found(&self, read: &[bool]) -> Vec<usize> {
+        (0..read.len()).filter(|k| self.at[*k] && !read[*k]).collect()
     }
 }
 
