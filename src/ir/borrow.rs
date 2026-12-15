@@ -196,7 +196,7 @@ impl SharedBinds {
             let from = self.now.len();
             walk::blocks(r).for_each(|b| self.block(f, b, run, reads));
             if let Rhs::Closure(c) = r {
-                for k in reads.reads(c).iter().filter_map(|l| run.closures.get(l)) {
+                for k in reads.closures_read(c).iter().filter_map(|l| run.closures.get(l)) {
                     self.now.extend(self.of.get(&(std::ptr::from_ref::<Closure>(k) as usize)).into_iter().flatten());
                 }
                 self.serial += 1;

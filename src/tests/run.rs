@@ -231,7 +231,7 @@ fn closures_of_steps_are_kept_among_thousands_of_function_arguments() {
 #[test]
 fn branches_nested_thousands_deep_read_the_parameters_of_the_function() {
     super::install();
-    let n = 2000;
+    let n = 6000;
     let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
     let ifs = each(&|k| format!("(if (k > p{k}) "), "");
     let source = format!("(def (f k:num {}) {ifs}{}{})\n(f {n} {})", each(&|k| format!("p{k}:num"), " "), each(&|k| format!("p{k}"), " + "), " 0 0)".repeat(n), each(&|_| "1".into(), " "));
