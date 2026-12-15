@@ -20,11 +20,6 @@ use tenon_lang::{Options, Program, execute};
 
 const SEPARATOR: &str = "# ---";
 
-/// The longest program compiled within a budget other than the default: finding what a part
-/// takes reads the rest of its block, so cutting before each statement takes time quadratic in
-/// the size of a function.
-const SMALL: usize = 20_000;
-
 /// The bytes of generated code after which the next program of a file starts another crate.
 const CRATE_SIZE: usize = 300_000;
 
@@ -94,9 +89,6 @@ fn files(dir: &Path) -> Vec<PathBuf> {
 /// The program `src`, named `name`; none where it does not pass the check, the error where it
 /// has no Rust.
 fn case(name: String, src: &str, budget: tenon_rust::Budget) -> Option<Result<Case, String>> {
-    if budget != tenon_rust::Budget::DEFAULT && src.len() > SMALL {
-        return None;
-    }
     let mut prog = Program::new();
     let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).ok()?;
     let printed = Rc::new(RefCell::new(Vec::new()));

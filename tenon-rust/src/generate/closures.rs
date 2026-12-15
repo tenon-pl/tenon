@@ -91,7 +91,7 @@ impl<'f> Fc<'f> {
                     self.declared.insert(l);
                     self.repr[l as usize] = borrowed(self.f, l);
                     if let (false, Atom::Local(o)) = (moved, &c.on) {
-                        self.lent.insert(l, *o);
+                        self.cut.lent.insert(l, *o);
                     }
                     match a.form {
                         Form::Whole => format!("w @ {}", pat("_")),
@@ -139,7 +139,7 @@ impl<'f> Fc<'f> {
             false => ("", pa.clone()),
         };
         if self.repr[l as usize] != Repr::Frozen {
-            let body = self.closure_body(g, c, "")?;
+            let body = self.closure_body(g, c, "", true)?;
             return Ok(format!("|cx: &Cx, {params}: {pt}| -> Result<{pr}, Error> {body}"));
         }
         let env = self.env_of(g, c)?;
@@ -147,7 +147,7 @@ impl<'f> Fc<'f> {
         for e in &env {
             self.repr[e.l as usize] = e.inner();
         }
-        let body = self.closure_body(g, c, "");
+        let body = self.closure_body(g, c, "", false);
         for (e, r) in env.iter().zip(outer) {
             self.repr[e.l as usize] = r;
         }
@@ -160,7 +160,7 @@ impl<'f> Fc<'f> {
         let decl: String = env.iter().map(|e| format!(", {}: {}", self.name(e.l), e.param)).collect();
         let text = format!("fn b{l}{generics}(cx: &Cx, {params}: {pt}{decl}) -> Result<{pr}, Error> {body}\n");
         out.push_str(&text);
-        self.b_fns.insert(l, (self.piece, text));
+        self.cut.b_fns.insert(l, (self.cut.piece, text));
         let args: String = env.iter().map(|e| format!(", {}", e.by_ref(&self.name(e.l)))).collect();
         let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, {amp}x{args}) }}");
         let name = g.text(&c.name);
@@ -219,11 +219,11 @@ impl<'f> Fc<'f> {
     /// argument a self tail call gives, which runs in the round that made it); else each call
     /// starts from the copies.
     pub(super) fn frozen_value(&mut self, g: &mut Gen, l: LocalId, c: &Closure, env: &[Env], name: &str, shared: bool) -> R<String> {
-        if let Some((at, text)) = self.b_fns.get_mut(&l)
-            && *at != self.piece
+        if let Some((at, text)) = self.cut.b_fns.get_mut(&l)
+            && *at != self.cut.piece
         {
-            *at = self.piece;
-            self.extra.push_str(text);
+            *at = self.cut.piece;
+            self.cut.extra.push_str(text);
         }
         let id = self.rule_id(c)?;
         let (pa, pr) = g.fn_parts(&self.f.local(l).ty)?;
@@ -263,14 +263,15 @@ impl<'f> Fc<'f> {
         }
     }
 
-    /// The body of a closure as a Rust block giving `Result`.
-    fn closure_body(&mut self, g: &mut Gen, c: &'f Closure, prelude: &str) -> R<String> {
+    /// The body of a closure as a Rust block giving `Result`; `keep`: a closure written in place,
+    /// which may read the bundle of the part it is written in.
+    fn closure_body(&mut self, g: &mut Gen, c: &'f Closure, prelude: &str, keep: bool) -> R<String> {
         self.closure_depth += 1;
         self.declared.push(walk::closure_binds(c));
         let guards = std::mem::take(&mut self.guards);
-        self.conts.push(None);
+        let outside = self.closure_start(keep);
         let r = self.block_parts(g, &c.body);
-        self.conts.pop();
+        self.closure_end(outside);
         self.guards = guards;
         let head = self.declared.take_head();
         self.declared.pop();
@@ -314,7 +315,7 @@ impl<'f> Fc<'f> {
         }
         let params = self.closure_params(c);
         let hidden = self.hide_own(c);
-        let body = self.closure_body(g, c, &prelude);
+        let body = self.closure_body(g, c, &prelude, false);
         self.unhide(hidden);
         let body = body?;
         let name = g.text(&c.name);
@@ -404,7 +405,7 @@ impl<'f> Fc<'f> {
             if lent {
                 writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
                 if let Some(Atom::Local(o)) = a.args.first() {
-                    self.lent.insert(*p, *o);
+                    self.cut.lent.insert(*p, *o);
                 }
                 self.repr[*p as usize] = borrowed(self.f, *p);
                 continue;

@@ -446,7 +446,7 @@ impl<'p> Gen<'p> {
             }
             _ => String::new(),
         };
-        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{check}{body}}}\n\n{}", fc.cuts);
+        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{check}{body}}}\n\n{}", fc.cut.cuts);
         Ok((text, fc.used_cx))
     }
 }

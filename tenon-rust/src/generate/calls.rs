@@ -24,7 +24,7 @@ impl<'f> Fc<'f> {
                     }
                     let v = self.made_arg(g, a)?;
                     let t = self.fresh("a");
-                    match self.piece {
+                    match self.cut.piece {
                         Some(_) => writeln!(sets, "let {t} = {v};").unwrap(),
                         None => writeln!(sets, "let {t} = rt::FnArg::Made({v});").unwrap(),
                     }
@@ -56,7 +56,7 @@ impl<'f> Fc<'f> {
                 }
                 None => {}
             }
-            if self.piece.is_some() {
+            if self.cut.piece.is_some() {
                 let mut parts = Vec::new();
                 for (l, f) in self.slots(g)? {
                     let t = tmps.iter().find(|(x, _)| *x == l).map(|(_, t)| t.clone());
@@ -69,7 +69,7 @@ impl<'f> Fc<'f> {
                 for guard in self.guards.iter().rev() {
                     writeln!(sets, "{guard}.hand_over();").unwrap();
                 }
-                self.again = true;
+                self.cut.again = true;
                 return Ok(format!("{{\n{sets}return Ok(rt::Next::Again({}));\n}}", super::cut::tuple(&parts)));
             }
             for (l, t) in tmps {
@@ -390,7 +390,7 @@ impl<'f> Fc<'f> {
     fn made_arg(&mut self, g: &mut Gen, a: &Atom) -> R<String> {
         let l = local(a)?;
         let n = self.name(l);
-        if self.piece.is_some()
+        if self.cut.piece.is_some()
             && let Some(env) = self.envs.get(&l)
         {
             let (c, env) = (self.all[&l], env.clone());
