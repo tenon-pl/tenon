@@ -8,8 +8,19 @@ use crate::interp::eval::{on_new_stack, stack_low};
 /// of its kind, then its parts.
 pub(crate) struct Packed {
     words: Box<[u32]>,
-    callees: Box<[Callee]>,
+    callees: Box<[Kept]>,
     lits: Box<[Lit]>,
+}
+
+/// A callee as a draft keeps it: no `Callee::Inline`, whose terms would make the type of every
+/// definition hold the core's, deep enough for rustc's `Send` proof of the statics to overflow.
+#[derive(Clone)]
+enum Kept {
+    Def(Arc<Def>),
+    Builtin(BuiltinRef),
+    Same(BuiltinRef),
+    Join(Arc<RoleCall>, Joins),
+    Convert(Arc<RoleCall>),
 }
 
 /// The functions called keep terms of their own.
@@ -52,7 +63,7 @@ fn opt(w: u32) -> Option<u32> {
 #[derive(Default)]
 struct Pack {
     words: Vec<u32>,
-    callees: Vec<Callee>,
+    callees: Vec<Kept>,
     lits: Vec<Lit>,
 }
 
@@ -113,7 +124,14 @@ impl Pack {
         match &t.kind {
             Kind::Var(_) | Kind::Global(_) | Kind::Lit(_) | Kind::Later(_) => {}
             Kind::Call(c) => {
-                self.callees.push(c.callee.clone());
+                self.callees.push(match &c.callee {
+                    Callee::Def(d) => Kept::Def(d.clone()),
+                    Callee::Builtin(b) => Kept::Builtin(b.clone()),
+                    Callee::Same(b) => Kept::Same(b.clone()),
+                    Callee::Join(r, j) => Kept::Join(r.clone(), *j),
+                    Callee::Convert(r) => Kept::Convert(r.clone()),
+                    Callee::Inline(_) => unreachable!("an @inline call in a draft"),
+                });
                 self.words.extend([self.callees.len() as u32 - 1, c.types.len() as u32, c.dicts.len() as u32]);
                 c.types.iter().for_each(|t| self.ty(t));
                 self.words.extend(c.dicts.iter().map(|d| if let DictSrc::Slot(k) = d { *k } else { unreachable!("a need of the draft") }));
@@ -201,7 +219,13 @@ impl Unpack<'_> {
             GLOBAL => Kind::Global(n as usize),
             LIT => Kind::Lit(Box::new(self.of.lits[n as usize].clone())),
             CALL => {
-                let callee = self.of.callees[self.word() as usize].clone();
+                let callee = match self.of.callees[self.word() as usize].clone() {
+                    Kept::Def(d) => Callee::Def(d),
+                    Kept::Builtin(b) => Callee::Builtin(b),
+                    Kept::Same(b) => Callee::Same(b),
+                    Kept::Join(r, j) => Callee::Join(r, j),
+                    Kept::Convert(r) => Callee::Convert(r),
+                };
                 let (types, dicts) = (self.word(), self.word());
                 let types = self.list(types, Self::ty);
                 let dicts = if dicts == 0 { Arc::default() } else { self.list(dicts, |u| DictSrc::Slot(u.word())).into() };
