@@ -283,7 +283,8 @@ impl fmt::Debug for RoleCall {
 }
 
 /// Where the check writes, for a call of a function with constraints, the dictionaries it passes,
-/// and for the binding of a function variable what it holds: shared by the copies of the node.
+/// for the binding of a function variable what it holds, and for a field of several types the one
+/// found: shared by the copies of the node.
 #[derive(Clone)]
 pub struct Cell(Arc<CellData>);
 
@@ -291,7 +292,15 @@ pub struct CellData {
     dicts: OnceLock<CallDicts>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: u64,
-    held: std::sync::Mutex<Option<Held>>,
+    found: std::sync::Mutex<Option<Found>>,
+}
+
+/// What the check finds of a node.
+#[derive(Clone)]
+enum Found {
+    Held(Held),
+    /// The type a field read or changed is of, where several types have it.
+    Field(Full),
 }
 
 /// What a function variable is bound to, as the check finds it.
@@ -313,16 +322,35 @@ impl Cell {
         Cell(Arc::new(CellData {
             dicts: OnceLock::new(),
             serial: crate::host::fun::serial(),
-            held: Default::default(),
+            found: Default::default(),
         }))
     }
 
+    fn found(&self) -> std::sync::MutexGuard<'_, Option<Found>> {
+        self.0.found.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub(crate) fn set_held(&self, h: Held) {
-        *self.0.held.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+        *self.found() = Some(Found::Held(h));
     }
 
     pub(crate) fn held(&self) -> Option<Held> {
-        self.0.held.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        match &*self.found() {
+            Some(Found::Held(h)) => Some(h.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set_field(&self, t: Full) {
+        *self.found() = Some(Found::Field(t));
+    }
+
+    /// The type the check found for the field this node reads or changes, where several types have it.
+    pub(crate) fn field(&self) -> Option<Full> {
+        match &*self.found() {
+            Some(Found::Field(t)) => Some(*t),
+            _ => None,
+        }
     }
 
     /// The number no other node made in the process has (`fun::serial`).
@@ -844,8 +872,8 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
         (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
         (Pipe::App(Fun::Builtin(b), args), _) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
         (Pipe::App(Fun::Builtin(b), args), _) if carries_change(b, args) => w_carried(o, b, &args[0]),
-        (Pipe::App(Fun::Builtin(b), args), _) if args.is_empty() => o.s.push_str(&b.shown()),
-        (Pipe::App(Fun::Builtin(b), args), _) => w_form(o, &b.shown(), args, |o, _, a| match a {
+        (Pipe::App(Fun::Builtin(b), args), _) if args.is_empty() => o.s.push_str(&named(b, args)),
+        (Pipe::App(Fun::Builtin(b), args), _) => w_form(o, &named(b, args), args, |o, _, a| match a {
             Pipe::Name(n) => {
                 let _ = write!(o.s, "{n}");
             }
@@ -1021,10 +1049,18 @@ fn w_carried(o: &mut Out, b: &crate::Builtin, a: &Pipe) {
     o.s.push_str("))");
 }
 
+/// How the built-in `b` called with `args` is written: a field read of the type the check found.
+fn named(b: &crate::Builtin, args: &Args) -> String {
+    match crate::types::sums::open_field(b) {
+        Some(f) if f.reads() => f.read_written(args.cell.field()),
+        _ => b.shown(),
+    }
+}
+
 /// The change `c` of fields to `args`.
-fn w_change(o: &mut Out, c: &crate::types::sums::Changes, args: &[Pipe]) {
+fn w_change(o: &mut Out, c: &crate::types::sums::Changes, args: &Args) {
     o.s.push('(');
-    for (k, (f, a)) in c.written().iter().zip(args).enumerate() {
+    for (k, (f, a)) in c.written(args.cell.field()).iter().zip(args.iter()).enumerate() {
         if k > 0 {
             o.s.push_str(", ");
         }
@@ -1081,8 +1117,8 @@ fn w_show(o: &mut Out, p: &Pipe) {
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if carries_change(b, args) => w_carried(o, b, &args[0]),
-        Pipe::App(Fun::Builtin(b), args) if b.sig.params.is_empty() && !args.is_empty() => w_form(o, &b.shown(), args, |o, _, a| w_expr(o, a, ATOM)),
-        Pipe::App(Fun::Builtin(b), args) if args.is_empty() => o.s.push_str(&b.shown()),
+        Pipe::App(Fun::Builtin(b), args) if b.sig.params.is_empty() && !args.is_empty() => w_form(o, &named(b, args), args, |o, _, a| w_expr(o, a, ATOM)),
+        Pipe::App(Fun::Builtin(b), args) if args.is_empty() => o.s.push_str(&named(b, args)),
         Pipe::App(Fun::Builtin(b), args) => w_form(o, &b.shown(), args, |o, i, a| match b.sig.param(i).is_some_and(|p| p.ty.is_step()) {
             true => w_arg_stage(o, a),
             false => w_fixed(o, a),

@@ -598,7 +598,7 @@ older:person->person = (.age = .age + 1)
 - A field that holds a function gives it as any call gives a function value: after `(type rule <rule: (name: text, run: num->num)>)`, `f:num->num = (.run r)`.
 - It is not a name of the module: it is no name to define, import or replace, and needs none of its own for a variable or a parameter: `(def (new name:text) ...)` beside the field `name`.
 - `a.balance` is the name `balance` of a module `a` ([Names and modules](modules.md#modules) section 2), never a field of `a`.
-- Printed programs and messages write `.FIELD`, with its type where that was written and the fields written together do not tell it.
+- Printed programs write `.FIELD`, and `.TYPE.FIELD` where the fields written together there do not tell the type alone among the types seen where it is printed, whether the type was written or the check found it: after `(type dog <dog: (name: text)>)`, `(def (f a:person) (.name a))` is printed `(def (f a:person) (.person.name a))`. So the program of a session, which writes all types first, reads back the same after a later type has the field too ([Interactive sessions](repl.md#commands) section 2). Messages write it so where the check has told the type, else as written.
 
 **Which type a field is of**
 

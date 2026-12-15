@@ -598,7 +598,7 @@ older:person->person = (.age = .age + 1)
 - 字段是函数时，它给出这个函数，同任何给出函数值的调用：`(type rule <rule: (name: text, run: num->num)>)` 之后，`f:num->num = (.run r)`。
 - 它不是模块的名字：不能定义、导入或替换，也不占变量和参数的名字：有字段 `name` 时照样能写 `(def (new name:text) ...)`。
 - `a.balance` 是模块 `a` 的名字 `balance`（《[名字和模块](modules_cn.md#modules)》 第 2 节），从来不是 `a` 的字段。
-- 打印程序和报错时写 `.FIELD`；原来写了类型，而写在一起的字段自己说不出是哪个类型时，带上类型。
+- 打印程序时写 `.FIELD`；在打印处看得见的类型里，写在一起的字段自己说不出是哪个类型时，写 `.TYPE.FIELD`，不管类型是写出的还是检查找到的：有 `(type dog <dog: (name: text)>)` 时，`(def (f a:person) (.name a))` 打印成 `(def (f a:person) (.person.name a))`。所以会话的程序（类型都写在前面）在后来的类型也有这个字段之后，读回来还是一样（《[交互会话](repl_cn.md#commands)》 第 2 节）。报错时检查已经说出类型的也这样写，否则照原样写。
 
 **字段属于哪个类型**
 

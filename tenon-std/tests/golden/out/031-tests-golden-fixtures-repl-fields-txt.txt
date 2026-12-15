@@ -92,7 +92,7 @@ a
 (acc (.name = "b", .balance = 1))
 p = (per ("bob", 3))
 (.age p)
-(.name p)
+(.person.name p)
 (.person.name p)
 # (older n:num q:person) person
 (def (older n:num q:person) (per (.name = (.person.name q), .age = (.age q) + n)))

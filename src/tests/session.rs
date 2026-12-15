@@ -450,7 +450,9 @@ fn a_program_shown_reads_the_same_fields_where_another_type_has_them_too() {
     s.feed(first.join("\n")).unwrap();
     s.feed("(type @derive show cat <cat: (name: text, age: num)>)").unwrap();
     let shown = s.show();
-    assert!(shown.lines().any(|l| l == "(print (.name p))"), "{shown}");
+    for l in ["(def (about a:person) ((.person.name a), (.person.age a)))", "(print (.person.name p))"] {
+        assert!(shown.lines().any(|x| x == l), "{l} in\n{shown}");
+    }
     let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
     again.feed(shown.clone()).unwrap();
     assert_eq!(again.show(), shown, "the program shown reads back to itself");
@@ -464,25 +466,51 @@ fn a_program_shown_reads_the_same_fields_where_another_type_has_them_too() {
 #[test]
 fn a_program_shown_writes_the_type_of_a_field_where_it_is_needed() {
     let mut s = session();
+    s.feed("(type @derive show person <per: (name: text, age: num)>)\n(type @derive show dog <dog: (name: text, years: num)>)").unwrap();
+    // Each as fed, and as shown: with the type where the fields written together do not tell it.
     let items = [
-        "(type @derive show person <per: (name: text, age: num)>)",
-        "(type @derive show dog <dog: (name: text, years: num)>)",
-        "(def (read a:person) (.name a))",
-        "(def (typed a:person) (.person.name a))",
-        "(def (change a:dog) a |> (.name = \"x\"))",
-        "(def (change_typed a:dog) a |> (.dog.name = \"x\"))",
-        "(def (both a:dog) a |> (.name = \"x\", .years = 2))",
+        ["(def (read a:person) (.name a))", "(def (read a:person) (.person.name a))"],
+        ["(def (typed a:person) (.person.name a))", "(def (typed a:person) (.person.name a))"],
+        ["(def (change a:dog) a |> (.name = \"x\"))", "(def (change a:dog) a |> (.dog.name = \"x\"))"],
+        ["(def (change_typed a:dog) a |> (.dog.name = \"x\"))", "(def (change_typed a:dog) a |> (.dog.name = \"x\"))"],
+        ["(def (both a:dog) a |> (.name = \"x\", .years = 2))", "(def (both a:dog) a |> (.name = \"x\", .years = 2))"],
+        ["(def (both_typed a:dog) a |> (.dog.name = \"y\", .years = 2))", "(def (both_typed a:dog) a |> (.name = \"y\", .years = 2))"],
+        ["(def (years a:dog) (.dog.years a))", "(def (years a:dog) (.years a))"],
     ];
-    s.feed("(def @junction (apply step x) (step x))").unwrap();
-    s.feed(items.join("\n")).unwrap();
-    s.feed("(def (both_typed a:dog) a |> (.dog.name = \"y\", .years = 2))").unwrap();
+    s.feed(items.map(|[i, _]| i).join("\n")).unwrap();
     let shown = s.show();
-    for l in items.into_iter().chain(["(def (both_typed a:dog) a |> (.name = \"y\", .years = 2))"]) {
+    for [_, l] in items {
         assert!(shown.lines().any(|x| x == l), "{l} in\n{shown}");
     }
     let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
     again.feed(shown.clone()).unwrap();
     assert_eq!(again.show(), shown, "the program shown reads back to itself");
+}
+
+
+#[test]
+fn a_program_shown_reads_back_where_a_later_type_has_a_field_it_reads() {
+    let mut s = session();
+    let items = [
+        "(type @derive show (box a) <box: (v: [a], n: num)>)",
+        "(type @derive show pin <pin: (v: text)>)",
+        "(def (head_of b) (list.index 0 (.v b)))",
+        "(def (put x b) b |> (.v = (list.one x)))",
+        "(def (both x b) b |> (.v = (list.one x), .n = 1))",
+    ];
+    s.feed(items.join("\n")).unwrap();
+    s.feed("(type @derive show (cup a) <cup: (v: [a])>)").unwrap();
+    let program = s.show();
+    for l in ["(def (head_of b) (index 0 (.box.v b)))", "(def (put x b) b |> (.box.v = (one x)))", "(def (both x b) b |> (.v = (one x), .n = 1))"] {
+        assert!(program.lines().any(|x| x == l), "{l} in\n{program}");
+    }
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
+    again.feed(program.clone()).unwrap_or_else(|e| panic!("{e} in\n{program}"));
+    assert_eq!(again.show(), program, "the program shown reads back to itself");
+    let b = "(box ((list.one 1), 2))";
+    assert_eq!(shown(&mut again, &format!("(head_of ({b} |> (put 5) |> (both 7)))")), "7");
+    let e = again.feed("(def (late b) (list.index 0 (.v b)))").err().expect("an error");
+    assert_eq!(e.to_string(), "def (late b): .v is a field of box, pin and cup, and nothing tells which it is here: write b:TYPE or .TYPE.v");
 }
 
 #[test]

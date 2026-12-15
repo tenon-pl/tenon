@@ -174,6 +174,7 @@ struct Later<'a> {
 struct OpenCall<'a> {
     f: &'a crate::types::sums::OpenField,
     i: u32,
+    cell: &'a Cell,
     /// The type, and those of the fields.
     vars: Vec<T>,
     /// The place of what the function that reads the field needs, where it may need something.
@@ -267,6 +268,8 @@ struct Judge<'a> {
     declared: FastMap<u32, &'a Ty>,
     /// The type of a field was not known when it was first asked for.
     field_waited: bool,
+    /// The type found for each field read or changed whose type was to be told, by the cell of its call.
+    fields_found: Vec<(&'a Cell, Full)>,
     /// The variables that only what is read later binds.
     foreseen: rustc_hash::FxHashSet<VarId>,
     /// The expressions that take one value before them, each with the nodes of its readers.
