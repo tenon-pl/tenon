@@ -1264,6 +1264,7 @@ fn past() -> bool {
 - `generate(&program)`：所有权那一遍之后的 IR 的 Rust 模块。
 - `main_source(module)`：放着 `module` 的 `main.rs`（`--main` 写的）。
 - `ALLOW`：生成的代码不守的 lint，放在装它的模块或 crate 上。
+- `RECURSION_LIMIT`：装它的 crate 的 `recursion_limit`（第 10.2 节）；`main_source` 写上它。
 - 模块 `tenon_rust::cargo`（`Cargo.toml` 的行）和 `tenon_rust::diagnose`（构建的报错，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节）是命令 `tenonc` 用的。
 
 **报错**
@@ -1310,6 +1311,7 @@ toy.and_then(|toy| {
 
 - 它依赖 `tenon-lang` 和 `tenon-std`，build-dependency 是 `tenon-rust`、`tenon-lang` 和 `tenon-std`（`tenon_std::library()`）。
 - 在要放模块的地方写 `include!(concat!(env!("OUT_DIR"), "/OUT"))`。
+- crate 根上写 `#![recursion_limit = "1048576"]`（`tenon_rust::RECURSION_LIMIT`）：函数值嵌在另一个传给同一个函数的函数值里，rustc 每层多算一个链上的实例，默认上限 128 让大约 60 层这样嵌套的程序编不过。
 - `tenon-rust/toy-build`（包 `tenon-rust-toy`）是玩具宿主的例子：`build.rs` 编 `programs/*.tn`，`src/lib.rs` 是玩具宿主的代码（`#[path] pub mod toy`）和 `include!`。
 
 **生成的模块**公开的只有这些（各个 `def` 的函数不公开）：
@@ -1458,10 +1460,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **层数**
 
-- IR 标出的每一层是一次 `rt::deeper(cx, NAME, ..)`：
-  - `def` 的调用，按它自己的名字；
-  - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）；
-  - 经函数的转换一层。
+- IR 标出的每一层是一层 `rt::enter` 或 `rt::deeper`：
+  - `def` 的调用，按它自己的名字，和经函数的转换：`{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`，守卫 `rt::Up` 丢掉时退回一层；
+  - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）：`rt::deeper(cx, NAME, || ..)`。
+- 每个取上下文的 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，`rt::deeper` 则在跑它的闭包之前换栈。不取上下文的函数不做算层的调用，所以经过它的递归在下一个取上下文的函数里检查。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
 - 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 
 **全局变量**

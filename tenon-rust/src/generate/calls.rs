@@ -76,13 +76,10 @@ impl<'f> Fc<'f> {
                 _ => self.read(g, &c.input)?,
             });
         }
-        let mut e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
+        let e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
         let short = tenon_lang::ir::short_name(h.name);
-        for _ in 0..c.depth {
-            let cx = self.cx();
-            e = format!("rt::deeper({cx}, {short:?}, || {e})");
-        }
-        Ok(format!("{e}?"))
+        let cx = if c.depth > 0 { self.cx() } else { "cx" };
+        Ok(format!("{}?", entered(cx, &format!("{short:?}"), c.depth, e)))
     }
 
     // Built-ins.
@@ -668,4 +665,14 @@ pub(super) fn host_path(full: Full) -> R<Sym> {
 /// The declaration of the built-in `c` calls.
 pub(super) fn declared(c: &Callee) -> Option<&'static tenon_lang::Sig> {
     c.id.map(|i| &tenon_lang::installed().builtins()[i].sig)
+}
+
+/// The call `call` of a def's function, `depth` calls of `name` deeper, as a Rust expression
+/// giving a `Result`; the function switches to a new stack itself.
+pub(super) fn entered(cx: &str, name: &str, depth: u8, call: String) -> String {
+    if depth == 0 {
+        return call;
+    }
+    let guards: String = (0..depth).map(|_| format!("let _d = rt::enter({cx}, {name})?; ")).collect();
+    format!("{{ {guards}let r = {call}; r }}")
 }

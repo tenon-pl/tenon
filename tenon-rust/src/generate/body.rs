@@ -881,7 +881,7 @@ impl<'f> Fc<'f> {
                     });
                 }
                 let cx = self.cx();
-                Ok(format!("rt::deeper({cx}, {short:?}, || f{f}({CX_ARG}{f}{CX_ARG}{}))?", args.join(", ")))
+                Ok(format!("{}?", super::calls::entered(cx, &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", args.join(", ")))))
             }
             Conv::Builtin { callee, .. } if callee.host.is_none() => {
                 let tag = callee.name.name();

@@ -10,7 +10,7 @@ use super::sym::Sym;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub use crate::interp::eval::{on_new_stack, stack_low};
+pub use crate::interp::eval::{on_new_stack, run_low, stack_low, Up};
 
 /// A value of the tag `tag` as `show` writes it by the fields `fields`, which hold what `values` write.
 pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
@@ -28,6 +28,26 @@ pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Res
 #[inline]
 pub fn deeper<R>(cx: &Cx, name: &str, f: impl FnOnce() -> Result<R, Error>) -> Result<R, Error> {
     cx.shared.deeper(|| name.to_string(), f)
+}
+
+/// `f` on a new stack, called through a pointer the optimizer does not follow, so a function
+/// that runs itself again there is not recursive to LLVM and is still inlined into its callers.
+#[cold]
+#[inline(never)]
+pub fn again<R>(f: impl FnOnce() -> R) -> R {
+    let mut f = Some(f);
+    let mut r = None;
+    let g: &mut dyn FnMut() = &mut || r = f.take().map(|f| f());
+    let g = std::hint::black_box(g);
+    on_new_stack(g);
+    r.expect("run once")
+}
+
+/// One call of `name` deeper until the result is dropped; past the run's limit the error that
+/// ends it. The function called switches to a new stack itself where this one runs low.
+#[inline(always)]
+pub fn enter<'c>(cx: &'c Cx, name: &str) -> Result<Up<'c>, Error> {
+    cx.shared.enter(|| name.to_string())
 }
 
 /// The `@tail` parameter at position `i` of a call.

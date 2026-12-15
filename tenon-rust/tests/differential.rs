@@ -145,7 +145,7 @@ fn parts(path: &Path, cases: &[Case], from: usize, out: &mut Vec<Part>) {
 }
 
 fn library_source(cases: &[Case]) -> String {
-    let mut s = String::from("#[allow(unused_imports)]\nuse toy_host::toy;\n\n");
+    let mut s = format!("#![recursion_limit = \"{}\"]\n#[allow(unused_imports)]\nuse toy_host::toy;\n\n", tenon_rust::RECURSION_LIMIT);
     for (k, c) in cases.iter().enumerate() {
         writeln!(s, "#[allow({})]\nmod m{k} {{\n{}\n}}\n", tenon_rust::ALLOW, c.module).unwrap();
     }

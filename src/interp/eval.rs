@@ -164,20 +164,36 @@ impl Shared {
     /// `f` one call deeper, the call one of `name`; past `max_depth` the error that ends the run.
     #[inline]
     pub(crate) fn deeper<R>(&self, name: impl FnOnce() -> String, f: impl FnOnce() -> Result<R, Error>) -> Result<R, Error> {
-        struct Up<'s>(&'s Cell<u32>);
-        impl Drop for Up<'_> {
-            fn drop(&mut self) {
-                self.0.set(self.0.get() - 1);
-            }
-        }
+        let _up = self.enter(name)?;
+        nested(f)
+    }
+
+    /// One call of `name` deeper until the result is dropped; past `max_depth` the error that ends the run.
+    #[inline(always)]
+    pub(crate) fn enter(&self, name: impl FnOnce() -> String) -> Result<Up<'_>, Error> {
         let depth = self.depth.get();
         if depth >= self.max_depth {
-            let msg = format!("recursion deeper than {} calls in {}, the run's limit", self.max_depth, name());
-            return Err(Error::new(msg));
+            return Err(self.too_deep(name()));
         }
         self.depth.set(depth + 1);
-        let _up = Up(&self.depth);
-        nested(f)
+        Ok(Up(&self.depth))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn too_deep(&self, name: String) -> Error {
+        Error::new(format!("recursion deeper than {} calls in {name}, the run's limit", self.max_depth))
+    }
+}
+
+/// A call one level deeper, which ends when it is dropped.
+#[must_use]
+pub struct Up<'s>(&'s Cell<u32>);
+
+impl Drop for Up<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
     }
 }
 
@@ -475,7 +491,7 @@ pub(crate) fn nested<R>(f: impl FnOnce() -> R) -> R {
 /// Whether the stack has less than `RED_ZONE` bytes left: code of a run that recurses once per
 /// level of a value then goes on `on_new_stack`.
 #[inline(always)]
-pub(crate) fn run_low() -> bool {
+pub fn run_low() -> bool {
     low(&RUN_LOW, RED_ZONE)
 }
 
