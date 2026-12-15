@@ -97,7 +97,7 @@ A trait name is a type name, and each method is a function of the trait's module
 **Trait names**
 
 - `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
-- In one module a trait and a type definition do not share a name, and a trait or an `impl` defined again in its module is written alike ([Names and modules](modules.md#define-in-module) section 5).
+- In one module a trait and a type definition do not share a name, and a trait defined again in its module is written alike ([Names and modules](modules.md#define-in-module) section 5).
 - A trait cannot have the name of a foreign type, `num` or `text`.
 
 **Method names**
@@ -182,7 +182,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   | `X?` (a type definition of `opt`) | `opt` |
 
 - The language's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
-- The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again alike ([Names and modules](modules.md#define-in-module) section 5).
+- The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again, which replaces the bodies of its methods ([Names and modules](modules.md#define-in-module) section 5).
 - Each type definition is a type of its own: one with the tags of `X?` (`(type (back a) <some: a | none>)`) has none of the impls of `a?`, and its own impls do not clash with them.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
 
@@ -332,7 +332,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 | unknown trait | `unknown trait egg; did you mean eg?` |
 | type of an `impl` | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | module an `impl` is written in | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
-| two impls for one type | `sized (maybe a) is implemented in optsized and in program: one impl for a type`, `(impl (eg a?)) is defined again in module program, and differently: the method m is written otherwise` |
+| two impls for one type | `sized (maybe a) is implemented in optsized and in program: one impl for a type`, `(impl (show t)) is defined again in module program, and differently: it is @structural` |
 | methods missing, extra, repeated | `(impl (eg num)) has no n: write (def (n x) ...)`, `k is no method of eg; its methods: m`, `(impl (eg num)) writes m twice` |
 | a method's `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`, `... parameter x:text is num in (impl (eg num))`, `... the def of a method has no attributes`, `def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | impure `@pure` method | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |

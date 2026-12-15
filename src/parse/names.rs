@@ -448,6 +448,11 @@ impl Space {
         std::sync::Arc::make_mut(&mut self.impls).push(i);
     }
 
+    /// Records the implementation `i` in the place of `old`, which its module defines again.
+    pub(crate) fn replace_impl(&mut self, old: &std::sync::Arc<crate::types::traits::ImplDef>, i: std::sync::Arc<crate::types::traits::ImplDef>) {
+        std::sync::Arc::make_mut(&mut self.impls).replace(old, i);
+    }
+
     /// How the full name of the trait `f` is written here, as `shown_type`.
     pub fn shown_trait(&self, f: Full) -> String {
         let (m, n) = (f.module, f.name);

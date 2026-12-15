@@ -195,12 +195,14 @@ k:num->num->num = (mk 1)
 # expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (pair a a)
 
 # ---
-# traits.md section 2: (opt a) and a? are one head.
+# traits.md section 2: (opt a) and a? are one head; the later impl replaces the body of m.
+(import imports.flow)
 (trait (eg a) (m x:a) num)
 (impl (eg (opt a)) (def (m x) 1))
 (impl (eg a?) (def (m x) 2))
+(print (m (some 1)))
 
-# expect error: (impl (eg a?)) is defined again in module program, and differently: the method m is written otherwise
+# expect stderr: 2
 
 # ---
 # traits.md section 2: the body gives the method's result type.

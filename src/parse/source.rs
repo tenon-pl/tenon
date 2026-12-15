@@ -468,9 +468,12 @@ impl Compiled {
 
     /// `(impl ...)`: the implementation, its methods' definitions held in the program.
     fn impl_item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
-        let Some(r) = crate::types::traits::impl_item(item, toks, defs, self.defs.len(), lets.registered(), &mut lets.used)? else { return Ok(()) };
+        let r = crate::types::traits::impl_item(item, toks, defs, self.defs.len(), lets.registered(), &mut lets.used)?;
         for (d, o) in r.defs {
-            self.push_def(d);
+            match d.slot.filter(|i| *i < self.defs.len()) {
+                Some(i) => self.replace_def(i, d, lets.importing.is_empty()),
+                None => self.push_def(d),
+            }
             lets.owe(o);
         }
         lets.impls.push(r.imp);

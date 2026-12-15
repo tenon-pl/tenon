@@ -276,7 +276,7 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 - A trait head that is not one parameter, a name without a module; a trait name written with a module.
 - Type variables other than the trait's parameter, or unknown types, in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
-- A trait name the same as a type definition, or a trait or `impl` defined again otherwise.
+- A trait name the same as a type definition; a trait defined again otherwise; an `impl` defined again with another `@structural`, or whose methods need more than before.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
 - `where` written in a program.

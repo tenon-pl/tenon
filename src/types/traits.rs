@@ -232,6 +232,13 @@ impl Impls {
         self.all.push(i);
     }
 
+    /// `i` in the place of `old`, an implementation of the same trait for the same type.
+    pub(crate) fn replace(&mut self, old: &Arc<ImplDef>, i: Arc<ImplDef>) {
+        if let Some(k) = self.all.iter().position(|o| Arc::ptr_eq(o, old)) {
+            self.all[k] = i;
+        }
+    }
+
     pub(crate) fn iter(&self) -> std::slice::Iter<'_, Arc<ImplDef>> {
         self.all.iter()
     }
@@ -840,6 +847,10 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
             for ob in &o.obs {
                 needs(ob, &mut set).map_err(|e| at(o, e))?;
             }
+            // A definition again keeps the constraints of the one it replaces, which its callers pass.
+            if let Some((before, ..)) = &o.before {
+                set.extend(before.get());
+            }
             let set = sorted(set);
             if set != o.wheres.get() {
                 o.wheres.set(set);
@@ -852,12 +863,15 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
     }
     for o in owners {
         if let Some((before, old, new)) = &o.before {
-            let (was, now) = (before.get(), o.wheres.get());
+            let mut now = Vec::new();
+            for ob in &o.obs {
+                needs(ob, &mut now).map_err(|e| at(o, e))?;
+            }
+            let (was, now) = (before.get(), sorted(now));
             if now.iter().any(|w| !was.contains(w)) {
                 let new = Sig { wheres: now, ..new.clone() };
                 return Err(at(o, format!("{} is defined before as {old}; a later definition replaces it only with the same signature, not {new}", old.name)));
             }
-            o.wheres.set(was);
         }
     }
     for i in impls.iter().filter(|i| i.lazy.is_none()) {
@@ -1508,9 +1522,9 @@ pub(crate) struct Read {
 
 /// Reads the item `(impl ...)` of the module of the parse under way, its `def` methods to be
 /// held from the place `slot` of the program; `registered` where the source may write
-/// `extern` methods; the names of the functions its methods use are added to `used`.
-/// `None` where the module defines this implementation again, as before.
-pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Option<Read>, String> {
+/// `extern` methods; the names of the functions its methods use are added to `used`. One its
+/// module defines again takes the place of the earlier one, and its methods the places of theirs.
+pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Read, String> {
     // What `install` read of an item of a registered source: its head and parts as read here.
     let installed = toks.filter(|_| registered).and_then(|t| crate::host::registry::impl_read(t, item));
     let (toks, (attrs, tname, head_text)) = match installed {
@@ -1561,16 +1575,23 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     if own != tr.module && own != module {
         return Err(format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module));
     }
-    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
-        if o.module == own && o.head == head && !o.derived {
-            return match impl_changed(&o, marked, item) {
-                None => Ok(None),
-                Some(what) => Err(format!("{} is defined again in module {own}, and differently: {what}", shown())),
-            };
+    let again = match crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
+        Some(o) if o.module == own && o.head == head && !o.derived => {
+            if o.marked != marked {
+                return Err(format!("{} is defined again in module {own}, and differently: it is {}@structural", shown(), if marked { "" } else { "not " }));
+            }
+            Some(o)
         }
-        return Err(format!("{} {} is implemented in {} and in {own}: one impl for a type", tr.shown(), pattern(&head), o.module));
-    }
-    let seq = next_seq();
+        Some(o) => return Err(format!("{} {} is implemented in {} and in {own}: one impl for a type", tr.shown(), pattern(&head), o.module)),
+        None => None,
+    };
+    let seq = again.as_ref().map_or_else(next_seq, |o| o.seq);
+    let put = |imp: &Arc<ImplDef>| {
+        crate::parse::names::parsed_mut(|p| match &again {
+            Some(o) => p.space.replace_impl(o, imp.clone()),
+            None => p.space.add_impl(imp.clone()),
+        })
+    };
     let names: Vec<&str> = tr.methods.iter().map(|b| b.name.as_str()).collect();
     let mut written: Vec<Option<WrittenMethod<'_, '_>>> = vec![None; tr.methods.len()];
     let texts = std::cell::OnceCell::new();
@@ -1632,11 +1653,11 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     if let Some(lazy) = installed.and_then(|i| lazy_methods(i, &written, head_text, own)) {
         let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(Box::new(lazy)), item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
-        crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));
-        return Ok(Some(Read { imp, defs: Vec::new() }));
+        put(&imp);
+        return Ok(Read { imp, defs: Vec::new() });
     }
     let mut methods = Vec::with_capacity(names.len());
-    let mut out = Vec::new();
+    let (mut out, mut fresh) = (Vec::new(), 0);
     for (k, (b, sub)) in tr.methods.iter().zip(written).enumerate() {
         let Some((j, stoks, _)) = sub else {
             let head = crate::parse::lexer::shown_head(&b.name, b.sig.params.iter().chain(&b.sig.last).map(|p| p.name.as_str()));
@@ -1661,40 +1682,44 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         let (d, vars) = crate::sema::defs::method_definition(text(j), defs, &sig, shown(), used)?;
         let body = d.pipe.clone();
         let what = format!("def {} in {}", crate::parse::lexer::shown_head(&d.name, d.params.iter().map(|p| p.name.as_str()).chain(d.last.as_deref())), shown());
-        let def = Arc::new(crate::sema::defs::Def { method: true, ..crate::sema::defs::Def::of(&d, Arc::new(body), Some(slot + out.len())) });
+        let earlier = again.as_ref().and_then(|o| earlier_method(o, k));
+        let place = match earlier.as_ref().and_then(|(e, _)| e.slot) {
+            Some(i) => i,
+            None => {
+                fresh += 1;
+                slot + fresh - 1
+            }
+        };
+        let def = Arc::new(crate::sema::defs::Def { method: true, ..crate::sema::defs::Def::of(&d, Arc::new(body), Some(place)) });
         if sig.pure && !crate::sema::check::pure_body(&def.body, &[]) {
             return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()));
         }
-        out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before: None }));
+        let before = earlier.map(|(e, was)| (kept_wheres(&e, &was, &vars), crate::sema::defs::sig_of(&e), def.sig.clone()));
+        out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before }));
         methods.push(Method::Def { def, vars, cell: Default::default() });
     }
     let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
-    crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));
-    Ok(Some(Read { imp, defs: out }))
+    put(&imp);
+    Ok(Read { imp, defs: out })
 }
 
-/// What the item `item` of an implementation, `marked` `@structural`, changes of `had`, which it defines
-/// again; `None` where it is the same.
-fn impl_changed(had: &ImplDef, marked: bool, item: &str) -> Option<String> {
-    if marked != had.marked {
-        return Some(format!("it is {}@structural", if marked { "" } else { "not " }));
+/// The method `k` of `o`, an implementation defined again, where it is a `def`: it and the letters its type variables stand for.
+#[cold]
+fn earlier_method(o: &ImplDef, k: usize) -> Option<(Arc<crate::sema::defs::Def>, Vec<u32>)> {
+    match &o.methods()[k] {
+        Method::Def { def, vars, .. } => Some((def.clone(), vars.clone())),
+        _ => None,
     }
-    let before = written_methods(had.item.as_str());
-    written_methods(item).into_iter().find(|m| !before.contains(m)).map(|(name, _)| format!("the method {name} is written otherwise"))
 }
 
-/// The methods an `impl` item writes, each by its name and its tokens, which tell two apart.
-fn written_methods(item: &str) -> Vec<(String, String)> {
-    let method = |text: &str| {
-        let toks = crate::parse::lexer::lex(text).ok()?;
-        let i = crate::parse::reader::after_attrs(&toks, 2);
-        let name = match toks.get(i + 1).map(|t| t.tok) {
-            Some(Tok::Name(n) | Tok::Sym(n, _)) => n.to_string(),
-            _ => return None,
-        };
-        Some((name, format!("{:?}", toks.iter().map(|t| t.tok).collect::<Vec<_>>())))
-    };
-    inner_items(item, 1).into_iter().filter_map(method).collect()
+/// The constraints of `e`, a method whose type variables stand for the letters `was`, on the type
+/// variables of the method defined again in its place, which stand for `vars`.
+#[cold]
+fn kept_wheres(e: &crate::sema::defs::Def, was: &[u32], vars: &[u32]) -> WhereCell {
+    let mine = |k: u32| vars.iter().position(|v| *v == was[k as usize]).map(|j| j as u32);
+    let wheres = WhereCell::default();
+    wheres.set(sorted(e.wheres.get().into_iter().filter_map(|(k, t)| Some((mine(k)?, t))).collect()));
+    wheres
 }
 
 /// A method an `impl` item writes: the place of its part, its tokens and, for an `extern` one

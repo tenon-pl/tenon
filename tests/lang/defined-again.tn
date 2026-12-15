@@ -110,12 +110,63 @@ a = (acc ("ann", 3))
 # expect error: trait sized is defined again in module program, and differently: its methods are in another order
 
 # ---
+# An impl defined again replaces the bodies of its methods, as a def defined again does: every call
+# runs the later body.
+(import imports.flow)
+(trait (sized a) (bulk x:a) num (big x:a) num)
+(impl (sized num) (def (bulk x) x) (def (big x) x * 10))
+(def (twice n:num) (bulk n) + (bulk n))
+(print (twice 1) (big 2))
+(impl (sized num) (def (big y) y * 100) (def (bulk x) x + 1))
+(print (twice 1) (big 2))
+
+# expect stderr: 4 200
+# expect stderr: 4 200
+
+# ---
+# The later body may need less of the impl's letters; the impl keeps what it needed.
+(import imports.flow)
+(trait (sized a) (bulk x:a) num)
+(type (box a) <full: a | empty>)
+(impl (sized (box a)) (def (bulk x) x |> (case (full v) (bulk v) empty 0)))
+(impl (sized num) (def (bulk x) x))
+(impl (sized (box a)) (def (bulk x) x |> (case full 1 empty 0)))
+(print (bulk (full 7)) (bulk (full (full 7))))
+
+# expect stderr: 1 1
+
+# ---
+(import imports.flow)
+(trait (sized a) (bulk x:a) num)
+(type (box a) <full: a | empty>)
+(impl (sized (box a)) (def (bulk x) x |> (case full 1 empty 0)))
+(impl (sized (box a)) (def (bulk x) x |> (case (full v) (bulk v) empty 0)))
+
+# expect error: def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized
+
+# ---
+(import imports.flow)
+(trait (sized a) (bulk x:a) num (big x:a) num)
+(impl (sized num) (def (bulk x) x) (def (big x) x))
+(impl (sized num) (def (bulk x) x))
+
+# expect error: (impl (sized num)) has no big: write (def (big x) ...)
+
+# ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
 (impl (sized num) (def (bulk x) x))
-(impl (sized num) (def (bulk x) x + 1))
+(impl (sized num) (def (bulk x) x) (def (big x) x))
 
-# expect error: (impl (sized num)) is defined again in module program, and differently: the method bulk is written otherwise
+# expect error: big is no method of sized; its methods: bulk
+
+# ---
+(import imports.flow)
+(type t <t: num>)
+(impl (show t) (def (show x) "t"))
+(impl @structural (show t) (def (show x) "t"))
+
+# expect error: (impl (show t)) is defined again in module program, and differently: it is @structural
 
 # ---
 (import imports.flow)
