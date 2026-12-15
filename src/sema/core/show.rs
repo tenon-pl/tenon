@@ -30,7 +30,7 @@ impl Display for Term {
             Kind::Apply(g, args) => write!(f, "({g})({})", List(args, ", ")),
             Kind::Fn(g) => {
                 let holds = if g.holds == Holds::Shares { "&" } else { "" };
-                write!(f, "fn[{holds}{}]({}){{ {} }}", names(&g.uses), names(&g.params), g.body)
+                write!(f, "fn[{holds}{}]({}){{ {} }}", names(&g.uses.list), names(&g.params), g.body)
             }
             Kind::Tuple(ts) => write!(f, "({})", List(ts, ", ")),
             Kind::Case(c) => {

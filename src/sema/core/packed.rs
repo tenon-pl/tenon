@@ -238,7 +238,7 @@ impl Unpack<'_> {
                 let of = opt(self.word());
                 Kind::Fn(Box::new(Fn {
                     holds: if flags & 1 == 1 { Holds::Copies } else { Holds::Shares },
-                    uses: Vec::new(),
+                    uses: Uses::default(),
                     params: self.list(n, Self::word),
                     body: self.term(),
                     node: (flags & 2 == 2).then_some(node),

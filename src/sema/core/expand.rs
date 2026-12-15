@@ -394,7 +394,7 @@ impl<'f> Put<'_, '_, 'f> {
                     None => (f.node.filter(|_| !self.waiting()), None),
                 };
                 let params = f.params.iter().map(|p| self.var(*p)).collect();
-                Kind::Fn(Box::new(Fn { holds: f.holds, uses: Vec::new(), params, body: self.term(&f.body), node, of }))
+                Kind::Fn(Box::new(Fn { holds: f.holds, uses: Uses::default(), params, body: self.term(&f.body), node, of }))
             }
             Kind::Tuple(ts) => Kind::Tuple(self.terms(ts)),
             Kind::Case(c) => Kind::Case(Box::new(Case {

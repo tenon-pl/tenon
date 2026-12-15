@@ -27,6 +27,7 @@ use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
 pub(crate) use expand::Inlines;
+pub(crate) use uses::listed;
 pub(crate) use draft::{def, tops};
 pub(crate) use writer::{Ends, Left, Tops, value_of};
 
@@ -62,6 +63,12 @@ pub(crate) struct Code {
     pub(crate) nodes: Vec<Pipe>,
     /// It may assign a global variable no scope in it ends.
     pub(crate) binds: bool,
+    /// For each variable, the depth (`Uses::depth`) of the innermost function value holding all the
+    /// places it is met, 0 for none.
+    pub(crate) outer: Vec<u32>,
+    /// For each variable, whether it is bound in two places, or in a function value it is from
+    /// outside of, which may run more than once.
+    pub(crate) again: Vec<bool>,
 }
 
 /// A term and its type.
@@ -149,8 +156,7 @@ pub(crate) enum Holds {
 #[derive(Clone)]
 pub(crate) struct Fn {
     pub(crate) holds: Holds,
-    /// The variables from outside it uses, in increasing order.
-    pub(crate) uses: Vec<VarId>,
+    pub(crate) uses: Uses,
     pub(crate) params: Vec<VarId>,
     pub(crate) body: Term,
     /// The number of the node it is written as (`host::fun::node`), where that is the same
@@ -158,6 +164,20 @@ pub(crate) struct Fn {
     pub(crate) node: Option<u64>,
     /// The variable whose function value it is, taken by other parameters (`Writer::taken`).
     pub(crate) of: Option<VarId>,
+}
+
+/// What a function value uses from outside it, written by `uses::uses`. A variable met in it is
+/// from outside where `Code::outer` of it is below `depth`.
+#[derive(Clone, Default)]
+pub(crate) struct Uses {
+    /// The number of function values it is in, itself included.
+    pub(crate) depth: u32,
+    /// Those variables, in increasing order, written only where it `Holds::Copies`.
+    pub(crate) list: Vec<VarId>,
+    /// It uses some.
+    pub(crate) any: bool,
+    /// It uses one that `Code::again` marks.
+    pub(crate) again: bool,
 }
 
 #[derive(Clone)]

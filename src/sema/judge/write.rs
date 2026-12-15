@@ -58,7 +58,7 @@ pub(super) fn read(v: VarId, t: T) -> Term {
 
 /// The function value of `params` that runs `body`.
 pub(super) fn function(holds: Kept, params: Vec<VarId>, body: Term, of: Ty) -> Term {
-    Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None, of: None })), of)
+    Term::new(Kind::Fn(Box::new(Fn { holds, uses: crate::sema::core::Uses::default(), params, body, node: None, of: None })), of)
 }
 
 pub(super) fn scope(t: Term) -> Term {
