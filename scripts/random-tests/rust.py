@@ -30,13 +30,13 @@ fn main() {
 
 
 class Seen:
-    """The keys of the items rustc has accepted, kept between runs while rustc, the code that generated
-    Rust calls and this tool stay the same."""
+    """The keys of the items rustc has accepted, kept between runs while rustc, the code that writes
+    Rust and that the Rust calls, and this tool stay the same."""
 
     def __init__(self):
-        files = [p for d in ("src", "tenon-std/src") for p in (ROOT / d).rglob("*.rs")]
+        files = [p for d in ("src", "tenon-std/src", "tenon-rust/src") for p in (ROOT / d).rglob("*.rs")]
         files = [p for p in files if not p.relative_to(ROOT).as_posix().startswith(UNCALLED)]
-        files += [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "tenon-std" / "Cargo.toml", HERE / "src" / "items.rs", HERE / "rust.py"]
+        files += [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "tenon-std" / "Cargo.toml", ROOT / "tenon-rust" / "Cargo.toml", HERE / "src" / "items.rs", HERE / "rust.py"]
         digest = hashlib.sha256(run(["rustc", "-vV"], 60)[1].encode())
         for p in sorted(files):
             digest.update(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
