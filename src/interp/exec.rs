@@ -620,11 +620,14 @@ pub(crate) fn call_closure(env: &Run, c: &Closure, v: Value) -> Result<Value, Er
 }
 
 /// What a closure of a step froze of its frame: the values it reads by place, its cells
-/// (`ByRef::cells`, copies of those it reads), and the sizes of the frame.
+/// (`ByRef::cells`, copies of those it reads), the function arguments it reads by place, and the
+/// sizes of the frame and of its function arguments.
 pub(crate) struct Frozen {
     plain: Box<[(u32, Value)]>,
     cells: Box<[Slot]>,
+    fns: Box<[(u32, Closure)]>,
     size: Size,
+    fns_len: u32,
     /// Where shared, the cells of the innermost call under way, which a call of it made in that one
     /// starts from and gives back what it binds of the run's variables.
     running: RefCell<Option<Rc<Vec<Slot>>>>,
@@ -634,6 +637,7 @@ thread_local! {
     /// Frames for calls of frozen closures, no longer in use and cleared.
     static FROZEN_PLAIN: RefCell<Vec<Vec<Value>>> = const { RefCell::new(Vec::new()) };
     static FROZEN_CELLS: RefCell<Vec<Vec<Slot>>> = const { RefCell::new(Vec::new()) };
+    static FROZEN_FNS: RefCell<Vec<Vec<FnRef<'static>>>> = const { RefCell::new(Vec::new()) };
 }
 
 fn cell(at: At) -> usize {
@@ -656,8 +660,13 @@ impl Frozen {
     /// `f` on a frame of the thread's holding what it froze: each call starts from the copies, or
     /// where `shared`, from what the last call left of the run's variables, its own locals bound
     /// anew in each. Only the places of `code` are cleared after.
-    fn run<T>(&self, code: &ByRef, shared: bool, f: impl FnOnce(&[Value], &[Slot]) -> T) -> T {
-        let (own, n) = (self.size.own as usize, self.size.cells as usize);
+    fn run<T>(&self, code: &ByRef, shared: bool, f: impl FnOnce(&[Value], &[Slot], &[FnRef]) -> T) -> T {
+        let (own, n, k) = (self.size.own as usize, self.size.cells as usize, self.fns_len as usize);
+        let mut fns = FROZEN_FNS.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+        if fns.len() < k {
+            fns.resize_with(k, || FnRef::Gone);
+        }
+        self.fns.iter().for_each(|(at, c)| fns[*at as usize] = FnRef::Val(c.clone()));
         let mut plain = FROZEN_PLAIN.with(|p| p.borrow_mut().pop()).unwrap_or_default();
         if plain.len() < own {
             plain.resize_with(own, || Value::Nothing);
@@ -677,13 +686,13 @@ impl Frozen {
             true => {
                 let cells = Rc::new(cells);
                 let before = self.running.replace(Some(cells.clone()));
-                let r = f(&plain[..own], &cells[..n]);
+                let r = f(&plain[..own], &cells[..n], &fns[..k]);
                 *self.running.borrow_mut() = before;
                 let Ok(cells) = Rc::try_unwrap(cells) else { unreachable!("the cells of the call that ends") };
                 code.cells.iter().enumerate().filter(|(_, u)| !u.own).for_each(|(k, u)| copy_cell(&cells[cell(u.at)], kept(k, u)));
                 (r, cells)
             }
-            false => (f(&plain[..own], &cells[..n]), cells),
+            false => (f(&plain[..own], &cells[..n], &fns[..k]), cells),
         };
         for u in code.cells.iter() {
             let c = &cells[cell(u.at)];
@@ -694,6 +703,8 @@ impl Frozen {
         FROZEN_CELLS.with(|p| p.borrow_mut().push(cells));
         self.plain.iter().for_each(|(s, _)| plain[*s as usize] = Value::Nothing);
         FROZEN_PLAIN.with(|p| p.borrow_mut().push(plain));
+        self.fns.iter().for_each(|(at, _)| fns[*at as usize] = FnRef::Gone);
+        FROZEN_FNS.with(|p| p.borrow_mut().push(fns));
         r
     }
 }
@@ -704,7 +715,7 @@ pub(crate) enum FnValue {
     Copy { code: Arc<CopyCode>, captured: Box<[Value]>, id: Option<u64>, table: Arc<Table> },
     /// The closure of a step, with copies of the locals and function arguments of its frame it
     /// reads (`FnRef::freeze`).
-    Frozen { code: Arc<ByRef>, frame: Frozen, fns: Box<[Option<Closure>]>, shared: bool, id: Option<u64>, table: Arc<Table> },
+    Frozen { code: Arc<ByRef>, frame: Frozen, shared: bool, id: Option<u64>, table: Arc<Table> },
 }
 
 impl FnValue {
@@ -733,10 +744,9 @@ impl FnValue {
                 bind(&code.params, own, cells, v);
                 code.body.run(&mut Ctx { own, v: &View { env, table, plain: &[], cells, fns: &[], next: None } })
             }),
-            FnValue::Frozen { code, frame, fns, shared, table, .. } => {
-                let fns: Vec<FnRef> = fns.iter().map(|c| c.clone().map_or(FnRef::Gone, FnRef::Val)).collect();
-                frame.run(code, *shared, |plain, cells| {
-                    let view = View { env, table, plain, cells, fns: &fns, next: None };
+            FnValue::Frozen { code, frame, shared, table, .. } => {
+                frame.run(code, *shared, |plain, cells, fns| {
+                    let view = View { env, table, plain, cells, fns, next: None };
                     code.call(&view, v)
                 })
             }
@@ -1002,12 +1012,9 @@ impl ByRef {
             c
         });
         let size = Size { own: cx.plain.len() as u32, cells: cx.cells.len() as u32 };
-        let frame = Frozen { plain: plain.collect(), cells: cells.collect(), size, running: RefCell::new(None) };
-        let mut fns: Vec<Option<Closure>> = vec![None; cx.fns.len()];
-        for &k in self.free_fns.iter() {
-            fns[k as usize] = Some(cx.fns[k as usize].freeze(false));
-        }
-        closure_of(FnValue::Frozen { code: self.clone(), frame, fns: fns.into(), shared, id, table: cx.table.clone() })
+        let fns = self.free_fns.iter().map(|&k| (k, cx.fns[k as usize].freeze(false))).collect();
+        let frame = Frozen { plain: plain.collect(), cells: cells.collect(), fns, size, fns_len: cx.fns.len() as u32, running: RefCell::new(None) };
+        closure_of(FnValue::Frozen { code: self.clone(), frame, shared, id, table: cx.table.clone() })
     }
 }
 

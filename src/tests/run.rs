@@ -143,6 +143,18 @@ fn thousands_of_closures_of_steps_are_kept_as_function_values() {
 }
 
 #[test]
+fn closures_of_steps_are_kept_among_thousands_of_function_arguments() {
+    super::install();
+    let n = 2000;
+    let ps: String = (0..n).map(|k| format!(" p{k}:num->num")).collect();
+    let sum = (0..n).map(|k| format!("(p{k} 1)")).collect::<Vec<_>>().join(" + ");
+    let again: String = (0..n).map(|k| if k % 2 == 1 { " (id + 1)".to_string() } else { format!(" p{k}") }).collect();
+    let source = format!("(def @junction (apply step x) (step x))\n(def (f{ps} x:num) (if (x < 1) {sum} (f{again} (x - 1)) 0))\n(def (h x:num) x + 1)\n(f{} 400)", " h".repeat(n));
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some((2 * n).to_string()));
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");
