@@ -89,18 +89,18 @@ impl Open {
     fn atom(&self, a: &Atom, seen: &mut Seen) {
         if let Atom::Local(l) = a
             && let Some(k) = self.index.get(l)
-            && !seen.at[*k]
+            && !seen.read.at[*k]
+            && seen.found.insert(*k)
         {
-            seen.at[*k] = true;
             seen.left -= 1;
         }
     }
 
     /// The positions not `read` yet that `b` reads, in order.
-    fn read_in(&self, b: &Block, read: &[bool]) -> Vec<usize> {
+    fn read_in(&self, b: &Block, read: &Read) -> Vec<usize> {
         let mut seen = Seen::of(read);
         self.reads(b, &mut seen);
-        seen.found(read)
+        seen.sorted()
     }
 
     fn reads(&self, b: &Block, seen: &mut Seen) {
@@ -126,28 +126,45 @@ impl Open {
 
     /// The positions not `read` yet that `b` reads outside the blocks of the statements at `paths`, both in
     /// order.
-    fn outside(&self, b: &Block, paths: &[usize], read: &[bool]) -> Vec<usize> {
+    fn outside(&self, b: &Block, paths: &[usize], read: &Read) -> Vec<usize> {
         let mut seen = Seen::of(read);
         b.stmts.iter().enumerate().for_each(|(k, s)| self.stmt_reads(s, paths.binary_search(&k).is_err(), &mut seen));
         self.atom(&b.ret, &mut seen);
-        seen.found(read)
+        seen.sorted()
     }
 }
 
-/// The positions found read so far, those read before included, and how many are still to find.
-struct Seen {
+/// The positions a block around reads, and how many it does not.
+struct Read {
     at: Vec<bool>,
     left: usize,
 }
 
-impl Seen {
-    fn of(read: &[bool]) -> Seen {
-        Seen { at: read.to_vec(), left: read.iter().filter(|r| !**r).count() }
+impl Read {
+    fn set(&mut self, ks: &[usize], to: bool) {
+        for k in ks {
+            self.at[*k] = to;
+        }
+        self.left = if to { self.left - ks.len() } else { self.left + ks.len() };
+    }
+}
+
+/// The positions found read that a block around does not, and how many are still to find.
+struct Seen<'a> {
+    read: &'a Read,
+    found: rustc_hash::FxHashSet<usize>,
+    left: usize,
+}
+
+impl Seen<'_> {
+    fn of(read: &Read) -> Seen<'_> {
+        Seen { read, found: Default::default(), left: read.left }
     }
 
-    /// The positions found that were not `read` before, in order.
-    fn found(&self, read: &[bool]) -> Vec<usize> {
-        (0..read.len()).filter(|k| self.at[*k] && !read[*k]).collect()
+    fn sorted(self) -> Vec<usize> {
+        let mut out: Vec<usize> = self.found.into_iter().collect();
+        out.sort_unstable();
+        out
     }
 }
 
@@ -166,7 +183,7 @@ type Others = FastMap<usize, bool>;
 /// where that is not its own, and whether the block is one of several of which one runs, which reads
 /// positions into locals of its own.
 struct Walk {
-    read: Vec<bool>,
+    read: Read,
     to: FastMap<LocalId, LocalId>,
     own: bool,
 }
@@ -226,7 +243,7 @@ impl Reuse<'_> {
             b.stmts.splice(0..0, unpack);
             return false;
         };
-        self.apply(b, &o, plan, &mut Walk { read: vec![false; o.at.len()], to: FastMap::default(), own: false });
+        self.apply(b, &o, plan, &mut Walk { read: Read { at: vec![false; o.at.len()], left: o.at.len() }, to: FastMap::default(), own: false });
         (a.bind, a.form) = (None, Form::Bare);
         true
     }
@@ -416,7 +433,7 @@ impl Reuse<'_> {
                     put(&mut b.ret, &w.to);
                     b.stmts.iter_mut().enumerate().for_each(|(k, s)| rename_stmt(s, &w.to, at.binary_search(&k).is_err()));
                 }
-                outside.iter().for_each(|k| w.read[*k] = true);
+                w.read.set(&outside, true);
                 let own = std::mem::replace(&mut w.own, true);
                 for (p, plans) in paths {
                     let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &mut b.stmts[p].kind else { continue };
@@ -428,7 +445,7 @@ impl Reuse<'_> {
                     }
                 }
                 w.own = own;
-                outside.iter().for_each(|k| w.read[*k] = false);
+                w.read.set(&outside, false);
                 added.iter().for_each(|l| _ = w.to.remove(l));
                 b.stmts.splice(0..0, reads);
             }
