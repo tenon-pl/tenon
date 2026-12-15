@@ -6,7 +6,7 @@
 //! `@convert` before one that does, then the more specific. More known types only take candidates
 //! away, so a single one left is the answer, or the types written are an error.
 
-use super::types::{Among, T, Types};
+use super::types::{Among, T, Types, key};
 use crate::hash::FastMap;
 use crate::sema::defs::{Def, Role};
 use crate::sema::roles::instance_of;
@@ -317,7 +317,7 @@ impl Roles {
     /// be: those that what is handed on goes to as it is or through a `@convert`.
     pub(super) fn narrow(&self, types: &mut Types, found: &[Candidate], s: &Site, r: &Reader) -> Option<Among> {
         let all = types.among(r.takes)?.clone();
-        let mut may = vec![false; all.len()];
+        let mut may = FastMap::default();
         for c in found {
             types.trial(|types| {
                 let o = self.junctions.all[c.def].open(types);
@@ -325,25 +325,47 @@ impl Roles {
                 if types.unify(o.from, s.from).is_err() {
                     return;
                 }
-                for (may, t) in may.iter_mut().zip(&*all).filter(|(may, _)| !**may) {
-                    *may = types.trial(|types| {
-                        let t = types.fresh(t);
-                        self.goes(types, takes, t, r.equal)
-                    });
+                for k in self.reach(types, takes, &all, r.equal) {
+                    if !may.contains_key(&k) && self.goes_to(types, takes, &all[k], r.equal) {
+                        may.insert(k, ());
+                    }
                 }
             });
         }
-        left(&all, &may)
+        left(&all, may.into_keys().collect())
     }
 
     /// Those of the types `to` may be that a value of type `from` goes to, where they are fewer.
     pub(super) fn narrow_to(&self, types: &mut Types, from: T, to: T) -> Option<Among> {
         let all = types.among(to)?.clone();
-        let may: Vec<bool> = all.iter().map(|t| types.trial(|types| {
-            let t = types.fresh(t);
-            self.goes(types, from, t, false)
-        })).collect();
-        left(&all, &may)
+        let may = self.reach(types, from, &all, false).into_iter().filter(|k| self.goes_to(types, from, &all[*k], false)).collect();
+        left(&all, may)
+    }
+
+    /// The places in `all` of the types that a value of type `from` may go to: by their outermost
+    /// constructors, those of `from` and of what a `@convert` from it makes, where they tell.
+    fn reach(&self, types: &Types, from: T, all: &Among, equal: bool) -> Vec<usize> {
+        let every = || (0..all.len()).collect();
+        if types.is_open(from) || types.is_wrong(from) {
+            return every();
+        }
+        let Some(same) = all.find(types.key_of(from)) else { return every() };
+        let mut at: Vec<usize> = same.into_iter().collect();
+        for c in self.converts.all.iter().filter(|c| !equal && !types.unlike(from, &c.from)) {
+            match &c.to {
+                Ty::Var(_) => return every(),
+                to => at.extend(all.find(key(to)).flatten()),
+            }
+        }
+        at
+    }
+
+    /// `goes` to a type of an `Among`.
+    fn goes_to(&self, types: &mut Types, from: T, to: &Ty, equal: bool) -> bool {
+        types.trial(|types| {
+            let t = types.fresh(to);
+            self.goes(types, from, t, equal)
+        })
     }
 
     /// Whether a value of type `from` may go to `to`, of a known outermost constructor, as it is, or, where
@@ -370,10 +392,11 @@ impl Roles {
     }
 }
 
-/// Those of `all` that `may` keeps, where they are fewer and some.
-fn left(all: &Among, may: &[bool]) -> Option<Among> {
-    let left: Vec<Ty> = all.iter().zip(may).filter(|(_, may)| **may).map(|(t, _)| t.clone()).collect();
-    (!left.is_empty() && left.len() < all.len()).then(|| left.into())
+/// Those at the places `may` in `all`, where they are fewer and some.
+fn left(all: &Among, mut may: Vec<usize>) -> Option<Among> {
+    may.sort_unstable();
+    may.dedup();
+    (!may.is_empty() && may.len() < all.len()).then(|| may.iter().map(|k| all[*k].clone()).collect())
 }
 
 /// Puts a type of its own for each of `ts` still unknown, in a trial.

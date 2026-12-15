@@ -8,12 +8,11 @@ mod rows;
 mod size;
 
 use super::roles::Pattern;
-use super::{Error, Fault, Id, Kind, Outcome, Owner, Reader, Reading, Roles, Solver, T, Untold};
+use super::{Error, Fault, Id, Kind, Outcome, Owner, Owners, Reader, Reading, Roles, Solver, T, Untold};
 use crate::sym::Sym;
 use crate::types::Ty;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// A constraint on types whose variables stand for the unknowns of one problem.
 #[derive(Clone)]
@@ -40,7 +39,7 @@ const FIELDS: &[&[(&str, &[&str])]] = &[
     &[("a?", &["a?"]), ("text", &["num?"]), ("num", &["text"])],
 ];
 
-fn owners(k: usize) -> Arc<[Owner]> {
+fn owners(k: usize) -> Owners {
     FIELDS[k].iter().map(|(t, fs)| {
         let vars = &mut Vec::new();
         Owner { ty: ty(t, vars), fields: fs.iter().map(|f| ty(f, vars)).collect() }

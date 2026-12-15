@@ -44,13 +44,14 @@ pub(super) fn open_field(f: &Fun) -> Option<&crate::types::sums::OpenField> {
 /// Whether `p`, the argument `k` of the field `f`, is read in the same way whichever type has the field: as a
 /// value.
 pub(super) fn reads_alike(f: &crate::types::sums::OpenField, k: usize, p: &Pipe) -> bool {
-    f.reads() || f.owners.iter().filter_map(|o| o.fields.get(k)).all(|t| !t.is_function() && (t.positions().is_none() || !ends_in_tuple(p)))
+    let (functions, tuples) = f.holds(k);
+    f.reads() || !functions && (!tuples || !ends_in_tuple(p))
 }
 
 /// `Judge::instance` of the field `f`, whose type is to be told.
 #[cold]
 fn open_instance(s: &mut Solver, f: &crate::types::sums::OpenField) -> Inst {
-    let mut vars = vec![s.types.one_of(&f.among)];
+    let mut vars = vec![s.types.one_of(f.owners.types())];
     vars.extend(f.owners[0].fields.iter().map(|_| s.types.unknown()));
     let (of, fields) = (vars[0], &vars[1..]);
     let (params, result) = if f.reads() { (vec![of], fields[0]) } else { (fields.iter().copied().chain([of]).collect(), of) };

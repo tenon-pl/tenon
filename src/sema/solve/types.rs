@@ -97,8 +97,11 @@ pub(crate) struct Types {
     stamp: u32,
     held: u32,
     shape: Vec<u32>,
-    /// Lists of the walks, kept for the next one.
+    /// Lists of the walks, kept for the next one; in `walks` each with whether its parts are passed.
     left: Vec<T>,
+    walks: Vec<(T, bool)>,
+    /// The `inner` parts set while links may be undone, and what they were.
+    moved: Vec<(T, T)>,
     pairs: Vec<(T, T, bool)>,
     /// The parts of the types being read (`of`).
     parts: Vec<T>,
@@ -132,6 +135,7 @@ impl Known {
         let mut t = std::mem::take(&mut self.types);
         t.before = t.nodes.len() as u32;
         t.trail.clear();
+        t.moved.clear();
         t.among.clear();
         (t.floor, t.held) = (0, 0);
         t
@@ -143,16 +147,80 @@ impl Known {
 }
 
 /// The types an unknown may be, of two or more outermost constructors, each on type variables of its own.
-pub(crate) type Among = Arc<[Ty]>;
+#[derive(Clone)]
+pub(crate) struct Among(Arc<AmongOf>);
+
+struct AmongOf {
+    all: Box<[Ty]>,
+    /// The place of each by its outermost constructor; none where some has no `Key` or two have one.
+    at: Option<FastMap<Key, u32>>,
+    /// Tells it from every other one made, for `Types::shape`.
+    id: u32,
+}
+
+impl Among {
+    /// Whether one of them is of the outermost constructor of `p`, as `same_head` tells.
+    fn has(&self, p: &Ty) -> bool {
+        match &self.0.at {
+            Some(at) => key(p).is_some_and(|k| at.contains_key(&k)),
+            None => self.iter().any(|q| same_head(q, p)),
+        }
+    }
+
+    /// The place of the one of the outermost constructor `k`, where they are told by it.
+    pub(super) fn find(&self, k: Option<Key>) -> Option<Option<usize>> {
+        let at = self.0.at.as_ref()?;
+        Some(k.and_then(|k| at.get(&k)).map(|i| *i as usize))
+    }
+}
+
+impl FromIterator<Ty> for Among {
+    fn from_iter<I: IntoIterator<Item = Ty>>(all: I) -> Among {
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let all: Box<[Ty]> = all.into_iter().collect();
+        let mut at = FastMap::default();
+        let indexed = all.iter().enumerate().all(|(i, t)| key(t).is_some_and(|k| at.insert(k, i as u32).is_none()));
+        let id = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Among(Arc::new(AmongOf { all, at: indexed.then_some(at), id }))
+    }
+}
+
+impl std::ops::Deref for Among {
+    type Target = [Ty];
+    fn deref(&self) -> &[Ty] {
+        &self.0.all
+    }
+}
+
+impl std::fmt::Debug for Among {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        self.0.all.fmt(f)
+    }
+}
+
+/// The outermost constructor of a type of an `Among`, by which `same_head` tells them apart.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Key {
+    Foreign(Elem),
+    Sum(crate::sym::Full, usize),
+    Rec(crate::sym::Full, usize),
+    Tuple(usize),
+}
+
+/// The `Key` of `t`, where it has one.
+pub(super) fn key(t: &Ty) -> Option<Key> {
+    match t {
+        Ty::Foreign(e, _) => Some(Key::Foreign(*e)),
+        Ty::Sum(s) => Some(Key::Sum(s.def, s.args.len())),
+        Ty::Rec(s) => Some(Key::Rec(s.def, s.args.len())),
+        Ty::Tuple(ts) => Some(Key::Tuple(ts.len())),
+        _ => None,
+    }
+}
 
 /// Whether the types `a` and `b` of two `Among` are of one outermost constructor.
 fn same_head(a: &Ty, b: &Ty) -> bool {
-    match (a, b) {
-        (Ty::Foreign(a, _), Ty::Foreign(b, _)) => a == b,
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b),
-        (Ty::Tuple(a), Ty::Tuple(b)) => a.len() == b.len(),
-        _ => false,
-    }
+    key(a).is_some_and(|k| key(b) == Some(k))
 }
 
 /// Types without unknowns told apart by a number, the same for equal ones: only those that a `unify`
@@ -177,6 +245,7 @@ pub(super) struct Mark {
     nodes: usize,
     args: usize,
     trail: usize,
+    moved: usize,
     floor: u32,
 }
 
@@ -271,8 +340,27 @@ impl Types {
 
     #[cold]
     fn bars(&self, a: T, b: T) -> bool {
-        let out = |a: T, b: T| !self.is_open(b) && self.among(a).is_some_and(|all| all.iter().all(|p| self.unlike(b, p)));
+        let out = |a: T, b: T| !self.is_open(b) && self.among(a).is_some_and(|all| self.like(b, all).is_none());
         out(a, b) || out(b, a)
+    }
+
+    /// The first place in `all` of a type that `t` is not `unlike`.
+    pub(super) fn like(&self, t: T, all: &Among) -> Option<usize> {
+        match self.head(t) {
+            None | Some(Head::Wrong) => all.iter().position(|p| !self.unlike(t, p)),
+            Some(_) => all.find(self.key_of(t)).unwrap_or_else(|| all.iter().position(|p| !self.unlike(t, p))),
+        }
+    }
+
+    /// The `Key` of the outermost constructor of `t`, known.
+    pub(super) fn key_of(&self, t: T) -> Option<Key> {
+        match self.head(t)? {
+            Head::Foreign(e) => Some(Key::Foreign(*e)),
+            Head::Sum(s) => Some(Key::Sum(s.def, s.args.len())),
+            Head::Rec(s) => Some(Key::Rec(s.def, s.args.len())),
+            Head::Tuple => Some(Key::Tuple(self.parts(t).len())),
+            _ => None,
+        }
     }
 
     /// Makes the unknowns `old` and `new` one; whether some type is left for it.
@@ -292,14 +380,14 @@ impl Types {
             }
             (Some(a), Some(b)) => (a.clone(), b.clone()),
         };
-        let both: Vec<Ty> = a.iter().filter(|p| b.iter().any(|q| same_head(p, q))).cloned().collect();
+        let both: Vec<Ty> = a.iter().filter(|p| b.has(p)).cloned().collect();
         match both.len() {
             0 => return false,
             n if n == a.len() => self.link(new, old),
             _ if held => return false,
             n if n == b.len() => self.link(old, new),
             _ => {
-                let to = self.one_of(&both.into());
+                let to = self.one_of(&both.into_iter().collect());
                 self.link(old, to);
                 self.link(new, to);
             }
@@ -334,6 +422,7 @@ impl Types {
         self.nodes.clear();
         self.args.clear();
         self.trail.clear();
+        self.moved.clear();
         self.read.clear();
         self.written.get_mut().clear();
         self.seen.clear();
@@ -535,7 +624,7 @@ impl Types {
     pub(super) fn unlike(&self, t: T, pattern: &Ty) -> bool {
         match (self.head(t), pattern) {
             (_, Ty::Var(_)) | (Some(Head::Wrong), _) => false,
-            (None, _) => self.among(t).is_some_and(|all| !all.iter().any(|p| same_head(p, pattern))),
+            (None, _) => self.among(t).is_some_and(|all| !all.has(pattern)),
             (Some(Head::Foreign(a)), Ty::Foreign(b, _)) => a != b,
             (Some(Head::Sum(a)), Ty::Sum(b)) | (Some(Head::Rec(a)), Ty::Rec(b)) => !a.same_def(b),
             (Some(Head::Tuple), Ty::Tuple(ts)) => ts.len() != self.parts(t).len(),
@@ -608,12 +697,7 @@ impl Types {
                 None => {
                     own(0, (false, r.0));
                     if let Some(all) = self.made_among(r) {
-                        out.push(9 | (all.len() as u32) << 4);
-                        all.iter().for_each(|t| match t {
-                            Ty::Sum(s) | Ty::Rec(s) => out.extend([s.def.module.0, s.def.name.0]),
-                            Ty::Foreign(e, _) => out.extend([0, e.number()]),
-                            t => out.extend([1, t.positions().map_or(0, |ts| ts.len() as u32)]),
-                        });
+                        out.extend([9 | (all.len() as u32) << 4, all.0.id]);
                     }
                 }
                 Some(Head::Held(k)) => own(1, (true, *k)),
@@ -657,39 +741,67 @@ impl Types {
         }
     }
 
-    /// `f` on each unknown in `ts`; notes the types found without any.
+    /// `f` on each unknown in `ts`; notes the types found without any, and of each other one the part
+    /// that holds all its unknowns (`Node::inner`).
     fn walk(&mut self, ts: &[T], f: &mut dyn FnMut(T)) {
         if ts.iter().all(|t| self.nodes[self.root(*t).0 as usize].closed) {
             return;
         }
-        self.stamp += 1;
+        // `seen` is the stamp where a walk came to a node, one more where it holds no unknown.
+        self.stamp += 2;
         self.seen.resize(self.nodes.len(), 0);
-        let mut left = std::mem::take(&mut self.left);
+        let mut left = std::mem::take(&mut self.walks);
         left.clear();
-        left.extend(ts.iter().rev());
-        let mut passed = Vec::new();
-        let mut any = false;
-        while let Some(t) = left.pop() {
+        left.extend(ts.iter().rev().map(|t| (*t, false)));
+        while let Some((t, done)) = left.pop() {
+            if done {
+                self.passed(t);
+                continue;
+            }
             let r = self.inner(t);
             let n = &self.nodes[r.0 as usize];
-            if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) == self.stamp {
+            if n.closed || std::mem::replace(&mut self.seen[r.0 as usize], self.stamp) >= self.stamp {
                 continue;
             }
             match n.head {
-                None => {
-                    any = true;
-                    f(r);
-                }
+                None => f(r),
                 Some(_) => {
-                    passed.push(r);
-                    left.extend(self.own_parts(r).iter().rev());
+                    left.push((r, true));
+                    left.extend(self.own_parts(r).iter().rev().map(|p| (*p, false)));
                 }
             }
         }
-        if !any && self.trials == 0 && self.trail.is_empty() {
-            passed.iter().for_each(|r| self.nodes[r.0 as usize].closed = true);
+        self.walks = left;
+    }
+
+    /// `walk` came to all the parts of `r`: it is closed where none holds an unknown, and where one holds all,
+    /// that is its `inner` one, to be undone with the links it rests on.
+    fn passed(&mut self, r: T) {
+        let (from, to) = self.nodes[r.0 as usize].args;
+        let mut open = None;
+        for k in from..to {
+            let q = self.inner(self.args[k as usize]);
+            if self.nodes[q.0 as usize].closed || self.seen[q.0 as usize] == self.stamp + 1 {
+                continue;
+            }
+            match open {
+                Some(o) if o != q => return,
+                _ => open = Some(q),
+            }
         }
-        self.left = left;
+        let stable = self.trials == 0 && self.trail.is_empty();
+        match open {
+            None => {
+                self.seen[r.0 as usize] = self.stamp + 1;
+                self.nodes[r.0 as usize].closed |= stable;
+            }
+            Some(q) => {
+                if !stable {
+                    self.moved.push((r, self.nodes[r.0 as usize].inner));
+                }
+                self.nodes[r.0 as usize].inner = q;
+            }
+        }
     }
 
     fn occurs(&mut self, u: T, t: T) -> bool {
@@ -818,7 +930,7 @@ impl Types {
     }
 
     pub(super) fn mark(&mut self) -> Mark {
-        Mark { nodes: self.nodes.len(), args: self.args.len(), trail: self.trail.len(), floor: self.floor }
+        Mark { nodes: self.nodes.len(), args: self.args.len(), trail: self.trail.len(), moved: self.moved.len(), floor: self.floor }
     }
 
     /// Undoes the links made since `m`; what was made since stays.
@@ -828,6 +940,15 @@ impl Types {
         }
         // What was made since may hold an unknown that was linked to a type without.
         self.numbers.of.truncate(m.nodes);
+        if self.moved.len() > m.moved {
+            for (t, inner) in self.moved.drain(m.moved..).rev() {
+                self.nodes[t.0 as usize].inner = inner;
+            }
+            // What was made since may have taken the `inner` of a part.
+            for (k, n) in self.nodes.iter_mut().enumerate().skip(m.nodes) {
+                n.inner = T(k as u32);
+            }
+        }
     }
 
     /// Goes back to `m`, without what was made and linked since.
@@ -859,6 +980,7 @@ impl Types {
     /// The unknowns bound since the last call, whose links stay; the list is given back by `kept`.
     pub(super) fn settled(&mut self) -> Vec<T> {
         let mut bound = std::mem::take(&mut self.trail);
+        self.moved.clear();
         bound.retain(|t| self.nodes[t.0 as usize].head.is_none());
         bound
     }

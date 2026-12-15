@@ -94,12 +94,24 @@ fn what_is_written_nests_to_any_depth() {
     assert_eq!(gives(nest("(list.one ", "1", ")", 10000)), nest("[", "1", "]", 10000));
     let taken: String = (1..3000).map(|k| format!("(a{k}, b{k}) = a{}\n", k - 1)).collect();
     assert_eq!(gives(format!("(def (f x) {})\na0 = (f 1) |> id\n{taken}a2999", nest("(", "x", ", 1)", 3000))), "(1, 1)");
+    let parts: String = (0..2000).map(|k| format!("(_, a{}) = a{k} |> ", k + 1)).collect();
+    assert_eq!(gives(format!("(def (f x) a0 = {} |> {parts}a2000)\n(f 1)", nest("((list.one 1), ", "x", ")", 2000))), "1");
     let maps = format!("(def @junction (apply step x) (step x))\n(def @junction (map step l) (list.map step l))\n(def (inc x:num) x + 1)\n{} |> {}", nest("(list.one ", "1", ")", 4000), nest("(list.map ", "inc", ")", 4000));
     assert_eq!(gives(maps), nest("[", "2", "]", 4000));
     let calls = |n: usize| (1..n).map(|k| format!("(def (g{k}x x) (g{}x x))\n", k - 1)).collect::<String>();
     assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
     let chain = "(type @derive show chain <end | link: (head: num, rest: chain)>)\n(def (grow n:num c:chain) (if n (grow (n - 1) (link (.rest = c, .head = 1))) c c))";
     assert_eq!(gives(format!("{chain}\n(grow 5000 end)")), nest("(link (.head = 1, .rest = ", "end", "))", 5000));
+}
+
+#[test]
+fn a_field_of_one_name_is_changed_through_thousands_of_types() {
+    super::install();
+    let n = 1500;
+    let types: String = (0..n).map(|k| format!("(type t{0} <t{0}: (a: t{k}, n: num)>)\n", k + 1)).collect();
+    let change = format!("{}(.n = .n + 1){}", "(.a = (.a |> ".repeat(n), "))".repeat(n));
+    let p = passes(&format!("(def @junction (apply step x) (step x))\n(type t0 <t0: (n: num, a: num)>)\n{types}(def (g x:t{n}) x |> {change})\n1"));
+    assert_eq!(execute(&p, &Options::default()).unwrap().written.as_deref(), Some("1"));
 }
 
 #[test]
