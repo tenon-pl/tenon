@@ -253,6 +253,7 @@ impl<'a> Items<'a> {
         if let Some(e) = open {
             return Err(e);
         }
+        j.note_fields();
         let defined = j.steps.items.iter().flat_map(|(ss, _)| ss).find_map(|s| match s {
             Stmt::Global(k, t) if crate::interp::vars::type_of(*k).is_none() => Some(w.ty(type_of(t))),
             _ => None,

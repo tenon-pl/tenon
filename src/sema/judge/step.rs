@@ -440,13 +440,14 @@ impl<'a> Judge<'a> {
     /// The call of the field that `id` asked the type of, now known: as if that was written.
     #[cold]
     pub(super) fn read_field(&mut self, s: &mut Solver, id: Id) {
-        let Some(OpenCall { f, i, mut vars, need, body, gives, filled }) = self.fields.remove(&id) else { return };
+        let Some(OpenCall { f, i, cell, mut vars, need, body, gives, filled }) = self.fields.remove(&id) else { return };
         self.field_waited |= s.was_stuck(id);
         let Some((args, open)) = filled else { return };
         self.body = body;
         let (of, given) = (vars[0], vars.split_off(1));
         let Some(Con::Sum(sum) | Con::Rec(sum)) = s.types.head(of) else { return };
         let (to, owner) = f.of(sum.def);
+        self.fields_found.push((cell, sum.def));
         for (t, declared) in args.iter().zip(&owner.fields).filter(|_| !f.reads()) {
             let Kind::Later(k) = t.kind else { continue };
             self.declared.insert(k, declared);
@@ -519,7 +520,7 @@ impl<'a> Judge<'a> {
             self.need(Some(&args.cell), Need::Field(None, Vec::new()));
             self.needs.len() - 1
         });
-        self.fields.insert(id, OpenCall { f, i, vars: std::mem::take(&mut inst.vars), need, body: self.body, gives: inst.result, filled: None });
+        self.fields.insert(id, OpenCall { f, i, cell: &args.cell, vars: std::mem::take(&mut inst.vars), need, body: self.body, gives: inst.result, filled: None });
         self.unfilled.push(id);
     }
 

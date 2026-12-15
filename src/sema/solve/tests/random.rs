@@ -539,19 +539,17 @@ fn programs(fields: bool, more: &[u64]) {
             }
         }
         // Where no junction hands a value on as it is, a value of unknown type has no such rule.
-        for k in if std::ptr::eq(defs, &LISTS) { 0..0 } else { 0..sig } {
-            let t = &f.types[k as usize];
-            if t.has_vars() || *t == Ty::Nothing {
-                continue;
-            }
-            let more: Vec<C> = cs.iter().cloned().chain([C::Equal(Ty::Var(k), t.clone())]).collect();
+        let sigs = if std::ptr::eq(defs, &LISTS) { 0..0 } else { 0..sig };
+        let written: Vec<C> = sigs.filter_map(|k| Some((k, &f.types[k as usize])).filter(|(_, t)| !t.has_vars() && **t != Ty::Nothing)).map(|(k, t)| C::Equal(Ty::Var(k), t.clone())).collect();
+        if !written.is_empty() {
+            let more: Vec<C> = cs.iter().cloned().chain(written.iter().cloned()).collect();
             match solved(defs, &more, n, None, None) {
                 Ok(mut o) => {
-                    o.by.remove(&vec![cs.len()]);
+                    (cs.len()..more.len()).for_each(|k| _ = o.by.remove(&vec![k]));
                     // What was read as a value, nothing telling, may be read as the function it gives.
                     let same = o.by.iter().all(|(path, b)| f.by.get(path).is_none_or(|a| a == b || a == "read(value)"));
                     if o.types[..sig as usize] != f.types[..sig as usize] || !same {
-                        hole("written", format!("{k} written {t}: {}", shown(&Ok(o))));
+                        hole("written", format!("{written:?}: {}", shown(&Ok(o))));
                     }
                 }
                 // What is taken for a type nothing tells is told sooner, so it meets other uses:
@@ -560,7 +558,7 @@ fn programs(fields: bool, more: &[u64]) {
             }
         }
     }
-    eprintln!("{solved_ones} of {rounds} programs have types; {errors} times writing one out asks for another");
+    eprintln!("{solved_ones} of {rounds} programs have types; {errors} times writing them out asks for another");
     let text: Vec<String> = holes.iter().map(|(k, (n, t))| format!("{k}, {n} times; {t}")).collect();
     assert!(holes.is_empty(), "{}", text.join("\n\n"));
 }

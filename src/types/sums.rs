@@ -465,7 +465,12 @@ impl OpenField {
 
     /// The fields as written.
     pub(crate) fn shown(&self) -> String {
-        self.change.as_ref().map_or_else(|| format!(".{}", self.fields[0]), Changes::shown)
+        self.change.as_ref().map_or_else(|| format!(".{}", self.fields[0]), |c| c.shown(None))
+    }
+
+    /// The field it reads as written here, of the type `found` where the check told it.
+    pub(crate) fn read_written(&self, found: Option<Full>) -> String {
+        written(&self.fields, found).swap_remove(0)
     }
 
     /// `.name is a field of person and dog`.
@@ -527,25 +532,31 @@ pub struct Place {
 }
 
 impl Changes {
-    /// How its fields are written here, with the dot: with their type where they do not tell it alone.
-    pub(crate) fn written(&self) -> Vec<String> {
-        let typed = self.of.as_ref().filter(|c| !matches!(together(&self.fields), Ok((all, _)) if all.len() == 1 && all[0].full() == c.alias.full()));
-        let written = |f: &Sym| match typed {
-            Some(c) => format!(".{}.{f}", shown_alias(c.alias.full())),
-            None => format!(".{f}"),
-        };
-        self.fields.iter().map(written).collect()
+    /// How its fields are written here, of its type or else of the type `found` where the check told it.
+    pub(crate) fn written(&self, found: Option<Full>) -> Vec<String> {
+        written(&self.fields, self.of.as_ref().map(|c| c.alias.full()).or(found))
     }
 
     /// The step without its values, for messages.
-    pub(crate) fn shown(&self) -> String {
+    pub(crate) fn shown(&self, found: Option<Full>) -> String {
         const MOST: usize = 4;
-        let mut all: Vec<String> = self.written().into_iter().take(MOST).map(|f| format!("{f} = ...")).collect();
+        let mut all: Vec<String> = self.written(found).into_iter().take(MOST).map(|f| format!("{f} = ...")).collect();
         if self.fields.len() > MOST {
             all.push("...".into());
         }
         format!("({})", all.join(", "))
     }
+}
+
+/// The fields `fields`, read or changed together, of the type `of`, as written here with the dot: with
+/// their type where they alone do not tell it.
+pub(crate) fn written(fields: &[Sym], of: Option<Full>) -> Vec<String> {
+    let typed = of.filter(|t| !matches!(together(fields), Ok((all, _)) if all.len() == 1 && all[0].full() == *t));
+    let written = |f: &Sym| match typed {
+        Some(t) => format!(".{}.{f}", shown_alias(t)),
+        None => format!(".{f}"),
+    };
+    fields.iter().map(written).collect()
 }
 
 /// The `Changes` of the built-in `b`, where it changes fields.

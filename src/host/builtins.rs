@@ -534,7 +534,7 @@ impl Builtin {
     /// The name as the parse under way writes it (`names::shown`), or the step without its values.
     pub(crate) fn shown(&self) -> String {
         match &self.imp {
-            Impl::Change(c) => return c.shown(),
+            Impl::Change(c) => return c.shown(None),
             Impl::OpenField(o) => return o.shown(),
             _ => {}
         }

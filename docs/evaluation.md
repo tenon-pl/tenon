@@ -521,7 +521,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 
 **The choice holds for the final types**
 
-- The `@junction` and the `@convert` chosen are the only ones the rules of sections 3.2 and 3.3 give for the final types. When the final types would give another, or several alike, it is an error: `(def (f p:[num]->[num] g) g |> id |> p)` finds `g` a `[num]`, and for a `[num]` before `id` both `apply` and `map` match. It is the rule that writing the types found changes nothing ([Function definitions](functions.md#untyped-params) section 2.3).
+- The `@junction` and the `@convert` chosen are the only ones the rules of sections 3.2 and 3.3 give for the final types. When the final types would give another, or several alike, it is an error: `(def (f p:[num]->[num] g) g |> id |> p)` finds `g` a `[num]`, and for a `[num]` before `id` both `apply` and `map` match. It is the rule that writing all the types found together changes nothing ([Function definitions](functions.md#untyped-params) section 2.3).
 
 **Whether a value or a function is taken**
 

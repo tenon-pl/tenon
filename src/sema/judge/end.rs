@@ -62,6 +62,11 @@ impl Scope {
 }
 
 impl Judge<'_> {
+    /// Writes to the call of each field whose type the check told the type found, for printing.
+    pub(super) fn note_fields(&self) {
+        self.fields_found.iter().for_each(|(cell, t)| cell.set_field(*t));
+    }
+
     /// Solves the constraints `s` read: the first thing wrong in the text.
     pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), String> {
         let all = s.solve(self).err().unwrap_or_default();
@@ -218,6 +223,7 @@ pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes,
             debug_assert!(may || same.is_ok(), "`may_change` passes over this: {same:?}");
             same?;
         }
+        j.note_fields();
         Ok(found)
     });
     scope.done(s);

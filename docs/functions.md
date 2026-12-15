@@ -284,10 +284,18 @@ A parameter with no written type gets its kind from its type, which the check in
 - **The kind is decided by the type, the type by the uses.** It is a function parameter when written in step position reading the previous step's output (`g |> p`), called with arguments (`(p x)`), or passed to another function's function parameter, and also when the value it gives goes where a function is taken: `h` in `(kk h) |> tk`, where `(def (kk g) g)` and `tk` takes `g:num->num`. Otherwise it is a value parameter.
 - **A call gives it its number of parameters.** `(f a b)` has the two written and `x |> f` one, whatever the other uses are, also where `_`s are written for it. A use that needs another number is an error: in `(def (u f) (f 1) + (t2 f))`, with `t2` of section 2.2, `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`. With `f:num->num->num` written, `(f 1)` is the function of the other parameter. So writing the type the check gives never changes how such a call is read.
 - Passed to a value parameter, or written where any other value is, it gives what it holds. All its uses, as a value and as a function, must agree on one type. Written alone as a step with no previous step's output to read, it is a value too: the `x` of `(def (f x) (inc (x |> inc)))` is a `num`.
-- **Writing the parameter types the check finds changes nothing in how a program is read**; a type variable is written `_`. Where they would change it, the program without them is an error that asks for the types. A name without a type written alone is a value, and one with a function type written reads the value before it, so this shows where a parameter turns out to be a function (the examples are below):
+- **Writing the types the check finds for all the parameters together changes nothing in how a program is read**: those of every function of a group of `def`s that call each other, with their type variables left to the check. Where they would change it, the program without them is an error that asks for the types. A name without a type written alone is a value, and one with a function type written reads the value before it, so this shows where a parameter turns out to be a function (the examples are below):
   - read as a value after a step that gives one, where it would be called on that value; in an `@inline` body the value at the call is such a value too (section 4);
   - in an argument that would then be the body of a function and not a value;
   - and for any type, where a junction told it and would have had a choice with it known ([Evaluation](evaluation.md#pending-types) section 3.5).
+- The rule is for all of them written together. With only some written, the others may be found of other types: a type that nothing else tells is that of the place a value goes to or of the value given there (the same section), and a type written tells it sooner. With the `@convert` that makes a value the some of it ([Evaluation](evaluation.md#convert) section 3.3):
+
+  ```
+  (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: arith
+  (def (g x:num? y:num) (g (opt.some 1) 2) + (g y 3))   # the same
+  (def (g x:num? y) (g (opt.some 1) 2) + (g y 3))       # (g x:num? y:num?) a where a: arith
+  ```
+
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as, also alone where a function is taken (section 2.2) and after a step that gives a value. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.
@@ -519,7 +527,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts t
   ```
 
 - A parameter with no written type written alone as the first step of the body is its value, as in a `def` without `@inline`, and does not read the value at the call: `(def @inline (k x y) x |> (print y))`. One written with a function type, `x:num->num`, is called there on the value at the call. `x:_` is the value too.
-- So the rule of section 2.3, that writing the types found changes nothing, holds for the value at the call too, wherever it is read: at the start of the body, after a step that gives no value (an assignment, `print`), in an argument, an operand, a call in a position of a tuple or the value given to `case`, in parentheses or not. After `(def (tk g:num->num) (g 1))` and `(def (inc n:num) n + 1)`:
+- So the rule of section 2.3, that writing all the types found together changes nothing, holds for the value at the call too, wherever it is read: at the start of the body, after a step that gives no value (an assignment, `print`), in an argument, an operand, a call in a position of a tuple or the value given to `case`, in parentheses or not. After `(def (tk g:num->num) (g 1))` and `(def (inc n:num) n + 1)`:
   - `(def @inline (z x) x |> tk)` is the error of that rule;
   - `(def @inline (z x:_) x |> tk)` gives `tk` the function `x` holds, and `(z inc)` is 2;
   - `(def @inline (z x:num->num) x |> inc)` calls `x` on the value at the call, and `5 |> (z inc)` is 7;

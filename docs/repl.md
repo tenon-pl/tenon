@@ -168,6 +168,7 @@ num is a module
 - The types of variables are written as they were entered, or left out where they were.
 - The library imports at the start of the program come first, then operator and literal declarations, then types, traits and impls, then the other items in the order read, one per line; a `def` has its signature comment on the line before it.
 - Each function is listed once, with its last definition, at the position of its first definition.
+- A field is written with its type where the fields written with it do not tell the type alone among all the types of the program ([Sum types, case and type definitions](sums.md#fields) section 8), so a type defined after it with the field too does not change how it reads back.
 - A statement is written on one line, its steps joined in order into one pipeline. A first step that binds a top-level local variable is put in parentheses: `(a = 3)`, since `a = 3` would define a global variable.
 - Reading the result back need not run like the session; to reproduce a session, use `:save`.
 

@@ -307,3 +307,20 @@
 (import toy)
 (def @inline (f n) limit = n)
 (def (toy.steps g) g |> rewrite |> (f 2))
+
+# ---
+# functions.md section 2.3: with all the types found written together a program is read the same; with
+# only some written, the others found may differ.
+(import imports.flow)
+(def (g x y) (g (opt.some 1) 2) + (g y 3))
+(def (h x:num? y:num) (h (opt.some 1) 2) + (h y 3))
+(def (k x:num? y) (k (opt.some 1) 2) + (k y 3))
+1
+
+# expect signature g: (g x:num? y:num) a where a: arith
+# expect signature h: (h x:num? y:num) a where a: arith
+# expect signature k: (k x:num? y:num?) a where a: arith
+# expect warning: def (g x y): parameter x is never used in the body
+# expect warning: def (h x y): parameter x is never used in the body
+# expect warning: def (k x y): parameter x is never used in the body
+# expect value: 1

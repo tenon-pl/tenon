@@ -498,15 +498,10 @@ impl Space {
         all
     }
 
-    /// How the function that reads a field, `n` (`.TYPE.f`) of the module `m`, is written here:
-    /// `.f` where no other type here has it, else with its type.
+    /// How the function that reads a field, `n` (`.TYPE.f`) of the module `m`, is written here.
     fn shown_field(&self, m: Sym, n: Sym) -> String {
         let (t, f) = split(&n[1..]);
-        let full = Full::new(m, Sym::of(t));
-        match &self.with_field(Sym::of(f))[..] {
-            [a] if a.full() == full => format!(".{f}"),
-            _ => format!(".{}.{f}", self.shown_type(full)),
-        }
+        crate::types::sums::written(&[Sym::of(f)], Some(Full::new(m, Sym::of(t)))).swap_remove(0)
     }
 
     /// How the full name of the alias `f` is written here: short where its module is seen
