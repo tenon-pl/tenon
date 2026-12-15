@@ -24,7 +24,10 @@ impl<'f> Fc<'f> {
                     }
                     let v = self.made_arg(g, a)?;
                     let t = self.fresh("a");
-                    writeln!(sets, "let {t} = rt::FnArg::Made({v});").unwrap();
+                    match self.piece {
+                        Some(_) => writeln!(sets, "let {t} = {v};").unwrap(),
+                        None => writeln!(sets, "let {t} = rt::FnArg::Made({v});").unwrap(),
+                    }
                     tmps.push((q.local, t));
                     continue;
                 }
@@ -52,6 +55,22 @@ impl<'f> Fc<'f> {
                     tmps.push((l, t));
                 }
                 None => {}
+            }
+            if self.piece.is_some() {
+                let mut parts = Vec::new();
+                for (l, f) in self.slots(g)? {
+                    let t = tmps.iter().find(|(x, _)| *x == l).map(|(_, t)| t.clone());
+                    parts.push(match (f, t) {
+                        (Some(_), Some(t)) => format!("Some({t})"),
+                        (Some(_), None) => "None".into(),
+                        (None, t) => t.ok_or("a self tail call without a value parameter's argument")?,
+                    });
+                }
+                for guard in self.guards.iter().rev() {
+                    writeln!(sets, "{guard}.hand_over();").unwrap();
+                }
+                self.again = true;
+                return Ok(format!("{{\n{sets}return Ok(rt::Next::Again({}));\n}}", super::cut::tuple(&parts)));
             }
             for (l, t) in tmps {
                 writeln!(sets, "{} = {t};", self.name(l)).unwrap();
@@ -371,13 +390,20 @@ impl<'f> Fc<'f> {
     fn made_arg(&mut self, g: &mut Gen, a: &Atom) -> R<String> {
         let l = local(a)?;
         let n = self.name(l);
+        if self.piece.is_some()
+            && let Some(env) = self.envs.get(&l)
+        {
+            let (c, env) = (self.all[&l], env.clone());
+            let name = g.text(&c.name);
+            return self.frozen_value(g, l, c, &env, &name, true);
+        }
         match self.repr[l as usize] {
             Repr::FnVal | Repr::FnValRef | Repr::RefCell | Repr::FnRef | Repr::FnArg => Ok(self.frozen(l)),
             _ => {
                 let c = *self.all.get(&l).ok_or_else(|| format!("the function argument {n} held as {:?}", self.repr[l as usize]))?;
-                let env = self.envs.get(&l).ok_or_else(|| format!("the function argument {n} held as {:?}", self.repr[l as usize]))?;
+                let env = self.envs.get(&l).ok_or_else(|| format!("the function argument {n} held as {:?}", self.repr[l as usize]))?.clone();
                 let name = g.text(&c.name);
-                self.frozen_value(g, l, c, env, &name, true)
+                self.frozen_value(g, l, c, &env, &name, true)
             }
         }
     }

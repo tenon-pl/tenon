@@ -13,7 +13,7 @@ pub mod cargo;
 pub mod diagnose;
 mod generate;
 
-pub use generate::{Source, generate, host_registration, registration};
+pub use generate::{Budget, Source, generate, generate_with, host_registration, registration};
 
 use tenon_lang::{Compiled, Error, Library, Program, Text};
 
@@ -45,8 +45,13 @@ pub fn read_file_program(path: &std::path::Path, source: impl Into<Text>) -> Res
 
 /// The Rust module of the checked program `c`.
 pub fn compile(c: &Compiled) -> Result<String, Error> {
+    compile_with(c, Budget::from_env())
+}
+
+/// `compile`, each Rust function of the program's code within `budget`.
+pub fn compile_with(c: &Compiled, budget: Budget) -> Result<String, Error> {
     let p = tenon_lang::ir::compile(c)?;
-    generate(&p).map_err(Error::new)
+    generate_with(&p, budget).map_err(Error::new)
 }
 
 /// A crate's `main.rs` holding `module`: it runs the program and writes its value to stdout, its

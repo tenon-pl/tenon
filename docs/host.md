@@ -1262,6 +1262,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `source` is as for `Program::read`, `impl Into<Text>`; `build` moves in the `String` of the program file it read, neither leaking nor copying it.
 - `compile(&compiled)`: the Rust module of a checked program (`ir::compile`, then `generate`).
 - `generate(&program)`: the Rust module of IR after the ownership pass.
+- `compile_with`, `generate_with`: the same, each Rust function of the program's code within a `Budget` (section 10.4); `compile` and `generate` take `Budget::DEFAULT`, or the environment variable `TENON_RUST_BUDGET` (`DEPTH,WIDTH`, or one number for both).
 - `main_source(module)`: the `main.rs` that holds `module` (what `--main` writes).
 - `ALLOW`: the lints the generated code does not follow, put on the module or crate that holds it.
 - `RECURSION_LIMIT`: the `recursion_limit` of the crate that holds it (section 10.2); `main_source` writes it.
@@ -1429,6 +1430,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - A value of a sum that a `case` takes apart, which nothing else reads and which is bound once for each time the case runs, is made again in its own memory where an arm makes a value of the same type and tag: the lowering has the arm read the positions it uses by `Rhs::Field` and make the value by `Rhs::Change` of the positions put in it other than where they were, so the value itself is changed where nothing else holds it, else a copy, and a position put back where it was is not touched. The value is made in the arm itself, or in the blocks of which one runs at its end (the arms of a case, a scope, the branches of a call), where the arm reads no position around them other than one copied as a word. A branch that does not make it takes the value apart itself, as do the arms of the other tags, so that the case reads only the tag; one that reads nothing of it leaves it. A `Rhs::Field` or `Rhs::Change` at places in some of the tags is only in an arm of a case on the same value for one of them (`ir::lint`).
 - A branch is a step given to a `@tail` parameter and read nowhere else (the IR marks its closure `branch`): it runs at most once, where the builtin call returns, in the frame it is written in. The ownership pass treats its body as an arm of a case at that call, so `(if (n < 1) xs (loop (n - 1) (list.map (id + n) xs)) 0)` moves `xs` into `list.map`; the generated code writes it in place as an arm of a `match`.
 - Function parameters are generic parameters `&F` (`F: rt::Func<A, B> + ?Sized`). rustc makes one copy per closure type passed in and inlines it, as with the function parameters of typed host functions.
+- Each Rust function written (a `def`'s, the top level's, a frozen closure's, or a part) holds at most 32 levels of blocks and 64 statements, those of the blocks and closures written in it counted (`tenon_rust::Budget`). Where a block is about to pass either, the rest of the block, its statements and its value, is a function of its own, `#[inline(never)] fn c{n}`, a part, and the block ends by calling it. rustc's stack and its time per function so stay bounded however deep or long a function of the program is. A program whose functions stay within the budget is written as it would be without it.
 
 **Closures and function values**
 
@@ -1447,6 +1449,17 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Between functions that can come back to themselves through calls (on the same cycle in the call graph, all taking function parameters), arguments made from the caller's type parameters (newly written closures, parameters given new arguments by a self tail call) are passed as `&dyn rt::Func<A, B>`. So rustc makes finitely many instances.
 - When a self tail call gives a function parameter a new argument, the parameter is `rt::FnArg<'_, F, A, B>` in the loop (the caller's `&F`, or a newly made `rt::FnVal`).
 - A function body has the first parameter `cx: &Cx` only when it needs the context.
+
+**Parts**
+
+- A part takes what its text names of the code around it: the context (it then starts with the stack check of a `def`'s function, section 10.5), `settings` in the top level, the guards of scopes the block opened before the cut, and each local variable:
+  - by value: one of a `Copy` type, and a plain one the part moves where no closure or reference around borrows it;
+  - a plain one the part binds by value too, declared in the part instead where the part binds it before it reads it; where the code after the part reads it, the part gives it back with its value, as a tuple, and the block assigns it;
+  - any other plain one as `&T`, a cell as `&Cell<T>` or `&rt::Shared<T>` (never taken out of it), a function value as `&rt::FnVal<A, B>`, a function parameter, a closure run by reference or a frozen one as `&dyn rt::Func<A, B>` or `&dyn Fn(&Cx, A) -> Result<B, Error>` (a type parameter per closure type would make rustc's collection of instances slow);
+  - inside the closure of a statement that borrows global variables in place (`with_gN`), one from outside the statement that the part binds is given as a copy and given back, and one it moves is read by reference.
+- In a function that calls itself in tail position, a part holding such a call gives `rt::Next::Again` of the new arguments (a function parameter's `Some` of its new function value, or `None` where it keeps its own) after handing over the scopes it opened; each part around hands over its own and gives it on, and the function puts the arguments in place, hands over its scopes and continues its loop; the value of such a part is `rt::Next::Done` of the block's.
+- A frozen closure's function `b{l}` that a part calls but does not see (a self tail call giving the closure as an argument, section 10.5) is written again in the part.
+- No cut falls where the rest of the block reads a value that a field is taken out of (`takes`, above) before the change that fills it.
 
 **Numbers** (`Step::id`)
 

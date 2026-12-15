@@ -2,7 +2,8 @@
 //! compiled to Rust in the workspace `target/tenon-rust-diff` (a module per program, a library
 //! crate or more per file, the toy host's code linked as `crate::toy`) and run there by one
 //! executable: what each prints, its value as its `show` writes it, its error and the toy's memo
-//! hits are those the closure compilation gives.
+//! hits are those the closure compilation gives. Some files again with every function cut into
+//! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`.
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +19,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tenon_lang::{Options, Program, execute};
 
 const SEPARATOR: &str = "# ---";
+
+/// The longest program compiled within a budget other than the default: finding what a part
+/// takes reads the rest of its block, so cutting before each statement takes time quadratic in
+/// the size of a function.
+const SMALL: usize = 20_000;
 
 /// The bytes of generated code after which the next program of a file starts another crate.
 const CRATE_SIZE: usize = 300_000;
@@ -87,7 +93,10 @@ fn files(dir: &Path) -> Vec<PathBuf> {
 
 /// The program `src`, named `name`; none where it does not pass the check, the error where it
 /// has no Rust.
-fn case(name: String, src: &str) -> Option<Result<Case, String>> {
+fn case(name: String, src: &str, budget: tenon_rust::Budget) -> Option<Result<Case, String>> {
+    if budget != tenon_rust::Budget::DEFAULT && src.len() > SMALL {
+        return None;
+    }
     let mut prog = Program::new();
     let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).ok()?;
     let printed = Rc::new(RefCell::new(Vec::new()));
@@ -95,14 +104,14 @@ fn case(name: String, src: &str) -> Option<Result<Case, String>> {
     let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
     let r = execute(&c, &options).map(|ran| ran.written);
     let expected = outcome(&printed.borrow(), r, toy::memo_hits());
-    Some(match tenon_rust::compile(&c) {
+    Some(match tenon_rust::compile_with(&c, budget) {
         Ok(module) => Ok(Case { name, module, expected }),
         Err(e) => Err(format!("{name}: {}", e.message())),
     })
 }
 
 /// The programs of the files `paths`, by file, read on as many threads as the machine runs at once.
-fn cases(paths: &[PathBuf]) -> Vec<Vec<Result<Case, String>>> {
+fn cases(paths: &[PathBuf], budget: tenon_rust::Budget) -> Vec<Vec<Result<Case, String>>> {
     let mut all = Vec::new();
     for (f, path) in paths.iter().enumerate() {
         let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
@@ -117,7 +126,7 @@ fn cases(paths: &[PathBuf]) -> Vec<Vec<Result<Case, String>>> {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some((_, name, src)) = all.get(i) else { break };
-                    let found = case(name.clone(), src);
+                    let found = case(name.clone(), src, budget);
                     *done[i].lock().unwrap() = found;
                 }
             });
@@ -223,6 +232,26 @@ fn write_workspace(dir: &Path, root: &Path, cases: &[Case], parts: &[Part]) {
 
 #[test]
 fn compiled_programs_give_what_the_closure_compilation_gives() {
+    let root = root();
+    let paths = [files(&root.join("tests/lang")), files(&root.join("tests/bench"))].concat();
+    compare(&paths, tenon_rust::Budget::from_env(), "target/tenon-rust-diff");
+}
+
+#[test]
+fn programs_cut_everywhere_give_the_same() {
+    let lang = root().join("tests/lang");
+    let names = [
+        "both-paths", "eval-change", "eval-function-value-copies", "eval-global-takes", "eval-inline-calls", "eval-moved-values", "eval-run-settings", "eval-shared-takes",
+        "fn-several-lacking", "found-ir", "found-rust", "rebinding", "run-recursion", "run-tail-calls", "tuples-long", "variables-doc",
+    ];
+    let paths: Vec<PathBuf> = names.iter().map(|n| lang.join(format!("{n}.tn"))).collect();
+    compare(&paths, tenon_rust::Budget { depth: 1, width: 1 }, "target/tenon-rust-diff-cut");
+}
+
+/// Compiles the programs of the files `paths` within `budget` in the workspace `dir` and runs them.
+fn compare(paths: &[PathBuf], budget: tenon_rust::Budget, dir: &str) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
     let root = root();
     let lang = root.join("tests/lang");
@@ -230,8 +259,7 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
     let mut found = Found::default();
     let mut crates = Vec::new();
     let started = std::time::Instant::now();
-    let paths = [files(&lang), files(&root.join("tests/bench"))].concat();
-    for (path, programs) in paths.iter().zip(cases(&paths)) {
+    for (path, programs) in paths.iter().zip(cases(paths, budget)) {
         let from = found.cases.len();
         found.checked += programs.len();
         for p in programs {
@@ -243,7 +271,7 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
         parts(path, &found.cases, from, &mut crates);
     }
     let generated = started.elapsed();
-    let dir = root.join("target/tenon-rust-diff");
+    let dir = root.join(dir);
     write_workspace(&dir, &root, &found.cases, &crates);
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let built = std::time::Instant::now();

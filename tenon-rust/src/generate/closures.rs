@@ -90,6 +90,9 @@ impl<'f> Fc<'f> {
                     writeln!(pre, "let {} = {v};", self.name(l)).unwrap();
                     self.declared.insert(l);
                     self.repr[l as usize] = borrowed(self.f, l);
+                    if let (false, Atom::Local(o)) = (moved, &c.on) {
+                        self.lent.insert(l, *o);
+                    }
                     match a.form {
                         Form::Whole => format!("w @ {}", pat("_")),
                         _ => pat("p"),
@@ -155,7 +158,9 @@ impl<'f> Fc<'f> {
             false => format!("<{}>", generics.join(", ")),
         };
         let decl: String = env.iter().map(|e| format!(", {}: {}", self.name(e.l), e.param)).collect();
-        writeln!(out, "fn b{l}{generics}(cx: &Cx, {params}: {pt}{decl}) -> Result<{pr}, Error> {body}").unwrap();
+        let text = format!("fn b{l}{generics}(cx: &Cx, {params}: {pt}{decl}) -> Result<{pr}, Error> {body}\n");
+        out.push_str(&text);
+        self.b_fns.insert(l, (self.piece, text));
         let args: String = env.iter().map(|e| format!(", {}", e.by_ref(&self.name(e.l)))).collect();
         let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, {amp}x{args}) }}");
         let name = g.text(&c.name);
@@ -213,7 +218,13 @@ impl<'f> Fc<'f> {
     /// `env` made now. `shared`: the variables it binds stay bound from one call to the next (an
     /// argument a self tail call gives, which runs in the round that made it); else each call
     /// starts from the copies.
-    pub(super) fn frozen_value(&self, g: &mut Gen, l: LocalId, c: &Closure, env: &[Env], name: &str, shared: bool) -> R<String> {
+    pub(super) fn frozen_value(&mut self, g: &mut Gen, l: LocalId, c: &Closure, env: &[Env], name: &str, shared: bool) -> R<String> {
+        if let Some((at, text)) = self.b_fns.get_mut(&l)
+            && *at != self.piece
+        {
+            *at = self.piece;
+            self.extra.push_str(text);
+        }
         let id = self.rule_id(c)?;
         let (pa, pr) = g.fn_parts(&self.f.local(l).ty)?;
         let mut pre = String::new();
@@ -257,7 +268,9 @@ impl<'f> Fc<'f> {
         self.closure_depth += 1;
         self.declared.push(walk::closure_binds(c));
         let guards = std::mem::take(&mut self.guards);
+        self.conts.push(None);
         let r = self.block_parts(g, &c.body);
+        self.conts.pop();
         self.guards = guards;
         let head = self.declared.take_head();
         self.declared.pop();
@@ -390,6 +403,9 @@ impl<'f> Fc<'f> {
         for (p, v) in c.params.iter().zip(&vals) {
             if lent {
                 writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
+                if let Some(Atom::Local(o)) = a.args.first() {
+                    self.lent.insert(*p, *o);
+                }
                 self.repr[*p as usize] = borrowed(self.f, *p);
                 continue;
             }
@@ -451,6 +467,7 @@ impl<'f> Fc<'f> {
 }
 
 /// A variable of the run that a frozen closure's function `b{l}` takes.
+#[derive(Clone)]
 pub(super) struct Env {
     l: LocalId,
     kind: EnvKind,

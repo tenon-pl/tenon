@@ -15,6 +15,7 @@ mod body;
 mod calls;
 mod closures;
 mod convert;
+mod cut;
 mod dicts;
 mod register;
 mod tuples;
@@ -31,16 +32,22 @@ use body::Fc;
 use uses::{cycles, given_new};
 
 pub use register::{Source, host_registration, registration};
+pub use cut::Budget;
 pub(crate) use types::CHECK;
 
 type R<T> = Result<T, String>;
 
-/// The Rust module of the owned program `p`.
+/// The Rust module of the owned program `p`, cut by `Budget::from_env`.
 pub fn generate(p: &Program) -> R<String> {
+    generate_with(p, Budget::from_env())
+}
+
+/// The Rust module of the owned program `p`, each Rust function of its code within `budget`.
+pub fn generate_with(p: &Program, budget: Budget) -> R<String> {
     if p.stage != Stage::Owned {
         return Err("the program is not compiled to its owned form".into());
     }
-    p.with_names(|| Gen::new(p).run())
+    p.with_names(|| Gen::new(p, budget).run())
 }
 
 /// Marks the place of a function's context parameter and of the context its calls pass, settled
@@ -74,6 +81,9 @@ struct Gen<'p> {
     /// rustc makes stay finitely many.
     cycles: Vec<FxHashSet<FnId>>,
     pieces: Vec<String>,
+    budget: Budget,
+    /// The number of parts cut out of functions so far (`cut`).
+    cuts: usize,
     types: Types,
     /// The foreign types whose Rust types the crate built checks (`Declared::check`).
     declared: Vec<types::Declared>,
@@ -132,7 +142,7 @@ fn input_pass(f: &FnDef) -> Pass {
 }
 
 impl<'p> Gen<'p> {
-    fn new(p: &'p Program) -> Gen<'p> {
+    fn new(p: &'p Program, budget: Budget) -> Gen<'p> {
         Gen {
             p,
             enums: Vec::new(),
@@ -147,6 +157,8 @@ impl<'p> Gen<'p> {
             takes_cx: vec![false; p.fns.len()],
             cycles: cycles(p),
             pieces: Vec::new(),
+            budget,
+            cuts: 0,
             types: Types::default(),
             declared: Vec::new(),
             sources: Vec::new(),
@@ -434,7 +446,7 @@ impl<'p> Gen<'p> {
             }
             _ => String::new(),
         };
-        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{check}{body}}}\n\n");
+        let text = format!("fn {name}{generics}({cx_param}{sig}) -> Result<{result}, Error> {{\n{check}{body}}}\n\n{}", fc.cuts);
         Ok((text, fc.used_cx))
     }
 }

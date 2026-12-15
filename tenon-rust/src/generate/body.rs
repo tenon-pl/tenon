@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::Carrier;
 use tenon_lang::ir::*;
@@ -6,6 +6,7 @@ use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
 use super::calls::{HostLast, declared};
 use super::closures::Env;
+use super::cut::{Budget, Cont, Item, items};
 use super::tuples::{field, named, put_in, spaced, tuple_of};
 use super::uses::{all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
@@ -24,11 +25,11 @@ pub(super) struct Fc<'f> {
     /// The function values applied where they are made, written in place.
     pub(super) inline_apply: FxHashMap<LocalId, &'f Closure>,
     /// The copies marked `in_place`, read as the local they copy.
-    alias: FxHashMap<LocalId, LocalId>,
+    pub(super) alias: FxHashMap<LocalId, LocalId>,
     /// The global reads marked `in_place`, borrowed where they are (`with_gN`).
     global_alias: FxHashMap<LocalId, GlobalId>,
     /// What holds each local that a field is taken out of, until a change fills it.
-    open: FxHashMap<LocalId, Open>,
+    pub(super) open: FxHashMap<LocalId, Open>,
     /// The scope guards opened in the body of the function since its loop started.
     pub(super) guards: Vec<String>,
     fresh: u32,
@@ -40,11 +41,38 @@ pub(super) struct Fc<'f> {
     pub(super) envs: FxHashMap<LocalId, Vec<Env>>,
     /// What the body of each closure reads and binds, found when first asked.
     pub(super) bodies: std::cell::OnceCell<walk::Closures>,
+    pub(super) budget: Budget,
+    /// The levels of blocks open and the statements written in the Rust function being written.
+    pub(super) depth: u32,
+    pub(super) width: u32,
+    /// The number of the part being written (`cut`), none in the function itself, and the block of
+    /// `declared` it starts.
+    pub(super) piece: Option<usize>,
+    pub(super) piece_base: usize,
+    /// Whether the part being written ends with a call of the function itself in tail position.
+    pub(super) again: bool,
+    /// The parts written, and the functions of frozen closures written outside the part being
+    /// written that it calls again.
+    pub(super) cuts: String,
+    pub(super) extra: String,
+    /// The text of each frozen closure's function and the part it is written in.
+    pub(super) b_fns: FxHashMap<LocalId, (Option<usize>, String)>,
+    /// The locals a part takes by reference that the code around may move.
+    pub(super) pinned: FxHashSet<LocalId>,
+    /// For a local bound to a reference into the value of another local, that one.
+    pub(super) lent: FxHashMap<LocalId, LocalId>,
+    /// The blocks being written, innermost last.
+    pub(super) conts: Vec<Cont<'f>>,
+    /// The number of statements of each block, by its address (`size`).
+    pub(super) sizes: FxHashMap<usize, u32>,
+    /// The first block of `declared` inside the closure that borrows global variables around the
+    /// statement being written (`with_globals`), 0 for none.
+    pub(super) captured_below: usize,
 }
 
 /// A value that a field is taken out of, held in the Rust variable `name`.
 #[derive(Clone)]
-struct Open {
+pub(super) struct Open {
     name: String,
     /// The value itself, a value without use in the place of the field; else what it carries, `()` in
     /// that place.
@@ -113,6 +141,15 @@ impl Declared {
 
     pub(super) fn any(&self, l: LocalId) -> bool {
         !self.at[l as usize].is_empty()
+    }
+
+    pub(super) fn depth(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// The innermost block `l` is declared in.
+    pub(super) fn level(&self, l: LocalId) -> Option<usize> {
+        self.at[l as usize].last().copied()
     }
 
 
@@ -191,6 +228,20 @@ impl<'f> Fc<'f> {
             all: FxHashMap::default(),
             envs: FxHashMap::default(),
             bodies: std::cell::OnceCell::new(),
+            budget: g.budget,
+            depth: 0,
+            width: 0,
+            piece: None,
+            piece_base: 0,
+            again: false,
+            cuts: String::new(),
+            extra: String::new(),
+            b_fns: FxHashMap::default(),
+            pinned: FxHashSet::default(),
+            lent: FxHashMap::default(),
+            conts: Vec::new(),
+            captured_below: 0,
+            sizes: FxHashMap::default(),
         };
         let mut lets = Vec::new();
         walk_closures(&f.body, &mut lets);
@@ -289,7 +340,7 @@ impl<'f> Fc<'f> {
 
     /// Whether the statement being written moves `l`.
     pub(super) fn moved(&self, l: LocalId) -> bool {
-        self.moves.binary_search(&l).is_ok()
+        self.moves.binary_search(&l).is_ok() && (self.pinned.is_empty() || !self.pinned.contains(&l))
     }
 
     /// Whether `l` is read as the local it copies (`Stmt::in_place`).
@@ -319,9 +370,18 @@ impl<'f> Fc<'f> {
         for (l, _) in &ls {
             self.repr[*l as usize] = borrowed(self.f, *l);
         }
+        let below = self.captured_below;
+        if !ls.is_empty() && below == 0 {
+            self.captured_below = self.declared.depth();
+        }
+        for (l, _) in &ls {
+            self.declared.insert(*l);
+        }
         let r = e(self);
+        self.captured_below = below;
         for (l, _) in &ls {
             self.repr[*l as usize] = Repr::Plain;
+            self.declared.hide(*l);
         }
         let mut e = r?;
         for (l, gi) in ls.into_iter().rev() {
@@ -458,6 +518,9 @@ impl<'f> Fc<'f> {
         let n = self.name(l);
         let ty = self.f.local(l).ty.clone();
         if self.is_declared(l) {
+            if self.declared.level(l) < Some(self.piece_base) && !matches!(self.repr[l as usize], Repr::Plain | Repr::FnVal | Repr::Cell | Repr::RefCell) {
+                return Err(format!("a part cut out of a function binds {n} of the code around it"));
+            }
             match self.repr[l as usize] {
                 Repr::Cell => writeln!(out, "{n}.set({v});").unwrap(),
                 Repr::RefCell => writeln!(out, "{n}.set({v});").unwrap(),
@@ -505,9 +568,23 @@ impl<'f> Fc<'f> {
         if tenon_lang::rt::stack_low() {
             return tenon_lang::rt::on_new_stack(|| self.block_parts(g, b));
         }
+        self.depth += 1;
+        let base = self.guards.len();
+        let r = self.items(g, &items(b), 0, b, base);
+        self.depth -= 1;
+        r
+    }
+
+    /// `items`, of the block `b`, written, and the expression of the block's value; where the
+    /// budget is spent the rest cut out (`cut`), `base` the number of the guards of scopes opened
+    /// outside the block.
+    pub(super) fn items(&mut self, g: &mut Gen, items: &std::rc::Rc<[Item<'f>]>, from: usize, b: &'f Block, base: usize) -> R<(String, String)> {
         let mut out = String::new();
-        for s in &b.stmts {
-            self.stmt(g, s, &mut out)?;
+        self.conts.push(Some((items.clone(), from, b)));
+        let r = self.items_in(g, items, from, b, base, &mut out);
+        self.conts.pop();
+        if let Some(ret) = r? {
+            return Ok((g.piece(out), ret));
         }
         self.moves.clear();
         if let Atom::Local(l) = b.ret
@@ -517,6 +594,48 @@ impl<'f> Fc<'f> {
         }
         let ret = self.read(g, &b.ret)?;
         Ok((g.piece(out), ret))
+    }
+
+    /// The items written in `out`, or the expression calling the part the rest is cut out to.
+    fn items_in(&mut self, g: &mut Gen, items: &std::rc::Rc<[Item<'f>]>, from: usize, b: &'f Block, base: usize, out: &mut String) -> R<Option<String>> {
+        for i in from..items.len() {
+            if self.over(items[i]) && self.may_cut(&items[i..]) {
+                return self.cut(g, items, i, b, base).map(Some);
+            }
+            if let Some(Some(c)) = self.conts.last_mut() {
+                c.1 = i;
+            }
+            self.width += 1;
+            self.item(g, items[i], out)?;
+        }
+        Ok(None)
+    }
+
+    fn item(&mut self, g: &mut Gen, it: Item<'f>, out: &mut String) -> R<()> {
+        match it {
+            Item::Stmt(s) => self.stmt(g, s, out),
+            Item::Open => {
+                let guard = self.fresh("scope");
+                writeln!(out, "{guard} = rt::scope::Scope::open();").unwrap();
+                self.declared.head(guard.clone(), "_".into());
+                self.guards.push(guard);
+                Ok(())
+            }
+            Item::Close(l, b) => {
+                self.moves.clear();
+                if let Atom::Local(r) = b.ret
+                    && b.moves_ret
+                {
+                    self.moves.push(r);
+                }
+                let v = self.read(g, &b.ret)?;
+                let tmp = self.fresh("v");
+                let guard = self.guards.pop().ok_or("the end of a scope not opened")?;
+                writeln!(out, "{tmp} = {v};\ndrop({guard});").unwrap();
+                self.declared.head(tmp.clone(), "_".into());
+                self.bind(g, l, &tmp, out)
+            }
+        }
     }
 
     /// `b` as a Rust block expression, its locals its own.
@@ -539,27 +658,6 @@ impl<'f> Fc<'f> {
             StmtKind::Let(l, r) => {
                 if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) || self.global_alias.contains_key(l) {
                     return Ok(());
-                }
-                if let Rhs::Scope(b) = r {
-                    let guard = self.fresh("scope");
-                    writeln!(out, "{guard} = rt::scope::Scope::open();").unwrap();
-                    self.declared.head(guard.clone(), "_".into());
-                    self.guards.push(guard.clone());
-                    for st in &b.stmts {
-                        self.stmt(g, st, out)?;
-                    }
-                    self.moves.clear();
-                    if let Atom::Local(r) = b.ret
-                        && b.moves_ret
-                    {
-                        self.moves.push(r);
-                    }
-                    let v = self.read(g, &b.ret)?;
-                    let tmp = self.fresh("v");
-                    writeln!(out, "{tmp} = {v};\ndrop({guard});").unwrap();
-                    self.declared.head(tmp.clone(), "_".into());
-                    self.guards.pop();
-                    return self.bind(g, *l, &tmp, out);
                 }
                 if let Rhs::Closure(c) = r
                     && c.kind == ClosureKind::ByRef
@@ -633,6 +731,9 @@ impl<'f> Fc<'f> {
                     let Some(l) = *l else { continue };
                     if lends.binary_search(&l).is_ok() {
                         writeln!(out, "let {} = {}{part};", self.name(l), at[0]).unwrap();
+                        if let (false, Atom::Local(o)) = (moved, a) {
+                            self.lent.insert(l, *o);
+                        }
                         self.declared.insert(l);
                         self.repr[l as usize] = borrowed(self.f, l);
                         continue;
@@ -680,6 +781,9 @@ impl<'f> Fc<'f> {
         if lent {
             let v = self.field_ref(g, x)?;
             writeln!(out, "let {} = {v};", self.name(l)).unwrap();
+            if let Atom::Local(o) = x.on {
+                self.lent.insert(l, o);
+            }
             self.declared.insert(l);
             self.repr[l as usize] = borrowed(self.f, l);
             return Ok(true);
