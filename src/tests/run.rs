@@ -143,6 +143,15 @@ fn thousands_of_closures_of_steps_are_kept_as_function_values() {
 }
 
 #[test]
+fn a_list_assigned_again_round_by_round_is_not_copied() {
+    super::install();
+    let n = 10000;
+    let source = format!("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (go k:num xs:[num]) (if (k < 1) xs (ys = (put xs k) |> ys = (put ys k) |> (go (k - 1) ys)) 0))\n(list.index {} (go {n} (list.one 0)))", 2 * n);
+    let p = passes(&source);
+    assert_eq!(execute(&p, &Options::default()).unwrap().written, Some("1".to_string()));
+}
+
+#[test]
 fn closures_of_steps_are_kept_among_thousands_of_function_arguments() {
     super::install();
     let n = 2000;

@@ -248,3 +248,17 @@ a
 (print (u 3) (u2 4))
 
 # expect stderr: [3, 6] ([4], 4, 4)
+
+# ---
+# A variable given away where it is read for the last time before it is assigned again, in a
+# branch, a loop and the arms of a case.
+(import imports.flow)
+(def (put xs:[num] k:num) (list.concat xs (list.one k)))
+(def (seq x:num) xs = (list.one x) |> xs = (put xs 1) |> ys = xs |> xs = (put xs 2) |> (xs, ys))
+(def (branch x:num) xs = (list.one x) |> (if (x > 1) (xs = (put xs 1) |> 1) 0 x) |> xs = (put xs 2) |> xs)
+(def (loop n:num xs:[num]) (if (n < 1) xs (ys = (put xs n) |> ys = (put ys n) |> (loop (n - 1) ys)) 0))
+(def (arms o:num?) (case (some p) (xs = (list.one p) |> xs = (put xs p) |> xs) none (xs = (list.one 0) |> xs = (put xs 0) |> xs) o))
+(print (seq 1) (branch 1) (branch 2) (loop 2 (list.one 0)) (arms (some 3)) (arms none))
+
+# expect stderr: ([1, 1, 2], [1, 1]) [1, 2] [2, 1, 2] [0, 2, 2, 1, 1] [3, 3] [0, 0]
+# expect warning: branch: xs does not read the previous step's output, which is dropped

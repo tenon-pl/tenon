@@ -712,25 +712,16 @@ fn each_block(b: &Block, f: &mut dyn FnMut(&Block)) {
 }
 
 /// `put` on each statement of `f` and the locals read there for the last time that it may move: not one borrowed, shared with a function argument, read inside a closure, of a type
-/// copied as a word, or a variable bound more than once; a branch's body is walked as an arm of
+/// copied as a word; a branch's body is walked as an arm of
 /// the call given it (`Closure::branch`). `put_ret` on each block and whether its result is such
 /// a local.
 pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], handed: &BTreeMap<LocalId, LocalId>, put: &mut dyn FnMut(&Stmt, Vec<LocalId>), put_ret: &mut dyn FnMut(&Block, bool)) {
     let n = f.locals.len();
-    let mut bound = vec![0u32; n];
-    count_binds(&f.body, &mut bound);
     let movable: Vec<bool> = f
         .locals
         .iter()
         .enumerate()
-        .map(|(i, l)| {
-            let kind = match l.kind {
-                LocalKind::Temp | LocalKind::Param | LocalKind::Input | LocalKind::ClosureParam => true,
-                LocalKind::Var => bound[i] == 1,
-                LocalKind::Capture => false,
-            };
-            kind && !l.shared && !borrowed.contains(&(i as LocalId)) && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..) | Ty::Nothing)
-        })
+        .map(|(i, l)| l.kind != LocalKind::Capture && !l.shared && !borrowed.contains(&(i as LocalId)) && !is_word(&l.ty) && !matches!(l.ty, Ty::Fn(..) | Ty::Nothing))
         .collect();
     let free = Free::of(&f.body, n);
     let refs = Refs::of(&free, &movable);
