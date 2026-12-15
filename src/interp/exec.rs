@@ -1105,12 +1105,20 @@ impl Target {
     /// earlier one's place.
     #[inline]
     fn code<'t>(&self, p: &'t Compiled, t: &'t Arc<Table>) -> Result<(&'t FnCode, &'t Arc<Table>), Error> {
-        if !t.redefined.load(std::sync::atomic::Ordering::Relaxed)
-            && let Some(c) = t.fns.at(self.at)
-        {
-            return Ok((c, t));
+        match self.held(t) {
+            Some(c) => Ok((c, t)),
+            None => self.find(p, t),
         }
-        self.find(p, t)
+    }
+
+    /// The code `t` holds for it, that of the definition its calls were lowered with, unless a
+    /// session put a definition in an earlier one's place.
+    #[inline]
+    fn held<'t>(&self, t: &'t Table) -> Option<&'t FnCode> {
+        if t.redefined.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        t.fns.at(self.at)
     }
 
     /// `code`: that of the definition that took the place of its own where one did; else made
@@ -2585,25 +2593,68 @@ struct CallCode {
     depth: u8,
 }
 
+/// Binds the parameter `p` of a call's frame `own` and `cells` to the argument `a`; a function
+/// parameter's closure goes to `pres`. A macro, so an error returns from the caller directly: through
+/// a function's result every call runs longer.
+macro_rules! give {
+    ($cx:expr, $a:expr, $p:expr, $own:expr, $cells:expr, $pres:expr) => {
+        match ($a, $p) {
+            (Arg::Val(e), ParamAt::Value(Some(at))) => e.put($cx, $own, $cells, *at)?,
+            (Arg::Val(e), ParamAt::Value(None)) => drop(e.eval($cx)?),
+            (Arg::Fn(f), ParamAt::Fn(_)) => $pres.push(f.pre($cx)?),
+            (Arg::Val(e), ParamAt::Fn(_)) => $pres.push(Some(fn_of(e.eval($cx)?)?)),
+            (Arg::Fn(f), ParamAt::Value(s)) => {
+                let v = Value::Fn(f.value($cx, false)?);
+                if let Some(at) = s {
+                    put($own, $cells, *at, v);
+                }
+            }
+            (Arg::Branch(_) | Arg::Lend(_), _) => return Err(Error::new("internal error: a branch passed to a function")),
+        }
+    };
+}
+
 impl CallCode {
     #[inline]
     fn run(&self, cx: &mut Ctx) -> Result<Value, Error> {
-        let (code, table) = self.target.code(cx.env.passes, cx.table)?;
-        with_frame(&code.size, |own, cells| self.in_frame(cx, code, table, own, cells))
+        match self.target.held(cx.table) {
+            Some(code) => {
+                let table = cx.table;
+                with_frame(&code.size, |own, cells| self.in_frame::<false>(cx, code, table, own, cells))
+            }
+            None => self.run_found(cx),
+        }
     }
 
+    /// `run` of the code `Target::find` finds, which may be that of a definition a session put
+    /// in the place of the one the call was lowered with.
+    #[cold]
+    #[inline(never)]
+    fn run_found(&self, cx: &mut Ctx) -> Result<Value, Error> {
+        let (code, table) = self.target.find(cx.env.passes, cx.table)?;
+        match self.args.len() == code.params.len() {
+            true => with_frame(&code.size, |own, cells| self.in_frame::<false>(cx, code, table, own, cells)),
+            false => with_frame(&code.size, |own, cells| self.in_frame::<true>(cx, code, table, own, cells)),
+        }
+    }
+
+    /// `SPLIT` where the call takes a different number of arguments than `code` has parameters
+    /// (`split`).
     // Out of line, so `with_frame`'s arms pass the captures as arguments, not as an aggregate copy that stalls store forwarding.
     #[inline(never)]
-    fn in_frame(&self, cx: &mut Ctx, code: &FnCode, table: &Arc<Table>, own: &mut [Value], cells: &[Slot]) -> Result<Value, Error> {
+    fn in_frame<const SPLIT: bool>(&self, cx: &mut Ctx, code: &FnCode, table: &Arc<Table>, own: &mut [Value], cells: &[Slot]) -> Result<Value, Error> {
         let mut pres = Vec::new();
-        for (a, p) in self.args.iter().zip(code.params.iter()) {
-            give(cx, Given::Arg(a), p, own, cells, &mut pres)?;
-        }
-        match (self.args.len() == code.params.len(), &self.input, code.input) {
-            (true, Some(e), Some(at)) => e.put(cx, own, cells, at)?,
-            (true, Some(e), None) => drop(e.eval(cx)?),
-            (true, None, _) => {}
-            (false, ..) => self.past_split(cx, code, own, cells, &mut pres)?,
+        if SPLIT {
+            self.split(cx, code, own, cells, &mut pres)?;
+        } else {
+            for (a, p) in self.args.iter().zip(code.params.iter()) {
+                give!(cx, a, p, own, cells, pres);
+            }
+            match (&self.input, code.input) {
+                (Some(e), Some(at)) => e.put(cx, own, cells, at)?,
+                (Some(e), None) => drop(e.eval(cx)?),
+                (None, _) => {}
+            }
         }
         let env = cx.env;
         let view;
@@ -2612,13 +2663,25 @@ impl CallCode {
             view = cx.view();
             fns.reserve(pres.len());
             let mut pres = pres.into_iter();
-            for (k, p) in code.params.iter().enumerate() {
-                if let ParamAt::Fn(_) = p {
-                    let pre = pres.next().flatten();
-                    fns.push(match self.args.get(k) {
-                        Some(Arg::Fn(f)) => f.get(&view, pre),
-                        _ => pre.map_or(FnRef::Gone, FnRef::Val),
-                    });
+            if SPLIT {
+                for (k, p) in code.params.iter().enumerate() {
+                    if let ParamAt::Fn(_) = p {
+                        let pre = pres.next().flatten();
+                        fns.push(match self.args.get(k) {
+                            Some(Arg::Fn(f)) => f.get(&view, pre),
+                            _ => pre.map_or(FnRef::Gone, FnRef::Val),
+                        });
+                    }
+                }
+            } else {
+                for (a, p) in self.args.iter().zip(code.params.iter()) {
+                    if let ParamAt::Fn(_) = p {
+                        let pre = pres.next().flatten();
+                        fns.push(match a {
+                            Arg::Fn(f) => f.get(&view, pre),
+                            Arg::Val(_) | Arg::Branch(_) | Arg::Lend(_) => pre.map_or(FnRef::Gone, FnRef::Val),
+                        });
+                    }
                 }
             }
         }
@@ -2643,17 +2706,22 @@ impl CallCode {
         }
     }
 
-    /// The values of a call past the parameters both it and `code` take as arguments, bound by
-    /// position, the value fed last: a late call splits them as the definition it was lowered
-    /// with, whose last parameter may be the value the body starts from where that of `code` is
-    /// not, or the reverse (`Def::last`). A value past them all is evaluated and dropped.
-    #[cold]
-    fn past_split(&self, cx: &mut Ctx, code: &FnCode, own: &mut [Value], cells: &[Slot], pres: &mut Vec<Option<Closure>>) -> Result<(), Error> {
-        let (n, m) = (self.args.len(), code.params.len());
-        let given = self.args.get(m..).unwrap_or_default().iter().map(Given::Arg).chain(self.input.as_ref().map(Given::Fed));
-        let mut params = code.params.get(n..).unwrap_or_default().iter().copied().chain(code.input.map(|at| ParamAt::Value(Some(at))));
-        for g in given {
-            give(cx, g, &params.next().unwrap_or(ParamAt::Value(None)), own, cells, pres)?;
+    /// Binds the values of a call that takes a different number of arguments than `code` has
+    /// parameters by position, the value fed last; a function parameter's closure goes to `pres`.
+    /// A late call splits them as the definition it was lowered with, whose last parameter may be
+    /// the value the body starts from where that of `code` is not, or the reverse (`Def::last`).
+    /// A value past them all is evaluated and dropped.
+    fn split(&self, cx: &mut Ctx, code: &FnCode, own: &mut [Value], cells: &[Slot], pres: &mut Vec<Option<Closure>>) -> Result<(), Error> {
+        let mut params = code.params.iter().copied().chain(code.input.map(|at| ParamAt::Value(Some(at))));
+        for a in self.args.iter() {
+            give!(cx, a, &params.next().unwrap_or(ParamAt::Value(None)), own, cells, pres);
+        }
+        if let Some(e) = &self.input {
+            match params.next() {
+                Some(ParamAt::Value(Some(at))) => e.put(cx, own, cells, at)?,
+                Some(ParamAt::Value(None)) | None => drop(e.eval(cx)?),
+                Some(ParamAt::Fn(_)) => pres.push(Some(fn_of(e.eval(cx)?)?)),
+            }
         }
         Ok(())
     }
@@ -2773,33 +2841,6 @@ impl CallCode {
         super::vars::leaving_for_tail_call();
         Ok(Value::Nothing)
     }
-}
-
-/// A value a call gives a parameter: an argument, or the value it is fed.
-#[derive(Clone, Copy)]
-enum Given<'a> {
-    Arg(&'a Arg),
-    Fed(&'a Ex),
-}
-
-/// Binds the parameter `p` of a call's frame `own` and `cells` to `g`; a function parameter's
-/// closure goes to `pres`.
-#[inline(always)]
-fn give(cx: &mut Ctx, g: Given, p: &ParamAt, own: &mut [Value], cells: &[Slot], pres: &mut Vec<Option<Closure>>) -> Result<(), Error> {
-    match (g, p) {
-        (Given::Arg(Arg::Val(e)) | Given::Fed(e), ParamAt::Value(Some(at))) => e.put(cx, own, cells, *at)?,
-        (Given::Arg(Arg::Val(e)) | Given::Fed(e), ParamAt::Value(None)) => drop(e.eval(cx)?),
-        (Given::Arg(Arg::Fn(f)), ParamAt::Fn(_)) => pres.push(f.pre(cx)?),
-        (Given::Arg(Arg::Val(e)) | Given::Fed(e), ParamAt::Fn(_)) => pres.push(Some(fn_of(e.eval(cx)?)?)),
-        (Given::Arg(Arg::Fn(f)), ParamAt::Value(s)) => {
-            let v = Value::Fn(f.value(cx, false)?);
-            if let Some(at) = s {
-                put(own, cells, *at, v);
-            }
-        }
-        (Given::Arg(Arg::Branch(_) | Arg::Lend(_)), _) => return Err(Error::new("internal error: a branch passed to a function")),
-    }
-    Ok(())
 }
 
 fn outside_body() -> Error {
