@@ -7,7 +7,7 @@ use super::types::{copy, sum_of, word};
 use super::calls::{HostLast, declared};
 use super::closures::Env;
 use super::tuples::{field, named, put_in, spaced, tuple_of};
-use super::uses::{Use, all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
+use super::uses::{all_blocks, collect_uses, count_atoms, stmt_binds, walk_closures};
 
 /// What the code of one function needs while it is written.
 pub(super) struct Fc<'f> {
@@ -218,9 +218,7 @@ impl<'f> Fc<'f> {
         if tenon_lang::rt::stack_low() {
             return tenon_lang::rt::on_new_stack(|| self.closures(b));
         }
-        let mut uses: FxHashMap<LocalId, Vec<Use>> = FxHashMap::default();
-        let mut inner: FxHashMap<LocalId, Vec<LocalId>> = FxHashMap::default();
-        collect_uses(b, &mut uses, &mut inner);
+        let uses = collect_uses(b);
         let mut lets: Vec<(LocalId, &'f Closure)> = Vec::new();
         walk_closures(b, &mut lets);
         for (l, c) in lets {
@@ -231,8 +229,7 @@ impl<'f> Fc<'f> {
                 self.inline_tail.insert(l, c);
                 continue;
             }
-            let us = uses.get(&l).cloned().unwrap_or_default();
-            self.repr[l as usize] = match us.iter().all(|u| matches!(u, Use::Builtin | Use::Apply)) {
+            self.repr[l as usize] = match uses.only_calls(l) {
                 true => Repr::ByRef,
                 false => Repr::Frozen,
             };
@@ -241,15 +238,10 @@ impl<'f> Fc<'f> {
         let mut changed = true;
         while changed {
             changed = false;
-            for (c, ls) in &inner {
-                if self.repr[*c as usize] != Repr::Frozen {
-                    continue;
-                }
-                for l in ls {
-                    if self.repr[*l as usize] == Repr::ByRef && self.all.get(l).is_some_and(|k| k.kind == ClosureKind::ByRef) {
-                        self.repr[*l as usize] = Repr::Frozen;
-                        changed = true;
-                    }
+            for (c, l) in &uses.inner {
+                if self.repr[*c as usize] == Repr::Frozen && self.repr[*l as usize] == Repr::ByRef && self.all.get(l).is_some_and(|k| k.kind == ClosureKind::ByRef) {
+                    self.repr[*l as usize] = Repr::Frozen;
+                    changed = true;
                 }
             }
         }
@@ -258,7 +250,7 @@ impl<'f> Fc<'f> {
         for blk in blocks {
             for (i, st) in blk.stmts.iter().enumerate() {
                 let StmtKind::Let(l, Rhs::Closure(c)) = &st.kind else { continue };
-                if c.kind != ClosureKind::Copy || !uses.get(l).is_some_and(|u| u.len() == 1) {
+                if c.kind != ClosureKind::Copy || uses.count(*l) != 1 {
                     continue;
                 }
                 for later in &blk.stmts[i + 1..] {

@@ -126,6 +126,20 @@ fn many_blocks_and_function_bodies_nest() {
 }
 
 #[test]
+fn nested_branches_read_many_variables_of_the_function() {
+    let n = 2000;
+    let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
+    for (ty, value, read) in [("num", "0", "+"), ("text", "\"a\"", " ")] {
+        let read = match read {
+            "+" => each(&|k| format!("p{k}"), " + "),
+            _ => format!("((print {}) |> 1)", each(&|k| format!("p{k}"), " ")),
+        };
+        let ifs = each(&|k| format!("(if (k > {k}) "), "");
+        module(&format!("(def (f k:num {}) {ifs}{read}{})\n(f 1 {})", each(&|k| format!("p{k}:{ty}"), " "), " 0 0)".repeat(n), each(&|_| value.into(), " ")));
+    }
+}
+
+#[test]
 fn lists_are_read_and_bound_many_times() {
     let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<String>();
     let defs = "(def (ap f:num->num x:num) (f x))\n(def (put xs:[num] k:num) (list.concat xs (list.one k)))";
