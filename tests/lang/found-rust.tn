@@ -243,3 +243,16 @@ p = ((list.one 1), 2)
 
 # expect stderr: 8 8 3 3
 # expect warning: f: variable y is bound and never read
+
+# ---
+# A borrowed value parameter of a function type passed on from a closure, and from a closure in it.
+(def (ap f x) (f x))
+(def (z x:_->_ g n:_) (ap (z id g n) 1))
+(def (y x:_->_ g n:_) (ap (y (y id g n) g n) 1))
+(z 5 id |> 1) + (y 5 id |> 2)
+
+# expect warning: def (z x g n): parameter x is never used in the body
+# expect warning: def (y x g n): parameter x is never used in the body
+# expect warning: 1 does not read the previous step's output, which is dropped
+# expect warning: 2 does not read the previous step's output, which is dropped
+# expect value: 3

@@ -100,6 +100,8 @@ enum Repr {
     Frozen,
     /// `rt::FnVal`.
     FnVal,
+    /// A reference to the caller's `rt::FnVal`: a borrowed value of a function type.
+    FnValRef,
     /// `rt::FnArg`: a function parameter a self tail call gives new arguments.
     FnArg,
 }

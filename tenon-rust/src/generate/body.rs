@@ -132,7 +132,7 @@ impl Declared {
 /// A reference to the caller's value of the local `l` of `f`.
 pub(super) fn borrowed(f: &FnDef, l: LocalId) -> Repr {
     match f.local(l).ty {
-        Ty::Fn(..) => Repr::FnRef,
+        Ty::Fn(..) => Repr::FnValRef,
         _ => Repr::Borrowed,
     }
 }
@@ -384,7 +384,7 @@ impl<'f> Fc<'f> {
                     Repr::Cell => format!("{n}.get()"),
                     Repr::RefCell if self.moved(*l) => format!("{n}.into_inner()"),
                     Repr::RefCell => format!("{n}.borrow().clone()"),
-                    Repr::FnVal => format!("{n}.clone()"),
+                    Repr::FnVal | Repr::FnValRef => format!("{n}.clone()"),
                     Repr::FnRef | Repr::Frozen | Repr::FnArg => format!("{n}.freeze()"),
                     Repr::ByRef => return Err(format!("the closure {n} read as a value")),
                 }
@@ -407,7 +407,7 @@ impl<'f> Fc<'f> {
                 let n = self.name(*l);
                 match self.repr[*l as usize] {
                     Repr::Plain | Repr::FnVal | Repr::Frozen | Repr::FnArg => format!("&{n}"),
-                    Repr::Borrowed | Repr::FnRef => n,
+                    Repr::Borrowed | Repr::FnRef | Repr::FnValRef => n,
                     Repr::Cell => format!("&{n}.get()"),
                     Repr::RefCell => format!("&{n}.borrow().clone()"),
                     Repr::ByRef => return Err(format!("the closure {n} read as a value")),
@@ -421,7 +421,7 @@ impl<'f> Fc<'f> {
     pub(super) fn frozen(&self, l: LocalId) -> String {
         let n = self.name(l);
         match self.repr[l as usize] {
-            Repr::FnVal => format!("{n}.clone()"),
+            Repr::FnVal | Repr::FnValRef => format!("{n}.clone()"),
             Repr::RefCell => format!("{n}.borrow().clone()"),
             _ => format!("{n}.freeze()"),
         }
@@ -435,7 +435,7 @@ impl<'f> Fc<'f> {
         Ok(match self.repr[*l as usize] {
             Repr::ByRef if self.lends_param(*l) => format!("{n}({cx}, &{x})"),
             Repr::ByRef => format!("{n}({cx}, {x})"),
-            Repr::FnRef | Repr::Frozen | Repr::FnVal | Repr::FnArg => format!("{n}.call({cx}, {x})"),
+            Repr::FnRef | Repr::Frozen | Repr::FnVal | Repr::FnValRef | Repr::FnArg => format!("{n}.call({cx}, {x})"),
             // The call may bind it again.
             Repr::RefCell => format!("{{ let f = {n}.borrow().clone(); f.call({cx}, {x}) }}"),
             r => return Err(format!("a call of {n} held as {r:?}")),
@@ -448,7 +448,7 @@ impl<'f> Fc<'f> {
         let Atom::Local(l) = a else { return Err("a function argument that is no local".into()) };
         let n = self.name(*l);
         Ok(match self.repr[*l as usize] {
-            Repr::FnRef => n,
+            Repr::FnRef | Repr::FnValRef => n,
             Repr::FnVal => format!("&{n}"),
             Repr::RefCell => format!("&{n}.borrow().clone()"),
             Repr::Frozen | Repr::FnArg if erase => {
@@ -497,6 +497,10 @@ impl<'f> Fc<'f> {
             Repr::FnRef => {
                 let (a, b) = g.fn_parts(ty)?;
                 Ok(format!("&dyn rt::Func<{a}, {b}>"))
+            }
+            Repr::FnValRef => {
+                let (a, b) = g.fn_parts(ty)?;
+                Ok(format!("&rt::FnVal<{a}, {b}>"))
             }
             _ => g.rty(ty),
         }
