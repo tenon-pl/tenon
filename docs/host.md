@@ -1264,6 +1264,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - `generate(&program)`: the Rust module of IR after the ownership pass.
 - `main_source(module)`: the `main.rs` that holds `module` (what `--main` writes).
 - `ALLOW`: the lints the generated code does not follow, put on the module or crate that holds it.
+- `RECURSION_LIMIT`: the `recursion_limit` of the crate that holds it (section 10.2); `main_source` writes it.
 - The modules `tenon_rust::cargo` (the lines of a `Cargo.toml`) and `tenon_rust::diagnose` (the errors of a build, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3) are what the command `tenonc` is made of.
 
 **Errors**
@@ -1310,6 +1311,7 @@ toy.and_then(|toy| {
 
 - It depends on `tenon-lang` and `tenon-std`; its build-dependencies are `tenon-rust`, `tenon-lang` and `tenon-std` (`tenon_std::library()`).
 - It writes `include!(concat!(env!("OUT_DIR"), "/OUT"))` where the modules go.
+- Its crate root writes `#![recursion_limit = "1048576"]` (`tenon_rust::RECURSION_LIMIT`): rustc counts each function value nested in another one passed to the same function as one more instance on a chain, and its default limit of 128 stops a program with some 60 such levels.
 - `tenon-rust/toy-build` (package `tenon-rust-toy`) is the toy host's example: `build.rs` compiles `programs/*.tn`, and `src/lib.rs` is the toy host's code (`#[path] pub mod toy`) and the `include!`.
 
 **The generated module** makes only these public (the functions of the individual `def`s are not):
@@ -1458,10 +1460,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **Depth**
 
-- Each level the IR marks is one `rt::deeper(cx, NAME, ..)`:
-  - a call of a `def`, by its own name;
-  - one level for applying a function value (one more for one written `(f x)`, with the name as written);
-  - one level for a conversion through a function.
+- Each level the IR marks is one level of `rt::enter` or `rt::deeper`:
+  - a call of a `def`, by its own name, and a conversion through a function: `{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`, the guard `rt::Up` stepping back when dropped;
+  - applying a function value, one level (one more for one written `(f x)`, with the name as written): `rt::deeper(cx, NAME, || ..)`.
+- The function of each `def` starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, where `rt::deeper` switches stacks before the closure it runs. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
 - The limit, the error when it is exceeded, and switching stack segments when the remaining stack is too small are the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**

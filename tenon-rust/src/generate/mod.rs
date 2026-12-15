@@ -386,6 +386,10 @@ impl<'p> Gen<'p> {
         }
         let result = self.rty(&f.result)?;
         let mut body = String::new();
+        if let Some(i) = me {
+            let args: Vec<String> = f.params.iter().map(|q| q.local).chain(f.input).map(|l| format!("l{l}")).collect();
+            writeln!(body, "if rt::run_low() {{\nreturn rt::again(|| f{i}({CX_ARG}{i}{CX_ARG}{}));\n}}", args.join(", ")).unwrap();
+        }
         if f.scope && me.is_some() {
             body += "let _scope = rt::scope::Scope::open();\n";
         }

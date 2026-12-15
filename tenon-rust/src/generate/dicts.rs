@@ -292,7 +292,7 @@ impl<'p> Gen<'p> {
                         _ => format!("{}.clone()", args[k]),
                     });
                 }
-                let call = format!("rt::deeper(cx, {short:?}, || f{f}({CX_ARG}{f}{CX_ARG}{}))?", given.join(", "));
+                let call = format!("{}?", super::calls::entered("cx", &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", given.join(", "))));
                 Ok(match m {
                     Dm::Show => format!("    Ok({call}.to_string())"),
                     _ => format!("    Ok({call} != 0)"),

@@ -51,7 +51,8 @@ fn functions_take_their_parameters_as_ownership_marks_them() {
             "continue 'top",
             "rt::tail_param::<u64>(1), rt::tail_param::<u64>(2)",
             "rt::tail_parts(",
-            "rt::deeper(cx, \"deep\", || ",
+            "{ let _d = rt::enter(cx, \"deep\")?; let r = f",
+            "if rt::run_low() {\nreturn rt::again(|| f",
         ],
     );
     let m = module("(def (up n:num) n + 1)\n(def (firsts xs:[num]) (index 0 xs))\n(print (up 1) (firsts (list.one 1)))");

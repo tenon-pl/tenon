@@ -2,6 +2,7 @@
 //! with `run`, linked with the toy's code (`toy`), which the generated code calls as `crate::toy`.
 
 #![forbid(unsafe_code)]
+#![recursion_limit = "1048576"]
 
 #[path = "../../../tests/toy/mod.rs"]
 pub mod toy;
