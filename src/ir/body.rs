@@ -113,10 +113,10 @@ pub(super) fn value_of(lw: &mut Lowering, code: &Code, id: IdRule) -> R<FnDef> {
 }
 
 /// A function value being lowered.
-enum Around<'t> {
+enum Around {
     /// It runs in the run it is written in (`ClosureKind::ByRef`): the variables from outside it
     /// uses, and those it binds, with their locals.
-    Run(&'t [VarId], BTreeSet<(VarId, LocalId)>),
+    Run(u32, BTreeSet<(VarId, LocalId)>),
     /// What it copies: each local of the run it is written in and its own.
     Copy(Vec<(LocalId, LocalId)>),
 }
@@ -148,8 +148,8 @@ struct Body<'a, 'c, 't> {
     module: Sym,
     /// What each variable is now, where the code is.
     at: Vec<Option<Atom>>,
-    /// Whether a variable may be bound again after a read of it (`Binds`).
-    again: Vec<bool>,
+    /// Whether a variable may be bound again after a read of it (`Code::again`).
+    again: &'t [bool],
     /// Whether something reads each variable.
     read: Vec<bool>,
     /// The locals taken apart by the arms around: the tag, and the variables of the positions of what it
@@ -161,7 +161,7 @@ struct Body<'a, 'c, 't> {
     /// The locals that hold a function of the run, a function parameter or a `ClosureKind::ByRef`:
     /// where one is kept it is `Rhs::Freeze`.
     in_run: Vec<bool>,
-    around: Vec<Around<'t>>,
+    around: Vec<Around>,
     /// Each `ClosureKind::ByRef` that binds variables of the run, and their locals (`Local::shared`).
     assigns: Vec<(LocalId, Vec<LocalId>)>,
     blocks: Vec<Vec<Stmt>>,
@@ -182,7 +182,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             code,
             module,
             at: vec![None; n],
-            again: Binds::of(code),
+            again: &code.again,
             read: vec![false; n],
             apart: Default::default(),
             fields: Vec::new(),
@@ -310,8 +310,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                 l
             }
         };
-        if let Some(Around::Run(uses, binds)) = self.around.last_mut()
-            && uses.binary_search(&v).is_ok()
+        if let Some(Around::Run(depth, binds)) = self.around.last_mut()
+            && self.code.outer[v as usize] < *depth
         {
             binds.insert((v, l));
         }
@@ -546,7 +546,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     /// run, or nothing binds again what it copies.
     fn in_run_of(&self, t: &'t Term) -> Option<&'t Fn> {
         let Kind::Fn(f) = &t.kind else { return None };
-        (f.holds == Holds::Shares || !f.uses.iter().any(|v| self.again[*v as usize])).then_some(f)
+        (f.holds == Holds::Shares || !f.uses.again).then_some(f)
     }
 
     /// The arguments `args`, those `takes` says a function parameter takes as `function` gives them, with
@@ -581,10 +581,10 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         }
         let mut outer = Vec::new();
         let around = match kind {
-            ClosureKind::ByRef => Around::Run(&f.uses, BTreeSet::new()),
+            ClosureKind::ByRef => Around::Run(f.uses.depth, BTreeSet::new()),
             ClosureKind::Copy => {
                 let mut copies: Vec<(LocalId, LocalId)> = Vec::new();
-                for v in &f.uses {
+                for v in crate::sema::core::listed(f, &self.code.outer).iter() {
                     let Atom::Local(l) = self.var(*v)? else { continue };
                     outer.push((*v, l));
                     let own = match copies.iter().find(|(o, _)| *o == l) {
@@ -607,7 +607,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let body = self.block(|s| s.result(&f.body, &f.body.ty, tail));
         let around = self.around.pop().expect("a function value");
         outer.into_iter().for_each(|(v, l)| self.at[v as usize] = Some(Atom::Local(l)));
-        let id = match (definition(f).or(f.node).filter(|_| f.uses.is_empty()), f.of) {
+        let id = match (definition(f).or(f.node).filter(|_| !f.uses.any), f.of) {
             (Some(n), _) => IdRule::Fixed(self.lw.key(n)),
             (None, Some(v)) => match self.var(v)? {
                 Atom::Local(l) => IdRule::Same(l),
@@ -616,8 +616,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             (None, None) => IdRule::None,
         };
         let name = of.from.map_or_else(|| Text::plain("step"), |n| self.node(n));
-        if let (Around::Run(_, binds), Some(Around::Run(uses, outer))) = (&around, self.around.last_mut()) {
-            outer.extend(binds.iter().filter(|(v, _)| uses.binary_search(v).is_ok()));
+        if let (Around::Run(_, binds), Some(Around::Run(depth, outer))) = (&around, self.around.last_mut()) {
+            outer.extend(binds.iter().filter(|(v, _)| self.code.outer[*v as usize] < *depth));
         }
         let (captures, binds) = match around {
             Around::Run(_, binds) => (Vec::new(), binds.into_iter().map(|(_, l)| l).collect()),
@@ -779,72 +779,4 @@ fn definition(f: &Fn) -> Option<u64> {
     let own = || f.params.iter().chain(params);
     let calls = args.len() == own().count() && args.iter().zip(own()).all(|(a, p)| matches!(a.kind, Kind::Var(v) if v == *p));
     (d.late() && calls).then_some(d.serial.0)
-}
-
-/// Finds the variables bound in two places, or in a function value that shares the run they are
-/// of, which may run more than once.
-struct Binds<'t> {
-    seen: Vec<bool>,
-    again: Vec<bool>,
-    /// What each function value around uses from outside.
-    outside: Vec<&'t [VarId]>,
-}
-
-impl<'t> Binds<'t> {
-    fn of(code: &'t Code) -> Vec<bool> {
-        let n = code.vars.len();
-        let mut b = Binds { seen: vec![false; n], again: vec![false; n], outside: Vec::new() };
-        code.params.iter().for_each(|p| b.bind(*p));
-        b.term(&code.body);
-        b.again
-    }
-
-    fn bind(&mut self, v: VarId) {
-        let outer = self.outside.last().is_some_and(|vs| vs.binary_search(&v).is_ok());
-        self.again[v as usize] |= outer || self.seen[v as usize];
-        self.seen[v as usize] = true;
-    }
-
-    fn term(&mut self, t: &'t Term) {
-        if stack_low() {
-            return on_new_stack(|| self.term(t));
-        }
-        match &t.kind {
-            Kind::Var(_) | Kind::Global(_) | Kind::Lit(_) => {}
-            Kind::Call(c) => c.args.iter().for_each(|t| self.term(t)),
-            Kind::Apply(f, args) => {
-                self.term(f);
-                args.iter().for_each(|t| self.term(t));
-            }
-            Kind::Fn(f) => {
-                self.outside.push(&f.uses);
-                f.params.iter().for_each(|p| self.bind(*p));
-                self.term(&f.body);
-                self.outside.pop();
-            }
-            Kind::Tuple(ts) => ts.iter().for_each(|t| self.term(t)),
-            Kind::Case(c) => {
-                self.term(&c.of);
-                for a in &c.arms {
-                    a.bind.iter().for_each(|v| self.bind(*v));
-                    self.term(&a.body);
-                }
-            }
-            Kind::Block(ss, r) => {
-                for s in ss {
-                    match s {
-                        CoreStmt::Let(_, t) | CoreStmt::Unpack(_, t) | CoreStmt::Global(_, t) | CoreStmt::Do(t) => self.term(t),
-                    }
-                    match s {
-                        CoreStmt::Let(v, _) => self.bind(*v),
-                        CoreStmt::Unpack(vs, _) => vs.iter().flatten().for_each(|v| self.bind(*v)),
-                        CoreStmt::Global(..) | CoreStmt::Do(_) => {}
-                    }
-                }
-                r.iter().for_each(|t| self.term(t));
-            }
-            Kind::Scope(t) => self.term(t),
-            Kind::Later(_) => {}
-        }
-    }
 }

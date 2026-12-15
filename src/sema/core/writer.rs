@@ -63,8 +63,8 @@ impl<'c> Writer<'c> {
     }
 
     pub(super) fn finish(self, module: Sym, wheres: Wheres, params: Vec<VarId>, result: Ty, mut body: Term) -> Code {
-        uses(&mut body, self.vars.len(), &params);
-        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, nodes: self.nodes, binds: self.binds > 0 }
+        let (outer, again) = uses(&mut body, self.vars.len(), &params);
+        Code { module, tys: self.tys, wheres, vars: self.vars, params, result, body, nodes: self.nodes, binds: self.binds > 0, outer, again }
     }
 
     pub(super) fn var(&mut self, name: Name, ty: Ty) -> VarId {
@@ -95,7 +95,7 @@ impl<'c> Writer<'c> {
     pub(super) fn function_of(&self, holds: Holds, params: Vec<VarId>, body: Term) -> Term {
         let ps: Vec<Ty> = params.iter().map(|p| self.vars[*p as usize].ty.clone()).collect();
         let ty = Ty::function(&ps, body.ty.clone());
-        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Vec::new(), params, body, node: None, of: None })), ty)
+        Term::new(Kind::Fn(Box::new(Fn { holds, uses: Uses::default(), params, body, node: None, of: None })), ty)
     }
 
     pub(super) fn latest(&self, d: &Arc<Def>) -> Arc<Def> {

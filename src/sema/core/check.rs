@@ -79,7 +79,7 @@ impl<'c> Check<'c> {
     /// its start met where it is.
     fn own(&mut self, v: VarId) -> R<()> {
         let here = match self.inside.last() {
-            Some((_, f)) if f.uses.binary_search(&v).is_ok() => return Ok(()),
+            Some((_, f)) if self.c.outer[v as usize] < f.uses.depth => return Ok(()),
             f => f.map_or(0, |(n, _)| *n),
         };
         let name = &self.c.vars[v as usize].name;
@@ -90,8 +90,8 @@ impl<'c> Check<'c> {
     }
 
     fn binds(&mut self, v: VarId) -> R<()> {
-        let mut listing = self.inside.iter().rev().take_while(|(_, f)| f.uses.binary_search(&v).is_ok());
-        if listing.any(|(_, f)| f.holds == Holds::Copies) {
+        let outside = self.inside.get(self.c.outer[v as usize] as usize..).unwrap_or_default();
+        if outside.iter().any(|(_, f)| f.holds == Holds::Copies) {
             return Err(format!("the variable {} is bound in a function value that copies it", self.c.vars[v as usize].name));
         }
         self.own(v)
@@ -134,7 +134,7 @@ impl<'c> Check<'c> {
                 r.clone()
             }
             Kind::Fn(f) => {
-                for v in &f.uses {
+                for v in &f.uses.list {
                     self.own(*v)?;
                 }
                 self.fns += 1;
