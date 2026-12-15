@@ -236,22 +236,17 @@ struct Check<'a> {
     looping: Answers,
 }
 
-/// The locals read after a place, in a set whose changes can be undone, and those that refer into each.
+/// The locals read after a place, and those that refer into each.
 struct Live {
-    /// `now` for those in it.
-    at: Vec<u32>,
-    now: u32,
-    /// The last `now` so far, as each of them stands for one clear set.
-    made: u32,
-    /// What `at` was at each change.
-    log: Vec<(LocalId, u32)>,
+    set: super::live::Set,
     /// For each place, the locals that refer into it and may be in the set or referred into by one in it:
     /// all that are, and others until `Check::reader` meets them.
     by: Vec<Vec<LocalId>>,
     /// Whether each local is in `by` of all it refers into.
     noted: Vec<bool>,
-    /// Those taken out of a `by` that are in the set of that `now`, which is not the one of the search.
-    dropped: crate::hash::FastMap<u32, Vec<LocalId>>,
+    /// By the depth of what puts them back in the set when it ends (`Set::back_at`), those taken out of a `by`.
+    dropped: Vec<Vec<LocalId>>,
+    back: Vec<LocalId>,
     /// The last search of `Check::reader` that met each place, `OPEN` while it is at what refers into that.
     met: Vec<u64>,
     search: u64,
@@ -261,22 +256,15 @@ impl Live {
     const OPEN: u64 = u64::MAX;
 
     fn new(n: usize) -> Live {
-        Live { at: vec![0; n], now: 1, made: 1, log: Vec::new(), by: vec![Vec::new(); n + 1], noted: vec![false; n], dropped: Default::default(), met: vec![0; n + 1], search: 0 }
+        Live { set: super::live::Set::new(n), by: vec![Vec::new(); n + 1], noted: vec![false; n], dropped: Vec::new(), back: Vec::new(), met: vec![0; n + 1], search: 0 }
     }
 
     fn contains(&self, l: &LocalId) -> bool {
-        self.at[*l as usize] == self.now
-    }
-
-    fn set(&mut self, l: LocalId, to: u32) {
-        let was = std::mem::replace(&mut self.at[l as usize], to);
-        if was != to {
-            self.log.push((l, was));
-        }
+        self.set.has(*l)
     }
 
     fn insert(&mut self, l: LocalId, into: &[Vec<LocalId>]) {
-        self.set(l, self.now);
+        self.set.add(l);
         self.note(l, into);
     }
 
@@ -299,40 +287,43 @@ impl Live {
     }
 
     fn remove(&mut self, l: &LocalId) {
-        if self.contains(l) {
-            self.set(*l, 0);
-        }
+        self.set.remove(*l);
     }
 
-    /// Notes that `l`, taken out of a `by`, is to be put back where the set it is in is the one again.
+    /// Notes that `l`, taken out of a `by`, is to be put back where it is in the set again.
     fn keep(&mut self, l: LocalId) {
-        let at = self.at[l as usize];
-        if at != 0 && !self.noted[l as usize] {
-            self.dropped.entry(at).or_default().push(l);
+        if !self.noted[l as usize]
+            && let Some(d) = self.set.back_at(l)
+        {
+            if self.dropped.len() <= d {
+                self.dropped.resize_with(d + 1, Vec::new);
+            }
+            self.dropped[d].push(l);
         }
     }
 
-    fn clear(&mut self) {
-        self.made += 1;
-        self.now = self.made;
+    /// What `f` does to the set, undone after it.
+    fn trial(&mut self, into: &[Vec<LocalId>], f: impl FnOnce(&mut Live) -> R) -> R {
+        self.set.whole();
+        f(self)?;
+        self.set.end_whole(&mut self.back);
+        self.settle(into);
+        Ok(())
     }
 
-    /// What `f` does to the set, undone after it; gives the locals it put in that are still there.
-    fn trial(&mut self, into: &[Vec<LocalId>], f: impl FnOnce(&mut Live) -> R) -> Result<Vec<LocalId>, String> {
-        let (now, mark) = (self.now, self.log.len());
-        f(self)?;
-        let added = self.log[mark..].iter().map(|(l, _)| *l).filter(|l| self.contains(l)).collect();
-        self.now = now;
-        let undone = self.log.split_off(mark);
-        undone.iter().rev().for_each(|(l, was)| self.at[*l as usize] = *was);
-        let dropped = self.dropped.remove(&now).into_iter().flatten();
-        for l in undone.into_iter().map(|(l, _)| l).chain(dropped) {
+    /// Notes again those put back in the set by what just ended.
+    fn settle(&mut self, into: &[Vec<LocalId>]) {
+        let mut back = std::mem::take(&mut self.back);
+        if let Some(d) = self.dropped.get_mut(self.set.depth()) {
+            back.append(d);
+        }
+        for l in back.drain(..) {
             match self.contains(&l) {
                 true => self.note(l, into),
                 false => self.keep(l),
             }
         }
-        Ok(added)
+        self.back = back;
     }
 }
 
@@ -565,7 +556,7 @@ impl<'a> Check<'a> {
             }
         };
         if matches!(r, Some(Rhs::Call(Call { tail: Tail::Loop { .. }, .. }))) {
-            live.clear();
+            live.set.clear();
         }
         let mut lends = s.lends.clone();
         lends.sort_unstable();
@@ -598,15 +589,12 @@ impl<'a> Check<'a> {
             })?;
         }
         match r {
-            Some(Rhs::Case(c)) => {
-                let arms: Vec<_> = c.arms.iter().map(|a| self.arm(&a.body, a.bind.as_slice(), live)).collect::<Result<_, _>>()?;
-                arms.into_iter().flatten().for_each(|l| live.insert(l, &self.into));
-            }
+            Some(Rhs::Case(c)) => self.arms(c.arms.iter().map(|a| (&a.body, a.bind.as_slice())), live)?,
             Some(Rhs::Scope(b) | Rhs::Define(_, b)) => self.block(b, live)?,
             Some(Rhs::Closure(c)) if !c.branch => {
                 let free = self.reads.reads(c);
                 live.trial(&self.into, |end| {
-                    end.clear();
+                    end.set.clear();
                     free.iter().for_each(|l| end.insert(*l, &self.into));
                     self.block(&c.body, end)
                 })?;
@@ -614,8 +602,9 @@ impl<'a> Check<'a> {
             }
             _ => {}
         }
-        let arms: Vec<_> = given.iter().filter(|c| c.branch).map(|c| self.arm(&c.body, &c.params, live)).collect::<Result<_, _>>()?;
-        arms.into_iter().flatten().for_each(|l| live.insert(l, &self.into));
+        if given.iter().any(|c| c.branch) {
+            self.arms(given.iter().filter(|c| c.branch).map(|c| (&c.body, c.params.as_slice())), live)?;
+        }
         if let Some(Rhs::Field(Field { on: Atom::Local(y), takes: true, .. })) = r
             && let Some(x) = self.reader(*y, live, true)
         {
@@ -647,13 +636,19 @@ impl<'a> Check<'a> {
         moves.into_iter().try_for_each(|m| self.moved(m, live))
     }
 
-    /// Checks `b`, an arm that binds `bind`: the locals read in it that are not in `live`.
-    fn arm(&self, b: &Block, bind: &[LocalId], live: &mut Live) -> Result<Vec<LocalId>, String> {
-        live.trial(&self.into, |live| {
+    /// Checks the arms of a case, each with what it binds, which add to `live` the locals read in them.
+    fn arms<'b>(&self, arms: impl Iterator<Item = (&'b Block, &'b [LocalId])>, live: &mut Live) -> R {
+        live.set.case();
+        for (b, bind) in arms {
+            live.set.arm();
             self.block(b, live)?;
             bind.iter().for_each(|l| live.remove(l));
-            Ok(())
-        })
+            live.set.end_arm(&mut live.back);
+            live.settle(&self.into);
+        }
+        live.set.end_case();
+        live.settle(&self.into);
+        Ok(())
     }
 
     /// Whether `r` makes a self tail call, in its arms or the branches given to it too.

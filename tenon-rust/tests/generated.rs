@@ -127,15 +127,18 @@ fn many_blocks_and_function_bodies_nest() {
 
 #[test]
 fn nested_branches_read_many_variables_of_the_function() {
-    let n = 2000;
+    let n = 2500;
     let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
     for (ty, value, read) in [("num", "0", "+"), ("text", "\"a\"", " ")] {
         let read = match read {
             "+" => each(&|k| format!("p{k}"), " + "),
             _ => format!("((print {}) |> 1)", each(&|k| format!("p{k}"), " ")),
         };
-        let ifs = each(&|k| format!("(if (k > {k}) "), "");
-        module(&format!("(def (f k:num {}) {ifs}{read}{})\n(f 1 {})", each(&|k| format!("p{k}:{ty}"), " "), " 0 0)".repeat(n), each(&|_| value.into(), " ")));
+        let ifs = format!("{}{read}{}", each(&|k| format!("(if (k > {k}) "), ""), " 0 0)".repeat(n));
+        let cases = format!("{}{read}{}", "(case (some _) ".repeat(n), " none 0 x)".repeat(n));
+        for body in [ifs, cases] {
+            module(&format!("(def (f k:num x:num? {}) {body})\n(f 1 (some 1) {})", each(&|k| format!("p{k}:{ty}"), " "), each(&|_| value.into(), " ")));
+        }
     }
 }
 

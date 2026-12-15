@@ -240,6 +240,22 @@ fn branches_nested_thousands_deep_read_the_parameters_of_the_function() {
 }
 
 #[test]
+fn branches_and_cases_nested_thousands_deep_read_text_parameters_of_the_function() {
+    super::install();
+    let n = 4000;
+    let each = |f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
+    let read = each(&|k| format!("(p{k} == \"a\")"), " + ");
+    let params = each(&|k| format!("p{k}:text"), " ");
+    let args = each(&|_| "\"a\"".into(), " ");
+    let ifs = format!("{}{read}{}", each(&|k| format!("(if (k > {k}) "), ""), " 0 0)".repeat(n));
+    let cases = format!("{}{read}{}", "(case (some _) ".repeat(n), " none 0 x)".repeat(n));
+    for body in [ifs, cases] {
+        let p = passes(&format!("(def (f k:num x:num? {params}) {body})\n(f {n} (some 1) {args})"));
+        assert_eq!(execute(&p, &Options::default()).unwrap().written, Some(n.to_string()));
+    }
+}
+
+#[test]
 fn a_tag_of_thousands_of_fields_is_written() {
     super::install();
     let each = |f: &dyn Fn(usize) -> String| (0..3000).map(f).collect::<Vec<_>>().join(", ");
