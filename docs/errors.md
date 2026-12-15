@@ -276,7 +276,7 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 
 - A trait head that is not one parameter, a name without a module; a trait name written with a module.
 - Type variables other than the trait's parameter, or unknown types, in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
-- A trait name the same as a type definition, or defined twice.
+- A trait name the same as a type definition, or a trait or `impl` defined again otherwise.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
 - `where` written in a program.
@@ -337,7 +337,7 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 - A type definition whose right side is not a sum `<...>` (another type, another type definition's name).
 - Parameters that are not distinct names without a module.
 - Unknown types on the right side; the wrong number of parameters.
-- The same name as a foreign type; defined twice in one module; a name written with a module.
+- The same name as a foreign type; defined again in one module otherwise; a name written with a module.
 - Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
 
 **Tags**

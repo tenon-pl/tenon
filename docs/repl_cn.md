@@ -161,7 +161,7 @@ num is a module
 **`:load M`**
 
 - `M` 是模块名，同 import 写的名字（《[名字和模块](modules_cn.md#import)》 第 3 节）：会话从当前目录数文件的路径，所以 `:load lib.util` 读 `lib/util.tn`。没有 `M` 时报错。
-- 读过的文件再读一遍：`def` 原位替换，语句再执行一次。登记的源不再读：对它 `:load` 就是 `(import M)`，每个程序都打开的模块报错（`import list: every program opens list`）。
+- 读过的文件再读一遍：`def` 原位替换，语句再执行一次。照原样写的类型、trait、`impl` 和声明就是会话已有的那些，它们的值照常可用；写得不一样的是错误，会话保持原样（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。登记的源不再读：对它 `:load` 就是 `(import M)`，每个程序都打开的模块报错（`import list: every program opens list`）。
 
 **`:show`**
 

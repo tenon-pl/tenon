@@ -1160,14 +1160,17 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(format!("{name} is defined in module {own} as a type and as a trait"));
     }
-    if crate::parse::names::with(|s| s.traits.contains_key(&full)) {
-        return Err(format!("trait {name} is defined twice in module {own}"));
-    }
     let known = registered.then(|| registered_trait(full)).flatten();
     let sigs = match known {
         Some(_) => Vec::new(),
         None => method_sigs(&name, own, param, &methods, item, &|sym, prefix| crate::parse::names::with(|s| s.declares(own, Sym::of(sym), prefix)))?,
     };
+    if let Some(had) = crate::parse::names::with(|s| s.traits.get(&full).cloned()) {
+        return match changed(&had, known.as_ref(), &sigs) {
+            None => Ok(()),
+            Some(what) => Err(format!("trait {name} is defined again in module {own}, and differently: {what}")),
+        };
+    }
     for m in &methods {
         let mf = Full::new(own, m.name);
         let taken = crate::parse::names::with(|s| s.has(own, mf.name)) || crate::interp::vars::position(mf).is_some();
@@ -1188,6 +1191,33 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     };
     crate::parse::names::parsed_mut(|p| p.space.add_trait(own, tr));
     Ok(())
+}
+
+/// What a definition again of the trait `had` changes, `known` the trait a registered source made and else
+/// `sigs` the signatures of its methods; `None` where it is the same.
+fn changed(had: &Arc<Trait>, known: Option<&Arc<Trait>>, sigs: &[Sig]) -> Option<String> {
+    if let Some(k) = known {
+        return (!Arc::ptr_eq(k, had)).then(|| "its declaration differs".to_string());
+    }
+    if had.core.is_some() || had.rust.is_some() {
+        return Some("it has no attributes".into());
+    }
+    let names: Vec<Sym> = sigs.iter().map(|s| s.name).collect();
+    let before: Vec<Sym> = had.methods.iter().map(|b| b.sig.name).collect();
+    let shown = |n: &Sym| crate::parse::lexer::written_name(n).to_string();
+    if let Some(n) = names.iter().find(|n| !before.contains(n)) {
+        return Some(format!("it adds the method {}", shown(n)));
+    }
+    if let Some(n) = before.iter().find(|n| !names.contains(n)) {
+        return Some(format!("it has no method {}", shown(n)));
+    }
+    if names != before {
+        return Some("its methods are in another order".into());
+    }
+    sigs.iter().zip(&had.methods).find_map(|(s, b)| {
+        let s = Sig { wheres: b.sig.wheres.clone(), doc: b.sig.doc.clone(), ..s.clone() };
+        (s != b.sig).then(|| format!("the method {} is {s}, not {}", shown(&s.name), b.sig))
+    })
 }
 
 /// The parameter of the trait `name` of the module `module` whose head writes the parameters
@@ -1479,7 +1509,8 @@ pub(crate) struct Read {
 /// Reads the item `(impl ...)` of the module of the parse under way, its `def` methods to be
 /// held from the place `slot` of the program; `registered` where the source may write
 /// `extern` methods; the names of the functions its methods use are added to `used`.
-pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Read, String> {
+/// `None` where the module defines this implementation again, as before.
+pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Option<Read>, String> {
     // What `install` read of an item of a registered source: its head and parts as read here.
     let installed = toks.filter(|_| registered).and_then(|t| crate::host::registry::impl_read(t, item));
     let (toks, (attrs, tname, head_text)) = match installed {
@@ -1531,6 +1562,12 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         return Err(format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module));
     }
     if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
+        if o.module == own && o.head == head && !o.derived {
+            return match impl_changed(&o, marked, item) {
+                None => Ok(None),
+                Some(what) => Err(format!("{} is defined again in module {own}, and differently: {what}", shown())),
+            };
+        }
         return Err(format!("{} {} is implemented in {} and in {own}: one impl for a type", tr.shown(), pattern(&head), o.module));
     }
     let seq = next_seq();
@@ -1596,7 +1633,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(Box::new(lazy)), item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
         crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));
-        return Ok(Read { imp, defs: Vec::new() });
+        return Ok(Some(Read { imp, defs: Vec::new() }));
     }
     let mut methods = Vec::with_capacity(names.len());
     let mut out = Vec::new();
@@ -1633,7 +1670,31 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     }
     let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
     crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));
-    Ok(Read { imp, defs: out })
+    Ok(Some(Read { imp, defs: out }))
+}
+
+/// What the item `item` of an implementation, `marked` `@structural`, changes of `had`, which it defines
+/// again; `None` where it is the same.
+fn impl_changed(had: &ImplDef, marked: bool, item: &str) -> Option<String> {
+    if marked != had.marked {
+        return Some(format!("it is {}@structural", if marked { "" } else { "not " }));
+    }
+    let before = written_methods(had.item.as_str());
+    written_methods(item).into_iter().find(|m| !before.contains(m)).map(|(name, _)| format!("the method {name} is written otherwise"))
+}
+
+/// The methods an `impl` item writes, each by its name and its tokens, which tell two apart.
+fn written_methods(item: &str) -> Vec<(String, String)> {
+    let method = |text: &str| {
+        let toks = crate::parse::lexer::lex(text).ok()?;
+        let i = crate::parse::reader::after_attrs(&toks, 2);
+        let name = match toks.get(i + 1).map(|t| t.tok) {
+            Some(Tok::Name(n) | Tok::Sym(n, _)) => n.to_string(),
+            _ => return None,
+        };
+        Some((name, format!("{:?}", toks.iter().map(|t| t.tok).collect::<Vec<_>>())))
+    };
+    inner_items(item, 1).into_iter().filter_map(method).collect()
 }
 
 /// A method an `impl` item writes: the place of its part, its tokens and, for an `extern` one

@@ -162,7 +162,7 @@ x = 1
 (trait (pretty a) (pretty x:a) text)
 (trait (pretty a) (pretty2 x:a) text)
 
-# expect error: trait pretty is defined twice in module program
+# expect error: trait pretty is defined again in module program, and differently: it adds the method pretty2
 
 # ---
 (import imports.flow)

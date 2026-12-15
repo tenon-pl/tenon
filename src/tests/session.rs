@@ -608,3 +608,51 @@ fn a_program_shown_writes_signatures_types_and_aliases_first() {
     let defs = |t: &str| t.lines().filter(|l| l.starts_with('#') || l.starts_with("(def")).map(String::from).collect::<Vec<_>>();
     assert_eq!(defs(&again.show()), defs(&shown), "the definitions shown read back to themselves");
 }
+
+#[test]
+fn a_module_read_again_keeps_what_it_defines_alike_and_refuses_a_change() {
+    let dir = std::path::Path::new("target/reloadkinds");
+    std::fs::create_dir_all(dir).unwrap();
+    let file = dir.join("kinds.tn");
+    let module = "target.reloadkinds.kinds";
+    let items = |kinds: [&str; 5], times: u32| {
+        let [ty, tr, imp, infix, literal] = kinds;
+        format!("{ty}\n{tr}\n{imp}\n{infix}\n(def (~~ a:num b:num) a + b * {times})\n{literal}\n(def (open n:text) (acc (.name = n, .balance = 1)))\n")
+    };
+    let kinds = [
+        "(type @derive show account <acc: (name: text, balance: num)>)",
+        "(trait (sized a) (size x:a) num)",
+        "(impl (sized account) (def (size x) (.balance x)))",
+        "(infix left 5 ~~)",
+        "(literal integer w num.u8_literal)",
+    ];
+    let mut s = session();
+    std::fs::write(&file, items(kinds, 1)).unwrap();
+    s.load(module).unwrap();
+    s.feed("a = (open \"x\")").unwrap();
+    assert_eq!([shown(&mut s, "(size a)"), shown(&mut s, "2 ~~ 3"), shown(&mut s, "a")], ["1", "5", "(acc (.name = x, .balance = 1))"]);
+    std::fs::write(&file, items(kinds, 2)).unwrap();
+    s.load(module).unwrap();
+    assert_eq!([shown(&mut s, "(size a)"), shown(&mut s, "2 ~~ 3"), shown(&mut s, "a"), shown(&mut s, "(size (open \"y\"))"), shown(&mut s, "7w")], ["1", "8", "(acc (.name = x, .balance = 1))", "1", "7"]);
+    let changed = [
+        (0, "(type @derive show account <acc: (name: text, balance: num) | closed>)", "type account is defined again in module target.reloadkinds.kinds, and differently: it adds the tag closed"),
+        (0, "(type @derive show account <acc: (name: text, balance: text)>)", "type account is defined again in module target.reloadkinds.kinds, and differently: the tag acc carries (text, text), not (text, num)"),
+        (0, "(type account <acc: (name: text, balance: num)>)", "type account is defined again in module target.reloadkinds.kinds, and differently: it derives nothing, not show"),
+        (1, "(trait (sized a) (size x:a) text)", "trait sized is defined again in module target.reloadkinds.kinds, and differently: the method size is (size x:a) text where a: sized, not (size x:a) num where a: sized"),
+        (2, "(impl (sized account) (def (size x) (.balance x) + 1))", "(impl (sized account)) is defined again in module target.reloadkinds.kinds, and differently: the method size is written otherwise"),
+        (3, "(infix left 6 ~~)", "~~ is declared infix twice here: target.reloadkinds.kinds (infix left 5) and target.reloadkinds.kinds (infix left 6)"),
+        (4, "(literal integer w num.u16_literal)", "(literal integer w num.u16_literal): the literal suffix w is bound again in module target.reloadkinds.kinds, and differently: before as (literal integer w num.u8_literal)"),
+    ];
+    let mut said = Vec::new();
+    for (k, item, _) in changed {
+        let mut with = kinds;
+        with[k] = item;
+        std::fs::write(&file, items(with, 2)).unwrap();
+        let program = s.show();
+        let e = s.load(module).err().map(|e| e.to_string()).unwrap_or_default();
+        said.push(e.split_once(": line ").and_then(|(_, e)| e.split_once(": ")).map_or(e.clone(), |(_, e)| e.to_string()));
+        assert_eq!(s.show(), program, "the session is as it was after {item}");
+        assert_eq!([shown(&mut s, "(size a)"), shown(&mut s, "2 ~~ 3")], ["1", "8"]);
+    }
+    assert_eq!(said, changed.map(|(.., e)| e));
+}

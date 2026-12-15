@@ -200,7 +200,7 @@ k:num->num->num = (mk 1)
 (impl (eg (opt a)) (def (m x) 1))
 (impl (eg a?) (def (m x) 2))
 
-# expect error: eg a? is implemented in program and in program: one impl for a type
+# expect error: (impl (eg a?)) is defined again in module program, and differently: the method m is written otherwise
 
 # ---
 # traits.md section 2: the body gives the method's result type.

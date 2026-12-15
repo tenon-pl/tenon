@@ -131,6 +131,17 @@ pub(crate) enum LitKind<'a> {
     Str,
 }
 
+impl LitKind<'_> {
+    /// What it is, as messages name it.
+    fn what(self) -> String {
+        match self {
+            LitKind::Number(f) => format!("{} literals", f.word()),
+            LitKind::Suffix(_, x) => format!("the literal suffix {x}"),
+            LitKind::Str => "string literals".to_string(),
+        }
+    }
+}
+
 impl Binds {
     fn binds(&self, k: LitKind) -> bool {
         match (self, k) {
@@ -231,11 +242,25 @@ impl Space {
         })
     }
 
-    /// Records the `(literal ...)` item read, which binds `binds` and is written `written`.
-    pub(crate) fn bind_literals(&mut self, binds: Binds, written: super::source::Written) {
+    /// Records the `(literal ...)` item read, which binds `binds` and is written `written`; one its module
+    /// has bound alike before it is kept, and one bound otherwise is an error.
+    pub(crate) fn bind_literals(&mut self, binds: Binds, written: super::source::Written) -> Result<(), String> {
+        let kind = match &binds {
+            Binds::Numbers(f, _) => LitKind::Number(*f),
+            Binds::Suffix(f, s, ..) => LitKind::Suffix(*f, s.as_str()),
+            Binds::Strings(..) => LitKind::Str,
+        };
+        let shown = |w: &super::source::Written| super::source::shown(w.as_str());
+        if let Some(b) = self.literals.iter().find(|b| b.module == self.own && b.binds.binds(kind) && b.at < self.at) {
+            return match b.binds == binds {
+                true => Ok(()),
+                false => Err(format!("{}: {} is bound again in module {}, and differently: before as {}", shown(&written), kind.what(), self.own, shown(&b.written))),
+            };
+        }
         let item = self.next_item();
         let b = LitBinding { binds, written, module: self.own, at: self.at, item };
         std::sync::Arc::make_mut(&mut self.literals).push(b);
+        Ok(())
     }
 
     /// The position the next declaration item of the module read takes among its declaration
@@ -282,13 +307,16 @@ impl Space {
     }
 
     /// Records the declaration item read, `fixity` for `syms`; an error where the item read sees
-    /// another declaration of one of them.
+    /// another declaration of one of them, but for its module's own alike, which it keeps.
     pub(crate) fn declare(&mut self, fixity: Fixity, syms: &[Sym]) -> Result<(), String> {
         let prefix = fixity.assoc == Assoc::Prefix;
         let item = self.next_item();
         for &sym in syms {
             let new = Declared { module: self.own, sym, fixity, at: self.at, item };
             if let Some(d) = self.seen_decls(sym, prefix, self.at).next() {
+                if d.module == self.own && d.fixity == fixity {
+                    continue;
+                }
                 return Err(twice(&sym, d, &new));
             }
             std::sync::Arc::make_mut(&mut self.declared).push(new);

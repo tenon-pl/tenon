@@ -55,3 +55,5 @@ tests/golden/fixtures/repl/holes.txt
 tests/golden/fixtures/repl/typed.txt
 # Tags with names for their fields.
 tests/golden/fixtures/repl/fields.txt
+# A module read again keeps the types, traits, impls and declarations it defines alike.
+tests/golden/fixtures/repl/reload.txt

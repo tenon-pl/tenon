@@ -275,6 +275,7 @@ A definition without a module always belongs to this module; a full name redefin
 
 - `(def (n) ...)` and `n = VALUE` without a module always define `n` of **this module**, even when an open module also has `n`. Then both exist, and writing `n` without a module afterwards is ambiguous.
 - When this module already has `n`, it is a redefinition ([Function definitions](functions.md#redefinition-recursion) section 6, [Variables and scope](variables.md#top-level-definitions) section 7).
+- A type, trait, `impl`, operator declaration or `(literal ...)` item that this module already has is never redefined. Written again alike, it is that item read again, and the module keeps the one it has, with the values and functions of it: a type with the same number of parameters, the same tags, what each carries, the same field names and attributes, in any order of its tags; a trait with the same methods, in the same order, with the same signatures; an `impl` of the same trait for the same type whose methods are written with the same tokens; a declaration with the same grouping and level; a literal item that binds the same. This is how `:load` and `:reload` read a module again ([Interactive sessions](repl.md#commands) section 2). Written otherwise, it is an error that names the change: `type account is defined again in module mm, and differently: it adds the tag closed`.
 - To redefine a name of another module, write the full name. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
   ```
   (def (m.step n:num) n * m.keep)

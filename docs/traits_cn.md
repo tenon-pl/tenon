@@ -97,7 +97,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **trait 名**
 
 - 不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
-- 一个模块里 trait 和类型定义不同名，一个 trait 不定义两次。
+- 一个模块里 trait 和类型定义不同名，trait 和 `impl` 在它的模块里再定义一次要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - trait 不能和外部类型、`num`、`text` 同名。
 
 **方法名**
@@ -110,7 +110,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **报错**
 
 - `pretty is defined in module program as a type and as a trait`
-- `trait pretty is defined twice in module program`
+- `trait pretty is defined again in module program, and differently: it adds the method pretty2`
 - `trait num has the name of a type`
 - `m is defined in module program as a method of other and as a method of eg`；`m is defined in module program as a tag of maybe and as a method of eg`
 - `def (m x): m is a method of eg; impls give it, not a definition`（`def` 用方法的名字）
@@ -182,7 +182,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   | `X?`（`opt` 的类型定义） | `opt` |
 
 - 语言的 `(impl (eq [a]) ...)`、`(impl (show [a]) ...)`、`(impl (eq a?) ...)`、`(impl (show a?) ...)` 写在 trait 所在的 `num`、`io`。
-- 一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错。
+- 一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错，除非那就是它的模块照原样再定义的那个实现（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - 每个类型定义是一个自己的类型：标签同 `X?` 的类型定义（`(type (back a) <some: a | none>)`）没有 `a?` 的实现，它自己的实现也不和它们冲突。
 - 实现在读入它的程序里处处起作用，不管它的模块打开没有：实现不是名字，找到的只有一个。
 
@@ -327,12 +327,12 @@ trait 和实现的错误都在检查时报，求值不出错。
 | trait 的头 | `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)` |
 | 方法签名里的类型、没写结果 | `unknown type b in (trait (eg a) (m x:b) num)`、`m: a method gives a value: write its type after (m ...)` |
 | 方法的属性、重复、没有方法 | `a method takes the attributes @prefix and @pure; found @inline`、`eg has two methods named m`、`trait eg has no methods: ...` |
-| trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined twice in module program`、`trait num has the name of a type` |
+| trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined again in module program, and differently: it adds the method n`、`trait num has the name of a type` |
 | 方法名冲突、重新定义 | `m is defined in module program as a method of other and as a method of eg`、`def (m x): m is a method of eg; impls give it, not a definition` |
 | 未知的 trait | `unknown trait egg; did you mean eg?` |
 | `impl` 的类型 | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | `impl` 写的模块 | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
-| 一个类型两个实现 | `sized (maybe a) is implemented in optsized and in program: one impl for a type` |
+| 一个类型两个实现 | `sized (maybe a) is implemented in optsized and in program: one impl for a type`, `(impl (eg a?)) is defined again in module program, and differently: the method m is written otherwise` |
 | 方法缺、多、重复 | `(impl (eg num)) has no n: write (def (n x) ...)`、`k is no method of eg; its methods: m`、`(impl (eg num)) writes m twice` |
 | 方法的 `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`、`... parameter x:text is num in (impl (eg num))`、`... the def of a method has no attributes`、`def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | `@pure` 的方法不纯 | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |

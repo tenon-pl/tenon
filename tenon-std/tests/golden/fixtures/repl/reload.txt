@@ -1,0 +1,12 @@
+:load tests.golden.fixtures.repl.kinds
+a = (open "ann")
+(type point <pt: num>)
+(type point <pt: num>)
+(type point <pt: text>)
+:reload
+:load tests.golden.fixtures.repl.kinds
+a
+(bulk a)
+2 ~~ 3
+7w
+(pt 1)
