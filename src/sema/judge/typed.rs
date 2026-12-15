@@ -1,5 +1,5 @@
-//! The rule that the types found for the parameters of a group, written for them, change nothing in how
-//! its bodies are read.
+//! The rule that the types found for the parameters of a group, all written for them or those a printed
+//! program writes, change nothing in how its bodies are read.
 
 use super::check::DefTypes;
 use super::end::Scope;
@@ -57,10 +57,23 @@ impl<'j, 'a> Typed<'j, 'a> {
         if all.is_empty() {
             return Ok(());
         }
-        match self.change(&all) {
-            None => Ok(()),
-            Some(c) => Err(self.said(all, c)),
+        if let Some(c) = self.change(&all) {
+            return Err(self.said(all, c));
         }
+        // A printed program writes only those without type variables (`defs::def_head`).
+        let printed: Vec<Param> = all.iter().copied().filter(|p| self.printed(*p)).collect();
+        if printed.is_empty() || printed.len() == all.len() {
+            return Ok(());
+        }
+        match self.change(&printed) {
+            None => Ok(()),
+            Some(c) => Err(self.said(printed, c)),
+        }
+    }
+
+    /// Whether a printed program writes the type found for `p`.
+    fn printed(&self, (k, n): Param) -> bool {
+        self.read[k].printed && self.read[k].written[n].is_none() && self.types[k][n].as_ref().is_some_and(|t| !t.has_vars())
     }
 
     /// Whether `p` has a type to write that leaves it read as it is: not a type variable, which says nothing

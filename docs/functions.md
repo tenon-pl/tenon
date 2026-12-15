@@ -120,7 +120,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 **Printing**
 
 - When a program is printed, a `def` is written as written, and the comment line before it is its signature: `# (twice p:a->a g:a) a`.
-- Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. A type the head writes with `_` is written as it is there. So reading it back changes nothing.
+- Parameter types without type variables are written (`n:num`, `s:text`, `p:[num]->[num]`, `r:[num]`); those with type variables are not, since a program cannot write type variables and reading it back infers the same signature again. A type the head writes with `_` is written as it is there. So reading it back changes nothing: the check holds the rule of section 2.3 for these types too.
 - An `@inline` `def` has a signature inferred as that of any other `def`, which its comment prints after the attribute, with the value at the call as a last parameter `g` where its body reads it (section 4): `# @inline (lim n:num p:[num]->[num] g:[num]) [num]`.
 - A function argument written as an operator expression or a pipeline is printed in parentheses, for builtin functions and `def`s alike: after `(def (on p:num->num n:num) n |> p)`, `(filter id > 2)` and `(on id + 1)` are printed `(filter (id > 2))` and `(on (id + 1))`; `(on (sq |> sq))` stays as written.
 
@@ -296,6 +296,7 @@ A parameter with no written type gets its kind from its type, which the check in
   (def (g x:num? y) (g (opt.some 1) 2) + (g y 3))       # (g x:num? y:num?) a where a: arith
   ```
 
+- The check also holds the rule for the types a printed program writes (section 1): of the functions that are no `@inline`, `@junction` or `@convert`, the types found without type variables for the parameters with none written. Where writing only those would change how a program is read, it is an error as above.
 - **The type is decided by the check**, inferred from the body only: call sites are not looked at, and there is no default type. All uses in the body are solved together: passed to `sq` it is `num`; `(def (f n) n + 1)` is `(f n:num) num`.
 - Types still not fixed after the body is checked become type variables of the signature, written `a b c ...` in order of appearance, skipping the names of visible types ([Lexical structure and syntax](syntax.md#types) section 4). The function is polymorphic, and each call site instantiates it on its own. Programs do not write type variables.
 - A part of a written type can be left to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4): `p:_->_` is a function of one parameter, `x:_` a value, whatever their types come out as, also alone where a function is taken (section 2.2) and after a step that gives a value. `(def (ap p:_->_ x:_) (p x))` is `(ap p:a->b x:a) b`.

@@ -28,6 +28,8 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) full: Full,
     /// The value at its call stands before its body: it is an `@inline` one, no `@junction` or `@convert`.
     pub(crate) at_call: bool,
+    /// A printed program writes the types found for its parameters (`defs::def_head`).
+    pub(crate) printed: bool,
     /// It is an `@inline` one named by an operator.
     pub(crate) infix: bool,
     pub(crate) names: &'a [Sym],
