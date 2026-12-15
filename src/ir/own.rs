@@ -1324,7 +1324,7 @@ fn spliced(stmts: Vec<Stmt>, keep: &mut impl Iterator<Item = bool>, out: &mut Ve
         match s.kind {
             StmtKind::Let(x, Rhs::Scope(mut inner)) if !stays => {
                 spliced(std::mem::take(&mut inner.stmts), keep, out);
-                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(std::mem::take(&mut inner.ret))), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false });
+                out.push(Stmt { kind: StmtKind::Let(x, Rhs::Atom(std::mem::take(&mut inner.ret))), span: s.span, moves: Vec::new(), lends: Vec::new(), in_place: false, take: false });
             }
             StmtKind::Do(Rhs::Scope(mut inner)) if !stays => spliced(std::mem::take(&mut inner.stmts), keep, out),
             _ => {
@@ -1615,7 +1615,7 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         }
         let (x, global, from) = match &s.kind {
             StmtKind::Let(x, Rhs::Global(..)) => (*x, true, None),
-            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && (held(*y) || shared(*y)) => (*x, false, Some(*y)),
+            StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) if !s.moves.contains(y) && !s.take && (held(*y) || shared(*y)) => (*x, false, Some(*y)),
             _ => return false,
         };
         if handed.contains_key(&x) {
@@ -1632,9 +1632,15 @@ fn in_place(f: &mut FnDef, takes: &[Vec<bool>], lends: &[Vec<bool>], binds: &Bou
         }
         let next = &b.stmts[k as usize];
         // A read of the variable taken out before `next` leaves nothing to borrow there.
-        if let StmtKind::Let(_, Rhs::Global(g, _)) = &s.kind
-            && b.stmts[i + 1..k as usize].iter().any(|t| matches!(&t.kind, StmtKind::Let(_, Rhs::Global(h, true)) if h == g))
-        {
+        let taken = |t: &Stmt| {
+            t.take
+                && match (&s.kind, &t.kind) {
+                    (StmtKind::Let(_, Rhs::Global(g)), StmtKind::Let(_, Rhs::Global(h))) => g == h,
+                    (_, StmtKind::Let(_, Rhs::Atom(a))) => from.is_some_and(|y| *a == Atom::Local(y)),
+                    _ => false,
+                }
+        };
+        if (global || from.is_some_and(shared)) && b.stmts[i + 1..k as usize].iter().any(taken) {
             return false;
         }
         let (between, inner) = (sites().span(s).end..at, at..end);

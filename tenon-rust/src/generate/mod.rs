@@ -89,7 +89,7 @@ enum Repr {
     Plain,
     /// A reference to the caller's value (a borrowed parameter).
     Borrowed,
-    /// A `Cell` or `RefCell`: function arguments bind it.
+    /// A `Cell` or `rt::Shared`: function arguments bind it.
     Cell,
     RefCell,
     /// A reference to an `rt::Func`: a function parameter.

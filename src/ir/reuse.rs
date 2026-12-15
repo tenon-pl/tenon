@@ -525,7 +525,7 @@ fn same_sum(a: &Ty, b: &Ty) -> bool {
 }
 
 fn stmt(kind: StmtKind) -> Stmt {
-    Stmt { kind, span: None, moves: Vec::new(), in_place: false, lends: Vec::new() }
+    Stmt { kind, span: None, moves: Vec::new(), in_place: false, lends: Vec::new(), take: false }
 }
 
 fn put(a: &mut Atom, to: &FastMap<LocalId, LocalId>) {

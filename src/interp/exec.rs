@@ -1424,6 +1424,8 @@ struct Cc<'f> {
     closures: std::cell::OnceCell<FastMap<LocalId, &'f ir::Closure>>,
     /// The statement being made, a read of a field, moves it out (`ir::own::fields_out`).
     takes_field: bool,
+    /// The statement being made takes the value of a global variable out (`ir::Stmt::take`).
+    taking: bool,
     /// No value but a block's own is taken out of its place, lent, made part of the statement reading
     /// it or put early,
     /// and no function value is applied in place (`naively`).
@@ -1464,6 +1466,12 @@ impl<'f> Cc<'f> {
         let mut moves = FastMap::default();
         let naive = naive();
         crate::ir::own::last_reads(f, &Default::default(), &[], &Default::default(), &mut |s, mut m| {
+            if s.take
+                && let StmtKind::Let(_, Rhs::Atom(Atom::Local(y))) = s.kind
+                && !m.contains(&y)
+            {
+                m.push(y);
+            }
             if !m.is_empty() && !naive {
                 m.sort_unstable();
                 moves.insert(std::ptr::from_ref(s) as usize, m);
@@ -1472,7 +1480,7 @@ impl<'f> Cc<'f> {
         let mut cells = vec![false; n];
         mark_cells(&f.body, false, &mut cells);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1608,6 +1616,7 @@ impl<'f> Cc<'f> {
             let st = stmts[i];
             self.moving = self.moved(st, &all_ops[i], here);
             self.takes_field = taken.binary_search(&i).is_ok();
+            self.taking = st.take;
             i += 1;
             match &st.kind {
                 StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
@@ -1929,11 +1938,11 @@ impl<'f> Cc<'f> {
     fn rhs(&mut self, r: &'f Rhs, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Opd> {
         Ok(Opd::Ex(match r {
             Rhs::Atom(a) => return self.opd(a, fused, here),
-            Rhs::Global(g, false) => {
+            Rhs::Global(g) if !self.taking => {
                 let i = self.st.global_var(*g);
                 Ex::V(Box::new(move |_| Ok(super::vars::value(i))))
             }
-            Rhs::Global(g, true) => {
+            Rhs::Global(g) => {
                 let i = self.st.global_var(*g);
                 Ex::V(Box::new(move |cx| Ok(super::vars::take(i, cx.table.reads_changed.load(std::sync::atomic::Ordering::Relaxed)))))
             }

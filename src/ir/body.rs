@@ -139,7 +139,7 @@ struct Fields {
 }
 
 fn stmt(kind: StmtKind, span: Option<Span>) -> Stmt {
-    Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new() }
+    Stmt { kind, span, moves: Vec::new(), in_place: false, lends: Vec::new(), take: false }
 }
 
 struct Body<'a, 'c, 't> {
@@ -353,7 +353,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             }
             Kind::Global(i) => {
                 let g = self.lw.global(*i);
-                self.let_(t.ty.clone(), Rhs::Global(g, false), None)
+                self.let_(t.ty.clone(), Rhs::Global(g), None)
             }
             Kind::Lit(l) => match &**l {
                 Lit::Word(n, t, _) => Atom::Word(*n, t.clone()),

@@ -284,7 +284,7 @@ impl<'f> Fc<'f> {
         all_blocks(b, &mut blocks);
         for st in blocks.iter().flat_map(|b| &b.stmts).filter(|s| s.in_place) {
             match &st.kind {
-                StmtKind::Let(x, Rhs::Global(gi, _)) => {
+                StmtKind::Let(x, Rhs::Global(gi)) => {
                     self.global_alias.insert(*x, *gi);
                 }
                 StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => {
@@ -468,7 +468,7 @@ impl<'f> Fc<'f> {
         if self.is_declared(l) {
             match self.repr[l as usize] {
                 Repr::Cell => writeln!(out, "{n}.set({v});").unwrap(),
-                Repr::RefCell => writeln!(out, "*{n}.borrow_mut() = {v};").unwrap(),
+                Repr::RefCell => writeln!(out, "{n}.set({v});").unwrap(),
                 _ => writeln!(out, "{n} = {v};").unwrap(),
             }
             return Ok(());
@@ -481,8 +481,8 @@ impl<'f> Fc<'f> {
                 self.declared.head(n, format!("Cell<{rt}>"));
             }
             Repr::RefCell => {
-                writeln!(out, "{n} = RefCell::new({v});").unwrap();
-                self.declared.head(n, format!("RefCell<{rt}>"));
+                writeln!(out, "{n} = rt::Shared::new({v});").unwrap();
+                self.declared.head(n, format!("rt::Shared<{rt}>"));
             }
             _ => {
                 writeln!(out, "{n} = {v};").unwrap();
@@ -583,6 +583,14 @@ impl<'f> Fc<'f> {
                     && self.field_at(g, *l, x, !s.lends.is_empty(), out)?
                 {
                     return Ok(());
+                }
+                let taken = match r {
+                    Rhs::Global(i) if s.take => Some(format!("take_g{i}()")),
+                    Rhs::Atom(Atom::Local(y)) if s.take && self.repr[*y as usize] == Repr::RefCell => Some(format!("{}.take()", self.name(*y))),
+                    _ => None,
+                };
+                if let Some(v) = taken {
+                    return self.bind(g, *l, &v, out);
                 }
                 let ty = self.f.local(*l).ty.clone();
                 let e = self.with_globals(s, |fc| fc.rhs(g, r, &ty))?;
@@ -802,8 +810,7 @@ impl<'f> Fc<'f> {
                 Atom::Local(l) if matches!(self.f.local(*l).ty, Ty::Fn(..)) => self.frozen(*l),
                 a => self.read(g, a)?,
             },
-            Rhs::Global(i, false) => format!("g{i}()"),
-            Rhs::Global(i, true) => format!("take_g{i}()"),
+            Rhs::Global(i) => format!("g{i}()"),
             Rhs::Call(c) => self.call(g, c)?,
             Rhs::Builtin(b) => self.builtin(g, b, ty)?,
             Rhs::Same(a, b) => {

@@ -1174,6 +1174,37 @@ impl WordCell {
     }
 }
 
+/// A local of compiled code that a closure run by reference shares: empty only from a read that
+/// takes its value out to the assignment after it (`ir::Stmt::take`), which nothing reads between.
+pub struct Shared<T>(std::cell::RefCell<Option<T>>);
+
+impl<T> Shared<T> {
+    #[inline(always)]
+    pub fn new(v: T) -> Shared<T> {
+        Shared(std::cell::RefCell::new(Some(v)))
+    }
+
+    #[inline(always)]
+    pub fn borrow(&self) -> std::cell::Ref<'_, T> {
+        std::cell::Ref::map(self.0.borrow(), |v| v.as_ref().expect("internal error: a shared local read while taken out"))
+    }
+
+    #[inline(always)]
+    pub fn set(&self, v: T) {
+        *self.0.borrow_mut() = Some(v);
+    }
+
+    #[inline(always)]
+    pub fn take(&self) -> T {
+        self.0.borrow_mut().take().expect("internal error: a shared local taken out twice")
+    }
+
+    #[inline(always)]
+    pub fn into_inner(self) -> T {
+        self.0.into_inner().expect("internal error: a shared local read while taken out")
+    }
+}
+
 /// The global variable `i` of compiled code holding a number in the cell `cell`, as hosts
 /// read it (`Start::global`).
 pub const fn global(i: usize, cell: &'static std::thread::LocalKey<WordCell>) -> crate::host::registry::Global {
