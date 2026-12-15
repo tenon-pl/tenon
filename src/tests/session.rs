@@ -698,3 +698,31 @@ fn a_name_bound_in_a_branch_of_a_case_is_seen_by_the_later_items() {
     assert_eq!(shown(&mut s, "(case (a p) ((u, w) = (p, 1)) b ((u, w) = (1, 2)) (a 1))"), "");
     assert_eq!(shown(&mut s, "(w 1)"), "error: unknown name w");
 }
+
+/// What `call` shows after `defs`, then from its first run after `again` puts a definition in
+/// the place of one it calls.
+fn redefined(defs: &str, call: &str, again: &str) -> (String, String) {
+    let mut s = session();
+    s.feed(defs.to_string()).unwrap();
+    let was = shown(&mut s, call);
+    s.feed(again.to_string()).unwrap();
+    (was, shown(&mut s, call))
+}
+
+#[test]
+fn a_call_made_before_runs_a_definition_put_in_place_whatever_its_body_starts_from() {
+    let f = "(def (f x:num) x |> (k 3))";
+    let (starts, reads) = ("(def (k n:num) n |> inc)", "(def (k n:num) 0 + n + 2)");
+    assert_eq!(redefined(&format!("(def (k n:num) n)\n{f}"), "(f 1)", reads), ("3".into(), "5".into()));
+    assert_eq!(redefined(&format!("{reads}\n{f}"), "(f 1)", starts), ("5".into(), "4".into()));
+    assert_eq!(redefined(&format!("{reads}\n{f}"), "(f 1)", "(def (k n:num) n |> 7)"), ("5".into(), "7".into()));
+    let g = "(def (g x:num) x |> (k (list.one 3)))";
+    assert_eq!(redefined(&format!("(def (k xs:[num]) xs)\n{g}"), "(g 1)", "(def (k xs:[num]) (list.concat xs xs))"), ("[3]".into(), "[3, 3]".into()));
+    assert_eq!(redefined("(def (k n:num) n)\nh:num->num = k", "(h 3)", reads), ("3".into(), "5".into()), "a function value");
+    let sw = "(type sw <on | off>)\n(def (k n:num) n)\n(impl (show sw) (def (show s:sw) (show (k 3))))";
+    assert_eq!(redefined(sw, "on", reads), ("3".into(), "5".into()), "a method");
+    let on = "(def (on n:num q:num->num) (q n))\n(def (f x:num) x |> (k 3 inc))";
+    let (starts, reads) = ("(def (k n:num p) p |> (on n))", "(def (k n:num p:num->num) (p n) + 1)");
+    assert_eq!(redefined(&format!("{starts}\n{on}"), "(f 1)", reads), ("4".into(), "5".into()), "a function the last parameter");
+    assert_eq!(redefined(&format!("{reads}\n{on}"), "(f 1)", starts), ("5".into(), "4".into()), "a function the last parameter");
+}
