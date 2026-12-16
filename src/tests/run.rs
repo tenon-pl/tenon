@@ -125,6 +125,31 @@ fn making_code_looks_at_each_part_a_bounded_number_of_times() {
 }
 
 #[test]
+fn an_error_in_an_argument_read_as_written_is_said_after_a_bounded_number_of_solves() {
+    super::install();
+    let looked = |source: String| {
+        let before = crate::sema::solve::LOOKED.with(std::cell::Cell::get);
+        let mut p = Program::new();
+        let e = p.read(source).err().map(|e| e.to_string()).or_else(|| p.finish().err().map(|e| e.to_string()));
+        (e.unwrap_or_default(), crate::sema::solve::LOOKED.with(std::cell::Cell::get) - before)
+    };
+    let head = "(def @junction (apply step x) (step x))\n(def (inc n:num) n + 1)\n(def (tk2 g:(num->num)->(num->num)) (g inc) |> 0)\n";
+    let wrong = |n: usize| {
+        let (qs, uses): (String, String) = (0..n).map(|k| (format!("q{k} "), format!("(q{k} inc) |> w{k} = (tk2 q{k}) |> "))).unzip();
+        format!("{head}(def (h p:(num->num)->num {qs}) (p ({uses}(inc \"a\") |> id)))\n1")
+    };
+    let late = |n: usize| {
+        let (rs, uses): (String, String) = (0..n).map(|k| (format!("r{k} "), format!("(r{k} inc) |> w{k} = (tk2 r{k}) |> "))).unzip();
+        format!("{head}(def (h p:(num->num)->num {rs}q) (p ((q inc) |> w = (tk2 q) |> id)) + (p ({uses}id)))\n1")
+    };
+    for (name, shape, said) in [("an error of its own", &wrong as &dyn Fn(usize) -> String, "\"a\" gives text"), ("a parameter named last", &late, "write q:TYPE")] {
+        let ((e1, one), (e2, two)) = (looked(shape(100)), looked(shape(200)));
+        assert!(e1.contains(said) && e2.contains(said), "{name}: {e1}");
+        assert!(one > 0 && two * 10 <= one * 22, "{name}: {one} then {two}");
+    }
+}
+
+#[test]
 fn a_field_of_one_name_is_changed_through_thousands_of_types() {
     super::install();
     let n = 1500;

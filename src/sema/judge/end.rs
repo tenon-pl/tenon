@@ -198,18 +198,20 @@ pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes,
     let mut s = scope.solver();
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s, scope).map_err(|e| {
-        // The first whose type, written too, leaves no error or one elsewhere.
-        let mut found: Vec<_> = read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
         let Some(b) = j.by_text.take() else { return e };
-        let said = b.found.iter().find(|(k, n)| {
-            let t = j.written(&s, *k).swap_remove(*n);
+        let mut found: Vec<_> = read.iter().map(|d| (d.params.to_vec(), d.written.to_vec())).collect();
+        let mut types = vec![None; read.len()];
+        for (k, n) in &b.found {
+            let t = types[*k].get_or_insert_with(|| j.written(&s, *k))[*n].clone();
             (found[*k].0[*n], found[*k].1[*n]) = (t.clone(), t);
-            let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, ..*d }).collect();
-            let mut t = Solver::new(scope.roles.clone());
-            let mut with = group(&mut t, &typed);
-            with.solved(&mut t, scope).is_ok() || with.failed != j.failed
-        });
-        said.map_or(e, |at| b.said(&j.own, *at))
+        }
+        let typed: Vec<DefCheck> = read.iter().zip(&found).map(|(d, (params, written))| DefCheck { params, written, ..*d }).collect();
+        let mut t = scope.solver();
+        let mut with = group(&mut t, &typed);
+        let fixed = with.solved(&mut t, scope).is_ok() || with.failed != j.failed;
+        drop(with);
+        scope.done(t);
+        if fixed { b.said(&j.own, b.named) } else { e }
     });
     let r = r.and_then(|()| {
         let may = j.may_change(&mut s);

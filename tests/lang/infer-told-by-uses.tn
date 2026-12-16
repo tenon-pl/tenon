@@ -402,6 +402,38 @@ f:num->num = (h id)
 # expect error: def (h p k n): nothing outside ((g inc n) |> w = (tk k) + (tk (g k n)) |> id) tells the type of k, which says how it is read: write k:TYPE
 
 # ---
+# The parameter named is the first that the argument calls, though those before it are open too.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk2 g:(num->num)->(num->num)) (g inc) |> 0)
+(def (h p:(num->num)->num r0 r1 q) (p ((q inc) |> w = (tk2 q) |> id)) + (p ((r0 inc) |> w0 = (tk2 r0) |> (r1 inc) |> w1 = (tk2 r1) |> id)))
+1
+
+# expect error: def (h p r0 r1 q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
+
+# ---
+# All the types written together leave the fault in the argument: it is said as it is.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk2 g:(num->num)->(num->num)) (g inc) |> 0)
+(def (h p:(num->num)->num q0 q1) (p ((q0 inc) |> w0 = (tk2 q0) |> (q1 inc) |> w1 = (tk2 q1) |> (inc "a") |> id)))
+1
+
+# expect error: def (h p q0 q1): inc takes n:num; "a" gives text, not a num
+
+# ---
+# So where writing only the first types would leave it elsewhere.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (tk g:num->num) (g 1))
+(def (tk2 g:(num->num)->(num->num)) (g inc) |> 0)
+(def (h p:(num->num)->num r q3 q1 q0 q2) (p (w0 = (tk2 q0) |> (q3 (q0 inc)) |> (tk q2))) + (p ((r inc) |> w9 = (tk2 r) |> id)) + (g p r q0 q1 q2 q3))
+(def (g p r q0 q1 q2 q3) (h p r q0 q1 q2 q3))
+1
+
+# expect error: def (h p r q3 q1 q0 q2): tk takes g:num->num; q2 is (num->num)->(num->num)
+
+# ---
 # A fault that the type written leaves is said as it is.
 (import imports.flow)
 (def (inc n:num) n + 1)

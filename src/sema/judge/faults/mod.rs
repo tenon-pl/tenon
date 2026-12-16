@@ -107,6 +107,9 @@ pub(super) struct ByText {
     body: usize,
     /// Each with its function.
     pub(super) found: Vec<(usize, usize)>,
+    /// The one the error names: of the function the argument is in if it has any, the first the reading
+    /// waits on itself, else the first.
+    pub(super) named: (usize, usize),
 }
 
 impl ByText {
@@ -164,17 +167,18 @@ impl<'t, 'a> Faults<'t, 'a> {
         let (j, types) = (self.j, &self.s.types);
         let read = |id: &Id| matches!(self.s.outcome(*id), Outcome::Read(Reading::Written));
         let (id, l) = j.later.iter().filter(|(id, l)| read(id) && (l.i..j.mark(l.i).end).contains(&i)).max_by_key(|(_, l)| l.i)?;
-        let Asks::Read { on, .. } = self.s.asks(*id) else { return None };
-        let on = |t: &T| on.iter().any(|o| types.root(*o) == types.root(*t));
+        let Asks::Read { on: waits, .. } = self.s.asks(*id) else { return None };
+        let on = |t: &T| waits.iter().any(|o| types.root(*o) == types.root(*t));
+        let itself = |t: T| waits.contains(&t) || types.function(t).is_some_and(|(ps, _)| ps.iter().any(|p| waits.contains(p)));
         let mut found = Vec::new();
         for (k, o) in j.own.iter().enumerate() {
             let open = o.def.written.iter().zip(o.types()).enumerate().filter(|(_, (w, _))| w.as_ref().is_none_or(Ty::has_vars));
             let hung = open.filter(|(_, (_, t))| types.function(*t).is_some_and(|(ps, _)| ps.iter().any(|p| types.head(*p).is_some() && (on(t) || on(p)))));
-            found.extend(hung.map(|(n, _)| (k, n)));
+            found.extend(hung.map(|(n, (_, t))| (k, n, itself(t))));
         }
-        found.sort_by_key(|(k, _)| *k != l.body);
+        let named = found.iter().enumerate().min_by_key(|(at, f)| (f.0 != l.body, !f.2, *at)).map(|(_, f)| (f.0, f.1))?;
         let argument = stage(self.text.place(&self.text.node(l.i)).1.p);
-        Some(ByText { start, argument, body: l.body, found })
+        Some(ByText { start, argument, body: l.body, named, found: found.into_iter().map(|(k, n, _)| (k, n)).collect() })
     }
 
     fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {
