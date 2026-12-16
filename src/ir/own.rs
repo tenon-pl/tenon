@@ -671,23 +671,24 @@ fn take_fields(f: &mut FnDef) {
 
 /// For each change in `stmts`, the statements of a block, of a local that it moves (`moved`, of a place and
 /// a local), the places of those that read its fields before and after all others that touch it, and
-/// whether each may move the field out: it is the last to read it, the change fills it, and the value
-/// may be one that is changed itself where nothing else holds it.
+/// whether each may move the field out: it is the last to read it, the change fills it (one that makes
+/// another value fills all), and the value may be one that is changed itself where nothing else holds it.
 pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<Vec<(usize, bool)>> {
     let alone = |t: &Ty| !matches!(t, Ty::Fn(..)) && !matches!(t.carrier(), Some(Carrier::Word | Carrier::Float | Carrier::Str));
     let (mut all, mut first): (_, crate::hash::FastMap<LocalId, usize>) = (Vec::new(), Default::default());
     for (i, s) in stmts.iter().enumerate() {
         match &s.kind {
             StmtKind::Let(_, Rhs::Field(Field { on: Atom::Local(x), .. })) => _ = first.entry(*x).or_insert(i),
-            StmtKind::Let(_, Rhs::Change(Change { on: Atom::Local(x), with })) => {
+            StmtKind::Let(_, Rhs::Change(Change { on: Atom::Local(x), with, from: made })) => {
                 let Some(from) = first.remove(x).filter(|_| moved(i, *x)) else { continue };
                 let changed: FxHashSet<usize> = with.iter().map(|(_, at)| at[0].at).collect();
+                let changed = |at: &usize| made.is_some() || changed.contains(at);
                 let (mut out, mut read): (_, FxHashSet<usize>) = (Vec::new(), Default::default());
                 for k in (from..i).rev() {
                     match &stmts[k].kind {
                         StmtKind::Let(l, Rhs::Field(f)) if f.on == Atom::Local(*x) => {
                             let at = f.at[0].at;
-                            out.push((k, read.insert(at) && changed.contains(&at) && alone(&locals[*l as usize].ty)));
+                            out.push((k, read.insert(at) && changed(&at) && alone(&locals[*l as usize].ty)));
                         }
                         _ if touches(stmts[k], *x, closures(), &mut Vec::new()) => break,
                         _ => {}

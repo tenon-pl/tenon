@@ -280,6 +280,9 @@ impl Lint<'_> {
                 if let Rhs::Tag(t) = r {
                     self.tag(t, &self.f.local(*l).ty).map_err(|e| format!("let {}: {e}", self.name(*l)))?;
                 }
+                if let Rhs::Change(c @ Change { from: Some(_), .. }) = r {
+                    self.made_in(c, &self.f.local(*l).ty).map_err(|e| format!("let {}: {e}", self.name(*l)))?;
+                }
                 if let Rhs::Closure(c) = r
                     && self.mono()
                     && c.params.len() != self.f.local(*l).ty.params_of().0.len()
@@ -383,6 +386,7 @@ impl Lint<'_> {
                 ts.try_for_each(|u| self.same(&u, &t))?;
                 Some(t)
             }
+            Rhs::Change(c) if c.from.is_some() => None,
             Rhs::Change(c) => {
                 let on = self.atom_ty(&c.on);
                 let mut met = rustc_hash::FxHashSet::default();
@@ -504,6 +508,35 @@ impl Lint<'_> {
             (Some(None), None) => Ok(()),
             (Some(_), v) => Err(format!("tag {} with{} a value", m.name, if v.is_some() { "" } else { "out" })),
         }
+    }
+
+    /// A change `c` that makes a value of type `t` in the memory of its value, of the tag `c.from` that a case
+    /// around tells: `c` gives each position of one tag of `t`, which carries a value, once.
+    fn made_in(&self, c: &Change, t: &Ty) -> R {
+        let (on, from) = (self.atom_ty(&c.on), c.from.ok_or("a change of no tag")?);
+        if self.free(&on) || self.free(t) {
+            return Ok(());
+        }
+        let place = |tag| [Place { tag, at: 0, of: 1 }];
+        let s = on.sum().ok_or("a change of no sum")?;
+        if !matches!(s.tag(from), Some(Some(_))) || on.opt_of().is_some() {
+            return Err(format!("a change of the tag {from} of {}, which carries no value in memory of its own", super::dump::ty_text(&on)));
+        }
+        self.of_tag(&c.on, &on, &place(from))?;
+        let tag = c.with.first().and_then(|(_, at)| at.first()).ok_or("a change of nothing")?.tag;
+        let mut met = vec![false; c.with[0].1[0].of];
+        for (a, at) in &c.with {
+            let [p] = &at[..] else { return Err("a change made of places in several tags".into()) };
+            if p.tag != tag || p.of != met.len() || std::mem::replace(met.get_mut(p.at).ok_or("a change past the positions")?, true) {
+                return Err(format!("a change made of {} places of {tag} other than each once", c.with.len()));
+            }
+            let [u] = &self.places(t, at)?[..] else { unreachable!("one place") };
+            self.same(&self.atom_ty(a), u).map_err(|e| format!("a change: {e}"))?;
+        }
+        if t.opt_of().is_some() || met.contains(&false) {
+            return Err(format!("a change made of {} places of {tag} other than each once", c.with.len()));
+        }
+        Ok(())
     }
 
     /// Places `at` in some of the tags of `t`, the sum of `on`, have the tag of `on`: an arm of a case on

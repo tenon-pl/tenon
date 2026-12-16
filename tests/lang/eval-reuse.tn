@@ -83,3 +83,28 @@ ann = (acc ("ann", 5))
 
 # expect stderr: (ann, (acc (.name = ann, .balance = 6))) (acc (.name = ann, .balance = 8)) (acc (.name = ann, .balance = 5))
 # expect stderr: [(acc (.name = ann, .balance = 50)), (acc (.name = bob, .balance = 20))]
+
+# ---
+# A value made in the memory of one of another tag or type: colours swapped, a list of one's own mapped
+# to floats and to texts, a tag of one value made from one of a tuple and back, a number made a float;
+# the old values are still held.
+(import imports.flow)
+(type @derive show rb <e | red: (rb, num, rb) | black: (rb, num, rb)>)
+(type @derive show (lst a) <nil | cons: (a, (lst a))>)
+(type @derive show cell <uno: num | duo: (num, num)>)
+(type @derive show w <i: num | f: f64>)
+(def (flip t:rb) (case e e (red (l, v, r)) (black ((flip l), v, (flip r))) (black (l, v, r)) (red ((flip l), v + 1, (flip r))) t))
+(def (mk n:num l:(lst num)) (if (n == 0) l (mk (n - 1) (cons (n, l))) 0))
+(def (tof l:(lst num)) (case nil nil (cons (h, t)) (cons ((f64 h) * 0.5, (tof t))) l))
+(def (texts l:(lst num)) (case nil nil (cons (h, t)) (cons ((show h), (texts t))) l))
+(def (split c:cell) (case (uno n) (duo (n, n + 1)) (duo (a, b)) (uno a + b) c))
+(def (turn x:w) (case (i n) (f (f64 n)) (f y) (i (num y) + 1) x))
+tr = (red ((black (e, 1, e)), 2, e))
+xs = (mk 3 nil)
+(print (flip tr) (flip (flip tr)) tr)
+(print (tof xs) (texts xs) xs (tof (mk 2 nil)))
+(print (split (uno 4)) (split (split (uno 4))) (split (duo (1, 2))) (turn (i 3)) (turn (turn (i 3))))
+
+# expect stderr: (black ((red (e, 2, e)), 2, e)) (red ((black (e, 2, e)), 3, e)) (red ((black (e, 1, e)), 2, e))
+# expect stderr: (cons (0.5, (cons (1.0, (cons (1.5, nil)))))) (cons (1, (cons (2, (cons (3, nil)))))) (cons (1, (cons (2, (cons (3, nil)))))) (cons (0.5, (cons (1.0, nil))))
+# expect stderr: (duo (4, 5)) (uno 9) (uno 3) (f 3.0) (i 4)
