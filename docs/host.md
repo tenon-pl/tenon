@@ -1656,6 +1656,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
   - Otherwise the `Rc` is copied.
   - So functions that take `T` get it only at the last use, as in compiled code.
 - A field read by `Rhs::Field`, not a number, of a value bound once and not in a cell, outside a block that changes the value, is held nowhere where the process moves the value at the same places whether each read of the field counts as a read of the value or not: each read of it reads the field of the value again, as compiled code reads a reference, so a branch that moves the field out of the value finds it held only there.
+- A tuple an `unpack` takes apart, where the process moves it there, gives its memory to the first tuple of as many positions made after it in the same block, else in the blocks at the block's end of which one runs (the arms of a case, a scope, the branches of a call made after it) of the last statement where one of them makes one, each tuple taking the memory of one `unpack` at most. Where nothing else holds the tuple taken apart, its positions are moved out and the new tuple is made in its memory, else it is made anew. A tuple a tag whose definition writes a tuple carries is that tag's memory, so a tag of positions taken apart by a `case` gives its memory the same way, and a tag of positions made of a tuple keeps the tuple's. Compiled tuples are not held in memory of their own, so compiled code has no such rule.
 
 **Differential test**
 
