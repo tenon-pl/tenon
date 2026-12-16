@@ -146,6 +146,7 @@ fn input_pass(f: &FnDef) -> Pass {
 
 impl<'p> Gen<'p> {
     fn new(p: &'p Program, budget: Budget) -> Gen<'p> {
+        let cycles = cycles(p);
         Gen {
             p,
             enums: Vec::new(),
@@ -158,8 +159,8 @@ impl<'p> Gen<'p> {
             dict_types: FxHashMap::default(),
             apply_types: FxHashMap::default(),
             takes_cx: vec![false; p.fns.len()],
-            cycles: cycles(p),
-            erased: height::erased(p, budget.levels),
+            erased: height::erased(p, budget.levels, &cycles),
+            cycles,
             pieces: Vec::new(),
             budget,
             cuts: 0,
