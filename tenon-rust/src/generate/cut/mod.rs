@@ -16,25 +16,29 @@ use super::body::{Declared, Fc};
 use index::Index;
 
 /// The most levels of blocks one Rust function the generator writes holds, and the most
-/// statements, those of its blocks and closures written in it counted.
+/// statements, those of its blocks and closures written in it counted; the most closures passed
+/// by their own Rust type on one chain of calls (`levels`, 0 erasing every one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub depth: u32,
     pub width: u32,
+    pub levels: u32,
 }
 
 impl Budget {
-    pub const DEFAULT: Budget = Budget { depth: 32, width: 64 };
+    pub const DEFAULT: Budget = Budget { depth: 32, width: 64, levels: 32 };
 
-    /// `DEFAULT`, or the environment variable `TENON_RUST_BUDGET`: `DEPTH,WIDTH`, or one number for both.
+    /// `DEFAULT`, or the environment variable `TENON_RUST_BUDGET`: `DEPTH,WIDTH,LEVELS`,
+    /// `DEPTH,WIDTH`, or one number for depth and width.
     pub fn from_env() -> Budget {
         static B: std::sync::OnceLock<Budget> = std::sync::OnceLock::new();
         *B.get_or_init(|| {
             let Ok(v) = std::env::var("TENON_RUST_BUDGET") else { return Budget::DEFAULT };
             let ns: Vec<u32> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
             match ns[..] {
-                [n] => Budget { depth: n, width: n },
-                [depth, width] => Budget { depth, width },
+                [n] => Budget { depth: n, width: n, ..Budget::DEFAULT },
+                [depth, width] => Budget { depth, width, ..Budget::DEFAULT },
+                [depth, width, levels] => Budget { depth, width, levels },
                 _ => Budget::DEFAULT,
             }
         })

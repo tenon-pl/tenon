@@ -1,19 +1,23 @@
-//! The Rust text of tuples: a Rust tuple up to 12 positions, more an `rt::Long`.
+//! The Rust text of tuples: a Rust tuple up to 12 positions, more a balanced tree of `rt::Long`
+//! over the groups of 12, so its types nest as deep as the logarithm of the length.
 
 /// The most positions of a Rust tuple that Rust and `rt` implement their traits for.
 pub(super) const FLAT: usize = 12;
 
 /// The field holding position `k` of a tuple of `n`.
 pub(super) fn field(k: usize, n: usize) -> String {
-    let (parts, last) = match n {
-        ..=FLAT => return k.to_string(),
-        _ => (k / FLAT, (n - 1) / FLAT),
-    };
-    let at = "1.".repeat(parts);
-    match parts == last {
-        true => format!("{at}{}", k % FLAT),
-        false => format!("{at}0.{}", k % FLAT),
+    if n <= FLAT {
+        return k.to_string();
     }
+    let (mut group, mut groups, mut at) = (k / FLAT, n.div_ceil(FLAT), String::new());
+    while groups > 1 {
+        let left = groups.div_ceil(2);
+        match group < left {
+            true => (at, groups) = (at + "0.", left),
+            false => (at, group, groups) = (at + "1.", group - left, groups - left),
+        }
+    }
+    format!("{at}{}", k % FLAT)
 }
 
 /// The type of a tuple of the types `xs`.
@@ -33,11 +37,19 @@ fn grouped(xs: &[String], flat: fn(&[String]) -> String, open: char, close: char
     }
 }
 
-/// The groups `parts` of the positions of a tuple, nested.
+/// The groups `parts` of the positions of a tuple, the first half of them the first of an
+/// `rt::Long` and the rest the second.
 fn nested(parts: Vec<String>, open: char, close: char) -> String {
-    let (last, first) = parts.split_last().expect("a position");
-    let first: String = first.iter().map(|p| format!("rt::Long{open}{p}, ")).collect();
-    format!("{first}{last}{}", close.to_string().repeat(parts.len() - 1))
+    fn tree(parts: &[String], open: char, close: char) -> String {
+        match parts {
+            [one] => one.clone(),
+            _ => {
+                let (a, b) = parts.split_at(parts.len().div_ceil(2));
+                format!("rt::Long{open}{}, {}{close}", tree(a, open, close), tree(b, open, close))
+            }
+        }
+    }
+    tree(&parts, open, close)
 }
 
 /// The pattern that takes a tuple of `n` apart and the expression of one with `puts`, each a position, its
@@ -69,7 +81,7 @@ pub(super) fn put_in(n: usize, puts: &[(usize, String, String)]) -> (String, Str
 }
 
 /// The names that the pattern it gives binds the positions of a tuple of `n` to: one for all of
-/// more than 12, where the path `field` writes is the longer the later the position is.
+/// more than 12, which `field` would reach by a path through the tree.
 pub(super) fn named(n: usize, mut name: impl FnMut(usize) -> String) -> Option<(String, Vec<String>)> {
     (n > FLAT).then(|| {
         let names: Vec<String> = (0..n).map(&mut name).collect();
@@ -129,7 +141,7 @@ mod tests {
 
     #[test]
     fn fields_are_those_of_the_tuple_written() {
-        for n in 2..=40 {
+        for n in (2..=40).chain([61, 100, 3001]) {
             let xs: Vec<String> = (0..n).map(|k| format!("x{k}")).collect();
             let t = tuple_of(&xs, joined);
             for (k, x) in xs.iter().enumerate() {

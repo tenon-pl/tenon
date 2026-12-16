@@ -1264,10 +1264,9 @@ So a language rule changed in lowering changes on both paths together; monomorph
   - `source` is as for `Program::read`, `impl Into<Text>`; `build` moves in the `String` of the program file it read, neither leaking nor copying it.
 - `compile(&compiled)`: the Rust module of a checked program (`ir::compile`, then `generate`).
 - `generate(&program)`: the Rust module of IR after the ownership pass.
-- `compile_with`, `generate_with`: the same, each Rust function of the program's code within a `Budget` (section 10.4); `compile` and `generate` take `Budget::DEFAULT`, or the environment variable `TENON_RUST_BUDGET` (`DEPTH,WIDTH`, or one number for both).
+- `compile_with`, `generate_with`: the same, each Rust function of the program's code within a `Budget` (section 10.4: `depth`, `width`, and `levels`, the most closures passed by their own Rust type on one chain of calls, 0 erasing every one); `compile` and `generate` take `Budget::DEFAULT`, or the environment variable `TENON_RUST_BUDGET` (`DEPTH,WIDTH,LEVELS`, `DEPTH,WIDTH`, or one number for depth and width).
 - `main_source(module)`: the `main.rs` that holds `module` (what `--main` writes).
 - `ALLOW`: the lints the generated code does not follow, put on the module or crate that holds it.
-- `RECURSION_LIMIT`: the `recursion_limit` of the crate that holds it (section 10.2); `main_source` writes it.
 - The modules `tenon_rust::cargo` (the lines of a `Cargo.toml`) and `tenon_rust::diagnose` (the errors of a build, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3) are what the command `tenonc` is made of.
 
 **Errors**
@@ -1314,7 +1313,7 @@ toy.and_then(|toy| {
 
 - It depends on `tenon-lang` and `tenon-std`; its build-dependencies are `tenon-rust`, `tenon-lang` and `tenon-std` (`tenon_std::library()`).
 - It writes `include!(concat!(env!("OUT_DIR"), "/OUT"))` where the modules go.
-- Its crate root writes `#![recursion_limit = "1048576"]` (`tenon_rust::RECURSION_LIMIT`): rustc counts each function value nested in another one passed to the same function as one more instance on a chain, and its default limit of 128 stops a program with some 60 such levels.
+- It needs no crate attribute: the generated code builds within rustc's default `recursion_limit` however deep its closures and calls nest and however long its tuples are (sections 10.3 and 10.4).
 - `tenon-rust/toy-build` (package `tenon-rust-toy`) is the toy host's example: `build.rs` compiles `programs/*.tn`, and `src/lib.rs` is the toy host's code (`#[path] pub mod toy`) and the `include!`.
 
 **The generated module** makes only these public (the functions of the individual `def`s are not):
@@ -1397,11 +1396,11 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | float literal without a suffix | the shortest Rust literal of its value (`1.5f64`, `1e20f64`); other `float` types through `rt::Float::from_float` |
 | literal with a suffix (`200u8`, `1.5_f32`), string literal | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
-| tuple | a Rust tuple; of more than 12 positions `rt::Long<H, T>`, `H` the Rust tuple of the first 12 and `T` that of the others, again an `rt::Long` where they are more than 12 (13 positions: `rt::Long<(A, .., L), (M,)>`) |
+| tuple | a Rust tuple; of more than 12 positions `rt::Long<H, T>` over its groups of 12 (the last of 1 to 12): `H` holds the first half of the groups (rounded up) and `T` the rest, each the Rust tuple of its group where it holds one, else an `rt::Long` again (13 positions: `rt::Long<(A, .., L), (M,)>`; 25: `rt::Long<rt::Long<(..), (..)>, (Y,)>`) |
 | other sum types | one generated `enum` per type: variants in the order of the tag names, carried values in an `rt::Carried` (an `Rc`, dropped on a new stack segment where the stack runs low), `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is the type of a tuple of them) |
 
-- An `rt::Long` nests one deeper for every 12 positions, so at more than about 1500 rustc reaches its limit (`queries overflow the depth limit!`) and the crate needs `#![recursion_limit = "256"]` or more.
+- So an `rt::Long` nests as deep as the logarithm of its number of groups, and rustc's checks of its types stay within the default `recursion_limit` at any length (a chain of 12 positions per level reached it at about 1500 positions).
 - std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
 
 <details>
@@ -1413,7 +1412,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Other `show`, `==`, `<` and `<=` are written by the generated code as dictionary functions by type, one per method (`eq_K`, `lt_K`, `le_K`, `show_K`), types held as one Rust type each their own:
   - `num`, `text` and other foreign types call the `extern` methods of their implementations (like `tenon_std::io::show_num`);
   - lists and `X?` call their `extern`s (like `tenon_std::num::eq_list`, with the inner dictionary being a generated dictionary type, section 10.6);
-  - tuples by position (`a.2`; of an `rt::Long` `a.0.2`, `a.1.0.3`);
+  - tuples by position (`a.2`; of an `rt::Long` the path through its tree, `a.1.0` for position 24 of 25 and `a.0.1.3` for position 15);
   - `@derive` sum types as in [Traits and impls](traits.md#builtin-traits) section 7;
   - methods written with `def` call their instance.
 - A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`).
@@ -1439,8 +1438,16 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - Each closure takes all the parameters of its type, and each application of a function value gives all of them; no instance changes their number ([Function definitions](functions.md#function-values) section 8). Where a function of several parameters goes where one of one is taken, or a call leaves some out, the program read holds a closure written out that calls it, with the number (`Fun::id`) of the function value it calls where it takes the place of one.
 - A step written in a function parameter position, other than a branch, is a Rust closure that borrows this run's local variables; local variables it assigns, or that are assigned outside it while it is still to be called, are kept in a `Cell` where their Rust type is `Copy` (numbers, `f64`, tuples and `X?` of those), else in an `rt::Shared` (a `RefCell<Option<T>>`, empty only while a read has taken its value out, section 10.5; the IR marks them `shared`). A copy of an `rt::Shared` local read once by the next builtin or `def` call is borrowed in the cell (`&*lN.borrow()`) where nothing up to and in that call can assign it, a closure it runs included; its last read in the function's own statements, after which nothing reads or assigns it, takes it out (`into_inner`), except in a function that loops. The ownership pass marks both (`in place`, `moves`). Any other local variable, also one assigned in branches, is a plain one.
 - The ownership pass marks a closure of one parameter borrowing it (`&A`) where its body only reads the parameter, counting a closure it applies in place that borrows its own; a step of one given as a host function's `Cond` is passed as `rt::CondFn`, which hands it the element by reference, and an application of a closure borrowing its parameter gives a reference.
-- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it. A copy of a function value read once, by an application later in the same block, is marked in place, and the application calls the function value itself.
+- A function value (`rt::FnVal`) copies the variables it reads when it is made, and each call starts from these copies ([Function definitions](functions.md#function-values) section 8); a variable read there for the last time is moved in instead of copied, as the ownership pass marks it. A copy of a function value read once, by an application later in the same block, is marked in place, and the application calls the function value itself. Its code is made an `Rc<dyn Fn(&Cx, A) -> Result<B, Error>>` where it is written: `rt::FnVal::new(NAME, ID, Rc::new(..))`.
 - Function parameters that a host function receives are generated closures `&rt::StepFn(..)`, and the host function is monomorphized on their type; `@tail` parameters are `rt::tail_param::<A>(k)`.
+
+<a id="erased"></a>
+**Erased closures**
+
+- rustc counts, for each generic function, its instances on the chain of calls it walks while collecting them, and stops at its `recursion_limit` (128). Each step passed by its own Rust type to generic code (a `def`'s function parameter, through `rt::Frozen`; a host function's, through `rt::StepFn` or `rt::CondFn`) is one level of such a chain: each generic function it goes through has one more instance on it.
+- The height of code is the largest of: for each step written in it, other than a branch, the height of its body plus one; for each `def` call, the height of the `def` plus the largest height of the steps it is given; the height of each block in it. Functions that call one another (a component of the call graph, conversions and the methods of dictionaries a call passes counted as calls) have the sum of their heights.
+- A step whose body has a height of `Budget::levels` (32) or more is erased: its Rust closure goes behind `&dyn Fn` inside the `rt::Frozen`, `rt::StepFn` or `rt::CondFn`, which then has one instance per function type. A frozen step that reads a function parameter of its `def` is erased always, so closure types never nest from one `def` into the next.
+- So no chain holds more than 32 levels, and a crate holding generated code builds within rustc's default `recursion_limit`. Function values and applications are no level: a function value is made a `dyn` where it is written, and an application calls its function with no generic function between (section 10.5).
 
 <details>
 <summary>Details</summary>
@@ -1449,6 +1456,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - Calls that pass a parameter on as is use the same type.
 - Between functions that can come back to themselves through calls (on the same cycle in the call graph, all taking function parameters), arguments made from the caller's type parameters (newly written closures, parameters given new arguments by a self tail call) are passed as `&dyn rt::Func<A, B>`. So rustc makes finitely many instances.
+- An erased frozen step is `rt::Frozen(NAME, ID, &lNc as &dyn Fn(&Cx, A) -> Result<B, Error>, &lNm as &dyn Fn() -> rt::FnVal<A, B>)`, the two closures bound to locals of their own next to `lN`. The `dyn` is below the wrapper: `&rt::Frozen<C, G> as &dyn rt::Func` would not do, since rustc reaches the wrapper's generic `call` through the `dyn`, one instance per closure again.
+- A height counts the levels on any chain that starts in the code, erased steps included, so every step that is not erased has fewer than `levels` below it. Tests set `levels` to 0 to erase every step (`TENON_RUST_BUDGET=DEPTH,WIDTH,0`).
 - When a self tail call gives a function parameter a new argument, the parameter is `rt::FnArg<'_, F, A, B>` in the loop (the caller's `&F`, or a newly made `rt::FnVal`).
 - A function body has the first parameter `cx: &Cx` only when it needs the context.
 
@@ -1477,10 +1486,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **Depth**
 
-- Each level the IR marks is one level of `rt::enter` or `rt::deeper`:
+- Each level the IR marks is one level of `rt::enter`:
   - a call of a `def`, by its own name, and a conversion through a function: `{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`, the guard `rt::Up` stepping back when dropped;
-  - applying a function value, one level (one more for one written `(f x)`, with the name as written): `rt::deeper(cx, NAME, || ..)`.
-- The function of each `def` that takes the context starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, where `rt::deeper` switches stacks before the closure it runs. One without the context makes no call that counts a level, so a recursion through it is checked in the next function that does. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
+  - applying a function value, one level (one more for one written `(f x)`, with the name as written): `{ let _d = rt::enter(cx, NAME)?; if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`; a function value applied where it is made has its body written in place after the `rt::enter`, on the stack of the code around it, which the checks of `def`s and parts bound.
+- The function of each `def` that takes the context starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, and an application switches stacks before the call where the stack runs low. One without the context makes no call that counts a level, so a recursion through it is checked in the next function that does. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
 - The limit, the error when it is exceeded, and switching stack segments when the remaining stack is too small are the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Global variables**

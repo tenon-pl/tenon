@@ -1264,10 +1264,9 @@ fn past() -> bool {
   - `source` 同 `Program::read` 的，`impl Into<Text>`；`build` 把读到的程序文件的 `String` 移进来，不泄漏也不复制。
 - `compile(&compiled)`：检查好的程序的 Rust 模块（`ir::compile`，再 `generate`）。
 - `generate(&program)`：所有权那一遍之后的 IR 的 Rust 模块。
-- `compile_with`、`generate_with`：同上，程序代码的每个 Rust 函数都在一个 `Budget` 之内（第 10.4 节）；`compile` 和 `generate` 用 `Budget::DEFAULT`，或环境变量 `TENON_RUST_BUDGET`（`DEPTH,WIDTH`，或一个数两者都用）。
+- `compile_with`、`generate_with`：同上，程序代码的每个 Rust 函数都在一个 `Budget` 之内（第 10.4 节：`depth`、`width`，以及 `levels`，即一条调用链上按自己的 Rust 类型传的闭包最多几个，0 表示全部抹掉）；`compile` 和 `generate` 用 `Budget::DEFAULT`，或环境变量 `TENON_RUST_BUDGET`（`DEPTH,WIDTH,LEVELS`、`DEPTH,WIDTH`，或一个数给深度和宽度）。
 - `main_source(module)`：放着 `module` 的 `main.rs`（`--main` 写的）。
 - `ALLOW`：生成的代码不守的 lint，放在装它的模块或 crate 上。
-- `RECURSION_LIMIT`：装它的 crate 的 `recursion_limit`（第 10.2 节）；`main_source` 写上它。
 - 模块 `tenon_rust::cargo`（`Cargo.toml` 的行）和 `tenon_rust::diagnose`（构建的报错，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节）是命令 `tenonc` 用的。
 
 **报错**
@@ -1314,7 +1313,7 @@ toy.and_then(|toy| {
 
 - 它依赖 `tenon-lang` 和 `tenon-std`，build-dependency 是 `tenon-rust`、`tenon-lang` 和 `tenon-std`（`tenon_std::library()`）。
 - 在要放模块的地方写 `include!(concat!(env!("OUT_DIR"), "/OUT"))`。
-- crate 根上写 `#![recursion_limit = "1048576"]`（`tenon_rust::RECURSION_LIMIT`）：函数值嵌在另一个传给同一个函数的函数值里，rustc 每层多算一个链上的实例，默认上限 128 让大约 60 层这样嵌套的程序编不过。
+- 它不需要任何 crate 属性：不管闭包和调用嵌套多深、元组多长，生成的代码都在 rustc 默认的 `recursion_limit` 之内编得过（第 10.3、10.4 节）。
 - `tenon-rust/toy-build`（包 `tenon-rust-toy`）是玩具宿主的例子：`build.rs` 编 `programs/*.tn`，`src/lib.rs` 是玩具宿主的代码（`#[path] pub mod toy`）和 `include!`。
 
 **生成的模块**公开的只有这些（各个 `def` 的函数不公开）：
@@ -1397,11 +1396,11 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 不带后缀的浮点字面量 | 它的值的最短的 Rust 字面量（`1.5f64`、`1e20f64`）；别的 `float` 类型经 `rt::Float::from_float` |
 | 带后缀的字面量（`200u8`、`1.5_f32`）、字符串字面量 | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
-| 元组 | Rust 的元组；多于 12 个位置时是 `rt::Long<H, T>`，`H` 是前 12 个位置的 Rust 元组，`T` 是其余位置的，其余多于 12 个时又是 `rt::Long`（13 个位置：`rt::Long<(A, .., L), (M,)>`） |
+| 元组 | Rust 的元组；多于 12 个位置时是按 12 个一组（最后一组 1 到 12 个）建的 `rt::Long<H, T>`：`H` 放前一半的组（向上取整），`T` 放其余的，各自只有一组时是这组的 Rust 元组，否则又是 `rt::Long`（13 个位置：`rt::Long<(A, .., L), (M,)>`；25 个：`rt::Long<rt::Long<(..), (..)>, (Y,)>`） |
 | 别的和类型 | 每个类型一个生成的 `enum`：变体按标签名的顺序，带的值放在 `rt::Carried` 里（一个 `Rc`，栈快用完时在新的栈段上丢弃），`#[derive(Clone)]`，生成的 `rt::Same`、`rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它）；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是它们的元组的类型） |
 
-- `rt::Long` 每 12 个位置多嵌套一层，所以多于约 1500 个位置时 rustc 到达它的上限（`queries overflow the depth limit!`），crate 要写 `#![recursion_limit = "256"]` 或更大。
+- 所以 `rt::Long` 嵌套的深度是组数的对数，不管多长，rustc 检查它的类型都在默认的 `recursion_limit` 之内（每层 12 个位置的链在约 1500 个位置时会到上限）。
 - std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
 
 <details>
@@ -1413,7 +1412,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 别的 `show`、`==`、`<` 和 `<=` 由生成的代码按类型写成字典函数，每个方法一个（`eq_K`、`lt_K`、`le_K`、`show_K`），存成同一个 Rust 类型的几个类型各有各的：
   - `num`、`text` 和别的外部类型调用实现的 `extern` 方法（`tenon_std::io::show_num` 这样）；
   - 列表、`X?` 调用它们的 `extern`（`tenon_std::num::eq_list` 这样，内层的字典是生成的字典类型，第 10.6 节）；
-  - 元组按位置（`a.2`；`rt::Long` 的是 `a.0.2`、`a.1.0.3`）；
+  - 元组按位置（`a.2`；`rt::Long` 的是经过它的树的路径，25 个位置中第 24 个是 `a.1.0`，第 15 个是 `a.0.1.3`）；
   - `@derive` 的和类型照《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；
   - `def` 写的方法调用它的实例。
 - 实现是结构化的 `==`（IR 的 `Same`）是 `rt::Same`（`f64`、`f32` 的按 IEEE 754 的 `==`）。
@@ -1439,8 +1438,16 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 - 每个闭包取它的类型的全部参数，函数值的每次调用给全部参数；实例不会改变参数的个数（《[函数定义](functions_cn.md#function-values)》第 8 节）。几个参数的函数用在取一个参数的函数的地方，或调用少写了参数时，读好的程序里写出一个调用它的闭包；代替一个函数值的闭包，号（`Fun::id`）和那个函数值相同。
 - 写在函数参数位置的一步（分支除外）是借用这次运行的局部变量的 Rust 闭包；它会赋值的、或者在它还会被调用时于它之外赋值的局部变量，在 Rust 类型是 `Copy` 时（数、`f64`、它们的元组和 `X?`）放在 `Cell` 里，否则放在 `rt::Shared` 里（一个 `RefCell<Option<T>>`，只在一次读把值取走之后为空，第 10.5 节；IR 把它们标成 `shared`）。`rt::Shared` 局部变量的副本只被下一个内置函数或 `def` 调用读一次、到那个调用为止（包括它运行的闭包）都不会给它赋值时，在格子里借用（`&*lN.borrow()`）；它在函数自己的语句里的最后一次读、之后再没有读或赋值它时，把它拿出来（`into_inner`），循环的函数除外。两者都由所有权那一遍标出（`in place`、`moves`）。其他局部变量，包括在分支里赋值的，是普通变量。
 - 只有一个参数、函数体只读这个参数的闭包，所有权那一遍标成借用它（`&A`），它原地应用的、借用自己参数的闭包也算只读；这样的一步作为内置函数的 `Cond` 传成 `rt::CondFn`，按引用拿到元素，对借用参数的闭包的应用也传引用。
-- 函数值（`rt::FnVal`）在造出时复制它读的变量，每次调用都从这些副本开始（《[函数定义](functions_cn.md#function-values)》 第 8 节）；在这里最后一次读的变量按所有权那一遍的标记移进去，不复制。函数值的副本只被同一个块里后面的一次应用读一次时标成原地的，那次应用直接调用函数值本身。
+- 函数值（`rt::FnVal`）在造出时复制它读的变量，每次调用都从这些副本开始（《[函数定义](functions_cn.md#function-values)》 第 8 节）；在这里最后一次读的变量按所有权那一遍的标记移进去，不复制。函数值的副本只被同一个块里后面的一次应用读一次时标成原地的，那次应用直接调用函数值本身。它的代码在写出的地方做成 `Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`：`rt::FnVal::new(NAME, ID, Rc::new(..))`。
 - 宿主函数收到的函数参数是生成的闭包 `&rt::StepFn(..)`，宿主函数在它的类型上单态化；`@tail` 的参数是 `rt::tail_param::<A>(k)`。
+
+<a id="erased"></a>
+**抹掉类型的闭包**
+
+- rustc 收集实例时，对每个泛型函数数它在所走的调用链上有几个实例，到它的 `recursion_limit`（128）就停。按自己的 Rust 类型交给泛型代码的每个 step（经 `rt::Frozen` 交给 `def` 的函数参数；经 `rt::StepFn` 或 `rt::CondFn` 交给宿主函数）是这样一条链上的一层：它经过的每个泛型函数在链上多一个实例。
+- 代码的高度取这几项里最大的：写在里面的每个 step（branch 除外），它的体的高度加一；每个 `def` 调用，那个 `def` 的高度加上交给它的 step 里最大的高度；里面每个块的高度。互相调用的函数（调用图的一个分量，转换和调用传的字典的方法都算调用）的高度是它们高度之和。
+- 体的高度到 `Budget::levels`（32）或更多的 step 被抹掉：它的 Rust 闭包放在 `rt::Frozen`、`rt::StepFn` 或 `rt::CondFn` 里的 `&dyn Fn` 后面，这个包装于是每种函数类型只有一个实例。读它所在 `def` 的函数参数的冻结 step 总是被抹掉，所以闭包类型不会从一个 `def` 嵌进下一个。
+- 所以没有一条链多于 32 层，装生成代码的 crate 在 rustc 默认的 `recursion_limit` 之内编得过。函数值和应用不算层：函数值在写出的地方做成 `dyn`，应用调用它的函数时中间没有泛型函数（第 10.5 节）。
 
 <details>
 <summary>细节</summary>
@@ -1449,6 +1456,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - 把参数原样传下去的调用用同一个类型。
 - 会经调用回到自己的函数（调用图里同一个环上、都收函数参数）之间，类型由调用者的类型参数做成的实参（新写的闭包、自尾调用给了新实参的参数）传成 `&dyn rt::Func<A, B>`。所以 rustc 做的实例有限。
+- 抹掉的冻结 step 是 `rt::Frozen(NAME, ID, &lNc as &dyn Fn(&Cx, A) -> Result<B, Error>, &lNm as &dyn Fn() -> rt::FnVal<A, B>)`，两个闭包绑在 `lN` 旁边自己的局部变量上。`dyn` 在包装的下面：`&rt::Frozen<C, G> as &dyn rt::Func` 不行，因为 rustc 经这个 `dyn` 走到包装的泛型 `call`，又是每个闭包一个实例。
+- 高度数的是从这段代码开始的任何链上的层，抹掉的 step 也算，所以没抹掉的 step 下面都少于 `levels` 层。测试把 `levels` 设成 0，抹掉每个 step（`TENON_RUST_BUDGET=DEPTH,WIDTH,0`）。
 - 自尾调用给函数参数新实参时，参数在循环里是 `rt::FnArg<'_, F, A, B>`（调用者的 `&F`，或新造的 `rt::FnVal`）。
 - 函数体要用上下文时才有第一个参数 `cx: &Cx`。
 
@@ -1477,10 +1486,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 **层数**
 
-- IR 标出的每一层是一层 `rt::enter` 或 `rt::deeper`：
+- IR 标出的每一层是一层 `rt::enter`：
   - `def` 的调用，按它自己的名字，和经函数的转换：`{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`，守卫 `rt::Up` 丢掉时退回一层；
-  - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）：`rt::deeper(cx, NAME, || ..)`。
-- 每个取上下文的 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，`rt::deeper` 则在跑它的闭包之前换栈。不取上下文的函数不做算层的调用，所以经过它的递归在下一个取上下文的函数里检查。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
+  - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）：`{ let _d = rt::enter(cx, NAME)?; if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`；在造出的地方应用的函数值，它的体写在 `rt::enter` 之后的原处，用外面代码的栈，`def` 和段的检查限制它。
+- 每个取上下文的 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，应用则在栈快用完时在调用前换栈。不取上下文的函数不做算层的调用，所以经过它的递归在下一个取上下文的函数里检查。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
 - 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 
 **全局变量**
