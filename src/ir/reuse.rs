@@ -1,7 +1,7 @@
-//! A value of a sum that a `case` takes apart and nothing reads after it is made again in its own
-//! memory where an arm makes one of the same type and tag: the arm reads the positions it uses
-//! (`Rhs::Field`) and makes the new value by `Rhs::Change`, which leaves the positions put back where they
-//! were and changes the value itself where nothing else holds it.
+//! A value of a sum that a `case` takes apart and nothing reads after it gives its memory to a value
+//! an arm makes of a tag that carries one: the arm reads the positions it uses (`Rhs::Field`) and makes the
+//! new value by `Rhs::Change`, which, for the same type and tag, leaves the positions put back where they
+//! were, and changes the value itself where nothing else holds it.
 
 use super::*;
 use crate::interp::eval::deep;
@@ -334,29 +334,33 @@ impl Reuse<'_> {
         }
     }
 
-    /// The first value of the tag and type of `o` made in `b` itself from what it makes there.
+    /// The first value of the tag and type of `o` made in `b` itself from what it makes there, else the first
+    /// of another tag that carries one, of a sum held in memory of its own.
     fn made(&self, b: &Block, o: &Open) -> Option<(usize, usize)> {
-        let mut tuples = FastMap::default();
+        let (mut tuples, mut other) = (FastMap::default(), None);
         for (k, s) in b.stmts.iter().enumerate() {
             match &s.kind {
-                StmtKind::Let(l, Rhs::Tuple(_)) if o.at.len() > 1 => {
-                    tuples.entry(*l).or_insert(k);
+                StmtKind::Let(l, Rhs::Tuple(xs)) => {
+                    tuples.entry(*l).or_insert((k, xs.len()));
                 }
-                StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value) })) if *name == o.tag && same_sum(&self.locals[*v as usize].ty, &o.ty) => {
-                    if o.at.len() == 1 {
-                        return Some((k, k));
+                StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value) })) => {
+                    let t = &self.locals[*v as usize].ty;
+                    let same = *name == o.tag && same_sum(t, &o.ty);
+                    let Some(n) = (if same { Some(o.at.len()) } else { positions(t, *name) }) else { continue };
+                    let at = match (n, value) {
+                        (1, _) => k,
+                        (_, Atom::Local(u)) if let Some((i, m)) = tuples.get(u) && *m == n && self.uses.reads[*u as usize] == 1 => *i,
+                        _ => continue,
+                    };
+                    if same {
+                        return Some((at, k));
                     }
-                    if let Atom::Local(u) = value
-                        && let Some(i) = tuples.get(u)
-                        && self.uses.reads[*u as usize] == 1
-                    {
-                        return Some((*i, k));
-                    }
+                    other = other.or(Some((at, k)));
                 }
                 _ => {}
             }
         }
-        None
+        other
     }
 
     /// The last statement of `b` whose blocks, of which one runs, make the value somewhere: a case, a scope,
@@ -406,17 +410,27 @@ impl Reuse<'_> {
     fn apply(&mut self, b: &mut Block, o: &Open, plan: Plan, w: &mut Walk) {
         deep(|| match plan {
             Plan::Here(i, k) => {
-                let StmtKind::Let(v, Rhs::Tag(TagMake { value: Some(value), .. })) = &b.stmts[k].kind else { unreachable!("a value made") };
-                let v = *v;
+                let StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value) })) = &b.stmts[k].kind else { unreachable!("a value made") };
+                let (v, name) = (*v, *name);
                 let xs = match &b.stmts[i].kind {
                     StmtKind::Let(_, Rhs::Tuple(xs)) if i < k => xs.clone(),
                     _ => vec![value.clone()],
                 };
-                let with: Vec<(Atom, Places)> = xs.into_iter().enumerate().filter(|(k, a)| o.at[*k].is_none_or(|l| *a != Atom::Local(l))).map(|(k, a)| (a, o.place(k))).collect();
-                b.stmts[k].kind = StmtKind::Let(v, match with.is_empty() {
-                    true => Rhs::Atom(Atom::Local(o.x)),
-                    false => Rhs::Change(Change { on: Atom::Local(o.x), with }),
-                });
+                let rhs = match name == o.tag && same_sum(&self.locals[v as usize].ty, &o.ty) {
+                    true => {
+                        let with: Vec<(Atom, Places)> = xs.into_iter().enumerate().filter(|(k, a)| o.at[*k].is_none_or(|l| *a != Atom::Local(l))).map(|(k, a)| (a, o.place(k))).collect();
+                        match with.is_empty() {
+                            true => Rhs::Atom(Atom::Local(o.x)),
+                            false => Rhs::Change(Change { on: Atom::Local(o.x), with, from: None }),
+                        }
+                    }
+                    false => {
+                        let n = xs.len();
+                        let with = xs.into_iter().enumerate().map(|(k, a)| (a, [Place { tag: name, at: k, of: n }].into())).collect();
+                        Rhs::Change(Change { on: Atom::Local(o.x), with, from: Some(o.tag) })
+                    }
+                };
+                b.stmts[k].kind = StmtKind::Let(v, rhs);
                 if i < k {
                     b.stmts.remove(i);
                 }
@@ -516,6 +530,16 @@ fn unpacked(b: &mut Block, c: LocalId) -> &mut Block {
     match &mut b.stmts[0].kind {
         StmtKind::Let(_, Rhs::Scope(s)) | StmtKind::Do(Rhs::Scope(s)) => unpacked(s, c),
         _ => unreachable!("a scope"),
+    }
+}
+
+/// The number of positions of what the tag `tag` of `t` carries, where `t` is a sum held in memory of its
+/// own and the tag carries a value.
+fn positions(t: &Ty, tag: Sym) -> Option<usize> {
+    let s = t.sum().filter(|_| t.opt_of().is_none())?;
+    match s.tag(tag)?? {
+        Ty::Tuple(ts) => Some(ts.len()),
+        _ => Some(1),
     }
 }
 

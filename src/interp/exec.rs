@@ -2044,6 +2044,17 @@ impl<'f> Cc<'f> {
         let es: Vec<E> = c.with.iter().map(|(a, _)| self.operand(a, fused, here).map(Ex::e)).collect::<R<_>>()?;
         let on = self.operand(&c.on, fused, here)?.e();
         let (_, first) = c.with.first().ok_or("a change of nothing")?;
+        if c.from.is_some() {
+            let mut order = vec![0; first[0].of];
+            c.with.iter().enumerate().for_each(|(k, (_, at))| order[at[0].at] = k);
+            let (tag, order): (_, Box<[usize]>) = (first[0].tag, order.into());
+            return Ok(Ex::V(Box::new(move |cx| with_own(es.len() as u32, |vs| {
+                for (v, e) in vs.iter_mut().zip(&es) {
+                    *v = e(cx)?;
+                }
+                made_in(on(cx)?, tag, &order, vs)
+            }))));
+        }
         let puts: Box<[Puts]> = first.iter().enumerate().map(|(t, p)| {
             let mut at: Vec<(usize, usize)> = c.with.iter().enumerate().map(|(k, (_, at))| (at[t].at, k)).collect();
             at.sort_unstable();
@@ -3331,6 +3342,30 @@ fn changed(on: Value, puts: &[Puts], with: &mut [Value]) -> Result<Value, Error>
         c = Rc::new(new.into());
     }
     Ok(Value::Sum(t, Some(c)))
+}
+
+/// The value of `tag` carrying `with` at the positions `order` gives each, which it leaves empty, made in the
+/// memory of `on` where nothing else holds it.
+fn made_in(on: Value, tag: crate::sym::Sym, order: &[usize], with: &mut [Value]) -> Result<Value, Error> {
+    let Value::Sum(_, Some(mut c)) = on else { return Err(no_field()) };
+    let mut value = |p: usize| std::mem::take(&mut with[order[p]]);
+    let n = order.len();
+    match Rc::get_mut(&mut c) {
+        Some(c) if n == 1 => **c = value(0),
+        Some(c) => {
+            if let Value::Tuple(vs) = &mut **c
+                && let Some(vs) = Rc::get_mut(vs)
+            {
+                vs.clear();
+                vs.extend((0..n).map(value));
+            } else {
+                **c = Value::Tuple(Rc::new((0..n).map(value).collect::<Vec<_>>().into()));
+            }
+        }
+        None if n == 1 => c = Rc::new(value(0).into()),
+        None => c = Rc::new(Value::Tuple(Rc::new((0..n).map(value).collect::<Vec<_>>().into())).into()),
+    }
+    Ok(Value::Sum(tag, Some(c)))
 }
 
 // The IR read.

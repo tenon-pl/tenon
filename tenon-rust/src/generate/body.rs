@@ -1,6 +1,6 @@
 use rustc_hash::FxHashMap;
 use std::fmt::Write;
-use tenon_lang::Carrier;
+use tenon_lang::{Carrier, Sym};
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::types::{copy, sum_of, word};
@@ -747,7 +747,10 @@ impl<'f> Fc<'f> {
         (sum_of(&self.atom_ty(on))?.tags.len() > at.len()).then(|| "_ => unreachable!(\"a field of another tag\")".to_string())
     }
 
-    fn change(&mut self, g: &mut Gen, c: &Change) -> R<String> {
+    fn change(&mut self, g: &mut Gen, c: &Change, ty: &Ty) -> R<String> {
+        if let Some(from) = c.from {
+            return self.made_in(g, c, from, ty);
+        }
         let (_, first) = c.with.first().ok_or("a change of nothing")?;
         let vs = self.variants(g, &self.atom_ty(&c.on), first)?;
         let mut with: Vec<String> = c.with.iter().map(|(a, _)| self.read(g, a)).collect::<R<_>>()?;
@@ -796,6 +799,32 @@ impl<'f> Fc<'f> {
         Ok(format!("{{ {held}match {of} {{ {} }} }}", arms.join(", ")))
     }
 
+    /// The value of type `ty` that `c` makes in the memory of its value, of the tag `from`.
+    fn made_in(&mut self, g: &mut Gen, c: &Change, from: Sym, ty: &Ty) -> R<String> {
+        let with: Vec<String> = c.with.iter().map(|(a, _)| self.read(g, a)).collect::<R<_>>()?;
+        let mut puts: Vec<(usize, String, String)> = c.with.iter().zip(with).map(|((_, at), x)| (at[0].at, String::new(), x)).collect();
+        puts.sort_unstable_by_key(|p| p.0);
+        let e = put_in(puts.len(), &puts).1;
+        let v = &self.variants(g, ty, &c.with[0].1)?[0];
+        let open = match &c.on {
+            Atom::Local(l) => self.open.remove(l),
+            _ => None,
+        };
+        let moved = matches!(open, Some(Open { whole: true, .. })) || open.is_none() && matches!(self.resolve(&c.on), Atom::Local(l) if self.moved(l));
+        if !moved {
+            return Ok(format!("{v}(rt::Carried::new({e}))"));
+        }
+        let at = [Place { tag: from, at: 0, of: 1 }];
+        let old = &self.variants(g, &self.atom_ty(&c.on), &at)?[0];
+        let others = self.others(&c.on, &at).map_or_else(String::new, |o| format!(", {o}"));
+        let of = match open {
+            Some(h) => h.name,
+            None => self.read(g, &c.on)?,
+        };
+        let t = self.fresh("t");
+        Ok(format!("{{ let {t} = {e}; match {of} {{ {old}(p) => {v}(rt::Carried::put_as(p, {t})){others} }} }}"))
+    }
+
     /// The expression of `r`, a value of type `ty`.
     fn rhs(&mut self, g: &mut Gen, r: &'f Rhs, ty: &Ty) -> R<String> {
         Ok(match r {
@@ -838,7 +867,7 @@ impl<'f> Fc<'f> {
                     false => format!("{v}.clone()"),
                 }
             }
-            Rhs::Change(c) => self.change(g, c)?,
+            Rhs::Change(c) => self.change(g, c, ty)?,
             Rhs::Tuple(xs) => {
                 let xs: Vec<String> = xs.iter().map(|x| self.read(g, x)).collect::<R<_>>()?;
                 tuple_of(&xs, spaced)

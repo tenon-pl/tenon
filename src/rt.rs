@@ -1703,6 +1703,28 @@ impl<T> Carried<T> {
         }
     }
 
+    /// One that carries `u`: in the memory of this one where no other value shares it and `U` has the size
+    /// and alignment of `T`, else new.
+    #[inline]
+    #[allow(unsafe_code)]
+    pub fn put_as<U>(mut self, u: U) -> Carried<U> {
+        if size_of::<T>() == size_of::<U>() && align_of::<T>() == align_of::<U>() {
+            let mut rc = self.0.take().expect("a carried value is dropped only once");
+            if Rc::get_mut(&mut rc).is_some() {
+                let at = Rc::into_raw(rc).cast_mut();
+                // SAFETY: `get_mut` gave no other `Rc` or `Weak`, so the `T` is dropped once by its only owner, and `Rc::from_raw` takes an `Rc<T>`'s pointer as an `Rc<U>`'s of the same size and alignment.
+                unsafe {
+                    std::ptr::drop_in_place(at);
+                    let at = at.cast::<U>();
+                    at.write(u);
+                    return Carried(Some(Rc::from_raw(at)));
+                }
+            }
+            self.0 = Some(rc);
+        }
+        Carried::new(u)
+    }
+
     /// A copy of it with what `f` writes in what it carries.
     #[inline(always)]
     pub fn copied(&self, f: impl FnOnce(&mut T)) -> Carried<T>
@@ -1952,5 +1974,53 @@ pub mod scope {
             push(g, Back::Word(cell, cell.with(super::WordCell::held)));
         }
         cell.with(|c| c.set(v));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Carried;
+    use std::rc::Rc;
+
+    fn at<T>(c: &Carried<T>) -> *const u8 {
+        std::ptr::from_ref::<T>(c).cast()
+    }
+
+    #[test]
+    fn put_as_same_size_reuses() {
+        let a = Carried::new((1u64, 2u32));
+        let p = at(&a);
+        let b = a.put_as((3.5f64, 4i32));
+        assert_eq!(at(&b), p);
+        assert_eq!(*b, (3.5, 4));
+    }
+
+    #[test]
+    fn put_as_other_size_makes_new() {
+        let b = Carried::new(7u32).put_as((1u64, 2u64));
+        assert_eq!(*b, (1, 2));
+        let c = Carried::new(1u64).put_as(2u16);
+        assert_eq!(*c, 2);
+    }
+
+    #[test]
+    fn put_as_shared_makes_new() {
+        let a = Carried::new(5u64);
+        let kept = a.clone();
+        let b = a.put_as(6i64);
+        assert_ne!(at(&b), at(&kept));
+        assert_eq!((*kept, *b), (5, 6));
+    }
+
+    #[test]
+    fn put_as_drops_what_is_left() {
+        let (old, new) = (Rc::new(()), Rc::new(()));
+        let a = Carried::new((Rc::clone(&old), 1u64));
+        let p = at(&a);
+        let b = a.put_as((2u64, Rc::clone(&new)));
+        assert_eq!(at(&b), p);
+        assert_eq!((Rc::strong_count(&old), Rc::strong_count(&new)), (1, 2));
+        drop(b);
+        assert_eq!(Rc::strong_count(&new), 1);
     }
 }

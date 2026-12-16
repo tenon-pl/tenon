@@ -398,13 +398,14 @@ impl<'a> Check<'a> {
     }
 
     /// Checks that of the statements `after` the one that takes the field `x` out, the first to touch its
-    /// value but to read other fields changes that one and moves the value.
+    /// value but to read other fields changes that one, or makes another value in its memory, and moves the
+    /// value.
     fn filled(&self, x: &Field, after: &[Stmt]) -> R {
         let Atom::Local(y) = x.on else { return Err("a field taken out of no local".into()) };
         let other = |s: &Stmt| matches!(&s.kind, StmtKind::Let(_, Rhs::Field(z)) if z.on == x.on && z.at != x.at);
         let next = after.iter().find(|s| !other(s) && super::own::touches(s, y, &self.run.closures, &mut Vec::new()));
         match next.map(|s| (&s.kind, s)) {
-            Some((StmtKind::Let(_, Rhs::Change(c)), s)) if c.on == x.on && s.moves.contains(&y) && c.with.iter().any(|(_, at)| *at == x.at) => Ok(()),
+            Some((StmtKind::Let(_, Rhs::Change(c)), s)) if c.on == x.on && s.moves.contains(&y) && (c.from.is_some() || c.with.iter().any(|(_, at)| *at == x.at)) => Ok(()),
             _ => Err(format!("a field taken out of {}, which is read before a change fills it", self.name(y))),
         }
     }

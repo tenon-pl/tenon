@@ -225,7 +225,8 @@ fn rhs_text(out: &mut String, r: &Rhs, f: &FnDef, p: &Program, depth: usize) {
         }
         Rhs::Change(c) => {
             let with: Vec<String> = c.with.iter().map(|(a, at)| format!("{} = {}", places(at), atom(f, a))).collect();
-            let _ = write!(out, "change {} with {}", atom(f, &c.on), with.join(", "));
+            let from = c.from.map_or_else(String::new, |t| format!(" of {t}"));
+            let _ = write!(out, "change {}{from} with {}", atom(f, &c.on), with.join(", "));
         }
         Rhs::Tuple(xs) => {
             let _ = write!(out, "tuple({})", atoms(f, xs));

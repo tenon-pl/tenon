@@ -3,7 +3,7 @@
 //! library, not even std (the crate `tenon-std`): hosts register their libraries (`install`) and
 //! use only the names below.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub(crate) mod error;
 pub(crate) mod hash;

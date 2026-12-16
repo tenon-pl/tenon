@@ -286,7 +286,8 @@ pub enum Rhs {
     /// A field of a value of a sum: one read, or one that a `Change` of the same block changes.
     Field(Field),
     /// A value of a sum with other values at some positions of what its tag carries: the value itself
-    /// where the statement moves it and nothing else holds it, else a copy.
+    /// where the statement moves it and nothing else holds it, else a copy; or another value made in its
+    /// memory (`Change::from`).
     Change(Change),
     /// `==` compared structurally.
     Same(Atom, Atom),
@@ -406,6 +407,9 @@ pub struct Field {
 pub struct Change {
     pub on: Atom,
     pub with: Vec<(Atom, Places)>,
+    /// Where it is a value of another tag or type, of the statement's type, made in the memory of `on`:
+    /// the tag of `on`, and `with` gives each position of what the tag made carries, at places of it.
+    pub from: Option<Sym>,
 }
 
 /// A function value or a function argument.

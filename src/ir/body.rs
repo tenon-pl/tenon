@@ -527,7 +527,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let reads = self.fields.pop().expect("the fields read").reads;
         self.blocks.last_mut().expect("a block").splice(from..from, reads);
         let with = values?.into_iter().zip(ch.places.iter().cloned()).collect();
-        Ok(self.let_(t.ty.clone(), Rhs::Change(Change { on, with }), self.span(t)))
+        Ok(self.let_(t.ty.clone(), Rhs::Change(Change { on, with, from: None }), self.span(t)))
     }
 
     // Functions.
