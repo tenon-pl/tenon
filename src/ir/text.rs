@@ -17,7 +17,7 @@ enum Made {
     Empty,
     Plain(&'static str),
     Source(crate::parse::source::Written),
-    Lazy(Arc<Lazy>),
+    Lazy(crate::types::traits::SyncArc<Lazy>),
 }
 
 struct Lazy {
@@ -37,7 +37,7 @@ pub(crate) enum Src {
 
 impl Text {
     pub(crate) fn new(src: Src, names: &Arc<Names>) -> Text {
-        Text(Made::Lazy(Arc::new(Lazy { src, names: names.clone(), made: OnceLock::new() })))
+        Text(Made::Lazy(crate::types::traits::SyncArc::new(Lazy { src, names: names.clone(), made: OnceLock::new() })))
     }
 
     pub(crate) fn plain(t: &'static str) -> Text {

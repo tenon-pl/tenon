@@ -1110,7 +1110,7 @@ pub struct Sig {
 /// The constraints a `def`'s signature takes from its definition once its source settles them;
 /// equal to any other, so that signatures compare by what they declare.
 #[derive(Clone, Default)]
-pub struct Settles(pub(crate) Option<crate::types::traits::WhereCell>);
+pub struct Settles(pub(crate) Option<Arc<crate::types::traits::Settled>>);
 
 impl PartialEq for Settles {
     fn eq(&self, _: &Settles) -> bool {

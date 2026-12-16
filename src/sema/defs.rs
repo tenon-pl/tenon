@@ -158,7 +158,7 @@ impl Def {
         Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, last: d.last,
-            sig: Sig { settles: crate::types::Settles(Some(d.wheres.clone())), ..sig }, takes, slot, written: d.written.clone(),
+            sig: Sig { settles: crate::types::Settles(Some(d.wheres.alone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, real: Default::default(), wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
         }

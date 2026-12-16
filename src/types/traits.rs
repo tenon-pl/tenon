@@ -135,7 +135,48 @@ pub fn sorted(mut ws: Wheres) -> Wheres {
 /// The constraints of a `def`, which a source settles once it is read, and its body as the judgement
 /// wrote it; shared by the copies of the definition.
 #[derive(Clone, Default)]
-pub struct WhereCell(Arc<Settled>, pub(crate) Arc<OnceLock<Box<crate::sema::core::draft::Draft>>>);
+pub struct WhereCell(Arc<Settled>, pub(crate) Arc<OnceLock<SyncArc<crate::sema::core::draft::Draft>>>);
+
+pub(crate) use sync_arc::SyncArc;
+
+mod sync_arc {
+    use std::sync::Arc;
+
+    /// An `Arc` that is `Send` and `Sync` by its trait object, not by the fields of `T`: the
+    /// compiler's proof of those traits for the program's types, which hold one another in cycles,
+    /// stops here and stays within the default recursion limit.
+    pub(crate) struct SyncArc<T>(Arc<dyn Get<T> + Send + Sync>);
+
+    trait Get<T> {
+        fn get(&self) -> &T;
+    }
+
+    impl<T> Get<T> for T {
+        fn get(&self) -> &T {
+            self
+        }
+    }
+
+    impl<T: Send + Sync + 'static> SyncArc<T> {
+        pub(crate) fn new(x: T) -> SyncArc<T> {
+            SyncArc(Arc::new(x))
+        }
+    }
+
+    impl<T> Clone for SyncArc<T> {
+        fn clone(&self) -> SyncArc<T> {
+            SyncArc(self.0.clone())
+        }
+    }
+
+    impl<T> std::ops::Deref for SyncArc<T> {
+        type Target = T;
+
+        fn deref(&self) -> &T {
+            (*self.0).get()
+        }
+    }
+}
 
 /// The constraints alone.
 #[derive(Default)]
@@ -147,6 +188,11 @@ pub(crate) struct Settled {
 impl Settled {
     pub(crate) fn get(&self) -> Wheres {
         self.list.read().map(|w| w.clone()).unwrap_or_default()
+    }
+
+    /// Whether its source has yet to settle it.
+    pub(crate) fn pending(&self) -> bool {
+        self.pending.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -164,11 +210,6 @@ impl WhereCell {
     /// The same constraints, without the body of the definition, which may hold this.
     pub(crate) fn alone(&self) -> Arc<Settled> {
         self.0.clone()
-    }
-
-    /// Whether its source has yet to settle it.
-    pub(crate) fn pending(&self) -> bool {
-        self.0.pending.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(crate) fn set_pending(&self, pending: bool) {
@@ -258,7 +299,7 @@ pub struct ImplDef {
     pub letters: Vec<Sym>,
     /// Its methods, read where `lazy` waits until a run or a lowering first asks for one.
     methods: OnceLock<Vec<Method>>,
-    lazy: Option<Box<Lazy>>,
+    lazy: Option<SyncArc<Lazy>>,
     pub item: Written,
     pub seq: u64,
     /// The constraints on the letters the methods need, settled with the source it is in.
@@ -310,7 +351,7 @@ pub(crate) enum Method {
     /// The method of `eq`, `ord` or `show` that `@derive` makes, by each tag: it runs the
     /// implementation for the type that carries, which `recipes` gives by the tag's place once
     /// the source is settled.
-    Derived { tags: Arc<[DerivedTag]>, recipes: OnceLock<Vec<Option<DictSrc>>> },
+    Derived { tags: Arc<[DerivedTag]>, recipes: OnceLock<SyncArc<Vec<Option<DictSrc>>>> },
 }
 
 /// A tag of a type with a derived implementation.
@@ -897,7 +938,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
                 Method::Derived { tags, recipes } => {
                     let who = Deriving(&i.tr, &i.head);
                     let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>()?;
-                    let _ = recipes.set(made);
+                    let _ = recipes.set(SyncArc::new(made));
                 }
                 _ => {}
             }
@@ -1661,7 +1702,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         written[k] = Some((j, stoks, e));
     }
     if let Some(lazy) = installed.and_then(|i| lazy_methods(i, &written, head_text, own)) {
-        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(Box::new(lazy)), item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
         put(&imp);
         return Ok(Read { imp, defs: Vec::new() });
