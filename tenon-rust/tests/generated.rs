@@ -203,9 +203,20 @@ fn a_closure_with_32_levels_below_it_is_erased() {
 }
 
 #[test]
-fn a_frozen_closure_reading_a_function_parameter_is_erased() {
-    holds(
-        "(def (a0 f:num->num x:num) (f x))\n(def (a1 f:num->num x:num) (a0 (id + (f 1)) x))\n(a1 (id + 1) 1)",
-        &["as &dyn Fn(&Cx, u64) -> Result<u64, Error>, &", "as &dyn Fn() -> rt::FnVal<u64, u64>)"],
-    );
+fn closures_wrapping_a_function_parameter_are_erased_every_32_defs() {
+    let erased = |n: usize| {
+        let mut src = String::from("(def (a0 f:num->num x:num) (f x))\n");
+        for k in 1..=n {
+            src += &format!("(def (a{k} f:num->num x:num) (a{} (id + (f 1)) x))\n", k - 1);
+        }
+        src += &format!("(a{n} (id + 1) 1)");
+        module(&src).matches("as &dyn Fn() -> rt::FnVal<u64, u64>)").count()
+    };
+    assert_eq!((erased(2), erased(31), erased(32), erased(64)), (0, 0, 1, 2));
+}
+
+#[test]
+fn a_closure_wrapping_a_function_parameter_on_a_cycle_is_passed_as_dyn_and_not_erased() {
+    let m = module("(def (nest f:num->num n:num) (if (n == 0) (f 0) ((nest (f |> (id + n)) (n - 1)) + 1) 0))\n(nest (id * 2) 5)");
+    assert!(m.contains("as &dyn rt::Func<u64, u64>") && !m.contains("as &dyn Fn() -> rt::FnVal<u64, u64>)"), "{m}");
 }

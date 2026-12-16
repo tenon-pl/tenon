@@ -165,9 +165,8 @@ impl<'f> Fc<'f> {
         let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, {amp}x{args}) }}");
         let name = g.text(&c.name);
         let made = self.frozen_value(g, l, c, &env, &name, false)?;
-        let generic = env.iter().any(|e| e.kind == EnvKind::Generic);
         self.envs.insert(l, env);
-        if !generic && !g.erased.contains(&(self.me, l)) {
+        if !g.erased.contains(&(self.me, l)) {
             return Ok(format!("rt::Frozen({name}, {id}, {call}, || {made})"));
         }
         let n = self.name(l);
