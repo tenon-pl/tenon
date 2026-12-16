@@ -30,6 +30,7 @@ use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
 use uses::{cycles, given_new};
+mod height;
 
 pub use register::{Source, host_registration, registration};
 pub use cut::Budget;
@@ -80,6 +81,8 @@ struct Gen<'p> {
     /// from the caller's type parameters is passed to them as `&dyn rt::Func`, so the instances
     /// rustc makes stay finitely many.
     cycles: Vec<FxHashSet<FnId>>,
+    /// The closures passed with their Rust type erased (`height`).
+    erased: FxHashSet<(height::Owner, LocalId)>,
     pieces: Vec<String>,
     budget: Budget,
     /// The number of parts cut out of functions so far (`cut`).
@@ -156,6 +159,7 @@ impl<'p> Gen<'p> {
             apply_types: FxHashMap::default(),
             takes_cx: vec![false; p.fns.len()],
             cycles: cycles(p),
+            erased: height::erased(p, budget.levels),
             pieces: Vec::new(),
             budget,
             cuts: 0,

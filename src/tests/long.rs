@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 type Numbers = (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64);
 type Texts = (Arc<str>, f64);
-type Held = Long<Numbers, Long<Numbers, Texts>>;
+type Held = Long<Long<Numbers, Numbers>, Texts>;
 
 const FIRST: Numbers = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
 fn long(last: f64) -> Held {
-    Long(FIRST, Long(FIRST, ("a".into(), last)))
+    Long(Long(FIRST, FIRST), ("a".into(), last))
 }
 
 #[test]
@@ -28,12 +28,12 @@ fn it_is_one_tuple_to_debug_the_orders_and_values_in_process() {
 
 #[test]
 fn its_positions_are_made_those_of_a_rust_library() {
-    type Wanted<T> = Long<(usize, isize, u32, isize, u64, u64, u64, u64, u64, u64, u64, u64), Long<Numbers, (T, f64)>>;
+    type Wanted<T> = Long<Long<(usize, isize, u32, isize, u64, u64, u64, u64, u64, u64, u64, u64), Numbers>, (T, f64)>;
     let x = long(0.5);
     let part: Wanted<&str> = Part::part(&x);
-    assert_eq!((part.0.0, part.0.1, part.1.1.0), (1, 2, "a"));
+    assert_eq!((part.0.0.0, part.0.0.1, part.1.0), (1, 2, "a"));
     let owned: Wanted<String> = Owned::owned(x.clone(), "f").unwrap();
-    assert_eq!(owned.1.1.0, "a");
+    assert_eq!(owned.1.0, "a");
     assert_eq!(<Held as Out<&Wanted<String>>>::out(&owned), x.clone());
     assert_eq!(<Held as Out<Wanted<String>>>::out(owned), x);
 }

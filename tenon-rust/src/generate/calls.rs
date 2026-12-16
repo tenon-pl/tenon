@@ -303,13 +303,26 @@ impl<'f> Fc<'f> {
             let (pa, pr) = g.fn_parts(&t)?;
             let id = self.id_of(a)?;
             let name = self.name_of(g, a)?;
+            let erased = matches!(a, Atom::Local(l) if g.erased.contains(&(self.me, *l)));
+            let (open, close) = match erased {
+                true => ("&(", format!(") as &dyn Fn(&Cx, {pa}) -> Result<{pr}, Error>")),
+                false => ("", String::new()),
+            };
+            let (nopen, nclose) = match erased {
+                true => ("&(", ") as &dyn Fn(&Cx) -> &'static str"),
+                false => ("", ""),
+            };
             if let Some((sa, x, sb, y)) = step_shapes(b.host_param(k), &t) {
                 self.closure_depth += 1;
                 let call = self.call_fn(a, "x");
                 self.closure_depth -= 1;
                 let (call, ha, hb) = (call?, g.shape_ty(sa, &x)?, g.shape_ty(sb, y)?);
                 let (x, v) = (g.give(sa, &x, "x")?, if same(sb, y) { "v".to_string() } else { take(sb, y, "&v") });
-                return Ok(format!("&rt::StepFn(|cx: &Cx, x: {ha}| -> Result<{hb}, Error> {{ let x: {pa} = {x}; let v: Result<{pr}, Error> = {{ {call} }}; v.map(|v| {v}) }}, {id}, |_: &Cx| {name})"));
+                let close = match erased {
+                    true => format!(") as &dyn Fn(&Cx, {ha}) -> Result<{hb}, Error>"),
+                    false => String::new(),
+                };
+                return Ok(format!("&rt::StepFn({open}|cx: &Cx, x: {ha}| -> Result<{hb}, Error> {{ let x: {pa} = {x}; let v: Result<{pr}, Error> = {{ {call} }}; v.map(|v| {v}) }}{close}, {id}, {nopen}|_: &Cx| {name}{nclose})"));
             }
             let cond = b.host_param(k).is_some_and(|h| matches!(h.shape, Shape::Cond(_)));
             if let Atom::Local(l) = a
@@ -318,13 +331,17 @@ impl<'f> Fc<'f> {
                 && self.lends_param(*l)
             {
                 let n = self.name(*l);
-                return Ok(format!("&rt::CondFn(|cx: &Cx, x: &{pa}| -> Result<{pr}, Error> {{ {n}(cx, x) }}, {id}, |_: &Cx| {name})"));
+                let close = match erased {
+                    true => format!(") as &dyn Fn(&Cx, &{pa}) -> Result<{pr}, Error>"),
+                    false => String::new(),
+                };
+                return Ok(format!("&rt::CondFn({open}|cx: &Cx, x: &{pa}| -> Result<{pr}, Error> {{ {n}(cx, x) }}{close}, {id}, {nopen}|_: &Cx| {name}{nclose})"));
             }
             self.closure_depth += 1;
             let call = self.call_fn(a, "x");
             self.closure_depth -= 1;
             let call = call?;
-            return Ok(format!("&rt::StepFn(|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ {call} }}, {id}, |_: &Cx| {name})"));
+            return Ok(format!("&rt::StepFn({open}|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ {call} }}{close}, {id}, {nopen}|_: &Cx| {name}{nclose})"));
         }
         let e = self.value_arg(g, b, sig, k, p, a)?;
         Ok(match p.rust {

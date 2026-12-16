@@ -165,8 +165,16 @@ impl<'f> Fc<'f> {
         let call = format!("|cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{ b{l}(cx, {amp}x{args}) }}");
         let name = g.text(&c.name);
         let made = self.frozen_value(g, l, c, &env, &name, false)?;
+        let generic = env.iter().any(|e| e.kind == EnvKind::Generic);
         self.envs.insert(l, env);
-        Ok(format!("rt::Frozen({name}, {id}, {call}, || {made})"))
+        if !generic && !g.erased.contains(&(self.me, l)) {
+            return Ok(format!("rt::Frozen({name}, {id}, {call}, || {made})"));
+        }
+        let n = self.name(l);
+        writeln!(out, "{n}c = {call};\n{n}m = || {made};").unwrap();
+        self.declared.head(format!("{n}c"), "_".into());
+        self.declared.head(format!("{n}m"), "_".into());
+        Ok(format!("rt::Frozen({name}, {id}, &{n}c as &dyn Fn(&Cx, {pa}) -> Result<{pr}, Error>, &{n}m as &dyn Fn() -> rt::FnVal<{pa}, {pr}>)"))
     }
 
     /// The variables the body of the frozen closure `c` reads or binds of the run around it, as
@@ -253,7 +261,7 @@ impl<'f> Fc<'f> {
             }
         }
         let amp = if self.lends_param(l) { "&" } else { "" };
-        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, {amp}x{args})\n}})\n}}"))
+        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, Rc::new(move |cx: &Cx, x: {pa}| -> Result<{pr}, Error> {{\n{prelude}b{l}(cx, {amp}x{args})\n}}))\n}}"))
     }
 
     pub(super) fn closure_params(&self, c: &Closure) -> String {
@@ -319,7 +327,7 @@ impl<'f> Fc<'f> {
         self.unhide(hidden);
         let body = body?;
         let name = g.text(&c.name);
-        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body})\n}}"))
+        Ok(format!("{{\nlet id = {id};\n{pre}rt::FnVal::new({name}, id, Rc::new(move |cx: &Cx, {params}: {pa}| -> Result<{pr}, Error> {body}))\n}}"))
     }
 
     pub(super) fn apply(&mut self, g: &mut Gen, a: &Apply) -> R<String> {
@@ -337,7 +345,7 @@ impl<'f> Fc<'f> {
             Some(w) => {
                 let cx = self.cx();
                 let w = g.text(w);
-                format!("rt::deeper({cx}, {w}, || {inner})?")
+                format!("{{ let _w = rt::enter({cx}, {w})?; {inner} }}?")
             }
             None => format!("{inner}?"),
         })
@@ -362,16 +370,19 @@ impl<'f> Fc<'f> {
             _ => tuple_of(&xs, joined),
         };
         let cx = self.cx();
-        let call = match lent {
-            true => format!("{}({cx}, {arg})", self.name(fl)),
-            false => self.call_fn(&a.f, &arg)?,
+        let mut call = |arg: &str| -> R<String> {
+            match lent {
+                true => Ok(format!("{}({cx}, {arg})", self.name(fl))),
+                false => self.call_fn(&a.f, arg),
+            }
         };
+        let (now, low) = (call(&arg)?, call("a.take().unwrap()")?);
         let name = match self.repr[fl as usize] {
             Repr::ByRef => self.closure_name(g, fl),
             Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),
             _ => format!("{}.name()", self.name(fl)),
         };
-        Ok(format!("rt::deeper({cx}, {name}, || {call})"))
+        Ok(format!("{{ let _d = rt::enter({cx}, {name})?; if rt::run_low() {{ let mut a = Some({arg}); rt::again_dyn(&mut || {low}) }} else {{ {now} }} }}"))
     }
 
     /// The function value `c` applied by `a` where it is made: its body in place, one call deeper.
@@ -426,7 +437,7 @@ impl<'f> Fc<'f> {
         let (stmts, ret) = r?;
         let cx = self.cx();
         let name = g.text(&c.name);
-        Ok(format!("rt::deeper({cx}, {name}, || {{\n{pre}{head}{stmts}Ok({ret})\n}})"))
+        Ok(format!("{{ let _d = rt::enter({cx}, {name})?;\n{pre}{head}{stmts}Ok::<_, Error>({ret})\n}}"))
     }
 
     /// Takes out of the declared locals those the body of the function value `c` binds before

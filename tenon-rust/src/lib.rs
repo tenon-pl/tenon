@@ -20,10 +20,6 @@ use tenon_lang::{Compiled, Error, Library, Program, Text};
 /// The lints the generated code does not keep to, for the module or crate that holds it.
 pub const ALLOW: &str = "unused, unreachable_code, unreachable_patterns, non_snake_case, non_camel_case_types, clippy::all";
 
-/// The `recursion_limit` of the crate that holds generated code: each function value nested in
-/// another passed to the same function is one more instance on a chain rustc counts.
-pub const RECURSION_LIMIT: &str = "1048576";
-
 /// Reads and checks the program `source` (a `String` moved in, a `&'static str` borrowed), its
 /// imports relative to the current directory.
 pub fn read(source: impl Into<Text>) -> Result<Compiled, Error> {
@@ -58,7 +54,7 @@ pub fn compile_with(c: &Compiled, budget: Budget) -> Result<String, Error> {
 /// error to stderr, as `tenon` does.
 pub fn main_source(module: &str) -> String {
     format!(
-        "#![recursion_limit = \"{RECURSION_LIMIT}\"]\n#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    tenon_lang::shell::end(tenon_lang::rt::run(&tenon_lang::Options::default(), program::run))\n}}\n"
+        "#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    tenon_lang::shell::end(tenon_lang::rt::run(&tenon_lang::Options::default(), program::run))\n}}\n"
     )
 }
 

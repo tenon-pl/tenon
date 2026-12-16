@@ -192,3 +192,20 @@ fn the_text_of_a_show_grows_with_the_fields() {
     let (one, two) = (program(1500), program(3000));
     assert!(two < one * 9 / 4, "{one} {two}");
 }
+
+#[test]
+fn a_closure_with_32_levels_below_it_is_erased() {
+    let erased = |n: usize| {
+        let steps = format!("{}(list.flat_map (list.one id)){}", "(list.flat_map ((list.one id) |> ".repeat(n - 1), "))".repeat(n - 1));
+        module(&format!("(def (g xs:[num]) xs |> {steps})\n(g (list.one 1))")).matches(") as &dyn Fn(&Cx) -> &'static str").count()
+    };
+    assert_eq!((erased(32), erased(33), erased(40)), (0, 1, 8));
+}
+
+#[test]
+fn a_frozen_closure_reading_a_function_parameter_is_erased() {
+    holds(
+        "(def (a0 f:num->num x:num) (f x))\n(def (a1 f:num->num x:num) (a0 (id + (f 1)) x))\n(a1 (id + 1) 1)",
+        &["as &dyn Fn(&Cx, u64) -> Result<u64, Error>, &", "as &dyn Fn() -> rt::FnVal<u64, u64>)"],
+    );
+}

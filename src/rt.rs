@@ -24,12 +24,6 @@ pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Res
     crate::interp::eval::with_output(options.output.clone(), || f(&Cx::new(options.max_depth)))
 }
 
-/// `f` one call of `name` deeper; past the run's limit the error that ends it.
-#[inline]
-pub fn deeper<R>(cx: &Cx, name: &str, f: impl FnOnce() -> Result<R, Error>) -> Result<R, Error> {
-    cx.shared.deeper(|| name.to_string(), f)
-}
-
 /// `f` on a new stack, called through a pointer the optimizer does not follow, so a function
 /// that runs itself again there is not recursive to LLVM and is still inlined into its callers.
 #[cold]
@@ -41,6 +35,14 @@ pub fn again<R>(f: impl FnOnce() -> R) -> R {
     let g = std::hint::black_box(g);
     on_new_stack(g);
     r.expect("run once")
+}
+
+/// `f` on a new stack, reached through a reference: no generic function lies between the code
+/// that calls it and its body, so rustc's chains of instances do not grow through it.
+#[cold]
+#[inline(never)]
+pub fn again_dyn<R>(f: &mut dyn FnMut() -> R) -> R {
+    on_new_stack(f)
 }
 
 /// One call of `name` deeper until the result is dropped; past the run's limit the error that
@@ -158,9 +160,11 @@ pub struct FnVal<A, B>(Rc<FnCode<A, B>>, &'static str, Option<u64>);
 type FnCode<A, B> = dyn Fn(&Cx, A) -> Result<B, Error>;
 
 impl<A, B> FnVal<A, B> {
+    /// The code is made a `dyn` where it is written, so no generic function lies between that
+    /// code and the closure's body (section 10.4 of `docs/host.md`).
     #[inline]
-    pub fn new(name: &'static str, id: Option<u64>, f: impl Fn(&Cx, A) -> Result<B, Error> + 'static) -> FnVal<A, B> {
-        FnVal(Rc::new(f), name, id)
+    pub fn new(name: &'static str, id: Option<u64>, f: Rc<FnCode<A, B>>) -> FnVal<A, B> {
+        FnVal(f, name, id)
     }
 }
 
@@ -1541,6 +1545,7 @@ macro_rules! conv_tuples {
         }
 
         impl<$($a: Conv),*> Positions for ($($a,)*) {
+            const N: usize = [$(stringify!($k)),*].len();
             fn values(&self, out: &mut Vec<crate::interp::eval::Value>) {
                 $(out.push(self.$k.value());)*
             }
@@ -1572,9 +1577,9 @@ conv_tuples!(
     (A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7, A8 8, A9 9, A10 10, A11 11)
 );
 
-/// The Rust type of a tuple type of more than 12 positions: `H` the Rust tuple of the first 12, `T`
-/// that of the others, of 1 to 12 or a `Long`. It compares, orders, hashes and is written as one
-/// tuple of all the positions.
+/// The Rust type of a tuple type of more than 12 positions: its groups of 12 (the last of 1 to 12),
+/// the first half of them in `H` and the rest in `T`, each a Rust tuple where it is one group, else
+/// a `Long` again. It compares, orders, hashes and is written as one tuple of all the positions.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Long<H, T>(pub H, pub T);
 
@@ -1614,18 +1619,21 @@ impl<'a, A, B, H: Out<&'a A>, T: Out<&'a B>> Out<&'a Long<A, B>> for Long<H, T> 
 
 /// The positions of a compiled tuple among those of the tuple it is part of (`Long`).
 pub trait Positions: Sized {
+    /// How many positions it holds.
+    const N: usize;
     fn values(&self, out: &mut Vec<crate::interp::eval::Value>);
     /// The positions from the first of `vs` on, `only` as `Conv::of_taken`.
     fn read(vs: &[crate::interp::eval::Value], only: bool) -> Self;
 }
 
 impl<H: Positions, T: Positions> Positions for Long<H, T> {
+    const N: usize = H::N + T::N;
     fn values(&self, out: &mut Vec<crate::interp::eval::Value>) {
         self.0.values(out);
         self.1.values(out);
     }
     fn read(vs: &[crate::interp::eval::Value], only: bool) -> Self {
-        Long(H::read(vs, only), T::read(&vs[12..], only))
+        Long(H::read(vs, only), T::read(&vs[H::N..], only))
     }
 }
 

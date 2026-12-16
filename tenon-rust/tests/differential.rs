@@ -3,7 +3,9 @@
 //! crate or more per file, the toy host's code linked as `crate::toy`) and run there by one
 //! executable: what each prints, its value as its `show` writes it, its error and the toy's memo
 //! hits are those the closure compilation gives. Some files again with every function cut into
-//! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`.
+//! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`; all again with every
+//! closure passed with its Rust type erased, in `target/tenon-rust-diff-erased`. No crate raises rustc's
+//! `recursion_limit`.
 
 #![forbid(unsafe_code)]
 
@@ -146,7 +148,7 @@ fn parts(path: &Path, cases: &[Case], from: usize, out: &mut Vec<Part>) {
 }
 
 fn library_source(cases: &[Case]) -> String {
-    let mut s = format!("#![recursion_limit = \"{}\"]\n#[allow(unused_imports)]\nuse toy_host::toy;\n\n", tenon_rust::RECURSION_LIMIT);
+    let mut s = String::from("#[allow(unused_imports)]\nuse toy_host::toy;\n\n");
     for (k, c) in cases.iter().enumerate() {
         writeln!(s, "#[allow({})]\nmod m{k} {{\n{}\n}}\n", tenon_rust::ALLOW, c.module).unwrap();
     }
@@ -233,11 +235,18 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
 fn programs_cut_everywhere_give_the_same() {
     let lang = root().join("tests/lang");
     let names = [
-        "both-paths", "eval-change", "eval-function-value-copies", "eval-global-takes", "eval-inline-calls", "eval-moved-values", "eval-run-settings", "eval-shared-takes",
+        "both-paths", "compiled-deep", "eval-change", "eval-function-value-copies", "eval-global-takes", "eval-inline-calls", "eval-moved-values", "eval-run-settings", "eval-shared-takes",
         "fn-several-lacking", "found-ir", "found-rust", "rebinding", "run-recursion", "run-tail-calls", "tuples-long", "variables-doc",
     ];
     let paths: Vec<PathBuf> = names.iter().map(|n| lang.join(format!("{n}.tn"))).collect();
-    compare(&paths, tenon_rust::Budget { depth: 1, width: 1 }, "target/tenon-rust-diff-cut");
+    compare(&paths, tenon_rust::Budget { depth: 1, width: 1, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-cut");
+}
+
+#[test]
+fn programs_with_every_closure_erased_give_the_same() {
+    let root = root();
+    let paths = [files(&root.join("tests/lang")), files(&root.join("tests/bench"))].concat();
+    compare(&paths, tenon_rust::Budget { levels: 0, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-erased");
 }
 
 /// Compiles the programs of the files `paths` within `budget` in the workspace `dir` and runs them.
