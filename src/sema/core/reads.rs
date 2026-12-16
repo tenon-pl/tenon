@@ -13,6 +13,13 @@ pub(crate) struct Reads {
     calls: Vec<Arc<Def>>,
 }
 
+/// The functions called keep reads of their own.
+impl Drop for Reads {
+    fn drop(&mut self) {
+        crate::interp::eval::drop_deep(&mut self.calls, Vec::new);
+    }
+}
+
 impl Reads {
     fn of(draft: &Draft) -> Reads {
         let mut r = Reads::default();
