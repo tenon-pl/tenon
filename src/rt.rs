@@ -1521,7 +1521,7 @@ macro_rules! conv_tuples {
     ($(($($a:ident $k:tt),*)),*) => {$(
         impl<$($a: Conv),*> Conv for ($($a,)*) {
             fn value(&self) -> crate::interp::eval::Value {
-                crate::interp::eval::Value::Tuple(Rc::new(vec![$(self.$k.value()),*].into()))
+                crate::interp::eval::Value::Tuple(Rc::new([$(self.$k.value()),*].into()))
             }
             fn of(v: &crate::interp::eval::Value) -> Self {
                 match v {
@@ -1770,15 +1770,17 @@ impl<T> Drop for Carried<T> {
     }
 }
 
-/// The value of a sum's tag `tag` carrying `carried` (`Conv` of a compiled sum).
-pub fn sum_value(tag: Sym, carried: Option<crate::interp::eval::Value>) -> crate::interp::eval::Value {
-    crate::interp::eval::Value::Sum(tag, carried.map(|v| Rc::new(v.into())))
+/// The value of a sum's tag `tag` carrying `carried` (`Conv` of a compiled sum); `positions` as
+/// `Value::tagged` takes it.
+pub fn sum_value(tag: Sym, carried: Option<crate::interp::eval::Value>, positions: bool) -> crate::interp::eval::Value {
+    crate::interp::eval::Value::tagged(tag, carried, positions)
 }
 
 /// The tag of the value of a sum `v` and the value it carries.
-pub fn sum_parts(v: &crate::interp::eval::Value) -> (Sym, Option<&crate::interp::eval::Value>) {
+pub fn sum_parts(v: &crate::interp::eval::Value) -> (Sym, Option<std::borrow::Cow<'_, crate::interp::eval::Value>>) {
     match v {
-        crate::interp::eval::Value::Sum(t, c) => (*t, c.as_deref().map(|v| &**v)),
+        crate::interp::eval::Value::Sum(t, c) => (*t, c.as_deref().map(|v| std::borrow::Cow::Borrowed(&**v))),
+        crate::interp::eval::Value::Tag(t, vs) => (*t, Some(std::borrow::Cow::Owned(crate::interp::eval::Value::Tuple(vs.clone())))),
         _ => unreachable!("a value of a sum, which the check gives"),
     }
 }

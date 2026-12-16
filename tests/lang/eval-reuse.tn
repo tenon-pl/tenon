@@ -127,3 +127,19 @@ t0 = (ins 5 (ins 2 (ins 8 lf)))
 # expect stderr: (nd ((nd ((nd (lf, 1, v, lf)), 2, v, (nd (lf, 5, v, lf)))), 8, v, lf)) (nd ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))
 # expect stderr: (nd ((nd ((nd (lf, 1, w, lf)), 3, w, lf)), 4, w, (nd (lf, 2, w, lf))))
 # expect stderr: ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), (nd ((nd ((nd (lf, 1, v, lf)), 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))) (nd ((nd (lf, 3, v, (nd (lf, 5, v, lf)))), 9, v, lf)) (nd ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))
+
+# ---
+# A tag whose type variable stands for a tuple holds the tuple as one value: taken apart and made
+# again, taken whole, made from one of a tag whose definition writes a tuple and back.
+(import imports.flow)
+(type @derive show (bx a) <nb | bx: a>)
+(type @derive show (two a) <two: (a, a)>)
+(def (bump b:(bx (num, num))) (case nb nb (bx (p, q)) (bx (p + 1, q)) b))
+(def (whole b:(bx (num, num))) (case nb (0, 0) (bx t) t b))
+(def (inner b:(bx (two num))) (case nb nb (bx t) (case (two (p, q)) (bx (two (q, p))) t) b))
+(def (open b:(bx (num, num))) (case nb (two (0, 0)) (bx (p, q)) (two (p, q)) b))
+(def (shut t:(two num)) (case (two (p, q)) (bx (p, q)) t))
+b = (bx (1, 2))
+(print (bump b) b (whole (bump (bump b))) (inner (bx (two (3, 4)))) (open b) (shut (two (5, 6))) (bump nb))
+
+# expect stderr: (bx (2, 2)) (bx (1, 2)) (3, 2) (bx (two (4, 3))) (two (1, 2)) (bx (5, 6)) nb

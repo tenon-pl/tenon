@@ -165,6 +165,19 @@ fn a_definition_is_called_from_rust() {
     .unwrap();
 }
 
+#[test]
+fn a_tag_whose_definition_writes_a_tuple_holds_its_positions() {
+    let c = read("(type (lst a) <nil | cons: (a, (lst a))>)\n(type (bx a) <bx: a>)\n(def (one n:num) (cons (n, nil)))\n(def (pair n:num) (bx (n, n)))\n1");
+    execute_then(&c, &Options::default(), || {
+        let one = c.function("program.one").unwrap().call(Value::Word(4)).unwrap_or_else(|_| panic!("a list"));
+        assert!(matches!(&one, Value::Tag(t, vs) if *t == Sym::of("cons") && matches!(vs[..], [Value::Word(4), Value::Sum(..)])));
+        assert_eq!(one.tag_name(), Some(Sym::of("cons")));
+        let pair = c.function("program.pair").unwrap().call(Value::Word(5)).unwrap_or_else(|_| panic!("a box"));
+        assert!(matches!(&pair, Value::Sum(_, Some(t)) if matches!(&***t, Value::Tuple(vs) if vs.len() == 2)), "a type variable that stands for a tuple holds it as one value");
+    })
+    .unwrap();
+}
+
 fn caught<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }

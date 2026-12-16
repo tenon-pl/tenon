@@ -509,17 +509,27 @@ impl Dict {
                             (Some(x), Some(y)) => carried(*s).eq(env, x, y)?,
                             _ => true,
                         },
+                        (Value::Tag(s, x), Value::Tag(t, y)) if s == t => carried(*s).eq(env, &Value::Tuple(x.clone()), &Value::Tuple(y.clone()))?,
                         _ => false,
                     } as u64)),
                     Some(Core::Ord) => Ok(Value::Word(match (&vals[0], last.get()) {
                         (Value::Sum(s, Some(x)), Value::Sum(t, Some(y))) if s == t && m == 1 => carried(*s).le(env, x, y)?,
                         (Value::Sum(s, Some(x)), Value::Sum(t, Some(y))) if s == t => carried(*s).lt(env, x, y)?,
-                        (Value::Sum(s, _), Value::Sum(t, _)) if s == t => m == 1,
-                        (Value::Sum(s, _), Value::Sum(t, _)) => s.as_str() < t.as_str(),
+                        (Value::Tag(s, x), Value::Tag(t, y)) if s == t && m == 1 => carried(*s).le(env, &Value::Tuple(x.clone()), &Value::Tuple(y.clone()))?,
+                        (Value::Tag(s, x), Value::Tag(t, y)) if s == t => carried(*s).lt(env, &Value::Tuple(x.clone()), &Value::Tuple(y.clone()))?,
+                        (x, y) if let (Some(s), Some(t)) = (x.tag_name(), y.tag_name()) => match s == t {
+                            true => m == 1,
+                            false => s.as_str() < t.as_str(),
+                        },
                         _ => false,
                     } as u64)),
                     _ => Ok(Value::Str(Rc::new(match last.get() {
                         Value::Sum(t, None) => t.to_string(),
+                        Value::Tag(t, vs) => match &*tags[place(*t)].fields {
+                            [] => format!("({t} {})", carried(*t).show(env, &Value::Tuple(vs.clone()))?),
+                            [f] => crate::rt::by_field(t.as_str(), &[f.as_str()], &[carried(*t).show(env, &Value::Tuple(vs.clone()))?]),
+                            fs => crate::rt::by_field(t.as_str(), &fs.iter().map(|f| f.as_str()).collect::<Vec<_>>(), &carried(*t).tuple_parts(env, vs)?),
+                        },
                         Value::Sum(t, Some(v)) => match (&*tags[place(*t)].fields, &***v) {
                             ([], v) => format!("({t} {})", carried(*t).show(env, v)?),
                             ([f], v) => crate::rt::by_field(t.as_str(), &[f.as_str()], &[carried(*t).show(env, v)?]),

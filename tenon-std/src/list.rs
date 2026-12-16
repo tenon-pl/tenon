@@ -109,6 +109,7 @@ fn written(v: &Value) -> String {
         Value::Tuple(vs) => format!("({})", vs.iter().map(written).collect::<Vec<_>>().join(", ")),
         Value::Sum(t, None) => t.to_string(),
         Value::Sum(t, Some(x)) => format!("({t} {})", written(x)),
+        Value::Tag(t, vs) => format!("({t} ({}))", vs.iter().map(written).collect::<Vec<_>>().join(", ")),
         Value::Fn(_) | Value::Nothing => String::new(),
     }
 }

@@ -461,6 +461,9 @@ pub struct Sum {
     pub tags: Arc<[(Sym, Option<Ty>)]>,
     pub def: Full,
     pub args: Arc<[Ty]>,
+    /// For each tag, whether its definition writes a tuple type for what it carries, whose positions a
+    /// value of it holds in its own memory (`Value::Tag`); `None` where no tag does.
+    positions: Option<Arc<[bool]>>,
     /// Whether the types it holds hold a type variable, their size, and the hash of its definition and arguments.
     vars: bool,
     size: u32,
@@ -476,10 +479,11 @@ impl PartialEq for Sum {
 impl Eq for Sum {}
 
 impl Sum {
-    /// The sum of the definition `def` given `args`, its tags `tags`.
+    /// The sum of the definition `def` given `args`, its tags `tags` as the definition writes them.
     pub fn new(tags: Arc<[(Sym, Option<Ty>)]>, def: Full, args: Arc<[Ty]>) -> Sum {
         let hash = args.iter().fold(mix(mix(args.len() as u64, def.module.0 as u64), def.name.0 as u64), |h, t| mix(h, t.shape_hash()));
-        let mut s = Sum { tags, def, args, vars: false, size: 0, hash };
+        let positions = tags.iter().any(|(_, t)| matches!(t, Some(Ty::Tuple(_)))).then(|| tags.iter().map(|(_, t)| matches!(t, Some(Ty::Tuple(_)))).collect());
+        let mut s = Sum { tags, def, args, positions, vars: false, size: 0, hash };
         (s.vars, s.size) = s.parts().fold((false, 0u32), |(v, n), t| (v || t.has_vars(), n.saturating_add(t.size())));
         s
     }
@@ -498,7 +502,13 @@ impl Sum {
     pub fn map(&self, f: &mut dyn FnMut(&Ty, bool) -> Ty) -> Sum {
         let tags = self.tags.iter().map(|(n, t)| (*n, t.as_ref().map(|t| f(t, false)))).collect();
         let args = self.args.iter().map(|t| f(t, true)).collect();
-        Sum::new(tags, self.def, args)
+        Sum { positions: self.positions.clone(), ..Sum::new(tags, self.def, args) }
+    }
+
+    /// Whether the definition of its tag `n` writes a tuple type, whose positions a value of it holds in its
+    /// own memory (`Value::Tag`).
+    pub fn positions(&self, n: Sym) -> bool {
+        self.positions.as_ref().is_some_and(|p| self.tags.binary_search_by_key(&n, |(t, _)| *t).is_ok_and(|k| p[k]))
     }
 
     fn mapped(self: &Arc<Sum>, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Arc<Sum> {

@@ -9,7 +9,6 @@ use crate::interp::eval::{Last, Value};
 use crate::sym::{Fresh, Full, Name, Sym};
 use crate::parse::syntax::{Lhs, Node, Syn, TypeToks};
 use crate::types::{Param, Rep, Sig, Ty};
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// An alias `(type (NAME a ...) <...>)`: its type, `Ty::Sum` or `Ty::Rec`, its parameters the
@@ -400,9 +399,9 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         let carries = ty.carried(t);
         let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
         let id = tag;
-        let some = carries.is_some();
+        let (some, positions) = (carries.is_some(), matches!(carries, Some(Ty::Tuple(_))));
         let ctor = crate::host::builtins::made(crate::host::builtins::Maker::Tag(tag), sig, || match some {
-            true => Impl::native(move |_, x: Last| Ok(Value::Sum(id, Some(Rc::new(x.value().into()))))),
+            true => Impl::native(move |_, x: Last| Ok(Value::tagged(id, Some(x.value()), positions))),
             false => Impl::native(move |_, _| Ok(Value::Sum(id, None))),
         }, true);
         let fields: Arc<[Sym]> = fields.iter_mut().find(|(t, _)| *t == tag).map_or_else(Vec::new, |(_, names)| std::mem::take(names)).into();

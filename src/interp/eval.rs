@@ -207,15 +207,87 @@ pub enum Value {
     Str(Rc<std::sync::Arc<str>>),
     Obj(Obj),
     Fn(Closure),
-    Tuple(Rc<Inner<Vec<Value>>>),
+    Tuple(Rc<Inner<Fields>>),
     /// A value of a sum: its tag and the value it carries.
     Sum(Sym, Option<Rc<Inner<Value>>>),
+    /// A value of a tag whose definition writes a tuple type: its tag and the positions it carries, in
+    /// the memory a tuple of them has.
+    Tag(Sym, Rc<Inner<Fields>>),
     /// The value of `Ty::Nothing`: what a branch of a tag without a value starts on, and the
     /// places of arguments a call does not evaluate.
     #[default]
     Nothing,
 }
 
+
+/// The positions of a tuple, held in place up to three.
+#[derive(Clone)]
+pub enum Fields {
+    Two([Value; 2]),
+    Three([Value; 3]),
+    Many(Box<[Value]>),
+}
+
+impl Default for Fields {
+    fn default() -> Fields {
+        Fields::Many(Box::new([]))
+    }
+}
+
+impl Fields {
+    /// The positions `f` gives for `0..n`, the first error ended at.
+    #[inline]
+    pub fn try_of<E>(n: usize, mut f: impl FnMut(usize) -> Result<Value, E>) -> Result<Fields, E> {
+        Ok(match n {
+            2 => Fields::Two([f(0)?, f(1)?]),
+            3 => Fields::Three([f(0)?, f(1)?, f(2)?]),
+            n => Fields::Many((0..n).map(f).collect::<Result<_, E>>()?),
+        })
+    }
+
+    /// The positions `f` gives for `0..n`.
+    #[inline]
+    pub fn of(n: usize, mut f: impl FnMut(usize) -> Value) -> Fields {
+        match Fields::try_of::<std::convert::Infallible>(n, |k| Ok(f(k))) {
+            Ok(fs) => fs,
+        }
+    }
+}
+
+impl From<Vec<Value>> for Inner<Fields> {
+    fn from(mut vs: Vec<Value>) -> Inner<Fields> {
+        Inner(Fields::of(vs.len(), |k| std::mem::take(&mut vs[k])))
+    }
+}
+
+impl<const N: usize> From<[Value; N]> for Inner<Fields> {
+    fn from(mut vs: [Value; N]) -> Inner<Fields> {
+        Inner(Fields::of(N, |k| std::mem::take(&mut vs[k])))
+    }
+}
+
+impl std::ops::Deref for Fields {
+    type Target = [Value];
+    #[inline]
+    fn deref(&self) -> &[Value] {
+        match self {
+            Fields::Two(vs) => vs,
+            Fields::Three(vs) => vs,
+            Fields::Many(vs) => vs,
+        }
+    }
+}
+
+impl std::ops::DerefMut for Fields {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [Value] {
+        match self {
+            Fields::Two(vs) => vs,
+            Fields::Three(vs) => vs,
+            Fields::Many(vs) => vs,
+        }
+    }
+}
 
 /// What a tuple or a value of a sum holds: dropped on a new stack where this one runs
 /// low, so no depth of nesting of a value overflows it.
@@ -254,6 +326,7 @@ impl<T: Default> Drop for Inner<T> {
     }
 }
 
+const _: () = assert!(size_of::<Fields>() == 48, "three values and no more in the memory of a tuple");
 const _: () = assert!(size_of::<Value>() == 16, "a `Result<Value, Error>` returns in registers only at 16 bytes");
 
 impl Clone for Value {
@@ -277,14 +350,16 @@ impl Value {
             Value::Fn(c) => Value::Fn(c.clone()),
             Value::Tuple(t) => Value::Tuple(t.clone()),
             Value::Sum(t, v) => Value::Sum(*t, v.clone()),
+            Value::Tag(t, vs) => Value::Tag(*t, vs.clone()),
             Value::Nothing => Value::Nothing,
         }
     }
 
     /// The name of its tag, where it is a value of a sum.
+    #[inline]
     pub fn tag_name(&self) -> Option<Sym> {
         match self {
-            Value::Sum(t, _) => Some(*t),
+            Value::Sum(t, _) | Value::Tag(t, _) => Some(*t),
             _ => None,
         }
     }
@@ -299,6 +374,15 @@ impl Value {
     #[inline]
     pub fn some(v: Value) -> Value {
         Value::Sum(crate::types::sums::opt_ids().1, Some(Rc::new(v.into())))
+    }
+
+    /// The value of the tag `tag` carrying `v`, a tuple where the tag's definition writes a tuple type
+    /// (`positions`).
+    pub(crate) fn tagged(tag: Sym, v: Option<Value>, positions: bool) -> Value {
+        match (v, positions) {
+            (Some(Value::Tuple(vs)), true) => Value::Tag(tag, vs),
+            (v, _) => Value::Sum(tag, v.map(|v| Rc::new(v.into()))),
+        }
     }
 
     /// The value of the `@rust Option` alias that `v` is.
@@ -343,6 +427,7 @@ impl Value {
                 (Some(x), Some(y)) => x.same(y),
                 (x, y) => x.is_none() && y.is_none(),
             },
+            (Value::Tag(s, x), Value::Tag(t, y)) => s == t && x.iter().zip(y.iter()).all(|(x, y)| x.same(y)),
             _ => false,
         }
     }
@@ -397,7 +482,7 @@ pub(crate) fn kind_of(v: &Value) -> String {
         Value::Obj(o) => crate::types::with_article(o.type_name()),
         Value::Fn(_) => "a function".into(),
         Value::Tuple(_) => "a tuple".into(),
-        Value::Sum(..) => "a value of a sum".into(),
+        Value::Sum(..) | Value::Tag(..) => "a value of a sum".into(),
         Value::Nothing => "no value".into(),
     }
 }

@@ -770,5 +770,6 @@ pub(crate) fn shown(v: &Value) -> String {
         Value::Tuple(vs) => format!("({})", vs.iter().map(shown).collect::<Vec<_>>().join(", ")),
         Value::Sum(t, None) => t.to_string(),
         Value::Sum(t, Some(v)) => format!("({t} {})", shown(v)),
+        Value::Tag(t, vs) => format!("({t} ({}))", vs.iter().map(shown).collect::<Vec<_>>().join(", ")),
     }
 }

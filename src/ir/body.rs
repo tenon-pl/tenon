@@ -661,6 +661,11 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             Calls::Convert(r) => {
                 let v = self.value(&c.args[0], false)?;
                 let (types, dicts) = (c.types.clone(), self.dicts(c));
+                if let Some(name) = r.direct.as_ref().and_then(tag_of_ctor) {
+                    let positions = t.ty.sum().is_some_and(|s| s.positions(name));
+                    self.makes |= self.arms > 0;
+                    return Ok(self.let_(t.ty.clone(), Rhs::Tag(TagMake { name, value: Some(v), positions }), self.role_span("@convert", r)));
+                }
                 let conv = match &r.direct {
                     Some(b) => Conv::Builtin { callee: self.lw.callee(b), types, dicts },
                     None => Conv::Fn { f: self.lw.fn_of(&r.call.def), types, dicts },
@@ -731,7 +736,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             Rhs::Method(MethodCall { tr, method: b.name, index: *m, dict, types, params, result: sig.result.clone(), args, last })
         } else if let Some(name) = tag_of_ctor(b) {
             self.makes |= self.arms > 0 && last.is_some();
-            Rhs::Tag(TagMake { name, value: last })
+            let positions = t.ty.sum().is_some_and(|s| s.positions(name));
+            Rhs::Tag(TagMake { name, value: last, positions })
         } else {
             Rhs::Builtin(BuiltinCall { callee: self.lw.callee(b), types, dicts, args, last, tail })
         };

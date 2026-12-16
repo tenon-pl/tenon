@@ -390,6 +390,8 @@ pub enum Form {
 pub struct TagMake {
     pub name: Sym,
     pub value: Option<Atom>,
+    /// The tag's definition writes a tuple type: the value, a tuple, gives its memory (`Sum::positions`).
+    pub positions: bool,
 }
 
 /// The value at the place of the tag of `on`.

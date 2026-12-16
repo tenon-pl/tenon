@@ -215,14 +215,15 @@ impl Reuse<'_> {
     fn arm(&mut self, x: LocalId, a: &mut Arm) -> bool {
         let (Some(tag), Some(c), Form::Carried) = (a.tag, a.bind, a.form) else { return false };
         let carried = self.locals[c as usize].ty.clone();
-        let b = match carried {
-            Ty::Tuple(_) => unpacked(&mut a.body, c),
-            _ => &mut a.body,
+        let positions = self.locals[x as usize].ty.sum().is_some_and(|s| s.positions(tag));
+        let b = match positions {
+            true => unpacked(&mut a.body, c),
+            false => &mut a.body,
         };
-        let at = match (&carried, b.stmts.first().map(|s| &s.kind)) {
-            (Ty::Tuple(_), Some(StmtKind::Unpack(ls, Atom::Local(y)))) if *y == c && self.uses.reads[c as usize] == 1 => ls.clone(),
-            (Ty::Tuple(_), _) => return false,
-            _ => vec![Some(c)],
+        let at = match (positions, b.stmts.first().map(|s| &s.kind)) {
+            (true, Some(StmtKind::Unpack(ls, Atom::Local(y)))) if *y == c && self.uses.reads[c as usize] == 1 => ls.clone(),
+            (true, _) => return false,
+            (false, _) => vec![Some(c)],
         };
         if at.iter().flatten().any(|l| self.uses.binds[*l as usize] != 1 || self.locals[*l as usize].shared) {
             return false;
@@ -308,7 +309,7 @@ impl Reuse<'_> {
                 StmtKind::Let(l, Rhs::Tuple(xs)) => {
                     tuples.entry(*l).or_insert((k, xs.len()));
                 }
-                StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value) })) => {
+                StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value), .. })) => {
                     let t = &self.locals[*v as usize].ty;
                     let same = *name == o.tag && same_sum(t, &o.ty);
                     let Some(n) = (if same { Some(o.at.len()) } else { positions(t, *name) }) else { continue };
@@ -375,7 +376,7 @@ impl Reuse<'_> {
     fn apply(&mut self, b: &mut Block, o: &Open, plan: Plan, w: &mut Walk) {
         deep(|| match plan {
             Plan::Here(i, k) => {
-                let StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value) })) = &b.stmts[k].kind else { unreachable!("a value made") };
+                let StmtKind::Let(v, Rhs::Tag(TagMake { name, value: Some(value), .. })) = &b.stmts[k].kind else { unreachable!("a value made") };
                 let (v, name) = (*v, *name);
                 let xs = match &b.stmts[i].kind {
                     StmtKind::Let(_, Rhs::Tuple(xs)) if i < k => xs.clone(),
@@ -515,12 +516,12 @@ fn unpacked(b: &mut Block, c: LocalId) -> &mut Block {
     }
 }
 
-/// The number of positions of what the tag `tag` of `t` carries, where `t` is a sum held in memory of its
+/// The number of positions of what the tag `tag` of `t` holds, where `t` is a sum held in memory of its
 /// own and the tag carries a value.
 fn positions(t: &Ty, tag: Sym) -> Option<usize> {
     let s = t.sum().filter(|_| t.opt_of().is_none())?;
     match s.tag(tag)?? {
-        Ty::Tuple(ts) => Some(ts.len()),
+        Ty::Tuple(ts) if s.positions(tag) => Some(ts.len()),
         _ => Some(1),
     }
 }
