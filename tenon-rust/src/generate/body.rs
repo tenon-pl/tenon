@@ -745,6 +745,11 @@ impl<'f> Fc<'f> {
             return Ok(false);
         }
         let had = self.open.get(&on).cloned();
+        // A part may hold `on` by reference, where it takes apart a copy.
+        let whole = match self.repr[on as usize] {
+            Repr::Borrowed => format!("{}.clone()", self.name(on)),
+            _ => self.name(on),
+        };
         if had.as_ref().is_none_or(|o| o.whole)
             && let Some(left) = self.left_in(g, l)?
         {
@@ -752,7 +757,7 @@ impl<'f> Fc<'f> {
                 Some(o) => o.name,
                 None => {
                     let name = self.fresh("t");
-                    writeln!(out, "let mut {name} = {};", self.name(on)).unwrap();
+                    writeln!(out, "let mut {name} = {whole};").unwrap();
                     self.open.insert(on, Open { name: name.clone(), whole: true });
                     name
                 }
@@ -774,7 +779,7 @@ impl<'f> Fc<'f> {
                 vs.iter().zip(&puts).enumerate().map(|(k, (v, (p, e)))| format!("{v}(p) => {{ let {p} = rt::Carried::into_inner(p); (v, {}) }}", one_of(k, n, e))).chain(self.others(&x.on, &x.at)).collect()
             }
         };
-        let of = had.map_or_else(|| self.name(on), |o| o.name);
+        let of = had.map_or(whole, |o| o.name);
         let (v, rest) = (self.fresh("t"), self.fresh("t"));
         writeln!(out, "let ({v}, {rest}) = match {of} {{ {} }};", arms.join(", ")).unwrap();
         self.open.insert(on, Open { name: rest, whole: false });

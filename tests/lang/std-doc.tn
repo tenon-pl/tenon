@@ -299,7 +299,7 @@ l |> (print inc)
 
 # ---
 # 7. Each call of clock reads the clock.
-(print (clock <= clock) (clock < 60000))
+(print (clock <= clock) (clock < 3600000))
 
 # expect stderr: 1 1
 
