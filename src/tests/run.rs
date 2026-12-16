@@ -186,6 +186,19 @@ fn a_field_of_one_name_is_changed_through_thousands_of_types() {
 }
 
 #[test]
+fn a_chain_of_thousands_of_defs_is_dropped_on_a_small_stack() {
+    let calls: String = (1..=4000).map(|k| format!("(def (f{k}n x) (f{}n x))\n", k - 1)).collect();
+    let source = format!("xs = (list.one 1)\n(def (f0n x:[num]) x)\n{calls}(f4000n xs)");
+    let small = std::thread::Builder::new().stack_size(1 << 20).spawn(move || {
+        super::install();
+        let p = passes(&source);
+        crate::ir::compile(&p).unwrap();
+        drop(p);
+    });
+    small.unwrap().join().expect("dropped without overflowing the stack");
+}
+
+#[test]
 fn a_value_is_made_again_in_its_memory_in_branches_nested_thousands_deep() {
     super::install();
     let n = 2000;
