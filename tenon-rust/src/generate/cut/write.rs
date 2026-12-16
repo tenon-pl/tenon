@@ -4,7 +4,7 @@
 use rustc_hash::FxHashSet;
 use std::fmt::Write;
 use tenon_lang::ir::*;
-use super::{Bundle, Item, Items, names, tuple};
+use super::{Bundle, Frame, Item, Items, names, tuple};
 use super::index::Index;
 use crate::generate::{R, Gen, Repr};
 use crate::generate::body::Fc;
@@ -42,9 +42,17 @@ impl<'f> Fc<'f> {
         let ix = self.index();
         let lo = ix.start(items, from, b);
         let hi = if rest { ix.block_end(b) } else { ix.start(items, to, b) };
-        let around = self.cut.bundle.as_ref().map(|bd| (bd.level, bd.fields.clone(), bd.direct.clone()));
-        let mut reads = match &around {
-            Some((level, _, direct)) => ix.reads_of(direct.iter().copied().chain(self.declared.since(*level)), lo, hi),
+        let fields = self.cut.bundle.as_ref().map(|bd| bd.fields.clone());
+        let mut touched = None;
+        let mut reads = match &self.cut.bundle {
+            Some(bd) => {
+                let r = bd.reads(&ix, &self.declared, lo, hi);
+                let mut all: Vec<LocalId> = r.used.iter().chain(&r.moved).chain(&r.bound).copied().collect();
+                all.sort_unstable();
+                all.dedup();
+                touched = Some(std::rc::Rc::from(all));
+                r
+            }
             None => {
                 let (mut r, whole) = ix.scan(lo, hi, &|x| self.all.contains_key(&x) && !self.inline_tail.contains_key(&x) && !self.inline_apply.contains_key(&x));
                 for x in whole {
@@ -62,13 +70,10 @@ impl<'f> Fc<'f> {
         if let Some(Some(c)) = self.cut.conts.last_mut() {
             c.1 = usize::MAX;
         }
-        let mut ls: Vec<LocalId> = reads.used.iter().chain(&reads.moved).chain(&reads.bound).copied().filter(|l| self.declared.any(*l) && !around.as_ref().is_some_and(|(_, fields, _)| fields.contains(l))).collect();
+        let mut ls: Vec<LocalId> = reads.used.iter().chain(&reads.moved).chain(&reads.bound).copied().filter(|l| self.declared.any(*l) && !fields.as_ref().is_some_and(|fields| fields.contains(l))).collect();
         ls.sort_unstable();
         ls.dedup();
-        let lent = match ls.iter().any(|l| reads.moved.contains(l) && self.repr[*l as usize] == Repr::Plain && !copy(&self.f.local(*l).ty)) {
-            true => self.lent_roots(),
-            false => FxHashSet::default(),
-        };
+        let lent: FxHashSet<LocalId> = ls.iter().copied().filter(|l| reads.moved.contains(l) && self.repr[*l as usize] == Repr::Plain && !copy(&self.f.local(*l).ty) && self.lent_out(*l)).collect();
         let mut after = match rest {
             true => Vec::new(),
             false => vec![(hi, ix.block_end(b))],
@@ -80,7 +85,7 @@ impl<'f> Fc<'f> {
                 }
             }
         }
-        let root = around.is_none();
+        let root = fields.is_none();
         let (mut outer, mut pinned, mut hidden) = (Vec::new(), Vec::new(), Vec::new());
         for l in ls {
             let repr = self.repr[l as usize];
@@ -126,8 +131,11 @@ impl<'f> Fc<'f> {
         }
         if root {
             let fields = std::rc::Rc::new(outer.iter().filter(|o| o.field).map(|o| o.l).collect());
-            let direct = outer.iter().filter(|o| !o.field && !o.fresh).map(|o| o.l).collect();
-            self.cut.bundle = Some(Bundle { n, level: self.cut.piece_base, fields, direct, used: FxHashSet::default(), asked: false });
+            let direct: std::rc::Rc<[LocalId]> = outer.iter().filter(|o| !o.field && !o.fresh).map(|o| o.l).collect();
+            let frame = Frame { lo, hi, base: self.cut.piece_base, found: direct.clone() };
+            self.cut.bundle = Some(Bundle { n, level: self.cut.piece_base, fields, direct, used: FxHashSet::default(), asked: false, frames: vec![frame] });
+        } else if let (Some(bd), Some(found)) = (self.cut.bundle.as_mut(), touched) {
+            bd.frames.push(Frame { lo, hi, base: self.cut.piece_base, found });
         }
         let r = match rest {
             true => self.items(g, items, from, b, 0),
@@ -139,6 +147,9 @@ impl<'f> Fc<'f> {
                 r.map(|_| (g.piece(out), String::new()))
             }
         };
+        if !root && let Some(bd) = self.cut.bundle.as_mut() {
+            bd.frames.pop();
+        }
         let made: Vec<LocalId> = match rest {
             true => Vec::new(),
             false => self.declared.innermost().into_iter().filter(|l| !hidden.iter().any(|(h, _)| h == l) && !ix.moved_last(*l, lo, hi) && ix.read_in(*l, hi, ix.block_end(b))).collect(),
@@ -176,7 +187,7 @@ impl<'f> Fc<'f> {
         let mut bundle = self.cut.bundle.take();
         let (mut plain, mut takes_env) = (false, false);
         if let Some(bd) = bundle.as_mut() {
-            let mut own: Vec<LocalId> = bd.fields.iter().copied().filter(|l| found.contains(l)).collect();
+            let mut own: Vec<LocalId> = found.iter().copied().filter(|l| bd.fields.contains(l)).collect();
             own.sort_unstable();
             bd.used.extend(own.iter().copied());
             plain = root && !bd.asked;
@@ -351,17 +362,26 @@ impl<'f> Fc<'f> {
         })
     }
 
-    /// The locals whose values a local declared borrows: one it is a reference into, or one a
-    /// closure run by reference reads or a reference it reads is into.
-    fn lent_roots(&self) -> FxHashSet<LocalId> {
-        let mut out = FxHashSet::default();
-        for (&m, _) in self.cut.lent.iter().filter(|(m, _)| self.declared.any(**m)) {
-            out.insert(self.root(m));
+    /// Whether a local declared borrows the value of `l`: a reference into it, or a closure run by
+    /// reference reading it or a reference into it, through references into references.
+    fn lent_out(&mut self, l: LocalId) -> bool {
+        if self.cut.lent.contains_key(&l) || self.alias.contains_key(&l) {
+            return false;
         }
-        for (_, c) in self.all.iter().filter(|(m, _)| self.declared.any(**m) && matches!(self.repr[**m as usize], Repr::ByRef | Repr::Frozen)) {
-            out.extend(self.bodies().reads(c).iter().map(|&r| self.root(r)));
+        let h = self.holders();
+        let mut todo = vec![l];
+        while let Some(x) = todo.pop() {
+            if self.cut.lent.contains_key(&x) && self.declared.any(x) {
+                return true;
+            }
+            if h.readers.get(&x).is_some_and(|ms| ms.iter().any(|m| self.declared.any(*m) && matches!(self.repr[*m as usize], Repr::ByRef | Repr::Frozen))) {
+                return true;
+            }
+            let lent = &self.cut.lent;
+            todo.extend(self.cut.lent_to.get(&x).into_iter().flatten().copied().filter(|y| lent.get(y) == Some(&x)));
+            todo.extend(h.aliases.get(&x).into_iter().flatten().copied().filter(|y| !lent.contains_key(y)));
         }
-        out
+        false
     }
 
     /// The local whose value `l` is a reference into, through references into references.
