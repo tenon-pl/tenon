@@ -54,6 +54,7 @@ impl Solver {
         #[cfg(test)]
         {
             self.looks += 1;
+            super::LOOKED.with(|n| n.set(n.get() + 1));
         }
         let kind = self.all[id.0 as usize].kind.clone();
         match &kind {

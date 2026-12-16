@@ -30,6 +30,12 @@ use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+#[cfg(test)]
+thread_local! {
+    /// The times a constraint was looked at, by all solvers.
+    pub(crate) static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) use pairs::{fits, meet, unifiable};
 pub(crate) use roles::{Reader, Roles, Use};
 pub(crate) use types::{Among, Clash, Head, Known, T, Types, Written};
