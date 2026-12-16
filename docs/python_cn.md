@@ -12,7 +12,7 @@ crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程�
 
 每个 Python 模块用 maturin 编成一个扩展模块，用于 Python 3.8 及以后的各版本。
 
-- 每个模块一个 `pyproject.toml`；模块 `tenon` 的是 `tenon-py/pyproject.toml`。
+- 每个模块一个 `pyproject.toml`；模块 `tenon` 的是 `tenon-py/pyproject.toml`，包名是 `tenon-lang`（PyPI 上的 `tenon` 是别的项目）：`pip install tenon-lang`，然后 `import tenon`。
 
 | 命令 | 做什么 |
 |---|---|

@@ -12,7 +12,7 @@ See also: [Interactive sessions](repl.md); [How a host registers](host.md) for t
 
 Each Python module is built with maturin into one extension module that works with Python 3.8 and every later version.
 
-- Each module has one `pyproject.toml`; module `tenon` has `tenon-py/pyproject.toml`.
+- Each module has one `pyproject.toml`; module `tenon` has `tenon-py/pyproject.toml`, where its package is named `tenon-lang` (the name `tenon` on PyPI is another project's): `pip install tenon-lang`, then `import tenon`.
 
 | Command | Does |
 |---|---|
