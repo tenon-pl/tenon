@@ -918,7 +918,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 
 **Python**：crate `tenon-py` 的 `tenon_py::module(m, libs)` 把这些入口做成宿主的 Python 模块（《[Python 绑定](python_cn.md)》）。
 
-**`testing`**（feature `testing`）：两个 crate 共用的测试运行器。
+**`testing`**（feature `testing`）：两个 crate 共用的测试运行器。它只给测试用，接口在任何版本都可能变：用它测试的宿主要锁定版本。
 
 - `lang_files(&LangFiles { dir, libs })` 是不用 libtest 的测试的 `main`。`dir` 下每个 `.tn` 的每段程序在一个子进程里读、查、跑，结果和 `# expect` 行比较（`UPDATE_GOLDEN=1` 重写）。
   - 每段程序再跑一次，代码用 `testing::naively` 做成：每个值都存起来、读时复制、留到帧结束。结果应当相同；不同处写成 `# expect naively: ...` 行。所以被测的程序在一个进程里每次运行都要给出相同的结果。
