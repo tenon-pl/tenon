@@ -584,15 +584,19 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             ClosureKind::ByRef => Around::Run(f.uses.depth, BTreeSet::new()),
             ClosureKind::Copy => {
                 let mut copies: Vec<(LocalId, LocalId)> = Vec::new();
+                let mut copy_of: rustc_hash::FxHashMap<LocalId, LocalId> = Default::default();
                 for v in crate::sema::core::listed(f, &self.code.outer).iter() {
                     let Atom::Local(l) = self.var(*v)? else { continue };
                     outer.push((*v, l));
-                    let own = match copies.iter().find(|(o, _)| *o == l) {
-                        Some((_, own)) => *own,
+                    #[cfg(test)]
+                    super::capture_looked();
+                    let own = match copy_of.get(&l) {
+                        Some(own) => *own,
                         None => {
                             let Local { name, ty, .. } = self.locals[l as usize].clone();
                             let own = self.local(name, ty, LocalKind::Capture);
                             copies.push((l, own));
+                            copy_of.insert(l, own);
                             own
                         }
                     };

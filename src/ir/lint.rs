@@ -654,10 +654,16 @@ impl Lint<'_> {
         defined.undo(mark);
         defined.floor = floor;
         body?;
-        if c.kind == ClosureKind::Copy
-            && let Some(l) = self.free.get_or_init(|| super::own::Free::of(&self.f.body, self.f.locals.len(), None)).get(c).iter().find(|l| !c.captures.iter().any(|(_, i)| i == *l))
-        {
-            return Err(format!("a function value reads {} of the run it is written in without copying it", self.name(*l)));
+        if c.kind == ClosureKind::Copy {
+            let mut copied: Vec<LocalId> = c.captures.iter().map(|(_, i)| *i).collect();
+            copied.sort_unstable();
+            if let Some(l) = self.free.get_or_init(|| super::own::Free::of(&self.f.body, self.f.locals.len(), None)).get(c).iter().find(|l| {
+                #[cfg(test)]
+                super::capture_looked();
+                copied.binary_search(l).is_err()
+            }) {
+                return Err(format!("a function value reads {} of the run it is written in without copying it", self.name(*l)));
+            }
         }
         let ps: Vec<Ty> = c.params.iter().map(|p| self.f.local(*p).ty.clone()).collect();
         Ok(Some(Ty::function(&ps, self.atom_ty(&c.body.ret))))
