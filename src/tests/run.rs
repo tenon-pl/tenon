@@ -364,3 +364,50 @@ fn many_inline_functions_call_the_one_before() {
     assert_eq!(gives(chain(function, "(def @inline (THIS p:num->num x:num) (BEFORE p x))", "(LAST inc 1)")), "2");
     assert_eq!(gives(chain(function, "(def @inline (THIS p:num->num x:num) x |> (BEFORE (p |> inc)))", "(LAST inc 1)")), (n + 2).to_string());
 }
+
+#[test]
+fn a_tuple_taken_apart_gives_its_memory_to_one_made_after_it() {
+    use crate::interp::eval::{Fields, Value};
+    use std::rc::Rc;
+    super::install();
+    let source = "(def @junction (apply step x) (step x))\n(type t <a: (num, num) | b>)\nsel = (a (5, 6))\n\
+        (def (swap p:(num, num)) ((x, y) = p |> (y, x)))\n\
+        (def (grow p:(num, num)) ((x, y) = p |> (x, y, 0)))\n\
+        (def (wrap p:(num, num)) ((x, y) = p |> (a (y, x))))\n\
+        (def (back v:t) (case (a (x, y)) (y, x) b (0, 0) v))\n\
+        (def (pick p:(num, num)) ((x, y) = p |> (if (x < y) (y, x) (x, y + 1) 0)))\n\
+        (def (arm p:(num, num)) ((x, y) = p |> (case (a (u, w)) (w + x, u + y) b (y, x) sel)))\n\
+        (def (twice p:(num, num)) ((x, y) = p |> (q = (y, x) |> (r = (x + 1, y) |> q))))\n\
+        (def @inline (mk u:num w:num) (w, u))\n(def (inline p:(num, num)) ((x, y) = p |> (mk x y)))\n1";
+    let c = passes(source);
+    let pair = |x: u64, y: u64| Value::Tuple(Rc::new(Fields::of(2, |k| Value::Word([x, y][k])).into()));
+    let at = |v: &Value| match v {
+        Value::Tuple(r) | Value::Tag(_, r) => Rc::as_ptr(r) as usize,
+        _ => panic!("a tuple or a tag of positions"),
+    };
+    let words = |v: &Value| match v {
+        Value::Tuple(r) | Value::Tag(_, r) => r.iter().map(|v| if let Value::Word(n) = v { *n } else { u64::MAX }).collect::<Vec<_>>(),
+        _ => panic!("a tuple or a tag of positions"),
+    };
+    execute_then(&c, &Options::default(), || {
+        let made = || crate::interp::exec::MADE_IN_PLACE.with(std::cell::Cell::get);
+        let call = |f: &str, v: Value| c.function(&format!("program.{f}")).unwrap().call(v).unwrap_or_else(|e| panic!("{e}"));
+        for (f, gives) in [("swap", vec![2, 1]), ("wrap", vec![2, 1]), ("pick", vec![2, 1]), ("arm", vec![7, 7]), ("twice", vec![2, 1]), ("inline", vec![2, 1])] {
+            let v = pair(1, 2);
+            let (was, before) = (at(&v), made());
+            let new = call(f, v);
+            assert_eq!((at(&new), words(&new), made()), (was, gives, before + 1), "{f} makes its tuple in the memory of the one taken apart");
+        }
+        let v = pair(1, 2);
+        let (was, held, before) = (at(&v), v.clone(), made());
+        let new = call("swap", v);
+        assert!(at(&new) != was && words(&held) == [1, 2] && words(&new) == [2, 1] && made() == before, "a tuple held elsewhere is not changed");
+        let new = call("grow", pair(1, 2));
+        assert_eq!((words(&new), made()), (vec![1, 2, 0], before), "a tuple of other positions is made anew");
+        let tag = call("wrap", pair(3, 4));
+        let (was, before) = (at(&tag), made());
+        let new = call("back", tag);
+        assert_eq!((at(&new), words(&new), made()), (was, vec![3, 4], before + 1), "a tuple is made in the memory of a tag of positions");
+    })
+    .unwrap();
+}

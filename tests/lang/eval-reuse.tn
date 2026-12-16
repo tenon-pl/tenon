@@ -143,3 +143,21 @@ b = (bx (1, 2))
 (print (bump b) b (whole (bump (bump b))) (inner (bx (two (3, 4)))) (open b) (shut (two (5, 6))) (bump nb))
 
 # expect stderr: (bx (2, 2)) (bx (1, 2)) (3, 2) (bx (two (4, 3))) (two (1, 2)) (bx (5, 6)) nb
+
+# ---
+# A tuple taken apart gives its memory to the next tuple of as many positions made after it: a loop
+# turning a tuple, a tuple still held elsewhere, tuples made into tags and back, a tuple of other
+# positions, and tuples made in the branches of a call and the arms of a case.
+(import imports.flow)
+(type @derive show t <a: (num, num) | b>)
+(def (turn n:num p:(num, num, num)) (if (n < 1) p (turn (n - 1) ((x, y, z) = p |> (y, z, x + 1))) 0))
+(def (swap p:(num, num)) ((x, y) = p |> (y, x)))
+(def (wrap p:(num, num)) ((x, y) = p |> (a (y, x))))
+(def (back v:t) (case (a (x, y)) (y, x) b (0, 0) v))
+(def (grow p:(num, num)) ((x, y) = p |> (x, y, 0)))
+(def (pick p:(num, num)) ((x, y) = p |> (if (x < y) (y, x) (x, y + 1) 0)))
+(def (arm p:(num, num) v:t) ((x, y) = p |> (case (a (u, w)) (w + x, u + y) b (y, x) v)))
+q = (1, 2)
+(print (turn 10 (1, 2, 3)) (swap q) q (wrap q) (back (wrap q)) (grow q) (pick q) (pick (swap q)) (arm q (a (5, 6))) (arm (swap q) b) q)
+
+# expect stderr: (5, 6, 5) (2, 1) (1, 2) (a (2, 1)) (1, 2) (1, 2, 0) (2, 1) (2, 2) (7, 7) (1, 2) (1, 2)

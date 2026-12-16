@@ -87,6 +87,8 @@ xs = (list.concat (list.one 1) (list.one 2))
 ox = (opt.some 4)
 fo = (opt.some inc)
 el:[num] = (list.empty)
+(def (tr n:num p:(num, num)) (if (n < 1) p (tr (n - 1) ((a, b) = p |> (b, a + 1))) 0))
+(def (tz p:(num, num)) (a, b) = p |> (a, b, a + b))
 (def (ck c:num x:num) (print "ck" c) |> (assert c "zero") |> x)
 (def (lp p:num->num n:num a:num) (if (n == 0) (p a) (lp p (n - 1) (p a)) 0))
 (def (lw p:num->num l:[num] n:num) (if (n == 0) l (lw (add n) (list.concat l (list.map p l)) (n - 1)) 0))
@@ -253,6 +255,10 @@ BY_TYPE = {
 (u = (<opt>, <num>) |> u = (<num>, <num>) |> (op u))
 ((a2, b2) = (<opt>, <num>) |> (a2, b2) = (<num>, <num>) |> (else 0 a2) + b2)
 ((a3:num?, b3) = (<num>, <num>) |> (else b3 a3))
+(sm (tr 2 <pair>))
+(u4 = <pair> |> (sm (tr 2 u4)) + (sm u4))
+((a4, b4, c4) = (tz <pair>) |> a4 + b4 * c4)
+((a5, b5) = <pair> |> (if <num> (b5, a5) (a5 + 1, b5) 0) |> sm)
 (<num> / <num>)
 (<num> * <num>)
 (num ((i64 <num>) / (i64 <num>)))
@@ -316,6 +322,8 @@ BY_TYPE = {
 """,
     "pair": """
 (<num>, <num>)
+(tr 3 <pair>)
+((a7, b7) = <pair> |> (b7, a7 + <num>))
 """,
 }
 BY_TYPE = {t: text.strip().splitlines() for t, text in BY_TYPE.items()}
@@ -377,6 +385,7 @@ FIELDS = {
     "pair": """
 (dr <yb>)
 (<ya> |> (.vy, .vx))
+(case (ya (x8, y8)) (y8, x8) <ya>)
 ((.vn <yb>), (.vx <ya>))
 """,
     "ya": """
@@ -396,6 +405,8 @@ FIELDS = {
 ((list.one <ya>) |> (.vx = .vy + 1) |> (list.index 0) |> (else <ya->))
 (case (yb (v5 = .vn)) (ya (v5, v5)) <yb>)
 (rx <ya>)
+((a6, b6) = <pair> |> (ya (b6, a6)))
+((a6, b6) = <pair> |> (if <num> (ya (b6, a6)) (ya (a6, <num>)) 0))
 (case (ya (v5, v6)) (ya (v6, v5 + <num->)) <ya>)
 (case (ya (v5, v6)) (if <num> (ya (v5, <num>)) (ya (v6, v6)) 0) <ya>)
 """,

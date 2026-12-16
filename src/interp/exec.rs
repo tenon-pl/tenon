@@ -1373,6 +1373,12 @@ fn store(at: At, ex: Ex) -> S {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many tuples were made in the memory of one taken apart.
+    pub(crate) static MADE_IN_PLACE: Cell<usize> = const { Cell::new(0) };
+}
+
 /// Puts `v` at `at` of the frame of `cx`.
 #[inline]
 fn set(cx: &mut Ctx, at: At, v: Value) {
@@ -1438,6 +1444,9 @@ struct Cc<'f> {
     takes_field: bool,
     /// The statement being made takes the value of a global variable out (`ir::Stmt::take`).
     taking: bool,
+    /// Where each tuple made in the memory of one taken apart before it finds that memory, by the address of
+    /// its `Rhs::Tuple` (`pair`).
+    spare: FastMap<usize, At>,
     /// No value but a block's own is taken out of its place, lent, made part of the statement reading
     /// it or put early,
     /// and no function value is applied in place (`naively`).
@@ -1494,7 +1503,7 @@ impl<'f> Cc<'f> {
         }, &mut |_, _| {});
         let held = kept_in_place(f, held, &moves);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, spare: FastMap::default(), naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1697,17 +1706,53 @@ impl<'f> Cc<'f> {
                     }))
                 }
                 StmtKind::Unpack(ls, a) => {
+                    let (moved, own) = match a {
+                        Atom::Local(l) if self.fusing[*l as usize] => (true, None),
+                        Atom::Local(l) if self.takes(*l, here) => (true, self.own_place(*l)),
+                        _ => (false, None),
+                    };
                     let e = self.operand(a, &mut fused, here)?.e();
                     let at: Vec<Option<At>> = ls.iter().map(|l| l.map_or(Ok(None), |l| self.target_if_read(l))).collect::<R<_>>()?;
-                    Some(Box::new(move |cx| {
-                        let Value::Tuple(vs) = e(cx)? else { return Err(Error::new("internal error: a tuple taken apart is no tuple")) };
-                        for (s, v) in at.iter().zip(vs.iter()) {
+                    let spare = match moved && !self.naive {
+                        true => self.pair(stmts, i, ls.len(), own),
+                        false => None,
+                    };
+                    #[inline(never)]
+                    fn copy(cx: &mut Ctx, at: &[Option<At>], vs: &[Value]) {
+                        for (s, v) in at.iter().zip(vs) {
                             if let Some(at) = s {
                                 set(cx, *at, v.clone());
                             }
                         }
-                        Ok(())
-                    }))
+                    }
+                    let no_tuple = || Error::new("internal error: a tuple taken apart is no tuple");
+                    Some(match spare {
+                        None => Box::new(move |cx| {
+                            let Value::Tuple(vs) = e(cx)? else { return Err(no_tuple()) };
+                            for (s, v) in at.iter().zip(vs.iter()) {
+                                if let Some(at) = s {
+                                    set(cx, *at, v.clone());
+                                }
+                            }
+                            Ok(())
+                        }),
+                        Some(keep) => Box::new(move |cx| {
+                            let Value::Tuple(mut vs) = e(cx)? else { return Err(no_tuple()) };
+                            let Some(f) = Rc::get_mut(&mut vs) else {
+                                copy(cx, &at, &vs);
+                                return Ok(());
+                            };
+                            for (s, v) in at.iter().zip(f.iter_mut()) {
+                                let v = std::mem::take(v);
+                                match s {
+                                    Some(at) => set(cx, *at, v),
+                                    None => drop_value(v),
+                                }
+                            }
+                            set(cx, keep, Value::Tuple(vs));
+                            Ok(())
+                        }),
+                    })
                 }
             };
             if !fused.is_empty() {
@@ -1732,6 +1777,77 @@ impl<'f> Cc<'f> {
         self.fuse(&mut fused);
         let ret = self.operand(ret, &mut fused, here)?;
         Ok(BlockCode { stmts: out.into(), ret })
+    }
+
+    /// The place where an unpack at `from - 1` of `stmts`, which moves its tuple of `n` positions, keeps the
+    /// tuple's memory for the first tuple of as many made after it that no other takes: in `stmts`, else in
+    /// the blocks, of which one runs, of the last later statement where one of them makes one.
+    fn pair(&mut self, stmts: &[&'f ir::Stmt], from: usize, n: usize, own: Option<At>) -> Option<At> {
+        let mut found = Vec::new();
+        if !self.made_after(stmts, from, n, &mut found) {
+            return None;
+        }
+        let fr = self.sizes.last_mut().expect("a frame");
+        let at = match (own, self.byref) {
+            (Some(at), _) => at,
+            (None, false) => {
+                fr.own += 1;
+                At::Own(fr.own - 1)
+            }
+            (None, true) => {
+                fr.cells += 1;
+                let at = At::Cell(fr.cells - 1);
+                self.bound.push((at, LocalId::MAX));
+                at
+            }
+        };
+        found.into_iter().for_each(|r| _ = self.spare.insert(r, at));
+        Some(at)
+    }
+
+    /// The own place of the frame of `l`, which the statement being made takes it out of, where no code binds
+    /// it again before the statement runs again: the memory of the tuple it holds may be kept there.
+    fn own_place(&mut self, l: LocalId) -> Option<At> {
+        match self.lent[l as usize].is_none() && !self.mutable(l) && !self.byref {
+            true => Some(self.slot(l)).filter(|at| matches!(at, At::Own(_))),
+            false => None,
+        }
+    }
+
+    /// Whether `stmts` from `from` on make a tuple of `n` positions as `pair` finds it, each found added to
+    /// `found`.
+    fn made_after(&self, stmts: &[&'f ir::Stmt], from: usize, n: usize, found: &mut Vec<usize>) -> bool {
+        for s in &stmts[from..] {
+            if let StmtKind::Let(_, r @ Rhs::Tuple(xs)) | StmtKind::Do(r @ Rhs::Tuple(xs)) = &s.kind
+                && xs.len() == n
+                && !self.spare.contains_key(&(std::ptr::from_ref(r) as usize))
+            {
+                found.push(std::ptr::from_ref(r) as usize);
+                return true;
+            }
+        }
+        let branch = |l: &Atom, before: usize| {
+            stmts[from..before].iter().find_map(|s| match &s.kind {
+                StmtKind::Let(m, Rhs::Closure(c)) if c.branch && *l == Atom::Local(*m) => Some(&c.body),
+                _ => None,
+            })
+        };
+        for k in (from..stmts.len()).rev() {
+            let blocks: Vec<&'f Block> = match &stmts[k].kind {
+                StmtKind::Let(_, r @ (Rhs::Case(_) | Rhs::Scope(_))) | StmtKind::Do(r @ (Rhs::Case(_) | Rhs::Scope(_))) => walk::blocks(r).collect(),
+                StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => c.args.iter().chain(&c.last).filter_map(|a| branch(a, k)).collect(),
+                _ => continue,
+            };
+            let mut any = false;
+            for b in blocks {
+                let inner: Vec<&'f ir::Stmt> = b.stmts.iter().collect();
+                any |= crate::interp::eval::deep(|| self.made_after(&inner, 0, n, found));
+            }
+            if any {
+                return true;
+            }
+        }
+        false
     }
 
     /// Whether `l`, bound to the field `x`, is read from the value at each read (`kept_in_place`), the value
@@ -2023,7 +2139,25 @@ impl<'f> Cc<'f> {
             Rhs::Change(c) => self.change(c, fused, here)?,
             Rhs::Tuple(xs) => {
                 let es: Vec<E> = xs.iter().map(|a| self.operand(a, fused, here).map(Ex::e)).collect::<R<_>>()?;
-                Ex::V(Box::new(move |cx| Ok(Value::Tuple(Rc::new(Fields::try_of(es.len(), |k| es[k](cx))?.into())))))
+                match self.spare.get(&(std::ptr::from_ref(r) as usize)) {
+                    None => Ex::V(Box::new(move |cx| Ok(Value::Tuple(Rc::new(Fields::try_of(es.len(), |k| es[k](cx))?.into()))))),
+                    Some(&keep) => Ex::V(Box::new(move |cx| {
+                        let kept = match keep {
+                            At::Own(s) => std::mem::take(&mut cx.own[s as usize]),
+                            at => cx.cells[cell(at)].take(),
+                        };
+                        let fs = Fields::try_of(es.len(), |k| es[k](cx))?;
+                        if let Value::Tuple(mut vs) = kept
+                            && let Some(f) = Rc::get_mut(&mut vs)
+                        {
+                            **f = fs;
+                            #[cfg(test)]
+                            MADE_IN_PLACE.with(|n| n.set(n.get() + 1));
+                            return Ok(Value::Tuple(vs));
+                        }
+                        Ok(Value::Tuple(Rc::new(fs.into())))
+                    })),
+                }
             }
             Rhs::Closure(c) => self.copy_value(c, fused, here)?,
             Rhs::Apply(a) => self.apply(a, fused, here)?,
