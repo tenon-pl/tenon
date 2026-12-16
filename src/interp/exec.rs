@@ -689,6 +689,9 @@ impl Frozen {
             Some(o) => &o[cell(u.at)],
             None => &self.cells[k],
         };
+        if let Some(o) = &outer {
+            code.made.clone().for_each(|s| copy_cell(&o[s as usize], &cells[s as usize]));
+        }
         code.cells.iter().enumerate().for_each(|(k, u)| copy_cell(kept(k, u), &cells[cell(u.at)]));
         let (r, cells) = match shared {
             true => {
@@ -702,8 +705,8 @@ impl Frozen {
             }
             false => (f(&plain[..own], &cells[..n], &fns[..k]), cells),
         };
-        for u in code.cells.iter() {
-            let c = &cells[cell(u.at)];
+        for s in code.made.clone().chain(code.cells.iter().map(|u| cell(u.at) as u32)) {
+            let c = &cells[s as usize];
             c.word.set(0);
             drop_value(c.take());
         }
@@ -927,8 +930,12 @@ pub(crate) struct ByRef {
     name: ir::Text,
     /// The locals and function arguments of its frame it reads, which its function value copies.
     free: Box<[At]>,
-    /// The cells it reads or binds, inside its closures of steps too.
+    /// The cells it reads or binds, inside its closures of steps too, but for those of `made` it binds as its
+    /// own.
     cells: Box<[CellUse]>,
+    /// The cells given out while its code was made; one `cells` does not list is of one of its own locals,
+    /// bound only inside it, or one it does not bind.
+    made: std::ops::Range<u32>,
     free_fns: Box<[u32]>,
     /// How it finds the number `Fun::id` gives, as the code made before it left it.
     id: IdCode,
@@ -1377,6 +1384,8 @@ fn store(at: At, ex: Ex) -> S {
 thread_local! {
     /// How many tuples were made in the memory of one taken apart.
     pub(crate) static MADE_IN_PLACE: Cell<usize> = const { Cell::new(0) };
+    /// How many cells closures of steps bound and statements `Cc::made_after` looked at, in all code made.
+    pub(crate) static LOOKED_AT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Puts `v` at `at` of the frame of `cx`.
@@ -1447,6 +1456,9 @@ struct Cc<'f> {
     /// Where each tuple made in the memory of one taken apart before it finds that memory, by the address of
     /// its `Rhs::Tuple` (`pair`).
     spare: FastMap<usize, At>,
+    /// What `made_after` may still find in each block, by the block's first statement and the positions of
+    /// the tuples.
+    spares: FastMap<(usize, usize), Spares<'f>>,
     /// No value but a block's own is taken out of its place, lent, made part of the statement reading
     /// it or put early,
     /// and no function value is applied in place (`naively`).
@@ -1478,6 +1490,50 @@ impl Moving {
 #[derive(Clone, Copy)]
 struct Here(u32);
 
+/// What `Cc::made_after` may still find in a block for tuples of some number of positions.
+struct Spares<'f> {
+    /// The statements making such a tuple, by place and the address of the tuple.
+    tuples: Vec<(usize, usize)>,
+    /// For each of `tuples` and one past them, the next at or after it that none took.
+    next: Vec<usize>,
+    /// The statements with blocks of which one runs, by place, each block with the place of the closure it is
+    /// the body of, else of the statement; the last are dropped once none of their blocks makes one.
+    holders: Vec<(usize, Vec<(usize, &'f Block)>)>,
+}
+
+impl<'f> Spares<'f> {
+    fn of(stmts: impl Iterator<Item = &'f ir::Stmt>, n: usize) -> Spares<'f> {
+        let (mut tuples, mut holders) = (Vec::new(), Vec::new());
+        let mut branches: FastMap<LocalId, Vec<(usize, &'f Block)>> = FastMap::default();
+        for (k, s) in stmts.enumerate() {
+            #[cfg(test)]
+            LOOKED_AT.with(|n| n.set(n.get() + 1));
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            match r {
+                Rhs::Tuple(xs) if xs.len() == n => tuples.push((k, std::ptr::from_ref(r) as usize)),
+                Rhs::Case(_) | Rhs::Scope(_) => holders.push((k, walk::blocks(r).map(|b| (k, b)).collect())),
+                Rhs::Builtin(c) => {
+                    let first = |a: &Atom| match a {
+                        Atom::Local(l) => branches.get(l).and_then(|ds| ds.first()).copied(),
+                        _ => None,
+                    };
+                    let blocks: Vec<_> = c.args.iter().chain(&c.last).filter_map(first).collect();
+                    if !blocks.is_empty() {
+                        holders.push((k, blocks));
+                    }
+                }
+                Rhs::Closure(c) if c.branch => {
+                    if let StmtKind::Let(l, _) = &s.kind {
+                        branches.entry(*l).or_default().push((k, &c.body));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Spares { next: (0..=tuples.len()).collect(), tuples, holders }
+    }
+}
+
 impl<'f> Cc<'f> {
     /// `f` the instance whose code it makes, `poly` its function as lowered.
     fn new(f: &'f FnDef, poly: &'f FnDef, st: &'f ir::State) -> Cc<'f> {
@@ -1503,7 +1559,7 @@ impl<'f> Cc<'f> {
         }, &mut |_, _| {});
         let held = kept_in_place(f, held, &moves);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, spare: FastMap::default(), naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, spare: FastMap::default(), spares: FastMap::default(), naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1784,7 +1840,7 @@ impl<'f> Cc<'f> {
     /// the blocks, of which one runs, of the last later statement where one of them makes one.
     fn pair(&mut self, stmts: &[&'f ir::Stmt], from: usize, n: usize, own: Option<At>) -> Option<At> {
         let mut found = Vec::new();
-        if !self.made_after(stmts, from, n, &mut found) {
+        if !self.made_after(stmts.iter().copied(), from, n, &mut found) {
             return None;
         }
         let fr = self.sizes.last_mut().expect("a frame");
@@ -1816,35 +1872,43 @@ impl<'f> Cc<'f> {
 
     /// Whether `stmts` from `from` on make a tuple of `n` positions as `pair` finds it, each found added to
     /// `found`.
-    fn made_after(&self, stmts: &[&'f ir::Stmt], from: usize, n: usize, found: &mut Vec<usize>) -> bool {
-        for s in &stmts[from..] {
-            if let StmtKind::Let(_, r @ Rhs::Tuple(xs)) | StmtKind::Do(r @ Rhs::Tuple(xs)) = &s.kind
-                && xs.len() == n
-                && !self.spare.contains_key(&(std::ptr::from_ref(r) as usize))
-            {
-                found.push(std::ptr::from_ref(r) as usize);
-                return true;
-            }
+    fn made_after(&mut self, stmts: impl Iterator<Item = &'f ir::Stmt> + Clone, from: usize, n: usize, found: &mut Vec<usize>) -> bool {
+        let Some(first) = stmts.clone().next() else { return false };
+        let key = (std::ptr::from_ref(first) as usize, n);
+        let s = self.spares.entry(key).or_insert_with(|| Spares::of(stmts, n));
+        let mut k = s.tuples.partition_point(|(at, _)| *at < from);
+        while s.next[k] != k {
+            let up = s.next[s.next[k]];
+            s.next[k] = up;
+            k = up;
         }
-        let branch = |l: &Atom, before: usize| {
-            stmts[from..before].iter().find_map(|s| match &s.kind {
-                StmtKind::Let(m, Rhs::Closure(c)) if c.branch && *l == Atom::Local(*m) => Some(&c.body),
-                _ => None,
-            })
-        };
-        for k in (from..stmts.len()).rev() {
-            let blocks: Vec<&'f Block> = match &stmts[k].kind {
-                StmtKind::Let(_, r @ (Rhs::Case(_) | Rhs::Scope(_))) | StmtKind::Do(r @ (Rhs::Case(_) | Rhs::Scope(_))) => walk::blocks(r).collect(),
-                StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) => c.args.iter().chain(&c.last).filter_map(|a| branch(a, k)).collect(),
-                _ => continue,
-            };
+        if k < s.tuples.len() {
+            s.next[k] = k + 1;
+            found.push(s.tuples[k].1);
+            return true;
+        }
+        let mut h = s.holders.len();
+        while h > 0 {
+            h -= 1;
+            let s = &self.spares[&key];
+            let (at, ref blocks) = s.holders[h];
+            #[cfg(test)]
+            LOOKED_AT.with(|n| n.set(n.get() + 1));
+            if at < from {
+                break;
+            }
+            let all = blocks.iter().all(|(made, _)| *made >= from);
+            let blocks: Vec<&'f Block> = blocks.iter().filter(|(made, _)| *made >= from).map(|(_, b)| *b).collect();
             let mut any = false;
             for b in blocks {
-                let inner: Vec<&'f ir::Stmt> = b.stmts.iter().collect();
-                any |= crate::interp::eval::deep(|| self.made_after(&inner, 0, n, found));
+                any |= crate::interp::eval::deep(|| self.made_after(b.stmts.iter(), 0, n, found));
             }
             if any {
                 return true;
+            }
+            let s = self.spares.get_mut(&key).expect("the spares of the block");
+            if all && h + 1 == s.holders.len() {
+                s.holders.pop();
             }
         }
         false
@@ -2655,6 +2719,7 @@ impl<'f> Cc<'f> {
 
     /// The code of `c`, whose cells are bound from `mark` of `bound` on.
     fn by_ref_code(&mut self, c: &'f ir::Closure, mark: usize) -> R<ByRef> {
+        let start = self.sizes.last().expect("a frame").cells;
         let params: Box<[Option<At>]> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let id = self.id_code(c.id);
         let f = self.f;
@@ -2663,6 +2728,7 @@ impl<'f> Cc<'f> {
         let mut outside = bodies.binds(c).to_vec();
         outside.sort_unstable();
         let body = self.block(&c.body)?;
+        let made = start..self.sizes.last().expect("a frame").cells;
         let through = match c.id {
             IdRule::Same(l) => Some(match (self.fnp[l as usize], &self.statics[l as usize]) {
                 (Some(k), _) => Through::Param(k),
@@ -2688,8 +2754,20 @@ impl<'f> Cc<'f> {
         free_fns.sort_unstable();
         free_fns.dedup();
         let read = free.iter().filter(|at| !matches!(at, At::Own(_))).map(|at| CellUse { at: *at, reads: true, own: false });
-        let bound = self.bound[mark..].iter().map(|(at, l)| CellUse { at: *at, reads: false, own: outside.binary_search(l).is_err() });
-        let mut cells: Vec<CellUse> = read.chain(bound).collect();
+        let mut cells: Vec<CellUse> = read.collect();
+        #[cfg(test)]
+        LOOKED_AT.with(|n| n.set(n.get() + self.bound.len() - mark));
+        let mut k = mark;
+        for j in mark..self.bound.len() {
+            let (at, l) = self.bound[j];
+            let own = outside.binary_search(&l).is_err();
+            if !(own && made.contains(&(cell(at) as u32))) {
+                cells.push(CellUse { at, reads: false, own });
+                self.bound[k] = (at, l);
+                k += 1;
+            }
+        }
+        self.bound.truncate(k);
         cells.sort_unstable_by_key(|u| u.at);
         cells.dedup_by(|u, kept| {
             let same = u.at == kept.at;
@@ -2699,7 +2777,7 @@ impl<'f> Cc<'f> {
             }
             same
         });
-        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, name: c.name.clone(), free: free.into(), cells: cells.into(), free_fns: free_fns.into(), id, through })
+        Ok(ByRef { reads: params.iter().any(Option::is_some), params, body, name: c.name.clone(), free: free.into(), cells: cells.into(), made, free_fns: free_fns.into(), id, through })
     }
 
     fn conv(&mut self, c: &Conv) -> R<ConvCode> {
