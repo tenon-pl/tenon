@@ -1,7 +1,7 @@
 //! Which closures are passed with their Rust type erased: rustc stops at 128 instances of one
 //! generic function on a chain it collects, and each closure passed by its own type to a generic
 //! function (a host function's step, a `def`'s function parameter) adds one to such a chain.
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use tenon_lang::ir::*;
 
 /// The function a closure is written in: a `def`'s number, or the top level.
@@ -11,14 +11,15 @@ pub(super) type Owner = Option<FnId>;
 /// or more closures passed by type below them on some chain of calls (`Budget::levels`).
 pub(super) fn erased(p: &Program, levels: u32) -> FxHashSet<(Owner, LocalId)> {
     let n = p.fns.len();
-    let body = |i: usize| if i < n { &p.fns[i].body } else { &p.main.body };
-    let calls: Vec<Vec<FnId>> = (0..=n)
-        .map(|i| {
-            let mut out = FxHashSet::default();
-            calls_in(p, body(i), &mut out);
-            out.into_iter().collect()
-        })
-        .collect();
+    let (mut terms, mut calls) = (Vec::new(), Vec::new());
+    for i in 0..=n {
+        let mut s = Summary::default();
+        s.block(p, if i < n { &p.fns[i].body } else { &p.main.body });
+        s.calls.sort_unstable();
+        s.calls.dedup();
+        calls.push(std::mem::take(&mut s.calls));
+        terms.push(s);
+    }
     let sccs = sccs(&calls);
     let mut scc_of = vec![0; n + 1];
     for (k, s) in sccs.iter().enumerate() {
@@ -28,126 +29,159 @@ pub(super) fn erased(p: &Program, levels: u32) -> FxHashSet<(Owner, LocalId)> {
     }
     // Callees' components come first (Tarjan's order), so each height reads only settled ones.
     let mut height = vec![0u32; sccs.len()];
+    let mut out = FxHashSet::default();
     for (k, s) in sccs.iter().enumerate() {
+        let owner = |i: usize| (i < n).then_some(i as FnId);
+        if let [i] = s[..]
+            && calls[i].binary_search(&(i as FnId)).is_err()
+        {
+            let mut w = Walk { height: &height, scc_of: &scc_of, me: k, levels, hc: Vec::new(), out: Some((owner(i), &mut out)) };
+            height[k] = w.terms(&terms[i].terms, &terms[i].args);
+            continue;
+        }
         let mut sum = 0u32;
         for &i in s {
-            let h = Walk { p, height: &height, scc_of: &scc_of, me: k, levels, hc: FxHashMap::default(), out: None }.block(body(i));
+            let h = Walk { height: &height, scc_of: &scc_of, me: k, levels, hc: Vec::new(), out: None }.terms(&terms[i].terms, &terms[i].args);
             sum = sum.saturating_add(h);
         }
         height[k] = sum;
-    }
-    let mut out = FxHashSet::default();
-    for i in 0..=n {
-        let owner = (i < n).then_some(i as FnId);
-        let mut w = Walk { p, height: &height, scc_of: &scc_of, me: usize::MAX, levels, hc: FxHashMap::default(), out: Some((owner, &mut out)) };
-        w.block(body(i));
+        for &i in s {
+            let mut w = Walk { height: &height, scc_of: &scc_of, me: usize::MAX, levels, hc: Vec::new(), out: Some((owner(i), &mut out)) };
+            w.terms(&terms[i].terms, &terms[i].args);
+        }
     }
     out
 }
 
+/// What the height of a function's code is made of, its blocks flattened: the steps written in
+/// it, each followed by the terms of its body, and the functions it calls.
+#[derive(Default)]
+struct Summary {
+    terms: Vec<Term>,
+    /// The locals `def` calls are given, which `Term::Call` ranges over.
+    args: Vec<LocalId>,
+    /// The functions called, inside its closures too.
+    calls: Vec<FnId>,
+}
+
+enum Term {
+    /// A step, the next `len` terms its body's.
+    Closure { l: LocalId, level: bool, len: usize },
+    Call { f: FnId, args: (usize, usize) },
+    Uses(FnId),
+}
+
+impl Summary {
+    fn block(&mut self, p: &Program, b: &Block) {
+        if tenon_lang::rt::stack_low() {
+            return tenon_lang::rt::on_new_stack(|| self.block(p, b));
+        }
+        for s in &b.stmts {
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            match (&s.kind, r) {
+                (StmtKind::Let(l, _), Rhs::Closure(c)) => {
+                    let at = self.terms.len();
+                    self.terms.push(Term::Closure { l: *l, level: c.kind == ClosureKind::ByRef && !c.branch, len: 0 });
+                    self.block(p, &c.body);
+                    let end = self.terms.len();
+                    if let Term::Closure { len, .. } = &mut self.terms[at] {
+                        *len = end - at - 1;
+                    }
+                    continue;
+                }
+                (_, Rhs::Call(c)) => {
+                    self.calls.push(c.f);
+                    let from = self.args.len();
+                    self.args.extend(c.args.iter().filter_map(|a| if let Atom::Local(l) = a { Some(*l) } else { None }));
+                    self.terms.push(Term::Call { f: c.f, args: (from, self.args.len()) });
+                }
+                _ => fns_of(p, r, &mut |f| {
+                    self.calls.push(f);
+                    self.terms.push(Term::Uses(f));
+                }),
+            }
+            for blk in walk::blocks(r) {
+                self.block(p, blk);
+            }
+        }
+    }
+}
+
 struct Walk<'a> {
-    p: &'a Program,
     height: &'a [u32],
     scc_of: &'a [usize],
     /// The component being summed: its own calls count nothing here.
     me: usize,
     levels: u32,
     /// The height of each closure written so far, as an argument a `def` call adds below it.
-    hc: FxHashMap<LocalId, u32>,
+    hc: Vec<(LocalId, u32)>,
     out: Option<(Owner, &'a mut FxHashSet<(Owner, LocalId)>)>,
 }
 
 impl Walk<'_> {
-    /// The most closures passed by their type on a chain of calls starting in `b`.
-    fn block(&mut self, b: &Block) -> u32 {
+    /// The most closures passed by their type on a chain of calls starting in the code of `ts`.
+    fn terms(&mut self, ts: &[Term], args: &[LocalId]) -> u32 {
         if tenon_lang::rt::stack_low() {
-            return tenon_lang::rt::on_new_stack(|| self.block(b));
+            return tenon_lang::rt::on_new_stack(|| self.terms(ts, args));
         }
-        let mut h = 0;
-        for s in &b.stmts {
-            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
-            if let (StmtKind::Let(l, _), Rhs::Closure(c)) = (&s.kind, r) {
-                let below = self.block(&c.body);
-                let level = (c.kind == ClosureKind::ByRef && !c.branch) as u32;
-                if level == 1 && below >= self.levels
-                    && let Some((owner, out)) = &mut self.out
-                {
-                    out.insert((*owner, *l));
+        let (mut h, mut i) = (0, 0);
+        while let Some(t) = ts.get(i) {
+            i += 1;
+            let here = match t {
+                Term::Closure { l, level, len } => {
+                    let below = self.terms(&ts[i..i + len], args);
+                    i += len;
+                    if *level
+                        && below >= self.levels
+                        && let Some((owner, out)) = &mut self.out
+                    {
+                        out.insert((*owner, *l));
+                    }
+                    let here = below.saturating_add(*level as u32);
+                    self.hc.push((*l, here));
+                    here
                 }
-                let here = below.saturating_add(level);
-                h = h.max(here);
-                self.hc.insert(*l, here);
-                continue;
-            }
-            if let Rhs::Call(c) = r {
-                let args = c.args.iter().filter_map(|a| match a {
-                    Atom::Local(l) => self.hc.get(l).copied(),
-                    _ => None,
-                });
-                let k = self.scc_of[c.f as usize];
-                let callee = if k == self.me { 0 } else { self.height[k] };
-                h = h.max(callee.saturating_add(args.max().unwrap_or(0)));
-            }
-            let mut fs = FxHashSet::default();
-            fns_of(self.p, r, &mut fs);
-            for f in fs {
-                let k = self.scc_of[f as usize];
-                if k != self.me {
-                    h = h.max(self.height[k]);
+                Term::Call { f, args: (from, to) } => {
+                    let given = args[*from..*to].iter().filter_map(|a| self.hc.iter().rev().find(|(l, _)| l == a).map(|(_, h)| *h)).max();
+                    self.callee(*f).saturating_add(given.unwrap_or(0))
                 }
-            }
-            for blk in walk::blocks(r) {
-                h = h.max(self.block(blk));
-            }
+                Term::Uses(f) => self.callee(*f),
+            };
+            h = h.max(here);
         }
         h
     }
-}
 
-/// The functions `b` calls, inside its blocks and closures too.
-fn calls_in(p: &Program, b: &Block, out: &mut FxHashSet<FnId>) {
-    if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| calls_in(p, b, out));
-    }
-    for s in &b.stmts {
-        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
-        fns_of(p, r, out);
-        for blk in walk::blocks(r) {
-            calls_in(p, blk, out);
-        }
+    fn callee(&self, f: FnId) -> u32 {
+        let k = self.scc_of[f as usize];
+        if k == self.me { 0 } else { self.height[k] }
     }
 }
 
 /// The functions `r` itself calls: a `def`, a conversion, or a method of a dictionary it passes.
-fn fns_of(p: &Program, r: &Rhs, out: &mut FxHashSet<FnId>) {
+fn fns_of(p: &Program, r: &Rhs, f: &mut dyn FnMut(FnId)) {
     match r {
-        Rhs::Call(c) => {
-            out.insert(c.f);
-        }
-        Rhs::Convert(Conv::Fn { f, .. }, _) => {
-            out.insert(*f);
-        }
-        Rhs::Method(m) => dict_fns(p, &m.dict, out),
-        Rhs::Builtin(b) => b.dicts.iter().for_each(|d| dict_fns(p, d, out)),
+        Rhs::Call(c) => f(c.f),
+        Rhs::Convert(Conv::Fn { f: g, .. }, _) => f(*g),
+        Rhs::Method(m) => dict_fns(p, &m.dict, f),
+        Rhs::Builtin(b) => b.dicts.iter().for_each(|d| dict_fns(p, d, f)),
         _ => {}
     }
 }
 
-fn dict_fns(p: &Program, d: &DictExpr, out: &mut FxHashSet<FnId>) {
+fn dict_fns(p: &Program, d: &DictExpr, f: &mut dyn FnMut(FnId)) {
     match d {
         DictExpr::Impl { imp, subs, .. } => {
             for m in &p.impls[*imp as usize].methods {
                 match m {
-                    MethodImpl::Def { f, .. } => {
-                        out.insert(*f);
-                    }
-                    MethodImpl::Instances(fs) => out.extend(fs.iter().copied()),
+                    MethodImpl::Def { f: g, .. } => f(*g),
+                    MethodImpl::Instances(fs) => fs.iter().for_each(|g| f(*g)),
                     _ => {}
                 }
             }
-            subs.iter().for_each(|s| dict_fns(p, s, out));
+            subs.iter().for_each(|s| dict_fns(p, s, f));
         }
-        DictExpr::Tuple { subs, .. } => subs.iter().for_each(|s| dict_fns(p, s, out)),
+        DictExpr::Tuple { subs, .. } => subs.iter().for_each(|s| dict_fns(p, s, f)),
         DictExpr::Param(_) => {}
     }
 }
