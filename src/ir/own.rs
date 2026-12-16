@@ -648,7 +648,7 @@ fn take_fields(f: &mut FnDef) {
                 all
             })
         };
-        for fields in fields_out(&stmts, &f.locals, closures, |i, x| stmts[i].moves.contains(&x)) {
+        for fields in fields_out(&stmts, &f.locals, closures, &BTreeMap::new(), |i, x| stmts[i].moves.contains(&x)) {
             // No field read before one is moved out refers into the value.
             let last = fields.iter().filter(|(i, out)| *out && stmts[*i].lends.is_empty()).map(|(i, _)| *i).max();
             let before = fields.into_iter().filter(|(i, _)| last.is_some_and(|last| *i <= last));
@@ -673,7 +673,8 @@ fn take_fields(f: &mut FnDef) {
 /// a local), the places of those that read its fields before and after all others that touch it, and
 /// whether each may move the field out: it is the last to read it, the change fills it (one that makes
 /// another value fills all), and the value may be one that is changed itself where nothing else holds it.
-pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<Vec<(usize, bool)>> {
+/// A read of a local of `through` touches the value it maps to.
+pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl Fn() -> &'a crate::hash::FastMap<LocalId, &'a Closure>, through: &BTreeMap<LocalId, LocalId>, moved: impl Fn(usize, LocalId) -> bool) -> Vec<Vec<(usize, bool)>> {
     let alone = |t: &Ty| !matches!(t, Ty::Fn(..)) && !matches!(t.carrier(), Some(Carrier::Word | Carrier::Float | Carrier::Str));
     let (mut all, mut first): (_, crate::hash::FastMap<LocalId, usize>) = (Vec::new(), Default::default());
     for (i, s) in stmts.iter().enumerate() {
@@ -690,7 +691,7 @@ pub(crate) fn fields_out<'a>(stmts: &[&Stmt], locals: &[Local], closures: impl F
                             let at = f.at[0].at;
                             out.push((k, read.insert(at) && changed(&at) && alone(&locals[*l as usize].ty)));
                         }
-                        _ if touches(stmts[k], *x, closures(), &mut Vec::new()) => break,
+                        _ if touches(stmts[k], *x, closures(), &mut Vec::new()) || through.iter().any(|(l, r)| r == x && touches(stmts[k], *l, closures(), &mut Vec::new())) => break,
                         _ => {}
                     }
                 }
@@ -746,7 +747,7 @@ pub(crate) fn last_reads(f: &FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<b
 }
 
 /// Adds to `bound` the bindings of each local in `b`, inside its blocks and closures too.
-fn count_binds(b: &Block, bound: &mut [u32]) {
+pub(crate) fn count_binds(b: &Block, bound: &mut [u32]) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| count_binds(b, bound));
     }
@@ -995,7 +996,8 @@ struct Moves<'a> {
     free: Free,
     branches: crate::hash::FastMap<LocalId, &'a Closure>,
     takes: &'a [Vec<bool>],
-    /// `handed_on`: the call that hands on a copy reads the parameter it copies.
+    /// A read of each local reads the one it maps to: the parameter a copy handed on copies
+    /// (`handed_on`), or the value the interpreter reads a field of again at each read.
     handed: &'a BTreeMap<LocalId, LocalId>,
     live: super::live::Set,
     back: Vec<LocalId>,
@@ -1023,6 +1025,12 @@ impl Moves<'_> {
         (self.put_ret)(b, ret.is_some_and(|l| !self.live.has(l)));
         if let Some(l) = ret {
             self.live.add(l);
+        }
+        if let Atom::Local(l) = b.ret
+            && let Some(q) = self.handed.get(&l)
+            && self.movable(*q)
+        {
+            self.live.add(*q);
         }
         for s in b.stmts.iter().rev() {
             self.stmt(s);
@@ -1080,6 +1088,7 @@ impl Moves<'_> {
             // What a closure bound in the body reads through others, the body reads too.
             for k in self.free.get(c) {
                 self.refs.get(*k).iter().for_each(|x| hold(*x));
+                self.handed.get(k).into_iter().for_each(|q| hold(*q));
                 hold(*k);
             }
         }

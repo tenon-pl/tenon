@@ -81,11 +81,6 @@ impl Open {
         [Place { tag: self.tag, at: k, of: self.at.len() }].into()
     }
 
-    /// Whether `a` is a position whose value is not a word.
-    fn other(&self, a: &Atom) -> bool {
-        matches!(a, Atom::Local(l) if self.index.get(l).is_some_and(|k| !self.word[*k]))
-    }
-
     fn atom(&self, a: &Atom, seen: &mut Seen) {
         if let Atom::Local(l) = a
             && let Some(k) = self.index.get(l)
@@ -176,12 +171,9 @@ enum Plan {
     Paths(Vec<(usize, Vec<Option<Plan>>)>),
 }
 
-/// By the place of each block planned, whether it reads a position whose value is not a word.
-type Others = FastMap<usize, bool>;
-
-/// Where `Reuse::apply` is: the positions a block around reads, the local each position is read into
-/// where that is not its own, and whether the block is one of several of which one runs, which reads
-/// positions into locals of its own.
+/// Where `Reuse::apply` is: the positions a block around reads for the blocks in it, the local each
+/// position is read into where that is not its own, and whether the block is one of several of which one
+/// runs, which reads positions into locals of its own.
 struct Walk {
     read: Read,
     to: FastMap<LocalId, LocalId>,
@@ -239,7 +231,7 @@ impl Reuse<'_> {
         let index = at.iter().enumerate().filter_map(|(k, l)| Some(((*l)?, k))).collect();
         let o = Open { x, tag, ty: self.locals[x as usize].ty.clone(), carried, at, word, index };
         let unpack = (o.at.len() > 1).then(|| b.stmts.remove(0));
-        let Some(plan) = self.plan(b, &o, &mut Others::default()) else {
+        let Some(plan) = self.plan(b, &o) else {
             b.stmts.splice(0..0, unpack);
             return false;
         };
@@ -297,41 +289,14 @@ impl Reuse<'_> {
         self.locals.len() as LocalId - 1
     }
 
-    /// Where `b` makes the value of `o`, if it does with no position whose value is not a word read outside
-    /// the blocks that make it.
-    fn plan(&self, b: &Block, o: &Open, others: &mut Others) -> Option<Plan> {
+    /// Where `b` makes the value of `o`, if it does.
+    fn plan(&self, b: &Block, o: &Open) -> Option<Plan> {
         deep(|| {
             if let Some((i, k)) = self.made(b, o) {
                 return Some(Plan::Here(i, k));
             }
-            let paths = self.paths(b, o, others)?;
-            let at: Vec<usize> = paths.iter().map(|(i, _)| *i).collect();
-            let other = o.other(&b.ret) || b.stmts.iter().enumerate().any(|(k, s)| self.stmt_reads_other(s, at.binary_search(&k).is_err(), o, others));
-            (!other).then_some(Plan::Paths(paths))
+            self.paths(b, o).map(Plan::Paths)
         })
-    }
-
-    /// Whether `b` reads a position of `o` whose value is not a word, inside its blocks too.
-    fn reads_other(&self, b: &Block, o: &Open, others: &mut Others) -> bool {
-        let place = std::ptr::from_ref(b) as usize;
-        if let Some(is) = others.get(&place) {
-            return *is;
-        }
-        let is = deep(|| o.other(&b.ret) || b.stmts.iter().any(|s| self.stmt_reads_other(s, true, o, others)));
-        others.insert(place, is);
-        is
-    }
-
-    /// `reads_other` of `s`, in its blocks too where `inside`.
-    fn stmt_reads_other(&self, s: &Stmt, inside: bool, o: &Open, others: &mut Others) -> bool {
-        match &s.kind {
-            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => o.other(a),
-            StmtKind::Let(_, r) | StmtKind::Do(r) => {
-                let mut is = false;
-                walk::atoms(r, &mut |a| is |= o.other(a));
-                is || inside && walk::blocks(r).any(|b| self.reads_other(b, o, others))
-            }
-        }
     }
 
     /// The first value of the tag and type of `o` made in `b` itself from what it makes there, else the first
@@ -366,7 +331,7 @@ impl Reuse<'_> {
     /// The last statement of `b` whose blocks, of which one runs, make the value somewhere: a case, a scope,
     /// or a call given branches made in `b`; the places of the statements those blocks are in, with the plan
     /// of each block.
-    fn paths(&self, b: &Block, o: &Open, others: &mut Others) -> Option<Vec<(usize, Vec<Option<Plan>>)>> {
+    fn paths(&self, b: &Block, o: &Open) -> Option<Vec<(usize, Vec<Option<Plan>>)>> {
         let mut branches: FastMap<LocalId, Vec<usize>> = FastMap::default();
         for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Let(l, Rhs::Closure(f)) = &s.kind
@@ -390,7 +355,7 @@ impl Reuse<'_> {
                 }
                 _ => continue,
             };
-            let plans: Vec<(usize, Vec<Option<Plan>>)> = at.into_iter().map(|i| (i, self.blocks_of(&b.stmts[i]).map(|b| self.plan(b, o, others)).collect())).collect();
+            let plans: Vec<(usize, Vec<Option<Plan>>)> = at.into_iter().map(|i| (i, self.blocks_of(&b.stmts[i]).map(|b| self.plan(b, o)).collect())).collect();
             if plans.iter().any(|(_, ps)| ps.iter().any(Option::is_some)) {
                 return Some(plans);
             }
@@ -447,7 +412,24 @@ impl Reuse<'_> {
                     put(&mut b.ret, &w.to);
                     b.stmts.iter_mut().enumerate().for_each(|(k, s)| rename_stmt(s, &w.to, at.binary_search(&k).is_err()));
                 }
-                w.read.set(&outside, true);
+                let mut held = rustc_hash::FxHashSet::default();
+                for p in &at {
+                    let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &b.stmts[*p].kind else { continue };
+                    walk::atoms(r, &mut |a| {
+                        if let Atom::Local(l) = a
+                            && let Some(k) = o.index.get(l)
+                        {
+                            held.insert(*k);
+                        }
+                    });
+                }
+                // A position not a word nor read by the statements the blocks are in is read again in each
+                // block that reads it, which may move it out there.
+                for k in outside.iter().filter(|k| !o.word[**k] && !held.contains(*k)) {
+                    o.at[*k].map(|l| w.to.remove(&l));
+                }
+                let kept: Vec<usize> = outside.iter().copied().filter(|k| o.word[*k] || held.contains(k)).collect();
+                w.read.set(&kept, true);
                 let own = std::mem::replace(&mut w.own, true);
                 for (p, plans) in paths {
                     let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &mut b.stmts[p].kind else { continue };
@@ -459,7 +441,7 @@ impl Reuse<'_> {
                     }
                 }
                 w.own = own;
-                w.read.set(&outside, false);
+                w.read.set(&kept, false);
                 added.iter().for_each(|l| _ = w.to.remove(l));
                 b.stmts.splice(0..0, reads);
             }

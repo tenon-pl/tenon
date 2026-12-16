@@ -108,3 +108,22 @@ xs = (mk 3 nil)
 # expect stderr: (black ((red (e, 2, e)), 2, e)) (red ((black (e, 2, e)), 3, e)) (red ((black (e, 1, e)), 2, e))
 # expect stderr: (cons (0.5, (cons (1.0, (cons (1.5, nil)))))) (cons (1, (cons (2, (cons (3, nil)))))) (cons (1, (cons (2, (cons (3, nil)))))) (cons (0.5, (cons (1.0, nil))))
 # expect stderr: (duo (4, 5)) (uno 9) (uno 3) (f 3.0) (i 4)
+
+# ---
+# Positions not words read before the blocks that make the value: a text compared, the sizes of both
+# subtrees, a subtree kept beside the tree made, and a position of a position.
+(import imports.flow)
+(type @derive show tr <lf | nd: (tr, num, text, tr)>)
+(def (sz t:tr) (case lf 0 (nd (l, _, _, r)) (sz l) + 1 + (sz r) t))
+(def (ins x:num t:tr) (case lf (nd (lf, x, "v", lf)) (nd (l, k, s, r)) (if ((x < k) && (s == "v")) (nd ((ins x l), k, s, r)) (nd (l, k, s, (ins x r))) 0) t))
+(def (bal x:num t:tr) (case lf (nd (lf, x, "w", lf)) (nd (l, k, s, r)) (if ((sz l) <= (sz r)) (nd ((bal x l), k, s, r)) (nd (l, k, s, (bal x r))) 0) t))
+(def (keep x:num t:tr) (case lf (lf, lf) (nd (l, k, s, r)) (old = l |> (if (x < k) (old, (nd ((ins x l), k, s, r))) (old, (nd (l, k, s, (ins x r)))) 0)) t))
+(def (deep x:num t:tr) (case lf lf (nd (l, k, s, r)) (if ((case lf 0 (nd (_, j, _, _)) j l) < x) (nd ((deep x l), k + 1, s, r)) (nd (l, k, s, (deep x r))) 0) t))
+t0 = (ins 5 (ins 2 (ins 8 lf)))
+(print (ins 1 t0) t0)
+(print (bal 1 (bal 2 (bal 3 (bal 4 lf)))))
+(print (keep 1 t0) (deep 9 t0) t0)
+
+# expect stderr: (nd ((nd ((nd (lf, 1, v, lf)), 2, v, (nd (lf, 5, v, lf)))), 8, v, lf)) (nd ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))
+# expect stderr: (nd ((nd ((nd (lf, 1, w, lf)), 3, w, lf)), 4, w, (nd (lf, 2, w, lf))))
+# expect stderr: ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), (nd ((nd ((nd (lf, 1, v, lf)), 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))) (nd ((nd (lf, 3, v, (nd (lf, 5, v, lf)))), 9, v, lf)) (nd ((nd (lf, 2, v, (nd (lf, 5, v, lf)))), 8, v, lf))

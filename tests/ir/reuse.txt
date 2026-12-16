@@ -1,19 +1,75 @@
 program poly
 literal lit0: text = io.of_literal("small")
-literal lit1: text = io.of_literal("a")
+literal lit1: text = io.of_literal("v")
+literal lit2: text = io.of_literal("a")
 impl i0 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
-impl i1 (io.show program.tw) in program: derived
+impl i1 (io.show program.tt) in program: derived
 impl i2 (io.show num) in io: io.(show num).show
-impl i3 (io.show program.rb) in program: derived
-impl i4 (io.show f64) in io: io.(show f64).show
-impl i5 (io.show (program.lst a)) in program: derived
-impl i6 (io.show program.tree) in program: derived
-impl i7 (io.show program.shape) in program: derived
-impl i8 (io.show text) in io: io.(show text).show
-impl i9 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i10 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+impl i3 (io.show text) in io: io.(show text).show
+impl i4 (io.show program.tw) in program: derived
+impl i5 (io.show program.rb) in program: derived
+impl i6 (io.show f64) in io: io.(show f64).show
+impl i7 (io.show (program.lst a)) in program: derived
+impl i8 (io.show program.tree) in program: derived
+impl i9 (io.show program.shape) in program: derived
+impl i10 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
+impl i11 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
 
-fn f0 program.pin(t%0: program.tw) -> program.tw
+fn f0 program.put(x%0: num, t%1: program.tt) -> program.tt
+  let %41: program.tt = case t%1
+    tl bare =>
+      let %2: program.tt = tag tl  # tl
+      let %3: program.tt = tag tl  # tl
+      let %4: (program.tt, num, text, program.tt) = tuple(%2, x%0, lit1, %3)  # (tl, x, "v", tl)
+      let %5: program.tt = tag tn(%4)  # (tn (tl, x, "v", tl))
+      ret %5
+    tn bare =>
+      let k%8: num = field tn.1 of t%1
+      let s%9: text = field tn.2 of t%1
+      let %29: fn(num) -> num = closure by_ref id none(x%11) "((x < k) && (s == "v"))"
+        let %12: num = method num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
+        let %15: fn(num) -> num = closure by_ref id none(x%13) "(a == 0)"
+          let %14: num = same(%12, 0)  # (a == 0)
+          ret %14
+        end  # (a == 0)
+        let %17: fn(num) -> num = closure by_ref branch id none(x%16) "0"
+          ret 0
+        end  # 0
+        let %27: fn(num) -> num = closure by_ref branch id none(x%18) "(if b 1 0 a)"
+          let %21: fn(num) -> num = closure by_ref id none(x%19) "(s == "v")"
+            let %20: num = same(s%9, lit1)  # (s == "v")
+            ret %20
+          end  # (s == "v")
+          let %23: fn(num) -> num = closure by_ref branch id #1(x%22) "1"
+            ret 1
+          end  # 1
+          let %25: fn(num) -> num = closure by_ref branch id #2(x%24) "0"
+            ret 0
+          end  # 0
+          let %26: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
+          ret %26
+        end  # (if b 1 0 a)
+        let %28: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
+        ret %28
+      end  # ((x < k) && (s == "v"))
+      let %34: fn(num) -> program.tt = closure by_ref branch id none(x%30) "(tn ((put x l), k, s, r))"
+        let l%42: program.tt = field tn.0 of t%1
+        let %31: program.tt = call f0 program.put(x%0, l%42) on nothing depth 1  # (put x l)
+        let %33: program.tt = change t%1 with tn.0 = %31  # (tn ((put x l), k, s, r))
+        ret %33
+      end  # (tn ((put x l), k, s, r))
+      let %39: fn(num) -> program.tt = closure by_ref branch id none(x%35) "(tn (l, k, s, (put x r)))"
+        let r%43: program.tt = field tn.3 of t%1
+        let %36: program.tt = call f0 program.put(x%0, r%43) on nothing depth 1  # (put x r)
+        let %38: program.tt = change t%1 with tn.3 = %36  # (tn (l, k, s, (put x r)))
+        ret %38
+      end  # (tn (l, k, s, (put x r)))
+      let %40: program.tt = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
+      ret %40
+  end  # (case tl (tn (tl, x, "v", tl)) (tn (l, k, s, r)) (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0) t)
+  ret %41
+
+fn f1 program.pin(t%0: program.tw) -> program.tw
   let %13: program.tw = case t%0
     lf bare =>
       let lf%1: num = field lf of t%0
@@ -30,7 +86,7 @@ fn f0 program.pin(t%0: program.tw) -> program.tw
   end  # (case (lf n) (lf n + 1) (nd (l, v, r)) (s = (lf v) |> (nd (s, v, r))) t)
   ret %13
 
-fn f1 program.flip(t%0: program.rb) -> program.rb
+fn f2 program.flip(t%0: program.rb) -> program.rb
   let %18: program.rb = case t%0
     e bare =>
       let %1: program.rb = tag e  # e
@@ -39,22 +95,22 @@ fn f1 program.flip(t%0: program.rb) -> program.rb
       let l%3: program.rb = field red.0 of t%0
       let v%4: num = field red.1 of t%0
       let r%5: program.rb = field red.2 of t%0
-      let %6: program.rb = call f1 program.flip(l%3) on nothing depth 1  # (flip l)
-      let %7: program.rb = call f1 program.flip(r%5) on nothing depth 1  # (flip r)
+      let %6: program.rb = call f2 program.flip(l%3) on nothing depth 1  # (flip l)
+      let %7: program.rb = call f2 program.flip(r%5) on nothing depth 1  # (flip r)
       let %9: program.rb = change t%0 of red with black.0 = %6, black.1 = v%4, black.2 = %7  # (black ((flip l), v, (flip r)))
       ret %9
     black bare =>
       let l%11: program.rb = field black.0 of t%0
       let v%12: num = field black.1 of t%0
       let r%13: program.rb = field black.2 of t%0
-      let %14: program.rb = call f1 program.flip(l%11) on nothing depth 1  # (flip l)
-      let %15: program.rb = call f1 program.flip(r%13) on nothing depth 1  # (flip r)
+      let %14: program.rb = call f2 program.flip(l%11) on nothing depth 1  # (flip l)
+      let %15: program.rb = call f2 program.flip(r%13) on nothing depth 1  # (flip r)
       let %17: program.rb = change t%0 of black with red.0 = %14, red.1 = v%12, red.2 = %15  # (red ((flip l), v, (flip r)))
       ret %17
   end  # (case e e (red (l, v, r)) (black ((flip l), v, (flip r))) (black (l, v, r)) (red ((flip l), v, (flip r))) t)
   ret %18
 
-fn f2 program.tof(l%0: (program.lst num)) -> (program.lst f64)
+fn f3 program.tof(l%0: (program.lst num)) -> (program.lst f64)
   let %9: (program.lst f64) = case l%0
     nil bare =>
       let %1: (program.lst f64) = tag nil  # nil
@@ -62,14 +118,14 @@ fn f2 program.tof(l%0: (program.lst num)) -> (program.lst f64)
     cons bare =>
       let h%3: num = field cons.0 of l%0
       let t%4: (program.lst num) = field cons.1 of l%0
-      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i10}() on h%3  # (f64 h)
-      let %6: (program.lst f64) = call f2 program.tof(t%4) on nothing depth 1  # (tof t)
+      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
+      let %6: (program.lst f64) = call f3 program.tof(t%4) on nothing depth 1  # (tof t)
       let %8: (program.lst f64) = change l%0 of cons with cons.0 = %5, cons.1 = %6  # (cons ((f64 h), (tof t)))
       ret %8
   end  # (case nil nil (cons (h, t)) (cons ((f64 h), (tof t))) l)
   ret %9
 
-fn f3 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst num)
+fn f4 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst num)
   let %11: (program.lst num) = case l%1
     nil bare =>
       let %2: (program.lst num) = tag nil  # nil
@@ -79,7 +135,7 @@ fn f3 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst
         let h%4: num = field cons.0 of l%1
         let t%5: (program.lst num) = field cons.1 of l%1
         let %6: num = apply f%0(h%4) written "f"  # (f h)
-        let %7: (program.lst num) = call f3 program.mp(f%0, t%5) on nothing depth 1  # (mp f t)
+        let %7: (program.lst num) = call f4 program.mp(f%0, t%5) on nothing depth 1  # (mp f t)
         let %9: (program.lst num) = change l%1 with cons.0 = %6, cons.1 = %7  # (cons ((f h), (mp f t)))
         ret %9
       end
@@ -87,7 +143,7 @@ fn f3 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst
   end  # (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l)
   ret %11
 
-fn f4 program.ins(x%0: num, t%1: program.tree) -> program.tree
+fn f5 program.ins(x%0: num, t%1: program.tree) -> program.tree
   let %24: program.tree = case t%1
     leaf bare =>
       let %2: program.tree = tag leaf  # leaf
@@ -98,18 +154,18 @@ fn f4 program.ins(x%0: num, t%1: program.tree) -> program.tree
     node bare =>
       let v%8: num = field node.1 of t%1
       let %12: fn(num) -> num = closure by_ref id none(x%10) "(x < v)"
-        let %11: num = method num.ord.<#0[num] by i9(x%0) on v%8  # (x < v)
+        let %11: num = method num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
         ret %11
       end  # (x < v)
       let %17: fn(num) -> program.tree = closure by_ref branch id none(x%13) "(node ((ins x l), v, r))"
         let l%25: program.tree = field node.0 of t%1
-        let %14: program.tree = call f4 program.ins(x%0, l%25) on nothing depth 1  # (ins x l)
+        let %14: program.tree = call f5 program.ins(x%0, l%25) on nothing depth 1  # (ins x l)
         let %16: program.tree = change t%1 with node.0 = %14  # (node ((ins x l), v, r))
         ret %16
       end  # (node ((ins x l), v, r))
       let %22: fn(num) -> program.tree = closure by_ref branch id none(x%18) "(node (l, v, (ins x r)))"
         let r%26: program.tree = field node.2 of t%1
-        let %19: program.tree = call f4 program.ins(x%0, r%26) on nothing depth 1  # (ins x r)
+        let %19: program.tree = call f5 program.ins(x%0, r%26) on nothing depth 1  # (ins x r)
         let %21: program.tree = change t%1 with node.2 = %19  # (node (l, v, (ins x r)))
         ret %21
       end  # (node (l, v, (ins x r)))
@@ -118,12 +174,12 @@ fn f4 program.ins(x%0: num, t%1: program.tree) -> program.tree
   end  # (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t)
   ret %24
 
-fn f5 program.grow(s%0: program.shape) -> program.shape
+fn f6 program.grow(s%0: program.shape) -> program.shape
   let %24: program.shape = case s%0
     rect bare =>
       let w%2: num = field rect.0 of s%0
       let %6: fn(num) -> num = closure by_ref id none(x%4) "(w > 9)"
-        let %5: num = method num.ord.<#0[num] by i9(9) on w%2  # y < x
+        let %5: num = method num.ord.<#0[num] by i10(9) on w%2  # y < x
         ret %5
       end  # (w > 9)
       let %11: fn(num) -> program.shape = closure by_ref branch id none(x%7) "(rect (w, h + 1))"
@@ -149,63 +205,122 @@ fn f5 program.grow(s%0: program.shape) -> program.shape
   ret %24
 
 fn main main() -> nothing [scope]
-  let %0: program.tw = tag lf(1)  # (lf 1)
-  let %1: program.tw = tag lf(3)  # (lf 3)
-  let %2: (program.tw, num, program.tw) = tuple(%0, 2, %1)  # ((lf 1), 2, (lf 3))
-  let %3: program.tw = tag nd(%2)  # (nd ((lf 1), 2, (lf 3)))
-  let %4: program.tw = call f0 program.pin(%3) on nothing depth 1  # (pin (nd ((lf 1), 2, (lf 3))))
-  let %5: program.rb = tag e  # e
-  let %6: program.rb = tag e  # e
-  let %7: (program.rb, num, program.rb) = tuple(%5, 1, %6)  # (e, 1, e)
-  let %8: program.rb = tag red(%7)  # (red (e, 1, e))
-  let %9: program.rb = call f1 program.flip(%8) on nothing depth 1  # (flip (red (e, 1, e)))
-  let %10: (program.lst num) = tag nil  # nil
-  let %11: (num, (program.lst num)) = tuple(1, %10)  # (1, nil)
-  let %12: (program.lst num) = tag cons(%11)  # (cons (1, nil))
-  let %13: (program.lst f64) = call f2 program.tof(%12) on nothing depth 1  # (tof (cons (1, nil)))
-  let %14: (program.lst num) = tag nil  # nil
-  let %15: (num, (program.lst num)) = tuple(2, %14)  # (2, nil)
-  let %16: (program.lst num) = tag cons(%15)  # (cons (2, nil))
-  let %17: (num, (program.lst num)) = tuple(1, %16)  # (1, (cons (2, nil)))
-  let %18: (program.lst num) = tag cons(%17)  # (cons (1, (cons (2, nil))))
-  let %22: fn(num) -> num = closure by_ref id #0(x%19) "(id + 1)"
-    let %20: num = builtin pipe.id <id(any) -> any>[num]() on x%19  # id
-    let %21: num = method num.arith.+#0[num] by i0(%20) on 1  # (id + 1)
-    ret %21
+  let %0: program.tt = tag tl  # tl
+  let %1: program.tt = call f0 program.put(2, %0) on nothing depth 1  # (put 2 tl)
+  let %2: program.tt = call f0 program.put(1, %1) on nothing depth 1  # (put 1 (put 2 tl))
+  let %3: program.tw = tag lf(1)  # (lf 1)
+  let %4: program.tw = tag lf(3)  # (lf 3)
+  let %5: (program.tw, num, program.tw) = tuple(%3, 2, %4)  # ((lf 1), 2, (lf 3))
+  let %6: program.tw = tag nd(%5)  # (nd ((lf 1), 2, (lf 3)))
+  let %7: program.tw = call f1 program.pin(%6) on nothing depth 1  # (pin (nd ((lf 1), 2, (lf 3))))
+  let %8: program.rb = tag e  # e
+  let %9: program.rb = tag e  # e
+  let %10: (program.rb, num, program.rb) = tuple(%8, 1, %9)  # (e, 1, e)
+  let %11: program.rb = tag red(%10)  # (red (e, 1, e))
+  let %12: program.rb = call f2 program.flip(%11) on nothing depth 1  # (flip (red (e, 1, e)))
+  let %13: (program.lst num) = tag nil  # nil
+  let %14: (num, (program.lst num)) = tuple(1, %13)  # (1, nil)
+  let %15: (program.lst num) = tag cons(%14)  # (cons (1, nil))
+  let %16: (program.lst f64) = call f3 program.tof(%15) on nothing depth 1  # (tof (cons (1, nil)))
+  let %17: (program.lst num) = tag nil  # nil
+  let %18: (num, (program.lst num)) = tuple(2, %17)  # (2, nil)
+  let %19: (program.lst num) = tag cons(%18)  # (cons (2, nil))
+  let %20: (num, (program.lst num)) = tuple(1, %19)  # (1, (cons (2, nil)))
+  let %21: (program.lst num) = tag cons(%20)  # (cons (1, (cons (2, nil))))
+  let %25: fn(num) -> num = closure by_ref id #0(x%22) "(id + 1)"
+    let %23: num = builtin pipe.id <id(any) -> any>[num]() on x%22  # id
+    let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (id + 1)
+    ret %24
   end  # (id + 1)
-  let %23: (program.lst num) = call f3 program.mp(%22, %18) on nothing depth 1  # (mp (id + 1) (cons (1, (cons (2, nil)))))
-  let %24: program.tree = tag leaf  # leaf
-  let %25: program.tree = call f4 program.ins(3, %24) on nothing depth 1  # (ins 3 leaf)
-  let %26: program.tree = call f4 program.ins(1, %25) on nothing depth 1  # (ins 1 (ins 3 leaf))
-  let %27: program.tree = call f4 program.ins(2, %26) on nothing depth 1  # (ins 2 (ins 1 (ins 3 leaf)))
-  let %28: (num, num) = tuple(10, 1)  # (10, 1)
-  let %29: program.shape = tag rect(%28)  # (rect (10, 1))
-  let %30: program.shape = call f5 program.grow(%29) on nothing depth 1  # (grow (rect (10, 1)))
-  let %31: (num, num) = tuple(2, 3)  # (2, 3)
-  let %32: program.shape = tag rect(%31)  # (rect (2, 3))
-  let %33: program.shape = call f5 program.grow(%32) on nothing depth 1  # (grow (rect (2, 3)))
-  let %34: (text, num) = tuple(lit1, 1)  # ("a", 1)
-  let %35: program.shape = tag named(%34)  # (named ("a", 1))
-  let %36: program.shape = call f5 program.grow(%35) on nothing depth 1  # (grow (named ("a", 1)))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i1, i3, i5(i4), i5(i2), i6, i7, i7, i7}(%4, %9, %13, %23, %27, %30, %33, %36)  # (print (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
+  let %26: (program.lst num) = call f4 program.mp(%25, %21) on nothing depth 1  # (mp (id + 1) (cons (1, (cons (2, nil)))))
+  let %27: program.tree = tag leaf  # leaf
+  let %28: program.tree = call f5 program.ins(3, %27) on nothing depth 1  # (ins 3 leaf)
+  let %29: program.tree = call f5 program.ins(1, %28) on nothing depth 1  # (ins 1 (ins 3 leaf))
+  let %30: program.tree = call f5 program.ins(2, %29) on nothing depth 1  # (ins 2 (ins 1 (ins 3 leaf)))
+  let %31: (num, num) = tuple(10, 1)  # (10, 1)
+  let %32: program.shape = tag rect(%31)  # (rect (10, 1))
+  let %33: program.shape = call f6 program.grow(%32) on nothing depth 1  # (grow (rect (10, 1)))
+  let %34: (num, num) = tuple(2, 3)  # (2, 3)
+  let %35: program.shape = tag rect(%34)  # (rect (2, 3))
+  let %36: program.shape = call f6 program.grow(%35) on nothing depth 1  # (grow (rect (2, 3)))
+  let %37: (text, num) = tuple(lit2, 1)  # ("a", 1)
+  let %38: program.shape = tag named(%37)  # (named ("a", 1))
+  let %39: program.shape = call f6 program.grow(%38) on nothing depth 1  # (grow (named ("a", 1)))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
   ret nothing
 
 program owned
 literal lit0: text = io.of_literal("small")
-literal lit1: text = io.of_literal("a")
+literal lit1: text = io.of_literal("v")
+literal lit2: text = io.of_literal("a")
 impl i0 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
-impl i1 (io.show program.tw) in program: derived
+impl i1 (io.show program.tt) in program: derived
 impl i2 (io.show num) in io: io.(show num).show
-impl i3 (io.show program.rb) in program: derived
-impl i4 (io.show f64) in io: io.(show f64).show
-impl i5 (io.show (program.lst a)) in program: derived
-impl i6 (io.show program.tree) in program: derived
-impl i7 (io.show program.shape) in program: derived
-impl i8 (io.show text) in io: io.(show text).show
-impl i9 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i10 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+impl i3 (io.show text) in io: io.(show text).show
+impl i4 (io.show program.tw) in program: derived
+impl i5 (io.show program.rb) in program: derived
+impl i6 (io.show f64) in io: io.(show f64).show
+impl i7 (io.show (program.lst a)) in program: derived
+impl i8 (io.show program.tree) in program: derived
+impl i9 (io.show program.shape) in program: derived
+impl i10 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
+impl i11 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
 
-fn f0 program.pin(t%0: program.tw take) -> program.tw
+fn f0 program.put(x%0: num take, t%1: program.tt take) -> program.tt
+  let %41: program.tt = case t%1
+    tl bare =>
+      let %2: program.tt = tag tl  # tl
+      let %3: program.tt = tag tl  # tl
+      let %4: (program.tt, num, text, program.tt) = tuple(%2, x%0, lit1, %3)  ; moves %2 %3  # (tl, x, "v", tl)
+      let %5: program.tt = tag tn(%4)  ; moves %4  # (tn (tl, x, "v", tl))
+      ret %5  ; moves it
+    tn bare =>
+      let k%8: num = field tn.1 of t%1
+      let s%9: text = field tn.2 of t%1  ; lends s%9
+      let %29: fn(num) -> num = closure by_ref id none(x%11) "((x < k) && (s == "v"))"
+        let %12: num = method num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
+        let %15: fn(num) -> num = closure by_ref id none(x%13) "(a == 0)"
+          let %14: num = same(%12, 0)  # (a == 0)
+          ret %14
+        end  # (a == 0)
+        let %17: fn(num) -> num = closure by_ref branch id none(x%16) "0"
+          ret 0
+        end  # 0
+        let %27: fn(num) -> num = closure by_ref branch id none(x%18) "(if b 1 0 a)"
+          let %21: fn(num) -> num = closure by_ref id none(x%19) "(s == "v")"
+            let %20: num = same(s%9, lit1)  # (s == "v")
+            ret %20
+          end  # (s == "v")
+          let %23: fn(num) -> num = closure by_ref branch id #1(x%22) "1"
+            ret 1
+          end  # 1
+          let %25: fn(num) -> num = closure by_ref branch id #2(x%24) "0"
+            ret 0
+          end  # 0
+          let %26: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
+          ret %26
+        end  # (if b 1 0 a)
+        let %28: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
+        ret %28
+      end  # ((x < k) && (s == "v"))
+      let %34: fn(num) -> program.tt = closure by_ref branch id none(x%30) "(tn ((put x l), k, s, r))"
+        let l%42: program.tt = take tn.0 of t%1
+        let %31: program.tt = call f0 program.put(x%0, l%42) on nothing depth 1  ; moves l%42  # (put x l)
+        let %33: program.tt = change t%1 with tn.0 = %31  ; moves t%1 %31  # (tn ((put x l), k, s, r))
+        ret %33  ; moves it
+      end  # (tn ((put x l), k, s, r))
+      let %39: fn(num) -> program.tt = closure by_ref branch id none(x%35) "(tn (l, k, s, (put x r)))"
+        let r%43: program.tt = take tn.3 of t%1
+        let %36: program.tt = call f0 program.put(x%0, r%43) on nothing depth 1  ; moves r%43  # (put x r)
+        let %38: program.tt = change t%1 with tn.3 = %36  ; moves t%1 %36  # (tn (l, k, s, (put x r)))
+        ret %38  ; moves it
+      end  # (tn (l, k, s, (put x r)))
+      let %40: program.tt = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
+      ret %40  ; moves it
+  end  # (case tl (tn (tl, x, "v", tl)) (tn (l, k, s, r)) (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0) t)
+  ret %41  ; moves it
+
+fn f1 program.pin(t%0: program.tw take) -> program.tw
   let %13: program.tw = case t%0
     lf bare =>
       let lf%1: num = field lf of t%0
@@ -222,7 +337,7 @@ fn f0 program.pin(t%0: program.tw take) -> program.tw
   end  # (case (lf n) (lf n + 1) (nd (l, v, r)) (s = (lf v) |> (nd (s, v, r))) t)
   ret %13  ; moves it
 
-fn f1 program.flip(t%0: program.rb take) -> program.rb
+fn f2 program.flip(t%0: program.rb take) -> program.rb
   let %18: program.rb = case t%0
     e bare =>
       let %1: program.rb = tag e  # e
@@ -231,22 +346,22 @@ fn f1 program.flip(t%0: program.rb take) -> program.rb
       let l%3: program.rb = take red.0 of t%0
       let v%4: num = field red.1 of t%0
       let r%5: program.rb = take red.2 of t%0
-      let %6: program.rb = call f1 program.flip(l%3) on nothing depth 1  ; moves l%3  # (flip l)
-      let %7: program.rb = call f1 program.flip(r%5) on nothing depth 1  ; moves r%5  # (flip r)
+      let %6: program.rb = call f2 program.flip(l%3) on nothing depth 1  ; moves l%3  # (flip l)
+      let %7: program.rb = call f2 program.flip(r%5) on nothing depth 1  ; moves r%5  # (flip r)
       let %9: program.rb = change t%0 of red with black.0 = %6, black.1 = v%4, black.2 = %7  ; moves t%0 %6 %7  # (black ((flip l), v, (flip r)))
       ret %9  ; moves it
     black bare =>
       let l%11: program.rb = take black.0 of t%0
       let v%12: num = field black.1 of t%0
       let r%13: program.rb = take black.2 of t%0
-      let %14: program.rb = call f1 program.flip(l%11) on nothing depth 1  ; moves l%11  # (flip l)
-      let %15: program.rb = call f1 program.flip(r%13) on nothing depth 1  ; moves r%13  # (flip r)
+      let %14: program.rb = call f2 program.flip(l%11) on nothing depth 1  ; moves l%11  # (flip l)
+      let %15: program.rb = call f2 program.flip(r%13) on nothing depth 1  ; moves r%13  # (flip r)
       let %17: program.rb = change t%0 of black with red.0 = %14, red.1 = v%12, red.2 = %15  ; moves t%0 %14 %15  # (red ((flip l), v, (flip r)))
       ret %17  ; moves it
   end  # (case e e (red (l, v, r)) (black ((flip l), v, (flip r))) (black (l, v, r)) (red ((flip l), v, (flip r))) t)
   ret %18  ; moves it
 
-fn f2 program.tof(l%0: (program.lst num) take) -> (program.lst f64)
+fn f3 program.tof(l%0: (program.lst num) take) -> (program.lst f64)
   let %9: (program.lst f64) = case l%0
     nil bare =>
       let %1: (program.lst f64) = tag nil  # nil
@@ -254,14 +369,14 @@ fn f2 program.tof(l%0: (program.lst num) take) -> (program.lst f64)
     cons bare =>
       let h%3: num = field cons.0 of l%0
       let t%4: (program.lst num) = take cons.1 of l%0
-      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i10}() on h%3  # (f64 h)
-      let %6: (program.lst f64) = call f2 program.tof(t%4) on nothing depth 1  ; moves t%4  # (tof t)
+      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
+      let %6: (program.lst f64) = call f3 program.tof(t%4) on nothing depth 1  ; moves t%4  # (tof t)
       let %8: (program.lst f64) = change l%0 of cons with cons.0 = %5, cons.1 = %6  ; moves l%0 %5 %6  # (cons ((f64 h), (tof t)))
       ret %8  ; moves it
   end  # (case nil nil (cons (h, t)) (cons ((f64 h), (tof t))) l)
   ret %9  ; moves it
 
-fn f3 program.mp(f%0: fn(num) -> num fn borrow, l%1: (program.lst num) take) -> (program.lst num)
+fn f4 program.mp(f%0: fn(num) -> num fn borrow, l%1: (program.lst num) take) -> (program.lst num)
   let %11: (program.lst num) = case l%1
     nil bare =>
       let %2: (program.lst num) = tag nil  # nil
@@ -270,14 +385,14 @@ fn f3 program.mp(f%0: fn(num) -> num fn borrow, l%1: (program.lst num) take) -> 
       let h%4: num = field cons.0 of l%1
       let t%5: (program.lst num) = take cons.1 of l%1
       let %6: num = apply f%0(h%4) written "f"  # (f h)
-      let %7: (program.lst num) = call f3 program.mp(f%0, t%5) on nothing depth 1  ; moves t%5  # (mp f t)
+      let %7: (program.lst num) = call f4 program.mp(f%0, t%5) on nothing depth 1  ; moves t%5  # (mp f t)
       let %9: (program.lst num) = change l%1 with cons.0 = %6, cons.1 = %7  ; moves l%1 %7  # (cons ((f h), (mp f t)))
       let %10: (program.lst num) = %9  ; moves %9
       ret %10  ; moves it
   end  # (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l)
   ret %11  ; moves it
 
-fn f4 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
+fn f5 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
   let %24: program.tree = case t%1
     leaf bare =>
       let %2: program.tree = tag leaf  # leaf
@@ -288,18 +403,18 @@ fn f4 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
     node bare =>
       let v%8: num = field node.1 of t%1
       let %12: fn(num) -> num = closure by_ref id none(x%10) "(x < v)"
-        let %11: num = method num.ord.<#0[num] by i9(x%0) on v%8  # (x < v)
+        let %11: num = method num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
         ret %11
       end  # (x < v)
       let %17: fn(num) -> program.tree = closure by_ref branch id none(x%13) "(node ((ins x l), v, r))"
         let l%25: program.tree = take node.0 of t%1
-        let %14: program.tree = call f4 program.ins(x%0, l%25) on nothing depth 1  ; moves l%25  # (ins x l)
+        let %14: program.tree = call f5 program.ins(x%0, l%25) on nothing depth 1  ; moves l%25  # (ins x l)
         let %16: program.tree = change t%1 with node.0 = %14  ; moves t%1 %14  # (node ((ins x l), v, r))
         ret %16  ; moves it
       end  # (node ((ins x l), v, r))
       let %22: fn(num) -> program.tree = closure by_ref branch id none(x%18) "(node (l, v, (ins x r)))"
         let r%26: program.tree = take node.2 of t%1
-        let %19: program.tree = call f4 program.ins(x%0, r%26) on nothing depth 1  ; moves r%26  # (ins x r)
+        let %19: program.tree = call f5 program.ins(x%0, r%26) on nothing depth 1  ; moves r%26  # (ins x r)
         let %21: program.tree = change t%1 with node.2 = %19  ; moves t%1 %19  # (node (l, v, (ins x r)))
         ret %21  ; moves it
       end  # (node (l, v, (ins x r)))
@@ -308,12 +423,12 @@ fn f4 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
   end  # (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t)
   ret %24  ; moves it
 
-fn f5 program.grow(s%0: program.shape take) -> program.shape
+fn f6 program.grow(s%0: program.shape take) -> program.shape
   let %24: program.shape = case s%0
     rect bare =>
       let w%2: num = field rect.0 of s%0
       let %6: fn(num) -> num = closure by_ref id none(x%4) "(w > 9)"
-        let %5: num = method num.ord.<#0[num] by i9(9) on w%2  # y < x
+        let %5: num = method num.ord.<#0[num] by i10(9) on w%2  # y < x
         ret %5
       end  # (w > 9)
       let %11: fn(num) -> program.shape = closure by_ref branch id none(x%7) "(rect (w, h + 1))"
@@ -339,43 +454,46 @@ fn f5 program.grow(s%0: program.shape take) -> program.shape
   ret %24  ; moves it
 
 fn main main() -> nothing
-  let %0: program.tw = tag lf(1)  # (lf 1)
-  let %1: program.tw = tag lf(3)  # (lf 3)
-  let %2: (program.tw, num, program.tw) = tuple(%0, 2, %1)  ; moves %0 %1  # ((lf 1), 2, (lf 3))
-  let %3: program.tw = tag nd(%2)  ; moves %2  # (nd ((lf 1), 2, (lf 3)))
-  let %4: program.tw = call f0 program.pin(%3) on nothing depth 1  ; moves %3  # (pin (nd ((lf 1), 2, (lf 3))))
-  let %5: program.rb = tag e  # e
-  let %6: program.rb = tag e  # e
-  let %7: (program.rb, num, program.rb) = tuple(%5, 1, %6)  ; moves %5 %6  # (e, 1, e)
-  let %8: program.rb = tag red(%7)  ; moves %7  # (red (e, 1, e))
-  let %9: program.rb = call f1 program.flip(%8) on nothing depth 1  ; moves %8  # (flip (red (e, 1, e)))
-  let %10: (program.lst num) = tag nil  # nil
-  let %11: (num, (program.lst num)) = tuple(1, %10)  ; moves %10  # (1, nil)
-  let %12: (program.lst num) = tag cons(%11)  ; moves %11  # (cons (1, nil))
-  let %13: (program.lst f64) = call f2 program.tof(%12) on nothing depth 1  ; moves %12  # (tof (cons (1, nil)))
-  let %14: (program.lst num) = tag nil  # nil
-  let %15: (num, (program.lst num)) = tuple(2, %14)  ; moves %14  # (2, nil)
-  let %16: (program.lst num) = tag cons(%15)  ; moves %15  # (cons (2, nil))
-  let %17: (num, (program.lst num)) = tuple(1, %16)  ; moves %16  # (1, (cons (2, nil)))
-  let %18: (program.lst num) = tag cons(%17)  ; moves %17  # (cons (1, (cons (2, nil))))
-  let %22: fn(num) -> num = closure by_ref id #0(x%19) "(id + 1)"
-    let %20: num = builtin pipe.id <id(any) -> any>[num]() on x%19  # id
-    let %21: num = method num.arith.+#0[num] by i0(%20) on 1  # (id + 1)
-    ret %21
+  let %0: program.tt = tag tl  # tl
+  let %1: program.tt = call f0 program.put(2, %0) on nothing depth 1  ; moves %0  # (put 2 tl)
+  let %2: program.tt = call f0 program.put(1, %1) on nothing depth 1  ; moves %1  # (put 1 (put 2 tl))
+  let %3: program.tw = tag lf(1)  # (lf 1)
+  let %4: program.tw = tag lf(3)  # (lf 3)
+  let %5: (program.tw, num, program.tw) = tuple(%3, 2, %4)  ; moves %3 %4  # ((lf 1), 2, (lf 3))
+  let %6: program.tw = tag nd(%5)  ; moves %5  # (nd ((lf 1), 2, (lf 3)))
+  let %7: program.tw = call f1 program.pin(%6) on nothing depth 1  ; moves %6  # (pin (nd ((lf 1), 2, (lf 3))))
+  let %8: program.rb = tag e  # e
+  let %9: program.rb = tag e  # e
+  let %10: (program.rb, num, program.rb) = tuple(%8, 1, %9)  ; moves %8 %9  # (e, 1, e)
+  let %11: program.rb = tag red(%10)  ; moves %10  # (red (e, 1, e))
+  let %12: program.rb = call f2 program.flip(%11) on nothing depth 1  ; moves %11  # (flip (red (e, 1, e)))
+  let %13: (program.lst num) = tag nil  # nil
+  let %14: (num, (program.lst num)) = tuple(1, %13)  ; moves %13  # (1, nil)
+  let %15: (program.lst num) = tag cons(%14)  ; moves %14  # (cons (1, nil))
+  let %16: (program.lst f64) = call f3 program.tof(%15) on nothing depth 1  ; moves %15  # (tof (cons (1, nil)))
+  let %17: (program.lst num) = tag nil  # nil
+  let %18: (num, (program.lst num)) = tuple(2, %17)  ; moves %17  # (2, nil)
+  let %19: (program.lst num) = tag cons(%18)  ; moves %18  # (cons (2, nil))
+  let %20: (num, (program.lst num)) = tuple(1, %19)  ; moves %19  # (1, (cons (2, nil)))
+  let %21: (program.lst num) = tag cons(%20)  ; moves %20  # (cons (1, (cons (2, nil))))
+  let %25: fn(num) -> num = closure by_ref id #0(x%22) "(id + 1)"
+    let %23: num = builtin pipe.id <id(any) -> any>[num]() on x%22  # id
+    let %24: num = method num.arith.+#0[num] by i0(%23) on 1  # (id + 1)
+    ret %24
   end  # (id + 1)
-  let %23: (program.lst num) = call f3 program.mp(%22, %18) on nothing depth 1  ; moves %18  # (mp (id + 1) (cons (1, (cons (2, nil)))))
-  let %24: program.tree = tag leaf  # leaf
-  let %25: program.tree = call f4 program.ins(3, %24) on nothing depth 1  ; moves %24  # (ins 3 leaf)
-  let %26: program.tree = call f4 program.ins(1, %25) on nothing depth 1  ; moves %25  # (ins 1 (ins 3 leaf))
-  let %27: program.tree = call f4 program.ins(2, %26) on nothing depth 1  ; moves %26  # (ins 2 (ins 1 (ins 3 leaf)))
-  let %28: (num, num) = tuple(10, 1)  # (10, 1)
-  let %29: program.shape = tag rect(%28)  ; moves %28  # (rect (10, 1))
-  let %30: program.shape = call f5 program.grow(%29) on nothing depth 1  ; moves %29  # (grow (rect (10, 1)))
-  let %31: (num, num) = tuple(2, 3)  # (2, 3)
-  let %32: program.shape = tag rect(%31)  ; moves %31  # (rect (2, 3))
-  let %33: program.shape = call f5 program.grow(%32) on nothing depth 1  ; moves %32  # (grow (rect (2, 3)))
-  let %34: (text, num) = tuple(lit1, 1)  # ("a", 1)
-  let %35: program.shape = tag named(%34)  ; moves %34  # (named ("a", 1))
-  let %36: program.shape = call f5 program.grow(%35) on nothing depth 1  ; moves %35  # (grow (named ("a", 1)))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i1, i3, i5(i4), i5(i2), i6, i7, i7, i7}(%4, %9, %13, %23, %27, %30, %33, %36)  # (print (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
+  let %26: (program.lst num) = call f4 program.mp(%25, %21) on nothing depth 1  ; moves %21  # (mp (id + 1) (cons (1, (cons (2, nil)))))
+  let %27: program.tree = tag leaf  # leaf
+  let %28: program.tree = call f5 program.ins(3, %27) on nothing depth 1  ; moves %27  # (ins 3 leaf)
+  let %29: program.tree = call f5 program.ins(1, %28) on nothing depth 1  ; moves %28  # (ins 1 (ins 3 leaf))
+  let %30: program.tree = call f5 program.ins(2, %29) on nothing depth 1  ; moves %29  # (ins 2 (ins 1 (ins 3 leaf)))
+  let %31: (num, num) = tuple(10, 1)  # (10, 1)
+  let %32: program.shape = tag rect(%31)  ; moves %31  # (rect (10, 1))
+  let %33: program.shape = call f6 program.grow(%32) on nothing depth 1  ; moves %32  # (grow (rect (10, 1)))
+  let %34: (num, num) = tuple(2, 3)  # (2, 3)
+  let %35: program.shape = tag rect(%34)  ; moves %34  # (rect (2, 3))
+  let %36: program.shape = call f6 program.grow(%35) on nothing depth 1  ; moves %35  # (grow (rect (2, 3)))
+  let %37: (text, num) = tuple(lit2, 1)  # ("a", 1)
+  let %38: program.shape = tag named(%37)  ; moves %37  # (named ("a", 1))
+  let %39: program.shape = call f6 program.grow(%38) on nothing depth 1  ; moves %38  # (grow (named ("a", 1)))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
   ret nothing
