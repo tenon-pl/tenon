@@ -464,3 +464,20 @@ w = (.xs v)
 (print (join v) w (list.concat w w) v)
 
 # expect stderr: [1, 2, 1, 2] [1, 2] [1, 2, 1, 2] (p2 (.xs = [1, 2], .n = 3))
+
+# ---
+# A field read where nothing moves the value while it is read: given to a call, taken apart by a case with
+# and without what its tag carries and as a tuple, a field of it read, read by a built-in, kept by a
+# function value and by a step, and read for a self tail call that binds the value again; the value is
+# read after.
+(import imports.flow)
+(type @derive show pt <pt: (x: num, tag: text)>)
+(type @derive show sw <on: [num] | off>)
+(type @derive show box <box: (name: text, inner: pt, xs: [num], pair: (text, num), s: sw)>)
+(def (named p:pt) (.tag p))
+(def (spin n:num b:box) (if (n < 1) (.name b) (spin (n - 1) (box ((.tag (.inner b)), (.inner b), (.xs b), (.pair b), (.s b)))) 0))
+(def (look b:box) (i = (.inner b) |> ys = (.xs b) |> pr = (.pair b) |> o = (.s b) |> w = (.x i) |> f:num->num = (id + (else 0 (list.index 0 ys))) |> ((named i), (case (pt (x, _)) x i), ((u, v) = pr |> (u, v + w)), (.tag i), (list.index 1 ys), (list.map (add w) ys), (list.map (id + (else 0 (list.index 0 ys))) ys), (f 10), (case off 0 (on _) 1 o), (spin 2 b), b)))
+(def (add k:num n:num) n + k)
+(print (look (box ("b", (pt (3, "p")), (list.concat (list.one 1) (list.one 2)), ("q", 4), (on (list.one 7))))))
+
+# expect stderr: (p, 3, (q, 7), p, 2, [4, 5], [2, 3], 11, 1, p, (box (.name = b, .inner = (pt (.x = 3, .tag = p)), .xs = [1, 2], .pair = (q, 4), .s = (on [7]))))

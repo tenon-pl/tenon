@@ -1,18 +1,21 @@
 # The IR of values a case takes apart and makes again: a list mapped, a tree a value is put in by
 # one of two branches, a branch that does not make the value and another tag beside; and values made in
-# the memory of ones of another tag or type, unless the arm makes one of the same tag and type too.
+# the memory of ones of another tag or type, unless the arm makes one of the same tag and type too; and a
+# text read before the branches that make the value.
 (def @junction (apply step x) (step x))
 (type @derive show (lst a) <nil | cons: (a, (lst a))>)
 (type @derive show tree <leaf | node: (tree, num, tree)>)
 (type @derive show shape <rect: (num, num) | named: (text, num)>)
 (type @derive show rb <e | red: (rb, num, rb) | black: (rb, num, rb)>)
 (type @derive show tw <lf: num | nd: (tw, num, tw)>)
+(type @derive show tt <tl | tn: (tt, num, text, tt)>)
 
 (def (mp f:num->num l:(lst num)) (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l))
 (def (ins x:num t:tree) (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t))
 (def (grow s:shape) (case (rect (w, h)) (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0) (named (n, k)) (named (n, k + 1)) s))
 (def (flip t:rb) (case e e (red (l, v, r)) (black ((flip l), v, (flip r))) (black (l, v, r)) (red ((flip l), v, (flip r))) t))
 (def (pin t:tw) (case (lf n) (lf n + 1) (nd (l, v, r)) (s = (lf v) |> (nd (s, v, r))) t))
+(def (put x:num t:tt) (case tl (tn (tl, x, "v", tl)) (tn (l, k, s, r)) (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0) t))
 (def (tof l:(lst num)) (case nil nil (cons (h, t)) (cons ((f64 h), (tof t))) l))
 
-(print (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
+(print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))

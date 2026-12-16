@@ -9,6 +9,7 @@ use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
 use super::eval::{Closure, Last, Run, Value, no_word_of, scoped};
 use crate::hash::FastMap;
+use std::collections::{BTreeMap, BTreeSet};
 use crate::ir::walk;
 use crate::ir::{self, Atom, Block, ClosureKind, Conv, DictExpr, FnDef, FnId, Form, IdRule, LocalId, LocalKind, ParamKind, Rhs, StmtKind, Tail, Ty};
 use crate::sema::defs::Def;
@@ -1428,6 +1429,11 @@ struct Cc<'f> {
     pinned: Vec<bool>,
     /// The locals a call of a built-in may borrow where they are (`lend`).
     lendable: Vec<bool>,
+    /// The fields the ownership pass binds to references (`Stmt::lends`), held nowhere: each read of the
+    /// local reads the field of the value again.
+    lent: Vec<Option<ir::Field>>,
+    /// The fields that may be read so (`kept_in_place`).
+    held: BTreeMap<LocalId, LocalId>,
     /// The closures of `f`, found when first asked.
     closures: std::cell::OnceCell<FastMap<LocalId, &'f ir::Closure>>,
     /// The statement being made, a read of a field, moves it out (`ir::own::fields_out`).
@@ -1473,6 +1479,9 @@ impl<'f> Cc<'f> {
         count(&f.body, &mut uses);
         let mut moves = FastMap::default();
         let naive = naive();
+        let mut cells = vec![false; n];
+        mark_cells(&f.body, false, &mut cells);
+        let held = held_in(f, &cells, naive);
         crate::ir::own::last_reads(f, &Default::default(), &[], &Default::default(), &mut |s, mut m| {
             if s.take
                 && let StmtKind::Let(_, Rhs::Atom(Atom::Local(y))) = s.kind
@@ -1485,10 +1494,9 @@ impl<'f> Cc<'f> {
                 moves.insert(std::ptr::from_ref(s) as usize, m);
             }
         }, &mut |_, _| {});
-        let mut cells = vec![false; n];
-        mark_cells(&f.body, false, &mut cells);
+        let held = kept_in_place(f, held, &moves);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1614,7 +1622,7 @@ impl<'f> Cc<'f> {
                     all
                 })
             };
-            let fields = crate::ir::own::fields_out(stmts, &self.f.locals, closures, |i, x| self.moved(stmts[i], &all_ops[i], here).place(x).is_some());
+            let fields = crate::ir::own::fields_out(stmts, &self.f.locals, closures, &self.held, |i, x| self.moved(stmts[i], &all_ops[i], here).place(x).is_some());
             let mut out: Vec<usize> = fields.into_iter().flatten().filter(|(_, out)| *out).map(|(i, _)| i).collect();
             out.sort_unstable();
             out
@@ -1639,6 +1647,11 @@ impl<'f> Cc<'f> {
                     continue;
                 }
                 StmtKind::Let(l, Rhs::Closure(_)) if self.inline[*l as usize].is_some() => continue,
+                StmtKind::Let(l, Rhs::Field(x)) if self.lent_field(*l, x, &pending) => {
+                    self.lent[*l as usize] = Some(x.clone());
+                    self.blk[*l as usize] = here.0;
+                    continue;
+                }
                 _ => {}
             }
             let k = self.consumable(&pending, &all_ops[i - 1]);
@@ -1721,6 +1734,21 @@ impl<'f> Cc<'f> {
         self.fuse(&mut fused);
         let ret = self.operand(ret, &mut fused, here)?;
         Ok(BlockCode { stmts: out.into(), ret })
+    }
+
+    /// Whether `l`, bound to the field `x`, is read from the value at each read (`kept_in_place`), the value
+    /// being held in a place of the frame.
+    fn lent_field(&self, l: LocalId, x: &ir::Field, pending: &[(LocalId, Opd)]) -> bool {
+        let Atom::Local(on) = x.on else { return false };
+        self.held.contains_key(&l) && !self.fusing[on as usize] && !pending.iter().any(|(p, _)| *p == on)
+    }
+
+    /// The local whose place holds the value a field read in place reads, for `l`.
+    fn held_in(&self, mut l: LocalId) -> LocalId {
+        while let Some(ir::Field { on: Atom::Local(on), .. }) = &self.lent[l as usize] {
+            l = *on;
+        }
+        l
     }
 
     /// Whether the statement being made takes a local out of a place the code of the temporary `l` reads,
@@ -1907,6 +1935,12 @@ impl<'f> Cc<'f> {
             self.fusing[l as usize] = false;
             return Ok(fused.remove(i).1);
         }
+        if let Some(x) = self.lent[l as usize].clone() {
+            let taking = std::mem::replace(&mut self.takes_field, false);
+            let e = self.field(&x, fused, here);
+            self.takes_field = taking;
+            return Ok(Opd::Ex(e?));
+        }
         if self.is_fn(l) && (self.statics[l as usize].is_some() || self.fnp[l as usize].is_some()) {
             let src = self.fn_src(a, fused, here)?;
             return Ok(Opd::Ex(Ex::V(Box::new(move |cx| src.value(cx, false).map(Value::Fn)))));
@@ -2026,7 +2060,7 @@ impl<'f> Cc<'f> {
     fn field(&mut self, x: &ir::Field, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let Atom::Local(l) = x.on else { return Err("a field of no local".into()) };
         let at = x.at.clone();
-        if self.fusing[l as usize] {
+        if self.fusing[l as usize] || self.lent[l as usize].is_some() {
             let e = self.operand(&x.on, fused, here)?.e();
             return Ok(Ex::V(Box::new(move |cx| field_of(&e(cx)?, &at).cloned())));
         }
@@ -2086,7 +2120,7 @@ impl<'f> Cc<'f> {
     /// allows.
     fn lend(&mut self, a: &Atom, here: Here) -> Option<u32> {
         let Atom::Local(l) = *a else { return None };
-        if !self.lends(l) || self.takes(l, here) {
+        if !self.lends(l) || self.lent[l as usize].is_some() || self.takes(l, here) {
             return None;
         }
         match self.slot(l) {
@@ -2157,6 +2191,7 @@ impl<'f> Cc<'f> {
         match a {
             Atom::Local(l) if self.is_fn(*l) => Touch::Any,
             Atom::Local(l) if self.fusing[*l as usize] => self.fused_reads[*l as usize].as_ref().map_or(Touch::Any, |ls| Touch::Locals(ls.to_vec())),
+            Atom::Local(l) if self.lent[*l as usize].is_some() => Touch::Locals(vec![*l, self.held_in(*l)]),
             Atom::Local(l) => Touch::Locals(vec![*l]),
             _ => Touch::Locals(Vec::new()),
         }
@@ -2343,6 +2378,9 @@ impl<'f> Cc<'f> {
     /// The code that reads the tag of the value of a sum `l` holds, where it can without a copy.
     fn tag_of(&mut self, l: LocalId) -> Option<TagCode> {
         let tag = |v: &Value| if let Value::Sum(t, _) = v { Some(*t) } else { None };
+        if self.lent[l as usize].is_some() {
+            return None;
+        }
         Some(match (self.slot(l), self.byref) {
             (At::Own(s), false) => Box::new(move |cx| tag(&cx.own[s as usize])),
             (At::Own(s), true) => Box::new(move |cx| tag(&cx.plain[s as usize])),
@@ -2502,6 +2540,7 @@ impl<'f> Cc<'f> {
         };
         let (mut free, mut free_fns) = (Vec::new(), Vec::new());
         for l in used {
+            let l = self.held_in(l);
             if let Some(s) = &self.statics[l as usize] {
                 free.extend_from_slice(&s.free);
                 free_fns.extend_from_slice(&s.free_fns);
@@ -3396,6 +3435,64 @@ fn count(b: &Block, uses: &mut [u32]) {
 
 /// Marks the locals code run while the frame is borrowed binds: inside the closure of a step,
 /// where `inside`, every local bound, the closures' parameters and copies too.
+/// The reads of fields, other than numbers, of values bound once outside cells, each with the local
+/// whose place holds the value it reads a field of; not those in a block that changes the value, which
+/// may move them out (`own::fields_out`).
+fn held_in(f: &FnDef, cells: &[bool], naive: bool) -> BTreeMap<LocalId, LocalId> {
+    fn block(b: &Block, f: &FnDef, cells: &[bool], bound: &[u32], out: &mut BTreeMap<LocalId, LocalId>) {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| block(b, f, cells, bound, out));
+        }
+        let changed: Vec<LocalId> = b.stmts.iter().filter_map(|s| match &s.kind {
+            StmtKind::Let(_, Rhs::Change(ir::Change { on: Atom::Local(x), .. })) => Some(*x),
+            _ => None,
+        }).collect();
+        for s in &b.stmts {
+            if let StmtKind::Let(l, Rhs::Field(ir::Field { on: Atom::Local(on), .. })) = &s.kind
+                && !changed.contains(on)
+                && !cells[*l as usize]
+                && !matches!(f.local(*l).ty, Ty::Fn(..))
+                && f.local(*l).ty.carrier() != Some(crate::host::rep::Carrier::Word)
+            {
+                let root = out.get(on).copied().unwrap_or(*on);
+                if !cells[root as usize] && bound[root as usize] <= 1 {
+                    out.insert(*l, root);
+                }
+            }
+            if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+                walk::blocks(r).for_each(|b| block(b, f, cells, bound, out));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    if !naive {
+        let mut bound = vec![0u32; f.locals.len()];
+        crate::ir::own::count_binds(&f.body, &mut bound);
+        block(&f.body, f, cells, &bound, &mut out);
+    }
+    out
+}
+
+/// Of the fields `held`, those read again from the value at each read (`Cc::lent_field`): no statement
+/// moves the value while they may still be read, the value being moved where `moves` says either way.
+fn kept_in_place(f: &FnDef, mut held: BTreeMap<LocalId, LocalId>, moves: &FastMap<usize, Vec<LocalId>>) -> BTreeMap<LocalId, LocalId> {
+    if held.is_empty() {
+        return held;
+    }
+    let roots: BTreeSet<LocalId> = held.values().copied().collect();
+    let mut later = BTreeSet::new();
+    crate::ir::own::last_reads(f, &Default::default(), &[], &held, &mut |s, m| {
+        let before = moves.get(&(std::ptr::from_ref(s) as usize));
+        for r in &roots {
+            if m.contains(r) != before.is_some_and(|b| b.contains(r)) {
+                later.insert(*r);
+            }
+        }
+    }, &mut |_, _| {});
+    held.retain(|_, r| !later.contains(r));
+    held
+}
+
 fn mark_cells(b: &Block, inside: bool, cells: &mut [bool]) {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| mark_cells(b, inside, cells));
