@@ -642,3 +642,12 @@ os = (opt.some 4)
 (print (z 1) (w 5))
 
 # expect stderr: ([1, 1], 1) ([5, 5], 5)
+
+# ---
+# A field taken out of a value that a part takes by reference, as a field of it is lent to a closure before.
+(import imports.flow)
+(type @derive show tr <lf | nd: (tr, num, text, tr)>)
+(def (ins x:num t:tr) (case lf (nd (lf, x, "v", lf)) (nd (l, k, s, r)) (if ((x < k) && (s == "v")) (nd ((ins x l), k, s, r)) (nd (l, k, s, (ins x r))) 0) t))
+(print (ins 1 (ins 5 lf)))
+
+# expect stderr: (nd ((nd (lf, 1, v, lf)), 5, v, lf))

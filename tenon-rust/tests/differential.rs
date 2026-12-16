@@ -2,8 +2,9 @@
 //! compiled to Rust in the workspace `target/tenon-rust-diff` (a module per program, a library
 //! crate or more per file, the toy host's code linked as `crate::toy`) and run there by one
 //! executable: what each prints, its value as its `show` writes it, its error and the toy's memo
-//! hits are those the closure compilation gives. Some files again with every function cut into
-//! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`; all again with every
+//! hits are those the closure compilation gives. All again with every function cut into
+//! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`, and into parts of
+//! 2 levels and 4 statements, in `target/tenon-rust-diff-cut24`; all again with every
 //! closure passed with its Rust type erased, in `target/tenon-rust-diff-erased`. No crate raises rustc's
 //! `recursion_limit`.
 
@@ -226,27 +227,27 @@ fn write_workspace(dir: &Path, root: &Path, cases: &[Case], parts: &[Part]) {
 
 #[test]
 fn compiled_programs_give_what_the_closure_compilation_gives() {
+    compare(&all_files(), tenon_rust::Budget::from_env(), "target/tenon-rust-diff");
+}
+
+fn all_files() -> Vec<PathBuf> {
     let root = root();
-    let paths = [files(&root.join("tests/lang")), files(&root.join("tests/bench"))].concat();
-    compare(&paths, tenon_rust::Budget::from_env(), "target/tenon-rust-diff");
+    [files(&root.join("tests/lang")), files(&root.join("tests/bench"))].concat()
 }
 
 #[test]
 fn programs_cut_everywhere_give_the_same() {
-    let lang = root().join("tests/lang");
-    let names = [
-        "both-paths", "compiled-deep", "eval-change", "eval-function-value-copies", "eval-global-takes", "eval-inline-calls", "eval-moved-values", "eval-run-settings", "eval-shared-takes",
-        "fn-several-lacking", "found-ir", "found-rust", "rebinding", "run-recursion", "run-tail-calls", "tuples-long", "variables-doc",
-    ];
-    let paths: Vec<PathBuf> = names.iter().map(|n| lang.join(format!("{n}.tn"))).collect();
-    compare(&paths, tenon_rust::Budget { depth: 1, width: 1, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-cut");
+    compare(&all_files(), tenon_rust::Budget { depth: 1, width: 1, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-cut");
+}
+
+#[test]
+fn programs_cut_in_small_parts_give_the_same() {
+    compare(&all_files(), tenon_rust::Budget { depth: 2, width: 4, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-cut24");
 }
 
 #[test]
 fn programs_with_every_closure_erased_give_the_same() {
-    let root = root();
-    let paths = [files(&root.join("tests/lang")), files(&root.join("tests/bench"))].concat();
-    compare(&paths, tenon_rust::Budget { levels: 0, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-erased");
+    compare(&all_files(), tenon_rust::Budget { levels: 0, ..tenon_rust::Budget::DEFAULT }, "target/tenon-rust-diff-erased");
 }
 
 /// Compiles the programs of the files `paths` within `budget` in the workspace `dir` and runs them.
