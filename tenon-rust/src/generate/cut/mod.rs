@@ -138,8 +138,15 @@ pub(super) struct Cutting<'f> {
     /// one the locals bound so.
     lent: FxHashMap<LocalId, LocalId>,
     lent_to: FxHashMap<LocalId, Vec<LocalId>>,
+    /// The number of times `lent` changed, and the answers of `live_block` for each block and
+    /// local with that number when found.
+    lends: u32,
+    live: FxHashMap<(usize, LocalId), (u32, (bool, bool))>,
     holders: Option<std::rc::Rc<Holders>>,
     conts: Vec<Cont<'f>>,
+    /// For each part being written, the length of `conts` where it starts, and for the locals
+    /// asked whether the code after it that `conts` below that length holds reads them.
+    outs: Vec<(usize, FxHashMap<LocalId, bool>)>,
     /// The number of statements of each block, by its address (`size`).
     sizes: FxHashMap<usize, u32>,
     /// The first block of `declared` inside the closure that borrows global variables around the
@@ -166,8 +173,11 @@ impl Cutting<'_> {
             pinned: FxHashSet::default(),
             lent: FxHashMap::default(),
             lent_to: FxHashMap::default(),
+            lends: 0,
+            live: FxHashMap::default(),
             holders: None,
             conts: Vec::new(),
+            outs: Vec::new(),
             sizes: FxHashMap::default(),
             captured_below: 0,
             index: None,
@@ -182,6 +192,7 @@ impl Cutting<'_> {
     pub(super) fn lend(&mut self, l: LocalId, o: LocalId) {
         if self.lent.insert(l, o) != Some(o) {
             self.lent_to.entry(o).or_default().push(l);
+            self.lends += 1;
         }
     }
 }
