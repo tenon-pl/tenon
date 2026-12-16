@@ -97,9 +97,12 @@ impl<'j, 'a> Typed<'j, 'a> {
         let mut s = Solver::new(self.scope.roles.clone());
         let mut j = group(&mut s, &typed);
         let r = j.solved(&mut s, self.scope);
-        let changed = match r {
-            Err(e) => Change::Wrong(e),
-            Ok(()) => {
+        let reads = |d: &DefCheck| d.last != Some(&Ty::Nothing);
+        let at_call = self.read.iter().zip(&typed).position(|(a, b)| !reads(a) && reads(b));
+        let changed = match (at_call, r) {
+            (Some(k), _) => Change::AtCall(k, reader(&j, &s, k)),
+            (None, Err(e)) => Change::Wrong(e),
+            (None, Ok(())) => {
                 let again = j.found(&s, self.scope);
                 let mut all = self.found.iter().zip(&again).enumerate();
                 all.find_map(|(k, ((_, a), (_, b)))| match a.params.len() == b.params.len() {
