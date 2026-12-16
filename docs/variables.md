@@ -193,6 +193,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - The steps on the right side are steps of this run and read and write this run's local variables.
 - The right side is always a scope, even when it is one step: the assignment in `t = (keep = 0)` lasts only to the end of the right side and does not affect later steps (so it does nothing and gives a warning).
 - The set of local variables of a run is not limited by the scopes of sequences.
+  - A local variable is that name's variable from where its binding is written to the end of the run, wherever the binding is written: a step, a sequence, an argument of a call, a branch of `if` or `case`. Only the names of a `case` pattern belong to their branch ([Sum types, case and type definitions](sums.md#case) section 4). Whether it can be read at a place is decided by the check below (**Bound before read**).
   - A function parameter reads and writes those of the run that wrote it.
   - An `@inline` call is in the run at the call site, and the local variables its body binds belong to each expansion; they cannot be read after the call ([Function definitions](functions.md#calls-closures) sections 3 and 4).
 - Global variables are looked up dynamically along the call chain (section 1); local variables take no part in this lookup.

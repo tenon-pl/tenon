@@ -696,7 +696,9 @@ fn a_name_bound_in_a_branch_of_a_case_is_seen_by_the_later_items() {
     assert_eq!(shown(&mut s, "(case (a p) (y = p) b (y = 2) (a 1))"), "");
     assert!(shown(&mut s, "(y 1)").starts_with("error: y is a value variable, which takes no arguments"));
     assert_eq!(shown(&mut s, "(case (a p) ((u, w) = (p, 1)) b ((u, w) = (1, 2)) (a 1))"), "");
-    assert_eq!(shown(&mut s, "(w 1)"), "error: unknown name w");
+    assert!(shown(&mut s, "(w 1)").starts_with("error: w is a value variable, which takes no arguments"));
+    assert_eq!(shown(&mut s, "(case (a p) p b 2 (a 1))"), "1");
+    assert_eq!(shown(&mut s, "(p 1)"), "error: unknown name p");
 }
 
 /// What `call` shows after `defs`, then from its first run after `again` puts a definition in

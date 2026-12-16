@@ -1,6 +1,7 @@
-# Where the names bound in the branches of a case are seen after it. `(NAME 1)` tells: a name
-# seen as a value variable is an error of its own; one not seen reads as a group.
-# A name bound in a branch is a variable after the case, which the check finds may be unbound.
+# A binding in a branch of case binds that name's local variable to the end of the run, whatever
+# its form; only the names of the pattern are the branch's own. `(NAME 1)` tells: a name seen as a
+# value variable is an error of its own; one not seen reads as a group.
+# Reading it after the case is the check's error: it counts as bound only in its branch.
 (type t <a: num | b>)
 (def (f x:t) (case (a p) (z = p) b (z = 5) x) |> z)
 (f b)
@@ -16,32 +17,47 @@
 # expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
 
 # ---
-# A binding that is the last step of the body of a branch of a tag that carries nothing is seen
-# after its own case...
+# The last step of a branch of a tag that carries a value, two levels out.
 (type t <a: num | b>)
-(def (f x:t) (case (a p) ((case (a r) (y = r) b (z = 5) x) |> (z 1)) b 2 x))
+(def (f x:t) (case (a p) ((case (a q) (2 |> z = q) b 3 x) |> 4) b 2 x) |> (z 1))
 (f b)
 
 # expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
-# ...but not after the case around it.
+# A binding that is the body of a branch of a tag that carries nothing, after its own case...
+(type t <a: num | b>)
+(def (f x:t) (case (a p) (y = p) b (z = 5) x) |> (z 1))
+(f b)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# ...and after the case around it.
 (type t <a: num | b>)
 (def (f x:t) (case (a p) ((case (a r) (y = r) b (z = 5) x) |> 1) b 2 x) |> (z 1))
 (f b)
 
-# expect error: expected ), found 1
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
-# Names bound by taking a tuple apart are not seen after the case.
+# The last step of that body, written with parentheses, after the case around it.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((case (a q) q b (1 |> z = 5) x) |> 4) b 2 x) |> (z 1))
+(f b)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# Names bound by taking a tuple apart.
 (type t <a: num | b>)
 (def (f x:t) (case (a p) ((u, w) = (p, 1) |> u) b 2 x) |> (w 1))
 (f b)
 
-# expect error: expected ), found 1
+# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
-# Nor are the names of the pattern.
+# Not the names of the pattern.
 (type t <a: num | b>)
 (def (f x:t) (case (a p) p b 2 x) |> p)
 (f b)
@@ -49,16 +65,31 @@
 # expect error: unknown name p
 
 # ---
-# Nor a binding written directly as an argument of a value parameter.
+(type t <a: num | b>)
+(def (f x:t) (case (a p) p b 2 x) |> (p 1))
+(f b)
+
+# expect error: unknown name p
+
+# ---
+# A binding written as an argument of a value parameter of a call of two parameters...
 (type t <a: num | b>)
 (def (two v:num w:num) v + w)
 (def (f x:t) (case (a p) (two 1 (v = p)) b 2 x) |> (v 1))
 (f b)
 
-# expect error: expected ), found 1
+# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
-# The only argument of a call of one parameter is a step before it, which counts.
+(type t <a: num | b>)
+(def (two v:num w:num) v + w)
+(def (f x:t) (case (a p) (two (v = p) 1) b 2 x) |> (v 1))
+(f b)
+
+# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+
+# ---
+# ...and of a call of one parameter.
 (type t <a: num | b>)
 (def (idn v:num) v)
 (def (f x:t) (case (a p) (idn (v = p)) b 2 x) |> (v 1))
@@ -67,9 +98,108 @@
 # expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
-# A name bound in a branch of a top-level case is seen by the later statements.
+# A branch written after the binding sees it, of case...
+(type t <a: num | b>)
+(def (f x:t) (case (a p) (z = p |> 1) b (z 1) x))
+(f b)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# ...and of if.
+(import imports.flow)
+(def (f n:num) n |> (if (id > 1) (z = 1 |> 1) (z 1)))
+(f 3)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# A binding in a branch of if, also in a nested if and as an argument of a value parameter.
+(import imports.flow)
+(def (two v:num w:num) v + w)
+(def (f n:num) n |> (if (id > 1) ((if (id > 2) (two 1 (z = 1)) 0) |> 1) 2) |> (z 1))
+(f 3)
+
+# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+
+# ---
+# A function variable bound in a branch of case is that variable after it...
+(import imports.flow)
+(type t <a: num | b>)
+(def (f x:t) (case (a p) (g:num->num = (id + p) |> 1) b 2 x) |> (g 1))
+(f b)
+
+# expect error: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
+
+# ---
+(import imports.flow)
+(type t <a: num | b>)
+(def (f x:t) (case (a p) (g:num->num = (id + p) |> 1) b 2 x) |> g = 3 |> g)
+(f b)
+
+# expect error: g is a function variable, so it cannot hold the value 3 gives
+
+# ---
+# ...as in a branch of if.
+(import imports.flow)
+(def (f n:num) n |> (if (id > 1) (g:num->num = (id + 1) |> 1) 2) |> (g 1))
+(f 3)
+
+# expect error: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
+
+# ---
+# A function variable of the pattern is the branch's own.
+(import imports.flow)
+(type t <a: num->num | b>)
+(def (f x:t) (case (a g:num->num) (g 1) b 2 x) |> (g 1))
+(f b)
+
+# expect error: unknown name g
+
+# ---
+# A variable has one kind: a value variable a branch binds holds no function after the case.
+(import imports.flow)
+(type t <a: num | b>)
+(def (f x:t) (case (a p) ((u, w) = (p, 1) |> u) b 2 x) |> w:num->num = (id + 1) |> (w 3))
+(f b)
+
+# expect error: w is a value variable, so it cannot hold a function value
+
+# ---
+# A variable bound before the case and assigned in a branch keeps that value; a name of the
+# pattern hides it in the branch only.
+(type t <a: num | b>)
+(def (two v:num w:num) v + w)
+(def (f x:t) z = 0 |> (case (a p) (two 1 (z = p)) b 2 x) |> z)
+(def (g x:t) p = 0 |> (case (a p) p b 2 x) |> p)
+(print (f (a 7)) (f b) (g (a 7)))
+
+# expect stderr: 7 0 0
+# expect warning: f: z does not read the previous step's output, which is dropped
+# expect warning: g: p does not read the previous step's output, which is dropped
+
+# ---
+# A name bound in a branch of a top-level case is seen by the later statements...
 (type t <a: num | b>)
 (case (a p) (y = p) b (y = 2) (a 1))
 (y 1)
 
 # expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
+
+# ---
+# ...also one written as an argument of a value parameter, which NAME = VALUE does not make a
+# global variable.
+(type t <a: num | b>)
+(def (two v:num w:num) v + w)
+(case (a p) (two 1 (y = p)) b 2 (a 1))
+y = "s"
+
+# expect error: y = "s": y is a local variable of the statements before; NAME = VALUE defines a global variable
+
+# ---
+(type t <a: num | b>)
+(def (two v:num w:num) v + w)
+(case (a p) (two 1 (y = p)) b 2 (a 1))
+y
+
+# expect error: the program reads variable y where it may be unbound: bind it (y = ...) before the read, not in an argument of a call

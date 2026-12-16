@@ -69,7 +69,9 @@ pub(crate) fn seq_of(mut stages: Vec<Pipe>) -> Pipe {
 /// again.
 #[derive(Clone, Default)]
 pub(crate) struct FnVars {
-    list: Vec<(Sym, Ty)>,
+    /// Each with whether it is seen: a name of a pattern is not, after its branch.
+    list: Vec<(Sym, Ty, bool)>,
+    /// By name, the places in `list` where it is seen.
     at: crate::hash::FastMap<Sym, Vec<usize>>,
 }
 
@@ -82,16 +84,35 @@ impl PartialEq for FnVars {
 impl FnVars {
     pub(crate) fn push(&mut self, f: (Sym, Ty)) {
         self.at.entry(f.0).or_default().push(self.list.len());
-        self.list.push(f);
+        self.list.push((f.0, f.1, true));
     }
 
     pub(crate) fn truncate(&mut self, n: usize) {
         while self.list.len() > n {
-            let (f, _) = self.list.pop().expect("a function variable");
-            let at = self.at.get_mut(&f).expect("a function variable's places");
-            at.pop();
-            if at.is_empty() {
-                self.at.remove(&f);
+            let (f, _, seen) = self.list.pop().expect("a function variable");
+            if seen {
+                self.drop_last(f);
+            }
+        }
+    }
+
+    fn drop_last(&mut self, f: Sym) {
+        let at = self.at.get_mut(&f).expect("a function variable's places");
+        at.pop();
+        if at.is_empty() {
+            self.at.remove(&f);
+        }
+    }
+
+    /// Ends a branch whose function variables start at `start`: those named `own`, the names of
+    /// its pattern, are no longer seen.
+    pub(crate) fn end_branch(&mut self, start: usize, own: &[Sym]) {
+        for f in own {
+            while let Some(&i) = self.at.get(f).and_then(|at| at.last())
+                && i >= start
+            {
+                self.list[i].2 = false;
+                self.drop_last(*f);
             }
         }
     }
@@ -100,8 +121,8 @@ impl FnVars {
         self.list.len()
     }
 
-    pub(crate) fn iter(&self) -> std::slice::Iter<'_, (Sym, Ty)> {
-        self.list.iter()
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Sym, &Ty)> {
+        self.list.iter().filter(|(_, _, seen)| *seen).map(|(f, t, _)| (f, t))
     }
 
     /// The type of the last binding of `f` among the first `before`.
@@ -116,7 +137,7 @@ impl IntoIterator for FnVars {
     type Item = (Sym, Ty);
     type IntoIter = std::vec::IntoIter<(Sym, Ty)>;
     fn into_iter(self) -> Self::IntoIter {
-        self.list.into_iter()
+        self.list.into_iter().filter(|(_, _, seen)| *seen).map(|(f, t, _)| (f, t)).collect::<Vec<_>>().into_iter()
     }
 }
 
@@ -440,11 +461,18 @@ impl<'a> Elab<'a> {
 
     /// `n = p`: the value of `p` bound to the value variable `n`, the type `ty` written for it.
     pub(crate) fn bind(&mut self, n: Sym, ty: Option<Ty>, p: Pipe) -> Result<Pipe, String> {
+        self.bind_as(n, ty, p, false)
+    }
+
+    /// `bind`, where `own` tells that `n` is a name of the pattern of a branch of `case`.
+    pub(crate) fn bind_as(&mut self, n: Sym, ty: Option<Ty>, p: Pipe, own: bool) -> Result<Pipe, String> {
         if let Some(k) = self.other_kind(n, "value") {
             return Err(format!("{n} is a {k} variable, so it cannot hold the value {} gives", stage(&p)));
         }
         self.local_name(n)?;
-        if !self.value_var(n) {
+        if own {
+            self.values.push_own(n);
+        } else if !self.value_var(n) {
             self.values.push(n);
         }
         Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))

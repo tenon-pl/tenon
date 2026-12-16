@@ -1085,9 +1085,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
     fn branch_slot(&mut self, n: Sym, t: Option<&Ty>) -> Result<Slot, String> {
         self.local_name(n)?;
         let Some(ty) = t.filter(|t| t.is_function()) else {
-            if !self.values.has(&n) {
-                self.values.push(n);
-            }
+            self.values.push_own(n);
             return Ok(Slot::Local(self.local(n), Holds::Value));
         };
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
@@ -1137,8 +1135,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         if !default && let Some(first) = missing.first() {
             return Err(format!("case on {} has no branch for {}: write {first} BODY, or _ BODY", alias.shown(), missing.join(" and ")));
         }
-        let (fns, outer) = (self.fns.len(), self.apart.len());
-        let mut case = self.values.open_case();
+        let outer = self.apart.len();
         let mut out: Vec<(Branch, Option<Ty>, Pipe)> = Vec::with_capacity(pats.len());
         for (p, pair) in pats.iter().zip(branches.chunks(2)) {
             let carries = p.tag.as_ref().map(|(_, a, i)| alias.tags[names.binary_search(&a.tags[*i].name).expect("a tag of the sum")].carries.clone());
@@ -1148,7 +1145,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 None => (Form::Whole, Some(alias.ty.clone())),
             };
             let mut steps = Vec::new();
-            self.values.open_branch();
+            let (values, fns) = (self.values.mark(), self.fns.len());
             for (n, _) in p.binds.iter().filter(|(n, _)| *n != Sym::UNDERSCORE) {
                 self.apart.push(*n, apart((*n).into()));
             }
@@ -1179,7 +1176,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
                     let given = crate::sema::ast::given_value();
                     steps.push(match self.branch_type(*v, *t, &p.text)? {
                         Some(t) if t.is_function() => Pipe::Bind(self.branch_slot(*v, Some(&t))?, given.into(), Default::default(), None),
-                        t => self.bind(*v, t, given)?,
+                        t => self.bind_as(*v, t, given, true)?,
                     });
                 }
                 _ => unreachable!("one name or a tuple"),
@@ -1191,8 +1188,9 @@ impl<'a> crate::sema::elab::Elab<'a> {
             let binds = steps.len() > 1;
             self.apart.truncate(outer);
             let body = crate::sema::elab::seq_of(steps);
-            self.values.close_branch(&mut case, body.branch_binds());
-            self.fns.truncate(fns);
+            self.values.end_branch(values);
+            let own: Vec<Sym> = p.binds.iter().map(|(n, _)| *n).collect();
+            self.fns.end_branch(fns, &own);
             out.push((Branch { tag: p.tag.as_ref().map(|(_, a, i)| a.tags[*i].name), form, pat: p.text.clone(), binds, fields: p.fields.clone() }, on, body));
         }
         let nothing_at: Vec<bool> = out.iter().map(|(s, _, b)| !crate::sema::judge::gives(b, s.form != Form::Bare)).collect();
@@ -1202,11 +1200,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         }
         let idle = default && missing.is_empty();
         let value = value.map(|v| self.stage(v)).transpose()?;
-        let p = case_on(&alias, out, nothing, idle, value);
-        let Pipe::App(fun, args) = &p else { unreachable!("a case is a call") };
-        let reached: Vec<bool> = (0..case.branches()).map(|i| !matches!(fun.param_ty(args, i), Some(t) if !t.is_step())).collect();
-        self.values.close_case(case, &reached);
-        Ok(p)
+        Ok(case_on(&alias, out, nothing, idle, value))
     }
 }
 
