@@ -125,6 +125,32 @@ fn making_code_looks_at_each_part_a_bounded_number_of_times() {
 }
 
 #[test]
+fn closures_look_up_each_capture_once() {
+    super::install();
+    let looked = |source: String| {
+        let p = passes(&source);
+        let before = crate::ir::CAPTURES_LOOKED.with(std::cell::Cell::get);
+        crate::ir::compile(&p).unwrap();
+        crate::ir::CAPTURES_LOOKED.with(std::cell::Cell::get) - before
+    };
+    let each = |n: usize, f: &dyn Fn(usize) -> String, sep: &str| (0..n).map(f).collect::<Vec<_>>().join(sep);
+    let head = "(def @junction (apply step x) (step x))\n";
+    let params = |n: usize| each(n, &|k| format!("p{k}:num"), " ");
+    let call = |n: usize| format!("(f {})", each(n, &|_| "1".into(), " "));
+    let wide = |n: usize| format!("{head}(def (f {}) h:num->num = (x:num = id |> x + {}) |> (h 1))\n{}", params(n), each(n, &|k| format!("p{k}"), " + "), call(n));
+    let nested = |n: usize| {
+        let open = each(n, &|k| format!("h{k}:num->num = (x{k}:num = id |> "), "");
+        let close = each(n, &|k| if k + 1 < n { format!(") |> (h{} x{})", n - 1 - k, n - 2 - k) } else { ") |> (h0 1)".into() }, "");
+        format!("{head}(def (f {}) {open}x{} + {}{close})\n{}", params(n), n - 1, each(n, &|k| format!("p{k}"), " + "), call(n))
+    };
+    // Nested function values each copy every parameter: the captures grow with the square.
+    for (name, shape, n, most) in [("one function value", &wide as &dyn Fn(usize) -> String, 1000, 22), ("nested function values", &nested, 100, 44)] {
+        let (one, two) = (looked(shape(n)), looked(shape(2 * n)));
+        assert!(one > 0 && two * 10 <= one * most, "{name}: {one} then {two}");
+    }
+}
+
+#[test]
 fn an_error_in_an_argument_read_as_written_is_said_after_a_bounded_number_of_solves() {
     super::install();
     let looked = |source: String| {

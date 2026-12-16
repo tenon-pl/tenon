@@ -42,6 +42,17 @@ pub type FnId = u32;
 pub type GlobalId = u32;
 pub type ImplId = u32;
 
+#[cfg(test)]
+thread_local! {
+    /// How many captures lowering and the lint looked up, each a lookup of its own.
+    pub(crate) static CAPTURES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn capture_looked() {
+    CAPTURES_LOOKED.with(|n| n.set(n.get() + 1));
+}
+
 /// A program: its global variables, the implementations its dictionaries name, its functions
 /// and the code of its top level, which gives the program's value.
 #[derive(Clone, Debug)]
