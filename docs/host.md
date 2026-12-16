@@ -918,7 +918,7 @@ Queries that do not change the session:
 
 **Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
 
-**`testing`** (feature `testing`): test runners shared by the two crates.
+**`testing`** (feature `testing`): test runners shared by the two crates. It is for tests only, and its API may change in any version: a host that tests with it pins that version.
 
 - `lang_files(&LangFiles { dir, libs })` is the `main` of a test that does not use libtest. Each program of each `.tn` under `dir` is read, checked and run in a child process, and the results are compared with the `# expect` lines (`UPDATE_GOLDEN=1` rewrites them).
   - Each program is run a second time with its code made `testing::naively`: every value stored, read by copying and kept until its frame ends. What it gives is to be the same; a difference is written as `# expect naively: ...` lines. So a program tested gives the same each time it runs in one process.
