@@ -105,6 +105,26 @@ fn what_is_written_nests_to_any_depth() {
 }
 
 #[test]
+fn making_code_looks_at_each_part_a_bounded_number_of_times() {
+    super::install();
+    let looked = |source: String| {
+        let p = passes(&source);
+        let before = crate::interp::exec::LOOKED_AT.with(std::cell::Cell::get);
+        execute(&p, &Options::default()).unwrap();
+        crate::interp::exec::LOOKED_AT.with(std::cell::Cell::get) - before
+    };
+    let ands = |n: usize| format!("x = 1\n{}x{}", "(x && ".repeat(n), ")".repeat(n));
+    let swaps = |n: usize| {
+        let steps: String = (1..n).map(|k| format!("(a{k}, b{k}) = (sw a{} b{})\n", k - 1, k - 1)).collect();
+        format!("(def (sw a b) (b, a))\na0 = 1\nb0 = 2\n{steps}a{}", n - 1)
+    };
+    for (name, shape) in [("nested steps", &ands as &dyn Fn(usize) -> String), ("tuples taken apart", &swaps)] {
+        let (one, two) = (looked(shape(1000)), looked(shape(2000)));
+        assert!(one > 0 && two * 10 <= one * 22, "{name}: {one} then {two}");
+    }
+}
+
+#[test]
 fn a_field_of_one_name_is_changed_through_thousands_of_types() {
     super::install();
     let n = 1500;
