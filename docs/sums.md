@@ -279,7 +279,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
   - In place of a name, `_` binds nothing: `(TAG _)` is the branch of `TAG` like `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 - `_` is the **default branch**, covering the tags not written, and may only be written last. **Complete**: each tag has exactly one branch, or there is `_`.
 - **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
-- **Only the chosen branch runs**. Names bound in a branch count only in that branch.
+- **Only the chosen branch runs**. The names of a branch's pattern belong to that branch; a binding in a branch binds a local variable of the run, which counts as bound only in that branch.
 - The branches give the same type `R`, and `case` gives `R`.
 
 <details>
@@ -337,9 +337,10 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 **Running and names**
 
 - Other branches are not evaluated.
-- A branch is neither a scope nor a run. Assignments and bindings in a branch count only in that branch (like bindings written in a call's arguments, [Checks and warnings](errors.md)), so they cannot be read after the `case`.
-- After the `case`, such a name is still the name of a local variable: reading it is the check's error `reads variable z where it may be unbound: ...`, and `(z 1)` the error that a value variable takes no arguments, also after every `case` around it. Not so for the names of the pattern, the names bound by `(a, b) = ...`, and a binding written directly as an argument of a value parameter (`(two 1 (v = p))`; the only argument of a call of one parameter, `(idn (v = p))`, is a step before the call and counts). A binding that is the body of a branch of a tag that carries nothing, or the last step of that body (`b (z = 5)`), counts after its own `case` but not after the one around it.
-- The names each branch binds are its own; several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
+- A branch is not a run: it reads and writes the local variables of the run it is in. A binding in a branch, wherever it is written (a step, the last step, `(a, b) = ...`, an argument of a call, a function variable), binds that name's local variable from there to the end of the run: in the branches written after it and after the `case`, at every level ([Variables and scope](variables.md#locals) section 5).
+- It counts as bound only in its branch (like bindings written in a call's arguments, [Checks and warnings](errors.md#definite-assignment)), so after the `case` reading `z` is the check's error `reads variable z where it may be unbound: ...`, and `(z 1)` the error that a value variable takes no arguments. A variable bound before the `case` and assigned in a branch keeps that value after it.
+- A local variable has one kind and one type in the run, so after `(z = p)` in a branch, `z = "s"` or `z:num->num = inc` in another branch or after the `case` is an error.
+- The names of the pattern are the branch's own: they are not seen in the other branches or after the `case` (`unknown name p`), a name of the pattern hides a local variable of the same name in the branch, and several branches may use the same name for values of different types (`(ok v) v (err v) (v == "e")`).
 - A `case` in an `@inline` function body is expanded once at each call site, each binding apart.
 - A name bound but never read is warned about as usual.
 - When printing the program, function bodies and errors, names bound by branches are written as written, without the renaming that tells branches and expansions apart (`(case (some v) (k v 1) none 0)`, `k takes t:text; v is num, not a text`).
