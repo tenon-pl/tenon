@@ -76,6 +76,11 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
                 }
             }
         }
+        Value::Tag(tag, vs) => {
+            let ty = t.and_then(|t| t.carried(*tag));
+            let value = Some(to_py(py, &Value::Tuple(vs.clone()), ty.as_ref())?);
+            Py::new(py, Tagged { tag: tag.to_string(), value })?.into_any()
+        }
         Value::Obj(_) if let Some(l) = tenon_std::List::of_value(v) => PyList::new(py, l.iter().map(|x| to_py(py, x, t.and_then(|t| match t {
             Ty::Foreign(_, ts) => ts.first(),
             _ => None,

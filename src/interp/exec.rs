@@ -7,7 +7,7 @@
 use crate::host::builtins::{BUILTINS, Builtin, Impl, NativeFn};
 use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
-use super::eval::{Closure, Last, Run, Value, no_word_of, scoped};
+use super::eval::{Closure, Fields, Last, Run, Value, no_word_of, scoped};
 use crate::hash::FastMap;
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ir::walk;
@@ -1041,7 +1041,6 @@ pub(crate) struct CopyCode {
 /// A conversion of a value.
 pub(crate) enum ConvCode {
     Fn(Target),
-    Tag(crate::sym::Sym),
     Native(NativeFn, Arc<[Dict]>),
 }
 
@@ -1075,7 +1074,6 @@ impl ConvCode {
                     cx.env.deeper(|| ir::short_name(code.name), || code.run(cx.env, table, own, cells, &mut []))
                 })
             }
-            ConvCode::Tag(t) => Ok(Value::Sum(*t, Some(Rc::new(v.into())))),
             ConvCode::Native(f, ds) => f.call(&Call::of_ir(&NoFns { plain: &[], dicts: ds }, &[], cx.env), Last::Own(v)),
         }
     }
@@ -2008,6 +2006,13 @@ impl<'f> Cc<'f> {
                 let id = t.name;
                 match &t.value {
                     None => Ex::V(Box::new(move |_| Ok(Value::Sum(id, None)))),
+                    Some(a) if t.positions => {
+                        let e = self.operand(a, fused, here)?.e();
+                        Ex::V(Box::new(move |cx| match e(cx)? {
+                            Value::Tuple(vs) => Ok(Value::Tag(id, vs)),
+                            _ => Err(Error::new("internal error: a tag that holds positions given no tuple")),
+                        }))
+                    }
                     Some(a) => {
                         let e = self.operand(a, fused, here)?.e();
                         Ex::V(Box::new(move |cx| Ok(Value::Sum(id, Some(Rc::new(e(cx)?.into()))))))
@@ -2018,13 +2023,7 @@ impl<'f> Cc<'f> {
             Rhs::Change(c) => self.change(c, fused, here)?,
             Rhs::Tuple(xs) => {
                 let es: Vec<E> = xs.iter().map(|a| self.operand(a, fused, here).map(Ex::e)).collect::<R<_>>()?;
-                Ex::V(Box::new(move |cx| {
-                    let mut vs = Vec::with_capacity(es.len());
-                    for e in &es {
-                        vs.push(e(cx)?);
-                    }
-                    Ok(Value::Tuple(Rc::new(vs.into())))
-                }))
+                Ex::V(Box::new(move |cx| Ok(Value::Tuple(Rc::new(Fields::try_of(es.len(), |k| es[k](cx))?.into())))))
             }
             Rhs::Closure(c) => self.copy_value(c, fused, here)?,
             Rhs::Apply(a) => self.apply(a, fused, here)?,
@@ -2062,14 +2061,14 @@ impl<'f> Cc<'f> {
         let at = x.at.clone();
         if self.fusing[l as usize] || self.lent[l as usize].is_some() {
             let e = self.operand(&x.on, fused, here)?.e();
-            return Ok(Ex::V(Box::new(move |cx| field_of(&e(cx)?, &at).cloned())));
+            return Ok(Ex::V(Box::new(move |cx| field_of(&e(cx)?, &at))));
         }
         Ok(match (self.slot(l), self.byref, self.takes_field) {
             (At::Own(s), false, true) => Ex::V(Box::new(move |cx| field_out(&mut cx.own[s as usize], &at))),
-            (At::Own(s), false, false) => Ex::V(Box::new(move |cx| field_of(&cx.own[s as usize], &at).cloned())),
-            (At::Own(s), true, _) => Ex::V(Box::new(move |cx| field_of(&cx.plain[s as usize], &at).cloned())),
+            (At::Own(s), false, false) => Ex::V(Box::new(move |cx| field_of(&cx.own[s as usize], &at))),
+            (At::Own(s), true, _) => Ex::V(Box::new(move |cx| field_of(&cx.plain[s as usize], &at))),
             (At::Cell(s), _, true) => Ex::V(Box::new(move |cx| field_out(&mut cx.cells[s as usize].val.borrow_mut(), &at))),
-            (At::Cell(s), _, false) => Ex::V(Box::new(move |cx| field_of(&cx.cells[s as usize].val.borrow(), &at).cloned())),
+            (At::Cell(s), _, false) => Ex::V(Box::new(move |cx| field_of(&cx.cells[s as usize].val.borrow(), &at))),
             (At::Word(_), ..) => return Err("a field of a number".into()),
         })
     }
@@ -2360,13 +2359,13 @@ impl<'f> Cc<'f> {
         let on = on.expect("the value taken apart");
         Ok(Ex::V(Box::new(move |cx| {
             let v = on(cx)?;
-            let Value::Sum(t, _) = &v else { return Err(Error::new("internal error: case takes apart a value of no sum")) };
-            let t = *t;
+            let Some(t) = v.tag_name() else { return Err(Error::new("internal error: case takes apart a value of no sum")) };
             let k = arms.iter().position(|a| a.0 == Some(t)).or_else(|| arms.iter().position(|a| a.0.is_none()));
             let Some((_, form, bind, body)) = k.map(|k| &arms[k]) else { return Err(Error::new("internal error: a case without the branch")) };
             if let Some(at) = bind {
                 match (form, v) {
                     (Form::Carried, Value::Sum(_, Some(c))) => set(cx, *at, Rc::try_unwrap(c).map_or_else(|c| (**c).clone(), super::eval::Inner::take)),
+                    (Form::Carried, Value::Tag(_, vs)) => set(cx, *at, Value::Tuple(vs)),
                     (Form::Whole, v) => set(cx, *at, v),
                     _ => {}
                 }
@@ -2377,7 +2376,7 @@ impl<'f> Cc<'f> {
 
     /// The code that reads the tag of the value of a sum `l` holds, where it can without a copy.
     fn tag_of(&mut self, l: LocalId) -> Option<TagCode> {
-        let tag = |v: &Value| if let Value::Sum(t, _) = v { Some(*t) } else { None };
+        let tag = Value::tag_name;
         if self.lent[l as usize].is_some() {
             return None;
         }
@@ -2577,7 +2576,7 @@ impl<'f> Cc<'f> {
                     Impl::Native(f) => ConvCode::Native(f.clone(), dicts_of(self.st, dicts)?),
                     _ => return Err(format!("the conversion {} runs in place", callee.name)),
                 },
-                None => ConvCode::Tag(callee.name.name),
+                None => return Err(format!("the conversion {} has no code", callee.name)),
             },
         })
     }
@@ -2936,13 +2935,7 @@ fn deeper_by(env: &Run, name: crate::sym::Sym, k: u8, f: &mut dyn FnMut() -> Res
 fn pack(cx: &mut Ctx, args: &[E]) -> Result<Value, Error> {
     match args {
         [e] => e(cx),
-        es => {
-            let mut vs = Vec::with_capacity(es.len());
-            for e in es {
-                vs.push(e(cx)?);
-            }
-            Ok(Value::Tuple(Rc::new(vs.into())))
-        }
+        es => Ok(Value::Tuple(Rc::new(Fields::try_of(es.len(), |k| es[k](cx))?.into()))),
     }
 }
 
@@ -3313,98 +3306,102 @@ fn of_tag<T>(at: &[T], t: crate::sym::Sym, tag: impl Fn(&T) -> crate::sym::Sym) 
     }
 }
 
-fn field_of<'v>(v: &'v Value, at: &[ir::Place]) -> Result<&'v Value, Error> {
-    let Value::Sum(t, Some(c)) = v else { return Err(no_field()) };
-    let p = of_tag(at, *t, |p| p.tag)?;
-    match &***c {
-        v if p.of == 1 => Ok(v),
-        Value::Tuple(vs) => Ok(&vs[p.at]),
+fn field_of(v: &Value, at: &[ir::Place]) -> Result<Value, Error> {
+    match v {
+        Value::Sum(t, Some(c)) if of_tag(at, *t, |p| p.tag)?.of == 1 => Ok((***c).clone()),
+        Value::Tag(t, vs) => match of_tag(at, *t, |p| p.tag)? {
+            p if p.of == 1 => Ok(Value::Tuple(vs.clone())),
+            p => vs.get(p.at).cloned().ok_or_else(no_field),
+        },
         _ => Err(no_field()),
     }
 }
 
 /// `field_of`, moved out of `v` where nothing else holds it.
 fn field_out(v: &mut Value, at: &[ir::Place]) -> Result<Value, Error> {
-    if let Value::Sum(t, Some(c)) = v
-        && let Some(c) = Rc::get_mut(c)
-    {
-        let p = of_tag(at, *t, |p| p.tag)?;
-        match &mut **c {
-            v if p.of == 1 => return Ok(std::mem::take(v)),
-            Value::Tuple(vs) => {
-                if let Some(vs) = Rc::get_mut(vs) {
-                    return Ok(std::mem::take(&mut vs[p.at]));
-                }
+    match v {
+        Value::Sum(_, Some(c)) => {
+            if let Some(c) = Rc::get_mut(c) {
+                return Ok(std::mem::take(&mut **c));
             }
-            _ => {}
         }
+        Value::Tag(t, vs) => {
+            let p = of_tag(at, *t, |p| p.tag)?;
+            if p.of > 1
+                && let Some(vs) = Rc::get_mut(vs)
+            {
+                return vs.get_mut(p.at).map(std::mem::take).ok_or_else(no_field);
+            }
+        }
+        _ => {}
     }
-    field_of(v, at).cloned()
+    field_of(v, at)
 }
 
-/// `on` with the values `with`, which it leaves empty, where `puts` says: each of the value of the sum and
-/// its tuple changed itself where nothing else holds it.
+/// `on` with the values `with`, which it leaves empty, where `puts` says: changed itself where nothing
+/// else holds what it carries.
 fn changed(on: Value, puts: &[Puts], with: &mut [Value]) -> Result<Value, Error> {
-    let Value::Sum(t, Some(mut c)) = on else { return Err(no_field()) };
-    let puts = of_tag(puts, t, |p| p.tag)?;
     let mut value = |k: usize| std::mem::take(&mut with[k]);
-    let mut copied = |vs: &[Value]| {
-        let (mut out, mut from) = (Vec::with_capacity(vs.len()), 0);
-        for (at, k) in &puts.at {
-            out.extend_from_slice(&vs[from..*at]);
-            out.push(value(*k));
-            from = at + 1;
-        }
-        out.extend_from_slice(&vs[from..]);
-        Value::Tuple(Rc::new(out.into()))
-    };
-    let new = match (Rc::get_mut(&mut c), puts.whole) {
-        (Some(c), true) => {
-            **c = value(0);
-            None
-        }
-        (None, true) => Some(value(0)),
-        (Some(c), false) => {
-            let Value::Tuple(vs) = &mut **c else { return Err(no_field()) };
-            match Rc::get_mut(vs) {
-                Some(vs) => puts.at.iter().for_each(|(at, k)| replace(&mut vs[*at], value(*k))),
-                None => **c = copied(vs),
+    match on {
+        Value::Tag(t, mut vs) => {
+            let puts = of_tag(puts, t, |p| p.tag)?;
+            if puts.whole {
+                let Value::Tuple(new) = value(0) else { return Err(no_field()) };
+                return Ok(Value::Tag(t, new));
             }
-            None
+            match Rc::get_mut(&mut vs) {
+                Some(f) => {
+                    let f: &mut [Value] = f;
+                    puts.at.iter().for_each(|(at, k)| replace(&mut f[*at], value(*k)));
+                }
+                None => {
+                    let new = Fields::of(vs.len(), |i| match puts.at.iter().find(|(at, _)| *at == i) {
+                        Some((_, k)) => value(*k),
+                        None => vs[i].clone(),
+                    });
+                    vs = Rc::new(new.into());
+                }
+            }
+            Ok(Value::Tag(t, vs))
         }
-        (None, false) => {
-            let Value::Tuple(vs) = &**c else { return Err(no_field()) };
-            Some(copied(vs))
+        Value::Sum(t, Some(mut c)) => {
+            of_tag(puts, t, |p| p.tag)?;
+            match Rc::get_mut(&mut c) {
+                Some(c) => **c = value(0),
+                None => c = Rc::new(value(0).into()),
+            }
+            Ok(Value::Sum(t, Some(c)))
         }
-    };
-    if let Some(new) = new {
-        c = Rc::new(new.into());
+        _ => Err(no_field()),
     }
-    Ok(Value::Sum(t, Some(c)))
 }
 
 /// The value of `tag` carrying `with` at the positions `order` gives each, which it leaves empty, made in the
-/// memory of `on` where nothing else holds it.
+/// memory of `on` where nothing else holds it and it holds the same: one value, or positions.
 fn made_in(on: Value, tag: crate::sym::Sym, order: &[usize], with: &mut [Value]) -> Result<Value, Error> {
-    let Value::Sum(_, Some(mut c)) = on else { return Err(no_field()) };
     let mut value = |p: usize| std::mem::take(&mut with[order[p]]);
-    let n = order.len();
-    match Rc::get_mut(&mut c) {
-        Some(c) if n == 1 => **c = value(0),
-        Some(c) => {
-            if let Value::Tuple(vs) = &mut **c
-                && let Some(vs) = Rc::get_mut(vs)
-            {
-                vs.clear();
-                vs.extend((0..n).map(value));
-            } else {
-                **c = Value::Tuple(Rc::new((0..n).map(value).collect::<Vec<_>>().into()));
+    Ok(match (on, order.len()) {
+        (Value::Sum(_, Some(mut c)), 1) => {
+            match Rc::get_mut(&mut c) {
+                Some(c) => **c = value(0),
+                None => c = Rc::new(value(0).into()),
             }
+            Value::Sum(tag, Some(c))
         }
-        None if n == 1 => c = Rc::new(value(0).into()),
-        None => c = Rc::new(Value::Tuple(Rc::new((0..n).map(value).collect::<Vec<_>>().into())).into()),
-    }
-    Ok(Value::Sum(tag, Some(c)))
+        (_, 1) => Value::Sum(tag, Some(Rc::new(value(0).into()))),
+        (Value::Tag(_, mut vs), n) => {
+            match Rc::get_mut(&mut vs) {
+                Some(f) if f.len() == n => {
+                    let f: &mut [Value] = f;
+                    f.iter_mut().enumerate().for_each(|(k, x)| replace(x, value(k)));
+                }
+                Some(f) => **f = Fields::of(n, value),
+                None => vs = Rc::new(Fields::of(n, value).into()),
+            }
+            Value::Tag(tag, vs)
+        }
+        (_, n) => Value::Tag(tag, Rc::new(Fields::of(n, value).into())),
+    })
 }
 
 // The IR read.
@@ -3655,32 +3652,35 @@ mod tests {
         Value::Str(Rc::new(s.into()))
     }
 
-    fn tuple(v: &Value) -> &Rc<super::super::eval::Inner<Vec<Value>>> {
+    fn held(v: &Value) -> &Rc<super::super::eval::Inner<Fields>> {
         match v {
-            Value::Sum(_, Some(c)) => match &***c {
-                Value::Tuple(t) => t,
-                _ => panic!("no tuple"),
-            },
-            _ => panic!("no value of a sum"),
+            Value::Tag(_, vs) => vs,
+            _ => panic!("no value of a tag that holds positions"),
         }
     }
 
-    fn layers(v: &Value) -> (usize, usize) {
-        let Value::Sum(_, Some(c)) = v else { panic!("no value of a sum") };
-        (Rc::as_ptr(c) as usize, Rc::as_ptr(tuple(v)) as usize)
+    fn layer(v: &Value) -> usize {
+        match v {
+            Value::Sum(_, Some(c)) => Rc::as_ptr(c) as usize,
+            v => Rc::as_ptr(held(v)) as usize,
+        }
     }
 
     fn all(v: &Value) -> Vec<String> {
-        tuple(v).iter().map(|v| match v {
+        held(v).iter().map(|v| match v {
             Value::Str(s) => s.to_string(),
             Value::Word(n) => n.to_string(),
             _ => "-".into(),
         }).collect()
     }
 
+    fn tuple(vs: Vec<Value>) -> Value {
+        Value::Tuple(Rc::new(vs.into()))
+    }
+
     /// A value of the tag `b` of two, that carries two texts and a number.
     fn sum() -> Value {
-        Value::Sum(Sym::of("b"), Some(Rc::new(Value::Tuple(Rc::new(vec![text("x"), text("y"), Value::Word(1)].into())).into())))
+        Value::tagged(Sym::of("b"), Some(tuple(vec![text("x"), text("y"), Value::Word(1)])), true)
     }
 
     fn at(k: usize) -> Vec<ir::Place> {
@@ -3695,29 +3695,22 @@ mod tests {
     #[test]
     fn a_value_held_alone_is_changed_itself() {
         let v = sum();
-        let was = layers(&v);
+        let was = layer(&v);
         let v = put(v, &mut [Value::Word(2), text("z")], &[(1, 1), (2, 0)]);
-        assert_eq!((layers(&v), all(&v)), (was, vec!["x".into(), "z".into(), "2".into()]));
+        assert_eq!((layer(&v), all(&v)), (was, vec!["x".into(), "z".into(), "2".into()]));
     }
 
     #[test]
-    fn a_layer_that_is_shared_is_copied() {
+    fn what_is_shared_is_copied() {
         let v = sum();
-        let (was, old) = (layers(&v), v.clone());
+        let (was, old) = (layer(&v), v.clone());
         let new = put(v, &mut [text("z")], &[(0, 0)]);
-        assert!(layers(&new).0 != was.0 && layers(&new).1 != was.1 && layers(&old) == was);
+        assert!(layer(&new) != was && layer(&old) == was);
         assert_eq!((all(&old)[0].as_str(), all(&new)[0].as_str()), ("x", "z"));
-        // The tuple alone is shared: the value keeps its own layer.
-        let v = sum();
-        let (was, held) = (layers(&v), tuple(&v).clone());
-        let new = put(v, &mut [text("z")], &[(1, 0)]);
-        assert!(layers(&new).0 == was.0 && layers(&new).1 != was.1);
-        assert_eq!((held.len(), all(&new)), (3, vec!["x".into(), "z".into(), "1".into()]));
-        assert!(matches!(&held[1], Value::Str(s) if &***s == "y"));
     }
 
     #[test]
-    fn a_field_is_moved_out_where_both_layers_are_held_alone() {
+    fn a_field_is_moved_out_where_the_value_is_held_alone() {
         let mut v = sum();
         assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 1));
         assert_eq!(all(&v)[0], "-");
@@ -3725,19 +3718,13 @@ mod tests {
         let old = v.clone();
         assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 2));
         drop(old);
-        let held = tuple(&v).clone();
-        assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(s) if Rc::strong_count(&s) == 2));
-        assert_eq!((all(&v)[0].as_str(), held.len()), ("x", 3));
         assert!(matches!(field_of(&v, &at(2)).unwrap(), Value::Word(1)));
     }
 
     #[test]
     fn what_a_tag_carries_whole_is_one_field() {
-        let one = |v: Value| Value::Sum(Sym::of("a"), Some(Rc::new(v.into())));
-        let carried = |v: &Value| match v {
-            Value::Sum(_, Some(c)) => (Rc::as_ptr(c) as usize, matches!(&***c, Value::Str(s) if &***s == "z")),
-            _ => panic!("no value of a sum"),
-        };
+        let one = |v: Value| Value::tagged(Sym::of("a"), Some(v), false);
+        let carried = |v: &Value| (layer(v), matches!(v.as_some(), Some(Value::Str(s)) if &***s == "z"));
         let mut v = one(text("x"));
         let was = carried(&v).0;
         assert!(matches!(field_out(&mut v, &at(0)).unwrap(), Value::Str(_)));
@@ -3745,5 +3732,35 @@ mod tests {
         assert_eq!(carried(&v), (was, true));
         let new = put(v.clone(), &mut [text("y")], &[]);
         assert!(carried(&new).0 != was && carried(&v).1);
+    }
+
+    #[test]
+    fn a_tag_made_of_a_tuple_holds_its_memory() {
+        let t = tuple(vec![Value::Word(1), Value::Word(2)]);
+        let Value::Tuple(r) = &t else { unreachable!() };
+        let was = Rc::as_ptr(r) as usize;
+        let v = Value::tagged(Sym::of("b"), Some(t.clone()), true);
+        assert_eq!(layer(&v), was);
+        // A tag whose definition writes no tuple type holds the tuple as one value.
+        let one = Value::tagged(Sym::of("a"), Some(t), false);
+        assert!(matches!(one.as_some(), Some(Value::Tuple(r)) if Rc::as_ptr(r) as usize == was));
+    }
+
+    #[test]
+    fn a_value_is_made_in_the_memory_of_one_that_holds_the_same() {
+        let made = |on: Value, n: usize| {
+            let mut with: Vec<Value> = (0..n as u64).map(Value::Word).collect();
+            made_in(on, Sym::of("c"), &(0..n).collect::<Vec<_>>(), &mut with).unwrap()
+        };
+        let v = sum();
+        let was = layer(&v);
+        let new = made(v, 2);
+        assert_eq!((layer(&new), all(&new)), (was, vec!["0".into(), "1".into()]));
+        let v = Value::tagged(Sym::of("a"), Some(text("x")), false);
+        let was = layer(&v);
+        assert_eq!(layer(&made(v, 1)), was);
+        // One value and positions are held apart: a value of the other is made anew.
+        assert!(matches!(made(sum(), 1), Value::Sum(_, Some(_))));
+        assert!(matches!(made(Value::tagged(Sym::of("a"), Some(text("x")), false), 2), Value::Tag(..)));
     }
 }

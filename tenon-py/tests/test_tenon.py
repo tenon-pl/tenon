@@ -78,6 +78,8 @@ def test_sums():
     assert p.run() == (tenon.Tagged("some", 3), 4, None)
     p = tenon.Program("(type @derive show (list a) <nil | cons: (a, (list a))>)\n(cons ((opt.some 1), (cons (opt.none, nil))))")
     assert p.run() == tenon.Tagged("cons", (1, tenon.Tagged("cons", (None, tenon.Tagged("nil")))))
+    p = tenon.Program("(type @derive show (bx a) <bx: a>)\n((bx (1, 2)), (opt.some (3, 4)))")
+    assert p.run() == (tenon.Tagged("bx", (1, 2)), (3, 4))
 
 
 def test_assignments_in_source():

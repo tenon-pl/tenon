@@ -19,6 +19,8 @@ pub(super) struct Types {
     valueless_memo: Vec<Option<bool>>,
     /// The name of each type written by a `type` item, by the text it names.
     aliases: FxHashMap<String, String>,
+    /// The tags, by their sum's definition, whose value holds the positions of a tuple (`Sum::positions`).
+    positions: FxHashSet<(Full, Sym)>,
 }
 
 /// The place of the shared parts of a type, and its kind.
@@ -75,6 +77,7 @@ impl Types {
             }
             // A recursive sum whose tags do not refer to it is the sum of its tags.
             Ty::Sum(s) | Ty::Rec(s) => {
+                self.positions.extend(s.tags.iter().filter(|(n, _)| s.positions(*n)).map(|(n, _)| (s.def, *n)));
                 let mut tags = Vec::new();
                 let mut whole = true;
                 for (n, c) in s.tags.iter() {
@@ -294,7 +297,7 @@ impl<'p> Gen<'p> {
             Node::Sum(def, tags) if !is_opt(*def) => {
                 let key = format!("g{n}");
                 let valueless = self.types.valueless(n);
-                self.sum_enum(key, tags, valueless, &mut |g, c| g.node_text(c))?
+                self.sum_enum(key, *def, tags, valueless, &mut |g, c| g.node_text(c))?
             }
             _ => {
                 for k in self.types.kids(n) {
@@ -321,7 +324,7 @@ impl<'p> Gen<'p> {
             Node::Sum(def, tags) if !is_opt(*def) => {
                 let key = g.key(n);
                 let valueless = g.valueless_at(&mut self.types, n);
-                self.sum_enum(key, tags, valueless, &mut |me, c| me.render(g, c))
+                self.sum_enum(key, *def, tags, valueless, &mut |me, c| me.render(g, c))
             }
             node => {
                 let mut kids = Vec::new();
@@ -335,7 +338,7 @@ impl<'p> Gen<'p> {
     }
 
     /// The `enum` of a sum of the tags `tags` by the text `key` that names its shape.
-    fn sum_enum(&mut self, key: String, tags: &[(Sym, Option<usize>)], valueless: bool, text: &mut dyn FnMut(&mut Gen<'p>, usize) -> R<Text>) -> R<Text> {
+    fn sum_enum(&mut self, key: String, full: Full, tags: &[(Sym, Option<usize>)], valueless: bool, text: &mut dyn FnMut(&mut Gen<'p>, usize) -> R<Text>) -> R<Text> {
         if let Some(i) = self.enum_keys.get(&key) {
             return Ok((format!("S{i}"), 0));
         }
@@ -374,12 +377,13 @@ impl<'p> Gen<'p> {
             for (k, (_, c)) in tags.iter().enumerate() {
                 match c {
                     None => {
-                        writeln!(value, "            {name}::V{k} => rt::sum_value({name}_TAGS.get({k}), None),").unwrap();
+                        writeln!(value, "            {name}::V{k} => rt::sum_value({name}_TAGS.get({k}), None, false),").unwrap();
                         writeln!(of, "            (Some({k}), None) => {name}::V{k},").unwrap();
                     }
                     Some(_) => {
-                        writeln!(value, "            {name}::V{k}(x) => rt::sum_value({name}_TAGS.get({k}), Some(rt::Conv::value(x))),").unwrap();
-                        writeln!(of, "            (Some({k}), Some(x)) => {name}::V{k}(rt::Conv::of(x)),").unwrap();
+                        let positions = self.types.positions.contains(&(full, tags[k].0));
+                        writeln!(value, "            {name}::V{k}(x) => rt::sum_value({name}_TAGS.get({k}), Some(rt::Conv::value(x)), {positions}),").unwrap();
+                        writeln!(of, "            (Some({k}), Some(x)) => {name}::V{k}(rt::Conv::of(&x)),").unwrap();
                     }
                 }
             }
@@ -503,8 +507,8 @@ fn put_rec(t: &Ty, depth: u32, whole: &Ty) -> Ty {
     }
     match t {
         Ty::RecVar(k) if *k == depth => whole.clone(),
-        Ty::Rec(s) => Ty::Rec(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth + 1, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()).shared()),
-        Ty::Sum(s) => Ty::Sum(Sum::new(s.tags.iter().map(|(n, c)| (*n, c.as_ref().map(|c| put_rec(c, depth, whole)))).collect(), s.def, s.args.iter().map(|x| put_rec(x, depth, whole)).collect()).shared()),
+        Ty::Rec(s) => Ty::Rec(s.map(&mut |c, arg| put_rec(c, if arg { depth } else { depth + 1 }, whole)).shared()),
+        Ty::Sum(s) => Ty::Sum(s.map(&mut |c, _| put_rec(c, depth, whole)).shared()),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
         Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|x| put_rec(x, depth, whole)).collect(), put_rec(r, depth, whole).into()),
@@ -572,6 +576,7 @@ impl Shapes {
                 self.add(Node::Fn(ks, r))
             }
             Ty::Sum(s) => {
+                types.positions.extend(s.tags.iter().filter(|(n, _)| s.positions(*n)).map(|(n, _)| (s.def, *n)));
                 let mut tags = Vec::new();
                 for (n, c) in s.tags.iter() {
                     tags.push((*n, match c {
@@ -582,6 +587,7 @@ impl Shapes {
                 self.add(Node::Sum(s.def, tags))
             }
             Ty::Rec(s) => {
+                types.positions.extend(s.tags.iter().filter(|(n, _)| s.positions(*n)).map(|(n, _)| (s.def, *n)));
                 let me = self.add(Node::Pending);
                 recs.push(me);
                 let mut tags = Vec::new();

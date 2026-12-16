@@ -511,7 +511,7 @@ macro_rules! tuple_args {
                 Shape::Tuple(vec![$($a::shape()),*])
             }
             fn ret(self) -> Result<Value, Error> {
-                Ok(Value::Tuple(Rc::new(vec![$(self.$k.ret()?),*].into())))
+                Ok(Value::Tuple(Rc::new([$(self.$k.ret()?),*].into())))
             }
         }
     )*};

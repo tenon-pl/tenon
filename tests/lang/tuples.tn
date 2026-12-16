@@ -604,3 +604,9 @@ t = (1, 2)
 1
 
 # expect error: def (g t): inc takes n:num; t is (num, num), not a num; read its positions with (a, b) = t
+
+# ---
+# A `some` of a tuple shown, compared and given to `same`.
+(print (some (1, "a")) ((some (1, 2)) == (some (1, 2))) ((some (1, 2)) == (some (2, 1))) (same (some (1, 2)) (some (1, 2))) (same none (some (1, 2))))
+
+# expect stderr: (1, a) 1 0 1 0
