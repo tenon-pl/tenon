@@ -9,7 +9,7 @@ import typed
 
 LIMIT = 300
 # What only an @inline def is refused for.
-INLINE = "is @inline, a macro", "would be called here on the value at the call", "is read in another way: write"
+INLINE = "is @inline, a macro", "would be called here on the value at the call", "is read in another way: write", "reads the value at the call: write"
 
 
 class Failure:
@@ -35,7 +35,8 @@ def of_run(p):
 def of_twins(a, b):
     """The failure of two programs that differ in @inline alone and give different outcomes. A
     program that takes the @inline one for a function value is refused, as it is meant to be, and so is
-    an @inline one whose body would call a parameter on the value at the call with its type written."""
+    an @inline one whose body would call a parameter on the value at the call, or read that value, with
+    the types found written."""
     if a.status not in ("ok", "refused") or b.status not in ("ok", "refused"):
         return None
     if a.status == b.status and (a.status == "refused" or a.outcome == b.outcome) or any(m in b.outcome for m in INLINE):

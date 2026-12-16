@@ -434,3 +434,54 @@ f:_->_ = (q:_->_ = (up id) |> (q |> (.vx = (ke q))))
 # expect signature f: (f x:plain) ([num], num)
 # expect signature g: (g x:plain) (num, [num])
 # expect warning: def (is_plain p): parameter p is never used in the body
+
+# ---
+# An argument of a parameter that only a use tells takes a list: with that written, the call in it reads
+# what stands before it, which the body of a def does not have.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+ox = (opt.some 4)
+(def (z x) (x (q = ox |> mk) |> (x empty)))
+1
+
+# expect signature z: (z x:[num->(num->num)]->a) a
+# expect warning: (def (z x) ...) is never used: it runs only where a later item calls it
+# expect warning: z: variable q is bound and never read
+# expect warning: z: (x empty) does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# In an @inline body that is the value at the call, which the body reads only with the type written.
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+ox = (opt.some 4)
+(def @inline (z x) (x (q = ox |> mk) |> (x empty)))
+1
+
+# expect error: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+ox = (opt.some 4)
+(def @inline (z x) (x mk) |> (x empty))
+1
+
+# expect error: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
+
+# ---
+(import imports.flow)
+(def (add k:num n:num) n + k)
+(def (mk n:num) (add n))
+ox = (opt.some 4)
+(def @inline (z x:[num->num]->_) (x (q = ox |> mk) |> (x empty)))
+1
+
+# expect signature z: @inline (z x:[num->num]->a g:num) a
+# expect warning: (def @inline (z x) ...) is never used: it runs only where a later item calls it
+# expect warning: z: variable q is bound and never read
+# expect warning: z: (x empty) does not read the previous step's output, which is dropped
+# expect value: 1
