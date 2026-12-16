@@ -32,6 +32,31 @@ pub fn dependency(c: &Crate) -> Result<String, String> {
     Ok(format!("{} = {{ {} }}", toml_string(&c.name), fields.join(", ")))
 }
 
+/// The source tree of Tenon holding the package whose directory is `package` (as `tenonc`'s
+/// `CARGO_MANIFEST_DIR`), where it is built in one: the directory above, holding `tenon-lang` and
+/// `tenon-std`. None for a package unpacked from a registry.
+pub fn source_tree(package: &Path) -> Option<PathBuf> {
+    let root = std::fs::canonicalize(package.join("..")).ok().map(|p| plain_path(&p))?;
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).ok()?;
+    (manifest.contains("name = \"tenon-lang\"") && root.join("tenon-std").join("Cargo.toml").is_file()).then_some(root)
+}
+
+/// The `[dependencies]` lines of `tenon-lang`, `tenon-std` and, where `python`, `tenon-py`: by
+/// path in the source tree `tree`, else exactly `version` from crates.io, since generated code
+/// calls the API of the version that wrote it.
+pub fn tenon_dependencies(tree: Option<&Path>, version: &str, python: bool) -> String {
+    let crates: &[(&str, Option<&str>, &str)] = &[("tenon-lang", None, ""), ("tenon-std", Some("tenon-std"), ""), ("tenon-py", Some("tenon-py"), ", features = [\"extension-module\"]")];
+    let mut out = String::new();
+    for &(name, dir, extra) in &crates[..if python { 3 } else { 2 }] {
+        let from = match tree {
+            Some(t) => format!("path = {}", toml_string(&dir.map_or_else(|| t.to_path_buf(), |d| t.join(d)).to_string_lossy())),
+            None => format!("version = {}", toml_string(&format!("={version}"))),
+        };
+        out += &format!("{name} = {{ {from}, default-features = false{extra} }}\n");
+    }
+    out
+}
+
 /// A TOML basic string of `s`.
 pub fn toml_string(s: &str) -> String {
     let mut out = String::from('"');

@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tenon_lang::shell::{note, put};
-use tenon_rust::cargo::{plain_path, toml_string};
+use tenon_rust::cargo::plain_path;
 
 const USAGE: &str = "usage: tenonc FILE.tn [-o OUT.rs] [--ir] [--main]\n       tenonc build FILE.tn [-o DIR] [--debug]\n       tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]\n       tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]";
 
@@ -273,16 +273,12 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 /// The `Cargo.toml` of the crate `name` of the kind `kind`: `tenon-lang`, `tenon-std` (and for a Python module
-/// `tenon-py`) from the tree this `tenonc` was built from, and the packages the libraries'
-/// `(crate ...)` items name.
+/// `tenon-py`) from the tree this `tenonc` was built from, or of its version from crates.io, and the
+/// packages the libraries' `(crate ...)` items name.
 fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<String, String> {
-    let lang = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let lang = std::fs::canonicalize(&lang).map(|p| plain_path(&p)).unwrap_or(lang);
-    let mut deps = format!(
-        "tenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n",
-        toml_string(&lang.to_string_lossy()),
-        toml_string(&lang.join("tenon-std").to_string_lossy())
-    );
+    let tree = tenon_rust::cargo::source_tree(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let python = matches!(kind, Kind::Python(_));
+    let mut deps = tenon_rust::cargo::tenon_dependencies(tree.as_deref(), env!("CARGO_PKG_VERSION"), python);
     let mut written: Vec<&tenon_lang::Crate> = Vec::new();
     for c in crates {
         if let Some(w) = written.iter().find(|w| w.name == c.name) {
@@ -296,9 +292,8 @@ fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<Str
         deps.push('\n');
     }
     let mut lib = String::new();
-    if let Kind::Python(_) = kind {
-        let py = toml_string(&lang.join("tenon-py").to_string_lossy());
-        deps += &format!("tenon-py = {{ path = {py}, default-features = false, features = [\"extension-module\"] }}\npyo3 = {{ version = \"0.29\", features = [\"abi3-py38\"] }}\n");
+    if python {
+        deps += "pyo3 = { version = \"0.29\", features = [\"abi3-py38\"] }\n";
         lib = format!("[lib]\nname = \"{name}\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.29\"\n\n");
     }
     Ok(format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{lib}[dependencies]\n{deps}\n[profile.release]\nlto = \"thin\"\n\n[workspace]\n"))

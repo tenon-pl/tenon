@@ -441,7 +441,7 @@ It compiles the program into a crate and builds it.
 **`DIR/Cargo.toml`**
 
 - The package name is the program file's name without `.tn`, which has only ASCII letters, digits, `-` and `_` and starts with a letter or `_`; `edition = "2024"`.
-- The dependencies are `tenon-lang` and `tenon-std` (path dependencies on the source tree this `tenonc` was built from) and each library's `(crate ...)`:
+- The dependencies are `tenon-lang` and `tenon-std` and each library's `(crate ...)`. The two are path dependencies on the source tree this `tenonc` was built from; a `tenonc` installed from crates.io, built in no such tree, takes exactly its own version from crates.io (`version = "=0.1.0"`), since the generated code calls the API of the version that wrote it. The `(crate ...)` items are written as:
 
   | In `(crate ...)` | In `Cargo.toml` |
   |---|---|
@@ -530,7 +530,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 **Files in `DIR`**
 
-- `Cargo.toml`: the same as for `tenonc build`, except that it is a `cdylib` and also depends on `tenon-py` (a path dependency, `default-features = false`, with `extension-module` on) and `pyo3` (`abi3-py38`).
+- `Cargo.toml`: the same as for `tenonc build`, except that it is a `cdylib` and also depends on `tenon-py` (from the same place as `tenon-lang`, `default-features = false`, with `extension-module` on) and `pyo3` (`abi3-py38`).
 - `src/lib.rs`: the registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`.
 - `build.rs`: adds the arguments macOS needs to link an extension module (`pyo3_build_config::add_extension_module_link_args`).
 - `pyproject.toml`.
