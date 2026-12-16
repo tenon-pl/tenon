@@ -1,10 +1,10 @@
 //! The parts cut out of a function's code written as Rust functions `c{n}`, with what each takes
 //! of the code around it and what it gives back.
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::ir::*;
-use super::{Bundle, Item, Items, names, tuple};
+use super::{Bundle, Frame, Item, Items, names, tuple};
 use super::index::Index;
 use crate::generate::{R, Gen, Repr};
 use crate::generate::body::Fc;
@@ -42,9 +42,17 @@ impl<'f> Fc<'f> {
         let ix = self.index();
         let lo = ix.start(items, from, b);
         let hi = if rest { ix.block_end(b) } else { ix.start(items, to, b) };
-        let around = self.cut.bundle.as_ref().map(|bd| (bd.level, bd.fields.clone(), bd.direct.clone()));
-        let mut reads = match &around {
-            Some((level, _, direct)) => ix.reads_of(direct.iter().copied().chain(self.declared.since(*level)), lo, hi),
+        let fields = self.cut.bundle.as_ref().map(|bd| bd.fields.clone());
+        let mut touched = None;
+        let mut reads = match &self.cut.bundle {
+            Some(bd) => {
+                let r = bd.reads(&ix, &self.declared, lo, hi);
+                let mut all: Vec<LocalId> = r.used.iter().chain(&r.moved).chain(&r.bound).copied().collect();
+                all.sort_unstable();
+                all.dedup();
+                touched = Some(std::rc::Rc::from(all));
+                r
+            }
             None => {
                 let (mut r, whole) = ix.scan(lo, hi, &|x| self.all.contains_key(&x) && !self.inline_tail.contains_key(&x) && !self.inline_apply.contains_key(&x));
                 for x in whole {
@@ -62,32 +70,20 @@ impl<'f> Fc<'f> {
         if let Some(Some(c)) = self.cut.conts.last_mut() {
             c.1 = usize::MAX;
         }
-        let mut ls: Vec<LocalId> = reads.used.iter().chain(&reads.moved).chain(&reads.bound).copied().filter(|l| self.declared.any(*l) && !around.as_ref().is_some_and(|(_, fields, _)| fields.contains(l))).collect();
+        let opened = self.cut.conts.len();
+        let mut ls: Vec<LocalId> = reads.used.iter().chain(&reads.moved).chain(&reads.bound).copied().filter(|l| self.declared.any(*l) && !fields.as_ref().is_some_and(|fields| fields.contains(l))).collect();
         ls.sort_unstable();
         ls.dedup();
-        let lent = match ls.iter().any(|l| reads.moved.contains(l) && self.repr[*l as usize] == Repr::Plain && !copy(&self.f.local(*l).ty)) {
-            true => self.lent_roots(),
-            false => FxHashSet::default(),
-        };
-        let mut after = match rest {
-            true => Vec::new(),
-            false => vec![(hi, ix.block_end(b))],
-        };
-        if ls.iter().any(|l| reads.bound.contains(l)) {
-            for (its, at, blk) in self.cut.conts.iter().rev().map_while(|c| c.as_ref()) {
-                if *at != usize::MAX {
-                    after.push((ix.end(its, *at, blk), ix.block_end(blk)));
-                }
-            }
-        }
-        let root = around.is_none();
+        let lent: FxHashSet<LocalId> = ls.iter().copied().filter(|l| reads.moved.contains(l) && self.repr[*l as usize] == Repr::Plain && !copy(&self.f.local(*l).ty) && self.lent_out(*l)).collect();
+        let next = (!rest).then(|| (hi, ix.block_end(b)));
+        let root = fields.is_none();
         let (mut outer, mut pinned, mut hidden) = (Vec::new(), Vec::new(), Vec::new());
         for l in ls {
             let repr = self.repr[l as usize];
             let ty = &self.f.local(l).ty;
             let captured = self.declared.level(l) < Some(self.cut.captured_below);
             let bound = reads.bound.contains(&l) && matches!(repr, Repr::Plain | Repr::FnVal);
-            let back = bound && !ix.moved_last(l, lo, hi) && after.iter().any(|&(a, z)| ix.read_in(l, a, z));
+            let back = bound && !ix.moved_last(l, lo, hi) && (next.is_some_and(|(a, z)| ix.read_in(l, a, z)) || self.read_after(&ix, l));
             if bound && !(ix.read_first(l, lo, hi) || (back || ix.read_in(l, lo, hi)) && self.live_in(&ix, &items[from..to], l, back)) {
                 hidden.push((l, self.declared.hide(l)));
                 outer.push(Outer { l, repr, by_value: false, back, captured, fresh: true, field: false });
@@ -120,14 +116,18 @@ impl<'f> Fc<'f> {
         self.guards = guards.clone();
         self.declared.push(hidden.iter().map(|(l, _)| *l));
         self.cut.piece_base = self.declared.depth() - 1;
+        self.cut.outs.push((opened, FxHashMap::default()));
         for (l, _) in &hidden {
             let t = g.rty(&self.f.local(*l).ty)?;
             self.declared.head(self.name(*l), t);
         }
         if root {
             let fields = std::rc::Rc::new(outer.iter().filter(|o| o.field).map(|o| o.l).collect());
-            let direct = outer.iter().filter(|o| !o.field && !o.fresh).map(|o| o.l).collect();
-            self.cut.bundle = Some(Bundle { n, level: self.cut.piece_base, fields, direct, used: FxHashSet::default(), asked: false });
+            let direct: std::rc::Rc<[LocalId]> = outer.iter().filter(|o| !o.field && !o.fresh).map(|o| o.l).collect();
+            let frame = Frame { lo, hi, base: self.cut.piece_base, found: direct.clone() };
+            self.cut.bundle = Some(Bundle { n, level: self.cut.piece_base, fields, direct, used: FxHashSet::default(), asked: false, frames: vec![frame] });
+        } else if let (Some(bd), Some(found)) = (self.cut.bundle.as_mut(), touched) {
+            bd.frames.push(Frame { lo, hi, base: self.cut.piece_base, found });
         }
         let r = match rest {
             true => self.items(g, items, from, b, 0),
@@ -139,6 +139,10 @@ impl<'f> Fc<'f> {
                 r.map(|_| (g.piece(out), String::new()))
             }
         };
+        self.cut.outs.pop();
+        if !root && let Some(bd) = self.cut.bundle.as_mut() {
+            bd.frames.pop();
+        }
         let made: Vec<LocalId> = match rest {
             true => Vec::new(),
             false => self.declared.innermost().into_iter().filter(|l| !hidden.iter().any(|(h, _)| h == l) && !ix.moved_last(*l, lo, hi) && ix.read_in(*l, hi, ix.block_end(b))).collect(),
@@ -176,7 +180,7 @@ impl<'f> Fc<'f> {
         let mut bundle = self.cut.bundle.take();
         let (mut plain, mut takes_env) = (false, false);
         if let Some(bd) = bundle.as_mut() {
-            let mut own: Vec<LocalId> = bd.fields.iter().copied().filter(|l| found.contains(l)).collect();
+            let mut own: Vec<LocalId> = found.iter().copied().filter(|l| bd.fields.contains(l)).collect();
             own.sort_unstable();
             bd.used.extend(own.iter().copied());
             plain = root && !bd.asked;
@@ -351,17 +355,61 @@ impl<'f> Fc<'f> {
         })
     }
 
-    /// The locals whose values a local declared borrows: one it is a reference into, or one a
-    /// closure run by reference reads or a reference it reads is into.
-    fn lent_roots(&self) -> FxHashSet<LocalId> {
-        let mut out = FxHashSet::default();
-        for (&m, _) in self.cut.lent.iter().filter(|(m, _)| self.declared.any(**m)) {
-            out.insert(self.root(m));
+    /// Whether a local declared borrows the value of `l`: a reference into it, or a closure run by
+    /// reference reading it or a reference into it, through references into references.
+    fn lent_out(&mut self, l: LocalId) -> bool {
+        if self.cut.lent.contains_key(&l) || self.alias.contains_key(&l) {
+            return false;
         }
-        for (_, c) in self.all.iter().filter(|(m, _)| self.declared.any(**m) && matches!(self.repr[**m as usize], Repr::ByRef | Repr::Frozen)) {
-            out.extend(self.bodies().reads(c).iter().map(|&r| self.root(r)));
+        let h = self.holders();
+        let mut todo = vec![l];
+        while let Some(x) = todo.pop() {
+            if self.cut.lent.contains_key(&x) && self.declared.any(x) {
+                return true;
+            }
+            if h.readers.get(&x).is_some_and(|ms| ms.iter().any(|m| self.declared.any(*m) && matches!(self.repr[*m as usize], Repr::ByRef | Repr::Frozen))) {
+                return true;
+            }
+            let lent = &self.cut.lent;
+            todo.extend(self.cut.lent_to.get(&x).into_iter().flatten().copied().filter(|y| lent.get(y) == Some(&x)));
+            todo.extend(h.aliases.get(&x).into_iter().flatten().copied().filter(|y| !lent.contains_key(y)));
         }
-        out
+        false
+    }
+
+    /// Whether the code after the part being cut out that `conts` holds, as far as the start of a
+    /// closure's body, reads `l`: of the parts around it, each looks at the blocks it opened and
+    /// keeps the answer.
+    fn read_after(&mut self, ix: &Index, l: LocalId) -> bool {
+        let super::Cutting { conts, outs, .. } = &mut self.cut;
+        let ranges = |from: usize, to: usize| -> Option<bool> {
+            for c in conts[from..to].iter().rev() {
+                let Some((its, at, blk)) = c else { return Some(false) };
+                if *at != usize::MAX && ix.read_in(l, ix.end(its, *at, blk), ix.block_end(blk)) {
+                    return Some(true);
+                }
+            }
+            None
+        };
+        if let Some(read) = ranges(outs.last().map_or(0, |o| o.0), conts.len()) {
+            return read;
+        }
+        let (mut seen, mut read) = (Vec::new(), false);
+        for k in (0..outs.len()).rev() {
+            if let Some(r) = outs[k].1.get(&l) {
+                read = *r;
+                break;
+            }
+            seen.push(k);
+            if let Some(r) = ranges(if k == 0 { 0 } else { outs[k - 1].0 }, outs[k].0) {
+                read = r;
+                break;
+            }
+        }
+        for k in seen {
+            outs[k].1.insert(l, read);
+        }
+        read
     }
 
     /// The local whose value `l` is a reference into, through references into references.
@@ -373,17 +421,88 @@ impl<'f> Fc<'f> {
     }
 
     /// Whether `items` may read `l` before binding it, `after` whether the code after them reads it.
-    fn live_in(&self, ix: &Index, items: &[Item], l: LocalId, after: bool) -> bool {
-        let of = |a: &Atom| matches!(a, Atom::Local(x) if self.root(*x) == l || (self.inline_tail.contains_key(x) || self.inline_apply.contains_key(x)) && ix.def_reads(*x, l));
-        let mut live = after;
-        for it in items.iter().rev() {
-            live = match it {
-                Item::Stmt(s) => live_stmt(ix, s, l, &of, live),
-                Item::Open(_) => live,
-                Item::Close(x, b) => of(&b.ret) || *x != l && live,
+    fn live_in(&mut self, ix: &Index, items: &[Item], l: LocalId, after: bool) -> bool {
+        let (read, through) = self.live_seq(items.iter().map(|it| match it {
+            Item::Stmt(s) => Live::Stmt(s),
+            Item::Open(_) => Live::Pass,
+            Item::Close(x, b) => Live::Close(*x, &b.ret),
+        }), ix, l);
+        read || through && after
+    }
+
+    /// Whether `a` reads `l`.
+    fn reads_local(&self, ix: &Index, a: &Atom, l: LocalId) -> bool {
+        matches!(a, Atom::Local(x) if self.root(*x) == l || (self.inline_tail.contains_key(x) || self.inline_apply.contains_key(x)) && ix.def_reads(*x, l))
+    }
+
+    /// For code run in the order of `code`: whether it may read `l` before binding it, and whether
+    /// it may end without binding it; each in turn until one reads or binds it on every path.
+    fn live_seq<'a>(&mut self, code: impl Iterator<Item = Live<'a>>, ix: &Index, l: LocalId) -> (bool, bool) {
+        for c in code {
+            let (read, through) = match c {
+                Live::Stmt(s) => self.live_stmt(ix, s, l),
+                Live::Block(b) => self.live_block(ix, b, l),
+                Live::Pass => (false, true),
+                Live::Close(x, a) => (self.reads_local(ix, a, l), x != l),
             };
+            if read || !through {
+                return (read, through);
+            }
         }
-        live
+        (false, true)
+    }
+
+    /// `live_seq` of the block `b`, kept for each block and local while the references noted stay.
+    fn live_block(&mut self, ix: &Index, b: &Block, l: LocalId) -> (bool, bool) {
+        if tenon_lang::rt::stack_low() {
+            return tenon_lang::rt::on_new_stack(|| self.live_block(ix, b, l));
+        }
+        let key = (std::ptr::from_ref(b).addr(), l);
+        if let Some(&(lends, r)) = self.cut.live.get(&key)
+            && lends == self.cut.lends
+        {
+            return r;
+        }
+        let r = match self.live_seq(b.stmts.iter().map(Live::Stmt), ix, l) {
+            (false, true) => (self.reads_local(ix, &b.ret, l), true),
+            r => r,
+        };
+        self.cut.live.insert(key, (self.cut.lends, r));
+        r
+    }
+
+    fn live_stmt(&mut self, ix: &Index, s: &Stmt, l: LocalId) -> (bool, bool) {
+        let kept = !walk::defines(s).any(|x| x == l);
+        match &s.kind {
+            StmtKind::Let(_, r) | StmtKind::Do(r) => {
+                let mut read = false;
+                walk::atoms(r, &mut |a| read |= self.reads_local(ix, a, l));
+                if read {
+                    return (true, true);
+                }
+                match (r, &s.kind) {
+                    (Rhs::Case(c), _) => {
+                        let mut through = false;
+                        for a in c.arms.iter().filter(|a| a.bind != Some(l)) {
+                            match self.live_block(ix, &a.body, l) {
+                                (true, _) => return (true, true),
+                                (false, t) => through |= t,
+                            }
+                        }
+                        (false, through && kept)
+                    }
+                    (Rhs::Closure(_), StmtKind::Let(x, _)) => (ix.def_reads(*x, l), kept),
+                    (r, _) => {
+                        let blocks: Vec<&Block> = walk::blocks(r).collect();
+                        match self.live_seq(blocks.into_iter().rev().map(Live::Block), ix, l) {
+                            (false, true) => (false, kept),
+                            r => r,
+                        }
+                    }
+                }
+            }
+            StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => (self.reads_local(ix, a, l), kept),
+        }
     }
 
     /// The parameters a call of the function itself in tail position gives new values, each with
@@ -417,29 +536,10 @@ impl<'f> Fc<'f> {
     }
 }
 
-fn live_block(ix: &Index, b: &Block, l: LocalId, of: &dyn Fn(&Atom) -> bool, after: bool) -> bool {
-    if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| live_block(ix, b, l, of, after));
-    }
-    let mut live = of(&b.ret) || after;
-    for s in b.stmts.iter().rev() {
-        live = live_stmt(ix, s, l, of, live);
-    }
-    live
-}
-
-fn live_stmt(ix: &Index, s: &Stmt, l: LocalId, of: &dyn Fn(&Atom) -> bool, after: bool) -> bool {
-    let live = !walk::defines(s).any(|x| x == l) && after;
-    match &s.kind {
-        StmtKind::Let(_, r) | StmtKind::Do(r) => {
-            let mut read = false;
-            walk::atoms(r, &mut |a| read |= of(a));
-            read || match (r, &s.kind) {
-                (Rhs::Case(c), _) => c.arms.iter().any(|a| a.bind != Some(l) && live_block(ix, &a.body, l, of, live)),
-                (Rhs::Closure(_), StmtKind::Let(x, _)) => live || ix.def_reads(*x, l),
-                (r, _) => walk::blocks(r).fold(live, |live, b| live_block(ix, b, l, of, live)),
-            }
-        }
-        StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => of(a) || live,
-    }
+/// A piece of code `live_seq` looks at: a scope's end binds the local to the value of its block.
+enum Live<'a> {
+    Stmt(&'a Stmt),
+    Block(&'a Block),
+    Pass,
+    Close(LocalId, &'a Atom),
 }

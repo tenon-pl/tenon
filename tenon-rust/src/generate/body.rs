@@ -126,9 +126,9 @@ impl Declared {
         self.at[l as usize].last().copied()
     }
 
-    /// The locals declared innermost in block `k` or one inside it.
-    pub(super) fn since(&self, k: usize) -> impl Iterator<Item = LocalId> + '_ {
-        self.blocks[k..].iter().flatten().copied().filter(move |l| self.level(*l) >= Some(k))
+    /// The locals of blocks `from` on declared innermost in block `k` or one inside it.
+    pub(super) fn since(&self, from: usize, k: usize) -> impl Iterator<Item = LocalId> + '_ {
+        self.blocks[from..].iter().flatten().copied().filter(move |l| self.level(*l) >= Some(k))
     }
 
     /// The locals declared innermost in the innermost block.
@@ -629,7 +629,7 @@ impl<'f> Fc<'f> {
                     if lends.binary_search(&l).is_ok() {
                         writeln!(out, "let {} = {}{part};", self.name(l), at[0]).unwrap();
                         if let (false, Atom::Local(o)) = (moved, a) {
-                            self.cut.lent.insert(l, *o);
+                            self.cut.lend(l, *o);
                         }
                         self.declared.insert(l);
                         self.repr[l as usize] = borrowed(self.f, l);
@@ -679,7 +679,7 @@ impl<'f> Fc<'f> {
             let v = self.field_ref(g, x)?;
             writeln!(out, "let {} = {v};", self.name(l)).unwrap();
             if let Atom::Local(o) = x.on {
-                self.cut.lent.insert(l, o);
+                self.cut.lend(l, o);
             }
             self.declared.insert(l);
             self.repr[l as usize] = borrowed(self.f, l);

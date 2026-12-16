@@ -12,7 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write as _;
 use tenon_lang::ir::*;
 use super::{R, Gen, PIECE, CX_ARG};
-use super::body::Fc;
+use super::body::{Declared, Fc};
 use index::Index;
 
 /// The most levels of blocks one Rust function the generator writes holds, and the most
@@ -72,8 +72,9 @@ type Cont<'f> = Option<(Items<'f>, usize, &'f Block)>;
 /// The variables of the code around a part cut where no bundle is passed, the root, that it and
 /// the parts inside it read by reference or as copies: the fields of one struct `E{n}` those parts
 /// take, so that a variable read deep inside is not a parameter of each part on the way. `direct`:
-/// the others they take of that code; `level`: the first block of `declared` inside the root;
-/// `used`: the fields the parts read; `asked`: whether a part inside takes the struct.
+/// the others they take of that code, sorted; `level`: the first block of `declared` inside the
+/// root; `used`: the fields the parts read; `asked`: whether a part inside takes the struct;
+/// `frames`: the root and the parts inside it being written.
 struct Bundle {
     n: usize,
     level: usize,
@@ -81,6 +82,36 @@ struct Bundle {
     direct: std::rc::Rc<[LocalId]>,
     used: FxHashSet<LocalId>,
     asked: bool,
+    frames: Vec<Frame>,
+}
+
+/// The root or a part inside it being written: its places `lo..hi`, the first block of `declared`
+/// inside it, and what it reads, moves or binds of `direct` and of the locals of the blocks below
+/// that inside the root (all of `direct` for the root).
+struct Frame {
+    lo: u32,
+    hi: u32,
+    base: usize,
+    found: std::rc::Rc<[LocalId]>,
+}
+
+impl Bundle {
+    /// What the places `lo..hi` of a part inside the innermost frame read, move and bind of
+    /// `direct` and of the locals declared inside the root: of those the frame found, and of those
+    /// declared inside it.
+    fn reads(&self, ix: &Index, declared: &Declared, lo: u32, hi: u32) -> index::Reads {
+        let fr = self.frames.last().expect("the root's frame");
+        assert!(fr.lo <= lo && hi <= fr.hi, "a part outside the part it is written in");
+        let kept = fr.found.iter().copied().filter(|l| self.direct.binary_search(l).is_ok() || declared.level(*l) >= Some(self.level));
+        ix.reads_of(kept.chain(declared.since(fr.base, self.level)), lo, hi)
+    }
+}
+
+/// For each local, the copies read in place that copy it (`alias`) and the closures other than
+/// branches whose bodies read it.
+struct Holders {
+    aliases: FxHashMap<LocalId, Vec<LocalId>>,
+    readers: FxHashMap<LocalId, Vec<LocalId>>,
 }
 
 /// The state of the cut of the function being written.
@@ -103,9 +134,19 @@ pub(super) struct Cutting<'f> {
     pub(super) b_fns: FxHashMap<LocalId, (Option<usize>, String)>,
     /// The locals a part takes by reference that the code around may move.
     pub(super) pinned: FxHashSet<LocalId>,
-    /// For a local bound to a reference into the value of another local, that one.
-    pub(super) lent: FxHashMap<LocalId, LocalId>,
+    /// For a local bound to a reference into the value of another local, that one, and for that
+    /// one the locals bound so.
+    lent: FxHashMap<LocalId, LocalId>,
+    lent_to: FxHashMap<LocalId, Vec<LocalId>>,
+    /// The number of times `lent` changed, and the answers of `live_block` for each block and
+    /// local with that number when found.
+    lends: u32,
+    live: FxHashMap<(usize, LocalId), (u32, (bool, bool))>,
+    holders: Option<std::rc::Rc<Holders>>,
     conts: Vec<Cont<'f>>,
+    /// For each part being written, the length of `conts` where it starts, and for the locals
+    /// asked whether the code after it that `conts` below that length holds reads them.
+    outs: Vec<(usize, FxHashMap<LocalId, bool>)>,
     /// The number of statements of each block, by its address (`size`).
     sizes: FxHashMap<usize, u32>,
     /// The first block of `declared` inside the closure that borrows global variables around the
@@ -131,12 +172,27 @@ impl Cutting<'_> {
             b_fns: FxHashMap::default(),
             pinned: FxHashSet::default(),
             lent: FxHashMap::default(),
+            lent_to: FxHashMap::default(),
+            lends: 0,
+            live: FxHashMap::default(),
+            holders: None,
             conts: Vec::new(),
+            outs: Vec::new(),
             sizes: FxHashMap::default(),
             captured_below: 0,
             index: None,
             fits: None,
             bundle: None,
+        }
+    }
+}
+
+impl Cutting<'_> {
+    /// Notes that `l` is bound to a reference into the value of `o`.
+    pub(super) fn lend(&mut self, l: LocalId, o: LocalId) {
+        if self.lent.insert(l, o) != Some(o) {
+            self.lent_to.entry(o).or_default().push(l);
+            self.lends += 1;
         }
     }
 }
@@ -157,6 +213,22 @@ impl<'f> Fc<'f> {
         if let Some(b) = o.0 {
             self.cut.bundle = b;
         }
+    }
+
+    fn holders(&mut self) -> std::rc::Rc<Holders> {
+        if let Some(h) = &self.cut.holders {
+            return h.clone();
+        }
+        let mut h = Holders { aliases: FxHashMap::default(), readers: FxHashMap::default() };
+        for (&x, &y) in &self.alias {
+            h.aliases.entry(y).or_default().push(x);
+        }
+        for (&m, c) in self.all.iter().filter(|(_, c)| !c.branch) {
+            for &r in self.bodies().reads(c) {
+                h.readers.entry(r).or_default().push(m);
+            }
+        }
+        self.cut.holders.insert(std::rc::Rc::new(h)).clone()
     }
 
     fn index(&mut self) -> std::rc::Rc<Index> {

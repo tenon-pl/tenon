@@ -91,7 +91,7 @@ impl<'f> Fc<'f> {
                     self.declared.insert(l);
                     self.repr[l as usize] = borrowed(self.f, l);
                     if let (false, Atom::Local(o)) = (moved, &c.on) {
-                        self.cut.lent.insert(l, *o);
+                        self.cut.lend(l, *o);
                     }
                     match a.form {
                         Form::Whole => format!("w @ {}", pat("_")),
@@ -405,7 +405,7 @@ impl<'f> Fc<'f> {
             if lent {
                 writeln!(pre, "let {} = {v};", self.name(*p)).unwrap();
                 if let Some(Atom::Local(o)) = a.args.first() {
-                    self.cut.lent.insert(*p, *o);
+                    self.cut.lend(*p, *o);
                 }
                 self.repr[*p as usize] = borrowed(self.f, *p);
                 continue;
