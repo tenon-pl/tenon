@@ -289,7 +289,7 @@ impl fmt::Debug for RoleCall {
 pub struct Cell(Arc<CellData>);
 
 pub struct CellData {
-    dicts: OnceLock<CallDicts>,
+    dicts: OnceLock<crate::types::traits::SyncArc<CallDicts>>,
     /// What the functions this node is tell themselves apart by (`fun::serial`).
     serial: u64,
     found: std::sync::Mutex<Option<Found>>,
@@ -362,14 +362,14 @@ impl Cell {
     /// The dictionaries a call passes, one for each constraint of the function it calls.
     #[inline]
     pub fn dicts(&self) -> Option<&CallDicts> {
-        self.0.dicts.get()
+        self.0.dicts.get().map(|d| &**d)
     }
 
     /// Writes the dictionaries the check gives the call, once.
     pub fn set_dicts(&self, srcs: Arc<[crate::types::traits::DictSrc]>) {
         if self.dicts().is_none() {
             crate::interp::live::made(crate::interp::live::Kind::CallDicts);
-            _ = self.0.dicts.set(CallDicts { srcs });
+            _ = self.0.dicts.set(crate::types::traits::SyncArc::new(CallDicts { srcs }));
         }
     }
 }

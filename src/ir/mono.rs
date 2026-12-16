@@ -299,7 +299,7 @@ impl Insts {
                         }
                         (Method::Derived { recipes, .. }, _) => {
                             let (Ty::Sum(sum) | Ty::Rec(sum)) = t else { continue };
-                            for ((_, c), r) in sum.tags.iter().zip(recipes.get().into_iter().flatten()) {
+                            for ((_, c), r) in sum.tags.iter().zip(recipes.get().into_iter().flat_map(|r| r.iter())) {
                                 if let (Some(c), Some(r)) = (c, r) {
                                     let d = put_dicts(&src.lower_dict(r), subs);
                                     self.need(src, &d, &super::lower::unfold(c, t))?;

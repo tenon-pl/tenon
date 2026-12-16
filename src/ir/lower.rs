@@ -642,7 +642,7 @@ impl<'c> Lowering<'c> {
                 }
                 Method::Extern { sig, .. } => MethodImpl::Extern(sig.full_name()),
                 Method::Derived { tags, recipes } => {
-                    for r in recipes.get().into_iter().flatten().flatten() {
+                    for r in recipes.get().into_iter().flat_map(|r| r.iter()).flatten() {
                         self.dict_src(r);
                     }
                     MethodImpl::Derived(tags.iter().map(|t| t.fields.clone()).collect())

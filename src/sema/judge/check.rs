@@ -122,7 +122,7 @@ pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let scope = Scope::now();
     let all = checked(&scope, read)?;
     Ok(read.iter().zip(all).map(|(d, (types, draft))| {
-        let _ = d.wheres.1.set(Box::new(draft));
+        let _ = d.wheres.1.set(crate::types::traits::SyncArc::new(draft));
         types
     }).collect())
 }
