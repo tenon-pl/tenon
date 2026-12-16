@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::{Carrier, Sym};
 use tenon_lang::ir::*;
@@ -297,16 +297,71 @@ impl<'f> Fc<'f> {
     fn aliases(&mut self, b: &'f Block) {
         let mut blocks = Vec::new();
         all_blocks(b, &mut blocks);
-        for st in blocks.iter().flat_map(|b| &b.stmts).filter(|s| s.in_place) {
-            match &st.kind {
+        let mut all_sites: Option<Vec<u32>> = None;
+        for (blk, i) in blocks.iter().flat_map(|b| (0..b.stmts.len()).map(move |i| (*b, i))).filter(|(b, i)| b.stmts[*i].in_place) {
+            match &blk.stmts[i].kind {
                 StmtKind::Let(x, Rhs::Global(gi)) => {
-                    self.global_alias.insert(*x, *gi);
+                    // The closure of `with_globals` cannot assign a variable around it that may be moved or unassigned.
+                    let sites = all_sites.get_or_insert_with(|| {
+                        let mut n = vec![0u32; self.f.locals.len()];
+                        let mut seen = FxHashSet::default();
+                        b.stmts.iter().for_each(|s| self.bind_sites(s, &mut seen, &mut |l| n[l as usize] += 1));
+                        n
+                    });
+                    let reader = blk.stmts[i + 1..].iter().find_map(|s| match &s.kind {
+                        StmtKind::Let(_, r) | StmtKind::Do(r) if { let mut found = false; walk::atoms(r, &mut |a| found |= matches!(a, Atom::Local(l) if l == x)); found } => Some(r),
+                        _ => None,
+                    });
+                    let mut inside = FxHashMap::<LocalId, u32>::default();
+                    if let Some(r) = reader {
+                        self.rhs_sites(r, &mut FxHashSet::default(), &mut |l| *inside.entry(l).or_default() += 1);
+                    }
+                    if inside.iter().all(|(l, k)| *k == sites[*l as usize]) {
+                        self.global_alias.insert(*x, *gi);
+                    }
                 }
                 StmtKind::Let(x, Rhs::Atom(Atom::Local(y))) => {
                     self.alias.insert(*x, *y);
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// `f` of each local at each place the code written for `s` binds it, in the bodies of the
+    /// closures written in place that it reads too; `seen`: the closures already walked.
+    fn bind_sites(&self, s: &Stmt, seen: &mut FxHashSet<LocalId>, f: &mut dyn FnMut(LocalId)) {
+        match &s.kind {
+            StmtKind::Let(l, Rhs::Closure(_)) if !seen.insert(*l) => {}
+            StmtKind::Let(_, r) | StmtKind::Do(r) => self.rhs_sites(r, seen, f),
+            _ => {}
+        }
+        walk::defines(s).for_each(&mut *f);
+    }
+
+    /// `bind_sites` of the right side `r`, not of the local it is bound to.
+    fn rhs_sites(&self, r: &Rhs, seen: &mut FxHashSet<LocalId>, f: &mut dyn FnMut(LocalId)) {
+        if tenon_lang::rt::stack_low() {
+            return tenon_lang::rt::on_new_stack(|| self.rhs_sites(r, seen, f));
+        }
+        let mut in_place = Vec::new();
+        walk::atoms(r, &mut |a| {
+            if let Atom::Local(c) = a
+                && (self.inline_tail.contains_key(c) || self.inline_apply.contains_key(c))
+            {
+                in_place.push(*c);
+            }
+        });
+        for c in in_place {
+            if seen.insert(c) {
+                self.all[&c].body.stmts.iter().for_each(|s| self.bind_sites(s, seen, f));
+            }
+        }
+        if let Rhs::Case(c) = r {
+            c.arms.iter().filter_map(|a| a.bind).for_each(&mut *f);
+        }
+        for b in walk::blocks(r) {
+            b.stmts.iter().for_each(|s| self.bind_sites(s, seen, f));
         }
     }
 
