@@ -362,3 +362,16 @@ rex = (imports.zoo.dog ("rex", 3))
 (print (.x (down 1900 (o1 (0, 0)))) (.z (down2 1900 (t1 1))) (.z (down2 1900 (t2 (0, 1)))))
 
 # expect stderr: 1901 1901 1901
+
+# ---
+# After a tag without field names the parentheses are an ordinary argument: the change, carried and applied.
+(import imports.flow)
+(type @derive show account <acc: (name: text, balance: num)>)
+(type act <run: account->account>)
+(def (go r a) (case (run f:account->account) (f a) r))
+a = (acc (.name = "ann", .balance = 0))
+(print (go (run (.balance = 5)) a) (go (run (.name = "bob", .balance = .balance + 1)) a))
+(go (run (.name = "eve")) a)
+
+# expect stderr: (acc (.name = ann, .balance = 5)) (acc (.name = bob, .balance = 1))
+# expect value: (acc (.name = eve, .balance = 0))
