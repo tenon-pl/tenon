@@ -164,6 +164,28 @@ fn build_writes_a_crate_and_gives_its_executable() {
 }
 
 #[test]
+fn the_tenon_crates_come_from_the_source_tree_or_else_from_crates_io() {
+    use tenon_rust::cargo::{source_tree, tenon_dependencies};
+    let tree = source_tree(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let root = tenon_rust::cargo::plain_path(&std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap());
+    assert_eq!(tree, Some(root));
+    let registry = dir("registry", &[]);
+    for (package, parent) in [("tenon-rust-0.1.0", ""), ("tenon-rust", "[package]\nname = \"other\"\n")] {
+        std::fs::write(registry.join("Cargo.toml"), parent).unwrap();
+        std::fs::create_dir_all(registry.join(package)).unwrap();
+        assert_eq!(source_tree(&registry.join(package)), None, "{package} under {parent:?}");
+    }
+    assert_eq!(
+        tenon_dependencies(None, "0.1.0", true),
+        "tenon-lang = { version = \"=0.1.0\", default-features = false }\ntenon-std = { version = \"=0.1.0\", default-features = false }\ntenon-py = { version = \"=0.1.0\", default-features = false, features = [\"extension-module\"] }\n"
+    );
+    assert_eq!(
+        tenon_dependencies(tree.as_deref(), "0.1.0", false),
+        format!("tenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n", repo(""), repo("tenon-std"))
+    );
+}
+
+#[test]
 fn tenon_writes_a_crate_registering_the_libraries() {
     let d = dir("tenon", &[("prog.tn", "(import lib2)\n"), ("lib.tn", LIB), ("lib2.tn", LIB2)]);
     let exe = std::env::consts::EXE_SUFFIX;
@@ -187,7 +209,7 @@ fn python_writes_an_extension_module() {
     assert_eq!(
         read(d.join("libs/Cargo.toml")),
         format!(
-            "[package]\nname = \"libs\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\nname = \"libs\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.29\"\n\n[dependencies]\ntenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\n\"one-lib\" = {{ version = \"1.2\", features = [\"f\"] }}\ntenon-py = {{ path = {}, default-features = false, features = [\"extension-module\"] }}\npyo3 = {{ version = \"0.29\", features = [\"abi3-py38\"] }}\n\n[profile.release]\nlto = \"thin\"\n\n[workspace]\n",
+            "[package]\nname = \"libs\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\nname = \"libs\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.29\"\n\n[dependencies]\ntenon-lang = {{ path = {}, default-features = false }}\ntenon-std = {{ path = {}, default-features = false }}\ntenon-py = {{ path = {}, default-features = false, features = [\"extension-module\"] }}\n\"one-lib\" = {{ version = \"1.2\", features = [\"f\"] }}\npyo3 = {{ version = \"0.29\", features = [\"abi3-py38\"] }}\n\n[profile.release]\nlto = \"thin\"\n\n[workspace]\n",
             repo(""),
             repo("tenon-std"),
             repo("tenon-py")

@@ -441,7 +441,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 **`DIR/Cargo.toml`**
 
 - 包名是程序文件名去掉 `.tn`，只有 ASCII 字母、数字、`-`、`_`，以字母或 `_` 开头；`edition = "2024"`。
-- 依赖 `tenon-lang` 和 `tenon-std`（path 依赖，指向构建这个 `tenonc` 的源码树）和各库的 `(crate ...)`：
+- 依赖 `tenon-lang`、`tenon-std` 和各库的 `(crate ...)`。前两个是 path 依赖，指向构建这个 `tenonc` 的源码树；从 crates.io 安装的 `tenonc` 不在这样的源码树里构建，就从 crates.io 取和自己完全相同的版本（`version = "=0.1.0"`），因为生成的代码调用的是写出它的那个版本的接口。`(crate ...)` 写成：
 
   | `(crate ...)` 里 | `Cargo.toml` 里 |
   |---|---|
@@ -530,7 +530,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 **`DIR` 里的文件**
 
-- `Cargo.toml`：和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（path 依赖，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
+- `Cargo.toml`：和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（来处和 `tenon-lang` 相同，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
 - `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`。
 - `build.rs`：加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - `pyproject.toml`。
