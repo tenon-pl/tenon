@@ -18,6 +18,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - They are split into files by topic (section 1).
 - Each rule is written in one place only: the topic index (section 3) gives the file and section of each topic, and other places that use it write one line and link there.
 - Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.md)).
+- On the documents' site, each Tenon code block can be edited and run in the browser, which writes what `tenon` writes, except the programs that import files of their own; its REPL page is a session of `tenon repl` without the commands that use files, time items or end the session ([Interactive sessions](repl.md)). The crate `tenon-web` holds the runner.
 
 <a id="files"></a>
 ## 1. Files

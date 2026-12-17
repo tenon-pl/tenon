@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenon REPL</title>
+<style>
+body { margin: 0; font-family: "Open Sans", sans-serif; background: #fff; color: #333; }
+body.dark { background: #1d1f21; color: #c5c8c6; }
+header { display: flex; gap: 1.5em; align-items: baseline; padding: 0.8em 1.5em; border-bottom: 1px solid #ddd; }
+body.dark header { border-color: #444; }
+header h1 { font-size: 1.3em; margin: 0; }
+header a { color: #4183c4; text-decoration: none; }
+body.dark header a { color: #2b79a2; }
+main { max-width: 60em; margin: 0 auto; padding: 1em 1.5em; }
+#about { margin: 0 0 1em; }
+#log, #entry { font-family: "Source Code Pro", Consolas, monospace; font-size: 0.95em; }
+#log { white-space: pre-wrap; margin: 0; padding: 0.8em; min-height: 12em; max-height: 65vh; overflow-y: auto; background: #f6f7f6; border-radius: 4px; }
+body.dark #log { background: #2a2c2e; }
+#log .typed { color: #888; }
+#log .note { font-style: italic; color: #a33; }
+body.dark #log .note { color: #e07070; }
+#entry { display: flex; align-items: flex-start; margin-top: 0.6em; }
+#prompt { white-space: pre; padding: 0.35em 0; }
+#line { flex: 1; font: inherit; resize: vertical; padding: 0.3em; border: 1px solid #ccc; border-radius: 4px; background: inherit; color: inherit; }
+#stop { margin-left: 0.5em; font: inherit; font-family: sans-serif; padding: 0.3em 0.9em; cursor: pointer; }
+</style>
+</head>
+<body>
+<header><h1>Tenon REPL</h1><a id="docs" href="#"></a><a id="other" href="#"></a></header>
+<main>
+<p id="about"></p>
+<pre id="log"></pre>
+<div id="entry"><span id="prompt">&gt; </span><textarea id="line" rows="1" spellcheck="false" autofocus></textarea><button id="stop" type="button" hidden></button></div>
+</main>
+<script src="../runner.js"></script>
+<script src="repl.js"></script>
+</body>
+</html>

@@ -29,7 +29,7 @@
 | 签名 | `Sig`、`Param`、`Ty`、`Operator` |
 | 名字 | `Sym`、`Full` |
 | 文本 | `quoted` |
-| 命令行和测试 | `shell::main`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
+| 命令行和测试 | `shell::main`、`shell::{Typed, Asks}`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
 
 **宏**：`rust_path!`、`typed!`、`run_dict!` 由 `#[macro_export]` 放在 crate 的根上（宿主写 `tenon_lang::typed!`）。
 
@@ -895,7 +895,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 - 它自己不读不写，读行、写出由调用方做。
 - 出错时 `feed` 给出 `Error`，会话回到这一项之前。
 - `load(module)` 是 `feed` 一个 `(import MODULE)`，读过的文件再读一遍。
-- `set_output(out)` 设之后读入的项的输出口，同 `Options::output`。
+- `set_options(options)` 设之后读入的项怎样运行，同 `execute` 的 `Options`：调用嵌套的最大深度和输出口。
 - `Session` 里有 `Value`，不跨线程。全局变量的值是它自己的，不影响同一线程上别的运行。
 
 不改变会话的查询：
@@ -914,6 +914,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 - `repl` 在 `Session` 上读行、写出（《[交互式会话](repl_cn.md)》）；feature `repl` 打开时终端上有行编辑。
 - 程序在模块 `program` 里。`FILE` 的 import 按它所在的目录找，别的按当前目录找。
 - 警告和错误写到 stderr（出错时退出码 1，用法不对时 2），程序的值照它的 `show` 写到 stdout。流关闭了或写不进去时照《[程序](program_cn.md#command)》第 4 节；`shell::end` 对一次运行的结果这样做，生成的 `main.rs` 也调用它。
+- `shell::Typed` 像 `repl` 那样一行一行地接会话的行（`line`、`prompt`）：会话能回答的命令它回答，项它喂给会话，要由循环做的（`:q`、`:load`、`:reload`、`:save`、`:replay`、`:set time`）作为 `Asks` 交回。网站的 REPL 页（`tenon-web`）用它，并拒绝这些命令。
 
 **Python**：crate `tenon-py` 的 `tenon_py::module(m, libs)` 把这些入口做成宿主的 Python 模块（《[Python 绑定](python_cn.md)》）。
 

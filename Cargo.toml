@@ -1,9 +1,17 @@
 [workspace]
-members = [".", "tenon-std", "tenon-py", "tenon-rust", "tenon-rust/toy-build", "scripts/random-tests"]
+members = [".", "tenon-std", "tenon-py", "tenon-rust", "tenon-rust/toy-build", "scripts/random-tests", "tenon-web"]
 default-members = [".", "tenon-std"]
 
 [profile.release]
 lto = "thin"
+
+# The WebAssembly of tenon-web: `cargo build --profile web --target wasm32-unknown-unknown -p tenon-web`.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
 
 [workspace.package]
 version = "0.1.0"

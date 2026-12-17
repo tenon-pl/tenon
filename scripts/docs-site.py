@@ -1,9 +1,14 @@
 """Builds the documents of docs/ into a static site with mdBook: OUT/site/en and OUT/site/cn.
 
-python -I scripts/docs-site.py [OUT]      OUT defaults to target/docs-site; mdbook must be on PATH.
+python -I scripts/docs-site.py [OUT] [--wasm WASM]      OUT defaults to target/docs-site; mdbook must be on PATH.
 The chapters and their order come from the file table of docs/README.md and docs/README_cn.md.
+With --wasm, the WebAssembly of tenon-web
+(cargo build --profile web --target wasm32-unknown-unknown -p tenon-web, which writes
+target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks get Run buttons and the
+site a REPL page (OUT/site/repl/), from the scripts in tenon-web/page/.
 """
 
+import argparse
 import pathlib
 import re
 import shutil
@@ -12,6 +17,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+PAGE = ROOT / "tenon-web" / "page"
 REPO = "https://github.com/tenon-pl/tenon"
 
 LANGS = {
@@ -19,7 +25,8 @@ LANGS = {
     "cn": {"index": "README_cn.md", "title": "Tenon", "language": "zh-CN", "other": "en", "switch": "English"},
 }
 
-# Adds a link to the same page in the other language to the menu bar.
+# Adds a link to the same page in the other language to the menu bar, and one to the REPL page
+# where the site has one.
 SWITCH_JS = """
 (function () {
   var path = window.location.pathname;
@@ -39,7 +46,16 @@ SWITCH_JS = """
   a.className = "lang-switch";
   a.style.marginInlineEnd = "1em";
   var bar = document.querySelector(".right-buttons");
-  if (bar) bar.prepend(a);
+  if (!bar) return;
+  bar.prepend(a);
+  if (%s) {
+    var r = document.createElement("a");
+    r.href = base + "repl/" + lang + ".html";
+    r.textContent = "REPL";
+    r.className = "lang-switch";
+    r.style.marginInlineEnd = "1em";
+    bar.prepend(r);
+  }
 })();
 """
 
@@ -77,7 +93,7 @@ def relink(text: str, lang: str) -> str:
     return re.sub(r"\]\(([A-Za-z_]+)\.md(#[^)]*)?\)", other, text)
 
 
-def book(out: pathlib.Path, lang: str) -> None:
+def book(out: pathlib.Path, lang: str, web: bool) -> None:
     spec = LANGS[lang]
     rows = chapters(spec["index"])
     mine = [p.name for p in DOCS.glob("*.md") if p.name.endswith("_cn.md") == (lang == "cn")]
@@ -93,7 +109,12 @@ def book(out: pathlib.Path, lang: str) -> None:
     summary = ["# Summary", "", f"[{spec['title']}]({spec['index']})", ""]
     summary += [f"- [{title}]({f})" for title, f in rows]
     (src / "SUMMARY.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
-    (out / lang / "switch.js").write_text(SWITCH_JS % LANGS[spec["other"]]["switch"], encoding="utf-8")
+    (out / lang / "switch.js").write_text(SWITCH_JS % (LANGS[spec["other"]]["switch"], "true" if web else "false"), encoding="utf-8")
+    scripts = ["switch.js"]
+    if web:
+        for name in ["runner.js", "blocks.js"]:
+            shutil.copy(PAGE / name, out / lang / name)
+            scripts.append(name)
     (out / lang / "book.toml").write_text(f"""[book]
 title = "{spec['title']}"
 language = "{spec['language']}"
@@ -102,19 +123,40 @@ src = "docs"
 [output.html]
 git-repository-url = "{REPO}"
 edit-url-template = "{REPO}/edit/master/{{path}}"
-additional-js = ["switch.js"]
+additional-js = [{", ".join(f'"{s}"' for s in scripts)}]
 """, encoding="utf-8")
     subprocess.run(["mdbook", "build", str(out / lang), "--dest-dir", str(out / "site" / lang)], check=True)
 
 
+def web(site: pathlib.Path, wasm: pathlib.Path) -> None:
+    """The runner shared by the two books, and the REPL page in each language."""
+    shutil.copy(wasm, site / "tenon.wasm")
+    for name in ["tenon-worker.js", "runner.js"]:
+        shutil.copy(PAGE / name, site / name)
+    repl = site / "repl"
+    repl.mkdir()
+    shutil.copy(PAGE / "repl.js", repl / "repl.js")
+    page = (PAGE / "repl.html").read_text(encoding="utf-8")
+    (repl / "en.html").write_text(page, encoding="utf-8")
+    (repl / "cn.html").write_text(page.replace('<html lang="en">', '<html lang="zh-CN">'), encoding="utf-8")
+
+
 def main() -> None:
-    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "target" / "docs-site"
+    args = argparse.ArgumentParser(description="Builds the documents' site.")
+    args.add_argument("out", nargs="?", type=pathlib.Path, default=ROOT / "target" / "docs-site")
+    args.add_argument("--wasm", type=pathlib.Path, help="tenon_web.wasm, for the Run buttons and the REPL page")
+    a = args.parse_args()
+    out = a.out
+    if a.wasm and not a.wasm.is_file():
+        sys.exit(f"no file {a.wasm}")
     if out.exists():
         shutil.rmtree(out)
     for lang in LANGS:
-        book(out, lang)
+        book(out, lang, a.wasm is not None)
     (out / "site" / "index.html").write_text(ROOT_INDEX, encoding="utf-8")
     (out / "site" / ".nojekyll").write_text("", encoding="utf-8")
+    if a.wasm:
+        web(out / "site", a.wasm)
     print(f"site in {out / 'site'}")
 
 

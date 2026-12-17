@@ -664,11 +664,21 @@ fn a_session_writes_its_output_where_it_is_told() {
     let mut s = tenon_lang::Session::new(vec![tenon_std::library(), toy::library()]).unwrap();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let l = lines.clone();
-    s.set_output(Some(std::rc::Rc::new(move |t: &str| l.borrow_mut().push_str(t))));
+    s.set_options(Options { output: Some(std::rc::Rc::new(move |t: &str| l.borrow_mut().push_str(t))), ..Options::default() });
     s.feed("(print 1)").unwrap();
     s.feed("(def (f x:num) (print \"f\" x) |> x)").unwrap();
     s.feed("(f 2)").unwrap();
     assert_eq!(lines.borrow().as_str(), "1\nf 2\n");
+}
+
+#[test]
+fn a_session_runs_its_items_no_deeper_than_its_options_say() {
+    let mut s = tenon_lang::Session::new(vec![tenon_std::library(), toy::library()]).unwrap();
+    s.set_options(Options { max_depth: 50, ..Options::default() });
+    s.feed("(def (down n:num) (if (n < 1) 0 (1 + (down (n - 1))) n))").unwrap();
+    assert_eq!(s.feed("(down 40)").unwrap().shown.as_deref(), Some("40"));
+    let e = s.feed("(down 60)").err().unwrap().to_string();
+    assert_eq!(e, "recursion deeper than 50 calls in down, the run's limit");
 }
 
 #[test]

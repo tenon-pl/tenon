@@ -225,7 +225,7 @@ impl Session {
         let fed = self.0.get("Session")?;
         let mut fed = fed.try_borrow_mut().map_err(|_| PyRuntimeError::new_err(RUNNING))?;
         let failed = Rc::default();
-        fed.session.set_output(Some(channel(output, &failed)));
+        fed.session.set_options(Options { output: Some(channel(output, &failed)), ..Default::default() });
         let r = read(&mut fed.session);
         after(fed.reply(py, r), &failed)
     }

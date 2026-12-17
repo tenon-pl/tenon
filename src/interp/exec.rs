@@ -303,10 +303,10 @@ pub(crate) fn function_of<'p>(p: &'p Compiled, d: &Arc<Def>) -> Result<crate::ho
 /// Runs the top-level steps of `p` from `from` on, after steps that left in their sequences
 /// what `before` says, with the values `values` (`ir::Lowering::items`): what they leave, and
 /// its values, sequence by sequence.
-pub(crate) fn run_items(p: &Compiled, from: usize, before: &[ir::Left], values: &[Vec<Value>]) -> Result<(Vec<ir::Left>, Vec<Vec<Value>>), Error> {
+pub(crate) fn run_items(p: &Compiled, from: usize, before: &[ir::Left], values: &[Vec<Value>], max_depth: u32) -> Result<(Vec<ir::Left>, Vec<Vec<Value>>), Error> {
     let (code, left) = p.with_items(from, before, |fd, poly, st| Cc::new(fd, poly, st).function())?;
     let code = code.map_err(Error::new)?;
-    let env = Run::new(p, super::run::DEFAULT_MAX_DEPTH, literals(p)?);
+    let env = Run::new(p, max_depth, literals(p)?);
     let v = with_frame(&code.size, |own, cells| {
         for (p, v) in code.params.iter().zip(values.iter().flatten()) {
             if let ParamAt::Value(Some(at)) = p {

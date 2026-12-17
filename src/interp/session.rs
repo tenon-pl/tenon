@@ -2,7 +2,7 @@
 //! time, each item checked and run where it is read, after the items before.
 
 use crate::interp::eval::{Value, with_output};
-use crate::interp::run::{DEFAULT_MAX_DEPTH, written};
+use crate::interp::run::{Options, written};
 use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
 use crate::types::Ty;
 use crate::interp::vars::{parsing, with_values};
@@ -22,7 +22,7 @@ pub struct Session {
     pub(crate) history: String,
     /// The import the program started with, which is its library and so not among its items.
     library: Option<String>,
-    output: crate::interp::eval::Output,
+    options: Options,
 }
 
 /// What an item fed to a session gave.
@@ -43,7 +43,7 @@ impl Session {
         install(libs)?;
         let mut prog = Program::new();
         crate::interp::exec::reads_apart(&mut prog.passes);
-        let mut s = Session { prog, globals: Vec::new(), left: Vec::new(), left_values: Vec::new(), history: String::new(), library: None, output: None };
+        let mut s = Session { prog, globals: Vec::new(), left: Vec::new(), left_values: Vec::new(), history: String::new(), library: None, options: Options::default() };
         let before = s.prog.snapshot();
         s.advance(&before, 0)?;
         Ok(s)
@@ -58,9 +58,9 @@ impl Session {
         self.feed_after(before, text.into(), None)
     }
 
-    /// The output channel of the items fed from now on, as `Options::output`.
-    pub fn set_output(&mut self, out: crate::interp::eval::Output) {
-        self.output = out;
+    /// How the items fed from now on run, as `Options` say for `execute`.
+    pub fn set_options(&mut self, options: Options) {
+        self.options = options;
     }
 
     /// `feed` of `(import MODULE)`, the module read again where it was read before.
@@ -140,14 +140,14 @@ impl Session {
         let p = &self.prog.passes;
         p.lowered_names_now();
         let globals = self.globals.clone();
-        let (left, values, output) = (&self.left, &self.left_values, self.output.clone());
+        let (left, values, output, depth) = (&self.left, &self.left_values, self.options.output.clone(), self.options.max_depth);
         let r = with_values(&mut self.globals, || {
             parsing(&mut p.globals.clone(), || {
                 with_output(output, || {
                     crate::host::registry::start();
-                    let (left, values) = crate::interp::exec::run_items(p, from, left, values)?;
+                    let (left, values) = crate::interp::exec::run_items(p, from, left, values, depth)?;
                     let value = left.first().and_then(|l| l.value.as_ref()).and_then(|_| values.first()?.first().cloned());
-                    let env = crate::interp::eval::Run::new(p, DEFAULT_MAX_DEPTH, crate::interp::exec::literals(p)?);
+                    let env = crate::interp::eval::Run::new(p, depth, crate::interp::exec::literals(p)?);
                     let w = match write {
                         true => written(&env, value.as_ref(), shows)?,
                         false => None,
@@ -289,7 +289,7 @@ impl Session {
 
     /// The type and value of the variable `name`, read by a copy of the session.
     fn peek(&self, name: &str) -> Result<(String, String), Error> {
-        let mut copy = Session { prog: self.prog.snapshot(), globals: self.globals.clone(), left: self.left.clone(), left_values: self.left_values.clone(), history: String::new(), library: None, output: self.output.clone() };
+        let mut copy = Session { prog: self.prog.snapshot(), globals: self.globals.clone(), left: self.left.clone(), left_values: self.left_values.clone(), history: String::new(), library: None, options: self.options.clone() };
         copy.prog.forget_previous();
         let t = copy.type_of(name)?;
         let shown = copy.feed(name.to_string())?.shown.unwrap_or_default();
