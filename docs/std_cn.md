@@ -2,11 +2,11 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`，合称 **std**。
-- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
+- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`，合称 **std**。
+- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64,text}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7 节）。
+- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`，`text` 还导入 `io` 和 `list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 和 `text` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7、8 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -239,7 +239,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@pure`**
 
-- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty index distinct map flat_map filter_map one concat`；`pipe` 的 `id union same`；`f64` 的全部。
+- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty length index distinct map flat_map filter_map one concat push`；`pipe` 的 `id union same`；`f64` 和 `text` 的全部。
 - `first`、`if`、`print`、`assert` 不带。
 - 检查由它推出一个表达式是不是纯的（《[求值](evaluation_cn.md#model)》 第 0 节）：
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
@@ -468,7 +468,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
 - crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
@@ -539,6 +539,7 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)
 (extern @pure (list.empty) [a])
+(extern @pure (list.length l:[a]) num)
 (extern @pure (list.index i:num l:[a]) a?)
 (extern @pure (list.distinct l:[a]) [a] where a: eq)
 (extern @pure (list.map f:a->b l:[a]) [b])
@@ -555,6 +556,7 @@ l |> (index 1) |> (else 0)       # 2
 | `(filter C)` | 对每个元素单独求 `C`，只保留成立的 | 保持原来的顺序；空列表给出空列表 |
 | `(any C)`、`(all C)` | 有一个元素单独满足 `C`；列表不空，且每个元素都单独满足（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | 空列表上都得 0；`(any 1)` 就是“列表不空” |
 | `empty` | 空列表，一个值，也写作 `[]`；类型 `[a]` 由用它的地方定 | — |
+| `length` | 元素的个数 | 空列表是 0 |
 | `(index I R)` | `R` 的第 `I` 个（从 0 起）元素，给出 `a?`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | `I` 超出时是 none |
 | `distinct` | 去掉重复的元素，每个留第一次出现的（相等照元素的类型的 `eq`，《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）。语言的其他函数都不去重 | 保持第一次出现的先后 |
 | `(map f)` | 对每个元素调用 `f`，结果按原来的顺序；`f` 给出列表时它是结果的一个元素，不接起来。普通函数：`f` 由 `map` 自己对每个元素调用，不经接点 | 空列表给出空列表 |
@@ -951,5 +953,54 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`：两种导入都不写时写 `round`
 - `unknown name round; round is not opened: write f64.round`：写了 `(import @qualified f64)` 后写 `round`
 - `round is ambiguous: program.round and f64.round are both visible; write one of them`：打开了 `f64` 又自己定义 `round` 的程序里
+
+</details>
+
+<a id="text"></a>
+## 8. 模块 text
+
+拆开文本、把文本接起来。
+
+- 类型 `text`、它的字面量、`+`、`==`、`<` 和 `show` 在 `io` 里（第 6 节），每个程序都看得见。
+- 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import text)`，或写 `(import @qualified text)` 后用全名。写 `(import text)` 时单独的 `length` 有歧义，因为也看得见 `list.length`：写 `text.length`。
+- 位置从 0 起数字符（Unicode 标量值），不数字节。
+
+```text
+(extern @pure (text.length s:text) num)
+(extern @pure (text.split sep:text s:text) [text])
+(extern @pure (text.join sep:text l:[text]) text)
+(extern @pure (text.find part:text s:text) num?)
+(extern @pure (text.slice from:num to:num s:text) text)
+```
+
+| 函数 | 含义 |
+|---|---|
+| `(length S)` | 字符的个数 |
+| `(split SEP)` | 出现 `SEP` 的各处之间的部分，空的也算：`"a,,b"` 用 `","` 拆开是 `[a, , b]`；没有 `SEP` 的文本只有它自己一部分。`(split "")` 给出各个字符 |
+| `(join SEP)` | 列表里的文本按顺序接起来，每两个之间放 `SEP`；空列表给出 `""`。`(join SEP (split SEP S))` 就是 `S` |
+| `(find PART)` | `PART` 第一次出现的位置，给出 `num?`：没有时是 none；`""` 是 0 |
+| `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。超出末尾的位置算到末尾为止；`TO` 不在 `FROM` 之后时结果是 `""` |
+
+```tenon
+(import @qualified text)
+"a,b,,c" |> (text.split ",") |> print |> (text.join "-")   # 写出 [a, b, , c]，给出 "a-b--c"
+(text.split "" "abc")                                       # [a, b, c]
+s = "name: 中文"
+(print (text.length s) (text.find ": " s) (text.find "x" s))   # 写出 8 4 none
+(else 0 (text.find ": " s)) |> (text.slice (id + 2) (text.length s) s)   # "中文"
+```
+
+- `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
+
+<details>
+<summary>细节</summary>
+
+- Rust 代码在 `tenon_std::text`。
+
+**报错**
+
+- `unknown name split; split is text.split, which this program does not import: (import text)`：两种导入都不写时写 `split`
+- `length is ambiguous: list.length and text.length are both visible; write one of them`：写了 `(import text)` 后写 `length`
+- `import text: the source registered as text and the file text.tn are both module text`：目录里有自己的文件 `text.tn`
 
 </details>

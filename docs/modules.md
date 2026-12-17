@@ -61,11 +61,12 @@ Each function and each global variable belongs to a **module**, and its full nam
 | Module | Members | Registered by |
 |---|---|---|
 | `opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
-| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | the language (`tenon-std/src/list.tn`) |
+| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | the language (`tenon-std/src/list.tn`) |
 | `pipe` | `id`, `union`, `first`, `same` | the language (`tenon-std/src/pipe.tn`) |
 | `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
 | `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
 | `f64` | `round`, `floor`, `ceil` | the language (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
+| `text` | `length`, `split`, `join`, `find`, `slice` | the language (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>

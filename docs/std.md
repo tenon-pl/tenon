@@ -2,11 +2,11 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `opt`, `list`, `pipe`, `num`, `io` and `f64`, together called **std**.
-- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
+- The modules are `opt`, `list`, `pipe`, `num`, `io`, `f64` and `text`, together called **std**.
+- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64,text}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 7).
+- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, the others import `num`, and `text` also `io` and `list` ([Names and modules](modules.md#import) section 3).
+- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` and `text` are not opened: a program writes `(import f64)` or `(import @qualified f64)` (sections 7 and 8).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -239,7 +239,7 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 **`@pure`**
 
-- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty index distinct map flat_map filter_map one concat`; `pipe`'s `id union same`; all of `f64`.
+- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64` and `text`.
 - `first`, `if`, `print` and `assert` do not.
 - The check infers from it whether an expression is pure ([Evaluation](evaluation.md#model) section 0):
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
@@ -468,7 +468,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list` and `pipe`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
+- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
 - The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
@@ -539,6 +539,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)
 (extern @pure (list.empty) [a])
+(extern @pure (list.length l:[a]) num)
 (extern @pure (list.index i:num l:[a]) a?)
 (extern @pure (list.distinct l:[a]) [a] where a: eq)
 (extern @pure (list.map f:a->b l:[a]) [b])
@@ -555,6 +556,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(filter C)` | Evaluates `C` on each element alone and keeps only those where it holds | Keeps the original order; an empty list gives an empty list |
 | `(any C)`, `(all C)` | Some element alone satisfies `C`; the list is not empty and every element alone satisfies it ([Expressions](expressions.md#numeric-functions) section 3) | Both give 0 on an empty list; `(any 1)` means "the list is not empty" |
 | `empty` | The empty list, a value, also written `[]`; its type `[a]` is settled by where it is used | — |
+| `length` | The number of elements | 0 for an empty list |
 | `(index I R)` | The `I`th (from 0) element of `R`, giving `a?` ([Expressions](expressions.md#numeric-functions) section 3) | none when `I` is out of range |
 | `distinct` | Removes repeated elements, keeping the first occurrence of each (equality by the `eq` of the element type, [Values, types and pipelines](pipeline.md#equality-printing) section 5). No other function in the language dedups | Keeps the order of first occurrence |
 | `(map f)` | Calls `f` on each element, results in the original order; when `f` gives a list, that list is one element of the result, not joined. An ordinary function: `map` itself calls `f` on each element, not through a junction | An empty list gives an empty list |
@@ -951,5 +953,54 @@ Rounding floats to integer values.
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`: `round` written with neither import
 - `unknown name round; round is not opened: write f64.round`: `round` written after `(import @qualified f64)`
 - `round is ambiguous: program.round and f64.round are both visible; write one of them`: in a program that opens `f64` and defines its own `round`
+
+</details>
+
+<a id="text"></a>
+## 8. Module text
+
+Taking texts apart and joining them.
+
+- The type `text`, its literals, `+`, `==`, `<` and `show` are in `io` (section 6), visible to every program.
+- This module is opened by no library, as `f64` (section 7): a program writes `(import text)`, or `(import @qualified text)` and then full names. With `(import text)`, `length` alone is ambiguous, since `list.length` is visible too: write `text.length`.
+- A position counts characters (Unicode scalar values) from 0, not bytes.
+
+```text
+(extern @pure (text.length s:text) num)
+(extern @pure (text.split sep:text s:text) [text])
+(extern @pure (text.join sep:text l:[text]) text)
+(extern @pure (text.find part:text s:text) num?)
+(extern @pure (text.slice from:num to:num s:text) text)
+```
+
+| Function | Meaning |
+|---|---|
+| `(length S)` | The number of characters |
+| `(split SEP)` | The parts between the places where `SEP` stands, empty ones too: `"a,,b"` split by `","` is `[a, , b]`, and a text without `SEP` is its only part. `(split "")` gives the characters |
+| `(join SEP)` | The texts of a list in order, `SEP` between each two; `""` for an empty list. `(join SEP (split SEP S))` is `S` |
+| `(find PART)` | The position where `PART` first stands, giving `num?`: none where it does not; 0 for `""` |
+| `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. Positions past the end stop at the end, and where `TO` is not after `FROM` the result is `""` |
+
+```tenon
+(import @qualified text)
+"a,b,,c" |> (text.split ",") |> print |> (text.join "-")   # writes [a, b, , c], gives "a-b--c"
+(text.split "" "abc")                                       # [a, b, c]
+s = "name: 中文"
+(print (text.length s) (text.find ": " s) (text.find "x" s))   # writes 8 4 none
+(else 0 (text.find ": " s)) |> (text.slice (id + 2) (text.length s) s)   # "中文"
+```
+
+- `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
+
+<details>
+<summary>Details</summary>
+
+- The Rust code is in `tenon_std::text`.
+
+**Errors**
+
+- `unknown name split; split is text.split, which this program does not import: (import text)`: `split` written with neither import
+- `length is ambiguous: list.length and text.length are both visible; write one of them`: `length` after `(import text)`
+- `import text: the source registered as text and the file text.tn are both module text`: in a directory with a file `text.tn` of its own
 
 </details>
